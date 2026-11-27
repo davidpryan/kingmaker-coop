@@ -1,0 +1,182 @@
+using System;
+using System.Collections.Generic;
+using Steamworks;
+
+namespace KingmakerCoop.Net
+{
+    /// <summary>
+    /// The real Steam side of P2PTransport, using the game's own Steam session (its real app id).
+    /// Everything that names a Steamworks type lives in this file, so the rest of the mod still loads
+    /// on a copy of the game without Steam. Only two callbacks are registered (invite accepted, and
+    /// "Join Game"); everything else is polled.
+    /// </summary>
+    public class SteamBackend : IP2PBackend
+    {
+        const int Channel = 7;
+
+        static Callback<GameLobbyJoinRequested_t> _joinRequested;
+        static Callback<GameRichPresenceJoinRequested_t> _richJoinRequested;
+        static ulong _pendingLobby;
+
+        SteamAPICall_t _call = SteamAPICall_t.Invalid;
+        bool _creating;
+        ulong _lobbyResult;
+
+        /// <summary>
+        /// Throws InvalidOperationException while the game has not started Steam yet (call again later),
+        /// and a type-load error if the game has no Steamworks at all.
+        /// </summary>
+        public static void Install()
+        {
+            SteamUser.GetSteamID();
+            _joinRequested = Callback<GameLobbyJoinRequested_t>.Create(e => _pendingLobby = e.m_steamIDLobby.m_SteamID);
+            _richJoinRequested = Callback<GameRichPresenceJoinRequested_t>.Create(e => TakeConnectString(e.m_rgchConnect));
+
+            // If the game was started by accepting an invite, Steam passes the lobby on the command line.
+            TakeConnectString(string.Join(" ", Environment.GetCommandLineArgs()));
+        }
+
+        static void TakeConnectString(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            string[] parts = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i + 1 < parts.Length; i++)
+            {
+                ulong id;
+                if (parts[i] == "+connect_lobby" && ulong.TryParse(parts[i + 1], out id)) _pendingLobby = id;
+            }
+        }
+
+        /// <summary>Lobby the player has asked to join (0 when none). Reading it clears it.</summary>
+        public static ulong TakePendingLobby()
+        {
+            ulong id = _pendingLobby;
+            _pendingLobby = 0;
+            return id;
+        }
+
+        public static string PersonaName() { return SteamFriends.GetPersonaName(); }
+
+        public ulong MyId { get { return SteamUser.GetSteamID().m_SteamID; } }
+
+        public void Pump()
+        {
+            // The game pumps Steam itself; an extra pump is harmless and covers builds that pump rarely.
+            try { SteamAPI.RunCallbacks(); } catch (InvalidOperationException) { }
+
+            if (_call == SteamAPICall_t.Invalid) return;
+            bool failed;
+            if (!SteamUtils.IsAPICallCompleted(_call, out failed)) return;
+            _lobbyResult = 1;
+            if (!failed)
+            {
+                if (_creating)
+                {
+                    LobbyCreated_t created;
+                    if (TryResult(_call, LobbyCreated_t.k_iCallback, out created) && created.m_eResult == EResult.k_EResultOK)
+                        _lobbyResult = created.m_ulSteamIDLobby;
+                }
+                else
+                {
+                    LobbyEnter_t entered;
+                    if (TryResult(_call, LobbyEnter_t.k_iCallback, out entered) &&
+                        entered.m_EChatRoomEnterResponse == (uint)EChatRoomEnterResponse.k_EChatRoomEnterResponseSuccess)
+                        _lobbyResult = entered.m_ulSteamIDLobby;
+                }
+            }
+            _call = SteamAPICall_t.Invalid;
+        }
+
+        static bool TryResult<T>(SteamAPICall_t call, int callbackId, out T result) where T : struct
+        {
+            result = default(T);
+            int size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(T));
+            IntPtr memory = System.Runtime.InteropServices.Marshal.AllocHGlobal(size);
+            try
+            {
+                bool failed;
+                if (!SteamUtils.GetAPICallResult(call, memory, size, callbackId, out failed) || failed) return false;
+                result = (T)System.Runtime.InteropServices.Marshal.PtrToStructure(memory, typeof(T));
+                return true;
+            }
+            finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(memory); }
+        }
+
+        public void CreateLobby(int maxMembers)
+        {
+            _creating = true;
+            _lobbyResult = 0;
+            _call = SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly, maxMembers);
+        }
+
+        public void JoinLobby(ulong lobby)
+        {
+            _creating = false;
+            _lobbyResult = 0;
+            _call = SteamMatchmaking.JoinLobby(new CSteamID(lobby));
+        }
+
+        public ulong LobbyResult { get { return _lobbyResult; } }
+
+        public void LeaveLobby(ulong lobby)
+        {
+            SteamMatchmaking.LeaveLobby(new CSteamID(lobby));
+            SteamFriends.ClearRichPresence();
+        }
+
+        public ulong LobbyOwner(ulong lobby) { return SteamMatchmaking.GetLobbyOwner(new CSteamID(lobby)).m_SteamID; }
+
+        public List<ulong> LobbyMembers(ulong lobby)
+        {
+            var id = new CSteamID(lobby);
+            var result = new List<ulong>();
+            int count = SteamMatchmaking.GetNumLobbyMembers(id);
+            for (int i = 0; i < count; i++) result.Add(SteamMatchmaking.GetLobbyMemberByIndex(id, i).m_SteamID);
+            return result;
+        }
+
+        public void SetLobbyData(ulong lobby, string key, string value) { SteamMatchmaking.SetLobbyData(new CSteamID(lobby), key, value); }
+        public string GetLobbyData(ulong lobby, string key) { return SteamMatchmaking.GetLobbyData(new CSteamID(lobby), key); }
+
+        public bool Send(ulong to, byte[] data)
+        {
+            return SteamNetworking.SendP2PPacket(new CSteamID(to), data, (uint)data.Length, EP2PSend.k_EP2PSendReliable, Channel);
+        }
+
+        public bool TryRead(out ulong from, out byte[] data)
+        {
+            from = 0; data = null;
+            uint size;
+            if (!SteamNetworking.IsP2PPacketAvailable(out size, Channel)) return false;
+            var buffer = new byte[size];
+            uint read;
+            CSteamID remote;
+            if (!SteamNetworking.ReadP2PPacket(buffer, size, out read, out remote, Channel)) return false;
+            if (read != size) Array.Resize(ref buffer, (int)read);
+            from = remote.m_SteamID;
+            data = buffer;
+            return true;
+        }
+
+        public void Accept(ulong user) { SteamNetworking.AcceptP2PSessionWithUser(new CSteamID(user)); }
+        public void Close(ulong user) { SteamNetworking.CloseP2PSessionWithUser(new CSteamID(user)); }
+
+        public void SetJoinable(ulong lobby) { SteamFriends.SetRichPresence("connect", "+connect_lobby " + lobby); }
+        public void OpenInviteDialog(ulong lobby) { SteamFriends.ActivateGameOverlayInviteDialog(new CSteamID(lobby)); }
+
+        public List<KeyValuePair<ulong, string>> OnlineFriends()
+        {
+            var result = new List<KeyValuePair<ulong, string>>();
+            int count = SteamFriends.GetFriendCount(EFriendFlags.k_EFriendFlagImmediate);
+            for (int i = 0; i < count; i++)
+            {
+                CSteamID friend = SteamFriends.GetFriendByIndex(i, EFriendFlags.k_EFriendFlagImmediate);
+                if (SteamFriends.GetFriendPersonaState(friend) == EPersonaState.k_EPersonaStateOffline) continue;
+                result.Add(new KeyValuePair<ulong, string>(friend.m_SteamID, SteamFriends.GetFriendPersonaName(friend)));
+            }
+            return result;
+        }
+
+        public bool Invite(ulong lobby, ulong friend) { return SteamMatchmaking.InviteUserToLobby(new CSteamID(lobby), new CSteamID(friend)); }
+    }
+}

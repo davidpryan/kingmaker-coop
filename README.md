@@ -1,0 +1,88 @@
+# Kingmaker Co-op — shared party
+
+A Unity Mod Manager mod for **Pathfinder: Kingmaker** (Steam; Windows and macOS) that lets several people play one
+campaign together, each controlling the party members the host hands them.
+
+**Status: never run in the game.** The networking, session rules and Steam lobby logic are tested on their own
+(77 checks, see "Tests"). The part that talks to the game (`src/Game/GameBridge.cs`, `src/Main.cs`) was written from
+other mods' public source and has never been compiled against the real game files. Expect to fix names on the first
+build. `NOTES.md` lists what is observed, what is guessed and what is unknown.
+
+## How it works
+
+- Every player owns the game and runs it. One player hosts; the host's game is the one that counts.
+- **Joining through Steam:** the host presses "Host through Steam", then invites friends from the Steam overlay, from the
+  friend list in the mod window, or by sending the lobby number. Friends accept the invite, use "Join Game" on the host,
+  or type the lobby number. Traffic goes through Steam's relay: no addresses, no port forwarding.
+  The lobby is friends-only and the host only talks to lobby members. Direct IP (port 7777) is there as a fallback.
+- **The host's save is sent automatically** when someone joins, and again after the party travels, rests or levels up.
+  Clients load it automatically. Both can be switched off; there is also a manual send button for the host and an
+  "ask the host for a fresh save" button for clients.
+- The host assigns each party member to a player. Only the owner can give that character orders; move, attack, ability
+  and door/lever/chest orders are replayed on every machine.
+- The host runs every enemy and NPC, and decides damage, healing, deaths, revivals, buffs and conditions. Clients skip
+  their own results and take the host's corrections four times a second.
+- **Inventory, gold and experience are shared live.** Clients mirror the host's party inventory every second. When a
+  client picks something up, the host takes the same thing out of its own copy of the loot, so nothing is duplicated;
+  if the host cannot find it, the pickup is undone after four seconds.
+- **Equipment follows the owner:** what you put on your characters is mirrored on everyone else's copy.
+- Summons are paired between machines. Pausing is shared.
+- The game keeps running when its window loses focus while you are in a session, so alt-tabbing does not stall the others.
+- When someone joins, the host compares game version and installed mods and shows a warning to both sides if they differ.
+
+## What it still does not do
+
+- **Dialogue is host-only.** The host talks; the others see the result after the next save handoff.
+- **Vendors are host-only.** A client's purchase or sale is undone by the inventory sync.
+- **Each handoff is a loading screen for the clients**, and it waits for a quiet moment (not in combat, not in dialogue).
+- Items are matched by type and count. A client's copy of an item with charges or custom enchantments may differ until
+  the next save handoff.
+- The combat log on a client can show a hit the host counted as a miss. Hit points, deaths and conditions are the host's.
+- Spells are re-created from the spellbook on the receiving side; metamagic versions and ability variants may not be found.
+- If the host leaves, the session ends (no host migration).
+- Direct-IP traffic is not encrypted and has no password. A received save is loaded by your game like any other save.
+  Only join hosts you trust, and only host for people you trust.
+
+## Play with as few surprises as possible
+
+Other co-op mods for single-player games report the same few causes for most of their trouble:
+
+- Everyone should be on the **same game version** and the **same build of this mod**.
+- **Other mods:** either the same set on every machine, or none. Mods that change combat rules or issue their own unit
+  orders are the likeliest to clash.
+- Do not load your own saves while joined; ask the host for a fresh one instead.
+- Do not use a single-save mode (Last Azlanti).
+
+## Build (Windows or macOS)
+
+1. Install the game and install **Unity Mod Manager** into it.
+2. Install the .NET SDK.
+3. In this folder: `dotnet build -c Release`
+   - Game somewhere else: add `-p:KingmakerDir="/path/to/Pathfinder Kingmaker"`.
+   - If the build says the game files were not found (likely on macOS, where the default path is a guess): find
+     `Assembly-CSharp.dll` inside the game folder and add `-p:Managed="/that/folder"`.
+   - If the build cannot find the `Steamworks` namespace: add `-p:NoSteam=true` (direct IP still works).
+4. Copy `bin/Release/net46/KingmakerCoop.dll` and `Info.json` into a `KingmakerCoop` folder inside the game's `Mods` folder.
+
+The same DLL works on Windows and macOS, and Windows and macOS players can play together.
+
+### macOS notes
+
+- The mod window opens with Ctrl+F10 (Fn+Ctrl+F10 on a laptop keyboard).
+- The Steam overlay often does not open in games on macOS. Use the friend list or the lobby number in the mod window.
+- When hosting by direct IP, macOS asks once whether the game may accept incoming connections.
+
+## Play
+
+1. The host loads their save, opens the mod window, presses **Host through Steam** and invites friends.
+2. Friends accept. The host's save arrives and loads by itself.
+3. The host clicks the name next to each party member to hand it to the next player.
+
+## Tests
+
+`tests/LoopbackTest.cs` and `tests/P2PTest.cs` run a host and two clients with a fake game: over localhost TCP, and over
+a fake Steam that copies the rules the mod relies on (held packets until accepted, refused sends, size limits).
+
+    mcs -out:test.exe src/Net/Protocol.cs src/Net/Transport.cs src/Net/P2PTransport.cs src/Session.cs tests/LoopbackTest.cs tests/P2PTest.cs && mono test.exe
+
+`tests/GameApiStubs.cs` lists every game API the mod assumes, in one place.

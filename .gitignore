@@ -1,0 +1,9 @@
+bin/
+obj/
+*.user
+.vs/
+# Private state for whoever is working on this (install paths, logs, saves). Never committed.
+local/
+# Game files must never be committed.
+*.zks
+Assembly-CSharp*.dll

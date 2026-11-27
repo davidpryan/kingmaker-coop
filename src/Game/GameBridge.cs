@@ -1,0 +1,685 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Kingmaker;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Items;
+using Kingmaker.EntitySystem.Persistence;
+using Kingmaker.Items;
+using Kingmaker.Items.Slots;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.GameModes;
+using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Abilities;
+using Kingmaker.UnitLogic.Buffs;
+using Kingmaker.UnitLogic.Buffs.Blueprints;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
+using Kingmaker.Utility;
+using Kingmaker.View.MapObjects;
+using KingmakerCoop.Net;
+using UnityEngine;
+using UnityModManagerNet;
+
+namespace KingmakerCoop
+{
+    /// <summary>
+    /// The only file that talks to Pathfinder: Kingmaker's own code. If the mod fails to compile
+    /// against your game version, the fixes belong here (see "API notes" in the README).
+    /// </summary>
+    public class GameBridge : IGame
+    {
+        /// <summary>Clients are snapped to the host's position only when they drift further than this (metres).</summary>
+        const float PositionTolerance = 4f;
+
+        readonly Action<string> _log;
+
+        /// <summary>True while an order received from the network is being started, so the hook lets it through.</summary>
+        public static bool ApplyingRemote;
+
+        /// <summary>Clients copy the host's buffs and conditions onto units in combat. Can be switched off in the mod window.</summary>
+        public static bool SyncBuffs = true;
+
+        readonly Dictionary<UnitCommands, UnitEntityData> _commandOwners = new Dictionary<UnitCommands, UnitEntityData>();
+        string _commandOwnersArea = "";
+        HashSet<string> _pendingBuffChanges = new HashSet<string>();
+
+        /// <summary>How close an object must be to the sent point to count as "the same door or chest" (metres).</summary>
+        const float InteractMatchRadius = 2f;
+        /// <summary>How far apart a host summon and a local summon may be and still be paired (metres).</summary>
+        const float SummonMatchRadius = 20f;
+
+        // Units created after the save was loaded (summons) get different ids on each machine.
+        // A client pairs its copy with the host's and translates ids in both directions.
+        readonly Dictionary<string, UnitEntityData> _aliasToLocal = new Dictionary<string, UnitEntityData>(); // host id -> local unit
+        readonly Dictionary<string, string> _aliasToHost = new Dictionary<string, string>();                 // local id -> host id
+        string _aliasArea = "";
+
+        public GameBridge(Action<string> log) { _log = log; }
+
+        public void Log(string text) { _log(text); }
+
+        public bool InGame
+        {
+            get
+            {
+                var game = Game.Instance;
+                // A game object exists long before a save has finished loading, so ask the loader itself.
+                return game != null && game.Player != null && game.CurrentlyLoadedArea != null
+                    && !LoadingProcess.Instance.IsLoadingInProcess;
+            }
+        }
+
+        public string AreaId { get { return Game.Instance.CurrentlyLoadedArea.name; } }
+
+        public string SaveFolder { get { return Path.Combine(Application.persistentDataPath, "Saved Games"); } }
+
+        public bool Paused
+        {
+            get { return Game.Instance.IsPaused; }
+            set { Game.Instance.IsPaused = value; }
+        }
+
+        public List<PartySlot> GetParty()
+        {
+            var result = new List<PartySlot>();
+            foreach (UnitEntityData unit in Game.Instance.Player.ControllableCharacters)
+                result.Add(new PartySlot { UnitId = unit.UniqueId, Name = unit.CharacterName });
+            return result;
+        }
+
+        // ---------------------------------------------------------------- outgoing orders
+
+        /// <summary>
+        /// Called from the Harmony hook on UnitCommands.Run. Returns false to cancel the order on this machine.
+        /// </summary>
+        public bool OnLocalRun(Session session, UnitCommands commands, UnitCommand cmd)
+        {
+            if (ApplyingRemote || session.Mode == SessionMode.Offline || cmd == null || !InGame) return true;
+
+            // Leave cutscenes, dialogue, the global map and so on alone.
+            GameModeType mode = Game.Instance.CurrentMode;
+            if (mode != GameModeType.Default && mode != GameModeType.Pause) return true;
+
+            UnitEntityData unit = OwnerOfCommands(commands);
+            if (unit == null) return true; // not a unit we can name on the other machines
+
+            bool isParty = false;
+            foreach (UnitEntityData member in Game.Instance.Player.ControllableCharacters)
+                if (ReferenceEquals(member, unit)) { isParty = true; break; }
+
+            return session.OnLocalCommand(HostId(unit), Describe(unit, cmd), isParty);
+        }
+
+        /// <summary>Finds which unit a command queue belongs to, without touching private game fields.</summary>
+        UnitEntityData OwnerOfCommands(UnitCommands commands)
+        {
+            string area = AreaId;
+            if (area != _commandOwnersArea) { _commandOwners.Clear(); _commandOwnersArea = area; }
+
+            UnitEntityData unit;
+            if (_commandOwners.TryGetValue(commands, out unit)) return unit;
+
+            foreach (UnitEntityData candidate in Game.Instance.State.Units)
+                if (candidate.Commands != null) _commandOwners[candidate.Commands] = candidate;
+            return _commandOwners.TryGetValue(commands, out unit) ? unit : null;
+        }
+
+        CommandMsg Describe(UnitEntityData unit, UnitCommand cmd)
+        {
+            var msg = new CommandMsg { UnitId = HostId(unit) };
+
+            if (cmd is UnitMoveTo)
+            {
+                msg.Kind = CommandKind.Move;
+                SetPoint(msg, cmd.Target.Point);
+                msg.ApproachRadius = cmd.ApproachRadius;
+                return msg;
+            }
+
+            if (cmd is UnitAttack)
+            {
+                if (cmd.TargetUnit == null) return null;
+                msg.Kind = CommandKind.Attack;
+                msg.TargetUnitId = HostId(cmd.TargetUnit);
+                return msg;
+            }
+
+            var use = cmd as UnitUseAbility;
+            if (use != null && use.Spell != null)
+            {
+                msg.Kind = CommandKind.Ability;
+                msg.AbilityGuid = use.Spell.Blueprint.AssetGuid;
+                msg.SpellbookGuid = use.Spell.Spellbook != null ? use.Spell.Spellbook.Blueprint.AssetGuid : "";
+                if (cmd.Target != null && cmd.Target.Unit != null) msg.TargetUnitId = HostId(cmd.Target.Unit);
+                else if (cmd.Target != null) SetPoint(msg, cmd.Target.Point);
+                return msg;
+            }
+
+            if (cmd is UnitInteractWithObject && cmd.Target != null)
+            {
+                // Doors, levers, chests: named by where they stand, which is the same on every machine.
+                msg.Kind = CommandKind.Interact;
+                SetPoint(msg, cmd.Target.Point);
+                return msg;
+            }
+
+            return null; // anything else is not synced
+        }
+
+        static void SetPoint(CommandMsg msg, Vector3 p)
+        {
+            msg.HasPoint = true;
+            msg.X = p.x; msg.Y = p.y; msg.Z = p.z;
+        }
+
+        // ---------------------------------------------------------------- incoming orders
+
+        public void Execute(CommandMsg msg)
+        {
+            UnitEntityData unit = FindUnit(msg.UnitId);
+            if (unit == null) { Log("Order for unknown unit " + msg.UnitId + " (are both players on the same save?)"); return; }
+
+            var point = new Vector3(msg.X, msg.Y, msg.Z);
+            UnitEntityData target = string.IsNullOrEmpty(msg.TargetUnitId) ? null : FindUnit(msg.TargetUnitId);
+            UnitCommand cmd = null;
+
+            switch (msg.Kind)
+            {
+                case CommandKind.Move:
+                    cmd = new UnitMoveTo(point, msg.ApproachRadius);
+                    break;
+
+                case CommandKind.Attack:
+                    if (target != null) cmd = new UnitAttack(target);
+                    break;
+
+                case CommandKind.Ability:
+                    AbilityData ability = FindAbility(unit, msg.AbilityGuid, msg.SpellbookGuid);
+                    if (ability == null) { Log(unit.CharacterName + ": could not find ability " + msg.AbilityGuid); return; }
+                    if (target != null) cmd = new UnitUseAbility(ability, new TargetWrapper(target));
+                    else if (msg.HasPoint) cmd = new UnitUseAbility(ability, new TargetWrapper(point, unit.Orientation));
+                    break;
+            }
+            if (msg.Kind == CommandKind.Interact && msg.HasPoint)
+            {
+                InteractionComponent best = null;
+                float bestDistance = InteractMatchRadius;
+                foreach (InteractionComponent candidate in UnityEngine.Object.FindObjectsOfType<InteractionComponent>())
+                {
+                    if (candidate == null || !candidate.isActiveAndEnabled) continue;
+                    float distance = Vector3.Distance(candidate.transform.position, point);
+                    if (distance <= bestDistance) { best = candidate; bestDistance = distance; }
+                }
+                if (best == null) { Log(unit.CharacterName + ": nothing to interact with at the sent position"); return; }
+                cmd = new UnitInteractWithObject(best);
+            }
+            if (cmd == null) return;
+
+            ApplyingRemote = true;
+            try { unit.Commands.Run(cmd); }
+            finally { ApplyingRemote = false; }
+        }
+
+        static AbilityData FindAbility(UnitEntityData unit, string abilityGuid, string spellbookGuid)
+        {
+            if (string.IsNullOrEmpty(spellbookGuid))
+            {
+                foreach (Ability fact in unit.Descriptor.Abilities.Enumerable)
+                    if (fact.Blueprint.AssetGuid == abilityGuid) return fact.Data;
+                return null;
+            }
+
+            foreach (Spellbook book in unit.Descriptor.Spellbooks)
+            {
+                if (book.Blueprint.AssetGuid != spellbookGuid) continue;
+                for (int level = 0; level <= 9; level++)
+                    foreach (AbilityData known in book.GetKnownSpells(level))
+                        if (known.Blueprint.AssetGuid == abilityGuid)
+                            return new AbilityData(known.Blueprint, book);
+            }
+            return null;
+        }
+
+        string HostId(UnitEntityData unit)
+        {
+            string hostId;
+            return _aliasToHost.TryGetValue(unit.UniqueId, out hostId) ? hostId : unit.UniqueId;
+        }
+
+        UnitEntityData FindUnit(string uniqueId)
+        {
+            UnitEntityData paired;
+            if (_aliasToLocal.TryGetValue(uniqueId, out paired)) return paired;
+            foreach (UnitEntityData unit in Game.Instance.State.Units)
+                if (unit.UniqueId == uniqueId) return unit;
+            return null;
+        }
+
+        // ---------------------------------------------------------------- host corrections
+
+        public List<UnitSnapshot> Snapshot()
+        {
+            var party = new HashSet<UnitEntityData>(Game.Instance.Player.ControllableCharacters);
+            TimeSpan now = Game.Instance.TimeController.GameTime;
+            var result = new List<UnitSnapshot>();
+
+            foreach (UnitEntityData unit in Game.Instance.State.Units)
+            {
+                if (!unit.IsInGame) continue;
+                Vector3 p = unit.Position;
+                var snap = new UnitSnapshot
+                {
+                    UnitId = unit.UniqueId, X = p.x, Y = p.y, Z = p.z,
+                    Damage = unit.Damage,
+                    Dead = unit.Descriptor.State.IsDead
+                };
+                if (unit.IsInCombat || unit.IsPlayerFaction) snap.BlueprintGuid = unit.Blueprint.AssetGuid;
+
+                // Buffs only for units that matter right now, to keep the message small.
+                if (SyncBuffs && !snap.Dead && (unit.IsInCombat || party.Contains(unit)))
+                {
+                    snap.HasBuffs = true;
+                    foreach (Buff buff in unit.Descriptor.Buffs.Enumerable)
+                    {
+                        float left = buff.EndTime == TimeSpan.MaxValue ? -1f : (float)(buff.EndTime - now).TotalSeconds;
+                        if (snap.Buffs.Count < 200) snap.Buffs.Add(new BuffSnapshot { Guid = buff.Blueprint.AssetGuid, SecondsLeft = left });
+                    }
+                }
+                result.Add(snap);
+            }
+            return result;
+        }
+
+        public void ApplySnapshot(List<UnitSnapshot> units)
+        {
+            var local = new Dictionary<string, UnitEntityData>();
+            foreach (UnitEntityData unit in Game.Instance.State.Units) local[unit.UniqueId] = unit;
+
+            PairSummons(units, local);
+
+            var stillPending = new HashSet<string>();
+
+            foreach (UnitSnapshot s in units)
+            {
+                UnitEntityData unit;
+                if (!_aliasToLocal.TryGetValue(s.UnitId, out unit) && !local.TryGetValue(s.UnitId, out unit)) continue;
+                if (!unit.IsInGame) continue;
+
+                bool localDead = unit.Descriptor.State.IsDead;
+                if (localDead)
+                {
+                    if (s.Dead) continue;
+                    // Dead here, alive for the host: bring it back once the difference has lasted two corrections.
+                    string key = s.UnitId + "|revive";
+                    if (!_pendingBuffChanges.Contains(key)) { stillPending.Add(key); continue; }
+                    try
+                    {
+                        unit.Descriptor.Resurrect(0f, false);
+                        unit.Damage = s.Damage;
+                    }
+                    catch (Exception ex) { Log("Could not revive " + unit.CharacterName + ": " + ex.Message); }
+                    continue;
+                }
+
+                var hostPos = new Vector3(s.X, s.Y, s.Z);
+                if ((unit.Position - hostPos).magnitude > PositionTolerance)
+                {
+                    // Same two lines the game's own teleport effects use.
+                    unit.CombatState.PreventAttacksOfOpporunityNextFrame = true;
+                    unit.Position = hostPos;
+                }
+
+                // The host's hit points are the truth: this machine no longer applies damage or healing itself.
+                if (unit.Damage != s.Damage) unit.Damage = s.Damage;
+
+                if (s.Dead)
+                {
+                    // The host's damage total normally kills the unit on the next tick. If it is still
+                    // standing one correction later (death effect, different stats), push it over.
+                    string key = s.UnitId + "|dead";
+                    if (_pendingBuffChanges.Contains(key)) unit.Damage = unit.Damage + Math.Max(0, unit.HPLeft) + 100;
+                    else stillPending.Add(key);
+                    continue;
+                }
+
+                if (SyncBuffs && s.HasBuffs) MatchBuffs(unit, s, stillPending);
+            }
+
+            _pendingBuffChanges = stillPending;
+        }
+
+        /// <summary>
+        /// Pairs units the host has but this machine does not know by id (summons) with unpaired local
+        /// units of the same kind standing nearby.
+        /// </summary>
+        void PairSummons(List<UnitSnapshot> units, Dictionary<string, UnitEntityData> local)
+        {
+            string area = AreaId;
+            if (area != _aliasArea) { _aliasToLocal.Clear(); _aliasToHost.Clear(); _aliasArea = area; }
+
+            // Forget pairs whose local unit has gone.
+            foreach (string hostId in _aliasToLocal.Where(kv => !local.ContainsKey(kv.Value.UniqueId)).Select(kv => kv.Key).ToList())
+            {
+                _aliasToHost.Remove(_aliasToLocal[hostId].UniqueId);
+                _aliasToLocal.Remove(hostId);
+            }
+
+            List<UnitSnapshot> strangers = null;
+            var hostIds = new HashSet<string>();
+            foreach (UnitSnapshot s in units)
+            {
+                hostIds.Add(s.UnitId);
+                if (s.BlueprintGuid != "" && !local.ContainsKey(s.UnitId) && !_aliasToLocal.ContainsKey(s.UnitId))
+                    (strangers ?? (strangers = new List<UnitSnapshot>())).Add(s);
+            }
+            if (strangers == null) return;
+
+            var candidates = new List<UnitEntityData>();
+            foreach (UnitEntityData unit in local.Values)
+                if (unit.IsInGame && !hostIds.Contains(unit.UniqueId) && !_aliasToHost.ContainsKey(unit.UniqueId)) candidates.Add(unit);
+
+            foreach (UnitSnapshot s in strangers)
+            {
+                var hostPos = new Vector3(s.X, s.Y, s.Z);
+                UnitEntityData best = null;
+                float bestDistance = SummonMatchRadius;
+                foreach (UnitEntityData candidate in candidates)
+                {
+                    if (candidate.Blueprint.AssetGuid != s.BlueprintGuid) continue;
+                    float distance = (candidate.Position - hostPos).magnitude;
+                    if (distance <= bestDistance) { best = candidate; bestDistance = distance; }
+                }
+                if (best == null) continue;
+                candidates.Remove(best);
+                _aliasToLocal[s.UnitId] = best;
+                _aliasToHost[best.UniqueId] = s.UnitId;
+            }
+        }
+
+        /// <summary>
+        /// Makes the unit's buffs match the host's. A difference must be seen in two corrections in a row
+        /// before it is acted on, so buffs that are merely a moment late here are not added twice.
+        /// </summary>
+        void MatchBuffs(UnitEntityData unit, UnitSnapshot s, HashSet<string> stillPending)
+        {
+            var hostBuffs = new Dictionary<string, float>();
+            foreach (BuffSnapshot b in s.Buffs) hostBuffs[b.Guid] = b.SecondsLeft;
+
+            var localBuffs = new Dictionary<string, Buff>();
+            foreach (Buff buff in unit.Descriptor.Buffs.Enumerable) localBuffs[buff.Blueprint.AssetGuid] = buff;
+
+            foreach (var kv in hostBuffs)
+            {
+                if (localBuffs.ContainsKey(kv.Key)) continue;
+                string key = s.UnitId + "|+" + kv.Key;
+                if (!_pendingBuffChanges.Contains(key)) { stillPending.Add(key); continue; }
+
+                BlueprintBuff blueprint = ResourcesLibrary.TryGetBlueprint<BlueprintBuff>(kv.Key);
+                if (blueprint == null) continue;
+                TimeSpan? duration = kv.Value < 0 ? (TimeSpan?)null : TimeSpan.FromSeconds(Math.Max(1f, kv.Value));
+                try { unit.Descriptor.Buffs.AddBuff(blueprint, unit, duration); }
+                catch (Exception ex) { Log("Could not add buff " + blueprint.name + " to " + unit.CharacterName + ": " + ex.Message); }
+            }
+
+            foreach (var kv in localBuffs)
+            {
+                if (hostBuffs.ContainsKey(kv.Key)) continue;
+                string key = s.UnitId + "|-" + kv.Key;
+                if (!_pendingBuffChanges.Contains(key)) { stillPending.Add(key); continue; }
+                try { kv.Value.Remove(); }
+                catch (Exception ex) { Log("Could not remove buff from " + unit.CharacterName + ": " + ex.Message); }
+            }
+        }
+
+        // ---------------------------------------------------------------- shared belongings
+
+        public InventoryState GetInventory()
+        {
+            Player player = Game.Instance.Player;
+            var state = new InventoryState { Gold = player.Money };
+            UnitEntityData main = player.MainCharacter.Value;
+            if (main != null) state.Xp = main.Descriptor.Progression.Experience;
+            foreach (ItemEntity item in player.Inventory.Items)
+            {
+                if (item == null || item.Blueprint == null) continue;
+                string guid = item.Blueprint.AssetGuid;
+                int n;
+                state.Items.TryGetValue(guid, out n);
+                state.Items[guid] = n + item.Count;
+            }
+            return state;
+        }
+
+        public void ApplyInventory(InventoryState host, ICollection<string> keepSurplus, bool keepGoldSurplus)
+        {
+            Player player = Game.Instance.Player;
+            InventoryState local = GetInventory();
+
+            foreach (var kv in host.Items)
+            {
+                int have;
+                local.Items.TryGetValue(kv.Key, out have);
+                if (have >= kv.Value) continue;
+                BlueprintItem blueprint = ResourcesLibrary.TryGetBlueprint<BlueprintItem>(kv.Key);
+                if (blueprint != null) player.Inventory.Add(blueprint, kv.Value - have);
+            }
+
+            foreach (var kv in local.Items)
+            {
+                int want;
+                host.Items.TryGetValue(kv.Key, out want);
+                if (kv.Value <= want || keepSurplus.Contains(kv.Key)) continue;
+                // Only take away copies nobody is wearing; a worn extra is sorted out by the equipment sync first.
+                int loose = 0;
+                BlueprintItem blueprint = null;
+                foreach (ItemEntity item in player.Inventory.Items)
+                    if (item != null && item.Blueprint != null && item.Blueprint.AssetGuid == kv.Key && item.HoldingSlot == null) { loose += item.Count; blueprint = item.Blueprint; }
+                int remove = Math.Min(loose, kv.Value - want);
+                if (remove > 0 && blueprint != null) player.Inventory.Remove(blueprint, remove);
+            }
+
+            long goldDiff = host.Gold - player.Money;
+            if (goldDiff > 0 || (goldDiff < 0 && !keepGoldSurplus)) player.GainMoney(goldDiff);
+
+            if (host.Xp > local.Xp) player.GainPartyExperience(host.Xp - local.Xp);
+        }
+
+        /// <summary>Every pile of loot in the area: containers, dropped loot and the bodies of dead non-party units.</summary>
+        static List<ItemsCollection> LootSources()
+        {
+            var sources = new List<ItemsCollection>();
+            foreach (LootComponent container in UnityEngine.Object.FindObjectsOfType<LootComponent>())
+                if (container != null && container.Loot != null) sources.Add(container.Loot);
+
+            var party = new HashSet<UnitEntityData>(Game.Instance.Player.ControllableCharacters);
+            foreach (UnitEntityData unit in Game.Instance.State.Units)
+                if (unit.IsInGame && unit.Descriptor.State.IsDead && !party.Contains(unit) && unit.Descriptor.Inventory != null)
+                    sources.Add(unit.Descriptor.Inventory);
+
+            sources.Remove(Game.Instance.Player.Inventory);
+            return sources;
+        }
+
+        public int TakeLoot(string itemGuid, int count)
+        {
+            int taken = 0;
+            foreach (ItemsCollection source in LootSources())
+            {
+                if (taken >= count) break;
+                int there = 0;
+                BlueprintItem blueprint = null;
+                foreach (ItemEntity item in source.Items)
+                    if (item != null && item.Blueprint != null && item.Blueprint.AssetGuid == itemGuid) { there += item.Count; blueprint = item.Blueprint; }
+                int move = Math.Min(there, count - taken);
+                if (move <= 0 || blueprint == null) continue;
+                source.Remove(blueprint, move);
+                Game.Instance.Player.Inventory.Add(blueprint, move);
+                taken += move;
+            }
+            return taken;
+        }
+
+        /// <summary>
+        /// GUESS: coins in loot are assumed to be ordinary items whose blueprint name contains "Gold" or "Money".
+        /// If that is wrong nothing is taken, the client's gold snaps back, and the coins stay for the host to pick up.
+        /// </summary>
+        static bool LooksLikeCoins(ItemEntity item)
+        {
+            string name = item.Blueprint.name ?? "";
+            return name.IndexOf("GoldCoin", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Money", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.Equals("Gold", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public long TakeGold(long amount)
+        {
+            long taken = 0;
+            foreach (ItemsCollection source in LootSources())
+            {
+                if (taken >= amount) break;
+                foreach (ItemEntity item in source.Items.ToList())
+                {
+                    if (taken >= amount) break;
+                    if (item == null || item.Blueprint == null || !LooksLikeCoins(item)) continue;
+                    int move = (int)Math.Min(item.Count, amount - taken);
+                    source.Remove(item.Blueprint, move);
+                    taken += move;
+                }
+            }
+            if (taken > 0) Game.Instance.Player.GainMoney(taken);
+            return taken;
+        }
+
+        public List<string> GetEquipment(string unitId)
+        {
+            UnitEntityData unit = FindUnit(unitId);
+            if (unit == null) return null;
+            var worn = new List<string>();
+            foreach (ItemSlot slot in unit.Body.AllSlots)
+            {
+                ItemEntity item = slot.MaybeItem;
+                worn.Add(item != null && item.Blueprint != null ? item.Blueprint.AssetGuid : "");
+            }
+            return worn;
+        }
+
+        public void ApplyEquipment(string unitId, List<string> slots)
+        {
+            UnitEntityData unit = FindUnit(unitId);
+            if (unit == null) return;
+            List<ItemSlot> mine = unit.Body.AllSlots.ToList();
+            if (mine.Count != slots.Count) return;   // different slot layout: leave it to the next save handoff
+
+            // Two passes, so an item moving from one slot to another is free before it is needed.
+            for (int i = 0; i < mine.Count; i++)
+            {
+                ItemEntity item = mine[i].MaybeItem;
+                string have = item != null && item.Blueprint != null ? item.Blueprint.AssetGuid : "";
+                if (have != "" && have != slots[i])
+                {
+                    try { mine[i].RemoveItem(); } catch (Exception ex) { Log("Could not unequip from " + unit.CharacterName + ": " + ex.Message); }
+                }
+            }
+            for (int i = 0; i < mine.Count; i++)
+            {
+                if (slots[i] == "" || mine[i].MaybeItem != null) continue;
+                ItemEntity spare = null;
+                foreach (ItemEntity item in Game.Instance.Player.Inventory.Items)
+                    if (item != null && item.Blueprint != null && item.Blueprint.AssetGuid == slots[i] && item.HoldingSlot == null) { spare = item; break; }
+                if (spare == null) continue;   // not in the shared inventory yet; tried again next second
+                try { mine[i].InsertItem(spare); } catch (Exception ex) { Log("Could not equip " + spare.Blueprint.name + " on " + unit.CharacterName + ": " + ex.Message); }
+            }
+        }
+
+        // ---------------------------------------------------------------- save handoff
+
+        SaveInfo _syncSave;
+        bool _saving;
+
+        public int PartyLevelSum
+        {
+            get
+            {
+                int sum = 0;
+                foreach (UnitEntityData unit in Game.Instance.Player.ControllableCharacters) sum += unit.Descriptor.Progression.CharacterLevel;
+                return sum;
+            }
+        }
+
+        public double GameHours { get { return Game.Instance.TimeController.GameTime.TotalHours; } }
+
+        /// <summary>A save taken mid-fight or mid-conversation does not load to the same place on every machine.</summary>
+        bool QuietMoment
+        {
+            get
+            {
+                GameModeType mode = Game.Instance.CurrentMode;
+                return InGame && (mode == GameModeType.Default || mode == GameModeType.Pause) && !Game.Instance.Player.IsInCombat;
+            }
+        }
+
+        public bool BeginSave()
+        {
+            if (_saving || !QuietMoment || Game.Instance.SaveManager.CommitInProgress) return false;
+            if (_syncSave == null) _syncSave = Game.Instance.SaveManager.CreateNewSave("Coop sync");
+            _saving = true;
+            try { Game.Instance.SaveGame(_syncSave, () => _saving = false); }
+            catch { _saving = false; _syncSave = null; throw; }
+            return true;
+        }
+
+        public bool SaveInProgress { get { return _saving || Game.Instance.SaveManager.CommitInProgress; } }
+
+        public bool LoadSave(string path)
+        {
+            try
+            {
+                SaveInfo save = Game.Instance.SaveManager.LoadZipSave(path);
+                if (save == null) return false;
+                _commandOwners.Clear(); _aliasToLocal.Clear(); _aliasToHost.Clear(); _pendingBuffChanges.Clear();
+                Game.Instance.LoadGame(save);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log("Could not load the host's save automatically: " + ex.Message);
+                return false;
+            }
+        }
+
+        // ---------------------------------------------------------------- keeping players in step
+
+        public string GameVersion { get { return Application.version ?? ""; } }
+
+        public List<string> OtherMods
+        {
+            get
+            {
+                var mods = new List<string>();
+                foreach (UnityModManager.ModEntry mod in UnityModManager.modEntries)
+                    if (mod.Active && mod.Info.Id != ModId) mods.Add(mod.Info.Id + " " + mod.Info.Version);
+                mods.Sort(StringComparer.Ordinal);
+                return mods;
+            }
+        }
+
+        public static string ModId = "KingmakerCoop";
+        bool? _runInBackgroundBefore;
+
+        public void KeepRunningInBackground(bool on)
+        {
+            if (on)
+            {
+                if (_runInBackgroundBefore == null) _runInBackgroundBefore = Application.runInBackground;
+                Application.runInBackground = true;
+            }
+            else if (_runInBackgroundBefore != null)
+            {
+                Application.runInBackground = _runInBackgroundBefore.Value;
+                _runInBackgroundBefore = null;
+            }
+        }
+    }
+}

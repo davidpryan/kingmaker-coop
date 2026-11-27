@@ -1,0 +1,825 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using KingmakerCoop.Net;
+
+namespace KingmakerCoop
+{
+    /// <summary>Everything the co-op logic needs from the running game. Implemented by GameBridge.</summary>
+    public interface IGame
+    {
+        bool InGame { get; }
+        string AreaId { get; }
+        /// <summary>Folder holding the game's save files (*.zks).</summary>
+        string SaveFolder { get; }
+        bool Paused { get; set; }
+        List<PartySlot> GetParty();
+        void Execute(CommandMsg cmd);
+        List<UnitSnapshot> Snapshot();
+        void ApplySnapshot(List<UnitSnapshot> units);
+
+        // ---- shared belongings
+        /// <summary>Party inventory totals, gold and the main character's experience. Null when unavailable.</summary>
+        InventoryState GetInventory();
+        /// <summary>Client: make the local inventory match the host's. Surplus of the ids in keepSurplus is left alone for now.</summary>
+        void ApplyInventory(InventoryState host, ICollection<string> keepSurplus, bool keepGoldSurplus);
+        /// <summary>Host: move up to count of an item from loot lying in the area into the party inventory. Returns how many moved.</summary>
+        int TakeLoot(string itemGuid, int count);
+        /// <summary>Host: move up to amount of coins from loot lying in the area into the party's gold. Returns how much moved.</summary>
+        long TakeGold(long amount);
+        /// <summary>One blueprint id per equipment slot of a party member ("" for empty); null if the unit is unknown.</summary>
+        List<string> GetEquipment(string unitId);
+        /// <summary>Make a party member's equipment match. Safe to call repeatedly; does what it can each time.</summary>
+        void ApplyEquipment(string unitId, List<string> slots);
+
+        // ---- save handoff
+        /// <summary>A number that changes when the party levels up.</summary>
+        int PartyLevelSum { get; }
+        /// <summary>In-game clock in hours (jumps when the party rests).</summary>
+        double GameHours { get; }
+        /// <summary>Host: start writing a save. Returns false if the game cannot save right now.</summary>
+        bool BeginSave();
+        /// <summary>True while a save started by BeginSave is still being written.</summary>
+        bool SaveInProgress { get; }
+        /// <summary>Client: load the save file at this path. Returns false if that could not be started.</summary>
+        bool LoadSave(string path);
+
+        // ---- keeping players in step
+        /// <summary>The game's own version string, compared between players.</summary>
+        string GameVersion { get; }
+        /// <summary>Other enabled mods as "id version", compared between players.</summary>
+        List<string> OtherMods { get; }
+        /// <summary>Keep the game running while its window is not focused, so an alt-tabbed player does not stall the session.</summary>
+        void KeepRunningInBackground(bool on);
+        void Log(string text);
+    }
+
+    public enum SessionMode { Offline, Host, Client }
+
+    /// <summary>
+    /// Shared-party co-op: every player runs the game on the same save. The host owns the session,
+    /// decides who controls which party member, relays orders, and sends periodic corrections.
+    /// Runs entirely on the game thread; call Update once per frame.
+    /// </summary>
+    public class Session
+    {
+        public const int HostId = 0;
+        const float LobbyInterval = 1f;
+        const float SnapshotInterval = 0.25f;
+        public const string ReceivedSaveFile = "Coop sync from host.zks";
+
+        readonly IGame _game;
+        ITransport _net;
+
+        public SessionMode Mode { get; private set; }
+        public int LocalId { get; private set; }
+        public string Status { get; private set; }
+        public string HostArea { get; private set; }
+        public List<PlayerInfo> Players { get; private set; }
+        public List<PartySlot> Party { get; private set; }
+        /// <summary>Latest message about sending or receiving a save file.</summary>
+        public string SaveNotice { get; private set; }
+
+        /// <summary>Host: save and send automatically when a player joins and after area changes, rests and level-ups.</summary>
+        public bool AutoSendSaves = true;
+        /// <summary>Client: load the host's save as soon as it arrives.</summary>
+        public bool AutoLoadSaves = true;
+        /// <summary>Mirror the host's inventory, gold, experience and each owner's equipment.</summary>
+        public bool SyncBelongings = true;
+
+        /// <summary>Differences between players that commonly cause trouble (game version, other mods). Shown in the mod window.</summary>
+        public List<string> Warnings { get; private set; }
+        readonly Dictionary<int, double> _lastResync = new Dictionary<int, double>();
+        const double ResyncCooldownSeconds = 30;
+
+        /// <summary>
+        /// True on a joined client: the host decides damage, healing and what non-party units do,
+        /// so this machine must not apply its own results.
+        /// </summary>
+        public bool HostDecidesOutcomes { get { return Mode == SessionMode.Client && _welcomed; } }
+
+        string _localName = "Player";
+        readonly Dictionary<string, int> _owners = new Dictionary<string, int>();
+        readonly Dictionary<int, PlayerInfo> _connToPlayer = new Dictionary<int, PlayerInfo>(); // host only
+        int _hostConn = -1;        // client only
+        bool _welcomed;            // client only
+        int _nextPlayerId = 1;
+        bool _lobbyDirty;
+        string _lastPartyKey = "";
+        float _lobbyTimer, _snapshotTimer;
+        bool _lastPaused;
+        MemoryStream _incomingSave;   // client only
+        bool _incomingAuto;
+        Message _latestSnapshot;      // client only
+        long _incomingSize;
+        readonly Queue<byte[]> _saveQueue = new Queue<byte[]>();   // host only: paced so no transport is flooded
+        float _saveTimer;
+        const float SaveChunkInterval = 0.05f;
+
+        // ---- belongings
+        const float BelongingsInterval = 1f;
+        const float InventoryResendInterval = 5f;
+        const float LootGraceSeconds = 4f;
+        const long MaxGoldPerReport = 1000000;
+        float _belongingsTimer, _sinceInventorySent;
+        double _now;
+        InventoryState _hostInventory;      // client: latest from host; host: last sent
+        InventoryState _prevLocal;          // client: local totals after the last apply
+        readonly Dictionary<string, double> _lootGrace = new Dictionary<string, double>();
+        double _goldGraceUntil;
+        readonly Dictionary<string, string> _sentEquip = new Dictionary<string, string>();        // unit -> joined slots we last sent
+        readonly Dictionary<string, List<string>> _wantedEquip = new Dictionary<string, List<string>>(); // unit -> slots its owner reported
+
+        // ---- automatic save handoff (host)
+        const float HandoffSettleSeconds = 3f;
+        const float HandoffSaveTimeout = 60f;
+        const double RestJumpHours = 4;
+        enum Handoff { Idle, Settling, Saving }
+        Handoff _handoff;
+        float _handoffTimer;
+        string _handoffReason = "";
+        string _watchArea;
+        int _watchLevels = -1;
+        double _watchHours = -1;
+
+        public Session(IGame game)
+        {
+            _game = game;
+            Players = new List<PlayerInfo>();
+            Party = new List<PartySlot>();
+            Warnings = new List<string>();
+            Status = "Offline";
+            HostArea = "";
+            SaveNotice = "";
+        }
+
+        public bool AreaMismatch
+        {
+            get { return Mode == SessionMode.Client && _welcomed && _game.InGame && HostArea != "" && HostArea != _game.AreaId; }
+        }
+
+        // ---------------------------------------------------------------- start / stop
+
+        public void StartHost(int port, string name)
+        {
+            Stop();
+            Transport tcp = null;
+            try
+            {
+                tcp = new Transport();
+                tcp.Listen(port);
+            }
+            catch (Exception ex)
+            {
+                if (tcp != null) tcp.Dispose();
+                Status = "Could not host: " + ex.Message;
+                return;
+            }
+            StartHost(tcp, name, "Hosting on port " + port);
+        }
+
+        /// <summary>Host over any transport that is already listening (TCP or a Steam lobby).</summary>
+        public void StartHost(ITransport listening, string name, string status)
+        {
+            Stop();
+            _localName = Clean(name);
+            _net = listening;
+            _game.KeepRunningInBackground(true);
+            Mode = SessionMode.Host;
+            LocalId = HostId;
+            Players.Add(new PlayerInfo { Id = HostId, Name = _localName });
+            _lastPaused = _game.Paused;
+            _lobbyDirty = true;
+            Status = status;
+        }
+
+        public void Join(string host, int port, string name)
+        {
+            var tcp = new Transport();
+            tcp.Connect(host, port);
+            Join(tcp, name, "Connecting to " + host + ":" + port + "...");
+        }
+
+        /// <summary>Join over any transport that is already connecting (TCP or a Steam lobby).</summary>
+        public void Join(ITransport connecting, string name, string status)
+        {
+            Stop();
+            _localName = Clean(name);
+            _net = connecting;
+            _game.KeepRunningInBackground(true);
+            Mode = SessionMode.Client;
+            LocalId = -1;
+            Status = status;
+        }
+
+        /// <summary>The transport in use, so the mod window can offer transport-specific buttons.</summary>
+        public ITransport Net { get { return _net; } }
+
+        public void Stop()
+        {
+            if (_net != null) { _net.Dispose(); _game.KeepRunningInBackground(false); }
+            _net = null;
+            Warnings.Clear(); _lastResync.Clear();
+            Mode = SessionMode.Offline;
+            LocalId = HostId;
+            Players.Clear();
+            Party.Clear();
+            _owners.Clear();
+            _connToPlayer.Clear();
+            _hostConn = -1;
+            _welcomed = false;
+            _nextPlayerId = 1;
+            _lastPartyKey = "";
+            _incomingSave = null;
+            _saveQueue.Clear();
+            _hostInventory = null; _prevLocal = null;
+            _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear();
+            _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
+            HostArea = "";
+            Status = "Offline";
+        }
+
+        // ---------------------------------------------------------------- ownership
+
+        public int OwnerOf(string unitId)
+        {
+            int owner;
+            return _owners.TryGetValue(unitId, out owner) ? owner : HostId;
+        }
+
+        public string PlayerName(int id)
+        {
+            var p = Players.FirstOrDefault(x => x.Id == id);
+            return p != null ? p.Name : "Player " + id;
+        }
+
+        /// <summary>Host only: hand a party member to a player.</summary>
+        public void Assign(string unitId, int playerId)
+        {
+            if (Mode != SessionMode.Host) return;
+            if (Players.All(p => p.Id != playerId)) playerId = HostId;
+            _owners[unitId] = playerId;
+            _sentEquip.Remove(unitId);
+            _lobbyDirty = true;
+        }
+
+        // ---------------------------------------------------------------- local orders
+
+        /// <summary>
+        /// Called when this machine is about to start an order for a unit.
+        /// cmd is null when the order is a kind the mod cannot send yet.
+        /// Party members obey only their owner. Everything else (enemies, NPCs) obeys only the host,
+        /// whose orders are replayed on the clients.
+        /// Returns true if the order may run here.
+        /// </summary>
+        public bool OnLocalCommand(string unitId, CommandMsg cmd, bool isPartyMember = true)
+        {
+            if (Mode == SessionMode.Offline) return true;
+            if (Mode == SessionMode.Client && !_welcomed) return true;
+            if (!isPartyMember)
+            {
+                if (Mode == SessionMode.Client) return false;
+                if (cmd != null && _connToPlayer.Count > 0) ToPlayers(Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd }));
+                return true;
+            }
+            if (OwnerOf(unitId) != LocalId) return false;      // someone else's character
+            if (cmd == null) return Mode == SessionMode.Host;  // unsynced kinds only run on the host
+            var data = Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd });
+            if (Mode == SessionMode.Host) ToPlayers(data);
+            else _net.Send(_hostConn, data);
+            return true;
+        }
+
+        // ---------------------------------------------------------------- frame update
+
+        public void Update(float dt)
+        {
+            if (Mode == SessionMode.Offline || _net == null) return;
+
+            _net.Poll();
+
+            // After a stall (loading screen, alt-tab) many corrections can be waiting. Only the newest matters.
+            _latestSnapshot = null;
+
+            NetEvent e;
+            while (_net != null && _net.TryDequeue(out e))
+            {
+                try { Handle(e); }
+                catch (Exception ex)
+                {
+                    _game.Log("Bad network event from connection " + e.ConnId + ": " + ex.Message);
+                    if (Mode == SessionMode.Host) _net.Disconnect(e.ConnId);
+                }
+            }
+            if (Mode == SessionMode.Offline || _net == null) return;
+
+            if (_latestSnapshot != null && _welcomed && _game.InGame && _latestSnapshot.Area == _game.AreaId)
+            {
+                _game.ApplySnapshot(_latestSnapshot.Units);
+                _latestSnapshot = null;
+            }
+
+            SyncPause();
+
+            _now += dt;
+            _belongingsTimer += dt;
+            if (_belongingsTimer >= BelongingsInterval)
+            {
+                _belongingsTimer = 0;
+                try { SyncBelongingsTick(); }
+                catch (Exception ex) { _game.Log("Belongings sync failed: " + ex.Message); }
+            }
+
+            if (Mode == SessionMode.Host)
+            {
+                _saveTimer += dt;
+                if (_saveQueue.Count > 0 && _saveTimer >= SaveChunkInterval)
+                {
+                    _saveTimer = 0;
+                    ToPlayers(_saveQueue.Dequeue());
+                    if (_saveQueue.Count == 0) SaveNotice = SaveNotice.Replace("Sending", "Sent");
+                }
+
+                try { HandoffTick(dt); }
+                catch (Exception ex) { _handoff = Handoff.Idle; _game.Log("Automatic save failed: " + ex.Message); }
+
+                _lobbyTimer += dt;
+                if (_lobbyTimer >= LobbyInterval) { _lobbyTimer = 0; RefreshParty(); }
+                if (_lobbyDirty) BroadcastLobby();
+
+                _snapshotTimer += dt;
+                if (_snapshotTimer >= SnapshotInterval)
+                {
+                    _snapshotTimer = 0;
+                    if (_connToPlayer.Count > 0 && _game.InGame)
+                        ToPlayers(Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = _game.Snapshot() }));
+                }
+            }
+        }
+
+        void SyncPause()
+        {
+            if (!_game.InGame) return;
+            if (Mode == SessionMode.Client && !_welcomed) return;
+            bool paused = _game.Paused;
+            if (paused == _lastPaused) return;
+            _lastPaused = paused;
+            var data = Protocol.Encode(new Message { Type = MsgType.Pause, Paused = paused, PlayerId = LocalId });
+            if (Mode == SessionMode.Host) ToPlayers(data);
+            else _net.Send(_hostConn, data);
+        }
+
+        void ApplyPause(bool paused)
+        {
+            if (!_game.InGame) return;
+            _lastPaused = paused;
+            if (_game.Paused != paused) _game.Paused = paused;
+        }
+
+        // ---------------------------------------------------------------- network events
+
+        void Handle(NetEvent e)
+        {
+            switch (e.Kind)
+            {
+                case NetEventKind.Error:
+                    _game.Log(e.Text);
+                    if (Mode == SessionMode.Client && !_welcomed) { Stop(); Status = e.Text; }
+                    else if (Mode == SessionMode.Host && _net.ConnectionCount == 0 && _connToPlayer.Count == 0 && e.Text.StartsWith("Steam could not")) { Stop(); Status = e.Text; }
+                    break;
+
+                case NetEventKind.Info:
+                    Status = e.Text;
+                    break;
+
+                case NetEventKind.Connected:
+                    if (Mode == SessionMode.Client)
+                    {
+                        _hostConn = e.ConnId;
+                        Status = "Connected, joining...";
+                        _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods }));
+                    }
+                    break;
+
+                case NetEventKind.Disconnected:
+                    if (Mode == SessionMode.Client)
+                    {
+                        Stop();
+                        Status = "Disconnected from host";
+                    }
+                    else
+                    {
+                        PlayerInfo gone;
+                        if (_connToPlayer.TryGetValue(e.ConnId, out gone))
+                        {
+                            _connToPlayer.Remove(e.ConnId);
+                            Players.RemoveAll(p => p.Id == gone.Id);
+                            foreach (var key in _owners.Where(kv => kv.Value == gone.Id).Select(kv => kv.Key).ToList())
+                                _owners[key] = HostId;   // their characters return to the host
+                            _lobbyDirty = true;
+                            _game.Log(gone.Name + " left");
+                        }
+                    }
+                    break;
+
+                case NetEventKind.Data:
+                    var m = Protocol.Decode(e.Data);
+                    if (Mode == SessionMode.Host) HostReceive(e.ConnId, m);
+                    else ClientReceive(m);
+                    break;
+            }
+        }
+
+        void HostReceive(int conn, Message m)
+        {
+            PlayerInfo player;
+            bool known = _connToPlayer.TryGetValue(conn, out player);
+
+            if (m.Type == MsgType.Hello)
+            {
+                if (known) return;
+                if (m.ProtocolVersion != Protocol.Version)
+                {
+                    _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = "Mod version mismatch (host uses protocol " + Protocol.Version + ")" }));
+                    return;
+                }
+                player = new PlayerInfo { Id = _nextPlayerId++, Name = Clean(m.Text) };
+                _connToPlayer[conn] = player;
+                Players.Add(player);
+                string differences = Compare(player.Name, m.GameVersion, m.Mods);
+                _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Welcome, PlayerId = player.Id, Text = differences }));
+                _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Pause, Paused = _lastPaused, PlayerId = HostId }));
+                _lobbyDirty = true;
+                _hostInventory = null;   // resend belongings to the newcomer
+                _sentEquip.Clear();
+                RequestHandoff(player.Name + " joined");
+                _game.Log(player.Name + " joined");
+                return;
+            }
+
+            if (!known) return; // must say Hello first
+
+            switch (m.Type)
+            {
+                case MsgType.Command:
+                    if (m.Command == null || OwnerOf(m.Command.UnitId) != player.Id)
+                    {
+                        _game.Log("Ignored order from " + player.Name + " for a character they do not control");
+                        return;
+                    }
+                    if (_game.InGame) _game.Execute(m.Command);
+                    ToPlayers(Protocol.Encode(m), conn);
+                    break;
+
+                case MsgType.Pause:
+                    ApplyPause(m.Paused);
+                    m.PlayerId = player.Id;
+                    ToPlayers(Protocol.Encode(m), conn);
+                    break;
+
+                case MsgType.LootTake:
+                    // A client picked something up. The host takes the same things out of its own copy of
+                    // the loot, so nothing is created from thin air; the next inventory message confirms it.
+                    if (!SyncBelongings || !_game.InGame || m.Inventory == null) break;
+                    foreach (var kv in m.Inventory.Items)
+                        if (kv.Value > 0 && kv.Value <= 10000) _game.TakeLoot(kv.Key, kv.Value);
+                    if (m.Inventory.Gold > 0 && m.Inventory.Gold <= MaxGoldPerReport) _game.TakeGold(m.Inventory.Gold);
+                    _hostInventory = null;   // send fresh totals on the next tick
+                    break;
+
+                case MsgType.Resync:
+                {
+                    // A client thinks it has drifted too far: send everyone a fresh save, but not too often.
+                    double last;
+                    if (_lastResync.TryGetValue(player.Id, out last) && _now - last < ResyncCooldownSeconds) break;
+                    _lastResync[player.Id] = _now;
+                    RequestHandoff(player.Name + " asked to resync");
+                    break;
+                }
+
+                case MsgType.Equip:
+                    if (!SyncBelongings || OwnerOf(m.UnitId) != player.Id) break;
+                    _wantedEquip[m.UnitId] = m.Slots;
+                    ToPlayers(Protocol.Encode(m), conn);
+                    break;
+            }
+        }
+
+        void ClientReceive(Message m)
+        {
+            switch (m.Type)
+            {
+                case MsgType.Welcome:
+                    LocalId = m.PlayerId;
+                    _welcomed = true;
+                    Warnings.Clear();
+                    if (!string.IsNullOrEmpty(m.Text)) Warnings.Add(m.Text);
+                    _lastPaused = _game.Paused;
+                    Status = "Joined";
+                    break;
+
+                case MsgType.Reject:
+                    Stop();
+                    Status = "Host refused: " + m.Text;
+                    break;
+
+                case MsgType.Lobby:
+                    HostArea = m.Area;
+                    Players = m.Players;
+                    Party = m.Party;
+                    _owners.Clear();
+                    foreach (var s in m.Party) _owners[s.UnitId] = s.OwnerId;
+                    break;
+
+                case MsgType.Command:
+                    if (_welcomed && _game.InGame && m.Command != null) _game.Execute(m.Command);
+                    break;
+
+                case MsgType.Pause:
+                    if (_welcomed) ApplyPause(m.Paused);
+                    break;
+
+                case MsgType.Snapshot:
+                    _latestSnapshot = m;   // applied once per frame, newest only
+                    break;
+
+                case MsgType.Inventory:
+                    if (_welcomed && m.Inventory != null) _hostInventory = m.Inventory;
+                    break;
+
+                case MsgType.Equip:
+                    if (_welcomed && OwnerOf(m.UnitId) != LocalId) _wantedEquip[m.UnitId] = m.Slots;
+                    break;
+
+                case MsgType.SaveBegin:
+                    if (!_welcomed) break;
+                    _incomingAuto = m.AutoLoad;
+                    if (m.Size <= 0 || m.Size > Protocol.MaxSaveBytes) { _incomingSave = null; SaveNotice = "Host offered a save of an invalid size; ignored."; break; }
+                    _incomingSave = new MemoryStream();
+                    _incomingSize = m.Size;
+                    SaveNotice = "Receiving the host's save...";
+                    break;
+
+                case MsgType.SaveChunk:
+                    if (_incomingSave == null || m.Bytes == null) break;
+                    if (_incomingSave.Length + m.Bytes.Length > _incomingSize) { _incomingSave = null; SaveNotice = "Save transfer was corrupt; ask the host to send it again."; break; }
+                    _incomingSave.Write(m.Bytes, 0, m.Bytes.Length);
+                    SaveNotice = "Receiving the host's save... " + (_incomingSave.Length * 100 / _incomingSize) + "%";
+                    break;
+
+                case MsgType.SaveEnd:
+                    if (_incomingSave == null) break;
+                    var received = _incomingSave;
+                    _incomingSave = null;
+                    if (received.Length != _incomingSize) { SaveNotice = "Save transfer was incomplete; ask the host to send it again."; break; }
+                    try
+                    {
+                        // Always the same fixed file name inside the game's own save folder.
+                        Directory.CreateDirectory(_game.SaveFolder);
+                        string target = Path.Combine(_game.SaveFolder, ReceivedSaveFile);
+                        string temp = target + ".part";
+                        File.WriteAllBytes(temp, received.ToArray());
+                        if (File.Exists(target)) File.Delete(target);
+                        File.Move(temp, target);
+                        _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear();
+                        if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
+                            SaveNotice = "Loading the host's save...";
+                        else
+                            SaveNotice = "Received the host's save. Open Load Game and load the newest save (file '" + ReceivedSaveFile + "').";
+                    }
+                    catch (Exception ex) { SaveNotice = "Could not store the host's save: " + ex.Message; }
+                    break;
+            }
+        }
+
+        /// <summary>Host only: send the most recently written save file to every joined player.</summary>
+        public void SendLatestSave()
+        {
+            if (Mode != SessionMode.Host) return;
+            if (_connToPlayer.Count == 0) { SaveNotice = "Nobody has joined yet."; return; }
+            if (_saveQueue.Count > 0) { SaveNotice = "Still sending the previous save..."; return; }
+            try
+            {
+                var dir = new DirectoryInfo(_game.SaveFolder);
+                FileInfo newest = dir.Exists
+                    ? dir.GetFiles("*.zks").Where(f => f.Name != ReceivedSaveFile).OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault()
+                    : null;
+                if (newest == null) { SaveNotice = "No save files found in " + _game.SaveFolder; return; }
+                if (newest.Length > Protocol.MaxSaveBytes) { SaveNotice = "Newest save is too large to send."; return; }
+                byte[] all = File.ReadAllBytes(newest.FullName);
+                _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = all.LongLength, AutoLoad = true }));
+                for (int offset = 0; offset < all.Length; offset += Protocol.SaveChunkBytes)
+                {
+                    var chunk = new byte[Math.Min(Protocol.SaveChunkBytes, all.Length - offset)];
+                    Buffer.BlockCopy(all, offset, chunk, 0, chunk.Length);
+                    _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveChunk, Bytes = chunk }));
+                }
+                _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveEnd }));
+                SaveNotice = "Sending '" + newest.Name + "' (" + (all.Length / 1024) + " KB, saved " + newest.LastWriteTime.ToString("HH:mm:ss") + ") to " + _connToPlayer.Count + " player(s).";
+            }
+            catch (Exception ex) { SaveNotice = "Could not send save: " + ex.Message; }
+        }
+
+        // ---------------------------------------------------------------- host lobby
+
+        void RefreshParty()
+        {
+            var current = _game.InGame ? _game.GetParty() : new List<PartySlot>();
+            string key = (_game.InGame ? _game.AreaId : "") + "|" + string.Join(",", current.Select(s => s.UnitId + ":" + s.Name).ToArray());
+            if (key == _lastPartyKey) return;
+            _lastPartyKey = key;
+            Party = current;
+            _lobbyDirty = true;
+        }
+
+        void BroadcastLobby()
+        {
+            _lobbyDirty = false;
+            HostArea = _game.InGame ? _game.AreaId : "";
+            foreach (var s in Party) s.OwnerId = OwnerOf(s.UnitId);
+            ToPlayers(Protocol.Encode(new Message { Type = MsgType.Lobby, Area = HostArea, Players = Players, Party = Party }));
+        }
+
+        // ---------------------------------------------------------------- keeping players in step
+
+        /// <summary>Host: note how a joining player's game differs from this one. Returns the text sent back to them.</summary>
+        string Compare(string playerName, string theirVersion, List<string> theirMods)
+        {
+            var notes = new List<string>();
+            string mine = _game.GameVersion ?? "";
+            if (!string.IsNullOrEmpty(theirVersion) && theirVersion != mine)
+                notes.Add("game version " + theirVersion + " vs host " + mine);
+
+            var hostMods = new HashSet<string>(_game.OtherMods ?? new List<string>());
+            var joinMods = new HashSet<string>(theirMods ?? new List<string>());
+            var onlyHost = hostMods.Where(x => !joinMods.Contains(x)).OrderBy(x => x).ToList();
+            var onlyJoin = joinMods.Where(x => !hostMods.Contains(x)).OrderBy(x => x).ToList();
+            if (onlyHost.Count > 0) notes.Add("only the host has: " + string.Join(", ", onlyHost.Take(8).ToArray()) + (onlyHost.Count > 8 ? "..." : ""));
+            if (onlyJoin.Count > 0) notes.Add("only " + playerName + " has: " + string.Join(", ", onlyJoin.Take(8).ToArray()) + (onlyJoin.Count > 8 ? "..." : ""));
+
+            if (notes.Count == 0) return "";
+            string text = playerName + " differs from the host - " + string.Join("; ", notes.ToArray()) + ". Expect things to drift apart until these match.";
+            Warnings.Add(text);
+            _game.Log(text);
+            return text;
+        }
+
+        /// <summary>Client: ask the host for a fresh save because this game has drifted.</summary>
+        public void RequestResync()
+        {
+            if (Mode != SessionMode.Client || !_welcomed) return;
+            _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync }));
+            SaveNotice = "Asked the host for a fresh save...";
+        }
+
+        // ---------------------------------------------------------------- belongings
+
+        void SyncBelongingsTick()
+        {
+            if (!SyncBelongings || !_game.InGame) return;
+            if (Mode == SessionMode.Client && (!_welcomed || AreaMismatch)) return;
+
+            SyncEquipment();
+
+            if (Mode == SessionMode.Host)
+            {
+                if (_connToPlayer.Count == 0) return;
+                _sinceInventorySent += BelongingsInterval;
+                InventoryState mine = _game.GetInventory();
+                if (mine == null) return;
+                if (_hostInventory != null && mine.SameAs(_hostInventory) && _sinceInventorySent < InventoryResendInterval) return;
+                _hostInventory = mine;
+                _sinceInventorySent = 0;
+                ToPlayers(Protocol.Encode(new Message { Type = MsgType.Inventory, Inventory = mine }));
+                return;
+            }
+
+            // Client.
+            if (_hostInventory == null) return;
+            InventoryState local = _game.GetInventory();
+            if (local == null) return;
+
+            // Anything that appeared here since the last look was picked up on this machine: ask the host
+            // to take it too, and leave it in place for a few seconds while the host answers.
+            if (_prevLocal != null)
+            {
+                var picked = new InventoryState();
+                foreach (var kv in local.Items)
+                {
+                    int before;
+                    _prevLocal.Items.TryGetValue(kv.Key, out before);
+                    if (kv.Value > before) { picked.Items[kv.Key] = kv.Value - before; _lootGrace[kv.Key] = _now + LootGraceSeconds; }
+                }
+                if (local.Gold > _prevLocal.Gold) { picked.Gold = local.Gold - _prevLocal.Gold; _goldGraceUntil = _now + LootGraceSeconds; }
+                if (picked.Items.Count > 0 || picked.Gold > 0)
+                    _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.LootTake, Inventory = picked }));
+            }
+
+            foreach (string expired in _lootGrace.Where(kv => kv.Value <= _now).Select(kv => kv.Key).ToList()) _lootGrace.Remove(expired);
+            _game.ApplyInventory(_hostInventory, _lootGrace.Keys, _goldGraceUntil > _now);
+            _prevLocal = _game.GetInventory();
+        }
+
+        void SyncEquipment()
+        {
+            foreach (PartySlot slot in Party)
+            {
+                if (OwnerOf(slot.UnitId) == LocalId)
+                {
+                    // My character: tell the others when what it wears changes.
+                    _wantedEquip.Remove(slot.UnitId);
+                    List<string> worn = _game.GetEquipment(slot.UnitId);
+                    if (worn == null) continue;
+                    string key = string.Join("|", worn.ToArray());
+                    string sent;
+                    if (_sentEquip.TryGetValue(slot.UnitId, out sent) && sent == key) continue;
+                    _sentEquip[slot.UnitId] = key;
+                    var data = Protocol.Encode(new Message { Type = MsgType.Equip, UnitId = slot.UnitId, Slots = worn });
+                    if (Mode == SessionMode.Host) ToPlayers(data);
+                    else _net.Send(_hostConn, data);
+                }
+                else
+                {
+                    // Someone else's character: keep nudging it towards what its owner reported.
+                    List<string> wanted;
+                    if (_wantedEquip.TryGetValue(slot.UnitId, out wanted)) _game.ApplyEquipment(slot.UnitId, wanted);
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------- automatic save handoff (host)
+
+        /// <summary>Host: save soon and send the result to everyone, who load it automatically.</summary>
+        public void RequestHandoff(string reason)
+        {
+            if (Mode != SessionMode.Host || !AutoSendSaves || _connToPlayer.Count == 0) return;
+            _handoffReason = reason;
+            if (_handoff == Handoff.Saving) return;
+            _handoff = Handoff.Settling;
+            _handoffTimer = 0;
+        }
+
+        void HandoffTick(float dt)
+        {
+            if (!_game.InGame) return;
+
+            // Watch for the things only the host's game knows happened.
+            string area = _game.AreaId;
+            int levels = _game.PartyLevelSum;
+            double hours = _game.GameHours;
+            if (_watchArea != null)
+            {
+                if (area != _watchArea) RequestHandoff("the party travelled");
+                else if (levels != _watchLevels) RequestHandoff("someone levelled up");
+                else if (hours - _watchHours >= RestJumpHours) RequestHandoff("the party rested");
+            }
+            _watchArea = area; _watchLevels = levels; _watchHours = hours;
+
+            _handoffTimer += dt;
+            if (_handoff == Handoff.Settling && _handoffTimer >= HandoffSettleSeconds && _saveQueue.Count == 0)
+            {
+                if (_connToPlayer.Count == 0) { _handoff = Handoff.Idle; return; }
+                if (_game.BeginSave())
+                {
+                    _handoff = Handoff.Saving;
+                    _handoffTimer = 0;
+                    SaveNotice = "Saving for the others (" + _handoffReason + ")...";
+                }
+                else if (_handoffTimer > HandoffSaveTimeout)
+                {
+                    _handoff = Handoff.Idle;
+                    SaveNotice = "Could not save automatically (" + _handoffReason + "). Save and press the send button.";
+                }
+            }
+            else if (_handoff == Handoff.Saving)
+            {
+                if (!_game.SaveInProgress)
+                {
+                    _handoff = Handoff.Idle;
+                    SendLatestSave();
+                }
+                else if (_handoffTimer > HandoffSaveTimeout)
+                {
+                    _handoff = Handoff.Idle;
+                    SaveNotice = "The automatic save did not finish. Save and press the send button.";
+                }
+            }
+        }
+
+        /// <summary>Host only: send to every connection that has completed the join handshake.</summary>
+        void ToPlayers(byte[] data, int exceptConn = -1)
+        {
+            foreach (int conn in _connToPlayer.Keys)
+                if (conn != exceptConn) _net.Send(conn, data);
+        }
+
+        static string Clean(string name)
+        {
+            name = (name ?? "").Trim();
+            if (name.Length == 0) name = "Player";
+            if (name.Length > 24) name = name.Substring(0, 24);
+            return name;
+        }
+    }
+}

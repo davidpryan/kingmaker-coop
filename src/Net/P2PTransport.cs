@@ -1,0 +1,340 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+
+namespace KingmakerCoop.Net
+{
+    /// <summary>
+    /// The handful of lobby and peer-to-peer calls the mod needs from Steam. The real implementation is
+    /// SteamBackend; tests use a fake, so everything in P2PTransport can be checked without Steam.
+    /// Nothing here relies on Steam callbacks arriving: membership, session requests and call results
+    /// are all polled, because callbacks registered from a mod are not always delivered.
+    /// </summary>
+    public interface IP2PBackend
+    {
+        ulong MyId { get; }
+        void Pump();
+        /// <summary>Starts creating a friends-only lobby. Poll LobbyResult afterwards.</summary>
+        void CreateLobby(int maxMembers);
+        void JoinLobby(ulong lobby);
+        /// <summary>0 = still waiting, 1 = failed, otherwise the lobby id that was created or entered.</summary>
+        ulong LobbyResult { get; }
+        void LeaveLobby(ulong lobby);
+        ulong LobbyOwner(ulong lobby);
+        List<ulong> LobbyMembers(ulong lobby);
+        void SetLobbyData(ulong lobby, string key, string value);
+        string GetLobbyData(ulong lobby, string key);
+        /// <summary>Reliable send. False means "not now" (buffer full, message too large): keep it and retry.</summary>
+        bool Send(ulong to, byte[] data);
+        bool TryRead(out ulong from, out byte[] data);
+        void Accept(ulong user);
+        void Close(ulong user);
+        /// <summary>Lets friends use "Join Game" on the host in their friends list.</summary>
+        void SetJoinable(ulong lobby);
+        void OpenInviteDialog(ulong lobby);
+        List<KeyValuePair<ulong, string>> OnlineFriends();
+        bool Invite(ulong lobby, ulong friend);
+    }
+
+    /// <summary>
+    /// Transport over a Steam lobby: the host opens a friends-only lobby, friends join it, and messages
+    /// travel through Steam's relay, so nobody types addresses or forwards ports.
+    /// Created, polled and disposed on the game thread.
+    /// </summary>
+    public class P2PTransport : ITransport
+    {
+        public const int MaxPlayers = 8;
+        /// <summary>Largest piece handed to Steam in one send; bigger messages are split and rejoined.</summary>
+        public const int PieceBytes = 200 * 1024;
+        const byte KConnect = 0, KAccept = 1, KData = 2, KPart = 3, KLast = 4, KBye = 5, KPing = 6;
+        const double HousekeepingSeconds = 2, PingSeconds = 1, ConnectTimeoutSeconds = 30;
+        /// <summary>Long, because a player sitting in a loading screen sends nothing for a while.</summary>
+        public double SilentPeerSeconds = 120;
+
+        class Peer
+        {
+            public ulong Id;
+            public int Conn;
+            public uint Run;                 // the joiner's number for this run of their game
+            public double LastHeard;
+            public readonly Queue<byte[]> Outbox = new Queue<byte[]>();
+            public MemoryStream Partial;
+        }
+
+        readonly IP2PBackend _steam;
+        readonly bool _isHost;
+        readonly string _modTag;
+        readonly ConcurrentQueue<NetEvent> _events = new ConcurrentQueue<NetEvent>();
+        readonly Dictionary<ulong, Peer> _peers = new Dictionary<ulong, Peer>();
+        readonly Dictionary<int, Peer> _byConn = new Dictionary<int, Peer>();
+        readonly Stopwatch _clock = Stopwatch.StartNew();
+        readonly uint _myRun;
+
+        ulong _lobby, _host;
+        bool _waitingForLobby = true, _connected, _disposed, _gaveUp;
+        double _nextHousekeeping, _nextPing, _startedAt;
+        int _nextConn;
+
+        public bool IsHost { get { return _isHost; } }
+        public bool LobbyReady { get { return _lobby != 0; } }
+        public ulong LobbyId { get { return _lobby; } }
+        public int ConnectionCount { get { return _byConn.Count; } }
+        /// <summary>For tests: seconds on this transport's clock.</summary>
+        double Now { get { return _clock.Elapsed.TotalSeconds; } }
+
+        P2PTransport(IP2PBackend steam, bool isHost, string modTag)
+        {
+            _steam = steam;
+            _isHost = isHost;
+            _modTag = modTag;
+            _myRun = (uint)new Random(Guid.NewGuid().GetHashCode()).Next(1, int.MaxValue);
+            _startedAt = Now;
+        }
+
+        public static P2PTransport Host(IP2PBackend steam, string modTag)
+        {
+            var t = new P2PTransport(steam, true, modTag);
+            steam.CreateLobby(MaxPlayers);
+            return t;
+        }
+
+        public static P2PTransport Join(IP2PBackend steam, ulong lobby, string modTag)
+        {
+            var t = new P2PTransport(steam, false, modTag);
+            steam.JoinLobby(lobby);
+            return t;
+        }
+
+        public bool TryDequeue(out NetEvent e) { return _events.TryDequeue(out e); }
+
+        public void InviteFriends() { if (_isHost && _lobby != 0) _steam.OpenInviteDialog(_lobby); }
+        public List<KeyValuePair<ulong, string>> OnlineFriends() { return _steam.OnlineFriends(); }
+        public bool Invite(ulong friend) { return _isHost && _lobby != 0 && _steam.Invite(_lobby, friend); }
+
+        // ---------------------------------------------------------------- per frame
+
+        public void Poll()
+        {
+            if (_disposed) return;
+            _steam.Pump();
+            double now = Now;
+
+            if (_waitingForLobby) { CheckLobby(now); if (_waitingForLobby || _disposed) return; }
+
+            ulong from;
+            byte[] packet;
+            while (!_disposed && _steam.TryRead(out from, out packet))
+                if (packet != null && packet.Length >= 5) Receive(from, packet, now);
+
+            if (now >= _nextHousekeeping) { _nextHousekeeping = now + HousekeepingSeconds; Housekeeping(now); }
+
+            if (now >= _nextPing)
+            {
+                _nextPing = now + PingSeconds;
+                if (_isHost) foreach (Peer p in _peers.Values) Raw(p.Id, KPing, p.Run, null);
+                else if (_connected) Raw(_host, KPing, _myRun, null);
+                else Raw(_host, KConnect, _myRun, null);          // keep knocking until the host answers
+            }
+
+            if (!_isHost && !_connected && !_gaveUp && now - _startedAt > ConnectTimeoutSeconds)
+            {
+                _gaveUp = true;
+                _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, Text = "Could not connect: the host did not answer through Steam" });
+            }
+
+            foreach (Peer p in _peers.Values)
+                while (p.Outbox.Count > 0 && _steam.Send(p.Id, p.Outbox.Peek())) p.Outbox.Dequeue();
+        }
+
+        void CheckLobby(double now)
+        {
+            ulong result = _steam.LobbyResult;
+            if (result == 0)
+            {
+                if (now - _startedAt > ConnectTimeoutSeconds) result = 1;
+                else return;
+            }
+            _waitingForLobby = false;
+            if (result == 1)
+            {
+                _gaveUp = true;
+                _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, Text = _isHost ? "Steam could not create a lobby" : "Could not connect: Steam refused the lobby (it may be closed or full)" });
+                return;
+            }
+            _lobby = result;
+            if (_isHost)
+            {
+                _steam.SetLobbyData(_lobby, "mod", _modTag);
+                _steam.SetLobbyData(_lobby, "protocol", Protocol.Version.ToString());
+                _steam.SetJoinable(_lobby);
+                _events.Enqueue(new NetEvent { Kind = NetEventKind.Info, Text = "Hosting through Steam - invite friends below" });
+            }
+            else
+            {
+                if (_steam.GetLobbyData(_lobby, "mod") != _modTag)
+                {
+                    _gaveUp = true;
+                    _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, Text = "Could not connect: that Steam lobby is not a game of this mod" });
+                    return;
+                }
+                _host = _steam.LobbyOwner(_lobby);
+                _steam.Accept(_host);
+                _startedAt = now;
+                _events.Enqueue(new NetEvent { Kind = NetEventKind.Info, Text = "In the Steam lobby, contacting the host..." });
+            }
+        }
+
+        void Housekeeping(double now)
+        {
+            List<ulong> members = _steam.LobbyMembers(_lobby);
+            if (_isHost)
+            {
+                // Accept by polling: only lobby members may talk to the host.
+                foreach (ulong m in members) if (m != _steam.MyId) _steam.Accept(m);
+                foreach (Peer p in _peers.Values.ToList())
+                    if (!members.Contains(p.Id) || now - p.LastHeard > SilentPeerSeconds) Drop(p, true);
+            }
+            else
+            {
+                _steam.Accept(_host);
+                Peer host;
+                if (_peers.TryGetValue(_host, out host) && (!members.Contains(_host) || now - host.LastHeard > SilentPeerSeconds)) Drop(host, true);
+            }
+        }
+
+        // ---------------------------------------------------------------- packets
+
+        void Receive(ulong from, byte[] packet, double now)
+        {
+            byte kind = packet[0];
+            uint run = BitConverter.ToUInt32(packet, 1);
+            Peer peer;
+            _peers.TryGetValue(from, out peer);
+
+            if (_isHost)
+            {
+                if (kind == KConnect)
+                {
+                    if (peer != null && peer.Run != run) { Drop(peer, true); peer = null; }   // same account, restarted game
+                    if (peer == null)
+                    {
+                        if (_peers.Count >= MaxPlayers || !_steam.LobbyMembers(_lobby).Contains(from)) return;
+                        peer = Register(from, run, now);
+                    }
+                    peer.LastHeard = now;
+                    Raw(from, KAccept, run, null);
+                    return;
+                }
+                if (peer == null || peer.Run != run) return;      // stranger, or a leftover from an earlier run
+            }
+            else
+            {
+                if (from != _host || run != _myRun) return;
+                if (kind == KAccept)
+                {
+                    if (!_connected) { _connected = true; Register(from, run, now); }
+                    return;
+                }
+                if (peer == null) return;
+            }
+
+            peer.LastHeard = now;
+            switch (kind)
+            {
+                case KData:
+                    Deliver(peer, packet, 5, packet.Length - 5);
+                    break;
+                case KPart:
+                case KLast:
+                    if (peer.Partial == null) peer.Partial = new MemoryStream();
+                    peer.Partial.Write(packet, 5, packet.Length - 5);
+                    if (peer.Partial.Length > Protocol.MaxMessageBytes) { Drop(peer, true); return; }
+                    if (kind == KLast)
+                    {
+                        byte[] whole = peer.Partial.ToArray();
+                        peer.Partial = null;
+                        Deliver(peer, whole, 0, whole.Length);
+                    }
+                    break;
+                case KBye:
+                    Drop(peer, true);
+                    break;
+            }
+        }
+
+        void Deliver(Peer peer, byte[] buffer, int offset, int length)
+        {
+            if (length <= 0 || length > Protocol.MaxMessageBytes) return;
+            var body = new byte[length];
+            Buffer.BlockCopy(buffer, offset, body, 0, length);
+            _events.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = peer.Conn, Data = body });
+        }
+
+        Peer Register(ulong id, uint run, double now)
+        {
+            var p = new Peer { Id = id, Conn = ++_nextConn, Run = run, LastHeard = now };
+            _peers[id] = p;
+            _byConn[p.Conn] = p;
+            _events.Enqueue(new NetEvent { Kind = NetEventKind.Connected, ConnId = p.Conn });
+            return p;
+        }
+
+        void Drop(Peer p, bool notify)
+        {
+            if (!_peers.Remove(p.Id)) return;
+            _byConn.Remove(p.Conn);
+            _steam.Close(p.Id);
+            if (!_isHost) _connected = false;
+            if (notify && !_disposed) _events.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = p.Conn });
+        }
+
+        static byte[] Frame(byte kind, uint run, byte[] payload, int offset, int length)
+        {
+            var packet = new byte[length + 5];
+            packet[0] = kind;
+            Buffer.BlockCopy(BitConverter.GetBytes(run), 0, packet, 1, 4);
+            if (length > 0) Buffer.BlockCopy(payload, offset, packet, 5, length);
+            return packet;
+        }
+
+        /// <summary>Control packets are small and repeated, so a failed send is simply dropped.</summary>
+        void Raw(ulong to, byte kind, uint run, byte[] payload)
+        {
+            _steam.Send(to, Frame(kind, run, payload, 0, payload == null ? 0 : payload.Length));
+        }
+
+        public void Send(int connId, byte[] payload)
+        {
+            Peer p;
+            if (_disposed || !_byConn.TryGetValue(connId, out p)) return;
+            if (payload.Length <= PieceBytes) { p.Outbox.Enqueue(Frame(KData, p.Run, payload, 0, payload.Length)); return; }
+            for (int offset = 0; offset < payload.Length; offset += PieceBytes)
+            {
+                int n = Math.Min(PieceBytes, payload.Length - offset);
+                bool last = offset + n >= payload.Length;
+                p.Outbox.Enqueue(Frame(last ? KLast : KPart, p.Run, payload, offset, n));
+            }
+        }
+
+        public void Disconnect(int connId)
+        {
+            Peer p;
+            if (!_byConn.TryGetValue(connId, out p)) return;
+            Raw(p.Id, KBye, p.Run, null);
+            Drop(p, true);
+        }
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            foreach (Peer p in _peers.Values.ToList()) { Raw(p.Id, KBye, p.Run, null); _steam.Close(p.Id); }
+            _peers.Clear();
+            _byConn.Clear();
+            if (_lobby != 0) _steam.LeaveLobby(_lobby);
+        }
+    }
+}

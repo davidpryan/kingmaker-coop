@@ -1,0 +1,256 @@
+// Runs a host and two clients in one process over localhost with a fake game. Not part of the mod.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using KingmakerCoop;
+using KingmakerCoop.Net;
+
+class FakeGame : IGame {
+    public string Name; public bool InGame { get; set; } public string AreaId { get; set; } public bool Paused { get; set; }
+    public List<CommandMsg> Executed = new List<CommandMsg>(); public List<UnitSnapshot> Applied; public List<string> Logs = new List<string>();
+    public string SaveFolder { get; set; }
+    public FakeGame(string n) { Name = n; InGame = true; AreaId = "Oleg"; SaveFolder = Path.Combine(Path.GetTempPath(), "cooptest-" + Guid.NewGuid().ToString("N"), n); Directory.CreateDirectory(SaveFolder); GameVersion = "2.1.7"; OtherMods = new List<string> { "TurnBased 1.0.9" }; PartyLevelSum = 12; GameHours = 100; }
+    public List<PartySlot> GetParty() { return new List<PartySlot> { new PartySlot { UnitId = "u-main", Name = "Baron" }, new PartySlot { UnitId = "u-amiri", Name = "Amiri" }, new PartySlot { UnitId = "u-linzi", Name = "Linzi" } }; }
+    public void Execute(CommandMsg c) { Executed.Add(c); }
+    public List<UnitSnapshot> Snapshot() { return new List<UnitSnapshot> { new UnitSnapshot { UnitId = "u-amiri", X = 1, Y = 2, Z = 3, Damage = 7, HasBuffs = true, Buffs = new List<BuffSnapshot> { new BuffSnapshot { Guid = "stunned", SecondsLeft = 5.5f }, new BuffSnapshot { Guid = "aura", SecondsLeft = -1 } } }, new UnitSnapshot { UnitId = "wolf", Damage = 30, Dead = true, BlueprintGuid = "wolf-bp" } }; }
+    public void ApplySnapshot(List<UnitSnapshot> u) { Applied = u; }
+    public void Log(string t) { Logs.Add(t); }
+
+    // belongings
+    public InventoryState Inv = new InventoryState { Gold = 100, Xp = 500, Items = new Dictionary<string, int> { { "potion", 3 }, { "sword", 1 } } };
+    public Dictionary<string, int> Chest = new Dictionary<string, int>();   // loot lying in the area (host's copy matters)
+    public long ChestGold;
+    public Dictionary<string, List<string>> Worn = new Dictionary<string, List<string>>();
+    public InventoryState GetInventory() { return new InventoryState { Gold = Inv.Gold, Xp = Inv.Xp, Items = new Dictionary<string, int>(Inv.Items) }; }
+    public void ApplyInventory(InventoryState host, ICollection<string> keep, bool keepGold)
+    {
+        foreach (var kv in host.Items) { int have; Inv.Items.TryGetValue(kv.Key, out have); if (have < kv.Value) Inv.Items[kv.Key] = kv.Value; }
+        foreach (string id in Inv.Items.Keys.ToList())
+        {
+            int want; host.Items.TryGetValue(id, out want);
+            if (Inv.Items[id] > want && !keep.Contains(id)) { if (want == 0) Inv.Items.Remove(id); else Inv.Items[id] = want; }
+        }
+        if (Inv.Gold < host.Gold || (Inv.Gold > host.Gold && !keepGold)) Inv.Gold = host.Gold;
+        if (Inv.Xp < host.Xp) Inv.Xp = host.Xp;
+    }
+    public int TakeLoot(string id, int count)
+    {
+        int there; Chest.TryGetValue(id, out there);
+        int n = Math.Min(there, count); if (n <= 0) return 0;
+        Chest[id] = there - n; int have; Inv.Items.TryGetValue(id, out have); Inv.Items[id] = have + n; return n;
+    }
+    public long TakeGold(long amount) { long n = Math.Min(ChestGold, amount); ChestGold -= n; Inv.Gold += n; return n; }
+    public List<string> GetEquipment(string unitId) { List<string> w; return Worn.TryGetValue(unitId, out w) ? new List<string>(w) : new List<string> { "", "" }; }
+    public void ApplyEquipment(string unitId, List<string> slots) { Worn[unitId] = new List<string>(slots); }
+
+    // save handoff
+    public int PartyLevelSum { get; set; }
+    public double GameHours { get; set; }
+    public int SavesStarted; public bool SaveInProgress { get; set; } public bool CanSave = true; public string Loaded; public byte[] NextSave;
+    public bool BeginSave()
+    {
+        if (!CanSave) return false;
+        SavesStarted++;
+        File.WriteAllBytes(Path.Combine(SaveFolder, "Auto_" + SavesStarted + ".zks"), NextSave ?? new byte[] { (byte)SavesStarted, 7, 7 });
+        return true;
+    }
+    public bool LoadSave(string path) { Loaded = path; LoadedBytes = File.ReadAllBytes(path); return true; }
+    public byte[] LoadedBytes;
+
+    // keeping in step
+    public string GameVersion { get; set; }
+    public List<string> OtherMods { get; set; }
+    public bool Background;
+    public void KeepRunningInBackground(bool on) { Background = on; }
+}
+
+static class LoopbackTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
+    static void Pump(params Session[] s) { for (int i = 0; i < 40; i++) { foreach (var x in s) x.Update(0.05f); Thread.Sleep(10); } }
+
+    static int Main() {
+        // protocol round trip
+        var cmd = new CommandMsg { UnitId = "u1", Kind = CommandKind.Ability, HasPoint = true, X = 1.5f, Y = -2, Z = 3, ApproachRadius = 0.3f, TargetUnitId = "t", AbilityGuid = "abc", SpellbookGuid = "sb" };
+        var back = Protocol.Decode(Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd })).Command;
+        Check(back.UnitId == "u1" && back.Kind == CommandKind.Ability && back.HasPoint && back.X == 1.5f && back.Y == -2 && back.Z == 3 && back.ApproachRadius == 0.3f && back.TargetUnitId == "t" && back.AbilityGuid == "abc" && back.SpellbookGuid == "sb", "command survives encode/decode");
+        bool threw = false; try { Protocol.Decode(new byte[] { 99 }); } catch { threw = true; }
+        Check(threw, "garbage message is rejected");
+
+        const int port = 47811;
+        var hg = new FakeGame("host"); var ag = new FakeGame("a"); var bg = new FakeGame("b");
+        bg.GameVersion = "2.1.5"; bg.OtherMods = new List<string> { "TurnBased 1.0.9", "BagOfTricks 1.14" };
+        var host = new Session(hg); var a = new Session(ag); var b = new Session(bg);
+        host.AutoSendSaves = false;   // exercised separately below
+        host.StartHost(port, "Hosty");
+        Check(host.Mode == SessionMode.Host, "host starts (" + host.Status + ")");
+        a.Join("127.0.0.1", port, "Alice"); Pump(host, a);
+        b.Join("127.0.0.1", port, "Bob"); Pump(host, a, b);
+        Check(a.Status == "Joined" && b.Status == "Joined", "both clients join");
+        Check(a.LocalId != b.LocalId && a.LocalId > 0 && b.LocalId > 0, "clients get distinct ids");
+        Check(hg.Background && ag.Background, "game keeps running in the background during a session");
+        Check(a.Warnings.Count == 0 && b.Warnings.Count == 1 && b.Warnings[0].Contains("2.1.5") && b.Warnings[0].Contains("BagOfTricks"), "a player with a different game version and mods is warned" + (b.Warnings.Count > 0 ? "" : " (none)"));
+        Check(host.Warnings.Count == 1 && host.Warnings[0].Contains("Bob"), "host sees the same warning");
+        Check(a.Players.Count == 3 && b.Party.Count == 3, "lobby reaches clients");
+        Check(a.OwnerOf("u-amiri") == Session.HostId, "host owns everything by default");
+
+        // default: a client may not order a host-owned character
+        Check(!a.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move }), "client order for host's character is cancelled locally");
+
+        host.Assign("u-amiri", a.LocalId); host.Assign("u-linzi", b.LocalId); Pump(host, a, b);
+        Check(a.OwnerOf("u-amiri") == a.LocalId && b.OwnerOf("u-amiri") == a.LocalId && b.OwnerOf("u-linzi") == b.LocalId, "assignment reaches everyone");
+
+        // client A orders its character: host and B execute it, A does not get an echo
+        Check(a.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = 9 }), "owner's order runs locally");
+        Pump(host, a, b);
+        Check(hg.Executed.Count == 1 && hg.Executed[0].X == 9, "host executes client's order");
+        Check(bg.Executed.Count == 1 && bg.Executed[0].UnitId == "u-amiri", "other client executes it");
+        Check(ag.Executed.Count == 0, "sender gets no echo");
+
+        // host no longer controls Amiri; host order for own unit reaches both clients
+        Check(!host.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move }), "host cannot order a character it gave away");
+        Check(host.OnLocalCommand("u-main", new CommandMsg { UnitId = "u-main", Kind = CommandKind.Attack, TargetUnitId = "wolf" }), "host orders its own character");
+        Pump(host, a, b);
+        Check(ag.Executed.Count == 1 && bg.Executed.Count == 2 && ag.Executed[0].TargetUnitId == "wolf", "host order reaches both clients");
+
+        // unsynced order kinds: host only
+        Check(host.OnLocalCommand("u-main", null) && !a.OnLocalCommand("u-amiri", null), "unsynced order kinds run on host only");
+
+        // forged order: B sends a command for A's unit straight to the host
+        int before = hg.Executed.Count;
+        var cheat = new Transport(); cheat.Connect("127.0.0.1", port); NetEvent ev = null; for (int i = 0; i < 100 && !cheat.TryDequeue(out ev); i++) Thread.Sleep(10);
+        cheat.Send(ev.ConnId, Protocol.Encode(new Message { Type = MsgType.Command, Command = new CommandMsg { UnitId = "u-main", Kind = CommandKind.Move } }));
+        Pump(host, a, b);
+        Check(hg.Executed.Count == before, "order from a connection that never joined is ignored");
+        cheat.Send(ev.ConnId, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = "Mallory" })); Pump(host, a, b);
+        cheat.Send(ev.ConnId, Protocol.Encode(new Message { Type = MsgType.Command, Command = new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move } }));
+        Pump(host, a, b);
+        Check(hg.Executed.Count == before && bg.Executed.Count == 2, "order for someone else's character is refused by host");
+        cheat.Send(ev.ConnId, Protocol.Encode(new Message { Type = MsgType.Command, Command = new CommandMsg { UnitId = "wolf", Kind = CommandKind.Move } }));
+        Pump(host, a, b);
+        Check(hg.Executed.Count == before && bg.Executed.Count == 2, "client cannot give orders to enemies");
+        cheat.Send(ev.ConnId, new byte[] { 200, 1, 2 }); Pump(host, a, b);
+        Check(host.Players.Count == 3, "sender of a corrupt message is dropped (" + host.Players.Count + " players)");
+        cheat.Dispose();
+
+        // pause sync both ways
+        ag.Paused = true; Pump(host, a, b);
+        Check(hg.Paused && bg.Paused, "client pause reaches host and other client");
+        hg.Paused = false; Pump(host, a, b);
+        Check(!ag.Paused && !bg.Paused, "host unpause reaches clients");
+
+        // snapshots, and area mismatch
+        Check(ag.Applied != null && ag.Applied.Count == 2 && ag.Applied[0].Damage == 7, "host corrections reach client");
+        Check(ag.Applied[0].HasBuffs && ag.Applied[0].Buffs.Count == 2 && ag.Applied[0].Buffs[0].Guid == "stunned" && ag.Applied[0].Buffs[0].SecondsLeft == 5.5f && ag.Applied[0].Buffs[1].SecondsLeft < 0, "buff list survives the trip");
+        Check(ag.Applied[1].Dead && !ag.Applied[1].HasBuffs && ag.Applied[1].Buffs.Count == 0 && ag.Applied[1].BlueprintGuid == "wolf-bp" && ag.Applied[0].BlueprintGuid == "", "death flag and unit kind survive the trip");
+        Check(a.HostDecidesOutcomes && b.HostDecidesOutcomes && !host.HostDecidesOutcomes, "only joined clients defer damage to the host");
+
+        // enemies and NPCs: host's orders are replayed, clients' own are cancelled
+        int aBefore = ag.Executed.Count, bBefore = bg.Executed.Count;
+        Check(host.OnLocalCommand("wolf", new CommandMsg { UnitId = "wolf", Kind = CommandKind.Attack, TargetUnitId = "u-main" }, false), "host runs enemy orders");
+        Check(!a.OnLocalCommand("wolf", new CommandMsg { UnitId = "wolf", Kind = CommandKind.Attack, TargetUnitId = "u-linzi" }, false), "client's own enemy AI order is cancelled");
+        Pump(host, a, b);
+        Check(ag.Executed.Count == aBefore + 1 && bg.Executed.Count == bBefore + 1 && ag.Executed.Last().UnitId == "wolf" && ag.Executed.Last().TargetUnitId == "u-main", "host's enemy order is replayed on clients");
+        Check(host.OnLocalCommand("wolf", null, false) && !a.OnLocalCommand("wolf", null, false), "unsynced enemy order kinds still only run on host");
+
+        // save transfer (two chunks plus a remainder)
+        var rng = new Random(5); var save = new byte[Protocol.SaveChunkBytes * 2 + 12345]; rng.NextBytes(save);
+        host.SendLatestSave(); Check(host.SaveNotice.StartsWith("No save files"), "sending with no saves is reported (" + host.SaveNotice + ")");
+        File.WriteAllBytes(Path.Combine(hg.SaveFolder, "Old.zks"), new byte[] { 1, 2, 3 }); File.SetLastWriteTimeUtc(Path.Combine(hg.SaveFolder, "Old.zks"), DateTime.UtcNow.AddHours(-1));
+        File.WriteAllBytes(Path.Combine(hg.SaveFolder, "Quick.zks"), save);
+        File.WriteAllBytes(Path.Combine(ag.SaveFolder, Session.ReceivedSaveFile), new byte[] { 9 }); // stale earlier transfer gets replaced
+        host.SendLatestSave(); Pump(host, a, b);
+        string got = Path.Combine(ag.SaveFolder, Session.ReceivedSaveFile);
+        Check(host.SaveNotice.StartsWith("Sent 'Quick.zks'"), "host picks its newest save and finishes sending (" + host.SaveNotice + ")");
+        Check(File.Exists(got) && File.ReadAllBytes(got).SequenceEqual(save) && File.ReadAllBytes(Path.Combine(bg.SaveFolder, Session.ReceivedSaveFile)).SequenceEqual(save), "save arrives intact on both clients");
+        Check(a.SaveNotice.StartsWith("Loading") && ag.Loaded == got && Directory.GetFiles(ag.SaveFolder).Length == 1, "client loads it straight away, no leftovers");
+        bg.Applied = null; bg.AreaId = "Elsewhere"; Pump(host, a, b);
+        Check(bg.Applied == null && b.AreaMismatch && !a.AreaMismatch, "corrections skipped and warning raised when areas differ");
+
+        // ---- belongings: host inventory is mirrored
+        bg.AreaId = "Oleg"; Pump(host, a, b); Pump(host, a, b);
+        hg.Inv.Items["potion"] = 5; hg.Inv.Items.Remove("sword"); hg.Inv.Items["wand"] = 1; hg.Inv.Gold = 250; hg.Inv.Xp = 900;
+        Pump(host, a, b); Pump(host, a, b);
+        Check(ag.Inv.Items.ContainsKey("wand") && ag.Inv.Items["potion"] == 5 && !ag.Inv.Items.ContainsKey("sword") && ag.Inv.Gold == 250 && ag.Inv.Xp == 900, "client inventory, gold and XP follow the host");
+
+        // a client picks up loot that the host's chest really holds: confirmed and shared
+        hg.Chest["gem"] = 2; hg.ChestGold = 40;
+        ag.Inv.Items["gem"] = 2; ag.Inv.Gold += 40;
+        Pump(host, a, b); Pump(host, a, b);
+        Check(hg.Inv.Items.ContainsKey("gem") && hg.Inv.Items["gem"] == 2 && hg.Chest["gem"] == 0 && hg.Inv.Gold == 290 && hg.ChestGold == 0, "client loot is taken from the host's chest into the host inventory");
+        Check(ag.Inv.Items["gem"] == 2 && bg.Inv.Items.ContainsKey("gem") && bg.Inv.Items["gem"] == 2 && bg.Inv.Gold == 290 && ag.Inv.Gold == 290, "looted items and gold reach every player");
+
+        // a client claims loot the host does not have: it is not created, and disappears after the grace period
+        ag.Inv.Items["crown"] = 1; ag.Inv.Gold += 5000;
+        Pump(host, a, b);
+        Check(ag.Inv.Items.ContainsKey("crown"), "unconfirmed pickup stays during the grace period");
+        for (int i = 0; i < 4; i++) Pump(host, a, b);
+        Check(!hg.Inv.Items.ContainsKey("crown") && hg.Inv.Gold == 290 && !ag.Inv.Items.ContainsKey("crown") && ag.Inv.Gold == 290, "loot the host cannot find is not created");
+
+        // host sells something: clients lose it without reporting it as a pickup
+        int chestBefore = hg.Chest["gem"]; hg.Inv.Items["potion"] = 1; Pump(host, a, b); Pump(host, a, b);
+        Check(ag.Inv.Items["potion"] == 1 && hg.Inv.Items["potion"] == 1 && hg.Chest["gem"] == chestBefore, "host-side removals propagate");
+
+        // ---- equipment follows the owner (amiri belongs to A, linzi to B, main to host)
+        ag.Worn["u-amiri"] = new List<string> { "greatsword", "" }; hg.Worn["u-main"] = new List<string> { "", "shield" };
+        Pump(host, a, b); Pump(host, a, b);
+        Check(hg.Worn.ContainsKey("u-amiri") && hg.Worn["u-amiri"][0] == "greatsword" && bg.Worn.ContainsKey("u-amiri") && bg.Worn["u-amiri"][0] == "greatsword", "a client's equipment change reaches host and other client");
+        Check(ag.Worn.ContainsKey("u-main") && ag.Worn["u-main"][1] == "shield", "the host's equipment change reaches clients");
+        bg.Worn["u-amiri"] = new List<string> { "club", "" }; Pump(host, a, b); Pump(host, a, b);
+        Check(hg.Worn["u-amiri"][0] == "greatsword" && bg.Worn["u-amiri"][0] == "greatsword", "a non-owner cannot change someone else's equipment");
+
+        // ---- stale corrections: only the newest is applied after a stall
+        Thread.Sleep(900); for (int i = 0; i < 20; i++) { host.Update(0.3f); Thread.Sleep(5); }
+        Thread.Sleep(200); ag.Applied = null; a.Update(0.01f);
+        Check(ag.Applied != null, "after a stall the newest correction is applied in one step");
+
+        // ---- automatic save handoff
+        host.AutoSendSaves = true;
+        hg.NextSave = new byte[] { 1, 2, 3, 4, 5 };
+        hg.AreaId = "Trading Post"; for (int i = 0; i < 5; i++) Pump(host, a, b);
+        Check(hg.SavesStarted == 1 && ag.Loaded != null && ag.LoadedBytes.SequenceEqual(hg.NextSave) && bg.Loaded != null, "area change: host saves, clients load automatically (" + host.SaveNotice + ")");
+        ag.AreaId = "Trading Post"; bg.AreaId = "Trading Post";
+        ag.Loaded = null; hg.PartyLevelSum = 13; for (int i = 0; i < 5; i++) Pump(host, a, b);
+        Check(hg.SavesStarted == 2 && ag.Loaded != null, "level-up triggers a handoff");
+        ag.Loaded = null; hg.GameHours += 8; for (int i = 0; i < 5; i++) Pump(host, a, b);
+        Check(hg.SavesStarted == 3 && ag.Loaded != null, "resting triggers a handoff");
+        ag.Loaded = null; hg.GameHours += 0.5; for (int i = 0; i < 4; i++) Pump(host, a, b);
+        Check(hg.SavesStarted == 3 && ag.Loaded == null, "ordinary play does not trigger one");
+        a.RequestResync(); for (int i = 0; i < 5; i++) Pump(host, a, b);
+        Check(hg.SavesStarted == 4 && ag.Loaded != null, "a client can ask for a resync");
+        a.RequestResync(); for (int i = 0; i < 4; i++) Pump(host, a, b);
+        Check(hg.SavesStarted == 4, "resync requests are rate-limited");
+        b.AutoLoadSaves = false; bg.Loaded = null; ag.Loaded = null; hg.PartyLevelSum = 14; for (int i = 0; i < 5; i++) Pump(host, a, b);
+        Check(ag.Loaded != null && bg.Loaded == null && b.SaveNotice.StartsWith("Received"), "a client can opt out of automatic loading");
+        hg.CanSave = false; int saves = hg.SavesStarted; hg.PartyLevelSum = 15; for (int i = 0; i < 4; i++) Pump(host, a, b);
+        Check(hg.SavesStarted == saves, "handoff waits while the game cannot save"); hg.CanSave = true; for (int i = 0; i < 4; i++) Pump(host, a, b);
+        Check(hg.SavesStarted == saves + 1, "and goes ahead once it can");
+        host.AutoSendSaves = false;
+
+        // version mismatch
+        var old = new Transport(); old.Connect("127.0.0.1", port); for (int i = 0; i < 100 && !old.TryDequeue(out ev); i++) Thread.Sleep(10);
+        old.Send(ev.ConnId, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = 999, Text = "Old" })); Pump(host, a, b);
+        NetEvent reply = null; Message rm = null; int replies = 0; while (old.TryDequeue(out reply)) if (reply.Kind == NetEventKind.Data) { replies++; rm = Protocol.Decode(reply.Data); }
+        Check(rm != null && rm.Type == MsgType.Reject && replies == 1 && host.Players.Count == 3, "wrong mod version is rejected and gets no game data (reply=" + (rm == null ? "none" : rm.Type.ToString()) + ", players=" + host.Players.Count + ")");
+        old.Dispose();
+
+        // a client leaving returns its characters to the host
+        a.Stop(); Pump(host, b);
+        Check(!ag.Background, "background running is switched back off on leaving");
+        Check(host.Players.Count == 2 && host.OwnerOf("u-amiri") == Session.HostId && b.OwnerOf("u-amiri") == Session.HostId, "leaver's character returns to host");
+
+        // host leaving
+        host.Stop(); Pump(b);
+        Check(b.Mode == SessionMode.Offline && b.Status.Contains("Disconnected"), "client notices host leaving");
+        Check(b.OnLocalCommand("u-main", null), "offline play is untouched");
+
+        // joining nobody
+        var c = new Session(new FakeGame("c")); c.Join("127.0.0.1", 47812, "Carol"); for (int i = 0; i < 300 && c.Mode != SessionMode.Offline; i++) { c.Update(0.05f); Thread.Sleep(10); }
+        Check(c.Mode == SessionMode.Offline && c.Status.Contains("Could not connect"), "failed connection is reported (" + c.Status + ")");
+
+        Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
+        return failed + P2PTest.Run();
+    }
+}

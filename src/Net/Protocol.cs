@@ -1,0 +1,344 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+
+namespace KingmakerCoop.Net
+{
+    public enum MsgType : byte { Hello = 1, Welcome = 2, Reject = 3, Lobby = 4, Command = 5, Pause = 6, Snapshot = 7, SaveBegin = 8, SaveChunk = 9, SaveEnd = 10, Inventory = 11, LootTake = 12, Equip = 13, Resync = 14 }
+
+    public enum CommandKind : byte { Move = 1, Attack = 2, Ability = 3, Interact = 4 }
+
+    public class PlayerInfo
+    {
+        public int Id;
+        public string Name = "";
+    }
+
+    /// <summary>One controllable party member and the player who owns it.</summary>
+    public class PartySlot
+    {
+        public string UnitId = "";
+        public string Name = "";
+        public int OwnerId;
+    }
+
+    /// <summary>A player order for one unit, in a form that can cross the network.</summary>
+    public class CommandMsg
+    {
+        public string UnitId = "";
+        public CommandKind Kind;
+        public bool HasPoint;
+        public float X, Y, Z;
+        public float ApproachRadius;
+        public string TargetUnitId = "";
+        public string AbilityGuid = "";
+        public string SpellbookGuid = "";
+    }
+
+    /// <summary>The party's shared belongings: how many of each item (by blueprint), gold and experience.</summary>
+    public class InventoryState
+    {
+        public long Gold;
+        public int Xp;
+        public Dictionary<string, int> Items = new Dictionary<string, int>();
+
+        public bool SameAs(InventoryState other)
+        {
+            if (other == null || Gold != other.Gold || Xp != other.Xp || Items.Count != other.Items.Count) return false;
+            foreach (var kv in Items)
+            {
+                int n;
+                if (!other.Items.TryGetValue(kv.Key, out n) || n != kv.Value) return false;
+            }
+            return true;
+        }
+    }
+
+    public class BuffSnapshot
+    {
+        public string Guid = "";
+        /// <summary>Seconds remaining, or a negative number for a permanent buff.</summary>
+        public float SecondsLeft;
+    }
+
+    public class UnitSnapshot
+    {
+        public string UnitId = "";
+        public float X, Y, Z;
+        public int Damage;
+        public bool Dead;
+        /// <summary>Unit blueprint, sent only for units that may need pairing with a differently-numbered local copy (summons).</summary>
+        public string BlueprintGuid = "";
+        /// <summary>False when the host did not list buffs for this unit (so the client leaves them alone).</summary>
+        public bool HasBuffs;
+        public List<BuffSnapshot> Buffs = new List<BuffSnapshot>();
+    }
+
+    public class Message
+    {
+        public MsgType Type;
+
+        // Hello / Welcome / Reject
+        public int ProtocolVersion;
+        public string Text = "";      // player name (Hello) or reason (Reject)
+        public int PlayerId;          // Welcome, Pause (who paused)
+        public string GameVersion = "";              // Hello
+        public List<string> Mods = new List<string>();  // Hello: the other mods this player runs ("id version")
+
+        // Lobby / Snapshot
+        public string Area = "";
+        public List<PlayerInfo> Players = new List<PlayerInfo>();
+        public List<PartySlot> Party = new List<PartySlot>();
+        public List<UnitSnapshot> Units = new List<UnitSnapshot>();
+
+        // Command
+        public CommandMsg Command;
+
+        // Pause
+        public bool Paused;
+
+        // SaveBegin (Text = file name, Size = total bytes) / SaveChunk (Bytes)
+        public long Size;
+        public byte[] Bytes;
+        /// <summary>SaveBegin: the host asks clients to load this save as soon as it arrives.</summary>
+        public bool AutoLoad;
+
+        // Inventory (host's totals) / LootTake (what a client just picked up)
+        public InventoryState Inventory;
+
+        // Equip: UnitId plus one blueprint id per equipment slot ("" for empty)
+        public string UnitId = "";
+        public List<string> Slots = new List<string>();
+    }
+
+    public static class Protocol
+    {
+        public const int Version = 5;
+        public const int DefaultPort = 7777;
+        public const int MaxMessageBytes = 1 << 20;
+        public const int SaveChunkBytes = 256 * 1024;
+        public const long MaxSaveBytes = 512L * 1024 * 1024;
+
+        public static byte[] Encode(Message m)
+        {
+            using (var ms = new MemoryStream())
+            using (var w = new BinaryWriter(ms, Encoding.UTF8))
+            {
+                w.Write((byte)m.Type);
+                switch (m.Type)
+                {
+                    case MsgType.Hello:
+                        w.Write(m.ProtocolVersion);
+                        w.Write(m.Text ?? "");
+                        w.Write(m.GameVersion ?? "");
+                        w.Write(m.Mods.Count);
+                        foreach (string mod in m.Mods) w.Write(mod ?? "");
+                        break;
+                    case MsgType.Welcome:
+                        w.Write(m.PlayerId);
+                        w.Write(m.Text ?? "");
+                        break;
+                    case MsgType.Resync:
+                        break;
+                    case MsgType.Reject:
+                        w.Write(m.Text ?? "");
+                        break;
+                    case MsgType.Lobby:
+                        w.Write(m.Area ?? "");
+                        w.Write(m.Players.Count);
+                        foreach (var p in m.Players) { w.Write(p.Id); w.Write(p.Name ?? ""); }
+                        w.Write(m.Party.Count);
+                        foreach (var s in m.Party) { w.Write(s.UnitId ?? ""); w.Write(s.Name ?? ""); w.Write(s.OwnerId); }
+                        break;
+                    case MsgType.Command:
+                        var c = m.Command;
+                        w.Write(c.UnitId ?? "");
+                        w.Write((byte)c.Kind);
+                        w.Write(c.HasPoint);
+                        w.Write(c.X); w.Write(c.Y); w.Write(c.Z);
+                        w.Write(c.ApproachRadius);
+                        w.Write(c.TargetUnitId ?? "");
+                        w.Write(c.AbilityGuid ?? "");
+                        w.Write(c.SpellbookGuid ?? "");
+                        break;
+                    case MsgType.Pause:
+                        w.Write(m.Paused);
+                        w.Write(m.PlayerId);
+                        break;
+                    case MsgType.Snapshot:
+                        w.Write(m.Area ?? "");
+                        w.Write(m.Units.Count);
+                        foreach (var u in m.Units)
+                        {
+                            w.Write(u.UnitId ?? "");
+                            w.Write(u.X); w.Write(u.Y); w.Write(u.Z);
+                            w.Write(u.Damage);
+                            w.Write(u.Dead);
+                            w.Write(u.BlueprintGuid ?? "");
+                            w.Write(u.HasBuffs);
+                            if (u.HasBuffs)
+                            {
+                                w.Write((ushort)u.Buffs.Count);
+                                foreach (var b in u.Buffs) { w.Write(b.Guid ?? ""); w.Write(b.SecondsLeft); }
+                            }
+                        }
+                        break;
+                    case MsgType.SaveBegin:
+                        w.Write(m.Text ?? "");
+                        w.Write(m.Size);
+                        w.Write(m.AutoLoad);
+                        break;
+                    case MsgType.Inventory:
+                    case MsgType.LootTake:
+                        w.Write(m.Inventory.Gold);
+                        w.Write(m.Inventory.Xp);
+                        w.Write(m.Inventory.Items.Count);
+                        foreach (var kv in m.Inventory.Items) { w.Write(kv.Key); w.Write(kv.Value); }
+                        break;
+                    case MsgType.Equip:
+                        w.Write(m.UnitId ?? "");
+                        w.Write(m.Slots.Count);
+                        foreach (string slot in m.Slots) w.Write(slot ?? "");
+                        break;
+                    case MsgType.SaveChunk:
+                        w.Write(m.Bytes.Length);
+                        w.Write(m.Bytes);
+                        break;
+                    case MsgType.SaveEnd:
+                        break;
+                    default:
+                        throw new InvalidDataException("Unknown message type " + m.Type);
+                }
+                w.Flush();
+                return ms.ToArray();
+            }
+        }
+
+        public static Message Decode(byte[] data)
+        {
+            using (var ms = new MemoryStream(data))
+            using (var r = new BinaryReader(ms, Encoding.UTF8))
+            {
+                var m = new Message { Type = (MsgType)r.ReadByte() };
+                switch (m.Type)
+                {
+                    case MsgType.Hello:
+                        m.ProtocolVersion = r.ReadInt32();
+                        m.Text = r.ReadString();
+                        // Older builds stop here; the version check answers them before these fields matter.
+                        if (r.BaseStream.Position < r.BaseStream.Length)
+                        {
+                            m.GameVersion = r.ReadString();
+                            int mods = ReadCount(r, 500);
+                            for (int i = 0; i < mods; i++) m.Mods.Add(r.ReadString());
+                        }
+                        break;
+                    case MsgType.Welcome:
+                        m.PlayerId = r.ReadInt32();
+                        m.Text = r.ReadString();
+                        break;
+                    case MsgType.Resync:
+                        break;
+                    case MsgType.Reject:
+                        m.Text = r.ReadString();
+                        break;
+                    case MsgType.Lobby:
+                    {
+                        m.Area = r.ReadString();
+                        int players = ReadCount(r, 64);
+                        for (int i = 0; i < players; i++)
+                            m.Players.Add(new PlayerInfo { Id = r.ReadInt32(), Name = r.ReadString() });
+                        int slots = ReadCount(r, 256);
+                        for (int i = 0; i < slots; i++)
+                            m.Party.Add(new PartySlot { UnitId = r.ReadString(), Name = r.ReadString(), OwnerId = r.ReadInt32() });
+                        break;
+                    }
+                    case MsgType.Command:
+                    {
+                        var c = new CommandMsg();
+                        c.UnitId = r.ReadString();
+                        c.Kind = (CommandKind)r.ReadByte();
+                        c.HasPoint = r.ReadBoolean();
+                        c.X = r.ReadSingle(); c.Y = r.ReadSingle(); c.Z = r.ReadSingle();
+                        c.ApproachRadius = r.ReadSingle();
+                        c.TargetUnitId = r.ReadString();
+                        c.AbilityGuid = r.ReadString();
+                        c.SpellbookGuid = r.ReadString();
+                        m.Command = c;
+                        break;
+                    }
+                    case MsgType.Pause:
+                        m.Paused = r.ReadBoolean();
+                        m.PlayerId = r.ReadInt32();
+                        break;
+                    case MsgType.Snapshot:
+                    {
+                        m.Area = r.ReadString();
+                        int units = ReadCount(r, 20000);
+                        for (int i = 0; i < units; i++)
+                        {
+                            var u = new UnitSnapshot
+                            {
+                                UnitId = r.ReadString(),
+                                X = r.ReadSingle(), Y = r.ReadSingle(), Z = r.ReadSingle(),
+                                Damage = r.ReadInt32(),
+                                Dead = r.ReadBoolean(),
+                                BlueprintGuid = r.ReadString(),
+                                HasBuffs = r.ReadBoolean()
+                            };
+                            if (u.HasBuffs)
+                            {
+                                int buffs = r.ReadUInt16();
+                                for (int b = 0; b < buffs; b++)
+                                    u.Buffs.Add(new BuffSnapshot { Guid = r.ReadString(), SecondsLeft = r.ReadSingle() });
+                            }
+                            m.Units.Add(u);
+                        }
+                        break;
+                    }
+                    case MsgType.SaveBegin:
+                        m.Text = r.ReadString();
+                        m.Size = r.ReadInt64();
+                        m.AutoLoad = r.ReadBoolean();
+                        break;
+                    case MsgType.Inventory:
+                    case MsgType.LootTake:
+                    {
+                        var inv = new InventoryState { Gold = r.ReadInt64(), Xp = r.ReadInt32() };
+                        int kinds = ReadCount(r, 20000);
+                        for (int i = 0; i < kinds; i++) { string guid = r.ReadString(); inv.Items[guid] = r.ReadInt32(); }
+                        m.Inventory = inv;
+                        break;
+                    }
+                    case MsgType.Equip:
+                    {
+                        m.UnitId = r.ReadString();
+                        int slots = ReadCount(r, 128);
+                        for (int i = 0; i < slots; i++) m.Slots.Add(r.ReadString());
+                        break;
+                    }
+                    case MsgType.SaveChunk:
+                    {
+                        int n = ReadCount(r, SaveChunkBytes);
+                        m.Bytes = r.ReadBytes(n);
+                        if (m.Bytes.Length != n) throw new InvalidDataException("Truncated save chunk");
+                        break;
+                    }
+                    case MsgType.SaveEnd:
+                        break;
+                    default:
+                        throw new InvalidDataException("Unknown message type " + (byte)m.Type);
+                }
+                return m;
+            }
+        }
+
+        static int ReadCount(BinaryReader r, int max)
+        {
+            int n = r.ReadInt32();
+            if (n < 0 || n > max) throw new InvalidDataException("Bad list length " + n);
+            return n;
+        }
+    }
+}

@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Build on Windows or macOS:   dotnet build -c Release
+       Game installed somewhere else:  dotnet build -c Release -p:KingmakerDir="/path/to/Pathfinder Kingmaker"
+       Or point straight at the folder that holds Assembly-CSharp.dll:  -p:Managed="/path/to/Managed" -->
+  <PropertyGroup>
+    <TargetFramework>net46</TargetFramework>
+    <AssemblyName>KingmakerCoop</AssemblyName>
+    <RootNamespace>KingmakerCoop</RootNamespace>
+    <LangVersion>6</LangVersion>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <DefineConstants Condition="'$(NoSteam)' == 'true'">$(DefineConstants);NO_STEAM</DefineConstants>
+    <IsMac>$([MSBuild]::IsOSPlatform('OSX'))</IsMac>
+    <KingmakerDir Condition="'$(KingmakerDir)' == '' and '$(IsMac)' != 'true'">C:/Program Files (x86)/Steam/steamapps/common/Pathfinder Kingmaker</KingmakerDir>
+    <KingmakerDir Condition="'$(KingmakerDir)' == '' and '$(IsMac)' == 'true'">$(HOME)/Library/Application Support/Steam/steamapps/common/Pathfinder Kingmaker</KingmakerDir>
+    <Managed Condition="'$(Managed)' == '' and '$(IsMac)' != 'true'">$(KingmakerDir)/Kingmaker_Data/Managed</Managed>
+    <!-- macOS: the app bundle name is a guess; if the build stops here, find Assembly-CSharp.dll inside the game folder and pass -p:Managed=... -->
+    <Managed Condition="'$(Managed)' == '' and '$(IsMac)' == 'true'">$(KingmakerDir)/Kingmaker.app/Contents/Resources/Data/Managed</Managed>
+  </PropertyGroup>
+  <Target Name="CheckGameFiles" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(Managed)/Assembly-CSharp.dll')" Text="Game files not found at '$(Managed)'. Pass -p:Managed=&quot;the folder that contains Assembly-CSharp.dll&quot;." />
+    <Error Condition="!Exists('$(Managed)/UnityModManager/UnityModManager.dll')" Text="Unity Mod Manager is not installed into the game yet (no '$(Managed)/UnityModManager'). Install it first." />
+  </Target>
+  <ItemGroup>
+    <Compile Remove="tests/**" />
+    <!-- Steam invites use the game's own copy of Steamworks.NET. It is expected inside
+         Assembly-CSharp-firstpass.dll; some builds ship it as a separate DLL instead.
+         If neither has it, build with  -p:NoSteam=true  (direct IP still works). -->
+    <Compile Remove="src/Net/SteamTransport.cs" Condition="'$(NoSteam)' == 'true'" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="Assembly-CSharp"><HintPath>$(Managed)/Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Assembly-CSharp-firstpass"><HintPath>$(Managed)/Assembly-CSharp-firstpass.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine"><HintPath>$(Managed)/UnityEngine.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(Managed)/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(Managed)/UnityEngine.IMGUIModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(Managed)/UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityModManager"><HintPath>$(Managed)/UnityModManager/UnityModManager.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony12"><HintPath>$(Managed)/UnityModManager/0Harmony12.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="com.rlabrecque.steamworks.net" Condition="Exists('$(Managed)/com.rlabrecque.steamworks.net.dll')"><HintPath>$(Managed)/com.rlabrecque.steamworks.net.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Steamworks.NET" Condition="Exists('$(Managed)/Steamworks.NET.dll')"><HintPath>$(Managed)/Steamworks.NET.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>
