@@ -86,3 +86,9 @@ a fake Steam that copies the rules the mod relies on (held packets until accepte
     mcs -out:test.exe src/Net/Protocol.cs src/Net/Transport.cs src/Net/P2PTransport.cs src/Session.cs tests/LoopbackTest.cs tests/P2PTest.cs && mono test.exe
 
 `tests/GameApiStubs.cs` lists every game API the mod assumes, in one place.
+
+## Working on this mod
+
+`PROGRESS.md` has the current state and next steps, `NOTES.md` separates what is known from what is guessed, and
+`AGENTS.md` tells AI agents how to work here, including the shared playbook at
+https://github.com/cranebeaker/coop-anything that this project follows.

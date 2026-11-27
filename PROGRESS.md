@@ -16,6 +16,7 @@ Done so far:
 - Steam lobby transport (friends-only lobby, invites without the overlay, lobby number, relay) and direct-IP fallback.
 - Join-time warning when game version or installed mods differ; game keeps running when unfocused.
 - Builds on Windows and macOS from one project file (macOS path is a guess, overridable).
+- `AGENTS.md` and `CLAUDE.md` point agents at this log, the notes and the coop-anything playbook.
 - Tests: 77 checks of session rules and the Steam lobby transport against a fake game and a fake Steam.
 
 Not done:
