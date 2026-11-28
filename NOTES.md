@@ -14,7 +14,7 @@ Read from the owner's macOS Steam install (a copy made for testing) on 2026-11-2
 - SHA-256 of `Assembly-CSharp.dll`: `422b000acb46dc2ea2a6d9ee8ea5c8b0483ca5ca4cb2c5030c63411e018cd825`;
   of `Assembly-CSharp-firstpass.dll`: `515ba11d240bc9df69bca198d74e76e2c808943f75c96639f7fb832ef2508618`.
 - Game code lives at `Kingmaker.app/Contents/Resources/Data/Managed`.
-- Steam build id: **unknown** (the `appmanifest_640820.acf` file was not available). Displayed game version: **unknown**.
+- Game version as read by Unity Mod Manager at start-up: `2.1.7b`. Steam build id: **unknown**.
 - Steam library in the game: Steamworks.NET 11.0.0 (SDK 1.41) inside `Assembly-CSharp-firstpass.dll`; a `SteamManager`
   class exists in `Assembly-CSharp.dll`; `steam_api.bundle` and `CSteamworks.bundle` are in the app's Plugins.
 - Everything in these notes applies to this build. A Windows build may differ.
@@ -80,6 +80,9 @@ Read from the owner's macOS Steam install (a copy made for testing) on 2026-11-2
 - Its default method on this layout is DoorstopProxy (started through `run.sh`); Assembly was chosen so the test copy
   starts like a normal app.
 - The mod compiles against its `UnityModManager.dll` unchanged.
+- 2026-11-27, first start of the test copy (owner's report plus the manager's `Log.txt`): the modified app starts on
+  macOS (first launch took several minutes with only a bouncing Dock icon), the manager injects and opens with
+  Ctrl+F10, and it looks for mods in the folder **next to** `Kingmaker.app` (`<game dir>/Mods`), not inside the app.
 
 ## Derived
 
@@ -116,7 +119,6 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Whether Windows and macOS builds of the game are the same version and load each other's saves.
 - Whether a save reused through one `SaveInfo` overwrites cleanly each time.
 - Whether skipping damage rules on clients has side effects (on-damage triggers, concentration checks).
-- Whether macOS still starts the test copy after files inside `Kingmaker.app` were changed.
 - Whether a copy started outside Steam stays a separate game or hands over to the Steam install.
 
 ## Techniques taken from coop-anything's playbook

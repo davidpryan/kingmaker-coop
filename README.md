@@ -64,6 +64,7 @@ Other co-op mods for single-player games report the same few causes for most of 
    - If the build cannot find the `Steamworks` namespace: add `-p:NoSteam=true` (direct IP still works).
    - No .NET SDK? `tools/build-mcs.sh "<Managed folder>" "<path to 0Harmony12.dll>" "<path to UnityModManager.dll>"` builds with Mono's `mcs`.
 4. Copy `bin/Release/net46/KingmakerCoop.dll` and `Info.json` into a `KingmakerCoop` folder inside the game's `Mods` folder.
+   On macOS the `Mods` folder sits next to `Kingmaker.app`, not inside it.
 
 The same DLL works on Windows and macOS, and Windows and macOS players can play together.
 

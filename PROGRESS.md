@@ -2,6 +2,13 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-27 — test copy starts with Unity Mod Manager; mod was in the wrong folder
+
+- The owner started the test copy: it runs, Unity Mod Manager 0.33.3 injected, game version read as 2.1.7b.
+- The manager loaded 0 mods because on macOS it reads `<game dir>/Mods` (next to `Kingmaker.app`); the mod had been
+  put in `Kingmaker.app/Mods`. Copied to the right folder. Not yet restarted, so the mod itself has still never loaded.
+- Next: restart the test copy; check that "Kingmaker Co-op" is listed and reports hooks 3/3; read `Log.txt`.
+
 ## 2026-11-27 — Unity Mod Manager installed in the test copy; mod placed
 
 Done:
