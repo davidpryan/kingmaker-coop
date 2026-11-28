@@ -2,6 +2,41 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-28 — skill checks in conversations and vendor deals seen in the game, in later areas
+
+The bot moved the test copy out of the prologue with `goto-area` (Oleg's Trading Post, then Thorn River Camp). The
+host's travel sent a save each time and the client was in step after loading it. The story state is still the
+prologue's, so Oleg's is empty of people; Thorn River Camp has the bandits, Akiros, Kressle and a vendor (Jhod).
+To find material, the bot searches the game's conversations for ones the game would start now that reach a skill
+check, a vendor or a fight (`find-dialog`), starts one on the host (`start-dialog <name> [speaker]`) and steers
+answers toward the target (`answer seek check|trade|fight`).
+
+Seen in the game (runs 1128k to 1128q):
+- **Skill checks inside a conversation.** `OTP_Traps` (Perception) and `OTP_Tar` (Lore: Nature): the host rolled,
+  logged "telling the others", and the client logged "taking the host's result"; both copies were at the same
+  next cue. Counters on the two sides: 1 sent, 1 forced, each time.
+- **Seven story conversations mirrored cue for cue** (`OTP_Traps`, `OTP_Tar`, `Bokken_dialogue`,
+  `OlegDialog_OTPnormal`, `PilgrimTOE_Dialog`, `TotemPrisoners`, `Dialogue_Akiros`), each ending on both copies,
+  with the state check in step afterwards and no save asked for. One answer in `OTP_Tar` put both copies through
+  a loading screen at the same time; they came back in step.
+- **Vendor deals.** With the real vendor (Jhod Kavken) the client bought a scroll for 25 gold; the host took the
+  same item from its own copy of his stock; in step. With a party member given goods on both copies (`stock`),
+  client buy, client sell and host buy all ended in step. One state check four seconds after the Jhod purchase
+  showed the client's gold back at the old figure before it settled: a flicker to look at.
+
+Not shown:
+- **A conversation that starts a fight.** `TotemPrisoners` and `Dialogue_Akiros` were steered toward their fight
+  action and ended on both copies without a fight on either (no enemies at Oleg's; at the camp the branch the bot
+  took did not start one). So there is still no run in which a conversation turns into combat.
+- **A vendor window opened by a conversation.** `Bokken_dialogue`, `OlegDialog_OTPnormal` and `PilgrimTOE_Dialog`
+  were steered to their trade answer; nobody was trading afterwards on either copy, because the vendor those
+  conversations belong to is not in the area. The deals above were started by the bot, not by a conversation.
+
+Bot fixes on the way: a queued newer run now replaces a stale one; a failing host action is recorded instead of
+ending the run.
+
+Tests run: 119 session checks + P2P + bot checks, all passing. Built against the real libraries.
+
 ## 2026-11-28 — rest, level-up and kills run in the game; the test copy's save folder finally holds
 
 Runs p and 1128a (two copies, prologue), from the result files and logs:

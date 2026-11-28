@@ -104,6 +104,13 @@ namespace KingmakerCoop
                     Enabled = File.Exists(Path.Combine(_folder, "enable.txt"));
                     if (!Enabled) return;
                     if (ReloadIfDllChanged()) return;
+                    if (_runId != null && NewRunWaiting())
+                    {
+                        // A newer run was asked for: drop this one, leave the session, and start afresh.
+                        Say("run " + _runId + " abandoned: a newer run is waiting");
+                        Finish(false);
+                        _session.Stop();
+                    }
                     if (_runId == null) LookForRun();
                 }
                 catch (Exception ex) { Say("poll failed: " + ex.Message); }
@@ -123,6 +130,14 @@ namespace KingmakerCoop
             return true;
         }
 
+        bool NewRunWaiting()
+        {
+            string file = Path.Combine(_folder, "run.txt");
+            if (!File.Exists(file)) return false;
+            string first = File.ReadAllLines(file).Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0 && !l.StartsWith("#"));
+            return first != null && first != _runId && !File.Exists(Path.Combine(_folder, "done-" + first + "-" + _pid + ".txt"));
+        }
+
         void LookForRun()
         {
             string file = Path.Combine(_folder, "run.txt");
@@ -137,7 +152,7 @@ namespace KingmakerCoop
             _step = 0; _passed = 0; _failed = 0; _results.Clear(); _waitingReply = false; _loadAsked = false; _clientAnnounced = false; _checkStep = -1;
 
             if (_session.Mode == SessionMode.Host) _role = Role.Host;
-            else if (_session.Mode == SessionMode.Client) _role = Role.Client;
+            else if (_session.Mode == SessionMode.Client && _session.Welcomed) _role = Role.Client;
             else
             {
                 // Both copies see the same folder; whoever creates the lock file first hosts.
@@ -245,7 +260,9 @@ namespace KingmakerCoop
             }
             else if (w[0] == "H" && w.Length > 1)
             {
-                string result = HostAction(w.Skip(1).ToArray());
+                string result;
+                try { result = HostAction(w.Skip(1).ToArray()); }
+                catch (Exception ex) { result = "fail: " + ex.GetType().Name + ": " + ex.Message; _game.Log("BOT action failed: " + ex); }
                 Record(result.StartsWith("ok"), line + " -> " + result);
                 _step++; _nextAt = _clock + 0.5f;
             }

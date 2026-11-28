@@ -1171,7 +1171,7 @@ namespace KingmakerCoop
         readonly Queue<bool> _hostChecks = new Queue<bool>();
         float _dialogClock;
         const float DialogStepDelay = 0.4f, DialogStepPatience = 25f;
-        public int DialogsMirrored, DialogsOutOfStep;
+        public int DialogsMirrored, DialogsOutOfStep, ChecksSent, ChecksForced;
 
         bool Mirroring { get { return Session != null && Session.Mode != SessionMode.Offline; } }
         static Kingmaker.Controllers.Dialog.DialogController Dialogs { get { return Game.Instance.DialogController; } }
@@ -1234,6 +1234,8 @@ namespace KingmakerCoop
             if (!Mirroring || Session.Mode != SessionMode.Client || check == null) return;
             if (Game.Instance.CurrentMode != GameModeType.Dialog || _hostChecks.Count == 0) return;
             check.EnsureSuccess = _hostChecks.Dequeue();
+            ChecksForced++;
+            Log("Skill check " + check.StatType + " in the conversation: taking the host's result (" + (check.EnsureSuccess == true ? "passed" : "failed") + ")");
         }
 
         /// <summary>Hook, after a skill check: the host tells the others how a check inside a conversation went.</summary>
@@ -1241,6 +1243,8 @@ namespace KingmakerCoop
         {
             if (!Mirroring || Session.Mode != SessionMode.Host || check == null) return;
             if (Game.Instance.CurrentMode != GameModeType.Dialog) return;
+            ChecksSent++;
+            Log("Skill check " + check.StatType + " in the conversation " + (check.IsPassed ? "passed" : "failed") + "; telling the others");
             Session.SendGame("dialog.check", new Dictionary<string, string> { { "passed", check.IsPassed ? "1" : "0" }, { "stat", check.StatType.ToString() } });
         }
 
@@ -1701,11 +1705,116 @@ namespace KingmakerCoop
 
 
 #endif
+#if !COOP_STUBS
+            if (w[0] == "people")
+            {
+                // Who is here: conversations on offer and vendors, nearest first.
+                UnitEntityData me = game.Player.MainCharacter.Value;
+                var partyHere = new HashSet<UnitEntityData>(game.Player.ControllableCharacters);
+                var lines = new List<string>();
+                foreach (UnitEntityData u in Game.Instance.State.Units.Where(x => x.IsInGame && !x.Descriptor.State.IsDead && !partyHere.Contains(x)).OrderBy(x => (x.Position - me.Position).magnitude))
+                {
+                    var part = u.Get<Kingmaker.UnitLogic.Parts.UnitPartInteractions>();
+                    var click = part == null ? null : part.SelectClickInteraction(me);
+                    int stock = u.VendorInventory != null ? u.VendorInventory.Count() : 0;
+                    if (click == null && stock == 0) continue;
+                    lines.Add(u.CharacterName + " " + (u.Position - me.Position).magnitude.ToString("0", invariant) + "m" + (click != null ? " " + click.GetType().Name : "") + (stock > 0 ? " stock=" + stock : "") + (me.IsEnemy(u) ? " ENEMY" : ""));
+                    if (lines.Count >= 14) break;
+                }
+                return "ok: " + (lines.Count == 0 ? "nobody here offers a conversation or goods" : string.Join("; ", lines.ToArray()));
+            }
+            if (w[0] == "units")
+            {
+                UnitEntityData me = game.Player.MainCharacter.Value;
+                var partyHere = new HashSet<UnitEntityData>(game.Player.ControllableCharacters);
+                var names = Game.Instance.State.Units.Where(x => x.IsInGame && !partyHere.Contains(x)).OrderBy(x => (x.Position - me.Position).magnitude)
+                    .Select(x => x.CharacterName + "/" + x.Blueprint.name + " " + (x.Position - me.Position).magnitude.ToString("0", invariant) + "m" + (x.Descriptor.State.IsDead ? " dead" : "") + (me.IsEnemy(x) ? " ENEMY" : "")).Take(25).ToArray();
+                return "ok: " + names.Length + " shown: " + string.Join("; ", names);
+            }
+            if (w[0] == "find-dialog" && w.Length > 1)
+            {
+                // Search the game's conversations for one in which a skill check, a vendor or a fight can be reached
+                // from the start through lines and answers the game would show right now.
+                string filter = w.Length > 2 ? w[2] : "";
+                var hits = new List<string>();
+                int seen = 0, startable = 0;
+                foreach (var dialog in ResourcesLibrary.GetBlueprints<Kingmaker.DialogSystem.Blueprints.BlueprintDialog>())
+                {
+                    if (dialog == null || dialog.FirstCue == null || dialog.name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    seen++;
+                    int best = int.MaxValue; string what = null;
+                    foreach (var first in dialog.FirstCue.Cues)
+                    {
+                        string found;
+                        int d = DialogDistance(first, w[1], true, out found);
+                        if (d < best) { best = d; what = found; }
+                    }
+                    bool canStart = false;
+                    try { canStart = (dialog.Conditions == null || dialog.Conditions.Check(null)) && dialog.FirstCue.Cues.Any(c => c != null && c.CanShow()); } catch (Exception) { }
+                    if (canStart) startable++;
+                    if (what != null && canStart) hits.Add(dialog.name + " [" + what + " after " + best + " step(s)]");
+                    if (hits.Count >= 10) break;
+                }
+                return "ok: looked at " + seen + " conversation(s), " + startable + " could start now: " + (hits.Count == 0 ? "none found" : string.Join("; ", hits.ToArray()));
+            }
+            if (w[0] == "start-dialog" && w.Length > 1)
+            {
+                if (session.Mode == SessionMode.Client) return "fail: only the host starts conversations";
+                var dialog = ResourcesLibrary.GetBlueprints<Kingmaker.DialogSystem.Blueprints.BlueprintDialog>().FirstOrDefault(x => x != null && string.Equals(x.name, w[1], StringComparison.OrdinalIgnoreCase));
+                if (dialog == null) return "fail: no conversation named '" + w[1] + "'";
+                if (w.Length > 2)
+                {
+                    // With the character it belongs to, so the conversation's own actions find their speaker.
+                    UnitEntityData speaker = Game.Instance.State.Units.FirstOrDefault(x => x.IsInGame && !x.Descriptor.State.IsDead
+                        && (x.CharacterName.IndexOf(w[2], StringComparison.OrdinalIgnoreCase) >= 0 || x.Blueprint.name.IndexOf(w[2], StringComparison.OrdinalIgnoreCase) >= 0));
+                    if (speaker == null) return "fail: nobody here is named like '" + w[2] + "'";
+                    StartDialogExact.Invoke(Dialogs, new object[] { dialog, game.Player.MainCharacter.Value, speaker, null, null });
+                    return "ok: started '" + dialog.name + "' with " + speaker.CharacterName;
+                }
+                Dialogs.StartDialogWithoutTarget(dialog, null, game.Player.MainCharacter.Value);
+                return "ok: started '" + dialog.name + "' without a target";
+            }
+            if (w[0] == "buy" || w[0] == "sell")
+            {
+                // A whole deal the way the vendor window does it: begin, put one item on the table, close the deal, end.
+                UnitEntityData me = game.Player.MainCharacter.Value;
+                var partyNow = new HashSet<UnitEntityData>(game.Player.ControllableCharacters);
+                // A real vendor if one is here; otherwise a party member stocked by the "stock" action.
+                UnitEntityData vendor = Nearest(me, u => !u.Descriptor.State.IsDead && !partyNow.Contains(u) && u.VendorInventory != null && u.VendorInventory.Any(), 300f)
+                    ?? Nearest(me, u => !u.Descriptor.State.IsDead && u.VendorInventory != null && u.VendorInventory.Any(), 300f);
+                if (vendor == null) return "fail: no vendor with goods in this area";
+                long goldBefore = game.Player.Money;
+                VendorLogic trade = game.Vendor;
+                trade.BeginTrading(vendor);
+                string what;
+                try
+                {
+                    if (w[0] == "buy")
+                    {
+                        ItemEntity item = vendor.VendorInventory.Where(i => i != null && i.Blueprint != null).OrderBy(i => trade.GetItemBuyPrice(i)).FirstOrDefault(i => trade.GetItemBuyPrice(i) > 0 && trade.GetItemBuyPrice(i) <= goldBefore);
+                        if (item == null) return "fail: nothing affordable in " + vendor.CharacterName + "'s stock (gold " + goldBefore + ")";
+                        what = item.Blueprint.name + " for " + trade.GetItemBuyPrice(item);
+                        trade.AddForBuy(item, 1);
+                    }
+                    else
+                    {
+                        ItemEntity item = game.Player.Inventory.Items.FirstOrDefault(i => i != null && i.Blueprint != null && i.Wielder == null && !LooksLikeCoins(i) && trade.GetItemSellPrice(i) > 0);
+                        if (item == null) return "fail: nothing to sell";
+                        what = item.Blueprint.name + " for " + trade.GetItemSellPrice(item);
+                        trade.AddForSell(item, 1);
+                    }
+                    if (!trade.IsDealPossible) return "fail: the game says the deal is not possible (" + what + ")";
+                    trade.Deal();
+                }
+                finally { trade.EndTraiding(); }
+                return "ok: " + (w[0] == "buy" ? "bought " : "sold ") + what + " with " + vendor.CharacterName + "; gold " + goldBefore + " -> " + game.Player.Money;
+            }
+#endif
             if (w[0] == "dialog-state")
             {
                 var d = Dialogs;
-                if (d.Dialog == null) return "ok: no conversation (mode " + game.CurrentMode + ", mirrored " + DialogsMirrored + ", out of step " + DialogsOutOfStep + ")";
-                return "ok: in '" + d.Dialog.name + "' at cue " + (d.CurrentCue != null ? d.CurrentCue.name : "(none)") + " with " + d.Answers.Count() + " answer(s)";
+                if (d.Dialog == null) return "ok: no conversation (mode " + game.CurrentMode + ", mirrored " + DialogsMirrored + ", out of step " + DialogsOutOfStep + ", checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + ")";
+                return "ok: in '" + d.Dialog.name + "' at cue " + (d.CurrentCue != null ? d.CurrentCue.name : "(none)") + " with " + d.Answers.Count() + " answer(s), checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading;
             }
             if (w[0] == "answer")
             {
@@ -1714,9 +1823,33 @@ namespace KingmakerCoop
                 List<Kingmaker.DialogSystem.Blueprints.BlueprintAnswer> answers = d.Answers.ToList();
                 int pick = 0;
                 if (w.Length > 1) int.TryParse(w[1], out pick);
+                if (w.Length > 1 && w[1] == "last") pick = answers.Count - 1;
+#if !COOP_STUBS
+                if (w.Length > 1 && w[1] == "check")
+                {
+                    // Prefer an answer that leads to a skill check; otherwise the first one not chosen before in this conversation.
+                    int found = answers.FindIndex(a => a != null && a.NextCue != null && a.NextCue.Cues != null && a.NextCue.Cues.Any(c => c is Kingmaker.DialogSystem.Blueprints.BlueprintCheck));
+                    if (found < 0 && d.LocalSelectedAnswers != null) found = answers.FindIndex(a => !d.LocalSelectedAnswers.Contains(a));
+                    pick = Math.Max(0, found);
+                }
+#endif
+#if !COOP_STUBS
+                if (w.Length > 2 && w[1] == "seek")
+                {
+                    // The answer from which a skill check ("check"), a vendor ("trade") or a fight ("fight") is nearest.
+                    int best = int.MaxValue; pick = 0;
+                    for (int n = 0; n < answers.Count; n++)
+                    {
+                        string found;
+                        int dist = DialogDistance(answers[n], w[2], true, out found);
+                        if (dist < best) { best = dist; pick = n; }
+                    }
+                }
+#endif
                 var chosen = answers.Count == 0 ? BlueprintRoot.Instance.Dialog.ContinueAnswer : answers[Math.Min(pick, answers.Count - 1)];
+                string inDialog = d.Dialog.name;   // the answer may end the conversation
                 d.SelectAnswer(chosen, null);   // through the hook: a client's choice goes to the host as a request
-                return "ok: chose '" + chosen.name + "' (" + answers.Count + " offered) in '" + d.Dialog.name + "'";
+                return "ok: chose '" + chosen.name + "' (" + answers.Count + " offered) in '" + inDialog + "'";
             }
             if (w[0] == "end-dialog")
             {
@@ -1728,7 +1861,7 @@ namespace KingmakerCoop
             if (w.Length < 2) return "fail: '" + w[0] + "' needs a party member";
             UnitEntityData unit = BotUnit(w[1]);
             if (unit == null) return "fail: no party member '" + w[1] + "'";
-            if (session.Mode != SessionMode.Offline && session.OwnerOf(HostId(unit)) != session.LocalId) return "fail: " + unit.CharacterName + " does not belong to this player";
+            if (w[0] != "stock" && session.Mode != SessionMode.Offline && session.OwnerOf(HostId(unit)) != session.LocalId) return "fail: " + unit.CharacterName + " does not belong to this player";
 
             switch (w[0])
             {
@@ -1782,6 +1915,16 @@ namespace KingmakerCoop
                     return "fail: " + unit.CharacterName + " has no ability ready that targets an enemy or itself";
                 }
 #if !COOP_STUBS   // test-bot actions that use parts of the game the stand-in API in tests/ does not model
+                case "stock":
+                {
+                    // For tests where no vendor stands in the area: give this party member some goods to sell, so a
+                    // deal can be made with them. Run it on every copy; the same item is chosen on each.
+                    ItemEntity sample = game.Player.Inventory.Items.Where(i => i != null && i.Blueprint != null && !LooksLikeCoins(i) && i.Blueprint.Cost > 0)
+                        .OrderBy(i => i.Blueprint.Cost).ThenBy(i => i.Blueprint.AssetGuid, StringComparer.Ordinal).FirstOrDefault();
+                    if (sample == null) return "fail: nothing in the inventory to model the goods on";
+                    unit.VendorInventory.Add(sample.Blueprint, 3);
+                    return "ok: " + unit.CharacterName + " now offers 3 x " + sample.Blueprint.name + " (" + unit.VendorInventory.Count() + " stack(s) in stock)";
+                }
                 case "travel":
                 {
                     // Only the host decides when the party leaves: UnitAreaTransition is not relayed, and a client
@@ -2054,6 +2197,54 @@ namespace KingmakerCoop
             }
             return "fail: unknown action '" + w[0] + "'";
         }
+
+#if !COOP_STUBS
+        /// <summary>
+        /// How many lines and answers lie between a point in a conversation and the nearest skill check ("check"),
+        /// vendor ("trade") or fight ("fight"); int.MaxValue if none. With showable set, only through what the game
+        /// would show now.
+        /// </summary>
+        static int DialogDistance(BlueprintScriptableObject start, string kind, bool showable, out string found)
+        {
+            string[] marks = kind == "check" ? new string[0] : kind == "trade" ? new[] { "StartTrade" } : new[] { "StartCombat", "SwitchFaction", "Attack", "Hostile", "SwitchToEnemy", "JoinCombat" };
+            found = null;
+            var visited = new HashSet<BlueprintScriptableObject>();
+            var open = new Queue<KeyValuePair<BlueprintScriptableObject, int>>();
+            open.Enqueue(new KeyValuePair<BlueprintScriptableObject, int>(start, 0));
+            while (open.Count > 0 && visited.Count < 400)
+            {
+                var at = open.Dequeue();
+                BlueprintScriptableObject node = at.Key;
+                if (node == null || !visited.Add(node)) continue;
+                var next = new List<BlueprintScriptableObject>();
+                Kingmaker.ElementsSystem.ActionList[] lists = null;
+                var check = node as Kingmaker.DialogSystem.Blueprints.BlueprintCheck;
+                var cue = node as Kingmaker.DialogSystem.Blueprints.BlueprintCue;
+                var answer = node as Kingmaker.DialogSystem.Blueprints.BlueprintAnswer;
+                var list = node as Kingmaker.DialogSystem.Blueprints.BlueprintAnswersList;
+                var sequence = node as Kingmaker.DialogSystem.Blueprints.BlueprintCueSequence;
+                try
+                {
+                    var anyCue = node as Kingmaker.DialogSystem.Blueprints.BlueprintCueBase;
+                    if (showable && anyCue != null && !anyCue.CanShow()) continue;
+                    if (showable && answer != null && !(answer.CanShow() && answer.CanSelect())) continue;
+                }
+                catch (Exception) { continue; }
+                if (check != null) { if (marks.Length == 0) { found = "check " + check.Type + " DC " + check.DC; return at.Value; } next.Add(check.Success); next.Add(check.Fail); }
+                if (cue != null) { lists = new[] { cue.OnShow, cue.OnStop }; if (cue.Answers != null) next.AddRange(cue.Answers.Cast<BlueprintScriptableObject>()); if (cue.Continue != null && cue.Continue.Cues != null) next.AddRange(cue.Continue.Cues.Cast<BlueprintScriptableObject>()); }
+                if (answer != null) { lists = new[] { answer.OnSelect }; if (answer.NextCue != null && answer.NextCue.Cues != null) next.AddRange(answer.NextCue.Cues.Cast<BlueprintScriptableObject>()); }
+                if (list != null && list.Answers != null) next.AddRange(list.Answers.Cast<BlueprintScriptableObject>());
+                if (sequence != null && sequence.Cues != null) next.AddRange(sequence.Cues.Cast<BlueprintScriptableObject>());
+                if (lists != null && marks.Length > 0)
+                    foreach (var actions in lists)
+                        if (actions != null && actions.Actions != null)
+                            foreach (var action in actions.Actions)
+                                if (action != null && marks.Any(m => action.GetType().Name.IndexOf(m, StringComparison.Ordinal) >= 0)) { found = action.GetType().Name; return at.Value; }
+                foreach (var n in next) open.Enqueue(new KeyValuePair<BlueprintScriptableObject, int>(n, at.Value + 1));
+            }
+            return int.MaxValue;
+        }
+#endif
 
         static UnitEntityData Nearest(UnitEntityData from, Func<UnitEntityData, bool> wanted, float within)
         {

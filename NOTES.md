@@ -202,9 +202,20 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - A Harmony postfix on `SaveManager.get_SavePath` did not change where new saves were written.
 - Loading a save takes 2 to 2.5 minutes when the game window is on another Space, about 10 s in front.
 
+## Observed in the game on 2026-11-28 (runs 1128c to 1128r)
+
+- `Game.LoadArea(enterPoint, AutoSaveMode.None)` moves the party to another area; people there depend on story state.
+- `RuleSkillCheck.EnsureSuccess` set in a prefix on `OnTrigger` gives the client the host's outcome (two checks).
+- `DialogController.Answers` includes the system "continue" and "exit" answers when a cue has none of its own.
+- `SelectAnswer` can end the conversation at once (`Dialog` is null afterwards).
+- `VendorLogic.BeginTrading / AddForBuy / AddForSell / Deal / EndTraiding` make a deal without the window; a
+  client's deal, repeated by the host from `UnitEntityData.VendorInventory`, leaves both in step.
+- `CueSelection`, `BlueprintCheck`, `BlueprintCueBase.CanShow()`, `BlueprintAnswer.CanShow()/CanSelect()`,
+  `ConditionsChecker.Check(null)` can be walked at run time to find conversations that would start now.
+- A conversation started without its speaker runs, but its trade action does nothing.
+
 ## Guesses still open (behaviour, not names)
 
-- `RuleSkillCheck.EnsureSuccess` set before `OnTrigger` decides the outcome.
 - A vendor's stock is the same on two copies after the same save, so a client's purchase is found in the host's stock.
 - A conversation's own actions (items, experience, fights, opening a vendor) are safe to run on every copy.
 
