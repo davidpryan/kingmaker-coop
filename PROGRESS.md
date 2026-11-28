@@ -2,6 +2,39 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-28 (afternoon) — seven threads merged; joining by address made understandable; join codes
+
+Seven helpers worked in parallel; their branches are merged (protocol 16, mod 0.5.0):
+- **local**: a client no longer rolls locks, traps, perception, identification or the kingdom's day; the host rolls
+  and sends map-object states (`local.objects`) and identified counts. Interact orders name the exact component.
+- **confirm**: no early or repeated announcements (vendor deals after the deal, summons, rests, camp asks, item
+  use), nothing waiting for a tick while paused (hostility, summons).
+- **audit**: every state-check key checked against its correction; `info.` keys are report-only; party keys use
+  blueprint names (not the localized name); damage instead of hit points; a buff-retry counter bug fixed.
+- **repair**: story differences are first patched in place (flags, quests, a small clock difference, chapter); the
+  save is loaded only if that fails twice or the key cannot be patched.
+- **net**: simulated lag/loss transport and `autotest/lag.txt`; pause race and flag-order fixes; DLC/mod-version
+  compare on join; refusal on a different game release; invariant number formats.
+- **leave**: goodbye message (`Bye`), keep-alive, reconnect and Rejoin, characters returned on return, Save my logs,
+  keep the newest N co-op saves in the real folder (only the mod's own, listed ones).
+- **players**: client loads (F9) turned into a request; party screen relayed; dismiss/respec/mercenary/dropping
+  blocked on clients; stealth and weapon sets relayed; client exits refused during a host conversation.
+  `FIRST-SESSION.md` is the owner's checklist.
+
+The owner's first two-computer test (direct join) failed: nothing reached the host (see NOTES). Changes for it: the
+reason a join failed stays in the window with advice; "address:port" and pasted text are accepted; connecting gives
+up after 12 s instead of hanging; the host's window shows its local addresses and counts connections that reached
+it; incoming connections are logged. **Steam join codes**: the host's lobby shows a 7-letter code (K7Q-2M9X), the
+joiner types it; optional "anyone with the code may join" (public lobby). The test bot skips run files older than
+30 minutes.
+
+**Seen in the game** (two copies on one Mac, runs 1128zb1, 1128zb2): 16/16 steps with simulated lag including an
+area change; map-object states identical; a client's interaction relayed and its result copied; leave and rejoin
+returned the character without a save. **Not seen:** Steam join codes (needs two Steam accounts), two computers,
+everything else from the threads above that the runs did not touch.
+
+Tests run: the AGENTS.md command, 274 checks: ALL, P2P, BOT, LAG and LEAVE suites passed. Both builds pass.
+
 ## 2026-11-28 (overnight, end) — world-map relay seen; what is left
 
 - **World map, a client's click** (run 1128za5): the client's travel click was cancelled on its own copy and sent

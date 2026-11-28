@@ -214,6 +214,27 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   `ConditionsChecker.Check(null)` can be walked at run time to find conversations that would start now.
 - A conversation started without its speaker runs, but its trade action does nothing.
 
+## Observed in the game on 2026-11-28 afternoon (runs 1128zb1, 1128zb2, build kc59/kc60; two copies on one Mac)
+
+- **The owner's first two-computer attempt (direct, by address) never reached the host.** The host copy logged
+  "Hosting on port 7777" three times and no connection at all; the joining computer's log was not available. The
+  joining side's window fell back to the offline page within a moment, which only fits a fast failure
+  ("connection refused": nothing listening at that address/port, e.g. a public address without forwarding or the
+  host not hosting at that moment). Not known: which address was typed, the host's firewall setting, the network.
+  Also seen: the test bot on the same Mac kept trying to join 127.0.0.1 for 15 minutes from a stale run file.
+- Hooks: 68 of 68 (kc59), then all installed with the leave hooks (kc60).
+- Simulated lag (150 ms +/- 50 ms, 5% loss, `autotest/lag.txt`): join, handoff, pause both ways, area change with
+  the save sent and loaded (~65 s), state check in step (36 values): 16 of 16 steps passed.
+- Map objects: the host sent 21 object states on arrival; the client took them; `objects` listed the same states on
+  both. A client's `pick` on a hidden cache was relayed as an order, played on the host, and the client logged
+  "unlocked to match the host"; states identical afterwards.
+- Leave and rejoin: the host got the client's character back at once ("under your control again"), and on return
+  "Client bot is back: este is theirs again", no save sent (same area). Under the lag wrapper the client's goodbye
+  did not arrive before its connection closed (the host logged "connection closed"); the wrapper delays it past
+  the 300 ms flush. Without lag not seen yet.
+- Wider position allowance for a client's own walking character logged once; no snapping seen.
+- DLC list read: "Endless, Tieflings, Varnhold" on both copies.
+
 ## Guesses still open (behaviour, not names)
 
 - A vendor's stock is the same on two copies after the same save, so a client's purchase is found in the host's stock.

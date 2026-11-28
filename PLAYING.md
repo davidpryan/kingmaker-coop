@@ -28,16 +28,29 @@ The mod window opens with Ctrl+F10 (on a Mac laptop keyboard: Fn+Ctrl+F10).
 
 The host loads their save first. Everyone else only joins: the host's save is sent to them and loads by itself.
 
-**Through Steam** (no addresses, no port forwarding):
-1. Host: open the mod window and press **Host through Steam (friends only)**. Then invite friends with
-   "Invite friends (Steam overlay)", with the friend list in the mod window, or by giving them the lobby number.
-2. Friend: accept the invite (or use "Join Game" on the host in Steam, or type the lobby number in the mod window).
+**Through Steam with a join code** (recommended: no addresses, no port forwarding):
+1. Host: open the mod window and press **Host through Steam**. The window shows a **join code** such as
+   `K7Q-2M9X`, with a Copy button. Send it to your friend. If your friend is not on your Steam friends list, tick
+   "anyone with the join code may join" before pressing Host.
+2. Friend: type the code into **Join code** and press **Join by code**. Accepting a Steam invite, or "Join Game"
+   on the host in the Steam friends list, works too.
 
-**Direct** (if Steam does not work):
-1. Host: press **Host a game** (port 7777). The host's router must forward port 7777 to the host's computer.
-   On a Mac, allow the game to accept incoming connections when asked.
-2. Host: tell the friend your public IP address.
-3. Friend: type that address into "Direct: address", keep port 7777, and press **Join**.
+**Direct** (by address):
+1. Host: press **Host a game** (port 7777). The mod window then shows the address to give your friend:
+   - **Same home network:** the local address shown there (usually `192.168.x.x:7777`). Nothing else is needed.
+   - **Over the internet:** your public address (search "what is my IP"), and your router must forward port
+     7777 to your computer. Steam with a join code is much easier.
+   - On a Mac, allow Kingmaker in System Settings > Network > Firewall (or answer "Allow" when asked).
+     On Windows, allow Kingmaker through Windows Defender Firewall for private networks.
+2. Friend: type the address into "Direct: address" (`192.168.1.20` or `192.168.1.20:7777`) and press **Join**.
+3. The host's window counts the connections that reached it. If it stays at 0, nothing got through: the address,
+   the firewall or the router is the problem, not the game.
+
+If joining fails, the friend's mod window now keeps the reason ("Last attempt: ...") with advice underneath:
+- *Connection refused*: nothing is hosting at that address and port (host not started, wrong address, port not
+  forwarded).
+- *No answer / timed out*: a firewall is dropping it, or a guest Wi-Fi keeps computers apart.
+- *Host refused*: different mod or game versions.
 
 Direct traffic is not encrypted and has no password. Only play with people you trust.
 
@@ -78,8 +91,23 @@ A loading screen for the other players happens when:
 - a level-up made on the host, or a story change a conversation could not carry, leaves someone's game different
   from the host's. Their game then asks the host for a save by itself.
 
-If your game seems out of step, press "Out of step? Ask the host for a fresh save". Do not load your own saves
-while you are joined.
+Many story differences (flags, quests, a small clock difference, the chapter) are now corrected without a loading
+screen; a save is loaded only when that is not possible.
+
+If your game seems out of step, press "Out of step? Ask the host for a fresh save". Loading your own save while
+you are joined (F9 included) is blocked: the mod asks the host for a fresh save instead.
+
+## If someone leaves or the connection drops
+
+- The host leaving says goodbye: the others are told, get every character back under their own control and can
+  save. **Rejoin** reconnects when the host is back.
+- A dropped connection is noticed within about 30 seconds; the game keeps trying to reconnect for 3 minutes.
+- When a player comes back, they get their characters back.
+
+## Reporting problems
+
+Press **Save my logs** in the mod window. It makes a zip in `Mods/KingmakerCoop/logs/` (game log, mod manager log
+and this mod's logs; no saves). Send that file with the time and a few words on what happened.
 
 ## Known limits
 
@@ -88,4 +116,8 @@ while you are joined.
 - Not yet seen: a vendor window opened by a conversation.
 - Travel on the world map is the host's. A client's exit click is passed on, but the host moves the party.
 - Someone a conversation turned hostile may not count as an enemy for a player who joined after it happened.
-- If the host leaves, the session ends.
+- If the host leaves, the session ends (the others can rejoin when the host hosts again).
+- Not shared yet: the host's vendor purchases (shop one at a time), items put into the shared stash by a non-host
+  player, custom portraits.
+- On non-host players' copies: traps go off on the host only (you get the damage, not the visual effect); locks,
+  traps, perception and identification are rolled by the host.
