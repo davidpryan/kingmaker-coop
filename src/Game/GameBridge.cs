@@ -4,6 +4,14 @@ using System.IO;
 using System.Linq;
 using Kingmaker;
 using Kingmaker.Blueprints;
+#if !COOP_STUBS
+using Kingmaker.Blueprints.Classes;
+using Kingmaker.Blueprints.Classes.Selection;
+using Kingmaker.Controllers.Units;
+using Kingmaker.Designers;
+using Kingmaker.EntitySystem.Stats;
+using Kingmaker.UnitLogic.Class.LevelUp;
+#endif
 using Kingmaker.Blueprints.Items;
 using Kingmaker.Blueprints.Root;
 using Kingmaker.EntitySystem.Persistence;
@@ -1236,8 +1244,29 @@ namespace KingmakerCoop
             Session.SendGame("dialog.check", new Dictionary<string, string> { { "passed", check.IsPassed ? "1" : "0" }, { "stat", check.StatType.ToString() } });
         }
 
+        /// <summary>Hook, after the game applies a rest to one character: the host tells the others, who apply the same.</summary>
+        public void AfterRest(UnitDescriptor unit)
+        {
+            if (ApplyingRemote || !Mirroring || Session.Mode != SessionMode.Host || unit == null || unit.Unit == null) return;
+            Session.SendGame("rested", new Dictionary<string, string> { { "unit", HostId(unit.Unit) } });
+        }
+
+        int _restsCopied;
+
         public void OnGameMessage(string topic, Dictionary<string, string> v, int fromPlayer)
         {
+            if (topic == "rested")
+            {
+                // Spell slots, ability uses, fatigue and item charges are not part of the host's corrections; a rest resets them.
+                if (Session.Mode != SessionMode.Client || !InGame) return;
+                UnitEntityData rested = FindUnit(Value(v, "unit"));
+                if (rested == null) return;
+                ApplyingRemote = true;
+                try { Kingmaker.Controllers.Rest.RestController.ApplyRest(rested.Descriptor); }
+                finally { ApplyingRemote = false; }
+                if (_restsCopied++ == 0) Log("Rest copied from host (first time): " + rested.CharacterName);
+                return;
+            }
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
             if (!topic.StartsWith("dialog.")) return;
 
@@ -1460,24 +1489,19 @@ namespace KingmakerCoop
         /// <summary>
         /// Point the game at another folder for saves (a test copy should not write into the real saves).
         /// If the new folder has no saves yet, the newest co-op save is copied over so there is something to load.
-        /// Returns what changed, or null if the game already uses that folder.
         /// </summary>
-        public string UseSaveFolder(string folder)
+        public string UseSaveFolder(string folder, string usual)
         {
-            var manager = Game.Instance.SaveManager;
-            string old = manager.SavePath;
-            if (string.Equals(Path.GetFullPath(old), Path.GetFullPath(folder), StringComparison.Ordinal)) return null;
             Directory.CreateDirectory(folder);
             int copied = 0;
-            if (Directory.GetFiles(folder, "*.zks").Length == 0 && Directory.Exists(old))
+            if (Directory.GetFiles(folder, "*.zks").Length == 0 && Directory.Exists(usual) && Path.GetFullPath(usual) != Path.GetFullPath(folder))
             {
-                FileInfo newest = new DirectoryInfo(old).GetFiles("*Coop_sync*.zks").OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
+                FileInfo newest = new DirectoryInfo(usual).GetFiles("*Coop_sync*.zks").OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
                 if (newest != null) { File.Copy(newest.FullName, Path.Combine(folder, newest.Name), false); copied = 1; }
             }
-            typeof(SaveManager).GetField("m_SavePath", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(manager, folder);
             _syncSave = null;
-            manager.UpdateSaveListIfNeeded(true);
-            return "saves now go to " + folder + (copied > 0 ? " (copied the newest co-op save there)" : "");
+            Game.Instance.SaveManager.UpdateSaveListIfNeeded(true);
+            return "saves go to " + folder + (copied > 0 ? " (copied the newest co-op save there)" : "");
         }
 
         /// <summary>Remove this mod's older saves, keeping the newest few. Only saves named "Coop sync" are touched.</summary>
@@ -1570,6 +1594,88 @@ namespace KingmakerCoop
                 return back ? "ok: put " + name + " back on" : "fail: the game did not accept " + name;
             }
 
+#if !COOP_STUBS   // test-bot actions that use parts of the game the stand-in API in tests/ does not model
+            if (w[0] == "rest")
+            {
+                if (session.Mode == SessionMode.Client) return "fail: only the host can rest the party";
+                if (game.Player.IsInCombat) return "fail: the party is in combat";
+                if (game.CurrentMode != GameModeType.Default && game.CurrentMode != GameModeType.Pause)
+                    return "fail: cannot rest in mode " + game.CurrentMode;
+
+                double hours = 0;
+                if (w.Length > 1) double.TryParse(w[1], System.Globalization.NumberStyles.Float, invariant, out hours);
+                if (hours < 0 || hours > 24 * 7) return "fail: hours must be between 0 and 168";
+
+                int damageBefore = 0, hpBefore = 0;
+                foreach (UnitEntityData u in game.Player.Party) { damageBefore += u.Damage; hpBefore += u.HPLeft; }
+                double clockBefore = game.TimeController.GameTime.TotalHours;
+
+                // The game's own scripted rest (what the FakePartyRest game action runs with Immediate set).
+                // immediate == true: applies the rest to every living character of the player at once and
+                // returns; no camp screen, no Rest game mode, no rations, no encounter roll, no clock change.
+                game.RestController.StartScripted(true);
+
+                // The immediate rest leaves the clock alone, so move it here when asked to.
+                if (hours > 0) game.AdvanceGameTime(TimeSpan.FromHours(hours));
+
+                int damageAfter = 0, hpAfter = 0;
+                foreach (UnitEntityData u in game.Player.Party) { damageAfter += u.Damage; hpAfter += u.HPLeft; }
+                double clockAfter = game.TimeController.GameTime.TotalHours;
+                Log("Bot rest: party damage " + damageBefore + " -> " + damageAfter + ", game hours " + clockBefore.ToString("0.00", invariant) + " -> " + clockAfter.ToString("0.00", invariant));
+
+                if (damageAfter > 0) return "fail: rested but the party still has " + damageAfter + " damage (was " + damageBefore + ")";
+                return "ok: rested, party hit points " + hpBefore + " -> " + hpAfter + ", damage " + damageBefore + " -> 0, game hours "
+                    + clockBefore.ToString("0.00", invariant) + " -> " + clockAfter.ToString("0.00", invariant);
+            }
+
+            if (w[0] == "where")
+            {
+                string text = "area " + game.CurrentlyLoadedArea.name + ", mode " + game.CurrentMode + (game.Player.IsInCombat ? ", in combat" : "");
+                int exits = 0;
+                foreach (AreaTransition exit in UnityEngine.Object.FindObjectsOfType<AreaTransition>())
+                    if (exit != null && exit.isActiveAndEnabled && exit.MapObject != null && exit.MapObject.IsInGame && exit.AreaEnterPoint != null) exits++;
+                text += ", " + exits + " usable exit(s)";
+                Kingmaker.Globalmap.State.GlobalMapState map = game.Player.GlobalMap;
+                if (map != null)
+                {
+                    text += ", world map: at " + (map.PartyLocation != null ? map.PartyLocation.name : "(between places)")
+                        + ", last place " + (map.LastLocation != null ? map.LastLocation.name : "(none)")
+                        + ", travelling " + (map.TravelData != null && map.TravelData.Walking)
+                        + ", miles " + map.MilesTravelled.ToString("0.0", invariant);
+                }
+                text += ", game time " + game.TimeController.GameTime;   // TimeController.GameTime: see notes, used by the game in GlobalMapRules.EnterLocation
+                return "ok: " + text;
+            }
+
+            if (w[0] == "goto-area")
+            {
+                // Straight to Game.LoadArea, the call every exit ends in. No walking, no restrictions, no
+                // "party leaves area" event. Host only: a client that loads another area on its own just ends
+                // up out of step until the host's save arrives.
+                if (session.Mode == SessionMode.Client) return "fail: only the host (or a solo game) may change area";
+                if (w.Length < 2) return "fail: goto-area needs the name of an area enter point";
+                if (game.Player.IsInCombat) return "fail: the party is in combat";
+                Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint wanted = null;
+                int close = 0;
+                foreach (Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint point in ResourcesLibrary.GetBlueprints<Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint>())
+                {
+                    if (point == null || point.Area == null) continue;
+                    if (string.Equals(point.name, w[1], StringComparison.OrdinalIgnoreCase)) { wanted = point; close = 1; break; }
+                    if (point.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0 || point.Area.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        if (wanted == null) wanted = point;
+                        close++;
+                    }
+                }
+                if (wanted == null) return "fail: no area enter point named like '" + w[1] + "'";
+                if (close > 1) Log("Bot: " + close + " enter points match '" + w[1] + "'; using " + wanted.name);
+                string from = game.CurrentlyLoadedArea.name;
+                game.LoadArea(wanted, AutoSaveMode.None);   // same area => the game only teleports the party to that enter point
+                return "ok: loading " + wanted.Area.name + " at " + wanted.name + " (guid " + wanted.AssetGuid + ") from " + from;
+            }
+
+
+#endif
             if (w[0] == "dialog-state")
             {
                 var d = Dialogs;
@@ -1650,6 +1756,224 @@ namespace KingmakerCoop
                     }
                     return "fail: " + unit.CharacterName + " has no ability ready that targets an enemy or itself";
                 }
+#if !COOP_STUBS   // test-bot actions that use parts of the game the stand-in API in tests/ does not model
+                case "travel":
+                {
+                    // Only the host decides when the party leaves: UnitAreaTransition is not relayed, and a client
+                    // that changes area alone is simply left behind until the host's save arrives.
+                    if (session.Mode == SessionMode.Client) return "fail: only the host (or a solo game) may use an area exit";
+                    if (game.Player.IsInCombat) return "fail: the party is in combat (the game refuses exits in combat)";
+                    if (game.CurrentMode != GameModeType.Default && game.CurrentMode != GameModeType.Pause) return "fail: game mode is " + game.CurrentMode + ", exits are only clickable while exploring";
+
+                    bool now = false;
+                    string like = null;
+                    for (int i = 2; i < w.Length; i++)
+                    {
+                        if (w[i] == "now") now = true; else like = w[i];
+                    }
+
+                    AreaTransition best = null;
+                    float bestDistance = float.MaxValue;
+                    int seen = 0;
+                    foreach (AreaTransition exit in UnityEngine.Object.FindObjectsOfType<AreaTransition>())
+                    {
+                        // MapObject.IsInGame is what the game itself checks every tick (UnitAreaTransition.OnTick);
+                        // exits hidden behind an unlockable flag are switched off through it (AreaTransition.UpdateVisibility).
+                        if (exit == null || !exit.isActiveAndEnabled || exit.MapObject == null || !exit.MapObject.IsInGame) continue;
+                        if (exit.AreaEnterPoint == null || exit.AreaEnterPoint.Area == null) continue;
+                        seen++;
+                        if (like != null
+                            && exit.AreaEnterPoint.name.IndexOf(like, StringComparison.OrdinalIgnoreCase) < 0
+                            && exit.AreaEnterPoint.Area.name.IndexOf(like, StringComparison.OrdinalIgnoreCase) < 0
+                            && exit.name.IndexOf(like, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        float distance = Vector3.Distance(exit.transform.position, unit.Position);
+                        if (distance < bestDistance) { best = exit; bestDistance = distance; }
+                    }
+                    if (best == null) return "fail: no usable area exit" + (like != null ? " leading to '" + like + "'" : "") + " in " + game.CurrentlyLoadedArea.name + " (" + seen + " exit(s) in total)";
+
+                    Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint target = best.AreaEnterPoint;
+                    bool sameArea = target.Area == game.CurrentlyLoadedArea;
+                    bool toWorldMap = BlueprintRoot.Instance.GlobalMap.GlobalMapEnterPoint != null && target.Area == BlueprintRoot.Instance.GlobalMap.GlobalMapEnterPoint.Area;
+                    Vector3 at = best.transform.position;
+                    string what = "exit '" + best.name + "' (id " + best.MapObject.UniqueId + ") to " + target.Area.name + "/" + target.name
+                        + (toWorldMap ? " [world map]" : sameArea ? " [same area: teleport]" : "") + ", " + bestDistance.ToString("0.0", invariant) + " m away";
+                    Log("Bot: " + what + " at " + at.x.ToString("0.0", invariant) + "," + at.y.ToString("0.0", invariant) + "," + at.z.ToString("0.0", invariant));
+
+                    if (now)
+                    {
+                        // The game's own last step (public static): checks encumbrance (CanNotMove) and the exit's
+                        // restrictions, runs the exit's scripted actions if it has any, otherwise raises
+                        // IPartyLeaveAreaHandler and calls Game.LoadArea(exit.AreaEnterPoint, exit.AutoSaveMode).
+                        // It returns nothing; if a check refused, the area simply does not change - look at "where".
+                        AreaTransitionGroupCommand.ExecuteTransition(best);
+                        return "ok: used " + what + " directly; the area should change unless the game refused";
+                    }
+
+                    // What a click does (AreaTransitionController.StartAreaTransition), minus the UI parts:
+                    // refuse when too heavy for the world map, pick the members able to walk, make one group
+                    // order (its constructor registers it with Game.GroupCommands), give each member its order.
+                    if (Kingmaker.UI.MapObjectOvertip.AreaTransitionController.CanNotMove(best, false)) return "fail: the party is too heavily loaded to leave for the world map";
+                    List<UnitEntityData> walkers = game.Player.GetPartyCharactersForGroupCommand(at, true);
+                    if (walkers.Count == 0) return "fail: no party member can walk to the exit";
+                    var group = new AreaTransitionGroupCommand(walkers, best);
+                    Vector3 spot = Kingmaker.View.ObstacleAnalyzer.GetDeepNavmeshPoint(at, 1.5f);
+                    foreach (UnitEntityData walker in walkers)
+                    {
+                        // Builds new UnitAreaTransition(group, spot) with CreatedByPlayer = true and runs it through
+                        // unit.Commands.Run, so it passes the mod's hook like any other order (not relayed today).
+                        Kingmaker.UI.MapObjectOvertip.AreaTransitionController.RunUnitTransitionCommand(group, walker, spot, null);
+                    }
+                    return "ok: " + walkers.Count + " party member(s) ordered to " + what + "; the area changes once all are within 6 m of it";
+                }
+                case "kill-enemy":
+                {
+                    // usage: kill-enemy <party member>     (kills the living enemy nearest to that member)
+                    UnitEntityData enemy = Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u), 40f);
+                    if (enemy == null) return "fail: no living enemy within 40 m of " + unit.CharacterName;
+                    // The game's own "Kill" action and kill cheat: sets State.ForceKill (and LastHandledDamage, with
+                    // the killer). The life controller then raises Damage to at least HP+Con, sets LifeState Dead,
+                    // gives experience, sets IsFinallyDead and raises the death events on its next tick.
+                    GameHelper.KillUnit(enemy, unit, false);
+                    return "ok: " + enemy.CharacterName + " (" + enemy.UniqueId + ") marked to die on the next tick, killer " + unit.CharacterName +
+                           (game.IsPaused ? " (game is paused: nothing happens until it is unpaused)" : "");
+                }
+                case "down":
+                {
+                    // usage: down <party member> [out|dead|final]
+                    //   out   (default) damage up to exactly the hit point total: unconscious if the unit has the
+                    //         AllowDyingCondition flag, otherwise dead by the normal rules
+                    //   dead  State.MarkedForDeath: dead by the normal rules (what death effects do); for a party
+                    //         member that is final only on "true death" difficulty settings
+                    //   final GameHelper.KillUnit: ForceKill, always IsFinallyDead
+                    string how = w.Length > 2 ? w[2] : "out";
+                    UnitState state = unit.Descriptor.State;
+                    if (state.IsDead) return "fail: " + unit.CharacterName + " is already dead (finally dead: " + state.IsFinallyDead + ")";
+                    // GameOverController: game over when no controllable character is conscious.
+                    bool someoneElseStands = false;
+                    foreach (UnitEntityData other in game.Player.ControllableCharacters)
+                        if (other != unit && other.Descriptor.State.IsConscious) someoneElseStands = true;
+                    if (!someoneElseStands) return "fail: " + unit.CharacterName + " is the last one standing; downing them ends the game";
+                    bool lasts = game.Player.IsInCombat || how == "final";
+                    string note = (lasts ? "" : "; not in combat, so the game will stand them up again at once") + (game.IsPaused ? "; game is paused, nothing happens until it is unpaused" : "");
+                    if (how == "final")
+                    {
+                        // GameOverController: game over when a unit that IsEssentialForGame is finally dead.
+                        if (unit.Descriptor.IsEssentialForGame) return "fail: " + unit.CharacterName + " is essential for the game; killing them for good ends the game";
+                        GameHelper.KillUnit(unit, null, false);
+                        return "ok: " + unit.CharacterName + " marked to die for good on the next tick" + note;
+                    }
+                    if (how == "dead")
+                    {
+                        state.MarkedForDeath = true;
+                        return "ok: " + unit.CharacterName + " marked for death on the next tick" + note;
+                    }
+                    if (how != "out") return "fail: 'down' takes out, dead or final, not '" + how + "'";
+                    if (state.IsUnconscious) return "fail: " + unit.CharacterName + " is already unconscious";
+                    int hitPoints = unit.Stats.HitPoints.ModifiedValue;
+                    if (unit.Damage < hitPoints) unit.Damage = hitPoints;   // 0 hit points left: below HP+Con, so not dead by damage
+                    return "ok: " + unit.CharacterName + " damage now " + unit.Damage + " of " + hitPoints + " hit points; unconscious on the next tick" + note;
+                }
+                case "revive":
+                {
+                    // usage: revive <party member>
+                    UnitState state = unit.Descriptor.State;
+                    if (state.IsConscious) return "fail: " + unit.CharacterName + " is not down";
+                    if (state.IsDead)
+                    {
+                        bool wasFinal = state.IsFinallyDead;
+                        // What a full-restore resurrection effect calls: clears IsFinallyDead, ForceKill, MarkedForDeath
+                        // and the DeathDoor condition, sets Damage to 0, stands the model up and raises
+                        // IUnitResurrectedHandler. It does not set LifeState: the life controller turns Dead into
+                        // Conscious on its next tick, because Damage is now below the hit point total.
+                        unit.Descriptor.ResurrectAndFullRestore();
+                        return "ok: " + unit.CharacterName + " resurrected (was finally dead: " + wasFinal + "), damage " + unit.Damage + "; conscious on the next tick" +
+                               (game.IsPaused ? " (game is paused: nothing happens until it is unpaused)" : "");
+                    }
+                    // Unconscious: the game's own after-combat call. Lowers Damage so that at least max(1, level) hit
+                    // points are left, and sets LifeState Conscious at once.
+                    UnitReturnToConsciousController.MakeUnitConscious(unit);
+                    return "ok: " + unit.CharacterName + " brought round, damage " + unit.Damage + " (" + unit.HPLeft + " hit points left)";
+                }
+                case "level-up":
+                {
+                    // usage: level-up <party member>
+                    // Gives the party enough experience for that member's next level, then adds one level of the class
+                    // they have most of, without the level-up window. Same calls, in the same order, as the game's own
+                    // windowless path (AddClassLevels.AddLevel).
+                    UnitDescriptor who = unit.Descriptor;
+                    UnitProgressionData progression = who.Progression;
+                    int before = progression.CharacterLevel;
+                    if (who.IsPet) return "fail: " + unit.CharacterName + " is a pet; pets do not gain experience";
+                    if (who.State.IsDead) return "fail: " + unit.CharacterName + " is dead";
+                    if (game.Player.IsInCombat) return "fail: no level-up during a fight";
+                    if (before >= 20) return "fail: " + unit.CharacterName + " is already level " + before;
+
+                    int needed = BlueprintRoot.Instance.Progression.XPTable.GetBonus(before + 1);
+                    int xpBefore = progression.Experience;
+                    // Party-wide first, as a quest reward would be. How much each member gets depends on the
+                    // "only active companions receive experience" setting and on Player.ExperienceRatePercent, so
+                    // top this member up afterwards if it fell short.
+                    if (progression.Experience < needed) game.Player.GainPartyExperience(needed - progression.Experience);
+                    if (progression.Experience < needed) progression.AdvanceExperienceTo(needed, false);
+                    if (!LevelUpController.CanLevelUp(who))
+                        return "fail: " + unit.CharacterName + " cannot level up (level " + before + ", experience " + progression.Experience + " of " + needed + ")";
+
+                    BlueprintCharacterClass characterClass = null;
+                    int most = 0;
+                    foreach (ClassData c in progression.Classes)
+                        if (c.Level > most) { most = c.Level; characterClass = c.CharacterClass; }
+                    if (characterClass == null) return "fail: " + unit.CharacterName + " has no class yet";
+
+                    // instantCommit = true: every choice is applied to the real unit as it is made; there is no
+                    // preview copy and no Commit() (Commit only logs a warning in this mode). Not assigned to
+                    // Game.Instance.UI.LevelUpController, so the level-up window never hears of it.
+                    LevelUpController levelUp = LevelUpController.StartWithoutAssigningStaticInstance(who, true, null, null, LevelUpState.CharBuildMode.LevelUp);
+                    bool fromPlan = levelUp.State.SelectedClass != null;   // the constructor applied a stored level plan (auto level-up setting)
+                    if (!fromPlan)
+                    {
+                        if (!levelUp.SelectClass(characterClass, false)) return "fail: the game refused another level of " + characterClass.name + " for " + unit.CharacterName;
+                        levelUp.ApplyClassMechanics();
+                        levelUp.ApplySpellbook();
+                        while (levelUp.State.AttributePoints > 0)
+                            if (!levelUp.SpendAttributePoint(StatType.Constitution)) break;
+                        levelUp.ApplySkillPoints();
+                        while (levelUp.State.SkillPointsRemaining > 0)
+                        {
+                            int left = levelUp.State.SkillPointsRemaining;
+                            foreach (StatType skill in StatTypeHelper.Skills)
+                                if (levelUp.State.SkillPointsRemaining > 0) levelUp.SpendSkillPoint(skill);
+                            if (levelUp.State.SkillPointsRemaining == left) break;
+                        }
+                        // Feats and other picks: take the first thing the game allows for each open choice. A pick can
+                        // open further choices, hence the outer loop. GUESS: Items lists the plain choices; choices
+                        // with a parameter (weapon focus and the like) may stay open. New spells are not picked.
+                        for (int round = 0; round < 8; round++)
+                        {
+                            bool picked = false;
+                            foreach (FeatureSelectionState choice in levelUp.State.Selections.ToList())
+                            {
+                                if (choice.Selected) continue;
+                                foreach (IFeatureSelectionItem item in choice.Selection.Items)
+                                {
+                                    if (!choice.Selection.CanSelect(who, levelUp.State, choice, item)) continue;
+                                    if (levelUp.SelectFeature(choice, item)) { picked = true; break; }
+                                }
+                            }
+                            if (!picked) break;
+                        }
+                    }
+                    // What AddClassLevels.LevelUp does after its levels (minus the free rest it also gives).
+                    progression.ReapplyFeaturesOnLevelUp();
+                    if (unit.View != null) unit.View.UpdateClassEquipment();
+
+                    int after = progression.CharacterLevel;
+                    if (after == before) return "fail: " + unit.CharacterName + " is still level " + before + " after the level-up calls";
+                    int open = levelUp.State.Selections.Count(s => !s.Selected);
+                    Log("Bot: " + unit.CharacterName + " level " + before + " -> " + after + " (" + characterClass.name + (fromPlan ? ", from a stored plan" : "") + "), experience " + xpBefore + " -> " + progression.Experience + ", choices left open " + open);
+                    return "ok: " + unit.CharacterName + " is now level " + after + " (" + characterClass.name + " " + progression.GetClassLevel(characterClass) + "), experience " + progression.Experience +
+                           ", party level sum " + PartyLevelSum + (open > 0 ? ", " + open + " choice(s) left open" : "");
+                }
+#endif
                 case "hurt":
                 {
                     int amount = 3;

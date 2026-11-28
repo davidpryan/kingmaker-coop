@@ -24,8 +24,7 @@ namespace KingmakerCoop
         static GameBridge _bridge;
         internal static GameBridge Bridge { get { return _bridge; } }
         static bool _saveFolderDone;
-        static string _saveFolderWanted;
-        static float _saveFolderTimer;
+        internal static string SaveFolderWanted;
         static Session _session;
         static TestBot _bot;
         static bool _enabled;
@@ -57,7 +56,7 @@ namespace KingmakerCoop
             _bridge = new GameBridge(text => modEntry.Logger.Log(text));
             _session = new Session(_bridge);
             _bridge.Session = _session;
-            _saveFolderDone = false; _saveFolderWanted = null;
+            _saveFolderDone = false; SaveFolderWanted = null;
             _bot = new TestBot(modEntry.Path, () =>
             {
                 // The mod manager's Reload is not public; it is the same call its own Reload button makes.
@@ -83,6 +82,8 @@ namespace KingmakerCoop
             Hook(harmony, "conversation end", dialogs, "StopDialog", new Type[0], "DialogStopPrefix");
             Hook(harmony, "skill checks in conversations", typeof(Kingmaker.RuleSystem.Rules.RuleSkillCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "SkillCheckPrefix", false, "SkillCheckPostfix");
             Hook(harmony, "vendor deals (a client's purchases will not reach the host)", typeof(Kingmaker.Items.VendorLogic), "Deal", new Type[0], "DealPrefix");
+            Hook(harmony, "save folder override", typeof(Kingmaker.EntitySystem.Persistence.SaveManager), "get_SavePath", new Type[0], "NothingPrefix", false, "SavePathPostfix");
+            Hook(harmony, "rests (clients will keep used spells after the host rests)", typeof(Kingmaker.Controllers.Rest.RestController), "ApplyRest", new[] { typeof(Kingmaker.UnitLogic.UnitDescriptor) }, "NothingPrefix", false, "RestPostfix");
             modEntry.Logger.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted);
             try { _bridge.LogEnvironment(modEntry.Info.Version); _bridge.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted); }
             catch (Exception ex) { modEntry.Logger.Log("Could not write the environment to the log: " + ex.Message); }
@@ -195,15 +196,7 @@ namespace KingmakerCoop
             catch (Exception ex) { _bridge.Log("Update failed: " + ex); }
             try { _bridge.Tick(dt, _session); }
             catch (Exception ex) { modEntry.Logger.Log("Diagnostics failed: " + ex.Message); }
-            _saveFolderTimer += dt;
-            if (_saveFolderWanted != null && _saveFolderTimer >= 1f && Kingmaker.Game.Instance != null && Kingmaker.Game.Instance.SaveManager != null)
-            {
-                // The game makes a new save manager when it loads a save, and that one points at the usual folder again.
-                _saveFolderTimer = 0;
-                try { string changed = _bridge.UseSaveFolder(_saveFolderWanted); if (changed != null) _bridge.Log("Save folder: " + changed); }
-                catch (Exception ex) { _bridge.Log("Could not switch the save folder: " + ex.Message); _saveFolderWanted = null; }
-            }
-            if (!_saveFolderDone)
+            if (!_saveFolderDone && Kingmaker.Game.Instance != null && Kingmaker.Game.Instance.SaveManager != null)
             {
                 // Mods/KingmakerCoop/savefolder.txt names a folder for this copy's saves (relative to the game's folder,
                 // or absolute). Meant for a test copy, so it stops writing into the real saves.
@@ -217,8 +210,12 @@ namespace KingmakerCoop
                         if (wanted.Length > 0)
                         {
                             string gameFolder = System.IO.Path.GetFullPath(System.IO.Path.Combine(modEntry.Path, "..", ".."));
-                            _saveFolderWanted = System.IO.Path.IsPathRooted(wanted) ? wanted : System.IO.Path.Combine(gameFolder, wanted);
-                            _saveFolderTimer = 1f;
+                            string folder = System.IO.Path.IsPathRooted(wanted) ? wanted : System.IO.Path.Combine(gameFolder, wanted);
+                            string usual = Kingmaker.Game.Instance.SaveManager.SavePath;
+                            // From here on the hook on SaveManager.SavePath answers with this folder, whichever save
+                            // manager the game is using (it makes a new one when a save is loaded).
+                            SaveFolderWanted = folder;
+                            _bridge.Log("Save folder: " + _bridge.UseSaveFolder(folder, usual));
                         }
                     }
                 }
@@ -494,6 +491,18 @@ namespace KingmakerCoop
         static void SkillCheckPostfix(Kingmaker.RuleSystem.Rules.RuleSkillCheck __instance)
         {
             try { Main.Bridge.AfterSkillCheck(__instance); } catch (Exception ex) { Main.Bridge.Log("Skill check hook failed: " + ex); }
+        }
+
+        static void NothingPrefix() { }
+
+        static void SavePathPostfix(ref string __result)
+        {
+            if (Main.SaveFolderWanted != null) __result = Main.SaveFolderWanted;
+        }
+
+        static void RestPostfix(Kingmaker.UnitLogic.UnitDescriptor unit)
+        {
+            try { Main.Bridge.AfterRest(unit); } catch (Exception ex) { Main.Bridge.Log("Rest hook failed: " + ex); }
         }
 
         static void DealPrefix(Kingmaker.Items.VendorLogic __instance)

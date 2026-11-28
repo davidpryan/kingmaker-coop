@@ -60,6 +60,7 @@ namespace Kingmaker.RuleSystem.Rules { public class RuleHealDamage { } public cl
 namespace Kingmaker.EntitySystem.Stats { public enum StatType { Unknown } }
 namespace Kingmaker.UnitLogic.Parts { public interface IUnitInteractionStub { void Interact(Kingmaker.EntitySystem.Entities.UnitEntityData a, Kingmaker.EntitySystem.Entities.UnitEntityData b); } public class UnitPartInteractions { public IUnitInteractionStub SelectClickInteraction(Kingmaker.EntitySystem.Entities.UnitEntityData u) { return null; } } }
 namespace Kingmaker.Localization { public class LocalizedString { } }
+namespace Kingmaker.Controllers.Rest { public class RestController { public static void ApplyRest(Kingmaker.UnitLogic.UnitDescriptor unit) { } } }
 namespace Kingmaker.DialogSystem.Blueprints { using Kingmaker.Blueprints; public class BlueprintDialog : BlueprintScriptableObject { } public class BlueprintAnswer : BlueprintScriptableObject { } public class BlueprintCue : BlueprintScriptableObject { } }
 namespace Kingmaker.Controllers.Dialog { using Kingmaker.DialogSystem.Blueprints; using Kingmaker.EntitySystem.Entities; using Kingmaker.View.MapObjects; using Kingmaker.Localization;
     public class DialogController { public BlueprintDialog Dialog; public BlueprintCue CurrentCue; public IEnumerable<BlueprintAnswer> Answers; public void SelectAnswer(BlueprintAnswer answer, UnitEntityData manualUnitSelection) { } public void StopDialog() { }
@@ -101,7 +102,7 @@ namespace Kingmaker.UnitLogic {
     public class UnitState { public bool IsDead; }
     public class AbilityCollection { public IEnumerable<Ability> Enumerable; }
     public class UnitProgressionData { public int Experience; public int CharacterLevel; }
-    public class UnitDescriptor { public Kingmaker.Blueprints.BlueprintFaction Faction; public void SwitchFactions(Kingmaker.Blueprints.BlueprintFaction f, bool reset) { } public Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbilityCollection ActivatableAbilities; public UnitProgressionData Progression; public Kingmaker.Items.ItemsCollection Inventory; public void Resurrect(float hp, bool restore) { } public Kingmaker.UnitLogic.Buffs.BuffCollection Buffs; public UnitState State; public AbilityCollection Abilities; public IEnumerable<Spellbook> Spellbooks; }
+    public class UnitDescriptor { public Kingmaker.EntitySystem.Entities.UnitEntityData Unit; public Kingmaker.Blueprints.BlueprintFaction Faction; public void SwitchFactions(Kingmaker.Blueprints.BlueprintFaction f, bool reset) { } public Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbilityCollection ActivatableAbilities; public UnitProgressionData Progression; public Kingmaker.Items.ItemsCollection Inventory; public void Resurrect(float hp, bool restore) { } public Kingmaker.UnitLogic.Buffs.BuffCollection Buffs; public UnitState State; public AbilityCollection Abilities; public IEnumerable<Spellbook> Spellbooks; }
     public class Spellbook { public BlueprintScriptableObject Blueprint; public IEnumerable<AbilityData> GetKnownSpells(int level) { return null; } }
 }
 namespace Kingmaker.UnitLogic.ActivatableAbilities { public class ActivatableAbility { public Kingmaker.Blueprints.BlueprintScriptableObject Blueprint; } public class ActivatableAbilityCollection { public IEnumerable<ActivatableAbility> Enumerable; } }

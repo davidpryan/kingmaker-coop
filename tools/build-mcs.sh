@@ -16,6 +16,8 @@ ARGS=(-langversion:6 -target:library -nostdlib -noconfig -out:"$OUT/KingmakerCoo
       -r:"$MANAGED/mscorlib.dll" -r:"$MANAGED/System.dll" -r:"$MANAGED/System.Core.dll"
       -r:"$MANAGED/Assembly-CSharp.dll" -r:"$MANAGED/Assembly-CSharp-firstpass.dll")
 for f in "$MANAGED"/UnityEngine*.dll; do ARGS+=("-r:$f"); done
+# The windowless level-up call used by the test bot has a JToken parameter.
+[ -f "$MANAGED/Newtonsoft.Json.dll" ] && ARGS+=("-r:$MANAGED/Newtonsoft.Json.dll")
 cd "$(dirname "$0")/.."
 mcs "${ARGS[@]}" src/Net/*.cs src/*.cs src/Game/*.cs
 echo "Built $OUT/KingmakerCoop.dll"

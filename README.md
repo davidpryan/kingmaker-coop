@@ -118,7 +118,9 @@ Script lines: `H <action>` (host does it), `C <action>` (client does it), `wait 
 `expect-instep <seconds>` (the client must report its state equal to the host's within that time).
 Actions: `move <unit> <dx> <dz>`, `attack <unit>`, `cast <unit>`, `hurt <unit> <n>`, `loot-body <unit>`,
 `loot-chest <unit>`, `take-all`, `unequip <unit>`, `reequip`, `pause`, `unpause`, `talk <unit> [now]`, `answer <n>`,
-`dialog-state`, `end-dialog`; host only: `assign <unit> C|H`, `handoff`; client only: `rejoin <seconds>`.
+`dialog-state`, `end-dialog`, `where`; host only: `assign <unit> C|H`, `handoff`, `rest [hours]`,
+`travel <unit> [now]`, `goto-area <enter point>`, `kill-enemy <unit>`, `down <unit> [dead|final]`, `revive <unit>`,
+`level-up <unit>`; client only: `rejoin <seconds>`.
 `<unit>` is a party member's name or number (0 = first).
 
 Delete `enable.txt` before playing for real.

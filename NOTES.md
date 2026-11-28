@@ -175,6 +175,20 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - `UnitUseAbility` ordered by a client (ChargeAbility) runs on the host; `unit.Damage` written on the host reaches the client.
 - A client that leaves and rejoins in the same area is in step again without a save.
 
+## Read from the game's code on 2026-11-28 (reflection and method bodies; not run)
+
+- Rest: `Game.RestController.StartScripted(bool immediate)` applies a rest at once with no camp, rations, encounter
+  or clock change; `RestController.ApplyRest(UnitDescriptor unit)` (public static) is the per-character part.
+- Travel: a click runs `AreaTransitionGroupCommand` and one `UnitAreaTransition` per member; it starts when all are
+  within 6 m of the exit; it ends in `Game.LoadArea(BlueprintAreaEnterPoint, AutoSaveMode)`. The world map is an
+  area with mode `GlobalMap`; its state is `Player.GlobalMap`.
+- Death is decided by `UnitLifeController.TickOnUnit` each tick (not in Pause mode): `Damage >= HP + Con` is dead;
+  regenerating units only fall unconscious; party members are finally dead only by `ForceKill` or the true-death
+  setting; outside combat the game stands unconscious units back up. `GameHelper.KillUnit(unit, killer, byCrit)`
+  sets `ForceKill`. `UnitDescriptor.ResurrectAndFullRestore()` and `Resurrect(float, bool)` exist.
+- Level-up without the window: `LevelUpController.StartWithoutAssigningStaticInstance(unit, instantCommit, unitJson,
+  onSuccess, mode)`, then the calls the game's own `AddClassLevels` makes. Experience alone never levels anyone.
+
 ## Guesses still open (behaviour, not names)
 
 - `RuleSkillCheck.EnsureSuccess` set before `OnTrigger` decides the outcome.

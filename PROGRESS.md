@@ -2,6 +2,32 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-28 — rest copied to clients; bot actions for rest, travel, death and level-up; save folder by hook
+
+Three look-ups of the game's code were done in parallel (rest, travel, level-up and death); their notes are in
+`local/research/` (not committed). From them:
+- **Rest.** `RestController.ApplyRest(UnitDescriptor)` is hooked: after the host's game rests a character, each
+  client applies the same rest (spell slots, ability uses, fatigue: things the host's corrections do not carry).
+  Bot action `rest [hours]` uses the game's scripted rest, `RestController.StartScripted(true)`.
+- **Travel.** Bot actions `where`, `goto-area <enter point>`, `travel <unit> [now]` (the nearest exit, the way a
+  click does it). A client's click on an exit is still not relayed; the look-up says it is feasible, identified by
+  the exit's `MapObject.UniqueId`. The world map should stay host-driven.
+- **Death and level-up.** Bot actions `kill-enemy`, `down <unit> [dead|final]`, `revive`, `level-up <unit>`.
+  Read from the game's code, not tried: the way a client's unit is killed to match the host (damage past its
+  hit points) cannot kill a regenerating unit and does not make a party member finally dead; and a client who
+  levels up their own character would be overwritten by the host's save. Neither is changed yet.
+- **Save folder.** The every-second reapply from the last entry was wrong: it logged each second and one copy
+  then stayed on a loading screen (cause not proven). Replaced by a hook on `SaveManager.SavePath`, so every save
+  manager the game makes answers with the test folder. Hooks: 10 of 10 installed in the running game.
+The stand-in type-check now runs with `-d:COOP_STUBS`, which leaves out the bot actions that use parts of the game
+the stand-ins do not model; the real build compiles them. The build needs `Newtonsoft.Json.dll` from the game
+(a parameter type of the windowless level-up call).
+
+Tests run: 119 session checks + P2P + bot checks, all passing. Built against the real libraries.
+**None of this entry's actions has run in the game yet**, except that the 10 hooks install.
+
+Next: run them; then relay a client's exit click, final death in the corrections, and client level-ups.
+
 ## 2026-11-27 — conversations run on every copy; vendor deals; own save folder; more bot actions
 
 **Conversations (seen in the game, run k: 22 of 22).** The host announces the dialogue it starts and each answer;
