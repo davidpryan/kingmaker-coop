@@ -44,7 +44,7 @@ namespace KingmakerCoop
     /// The only file that talks to Pathfinder: Kingmaker's own code. If the mod fails to compile
     /// against your game version, the fixes belong here (see "API notes" in the README).
     /// </summary>
-    public class GameBridge : IGame, IBotGame
+    public class GameBridge : IGame, IBotGame, IStoryRepair
     {
         /// <summary>Clients are snapped to the host's position only when they drift further than this (metres).</summary>
         const float PositionTolerance = 4f;
@@ -4715,6 +4715,257 @@ namespace KingmakerCoop
             plain.Add("leaders=" + leaders.Count + ":" + Fingerprint(leaders));
             return string.Join(";", plain.ToArray());
         }
+        #endregion
+
+        #region repair
+        // ---------------------------------------------------------------- story repair in place
+        //
+        // When a story.* key of the state check differs, the client's Session first asks the host for the detail
+        // behind it (repair.ask / repair.data, handled in Session) and this code applies it in place. Anything not
+        // listed in PatchableStoryKeys, and anything refused below, is left to loading the host's save as before.
+        // Checked against Assembly-CSharp 2.1.7b (IL read with the dis tool; see the repair REPORT):
+        // - quests: QuestObjective.Start/Complete/Fail run the objective's and the quest's components (Experience gives
+        //   experience, ObjectiveStatusTrigger and QuestObjectiveCallback run action lists, GiveUnlockOnObjectiveTrigger
+        //   sets flags) and Quest.OnObjectiveFinished opens next objectives. The host has already run all of that and
+        //   its results reach clients by other ways (flags, inventory, experience), so here the state fields are written
+        //   directly (Quest.m_State, QuestObjective.m_State / m_IsVisible / m_ObjectiveStartTime, Order), and the
+        //   objective fact is activated or deactivated as Start / Complete / Fail / Reset do, so its trigger components
+        //   listen exactly when the host's do. No action, no reward, no event (the journal updates when reopened).
+        // - hours: Game.AdvanceGameTime(TimeSpan delta) adds to Player.GameTime and raises IGameTimeAdvancedHandler,
+        //   which only the battle log implements. Forward only, at most RepairMaxHours, not on the world map, not in a
+        //   fight, and not across a kingdom day (KingdomTimelineManager would run the kingdom's day here).
+        // - chapter: Player.Chapter is a plain field; the game's own SwitchChapter action writes Max(current, new). Same here.
+        // - flags: the existing ApplyFlags with the host's set.
+
+        const int RepairMaxQuestChanges = 12;   // more than this many quest or objective states apart: load the save instead
+        const double RepairMaxHours = 3;
+
+#if !COOP_STUBS
+        static readonly string[] RepairPatchable = { "story.chapter", "story.flags", "story.hours", "story.quests" };
+        const System.Reflection.BindingFlags RepairFieldFlags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        static readonly System.Reflection.FieldInfo QuestStateField = typeof(Kingmaker.AreaLogic.QuestSystem.Quest).GetField("m_State", RepairFieldFlags);
+        static readonly System.Reflection.FieldInfo QuestNextOrderField = typeof(Kingmaker.AreaLogic.QuestSystem.Quest).GetField("m_NextObjectiveOrder", RepairFieldFlags);
+        static readonly System.Reflection.FieldInfo ObjectiveStateField = typeof(Kingmaker.AreaLogic.QuestSystem.QuestObjective).GetField("m_State", RepairFieldFlags);
+        static readonly System.Reflection.FieldInfo ObjectiveVisibleField = typeof(Kingmaker.AreaLogic.QuestSystem.QuestObjective).GetField("m_IsVisible", RepairFieldFlags);
+        static readonly System.Reflection.FieldInfo ObjectiveStartField = typeof(Kingmaker.AreaLogic.QuestSystem.QuestObjective).GetField("m_ObjectiveStartTime", RepairFieldFlags);
+#else
+        static readonly string[] RepairPatchable = new string[0];
+#endif
+
+        public ICollection<string> PatchableStoryKeys { get { return RepairPatchable; } }
+
+        public Dictionary<string, string> GetStoryDetail(ICollection<string> keys)
+        {
+            var d = new Dictionary<string, string>();
+#if !COOP_STUBS
+            Game game = Game.Instance;
+            Player player = game.Player;
+            var invariant = CultureInfo.InvariantCulture;
+            if (keys.Contains("story.chapter")) d["chapter"] = player.Chapter.ToString(invariant);
+            if (keys.Contains("story.hours"))
+            {
+                d["ticks"] = player.GameTime.Ticks.ToString(invariant);
+                d["mode"] = game.CurrentMode.ToString();
+                d["combat"] = player.IsInCombat ? "1" : "0";
+            }
+            if (keys.Contains("story.flags"))
+            {
+                foreach (var kv in GetFlags()) d["f:" + kv.Key] = kv.Value;
+                d["flags"] = "1";   // present even when the host has no flag set at all
+            }
+            if (keys.Contains("story.quests"))
+            {
+                d["quests"] = "1";
+                foreach (var quest in player.QuestBook.Quests)   // State != None, as in the state check
+                {
+                    d["q:" + quest.Blueprint.AssetGuid] = ((int)quest.State).ToString(invariant);
+                    foreach (var o in quest.Objectives)
+                    {
+                        object start = ObjectiveStartField != null ? ObjectiveStartField.GetValue(o) : null;
+                        d["o:" + o.Blueprint.AssetGuid] = ((int)o.State).ToString(invariant) + "|" + (o.IsVisible ? "1" : "0") + "|" + o.Order.ToString(invariant)
+                            + "|" + (start is TimeSpan ? ((TimeSpan)start).Ticks.ToString(invariant) : "");
+                    }
+                }
+            }
+#endif
+            return d;
+        }
+
+        public ICollection<string> ApplyStoryDetail(ICollection<string> keys, Dictionary<string, string> v)
+        {
+            var refused = new List<string>();
+#if !COOP_STUBS
+            if (Session == null || !Session.HostDecidesOutcomes || !InGame) { refused.AddRange(keys); return refused; }
+            foreach (string key in keys)
+            {
+                string why;
+                try
+                {
+                    switch (key)
+                    {
+                        case "story.chapter": why = RepairChapter(v); break;
+                        case "story.hours": why = RepairHours(v); break;
+                        case "story.flags": why = RepairFlags(v); break;
+                        case "story.quests": why = RepairQuests(v); break;
+                        default: why = "not correctable in place"; break;
+                    }
+                }
+                catch (Exception ex) { why = "failed: " + ex.Message; }
+                if (why != null) { refused.Add(key); Log("Co-op: " + key + " not corrected in place: " + why); }
+            }
+#else
+            refused.AddRange(keys);
+#endif
+            return refused;
+        }
+
+#if !COOP_STUBS
+        /// <summary>Null when done (or nothing to do), else why not.</summary>
+        string RepairChapter(Dictionary<string, string> v)
+        {
+            int host;
+            if (!int.TryParse(Value(v, "chapter"), NumberStyles.Integer, CultureInfo.InvariantCulture, out host)) return "no chapter in the host's detail";
+            Player player = Game.Instance.Player;
+            if (host == player.Chapter) return null;
+            if (host < player.Chapter) return "this copy is in a later chapter (" + player.Chapter + ") than the host (" + host + ")";
+            Log("Co-op: chapter set to the host's: " + player.Chapter + " -> " + host);
+            player.Chapter = host;   // as SwitchChapter.RunAction does
+            return null;
+        }
+
+        string RepairHours(Dictionary<string, string> v)
+        {
+            long hostTicks;
+            if (!long.TryParse(Value(v, "ticks"), NumberStyles.Integer, CultureInfo.InvariantCulture, out hostTicks)) return "no time in the host's detail";
+            Game game = Game.Instance;
+            TimeSpan here = game.Player.GameTime;
+            TimeSpan delta = TimeSpan.FromTicks(hostTicks - here.Ticks);
+            if (Math.Abs(delta.TotalHours) <= 1.0) return null;   // the state check counts this as the same time
+            if (Value(v, "mode") != GameModeType.Default.ToString() || game.CurrentMode != GameModeType.Default)
+                return "not in ordinary play on both copies (host " + Value(v, "mode") + ", here " + game.CurrentMode + "); the world map needs the host's save";
+            if (Value(v, "combat") == "1" || game.Player.IsInCombat) return "a fight is going on";
+            if (delta < TimeSpan.Zero) return "this copy's clock is ahead of the host's by " + (-delta.TotalHours).ToString("0.0", CultureInfo.InvariantCulture) + " h";
+            if (delta.TotalHours > RepairMaxHours) return "the host's clock is " + delta.TotalHours.ToString("0.0", CultureInfo.InvariantCulture) + " h ahead (more than " + RepairMaxHours + " h)";
+            var kingdom = Kingmaker.Kingdom.KingdomState.Instance;
+            if (Kingmaker.Kingdom.KingdomState.Founded && kingdom != null && (int)TimeSpan.FromTicks(hostTicks).TotalDays - kingdom.StartDay > kingdom.CurrentDay)
+                return "the host's time is past a kingdom day this copy has not had (the kingdom's day only runs from the host's save)";
+            game.AdvanceGameTime(delta);
+            Log("Co-op: game time moved forward " + delta.TotalHours.ToString("0.00", CultureInfo.InvariantCulture) + " h to the host's");
+            return null;
+        }
+
+        string RepairFlags(Dictionary<string, string> v)
+        {
+            if (Value(v, "flags") != "1") return "no flags in the host's detail";
+            var flags = new Dictionary<string, string>();
+            foreach (var kv in v) if (kv.Key.StartsWith("f:", StringComparison.Ordinal)) flags[kv.Key.Substring(2)] = kv.Value;
+            int changed = ApplyFlags(flags);
+            Log("Co-op: story flags corrected from the host's detail (" + changed + " changed)");
+            return null;
+        }
+
+        struct ObjectiveWant { public Kingmaker.AreaLogic.QuestSystem.QuestObjective Objective; public int State; public bool Visible; public int Order; public long StartTicks; public bool HasStart; }
+
+        string RepairQuests(Dictionary<string, string> v)
+        {
+            if (Value(v, "quests") != "1") return "no quests in the host's detail";
+            if (QuestStateField == null || ObjectiveStateField == null || ObjectiveVisibleField == null || QuestNextOrderField == null)
+                return "the game's quest fields were not found (game version?)";
+            var invariant = CultureInfo.InvariantCulture;
+            var book = Game.Instance.Player.QuestBook;
+            var existing = new Dictionary<string, Kingmaker.AreaLogic.QuestSystem.Quest>();
+            foreach (var q in book.PersistentQuests) if (q != null && q.Blueprint != null) existing[q.Blueprint.AssetGuid] = q;
+
+            // Plan first; apply only if every host entry can be resolved here and the change is small.
+            var questWant = new Dictionary<Kingmaker.Blueprints.Quests.BlueprintQuest, int>();
+            var objectiveHost = new Dictionary<string, string>();
+            foreach (var kv in v)
+            {
+                if (kv.Key.StartsWith("q:", StringComparison.Ordinal))
+                {
+                    var bp = ResourcesLibrary.TryGetBlueprint<Kingmaker.Blueprints.Quests.BlueprintQuest>(kv.Key.Substring(2));
+                    int state;
+                    if (bp == null || !int.TryParse(kv.Value, NumberStyles.Integer, invariant, out state) || state < 0 || state > 3) return "unknown quest " + kv.Key.Substring(2);
+                    questWant[bp] = state;
+                }
+                else if (kv.Key.StartsWith("o:", StringComparison.Ordinal)) objectiveHost[kv.Key.Substring(2)] = kv.Value;
+            }
+            int changes = 0;
+            var toCreate = new List<Kingmaker.Blueprints.Quests.BlueprintQuest>();
+            foreach (var kv in questWant)
+            {
+                Kingmaker.AreaLogic.QuestSystem.Quest q;
+                if (!existing.TryGetValue(kv.Key.AssetGuid, out q)) { toCreate.Add(kv.Key); changes++; }
+                else if ((int)q.State != kv.Value) changes++;
+            }
+            var toClear = existing.Values.Where(q => q.State != Kingmaker.AreaLogic.QuestSystem.QuestState.None && !questWant.ContainsKey(q.Blueprint)).ToList();
+            changes += toClear.Count;
+            if (changes > RepairMaxQuestChanges) return changes + " quests apart (more than " + RepairMaxQuestChanges + ")";
+
+            foreach (var bp in toCreate)
+            {
+                // As QuestBook.EnsureObjective does when a quest's first objective is given: new Quest(blueprint), into the book.
+                var list = book.PersistentQuests;
+                list.Add(new Kingmaker.AreaLogic.QuestSystem.Quest(bp));
+                book.PersistentQuests = list;
+            }
+            if (toCreate.Count > 0) { existing.Clear(); foreach (var q in book.PersistentQuests) if (q != null && q.Blueprint != null) existing[q.Blueprint.AssetGuid] = q; }
+
+            var objectives = new List<ObjectiveWant>();
+            foreach (var kv in questWant)
+            {
+                var q = existing[kv.Key.AssetGuid];
+                foreach (var o in q.Objectives)
+                {
+                    string text;
+                    var want = new ObjectiveWant { Objective = o };
+                    if (objectiveHost.TryGetValue(o.Blueprint.AssetGuid, out text))
+                    {
+                        string[] parts = text.Split('|');
+                        if (parts.Length < 3 || !int.TryParse(parts[0], NumberStyles.Integer, invariant, out want.State) || want.State < 0 || want.State > 3
+                            || !int.TryParse(parts[2], NumberStyles.Integer, invariant, out want.Order)) return "bad objective entry " + o.Blueprint.AssetGuid;
+                        want.Visible = parts[1] == "1";
+                        want.HasStart = parts.Length > 3 && long.TryParse(parts[3], NumberStyles.Integer, invariant, out want.StartTicks);
+                    }
+                    else { want.State = 0; want.Visible = !o.Blueprint.IsAddendum; want.Order = o.Order; }   // as QuestObjective.Reset leaves it
+                    if ((int)o.State != want.State || o.IsVisible != want.Visible) objectives.Add(want);
+                }
+            }
+            foreach (var q in toClear)
+                foreach (var o in q.Objectives)
+                    if (o.State != Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState.None) objectives.Add(new ObjectiveWant { Objective = o, State = 0, Visible = !o.Blueprint.IsAddendum, Order = o.Order });
+            changes += objectives.Count(w => (int)w.Objective.State != w.State);
+            if (changes > RepairMaxQuestChanges) return changes + " quest and objective states apart (more than " + RepairMaxQuestChanges + ")";
+
+            var names = new List<string>();
+            foreach (var w in objectives)
+            {
+                var o = w.Objective;
+                var to = (Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState)w.State;
+                if (o.State != to) names.Add(o.Blueprint.name + " " + o.State + "->" + to);
+                ObjectiveStateField.SetValue(o, to);
+                ObjectiveVisibleField.SetValue(o, w.Visible);
+                o.Order = w.Order;
+                if (w.HasStart && ObjectiveStartField != null) ObjectiveStartField.SetValue(o, TimeSpan.FromTicks(w.StartTicks));
+                if (to != Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState.None) o.NeedToAttention = true;
+                // Start activates the objective's fact, Complete/Fail/Reset deactivate it; Activate/Deactivate log an error when already so.
+                bool active = to == Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState.Started;
+                if (active && !o.Active) o.Activate();
+                else if (!active && o.Active) o.Deactivate();
+            }
+            foreach (var kv in questWant)
+            {
+                var q = existing[kv.Key.AssetGuid];
+                var to = (Kingmaker.AreaLogic.QuestSystem.QuestState)kv.Value;
+                if (q.State != to) { names.Add(q.Blueprint.name + " " + q.State + "->" + to); QuestStateField.SetValue(q, to); }
+                int next = q.Objectives.Select(o => o.Order).DefaultIfEmpty(0).Max() + 1;
+                if (next > (int)QuestNextOrderField.GetValue(q)) QuestNextOrderField.SetValue(q, next);
+            }
+            foreach (var q in toClear) { names.Add(q.Blueprint.name + " " + q.State + "->None"); QuestStateField.SetValue(q, Kingmaker.AreaLogic.QuestSystem.QuestState.None); }
+            Log("Co-op: quests corrected in place to the host's (" + names.Count + " changes, no rewards or actions run): " + string.Join("; ", names.Take(12).ToArray()) + (names.Count > 12 ? "; ..." : ""));
+            return null;
+        }
+#endif
         #endregion
     }
 }

@@ -93,6 +93,39 @@ class FakeGame : IGame, IBotGame {
     public void KeepRunningInBackground(bool on) { Background = on; }
 }
 
+/// <summary>A fake game that can also correct story keys in place (IStoryRepair), like GameBridge.</summary>
+class RepairFakeGame : FakeGame, IStoryRepair {
+    public RepairFakeGame(string n) : base(n) { }
+    public HashSet<string> Patchable = new HashSet<string> { "story.flag", "story.hours" };
+    public bool Stubborn;                                    // applying changes nothing
+    public HashSet<string> Refuse = new HashSet<string>();   // keys this copy refuses to apply
+    public int DetailsGiven, Applies;
+    public bool HugeDetail;                                  // host: the detail for story.flag is too big for one message
+    public ICollection<string> PatchableStoryKeys { get { return Patchable; } }
+    public Dictionary<string, string> GetStoryDetail(ICollection<string> keys)
+    {
+        DetailsGiven++;
+        var d = new Dictionary<string, string>();
+        if (keys.Contains("story.flag")) d["flag"] = StoryFlag;
+        if (keys.Contains("story.hours")) d["hours"] = GameHours.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        if (keys.Contains("story.flag") && HugeDetail) for (int i = 0; i < 6000; i++) d["pad" + i] = "x";
+        return d;
+    }
+    public ICollection<string> ApplyStoryDetail(ICollection<string> keys, Dictionary<string, string> v)
+    {
+        Applies++;
+        var refused = new List<string>();
+        foreach (string k in keys)
+        {
+            if (Refuse.Contains(k) || !Patchable.Contains(k)) { refused.Add(k); continue; }
+            if (Stubborn) continue;
+            if (k == "story.flag") StoryFlag = v["flag"];
+            if (k == "story.hours") GameHours = double.Parse(v["hours"], System.Globalization.CultureInfo.InvariantCulture);
+        }
+        return refused;
+    }
+}
+
 static class LoopbackTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
@@ -507,6 +540,95 @@ static class LoopbackTest {
             ga.StoryBusy = false; Fast(8, sh, sa, sb);
             Check(sa.LastStateCheck.Contains("gold: host=100 here=555") && gh.SavesStarted == 0, "after it, the held check is judged and the difference named (" + sa.LastStateCheck + ")");
             sh.Stop(); sa.Stop(); sb.Stop();
+        }
+
+        // story repair in place: patch first, reload last
+        {
+            var rh = new RepairFakeGame("rh"); var rc = new RepairFakeGame("rc");
+            Action copy = () => { rc.StoryFlag = rh.StoryFlag; rc.GameHours = rh.GameHours; rc.PartyLevelSum = rh.PartyLevelSum; };
+            rc.OnLoad = copy;
+            var sh = new Session(rh); var sc = new Session(rc);
+            sh.StartHost(47961, "H"); sc.Join("127.0.0.1", 47961, "C"); Fast(16, sh, sc);
+            Check(rc.Loads == 0 && rh.SavesStarted == 0 && sc.LastStateCheck.StartsWith("State check: in step"), "repair: the client starts in step without a save");
+
+            rh.StoryFlag = "met Linzi"; Fast(30, sh, sc);
+            Check(rc.StoryFlag == "met Linzi" && rc.Loads == 0 && rh.SavesStarted == 0 && sc.StoryRepairsAsked == 1 && sc.StoryRepairsApplied == 1 && rh.DetailsGiven == 1,
+                "repair: a story difference the game can patch is corrected in place, with no save and no loading screen (asked " + sc.StoryRepairsAsked + ", loads " + rc.Loads + ")");
+            Check(sc.LastStateCheck.StartsWith("State check: in step") && rc.Logs.Any(l => l.StartsWith("Co-op: story corrected in place from the host's detail: story.flag")), "repair: and the client is in step again and says what it corrected (" + sc.LastStateCheck + ")");
+
+            rh.GameHours += 2; Fast(30, sh, sc);
+            Check(rc.GameHours == rh.GameHours && rc.Loads == 0 && rh.SavesStarted == 0, "repair: the clock is corrected the same way (" + rc.GameHours + " vs " + rh.GameHours + ")");
+
+            // a difference the game cannot patch goes straight to the host's save, without asking for detail
+            int asked = sc.StoryRepairsAsked;
+            rh.PartyLevelSum = 13; Fast(40, sh, sc);
+            Check(rc.Loads == 1 && sc.StoryRepairsAsked == asked && rc.Logs.Any(l => l.StartsWith("Co-op: story.levels cannot be corrected in place")), "repair: an unpatchable key (story.levels) loads the host's save at once (" + rc.Loads + " load, " + (sc.StoryRepairsAsked - asked) + " asks)");
+            Fast(20, sh, sc);
+
+            // patched but still different: two tries, then the save, within about twenty seconds
+            asked = sc.StoryRepairsAsked; int rloads = rc.Loads;
+            rc.Stubborn = true; rh.StoryFlag = "stubborn"; sh.SendDigestNow();
+            double firstAsk = -1, loadedAt = -1;
+            for (double t = 0; t < 80 && loadedAt < 0; t += 0.5)
+            {
+                sh.Update(0.5f); sc.Update(0.5f); Thread.Sleep(6);
+                if (firstAsk < 0 && sc.StoryRepairsAsked > asked) firstAsk = t;
+                if (rc.Loads > rloads) loadedAt = t;
+            }
+            Check(sc.StoryRepairsAsked - asked == 2 && rc.Loads == rloads + 1 && rc.StoryFlag == "stubborn", "repair: a key that stays different after two corrections falls back to the host's save (" + (sc.StoryRepairsAsked - asked) + " asks, " + (rc.Loads - rloads) + " load)");
+            Check(firstAsk >= 0 && loadedAt - firstAsk <= 30, "repair: the fallback comes within 30 s of the first try (" + (loadedAt - firstAsk) + " s)");
+            Check(rc.Logs.Any(l => l.StartsWith("Co-op: story.flag still differs after 2 corrections in place")), "repair: and the log names the key that could not be patched");
+            Fast(20, sh, sc);
+            Check(sc.LastStateCheck.StartsWith("State check: in step"), "repair: in step after that load (" + sc.LastStateCheck + ")");
+
+            // the loop guard still holds when neither the patch nor the save cures it
+            rc.OnLoad = () => { copy(); rc.StoryFlag = "never"; };
+            asked = sc.StoryRepairsAsked; rloads = rc.Loads;
+            rh.StoryFlag = "loop test"; Fast(400, sh, sc);
+            Check(rc.Loads - rloads == 3 && sc.StoryRepairsAsked - asked == 2 && sc.SaveNotice.StartsWith("Still out of step"), "repair: with the loop guard, two tries and three reloads at most, then it stops (" + (sc.StoryRepairsAsked - asked) + " asks, " + (rc.Loads - rloads) + " loads)");
+            rc.OnLoad = copy; rc.Stubborn = false; sc.RequestResync(); Fast(40, sh, sc);
+            Check(sc.LastStateCheck.StartsWith("State check: in step"), "repair: the manual button brings it back in step (" + sc.LastStateCheck + ")");
+
+            // a key the client refuses to apply: one ask, then the save at the next check
+            asked = sc.StoryRepairsAsked; rloads = rc.Loads;
+            rc.Refuse.Add("story.flag"); rh.StoryFlag = "refused"; Fast(40, sh, sc);
+            Check(sc.StoryRepairsAsked - asked == 1 && rc.Loads == rloads + 1 && rc.StoryFlag == "refused" && rc.Logs.Any(l => l.Contains("refused here, so the host's save will be loaded: story.flag")), "repair: a correction the client refuses goes to the save after one ask (" + (sc.StoryRepairsAsked - asked) + " asks, " + (rc.Loads - rloads) + " load)");
+            rc.Refuse.Clear(); Fast(20, sh, sc);
+
+            // a stuck client is never held up by a repair in progress
+            rh.CanSave = false; File.WriteAllBytes(Path.Combine(rh.SaveFolder, "older.zks"), new byte[] { 4, 4, 4 });
+            asked = sc.StoryRepairsAsked; rloads = rc.Loads; int savesNow = rh.SavesStarted;
+            rc.Stubborn = true; rh.StoryFlag = "stuck test"; sh.SendDigestNow();
+            for (int i = 0; i < 80 && sc.StoryRepairsAsked == asked; i++) { sh.Update(0.5f); sc.Update(0.5f); Thread.Sleep(6); }
+            bool midRepair = sc.StoryRepairsAsked == asked + 1 && rc.Loads == rloads;
+            sc.RequestResync(true); Fast(30, sh, sc);
+            Check(midRepair && rc.Loads == rloads + 1 && rh.SavesStarted == savesNow, "repair: a stuck request during a repair attempt still gets the newest existing save, as without a repair (" + (rc.Loads - rloads) + " load)");
+            rh.CanSave = true; rc.Stubborn = false;
+            sh.Stop(); sc.Stop();
+        }
+
+        // a client that can repair, with a host that cannot describe anything: one ask, then the save
+        {
+            var ph = new FakeGame("ph"); var pc = new RepairFakeGame("pc");
+            pc.OnLoad = () => { pc.StoryFlag = ph.StoryFlag; };
+            var sh = new Session(ph); var sc = new Session(pc);
+            sh.StartHost(47962, "H"); sc.Join("127.0.0.1", 47962, "C"); Fast(16, sh, sc);
+            ph.StoryFlag = "plain host"; Fast(40, sh, sc);
+            Check(sc.StoryRepairsAsked == 1 && pc.Applies == 0 && pc.Loads == 1 && pc.StoryFlag == "plain host" && pc.Logs.Any(l => l.StartsWith("Co-op: the host cannot describe story.flag")), "repair: a host without repair support answers 'none' and the client loads its save after one ask (" + sc.StoryRepairsAsked + " asks, " + pc.Loads + " load)");
+            Check(!ph.GameMessages.Any(m => m.Contains("repair.")), "repair: repair messages never reach the game layer's own message handler");
+            sh.Stop(); sc.Stop();
+        }
+
+        // a detail too big for one game message is left out by the host and named; the client loads the save instead
+        {
+            var bh = new RepairFakeGame("bh") { HugeDetail = true }; var bc = new RepairFakeGame("bc");
+            bc.OnLoad = () => { bc.StoryFlag = bh.StoryFlag; bc.GameHours = bh.GameHours; };
+            var sh = new Session(bh); var sc = new Session(bc);
+            sh.StartHost(47963, "H"); sc.Join("127.0.0.1", 47963, "C"); Fast(16, sh, sc);
+            bh.StoryFlag = "huge"; bh.GameHours += 2; Fast(40, sh, sc);
+            Check(sc.Status == "Joined" && bc.GameHours == bh.GameHours && bc.Loads == 1 && bc.StoryFlag == "huge" && bc.Logs.Any(l => l.StartsWith("Co-op: the host could not send the detail for story.flag")),
+                "repair: a key whose detail is too big is named and left to the save, the rest is still corrected, and the connection stays up (" + sc.Status + ", " + bc.Loads + " load)");
+            sh.Stop(); sc.Stop();
         }
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
