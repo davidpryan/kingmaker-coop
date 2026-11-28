@@ -2,6 +2,25 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-27 — solo hosting runs without errors; one unexplained crash on loading a save
+
+- The owner loaded a save in the test copy with the mod idle: the game crashed and that save no longer showed in its
+  slot. Cause unknown; the crash-run log was overwritten. An autosave and a new save then loaded normally.
+- **The test copy shares the real install's save folder** (Unity stores saves by product name, not by install folder).
+  This was not caught beforehand. Until the test copy has its own save folder, back up `Saved Games` before testing.
+- The owner then hosted a direct game solo and reports everything running. The manager's `Log.txt` during that
+  session has no lines from the mod beyond loading (no "Update failed", "Order hook failed", "Belongings sync failed"
+  or "Automatic save failed"), so the per-frame host code and the order hook ran against the real game without
+  throwing. Nothing was sent to anyone: no client has ever joined.
+
+Next steps, in order:
+1. Get the game's `Player.log` from the crash, if it still exists, and find out whether the mod, the manager's patch
+   or running outside Steam was involved.
+2. Give the test copy its own save folder.
+3. Two copies on one machine joined over 127.0.0.1.
+4. Steam session in the test copy, then the first lobby test.
+5. Then vendors, then dialogue.
+
 ## 2026-11-27 — the game loads the mod: hooks 3 of 3
 
 First run of the mod inside the game (macOS test copy, game 2.1.7b, Unity Mod Manager 0.33.3). From the manager's

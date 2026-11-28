@@ -116,6 +116,8 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 
 ## Unknown
 
+- Why loading one save crashed the test copy on 2026-11-27 with the mod idle, and why that save then disappeared from its slot.
+- How to give the test copy a save folder of its own.
 - Whether Steam allows lobbies and peer-to-peer sessions under this game's app id.
 - Whether the Steam overlay opens on macOS for this game.
 - Whether Windows and macOS builds of the game are the same version and load each other's saves.
