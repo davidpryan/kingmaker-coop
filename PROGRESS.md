@@ -2,6 +2,15 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-27 — the "closed unexpectedly" reports were older copies failing on quit
+
+The two test copies from run d never closed: their logs continue and the owner confirms the windows are open.
+The system crash reports (copied to `local/crash/`) are for two other process ids, both stamped 22:48:51, and a
+third from 21:49. All three have the same stack: the application terminating (`NSApplication ... shouldTerminate`)
+into a Metal assertion while a render context is released. No mod or Mono frame on the faulting thread. So: copies
+of the game that were being quit failed in the game's own shutdown, and macOS reported it. Why two reports carry
+a time when no copy was being closed is not known. The entry below called this an open fault of run d; it is not.
+
 ## 2026-11-27 — test bot runs in the game (four runs); both copies then closed unexpectedly
 
 Two copies on one Mac, prologue, driven by the test bot. Results are in each run's `autotest/result-<id>.txt`.

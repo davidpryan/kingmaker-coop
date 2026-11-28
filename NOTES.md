@@ -150,7 +150,7 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - The story fingerprint is equal on two copies after the same save and stayed equal through moves, pauses, equipment
   changes and looting, except once: after a client first opened a container it had one more unlocked flag than the host.
 - `JoinCombat` on a client to match the host runs without error.
-- Once, both copies closed unexpectedly within seconds of each other, seconds after a run ended. Nothing in the mod logs.
+- The game on this Mac fails on quit in Metal (`_MTLCommandEncoder dealloc` assertion during application terminate); three crash reports with that stack, none with mod frames. The copies under test did not close.
 
 ## Guesses still open (behaviour, not names)
 
@@ -169,7 +169,7 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 
 ## Unknown
 
-- Why both copies closed unexpectedly after test run d on 2026-11-27.
+- Why macOS stamped two quit-time crash reports of older game processes 22:48:51 on 2026-11-27, when no copy was being closed.
 - Which story flag a client sets by opening a container that the host does not set.
 - Why loading one save crashed the test copy on 2026-11-27 with the mod idle, and why that save then disappeared from its slot.
 - How to give the test copy a save folder of its own.
