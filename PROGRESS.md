@@ -2,6 +2,31 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-28 (overnight, continued) — a real story conversation, flags, joining mid-fight, experience
+
+Seen in the game (runs 1128zd to 1128zj, build kc43 to kc45):
+- **The camp's own parley (`B1_AkirosAndKressle_Dialog`)** started by walking up to Kressle; 13 answers were
+  mirrored cue for cue on both copies. Its outcome ran on both: `KressleFate=2` was set by each copy's own run of the
+  conversation, and Kressle, Akiros and the bandits left the camp on both.
+- **Fault found and fixed: a conversation announced before it began.** `StartDialog` only schedules; the host told
+  the others three times, and once for a conversation that never began (another was running), which left the
+  client waiting 25 s and then out of step. The host now announces from `StartScheduledDialogImmediately`, once, and
+  a client that is told of a new conversation closes the old one at once.
+- **A conversation that starts a fight.** `GoblinOpener`, started with the camp's vendor as speaker (bot-staged),
+  made him an enemy on both copies through its own `SwitchToEnemy` action; both copies fought him; in step.
+- **Story flags copied live.** A flag set on the host only (`set-flag`) showed on the client within 4 s, twice.
+- **Joining during a fight.** The client went back to the main menu (`to-menu`) and rejoined while the host was in
+  combat; the host could not save, sent the newest existing save after 10 s; the client loaded it and was in step.
+- **Fault found and fixed: experience overshoot.** Clients topped up experience with `GainPartyExperience`, which
+  the game scales by the experience-rate setting (client 2477 against host 2288). Experience is now written
+  directly, the same amount for each party member, up or down. After a +2712 change the copies matched exactly,
+  and after a host kill in a fight the client gave no experience of its own (in step).
+
+Noticed, not fixed: after rejoining mid-fight, the client's copy of the vendor was fighting but not counted as an
+enemy by `IsEnemy` (the host's `SwitchToEnemy` is a relation, not a faction change, and only factions are copied).
+
+Tests run: 124 session checks + P2P + bot checks, all passing. Built against the real libraries.
+
 ## 2026-11-28 (overnight) — death on clients, a client's exit click, a client's level-up, world-map saves
 
 Seen in the game (runs 1128s to 1128za, two copies, Thorn River Camp, build kc34 to kc41):

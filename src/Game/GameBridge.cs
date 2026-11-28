@@ -934,8 +934,23 @@ namespace KingmakerCoop
             long goldDiff = host.Gold - player.Money;
             if (goldDiff > 0 || (goldDiff < 0 && !keepGoldSurplus)) { player.GainMoney(goldDiff); Log("Gold: changed by " + goldDiff + " to match the host's " + host.Gold); }
 
-            if (host.Xp > local.Xp) { player.GainPartyExperience(host.Xp - local.Xp); Log("Experience: +" + (host.Xp - local.Xp) + " to match the host's " + host.Xp); }
+            if (host.Xp != local.Xp && local.Xp >= 0)
+            {
+                // Move every party member by the same amount, written directly. GainPartyExperience would scale it by
+                // the experience-rate setting and share it out differently, and so overshoot (seen: 2477 against 2288);
+                // and it can never bring a copy that got ahead back down.
+                int diff = host.Xp - local.Xp;
+                foreach (UnitEntityData member in player.ControllableCharacters)
+                {
+                    var progression = member.Descriptor.Progression;
+                    if (member.Descriptor.IsPet) continue;
+                    ExperienceSetter.Invoke(progression, new object[] { Math.Max(0, progression.Experience + diff) });
+                }
+                Log("Experience: " + (diff > 0 ? "+" : "") + diff + " for each party member to match the host's " + host.Xp);
+            }
         }
+
+        static readonly System.Reflection.MethodInfo ExperienceSetter = typeof(UnitProgressionData).GetProperty("Experience").GetSetMethod(true);
 
         /// <summary>Every pile of loot in the area: containers, dropped loot and the bodies of dead non-party units.</summary>
         static List<ItemsCollection> LootSources()
@@ -1250,18 +1265,31 @@ namespace KingmakerCoop
                 Log("Conversation '" + dialog.name + "' wanted to start here; waiting for the host to start it");
                 return false;
             }
-            var v = new Dictionary<string, string> { { "dialog", dialog.AssetGuid }, { "name", dialog.name } };
-            if (initiator != null) v["initiator"] = HostId(initiator);
-            if (unit != null) v["unit"] = HostId(unit);
-            if (mapObject != null)
+            // The host tells the others once the conversation has really begun (AfterDialogBegan): StartDialog only
+            // schedules it, and the game may start it later, or not at all while another one is running.
+            return true;
+        }
+
+        Kingmaker.DialogSystem.Blueprints.BlueprintDialog _announcedDialog;
+
+        /// <summary>Hook, after DialogController.StartScheduledDialogImmediately: a conversation has begun here.</summary>
+        public void AfterDialogBegan()
+        {
+            if (ApplyingRemote || !Mirroring || Session.Mode != SessionMode.Host) return;
+            var d = Dialogs;
+            if (d.Dialog == null || d.Dialog == _announcedDialog) return;
+            _announcedDialog = d.Dialog;
+            var v = new Dictionary<string, string> { { "dialog", d.Dialog.AssetGuid }, { "name", d.Dialog.name } };
+            if (d.Initiator != null) v["initiator"] = HostId(d.Initiator);
+            if (d.FirstSpeaker != null) v["unit"] = HostId(d.FirstSpeaker);
+            if (d.MapObject != null)
             {
                 var invariant = System.Globalization.CultureInfo.InvariantCulture;
-                Vector3 p = mapObject.transform.position;
+                Vector3 p = d.MapObject.transform.position;
                 v["x"] = p.x.ToString("R", invariant); v["y"] = p.y.ToString("R", invariant); v["z"] = p.z.ToString("R", invariant);
             }
-            Log("Conversation '" + dialog.name + "' starts; telling the others");
+            Log("Conversation '" + d.Dialog.name + "' began; telling the others");
             Session.SendGame("dialog.start", v);
-            return true;
         }
 
         /// <summary>Hook: an answer is about to be chosen here. False cancels it.</summary>
@@ -1282,6 +1310,7 @@ namespace KingmakerCoop
         /// <summary>Hook: the dialogue is ending here.</summary>
         public void OnDialogStop()
         {
+            _announcedDialog = null;
             if (ApplyingRemote || !Mirroring || Session.Mode != SessionMode.Host) return;
             Session.SendGame("dialog.end", new Dictionary<string, string>());
         }
@@ -1384,6 +1413,13 @@ namespace KingmakerCoop
                 var dialog = ResourcesLibrary.TryGetBlueprint<Kingmaker.DialogSystem.Blueprints.BlueprintDialog>(Value(step.Values, "dialog"));
                 if (dialog == null) { Log("Conversation '" + Value(step.Values, "name") + "' is unknown here; skipped"); OutOfStep("unknown dialogue"); return; }
                 if (dialogs.Dialog == dialog) { _dialogSteps.RemoveAt(0); return; }
+                if (dialogs.Dialog != null && dialogs.Dialog != dialog)
+                {
+                    // The host has moved on to another conversation, so its previous one is over there.
+                    Log("The host started '" + dialog.name + "' while '" + dialogs.Dialog.name + "' is still open here; ending that one");
+                    StopLocalDialog();
+                    return;   // start on a later tick, once this one has closed
+                }
                 if (dialogs.Dialog != null || Game.Instance.CurrentMode == GameModeType.Cutscene)
                 {
                     if (!waitedTooLong) return;   // something else is on screen; give it time to finish
@@ -2150,6 +2186,25 @@ namespace KingmakerCoop
                 }
                 return "ok: party moved " + gap.ToString("0", invariant) + " m from " + target.CharacterName + " (" + target.Blueprint.name + ")";
             }
+            if (w[0] == "set-flag" && w.Length > 1)
+            {
+                // Set a story flag on this copy only (to test that the host's flags reach the others).
+                var flag = ResourcesLibrary.GetBlueprints<BlueprintUnlockableFlag>().FirstOrDefault(f => f != null && string.Equals(f.name, w[1], StringComparison.OrdinalIgnoreCase));
+                if (flag == null) return "fail: no story flag named '" + w[1] + "'";
+                int value = 1;
+                if (w.Length > 2) int.TryParse(w[2], out value);
+                var manager = game.Player.UnlockableFlags;
+                if (!manager.IsUnlocked(flag)) manager.Unlock(flag);
+                manager.SetFlagValue(flag, value);
+                return "ok: story flag " + flag.name + " = " + manager.GetFlagValue(flag) + " here";
+            }
+            if (w[0] == "get-flag" && w.Length > 1)
+            {
+                var flag = ResourcesLibrary.GetBlueprints<BlueprintUnlockableFlag>().FirstOrDefault(f => f != null && string.Equals(f.name, w[1], StringComparison.OrdinalIgnoreCase));
+                if (flag == null) return "fail: no story flag named '" + w[1] + "'";
+                var manager = game.Player.UnlockableFlags;
+                return "ok: story flag " + flag.name + (manager.IsUnlocked(flag) ? " = " + manager.GetFlagValue(flag) : " not set") + " here";
+            }
             if (w[0] == "leave-zone")
             {
                 // Host: what the "Leave" button of the trophies window does: use the exit now, leaving the loot.
@@ -2753,8 +2808,9 @@ namespace KingmakerCoop
             Game game = Game.Instance;
             UnitEntityData me = game.Player.MainCharacter.Value;
             var party = new HashSet<UnitEntityData>(game.Player.Party);
-            var here = game.State.Units.Where(u => u != null && u.IsInGame && !u.Descriptor.State.IsDead && u != me)
-                .OrderBy(u => party.Contains(u) ? 1 : 0).ThenBy(u => me == null ? 0f : (u.Position - me.Position).magnitude).ToList();
+            // Not the party: companions speak lines in many conversations that belong to someone else.
+            var here = game.State.Units.Where(u => u != null && u.IsInGame && !u.Descriptor.State.IsDead && u != me && !party.Contains(u) && !u.IsPlayerFaction)
+                .OrderBy(u => me == null ? 0f : (u.Position - me.Position).magnitude).ToList();
             foreach (UnitEntityData u in here)
             {
                 try { if (OffersDialog(u, dialog)) return u; } catch (Exception) { }
