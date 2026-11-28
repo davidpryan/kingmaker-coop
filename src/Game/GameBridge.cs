@@ -289,7 +289,7 @@ namespace KingmakerCoop
         {
             var flags = new Dictionary<string, string>();
             foreach (var kv in Game.Instance.Player.UnlockableFlags.UnlockedFlags)
-                if (kv.Key != null) flags[kv.Key.AssetGuid] = kv.Value.ToString();
+                if (kv.Key != null) flags[kv.Key.AssetGuid] = kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
             return flags;
         }
 
@@ -302,7 +302,7 @@ namespace KingmakerCoop
             {
                 var flag = ResourcesLibrary.TryGetBlueprint<Kingmaker.Blueprints.BlueprintUnlockableFlag>(kv.Key);
                 int value;
-                if (flag == null || !int.TryParse(kv.Value, out value)) continue;
+                if (flag == null || !int.TryParse(kv.Value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out value)) continue;
                 int have;
                 bool unlocked = manager.UnlockedFlags.TryGetValue(flag, out have);
                 if (unlocked && have == value) continue;
@@ -745,7 +745,7 @@ namespace KingmakerCoop
                 }
 
                 var hostPos = new Vector3(s.X, s.Y, s.Z);
-                if ((unit.Position - hostPos).magnitude > PositionTolerance)
+                if ((unit.Position - hostPos).magnitude > PositionToleranceFor(unit, s.UnitId))
                 {
                     // Same two lines the game's own teleport effects use.
                     unit.CombatState.PreventAttacksOfOpporunityNextFrame = true;
@@ -1579,6 +1579,7 @@ namespace KingmakerCoop
                 Session.SendGame("dialog.ask", v);   // the host decides; its answer comes back to everyone
                 return false;
             }
+            v["answered"] = "1";   // a "dialog.answered" follows once the game has run it (see AfterDialogAnswer)
             Session.SendGame("dialog.answer", v);
             return true;
         }
@@ -1763,6 +1764,7 @@ namespace KingmakerCoop
                     if (waitedTooLong) OutOfStep("the host chose '" + Value(step.Values, "name") + "' but this copy never reached that point");
                     return;
                 }
+                if (WaitForAnswered(step)) return;
                 _dialogSteps.RemoveAt(0);
                 TakeHostChecks();   // checks this answer leads to
                 ApplyingRemote = true;
@@ -1833,7 +1835,7 @@ namespace KingmakerCoop
                 money += vendor.GetItemSellPrice(item) * item.Count;
             }
             if (v.Count == 0) return;
-            v["money"] = money.ToString();
+            v["money"] = money.ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (vendor.VendorUnit != null) v["vendor"] = HostId(vendor.VendorUnit);
             Log("Deal closed here (" + (v.Count - 1 - (v.ContainsKey("vendor") ? 1 : 0)) + " kind(s) of item, gold " + (money >= 0 ? "+" : "") + money + "); telling the host");
             if (ConfirmHoldDeal(v, touched, money)) return;   // sent from the postfix once the game has made the deal
@@ -1893,7 +1895,7 @@ namespace KingmakerCoop
                 }
             }
             long money;
-            long.TryParse(Value(v, "money"), out money);
+            long.TryParse(Value(v, "money"), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out money);
             if (money > 0) player.GainMoney(money);
             else if (money < 0 && !player.SpendMoney(-money)) Log("Trade from " + Session.PlayerName(fromPlayer) + ": not enough gold here for " + (-money));
             Log("Trade from " + Session.PlayerName(fromPlayer) + (vendorUnit != null ? " with " + vendorUnit.CharacterName : " (vendor not found here)") + ": bought " + bought + ", sold " + sold + ", gold " + (money >= 0 ? "+" : "") + money
@@ -5665,5 +5667,96 @@ namespace KingmakerCoop
         }
         #endregion
 #endif
+        #region net
+        // ---------------------------------------------------------------- real networks: fingerprint, lag allowances
+
+        /// <summary>This mod's version from its Info.json; set by Main when the mod loads.</summary>
+        public static string ModVersionText = "";
+        public string ModVersion { get { return ModVersionText ?? ""; } }
+
+        List<string> _dlcs;
+
+        /// <summary>
+        /// DLC enabled in this copy, by name (DlcType names, plus "BloodOnCharacter"), sorted. DlcRoot.DlcData.Enabled is
+        /// the game's own check and asks whichever store the game came from (Steam, GOG...), so no Steam call is needed.
+        /// </summary>
+        public List<string> Dlcs
+        {
+            get
+            {
+                if (_dlcs != null) return new List<string>(_dlcs);
+                var list = new List<string>();
+#if !COOP_STUBS
+                try
+                {
+                    DlcRoot root = BlueprintRoot.Instance != null ? BlueprintRoot.Instance.DlcSettings : null;
+                    if (root == null) return list;   // blueprints not loaded yet: ask again next time
+                    foreach (DlcType type in Enum.GetValues(typeof(DlcType)))
+                    {
+                        if (type == DlcType.None) continue;
+                        DlcRoot.DlcData data = root.Get(type);
+                        if (data != null && data != DlcRoot.DlcData.None && data.Enabled) list.Add(type.ToString());
+                    }
+                    if (root.BloodOnCharacterDLC != null && root.BloodOnCharacterDLC.Enabled) list.Add("BloodOnCharacter");
+                }
+                catch (Exception ex) { Once("net-dlc", "Co-op: could not list this game's DLC (" + ex.Message + "); DLC will not be compared"); return list; }
+#endif
+                list.Sort(StringComparer.Ordinal);
+                _dlcs = list;
+                Log("Co-op: DLC enabled here: " + (list.Count == 0 ? "none" : string.Join(", ", list.ToArray())));
+                return new List<string>(list);
+            }
+        }
+
+        // A client's own characters run ahead of the host's copy of them by the round trip: the order reaches the host
+        // late, and the host's position comes back late. At 300 ms and running speed that is a few metres, close to
+        // PositionTolerance, and the character was pulled back while it walked. While one of this player's own
+        // characters is really moving, allow for OwnMovingLeadSeconds of its speed on top (at most OwnMovingCap).
+        const float OwnMovingLeadSeconds = 1f, OwnMovingCap = 10f;
+#if !COOP_STUBS
+        int _ownMovingAllowed;
+#endif
+
+        float PositionToleranceFor(UnitEntityData unit, string hostUnitId)
+        {
+#if !COOP_STUBS
+            try
+            {
+                if (Session == null || Session.Mode != SessionMode.Client || Session.OwnerOf(hostUnitId) != Session.LocalId) return PositionTolerance;
+                Kingmaker.View.UnitMovementAgent agent = unit.View != null ? unit.View.AgentASP : null;
+                if (agent == null || !agent.IsReallyMoving) return PositionTolerance;
+                if (_ownMovingAllowed++ == 0) Log("Co-op: this player's own moving characters get a wider position allowance (network delay), first: " + unit.CharacterName);
+                return Math.Min(OwnMovingCap, PositionTolerance + Math.Max(0f, unit.CurrentSpeedMps) * OwnMovingLeadSeconds);
+            }
+            catch (Exception) { }
+#endif
+            return PositionTolerance;
+        }
+
+        // Conversations over a real network: the host's skill-check results follow its "dialog.answer" message, and a
+        // lost packet can hold them back for longer than DialogStepDelay. The host now says when an answer has been
+        // run ("dialog.answered", after the game's SelectAnswer), and a client plays the answer only once that marker
+        // is in, so the checks it leads to are always there first. AnsweredPatience bounds the wait.
+        const float AnsweredPatience = 3f;
+        int _answeredWaits;
+
+        /// <summary>Hook, postfix on DialogController.SelectAnswer: the host has run an answer.</summary>
+        public void AfterDialogAnswer(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer)
+        {
+            if (ApplyingRemote || !Mirroring || Session.Mode != SessionMode.Host || answer == null) return;
+            Session.SendGame("dialog.answered", new Dictionary<string, string> { { "answer", answer.AssetGuid } });
+        }
+
+        /// <summary>Client: true while this answer step should wait for the host's "dialog.answered" marker.</summary>
+        bool WaitForAnswered(DialogStep step)
+        {
+            if (Value(step.Values, "answered") != "1") return false;   // an older host: no marker comes
+            string guid = Value(step.Values, "answer");
+            if (_dialogSteps.Any(x => x.Kind == "dialog.answered" && Value(x.Values, "answer") == guid)) return false;
+            if (_dialogClock - step.Since <= AnsweredPatience) return true;
+            if (_answeredWaits++ < 5) Log("Co-op: the host's answer '" + Value(step.Values, "name") + "' was not confirmed within " + AnsweredPatience + " s; playing it anyway");
+            return false;
+        }
+        #endregion
     }
 }

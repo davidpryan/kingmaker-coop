@@ -52,6 +52,10 @@ namespace KingmakerCoop
         string GameVersion { get; }
         /// <summary>Other enabled mods as "id version", compared between players.</summary>
         List<string> OtherMods { get; }
+        /// <summary>This mod's own version (from its Info.json), compared between players.</summary>
+        string ModVersion { get; }
+        /// <summary>Downloadable content enabled in this copy of the game, by name, sorted; compared between players.</summary>
+        List<string> Dlcs { get; }
         /// <summary>Keep the game running while its window is not focused, so an alt-tabbed player does not stall the session.</summary>
         void KeepRunningInBackground(bool on);
 
@@ -276,7 +280,7 @@ namespace KingmakerCoop
         {
             Stop();
             _localName = Clean(name);
-            _net = listening;
+            _net = Wrapped(listening);
             _game.KeepRunningInBackground(true);
             Mode = SessionMode.Host;
             IncomingConnections = 0;
@@ -312,12 +316,25 @@ namespace KingmakerCoop
         {
             Stop();
             _localName = Clean(name);
-            _net = connecting;
+            _net = Wrapped(connecting);
             _game.KeepRunningInBackground(true);
             Mode = SessionMode.Client;
             LocalId = -1;
             Status = status;
             LastProblem = "";
+        }
+
+        /// <summary>
+        /// Optional: wraps every transport a session starts on (hosting or joining, TCP or Steam). Main uses it to put a
+        /// simulated slow network in between when autotest/lag.txt exists. Null = the transport is used as it is.
+        /// </summary>
+        public Func<ITransport, ITransport> WrapTransport;
+
+        ITransport Wrapped(ITransport transport)
+        {
+            if (WrapTransport == null || transport == null) return transport;
+            try { return WrapTransport(transport) ?? transport; }
+            catch (Exception ex) { _game.Log("Co-op: could not wrap the network connection (" + ex.Message + "); using it as it is"); return transport; }
         }
 
         /// <summary>The transport in use, so the mod window can offer transport-specific buttons.</summary>
@@ -345,6 +362,7 @@ namespace KingmakerCoop
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
+            _pauseEchoes = 0;
             HostArea = "";
             Status = "Offline";
         }
@@ -522,8 +540,17 @@ namespace KingmakerCoop
             _lastPaused = paused;
             var data = Protocol.Encode(new Message { Type = MsgType.Pause, Paused = paused, PlayerId = LocalId });
             if (Mode == SessionMode.Host) ToPlayers(data);
-            else _net.Send(_hostConn, data);
+            else { _net.Send(_hostConn, data); _pauseEchoes++; _pauseSentAt = _now; }
         }
+
+        // Client: pause changes sent to the host whose echo has not come back yet. Over a slow network the host's own
+        // pause change can cross ours on the way ("host unpauses" while "client pauses"): each side would take the
+        // other's, and the two games would stay split until the next press. The host's order of events decides
+        // instead: it echoes every client's pause back, and until the echo of our latest one arrives, a pause state
+        // the host sent before it had heard ours is out of date and is skipped (ours, and the echo, follow it).
+        int _pauseEchoes;
+        double _pauseSentAt;
+        const double PauseEchoSeconds = 5;
 
         void ApplyPause(bool paused)
         {
@@ -559,7 +586,7 @@ namespace KingmakerCoop
                     {
                         _hostConn = e.ConnId;
                         Status = "Connected, joining...";
-                        _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = _game.InGame ? _game.AreaId : "" }));
+                        _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = _game.InGame ? _game.AreaId : "", ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true }));
                     }
                     break;
 
@@ -607,12 +634,20 @@ namespace KingmakerCoop
                     _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = "Mod version mismatch (host uses protocol " + Protocol.Version + ")" }));
                     return;
                 }
+                string refusal = GameVersionRefusal(Clean(m.Text), m.GameVersion);
+                if (refusal != null)
+                {
+                    _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = refusal }));
+                    if (Warnings.Count < 20) Warnings.Add("Refused " + Clean(m.Text) + ": " + refusal);
+                    _game.Log("Co-op: refused " + Clean(m.Text) + ": " + refusal);
+                    return;
+                }
                 player = new PlayerInfo { Id = _nextPlayerId++, Name = Clean(m.Text) };
                 // Two players with the same name make the party list unreadable ("este=Player, Linzi=Player").
                 for (int n = 2; Players.Any(p => p.Name == player.Name); n++) player.Name = Clean(m.Text) + " " + n;
                 _connToPlayer[conn] = player;
                 Players.Add(player);
-                string differences = Compare(player.Name, m.GameVersion, m.Mods);
+                string differences = Compare(player.Name, m);
                 _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Welcome, PlayerId = player.Id, Text = differences }));
                 _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Pause, Paused = _lastPaused, PlayerId = HostId }));
                 _lobbyDirty = true;
@@ -652,7 +687,7 @@ namespace KingmakerCoop
                 case MsgType.Pause:
                     ApplyPause(m.Paused);
                     m.PlayerId = player.Id;
-                    ToPlayers(Protocol.Encode(m), conn);
+                    ToPlayers(Protocol.Encode(m));   // the sender too: its echo tells it the host's order of events (see _pauseEchoes)
                     break;
 
                 case MsgType.LootTake:
@@ -718,9 +753,11 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Reject:
+                    _game.Log("Co-op: the host refused this player: " + m.Text);
                     Stop();
                     Status = "Host refused: " + m.Text;
                     NoteProblem("The host refused: " + m.Text);
+                    Warnings.Add(Status);
                     break;
 
                 case MsgType.Lobby:
@@ -737,7 +774,18 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Pause:
-                    if (_welcomed) ApplyPause(m.Paused);
+                    if (!_welcomed) break;
+                    if (_pauseEchoes > 0 && _now - _pauseSentAt > PauseEchoSeconds) _pauseEchoes = 0;   // a host that does not echo
+                    if (_pauseEchoes > 0)
+                    {
+                        if (m.PlayerId == LocalId) _pauseEchoes--;
+                        if (_pauseEchoes > 0 || m.PlayerId != LocalId)
+                        {
+                            if (m.PlayerId != LocalId) PauseNote("Co-op: a pause change from the host crossed this player's own on the way; following the host's order of events");
+                            break;
+                        }
+                    }
+                    ApplyPause(m.Paused);
                     break;
 
                 case MsgType.Snapshot:
@@ -758,6 +806,9 @@ namespace KingmakerCoop
 
                 case MsgType.Digest:
                     if (!_welcomed || !_game.InGame || AreaMismatch) break;
+                    // The host sends its story flags just before this summary, and they are copied on the next tick.
+                    // Copy them now, or an urgent summary finds "story.flags" different and asks for a needless save.
+                    try { SyncFlags(); } catch (Exception ex) { _game.Log("Story flag sync failed: " + ex); }
                     // In a conversation this copy is a few lines behind the host by design; judge the state afterwards.
                     if (_game.StoryBusy) { _heldDigest = m; _heldQuiet = 0; }
                     else if (_heldDigest == null) CompareDigest(m.Values, m.Urgent);
@@ -881,12 +932,26 @@ namespace KingmakerCoop
         // ---------------------------------------------------------------- keeping players in step
 
         /// <summary>Host: note how a joining player's game differs from this one. Returns the text sent back to them.</summary>
-        string Compare(string playerName, string theirVersion, List<string> theirMods)
+        string Compare(string playerName, Message hello)
         {
+            string theirVersion = hello.GameVersion;
+            List<string> theirMods = hello.Mods;
             var notes = new List<string>();
             string mine = _game.GameVersion ?? "";
             if (!string.IsNullOrEmpty(theirVersion) && theirVersion != mine)
                 notes.Add("game version " + theirVersion + " vs host " + mine);
+            if (hello.HasFingerprint)
+            {
+                // Older builds do not send these; then nothing is said about them.
+                string myMod = _game.ModVersion ?? "";
+                if (hello.ModVersion != myMod) notes.Add("co-op mod " + (hello.ModVersion == "" ? "(unknown)" : hello.ModVersion) + " vs host " + (myMod == "" ? "(unknown)" : myMod));
+                var hostDlcs = new HashSet<string>(_game.Dlcs ?? new List<string>());
+                var joinDlcs = new HashSet<string>(hello.Dlcs);
+                var dlcOnlyHost = hostDlcs.Where(x => !joinDlcs.Contains(x)).OrderBy(x => x, StringComparer.Ordinal).ToList();
+                var dlcOnlyJoin = joinDlcs.Where(x => !hostDlcs.Contains(x)).OrderBy(x => x, StringComparer.Ordinal).ToList();
+                if (dlcOnlyHost.Count > 0) notes.Add("DLC only the host has: " + string.Join(", ", dlcOnlyHost.ToArray()));
+                if (dlcOnlyJoin.Count > 0) notes.Add("DLC only " + playerName + " has: " + string.Join(", ", dlcOnlyJoin.ToArray()));
+            }
 
             var hostMods = new HashSet<string>(_game.OtherMods ?? new List<string>());
             var joinMods = new HashSet<string>(theirMods ?? new List<string>());
@@ -897,9 +962,39 @@ namespace KingmakerCoop
 
             if (notes.Count == 0) return "";
             string text = playerName + " differs from the host - " + string.Join("; ", notes.ToArray()) + ". Expect things to drift apart until these match.";
-            Warnings.Add(text);
-            _game.Log(text);
+            if (Warnings.Count < 20) Warnings.Add(text);
+            _game.Log("Co-op: " + text);
             return text;
+        }
+
+        /// <summary>
+        /// Host: why a joiner with this game version may not join, or null. Only the release number counts ("2.1.7b"
+        /// in "2.1.7b (build 1234)"): builds of one release for different systems may carry different suffixes, and
+        /// those only earn a warning. An unknown version (an older build of the mod sends none) is let in.
+        /// </summary>
+        string GameVersionRefusal(string playerName, string theirVersion)
+        {
+            string theirs = ReleaseOf(theirVersion), mine = ReleaseOf(_game.GameVersion);
+            if (theirs == "" || mine == "" || theirs == mine) return null;
+            return "game version differs (" + playerName + " has " + theirVersion + ", the host has " + _game.GameVersion + "). Saves of one version do not load the same in another: update both games to the same version, then join again.";
+        }
+
+        /// <summary>The leading release number of a version string: letters, digits and dots up to the first other character.</summary>
+        public static string ReleaseOf(string version)
+        {
+            if (string.IsNullOrEmpty(version)) return "";
+            version = version.Trim();
+            int n = 0;
+            while (n < version.Length && (char.IsLetterOrDigit(version[n]) || version[n] == '.')) n++;
+            return version.Substring(0, n).TrimEnd('.');
+        }
+
+        double _pauseNoteAt = -1000;
+        void PauseNote(string text)
+        {
+            if (_now - _pauseNoteAt < 10) return;
+            _pauseNoteAt = _now;
+            _game.Log(text);
         }
 
         /// <summary>Client: log where this game's state differs from the host's summary. Says so again only when the picture changes.</summary>

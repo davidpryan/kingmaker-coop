@@ -89,6 +89,8 @@ class FakeGame : IGame, IBotGame {
     // keeping in step
     public string GameVersion { get; set; }
     public List<string> OtherMods { get; set; }
+    public string ModVersion { get; set; } = "0.9.0";
+    public List<string> Dlcs { get; set; } = new List<string> { "Tieflings", "Varnhold" };
     public bool Background;
     public void KeepRunningInBackground(bool on) { Background = on; }
 }
@@ -146,7 +148,7 @@ static class LoopbackTest {
 
         const int port = 47811;
         var hg = new FakeGame("host"); var ag = new FakeGame("a"); var bg = new FakeGame("b");
-        bg.GameVersion = "2.1.5"; bg.OtherMods = new List<string> { "TurnBased 1.0.9", "BagOfTricks 1.14" };
+        bg.GameVersion = "2.1.7-development"; bg.OtherMods = new List<string> { "TurnBased 1.0.9", "BagOfTricks 1.14" };
         var host = new Session(hg); var a = new Session(ag); var b = new Session(bg);
         host.AutoSendSaves = false;   // exercised separately below
         host.StartHost(port, "Hosty");
@@ -156,7 +158,7 @@ static class LoopbackTest {
         Check(a.Status == "Joined" && b.Status == "Joined", "both clients join");
         Check(a.LocalId != b.LocalId && a.LocalId > 0 && b.LocalId > 0, "clients get distinct ids");
         Check(hg.Background && ag.Background, "game keeps running in the background during a session");
-        Check(a.Warnings.Count == 0 && b.Warnings.Count == 1 && b.Warnings[0].Contains("2.1.5") && b.Warnings[0].Contains("BagOfTricks"), "a player with a different game version and mods is warned" + (b.Warnings.Count > 0 ? "" : " (none)"));
+        Check(a.Warnings.Count == 0 && b.Warnings.Count == 1 && b.Warnings[0].Contains("2.1.7-development") && b.Warnings[0].Contains("BagOfTricks"), "a player with a different game version and mods is warned" + (b.Warnings.Count > 0 ? "" : " (none)"));
         Check(host.Warnings.Count == 1 && host.Warnings[0].Contains("Bob"), "host sees the same warning");
         Check(a.Players.Count == 3 && b.Party.Count == 3, "lobby reaches clients");
         Check(a.OwnerOf("u-amiri") == Session.HostId, "host owns everything by default");
@@ -640,6 +642,6 @@ static class LoopbackTest {
         }
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
-        return failed + P2PTest.Run() + BotTest.Run();
+        return failed + P2PTest.Run() + BotTest.Run() + LagTest.Run();
     }
 }
