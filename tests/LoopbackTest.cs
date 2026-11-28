@@ -262,6 +262,27 @@ static class LoopbackTest {
         string diff = ag.Logs.LastOrDefault(l => l.StartsWith("State check")) ?? "";
         Check(diff.Contains("2 of 6 values differ") && diff.Contains("party.Amiri.equip: host=0=Greatsword here=0=Club") && diff.Contains("only.here: host=(none) here=1"), "differences are named with both values (" + diff + ")");
         ag.Digest["party.Amiri.equip"] = "0=Greatsword"; ag.Digest.Remove("only.here");
+
+        // ---- report-only values ("info." keys): named with both values, never a difference, never a reload
+        {
+            int resyncsBefore = a.StoryResyncs, loadsBefore = ag.Loads, notesBefore = ag.Logs.Count(l => l.StartsWith("State check note"));
+            hg.Digest["info.kingdom.day"] = "12"; ag.Digest["info.kingdom.day"] = "11"; ag.Digest["info.units.onlyHere"] = "2";
+            hg.Digest["info.story.like"] = "host"; ag.Digest["info.story.like"] = "here";
+            for (int i = 0; i < 6; i++) Pump(host, a, b);
+            var notes = ag.Logs.Where(l => l.StartsWith("State check note")).Skip(notesBefore).ToList();
+            Check(a.LastStateCheck.StartsWith("State check: in step") && a.StoryResyncs == resyncsBefore && ag.Loads == loadsBefore,
+                "report-only differences leave the client in step and ask for no save (" + a.LastStateCheck + ")");
+            Check(notes.Count == 3 && notes.Any(l => l.Contains("info.kingdom.day: host=12 here=11")) && notes.Any(l => l.Contains("info.units.onlyHere: host=(none) here=2")) && notes.Any(l => l.Contains("info.story.like: host=host here=here")),
+                "each report-only difference is logged once, with both values (" + string.Join(" | ", notes.ToArray()) + ")");
+            Check(a.LastStateNotes.Contains("info.kingdom.day: host=12 here=11") && !a.LastStateCheck.Contains("info."), "and is kept apart from the state check report (" + a.LastStateNotes + ")");
+            ag.Digest["info.kingdom.day"] = "10"; for (int i = 0; i < 3; i++) Pump(host, a, b);
+            Check(ag.Logs.Count(l => l.StartsWith("State check note")) - notesBefore == 3, "a changed report-only value is not logged again within a minute");
+            Fast(70, host, a, b);
+            Check(ag.Logs.Count(l => l.StartsWith("State check note") && l.Contains("info.kingdom.day: host=12 here=10")) == 1 && a.StoryResyncs == resyncsBefore, "but is after a minute, still without a reload");
+            hg.Digest.Remove("info.kingdom.day"); ag.Digest.Remove("info.kingdom.day"); ag.Digest.Remove("info.units.onlyHere"); hg.Digest.Remove("info.story.like"); ag.Digest.Remove("info.story.like");
+            for (int i = 0; i < 3; i++) Pump(host, a, b);
+            Check(a.LastStateNotes == "", "no notes once the values agree again (" + a.LastStateNotes + ")");
+        }
         Check(host.AddMarker() == 1 && host.AddMarker() == 2 && hg.Logs.Any(l => l.Contains("=== MARKER 2 ===")), "markers are numbered and written to the log");
 
         // ---- stale corrections: only the newest is applied after a stall

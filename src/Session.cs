@@ -292,6 +292,7 @@ namespace KingmakerCoop
             _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _lastHandoffAt = -1000; StoryResyncs = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; FlagsCopied = 0; _heldDigest = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
+            _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
             HostArea = "";
             Status = "Offline";
@@ -844,9 +845,19 @@ namespace KingmakerCoop
             Dictionary<string, string> mine = _game.GetDigest();
             var differences = new List<string>();
             bool storyDiffers = false;
+            var notes = new List<string>();
+            int checkedValues = 0;
             foreach (var kv in host)
             {
                 string here;
+                if (IsReportOnly(kv.Key))
+                {
+                    // Report-only: shown with both values, never a difference, never a reload.
+                    if (!mine.TryGetValue(kv.Key, out here)) here = "(none)";
+                    if (here != kv.Value) notes.Add(kv.Key + ": host=" + kv.Value + " here=" + here);
+                    continue;
+                }
+                checkedValues++;
                 if (!mine.TryGetValue(kv.Key, out here)) differences.Add(kv.Key + ": host=" + kv.Value + " here=(none)");
                 else if (here != kv.Value && !CloseEnough(kv.Key, kv.Value, here)) differences.Add(kv.Key + ": host=" + kv.Value + " here=" + here);
                 else continue;
@@ -882,17 +893,55 @@ namespace KingmakerCoop
                 }
             }
             foreach (var kv in mine)
-                if (!host.ContainsKey(kv.Key)) differences.Add(kv.Key + ": host=(none) here=" + kv.Value);
+                if (!host.ContainsKey(kv.Key))
+                {
+                    if (IsReportOnly(kv.Key)) notes.Add(kv.Key + ": host=(none) here=" + kv.Value);
+                    else differences.Add(kv.Key + ": host=(none) here=" + kv.Value);
+                }
+            NoteReportOnly(notes);
 
             string report = differences.Count == 0
-                ? "State check: in step with the host (" + host.Count + " values)"
-                : "State check: " + differences.Count + " of " + host.Count + " values differ - " + string.Join("; ", differences.Take(25).ToArray()) + (differences.Count > 25 ? "; ..." : "");
+                ? "State check: in step with the host (" + checkedValues + " values)"
+                : "State check: " + differences.Count + " of " + checkedValues + " values differ - " + string.Join("; ", differences.Take(25).ToArray()) + (differences.Count > 25 ? "; ..." : "");
             LastStateCheck = report;
             if (StateChecked != null) StateChecked(report);
             if (report == _lastDigestReport) return;
             _lastDigestReport = report;
             _game.Log(report);
         }
+
+        // ---- report-only state values
+        // A digest key that starts with "info." is shown, with both values, but is never counted as a difference,
+        // never fails a state check and never asks for a save: it is for values no live correction can make equal
+        // (units that exist on one copy only, a buff the game refuses here, the kingdom day while clocks differ).
+        public const string ReportOnlyPrefix = "info.";
+        const double NoteRepeatSeconds = 60;
+        readonly Dictionary<string, KeyValuePair<string, double>> _notesLogged = new Dictionary<string, KeyValuePair<string, double>>();
+        /// <summary>Client: the report-only values that differed in the latest state check ("" when none).</summary>
+        public string LastStateNotes { get; private set; } = "";
+
+        public static bool IsReportOnly(string key) { return key.StartsWith(ReportOnlyPrefix, StringComparison.Ordinal); }
+
+        /// <summary>
+        /// Logs each report-only difference once it has been the same in two checks in a row (a value caught in
+        /// passing is not worth a line), again only when its values change, and at most once a minute per key.
+        /// </summary>
+        void NoteReportOnly(List<string> notes)
+        {
+            LastStateNotes = string.Join("; ", notes.ToArray());
+            var seen = new HashSet<string>(notes);
+            foreach (string note in notes)
+            {
+                if (!_notesBefore.Contains(note)) continue;
+                string key = note.Substring(0, note.IndexOf(':'));
+                KeyValuePair<string, double> last;
+                if (_notesLogged.TryGetValue(key, out last) && (last.Key == note || _now - last.Value < NoteRepeatSeconds)) continue;
+                _notesLogged[key] = new KeyValuePair<string, double>(note, _now);
+                _game.Log("State check note (report only, never reloads): " + note);
+            }
+            _notesBefore = seen;
+        }
+        HashSet<string> _notesBefore = new HashSet<string>();
 
         /// <summary>Positions are never identical on two machines; anything within three metres counts as the same place.</summary>
         static bool CloseEnough(string key, string a, string b)
