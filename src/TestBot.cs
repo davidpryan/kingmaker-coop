@@ -62,7 +62,8 @@ namespace KingmakerCoop
         List<string> _script;
         string _phase = "";
         int _step, _passed, _failed;
-        float _phaseSince, _nextAt, _replyDeadline, _lastNudge, _lastInGame, _busySince, _quietSince;
+        float _phaseSince, _nextAt, _replyDeadline, _lastNudge, _lastInGame, _busySince, _quietSince, _rejoinAt;
+        string _rejoinStep;
         bool _waitingReply, _loadAsked, _clientAnnounced;
         int _checkStep = -1;
         float _checkDeadline;
@@ -240,7 +241,7 @@ namespace KingmakerCoop
             else if (w[0] == "C" && w.Length > 1)
             {
                 _session.SendBot("do|" + _step + "|" + string.Join(" ", w.Skip(1).ToArray()));
-                _waitingReply = true; _replyDeadline = _clock + 30;
+                _waitingReply = true; _replyDeadline = _clock + (w[1] == "rejoin" ? 360 : 30);
             }
             else if (w[0] == "H" && w.Length > 1)
             {
@@ -303,6 +304,20 @@ namespace KingmakerCoop
                 return;
             }
 
+            if (_rejoinStep != null)
+            {
+                if (_clock < _rejoinAt) return;
+                if (_session.Mode == SessionMode.Offline && _clock >= _nextAt) { _nextAt = _clock + 8; _session.Join("127.0.0.1", Net.Protocol.DefaultPort, "Client bot"); }
+                if (_session.Mode == SessionMode.Client && _session.Welcomed && _game.InGame && !_session.AreaMismatch)
+                {
+                    _session.SendBot("done|" + _rejoinStep + "|ok: left and rejoined");
+                    Say("step " + _rejoinStep + ": rejoined");
+                    _rejoinStep = null; _phaseSince = _clock;
+                }
+                else if (_clock - _rejoinAt > 300) { Say("could not rejoin in five minutes"); _rejoinStep = null; Finish(false); }
+                return;
+            }
+
             // Tell the host we are ready until it starts giving orders.
             if (!_clientAnnounced && _clock >= _nextAt) { _nextAt = _clock + 3; _session.SendBot("ready"); }
 
@@ -317,6 +332,15 @@ namespace KingmakerCoop
                 string[] p = _inbox.Dequeue().Value.Split(new[] { '|' }, 3);
                 if (p.Length < 3) continue;
                 _clientAnnounced = true;
+                if (p[0] == "do" && p[2].StartsWith("rejoin"))
+                {
+                    // Leave and come back: the answer is sent once this copy is joined and in the game again.
+                    float pause = Number(p[2].Split(' '), 1, 5);
+                    Say("step " + p[1] + ": leaving for " + pause + " s, then rejoining");
+                    _session.Stop();
+                    _rejoinStep = p[1]; _rejoinAt = _clock + pause; _phaseSince = _clock + pause + 60;   // keeps the 'session ended' check quiet meanwhile
+                    return;
+                }
                 if (p[0] == "do")
                 {
                     string result;

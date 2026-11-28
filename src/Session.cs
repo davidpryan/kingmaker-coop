@@ -63,6 +63,8 @@ namespace KingmakerCoop
         Dictionary<string, string> GetFlags();
         /// <summary>Make the local story flags equal to the given set. Returns how many were changed.</summary>
         int ApplyFlags(Dictionary<string, string> flags);
+        /// <summary>A message from the game layer on another machine (conversations, trades). fromPlayer is 0 for the host.</summary>
+        void OnGameMessage(string topic, Dictionary<string, string> values, int fromPlayer);
         void Log(string text);
     }
 
@@ -283,7 +285,7 @@ namespace KingmakerCoop
             _incomingSave = null;
             _saveQueue.Clear();
             _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _lastHandoffAt = -1000; StoryResyncs = 0;
-            _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; FlagsCopied = 0;
+            _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; FlagsCopied = 0; _heldDigest = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear();
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
             HostArea = "";
@@ -392,6 +394,11 @@ namespace KingmakerCoop
                 catch (Exception ex) { _game.Log("Belongings sync failed: " + ex); }
                 try { SyncFlags(); }
                 catch (Exception ex) { _game.Log("Story flag sync failed: " + ex); }
+                if (_heldDigest != null && Mode == SessionMode.Client && _game.InGame && !_game.StoryBusy && ++_heldQuiet >= 3)
+                {
+                    Message held = _heldDigest; _heldDigest = null;
+                    if (!AreaMismatch) CompareDigest(held.Values, held.Urgent);
+                }
 
                 _digestTimer += BelongingsInterval;
                 if (_digestTimer >= DigestInterval || _digestUrgent)
@@ -596,6 +603,10 @@ namespace KingmakerCoop
                     _hostInventory = null;   // send fresh totals on the next tick
                     break;
 
+                case MsgType.Game:
+                    try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
+                    break;
+
                 case MsgType.Ready:
                     if (_awaitingReady.Remove(player.Id)) _game.Log(player.Name + " is back in the game after loading");
                     break;
@@ -678,11 +689,19 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Digest:
-                    if (_welcomed && _game.InGame && !AreaMismatch) CompareDigest(m.Values, m.Urgent);
+                    if (!_welcomed || !_game.InGame || AreaMismatch) break;
+                    // In a conversation this copy is a few lines behind the host by design; judge the state afterwards.
+                    if (_game.StoryBusy) { _heldDigest = m; _heldQuiet = 0; }
+                    else if (_heldDigest == null) CompareDigest(m.Values, m.Urgent);
+                    else _heldDigest = m;
                     break;
 
                 case MsgType.Flags:
                     _hostFlags = m.Values;   // applied on the next tick, and again after every load
+                    break;
+
+                case MsgType.Game:
+                    if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
                     break;
 
                 case MsgType.Bot:
@@ -924,6 +943,28 @@ namespace KingmakerCoop
         }
 
         // ---------------------------------------------------------------- belongings
+
+        Message _heldDigest;
+        int _heldQuiet;
+
+        /// <summary>Game layer to game layer: from the host to every player, or from a client to the host.</summary>
+        public void SendGame(string topic, Dictionary<string, string> values)
+        {
+            byte[] data = Protocol.Encode(new Message { Type = MsgType.Game, Text = topic, Values = values ?? new Dictionary<string, string>() });
+            if (Mode == SessionMode.Host) ToPlayers(data);
+            else if (Mode == SessionMode.Client && _welcomed) _net.Send(_hostConn, data);
+        }
+
+        /// <summary>
+        /// Client: these items and the gold just changed here through a trade that the host has been told about.
+        /// Do not report them as loot, and leave them alone for a few seconds while the host catches up.
+        /// </summary>
+        public void NoteLocalTrade(IEnumerable<string> itemGuids)
+        {
+            foreach (string guid in itemGuids) _lootGrace[guid] = _now + LootGraceSeconds;
+            _goldGraceUntil = _now + LootGraceSeconds;
+            _prevLocal = null;
+        }
 
         Dictionary<string, string> _sentFlags, _hostFlags;
         public int FlagsCopied { get; private set; }

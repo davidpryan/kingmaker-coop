@@ -216,6 +216,7 @@ namespace KingmakerCoop
         {
             bool inGame = InGame;
             if (inGame) TraceFlags();
+            try { DialogTick(dt); } catch (Exception ex) { Log("Conversation step failed: " + ex); _dialogSteps.Clear(); }
             if (_wasInGame != inGame)
             {
                 _wasInGame = inGame;
@@ -409,6 +410,15 @@ namespace KingmakerCoop
                 return msg;
             }
 
+            var talk = cmd as UnitInteractWithUnit;
+            if (talk != null && talk.Target != null)
+            {
+                // Talking to someone: the host's copy of the character walks up and starts the conversation for everyone.
+                msg.Kind = CommandKind.InteractUnit;
+                msg.TargetUnitId = HostId(talk.Target);
+                return msg;
+            }
+
             var loot = cmd as UnitLootUnit;
             if (loot != null && loot.Target != null)
             {
@@ -493,6 +503,9 @@ namespace KingmakerCoop
             {
                 case CommandKind.LootUnit:
                     if (target != null) cmd = new UnitLootUnit(target);
+                    break;
+                case CommandKind.InteractUnit:
+                    if (target != null) cmd = new UnitInteractWithUnit(target);
                     break;
                 case CommandKind.ActivateAbility:
                     foreach (var toggle in unit.Descriptor.ActivatableAbilities.Enumerable)
@@ -1036,9 +1049,12 @@ namespace KingmakerCoop
                 Game.Instance.SaveGame(_syncSave, () =>
                 {
                     _saving = false;
-                    if (previous == null) return;
-                    try { Game.Instance.SaveManager.DeleteSave(previous); }
-                    catch (Exception ex) { Log("Could not remove the previous co-op save: " + ex.Message); }
+                    if (previous != null)
+                    {
+                        try { Game.Instance.SaveManager.DeleteSave(previous); }
+                        catch (Exception ex) { Log("Could not remove the previous co-op save: " + ex.Message); }
+                    }
+                    TidyCoopSaves(1);   // ones left behind by earlier sessions
                 });
             }
             catch { _saving = false; _syncSave = null; throw; }
@@ -1131,6 +1147,364 @@ namespace KingmakerCoop
             }
         }
 
+        // ---------------------------------------------------------------- conversations
+        //
+        // A conversation runs on every copy, driven by the host: the host announces the dialogue it starts and every
+        // answer chosen; each client starts the same dialogue and picks the same answers, so the conversation's own
+        // effects (flags, quests, items, fights, a vendor's window) happen on every copy and no save is needed
+        // afterwards. A client's click on an answer is sent to the host as a request. Skill checks rolled inside a
+        // conversation take the host's result. If a client's conversation still ends up somewhere else, the state
+        // check after it asks for the host's save, as before.
+
+        public Session Session;
+
+        class DialogStep { public string Kind; public Dictionary<string, string> Values; public float Due, Since = -1; }
+        readonly List<DialogStep> _dialogSteps = new List<DialogStep>();
+        readonly Queue<bool> _hostChecks = new Queue<bool>();
+        float _dialogClock;
+        const float DialogStepDelay = 0.4f, DialogStepPatience = 25f;
+        public int DialogsMirrored, DialogsOutOfStep;
+
+        bool Mirroring { get { return Session != null && Session.Mode != SessionMode.Offline; } }
+        static Kingmaker.Controllers.Dialog.DialogController Dialogs { get { return Game.Instance.DialogController; } }
+        static string GuidOf(BlueprintScriptableObject blueprint) { return blueprint == null ? "" : blueprint.AssetGuid; }
+
+        static bool IsSystemAnswer(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer)
+        {
+            var root = BlueprintRoot.Instance.Dialog;
+            return answer == root.ContinueAnswer || answer == root.ExitAnswer || answer == root.InterchapterContinueAnswer || answer == root.InterchapterExitAnswer;
+        }
+
+        /// <summary>Hook: a dialogue is about to start here. False cancels it.</summary>
+        public bool OnDialogStart(Kingmaker.DialogSystem.Blueprints.BlueprintDialog dialog, UnitEntityData initiator, UnitEntityData unit, MapObjectView mapObject)
+        {
+            if (ApplyingRemote || !Mirroring || dialog == null) return true;
+            if (Session.Mode == SessionMode.Client)
+            {
+                Log("Conversation '" + dialog.name + "' wanted to start here; waiting for the host to start it");
+                return false;
+            }
+            var v = new Dictionary<string, string> { { "dialog", dialog.AssetGuid }, { "name", dialog.name } };
+            if (initiator != null) v["initiator"] = HostId(initiator);
+            if (unit != null) v["unit"] = HostId(unit);
+            if (mapObject != null)
+            {
+                var invariant = System.Globalization.CultureInfo.InvariantCulture;
+                Vector3 p = mapObject.transform.position;
+                v["x"] = p.x.ToString("R", invariant); v["y"] = p.y.ToString("R", invariant); v["z"] = p.z.ToString("R", invariant);
+            }
+            Log("Conversation '" + dialog.name + "' starts; telling the others");
+            Session.SendGame("dialog.start", v);
+            return true;
+        }
+
+        /// <summary>Hook: an answer is about to be chosen here. False cancels it.</summary>
+        public bool OnDialogAnswer(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer, UnitEntityData unit)
+        {
+            if (ApplyingRemote || !Mirroring || answer == null) return true;
+            var v = new Dictionary<string, string> { { "answer", answer.AssetGuid }, { "name", answer.name }, { "cue", GuidOf(Dialogs.CurrentCue) } };
+            if (unit != null) v["unit"] = HostId(unit);
+            if (Session.Mode == SessionMode.Client)
+            {
+                Session.SendGame("dialog.ask", v);   // the host decides; its answer comes back to everyone
+                return false;
+            }
+            Session.SendGame("dialog.answer", v);
+            return true;
+        }
+
+        /// <summary>Hook: the dialogue is ending here.</summary>
+        public void OnDialogStop()
+        {
+            if (ApplyingRemote || !Mirroring || Session.Mode != SessionMode.Host) return;
+            Session.SendGame("dialog.end", new Dictionary<string, string>());
+        }
+
+        /// <summary>Hook, before a skill check: inside a mirrored conversation a client takes the host's result.</summary>
+        public void BeforeSkillCheck(Kingmaker.RuleSystem.Rules.RuleSkillCheck check)
+        {
+            if (!Mirroring || Session.Mode != SessionMode.Client || check == null) return;
+            if (Game.Instance.CurrentMode != GameModeType.Dialog || _hostChecks.Count == 0) return;
+            check.EnsureSuccess = _hostChecks.Dequeue();
+        }
+
+        /// <summary>Hook, after a skill check: the host tells the others how a check inside a conversation went.</summary>
+        public void AfterSkillCheck(Kingmaker.RuleSystem.Rules.RuleSkillCheck check)
+        {
+            if (!Mirroring || Session.Mode != SessionMode.Host || check == null) return;
+            if (Game.Instance.CurrentMode != GameModeType.Dialog) return;
+            Session.SendGame("dialog.check", new Dictionary<string, string> { { "passed", check.IsPassed ? "1" : "0" }, { "stat", check.StatType.ToString() } });
+        }
+
+        public void OnGameMessage(string topic, Dictionary<string, string> v, int fromPlayer)
+        {
+            if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
+            if (!topic.StartsWith("dialog.")) return;
+
+            if (topic == "dialog.ask")
+            {
+                if (Session.Mode != SessionMode.Host || !InGame) return;
+                var answer = ResourcesLibrary.TryGetBlueprint<Kingmaker.DialogSystem.Blueprints.BlueprintAnswer>(Value(v, "answer"));
+                var dialogs = Dialogs;
+                if (answer == null || dialogs.Dialog == null || GuidOf(dialogs.CurrentCue) != Value(v, "cue") || !(IsSystemAnswer(answer) || dialogs.Answers.Contains(answer)))
+                {
+                    Log("Answer '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + " is not available here now; ignored");
+                    return;
+                }
+                Log("Answer '" + answer.name + "' chosen by " + Session.PlayerName(fromPlayer));
+                dialogs.SelectAnswer(answer, v.ContainsKey("unit") ? FindUnit(v["unit"]) : null);   // goes through the hook, so everyone hears it
+                return;
+            }
+
+            if (Session.Mode != SessionMode.Client) return;
+            if (topic == "dialog.check") { _hostChecks.Enqueue(Value(v, "passed") == "1"); return; }
+            if (topic == "dialog.start") { _dialogSteps.Clear(); _hostChecks.Clear(); }
+            _dialogSteps.Add(new DialogStep { Kind = topic, Values = v, Due = _dialogClock + DialogStepDelay });
+        }
+
+        static string Value(Dictionary<string, string> v, string key) { string s; return v.TryGetValue(key, out s) ? s : ""; }
+
+        /// <summary>Client: play the host's conversation steps, each when this copy has reached the same point.</summary>
+        void DialogTick(float dt)
+        {
+            _dialogClock += dt;
+            if (_dialogSteps.Count == 0 || !InGame) return;
+            DialogStep step = _dialogSteps[0];
+            if (_dialogClock < step.Due) return;
+            if (step.Since < 0) step.Since = _dialogClock;
+            var dialogs = Dialogs;
+            bool waitedTooLong = _dialogClock - step.Since > DialogStepPatience;
+
+            if (step.Kind == "dialog.start")
+            {
+                var dialog = ResourcesLibrary.TryGetBlueprint<Kingmaker.DialogSystem.Blueprints.BlueprintDialog>(Value(step.Values, "dialog"));
+                if (dialog == null) { Log("Conversation '" + Value(step.Values, "name") + "' is unknown here; skipped"); OutOfStep("unknown dialogue"); return; }
+                if (dialogs.Dialog == dialog) { _dialogSteps.RemoveAt(0); return; }
+                if (dialogs.Dialog != null || Game.Instance.CurrentMode == GameModeType.Cutscene)
+                {
+                    if (!waitedTooLong) return;   // something else is on screen; give it time to finish
+                    OutOfStep("still busy with something else when '" + dialog.name + "' should start"); return;
+                }
+                UnitEntityData initiator = step.Values.ContainsKey("initiator") ? FindUnit(step.Values["initiator"]) : null;
+                UnitEntityData unit = step.Values.ContainsKey("unit") ? FindUnit(step.Values["unit"]) : null;
+                MapObjectView mapObject = null;
+                if (step.Values.ContainsKey("x"))
+                {
+                    var invariant = System.Globalization.CultureInfo.InvariantCulture;
+                    var at = new Vector3(float.Parse(step.Values["x"], invariant), float.Parse(step.Values["y"], invariant), float.Parse(step.Values["z"], invariant));
+                    float best = 2f;
+                    foreach (MapObjectView candidate in UnityEngine.Object.FindObjectsOfType<MapObjectView>())
+                    {
+                        float d = Vector3.Distance(candidate.transform.position, at);
+                        if (d <= best) { best = d; mapObject = candidate; }
+                    }
+                }
+                _dialogSteps.RemoveAt(0);
+                Log("Conversation '" + dialog.name + "' started by the host; starting it here");
+                DialogsMirrored++;
+                ApplyingRemote = true;
+                try
+                {
+                    if (mapObject != null) dialogs.StartDialogWithMapObject(dialog, mapObject, null, initiator);
+                    else if (unit != null) StartDialogExact.Invoke(dialogs, new object[] { dialog, initiator, unit, null, null });
+                    else dialogs.StartDialogWithoutTarget(dialog, null, initiator);
+                }
+                catch (Exception ex) { Log("Could not start the conversation here: " + (ex.InnerException ?? ex).Message); }
+                finally { ApplyingRemote = false; }
+                return;
+            }
+
+            if (step.Kind == "dialog.answer")
+            {
+                var answer = ResourcesLibrary.TryGetBlueprint<Kingmaker.DialogSystem.Blueprints.BlueprintAnswer>(Value(step.Values, "answer"));
+                bool ready = answer != null && dialogs.Dialog != null && GuidOf(dialogs.CurrentCue) == Value(step.Values, "cue")
+                             && (IsSystemAnswer(answer) || dialogs.Answers.Contains(answer));
+                if (!ready)
+                {
+                    if (waitedTooLong) OutOfStep("the host chose '" + Value(step.Values, "name") + "' but this copy never reached that point");
+                    return;
+                }
+                _dialogSteps.RemoveAt(0);
+                ApplyingRemote = true;
+                try { dialogs.SelectAnswer(answer, step.Values.ContainsKey("unit") ? FindUnit(step.Values["unit"]) : null); }
+                catch (Exception ex) { Log("Could not choose '" + answer.name + "' here: " + ex.Message); }
+                finally { ApplyingRemote = false; }
+                return;
+            }
+
+            if (step.Kind == "dialog.end")
+            {
+                // The exit answer normally ends it here too; only step in if this copy is still talking.
+                if (dialogs.Dialog != null && _dialogClock - step.Since < 4f) return;
+                _dialogSteps.RemoveAt(0);
+                if (dialogs.Dialog != null) { Log("The host's conversation is over; ending it here"); StopLocalDialog(); }
+                _hostChecks.Clear();
+                return;
+            }
+            _dialogSteps.RemoveAt(0);
+        }
+
+        static readonly System.Reflection.MethodInfo StartDialogExact = typeof(Kingmaker.Controllers.Dialog.DialogController).GetMethod("StartDialog",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+
+        void StopLocalDialog()
+        {
+            ApplyingRemote = true;
+            try { Dialogs.StopDialog(); }
+            catch (Exception ex) { Log("Could not end the conversation here: " + ex.Message); }
+            finally { ApplyingRemote = false; }
+        }
+
+        void OutOfStep(string why)
+        {
+            DialogsOutOfStep++;
+            Log("Conversation out of step with the host: " + why + ". Ending it here; the state check will fetch the host's save if needed.");
+            _dialogSteps.Clear(); _hostChecks.Clear();
+            if (Dialogs.Dialog != null) StopLocalDialog();
+        }
+
+        // ---------------------------------------------------------------- vendors
+        //
+        // The vendor's window opens on every copy (the conversation that opens it is mirrored). When a client
+        // closes a deal, it tells the host what was bought and sold and for how much; the host does the same deal
+        // with its own copy of the vendor, and the usual belongings sync then agrees with what the client sees.
+
+        /// <summary>Hook: a deal is about to be closed here.</summary>
+        public void OnVendorDeal(VendorLogic vendor)
+        {
+            if (!Mirroring || Session.Mode != SessionMode.Client || vendor == null || !vendor.IsDealPossible) return;
+            var v = new Dictionary<string, string>();
+            long money = 0;
+            var touched = new List<string>();
+            foreach (ItemEntity item in vendor.ItemsForBuy)
+            {
+                if (item == null || item.Blueprint == null) continue;
+                Add(v, "buy." + item.Blueprint.AssetGuid, item.Count); touched.Add(item.Blueprint.AssetGuid);
+                money -= vendor.GetItemBuyPrice(item) * item.Count;
+            }
+            foreach (ItemEntity item in vendor.ItemsForSell)
+            {
+                if (item == null || item.Blueprint == null) continue;
+                Add(v, "sell." + item.Blueprint.AssetGuid, item.Count); touched.Add(item.Blueprint.AssetGuid);
+                money += vendor.GetItemSellPrice(item) * item.Count;
+            }
+            if (v.Count == 0) return;
+            v["money"] = money.ToString();
+            if (vendor.VendorUnit != null) v["vendor"] = HostId(vendor.VendorUnit);
+            Log("Deal closed here (" + (v.Count - 1 - (v.ContainsKey("vendor") ? 1 : 0)) + " kind(s) of item, gold " + (money >= 0 ? "+" : "") + money + "); telling the host");
+            Session.SendGame("trade", v);
+            Session.NoteLocalTrade(touched);
+        }
+
+        static void Add(Dictionary<string, string> v, string key, int count)
+        {
+            string had; int n = 0;
+            if (v.TryGetValue(key, out had)) int.TryParse(had, out n);
+            v[key] = (n + count).ToString();
+        }
+
+        void ApplyTrade(Dictionary<string, string> v, int fromPlayer)
+        {
+            if (!InGame) return;
+            Player player = Game.Instance.Player;
+            UnitEntityData vendorUnit = v.ContainsKey("vendor") ? FindUnit(v["vendor"]) : null;
+            ItemsCollection stock = vendorUnit != null ? vendorUnit.VendorInventory : null;
+            int bought = 0, sold = 0, conjured = 0, missing = 0;
+            foreach (var kv in v)
+            {
+                int count;
+                if (!int.TryParse(kv.Value, out count) || count <= 0) continue;
+                if (kv.Key.StartsWith("buy."))
+                {
+                    string guid = kv.Key.Substring(4);
+                    int left = count;
+                    while (left > 0 && stock != null)
+                    {
+                        ItemEntity item = stock.Items.FirstOrDefault(i => i != null && i.Blueprint != null && i.Blueprint.AssetGuid == guid);
+                        if (item == null) break;
+                        int take = Math.Min(left, item.Count);
+                        stock.Transfer(item, take, player.Inventory);
+                        left -= take; bought += take;
+                    }
+                    if (left > 0)
+                    {
+                        // Not in this copy's stock (it restocked differently, or the vendor is not here): keep the players in step.
+                        BlueprintItem blueprint = ResourcesLibrary.TryGetBlueprint<BlueprintItem>(guid);
+                        if (blueprint != null) { player.Inventory.Add(blueprint, left); conjured += left; bought += left; }
+                    }
+                }
+                else if (kv.Key.StartsWith("sell."))
+                {
+                    string guid = kv.Key.Substring(5);
+                    int left = count;
+                    while (left > 0)
+                    {
+                        ItemEntity item = player.Inventory.Items.FirstOrDefault(i => i != null && i.Blueprint != null && i.Blueprint.AssetGuid == guid && i.Wielder == null);
+                        if (item == null) { missing += left; break; }
+                        int give = Math.Min(left, item.Count);
+                        if (stock != null) player.Inventory.Transfer(item, give, stock); else player.Inventory.Remove(item, give);
+                        left -= give; sold += give;
+                    }
+                }
+            }
+            long money;
+            long.TryParse(Value(v, "money"), out money);
+            if (money > 0) player.GainMoney(money);
+            else if (money < 0 && !player.SpendMoney(-money)) Log("Trade from " + Session.PlayerName(fromPlayer) + ": not enough gold here for " + (-money));
+            Log("Trade from " + Session.PlayerName(fromPlayer) + (vendorUnit != null ? " with " + vendorUnit.CharacterName : " (vendor not found here)") + ": bought " + bought + ", sold " + sold + ", gold " + (money >= 0 ? "+" : "") + money
+                + (conjured > 0 ? "; " + conjured + " not in this copy's stock, added directly" : "") + (missing > 0 ? "; " + missing + " to sell not found here" : ""));
+        }
+
+        // ---------------------------------------------------------------- saves: own folder, tidy up
+
+        /// <summary>
+        /// Point the game at another folder for saves (a test copy should not write into the real saves).
+        /// If the new folder has no saves yet, the newest co-op save is copied over so there is something to load.
+        /// Returns what changed, or null if the game already uses that folder.
+        /// </summary>
+        public string UseSaveFolder(string folder)
+        {
+            var manager = Game.Instance.SaveManager;
+            string old = manager.SavePath;
+            if (string.Equals(Path.GetFullPath(old), Path.GetFullPath(folder), StringComparison.Ordinal)) return null;
+            Directory.CreateDirectory(folder);
+            int copied = 0;
+            if (Directory.GetFiles(folder, "*.zks").Length == 0 && Directory.Exists(old))
+            {
+                FileInfo newest = new DirectoryInfo(old).GetFiles("*Coop_sync*.zks").OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
+                if (newest != null) { File.Copy(newest.FullName, Path.Combine(folder, newest.Name), false); copied = 1; }
+            }
+            typeof(SaveManager).GetField("m_SavePath", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(manager, folder);
+            _syncSave = null;
+            manager.UpdateSaveListIfNeeded(true);
+            return "saves now go to " + folder + (copied > 0 ? " (copied the newest co-op save there)" : "");
+        }
+
+        /// <summary>Remove this mod's older saves, keeping the newest few. Only saves named "Coop sync" are touched.</summary>
+        void TidyCoopSaves(int keep)
+        {
+            try
+            {
+                var manager = Game.Instance.SaveManager;
+                manager.UpdateSaveListIfNeeded(false);
+                var mine = new List<SaveInfo>();
+                string folder = Path.GetFullPath(manager.SavePath);
+                foreach (SaveInfo save in manager)
+                {
+                    if (save == null || save == _syncSave || save.Name == null || !save.Name.StartsWith("Coop sync")) continue;
+                    // Only in the folder in use now: the list can still hold entries from a folder used before.
+                    if (string.IsNullOrEmpty(save.FolderName) || !Path.GetFullPath(save.FolderName).StartsWith(folder, StringComparison.Ordinal)) continue;
+                    mine.Add(save);
+                }
+                foreach (SaveInfo old in mine.OrderByDescending(s => s.SystemSaveTime).Skip(keep))
+                {
+                    Log("Removing old co-op save '" + old.Name + "' from " + old.SystemSaveTime.ToString("yyyy-MM-dd HH:mm"));
+                    manager.DeleteSave(old);
+                }
+            }
+            catch (Exception ex) { Log("Could not tidy old co-op saves: " + ex.Message); }
+        }
+
         // ---------------------------------------------------------------- test bot
 
         public bool AtMainMenu
@@ -1196,6 +1570,30 @@ namespace KingmakerCoop
                 return back ? "ok: put " + name + " back on" : "fail: the game did not accept " + name;
             }
 
+            if (w[0] == "dialog-state")
+            {
+                var d = Dialogs;
+                if (d.Dialog == null) return "ok: no conversation (mode " + game.CurrentMode + ", mirrored " + DialogsMirrored + ", out of step " + DialogsOutOfStep + ")";
+                return "ok: in '" + d.Dialog.name + "' at cue " + (d.CurrentCue != null ? d.CurrentCue.name : "(none)") + " with " + d.Answers.Count() + " answer(s)";
+            }
+            if (w[0] == "answer")
+            {
+                var d = Dialogs;
+                if (d.Dialog == null) return "fail: no conversation is open here";
+                List<Kingmaker.DialogSystem.Blueprints.BlueprintAnswer> answers = d.Answers.ToList();
+                int pick = 0;
+                if (w.Length > 1) int.TryParse(w[1], out pick);
+                var chosen = answers.Count == 0 ? BlueprintRoot.Instance.Dialog.ContinueAnswer : answers[Math.Min(pick, answers.Count - 1)];
+                d.SelectAnswer(chosen, null);   // through the hook: a client's choice goes to the host as a request
+                return "ok: chose '" + chosen.name + "' (" + answers.Count + " offered) in '" + d.Dialog.name + "'";
+            }
+            if (w[0] == "end-dialog")
+            {
+                if (Dialogs.Dialog == null) return "ok: no conversation was open";
+                Dialogs.StopDialog();
+                return "ok: conversation ended";
+            }
+
             if (w.Length < 2) return "fail: '" + w[0] + "' needs a party member";
             UnitEntityData unit = BotUnit(w[1]);
             if (unit == null) return "fail: no party member '" + w[1] + "'";
@@ -1211,6 +1609,53 @@ namespace KingmakerCoop
                     Vector3 target = unit.Position + new Vector3(dx, 0, dz);
                     unit.Commands.Run(new UnitMoveTo(target, 0.3f));
                     return "ok: " + unit.CharacterName + " ordered to " + target.x.ToString("0.0", invariant) + "," + target.z.ToString("0.0", invariant);
+                }
+                case "talk":
+                {
+                    var party = new HashSet<UnitEntityData>(game.Player.ControllableCharacters);
+                    // Someone who has something to say: a click interaction that is a conversation, and is available now.
+                    Func<UnitEntityData, string> says = u =>
+                    {
+                        var part = u.Get<Kingmaker.UnitLogic.Parts.UnitPartInteractions>();
+                        var click = part == null ? null : part.SelectClickInteraction(unit);
+                        return click == null ? null : click.GetType().Name;
+                    };
+                    UnitEntityData someone = Nearest(unit, u => !u.Descriptor.State.IsDead && !party.Contains(u) && !unit.IsEnemy(u) && (says(u) ?? "").Contains("Dialog"), 200f);
+                    if (someone == null)
+                    {
+                        var others = Game.Instance.State.Units.Where(u => u.IsInGame && !u.Descriptor.State.IsDead && !party.Contains(u) && !unit.IsEnemy(u))
+                            .Select(u => u.CharacterName + "=" + (says(u) ?? "nothing")).Take(12).ToArray();
+                        return "fail: nobody in this area has a conversation to offer " + unit.CharacterName + " (" + string.Join(", ", others) + ")";
+                    }
+                    if (w.Length > 2 && w[2] == "now")
+                    {
+                        // For tests: start that conversation at once, without walking there (it may be out of reach).
+                        someone.Get<Kingmaker.UnitLogic.Parts.UnitPartInteractions>().SelectClickInteraction(unit).Interact(unit, someone);
+                        return "ok: started " + someone.CharacterName + "'s conversation directly (" + says(someone) + ")";
+                    }
+                    unit.Commands.Run(new UnitInteractWithUnit(someone));
+                    return "ok: " + unit.CharacterName + " ordered to talk to " + someone.CharacterName + " (" + says(someone) + ", " + (someone.Position - unit.Position).magnitude.ToString("0.0", invariant) + " m away)";
+                }
+                case "cast":
+                {
+                    UnitEntityData enemy = Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u), 40f);
+                    foreach (var known in unit.Descriptor.Abilities.Enumerable)
+                    {
+                        AbilityData data = known.Data;
+                        if (data == null || !data.IsAvailableForCast) continue;
+                        UnitEntityData on = data.Blueprint.CanTargetEnemies && enemy != null ? enemy : data.Blueprint.CanTargetSelf ? unit : null;
+                        if (on == null) continue;
+                        unit.Commands.Run(new UnitUseAbility(data, new TargetWrapper(on)));
+                        return "ok: " + unit.CharacterName + " ordered to use " + data.Blueprint.name + " on " + on.CharacterName;
+                    }
+                    return "fail: " + unit.CharacterName + " has no ability ready that targets an enemy or itself";
+                }
+                case "hurt":
+                {
+                    int amount = 3;
+                    if (w.Length > 2) int.TryParse(w[2], out amount);
+                    unit.Damage = Math.Max(0, unit.Damage + amount);
+                    return "ok: " + unit.CharacterName + " damage now " + unit.Damage + " (" + unit.HPLeft + " hit points left)";
                 }
                 case "attack":
                 {

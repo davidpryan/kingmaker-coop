@@ -72,6 +72,8 @@ class FakeGame : IGame, IBotGame {
 
     public Dictionary<string, string> Digest = new Dictionary<string, string> { { "gold", "100" }, { "party.Amiri.equip", "0=Greatsword" } };
     public Dictionary<string, string> Flags = new Dictionary<string, string> { { "f-intro", "1" } };
+    public List<string> GameMessages = new List<string>();
+    public void OnGameMessage(string topic, Dictionary<string, string> v, int from) { GameMessages.Add(from + ":" + topic + ":" + string.Join(",", v.Select(k => k.Key + "=" + k.Value).ToArray())); }
     public Dictionary<string, string> GetFlags() { return new Dictionary<string, string>(Flags); }
     public int ApplyFlags(Dictionary<string, string> f) { Flags = new Dictionary<string, string>(f); return 1; }
     public Dictionary<string, string> GetDigest()
@@ -350,6 +352,23 @@ static class LoopbackTest {
         // joining nobody
         var c = new Session(new FakeGame("c")); c.Join("127.0.0.1", 47812, "Carol"); for (int i = 0; i < 300 && c.Mode != SessionMode.Offline; i++) { c.Update(0.05f); Thread.Sleep(10); }
         Check(c.Mode == SessionMode.Offline && c.Status.Contains("Could not connect"), "failed connection is reported (" + c.Status + ")");
+
+        // game-layer messages (conversations, trades) and holding the state check during a conversation
+        {
+            var gh = new FakeGame("gh"); var gc = new FakeGame("gc");
+            var sh = new Session(gh); var sc = new Session(gc);
+            sh.StartHost(47836, "H"); sc.Join("127.0.0.1", 47836, "C"); Fast(8, sh, sc);
+            sh.SendGame("dialog.start", new Dictionary<string, string> { { "dialog", "d1" } });
+            sc.SendGame("trade", new Dictionary<string, string> { { "money", "-25" } }); Pump(sh, sc);
+            Check(gc.GameMessages.SequenceEqual(new[] { "0:dialog.start:dialog=d1" }) && gh.GameMessages.Count == 1 && gh.GameMessages[0].EndsWith(":trade:money=-25") && !gh.GameMessages[0].StartsWith("0:"), "game-layer messages go host to clients and client to host, with the sender");
+            gc.StoryBusy = true; gh.StoryFlag = "talked"; sh.SendDigestNow(); Fast(12, sh, sc);
+            Check(gh.SavesStarted == 0, "a client in a conversation does not ask for a save while it is still talking");
+            gc.StoryFlag = "talked"; gc.StoryBusy = false; Fast(12, sh, sc);
+            Check(gh.SavesStarted == 0 && sc.LastStateCheck.StartsWith("State check: in step"), "and none afterwards when its own conversation brought it to the same state (" + sc.LastStateCheck + ")");
+            gc.OnLoad = () => gc.StoryFlag = gh.StoryFlag; gc.StoryBusy = true; gh.StoryFlag = "talked more"; sh.SendDigestNow(); Fast(6, sh, sc); gc.StoryBusy = false; Fast(30, sh, sc);
+            Check(gh.SavesStarted == 1, "but if it ended somewhere else, it asks once the conversation is over (" + gh.SavesStarted + ")");
+            sh.Stop(); sc.Stop();
+        }
 
         // story flags are copied without a save
         {

@@ -160,7 +160,26 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - A copy already in the host's area joins without a save and is in step two seconds later.
 - `UnlockableFlagsManager.Lock/Unlock/SetFlagValue/GetFlagValue` and `BlueprintUnlockableFlag` exist (compiler).
 
+## Observed in the game on 2026-11-27, test bot runs g to l
+
+- Harmony prefixes on the private `DialogController.StartDialog(dialog, initiator, unit, mapObject, customSpeakerName)`,
+  on `SelectAnswer(answer, manualUnitSelection)`, `StopDialog()`, `RuleSkillCheck.OnTrigger` (prefix and postfix) and
+  `VendorLogic.Deal()` install. Parameter names matter to Harmony; these are the real ones.
+- Starting the same dialogue on a client by calling the private `StartDialog` through reflection, then `SelectAnswer`
+  with the host's answers, keeps both copies at the same cue. "Continue" is an answer too (`DialogRoot.ContinueAnswer`).
+- `IUnitInteraction.Interact(user, target)` from `UnitPartInteractions.SelectClickInteraction` starts a character's
+  conversation without walking there.
+- The game replaces its `SaveManager` when a save is loaded; a changed `m_SavePath` is lost then.
+- `SaveManager`'s list keeps entries from the folder used before `m_SavePath` was changed.
+- `steam_appid.txt` next to the executable lets a copy started outside Steam sign in; two copies at once both did.
+- `UnitUseAbility` ordered by a client (ChargeAbility) runs on the host; `unit.Damage` written on the host reaches the client.
+- A client that leaves and rejoins in the same area is in step again without a save.
+
 ## Guesses still open (behaviour, not names)
+
+- `RuleSkillCheck.EnsureSuccess` set before `OnTrigger` decides the outcome.
+- A vendor's stock is the same on two copies after the same save, so a client's purchase is found in the host's stock.
+- A conversation's own actions (items, experience, fights, opening a vendor) are safe to run on every copy.
 
 - `UnlockableFlagsManager.Unlock` / `SetFlagValue` / `Lock` on a client have no side effects beyond the flag itself.
 - A client that loads an older save than the host's state is brought into step by corrections and the state check.

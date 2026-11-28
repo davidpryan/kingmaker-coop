@@ -116,8 +116,15 @@ The mod contains a test bot. It does nothing unless `Mods/KingmakerCoop/autotest
 
 Script lines: `H <action>` (host does it), `C <action>` (client does it), `wait <seconds>`,
 `expect-instep <seconds>` (the client must report its state equal to the host's within that time).
-Actions: `move <unit> <dx> <dz>`, `attack <unit>`, `loot-body <unit>`, `loot-chest <unit>`, `take-all`,
-`unequip <unit>`, `reequip`, `pause`, `unpause`; host only: `assign <unit> C|H`, `handoff`.
+Actions: `move <unit> <dx> <dz>`, `attack <unit>`, `cast <unit>`, `hurt <unit> <n>`, `loot-body <unit>`,
+`loot-chest <unit>`, `take-all`, `unequip <unit>`, `reequip`, `pause`, `unpause`, `talk <unit> [now]`, `answer <n>`,
+`dialog-state`, `end-dialog`; host only: `assign <unit> C|H`, `handoff`; client only: `rejoin <seconds>`.
 `<unit>` is a party member's name or number (0 = first).
 
 Delete `enable.txt` before playing for real.
+
+## A save folder of its own for a test copy
+
+Put a file `savefolder.txt` in `Mods/KingmakerCoop` containing a folder name (relative to the game's folder, or an
+absolute path). That copy then keeps its saves there and leaves the real saves alone. If the folder is empty, the
+newest co-op save is copied into it once.

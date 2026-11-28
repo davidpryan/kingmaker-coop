@@ -2,6 +2,41 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-27 — conversations run on every copy; vendor deals; own save folder; more bot actions
+
+**Conversations (seen in the game, run k: 22 of 22).** The host announces the dialogue it starts and each answer;
+every client starts the same dialogue and picks the same answers, so the conversation's effects happen on each
+copy. A client's click on an answer goes to the host as a request and comes back to everyone. In the run both copies
+showed `Dialogue_Kesten_Dialog` at the same cue after each of four answers (two asked for by the client, two chosen
+by the host), the end was mirrored, and the state check afterwards was in step with no save sent.
+Hooks: 8 of 8 installed in the real game (`DialogController.StartDialog`, `SelectAnswer`, `StopDialog`,
+`RuleSkillCheck.OnTrigger`, `VendorLogic.Deal`, plus the earlier three).
+Not seen in the game: a skill check inside a conversation (the host's result is forced on clients through
+`RuleSkillCheck.EnsureSuccess`), a conversation with a map object, one that starts a fight or opens a vendor, and
+walking up to someone as a client (the order is relayed and ran, but the only character with a conversation in the
+test save is out of reach, so the bot started that conversation directly on the host).
+
+**Vendors (built, not run: there is no vendor in the test save).** When a client closes a deal it tells the host what
+was bought, sold and for how much; the host does the same with its copy of the vendor's stock.
+
+**Saves.** `Mods/KingmakerCoop/savefolder.txt` names a folder for this copy's saves; the test copy now has one.
+Fault found in the first version: the game makes a new save manager when it loads a save, which pointed at the usual
+folder again, so one later save went to the real folder; the mod now reapplies the folder every second (build after
+run l; not yet rerun). Old "Coop sync" saves are removed after each new one, keeping one. **In run l that removal
+ran against the list from the real folder and deleted nine "Coop sync" saves there** (this mod's own, from today;
+no other save is ever matched). It is now limited to the folder in use.
+
+**Other.** Steam status is written to the log; both copies signed in after `steam_appid.txt` was added. A character
+talking to someone is relayed like other orders. New bot actions: `talk <unit> [now]`, `answer <n>`, `dialog-state`,
+`end-dialog`, `cast <unit>`, `hurt <unit> <n>`, and `rejoin <seconds>` for the client.
+Runs: g 20/22 and h 22/24 (the failures were answers with no conversation open), k 22/22, and l, a 142-line soak
+of moves, pauses, a handoff and a rejoin: 103/103. Client abilities, host-side damage and leaving-and-rejoining all
+ended in step. Protocol version 12.
+
+Tests run: 119 session checks + P2P + bot checks, all passing. Built against the real libraries.
+
+Next: bot actions for rest, travel, level-up and death (API being looked up); a save with a vendor and a skill check.
+
 ## 2026-11-27 — a whole fight through both copies; story flags copied live; newcomers during a fight
 
 Run e (cold start, previous build) stalled: the newest co-op save had been taken seconds before a fight, the host

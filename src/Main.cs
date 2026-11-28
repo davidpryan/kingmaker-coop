@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Harmony12;
+using Kingmaker.EntitySystem.Entities;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
 using Kingmaker.RuleSystem.Rules.Damage;
@@ -21,6 +22,10 @@ namespace KingmakerCoop
 
         static UnityModManager.ModEntry _mod;
         static GameBridge _bridge;
+        internal static GameBridge Bridge { get { return _bridge; } }
+        static bool _saveFolderDone;
+        static string _saveFolderWanted;
+        static float _saveFolderTimer;
         static Session _session;
         static TestBot _bot;
         static bool _enabled;
@@ -51,6 +56,8 @@ namespace KingmakerCoop
             GameBridge.LogFolder = System.IO.Path.Combine(modEntry.Path, "logs");
             _bridge = new GameBridge(text => modEntry.Logger.Log(text));
             _session = new Session(_bridge);
+            _bridge.Session = _session;
+            _saveFolderDone = false; _saveFolderWanted = null;
             _bot = new TestBot(modEntry.Path, () =>
             {
                 // The mod manager's Reload is not public; it is the same call its own Reload button makes.
@@ -70,6 +77,12 @@ namespace KingmakerCoop
                 Hook(harmony, "unit orders (co-op cannot work without this)", typeof(UnitCommands), "Run", new[] { typeof(UnitCommand) }, "RunPrefix");
             Hook(harmony, "damage (clients will apply their own damage)", typeof(RuleDealDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "OutcomePrefix");
             Hook(harmony, "healing (clients will apply their own healing)", typeof(RuleHealDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "OutcomePrefix");
+            var dialogs = typeof(Kingmaker.Controllers.Dialog.DialogController);
+            Hook(harmony, "conversation start (conversations will not be shared)", dialogs, "StartDialog", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintDialog), typeof(UnitEntityData), typeof(UnitEntityData), typeof(Kingmaker.View.MapObjects.MapObjectView), typeof(Kingmaker.Localization.LocalizedString) }, "DialogStartPrefix");
+            Hook(harmony, "conversation answers (conversations will not be shared)", dialogs, "SelectAnswer", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer), typeof(UnitEntityData) }, "DialogAnswerPrefix");
+            Hook(harmony, "conversation end", dialogs, "StopDialog", new Type[0], "DialogStopPrefix");
+            Hook(harmony, "skill checks in conversations", typeof(Kingmaker.RuleSystem.Rules.RuleSkillCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "SkillCheckPrefix", false, "SkillCheckPostfix");
+            Hook(harmony, "vendor deals (a client's purchases will not reach the host)", typeof(Kingmaker.Items.VendorLogic), "Deal", new Type[0], "DealPrefix");
             modEntry.Logger.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted);
             try { _bridge.LogEnvironment(modEntry.Info.Version); _bridge.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted); }
             catch (Exception ex) { modEntry.Logger.Log("Could not write the environment to the log: " + ex.Message); }
@@ -100,7 +113,7 @@ namespace KingmakerCoop
             return true;
         }
 
-        static bool Hook(HarmonyInstance harmony, string label, Type type, string method, Type[] args, string prefix, bool quietIfMissing = false)
+        static bool Hook(HarmonyInstance harmony, string label, Type type, string method, Type[] args, string prefix, bool quietIfMissing = false, string postfix = null)
         {
             if (!quietIfMissing) _hooksWanted++;
             try
@@ -109,7 +122,8 @@ namespace KingmakerCoop
                 MethodInfo original = AccessTools.Method(type, method, args);
                 if (original == null) throw new MissingMethodException(type.Name + "." + method + " not found");
                 MethodInfo patch = typeof(Hooks).GetMethod(prefix, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-                harmony.Patch(original, prefix: new HarmonyMethod(patch));
+                MethodInfo after = postfix == null ? null : typeof(Hooks).GetMethod(postfix, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                harmony.Patch(original, prefix: new HarmonyMethod(patch), postfix: after == null ? null : new HarmonyMethod(after));
                 if (quietIfMissing) _hooksWanted++;
                 _hooksInstalled++;
                 return true;
@@ -129,6 +143,7 @@ namespace KingmakerCoop
                 SteamGlue.Install();
                 _steam = SteamState.Ready;
                 _name = SteamGlue.Name();
+                if (_bridge != null) _bridge.Log("Steam: signed in as '" + _name + "' after " + _steamWaited.ToString("0") + " s; invites available");
             }
             catch (InvalidOperationException)
             {
@@ -146,6 +161,7 @@ namespace KingmakerCoop
         {
             _steam = SteamState.Unavailable;
             _steamProblem = why;
+            if (_bridge != null) _bridge.Log("Steam: not available (" + why + "); direct connection only");
         }
 
         static bool OnToggle(UnityModManager.ModEntry modEntry, bool value)
@@ -179,6 +195,35 @@ namespace KingmakerCoop
             catch (Exception ex) { _bridge.Log("Update failed: " + ex); }
             try { _bridge.Tick(dt, _session); }
             catch (Exception ex) { modEntry.Logger.Log("Diagnostics failed: " + ex.Message); }
+            _saveFolderTimer += dt;
+            if (_saveFolderWanted != null && _saveFolderTimer >= 1f && Kingmaker.Game.Instance != null && Kingmaker.Game.Instance.SaveManager != null)
+            {
+                // The game makes a new save manager when it loads a save, and that one points at the usual folder again.
+                _saveFolderTimer = 0;
+                try { string changed = _bridge.UseSaveFolder(_saveFolderWanted); if (changed != null) _bridge.Log("Save folder: " + changed); }
+                catch (Exception ex) { _bridge.Log("Could not switch the save folder: " + ex.Message); _saveFolderWanted = null; }
+            }
+            if (!_saveFolderDone)
+            {
+                // Mods/KingmakerCoop/savefolder.txt names a folder for this copy's saves (relative to the game's folder,
+                // or absolute). Meant for a test copy, so it stops writing into the real saves.
+                _saveFolderDone = true;
+                try
+                {
+                    string file = System.IO.Path.Combine(modEntry.Path, "savefolder.txt");
+                    if (System.IO.File.Exists(file))
+                    {
+                        string wanted = System.IO.File.ReadAllText(file).Trim();
+                        if (wanted.Length > 0)
+                        {
+                            string gameFolder = System.IO.Path.GetFullPath(System.IO.Path.Combine(modEntry.Path, "..", ".."));
+                            _saveFolderWanted = System.IO.Path.IsPathRooted(wanted) ? wanted : System.IO.Path.Combine(gameFolder, wanted);
+                            _saveFolderTimer = 1f;
+                        }
+                    }
+                }
+                catch (Exception ex) { _bridge.Log("Could not switch the save folder: " + ex.Message); }
+            }
             try { _bot.Tick(dt); }
             catch (Exception ex) { modEntry.Logger.Log("Test bot failed: " + ex.Message); }
         }
@@ -426,6 +471,36 @@ namespace KingmakerCoop
         /// On a joined client, damage and healing are skipped: hit points come from the host's corrections,
         /// so each machine's own dice no longer decide who lives.
         /// </summary>
+        static bool DialogStartPrefix(Kingmaker.DialogSystem.Blueprints.BlueprintDialog dialog, UnitEntityData initiator, UnitEntityData unit, Kingmaker.View.MapObjects.MapObjectView mapObject)
+        {
+            try { return Main.Bridge.OnDialogStart(dialog, initiator, unit, mapObject); } catch (Exception ex) { Main.Bridge.Log("Conversation hook failed: " + ex); return true; }
+        }
+
+        static bool DialogAnswerPrefix(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer, UnitEntityData manualUnitSelection)
+        {
+            try { return Main.Bridge.OnDialogAnswer(answer, manualUnitSelection); } catch (Exception ex) { Main.Bridge.Log("Answer hook failed: " + ex); return true; }
+        }
+
+        static void DialogStopPrefix()
+        {
+            try { Main.Bridge.OnDialogStop(); } catch (Exception ex) { Main.Bridge.Log("Conversation end hook failed: " + ex); }
+        }
+
+        static void SkillCheckPrefix(Kingmaker.RuleSystem.Rules.RuleSkillCheck __instance)
+        {
+            try { Main.Bridge.BeforeSkillCheck(__instance); } catch (Exception ex) { Main.Bridge.Log("Skill check hook failed: " + ex); }
+        }
+
+        static void SkillCheckPostfix(Kingmaker.RuleSystem.Rules.RuleSkillCheck __instance)
+        {
+            try { Main.Bridge.AfterSkillCheck(__instance); } catch (Exception ex) { Main.Bridge.Log("Skill check hook failed: " + ex); }
+        }
+
+        static void DealPrefix(Kingmaker.Items.VendorLogic __instance)
+        {
+            try { Main.Bridge.OnVendorDeal(__instance); } catch (Exception ex) { Main.Bridge.Log("Vendor hook failed: " + ex); }
+        }
+
         static bool OutcomePrefix()
         {
             if (!Main.HostDecidesOutcomes) return true;
