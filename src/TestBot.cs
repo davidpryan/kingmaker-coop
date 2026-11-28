@@ -28,6 +28,8 @@ namespace KingmakerCoop
     {
         bool InGame { get; }
         bool AtMainMenu { get; }
+        /// <summary>In a game that cannot be played on (for example the game-over screen).</summary>
+        bool Stuck { get; }
         string LoadLatestCoopSave();
         string BotAction(string[] words, Session session);
         void Log(string text);
@@ -190,8 +192,8 @@ namespace KingmakerCoop
             switch (_phase)
             {
                 case "boot":
-                    if (_game.InGame) { Enter("host"); break; }
-                    if (!_loadAsked && inPhase > 5 && _game.AtMainMenu)
+                    if (_game.InGame && !_game.Stuck) { Enter("host"); break; }
+                    if (!_loadAsked && inPhase > 5 && (_game.AtMainMenu || _game.Stuck))
                     {
                         _loadAsked = true;
                         Say("at the main menu: " + _game.LoadLatestCoopSave());

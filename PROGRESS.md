@@ -2,6 +2,27 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-28 (overnight, late) — code review fixes; save writer; recoveries from game over
+
+A helper reviewed tonight's merged code and found six defects; all six fixes are applied:
+1. **The save-folder override left the save writer pointing at the usual folder** (`PrepareSave` builds a
+   `ZipSaver` from the usual path before the mod changes `FolderName`). The writer is now rebuilt for the test
+   folder. **Seen since:** a new co-op save (`Manual_14_Coop_sync_1.zks`) was written into the test folder.
+   Before this fix, saves this copy made could have been written to the usual folder, and the writer clears a file
+   of the same name there first. Two autosave-named files of tonight (`Auto_1.zks`) and co-op saves did reach the test
+   folder, so the effect on the usual folder is not known; **the owner should check the real saves folder.**
+2. A new conversation's start no longer drops the previous conversation's last answers on clients.
+3. Conversation steps no longer play on after a client leaves the session; they are cleared on load.
+4. A client that is still joining is no longer blocked from talking, answering, exits and potions.
+5. "Dead for good" corrections are rate-limited like other kills (no log flood while paused).
+6. Camping flags are reset when a session stops.
+
+Also: the test bot's host reloads the newest co-op save when its own game is over (seen: recovered from a party
+wipe by spiders in the Old Sycamore); bot actions `load-latest`, `kill-enemy <unit> hard` (for a kobold leader the game
+kept standing); a client's potion use in a fight is refused by the host's game, as the game itself refuses it.
+
+Tests run: 136 session checks + P2P + bot checks, all passing. Built against the real libraries.
+
 ## 2026-11-28 (overnight, later) — soak run; client game-over; drafts from four helpers merged
 
 **Soak in a real fight** (Old Sycamore, kobolds; 14 rounds of orders, unpauses and state checks; run 1128zl):

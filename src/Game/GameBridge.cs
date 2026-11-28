@@ -158,7 +158,7 @@ namespace KingmakerCoop
         {
             if (ApplyingRemote || session.Mode == SessionMode.Offline || cmd == null || !InGame) return true;
 #if !COOP_STUBS
-            if (session.Mode == SessionMode.Client && RelayExit(cmd)) return false;
+            if (session.HostDecidesOutcomes && RelayExit(cmd)) return false;
 #endif
 
             // Leave cutscenes, dialogue, the global map and so on alone.
@@ -246,7 +246,9 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             try { GapsTick(); } catch (Exception ex) { Log("Gap watchers failed: " + ex.Message); }
 #endif
-            try { DialogTick(dt); } catch (Exception ex) { Log("Conversation step failed: " + ex); _dialogSteps.Clear(); }
+            // Steps the host sent are only for a joined client: after Stop (or as host) they must not touch the game.
+            if (session.Mode != SessionMode.Client) { _dialogSteps.Clear(); _hostChecks.Clear(); }
+            else try { DialogTick(dt); } catch (Exception ex) { Log("Conversation step failed: " + ex); _dialogSteps.Clear(); }
             if (_wasInGame != inGame)
             {
                 _wasInGame = inGame;
@@ -379,7 +381,8 @@ namespace KingmakerCoop
                 d[key + "dead"] = unit.Descriptor.State.IsDead.ToString();
                 d[key + "level"] = unit.Descriptor.Progression.CharacterLevel.ToString();
                 // Distinct kinds, as the corrections match them (a stacking buff can sit twice on one copy, once on the other).
-                d[key + "buffs"] = unit.Descriptor.Buffs.Enumerable.Where(b => !SkipBuff(b.Blueprint)).Select(b => b.Blueprint).Distinct().Count().ToString();   // AI-only buffs are each copy's own
+                var kinds = unit.Descriptor.Buffs.Enumerable.Where(b => !SkipBuff(b.Blueprint)).Select(b => b.Blueprint.name).Distinct().OrderBy(n => n, StringComparer.Ordinal).ToList();   // AI-only buffs are each copy's own
+                d[key + "buffs"] = kinds.Count + (kinds.Count > 0 && kinds.Count <= 6 ? " (" + string.Join(",", kinds.ToArray()) + ")" : "");   // names, so a difference says which
                 var worn = new List<string>();
                 int index = 0;
                 foreach (ItemSlot slot in unit.Body.AllSlots)
@@ -721,7 +724,7 @@ namespace KingmakerCoop
                     {
                         // Dead on both; a party member dead for good on the host must be so here too, or the game
                         // stands it up after the fight and the next correction knocks it down again, over and over.
-                        if (s.FinallyDead && !unit.Descriptor.State.IsFinallyDead)
+                        if (s.FinallyDead && !unit.Descriptor.State.IsFinallyDead && LifeChangeDue(s.UnitId))
                         {
                             unit.GiveExperienceOnDeath = false;
                             Kingmaker.Designers.GameHelper.KillUnit(unit, null, false);
@@ -1439,6 +1442,10 @@ namespace KingmakerCoop
                 SaveInfo save = Game.Instance.SaveManager.LoadZipSave(path);
                 if (save == null) return false;
                 _commandOwners.Clear(); _aliasToLocal.Clear(); _aliasToHost.Clear(); _pendingBuffChanges.Clear();
+                _dialogSteps.Clear(); _hostChecks.Clear();   // steps of a conversation from before the load
+#if !COOP_STUBS
+                _localCutscenes.Clear(); _hostEndedAt.Clear();
+#endif
                 // From the main menu the game must be entered through the menu's own load path; calling the in-game
                 // load there fails with "destination scene is not valid" (seen in the first two-copy test).
                 MainMenu menu = UnityEngine.Object.FindObjectOfType<MainMenu>();
@@ -1535,7 +1542,7 @@ namespace KingmakerCoop
         public bool OnDialogStart(Kingmaker.DialogSystem.Blueprints.BlueprintDialog dialog, UnitEntityData initiator, UnitEntityData unit, MapObjectView mapObject)
         {
             if (ApplyingRemote || !Mirroring || dialog == null) return true;
-            if (Session.Mode == SessionMode.Client)
+            if (Session.HostDecidesOutcomes)   // a joined client; one still joining has no host to wait for
             {
                 Log("Conversation '" + dialog.name + "' wanted to start here; waiting for the host to start it");
                 return false;
@@ -1584,6 +1591,7 @@ namespace KingmakerCoop
             if (unit != null) v["unit"] = HostId(unit);
             if (Session.Mode == SessionMode.Client)
             {
+                if (!Session.Welcomed) return true;   // SendGame would drop the request and the answer would be lost
                 Session.SendGame("dialog.ask", v);   // the host decides; its answer comes back to everyone
                 return false;
             }
@@ -1683,9 +1691,19 @@ namespace KingmakerCoop
             }
 
             if (Session.Mode != SessionMode.Client) return;
-            if (topic == "dialog.check") { _hostChecks.Enqueue(Value(v, "passed") == "1"); return; }
-            if (topic == "dialog.start") { _dialogSteps.Clear(); _hostChecks.Clear(); }
-            _dialogSteps.Add(new DialogStep { Kind = topic, Values = v, Due = _dialogClock + DialogStepDelay });
+            // Everything in arrival order. A new conversation's start must not drop the last answers of the previous one
+            // (they arrive together and are played 0.4 s later), and that one's end must not drop the new one's checks.
+            _dialogSteps.Add(new DialogStep { Kind = topic, Values = v, Due = topic == "dialog.check" ? 0f : _dialogClock + DialogStepDelay });
+        }
+
+        /// <summary>Client: move the host's check results at the head of the steps to where BeforeSkillCheck takes them.</summary>
+        void TakeHostChecks()
+        {
+            while (_dialogSteps.Count > 0 && _dialogSteps[0].Kind == "dialog.check")
+            {
+                _hostChecks.Enqueue(Value(_dialogSteps[0].Values, "passed") == "1");
+                _dialogSteps.RemoveAt(0);
+            }
         }
 
         static string Value(Dictionary<string, string> v, string key) { string s; return v.TryGetValue(key, out s) ? s : ""; }
@@ -1694,6 +1712,7 @@ namespace KingmakerCoop
         void DialogTick(float dt)
         {
             _dialogClock += dt;
+            TakeHostChecks();
             if (_dialogSteps.Count == 0 || !InGame) return;
             DialogStep step = _dialogSteps[0];
             if (_dialogClock < step.Due) return;
@@ -1733,6 +1752,7 @@ namespace KingmakerCoop
                     }
                 }
                 _dialogSteps.RemoveAt(0);
+                TakeHostChecks();   // checks in its first lines
                 Log("Conversation '" + dialog.name + "' started by the host; starting it here");
                 DialogsMirrored++;
                 ApplyingRemote = true;
@@ -1758,6 +1778,7 @@ namespace KingmakerCoop
                     return;
                 }
                 _dialogSteps.RemoveAt(0);
+                TakeHostChecks();   // checks this answer leads to
                 ApplyingRemote = true;
                 try { dialogs.SelectAnswer(answer, step.Values.ContainsKey("unit") ? FindUnit(step.Values["unit"]) : null); }
                 catch (Exception ex) { Log("Could not choose '" + answer.name + "' here: " + ex.Message); }
@@ -1792,7 +1813,11 @@ namespace KingmakerCoop
         {
             DialogsOutOfStep++;
             Log("Conversation out of step with the host: " + why + ". Ending it here; the state check will fetch the host's save if needed.");
-            _dialogSteps.Clear(); _hostChecks.Clear();
+            // Give up this conversation only: keep a later one the host has started since (no longer cleared on arrival).
+            int next = -1;
+            for (int i = 1; i < _dialogSteps.Count; i++) if (_dialogSteps[i].Kind == "dialog.start") { next = i; break; }
+            if (next > 0) _dialogSteps.RemoveRange(0, next); else _dialogSteps.Clear();
+            _hostChecks.Clear();
             if (Dialogs.Dialog != null) StopLocalDialog();
         }
 
@@ -2492,7 +2517,15 @@ namespace KingmakerCoop
         {
             if (SaveFolderOverride == null || save == null || string.IsNullOrEmpty(save.FolderName)) return;
             string usual = Path.Combine(Kingmaker.Utility.ApplicationPaths.persistentDataPath, SaveManager.SaveFolderName);
-            if (save.FolderName.StartsWith(usual, StringComparison.Ordinal)) save.FolderName = SaveFolderOverride + save.FolderName.Substring(usual.Length);
+            if (!save.FolderName.StartsWith(usual, StringComparison.Ordinal)) return;
+            save.FolderName = SaveFolderOverride + save.FolderName.Substring(usual.Length);
+#if !COOP_STUBS
+            // PrepareSave already made the writer from the usual path, and the save thread writes through it: it first
+            // deletes any file of that name in the usual folder (ZipSaver.Clear) and, for a new save, leaves the file
+            // there. Give the writer the new place too.
+            // ZipSaver (the only kind PrepareSave makes in 2.1.7b) is internal; its constructor takes the path.
+            if (save.Saver != null) save.Saver = (ISaver)Activator.CreateInstance(save.Saver.GetType(), save.FolderName);
+#endif
         }
 
         /// <summary>Remove this mod's older saves, keeping the newest few. Only saves named "Coop sync" are touched.</summary>
@@ -2523,6 +2556,8 @@ namespace KingmakerCoop
         }
 
         // ---------------------------------------------------------------- test bot
+
+        public bool Stuck { get { return InGame && Game.Instance.CurrentMode == GameModeType.GameOver; } }
 
         public bool AtMainMenu
         {
@@ -2873,6 +2908,7 @@ namespace KingmakerCoop
                 return "ok: " + (w[0] == "buy" ? "bought " : "sold ") + what + " with " + vendor.CharacterName + "; gold " + goldBefore + " -> " + game.Player.Money;
             }
 #endif
+            if (w[0] == "load-latest") return "ok: " + LoadLatestCoopSave();   // e.g. the host's own game over during a test
             if (w[0] == "dialog-state")
             {
                 var d = Dialogs;
@@ -3054,6 +3090,13 @@ namespace KingmakerCoop
                     // the killer). The life controller then raises Damage to at least HP+Con, sets LifeState Dead,
                     // gives experience, sets IsFinallyDead and raises the death events on its next tick.
                     GameHelper.KillUnit(enemy, unit, false);
+                    if (w.Length > 2 && w[2] == "hard")
+                    {
+                        // For units the life controller leaves standing (seen: a kobold leader with a conversation):
+                        // set the outcome directly. Test use only.
+                        enemy.Damage = enemy.Damage + Math.Max(0, enemy.HPLeft) + 50;
+                        enemy.Descriptor.State.LifeState = UnitLifeState.Dead;
+                    }
                     return "ok: " + enemy.CharacterName + " (" + enemy.UniqueId + ") marked to die on the next tick, killer " + unit.CharacterName +
                            (game.IsPaused ? " (game is paused: nothing happens until it is unpaused)" : "");
                 }
@@ -3582,7 +3625,7 @@ namespace KingmakerCoop
         public bool OnUseFromInventory(ItemEntity item, UnitEntityData user, TargetWrapper target, out bool result)
         {
             result = true;
-            if (ApplyingRemote || !Mirroring || Session.Mode != SessionMode.Client || item == null || item.Blueprint == null || user == null) return true;
+            if (ApplyingRemote || !IsWelcomedClient || item == null || item.Blueprint == null || user == null) return true;
             var v = new Dictionary<string, string> { { "item", item.Blueprint.AssetGuid }, { "user", HostId(user) } };
             UnitEntityData on = target != null ? target.Unit : null;
             if (on != null) v["target"] = HostId(on);
@@ -3774,6 +3817,8 @@ namespace KingmakerCoop
                 if (!rest && _wasRestMode) AfterRestStop();
                 _wasRestMode = rest;
             }
+            else if (Session == null || Session.Mode != SessionMode.Host) { _campOpen = false; _wasRestMode = false; }   // not left over for the next hosting
+            if (Session == null || Session.Mode != SessionMode.Client) HostCamping = false;
             if (_hostEndedAt.Count == 0 || Session == null || Session.Mode != SessionMode.Client) return;
             float now = Time.realtimeSinceStartup;
             foreach (var kv in new List<KeyValuePair<string, float>>(_hostEndedAt))

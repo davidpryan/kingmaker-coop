@@ -10,6 +10,7 @@ using KingmakerCoop.Net;
 class FakeGame : IGame, IBotGame {
     // test bot
     public bool AtMainMenu { get { return false; } }
+    public bool Stuck { get { return false; } }
     public string LoadLatestCoopSave() { return "loading"; }
     public List<string> BotDid = new List<string>();
     public string BotAction(string[] w, Session session) { BotDid.Add(string.Join(" ", w)); return w[0] == "bogus" ? "fail: unknown action 'bogus'" : "ok: did " + string.Join(" ", w); }

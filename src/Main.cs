@@ -732,12 +732,12 @@ namespace KingmakerCoop
 
         static void NewSaveFix(Kingmaker.EntitySystem.Persistence.SaveInfo save)
         {
-            GameBridge.MoveNewSave(save);
+            try { GameBridge.MoveNewSave(save); } catch (Exception ex) { Main.Bridge.Log("Save folder hook failed: " + ex); }
         }
 
         static void SaveListFix(Kingmaker.EntitySystem.Persistence.SaveManager __instance)
         {
-            GameBridge.ForceSavePath(__instance);
+            try { GameBridge.ForceSavePath(__instance); } catch (Exception ex) { Main.Bridge.Log("Save folder hook failed: " + ex); }
         }
 
         static void RestPostfix(Kingmaker.UnitLogic.UnitDescriptor unit)
