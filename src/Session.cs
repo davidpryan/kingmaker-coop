@@ -1055,7 +1055,7 @@ namespace KingmakerCoop
             foreach (var kv in mine)
                 if (!host.ContainsKey(kv.Key))
                 {
-                    if (IsReportOnly(kv.Key)) notes.Add(kv.Key + ": host=(none) here=" + kv.Value);
+                    if (IsReportOnly(kv.Key)) { }   // some notes are worked out on clients only (units only one copy has): nothing to compare
                     else differences.Add(kv.Key + ": host=(none) here=" + kv.Value);
                 }
             NoteReportOnly(notes);
