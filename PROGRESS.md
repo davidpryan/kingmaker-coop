@@ -2,6 +2,36 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-28 — rest, level-up and kills run in the game; the test copy's save folder finally holds
+
+Runs p and 1128a (two copies, prologue), from the result files and logs:
+- **Rest:** `H rest` healed the party on the host (damage 11 to 0) and the client logged "Rest copied from host";
+  in step afterwards.
+- **Level-up:** Linzi and Tartuccio were levelled 1 to 2 on the host without the window. The client's level sum
+  differed, it asked for the host's save once, loaded it, and was in step. (In run p that load failed because of
+  the save-folder fault below; in 1128a it passed.)
+- **Kill:** an enemy force-killed on the host was dead on the client at the next check.
+- **Down / revive:** outside combat the game stands an unconscious member up at once, so `revive` found nothing
+  to do. Not tested in a fight.
+- **Travel:** the prologue's only exit cannot be walked to (`travel` reported it). Untested.
+- 1128a: 10 of 10. Hooks: 12 of 12.
+
+**Save folder, what it took.** The game sets the save path in three places: `SaveManager.UpdateSaveListAsync`
+resets `m_SavePath` to the usual folder at every list refresh, `UpdateSaveListTask` reads it, and `PrepareSave`
+gives each new save its place from the usual folder directly. All three are hooked now. Wrong turns on the way,
+each of which wrote to or deleted from the real saves folder: setting the field once (lost at the next refresh);
+reapplying it every second with a forced list refresh, which blocks the main thread (one copy froze on a loading
+screen and had to be restarted by the owner); a hook on `get_SavePath` and a write to the read-only
+`SaveFolderName`, neither of which moved new saves. While the folder was not holding, about nine saves named
+"Coop sync" were written to the real folder and five more of this mod's saves were removed from it by the
+tidy-up. The tidy-up now never runs unless a save folder override is set, and only inside that folder. The real
+folder may still hold a few "Coop sync" saves from tonight; they can be deleted by hand.
+
+Tests run: 119 session checks + P2P + bot checks, all passing. Built against the real libraries.
+
+Not done from the owner's list: vendors and a skill-check conversation in the game (no vendor or check in the
+prologue save); travel; a client's exit click; final death in the corrections; client level-ups; down/revive in a fight.
+
 ## 2026-11-28 — rest copied to clients; bot actions for rest, travel, death and level-up; save folder by hook
 
 Three look-ups of the game's code were done in parallel (rest, travel, level-up and death); their notes are in

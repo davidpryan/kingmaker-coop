@@ -24,7 +24,6 @@ namespace KingmakerCoop
         static GameBridge _bridge;
         internal static GameBridge Bridge { get { return _bridge; } }
         static bool _saveFolderDone;
-        internal static string SaveFolderWanted;
         static Session _session;
         static TestBot _bot;
         static bool _enabled;
@@ -56,7 +55,7 @@ namespace KingmakerCoop
             _bridge = new GameBridge(text => modEntry.Logger.Log(text));
             _session = new Session(_bridge);
             _bridge.Session = _session;
-            _saveFolderDone = false; SaveFolderWanted = null;
+            _saveFolderDone = false; GameBridge.SaveFolderOverride = null;
             _bot = new TestBot(modEntry.Path, () =>
             {
                 // The mod manager's Reload is not public; it is the same call its own Reload button makes.
@@ -82,7 +81,10 @@ namespace KingmakerCoop
             Hook(harmony, "conversation end", dialogs, "StopDialog", new Type[0], "DialogStopPrefix");
             Hook(harmony, "skill checks in conversations", typeof(Kingmaker.RuleSystem.Rules.RuleSkillCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "SkillCheckPrefix", false, "SkillCheckPostfix");
             Hook(harmony, "vendor deals (a client's purchases will not reach the host)", typeof(Kingmaker.Items.VendorLogic), "Deal", new Type[0], "DealPrefix");
-            Hook(harmony, "save folder override", typeof(Kingmaker.EntitySystem.Persistence.SaveManager), "get_SavePath", new Type[0], "NothingPrefix", false, "SavePathPostfix");
+            var saves = typeof(Kingmaker.EntitySystem.Persistence.SaveManager);
+            Hook(harmony, "save folder, list refresh", saves, "UpdateSaveListAsync", new Type[0], "NothingPrefix", true, "SaveListFix");
+            Hook(harmony, "save folder, list task", saves, "UpdateSaveListTask", new Type[0], "SaveListFix", true);
+            Hook(harmony, "save folder, new saves", saves, "PrepareSave", new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "NothingPrefix", true, "NewSaveFix");
             Hook(harmony, "rests (clients will keep used spells after the host rests)", typeof(Kingmaker.Controllers.Rest.RestController), "ApplyRest", new[] { typeof(Kingmaker.UnitLogic.UnitDescriptor) }, "NothingPrefix", false, "RestPostfix");
             modEntry.Logger.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted);
             try { _bridge.LogEnvironment(modEntry.Info.Version); _bridge.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted); }
@@ -212,9 +214,6 @@ namespace KingmakerCoop
                             string gameFolder = System.IO.Path.GetFullPath(System.IO.Path.Combine(modEntry.Path, "..", ".."));
                             string folder = System.IO.Path.IsPathRooted(wanted) ? wanted : System.IO.Path.Combine(gameFolder, wanted);
                             string usual = Kingmaker.Game.Instance.SaveManager.SavePath;
-                            // From here on the hook on SaveManager.SavePath answers with this folder, whichever save
-                            // manager the game is using (it makes a new one when a save is loaded).
-                            SaveFolderWanted = folder;
                             _bridge.Log("Save folder: " + _bridge.UseSaveFolder(folder, usual));
                         }
                     }
@@ -495,9 +494,14 @@ namespace KingmakerCoop
 
         static void NothingPrefix() { }
 
-        static void SavePathPostfix(ref string __result)
+        static void NewSaveFix(Kingmaker.EntitySystem.Persistence.SaveInfo save)
         {
-            if (Main.SaveFolderWanted != null) __result = Main.SaveFolderWanted;
+            GameBridge.MoveNewSave(save);
+        }
+
+        static void SaveListFix(Kingmaker.EntitySystem.Persistence.SaveManager __instance)
+        {
+            GameBridge.ForceSavePath(__instance);
         }
 
         static void RestPostfix(Kingmaker.UnitLogic.UnitDescriptor unit)

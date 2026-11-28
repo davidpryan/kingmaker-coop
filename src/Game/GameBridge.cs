@@ -1499,9 +1499,32 @@ namespace KingmakerCoop
                 FileInfo newest = new DirectoryInfo(usual).GetFiles("*Coop_sync*.zks").OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
                 if (newest != null) { File.Copy(newest.FullName, Path.Combine(folder, newest.Name), false); copied = 1; }
             }
+            // The game keeps the path in SaveManager.m_SavePath and sets it back to the usual folder at the start of
+            // every list refresh (UpdateSaveListAsync); the refresh itself (UpdateSaveListTask) then reads the field.
+            // Hooks on those two put this folder back each time; see ForceSavePath. A new save's own place is set in
+            // PrepareSave from the usual folder again; MoveNewSave corrects that.
+            SaveFolderOverride = Path.GetFullPath(folder);
+            ForceSavePath(Game.Instance.SaveManager);
             _syncSave = null;
             Game.Instance.SaveManager.UpdateSaveListIfNeeded(true);
             return "saves go to " + folder + (copied > 0 ? " (copied the newest co-op save there)" : "");
+        }
+
+        public static string SaveFolderOverride;
+        static readonly System.Reflection.FieldInfo SavePathField = typeof(SaveManager).GetField("m_SavePath", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+        /// <summary>Hooked after UpdateSaveListAsync and before UpdateSaveListTask, and called once when the folder is chosen.</summary>
+        public static void ForceSavePath(SaveManager manager)
+        {
+            if (SaveFolderOverride != null && manager != null && SavePathField != null) SavePathField.SetValue(manager, SaveFolderOverride);
+        }
+
+        /// <summary>Hooked after SaveManager.PrepareSave, which gives a new save its place under the usual folder directly.</summary>
+        public static void MoveNewSave(SaveInfo save)
+        {
+            if (SaveFolderOverride == null || save == null || string.IsNullOrEmpty(save.FolderName)) return;
+            string usual = Path.Combine(Kingmaker.Utility.ApplicationPaths.persistentDataPath, SaveManager.SaveFolderName);
+            if (save.FolderName.StartsWith(usual, StringComparison.Ordinal)) save.FolderName = SaveFolderOverride + save.FolderName.Substring(usual.Length);
         }
 
         /// <summary>Remove this mod's older saves, keeping the newest few. Only saves named "Coop sync" are touched.</summary>
@@ -1512,7 +1535,9 @@ namespace KingmakerCoop
                 var manager = Game.Instance.SaveManager;
                 manager.UpdateSaveListIfNeeded(false);
                 var mine = new List<SaveInfo>();
-                string folder = Path.GetFullPath(manager.SavePath);
+                // Never in the game's usual saves folder: only in a folder this copy was explicitly given.
+                if (SaveFolderOverride == null) return;
+                string folder = Path.GetFullPath(SaveFolderOverride);
                 foreach (SaveInfo save in manager)
                 {
                     if (save == null || save == _syncSave || save.Name == null || !save.Name.StartsWith("Coop sync")) continue;

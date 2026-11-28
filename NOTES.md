@@ -189,6 +189,19 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Level-up without the window: `LevelUpController.StartWithoutAssigningStaticInstance(unit, instantCommit, unitJson,
   onSuccess, mode)`, then the calls the game's own `AddClassLevels` makes. Experience alone never levels anyone.
 
+## Observed in the game on 2026-11-28 (runs p, 1128a, 1128b)
+
+- `RestController.StartScripted(true)` heals the party at once; a postfix on `RestController.ApplyRest` fires per character.
+- `LevelUpController.StartWithoutAssigningStaticInstance(..., instantCommit: true, ...)` plus the class, skill and
+  feature calls levels a character with no window (bard and sorcerer, level 1 to 2, no choices left open).
+- `GameHelper.KillUnit` on the host kills an enemy; the client shows it dead through the corrections.
+- Save path: `UpdateSaveListAsync` resets `m_SavePath`; `PrepareSave(SaveInfo save)` sets `FolderName` from the usual
+  folder. Hooks on those and on `UpdateSaveListTask` keep a copy's saves in another folder.
+- `SaveManager.UpdateSaveListIfNeeded(true)` waits on a task; calling it repeatedly during a load froze the game.
+- Writing the static read-only `SaveManager.SaveFolderName` by reflection did not change where saves went.
+- A Harmony postfix on `SaveManager.get_SavePath` did not change where new saves were written.
+- Loading a save takes 2 to 2.5 minutes when the game window is on another Space, about 10 s in front.
+
 ## Guesses still open (behaviour, not names)
 
 - `RuleSkillCheck.EnsureSuccess` set before `OnTrigger` decides the outcome.
