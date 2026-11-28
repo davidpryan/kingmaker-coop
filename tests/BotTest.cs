@@ -62,7 +62,54 @@ static class BotTest
         Check(reloads >= 2, "a changed DLL makes each copy ask for a reload (" + reloads + ")");
 
         s1.Stop(); s2.Stop();
+        RolesAndNewerRuns();
         Console.WriteLine(failed == 0 ? "BOT ALL PASSED" : "BOT " + failed + " FAILED");
         return failed;
+    }
+
+    /// <summary>
+    /// Two bots that count as two copies of the game (copy ids 101 and 202). Copy 202 is ticked first, so without
+    /// the head start it would always claim the host lock; host.txt names 101 as last run's host.
+    /// </summary>
+    static void RolesAndNewerRuns()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "cooptest-bot2-" + Guid.NewGuid().ToString("N"));
+        string auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(auto);
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+
+        var g1 = new FakeGame("bot2-1"); var g2 = new FakeGame("bot2-2");
+        var s1 = new Session(g1); var s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        var b1 = new TestBot(folder, null, s1, g1, 101);
+        var b2 = new TestBot(folder, null, s2, g2, 202);
+        Func<string, bool> done = id => File.Exists(Path.Combine(auto, "result-" + id + ".txt"));
+        Action<double, Func<bool>> runUntil = (seconds, stop) =>
+        {
+            for (double t = 0; t < seconds && !stop(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); Thread.Sleep(8); }
+        };
+
+        // (a) the copy that hosted last time hosts again, run after run
+        File.WriteAllText(Path.Combine(auto, "run.txt"), "r1\nH pause\n");
+        runUntil(90, () => done("r1"));
+        Check(done("r1") && s1.Mode == SessionMode.Host && s2.Mode == SessionMode.Client, "the copy named in host.txt hosts, though the other copy looked first (" + s1.Mode + "/" + s2.Mode + ")");
+        s1.Stop(); s2.Stop();
+        File.WriteAllText(Path.Combine(auto, "run.txt"), "r2\nH pause\n");
+        runUntil(90, () => done("r2"));
+        Check(done("r2") && s1.Mode == SessionMode.Host && File.ReadAllText(Path.Combine(auto, "host.txt")).Trim() == "101", "and hosts the next run too, after both left the session (" + s1.Mode + "/" + s2.Mode + ")");
+
+        // (b) a newer id in run.txt replaces a run that is still going
+        File.WriteAllText(Path.Combine(auto, "run.txt"), "r3\nwait 600\nH pause\n");
+        runUntil(40, () => false);
+        Check(!done("r3") && b1.Status.Contains("starting the script"), "a long run is under way (" + b1.Status + ")");
+        File.WriteAllText(Path.Combine(auto, "run.txt"), "r4\nH pause\n");
+        runUntil(120, () => done("r4"));
+        string[] r3 = done("r3") ? File.ReadAllLines(Path.Combine(auto, "result-r3.txt")) : new string[0];
+        string[] r4 = done("r4") ? File.ReadAllLines(Path.Combine(auto, "result-r4.txt")) : new string[0];
+        Check(r3.Length > 0 && r3[0].Contains("stopped early"), "the stale run is abandoned when a newer one is waiting (" + (r3.Length > 0 ? r3[0] : "no result") + ")");
+        Check(r4.Length > 0 && r4[0].Contains("finished: 1 passed, 0 failed") && s1.Mode == SessionMode.Host, "and the newer run starts and finishes, with the same host (" + (r4.Length > 0 ? r4[0] : "no result; " + b1.Status + " / " + b2.Status) + ")");
+
+        s1.Stop(); s2.Stop();
     }
 }

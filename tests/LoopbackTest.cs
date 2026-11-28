@@ -455,6 +455,25 @@ static class LoopbackTest {
             sh.Stop(); sc.Stop();
         }
 
+        // game messages with two clients: the host's reach both, a client's only the host
+        {
+            var gh = new FakeGame("mh"); var ga = new FakeGame("ma"); var gb = new FakeGame("mb");
+            var sh = new Session(gh); var sa = new Session(ga); var sb = new Session(gb);
+            sh.StartHost(47853, "H"); sa.Join("127.0.0.1", 47853, "A"); sb.Join("127.0.0.1", 47853, "B"); Fast(10, sh, sa, sb);
+            sh.SendGame("dialog.answer", new Dictionary<string, string> { { "answer", "a1" } }); Pump(sh, sa, sb);
+            Check(ga.GameMessages.SequenceEqual(new[] { "0:dialog.answer:answer=a1" }) && gb.GameMessages.SequenceEqual(new[] { "0:dialog.answer:answer=a1" }) && gh.GameMessages.Count == 0, "a game message from the host reaches every client");
+            sa.SendGame("dialog.ask", new Dictionary<string, string> { { "answer", "a2" } }); Pump(sh, sa, sb);
+            Check(gh.GameMessages.Count == 1 && gh.GameMessages[0] == sa.LocalId + ":dialog.ask:answer=a2" && gb.GameMessages.Count == 1 && ga.GameMessages.Count == 1, "a game message from a client reaches the host only, not the other client and not itself (" + string.Join(" | ", gh.GameMessages.Concat(gb.GameMessages).ToArray()) + ")");
+
+            // a state check that arrives while the client's own game is in a conversation is held, then judged
+            Check(sa.LastStateCheck != null && sa.LastStateCheck.StartsWith("State check: in step"), "the client starts in step (" + sa.LastStateCheck + ")");
+            ga.StoryBusy = true; ga.Digest["gold"] = "555"; sh.SendDigestNow(); Fast(12, sh, sa, sb);
+            Check(sa.LastStateCheck.StartsWith("State check: in step"), "during its conversation the client does not judge the host's state (" + sa.LastStateCheck + ")");
+            ga.StoryBusy = false; Fast(8, sh, sa, sb);
+            Check(sa.LastStateCheck.Contains("gold: host=100 here=555") && gh.SavesStarted == 0, "after it, the held check is judged and the difference named (" + sa.LastStateCheck + ")");
+            sh.Stop(); sa.Stop(); sb.Stop();
+        }
+
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
         return failed + P2PTest.Run() + BotTest.Run();
     }

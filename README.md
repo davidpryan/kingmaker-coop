@@ -3,10 +3,12 @@
 A Unity Mod Manager mod for **Pathfinder: Kingmaker** (Steam; Windows and macOS) that lets several people play one
 campaign together, each controlling the party members the host hands them.
 
-**Status: compiles against the real game, never run in it.** The whole mod builds with zero errors against the macOS
-Steam build recorded in `NOTES.md`. The networking, session rules and Steam lobby logic are tested on their own
-(77 checks, see "Tests"). Nothing has been loaded into the game yet, so how the game reacts is still unproven.
-`NOTES.md` lists what is confirmed, what is guessed and what is unknown.
+**Status: run in the game with two copies on one Mac; never on two computers, never between two Steam accounts.**
+The mod builds against the macOS Steam build recorded in `NOTES.md` and has been played by its test bot (and by the
+owner) with two copies of the game on one Mac, both joined over 127.0.0.1. What has been seen there, and what is
+built but not yet seen, is listed below and dated in `PROGRESS.md`. The networking, session rules and test bot are
+also tested on their own with a fake game (134 checks, see "Tests"). `NOTES.md` lists what is confirmed, what is
+guessed and what is unknown.
 
 ## How it works
 
@@ -15,30 +17,62 @@ Steam build recorded in `NOTES.md`. The networking, session rules and Steam lobb
   friend list in the mod window, or by sending the lobby number. Friends accept the invite, use "Join Game" on the host,
   or type the lobby number. Traffic goes through Steam's relay: no addresses, no port forwarding.
   The lobby is friends-only and the host only talks to lobby members. Direct IP (port 7777) is there as a fallback.
-- **The host's save is sent automatically** when someone joins, and again after the party travels, rests or levels up.
+- **The host's save is sent automatically** when someone joins (unless they are already in the host's area), when
+  the party travels, and when a client's story state differs from the host's (the client asks for it by itself).
   Clients load it automatically. Both can be switched off; there is also a manual send button for the host and an
   "ask the host for a fresh save" button for clients.
 - The host assigns each party member to a player. Only the owner can give that character orders; move, attack, ability
   and door/lever/chest orders are replayed on every machine.
-- The host runs every enemy and NPC, and decides damage, healing, deaths, revivals, buffs and conditions. Clients skip
-  their own results and take the host's corrections four times a second.
-- **Inventory, gold and experience are shared live.** Clients mirror the host's party inventory every second. When a
-  client picks something up, the host takes the same thing out of its own copy of the loot, so nothing is duplicated;
-  if the host cannot find it, the pickup is undone after four seconds.
+- The host runs every enemy and NPC, and decides damage, healing, deaths (including dead for good), revivals, buffs and
+  conditions. Clients skip their own results and take the host's corrections four times a second.
+- **Inventory, gold and experience are shared live.** Clients mirror the host's party inventory every second, and
+  the host's experience exactly. When a client picks something up, the host takes the same thing out of its own copy
+  of the loot, so nothing is duplicated; if the host cannot find it, the pickup is undone after four seconds.
 - **Equipment follows the owner:** what you put on your characters is mirrored on everyone else's copy.
+- **Conversations run on every copy, line by line.** The host's game leads; each answer is picked on every copy, so
+  the conversation's own results (story outcomes, characters leaving, someone turning hostile) happen everywhere.
+  A client's click on an answer goes to the host and comes back to everyone. Skill checks inside a conversation are
+  rolled by the host; everyone gets the host's result.
+- **Vendor deals** made by any player are made on the host too.
+- **Story flags** are copied from the host as they change, without a save.
+- **Rests** on the host are applied on every copy.
+- **A client's own level-up** (through the level-up window) is sent to the host as a plan and applied there.
+- **A client's click on an area exit** is sent to the host, which leads the party there.
+- **Joining during a fight:** the host cannot save in combat, so after ten seconds a newcomer gets the newest
+  existing save instead, and is brought into step from there.
+- Saves are also made on the world map, while the party stands still.
 - Summons are paired between machines. Pausing is shared.
 - The game keeps running when its window loses focus while you are in a session, so alt-tabbing does not stall the others.
 - When someone joins, the host compares game version and installed mods and shows a warning to both sides if they differ.
 
+### Seen in the game, and not yet
+
+Seen with two copies on one Mac (runs listed in `PROGRESS.md`): joining and the save handoff; orders, ownership and
+pause; a whole fight, including the client's attacks and abilities and attacks of opportunity; looting bodies and
+chests as a client; equipment changes; leaving and rejoining; story conversations followed answer by answer to their
+end, with their story outcome on both copies (the Thorn River Camp parley); skill checks inside conversations; a
+conversation that starts a fight (with its speaker set by the bot); vendor deals (client buy and sell, host buy);
+story flags copied live; a rest copied; a host level-up (the client then loaded the host's save); a client level-up
+applied on the host; an enemy killed and a party member killed for good and revived; a client's area-exit click
+taking the party to the world map, and a save made there; joining during a fight; experience matching exactly.
+
+Built, not yet seen: a regenerating enemy killed on the host; conversations started with their speaker found in the
+area by the mod; the fix for a client's gold flickering back after a vendor deal (tested against the fake game only);
+a vendor window opened by a conversation.
+
+Never tried: Steam lobbies and invites, two computers, a Mac player with a Windows player.
+
 ## What it still does not do
 
-- **Dialogue is host-only.** The host talks; the others see the result after the next save handoff.
-- **Vendors are host-only.** A client's purchase or sale is undone by the inventory sync.
+- **The world map is the host's.** A client's exit click is passed on and the host moves the party; travel on the
+  world map itself is done by the host.
 - **Each handoff is a loading screen for the clients**, and it waits for a quiet moment (not in combat, not in dialogue).
 - Items are matched by type and count. A client's copy of an item with charges or custom enchantments may differ until
   the next save handoff.
 - The combat log on a client can show a hit the host counted as a miss. Hit points, deaths and conditions are the host's.
 - Spells are re-created from the spellbook on the receiving side; metamagic versions and ability variants may not be found.
+- Someone a conversation turned hostile may not count as an enemy on a client that joined after it happened (the
+  game records that as a relation, and only factions are copied). Seen once; not fixed.
 - If the host leaves, the session ends (no host migration).
 - Direct-IP traffic is not encrypted and has no password. A received save is loaded by your game like any other save.
   Only join hosts you trust, and only host for people you trust.
@@ -66,7 +100,8 @@ Other co-op mods for single-player games report the same few causes for most of 
 4. Copy `bin/Release/net46/KingmakerCoop.dll` and `Info.json` into a `KingmakerCoop` folder inside the game's `Mods` folder.
    On macOS the `Mods` folder sits next to `Kingmaker.app`, not inside it.
 
-The same DLL works on Windows and macOS, and Windows and macOS players can play together.
+The same DLL is meant for Windows and macOS, and Windows and macOS players are meant to be able to play together.
+Neither has been tried: it has only run on macOS.
 
 ### macOS notes
 
@@ -96,6 +131,9 @@ a fake Steam that copies the rules the mod relies on (held packets until accepte
 
     mcs -out:test.exe src/Net/Protocol.cs src/Net/Transport.cs src/Net/P2PTransport.cs src/Session.cs src/TestBot.cs tests/LoopbackTest.cs tests/P2PTest.cs tests/BotTest.cs && mono test.exe
 
+The tests use fixed localhost ports (478xx and 4795x), and the bot tests host on port 7777 as the test bot does, so
+only one copy of the tests can run at a time.
+
 `tests/GameApiStubs.cs` lists every game API the mod assumes, in one place.
 
 ## Working on this mod
@@ -111,18 +149,61 @@ The mod contains a test bot. It does nothing unless `Mods/KingmakerCoop/autotest
 - each running copy reloads the mod by itself when `KingmakerCoop.dll` changes on disk;
 - a run starts when `autotest/run.txt` has a new id on its first line. The remaining lines are the script; with none,
   a built-in script is used. The first copy to claim the run hosts (at the main menu it first loads the newest
-  save whose file name contains `Coop_sync`); the other joins `127.0.0.1`.
+  save whose file name contains `Coop_sync`); the other joins `127.0.0.1`. The copy that hosted last time
+  (`autotest/host.txt`) gets eight seconds' head start, so the same copy stays host from run to run. A new id in
+  `run.txt` while a run is still going ends that run (its result says "stopped early") and starts the new one.
 - the result is written to `autotest/result-<id>.txt`, and every step to each copy's log with the prefix `BOT`.
 
 Script lines: `H <action>` (host does it), `C <action>` (client does it), `wait <seconds>`,
 `expect-instep <seconds>` (the client must report its state equal to the host's within that time).
-Actions: `move <unit> <dx> <dz>`, `attack <unit>`, `cast <unit>`, `hurt <unit> <n>`, `loot-body <unit>`,
-`loot-chest <unit>`, `take-all`, `unequip <unit>`, `reequip`, `pause`, `unpause`, `talk <unit> [now]`, `answer <n>`,
-`answer seek check|trade|fight`, `dialog-state`, `end-dialog`, `where`, `units`, `people`, `buy`, `sell`,
-`stock <unit>`, `find-dialog check|trade|fight [name]`; host only: `start-dialog <name> [speaker]`, `assign <unit> C|H`, `handoff`, `rest [hours]`,
-`travel <unit> [now]`, `goto-area <enter point>`, `kill-enemy <unit>`, `down <unit> [dead|final]`, `revive <unit>`,
-`level-up <unit>`; client only: `rejoin <seconds>`.
-`<unit>` is a party member's name or number (0 = first).
+`<unit>` is a party member's name or number (0 = first). An action on a party member is refused unless that member
+belongs to the player doing it (`stock` excepted). Each action answers `ok: ...` or `fail: ...`.
+
+Host only (refused on a client):
+- `assign <unit> C|H`: give the party member to the client, or back to the host.
+- `handoff`: send the host's save now.
+- `rest [hours]`: the game's scripted rest for the whole party, then move the clock on by that many hours.
+- `goto-area <enter point>`: load the area of that enter point straight away (no walking).
+- `go-near <name> [metres]`: put the party a few metres (default 6) from someone in the area.
+- `leave-zone`: answer "Leave" in the trophies window after an exit was asked for.
+- `start-dialog <name> [speaker]`: start that conversation, with that speaker or the one found in the area.
+- `travel <unit> [place] now` (the `now` form only): use the nearest exit at once, without walking or the relay.
+
+Client only:
+- `rejoin <seconds>`: leave the session, wait, and join again.
+
+Either:
+- `move <unit> <dx> <dz>`: order a walk by that offset.
+- `attack <unit>`: attack the nearest living enemy.
+- `cast <unit>`: use the first ready ability that targets an enemy or the caster.
+- `hurt <unit> [n]`: add n damage (default 3).
+- `loot-body <unit>`, `loot-chest <unit>`: open the nearest body or container that holds something; then `take-all`.
+- `take-all`: take everything from what was last opened.
+- `unequip <unit>`, `reequip`: take one item off, put it back.
+- `pause`, `unpause`.
+- `talk <unit> [now]`: walk up to the nearest person with a conversation; `now` starts it without walking.
+- `answer [n|last|check|seek check|trade|fight]`: pick an answer: by number, the last, one leading to a skill check,
+  or the one nearest a skill check, a vendor or a fight.
+- `dialog-state`: which conversation and line this copy is at, and the conversation counters.
+- `end-dialog`: close the open conversation.
+- `find-dialog check|trade|fight [name] [any]`: list conversations the game would start now that lead to a skill
+  check, a vendor or a fight.
+- `buy`, `sell`: one deal with the nearest vendor (or a party member given goods by `stock`).
+- `stock <unit>`: give that party member three of a cheap item to sell (run it on every copy).
+- `travel <unit> [place]`: walk the party to the nearest exit (or one leading to that place), as a click does; on a
+  client the click goes to the host.
+- `kill-enemy <unit>`: kill the living enemy nearest that member.
+- `down <unit> [out|dead|final]`: knock out, kill, or kill for good.
+- `revive <unit>`: bring a downed or dead member back.
+- `level-up <unit> [xp|window]`: give enough experience and add one level without the window; `xp` only gives the
+  experience; `window` confirms the way the level-up window does (and so is relayed from a client). On a client
+  without enough experience it fails: give it first with `H level-up <unit> xp`.
+- `set-flag <flag> [value]`, `get-flag <flag>`: set or read a story flag on this copy only.
+- `where`: area, game mode, usable exits, world map position, game time.
+- `people`: who nearby offers a conversation or goods. `units`: everyone nearby, with state.
+- `to-menu`: go back to the main menu (on the host only as `to-menu force`).
+
+`kill-enemy`, `down` and `revive` are meant for the host: on a client the host's corrections decide the outcome.
 
 Delete `enable.txt` before playing for real.
 

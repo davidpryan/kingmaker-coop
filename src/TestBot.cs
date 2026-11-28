@@ -52,7 +52,7 @@ namespace KingmakerCoop
         readonly Session _session;
         readonly IBotGame _game;
         readonly string _folder, _dll;
-        readonly int _pid = System.Diagnostics.Process.GetCurrentProcess().Id;
+        readonly int _pid;   // which copy of the game this is: the process id, or a stand-in given by a test
         readonly DateTime _dllStamp;
         readonly Queue<KeyValuePair<int, string>> _inbox = new Queue<KeyValuePair<int, string>>();
 
@@ -76,9 +76,11 @@ namespace KingmakerCoop
 
         /// <param name="modFolder">The mod's own folder (holds the DLL and the autotest folder).</param>
         /// <param name="reload">Asks the mod manager to reload this mod; null if that is not possible.</param>
-        public TestBot(string modFolder, Action reload, Session session, IBotGame game)
+        /// <param name="copyId">For tests that run two bots in one process: tells them apart. 0 = the process id.</param>
+        public TestBot(string modFolder, Action reload, Session session, IBotGame game, int copyId = 0)
         {
             _reload = reload; _session = session; _game = game;
+            _pid = copyId != 0 ? copyId : System.Diagnostics.Process.GetCurrentProcess().Id;
             _folder = Path.Combine(modFolder, "autotest");
             _dll = Path.Combine(modFolder, "KingmakerCoop.dll");
             try { _dllStamp = File.GetLastWriteTimeUtc(_dll); } catch (Exception) { }

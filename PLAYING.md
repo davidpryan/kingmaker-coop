@@ -5,10 +5,11 @@ A short guide for the people playing. How the mod is built and tested is in `REA
 ## What it is
 
 Several players share one party in one campaign of Pathfinder: Kingmaker. Everyone owns the game and runs it on
-their own computer (Mac or Windows; the two can play together). One player is the **host**. The host's game is the
-truth: when the copies disagree, everyone else's copy is corrected to match the host's.
+their own computer (Mac or Windows; the two are meant to be able to play together, not yet tried). One player is
+the **host**. The host's game is the truth: when the copies disagree, everyone else's copy is corrected to match
+the host's.
 
-Everything below has only been tried with two copies of the game on one Mac. See "Known limits".
+Everything below has only been tried with two copies of the game on one Mac, joined directly. See "Known limits".
 
 ## What each player needs
 
@@ -49,31 +50,42 @@ characters go back to the host.
 ## What is kept in step while you play
 
 - Orders to party members (move, attack, spells and abilities, doors, levers, chests, looting).
-- Combat: the host decides hits, damage, deaths and conditions; the others take the host's results.
+- Combat: the host decides hits, damage, deaths (including dead for good), revivals and conditions; the others take
+  the host's results. Experience is the host's, exactly.
 - Loot, the party inventory, gold and experience.
 - What each player puts on their own characters.
-- Conversations, line by line: everyone sees the same lines and answers.
+- Conversations, line by line: everyone sees the same lines and answers, and the conversation's results happen on
+  every copy: story outcomes, characters leaving, someone turning hostile and a fight starting.
 - Skill checks inside conversations: the host rolls, everyone gets the host's result.
+- Story flags: a change on the host reaches the others within a few seconds, without a loading screen.
 - Vendor deals: a deal made by any player is made on the host too.
 - Rests.
+- Level-ups: a level-up you make on your own character, in the level-up window, is sent to the host and made there.
+- Area exits: when you click an exit, the host's game leads the party there. If the host's game asks something
+  first (for example the window about loot left in the area), the host answers it.
 - Pausing.
+
+## Joining in the middle of a fight
+
+You can join while the host is in a fight (seen once in a test). The host's game cannot save during a fight, so
+after about ten seconds you get the host's newest existing save instead, and the mod brings you into step from there.
 
 ## When the others load a save
 
 A loading screen for the other players happens when:
-- the party travels to another area;
+- the party travels to another area (also to the world map: the host's game saves there too);
 - someone joins (unless they are already in the host's area);
-- a level-up, or a story change a conversation could not carry, leaves someone's game different from the host's.
-  Their game then asks the host for a save by itself.
+- a level-up made on the host, or a story change a conversation could not carry, leaves someone's game different
+  from the host's. Their game then asks the host for a save by itself.
 
 If your game seems out of step, press "Out of step? Ask the host for a fresh save". Do not load your own saves
 while you are joined.
 
 ## Known limits
 
-- **Not yet tested:** Steam invites, and playing on two different computers. So far only two copies on one Mac
-  have been run.
-- Not yet seen: a conversation that starts a fight, and a vendor window opened by a conversation.
-- A level-up made on a client's game may be undone by the next save from the host.
-- The world map is host-only, and an area exit clicked by a client is not passed on: the host moves the party.
+- **Not yet tested:** Steam invites and lobbies, playing on two different computers, and a Mac player with a
+  Windows player. So far only two copies on one Mac, joined directly, have been run.
+- Not yet seen: a vendor window opened by a conversation.
+- Travel on the world map is the host's. A client's exit click is passed on, but the host moves the party.
+- Someone a conversation turned hostile may not count as an enemy for a player who joined after it happened.
 - If the host leaves, the session ends.

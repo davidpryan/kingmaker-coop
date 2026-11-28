@@ -2,6 +2,30 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-28 — README and PLAYING.md brought up to date; tests for the bot's roles and newer runs, game messages
+
+Documents only, plus tests; nothing here touches the game or ran in it.
+- `README.md`: status, feature list, a new "Seen in the game, and not yet" part and "What it still does not do"
+  rewritten from the 2026-11-28 entries below. The bot action list now matches `GameBridge.BotAction` and
+  `TestBot`, grouped host only / client only / either, one line each. The claim that Windows and macOS players can
+  play together is now marked as not tried.
+- `PLAYING.md`: conversations with their story outcomes, a client's exit click and own level-ups going to the
+  host, joining during a fight, world-map saves; untested: Steam invites, two computers, Mac with Windows.
+- `src/TestBot.cs` (testability only): an optional `copyId` constructor argument, so two bots in one process
+  count as two copies of the game. Default 0 = the process id, as before; `Main.cs` is unchanged.
+- New checks in `tests/BotTest.cs` (the bot hosts on port 7777, as before): the copy named in `host.txt` hosts
+  although the other copy polls first, and again on the next run after both left the session (fails, as checked,
+  when the head start in `LookForRun` is removed); a newer id in `run.txt` ends a run that is still going ("stopped
+  early") and the newer run then finishes with the same host.
+- New checks in `tests/LoopbackTest.cs` (port 47853): with two clients, a game message from the host reaches both,
+  one from a client reaches the host only; a state check that arrives while the client is in a conversation
+  (`StoryBusy`) is held and judged afterwards, naming the difference (the earlier checks only counted saves).
+- `NOTES.md` not changed.
+
+Tests run (ports moved to 479xx in an uncommitted copy, nothing else on 7777): 107 session checks + 13 P2P + 14 bot
+checks, all passing (`mcs -langversion:6`, Mono). The stand-in type-check (`-d:COOP_STUBS`, with `Main.cs`) compiles.
+Not built against the real libraries; not run in the game.
+
 ## 2026-11-28 (overnight, continued) — a real story conversation, flags, joining mid-fight, experience
 
 Seen in the game (runs 1128zd to 1128zj, build kc43 to kc45):
