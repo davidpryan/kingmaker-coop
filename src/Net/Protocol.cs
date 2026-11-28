@@ -79,6 +79,8 @@ namespace KingmakerCoop.Net
         public float X, Y, Z;
         public int Damage;
         public bool Dead;
+        /// <summary>Dead for good: no standing up again after the fight (a party member killed outright, or on true-death difficulty).</summary>
+        public bool FinallyDead;
         /// <summary>Unit blueprint, sent only for units that may need pairing with a differently-numbered local copy (summons).</summary>
         public string BlueprintGuid = "";
         /// <summary>Whether the host has this unit in combat, and which side it is on there ("" when not sent).</summary>
@@ -133,7 +135,7 @@ namespace KingmakerCoop.Net
 
     public static class Protocol
     {
-        public const int Version = 12;
+        public const int Version = 13;
         public const int DefaultPort = 7777;
         public const int MaxMessageBytes = 1 << 20;
         public const int SaveChunkBytes = 256 * 1024;
@@ -216,7 +218,7 @@ namespace KingmakerCoop.Net
                             w.Write(u.UnitId ?? "");
                             w.Write(u.X); w.Write(u.Y); w.Write(u.Z);
                             w.Write(u.Damage);
-                            w.Write(u.Dead);
+                            w.Write((byte)(u.FinallyDead ? 2 : u.Dead ? 1 : 0));
                             w.Write(u.BlueprintGuid ?? "");
                             w.Write(u.InCombat);
                             w.Write(u.FactionGuid ?? "");
@@ -349,12 +351,14 @@ namespace KingmakerCoop.Net
                         int units = ReadCount(r, 20000);
                         for (int i = 0; i < units; i++)
                         {
+                            string id = r.ReadString();
+                            float x = r.ReadSingle(), y = r.ReadSingle(), z = r.ReadSingle();
+                            int damage = r.ReadInt32();
+                            byte life = r.ReadByte();
                             var u = new UnitSnapshot
                             {
-                                UnitId = r.ReadString(),
-                                X = r.ReadSingle(), Y = r.ReadSingle(), Z = r.ReadSingle(),
-                                Damage = r.ReadInt32(),
-                                Dead = r.ReadBoolean(),
+                                UnitId = id, X = x, Y = y, Z = z, Damage = damage,
+                                Dead = life != 0, FinallyDead = life == 2,
                                 BlueprintGuid = r.ReadString(),
                                 InCombat = r.ReadBoolean(),
                                 FactionGuid = r.ReadString(),

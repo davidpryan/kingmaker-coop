@@ -23,7 +23,7 @@ class FakeGame : IGame, IBotGame {
     public FakeGame(string n) { Name = n; InGame = true; AreaId = "Oleg"; SaveFolder = Path.Combine(Path.GetTempPath(), "cooptest-" + Guid.NewGuid().ToString("N"), n); Directory.CreateDirectory(SaveFolder); GameVersion = "2.1.7"; OtherMods = new List<string> { "TurnBased 1.0.9" }; PartyLevelSum = 12; GameHours = 100; }
     public List<PartySlot> GetParty() { return new List<PartySlot> { new PartySlot { UnitId = "u-main", Name = "Baron" }, new PartySlot { UnitId = "u-amiri", Name = "Amiri" }, new PartySlot { UnitId = "u-linzi", Name = "Linzi" } }; }
     public void Execute(CommandMsg c) { Executed.Add(c); }
-    public List<UnitSnapshot> Snapshot() { return new List<UnitSnapshot> { new UnitSnapshot { UnitId = "u-amiri", X = 1, Y = 2, Z = 3, Damage = 7, HasBuffs = true, Buffs = new List<BuffSnapshot> { new BuffSnapshot { Guid = "stunned", SecondsLeft = 5.5f }, new BuffSnapshot { Guid = "aura", SecondsLeft = -1 } } }, new UnitSnapshot { UnitId = "wolf", Damage = 30, Dead = true, BlueprintGuid = "wolf-bp" } }; }
+    public List<UnitSnapshot> Snapshot() { return new List<UnitSnapshot> { new UnitSnapshot { UnitId = "u-amiri", X = 1, Y = 2, Z = 3, Damage = 7, HasBuffs = true, Buffs = new List<BuffSnapshot> { new BuffSnapshot { Guid = "stunned", SecondsLeft = 5.5f }, new BuffSnapshot { Guid = "aura", SecondsLeft = -1 } } }, new UnitSnapshot { UnitId = "wolf", Damage = 30, Dead = true, BlueprintGuid = "wolf-bp" }, new UnitSnapshot { UnitId = "u-gone", Dead = true, FinallyDead = true } }; }
     public void ApplySnapshot(List<UnitSnapshot> u) { Applied = u; }
     public void Log(string t) { Logs.Add(t); }
 
@@ -191,9 +191,10 @@ static class LoopbackTest {
         Check(!ag.Paused && !bg.Paused, "and pause sync carries on normally afterwards");
 
         // snapshots, and area mismatch
-        Check(ag.Applied != null && ag.Applied.Count == 2 && ag.Applied[0].Damage == 7, "host corrections reach client");
+        Check(ag.Applied != null && ag.Applied.Count == 3 && ag.Applied[0].Damage == 7, "host corrections reach client");
         Check(ag.Applied[0].HasBuffs && ag.Applied[0].Buffs.Count == 2 && ag.Applied[0].Buffs[0].Guid == "stunned" && ag.Applied[0].Buffs[0].SecondsLeft == 5.5f && ag.Applied[0].Buffs[1].SecondsLeft < 0, "buff list survives the trip");
         Check(ag.Applied[1].Dead && !ag.Applied[1].HasBuffs && ag.Applied[1].Buffs.Count == 0 && ag.Applied[1].BlueprintGuid == "wolf-bp" && ag.Applied[0].BlueprintGuid == "", "death flag and unit kind survive the trip");
+        Check(ag.Applied.Count == 3 && !ag.Applied[1].FinallyDead && ag.Applied[2].Dead && ag.Applied[2].FinallyDead && !ag.Applied[0].Dead, "dead and dead-for-good are told apart");
         Check(a.HostDecidesOutcomes && b.HostDecidesOutcomes && !host.HostDecidesOutcomes, "only joined clients defer damage to the host");
 
         // enemies and NPCs: host's orders are replayed, clients' own are cancelled

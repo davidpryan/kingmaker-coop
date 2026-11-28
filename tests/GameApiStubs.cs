@@ -60,6 +60,7 @@ namespace Kingmaker.RuleSystem.Rules { public class RuleHealDamage { } public cl
 namespace Kingmaker.EntitySystem.Stats { public enum StatType { Unknown } }
 namespace Kingmaker.UnitLogic.Parts { public interface IUnitInteractionStub { void Interact(Kingmaker.EntitySystem.Entities.UnitEntityData a, Kingmaker.EntitySystem.Entities.UnitEntityData b); } public class UnitPartInteractions { public IUnitInteractionStub SelectClickInteraction(Kingmaker.EntitySystem.Entities.UnitEntityData u) { return null; } } }
 namespace Kingmaker.Localization { public class LocalizedString { } }
+namespace Kingmaker.Designers { public static class GameHelper { public static void KillUnit(Kingmaker.EntitySystem.Entities.UnitEntityData unit, Kingmaker.EntitySystem.Entities.UnitEntityData killer, bool byCrit) { } } }
 namespace Kingmaker.Utility { public static class ApplicationPaths { public static string persistentDataPath; } }
 namespace Kingmaker.Controllers.Rest { public class RestController { public static void ApplyRest(Kingmaker.UnitLogic.UnitDescriptor unit) { } } }
 namespace Kingmaker.DialogSystem.Blueprints { using Kingmaker.Blueprints; public class BlueprintDialog : BlueprintScriptableObject { } public class BlueprintAnswer : BlueprintScriptableObject { } public class BlueprintCue : BlueprintScriptableObject { } }
@@ -96,11 +97,12 @@ namespace Kingmaker.Utility {
 namespace Kingmaker.EntitySystem.Entities {
     using Kingmaker.UnitLogic; using Kingmaker.UnitLogic.Commands;
     public class UnitCombatState { public bool PreventAttacksOfOpporunityNextFrame; }
-    public class UnitEntityData { public T Get<T>() where T : class { return null; } public Kingmaker.Items.ItemsCollection VendorInventory; public bool IsEnemy(UnitEntityData other) { return false; } public void JoinCombat() { } public void LeaveCombat() { } public UnitCombatState CombatState; public Kingmaker.Items.Slots.UnitBody Body; public string UniqueId; public string CharacterName; public UnitCommands Commands; public UnitDescriptor Descriptor; public UnityEngine.Vector3 Position { get; set; } public float Orientation; public int Damage { get; set; } public bool IsInGame; public bool IsInCombat; public int HPLeft; public bool IsPlayerFaction; public Kingmaker.Blueprints.BlueprintScriptableObject Blueprint; }
+    public class UnitEntityData { public bool GiveExperienceOnDeath; public T Get<T>() where T : class { return null; } public Kingmaker.Items.ItemsCollection VendorInventory; public bool IsEnemy(UnitEntityData other) { return false; } public void JoinCombat() { } public void LeaveCombat() { } public UnitCombatState CombatState; public Kingmaker.Items.Slots.UnitBody Body; public string UniqueId; public string CharacterName; public UnitCommands Commands; public UnitDescriptor Descriptor; public UnityEngine.Vector3 Position { get; set; } public float Orientation; public int Damage { get; set; } public bool IsInGame; public bool IsInCombat; public int HPLeft; public bool IsPlayerFaction; public Kingmaker.Blueprints.BlueprintScriptableObject Blueprint; }
 }
 namespace Kingmaker.UnitLogic {
     using Kingmaker.UnitLogic.Abilities; using Kingmaker.Blueprints;
-    public class UnitState { public bool IsDead; }
+    public enum UnitLifeState { Conscious, Unconscious, Dead }
+    public class UnitState { public bool IsDead, IsFinallyDead, MarkedForDeath, ForceKill; public UnitLifeState LifeState; }
     public class AbilityCollection { public IEnumerable<Ability> Enumerable; }
     public class UnitProgressionData { public int Experience; public int CharacterLevel; }
     public class UnitDescriptor { public Kingmaker.EntitySystem.Entities.UnitEntityData Unit; public Kingmaker.Blueprints.BlueprintFaction Faction; public void SwitchFactions(Kingmaker.Blueprints.BlueprintFaction f, bool reset) { } public Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbilityCollection ActivatableAbilities; public UnitProgressionData Progression; public Kingmaker.Items.ItemsCollection Inventory; public void Resurrect(float hp, bool restore) { } public Kingmaker.UnitLogic.Buffs.BuffCollection Buffs; public UnitState State; public AbilityCollection Abilities; public IEnumerable<Spellbook> Spellbooks; }

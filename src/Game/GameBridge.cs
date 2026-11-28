@@ -150,6 +150,9 @@ namespace KingmakerCoop
         public bool OnLocalRun(Session session, UnitCommands commands, UnitCommand cmd)
         {
             if (ApplyingRemote || session.Mode == SessionMode.Offline || cmd == null || !InGame) return true;
+#if !COOP_STUBS
+            if (session.Mode == SessionMode.Client && RelayExit(cmd)) return false;
+#endif
 
             // Leave cutscenes, dialogue, the global map and so on alone.
             GameModeType mode = Game.Instance.CurrentMode;
@@ -626,7 +629,8 @@ namespace KingmakerCoop
                 {
                     UnitId = unit.UniqueId, X = p.x, Y = p.y, Z = p.z,
                     Damage = unit.Damage,
-                    Dead = unit.Descriptor.State.IsDead
+                    Dead = unit.Descriptor.State.IsDead,
+                    FinallyDead = unit.Descriptor.State.IsDead && unit.Descriptor.State.IsFinallyDead
                 };
                 if (unit.IsInCombat || unit.IsPlayerFaction) snap.BlueprintGuid = unit.Blueprint.AssetGuid;
                 // Who is fighting, and on which side, is often decided by a conversation or script that only ran on
@@ -649,6 +653,17 @@ namespace KingmakerCoop
             return result;
         }
 
+        readonly Dictionary<string, float> _lastLifeChange = new Dictionary<string, float>();
+
+        /// <summary>At most one kill or revival per unit every five seconds: the game may take a while (or a pause) to settle it.</summary>
+        bool LifeChangeDue(string unitId)
+        {
+            float last, now = Time.realtimeSinceStartup;
+            if (_lastLifeChange.TryGetValue(unitId, out last) && now - last < 5f) return false;
+            _lastLifeChange[unitId] = now;
+            return true;
+        }
+
         public void ApplySnapshot(List<UnitSnapshot> units)
         {
             var local = new Dictionary<string, UnitEntityData>();
@@ -667,16 +682,31 @@ namespace KingmakerCoop
                 bool localDead = unit.Descriptor.State.IsDead;
                 if (localDead)
                 {
-                    if (s.Dead) continue;
+                    if (s.Dead)
+                    {
+                        // Dead on both; a party member dead for good on the host must be so here too, or the game
+                        // stands it up after the fight and the next correction knocks it down again, over and over.
+                        if (s.FinallyDead && !unit.Descriptor.State.IsFinallyDead)
+                        {
+                            unit.GiveExperienceOnDeath = false;
+                            Kingmaker.Designers.GameHelper.KillUnit(unit, null, false);
+                            Log("Made " + unit.CharacterName + " dead for good to match the host");
+                        }
+                        continue;
+                    }
                     // Dead here, alive for the host: bring it back once the difference has lasted two corrections.
                     string key = s.UnitId + "|revive";
                     if (!_pendingBuffChanges.Contains(key)) { stillPending.Add(key); continue; }
+                    if (!LifeChangeDue(s.UnitId)) continue;
                     try
                     {
                         unit.Descriptor.Resurrect(0f, false);
                         unit.Damage = s.Damage;
+                        // The game settles life states on its next tick, which does not run while paused (a fight
+                        // pauses the game when it starts). Set it now, or the next correction finds it still dead.
+                        if (unit.HPLeft > 0) unit.Descriptor.State.LifeState = UnitLifeState.Conscious;
                         _snapRevives++;
-                        Log("Revived " + unit.CharacterName + " to match the host");
+                        Log("Revived " + unit.CharacterName + " to match the host" + (unit.Descriptor.State.IsDead ? " (still dead here: will retry)" : ""));
                     }
                     catch (Exception ex) { Log("Could not revive " + unit.CharacterName + ": " + ex.Message); }
                     continue;
@@ -692,14 +722,30 @@ namespace KingmakerCoop
                 }
 
                 // The host's hit points are the truth: this machine no longer applies damage or healing itself.
-                if (unit.Damage != s.Damage) { unit.Damage = s.Damage; _snapHp++; }
+                if (unit.Damage != s.Damage)
+                {
+                    // Damage from the host can kill a unit here on the game's next tick, and the game would then give
+                    // experience for it a second time. Experience comes from the host's totals instead.
+                    if (!unit.IsPlayerFaction) unit.GiveExperienceOnDeath = false;
+                    unit.Damage = s.Damage; _snapHp++;
+                }
 
                 if (s.Dead)
                 {
                     // The host's damage total normally kills the unit on the next tick. If it is still
                     // standing one correction later (death effect, different stats), push it over.
                     string key = s.UnitId + "|dead";
-                    if (_pendingBuffChanges.Contains(key)) { unit.Damage = unit.Damage + Math.Max(0, unit.HPLeft) + 100; _snapDeaths++; Log("Forced " + unit.CharacterName + " down to match the host (it was dead there, alive here)"); }
+                    if (_pendingBuffChanges.Contains(key) && LifeChangeDue(s.UnitId))
+                    {
+                        // The game's own ways, decided on its next tick: dead for good, or dead by the normal rules.
+                        // Raising the damage instead cannot kill a regenerating unit, and leaves odd numbers behind.
+                        // Experience was given on the host; do not give it twice.
+                        unit.GiveExperienceOnDeath = false;
+                        if (s.FinallyDead || !unit.IsPlayerFaction) Kingmaker.Designers.GameHelper.KillUnit(unit, null, false);
+                        else unit.Descriptor.State.MarkedForDeath = true;
+                        _snapDeaths++;
+                        Log("Killed " + unit.CharacterName + " to match the host (dead there" + (s.FinallyDead ? " for good" : "") + ", alive here)");
+                    }
                     else stillPending.Add(key);
                     continue;
                 }
@@ -1272,6 +1318,9 @@ namespace KingmakerCoop
                 return;
             }
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
+#if !COOP_STUBS
+            if (topic == "exit") { if (Session.Mode == SessionMode.Host) ApplyExitRequest(v, fromPlayer); return; }
+#endif
             if (!topic.StartsWith("dialog.")) return;
 
             if (topic == "dialog.ask")
@@ -1523,6 +1572,76 @@ namespace KingmakerCoop
             if (SaveFolderOverride != null && manager != null && SavePathField != null) SavePathField.SetValue(manager, SaveFolderOverride);
         }
 
+#if !COOP_STUBS
+        // ---------------------------------------------------------------- area exits clicked by a client
+        //
+        // Leaving an area is the host's to do: its area change is followed by a save for everyone. A client's click on
+        // an exit used to do nothing (the order was not relayed). Now it is sent to the host as a request naming the
+        // exit, and the host starts the same walk to that exit for the whole party, as its own click would.
+
+        /// <summary>The same steps as a click on an exit (AreaTransitionController.StartAreaTransition), minus the UI.</summary>
+        string StartExit(AreaTransition exit)
+        {
+            if (Game.Instance.Player.IsInCombat) return "fail: the party is in combat";
+            if (Kingmaker.UI.MapObjectOvertip.AreaTransitionController.CanNotMove(exit, false)) return "fail: the party is too heavily loaded to leave for the world map";
+            Vector3 at = exit.transform.position;
+            List<UnitEntityData> walkers = Game.Instance.Player.GetPartyCharactersForGroupCommand(at, true);
+            if (walkers.Count == 0) return "fail: no party member can walk to the exit";
+            var group = new AreaTransitionGroupCommand(walkers, exit);
+            Vector3 spot = Kingmaker.View.ObstacleAnalyzer.GetDeepNavmeshPoint(at, 1.5f);
+            foreach (UnitEntityData walker in walkers)
+                Kingmaker.UI.MapObjectOvertip.AreaTransitionController.RunUnitTransitionCommand(group, walker, spot, null);
+            return walkers.Count + " party member(s) ordered to walk";
+        }
+
+        float _lastExitAsk = -100f;
+
+        /// <summary>Client: an order to use an exit. Sends one request to the host (per click) and cancels it here.</summary>
+        bool RelayExit(UnitCommand cmd)
+        {
+            var transition = cmd as UnitAreaTransition;
+            if (transition == null) return false;
+            AreaTransition exit = transition.AreaTransition;
+            // A click makes one order per party member; ask once.
+            if (exit != null && Time.realtimeSinceStartup - _lastExitAsk > 2f)
+            {
+                _lastExitAsk = Time.realtimeSinceStartup;
+                var invariant = System.Globalization.CultureInfo.InvariantCulture;
+                Vector3 p = exit.transform.position;
+                var v = new Dictionary<string, string>
+                {
+                    { "id", exit.MapObject != null ? exit.MapObject.UniqueId : "" },
+                    { "x", p.x.ToString("R", invariant) }, { "y", p.y.ToString("R", invariant) }, { "z", p.z.ToString("R", invariant) },
+                    { "to", exit.AreaEnterPoint != null ? exit.AreaEnterPoint.AssetGuid : "" },
+                    { "name", exit.AreaEnterPoint != null ? exit.AreaEnterPoint.name : exit.name }
+                };
+                Log("Exit to '" + v["name"] + "' clicked here; asking the host to lead the party there");
+                Session.SendGame("exit", v);
+            }
+            return true;
+        }
+
+        void ApplyExitRequest(Dictionary<string, string> v, int fromPlayer)
+        {
+            if (!InGame) return;
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            Vector3 at = new Vector3(float.Parse(Value(v, "x"), invariant), float.Parse(Value(v, "y"), invariant), float.Parse(Value(v, "z"), invariant));
+            AreaTransition best = null;
+            float bestDistance = 3f;
+            foreach (AreaTransition exit in UnityEngine.Object.FindObjectsOfType<AreaTransition>())
+            {
+                if (exit == null || !exit.isActiveAndEnabled || exit.MapObject == null || !exit.MapObject.IsInGame) continue;
+                // The same object on both machines: same scene id, or failing that the same place and destination.
+                if (exit.MapObject.UniqueId == Value(v, "id") && Value(v, "id") != "") { best = exit; break; }
+                float d = Vector3.Distance(exit.transform.position, at);
+                if (d <= bestDistance && (exit.AreaEnterPoint == null || exit.AreaEnterPoint.AssetGuid == Value(v, "to"))) { best = exit; bestDistance = d; }
+            }
+            if (best == null) { Log("Exit asked for by " + Session.PlayerName(fromPlayer) + " ('" + Value(v, "name") + "') is not usable here; ignored"); return; }
+            string result = StartExit(best);
+            Log("Exit to '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + ": " + result);
+        }
+#endif
+
         /// <summary>Hooked after SaveManager.PrepareSave, which gives a new save its place under the usual folder directly.</summary>
         public static void MoveNewSave(SaveInfo save)
         {
@@ -1728,8 +1847,33 @@ namespace KingmakerCoop
                 UnitEntityData me = game.Player.MainCharacter.Value;
                 var partyHere = new HashSet<UnitEntityData>(game.Player.ControllableCharacters);
                 var names = Game.Instance.State.Units.Where(x => x.IsInGame && !partyHere.Contains(x)).OrderBy(x => (x.Position - me.Position).magnitude)
-                    .Select(x => x.CharacterName + "/" + x.Blueprint.name + " " + (x.Position - me.Position).magnitude.ToString("0", invariant) + "m" + (x.Descriptor.State.IsDead ? " dead" : "") + (me.IsEnemy(x) ? " ENEMY" : "")).Take(25).ToArray();
+                    .Select(x => x.CharacterName + "/" + x.Blueprint.name + " " + (x.Position - me.Position).magnitude.ToString("0", invariant) + "m" + (x.Descriptor.State.IsDead ? " dead" : "") + (me.IsEnemy(x) ? " ENEMY" : "") + (x.IsSleeping ? " asleep" : "") + (!x.IsViewActive ? " no-view" : "") + (x.IsInCombat ? " fighting" : "")).Take(25).ToArray();
                 return "ok: " + names.Length + " shown: " + string.Join("; ", names);
+            }
+            if (w[0] == "go-near" && w.Length > 1)
+            {
+                // Host: put the whole party a few metres from someone (by name), the way a teleport effect does.
+                // The host's corrections then move the party on every other copy.
+                if (session.Mode == SessionMode.Client) return "fail: only the host moves the party this way";
+                UnitEntityData me = game.Player.MainCharacter.Value;
+                UnitEntityData target = Game.Instance.State.Units.Where(x => x.IsInGame && !x.Descriptor.State.IsDead
+                        && (x.CharacterName.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0 || x.Blueprint.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0))
+                    .OrderBy(x => (x.Position - me.Position).magnitude).FirstOrDefault();
+                if (target == null) return "fail: nobody here is named like '" + w[1] + "'";
+                float gap = 6f;
+                if (w.Length > 2) float.TryParse(w[2], System.Globalization.NumberStyles.Float, invariant, out gap);
+                Vector3 away = me.Position - target.Position; away.y = 0;
+                away = away.sqrMagnitude < 0.01f ? new Vector3(1, 0, 0) : away.normalized;
+                int n = 0;
+                foreach (UnitEntityData member in game.Player.ControllableCharacters)
+                {
+                    Vector3 side = new Vector3(-away.z, 0, away.x) * (n - 1) * 1.5f;
+                    Vector3 spot = Kingmaker.View.ObstacleAnalyzer.GetDeepNavmeshPoint(target.Position + away * gap + side, 1.5f);
+                    member.CombatState.PreventAttacksOfOpporunityNextFrame = true;
+                    member.Position = spot;
+                    n++;
+                }
+                return "ok: party moved " + gap.ToString("0", invariant) + " m from " + target.CharacterName + " (" + target.Blueprint.name + ")";
             }
             if (w[0] == "find-dialog" && w.Length > 1)
             {
@@ -1902,7 +2046,7 @@ namespace KingmakerCoop
                 }
                 case "cast":
                 {
-                    UnitEntityData enemy = Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u), 40f);
+                    UnitEntityData enemy = Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u), 120f);
                     foreach (var known in unit.Descriptor.Abilities.Enumerable)
                     {
                         AbilityData data = known.Data;
@@ -1927,9 +2071,7 @@ namespace KingmakerCoop
                 }
                 case "travel":
                 {
-                    // Only the host decides when the party leaves: UnitAreaTransition is not relayed, and a client
-                    // that changes area alone is simply left behind until the host's save arrives.
-                    if (session.Mode == SessionMode.Client) return "fail: only the host (or a solo game) may use an area exit";
+                    // On a client this goes through the same relay as a player's click: the host leads the party.
                     if (game.Player.IsInCombat) return "fail: the party is in combat (the game refuses exits in combat)";
                     if (game.CurrentMode != GameModeType.Default && game.CurrentMode != GameModeType.Pause) return "fail: game mode is " + game.CurrentMode + ", exits are only clickable while exploring";
 
@@ -1967,6 +2109,7 @@ namespace KingmakerCoop
                         + (toWorldMap ? " [world map]" : sameArea ? " [same area: teleport]" : "") + ", " + bestDistance.ToString("0.0", invariant) + " m away";
                     Log("Bot: " + what + " at " + at.x.ToString("0.0", invariant) + "," + at.y.ToString("0.0", invariant) + "," + at.z.ToString("0.0", invariant));
 
+                    if (now && session.Mode == SessionMode.Client) return "fail: 'now' skips the walk and the relay; only the host may use it";
                     if (now)
                     {
                         // The game's own last step (public static): checks encumbrance (CanNotMove) and the exit's
@@ -1980,24 +2123,14 @@ namespace KingmakerCoop
                     // What a click does (AreaTransitionController.StartAreaTransition), minus the UI parts:
                     // refuse when too heavy for the world map, pick the members able to walk, make one group
                     // order (its constructor registers it with Game.GroupCommands), give each member its order.
-                    if (Kingmaker.UI.MapObjectOvertip.AreaTransitionController.CanNotMove(best, false)) return "fail: the party is too heavily loaded to leave for the world map";
-                    List<UnitEntityData> walkers = game.Player.GetPartyCharactersForGroupCommand(at, true);
-                    if (walkers.Count == 0) return "fail: no party member can walk to the exit";
-                    var group = new AreaTransitionGroupCommand(walkers, best);
-                    Vector3 spot = Kingmaker.View.ObstacleAnalyzer.GetDeepNavmeshPoint(at, 1.5f);
-                    foreach (UnitEntityData walker in walkers)
-                    {
-                        // Builds new UnitAreaTransition(group, spot) with CreatedByPlayer = true and runs it through
-                        // unit.Commands.Run, so it passes the mod's hook like any other order (not relayed today).
-                        Kingmaker.UI.MapObjectOvertip.AreaTransitionController.RunUnitTransitionCommand(group, walker, spot, null);
-                    }
-                    return "ok: " + walkers.Count + " party member(s) ordered to " + what + "; the area changes once all are within 6 m of it";
+                    string started = StartExit(best);
+                    return started.StartsWith("fail") ? started : "ok: " + started + " to " + what + "; the area changes once all are within 6 m of it";
                 }
                 case "kill-enemy":
                 {
                     // usage: kill-enemy <party member>     (kills the living enemy nearest to that member)
-                    UnitEntityData enemy = Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u), 40f);
-                    if (enemy == null) return "fail: no living enemy within 40 m of " + unit.CharacterName;
+                    UnitEntityData enemy = Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u), 120f);
+                    if (enemy == null) return "fail: no living enemy within 120 m of " + unit.CharacterName;
                     // The game's own "Kill" action and kill cheat: sets State.ForceKill (and LastHandledDamage, with
                     // the killer). The life controller then raises Damage to at least HP+Con, sets LifeState Dead,
                     // gives experience, sets IsFinallyDead and raises the death events on its next tick.
@@ -2151,8 +2284,8 @@ namespace KingmakerCoop
                 }
                 case "attack":
                 {
-                    UnitEntityData enemy = Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u), 40f);
-                    if (enemy == null) return "fail: no living enemy within 40 m of " + unit.CharacterName;
+                    UnitEntityData enemy = Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u), 120f);
+                    if (enemy == null) return "fail: no living enemy within 120 m of " + unit.CharacterName;
                     unit.Commands.Run(new UnitAttack(enemy));
                     return "ok: " + unit.CharacterName + " ordered to attack " + enemy.CharacterName;
                 }
