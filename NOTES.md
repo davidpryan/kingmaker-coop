@@ -47,7 +47,8 @@ Read from the owner's macOS Steam install (a copy made for testing) on 2026-11-2
 
 ## Checks that did not run
 
-- No run in the game. Unity Mod Manager is not installed in the test copy yet. No real Steam session. No two-player test.
+- No run in the game: Unity Mod Manager 0.33.3 and the mod are in the test copy, but the game has not been started
+  with them. No real Steam session. No two-player test.
 - A compile proves names, types and visibility. It does not prove behaviour: none of the "does the game react the way
   the mod expects" questions below are answered yet.
 
@@ -70,6 +71,15 @@ Read from the owner's macOS Steam install (a copy made for testing) on 2026-11-2
   `Descriptor.Progression.Experience` / `.CharacterLevel`, `unit.Descriptor.Inventory.Items`, `CombatState.IsInCombat`,
   `SaveManager.CreateNewSave(name)`, `Game.SaveGame(save, callback)`, `SaveManager.CommitInProgress`, `SaveManager.LoadZipSave(path)`,
   `Game.LoadGame(save)`, `SaveManager.SavePath`, `LoadingProcess.Instance.IsLoadingInProcess`.
+
+## Observed about Unity Mod Manager (0.33.3, from running its installer in a sandbox)
+
+- For a macOS game the path to give it is the `.app` folder; it finds `Contents/Resources/Data/Managed` itself.
+- Assembly method for Kingmaker: patches `UnityEngine.UIModule.dll` (22,016 to 23,040 bytes), keeps
+  `UnityEngine.UIModule.dll.original_`, adds `Managed/UnityModManager/` and creates `Kingmaker.app/Mods`.
+- Its default method on this layout is DoorstopProxy (started through `run.sh`); Assembly was chosen so the test copy
+  starts like a normal app.
+- The mod compiles against its `UnityModManager.dll` unchanged.
 
 ## Derived
 
@@ -106,8 +116,8 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Whether Windows and macOS builds of the game are the same version and load each other's saves.
 - Whether a save reused through one `SaveInfo` overwrites cleanly each time.
 - Whether skipping damage rules on clients has side effects (on-damage triggers, concentration checks).
-- Where Unity Mod Manager puts the `Mods` folder on macOS (its source says to select the folder ending in `.app`).
-- How to obtain Unity Mod Manager: its GitHub repository has source but no releases; the author distributes builds elsewhere.
+- Whether macOS still starts the test copy after files inside `Kingmaker.app` were changed.
+- Whether a copy started outside Steam stays a separate game or hands over to the Steam install.
 
 ## Techniques taken from coop-anything's playbook
 

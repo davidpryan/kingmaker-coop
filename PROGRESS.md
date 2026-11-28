@@ -2,6 +2,31 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-27 — Unity Mod Manager installed in the test copy; mod placed
+
+Done:
+- Unity Mod Manager 0.33.3 downloaded by the owner from the link in the author's README
+  (zip SHA-256 `0b73e7e4ea0232567fe9f886c638f634718d0d8e5b9da43cc1146f078f8da7ce`). Its `0Harmony12.dll` has the same
+  hash as the one in the author's repository.
+- The installer (`mono Console.exe`, Assembly method) was run in a sandbox against a mirror of the test copy to see
+  exactly what it changes, and those changes were then copied into the test copy with the owner's approval:
+  `Managed/UnityEngine.UIModule.dll` patched (original kept as `UnityEngine.UIModule.dll.original_`),
+  `Managed/UnityModManager/` (7 files), and `Kingmaker.app/Mods/`.
+- The mod was rebuilt against the real `UnityModManager.dll` (zero errors) and placed in
+  `Kingmaker.app/Mods/KingmakerCoop/` of the test copy.
+- Tests run: 77 checks, all passing.
+
+Not done: the game has not been started with any of this. Nothing here is known to load.
+
+Next steps, in order:
+1. Owner starts the **test copy** (`Kingmaker.app` inside the copied folder, not the Steam one) and reports: does it
+   start; does Ctrl+F10 open the mod manager; does "Kingmaker Co-op" show hooks 3/3; what the Steam line says.
+   Unknowns to watch: macOS may object to the modified app; the copy may hand over to Steam and start the real install.
+2. Read the mod manager's log from the test copy and fix whatever it reports.
+3. One machine, two copies (direct IP on 127.0.0.1) before any two-PC or Steam test.
+4. First real Steam test: does the game's app id allow a lobby?
+5. Then vendors, then dialogue.
+
 ## 2026-11-27 — first build against the real game
 
 Done:
