@@ -74,7 +74,20 @@ namespace KingmakerCoop
 
         public string AreaId { get { return Game.Instance.CurrentlyLoadedArea.name; } }
 
-        public string SaveFolder { get { return Path.Combine(Application.persistentDataPath, "Saved Games"); } }
+        public string SaveFolder
+        {
+            get
+            {
+                // Ask the game where it keeps saves; fall back to the usual place if it cannot say yet.
+                try
+                {
+                    string path = Game.Instance != null && Game.Instance.SaveManager != null ? Game.Instance.SaveManager.SavePath : null;
+                    if (!string.IsNullOrEmpty(path)) return path;
+                }
+                catch (Exception) { }
+                return Path.Combine(Application.persistentDataPath, "Saved Games");
+            }
+        }
 
         public bool Paused
         {
@@ -597,6 +610,8 @@ namespace KingmakerCoop
 
         SaveInfo _syncSave;
         bool _saving;
+        float _savingSince;
+        const float SaveGiveUpSeconds = 45f;
 
         public int PartyLevelSum
         {
@@ -615,8 +630,11 @@ namespace KingmakerCoop
         {
             get
             {
+                // The game's own rule for when saving is allowed (not in combat, not game over, not in certain modes),
+                // plus ours: only from normal play.
+                if (!InGame || !Game.Instance.SaveManager.IsSaveAllowed()) return false;
                 GameModeType mode = Game.Instance.CurrentMode;
-                return InGame && (mode == GameModeType.Default || mode == GameModeType.Pause) && !Game.Instance.Player.IsInCombat;
+                return mode == GameModeType.Default || mode == GameModeType.Pause;
             }
         }
 
@@ -625,12 +643,26 @@ namespace KingmakerCoop
             if (_saving || !QuietMoment || Game.Instance.SaveManager.CommitInProgress) return false;
             if (_syncSave == null) _syncSave = Game.Instance.SaveManager.CreateNewSave("Coop sync");
             _saving = true;
+            _savingSince = Time.realtimeSinceStartup;
             try { Game.Instance.SaveGame(_syncSave, () => _saving = false); }
             catch { _saving = false; _syncSave = null; throw; }
             return true;
         }
 
-        public bool SaveInProgress { get { return _saving || Game.Instance.SaveManager.CommitInProgress; } }
+        public bool SaveInProgress
+        {
+            get
+            {
+                // The game can decline a save without calling back; do not let that block every later save.
+                if (_saving && Time.realtimeSinceStartup - _savingSince > SaveGiveUpSeconds)
+                {
+                    _saving = false;
+                    _syncSave = null;
+                    Log("The game did not finish the save for the other players; it will be tried again on the next occasion.");
+                }
+                return _saving || Game.Instance.SaveManager.CommitInProgress;
+            }
+        }
 
         public bool LoadSave(string path)
         {

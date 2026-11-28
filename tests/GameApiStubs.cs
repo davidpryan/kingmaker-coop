@@ -22,7 +22,7 @@ namespace UnityEngine {
         public static bool Toggle(bool v, string t, params GUILayoutOption[] o) { return v; } }
     public static class Application { public static string persistentDataPath; public static string version; public static bool runInBackground; }
     public static class GUIUtility { public static string systemCopyBuffer; }
-    public static class Time { public static float unscaledDeltaTime; }
+    public static class Time { public static float unscaledDeltaTime; public static float realtimeSinceStartup; }
 }
 namespace UnityModManagerNet {
     public class UnityModManager { public class ModInfo { public string Id; public string Version; }
@@ -60,7 +60,7 @@ namespace Kingmaker.UnitLogic.Buffs { using Kingmaker.UnitLogic.Buffs.Blueprints
 namespace Kingmaker.Blueprints.Area { public class BlueprintArea : BlueprintScriptableObject { } }
 namespace Kingmaker.View.MapObjects { public class InteractionComponent : UnityEngine.MonoBehaviour { } public class LootComponent : InteractionComponent { public Kingmaker.Items.ItemsCollection Loot; } }
 namespace Kingmaker.EntitySystem.Persistence { public class SaveInfo { } public class LoadingProcess { public static LoadingProcess Instance; public bool IsLoadingInProcess; }
-    public class SaveManager { public bool CommitInProgress; public SaveInfo CreateNewSave(string name) { return null; } public SaveInfo LoadZipSave(string path) { return null; } } }
+    public class SaveManager { public string SavePath; public bool IsSaveAllowed() { return true; } public bool CommitInProgress; public SaveInfo CreateNewSave(string name) { return null; } public SaveInfo LoadZipSave(string path) { return null; } } }
 namespace Kingmaker.Blueprints.Items { public class BlueprintItem : Kingmaker.Blueprints.BlueprintScriptableObject { } }
 namespace Kingmaker.Blueprints.Root { using Kingmaker.Blueprints.Items; public class SystemMechanicsRoot { public BlueprintItem GoldCoin; } public class BlueprintRoot { public static BlueprintRoot Instance; public BlueprintItem CoinItem; public SystemMechanicsRoot SystemMechanics; } }
 namespace Kingmaker.Items { using Kingmaker.Blueprints.Items;

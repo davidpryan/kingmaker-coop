@@ -15,6 +15,16 @@ Two copies of the test install on the owner's Mac, second joined over 127.0.0.1.
   Whether it loads correctly from the menu, and everything after that, is still untested.
 - Tests run: 78 checks, all passing. Rebuilt against the real game and manager libraries, zero errors.
 
+Further fixes made the same evening from reading the real game code (none run in the game yet):
+- The host asks the game's own `SaveManager.IsSaveAllowed()` before saving for the others.
+- If the game declines a save without calling back, the mod stops waiting after 45 seconds instead of never saving again.
+- The save folder comes from `SaveManager.SavePath`.
+- A client that has just finished loading takes the host's pause state instead of pushing its own onto everyone.
+- Confirmed in the game code: `MainMenu.LoadGame(save)` wraps `Game.LoadGame` in the menu's enter-game sequence.
+- Tests run: 80 checks, all passing. Rebuilt against the real libraries, zero errors.
+
+The owner confirmed the second copy was at the main menu when the load failed, which is the case the first fix targets.
+
 Next: restart both copies with the new build and repeat; then assign a character to the second player and move it.
 
 ## 2026-11-27 — solo hosting runs without errors; one unexplained crash on loading a save

@@ -109,6 +109,8 @@ namespace KingmakerCoop
         string _lastPartyKey = "";
         float _lobbyTimer, _snapshotTimer;
         bool _lastPaused;
+        bool _hostPaused;   // client: the latest pause state heard from the host, applied on arriving in the game
+        bool _wasInGame;
         MemoryStream _incomingSave;   // client only
         bool _incomingAuto;
         Message _latestSnapshot;      // client only
@@ -360,8 +362,18 @@ namespace KingmakerCoop
 
         void SyncPause()
         {
-            if (!_game.InGame) return;
+            bool inGame = _game.InGame;
+            bool arrived = inGame && !_wasInGame;
+            _wasInGame = inGame;
+            if (!inGame) return;
             if (Mode == SessionMode.Client && !_welcomed) return;
+            if (arrived && Mode == SessionMode.Client)
+            {
+                // Just finished loading: take the host's pause state instead of pushing this game's own onto everyone.
+                _lastPaused = _hostPaused;
+                if (_game.Paused != _hostPaused) _game.Paused = _hostPaused;
+                return;
+            }
             bool paused = _game.Paused;
             if (paused == _lastPaused) return;
             _lastPaused = paused;
@@ -372,6 +384,7 @@ namespace KingmakerCoop
 
         void ApplyPause(bool paused)
         {
+            _hostPaused = paused;
             if (!_game.InGame) return;
             _lastPaused = paused;
             if (_game.Paused != paused) _game.Paused = paused;

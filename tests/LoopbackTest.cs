@@ -141,6 +141,13 @@ static class LoopbackTest {
         hg.Paused = false; Pump(host, a, b);
         Check(!ag.Paused && !bg.Paused, "host unpause reaches clients");
 
+        // a client that finishes loading takes the host's pause state and does not push its own
+        ag.InGame = false; hg.Paused = true; Pump(host, a, b);
+        ag.Paused = false; ag.InGame = true; Pump(host, a, b);
+        Check(ag.Paused && hg.Paused && bg.Paused, "a client arriving from a loading screen adopts the host's pause state");
+        hg.Paused = false; Pump(host, a, b);
+        Check(!ag.Paused && !bg.Paused, "and pause sync carries on normally afterwards");
+
         // snapshots, and area mismatch
         Check(ag.Applied != null && ag.Applied.Count == 2 && ag.Applied[0].Damage == 7, "host corrections reach client");
         Check(ag.Applied[0].HasBuffs && ag.Applied[0].Buffs.Count == 2 && ag.Applied[0].Buffs[0].Guid == "stunned" && ag.Applied[0].Buffs[0].SecondsLeft == 5.5f && ag.Applied[0].Buffs[1].SecondsLeft < 0, "buff list survives the trip");
