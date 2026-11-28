@@ -50,6 +50,20 @@ namespace KingmakerCoop
             // A client's deal is sent to the host once VendorLogic.Deal() has run here (it used to go from the prefix).
             GameBridge.ConfirmDealPostfix = Hook(harmony, "vendor deals, after (a client's deal is sent before the game has made it)", typeof(VendorLogic), "Deal", new Type[0], "NothingPrefix", true, "DealPostfix");
         }
+
+        /// <summary>Loads, the party screen, mercenaries, respec, stealth button, dropping items (thread "players").</summary>
+        static void InstallPlayersHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "loading a save (a client's own load, F9 included, would put it out of step)", typeof(Kingmaker.Game), "LoadGame", new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "PlayersLoadPrefix");
+            var group = typeof(Kingmaker.UI.Group.GroupManager);
+            Hook(harmony, "party screen confirm (a client's party choice would not reach the host)", group, "SetGroup", new[] { typeof(List<Kingmaker.EntitySystem.Entities.UnitReference>) }, "PlayersSetGroupPrefix");
+            Hook(harmony, "party screen open or closed", group, "Show", new[] { typeof(bool) }, "NothingPrefix", true, "PlayersGroupShowPostfix");
+            Hook(harmony, "dismissing a companion (a client could dismiss one on its own copy)", typeof(Kingmaker.UI.Group.GroupManagerBase), "DismissCompanion", new[] { typeof(Kingmaker.EntitySystem.Entities.UnitReference) }, "PlayersDismissPrefix");
+            Hook(harmony, "hiring a mercenary (a client would create its own)", typeof(Kingmaker.Player), "CreateCustomCompanion", new[] { typeof(Action), typeof(int?), typeof(bool) }, "PlayersCustomCompanionPrefix");
+            Hook(harmony, "respec (a client would rebuild a character on its own copy)", typeof(Kingmaker.Player), "RespecCompanion", new[] { typeof(UnitEntityData), typeof(Action) }, "PlayersRespecPrefix");
+            Hook(harmony, "stealth button (a client's stealth would not reach the host)", typeof(Kingmaker.UI.ActionBar.StealthSwitchButton), "SetStealthEnabled", new[] { typeof(UnitEntityData), typeof(bool) }, "PlayersStealthPrefix");
+            Hook(harmony, "dropping an item (a client's dropped item would be copied back)", typeof(ItemsCollection), "DropItem", new[] { typeof(ItemEntity) }, "PlayersDropPrefix");
+        }
 #endif
         public const string ModTag = "KingmakerCoop";
 
@@ -123,6 +137,7 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             InstallGapHooks(harmony);
             InstallConfirmHooks(harmony);
+            InstallPlayersHooks(harmony);
 #endif
             Hook(harmony, "rests (clients will keep used spells after the host rests)", typeof(Kingmaker.Controllers.Rest.RestController), "ApplyRest", new[] { typeof(Kingmaker.UnitLogic.UnitDescriptor) }, "NothingPrefix", false, "RestPostfix");
 #if !COOP_STUBS
@@ -602,6 +617,59 @@ namespace KingmakerCoop
         {
             try { Main.Bridge.AfterCutsceneEnd(__instance, true); } catch (Exception ex) { Main.Bridge.Log("Cutscene hook failed: " + ex); }
         }
+
+        #region players
+        // Real parameter names: Game.LoadGame(SaveInfo saveInfo); GroupManager.SetGroup(List<UnitReference> newCompanions);
+        // GroupManager.Show(bool state); GroupManagerBase.DismissCompanion(UnitReference unitReference);
+        // Player.RespecCompanion(UnitEntityData unit, Action successCallback);
+        // StealthSwitchButton.SetStealthEnabled(UnitEntityData unit, bool enabled); ItemsCollection.DropItem(ItemEntity item).
+        static bool PlayersLoadPrefix(Kingmaker.EntitySystem.Persistence.SaveInfo saveInfo)
+        {
+            try { return Main.Bridge.OnGameLoad(saveInfo); } catch (Exception ex) { Main.Bridge.Log("Load hook failed: " + ex); return true; }
+        }
+
+        static void PlayersSetGroupPrefix(List<Kingmaker.EntitySystem.Entities.UnitReference> newCompanions)
+        {
+            try { Main.Bridge.OnPartyChosen(newCompanions); } catch (Exception ex) { Main.Bridge.Log("Party screen hook failed: " + ex); }
+        }
+
+        static void PlayersGroupShowPostfix(bool state)
+        {
+            try { Main.Bridge.AfterGroupScreenShow(state); } catch (Exception) { }
+        }
+
+        static bool PlayersDismissPrefix(Kingmaker.EntitySystem.Entities.UnitReference unitReference)
+        {
+            try { return Main.Bridge.OnDismissCompanion(unitReference); } catch (Exception ex) { Main.Bridge.Log("Dismiss hook failed: " + ex); return true; }
+        }
+
+        static bool PlayersCustomCompanionPrefix()
+        {
+            try { return Main.Bridge.OnCreateCustomCompanion(); } catch (Exception ex) { Main.Bridge.Log("Mercenary hook failed: " + ex); return true; }
+        }
+
+        static bool PlayersRespecPrefix(UnitEntityData unit)
+        {
+            try { return Main.Bridge.OnRespecCompanion(unit); } catch (Exception ex) { Main.Bridge.Log("Respec hook failed: " + ex); return true; }
+        }
+
+        static bool PlayersStealthPrefix(UnitEntityData unit, bool enabled)
+        {
+            try { return Main.Bridge.OnStealthToggle(unit, enabled); } catch (Exception ex) { Main.Bridge.Log("Stealth hook failed: " + ex); return true; }
+        }
+
+        static bool PlayersDropPrefix(ItemEntity item, ref bool __result)
+        {
+            try
+            {
+                bool result;
+                bool run = Main.Bridge.OnDropItem(item, out result);
+                if (!run) __result = result;
+                return run;
+            }
+            catch (Exception ex) { Main.Bridge.Log("Drop hook failed: " + ex); return true; }
+        }
+        #endregion
 #endif
         /// <summary>
         /// Every order a unit starts goes through UnitCommands.Run. Hooking it lets the mod send orders to
