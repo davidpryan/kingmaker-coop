@@ -17,6 +17,7 @@ using Kingmaker.AreaLogic.Cutscenes;
 using Kingmaker.Controllers.Rest;
 using Kingmaker.Items;
 using Kingmaker.View.MapObjects;
+using UnitReference = Kingmaker.EntitySystem.Entities.UnitReference;
 using TargetWrapper = Kingmaker.Utility.TargetWrapper;
 using UnitDescriptor = Kingmaker.UnitLogic.UnitDescriptor;
 #endif
@@ -63,6 +64,17 @@ namespace KingmakerCoop
             Hook(harmony, "respec (a client would rebuild a character on its own copy)", typeof(Kingmaker.Player), "RespecCompanion", new[] { typeof(UnitEntityData), typeof(Action) }, "PlayersRespecPrefix");
             Hook(harmony, "stealth button (a client's stealth would not reach the host)", typeof(Kingmaker.UI.ActionBar.StealthSwitchButton), "SetStealthEnabled", new[] { typeof(UnitEntityData), typeof(bool) }, "PlayersStealthPrefix");
             Hook(harmony, "dropping an item (a client's dropped item would be copied back)", typeof(ItemsCollection), "DropItem", new[] { typeof(ItemEntity) }, "PlayersDropPrefix");
+        }
+#endif
+#if !COOP_STUBS
+        /// <summary>Rolls a client would make on its own (locks, traps, perception, identification, the kingdom's day).</summary>
+        static void InstallLocalHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "map-object use (a client would pick locks, disarm traps and search on its own)", typeof(InteractionComponent), "Interact", new[] { typeof(UnitEntityData) }, "LocalInteractPrefix");
+            Hook(harmony, "trap trigger (a client's traps would go off on their own)", typeof(TrapObjectView), "TriggerTrap", new[] { typeof(UnitEntityData) }, "LocalTriggerTrapPrefix");
+            Hook(harmony, "perception of hidden objects (a client would roll its own)", typeof(Kingmaker.Controllers.MapObjects.PartyPerceptionController), "RollPerception", new[] { typeof(UnitEntityData), typeof(Kingmaker.EntitySystem.StaticEntityData) }, "LocalPerceptionPrefix");
+            Hook(harmony, "item identification (a client would roll its own)", typeof(ItemEntity), "TryIdentify", new[] { typeof(UnitReference), typeof(int) }, "LocalIdentifyPrefix");
+            Hook(harmony, "kingdom day (a client would roll its own kingdom events)", typeof(Kingmaker.Kingdom.KingdomTimelineManager), "UpdateTimeline", new Type[0], "LocalKingdomDayPrefix", false, "LocalKingdomDayPostfix");
         }
 #endif
         public const string ModTag = "KingmakerCoop";
@@ -138,6 +150,7 @@ namespace KingmakerCoop
             InstallGapHooks(harmony);
             InstallConfirmHooks(harmony);
             InstallPlayersHooks(harmony);
+            InstallLocalHooks(harmony);
 #endif
             Hook(harmony, "rests (clients will keep used spells after the host rests)", typeof(Kingmaker.Controllers.Rest.RestController), "ApplyRest", new[] { typeof(Kingmaker.UnitLogic.UnitDescriptor) }, "NothingPrefix", false, "RestPostfix");
 #if !COOP_STUBS
@@ -829,6 +842,43 @@ namespace KingmakerCoop
         static void DealPostfix(Kingmaker.Items.VendorLogic __instance)
         {
             try { Main.Bridge.ConfirmAfterDeal(__instance); } catch (Exception ex) { Main.Bridge.Log("Vendor hook (after) failed: " + ex); }
+        }
+
+        // ---- local: rolls a client leaves to the host (GameBridge region "local")
+        static bool LocalInteractPrefix(InteractionComponent __instance, UnitEntityData user)
+        {
+            try { return Main.Bridge.OnInteract(__instance, user); } catch (Exception ex) { Main.Bridge.Log("Map-object hook failed: " + ex); return true; }
+        }
+
+        static bool LocalTriggerTrapPrefix(TrapObjectView __instance)
+        {
+            try { return Main.Bridge.OnTriggerTrap(__instance); } catch (Exception ex) { Main.Bridge.Log("Trap hook failed: " + ex); return true; }
+        }
+
+        static bool LocalPerceptionPrefix()
+        {
+            try { return Main.Bridge.AllowPerceptionRoll(); } catch (Exception ex) { Main.Bridge.Log("Perception hook failed: " + ex); return true; }
+        }
+
+        static bool LocalIdentifyPrefix(ItemEntity __instance)
+        {
+            try { return Main.Bridge.AllowIdentifyRoll(__instance); } catch (Exception ex) { Main.Bridge.Log("Identify hook failed: " + ex); return true; }
+        }
+
+        static bool LocalKingdomDayPrefix(ref bool __result)
+        {
+            try
+            {
+                if (Main.Bridge.OnKingdomTimeline()) return true;
+                __result = false;
+                return false;
+            }
+            catch (Exception ex) { Main.Bridge.Log("Kingdom day hook failed: " + ex); return true; }
+        }
+
+        static void LocalKingdomDayPostfix()
+        {
+            try { Main.Bridge.AfterKingdomTimeline(); } catch (Exception ex) { Main.Bridge.Log("Kingdom day hook failed: " + ex); }
         }
 #endif
 
