@@ -225,7 +225,10 @@ static class LoopbackTest {
         b.AutoLoadSaves = false; bg.Loaded = null; ag.Loaded = null; hg.PartyLevelSum = 14; for (int i = 0; i < 5; i++) Pump(host, a, b);
         Check(ag.Loaded != null && bg.Loaded == null && b.SaveNotice.StartsWith("Received"), "a client can opt out of automatic loading");
         hg.CanSave = false; int saves = hg.SavesStarted; hg.PartyLevelSum = 15; for (int i = 0; i < 4; i++) Pump(host, a, b);
-        Check(hg.SavesStarted == saves, "handoff waits while the game cannot save"); hg.CanSave = true; for (int i = 0; i < 4; i++) Pump(host, a, b);
+        Check(hg.SavesStarted == saves && host.SaveNotice.StartsWith("Waiting for a quiet moment"), "handoff waits while the game cannot save, and says so");
+        for (int i = 0; i < 60; i++) host.Update(2f);   // two simulated minutes of combat
+        Check(hg.SavesStarted == saves && host.SaveNotice.StartsWith("Waiting for a quiet moment"), "it keeps waiting however long the fight lasts");
+        hg.CanSave = true; for (int i = 0; i < 4; i++) Pump(host, a, b);
         Check(hg.SavesStarted == saves + 1, "and goes ahead once it can");
         host.AutoSendSaves = false;
 

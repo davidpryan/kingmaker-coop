@@ -2,6 +2,21 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-27 — first two-copy test on one Mac: join works, save handoff found two faults
+
+Two copies of the test install on the owner's Mac, second joined over 127.0.0.1.
+- **Worked:** connection and handshake in the real game (host log: `Player joined`).
+- **Fault 1:** the host was in combat, so the automatic save waited, then gave up after 60 seconds without a clear
+  message. Now it waits for as long as the fight lasts and says what it is waiting for.
+- **Fault 2:** the save sent by hand reached the second copy, which was at the main menu, and loading it failed with
+  "destination scene is not valid". The in-game load call does not work from the main menu. `LoadSave` now uses the
+  main menu's own `LoadGame` when a `MainMenu` object exists (as another Kingmaker mod does).
+- So the transfer of a save between two real copies is confirmed as far as "arrived and load attempted".
+  Whether it loads correctly from the menu, and everything after that, is still untested.
+- Tests run: 78 checks, all passing. Rebuilt against the real game and manager libraries, zero errors.
+
+Next: restart both copies with the new build and repeat; then assign a character to the second player and move it.
+
 ## 2026-11-27 — solo hosting runs without errors; one unexplained crash on loading a save
 
 - The owner loaded a save in the test copy with the mod idle: the game crashed and that save no longer showed in its

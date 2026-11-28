@@ -786,10 +786,11 @@ namespace KingmakerCoop
                     _handoffTimer = 0;
                     SaveNotice = "Saving for the others (" + _handoffReason + ")...";
                 }
-                else if (_handoffTimer > HandoffSaveTimeout)
+                else
                 {
-                    _handoff = Handoff.Idle;
-                    SaveNotice = "Could not save automatically (" + _handoffReason + "). Save and press the send button.";
+                    // Not a quiet moment (combat, dialogue, cutscene, loading). Keep waiting for as long as it takes:
+                    // a save taken now may not load to the same state on the other machines.
+                    SaveNotice = "Waiting for a quiet moment to save for the others (" + _handoffReason + "): not in combat or dialogue.";
                 }
             }
             else if (_handoff == Handoff.Saving)

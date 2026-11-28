@@ -639,7 +639,11 @@ namespace KingmakerCoop
                 SaveInfo save = Game.Instance.SaveManager.LoadZipSave(path);
                 if (save == null) return false;
                 _commandOwners.Clear(); _aliasToLocal.Clear(); _aliasToHost.Clear(); _pendingBuffChanges.Clear();
-                Game.Instance.LoadGame(save);
+                // From the main menu the game must be entered through the menu's own load path; calling the in-game
+                // load there fails with "destination scene is not valid" (seen in the first two-copy test).
+                MainMenu menu = UnityEngine.Object.FindObjectOfType<MainMenu>();
+                if (menu != null) menu.LoadGame(save);
+                else Game.Instance.LoadGame(save);
                 return true;
             }
             catch (Exception ex)

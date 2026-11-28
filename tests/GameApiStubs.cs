@@ -9,7 +9,7 @@ namespace UnityEngine {
         public float magnitude { get { return (float)Math.Sqrt(x * x + y * y + z * z); } }
         public static float Distance(Vector3 a, Vector3 b) { return (a - b).magnitude; }
         public static Vector3 operator -(Vector3 a, Vector3 b) { return new Vector3(a.x - b.x, a.y - b.y, a.z - b.z); } }
-    public class Object { public string name; public static T[] FindObjectsOfType<T>() where T : Object { return new T[0]; } public static implicit operator bool(Object o) { return o != null; } }
+    public class Object { public string name; public static T FindObjectOfType<T>() where T : Object { return null; } public static T[] FindObjectsOfType<T>() where T : Object { return new T[0]; } public static implicit operator bool(Object o) { return o != null; } }
     public class Transform { public Vector3 position; }
     public class MonoBehaviour : Object { public Transform transform; public bool isActiveAndEnabled; }
     public class GUILayoutOption { }
@@ -39,6 +39,7 @@ namespace Harmony12 {
 }
 namespace Kingmaker {
     using Kingmaker.EntitySystem.Entities; using Kingmaker.GameModes;
+    public class MainMenu : UnityEngine.MonoBehaviour { public void LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo s) { } }
     public class Game { public static Game Instance; public Player Player; public Blueprints.Area.BlueprintArea CurrentlyLoadedArea; public bool IsPaused { get; set; } public GameModeType CurrentMode; public GameState State; public TimeController TimeController; public Kingmaker.EntitySystem.Persistence.SaveManager SaveManager;
         public void SaveGame(Kingmaker.EntitySystem.Persistence.SaveInfo s, Action done) { } public void LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo s) { } }
     public class TimeController { public TimeSpan GameTime; }
