@@ -2,6 +2,22 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-28 (15:10) — one-click Mac installer for friends
+
+`tools/mac-installer/` builds `KingmakerCoop-0.5.0-Mac.zip`: double-click `Install Kingmaker Co-op.command`. It finds
+the Steam copy (Steam library folders, else asks), installs Unity Mod Manager 0.33.3 by its Doorstop method (no game
+data file patched; loader inside `Kingmaker.app`; `Contents/MacOS/Kingmaker` renamed `Kingmaker-original` with a
+small starter in its place), then the mod. `Uninstall Kingmaker Co-op.command` undoes it. The manager's files come
+from its official download (MIT; Doorstop loader LGPL 2.1, licence texts included).
+
+Checked: what the manager's own console installer writes for Doorstop was captured in a sandbox and matches what the
+script installs byte for byte; install, reinstall and uninstall against a fake Steam folder leave it exactly as
+before. **Seen on the owner's Mac (test copy, not the real install):** the owner double-clicked the installer; the
+test copy, started afterwards, logged "[Manager] Injection successful", loaded Kingmaker Co-op 0.5.0 with 69 of 69
+hooks, and hosted. The test copy now runs this way (its Assembly-method backup is in `_coop_tmp/assembly-method-backup`).
+Not seen: a download with macOS's quarantine (the "Open Anyway" step), a start from Steam itself, Apple Silicon vs
+Intel differences, the uninstaller on a Mac.
+
 ## 2026-11-28 (afternoon) — seven threads merged; joining by address made understandable; join codes
 
 Seven helpers worked in parallel; their branches are merged (protocol 16, mod 0.5.0):

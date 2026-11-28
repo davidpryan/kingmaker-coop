@@ -1,0 +1,24 @@
+KINGMAKER CO-OP FOR MAC
+
+To install: quit Pathfinder: Kingmaker, then double-click "Install Kingmaker Co-op.command".
+
+If your Mac says it cannot check the file for malicious software (or "unidentified developer"):
+  open System Settings > Privacy & Security, scroll down, and click "Open Anyway" next to the message, then
+  double-click the file again.
+  Or: open Terminal, type   bash   and a space, drag "Install Kingmaker Co-op.command" into the Terminal window,
+  and press Return.
+
+Then start the game from Steam as usual. In the game, press Ctrl+F10 (on a laptop keyboard Fn+Ctrl+F10) to open
+the mod window. How to play together is in PLAYING.md; a short first-session checklist is in FIRST-SESSION.md.
+
+What the installer changes (and the uninstaller undoes), only inside the game's Steam folder:
+- adds Unity Mod Manager 0.33.3 in Kingmaker.app/Contents/Resources/Data/Managed/UnityModManager
+- adds its loader (libdoorstop.dylib, run.sh) inside Kingmaker.app
+- renames the game's program Kingmaker.app/Contents/MacOS/Kingmaker to Kingmaker-original and puts a small starter
+  in its place, so that Steam starts the game through the mod manager
+- adds the mod in "Pathfinder Kingmaker/Mods/KingmakerCoop"
+No game data file is changed and saves are not touched. A Steam "Verify integrity of game files" also undoes the
+starter (the game then starts without mods).
+
+To remove everything: double-click "Uninstall Kingmaker Co-op.command".
+A record of what was done is written to install-log.txt next to the installer.

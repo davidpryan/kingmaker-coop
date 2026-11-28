@@ -1,0 +1,11 @@
+# Mac installer bundle
+
+`make-bundle.sh <UnityModManagerInstaller folder> <out.zip>` builds `Kingmaker Co-op/` for a friend on a Mac:
+double-click `Install Kingmaker Co-op.command`. It installs Unity Mod Manager 0.33.3 by its Doorstop method (no game
+data file is patched: the loader files go inside `Kingmaker.app`, and `Contents/MacOS/Kingmaker` is renamed
+`Kingmaker-original` with a small starter in its place so Steam starts the game through the loader), then the mod
+into `<game>/Mods/KingmakerCoop`. `Uninstall Kingmaker Co-op.command` undoes it. A `.game-path` file next to the
+installer (tests only) points it at another game folder.
+
+The manager's files are not in this repository; the builder copies them from its official download (MIT licence,
+included in the bundle). `run.sh` is the manager's Doorstop script with two settings filled in, as its installer does.

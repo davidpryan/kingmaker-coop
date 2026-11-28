@@ -1,0 +1,9 @@
+#!/bin/sh
+# kingmaker-coop-launcher: starts Pathfinder: Kingmaker through Unity Mod Manager's loader (Doorstop).
+# Placed by the Kingmaker Co-op installer; the game's own program is Kingmaker-original next to this file.
+# Remove with "Uninstall Kingmaker Co-op.command" (or rename Kingmaker-original back to Kingmaker).
+APP="$(cd "$(dirname "$0")/../.." && pwd -P)"
+if [ -x "$APP/run.sh" ] && [ -f "$APP/libdoorstop.dylib" ]; then
+    cd "$APP" && exec ./run.sh "$@"
+fi
+exec "$APP/Contents/MacOS/Kingmaker-original" "$@"
