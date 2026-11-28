@@ -411,6 +411,14 @@ static class LoopbackTest {
         // joining nobody
         var c = new Session(new FakeGame("c")); c.Join("127.0.0.1", 47812, "Carol"); for (int i = 0; i < 300 && c.Mode != SessionMode.Offline; i++) { c.Update(0.05f); Thread.Sleep(10); }
         Check(c.Mode == SessionMode.Offline && c.Status.Contains("Could not connect"), "failed connection is reported (" + c.Status + ")");
+        Check(c.LastProblem.Contains("Could not connect") && c.LastProblem.Contains("47812"), "the reason stays readable after the window goes back to offline (" + c.LastProblem + ")");
+        Check(b.LastProblem.Contains("lost"), "a client whose host left is told why (" + b.LastProblem + ")");
+        {
+            var hh = new Session(new FakeGame("inc-h")); var cc = new Session(new FakeGame("inc-c"));
+            hh.StartHost(47838, "H"); cc.Join("127.0.0.1", 47838, "C"); Fast(4, hh, cc);
+            Check(hh.IncomingConnections == 1 && cc.LastProblem == "", "the host counts a connection that reached it (" + hh.IncomingConnections + ")");
+            hh.Stop(); cc.Stop();
+        }
 
         // game-layer messages (conversations, trades) and holding the state check during a conversation
         {

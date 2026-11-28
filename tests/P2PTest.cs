@@ -90,6 +90,13 @@ static class P2PTest
 
     public static int Run()
     {
+        ulong sample = 0x0186000012345678UL;
+        string code = P2PTransport.LobbyCode(sample);
+        Check(code.Length == 8 && code[3] == '-' && P2PTransport.ParseLobbyCode(code) == sample && P2PTransport.ParseLobbyCode(" " + code.ToLowerInvariant().Replace("-", " ") + " ") == sample,
+            "a lobby id becomes a short join code and back (" + code + ")");
+        Check(P2PTransport.ParseLobbyCode(sample.ToString()) == sample && P2PTransport.ParseLobbyCode("hello!") == 0 && P2PTransport.ParseLobbyCode("") == 0
+            && P2PTransport.LobbyCode(12345UL) == "12345", "full lobby numbers still work; nonsense is refused");
+        Check(P2PTransport.ParseLobbyCode(P2PTransport.LobbyCode(0x01860000FFFFFFFFUL)) == 0x01860000FFFFFFFFUL, "the largest code reads back");
         var hub = new FakeSteamHub();
         var hs = new FakeSteam(hub, 1); var as_ = new FakeSteam(hub, 2); var bs = new FakeSteam(hub, 3); var stranger = new FakeSteam(hub, 9);
         var hg = new FakeGame("p2p-host"); var ag = new FakeGame("p2p-a"); var bg = new FakeGame("p2p-b");

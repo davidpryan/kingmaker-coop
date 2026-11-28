@@ -279,12 +279,25 @@ namespace KingmakerCoop
             _net = listening;
             _game.KeepRunningInBackground(true);
             Mode = SessionMode.Host;
+            IncomingConnections = 0;
+            LastProblem = "";
             LocalId = HostId;
             Players.Add(new PlayerInfo { Id = HostId, Name = _localName });
             _lastPaused = _game.Paused;
             _lobbyDirty = true;
             Status = status;
             _game.Log("Hosting as " + _localName + " (" + status + ")");
+        }
+
+        /// <summary>Why the last attempt to join (or the last session) ended, kept after the window falls back to "Offline".</summary>
+        public string LastProblem { get; private set; } = "";
+        /// <summary>Host: connections that reached this machine since hosting started (0 = nothing got through).</summary>
+        public int IncomingConnections { get; private set; }
+
+        void NoteProblem(string text)
+        {
+            LastProblem = text;
+            _game.Log("Co-op: " + text);
         }
 
         public void Join(string host, int port, string name)
@@ -304,6 +317,7 @@ namespace KingmakerCoop
             Mode = SessionMode.Client;
             LocalId = -1;
             Status = status;
+            LastProblem = "";
         }
 
         /// <summary>The transport in use, so the mod window can offer transport-specific buttons.</summary>
@@ -527,7 +541,7 @@ namespace KingmakerCoop
             {
                 case NetEventKind.Error:
                     _game.Log(e.Text);
-                    if (Mode == SessionMode.Client && !_welcomed) { Stop(); Status = e.Text; }
+                    if (Mode == SessionMode.Client && !_welcomed) { Stop(); Status = e.Text; NoteProblem(e.Text); }
                     else if (Mode == SessionMode.Host && _net.ConnectionCount == 0 && _connToPlayer.Count == 0 && e.Text.StartsWith("Steam could not")) { Stop(); Status = e.Text; }
                     break;
 
@@ -536,6 +550,11 @@ namespace KingmakerCoop
                     break;
 
                 case NetEventKind.Connected:
+                    if (Mode == SessionMode.Host)
+                    {
+                        IncomingConnections++;
+                        _game.Log("Incoming connection" + (string.IsNullOrEmpty(e.Text) ? "" : " from " + e.Text) + " (connection " + e.ConnId + ")");
+                    }
                     if (Mode == SessionMode.Client)
                     {
                         _hostConn = e.ConnId;
@@ -547,8 +566,10 @@ namespace KingmakerCoop
                 case NetEventKind.Disconnected:
                     if (Mode == SessionMode.Client)
                     {
+                        bool wasWelcomed = _welcomed;
                         Stop();
                         Status = "Disconnected from host";
+                        NoteProblem(wasWelcomed ? "The connection to the host was lost." : "The host closed the connection before you were let in (it may be running another mod version, or hosting stopped).");
                     }
                     else
                     {
@@ -699,6 +720,7 @@ namespace KingmakerCoop
                 case MsgType.Reject:
                     Stop();
                     Status = "Host refused: " + m.Text;
+                    NoteProblem("The host refused: " + m.Text);
                     break;
 
                 case MsgType.Lobby:

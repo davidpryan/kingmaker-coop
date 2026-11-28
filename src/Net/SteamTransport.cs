@@ -102,11 +102,16 @@ namespace KingmakerCoop.Net
             finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(memory); }
         }
 
+        /// <summary>Set by the mod window before hosting: a public lobby instead of a friends-only one.</summary>
+        public static bool OpenToAnyoneWithCode;
+
         public void CreateLobby(int maxMembers)
         {
             _creating = true;
             _lobbyResult = 0;
-            _call = SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly, maxMembers);
+            // Friends-only by default. A public lobby can be joined by anyone who has its code; nobody browses
+            // lobbies in this game, so in practice that means anyone the host gives the code to.
+            _call = SteamMatchmaking.CreateLobby(OpenToAnyoneWithCode ? ELobbyType.k_ELobbyTypePublic : ELobbyType.k_ELobbyTypeFriendsOnly, maxMembers);
         }
 
         public void JoinLobby(ulong lobby)

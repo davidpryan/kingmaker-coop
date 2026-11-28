@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Harmony12;
@@ -385,6 +386,7 @@ namespace KingmakerCoop
                 GUILayout.Label("WARNING: the host is in '" + _session.HostArea + "' but you are somewhere else. Load the host's save.");
 
             if (_session.Mode == SessionMode.Host) SteamHostGUI(modEntry);
+            if (_session.Mode == SessionMode.Host) DirectHostGUI();
 
             // ---- saves
             if (_session.Mode == SessionMode.Host)
@@ -439,7 +441,7 @@ namespace KingmakerCoop
             {
                 if (GUILayout.Button("Host through Steam (friends only)", GUILayout.Width(260)))
                 {
-                    try { SteamGlue.Host(_session, _name); }
+                    try { SteamGlue.Host(_session, _name, _openToCode); }
                     catch (Exception ex) { SteamFailed(ex.GetType().Name); modEntry.Logger.Log("Steam hosting failed: " + ex); }
                 }
                 GUILayout.Label("To join: accept a friend's invite, or use Join Game on them in your friends list.");
@@ -451,18 +453,21 @@ namespace KingmakerCoop
             if (_steam == SteamState.Ready)
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("Lobby number", GUILayout.Width(110));
+                GUILayout.Label("Join code", GUILayout.Width(110));
                 _lobbyText = GUILayout.TextField(_lobbyText, 24, GUILayout.Width(200));
-                if (GUILayout.Button("Join by lobby number", GUILayout.Width(180)))
+                if (GUILayout.Button("Join by code", GUILayout.Width(180)))
                 {
-                    ulong lobby;
-                    if (ulong.TryParse(_lobbyText.Trim(), out lobby) && lobby != 0)
+                    ulong lobby = P2PTransport.ParseLobbyCode(_lobbyText);
+                    if (lobby == 0) _joinHint = "That is not a join code: it looks like K7Q-2M9X (or the long lobby number).";
+                    else
                     {
+                        _joinHint = "";
                         try { SteamGlue.Join(_session, _name, lobby); }
                         catch (Exception ex) { SteamFailed(ex.GetType().Name); modEntry.Logger.Log("Steam join failed: " + ex); }
                     }
                 }
                 GUILayout.EndHorizontal();
+                _openToCode = GUILayout.Toggle(_openToCode, " When I host through Steam, anyone with the join code may join (not only my Steam friends)");
             }
 
             GUILayout.BeginHorizontal();
@@ -474,8 +479,16 @@ namespace KingmakerCoop
             GUILayout.BeginHorizontal();
             GUILayout.Label("Direct: address", GUILayout.Width(110));
             _address = GUILayout.TextField(_address, 64, GUILayout.Width(200));
-            if (GUILayout.Button("Join", GUILayout.Width(140))) _session.Join(_address.Trim(), ParsePort(), _name);
+            if (GUILayout.Button("Join", GUILayout.Width(140))) DirectJoin();
             GUILayout.EndHorizontal();
+
+            // A failed join used to show for one frame before the window went back to this page: keep the reason here.
+            if (!string.IsNullOrEmpty(_joinHint)) GUILayout.Label(_joinHint);
+            if (!string.IsNullOrEmpty(_session.LastProblem))
+            {
+                GUILayout.Label("Last attempt: " + _session.LastProblem);
+                GUILayout.Label(JoinAdvice(_session.LastProblem));
+            }
 
             GUILayout.Label("The host loads their save first. Everyone else just joins: the host's save is sent and loaded automatically.");
         }
@@ -489,8 +502,9 @@ namespace KingmakerCoop
             {
                 GUILayout.BeginHorizontal();
                 if (GUILayout.Button("Invite friends (Steam overlay)", GUILayout.Width(240))) steam.InviteFriends();
-                GUILayout.Label("Lobby number " + steam.LobbyId, GUILayout.Width(260));
-                if (GUILayout.Button("Copy", GUILayout.Width(70))) GUIUtility.systemCopyBuffer = steam.LobbyId.ToString();
+                string code = P2PTransport.LobbyCode(steam.LobbyId);
+                GUILayout.Label("Join code " + code, GUILayout.Width(200));
+                if (GUILayout.Button("Copy", GUILayout.Width(70))) GUIUtility.systemCopyBuffer = code;
                 GUILayout.EndHorizontal();
 
                 // The overlay does not open in every game or on every system, so friends can also be invited from here.
@@ -514,6 +528,99 @@ namespace KingmakerCoop
             return players.Count == 0 ? Session.HostId : players[(index + 1) % players.Count].Id;
         }
 
+        static string _joinHint = "";
+        static bool _openToCode;
+
+        /// <summary>Reads "1.2.3.4", "1.2.3.4:7777", "host.name", with stray spaces or a pasted "http://".</summary>
+        static void DirectJoin()
+        {
+            string text = (_address ?? "").Trim();
+            if (text.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) text = text.Substring(7);
+            if (text.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) text = text.Substring(8);
+            text = text.Trim('/', ' ');
+            int port = ParsePort();
+            int colon = text.LastIndexOf(':');
+            if (colon > 0 && text.IndexOf(':') == colon)   // one colon: address:port (an IPv6 address has several)
+            {
+                int p;
+                if (int.TryParse(text.Substring(colon + 1), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out p) && p > 0 && p < 65536)
+                { port = p; _port = p.ToString(System.Globalization.CultureInfo.InvariantCulture); }
+                text = text.Substring(0, colon);
+            }
+            if (text.Length == 0) { _joinHint = "Type the host's address first (for example 192.168.1.20)."; return; }
+            _joinHint = "";
+            _address = text;
+            _session.Join(text, port, _name);
+        }
+
+        static string JoinAdvice(string problem)
+        {
+            string p = problem.ToLowerInvariant();
+            if (p.Contains("refused") && p.Contains("could not connect"))
+                return "Nothing answered on that address and port. Check that the host has pressed \"Host a game\" and that the port is the same on both sides. "
+                    + "On the same home network use the host's local address (shown in the host's mod window, usually 192.168.x.x); "
+                    + "over the internet the host's router must forward the port to the host's computer.";
+            if (p.Contains("timed out") || p.Contains("no answer"))
+                return "The host's computer did not answer at all. Usually a firewall: on a Mac, System Settings > Network > Firewall must allow Kingmaker; "
+                    + "on Windows, allow Kingmaker in Windows Defender Firewall (private networks). Over the internet, the port must be forwarded. "
+                    + "Guest Wi-Fi networks often block computers from reaching each other.";
+            if (p.Contains("no such host") || p.Contains("name") && p.Contains("resol") || p.Contains("unknown host") || p.Contains("could not resolve"))
+                return "That address could not be found: check for a typo. Use numbers like 192.168.1.20.";
+            if (p.Contains("unreachable"))
+                return "This computer has no route to that address: check that both computers are online and the address is right.";
+            if (p.Contains("version") || p.Contains("protocol"))
+                return "Both players need the same mod version and the same game version.";
+            if (p.Contains("steam"))
+                return "Check that both players are signed in to Steam and are Steam friends, or that the host ticked \"anyone with the join code\".";
+            return "If it keeps failing, try \"Host through Steam\" and a join code instead: it needs no address or port forwarding.";
+        }
+
+        /// <summary>This computer's own network addresses, to tell the other player (IPv4, not the loopback one).</summary>
+        static List<string> LocalAddresses()
+        {
+            var found = new List<string>();
+            try
+            {
+                foreach (var nic in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (nic.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+                    if (nic.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback) continue;
+                    foreach (var a in nic.GetIPProperties().UnicastAddresses)
+                        if (a.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(a.Address)
+                            && !a.Address.ToString().StartsWith("169.254.")) found.Add(a.Address.ToString());
+                }
+            }
+            catch (Exception) { }
+            if (found.Count == 0)
+            {
+                try
+                {
+                    foreach (var a in System.Net.Dns.GetHostAddresses(System.Net.Dns.GetHostName()))
+                        if (a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(a)) found.Add(a.ToString());
+                }
+                catch (Exception) { }
+            }
+            return found.Distinct().ToList();
+        }
+        static List<string> _localAddresses;
+        static float _localAddressesAge = 999f;
+
+        /// <summary>For a host without Steam: what to tell the other player, and whether anyone has got through yet.</summary>
+        static void DirectHostGUI()
+        {
+            if (!(_session.Net is Transport)) return;
+            _localAddressesAge += Time.unscaledDeltaTime;
+            if (_localAddresses == null || _localAddressesAge > 15f) { _localAddresses = LocalAddresses(); _localAddressesAge = 0; }
+            string port = ParsePort().ToString(System.Globalization.CultureInfo.InvariantCulture);
+            GUILayout.Label(_localAddresses.Count == 0
+                ? "Your local address could not be read; look it up in your network settings. Port " + port + "."
+                : "On the same network the other player joins with: " + string.Join("  or  ", _localAddresses.Select(a => a + ":" + port).ToArray()));
+            GUILayout.Label("Over the internet: your public address (search \"what is my IP\") with port " + port + " forwarded to this computer, or use Host through Steam instead.");
+            GUILayout.Label(_session.IncomingConnections == 0
+                ? "No one has reached this computer yet. If the other player's join fails, see the advice in their mod window; allow Kingmaker in this computer's firewall."
+                : "Connections received: " + _session.IncomingConnections + " (see the player list below).");
+        }
+
         static int ParsePort()
         {
             int port;
@@ -533,7 +640,7 @@ namespace KingmakerCoop
         // Built with -p:NoSteam=true: every Steam feature reports itself as unavailable.
         public static void Install() { throw new NotSupportedException("built without Steam support"); }
         public static string Name() { return "Player"; }
-        public static void Host(Session session, string name) { }
+        public static void Host(Session session, string name, bool openToCode) { }
         public static void Join(Session session, string name, ulong lobby) { }
         public static void JoinIfInvited(Session session, string name) { }
 #else
@@ -544,8 +651,9 @@ namespace KingmakerCoop
         public static string Name() { return SteamBackend.PersonaName(); }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public static void Host(Session session, string name)
+        public static void Host(Session session, string name, bool openToCode)
         {
+            SteamBackend.OpenToAnyoneWithCode = openToCode;
             session.StartHost(P2PTransport.Host(new SteamBackend(), Main.ModTag), name, "Opening a Steam lobby...");
         }
 

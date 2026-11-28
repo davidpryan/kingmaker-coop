@@ -135,6 +135,9 @@ namespace KingmakerCoop
             return true;
         }
 
+        /// <summary>A run.txt older than this when a copy first sees it is left alone.</summary>
+        public static int StaleRunMinutes = 30;
+
         bool NewRunWaiting()
         {
             string file = Path.Combine(_folder, "run.txt");
@@ -151,6 +154,14 @@ namespace KingmakerCoop
             if (lines.Length == 0) return;
             string id = lines[0];
             if (File.Exists(Path.Combine(_folder, "done-" + id + "-" + _pid + ".txt"))) return;
+            // A run file left over from an earlier session is not started again when the game is restarted: seen,
+            // a restarted copy kept trying to join for fifteen minutes while its owner was hosting a real session.
+            if (DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > TimeSpan.FromMinutes(StaleRunMinutes))
+            {
+                try { File.WriteAllText(Path.Combine(_folder, "done-" + id + "-" + _pid + ".txt"), "skipped: run.txt older than " + StaleRunMinutes + " minutes"); } catch (Exception) { }
+                Say("run " + id + " skipped: run.txt is older than " + StaleRunMinutes + " minutes (write it again to run it)");
+                return;
+            }
 
             _runId = id;
             _script = (lines.Length > 1 ? lines.Skip(1) : DefaultScript.Split('\n')).ToList();

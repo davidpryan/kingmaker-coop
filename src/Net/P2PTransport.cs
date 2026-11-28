@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -111,6 +112,45 @@ namespace KingmakerCoop.Net
         }
 
         public bool TryDequeue(out NetEvent e) { return _events.TryDequeue(out e); }
+
+        // ---------------------------------------------------------------- short join codes
+        // A Steam lobby id is 0x0186_0000_xxxx_xxxx: fixed upper bits (public universe, chat account, lobby flags)
+        // and a 32-bit counter. The counter alone, in an unambiguous base-32 alphabet, is a 7-letter code such as
+        // "K7Q-2M9X", easier to read out than an 18-digit number. Ids of another shape keep the number.
+        const ulong LobbyHighBits = 0x0186000000000000UL;
+        const string CodeAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";   // Crockford: no I, L, O, U
+
+        public static string LobbyCode(ulong lobby)
+        {
+            if ((lobby & 0xFFFFFFFF00000000UL) != LobbyHighBits) return lobby.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            uint low = (uint)lobby;
+            var chars = new char[7];
+            for (int i = 6; i >= 0; i--) { chars[i] = CodeAlphabet[(int)(low % 32)]; low /= 32; }
+            string code = new string(chars);
+            return code.Substring(0, 3) + "-" + code.Substring(3);
+        }
+
+        /// <summary>Reads a join code ("K7Q-2M9X", any case, spaces or dashes) or a full lobby number. 0 if neither.</summary>
+        public static ulong ParseLobbyCode(string text)
+        {
+            if (text == null) return 0;
+            string t = text.Trim();
+            ulong number;
+            if (t.Length > 9 && ulong.TryParse(t, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out number)) return number;
+            var clean = new StringBuilder();
+            foreach (char ch in t.ToUpperInvariant())
+            {
+                if (ch == '-' || ch == ' ') continue;
+                char c = ch == 'O' ? '0' : ch == 'I' || ch == 'L' ? '1' : ch;
+                if (CodeAlphabet.IndexOf(c) < 0) return 0;
+                clean.Append(c);
+            }
+            if (clean.Length != 7) return 0;
+            ulong low = 0;
+            foreach (char c in clean.ToString()) low = low * 32 + (ulong)CodeAlphabet.IndexOf(c);
+            if (low > uint.MaxValue || low == 0) return 0;
+            return LobbyHighBits | low;
+        }
 
         public void InviteFriends() { if (_isHost && _lobby != 0) _steam.OpenInviteDialog(_lobby); }
         public List<KeyValuePair<ulong, string>> OnlineFriends() { return _steam.OnlineFriends(); }

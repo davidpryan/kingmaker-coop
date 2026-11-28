@@ -56,6 +56,8 @@ namespace KingmakerCoop.Net
 
         public bool TryDequeue(out NetEvent e) { return _events.TryDequeue(out e); }
 
+        public static int ConnectTimeoutSeconds = 12;
+
         public void Listen(int port)
         {
             _listener = new TcpListener(IPAddress.Any, port);
@@ -68,15 +70,25 @@ namespace KingmakerCoop.Net
         {
             StartThread("Coop connect", () =>
             {
+                TcpClient client = null;
                 try
                 {
-                    var client = new TcpClient();
-                    client.Connect(host, port);
+                    client = new TcpClient();
+                    // Without a limit an unanswered connection can hang for over a minute (a firewall that drops it).
+                    IAsyncResult pending = client.BeginConnect(host, port, null, null);
+                    if (!pending.AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(ConnectTimeoutSeconds)))
+                    {
+                        try { client.Close(); } catch { }
+                        if (!_disposed) _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, Text = "Could not connect to " + host + ":" + port + ": no answer in " + ConnectTimeoutSeconds + " s (timed out)" });
+                        return;
+                    }
+                    client.EndConnect(pending);
                     Adopt(client);
                 }
                 catch (Exception ex)
                 {
-                    if (!_disposed) _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, Text = "Could not connect: " + ex.Message });
+                    try { if (client != null) client.Close(); } catch { }
+                    if (!_disposed) _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, Text = "Could not connect to " + host + ":" + port + ": " + ex.Message });
                 }
             });
         }
@@ -129,7 +141,9 @@ namespace KingmakerCoop.Net
             client.NoDelay = true;
             var c = new Conn { Id = Interlocked.Increment(ref _nextId), Client = client };
             _conns[c.Id] = c;
-            _events.Enqueue(new NetEvent { Kind = NetEventKind.Connected, ConnId = c.Id });
+            string remote = "";
+            try { remote = client.Client.RemoteEndPoint.ToString(); } catch { }
+            _events.Enqueue(new NetEvent { Kind = NetEventKind.Connected, ConnId = c.Id, Text = remote });
             StartThread("Coop recv " + c.Id, () => ReceiveLoop(c));
             StartThread("Coop send " + c.Id, () => SendLoop(c));
         }
