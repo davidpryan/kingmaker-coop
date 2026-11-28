@@ -2,6 +2,16 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-28 (overnight, end) — world-map relay seen; what is left
+
+- **World map, a client's click** (run 1128za5): the client's travel click was cancelled on its own copy and sent
+  to the host ("the host leads travel"); the host answered (it refused: no road to Oleg's is open in this story
+  state, the location had only been revealed by the bot). The client's clock and position did not move; in step.
+  The travel itself is untested for lack of an open road.
+- Not run in the game, for lack of material in this save: summons (no summoning spell ready), real camping (camp
+  screen), kingdom screens (no kingdom yet), cutscenes, a regenerating enemy, wand charges.
+- Never run: Steam lobby and invites, two computers, Mac with Windows. These need a second person.
+
 ## 2026-11-28 (overnight, late) — code review fixes; save writer; recoveries from game over
 
 A helper reviewed tonight's merged code and found six defects; all six fixes are applied:

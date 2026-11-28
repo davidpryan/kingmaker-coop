@@ -2789,6 +2789,19 @@ namespace KingmakerCoop
                 rules.GoToLocationRevealed(target);
                 return "ok: asked to travel to " + pick.Blueprint.name + (session.Mode == SessionMode.Client ? " (sent to the host)" : "");
             }
+            if (w[0] == "map-reveal" && w.Length > 1)
+            {
+                // Reveal a world-map location on this copy (run it on every copy: the story does it on each).
+                var rules = Kingmaker.Globalmap.GlobalMapRules.Instance;
+                if (rules == null) return "fail: not on the world map";
+                var state = Kingmaker.Globalmap.GlobalMapRules.State;
+                var data = state.Locations.Values.FirstOrDefault(l => l != null && l.Blueprint != null && l.Blueprint.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0);
+                if (data == null) return "fail: no location named like '" + w[1] + "' (" + string.Join(", ", state.Locations.Keys.Where(k => k != null).Select(k => k.name).Take(15).ToArray()) + ")";
+                var target = rules.GetLocationObject(data.Blueprint);
+                if (target == null) return "fail: no map object for " + data.Blueprint.name;
+                rules.RevealLocation(target, false);
+                return "ok: revealed " + data.Blueprint.name + " (revealed now: " + data.IsRevealed + ")";
+            }
             if (w[0] == "map-state")
             {
                 var rules = Kingmaker.Globalmap.GlobalMapRules.Instance;
