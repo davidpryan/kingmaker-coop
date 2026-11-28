@@ -44,6 +44,7 @@ namespace KingmakerCoop
         {
             _mod = modEntry;
             GameBridge.ModId = modEntry.Info.Id;
+            GameBridge.LogFolder = System.IO.Path.Combine(modEntry.Path, "logs");
             _bridge = new GameBridge(text => modEntry.Logger.Log(text));
             _session = new Session(_bridge);
             _enabled = true;

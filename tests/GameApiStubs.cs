@@ -27,7 +27,7 @@ namespace UnityEngine {
 namespace UnityModManagerNet {
     public class UnityModManager { public class ModInfo { public string Id; public string Version; }
         public static List<ModEntry> modEntries;
-        public class ModEntry { public bool Active; public ModInfo Info; public ModLogger Logger; public Func<ModEntry, bool, bool> OnToggle; public Action<ModEntry, float> OnUpdate; public Action<ModEntry> OnGUI;
+        public class ModEntry { public string Path; public bool Active; public ModInfo Info; public ModLogger Logger; public Func<ModEntry, bool, bool> OnToggle; public Action<ModEntry, float> OnUpdate; public Action<ModEntry> OnGUI;
             public class ModLogger { public void Log(string s) { } } } }
 }
 namespace Harmony12 {
@@ -65,7 +65,7 @@ namespace Kingmaker.Blueprints.Items { public class BlueprintItem : Kingmaker.Bl
 namespace Kingmaker.Blueprints.Root { using Kingmaker.Blueprints.Items; public class SystemMechanicsRoot { public BlueprintItem GoldCoin; } public class BlueprintRoot { public static BlueprintRoot Instance; public BlueprintItem CoinItem; public SystemMechanicsRoot SystemMechanics; } }
 namespace Kingmaker.Items { using Kingmaker.Blueprints.Items;
     public class ItemEntity { public BlueprintItem Blueprint; public int Count; public Kingmaker.Items.Slots.ItemSlot HoldingSlot; }
-    public class ItemsCollection { public List<ItemEntity> Items; public void Add(BlueprintItem b, int n) { } public void Remove(BlueprintItem b, int n) { } } }
+    public class ItemsCollection { public ItemEntity Transfer(ItemEntity item, int count, ItemsCollection to) { return item; } public List<ItemEntity> Items; public void Add(BlueprintItem b, int n) { } public void Remove(BlueprintItem b, int n) { } } }
 namespace Kingmaker.Items.Slots { public class ItemSlot { public Kingmaker.Items.ItemEntity MaybeItem; public bool RemoveItem() { return true; } public void InsertItem(Kingmaker.Items.ItemEntity i) { } }
     public class UnitBody { public IEnumerable<ItemSlot> AllSlots; } }
 namespace Kingmaker.GameModes { public enum GameModeType { None, Default, Pause, Dialog } }
@@ -83,9 +83,10 @@ namespace Kingmaker.UnitLogic {
     public class UnitState { public bool IsDead; }
     public class AbilityCollection { public IEnumerable<Ability> Enumerable; }
     public class UnitProgressionData { public int Experience; public int CharacterLevel; }
-    public class UnitDescriptor { public UnitProgressionData Progression; public Kingmaker.Items.ItemsCollection Inventory; public void Resurrect(float hp, bool restore) { } public Kingmaker.UnitLogic.Buffs.BuffCollection Buffs; public UnitState State; public AbilityCollection Abilities; public IEnumerable<Spellbook> Spellbooks; }
+    public class UnitDescriptor { public Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbilityCollection ActivatableAbilities; public UnitProgressionData Progression; public Kingmaker.Items.ItemsCollection Inventory; public void Resurrect(float hp, bool restore) { } public Kingmaker.UnitLogic.Buffs.BuffCollection Buffs; public UnitState State; public AbilityCollection Abilities; public IEnumerable<Spellbook> Spellbooks; }
     public class Spellbook { public BlueprintScriptableObject Blueprint; public IEnumerable<AbilityData> GetKnownSpells(int level) { return null; } }
 }
+namespace Kingmaker.UnitLogic.ActivatableAbilities { public class ActivatableAbility { public Kingmaker.Blueprints.BlueprintScriptableObject Blueprint; } public class ActivatableAbilityCollection { public IEnumerable<ActivatableAbility> Enumerable; } }
 namespace Kingmaker.UnitLogic.Abilities {
     using Kingmaker.Blueprints;
     public class BlueprintAbility : BlueprintScriptableObject { }
@@ -101,6 +102,12 @@ namespace Kingmaker.UnitLogic.Commands {
     public class UnitCommands { public void Run(UnitCommand c) { } }
     public class UnitMoveTo : UnitCommand { public UnitMoveTo(UnityEngine.Vector3 p, float r) { } }
     public class UnitAttack : UnitCommand { public UnitAttack(UnitEntityData t) { } }
-    public class UnitInteractWithObject : UnitCommand { public UnitInteractWithObject(Kingmaker.View.MapObjects.InteractionComponent c) { } }
+    public class UnitInteractWithObject : UnitCommand { public Kingmaker.View.MapObjects.InteractionComponent Interaction; public UnitInteractWithObject(Kingmaker.View.MapObjects.InteractionComponent c) { } }
+    public class UnitLootUnit : UnitCommand { public new UnitEntityData Target; public UnitLootUnit(UnitEntityData t) { } }
+    public class UnitAttackOfOpportunity : UnitCommand { public new UnitEntityData Target; public UnitAttackOfOpportunity(UnitEntityData t) { } }
+    public class UnitRunAway : UnitCommand { public new UnityEngine.Vector3 Target; public UnitRunAway(UnityEngine.Vector3 p) { } }
+    public class UnitSelfHarm : UnitCommand { } public class UnitDoNothing : UnitCommand { }
+    public class UnitSwitchHandEquipmentSet : UnitCommand { public int HandEquipmentSetIndex; public UnitSwitchHandEquipmentSet(int i) { } }
+    public class UnitActivateAbility : UnitCommand { public Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbility Ability; public UnitActivateAbility(Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbility a) { } }
     public class UnitUseAbility : UnitCommand { public AbilityData Spell; public UnitUseAbility(AbilityData a, TargetWrapper t) { } }
 }

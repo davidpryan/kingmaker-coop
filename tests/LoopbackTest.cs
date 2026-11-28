@@ -115,11 +115,22 @@ static class LoopbackTest {
         Pump(host, a, b);
         Check(ag.Executed.Count == 1 && bg.Executed.Count == 2 && ag.Executed[0].TargetUnitId == "wolf", "host order reaches both clients");
 
+        // things the rules force on a unit are the host's call, even for a character a client owns
+        int hb = hg.Executed.Count, ab = ag.Executed.Count, bb = bg.Executed.Count;
+        Check(host.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.AttackOfOpportunity, TargetUnitId = "wolf" }), "host starts an attack of opportunity for a client's character");
+        Check(!a.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.AttackOfOpportunity, TargetUnitId = "wolf" }), "the owning client does not start its own");
+        Pump(host, a, b);
+        Check(ag.Executed.Count == ab + 1 && bg.Executed.Count == bb + 1 && ag.Executed.Last().Kind == CommandKind.AttackOfOpportunity, "the host's one is replayed on every client");
+        Check(host.OnLocalCommand("u-amiri", null), "an unsynced host action is not held up by a character someone else owns");
+        Check(a.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.LootUnit, TargetUnitId = "wolf" }) && a.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.SwitchWeaponSet, Index = 1 }), "looting a body and switching weapon set are the owner's orders");
+        Pump(host, a, b);
+        Check(hg.Executed.Count == hb + 2 && hg.Executed.Last().Kind == CommandKind.SwitchWeaponSet && hg.Executed.Last().Index == 1 && bg.Executed.Last().Index == 1, "and reach the host and the other client");
+
         // unsynced order kinds: host only
         Check(host.OnLocalCommand("u-main", null) && !a.OnLocalCommand("u-amiri", null), "unsynced order kinds run on host only");
 
         // forged order: B sends a command for A's unit straight to the host
-        int before = hg.Executed.Count;
+        int before = hg.Executed.Count; int otherBefore = bg.Executed.Count;
         var cheat = new Transport(); cheat.Connect("127.0.0.1", port); NetEvent ev = null; for (int i = 0; i < 100 && !cheat.TryDequeue(out ev); i++) Thread.Sleep(10);
         cheat.Send(ev.ConnId, Protocol.Encode(new Message { Type = MsgType.Command, Command = new CommandMsg { UnitId = "u-main", Kind = CommandKind.Move } }));
         Pump(host, a, b);
@@ -127,10 +138,13 @@ static class LoopbackTest {
         cheat.Send(ev.ConnId, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = "Mallory" })); Pump(host, a, b);
         cheat.Send(ev.ConnId, Protocol.Encode(new Message { Type = MsgType.Command, Command = new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move } }));
         Pump(host, a, b);
-        Check(hg.Executed.Count == before && bg.Executed.Count == 2, "order for someone else's character is refused by host");
+        Check(hg.Executed.Count == before && bg.Executed.Count == otherBefore, "order for someone else's character is refused by host");
         cheat.Send(ev.ConnId, Protocol.Encode(new Message { Type = MsgType.Command, Command = new CommandMsg { UnitId = "wolf", Kind = CommandKind.Move } }));
         Pump(host, a, b);
-        Check(hg.Executed.Count == before && bg.Executed.Count == 2, "client cannot give orders to enemies");
+        Check(hg.Executed.Count == before && bg.Executed.Count == otherBefore, "client cannot give orders to enemies");
+        cheat.Send(ev.ConnId, Protocol.Encode(new Message { Type = MsgType.Command, Command = new CommandMsg { UnitId = "u-linzi", Kind = CommandKind.SelfHarm } }));
+        Pump(host, a, b);
+        Check(hg.Executed.Count == before, "a client cannot send a host-decided order, even for a character it could own");
         cheat.Send(ev.ConnId, new byte[] { 200, 1, 2 }); Pump(host, a, b);
         Check(host.Players.Count == 3, "sender of a corrupt message is dropped (" + host.Players.Count + " players)");
         cheat.Dispose();

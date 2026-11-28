@@ -2,6 +2,35 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-27 — orders, ownership and pause sync confirmed in the game; loot and equipment not
+
+Owner's report from two copies on one Mac:
+- **Seen working:** a client's character moving on the host; the host's character moving on the client; a player
+  being unable to order a character they do not own; shared pause.
+- Combat sync: not judged.
+- **Not working:** a client looting; a client's equipment change reaching the host.
+
+Listing every order type in the real game code (18 of them) showed why looting failed and found more gaps:
+- Looting a body is its own order (`UnitLootUnit`), which the mod did not know, so it was cancelled for clients.
+- Chest and door orders were described by `cmd.Target.Point`; they now use the object's own position
+  (`UnitInteractWithObject.Interaction`), which does not depend on the order having a target.
+- Also unknown until now, and cancelled for clients: switching weapon set (`UnitSwitchHandEquipmentSet`, a likely
+  part of the equipment report) and toggling abilities (`UnitActivateAbility`). All three are now relayed.
+- Attacks of opportunity, fleeing, self-harm and "do nothing" are forced by the rules, not ordered by a player.
+  They were being cancelled on every machine for characters owned by a client. They are now the host's decision for
+  every unit and replayed on clients; a client cannot send them.
+- Unsynced host actions (talking, area exits, camping) are no longer held up on the host by characters others own.
+- Loot found by the host is now moved with the game's own `Transfer`, keeping the real item.
+
+Why equipment changes did not arrive is **not known**. To find out, each running copy now writes its own log
+(`Mods/KingmakerCoop/logs/coop-<time>-<process>.log`) with lines for joins, party, inventory, loot requests and
+their results, and equipment sent, received and applied. Before this, two copies on one machine overwrote each other
+in the manager's single log.
+
+Tests run: 86 checks, all passing. Rebuilt against the real libraries, zero errors. None of this has run in the game.
+
+Next: repeat loot (a body and a chest) and an equipment change with two copies, then read both logs.
+
 ## 2026-11-27 — second two-copy test: the joiner loads the host's save; a character was handed over
 
 With the fixes below in place (owner's report, two copies on one Mac over 127.0.0.1):

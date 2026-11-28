@@ -7,7 +7,13 @@ namespace KingmakerCoop.Net
 {
     public enum MsgType : byte { Hello = 1, Welcome = 2, Reject = 3, Lobby = 4, Command = 5, Pause = 6, Snapshot = 7, SaveBegin = 8, SaveChunk = 9, SaveEnd = 10, Inventory = 11, LootTake = 12, Equip = 13, Resync = 14 }
 
-    public enum CommandKind : byte { Move = 1, Attack = 2, Ability = 3, Interact = 4 }
+    public enum CommandKind : byte
+    {
+        // Orders a player gives: sent by the character's owner.
+        Move = 1, Attack = 2, Ability = 3, Interact = 4, LootUnit = 5, ActivateAbility = 6, SwitchWeaponSet = 7,
+        // Things the rules make a unit do: decided by the host for every unit, whoever owns it.
+        AttackOfOpportunity = 20, RunAway = 21, SelfHarm = 22, DoNothing = 23
+    }
 
     public class PlayerInfo
     {
@@ -34,6 +40,11 @@ namespace KingmakerCoop.Net
         public string TargetUnitId = "";
         public string AbilityGuid = "";
         public string SpellbookGuid = "";
+        /// <summary>Weapon set number for SwitchWeaponSet.</summary>
+        public int Index;
+
+        /// <summary>True for kinds only the host may start (see CommandKind).</summary>
+        public bool HostDecided { get { return Protocol.IsHostDecided(Kind); } }
     }
 
     /// <summary>The party's shared belongings: how many of each item (by blueprint), gold and experience.</summary>
@@ -114,11 +125,13 @@ namespace KingmakerCoop.Net
 
     public static class Protocol
     {
-        public const int Version = 5;
+        public const int Version = 6;
         public const int DefaultPort = 7777;
         public const int MaxMessageBytes = 1 << 20;
         public const int SaveChunkBytes = 256 * 1024;
         public const long MaxSaveBytes = 512L * 1024 * 1024;
+
+        public static bool IsHostDecided(CommandKind kind) { return (byte)kind >= 20; }
 
         public static byte[] Encode(Message m)
         {
@@ -161,6 +174,7 @@ namespace KingmakerCoop.Net
                         w.Write(c.TargetUnitId ?? "");
                         w.Write(c.AbilityGuid ?? "");
                         w.Write(c.SpellbookGuid ?? "");
+                        w.Write(c.Index);
                         break;
                     case MsgType.Pause:
                         w.Write(m.Paused);
@@ -265,6 +279,7 @@ namespace KingmakerCoop.Net
                         c.TargetUnitId = r.ReadString();
                         c.AbilityGuid = r.ReadString();
                         c.SpellbookGuid = r.ReadString();
+                        c.Index = r.ReadInt32();
                         m.Command = c;
                         break;
                     }

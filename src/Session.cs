@@ -194,6 +194,7 @@ namespace KingmakerCoop
             _lastPaused = _game.Paused;
             _lobbyDirty = true;
             Status = status;
+            _game.Log("Hosting as " + _localName + " (" + status + ")");
         }
 
         public void Join(string host, int port, string name)
@@ -279,14 +280,18 @@ namespace KingmakerCoop
         {
             if (Mode == SessionMode.Offline) return true;
             if (Mode == SessionMode.Client && !_welcomed) return true;
-            if (!isPartyMember)
+            // Enemies and NPCs, and anything the rules force on a unit (attacks of opportunity, fleeing...),
+            // are decided by the host alone, whoever owns the unit.
+            if (!isPartyMember || (cmd != null && cmd.HostDecided))
             {
                 if (Mode == SessionMode.Client) return false;
                 if (cmd != null && _connToPlayer.Count > 0) ToPlayers(Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd }));
                 return true;
             }
+            // Kinds the mod cannot send (talking to someone, area exits, camping...) run on the host only, and there
+            // for every party member, so a host action that moves the whole party is not held up by others' characters.
+            if (cmd == null) return Mode == SessionMode.Host;
             if (OwnerOf(unitId) != LocalId) return false;      // someone else's character
-            if (cmd == null) return Mode == SessionMode.Host;  // unsynced kinds only run on the host
             var data = Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd });
             if (Mode == SessionMode.Host) ToPlayers(data);
             else _net.Send(_hostConn, data);
@@ -476,7 +481,7 @@ namespace KingmakerCoop
             switch (m.Type)
             {
                 case MsgType.Command:
-                    if (m.Command == null || OwnerOf(m.Command.UnitId) != player.Id)
+                    if (m.Command == null || m.Command.HostDecided || OwnerOf(m.Command.UnitId) != player.Id)
                     {
                         _game.Log("Ignored order from " + player.Name + " for a character they do not control");
                         return;
@@ -496,8 +501,10 @@ namespace KingmakerCoop
                     // the loot, so nothing is created from thin air; the next inventory message confirms it.
                     if (!SyncBelongings || !_game.InGame || m.Inventory == null) break;
                     foreach (var kv in m.Inventory.Items)
-                        if (kv.Value > 0 && kv.Value <= 10000) _game.TakeLoot(kv.Key, kv.Value);
-                    if (m.Inventory.Gold > 0 && m.Inventory.Gold <= MaxGoldPerReport) _game.TakeGold(m.Inventory.Gold);
+                        if (kv.Value > 0 && kv.Value <= 10000)
+                            _game.Log("Loot from " + player.Name + ": " + kv.Value + " x " + kv.Key + " -> found " + _game.TakeLoot(kv.Key, kv.Value) + " in the host's loot");
+                    if (m.Inventory.Gold > 0 && m.Inventory.Gold <= MaxGoldPerReport)
+                        _game.Log("Gold from " + player.Name + ": " + m.Inventory.Gold + " -> found " + _game.TakeGold(m.Inventory.Gold));
                     _hostInventory = null;   // send fresh totals on the next tick
                     break;
 
@@ -512,7 +519,8 @@ namespace KingmakerCoop
                 }
 
                 case MsgType.Equip:
-                    if (!SyncBelongings || OwnerOf(m.UnitId) != player.Id) break;
+                    if (!SyncBelongings || OwnerOf(m.UnitId) != player.Id) { _game.Log("Ignored equipment for " + m.UnitId + " from " + player.Name); break; }
+                    _game.Log("Equipment from " + player.Name + " for " + m.UnitId + ": " + m.Slots.Count(x => x != "") + " items worn");
                     _wantedEquip[m.UnitId] = m.Slots;
                     ToPlayers(Protocol.Encode(m), conn);
                     break;
@@ -530,6 +538,7 @@ namespace KingmakerCoop
                     if (!string.IsNullOrEmpty(m.Text)) Warnings.Add(m.Text);
                     _lastPaused = _game.Paused;
                     Status = "Joined";
+                    _game.Log("Joined as player " + LocalId + (string.IsNullOrEmpty(m.Text) ? "" : " - " + m.Text));
                     break;
 
                 case MsgType.Reject:
@@ -543,6 +552,7 @@ namespace KingmakerCoop
                     Party = m.Party;
                     _owners.Clear();
                     foreach (var s in m.Party) _owners[s.UnitId] = s.OwnerId;
+                    _game.Log("Party: " + string.Join(", ", m.Party.Select(s => s.Name + "=" + PlayerName(s.OwnerId)).ToArray()));
                     break;
 
                 case MsgType.Command:
@@ -558,7 +568,11 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Inventory:
-                    if (_welcomed && m.Inventory != null) _hostInventory = m.Inventory;
+                    if (_welcomed && m.Inventory != null)
+                    {
+                        if (_hostInventory == null) _game.Log("First inventory from host: " + m.Inventory.Items.Count + " kinds of item, " + m.Inventory.Gold + " gold");
+                        _hostInventory = m.Inventory;
+                    }
                     break;
 
                 case MsgType.Equip:
@@ -726,7 +740,10 @@ namespace KingmakerCoop
                 }
                 if (local.Gold > _prevLocal.Gold) { picked.Gold = local.Gold - _prevLocal.Gold; _goldGraceUntil = _now + LootGraceSeconds; }
                 if (picked.Items.Count > 0 || picked.Gold > 0)
+                {
+                    _game.Log("Picked up here, asking the host: " + string.Join(", ", picked.Items.Select(kv => kv.Value + " x " + kv.Key).ToArray()) + (picked.Gold > 0 ? " gold " + picked.Gold : ""));
                     _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.LootTake, Inventory = picked }));
+                }
             }
 
             foreach (string expired in _lootGrace.Where(kv => kv.Value <= _now).Select(kv => kv.Key).ToList()) _lootGrace.Remove(expired);
@@ -748,6 +765,7 @@ namespace KingmakerCoop
                     string sent;
                     if (_sentEquip.TryGetValue(slot.UnitId, out sent) && sent == key) continue;
                     _sentEquip[slot.UnitId] = key;
+                    _game.Log("Sending equipment of " + slot.Name + ": " + worn.Count(x => x != "") + " items worn");
                     var data = Protocol.Encode(new Message { Type = MsgType.Equip, UnitId = slot.UnitId, Slots = worn });
                     if (Mode == SessionMode.Host) ToPlayers(data);
                     else _net.Send(_hostConn, data);

@@ -105,12 +105,24 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 `SteamBackend` (`SteamUtils.IsAPICallCompleted` / `GetAPICallResult`, `InviteUserToLobby`,
 `GameRichPresenceJoinRequested_t`, lobby and P2P calls); `Application.persistentDataPath`; the macOS game-file path.
 
+## Observed in the game on 2026-11-27 (owner's report, two copies on one Mac)
+
+- Orders given by the owner of a character are replayed on the other copy, in both directions.
+- Orders for a character the player does not own are refused.
+- Pause is shared.
+- The game has 18 order types (listed from `Assembly-CSharp.dll`): `UnitActivateAbility`, `UnitApproachCamp`,
+  `UnitAreaTransition`, `UnitAttack`, `UnitAttackOfOpportunity`, `UnitDoNothing`, `UnitFollow`, `UnitGroupCommand`,
+  `UnitInteractWithObject`, `UnitInteractWithUnit`, `UnitLootUnit`, `UnitMoveAlongPath`, `UnitMoveContiniously`,
+  `UnitMoveTo`, `UnitRunAway`, `UnitSelfHarm`, `UnitSwitchHandEquipmentSet`, `UnitUseAbility`.
+  Relayed by the owner: MoveTo, Attack, UseAbility, InteractWithObject, LootUnit, ActivateAbility,
+  SwitchHandEquipmentSet. Host-decided and replayed: AttackOfOpportunity, RunAway, SelfHarm, DoNothing.
+  Host only, not sent: the rest.
+
 ## Guesses still open (behaviour, not names)
 
 - Enemy AI and scripted NPC orders all pass through `UnitCommands.Run` (the inner overload is now the one hooked).
 - Skipping `RuleDealDamage` / `RuleHealDamage` `OnTrigger` on clients has no side effects beyond "nothing applied".
 - A unit dies on its own once `Damage` is written past its hit points.
-- An interaction order's `Target.Point` is the door or chest's position.
 - Coins lying in loot are stacks of `BlueprintRoot.CoinItem` or `SystemMechanics.GoldCoin`.
 - `Player.GainMoney` accepts a negative amount.
 - `UnityModManager.modEntries`, `ModEntry.Active`, `Info.Version`, `OnUpdate` behave as their source reads.

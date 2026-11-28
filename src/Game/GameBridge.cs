@@ -59,7 +59,38 @@ namespace KingmakerCoop
 
         public GameBridge(Action<string> log) { _log = log; }
 
-        public void Log(string text) { _log(text); }
+        public void Log(string text)
+        {
+            _log(text);
+            WriteOwnLog(text);
+        }
+
+        readonly HashSet<string> _saidOnce = new HashSet<string>();
+
+        /// <summary>Logs a message the first time its key comes up, so a check that repeats every second does not flood the log.</summary>
+        void Once(string key, string text) { if (_saidOnce.Add(key)) Log(text); }
+
+        /// <summary>
+        /// Folder for this mod's own log. Each running copy of the game writes its own file there
+        /// (two copies on one machine share Unity Mod Manager's log, which makes one of them unreadable).
+        /// </summary>
+        public static string LogFolder;
+        string _logFile;
+
+        void WriteOwnLog(string text)
+        {
+            if (string.IsNullOrEmpty(LogFolder)) return;
+            try
+            {
+                if (_logFile == null)
+                {
+                    Directory.CreateDirectory(LogFolder);
+                    _logFile = Path.Combine(LogFolder, "coop-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + System.Diagnostics.Process.GetCurrentProcess().Id + ".log");
+                }
+                File.AppendAllText(_logFile, DateTime.Now.ToString("HH:mm:ss.fff") + " " + text + Environment.NewLine);
+            }
+            catch (Exception) { LogFolder = null; }   // never let logging break the game
+        }
 
         public bool InGame
         {
@@ -171,15 +202,59 @@ namespace KingmakerCoop
                 return msg;
             }
 
-            if (cmd is UnitInteractWithObject && cmd.Target != null)
+            var interact = cmd as UnitInteractWithObject;
+            if (interact != null && interact.Interaction != null)
             {
                 // Doors, levers, chests: named by where they stand, which is the same on every machine.
                 msg.Kind = CommandKind.Interact;
-                SetPoint(msg, cmd.Target.Point);
+                SetPoint(msg, interact.Interaction.transform.position);
                 return msg;
             }
 
-            return null; // anything else is not synced
+            var loot = cmd as UnitLootUnit;
+            if (loot != null && loot.Target != null)
+            {
+                msg.Kind = CommandKind.LootUnit;
+                msg.TargetUnitId = HostId(loot.Target);
+                return msg;
+            }
+
+            var activate = cmd as UnitActivateAbility;
+            if (activate != null && activate.Ability != null)
+            {
+                msg.Kind = CommandKind.ActivateAbility;
+                msg.AbilityGuid = activate.Ability.Blueprint.AssetGuid;
+                return msg;
+            }
+
+            var switchSet = cmd as UnitSwitchHandEquipmentSet;
+            if (switchSet != null)
+            {
+                msg.Kind = CommandKind.SwitchWeaponSet;
+                msg.Index = switchSet.HandEquipmentSetIndex;
+                return msg;
+            }
+
+            // Forced by the rules: only the host starts these (see CommandKind).
+            var aoo = cmd as UnitAttackOfOpportunity;
+            if (aoo != null && aoo.Target != null)
+            {
+                msg.Kind = CommandKind.AttackOfOpportunity;
+                msg.TargetUnitId = HostId(aoo.Target);
+                return msg;
+            }
+            var flee = cmd as UnitRunAway;
+            if (flee != null)
+            {
+                msg.Kind = CommandKind.RunAway;
+                SetPoint(msg, flee.Target);
+                return msg;
+            }
+            if (cmd is UnitSelfHarm) { msg.Kind = CommandKind.SelfHarm; return msg; }
+            if (cmd is UnitDoNothing) { msg.Kind = CommandKind.DoNothing; return msg; }
+
+            // Not synced: talking to someone, following, area exits, camping, scripted paths. Host only.
+            return null;
         }
 
         static void SetPoint(CommandMsg msg, Vector3 p)
@@ -216,6 +291,33 @@ namespace KingmakerCoop
                     else if (msg.HasPoint) cmd = new UnitUseAbility(ability, new TargetWrapper(point, unit.Orientation));
                     break;
             }
+            switch (msg.Kind)
+            {
+                case CommandKind.LootUnit:
+                    if (target != null) cmd = new UnitLootUnit(target);
+                    break;
+                case CommandKind.ActivateAbility:
+                    foreach (var toggle in unit.Descriptor.ActivatableAbilities.Enumerable)
+                        if (toggle.Blueprint.AssetGuid == msg.AbilityGuid) { cmd = new UnitActivateAbility(toggle); break; }
+                    if (cmd == null) Log(unit.CharacterName + ": could not find toggle " + msg.AbilityGuid);
+                    break;
+                case CommandKind.SwitchWeaponSet:
+                    cmd = new UnitSwitchHandEquipmentSet(msg.Index);
+                    break;
+                case CommandKind.AttackOfOpportunity:
+                    if (target != null) cmd = new UnitAttackOfOpportunity(target);
+                    break;
+                case CommandKind.RunAway:
+                    if (msg.HasPoint) cmd = new UnitRunAway(point);
+                    break;
+                case CommandKind.SelfHarm:
+                    cmd = new UnitSelfHarm();
+                    break;
+                case CommandKind.DoNothing:
+                    cmd = new UnitDoNothing();
+                    break;
+            }
+
             if (msg.Kind == CommandKind.Interact && msg.HasPoint)
             {
                 InteractionComponent best = null;
@@ -522,15 +624,15 @@ namespace KingmakerCoop
             foreach (ItemsCollection source in LootSources())
             {
                 if (taken >= count) break;
-                int there = 0;
-                BlueprintItem blueprint = null;
-                foreach (ItemEntity item in source.Items)
-                    if (item != null && item.Blueprint != null && item.Blueprint.AssetGuid == itemGuid) { there += item.Count; blueprint = item.Blueprint; }
-                int move = Math.Min(there, count - taken);
-                if (move <= 0 || blueprint == null) continue;
-                source.Remove(blueprint, move);
-                Game.Instance.Player.Inventory.Add(blueprint, move);
-                taken += move;
+                // Move the real items (not fresh copies), so charges and enchantments come along.
+                foreach (ItemEntity item in source.Items.ToList())
+                {
+                    if (taken >= count) break;
+                    if (item == null || item.Blueprint == null || item.Blueprint.AssetGuid != itemGuid) continue;
+                    int move = Math.Min(item.Count, count - taken);
+                    source.Transfer(item, move, Game.Instance.Player.Inventory);
+                    taken += move;
+                }
             }
             return taken;
         }
@@ -583,7 +685,12 @@ namespace KingmakerCoop
             UnitEntityData unit = FindUnit(unitId);
             if (unit == null) return;
             List<ItemSlot> mine = unit.Body.AllSlots.ToList();
-            if (mine.Count != slots.Count) return;   // different slot layout: leave it to the next save handoff
+            if (mine.Count != slots.Count)
+            {
+                // Different slot layout: leave it to the next save handoff.
+                Once("equip-layout-" + unitId, unit.CharacterName + ": equipment not copied, slot count differs (" + mine.Count + " here, " + slots.Count + " reported)");
+                return;
+            }
 
             // Two passes, so an item moving from one slot to another is free before it is needed.
             for (int i = 0; i < mine.Count; i++)
@@ -601,7 +708,13 @@ namespace KingmakerCoop
                 ItemEntity spare = null;
                 foreach (ItemEntity item in Game.Instance.Player.Inventory.Items)
                     if (item != null && item.Blueprint != null && item.Blueprint.AssetGuid == slots[i] && item.HoldingSlot == null) { spare = item; break; }
-                if (spare == null) continue;   // not in the shared inventory yet; tried again next second
+                if (spare == null)
+                {
+                    // Not in the shared inventory yet; tried again next second.
+                    Once("equip-missing-" + unitId + "-" + i + "-" + slots[i], unit.CharacterName + ": cannot equip " + slots[i] + " in slot " + i + ", no unworn copy in the party inventory here");
+                    continue;
+                }
+                Log(unit.CharacterName + ": equipping " + spare.Blueprint.name + " in slot " + i);
                 try { mine[i].InsertItem(spare); } catch (Exception ex) { Log("Could not equip " + spare.Blueprint.name + " on " + unit.CharacterName + ": " + ex.Message); }
             }
         }
