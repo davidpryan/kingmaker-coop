@@ -44,6 +44,12 @@ namespace KingmakerCoop
             Hook(harmony, "cutscene finished", cutscene, "set_IsFinished", new[] { typeof(bool) }, "NothingPrefix", true, "CutsceneFinishedPostfix");
             Hook(harmony, "cutscene stopped", cutscene, "Stop", new Type[0], "NothingPrefix", true, "CutsceneStopPostfix");
         }
+        /// <summary>Hooks from the relay audit (thread "confirm").</summary>
+        static void InstallConfirmHooks(HarmonyInstance harmony)
+        {
+            // A client's deal is sent to the host once VendorLogic.Deal() has run here (it used to go from the prefix).
+            GameBridge.ConfirmDealPostfix = Hook(harmony, "vendor deals, after (a client's deal is sent before the game has made it)", typeof(VendorLogic), "Deal", new Type[0], "NothingPrefix", true, "DealPostfix");
+        }
 #endif
         public const string ModTag = "KingmakerCoop";
 
@@ -116,6 +122,7 @@ namespace KingmakerCoop
             Hook(harmony, "save folder, new saves", saves, "PrepareSave", new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "NothingPrefix", true, "NewSaveFix");
 #if !COOP_STUBS
             InstallGapHooks(harmony);
+            InstallConfirmHooks(harmony);
 #endif
             Hook(harmony, "rests (clients will keep used spells after the host rests)", typeof(Kingmaker.Controllers.Rest.RestController), "ApplyRest", new[] { typeof(Kingmaker.UnitLogic.UnitDescriptor) }, "NothingPrefix", false, "RestPostfix");
 #if !COOP_STUBS
@@ -749,6 +756,13 @@ namespace KingmakerCoop
         {
             try { Main.Bridge.OnVendorDeal(__instance); } catch (Exception ex) { Main.Bridge.Log("Vendor hook failed: " + ex); }
         }
+
+#if !COOP_STUBS
+        static void DealPostfix(Kingmaker.Items.VendorLogic __instance)
+        {
+            try { Main.Bridge.ConfirmAfterDeal(__instance); } catch (Exception ex) { Main.Bridge.Log("Vendor hook (after) failed: " + ex); }
+        }
+#endif
 
         static bool OutcomePrefix()
         {

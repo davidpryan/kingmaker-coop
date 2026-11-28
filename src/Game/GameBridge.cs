@@ -922,6 +922,7 @@ namespace KingmakerCoop
                 // Match = Clear + UnionWith: updates IsPlayerEnemy and raises IUnitChangeAttackFactionsHandler, so
                 // UnitGroupsController rebuilds the group's cache (and IsEnemy) on its next tick.
                 unit.Descriptor.AttackFactions.Match(factions);
+                ConfirmRefreshGroup(unit);   // now, not on the groups tick (none while paused)
                 _attackChanges++;
                 Once("attack-" + unit.UniqueId + "-" + string.Join(",", wanted.ToArray()),
                     unit.CharacterName + ": attack factions set to the host's (" + wanted.Count + "), hostile to the party " + wasEnemyOfParty + " -> " + unit.Descriptor.AttackFactions.IsPlayerEnemy);
@@ -972,6 +973,7 @@ namespace KingmakerCoop
                 { "control", rule.IsDirectlyControllable ? "1" : "0" },
                 { "area", AreaId }
             };
+            if (!ConfirmFirstSummonAnnounce(made.UniqueId)) return;
             Session.SendGame("summon", v);
             _summonsSent++;
         }
@@ -982,7 +984,7 @@ namespace KingmakerCoop
             if (Session.Mode != SessionMode.Client || !InGame) return;
             if (Value(v, "area") != AreaId) return;   // the host is elsewhere; its save will bring the unit
             string hostId = Value(v, "id");
-            if (hostId == "" || _aliasToLocal.ContainsKey(hostId) || Game.Instance.State.Units.Any(u => u.UniqueId == hostId)) return;
+            if (hostId == "" || _aliasToLocal.ContainsKey(hostId) || Game.Instance.State.Units.Any(u => u.UniqueId == hostId) || !ConfirmFirstSummonSeen(hostId)) return;
 
             UnitEntityData caster = FindUnit(Value(v, "caster"));
             var blueprint = ResourcesLibrary.TryGetBlueprint<BlueprintUnit>(Value(v, "bp"));
@@ -1017,6 +1019,7 @@ namespace KingmakerCoop
             _aliasToLocal[hostId] = made;
             _aliasToHost[made.UniqueId] = hostId;
             _summonsMade++;
+            ConfirmSummonMade(made, blueprint.name);
             Log("Made the host's summon " + blueprint.name + " for " + caster.CharacterName + " (host id " + hostId + ", here " + made.UniqueId + ")");
         }
 
@@ -1076,7 +1079,7 @@ namespace KingmakerCoop
             if (area != _aliasArea) { _aliasToLocal.Clear(); _aliasToHost.Clear(); _aliasArea = area; }
 
             // Forget pairs whose local unit has gone.
-            foreach (string hostId in _aliasToLocal.Where(kv => !local.ContainsKey(kv.Value.UniqueId)).Select(kv => kv.Key).ToList())
+            foreach (string hostId in _aliasToLocal.Where(kv => !local.ContainsKey(kv.Value.UniqueId) && !ConfirmWaitingToEnter(kv.Value)).Select(kv => kv.Key).ToList())
             {
                 _aliasToHost.Remove(_aliasToLocal[hostId].UniqueId);
                 _aliasToLocal.Remove(hostId);
@@ -1631,6 +1634,7 @@ namespace KingmakerCoop
         public void AfterRest(UnitDescriptor unit)
         {
             if (ApplyingRemote || !Mirroring || Session.Mode != SessionMode.Host || unit == null || unit.Unit == null) return;
+            if (!ConfirmFirstRest(unit.Unit)) return;
             Session.SendGame("rested", new Dictionary<string, string> { { "unit", HostId(unit.Unit) } });
         }
 
@@ -1658,8 +1662,7 @@ namespace KingmakerCoop
 
             if (topic == "exit.answer")
             {
-                if (Session.Mode == SessionMode.Client)
-                    Log("The host is leading the party to the exit: " + Value(v, "result") + (Value(v, "loot") == "1" ? ". Loot is still lying here, so the host will be asked to collect it or leave first." : ""));
+                if (Session.Mode == SessionMode.Client) ConfirmExitAnswer(v);
                 return;
             }
 #endif
@@ -1850,6 +1853,7 @@ namespace KingmakerCoop
             v["money"] = money.ToString();
             if (vendor.VendorUnit != null) v["vendor"] = HostId(vendor.VendorUnit);
             Log("Deal closed here (" + (v.Count - 1 - (v.ContainsKey("vendor") ? 1 : 0)) + " kind(s) of item, gold " + (money >= 0 ? "+" : "") + money + "); telling the host");
+            if (ConfirmHoldDeal(v, touched, money)) return;   // sent from the postfix once the game has made the deal
             Session.SendGame("trade", v);
             Session.NoteLocalTrade(touched);
         }
@@ -2260,7 +2264,7 @@ namespace KingmakerCoop
                 if (d <= bestDistance && (exit.AreaEnterPoint == null || exit.AreaEnterPoint.AssetGuid == Value(v, "to"))) { best = exit; bestDistance = d; }
             }
             if (best == null) { Log("Exit asked for by " + Session.PlayerName(fromPlayer) + " ('" + Value(v, "name") + "') is not usable here; ignored"); return; }
-            string result = StartExit(best);
+            string result = ConfirmExitNote(StartExit(best));
             Log("Exit to '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + ": " + result);
             _pendingExit = best;
             // When the party reaches the exit, the host's game may first show the "trophies left" window (loot still
@@ -2354,6 +2358,8 @@ namespace KingmakerCoop
         static string MapBusy(Kingmaker.Globalmap.GlobalMapRules rules, bool encounterAllowed)
         {
             Game game = Game.Instance;
+            string paused = ConfirmMapPaused();
+            if (paused != null) return paused;
             if (game.CurrentMode != GameModeType.GlobalMap) return "the host is not on the world map (" + game.CurrentMode + ")";
             if (rules == null) return "the world map is not ready";
             if (game.CutsceneLock) return "a cutscene is running";
@@ -3642,6 +3648,7 @@ namespace KingmakerCoop
             var v = new Dictionary<string, string> { { "item", item.Blueprint.AssetGuid }, { "user", HostId(user) } };
             UnitEntityData on = target != null ? target.Unit : null;
             if (on != null) v["target"] = HostId(on);
+            if (!ConfirmItemUseDue(v)) return false;
             Session.SendGame("item.use", v);
             Log("Asked the host to use " + item.Blueprint.name + " (" + user.CharacterName + (on != null ? " on " + on.CharacterName : "") + ")");
             return false;
@@ -3748,6 +3755,7 @@ namespace KingmakerCoop
         {
             Game game = Game.Instance;
             if (game.CurrentMode == GameModeType.Rest) return;
+            if (!ConfirmCampAskDue(fromPlayer)) return;
             if (!v.ContainsKey("x"))
             {
                 Log("Player " + fromPlayer + " asks to camp (on the world map): use the camp button here");
@@ -3760,6 +3768,7 @@ namespace KingmakerCoop
             ApplyingRemote = true;
             try { RestController.SpawnCampPlace(p); }
             finally { ApplyingRemote = false; }
+            ConfirmCampPlacedNote();
             if (!AutoCampOnRequest) return;
 
             // The camp fire just placed (the nearest RestInteraction); the party leader walks to it like after a click.
@@ -3880,5 +3889,191 @@ namespace KingmakerCoop
             return false;
         }
 #endif
+        #region confirm
+        // Audit of relays for two failure patterns seen in the game: (a) telling the other copies about something
+        // before this copy's game has really done it, or more than once; (b) relying on a later game tick that does
+        // not come while paused. Verified in the 2.1.7b IL: pausing is Game.StartMode(Pause); UnitGroupsController
+        // ticks in Default, Dialog and Cutscene only, and EntityCreationController (which moves a spawned unit into
+        // the area's state) in Default, Dialog, Cutscene, Rest, GlobalMap, Kingdom and KingdomSettlement, not Pause.
+
+        readonly Dictionary<string, float> _confirmSeen = new Dictionary<string, float>();
+        readonly Dictionary<string, float> _confirmLogged = new Dictionary<string, float>();
+
+        /// <summary>True the first time a key is seen within `seconds` (real time); false for a repeat.</summary>
+        bool ConfirmFirst(string key, float seconds)
+        {
+            float now = Time.realtimeSinceStartup, last;
+            if (_confirmSeen.Count > 500)
+                foreach (string old in _confirmSeen.Where(kv => now - kv.Value > 60f).Select(kv => kv.Key).ToList()) _confirmSeen.Remove(old);
+            if (_confirmSeen.TryGetValue(key, out last) && now - last < seconds) return false;
+            _confirmSeen[key] = now;
+            return true;
+        }
+
+        /// <summary>One log line per kind every 10 s at most.</summary>
+        void ConfirmLog(string kind, string text)
+        {
+            float now = Time.realtimeSinceStartup, last;
+            if (_confirmLogged.TryGetValue(kind, out last) && now - last < 10f) return;
+            _confirmLogged[kind] = now;
+            Log("Co-op: " + text);
+        }
+
+        static bool ConfirmPaused
+        {
+            get { Game game = Game.Instance; return game != null && (game.IsPaused || game.CurrentMode == GameModeType.Pause); }
+        }
+
+        // ---------------------------------------------------------------- attack factions (pattern b)
+
+        /// <summary>After AttackFactions.Match on a client: rebuild the unit's group cache now. The game leaves it to
+        /// UnitGroupsController.Tick, which does not run while paused, so IsEnemy stayed stale until unpausing.
+        /// UnitGroup.UpdateAttackFactionsCache only rebuilds the list from the members; the tick does the same again.</summary>
+        void ConfirmRefreshGroup(UnitEntityData unit)
+        {
+#if !COOP_STUBS
+            if (unit == null || unit.Group == null) return;
+            unit.Group.UpdateAttackFactionsCache();
+            if (ConfirmPaused) ConfirmLog("attack-paused", unit.CharacterName + ": hostility set from the host while paused; applied at once instead of on the next unpaused tick");
+#endif
+        }
+
+        // ---------------------------------------------------------------- summons (patterns a and b)
+
+        /// <summary>Host: false for a repeat announcement of the same summoned unit.</summary>
+        bool ConfirmFirstSummonAnnounce(string id) { return ConfirmFirst("summon.sent|" + id, 5f); }
+
+        /// <summary>Client: false for a repeat of the same host summon (the alias may not be there yet).</summary>
+        bool ConfirmFirstSummonSeen(string hostId)
+        {
+            if (ConfirmFirst("summon.seen|" + hostId, 5f)) return true;
+            ConfirmLog("summon-repeat", "the host's summon " + hostId + " was announced again; made once only");
+            return false;
+        }
+
+        /// <summary>True while the game holds this unit in its creation queue: spawned, not yet in the area's state.</summary>
+        static bool ConfirmWaitingToEnter(UnitEntityData unit)
+        {
+#if !COOP_STUBS
+            if (unit == null || Game.Instance == null || Game.Instance.EntityCreator == null) return false;
+            foreach (Kingmaker.Controllers.EntityCreationController.CreateEntry entry in Game.Instance.EntityCreator.CreationQueue)
+                if (ReferenceEquals(entry.Entity, unit)) return true;
+#endif
+            return false;
+        }
+
+        /// <summary>Client, after making the host's summon: say so when the game will only add it after unpausing.
+        /// PairSummons keeps the pair meanwhile (it used to drop it, as the unit was not in State.Units yet).</summary>
+        void ConfirmSummonMade(UnitEntityData made, string name)
+        {
+            if (ConfirmWaitingToEnter(made) && ConfirmPaused)
+                ConfirmLog("summon-paused", "the host's summon " + name + " is made; the game adds it to the area when unpaused (pairing kept)");
+        }
+
+        // ---------------------------------------------------------------- rest relay (pattern a: repeats)
+
+        /// <summary>Host: one "rested" per character per game moment. The kingdom's day advance and level-ups also
+        /// call ApplyRest, sometimes several times at the same game time; the copies need only one.</summary>
+        bool ConfirmFirstRest(UnitEntityData unit)
+        {
+            string key = "rested|" + unit.UniqueId + "|" + Game.Instance.TimeController.GameTime.Ticks;
+            if (ConfirmFirst(key, 5f)) return true;
+            ConfirmLog("rest-repeat", unit.CharacterName + " rested again at the same game time; not sent twice");
+            return false;
+        }
+
+        // ---------------------------------------------------------------- vendor deals (pattern a)
+
+        /// <summary>Set by Main when the postfix on VendorLogic.Deal is installed. Without it the deal is sent from
+        /// the prefix as before.</summary>
+        public static bool ConfirmDealPostfix;
+
+        Dictionary<string, string> _confirmDeal;
+        List<string> _confirmDealTouched;
+        long _confirmDealMoneyBefore, _confirmDealMoney;
+        int _confirmDealFrame = -1;
+
+        /// <summary>Client, prefix on Deal: keep the deal until the game has made it. True when held.</summary>
+        bool ConfirmHoldDeal(Dictionary<string, string> v, List<string> touched, long money)
+        {
+            if (!ConfirmDealPostfix) return false;
+            _confirmDeal = v; _confirmDealTouched = touched; _confirmDealMoney = money;
+            _confirmDealMoneyBefore = Game.Instance.Player.Money;
+            _confirmDealFrame = Time.frameCount;
+            return true;
+        }
+
+        /// <summary>Client, postfix on VendorLogic.Deal(): send the deal only if gold moved as planned. Deal buys an
+        /// item only when SpendMoney succeeds and returns the rest (ReturnItems), so a short purse means a partial
+        /// deal; then nothing is sent and the host's belongings and gold are copied back as usual.</summary>
+        public void ConfirmAfterDeal(VendorLogic vendor)
+        {
+            Dictionary<string, string> v = _confirmDeal;
+            _confirmDeal = null;
+            if (v == null || _confirmDealFrame != Time.frameCount || !Mirroring || Session.Mode != SessionMode.Client) return;   // held by this same call only
+            long moved = Game.Instance.Player.Money - _confirmDealMoneyBefore;
+            if (moved != _confirmDealMoney)
+            {
+                Log("Co-op: the deal went differently here (gold " + moved + ", planned " + _confirmDealMoney + "); not sent, the host's belongings will be copied back");
+                return;
+            }
+            Session.SendGame("trade", v);
+            Session.NoteLocalTrade(_confirmDealTouched);
+        }
+
+        // ---------------------------------------------------------------- inventory use (pattern a: repeats)
+
+        /// <summary>Client: the item is not spent here until the host's count arrives, so a second click on the same
+        /// potion soon after would make the host use two. One request per item, user and target per 2 s.</summary>
+        bool ConfirmItemUseDue(Dictionary<string, string> v)
+        {
+            string key = "item.use|" + Value(v, "item") + "|" + Value(v, "user") + "|" + Value(v, "target");
+            if (ConfirmFirst(key, 2f)) return true;
+            ConfirmLog("item-repeat", "the same item use was asked again within 2 s; sent once only");
+            return false;
+        }
+
+        // ---------------------------------------------------------------- exits, the world map, camping
+
+        /// <summary>Host: note on the exit answer when the party will only walk after unpausing.</summary>
+        static string ConfirmExitNote(string result)
+        {
+            if (result == null || result.StartsWith("fail") || !ConfirmPaused) return result;
+            return result + " (the host's game is paused; they walk when it continues)";
+        }
+
+        /// <summary>Client: the host's exit answer, worded by its result.</summary>
+        void ConfirmExitAnswer(Dictionary<string, string> v)
+        {
+            string result = Value(v, "result");
+            if (result.StartsWith("fail"))
+                Log("Co-op: the host could not lead the party to the exit: " + result.Substring(Math.Min(result.Length, 6)));
+            else
+                Log("The host is leading the party to the exit: " + result + (Value(v, "loot") == "1" ? ". Loot is still lying here, so the host will be asked to collect it or leave first." : ""));
+        }
+
+        /// <summary>Host: a world-map request while paused. Pausing pushes the Pause mode over GlobalMap, so the
+        /// usual "not on the world map" refusal would be misleading.</summary>
+        static string ConfirmMapPaused()
+        {
+            Game game = Game.Instance;
+            if (game.CurrentMode == GameModeType.Pause && game.IsModeActive(GameModeType.GlobalMap)) return "fail: the host's game is paused on the world map";
+            return null;
+        }
+
+        /// <summary>Host: one camp request per player per 3 s (a marker click and a camp start can both ask).</summary>
+        bool ConfirmCampAskDue(int fromPlayer)
+        {
+            if (ConfirmFirst("camp.ask|" + fromPlayer, 3f)) return true;
+            ConfirmLog("camp-repeat", "player " + fromPlayer + " asked to camp again within 3 s; ignored");
+            return false;
+        }
+
+        /// <summary>Host: after placing the camp fire for a client while paused.</summary>
+        void ConfirmCampPlacedNote()
+        {
+            if (ConfirmPaused) ConfirmLog("camp-paused", "camp fire placed for a client while paused; the game adds it and the leader walks there when unpaused");
+        }
+        #endregion
     }
 }

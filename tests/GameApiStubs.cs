@@ -24,7 +24,7 @@ namespace UnityEngine {
     public static class Application { public static string persistentDataPath; public static string version; public static string unityVersion; public static bool runInBackground; }
     public static class SystemInfo { public static string operatingSystem; }
     public static class GUIUtility { public static string systemCopyBuffer; }
-    public static class Time { public static float unscaledDeltaTime; public static float realtimeSinceStartup; }
+    public static class Time { public static float unscaledDeltaTime; public static float realtimeSinceStartup; public static int frameCount; }
 }
 namespace UnityModManagerNet {
     [AttributeUsage(AttributeTargets.Class)] public class EnableReloadingAttribute : Attribute { }
@@ -44,7 +44,7 @@ namespace Kingmaker {
     using Kingmaker.EntitySystem.Entities; using Kingmaker.GameModes;
     public class MainMenu : UnityEngine.MonoBehaviour { public void LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo s) { } }
     public static class GameVersion { public static string GetVersion() { return ""; } }
-    public class Game { public Kingmaker.Items.VendorLogic Vendor; public Kingmaker.Controllers.Dialog.DialogController DialogController; public static Game Instance; public Player Player; public Blueprints.Area.BlueprintArea CurrentlyLoadedArea; public bool IsPaused { get; set; } public GameModeType CurrentMode; public GameState State; public TimeController TimeController; public Kingmaker.EntitySystem.Persistence.SaveManager SaveManager;
+    public class Game { public Kingmaker.Items.VendorLogic Vendor; public Kingmaker.Controllers.Dialog.DialogController DialogController; public static Game Instance; public Player Player; public Blueprints.Area.BlueprintArea CurrentlyLoadedArea; public bool IsPaused { get; set; } public bool IsModeActive(GameModeType gameModeType) { return false; } public GameModeType CurrentMode; public GameState State; public TimeController TimeController; public Kingmaker.EntitySystem.Persistence.SaveManager SaveManager;
         public void SaveGame(Kingmaker.EntitySystem.Persistence.SaveInfo s, Action done) { } public void LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo s) { } }
     public class TimeController { public TimeSpan GameTime; }
     public class GameState { public IEnumerable<UnitEntityData> Units; }
