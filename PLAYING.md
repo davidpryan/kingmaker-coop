@@ -13,6 +13,12 @@ Everything below has only been tried with two copies of the game on one Mac, joi
 
 ## What each player needs
 
+**On a Mac, the easy way:** unzip `KingmakerCoop-<version>-Mac.zip`, quit the game, and double-click
+`Install Kingmaker Co-op.command`. It installs Unity Mod Manager and the mod into the Steam copy of the game; see
+`READ ME FIRST.txt` in that folder (including what to do if macOS blocks it). Then skip to "Hosting and joining".
+
+Otherwise, by hand:
+
 - The same game version: **2.1.7b**.
 - **Unity Mod Manager 0.33.3**, installed into the game.
 - The mod: a folder `KingmakerCoop` (holding `KingmakerCoop.dll` and `Info.json`) inside the game's `Mods` folder,
