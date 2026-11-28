@@ -2,6 +2,27 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-27 — diagnostics added so each two-copy run tells more
+
+The owner asked for fewer test runs. Added, before the next one:
+- **Per-copy log** (`Mods/KingmakerCoop/logs/coop-<time>-<process>.log`), started with game, mod, manager and OS versions.
+- **Every party order** logged with its verdict: run and sent, cancelled (and why), from another player, could not be
+  rebuilt (and why). Non-party orders are counted, and each new type and verdict is logged the first time it is seen.
+- **Five-second summary line**: non-party orders run and cancelled, orders from others run and failed, damage/heal
+  results left to the host, and the host's corrections applied (moved, hit points, killed, revived, buffs, summons paired).
+- **State check**: every five seconds the host sends a summary of its state (area, pause, gold, experience, inventory
+  fingerprint, unit counts, hit points in combat, and each party member's hit points, level, buff count and equipment by
+  name). Each client compares it with its own and logs the differences, once per change. This is the first automatic
+  measure of whether the two games are in step, including in combat.
+- Inventory, gold, experience and equipment changes made to match the host are each logged; so are loot requests and
+  what the host found.
+- Full stack traces for failures. Area and menu transitions. Save handoff steps with sizes.
+- **"Mark this moment in the log"** button, so the tester can say "after marker 3 I looted the chest".
+- **Reload without restarting**: the mod supports Unity Mod Manager's Reload button (it leaves the session and removes
+  its hooks first), so a new build can be tried without closing either copy.
+
+Tests run: 90 checks, all passing. Rebuilt against the real libraries, zero errors. None of the above has run in the game.
+
 ## 2026-11-27 — orders, ownership and pause sync confirmed in the game; loot and equipment not
 
 Owner's report from two copies on one Mac:

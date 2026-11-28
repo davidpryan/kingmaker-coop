@@ -80,6 +80,15 @@ The same DLL works on Windows and macOS, and Windows and macOS players can play 
 2. Friends accept. The host's save arrives and loads by itself.
 3. The host clicks the name next to each party member to hand it to the next player.
 
+## Finding out what went wrong
+
+- Each running copy of the game writes its own log in `Mods/KingmakerCoop/logs/`. It records every order for a party
+  member and what became of it, a summary line every five seconds, and a "State check" line whenever a client's state
+  differs from the host's (hit points, equipment, inventory, gold, unit counts).
+- In the mod window, **Mark this moment in the log** writes a numbered marker, to tie what you did to what the log says.
+- After replacing the DLL, press **Reload** on the mod's row in the mod manager instead of restarting the game, then
+  host or join again.
+
 ## Tests
 
 `tests/LoopbackTest.cs` and `tests/P2PTest.cs` run a host and two clients with a fake game: over localhost TCP, and over

@@ -154,7 +154,125 @@ namespace KingmakerCoop
             foreach (UnitEntityData member in Game.Instance.Player.ControllableCharacters)
                 if (ReferenceEquals(member, unit)) { isParty = true; break; }
 
-            return session.OnLocalCommand(HostId(unit), Describe(unit, cmd), isParty);
+            CommandMsg described = Describe(unit, cmd);
+            bool allowed = session.OnLocalCommand(HostId(unit), described, isParty);
+            TraceOrder(unit, cmd.GetType().Name, session.LastVerdict, isParty, allowed, described != null);
+            return allowed;
+        }
+
+        // ---------------------------------------------------------------- diagnostics
+
+        int _npcRun, _npcCancelled, _remoteOrders, _remoteFailed, _snapPos, _snapHp, _snapDeaths, _snapRevives, _buffAdds, _buffRemoves, _paired;
+        /// <summary>Damage and healing results skipped on this machine because the host decides them. Counted by the hook.</summary>
+        public static int OutcomesSkipped;
+        float _statsTimer;
+        bool? _wasInGame;
+        readonly Dictionary<string, string> _lastTrace = new Dictionary<string, string>();
+        readonly Dictionary<string, float> _lastTraceAt = new Dictionary<string, float>();
+
+        /// <summary>One line per order for party members (repeats within two seconds are folded); counts only for everyone else.</summary>
+        void TraceOrder(UnitEntityData unit, string type, string verdict, bool isParty, bool allowed, bool sendable)
+        {
+            if (verdict == "no session") return;
+            if (!isParty)
+            {
+                if (allowed) _npcRun++; else _npcCancelled++;
+                Once("npc-" + type + "-" + verdict, "Non-party order " + type + " (first seen, on " + unit.CharacterName + "): " + verdict);
+                return;
+            }
+            string line = type + ": " + verdict;
+            string last;
+            float at;
+            float now = Time.realtimeSinceStartup;
+            if (_lastTrace.TryGetValue(unit.UniqueId, out last) && last == line && _lastTraceAt.TryGetValue(unit.UniqueId, out at) && now - at < 2f) return;
+            _lastTrace[unit.UniqueId] = line;
+            _lastTraceAt[unit.UniqueId] = now;
+            Log("Order for " + unit.CharacterName + " - " + line);
+        }
+
+        /// <summary>Called every frame: writes the environment once, area changes, and a summary line every five seconds when anything happened.</summary>
+        public void Tick(float dt, Session session)
+        {
+            bool inGame = InGame;
+            if (_wasInGame != inGame)
+            {
+                _wasInGame = inGame;
+                Log(inGame ? "In game: area '" + AreaId + "', paused=" + Paused + ", mode=" + Game.Instance.CurrentMode : "Not in a game (menu or loading)");
+            }
+            _statsTimer += dt;
+            if (_statsTimer < 5f) return;
+            _statsTimer = 0;
+            int skipped = OutcomesSkipped; OutcomesSkipped = 0;
+            if (session.Mode != SessionMode.Offline && _npcRun + _npcCancelled + _remoteOrders + _remoteFailed + skipped + _snapPos + _snapHp + _snapDeaths + _snapRevives + _buffAdds + _buffRemoves + _paired > 0)
+                Log("Last 5s: non-party orders run=" + _npcRun + " cancelled=" + _npcCancelled + "; orders from others run=" + _remoteOrders + " failed=" + _remoteFailed +
+                    "; damage/heal results left to host=" + skipped + "; corrections from host: moved=" + _snapPos + " hp=" + _snapHp + " killed=" + _snapDeaths +
+                    " revived=" + _snapRevives + " buffs +" + _buffAdds + "/-" + _buffRemoves + "; summons paired=" + _paired);
+            _npcRun = _npcCancelled = _remoteOrders = _remoteFailed = _snapPos = _snapHp = _snapDeaths = _snapRevives = _buffAdds = _buffRemoves = _paired = 0;
+        }
+
+        public void LogEnvironment(string modVersion)
+        {
+            Log("==== Kingmaker Co-op " + modVersion + ", protocol " + Protocol.Version + " ====");
+            Log("Game " + GameVersion + ", Unity " + Application.unityVersion + ", " + SystemInfo.operatingSystem + ", process " + System.Diagnostics.Process.GetCurrentProcess().Id);
+            Log("Unity Mod Manager " + UnityModManager.version + "; other mods: " + (OtherMods.Count == 0 ? "none" : string.Join(", ", OtherMods.ToArray())));
+        }
+
+        static string Fingerprint(IEnumerable<string> parts)
+        {
+            unchecked
+            {
+                uint h = 2166136261;
+                foreach (string part in parts) { foreach (char c in part) { h ^= c; h *= 16777619; } h ^= 31; h *= 16777619; }
+                return h.ToString("x8");
+            }
+        }
+
+        public Dictionary<string, string> GetDigest()
+        {
+            var d = new Dictionary<string, string>();
+            Game game = Game.Instance;
+            d["area"] = AreaId;
+            d["paused"] = game.IsPaused.ToString();
+
+            InventoryState inv = GetInventory();
+            d["gold"] = inv.Gold.ToString();
+            d["xp"] = inv.Xp.ToString();
+            d["items.kinds"] = inv.Items.Count.ToString();
+            d["items.total"] = inv.Items.Values.Sum().ToString();
+            d["items.print"] = Fingerprint(inv.Items.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + ":" + kv.Value));
+
+            int inGame = 0, dead = 0, combat = 0;
+            long combatHp = 0;
+            foreach (UnitEntityData unit in game.State.Units)
+            {
+                if (!unit.IsInGame) continue;
+                inGame++;
+                if (unit.Descriptor.State.IsDead) dead++;
+                else if (unit.IsInCombat) { combat++; combatHp += unit.HPLeft; }
+            }
+            d["units.inGame"] = inGame.ToString();
+            d["units.dead"] = dead.ToString();
+            d["units.inCombat"] = combat.ToString();
+            d["units.combatHp"] = combatHp.ToString();
+
+            foreach (UnitEntityData unit in game.Player.ControllableCharacters)
+            {
+                string key = "party." + unit.CharacterName + ".";
+                d[key + "hp"] = unit.HPLeft.ToString();
+                d[key + "dead"] = unit.Descriptor.State.IsDead.ToString();
+                d[key + "level"] = unit.Descriptor.Progression.CharacterLevel.ToString();
+                d[key + "buffs"] = unit.Descriptor.Buffs.Enumerable.Count().ToString();
+                var worn = new List<string>();
+                int index = 0;
+                foreach (ItemSlot slot in unit.Body.AllSlots)
+                {
+                    ItemEntity item = slot.MaybeItem;
+                    if (item != null && item.Blueprint != null) worn.Add(index + "=" + item.Blueprint.name);
+                    index++;
+                }
+                d[key + "equip"] = worn.Count == 0 ? "nothing" : string.Join(",", worn.ToArray());
+            }
+            return d;
         }
 
         /// <summary>Finds which unit a command queue belongs to, without touching private game fields.</summary>
@@ -268,7 +386,7 @@ namespace KingmakerCoop
         public void Execute(CommandMsg msg)
         {
             UnitEntityData unit = FindUnit(msg.UnitId);
-            if (unit == null) { Log("Order for unknown unit " + msg.UnitId + " (are both players on the same save?)"); return; }
+            if (unit == null) { _remoteFailed++; Once("unknown-unit-" + msg.UnitId, "Order " + msg.Kind + " for unknown unit " + msg.UnitId + " (are both players on the same save?)"); return; }
 
             var point = new Vector3(msg.X, msg.Y, msg.Z);
             UnitEntityData target = string.IsNullOrEmpty(msg.TargetUnitId) ? null : FindUnit(msg.TargetUnitId);
@@ -328,10 +446,27 @@ namespace KingmakerCoop
                     float distance = Vector3.Distance(candidate.transform.position, point);
                     if (distance <= bestDistance) { best = candidate; bestDistance = distance; }
                 }
-                if (best == null) { Log(unit.CharacterName + ": nothing to interact with at the sent position"); return; }
+                if (best == null) { _remoteFailed++; Log(unit.CharacterName + ": nothing to interact with within " + InteractMatchRadius + " m of the sent position (" + msg.X.ToString("0.0") + ", " + msg.Y.ToString("0.0") + ", " + msg.Z.ToString("0.0") + ")"); return; }
                 cmd = new UnitInteractWithObject(best);
             }
-            if (cmd == null) return;
+            if (cmd == null)
+            {
+                _remoteFailed++;
+                Log("Could not rebuild order " + msg.Kind + " for " + unit.CharacterName + (string.IsNullOrEmpty(msg.TargetUnitId) ? "" : " (target " + msg.TargetUnitId + (target == null ? " not found here" : " found") + ")"));
+                return;
+            }
+
+            _remoteOrders++;
+            if (Game.Instance.Player.ControllableCharacters.Contains(unit))
+            {
+                string line = "from another player: " + msg.Kind;
+                string last; float at; float now = Time.realtimeSinceStartup;
+                if (!(_lastTrace.TryGetValue(unit.UniqueId, out last) && last == line && _lastTraceAt.TryGetValue(unit.UniqueId, out at) && now - at < 2f))
+                {
+                    _lastTrace[unit.UniqueId] = line; _lastTraceAt[unit.UniqueId] = now;
+                    Log("Order for " + unit.CharacterName + " - " + line);
+                }
+            }
 
             ApplyingRemote = true;
             try { unit.Commands.Run(cmd); }
@@ -434,6 +569,8 @@ namespace KingmakerCoop
                     {
                         unit.Descriptor.Resurrect(0f, false);
                         unit.Damage = s.Damage;
+                        _snapRevives++;
+                        Log("Revived " + unit.CharacterName + " to match the host");
                     }
                     catch (Exception ex) { Log("Could not revive " + unit.CharacterName + ": " + ex.Message); }
                     continue;
@@ -445,17 +582,18 @@ namespace KingmakerCoop
                     // Same two lines the game's own teleport effects use.
                     unit.CombatState.PreventAttacksOfOpporunityNextFrame = true;
                     unit.Position = hostPos;
+                    _snapPos++;
                 }
 
                 // The host's hit points are the truth: this machine no longer applies damage or healing itself.
-                if (unit.Damage != s.Damage) unit.Damage = s.Damage;
+                if (unit.Damage != s.Damage) { unit.Damage = s.Damage; _snapHp++; }
 
                 if (s.Dead)
                 {
                     // The host's damage total normally kills the unit on the next tick. If it is still
                     // standing one correction later (death effect, different stats), push it over.
                     string key = s.UnitId + "|dead";
-                    if (_pendingBuffChanges.Contains(key)) unit.Damage = unit.Damage + Math.Max(0, unit.HPLeft) + 100;
+                    if (_pendingBuffChanges.Contains(key)) { unit.Damage = unit.Damage + Math.Max(0, unit.HPLeft) + 100; _snapDeaths++; Log("Forced " + unit.CharacterName + " down to match the host (it was dead there, alive here)"); }
                     else stillPending.Add(key);
                     continue;
                 }
@@ -511,6 +649,8 @@ namespace KingmakerCoop
                 candidates.Remove(best);
                 _aliasToLocal[s.UnitId] = best;
                 _aliasToHost[best.UniqueId] = s.UnitId;
+                _paired++;
+                Log("Paired host unit " + s.UnitId + " with local " + best.CharacterName + " (" + best.UniqueId + ")");
             }
         }
 
@@ -535,7 +675,7 @@ namespace KingmakerCoop
                 BlueprintBuff blueprint = ResourcesLibrary.TryGetBlueprint<BlueprintBuff>(kv.Key);
                 if (blueprint == null) continue;
                 TimeSpan? duration = kv.Value < 0 ? (TimeSpan?)null : TimeSpan.FromSeconds(Math.Max(1f, kv.Value));
-                try { unit.Descriptor.Buffs.AddBuff(blueprint, unit, duration); }
+                try { unit.Descriptor.Buffs.AddBuff(blueprint, unit, duration); _buffAdds++; Once("buff+" + blueprint.name, "Copied buff from host (first time for this buff): " + blueprint.name + " on " + unit.CharacterName); }
                 catch (Exception ex) { Log("Could not add buff " + blueprint.name + " to " + unit.CharacterName + ": " + ex.Message); }
             }
 
@@ -544,7 +684,7 @@ namespace KingmakerCoop
                 if (hostBuffs.ContainsKey(kv.Key)) continue;
                 string key = s.UnitId + "|-" + kv.Key;
                 if (!_pendingBuffChanges.Contains(key)) { stillPending.Add(key); continue; }
-                try { kv.Value.Remove(); }
+                try { kv.Value.Remove(); _buffRemoves++; Once("buff-" + kv.Value.Blueprint.name, "Removed buff the host does not have (first time for this buff): " + kv.Value.Blueprint.name + " on " + unit.CharacterName); }
                 catch (Exception ex) { Log("Could not remove buff from " + unit.CharacterName + ": " + ex.Message); }
             }
         }
@@ -579,7 +719,8 @@ namespace KingmakerCoop
                 local.Items.TryGetValue(kv.Key, out have);
                 if (have >= kv.Value) continue;
                 BlueprintItem blueprint = ResourcesLibrary.TryGetBlueprint<BlueprintItem>(kv.Key);
-                if (blueprint != null) player.Inventory.Add(blueprint, kv.Value - have);
+                if (blueprint != null) { player.Inventory.Add(blueprint, kv.Value - have); Log("Inventory: added " + (kv.Value - have) + " x " + blueprint.name + " to match the host"); }
+                else Once("no-bp-" + kv.Key, "Inventory: the host has item " + kv.Key + " that this game cannot find");
             }
 
             foreach (var kv in local.Items)
@@ -593,13 +734,14 @@ namespace KingmakerCoop
                 foreach (ItemEntity item in player.Inventory.Items)
                     if (item != null && item.Blueprint != null && item.Blueprint.AssetGuid == kv.Key && item.HoldingSlot == null) { loose += item.Count; blueprint = item.Blueprint; }
                 int remove = Math.Min(loose, kv.Value - want);
-                if (remove > 0 && blueprint != null) player.Inventory.Remove(blueprint, remove);
+                if (remove > 0 && blueprint != null) { player.Inventory.Remove(blueprint, remove); Log("Inventory: removed " + remove + " x " + blueprint.name + " (host has " + want + ", here " + kv.Value + ")"); }
+                else if (kv.Value > want) Once("worn-surplus-" + kv.Key, "Inventory: " + (kv.Value - want) + " more of " + kv.Key + " here than on the host, but worn, so left alone");
             }
 
             long goldDiff = host.Gold - player.Money;
-            if (goldDiff > 0 || (goldDiff < 0 && !keepGoldSurplus)) player.GainMoney(goldDiff);
+            if (goldDiff > 0 || (goldDiff < 0 && !keepGoldSurplus)) { player.GainMoney(goldDiff); Log("Gold: changed by " + goldDiff + " to match the host's " + host.Gold); }
 
-            if (host.Xp > local.Xp) player.GainPartyExperience(host.Xp - local.Xp);
+            if (host.Xp > local.Xp) { player.GainPartyExperience(host.Xp - local.Xp); Log("Experience: +" + (host.Xp - local.Xp) + " to match the host's " + host.Xp); }
         }
 
         /// <summary>Every pile of loot in the area: containers, dropped loot and the bodies of dead non-party units.</summary>
@@ -699,6 +841,7 @@ namespace KingmakerCoop
                 string have = item != null && item.Blueprint != null ? item.Blueprint.AssetGuid : "";
                 if (have != "" && have != slots[i])
                 {
+                    Log(unit.CharacterName + ": unequipping " + item.Blueprint.name + " from slot " + i);
                     try { mine[i].RemoveItem(); } catch (Exception ex) { Log("Could not unequip from " + unit.CharacterName + ": " + ex.Message); }
                 }
             }
@@ -715,7 +858,12 @@ namespace KingmakerCoop
                     continue;
                 }
                 Log(unit.CharacterName + ": equipping " + spare.Blueprint.name + " in slot " + i);
-                try { mine[i].InsertItem(spare); } catch (Exception ex) { Log("Could not equip " + spare.Blueprint.name + " on " + unit.CharacterName + ": " + ex.Message); }
+                try
+                {
+                    mine[i].InsertItem(spare);
+                    if (mine[i].MaybeItem != spare) Once("equip-refused-" + unitId + "-" + i + "-" + slots[i], unit.CharacterName + ": the game did not accept " + spare.Blueprint.name + " in slot " + i);
+                }
+                catch (Exception ex) { Log("Could not equip " + spare.Blueprint.name + " on " + unit.CharacterName + ": " + ex); }
             }
         }
 

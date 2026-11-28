@@ -59,6 +59,9 @@ class FakeGame : IGame {
     public bool LoadSave(string path) { Loaded = path; LoadedBytes = File.ReadAllBytes(path); return true; }
     public byte[] LoadedBytes;
 
+    public Dictionary<string, string> Digest = new Dictionary<string, string> { { "gold", "100" }, { "party.Amiri.equip", "0=Greatsword" } };
+    public Dictionary<string, string> GetDigest() { return new Dictionary<string, string>(Digest); }
+
     // keeping in step
     public string GameVersion { get; set; }
     public List<string> OtherMods { get; set; }
@@ -221,6 +224,15 @@ static class LoopbackTest {
         Check(ag.Worn.ContainsKey("u-main") && ag.Worn["u-main"][1] == "shield", "the host's equipment change reaches clients");
         bg.Worn["u-amiri"] = new List<string> { "club", "" }; Pump(host, a, b); Pump(host, a, b);
         Check(hg.Worn["u-amiri"][0] == "greatsword" && bg.Worn["u-amiri"][0] == "greatsword", "a non-owner cannot change someone else's equipment");
+
+        // ---- state comparison: the client logs where it differs from the host, once per change
+        for (int i = 0; i < 3; i++) Pump(host, a, b);
+        Check(ag.Logs.Count(l => l.StartsWith("State check: in step")) == 1 && ag.Logs.Count(l => l.StartsWith("State check")) == 1, "a client in step with the host says so once (" + ag.Logs.Count(l => l.StartsWith("State check")) + ")");
+        ag.Digest["party.Amiri.equip"] = "0=Club"; ag.Digest["only.here"] = "1"; for (int i = 0; i < 3; i++) Pump(host, a, b);
+        string diff = ag.Logs.LastOrDefault(l => l.StartsWith("State check")) ?? "";
+        Check(diff.Contains("2 of 2 values differ") && diff.Contains("party.Amiri.equip: host=0=Greatsword here=0=Club") && diff.Contains("only.here: host=(none) here=1"), "differences are named with both values (" + diff + ")");
+        ag.Digest["party.Amiri.equip"] = "0=Greatsword"; ag.Digest.Remove("only.here");
+        Check(host.AddMarker() == 1 && host.AddMarker() == 2 && hg.Logs.Any(l => l.Contains("=== MARKER 2 ===")), "markers are numbered and written to the log");
 
         // ---- stale corrections: only the newest is applied after a stall
         Thread.Sleep(900); for (int i = 0; i < 20; i++) { host.Update(0.3f); Thread.Sleep(5); }

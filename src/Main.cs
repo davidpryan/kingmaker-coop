@@ -14,6 +14,7 @@ using UnityModManagerNet;
 
 namespace KingmakerCoop
 {
+    [EnableReloading]
     public static class Main
     {
         public const string ModTag = "KingmakerCoop";
@@ -24,6 +25,8 @@ namespace KingmakerCoop
         static bool _enabled;
         static readonly List<string> _hookErrors = new List<string>();
         static int _hooksInstalled, _hooksWanted;
+        static HarmonyInstance _harmony;
+        static string _markerNote = "";
 
         static string _name = "Player";
         static string _address = "127.0.0.1";
@@ -51,7 +54,8 @@ namespace KingmakerCoop
 
             // Each hook is installed on its own, so one wrong name does not take the others down,
             // and the window shows how many of them took.
-            HarmonyInstance harmony = HarmonyInstance.Create(modEntry.Info.Id);
+            _hookErrors.Clear(); _hooksInstalled = 0; _hooksWanted = 0;
+            HarmonyInstance harmony = _harmony = HarmonyInstance.Create(modEntry.Info.Id);
             // The game's public Run(cmd) only forwards to an internal Run(cmd, fromQueue, doNotClearQueue), which is
             // also what starts queued orders. Hooking the inner one catches both; the outer one is the fallback.
             if (!Hook(harmony, "unit orders, inner", typeof(UnitCommands), "Run", new[] { typeof(UnitCommand), typeof(bool), typeof(bool) }, "RunPrefix", true))
@@ -59,12 +63,32 @@ namespace KingmakerCoop
             Hook(harmony, "damage (clients will apply their own damage)", typeof(RuleDealDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "OutcomePrefix");
             Hook(harmony, "healing (clients will apply their own healing)", typeof(RuleHealDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "OutcomePrefix");
             modEntry.Logger.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted);
+            try { _bridge.LogEnvironment(modEntry.Info.Version); _bridge.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted); }
+            catch (Exception ex) { modEntry.Logger.Log("Could not write the environment to the log: " + ex.Message); }
 
             TrySteam();
 
             modEntry.OnToggle = OnToggle;
             modEntry.OnUpdate = OnUpdate;
             modEntry.OnGUI = OnGUI;
+            modEntry.OnUnload = OnUnload;
+            return true;
+        }
+
+        /// <summary>
+        /// Lets Unity Mod Manager's Reload button swap in a new build without restarting the game:
+        /// leave any session and take every hook back out, so the new copy starts clean.
+        /// </summary>
+        static bool OnUnload(UnityModManager.ModEntry modEntry)
+        {
+            try
+            {
+                _bridge.Log("Unloading for a reload");
+                _session.Stop();
+                if (_harmony != null) _harmony.UnpatchAll(modEntry.Info.Id);
+            }
+            catch (Exception ex) { modEntry.Logger.Log("Unload failed: " + ex); }
+            _enabled = false;
             return true;
         }
 
@@ -140,7 +164,9 @@ namespace KingmakerCoop
             }
 
             try { _session.Update(dt); }
-            catch (Exception ex) { modEntry.Logger.Log("Update failed: " + ex); }
+            catch (Exception ex) { _bridge.Log("Update failed: " + ex); }
+            try { _bridge.Tick(dt, _session); }
+            catch (Exception ex) { modEntry.Logger.Log("Diagnostics failed: " + ex.Message); }
         }
 
         /// <summary>True when this machine must leave damage and healing to the host.</summary>
@@ -156,7 +182,7 @@ namespace KingmakerCoop
             try { return _bridge.OnLocalRun(_session, commands, cmd); }
             catch (Exception ex)
             {
-                _mod.Logger.Log("Order hook failed: " + ex);
+                _bridge.Log("Order hook failed: " + ex);
                 return true;
             }
         }
@@ -171,6 +197,12 @@ namespace KingmakerCoop
                 GUILayout.Label("WARNING: no game hooks could be installed. The mod does not match this game version and will do nothing.");
 
             GUILayout.Label("Status: " + _session.Status + "   (hooks " + _hooksInstalled + "/" + _hooksWanted + ")");
+
+            // For testing: drop a numbered line in this copy's log, so "after marker 3 I looted the chest" can be matched up.
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Mark this moment in the log", GUILayout.Width(240))) _markerNote = "Marker " + _session.AddMarker() + " written";
+            GUILayout.Label(_markerNote);
+            GUILayout.EndHorizontal();
 
             if (_session.Mode == SessionMode.Offline) { OfflineGUI(modEntry); return; }
 
@@ -381,7 +413,9 @@ namespace KingmakerCoop
         /// </summary>
         static bool OutcomePrefix()
         {
-            return !Main.HostDecidesOutcomes;
+            if (!Main.HostDecidesOutcomes) return true;
+            GameBridge.OutcomesSkipped++;
+            return false;
         }
     }
 }

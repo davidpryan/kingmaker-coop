@@ -52,6 +52,11 @@ namespace KingmakerCoop
         List<string> OtherMods { get; }
         /// <summary>Keep the game running while its window is not focused, so an alt-tabbed player does not stall the session.</summary>
         void KeepRunningInBackground(bool on);
+
+        // ---- diagnostics
+        /// <summary>A summary of this game's state as named values (party hit points, equipment, gold, unit counts...).
+        /// The host sends its own every few seconds and clients log where theirs differs.</summary>
+        Dictionary<string, string> GetDigest();
         void Log(string text);
     }
 
@@ -92,6 +97,13 @@ namespace KingmakerCoop
         public List<string> Warnings { get; private set; }
         readonly Dictionary<int, double> _lastResync = new Dictionary<int, double>();
         const double ResyncCooldownSeconds = 30;
+
+        // ---- diagnostics
+        const float DigestInterval = 5f;
+        float _digestTimer;
+        string _lastDigestReport = "";
+        /// <summary>Why the most recent OnLocalCommand answered as it did (for the log).</summary>
+        public string LastVerdict { get; private set; }
 
         /// <summary>
         /// True on a joined client: the host decides damage, healing and what non-party units do,
@@ -278,20 +290,27 @@ namespace KingmakerCoop
         /// </summary>
         public bool OnLocalCommand(string unitId, CommandMsg cmd, bool isPartyMember = true)
         {
+            LastVerdict = "no session";
             if (Mode == SessionMode.Offline) return true;
             if (Mode == SessionMode.Client && !_welcomed) return true;
             // Enemies and NPCs, and anything the rules force on a unit (attacks of opportunity, fleeing...),
             // are decided by the host alone, whoever owns the unit.
             if (!isPartyMember || (cmd != null && cmd.HostDecided))
             {
-                if (Mode == SessionMode.Client) return false;
+                if (Mode == SessionMode.Client) { LastVerdict = "cancelled here: the host decides this"; return false; }
                 if (cmd != null && _connToPlayer.Count > 0) ToPlayers(Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd }));
+                LastVerdict = cmd != null ? "host decides: run and sent" : "host decides: run, not a kind that is sent";
                 return true;
             }
             // Kinds the mod cannot send (talking to someone, area exits, camping...) run on the host only, and there
             // for every party member, so a host action that moves the whole party is not held up by others' characters.
-            if (cmd == null) return Mode == SessionMode.Host;
-            if (OwnerOf(unitId) != LocalId) return false;      // someone else's character
+            if (cmd == null)
+            {
+                LastVerdict = Mode == SessionMode.Host ? "run on host only: not a kind that is sent" : "cancelled here: not a kind that is sent, host only";
+                return Mode == SessionMode.Host;
+            }
+            if (OwnerOf(unitId) != LocalId) { LastVerdict = "cancelled here: belongs to " + PlayerName(OwnerOf(unitId)); return false; }
+            LastVerdict = "run and sent";
             var data = Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd });
             if (Mode == SessionMode.Host) ToPlayers(data);
             else _net.Send(_hostConn, data);
@@ -315,7 +334,7 @@ namespace KingmakerCoop
                 try { Handle(e); }
                 catch (Exception ex)
                 {
-                    _game.Log("Bad network event from connection " + e.ConnId + ": " + ex.Message);
+                    _game.Log("Bad network event from connection " + e.ConnId + ": " + ex);
                     if (Mode == SessionMode.Host) _net.Disconnect(e.ConnId);
                 }
             }
@@ -335,7 +354,19 @@ namespace KingmakerCoop
             {
                 _belongingsTimer = 0;
                 try { SyncBelongingsTick(); }
-                catch (Exception ex) { _game.Log("Belongings sync failed: " + ex.Message); }
+                catch (Exception ex) { _game.Log("Belongings sync failed: " + ex); }
+
+                _digestTimer += BelongingsInterval;
+                if (_digestTimer >= DigestInterval)
+                {
+                    _digestTimer = 0;
+                    try
+                    {
+                        if (Mode == SessionMode.Host && _connToPlayer.Count > 0 && _game.InGame)
+                            ToPlayers(Protocol.Encode(new Message { Type = MsgType.Digest, Values = _game.GetDigest() }));
+                    }
+                    catch (Exception ex) { _game.Log("Digest failed: " + ex); }
+                }
             }
 
             if (Mode == SessionMode.Host)
@@ -349,7 +380,7 @@ namespace KingmakerCoop
                 }
 
                 try { HandoffTick(dt); }
-                catch (Exception ex) { _handoff = Handoff.Idle; _game.Log("Automatic save failed: " + ex.Message); }
+                catch (Exception ex) { _handoff = Handoff.Idle; _game.Log("Automatic save failed: " + ex); }
 
                 _lobbyTimer += dt;
                 if (_lobbyTimer >= LobbyInterval) { _lobbyTimer = 0; RefreshParty(); }
@@ -579,6 +610,10 @@ namespace KingmakerCoop
                     if (_welcomed && OwnerOf(m.UnitId) != LocalId) _wantedEquip[m.UnitId] = m.Slots;
                     break;
 
+                case MsgType.Digest:
+                    if (_welcomed && _game.InGame && !AreaMismatch) CompareDigest(m.Values);
+                    break;
+
                 case MsgType.SaveBegin:
                     if (!_welcomed) break;
                     _incomingAuto = m.AutoLoad;
@@ -610,6 +645,7 @@ namespace KingmakerCoop
                         if (File.Exists(target)) File.Delete(target);
                         File.Move(temp, target);
                         _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear();
+                        _game.Log("Host's save received: " + received.Length + " bytes, automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
                         if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
                             SaveNotice = "Loading the host's save...";
                         else
@@ -643,6 +679,7 @@ namespace KingmakerCoop
                     _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveChunk, Bytes = chunk }));
                 }
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveEnd }));
+                _game.Log("Sending save '" + newest.Name + "' (" + all.Length + " bytes) to " + _connToPlayer.Count + " player(s)");
                 SaveNotice = "Sending '" + newest.Name + "' (" + (all.Length / 1024) + " KB, saved " + newest.LastWriteTime.ToString("HH:mm:ss") + ") to " + _connToPlayer.Count + " player(s).";
             }
             catch (Exception ex) { SaveNotice = "Could not send save: " + ex.Message; }
@@ -691,6 +728,37 @@ namespace KingmakerCoop
             _game.Log(text);
             return text;
         }
+
+        /// <summary>Client: log where this game's state differs from the host's summary. Says so again only when the picture changes.</summary>
+        void CompareDigest(Dictionary<string, string> host)
+        {
+            Dictionary<string, string> mine = _game.GetDigest();
+            var differences = new List<string>();
+            foreach (var kv in host)
+            {
+                string here;
+                if (!mine.TryGetValue(kv.Key, out here)) differences.Add(kv.Key + ": host=" + kv.Value + " here=(none)");
+                else if (here != kv.Value) differences.Add(kv.Key + ": host=" + kv.Value + " here=" + here);
+            }
+            foreach (var kv in mine)
+                if (!host.ContainsKey(kv.Key)) differences.Add(kv.Key + ": host=(none) here=" + kv.Value);
+
+            string report = differences.Count == 0
+                ? "State check: in step with the host (" + host.Count + " values)"
+                : "State check: " + differences.Count + " of " + host.Count + " values differ - " + string.Join("; ", differences.Take(25).ToArray()) + (differences.Count > 25 ? "; ..." : "");
+            if (report == _lastDigestReport) return;
+            _lastDigestReport = report;
+            _game.Log(report);
+        }
+
+        /// <summary>Write a numbered marker to the log, so the person testing can say "after marker 3 I looted the chest".</summary>
+        public int AddMarker()
+        {
+            _markers++;
+            _game.Log("=== MARKER " + _markers + " === (" + Mode + ", " + Status + ")");
+            return _markers;
+        }
+        int _markers;
 
         /// <summary>Client: ask the host for a fresh save because this game has drifted.</summary>
         public void RequestResync()
@@ -765,7 +833,7 @@ namespace KingmakerCoop
                     string sent;
                     if (_sentEquip.TryGetValue(slot.UnitId, out sent) && sent == key) continue;
                     _sentEquip[slot.UnitId] = key;
-                    _game.Log("Sending equipment of " + slot.Name + ": " + worn.Count(x => x != "") + " items worn");
+                    _game.Log("Sending equipment of " + slot.Name + ": " + string.Join(" ", worn.Select((g, i) => g == "" ? null : i + "=" + (g.Length > 8 ? g.Substring(0, 8) : g)).Where(x => x != null).ToArray()));
                     var data = Protocol.Encode(new Message { Type = MsgType.Equip, UnitId = slot.UnitId, Slots = worn });
                     if (Mode == SessionMode.Host) ToPlayers(data);
                     else _net.Send(_hostConn, data);
@@ -813,6 +881,7 @@ namespace KingmakerCoop
                 if (_connToPlayer.Count == 0) { _handoff = Handoff.Idle; return; }
                 if (_game.BeginSave())
                 {
+                    _game.Log("Saving for the others: " + _handoffReason);
                     _handoff = Handoff.Saving;
                     _handoffTimer = 0;
                     SaveNotice = "Saving for the others (" + _handoffReason + ")...";

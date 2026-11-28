@@ -20,18 +20,20 @@ namespace UnityEngine {
         public static void BeginHorizontal(params GUILayoutOption[] o) { } public static void EndHorizontal() { }
         public static GUILayoutOption Width(float w) { return null; }
         public static bool Toggle(bool v, string t, params GUILayoutOption[] o) { return v; } }
-    public static class Application { public static string persistentDataPath; public static string version; public static bool runInBackground; }
+    public static class Application { public static string persistentDataPath; public static string version; public static string unityVersion; public static bool runInBackground; }
+    public static class SystemInfo { public static string operatingSystem; }
     public static class GUIUtility { public static string systemCopyBuffer; }
     public static class Time { public static float unscaledDeltaTime; public static float realtimeSinceStartup; }
 }
 namespace UnityModManagerNet {
+    [AttributeUsage(AttributeTargets.Class)] public class EnableReloadingAttribute : Attribute { }
     public class UnityModManager { public class ModInfo { public string Id; public string Version; }
-        public static List<ModEntry> modEntries;
-        public class ModEntry { public string Path; public bool Active; public ModInfo Info; public ModLogger Logger; public Func<ModEntry, bool, bool> OnToggle; public Action<ModEntry, float> OnUpdate; public Action<ModEntry> OnGUI;
+        public static List<ModEntry> modEntries; public static Version version;
+        public class ModEntry { public string Path; public bool Active; public ModInfo Info; public ModLogger Logger; public Func<ModEntry, bool, bool> OnToggle; public Action<ModEntry, float> OnUpdate; public Func<ModEntry, bool> OnUnload; public Action<ModEntry> OnGUI;
             public class ModLogger { public void Log(string s) { } } } }
 }
 namespace Harmony12 {
-    public class HarmonyInstance { public static HarmonyInstance Create(string id) { return new HarmonyInstance(); } public void PatchAll(System.Reflection.Assembly a) { }
+    public class HarmonyInstance { public static HarmonyInstance Create(string id) { return new HarmonyInstance(); } public void PatchAll(System.Reflection.Assembly a) { } public void UnpatchAll(string id = null) { }
         public void Patch(System.Reflection.MethodBase original, HarmonyMethod prefix = null, HarmonyMethod postfix = null, HarmonyMethod transpiler = null) { } }
     public class HarmonyMethod { public HarmonyMethod(System.Reflection.MethodInfo m) { } }
     public static class AccessTools { public static System.Reflection.MethodInfo Method(Type t, string name, Type[] args = null, Type[] generics = null) { return null; } }
