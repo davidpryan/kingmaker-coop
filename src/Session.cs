@@ -177,6 +177,11 @@ namespace KingmakerCoop
         InventoryState _prevLocal;          // client: local totals after the last apply
         readonly Dictionary<string, double> _lootGrace = new Dictionary<string, double>();
         double _goldGraceUntil;
+        // Client, after a deal made here: until the host's inventory shows the deal (or TradeHoldSeconds pass), its
+        // gold and the traded items are not taken from the host, whose last figures may still be from before the deal.
+        const double TradeHoldSeconds = 2 * InventoryResendInterval;
+        double _tradeHoldUntil;
+        readonly HashSet<string> _tradeItems = new HashSet<string>();
         readonly Dictionary<string, string> _sentEquip = new Dictionary<string, string>();        // unit -> joined slots we last sent
         readonly Dictionary<string, List<string>> _wantedEquip = new Dictionary<string, List<string>>(); // unit -> slots its owner reported
 
@@ -286,7 +291,7 @@ namespace KingmakerCoop
             _saveQueue.Clear();
             _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _lastHandoffAt = -1000; StoryResyncs = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; FlagsCopied = 0; _heldDigest = null;
-            _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear();
+            _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
             HostArea = "";
             Status = "Offline";
@@ -738,7 +743,7 @@ namespace KingmakerCoop
                         File.WriteAllBytes(temp, received.ToArray());
                         if (File.Exists(target)) File.Delete(target);
                         File.Move(temp, target);
-                        _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear();
+                        _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
                         _game.Log("Host's save received: " + received.Length + " bytes, automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
                         if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
                             SaveNotice = "Loading the host's save...";
@@ -961,9 +966,16 @@ namespace KingmakerCoop
         /// </summary>
         public void NoteLocalTrade(IEnumerable<string> itemGuids)
         {
-            foreach (string guid in itemGuids) _lootGrace[guid] = _now + LootGraceSeconds;
+            if (_tradeHoldUntil <= _now) _tradeItems.Clear();
+            foreach (string guid in itemGuids) { _lootGrace[guid] = _now + LootGraceSeconds; _tradeItems.Add(guid); }
             _goldGraceUntil = _now + LootGraceSeconds;
             _prevLocal = null;
+            // The grace above only keeps a surplus. After a purchase the client has LESS gold than the host's last
+            // figure (sent before the host made the same deal), and ApplyInventory always fills a shortfall: the
+            // gold went back up, and the grace then kept that surplus when the host's new figure came. Seen in the
+            // game as "gold: host=597 here=622" four seconds after a purchase. So hold gold and the traded items
+            // until the host's figures match this copy's again; the time limit lets a refused deal settle to the host.
+            _tradeHoldUntil = _now + TradeHoldSeconds;
         }
 
         Dictionary<string, string> _sentFlags, _hostFlags;
@@ -1044,9 +1056,28 @@ namespace KingmakerCoop
             }
 
             foreach (string expired in _lootGrace.Where(kv => kv.Value <= _now).Select(kv => kv.Key).ToList()) _lootGrace.Remove(expired);
-            _game.ApplyInventory(_hostInventory, _lootGrace.Keys, _goldGraceUntil > _now);
+            _game.ApplyInventory(TradeHeld(local), _lootGrace.Keys, _goldGraceUntil > _now);
             _prevLocal = _game.GetInventory();
         }
+
+        /// <summary>Client: the host's inventory to apply, with gold and traded items left as they are here while a
+        /// local deal waits for the host's figures to show it (see NoteLocalTrade).</summary>
+        InventoryState TradeHeld(InventoryState local)
+        {
+            if (_tradeHoldUntil <= 0) return _hostInventory;
+            bool shown = _hostInventory.Gold == local.Gold && _tradeItems.All(g => Count(_hostInventory, g) == Count(local, g));
+            if (shown || _tradeHoldUntil <= _now)
+            {
+                _game.Log(shown ? "Host's inventory shows the deal made here" : "Host's inventory still does not show the deal made here after " + TradeHoldSeconds + " s; taking the host's figures");
+                _tradeHoldUntil = 0; _tradeItems.Clear();
+                return _hostInventory;
+            }
+            var held = new InventoryState { Gold = local.Gold, Xp = _hostInventory.Xp, Items = new Dictionary<string, int>(_hostInventory.Items) };
+            foreach (string g in _tradeItems) { int n = Count(local, g); if (n > 0) held.Items[g] = n; else held.Items.Remove(g); }
+            return held;
+        }
+
+        static int Count(InventoryState inv, string guid) { int n; inv.Items.TryGetValue(guid, out n); return n; }
 
         void SyncEquipment()
         {

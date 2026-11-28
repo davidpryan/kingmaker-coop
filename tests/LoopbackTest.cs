@@ -99,6 +99,9 @@ static class LoopbackTest {
     /// <summary>Let simulated time pass quickly (half a second per step) while messages still get through.</summary>
     static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); Thread.Sleep(6); } }
 
+    /// <summary>Like Fast, and says whether bad() was ever true after a step.</summary>
+    static bool Ever(double seconds, Func<bool> bad, params Session[] s) { bool seen = false; for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); Thread.Sleep(6); seen |= bad(); } return seen; }
+
     static int Main() {
         // protocol round trip
         var cmd = new CommandMsg { UnitId = "u1", Kind = CommandKind.Ability, HasPoint = true, X = 1.5f, Y = -2, Z = 3, ApproachRadius = 0.3f, TargetUnitId = "t", AbilityGuid = "abc", SpellbookGuid = "sb" };
@@ -413,6 +416,43 @@ static class LoopbackTest {
             s3.Join("127.0.0.1", 47833, "Menu"); Fast(40, sh, s1, s2, s3);
             Check(jh.SavesStarted == savesBefore + 1, "a joiner at the main menu is sent a save (" + (jh.SavesStarted - savesBefore) + ")");
             sh.Stop(); s1.Stop(); s2.Stop(); s3.Stop();
+        }
+
+        // a client's game message is not sent before the host has welcomed it
+        {
+            var wh = new FakeGame("wh"); var wc = new FakeGame("wc");
+            var sh = new Session(wh); var sc = new Session(wc);
+            sh.StartHost(47951, "H"); sc.Join("127.0.0.1", 47951, "C");
+            for (int i = 0; i < 100 && sc.Status != "Connected, joining..."; i++) { sc.Update(0.05f); Thread.Sleep(10); }
+            sc.SendGame("trade", new Dictionary<string, string> { { "money", "-1" } }); Pump(sh, sc);
+            sc.SendGame("trade", new Dictionary<string, string> { { "money", "-2" } }); Pump(sh, sc);
+            Check(sc.Status == "Joined" && wh.GameMessages.Count == 1 && wh.GameMessages[0].EndsWith("money=-2"), "a client's game message before its welcome is dropped, one after it arrives (" + string.Join(" | ", wh.GameMessages.ToArray()) + ")");
+            sh.Stop(); sc.Stop();
+        }
+
+        // a deal made on a client: the host's figures from before the deal must not be put back
+        {
+            var th = new FakeGame("th"); var tc = new FakeGame("tc");
+            th.Inv.Gold = tc.Inv.Gold = 622; th.Chest["scroll"] = 5;
+            var sh = new Session(th); var sc = new Session(tc);
+            sh.StartHost(47952, "H"); sc.Join("127.0.0.1", 47952, "C"); Fast(8, sh, sc);
+            // buy a scroll for 25, sell a potion for 10 (the hook tells the session just before the deal is closed)
+            sc.SendGame("trade", new Dictionary<string, string> { { "buy.scroll", "1" }, { "sell.potion", "1" }, { "money", "-15" } });
+            sc.NoteLocalTrade(new[] { "scroll", "potion" });
+            tc.Inv.Gold = 607; tc.Inv.Items["scroll"] = 1; tc.Inv.Items["potion"] = 2;
+            Func<bool> bounced = () => tc.Inv.Gold != 607 || tc.Inv.Items["potion"] != 2 || tc.Inv.Items["scroll"] != 1;
+            bool early = Ever(2, bounced, sc);   // the host has not made the deal yet: its last figures predate it
+            th.Inv.Gold = 607; th.Inv.Items["scroll"] = 1; th.Inv.Items["potion"] = 2;   // now it has
+            bool later = Ever(12, bounced, sh, sc);
+            Check(!early && !later && th.Inv.Gold == 607, "after a client's deal its gold and traded items do not flicker back to the host's older figures (early " + early + ", later " + later + ", gold " + tc.Inv.Gold + ")");
+            Check(!th.Logs.Any(l => l.StartsWith("Loot from") || l.StartsWith("Gold from")) && th.Chest["scroll"] == 5, "items from a local deal are not reported to the host as loot");
+            // a deal the host never makes: the client settles to the host's figures after the time limit
+            sc.NoteLocalTrade(new[] { "scroll" }); tc.Inv.Gold = 582; tc.Inv.Items["scroll"] = 2;
+            Fast(3, sh, sc);
+            bool heldThenSettled = tc.Inv.Gold == 582;
+            Fast(12, sh, sc);
+            Check(heldThenSettled && tc.Inv.Gold == 607 && tc.Inv.Items["scroll"] == 1, "a deal the host does not make is undone after the time limit (gold " + tc.Inv.Gold + ")");
+            sh.Stop(); sc.Stop();
         }
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");

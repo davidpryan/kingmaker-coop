@@ -218,6 +218,10 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 
 - A vendor's stock is the same on two copies after the same save, so a client's purchase is found in the host's stock.
 - A conversation's own actions (items, experience, fights, opening a vendor) are safe to run on every copy.
+- The gold flicker after a client's purchase (run 1128k-q: "gold: host=597 here=622") came from the client applying
+  the host's pre-deal inventory: `ApplyInventory` always fills a gold or item shortfall, and the gold grace only keeps
+  a surplus. Reproduced against the fake game only; the fix (hold gold and traded items until the host's figures
+  match, at most 10 s) has not been run in the game.
 
 - `UnlockableFlagsManager.Unlock` / `SetFlagValue` / `Lock` on a client have no side effects beyond the flag itself.
 - A client that loads an older save than the host's state is brought into step by corrections and the state check.
