@@ -2,6 +2,26 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-27 — the game loads the mod: hooks 3 of 3
+
+First run of the mod inside the game (macOS test copy, game 2.1.7b, Unity Mod Manager 0.33.3). From the manager's
+`Log.txt`: `[KingmakerCoop] Version '0.4.0'. Loading.` / `Hooks installed: 3 of 3` / `Active.` / `LOADED 1/1 MODS`,
+no errors. The owner confirms the mod window shows hooks 3/3.
+
+What this shows: the DLL loads, the three Harmony patches attach to real methods, the window draws.
+What it does not show: anything about hosting, joining or sync. No session has been started yet.
+
+Steam: the window says "Waiting for the game to start Steam". Expected cause (not confirmed): the test copy was
+started outside Steam, so the game has no Steam session. Likely fix to try with the owner's approval: a
+`steam_appid.txt` containing `640820` beside the app, with the Steam client running.
+
+Next steps, in order:
+1. Solo smoke test: load a save, press "Host a game" (direct), then move, fight and loot as usual. The game should
+   behave exactly as without the mod. Read `Log.txt` afterwards.
+2. Two copies on one machine joined over 127.0.0.1.
+3. Steam session in the test copy, then the first lobby test.
+4. Then vendors, then dialogue.
+
 ## 2026-11-27 — test copy starts with Unity Mod Manager; mod was in the wrong folder
 
 - The owner started the test copy: it runs, Unity Mod Manager 0.33.3 injected, game version read as 2.1.7b.
