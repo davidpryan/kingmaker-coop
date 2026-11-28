@@ -68,6 +68,22 @@ namespace KingmakerCoop
         void Log(string text);
     }
 
+    /// <summary>
+    /// Optional, next to IGame: story state that can be corrected in place, without loading the host's save.
+    /// Implemented by GameBridge; a game that does not implement it keeps the old behaviour (every story
+    /// difference is settled by loading the host's save).
+    /// </summary>
+    public interface IStoryRepair
+    {
+        /// <summary>The state-check keys (for example "story.quests") this copy may be able to correct in place.</summary>
+        ICollection<string> PatchableStoryKeys { get; }
+        /// <summary>Host: the detail behind these keys, as named values. Keys it cannot describe are left out.</summary>
+        Dictionary<string, string> GetStoryDetail(ICollection<string> keys);
+        /// <summary>Client: make this copy match the host's detail for these keys. Returns the keys it refused or could
+        /// not correct (empty when it applied all of them). Must log its own reasons.</summary>
+        ICollection<string> ApplyStoryDetail(ICollection<string> keys, Dictionary<string, string> detail);
+    }
+
     public enum SessionMode { Offline, Host, Client }
 
     /// <summary>
@@ -125,6 +141,27 @@ namespace KingmakerCoop
         readonly HashSet<int> _awaitingReady = new HashSet<int>();   // host: players still loading the last save
         /// <summary>How many saves this session has asked for or sent because story state differed (for the log and tests).</summary>
         public int StoryResyncs { get; private set; }
+
+        // ---- story repair in place ("patch first, reload last")
+        // A story key that differs is first corrected in place from the host's detail (game messages repair.ask and
+        // repair.data, answered by the host's IStoryRepair). Only if that is refused, or the key still differs after
+        // MaxRepairTries or RepairGiveUpSeconds, does the client ask for the host's save as before.
+        public const string RepairAskTopic = "repair.ask", RepairDataTopic = "repair.data";
+        /// <summary>Client: try to correct story differences in place before asking for the host's save.</summary>
+        public bool RepairInPlace = true;
+        const int MaxRepairTries = 2;
+        const double RepairAnswerSeconds = 10;     // an ask without an answer by then counts as a spent try
+        const double RepairGiveUpSeconds = 30;     // from the first try: after this, load the save
+        const double RepairAnswerGapSeconds = 3;   // host: between two answers to the same player
+        const int MaxRepairValues = 4500;          // below the 5000 values Protocol accepts in one game message
+        readonly Dictionary<string, int> _repairTries = new Dictionary<string, int>();
+        readonly HashSet<string> _repairRefused = new HashSet<string>();
+        double _repairAskDue, _repairFirstAt = -1;
+        string _repairLastSaid = "";
+        readonly Dictionary<int, double> _repairAnsweredAt = new Dictionary<int, double>();   // host: player -> time
+        /// <summary>How many repair answers this client has applied, and how many it asked for (for the log and tests).</summary>
+        public int StoryRepairsApplied { get; private set; }
+        public int StoryRepairsAsked { get; private set; }
 
         // ---- test bot plumbing
         /// <summary>A bot message arrived: sender's player id (0 = host) and text.</summary>
@@ -289,7 +326,7 @@ namespace KingmakerCoop
             _lastPartyKey = "";
             _incomingSave = null;
             _saveQueue.Clear();
-            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _lastHandoffAt = -1000; StoryResyncs = 0;
+            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _lastHandoffAt = -1000; StoryResyncs = 0; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; FlagsCopied = 0; _heldDigest = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
@@ -609,6 +646,8 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Game:
+                    if (m.Text == RepairAskTopic) { AnswerRepair(conn, player, m.Values); break; }
+                    if (m.Text == RepairDataTopic) break;
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
                     break;
 
@@ -707,6 +746,8 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Game:
+                    if (m.Text == RepairDataTopic) { if (_welcomed) OnRepairData(m.Values); break; }
+                    if (m.Text == RepairAskTopic) break;
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
                     break;
 
@@ -843,6 +884,7 @@ namespace KingmakerCoop
         {
             Dictionary<string, string> mine = _game.GetDigest();
             var differences = new List<string>();
+            var storyKeys = new List<string>();
             bool storyDiffers = false;
             foreach (var kv in host)
             {
@@ -850,15 +892,16 @@ namespace KingmakerCoop
                 if (!mine.TryGetValue(kv.Key, out here)) differences.Add(kv.Key + ": host=" + kv.Value + " here=(none)");
                 else if (here != kv.Value && !CloseEnough(kv.Key, kv.Value, here)) differences.Add(kv.Key + ": host=" + kv.Value + " here=" + here);
                 else continue;
-                if (kv.Key.StartsWith(StoryPrefix)) storyDiffers = true;
+                if (kv.Key.StartsWith(StoryPrefix)) { storyDiffers = true; storyKeys.Add(kv.Key); }
             }
 
             // Story state (quests, flags, who is in the party, levels, the calendar) cannot be patched piece by
             // piece, so a difference there is settled by loading the host's save - but only when it is real, has
             // lasted (unless the host says something just happened), and this game is not fresh from a loading screen.
             _storyDiffStreak = storyDiffers ? _storyDiffStreak + 1 : 0;
-            if (!storyDiffers) _fruitlessReloads = 0;
-            if (storyDiffers && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettleSeconds && _incomingSave == null && _now >= _resyncAnswerDue)
+            if (!storyDiffers) { _fruitlessReloads = 0; ResetRepair(); }
+            if (storyDiffers && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettleSeconds && _incomingSave == null && _now >= _resyncAnswerDue
+                && !TryRepair(storyKeys))
             {
                 _storyDiffStreak = 0;
                 _resyncAnswerDue = _now + ResyncAnswerSeconds;   // one request at a time: give the host's save time to be made and arrive
@@ -892,6 +935,123 @@ namespace KingmakerCoop
             if (report == _lastDigestReport) return;
             _lastDigestReport = report;
             _game.Log(report);
+        }
+
+        // ---------------------------------------------------------------- story repair in place
+
+        void ResetRepair()
+        {
+            _repairTries.Clear(); _repairRefused.Clear(); _repairAskDue = 0; _repairFirstAt = -1; _repairLastSaid = "";
+        }
+
+        /// <summary>Client: say a repair line once per distinct text, so a check every five seconds does not flood the log.</summary>
+        void RepairSay(string text) { if (text == _repairLastSaid) return; _repairLastSaid = text; _game.Log(text); }
+
+        /// <summary>
+        /// Client, when story keys differ and a save would otherwise be asked for: ask the host for the detail behind
+        /// them instead. True while an in-place repair is being tried (no save is asked for this time); false to fall
+        /// back to loading the host's save. Never delays a "stuck" request (RequestResync), which does not come here.
+        /// </summary>
+        bool TryRepair(List<string> keys)
+        {
+            var repair = _game as IStoryRepair;
+            if (!RepairInPlace || repair == null || keys.Count == 0 || Mode != SessionMode.Client || !_welcomed) return false;
+            ICollection<string> patchable;
+            try { patchable = repair.PatchableStoryKeys; } catch (Exception ex) { _game.Log("Co-op: story repair unavailable: " + ex.Message); return false; }
+            keys.Sort(StringComparer.Ordinal);
+            string joined = string.Join(",", keys.ToArray());
+            var cannot = keys.Where(k => patchable == null || !patchable.Contains(k) || _repairRefused.Contains(k)).ToList();
+            if (cannot.Count > 0)
+            {
+                RepairSay("Co-op: " + string.Join(", ", cannot.ToArray()) + " cannot be corrected in place; loading the host's save instead");
+                _repairAskDue = 0;   // a late answer is not applied on top of the save
+                return false;
+            }
+            var spent = keys.Where(k => { int n; return _repairTries.TryGetValue(k, out n) && n >= MaxRepairTries; }).ToList();
+            if (spent.Count > 0 || (_repairFirstAt >= 0 && _now - _repairFirstAt >= RepairGiveUpSeconds))
+            {
+                RepairSay("Co-op: " + string.Join(", ", (spent.Count > 0 ? spent : keys).ToArray()) + " still differs after " + MaxRepairTries + " corrections in place; loading the host's save instead");
+                _repairAskDue = 0;
+                return false;
+            }
+            if (_now < _repairAskDue) return true;   // one request at a time: the last ask may still be answered
+            foreach (string k in keys) { int n; _repairTries.TryGetValue(k, out n); _repairTries[k] = n + 1; }
+            if (_repairFirstAt < 0) _repairFirstAt = _now;
+            _repairAskDue = _now + RepairAnswerSeconds;
+            StoryRepairsAsked++;
+            int attempt = keys.Max(k => _repairTries[k]);
+            _game.Log("Co-op: story state differs (" + joined + "); asking the host for the detail to correct it in place (try " + attempt + " of " + MaxRepairTries + ")");
+            _repairLastSaid = "";
+            _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = RepairAskTopic, Values = new Dictionary<string, string> { { "keys", joined } } }));
+            return true;
+        }
+
+        static List<string> RepairKeys(Dictionary<string, string> v)
+        {
+            string text; if (v == null || !v.TryGetValue("keys", out text) || string.IsNullOrEmpty(text)) return new List<string>();
+            return text.Split(',').Where(k => k.StartsWith(StoryPrefix)).Distinct().ToList();
+        }
+
+        /// <summary>Host: answer one client's repair.ask with the detail behind the keys it names, to that client only.</summary>
+        void AnswerRepair(int conn, PlayerInfo player, Dictionary<string, string> v)
+        {
+            List<string> keys = RepairKeys(v);
+            double last;
+            if (keys.Count == 0 || (_repairAnsweredAt.TryGetValue(player.Id, out last) && _now - last < RepairAnswerGapSeconds)) return;
+            _repairAnsweredAt[player.Id] = _now;
+            var answer = new Dictionary<string, string>();
+            var repair = _game as IStoryRepair;
+            if (repair == null) answer["none"] = "1";
+            else if (!_game.InGame || _game.StoryBusy) answer["busy"] = "1";
+            else
+            {
+                // One key at a time, so that a key too big for one game message (Protocol reads at most 5000 values)
+                // is left out and named, instead of making the whole message unreadable.
+                var tooBig = new List<string>();
+                foreach (string key in keys)
+                {
+                    Dictionary<string, string> part;
+                    try { part = repair.GetStoryDetail(new List<string> { key }) ?? new Dictionary<string, string>(); }
+                    catch (Exception ex) { _game.Log("Co-op: could not collect story detail (" + key + ") for " + player.Name + ": " + ex.Message); tooBig.Add(key); continue; }
+                    if (answer.Count + part.Count > MaxRepairValues) { tooBig.Add(key); continue; }
+                    foreach (var kv in part) answer[kv.Key] = kv.Value;
+                }
+                if (tooBig.Count > 0) answer["refuse"] = string.Join(",", tooBig.ToArray());
+            }
+            answer["keys"] = string.Join(",", keys.ToArray());
+            _game.Log("Co-op: " + player.Name + " asked for story detail (" + answer["keys"] + "); " + (answer.ContainsKey("none") ? "none to give" : answer.ContainsKey("busy") ? "busy, try again later" : "sent " + (answer.Count - 1) + " values"));
+            _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Game, Text = RepairDataTopic, Values = answer }));
+        }
+
+        /// <summary>Client: the host's detail arrived. Apply it in place; keys refused here go straight to a save next time.</summary>
+        void OnRepairData(Dictionary<string, string> v)
+        {
+            if (_repairAskDue == 0) return;   // not asked for (or already given up): ignore
+            _repairAskDue = 0;                // answered: the next check may ask again or fall back
+            List<string> keys = RepairKeys(v);
+            var repair = _game as IStoryRepair;
+            if (keys.Count == 0 || repair == null) return;
+            if (v.ContainsKey("none"))
+            {
+                foreach (string k in keys) _repairRefused.Add(k);
+                _game.Log("Co-op: the host cannot describe " + string.Join(", ", keys.ToArray()) + "; loading its save instead at the next check");
+                return;
+            }
+            string hostRefused;
+            if (v.TryGetValue("refuse", out hostRefused) && !string.IsNullOrEmpty(hostRefused))
+                foreach (string k in hostRefused.Split(',')) if (keys.Contains(k)) { _repairRefused.Add(k); _game.Log("Co-op: the host could not send the detail for " + k + "; loading its save instead at the next check"); }
+            keys = keys.Where(k => !_repairRefused.Contains(k)).ToList();
+            if (keys.Count == 0) return;
+            if (v.ContainsKey("busy")) { _game.Log("Co-op: the host is busy (conversation or loading); story correction postponed"); return; }
+            if (!_game.InGame || _game.StoryBusy || AreaMismatch || _incomingSave != null) { _game.Log("Co-op: story correction skipped (this copy is busy, in another area or receiving a save)"); return; }
+            ICollection<string> refused;
+            try { refused = repair.ApplyStoryDetail(keys, v) ?? new List<string>(); }
+            catch (Exception ex) { _game.Log("Co-op: story correction failed: " + ex); refused = keys; }
+            foreach (string k in refused) _repairRefused.Add(k);
+            StoryRepairsApplied++;
+            var applied = keys.Where(k => !refused.Contains(k)).ToArray();
+            _game.Log("Co-op: story corrected in place from the host's detail: " + (applied.Length == 0 ? "nothing" : string.Join(", ", applied))
+                + (refused.Count == 0 ? "" : "; refused here, so the host's save will be loaded: " + string.Join(", ", refused.ToArray())));
         }
 
         /// <summary>Positions are never identical on two machines; anything within three metres counts as the same place.</summary>
