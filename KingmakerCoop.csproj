@@ -13,7 +13,7 @@
     <KingmakerDir Condition="'$(KingmakerDir)' == '' and '$(IsMac)' != 'true'">C:/Program Files (x86)/Steam/steamapps/common/Pathfinder Kingmaker</KingmakerDir>
     <KingmakerDir Condition="'$(KingmakerDir)' == '' and '$(IsMac)' == 'true'">$(HOME)/Library/Application Support/Steam/steamapps/common/Pathfinder Kingmaker</KingmakerDir>
     <Managed Condition="'$(Managed)' == '' and '$(IsMac)' != 'true'">$(KingmakerDir)/Kingmaker_Data/Managed</Managed>
-    <!-- macOS: the app bundle name is a guess; if the build stops here, find Assembly-CSharp.dll inside the game folder and pass -p:Managed=... -->
+    <!-- macOS layout confirmed on a Steam install: Kingmaker.app/Contents/Resources/Data/Managed -->
     <Managed Condition="'$(Managed)' == '' and '$(IsMac)' == 'true'">$(KingmakerDir)/Kingmaker.app/Contents/Resources/Data/Managed</Managed>
   </PropertyGroup>
   <Target Name="CheckGameFiles" BeforeTargets="ResolveAssemblyReferences">

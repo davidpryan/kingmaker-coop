@@ -5,6 +5,7 @@ using System.Linq;
 using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Items;
+using Kingmaker.Blueprints.Root;
 using Kingmaker.EntitySystem.Persistence;
 using Kingmaker.Items;
 using Kingmaker.Items.Slots;
@@ -522,15 +523,14 @@ namespace KingmakerCoop
         }
 
         /// <summary>
-        /// GUESS: coins in loot are assumed to be ordinary items whose blueprint name contains "Gold" or "Money".
-        /// If that is wrong nothing is taken, the client's gold snaps back, and the coins stay for the host to pick up.
+        /// The game names its coin item in two places (BlueprintRoot.CoinItem and SystemMechanics.GoldCoin); both exist
+        /// in the game's code. Not yet seen in a running game: that coins lying in loot are stacks of one of these.
+        /// If they are not, nothing is taken, the client's gold snaps back, and the coins stay for the host to pick up.
         /// </summary>
         static bool LooksLikeCoins(ItemEntity item)
         {
-            string name = item.Blueprint.name ?? "";
-            return name.IndexOf("GoldCoin", StringComparison.OrdinalIgnoreCase) >= 0
-                || name.IndexOf("Money", StringComparison.OrdinalIgnoreCase) >= 0
-                || name.Equals("Gold", StringComparison.OrdinalIgnoreCase);
+            BlueprintRoot root = BlueprintRoot.Instance;
+            return item.Blueprint == root.CoinItem || item.Blueprint == root.SystemMechanics.GoldCoin;
         }
 
         public long TakeGold(long amount)

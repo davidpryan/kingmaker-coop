@@ -1,4 +1,6 @@
 // Type-check stand-ins for the game, Unity, Harmony and Unity Mod Manager APIs the mod uses.
+// Since 2026-11-27 the mod also compiles against the real game libraries (see NOTES.md); these stand-ins remain so the
+// code can be type-checked on a machine without the game.
 // NOT part of the mod. They only record what the mod assumes those APIs look like.
 using System;
 using System.Collections.Generic;
@@ -59,6 +61,7 @@ namespace Kingmaker.View.MapObjects { public class InteractionComponent : UnityE
 namespace Kingmaker.EntitySystem.Persistence { public class SaveInfo { } public class LoadingProcess { public static LoadingProcess Instance; public bool IsLoadingInProcess; }
     public class SaveManager { public bool CommitInProgress; public SaveInfo CreateNewSave(string name) { return null; } public SaveInfo LoadZipSave(string path) { return null; } } }
 namespace Kingmaker.Blueprints.Items { public class BlueprintItem : Kingmaker.Blueprints.BlueprintScriptableObject { } }
+namespace Kingmaker.Blueprints.Root { using Kingmaker.Blueprints.Items; public class SystemMechanicsRoot { public BlueprintItem GoldCoin; } public class BlueprintRoot { public static BlueprintRoot Instance; public BlueprintItem CoinItem; public SystemMechanicsRoot SystemMechanics; } }
 namespace Kingmaker.Items { using Kingmaker.Blueprints.Items;
     public class ItemEntity { public BlueprintItem Blueprint; public int Count; public Kingmaker.Items.Slots.ItemSlot HoldingSlot; }
     public class ItemsCollection { public List<ItemEntity> Items; public void Add(BlueprintItem b, int n) { } public void Remove(BlueprintItem b, int n) { } } }

@@ -1,0 +1,21 @@
+#!/bin/bash
+# Builds KingmakerCoop.dll with Mono's mcs, for machines without the .NET SDK.
+# Usage: tools/build-mcs.sh "<folder containing Assembly-CSharp.dll>" "<path to 0Harmony12.dll>" [path to UnityModManager.dll]
+# Without the third argument it compiles against tools/UnityModManagerRef.cs, a signatures-only stand-in
+# built as a separate assembly named UnityModManager (never compile that file into the mod itself).
+set -euo pipefail
+MANAGED="$1"; HARMONY="$2"; UMM="${3:-}"
+OUT="$(cd "$(dirname "$0")/.." && pwd)/bin/mcs"
+mkdir -p "$OUT/ref"
+if [ -z "$UMM" ]; then
+  mcs -langversion:6 -target:library -nostdlib -noconfig -out:"$OUT/ref/UnityModManager.dll" \
+      -r:"$MANAGED/mscorlib.dll" -r:"$MANAGED/System.dll" -r:"$MANAGED/System.Core.dll" "$(dirname "$0")/UnityModManagerRef.cs"
+  UMM="$OUT/ref/UnityModManager.dll"
+fi
+ARGS=(-langversion:6 -target:library -nostdlib -noconfig -out:"$OUT/KingmakerCoop.dll" -r:"$HARMONY" -r:"$UMM"
+      -r:"$MANAGED/mscorlib.dll" -r:"$MANAGED/System.dll" -r:"$MANAGED/System.Core.dll"
+      -r:"$MANAGED/Assembly-CSharp.dll" -r:"$MANAGED/Assembly-CSharp-firstpass.dll")
+for f in "$MANAGED"/UnityEngine*.dll; do ARGS+=("-r:$f"); done
+cd "$(dirname "$0")/.."
+mcs "${ARGS[@]}" src/Net/*.cs src/*.cs src/Game/*.cs
+echo "Built $OUT/KingmakerCoop.dll"

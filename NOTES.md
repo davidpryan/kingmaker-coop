@@ -5,10 +5,19 @@ from them, guesses and unknowns are separate lists, and only checks that actuall
 
 ## Game identity
 
-- Store: Steam (owner's copy). Engine: Unity, Mono. Mod loader: Unity Mod Manager.
-- Game version / build id: **unknown** (no access to an install).
-- SHA-256 of the main executable: **unknown**.
-- OS targets asked for: Windows and macOS.
+Read from the owner's macOS Steam install (a copy made for testing) on 2026-11-27:
+
+- Store: Steam. OS: macOS (Apple silicon Mac; the game executable is x86_64, so it runs under Rosetta).
+- Engine: Unity 2018.4.10f1 (build a0470569e97b), Mono, .NET 4.x base libraries.
+- `StreamingAssets/Version.info`: `2021-May-25 14:14 a7e887a561dd745cb5910fc4001cbe397f0f77b8`.
+- SHA-256 of `Kingmaker.app/Contents/MacOS/Kingmaker`: `31d79cf2826fe9665e84621774d67f34159cf9b9ac76b91ea355a44a59a91953`.
+- SHA-256 of `Assembly-CSharp.dll`: `422b000acb46dc2ea2a6d9ee8ea5c8b0483ca5ca4cb2c5030c63411e018cd825`;
+  of `Assembly-CSharp-firstpass.dll`: `515ba11d240bc9df69bca198d74e76e2c808943f75c96639f7fb832ef2508618`.
+- Game code lives at `Kingmaker.app/Contents/Resources/Data/Managed`.
+- Steam build id: **unknown** (the `appmanifest_640820.acf` file was not available). Displayed game version: **unknown**.
+- Steam library in the game: Steamworks.NET 11.0.0 (SDK 1.41) inside `Assembly-CSharp-firstpass.dll`; a `SteamManager`
+  class exists in `Assembly-CSharp.dll`; `steam_api.bundle` and `CSteamworks.bundle` are in the app's Plugins.
+- Everything in these notes applies to this build. A Windows build may differ.
 
 ## Prior work (what was searched)
 
@@ -26,9 +35,21 @@ from them, guesses and unknowns are separate lists, and only checks that actuall
 - Type-check of the whole mod against `tests/GameApiStubs.cs` (stand-ins written by hand) and against current
   Steamworks.NET source. This proves the code is consistent with its own assumptions, nothing more.
 
+- **2026-11-27: the whole mod compiles against the real game libraries** of the build above, with zero errors on the
+  first attempt, using `tools/build-mcs.sh` (Mono `mcs`, the game's own `mscorlib`/`System`, the game's
+  `Assembly-CSharp*.dll` and `UnityEngine*.dll`, and `0Harmony12.dll` from newman55/unity-mod-manager @ `3d14bf0`,
+  SHA-256 `aa1cd48317254985d8b700cc74953477d1b40c3022ce9aa4c95ed2b8327e1292`). Unity Mod Manager itself was represented
+  by a signatures-only stand-in (`tools/UnityModManagerRef.cs`) whose members were read from that repository's source.
+- Reflection over the real `Assembly-CSharp.dll`: `UnitCommands.Run(UnitCommand)` is public and only forwards to a
+  non-public `Run(UnitCommand, bool, bool)`, which is also called from `RemoveFinishedAndUpdateQueue` and
+  `TryUseCustomHandler`; `RuleDealDamage.OnTrigger(RulebookEventContext)` is public virtual; `Player.GainMoney(long)`,
+  `SpendMoney(long)` and `GainPartyExperience(int)` exist; `BlueprintRoot.CoinItem` and `SystemMechanics.GoldCoin` exist.
+
 ## Checks that did not run
 
-- No build against the game. No run in the game. No real Steam session. No macOS run. No two-player test.
+- No run in the game. Unity Mod Manager is not installed in the test copy yet. No real Steam session. No two-player test.
+- A compile proves names, types and visibility. It does not prove behaviour: none of the "does the game react the way
+  the mod expects" questions below are answered yet.
 
 ## Observed (seen in other mods' source for this game)
 
@@ -57,20 +78,26 @@ from them, guesses and unknowns are separate lists, and only checks that actuall
 - Units created after load need pairing, because their ids are generated per machine.
 - A save taken in combat or dialogue may not load to the same state everywhere, so handoffs wait for a quiet moment.
 
-## Guesses (not seen anywhere; first things to check when the build fails)
+## Confirmed by the compiler on 2026-11-27 (previously guesses)
 
-- `new UnitMoveTo(Vector3, float)` (seen in a Wrath mod, not a Kingmaker one).
-- `UnitCommands` is in `Kingmaker.UnitLogic.Commands`; `Run` takes one `UnitCommand`; AI and scripted orders all pass through it.
-- `unit.Damage` is readable and settable on the unit; `unit.IsInCombat`, `unit.IsPlayerFaction`, `unit.Blueprint.AssetGuid` exist.
-- `Descriptor.Abilities.Enumerable`, `Ability.Data`, `AbilityData.Spellbook`, `cmd.Target.Unit`.
-- `Player.GainPartyExperience(int)` exists and `GainMoney` accepts a negative amount.
-- Coins in loot are items whose blueprint name contains "GoldCoin", "Money" or is "Gold" (see `LooksLikeCoins`).
-- `UnityModManager.modEntries`, `ModEntry.Active`, `Info.Version`, `modEntry.OnUpdate`.
-- macOS game files are at `Kingmaker.app/Contents/Resources/Data/Managed`.
-- The game ships Steamworks.NET (namespace `Steamworks`) inside `Assembly-CSharp-firstpass.dll` and starts Steam itself.
-- The game's Steamworks.NET has `SteamUtils.IsAPICallCompleted` / `GetAPICallResult`, `InviteUserToLobby`,
-  `GameRichPresenceJoinRequested_t` (all present in current Steamworks.NET).
+Every game, Unity, Harmony and Steamworks member the mod names exists with a compatible signature and is accessible,
+including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLogic.Commands`; `unit.Damage` (get and set),
+`unit.IsInCombat`, `unit.IsPlayerFaction`, `unit.Blueprint.AssetGuid`; `Descriptor.Abilities.Enumerable`, `Ability.Data`,
+`AbilityData.Spellbook`, `cmd.Target.Unit`; `Player.GainPartyExperience(int)`; the Steamworks.NET calls used by
+`SteamBackend` (`SteamUtils.IsAPICallCompleted` / `GetAPICallResult`, `InviteUserToLobby`,
+`GameRichPresenceJoinRequested_t`, lobby and P2P calls); `Application.persistentDataPath`; the macOS game-file path.
+
+## Guesses still open (behaviour, not names)
+
+- Enemy AI and scripted NPC orders all pass through `UnitCommands.Run` (the inner overload is now the one hooked).
+- Skipping `RuleDealDamage` / `RuleHealDamage` `OnTrigger` on clients has no side effects beyond "nothing applied".
+- A unit dies on its own once `Damage` is written past its hit points.
+- An interaction order's `Target.Point` is the door or chest's position.
+- Coins lying in loot are stacks of `BlueprintRoot.CoinItem` or `SystemMechanics.GoldCoin`.
+- `Player.GainMoney` accepts a negative amount.
+- `UnityModManager.modEntries`, `ModEntry.Active`, `Info.Version`, `OnUpdate` behave as their source reads.
 - The save folder is `Application.persistentDataPath/Saved Games` and saves are `.zks` files.
+- The game starts Steam itself before or shortly after mods load.
 
 ## Unknown
 
@@ -79,7 +106,8 @@ from them, guesses and unknowns are separate lists, and only checks that actuall
 - Whether Windows and macOS builds of the game are the same version and load each other's saves.
 - Whether a save reused through one `SaveInfo` overwrites cleanly each time.
 - Whether skipping damage rules on clients has side effects (on-damage triggers, concentration checks).
-- Where Unity Mod Manager puts the `Mods` folder on macOS.
+- Where Unity Mod Manager puts the `Mods` folder on macOS (its source says to select the folder ending in `.app`).
+- How to obtain Unity Mod Manager: its GitHub repository has source but no releases; the author distributes builds elsewhere.
 
 ## Techniques taken from coop-anything's playbook
 
@@ -101,4 +129,4 @@ keeps playing and corrections cover the difference; if joins start out of step, 
 ## Not done from AGENTS.md
 
 - No fork, claim issue, directory entry or pull request: those publish under the owner's account and need their say-so.
-- No isolated test install and no in-game bot: there is no game install in this workspace.
+- No in-game bot yet. The isolated test install now exists (a copy of the owner's install, made by the owner).

@@ -3,10 +3,10 @@
 A Unity Mod Manager mod for **Pathfinder: Kingmaker** (Steam; Windows and macOS) that lets several people play one
 campaign together, each controlling the party members the host hands them.
 
-**Status: never run in the game.** The networking, session rules and Steam lobby logic are tested on their own
-(77 checks, see "Tests"). The part that talks to the game (`src/Game/GameBridge.cs`, `src/Main.cs`) was written from
-other mods' public source and has never been compiled against the real game files. Expect to fix names on the first
-build. `NOTES.md` lists what is observed, what is guessed and what is unknown.
+**Status: compiles against the real game, never run in it.** The whole mod builds with zero errors against the macOS
+Steam build recorded in `NOTES.md`. The networking, session rules and Steam lobby logic are tested on their own
+(77 checks, see "Tests"). Nothing has been loaded into the game yet, so how the game reacts is still unproven.
+`NOTES.md` lists what is confirmed, what is guessed and what is unknown.
 
 ## How it works
 
@@ -59,9 +59,10 @@ Other co-op mods for single-player games report the same few causes for most of 
 2. Install the .NET SDK.
 3. In this folder: `dotnet build -c Release`
    - Game somewhere else: add `-p:KingmakerDir="/path/to/Pathfinder Kingmaker"`.
-   - If the build says the game files were not found (likely on macOS, where the default path is a guess): find
-     `Assembly-CSharp.dll` inside the game folder and add `-p:Managed="/that/folder"`.
+   - If the build says the game files were not found: find `Assembly-CSharp.dll` inside the game folder and add
+     `-p:Managed="/that/folder"`. On macOS it is in `Kingmaker.app/Contents/Resources/Data/Managed`.
    - If the build cannot find the `Steamworks` namespace: add `-p:NoSteam=true` (direct IP still works).
+   - No .NET SDK? `tools/build-mcs.sh "<Managed folder>" "<path to 0Harmony12.dll>" "<path to UnityModManager.dll>"` builds with Mono's `mcs`.
 4. Copy `bin/Release/net46/KingmakerCoop.dll` and `Info.json` into a `KingmakerCoop` folder inside the game's `Mods` folder.
 
 The same DLL works on Windows and macOS, and Windows and macOS players can play together.

@@ -51,7 +51,10 @@ namespace KingmakerCoop
             // Each hook is installed on its own, so one wrong name does not take the others down,
             // and the window shows how many of them took.
             HarmonyInstance harmony = HarmonyInstance.Create(modEntry.Info.Id);
-            Hook(harmony, "unit orders (co-op cannot work without this)", typeof(UnitCommands), "Run", new[] { typeof(UnitCommand) }, "RunPrefix");
+            // The game's public Run(cmd) only forwards to an internal Run(cmd, fromQueue, doNotClearQueue), which is
+            // also what starts queued orders. Hooking the inner one catches both; the outer one is the fallback.
+            if (!Hook(harmony, "unit orders, inner", typeof(UnitCommands), "Run", new[] { typeof(UnitCommand), typeof(bool), typeof(bool) }, "RunPrefix", true))
+                Hook(harmony, "unit orders (co-op cannot work without this)", typeof(UnitCommands), "Run", new[] { typeof(UnitCommand) }, "RunPrefix");
             Hook(harmony, "damage (clients will apply their own damage)", typeof(RuleDealDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "OutcomePrefix");
             Hook(harmony, "healing (clients will apply their own healing)", typeof(RuleHealDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "OutcomePrefix");
             modEntry.Logger.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted);
@@ -64,9 +67,9 @@ namespace KingmakerCoop
             return true;
         }
 
-        static void Hook(HarmonyInstance harmony, string label, Type type, string method, Type[] args, string prefix)
+        static bool Hook(HarmonyInstance harmony, string label, Type type, string method, Type[] args, string prefix, bool quietIfMissing = false)
         {
-            _hooksWanted++;
+            if (!quietIfMissing) _hooksWanted++;
             try
             {
                 // Always name the parameter types: a lookup by name alone throws on an overloaded method.
@@ -74,12 +77,15 @@ namespace KingmakerCoop
                 if (original == null) throw new MissingMethodException(type.Name + "." + method + " not found");
                 MethodInfo patch = typeof(Hooks).GetMethod(prefix, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
                 harmony.Patch(original, prefix: new HarmonyMethod(patch));
+                if (quietIfMissing) _hooksWanted++;
                 _hooksInstalled++;
+                return true;
             }
             catch (Exception ex)
             {
-                _hookErrors.Add(label + ": " + ex.Message);
                 _mod.Logger.Log("Hook failed - " + label + ": " + ex);
+                if (!quietIfMissing) _hookErrors.Add(label + ": " + ex.Message);
+                return false;
             }
         }
 
