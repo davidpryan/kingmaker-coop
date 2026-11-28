@@ -2,6 +2,30 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-28 — gold flicker after a client's vendor deal; tests for recent session code; PLAYING.md
+
+**Gold flicker (cause found against the fake game; not run in the game).** After a client's deal, the client's next
+belongings tick still had the host's inventory from before the host made the same deal. `ApplyInventory` always
+fills a shortfall, so after a purchase the client's gold went back up to the old figure (and a sold item came back);
+when the host's new figure arrived, the gold grace from `NoteLocalTrade` kept that surplus for its four seconds.
+That is the `gold: host=597 here=622` seen four seconds after the Jhod purchase. Fix in `Session.cs`:
+`NoteLocalTrade` now starts a hold (`TradeHoldSeconds`, 10 s): while it lasts the client applies the host's
+inventory with its own gold and its own counts of the traded items, and the hold ends as soon as the host's figures
+equal the client's; after 10 s without that (a deal the host did not make) the host's figures are taken.
+
+New checks in `tests/LoopbackTest.cs` (ports 47951-47952):
+- a client's game message sent before its welcome is dropped, one sent after it arrives (fails if the `_welcomed`
+  guard in `SendGame` is removed);
+- after a client's deal its gold and traded items do not flicker back (failed before the fix: early and later);
+- items from a local deal are not reported to the host as loot;
+- a deal the host does not make is undone after the time limit (failed before the fix).
+
+`PLAYING.md`: a short guide for the players. Note that the "What it still does not do" list in `README.md` is out of
+date (it still says conversations and vendors are host-only).
+
+Tests run: 123 session checks + P2P + bot checks, all passing (`mcs -langversion:6`, Mono). Not built against the
+real libraries and not run in the game.
+
 ## 2026-11-28 — skill checks in conversations and vendor deals seen in the game, in later areas
 
 The bot moved the test copy out of the prologue with `goto-area` (Oleg's Trading Post, then Thorn River Camp). The
