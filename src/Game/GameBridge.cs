@@ -250,6 +250,43 @@ namespace KingmakerCoop
             }
         }
 
+        public Dictionary<string, string> GetFlags()
+        {
+            var flags = new Dictionary<string, string>();
+            foreach (var kv in Game.Instance.Player.UnlockableFlags.UnlockedFlags)
+                if (kv.Key != null) flags[kv.Key.AssetGuid] = kv.Value.ToString();
+            return flags;
+        }
+
+        public int ApplyFlags(Dictionary<string, string> wanted)
+        {
+            var manager = Game.Instance.Player.UnlockableFlags;
+            int changed = 0;
+            // Set what the host has...
+            foreach (var kv in wanted)
+            {
+                var flag = ResourcesLibrary.TryGetBlueprint<Kingmaker.Blueprints.BlueprintUnlockableFlag>(kv.Key);
+                int value;
+                if (flag == null || !int.TryParse(kv.Value, out value)) continue;
+                int have;
+                bool unlocked = manager.UnlockedFlags.TryGetValue(flag, out have);
+                if (unlocked && have == value) continue;
+                if (!unlocked) manager.Unlock(flag);
+                if (manager.GetFlagValue(flag) != value) manager.SetFlagValue(flag, value);
+                Log("Story flag copied from host: " + flag.name + "=" + value + (unlocked ? " (was " + have + ")" : " (was not set)"));
+                changed++;
+            }
+            // ...and clear what only this copy has.
+            foreach (var flag in manager.UnlockedFlags.Keys.ToList())
+            {
+                if (flag == null || wanted.ContainsKey(flag.AssetGuid)) continue;
+                manager.Lock(flag);
+                Log("Story flag cleared to match host: " + flag.name);
+                changed++;
+            }
+            return changed;
+        }
+
         public Dictionary<string, string> GetDigest()
         {
             var d = new Dictionary<string, string>();

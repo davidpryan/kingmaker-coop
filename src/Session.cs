@@ -59,6 +59,10 @@ namespace KingmakerCoop
         /// <summary>A summary of this game's state as named values (party hit points, equipment, gold, unit counts...).
         /// The host sends its own every few seconds and clients log where theirs differs.</summary>
         Dictionary<string, string> GetDigest();
+        /// <summary>Story flags that are set, by blueprint id, with their values.</summary>
+        Dictionary<string, string> GetFlags();
+        /// <summary>Make the local story flags equal to the given set. Returns how many were changed.</summary>
+        int ApplyFlags(Dictionary<string, string> flags);
         void Log(string text);
     }
 
@@ -278,8 +282,8 @@ namespace KingmakerCoop
             _lastPartyKey = "";
             _incomingSave = null;
             _saveQueue.Clear();
-            _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _lastHandoffAt = -1000; StoryResyncs = 0;
-            _hostInventory = null; _prevLocal = null;
+            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _lastHandoffAt = -1000; StoryResyncs = 0;
+            _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; FlagsCopied = 0;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear();
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
             HostArea = "";
@@ -386,6 +390,8 @@ namespace KingmakerCoop
                 _belongingsTimer = 0;
                 try { SyncBelongingsTick(); }
                 catch (Exception ex) { _game.Log("Belongings sync failed: " + ex); }
+                try { SyncFlags(); }
+                catch (Exception ex) { _game.Log("Story flag sync failed: " + ex); }
 
                 _digestTimer += BelongingsInterval;
                 if (_digestTimer >= DigestInterval || _digestUrgent)
@@ -540,6 +546,7 @@ namespace KingmakerCoop
                 _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Pause, Paused = _lastPaused, PlayerId = HostId }));
                 _lobbyDirty = true;
                 _hostInventory = null;   // resend belongings to the newcomer
+                _sentFlags = null;
                 _sentEquip.Clear();
                 if (_game.InGame && !string.IsNullOrEmpty(m.Area) && m.Area == _game.AreaId)
                 {
@@ -551,6 +558,7 @@ namespace KingmakerCoop
                 else
                 {
                     RequestHandoff(player.Name + " joined");
+                    _newcomerWaiting = true;
                     _game.Log(player.Name + " joined");
                 }
                 return;
@@ -671,6 +679,10 @@ namespace KingmakerCoop
 
                 case MsgType.Digest:
                     if (_welcomed && _game.InGame && !AreaMismatch) CompareDigest(m.Values, m.Urgent);
+                    break;
+
+                case MsgType.Flags:
+                    _hostFlags = m.Values;   // applied on the next tick, and again after every load
                     break;
 
                 case MsgType.Bot:
@@ -913,6 +925,39 @@ namespace KingmakerCoop
 
         // ---------------------------------------------------------------- belongings
 
+        Dictionary<string, string> _sentFlags, _hostFlags;
+        public int FlagsCopied { get; private set; }
+
+        /// <summary>
+        /// Story flags are plain name-value pairs, so they are copied from the host as they change. Without
+        /// this, one flag set on one side only (opening a container did it in a test) costs a full load.
+        /// </summary>
+        void SyncFlags()
+        {
+            if (!SyncBelongings || !_game.InGame) return;
+            if (Mode == SessionMode.Host)
+            {
+                if (_connToPlayer.Count == 0 || _game.StoryBusy) return;
+                Dictionary<string, string> flags = _game.GetFlags();
+                if (_sentFlags != null && SameValues(flags, _sentFlags)) return;
+                _sentFlags = flags;
+                ToPlayers(Protocol.Encode(new Message { Type = MsgType.Flags, Values = flags }));
+            }
+            else if (Mode == SessionMode.Client && _welcomed && !AreaMismatch && _hostFlags != null && _incomingSave == null)
+            {
+                if (SameValues(_game.GetFlags(), _hostFlags)) return;
+                int changed = _game.ApplyFlags(_hostFlags);
+                FlagsCopied += changed;
+            }
+        }
+
+        static bool SameValues(Dictionary<string, string> a, Dictionary<string, string> b)
+        {
+            if (a.Count != b.Count) return false;
+            foreach (var kv in a) { string other; if (!b.TryGetValue(kv.Key, out other) || other != kv.Value) return false; }
+            return true;
+        }
+
         void SyncBelongingsTick()
         {
             if (!SyncBelongings || !_game.InGame) return;
@@ -993,8 +1038,14 @@ namespace KingmakerCoop
         // ---------------------------------------------------------------- automatic save handoff (host)
 
         /// <summary>Host: save soon and send the result to everyone, who load it automatically.</summary>
+        bool _newcomerWaiting, _blockLogged;
+        float _blockedFor;
+        const float NewcomerWaitSeconds = 10f;
+        float HandoffRetryStep(float dt) { return Math.Max(dt, 0.01f); }
+
         public void RequestHandoff(string reason)
         {
+            _blockLogged = false;
             if (Mode != SessionMode.Host || !AutoSendSaves || _connToPlayer.Count == 0) return;
             _handoffReason = reason;
             if (_handoff == Handoff.Saving) return;
@@ -1038,10 +1089,24 @@ namespace KingmakerCoop
                     _game.Log("Saving for the others: " + _handoffReason);
                     _handoff = Handoff.Saving;
                     _handoffTimer = 0;
+                    _blockedFor = 0; _newcomerWaiting = false;
                     SaveNotice = "Saving for the others (" + _handoffReason + ")...";
+                }
+                else if (_newcomerWaiting && (_blockedFor += HandoffRetryStep(dt)) >= NewcomerWaitSeconds)
+                {
+                    // Someone is sitting at the menu while the host is in a fight or a conversation, where the game
+                    // refuses to save. Send the newest save there is instead of making them wait it out: it gets
+                    // them into the area, live corrections do the rest, and if the story has moved on since that
+                    // save their state check will ask for a fresh one once saving is possible. Once per newcomer.
+                    _newcomerWaiting = false; _blockedFor = 0;
+                    _handoff = Handoff.Idle;
+                    _game.Log("Cannot save now (" + _handoffReason + "); sending the newest existing save so the newcomer need not wait");
+                    SendLatestSave();
+                    _digestUrgent = true;
                 }
                 else
                 {
+                    if (_blockedFor == 0 || !_blockLogged) { _blockLogged = true; _game.Log("A save for the others is due (" + _handoffReason + ") but the game will not save now (combat, conversation or cutscene); waiting"); }
                     // Not a quiet moment (combat, dialogue, cutscene, loading). Keep waiting for as long as it takes:
                     // a save taken now may not load to the same state on the other machines.
                     SaveNotice = "Waiting for a quiet moment to save for the others (" + _handoffReason + "): not in combat or dialogue.";

@@ -71,9 +71,13 @@ class FakeGame : IGame, IBotGame {
     public byte[] LoadedBytes;
 
     public Dictionary<string, string> Digest = new Dictionary<string, string> { { "gold", "100" }, { "party.Amiri.equip", "0=Greatsword" } };
+    public Dictionary<string, string> Flags = new Dictionary<string, string> { { "f-intro", "1" } };
+    public Dictionary<string, string> GetFlags() { return new Dictionary<string, string>(Flags); }
+    public int ApplyFlags(Dictionary<string, string> f) { Flags = new Dictionary<string, string>(f); return 1; }
     public Dictionary<string, string> GetDigest()
     {
         var d = new Dictionary<string, string>(Digest);
+        d["story.flags"] = string.Join(",", Flags.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => k.Key + "=" + k.Value).ToArray());
         d["story.levels"] = PartyLevelSum.ToString(); d["story.flag"] = StoryFlag;
         d["story.hours"] = GameHours.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return d;
@@ -249,7 +253,7 @@ static class LoopbackTest {
         Check(ag.Logs.Count(l => l.StartsWith("State check: in step")) == 1 && ag.Logs.Count(l => l.StartsWith("State check")) == 1, "a client in step with the host says so once (" + ag.Logs.Count(l => l.StartsWith("State check")) + ")");
         ag.Digest["party.Amiri.equip"] = "0=Club"; ag.Digest["only.here"] = "1"; for (int i = 0; i < 3; i++) Pump(host, a, b);
         string diff = ag.Logs.LastOrDefault(l => l.StartsWith("State check")) ?? "";
-        Check(diff.Contains("2 of 5 values differ") && diff.Contains("party.Amiri.equip: host=0=Greatsword here=0=Club") && diff.Contains("only.here: host=(none) here=1"), "differences are named with both values (" + diff + ")");
+        Check(diff.Contains("2 of 6 values differ") && diff.Contains("party.Amiri.equip: host=0=Greatsword here=0=Club") && diff.Contains("only.here: host=(none) here=1"), "differences are named with both values (" + diff + ")");
         ag.Digest["party.Amiri.equip"] = "0=Greatsword"; ag.Digest.Remove("only.here");
         Check(host.AddMarker() == 1 && host.AddMarker() == 2 && hg.Logs.Any(l => l.Contains("=== MARKER 2 ===")), "markers are numbered and written to the log");
 
@@ -346,6 +350,32 @@ static class LoopbackTest {
         // joining nobody
         var c = new Session(new FakeGame("c")); c.Join("127.0.0.1", 47812, "Carol"); for (int i = 0; i < 300 && c.Mode != SessionMode.Offline; i++) { c.Update(0.05f); Thread.Sleep(10); }
         Check(c.Mode == SessionMode.Offline && c.Status.Contains("Could not connect"), "failed connection is reported (" + c.Status + ")");
+
+        // story flags are copied without a save
+        {
+            var fh = new FakeGame("fh"); var fc = new FakeGame("fc");
+            var sh = new Session(fh); var sc = new Session(fc);
+            sh.StartHost(47834, "H"); sc.Join("127.0.0.1", 47834, "C"); Fast(10, sh, sc);
+            fc.Flags["f-chest-opened-here-only"] = "1"; Fast(4, sh, sc);
+            fh.Flags["f-door"] = "2"; Fast(20, sh, sc);
+            Check(fc.Flags.Count == 2 && fc.Flags["f-door"] == "2" && !fc.Flags.ContainsKey("f-chest-opened-here-only"), "story flags follow the host, including clearing one only the client had");
+            Check(fh.SavesStarted == 0 && fc.Loads == 0 && sc.LastStateCheck.StartsWith("State check: in step"), "and that costs no save and no loading screen (" + sc.LastStateCheck + ")");
+            sh.Stop(); sc.Stop();
+        }
+
+        // a newcomer at the menu while the host cannot save (a fight): gets the newest existing save, once
+        {
+            var fh = new FakeGame("nh"); var fc = new FakeGame("nc"); fc.InGame = false; fh.CanSave = false;
+            File.WriteAllBytes(Path.Combine(fh.SaveFolder, "older.zks"), new byte[] { 1, 2, 3, 4 });
+            var sh = new Session(fh); var sc = new Session(fc);
+            sh.StartHost(47835, "H"); sc.Join("127.0.0.1", 47835, "C"); Fast(6, sh, sc);
+            Check(fc.Loads == 0 && fh.SavesStarted == 0, "host in a fight, newcomer at the menu: nothing is sent at first");
+            Fast(30, sh, sc);
+            Check(fc.Loads == 1 && fh.SavesStarted == 0 && fh.Logs.Any(l => l.Contains("newest existing save")), "after ten seconds the newest existing save is sent instead (" + fc.Loads + " load)");
+            Fast(60, sh, sc);
+            Check(fc.Loads == 1, "and it is sent only once");
+            sh.Stop(); sc.Stop();
+        }
 
         // joining: no save when the newcomer is already in the host's area, a save otherwise
         {

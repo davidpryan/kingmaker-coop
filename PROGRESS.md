@@ -2,6 +2,32 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-27 — a whole fight through both copies; story flags copied live; newcomers during a fight
+
+Run e (cold start, previous build) stalled: the newest co-op save had been taken seconds before a fight, the host
+loaded into combat, the game refuses to save in combat, and the second copy sat at the menu with nothing in the log.
+Run f (this commit's build, reloaded into the running copies): **24 passed, 0 failed, played inside that fight.**
+From the logs: the copy already in the area joined without a save; enemy and companion orders ran on the host and
+were replayed on the client; attacks of opportunity were relayed; damage results were left to the host and hit
+points corrected; four bodies and a container were looted by the client; one state check mid-fight differed
+(experience 110 against 101, dead 4 against 3) and the next, a second later, was in step.
+
+New in this commit, **not yet seen in the game**:
+- Story flags are copied from the host as they change (`MsgType.Flags`), and a flag only the client has is cleared.
+  No flag changed during run f, so this did not run. It is meant to stop a full load over one flag (run c).
+- A newcomer at the menu while the host cannot save gets the newest existing save after ten seconds, once; if the
+  story has moved on since that save, the state check asks for a fresh one when saving is possible again.
+  In run f the menu copy happened to host, so this did not run either.
+- The host now logs when a save is due but the game refuses it.
+Protocol version 11.
+
+Tests run: 115 session checks + P2P + bot checks, all passing. Built against the real libraries.
+
+Not checked: whether the copies signed in to Steam after `steam_appid.txt` was added (the mod does not write its
+Steam status to the log yet).
+
+Next: write Steam status to the log; a run where a flag changes; a run where the in-fight copy hosts.
+
 ## 2026-11-27 — the "closed unexpectedly" reports were older copies failing on quit
 
 The two test copies from run d never closed: their logs continue and the owner confirms the windows are open.

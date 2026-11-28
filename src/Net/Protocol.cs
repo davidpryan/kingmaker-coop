@@ -5,7 +5,7 @@ using System.Text;
 
 namespace KingmakerCoop.Net
 {
-    public enum MsgType : byte { Hello = 1, Welcome = 2, Reject = 3, Lobby = 4, Command = 5, Pause = 6, Snapshot = 7, SaveBegin = 8, SaveChunk = 9, SaveEnd = 10, Inventory = 11, LootTake = 12, Equip = 13, Resync = 14, Digest = 15, Bot = 16, Ready = 17 }
+    public enum MsgType : byte { Hello = 1, Welcome = 2, Reject = 3, Lobby = 4, Command = 5, Pause = 6, Snapshot = 7, SaveBegin = 8, SaveChunk = 9, SaveEnd = 10, Inventory = 11, LootTake = 12, Equip = 13, Resync = 14, Digest = 15, Bot = 16, Ready = 17, Flags = 18 }
 
     public enum CommandKind : byte
     {
@@ -133,7 +133,7 @@ namespace KingmakerCoop.Net
 
     public static class Protocol
     {
-        public const int Version = 10;
+        public const int Version = 11;
         public const int DefaultPort = 7777;
         public const int MaxMessageBytes = 1 << 20;
         public const int SaveChunkBytes = 256 * 1024;
@@ -167,6 +167,10 @@ namespace KingmakerCoop.Net
                         w.Write(m.Text ?? "");
                         break;
                     case MsgType.Ready:
+                        break;
+                    case MsgType.Flags:
+                        w.Write(m.Values.Count);
+                        foreach (var kv in m.Values) { w.Write(kv.Key ?? ""); w.Write(kv.Value ?? ""); }
                         break;
                     case MsgType.Digest:
                         w.Write(m.Urgent);
@@ -281,6 +285,12 @@ namespace KingmakerCoop.Net
                         break;
                     case MsgType.Ready:
                         break;
+                    case MsgType.Flags:
+                    {
+                        int n = ReadCount(r, 20000);
+                        for (int i = 0; i < n; i++) { string key = r.ReadString(); m.Values[key] = r.ReadString(); }
+                        break;
+                    }
                     case MsgType.Digest:
                     {
                         m.Urgent = r.ReadBoolean();

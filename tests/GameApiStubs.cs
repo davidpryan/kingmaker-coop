@@ -52,7 +52,7 @@ namespace Kingmaker {
     public class Player { public List<UnitEntityData> AllCharacters; public int Chapter; public Kingmaker.AreaLogic.QuestSystem.QuestBook QuestBook; public Kingmaker.AreaLogic.QuestSystem.UnlockableFlagsManager UnlockableFlags; public Kingmaker.Items.ItemsCollection SharedStash; public IEnumerable<UnitEntityData> ControllableCharacters; public long Money; public UnitReference MainCharacter; public Kingmaker.Items.ItemsCollection Inventory; public bool IsInCombat;
         public void GainMoney(long n) { } public void GainPartyExperience(int n) { } }
 }
-namespace Kingmaker.Blueprints { public class BlueprintScriptableObject : UnityEngine.Object { public string AssetGuid; }
+namespace Kingmaker.Blueprints { public class BlueprintUnlockableFlag : BlueprintScriptableObject { } public class BlueprintScriptableObject : UnityEngine.Object { public string AssetGuid; }
     public class BlueprintFaction : BlueprintScriptableObject { }
     public static class ResourcesLibrary { public static T TryGetBlueprint<T>(string guid) where T : BlueprintScriptableObject { return null; } } }
 namespace Kingmaker.RuleSystem { public class RulebookEventContext { } }
@@ -75,7 +75,7 @@ namespace Kingmaker.Items.Slots { public class ItemSlot { public Kingmaker.Items
     public class UnitBody { public IEnumerable<ItemSlot> AllSlots; } }
 namespace Kingmaker.AreaLogic.QuestSystem { using Kingmaker.Blueprints;
     public class QuestObjective { public BlueprintScriptableObject Blueprint; public int State; } public class Quest { public BlueprintScriptableObject Blueprint; public int State; public IEnumerable<QuestObjective> Objectives; }
-    public class QuestBook { public IEnumerable<Quest> Quests; } public class UnlockableFlagsManager { public Dictionary<BlueprintScriptableObject, int> UnlockedFlags; } }
+    public class QuestBook { public IEnumerable<Quest> Quests; } public class UnlockableFlagsManager { public Dictionary<BlueprintUnlockableFlag, int> UnlockedFlags; public void Lock(BlueprintUnlockableFlag f) { } public void Unlock(BlueprintUnlockableFlag f) { } public void SetFlagValue(BlueprintUnlockableFlag f, int v) { } public int GetFlagValue(BlueprintUnlockableFlag f) { return 0; } } }
 namespace Kingmaker.GameModes { public enum GameModeType { None, Default, Pause, Dialog, Cutscene } }
 namespace Kingmaker.Utility {
     using Kingmaker.EntitySystem.Entities;

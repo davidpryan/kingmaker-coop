@@ -152,7 +152,18 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - `JoinCombat` on a client to match the host runs without error.
 - The game on this Mac fails on quit in Metal (`_MTLCommandEncoder dealloc` assertion during application terminate); three crash reports with that stack, none with mod frames. The copies under test did not close.
 
+## Observed in the game on 2026-11-27, test bot runs e and f
+
+- The game refuses to save in combat; a co-op save taken just before a fight loads straight into it (auto-paused).
+- A fight played on two copies: host-run enemy orders replayed on the client, attacks of opportunity relayed, damage
+  left to the host, hit points corrected, kills and experience brought into step within a second of differing.
+- A copy already in the host's area joins without a save and is in step two seconds later.
+- `UnlockableFlagsManager.Lock/Unlock/SetFlagValue/GetFlagValue` and `BlueprintUnlockableFlag` exist (compiler).
+
 ## Guesses still open (behaviour, not names)
+
+- `UnlockableFlagsManager.Unlock` / `SetFlagValue` / `Lock` on a client have no side effects beyond the flag itself.
+- A client that loads an older save than the host's state is brought into step by corrections and the state check.
 
 - The story fingerprint (chapter, hours, levels, party, roster, quest states, unlocked flags) is equal on two copies
   that loaded the same save and stays equal while nothing story-related happens. If not, the client would ask for
