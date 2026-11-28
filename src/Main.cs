@@ -185,6 +185,7 @@ namespace KingmakerCoop
             InstallLocalHooks(harmony);
 #endif
             InstallNetHooks(harmony);
+            InstallLeaveHooks(harmony);
             Hook(harmony, "rests (clients will keep used spells after the host rests)", typeof(Kingmaker.Controllers.Rest.RestController), "ApplyRest", new[] { typeof(Kingmaker.UnitLogic.UnitDescriptor) }, "NothingPrefix", false, "RestPostfix");
 #if !COOP_STUBS
             Hook(harmony, "summons, clients (each copy would make its own summons, the enemy's not at all)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnMonster), "RunAction", new Type[0], "SpawnMonsterPrefix");
@@ -253,6 +254,7 @@ namespace KingmakerCoop
             try
             {
                 _bridge.Log("Unloading for a reload");
+                Application.quitting -= OnQuitting;
                 _session.Stop();
                 if (_harmony != null) _harmony.UnpatchAll(modEntry.Info.Id);
             }
@@ -291,6 +293,7 @@ namespace KingmakerCoop
                 SteamGlue.Install();
                 _steam = SteamState.Ready;
                 _name = SteamGlue.Name();
+                try { _session.PlayerKey = SteamGlue.MyKey(); } catch (Exception) { }
                 if (_bridge != null) _bridge.Log("Steam: signed in as '" + _name + "' after " + _steamWaited.ToString("0") + " s; invites available");
             }
             catch (InvalidOperationException)
@@ -404,12 +407,13 @@ namespace KingmakerCoop
             if (GUILayout.Button("Mark this moment in the log", GUILayout.Width(240))) _markerNote = "Marker " + _session.AddMarker() + " written";
             GUILayout.Label(_markerNote);
             GUILayout.EndHorizontal();
+            LeaveGUI();
 
             if (_session.Mode == SessionMode.Offline) { OfflineGUI(modEntry); return; }
 
             if (GUILayout.Button(_session.Mode == SessionMode.Host ? "Stop hosting" : "Leave", GUILayout.Width(140)))
             {
-                _session.Stop();
+                _session.Leave(_session.Mode == SessionMode.Host ? "stopped hosting" : "left");
                 return;
             }
 
@@ -554,6 +558,88 @@ namespace KingmakerCoop
             catch (Exception ex) { SteamFailed(ex.GetType().Name); modEntry.Logger.Log("Steam invite failed: " + ex); }
         }
 
+        // ---------------------------------------------------------------- leave: notices, rejoin, logs, kept co-op saves
+
+        static string _keepSavesText;
+
+        /// <summary>
+        /// Thread "leave": the hook that remembers which save is in play (so it is never tidied away), the quit handler
+        /// that says goodbye, the mod folder for the log bundle and the list of co-op saves the mod made, and the
+        /// number of co-op saves to keep (Mods/KingmakerCoop/keep-coop-saves.txt, default 5).
+        /// </summary>
+        static void InstallLeaveHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "loaded save (old co-op saves are not tidied without it)", typeof(Kingmaker.Game), "LoadGame", new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "LeaveLoadGamePrefix");
+            GameBridge.LeaveModFolder = _mod.Path;
+            try
+            {
+                string file = System.IO.Path.Combine(_mod.Path, "keep-coop-saves.txt");
+                int keep;
+                if (System.IO.File.Exists(file) && int.TryParse(System.IO.File.ReadAllText(file).Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out keep) && keep >= 1 && keep <= 100)
+                    GameBridge.KeepCoopSaves = keep;
+            }
+            catch (Exception ex) { _mod.Logger.Log("Could not read keep-coop-saves.txt: " + ex.Message); }
+            _keepSavesText = GameBridge.KeepCoopSaves.ToString();
+            Application.quitting -= OnQuitting;
+            Application.quitting += OnQuitting;
+        }
+
+        /// <summary>The game is closing: tell the others, so the host or the players see "left" instead of waiting for silence.</summary>
+        static void OnQuitting()
+        {
+            try
+            {
+                if (_session == null || _session.Mode == SessionMode.Offline) return;
+                _bridge.Log("Co-op: the game is closing; saying goodbye");
+                _session.Leave("quit the game");
+            }
+            catch (Exception) { }
+        }
+
+        static void LeaveGUI()
+        {
+            if (!string.IsNullOrEmpty(_session.LeaveNotice)) GUILayout.Label(_session.LeaveNotice);
+            GUILayout.BeginHorizontal();
+            if (_session.CanRejoin && !_session.Rejoining && GUILayout.Button("Rejoin " + (_session.RejoinTarget == "" ? "the host" : _session.RejoinTarget), GUILayout.Width(300)))
+                _session.Rejoin();
+            if (_session.Rejoining && GUILayout.Button("Stop trying to reconnect", GUILayout.Width(200))) _session.StopRejoining();
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Save my logs", GUILayout.Width(240)))
+            {
+                string about = "Kingmaker Co-op logs, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + Environment.NewLine
+                    + "Mod " + _mod.Info.Version + ", Unity " + Application.unityVersion + ", " + SystemInfo.operatingSystem + Environment.NewLine
+                    + "Session: " + _session.Mode + " - " + _session.Status + Environment.NewLine
+                    + "Notice: " + _session.LeaveNotice + Environment.NewLine
+                    + "Hooks " + _hooksInstalled + "/" + _hooksWanted + (_hookErrors.Count > 0 ? "; failed: " + string.Join("; ", _hookErrors.ToArray()) : "") + Environment.NewLine;
+                _bridge.SaveLogs(about);
+            }
+            string saved = _bridge.LogBundleResult;
+            GUILayout.Label(saved == "" ? "Puts the game's, the mod manager's and this mod's logs into one zip (no saves)." : "Logs: " + saved);
+            GUILayout.EndHorizontal();
+
+            if (GameBridge.SaveFolderOverride == null)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("Co-op saves to keep in your saves folder", GUILayout.Width(280));
+                string text = GUILayout.TextField(_keepSavesText ?? "5", 3, GUILayout.Width(50));
+                if (text != _keepSavesText)
+                {
+                    _keepSavesText = text;
+                    int keep;
+                    if (int.TryParse(text.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out keep) && keep >= 1 && keep <= 100 && keep != GameBridge.KeepCoopSaves)
+                    {
+                        GameBridge.KeepCoopSaves = keep;
+                        try { System.IO.File.WriteAllText(System.IO.Path.Combine(_mod.Path, "keep-coop-saves.txt"), keep.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+                        catch (Exception ex) { _bridge.Log("Could not write keep-coop-saves.txt: " + ex.Message); }
+                    }
+                }
+                GUILayout.Label("(only the mod's own \"Coop sync\" saves; yours are never touched)");
+                GUILayout.EndHorizontal();
+            }
+        }
+
         static int NextPlayer(int current)
         {
             var players = _session.Players;
@@ -676,6 +762,7 @@ namespace KingmakerCoop
         public static void Host(Session session, string name, bool openToCode) { }
         public static void Join(Session session, string name, ulong lobby) { }
         public static void JoinIfInvited(Session session, string name) { }
+        public static string MyKey() { return ""; }
 #else
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Install() { SteamBackend.Install(); }
@@ -691,9 +778,32 @@ namespace KingmakerCoop
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
+        public static string MyKey() { return SteamBackend.MyKey(); }
+
+        // The host last joined through Steam, for rejoining: its lobby, and its Steam id once known (a host that
+        // restarts its game opens a new lobby, found again through its "Join Game" presence).
+        static ulong _rejoinLobby, _rejoinHost;
+        static P2PTransport _rejoinLast;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Join(Session session, string name, ulong lobby)
         {
-            session.Join(P2PTransport.Join(new SteamBackend(), lobby, Main.ModTag), name, "Joining through Steam...");
+            _rejoinLobby = lobby; _rejoinHost = 0;
+            _rejoinLast = P2PTransport.Join(new SteamBackend(), lobby, Main.ModTag);
+            try { session.PlayerKey = SteamBackend.MyKey(); } catch (Exception) { }
+            session.Join(_rejoinLast, name, "Joining through Steam...", Reconnect, "the Steam lobby " + lobby);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static ITransport Reconnect()
+        {
+            if (_rejoinLast != null && _rejoinLast.HostSteamId != 0) _rejoinHost = _rejoinLast.HostSteamId;
+            ulong lobby = 0;
+            if (_rejoinHost != 0) { try { lobby = SteamBackend.FriendLobby(_rejoinHost); } catch (Exception) { } }
+            if (lobby != 0 && lobby != _rejoinLobby) Main.Bridge.Log("Co-op: the host is in another Steam lobby now (" + lobby + "); joining that one");
+            if (lobby != 0) _rejoinLobby = lobby;
+            _rejoinLast = P2PTransport.Join(new SteamBackend(), _rejoinLobby, Main.ModTag);
+            return _rejoinLast;
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1034,6 +1144,12 @@ namespace KingmakerCoop
             if (!Main.HostDecidesOutcomes) return true;
             GameBridge.OutcomesSkipped++;
             return false;
+        }
+
+        // Real parameter name: Game.LoadGame(SaveInfo saveInfo).
+        static void LeaveLoadGamePrefix(Kingmaker.EntitySystem.Persistence.SaveInfo saveInfo)
+        {
+            try { GameBridge.OnLoadGame(saveInfo); } catch (Exception ex) { Main.Bridge.Log("Loaded-save hook failed: " + ex); }
         }
     }
 }

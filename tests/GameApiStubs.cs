@@ -21,7 +21,7 @@ namespace UnityEngine {
         public static void BeginHorizontal(params GUILayoutOption[] o) { } public static void EndHorizontal() { }
         public static GUILayoutOption Width(float w) { return null; }
         public static bool Toggle(bool v, string t, params GUILayoutOption[] o) { return v; } }
-    public static class Application { public static string persistentDataPath; public static string version; public static string unityVersion; public static bool runInBackground; }
+    public static class Application { public static string persistentDataPath; public static string version; public static string unityVersion; public static bool runInBackground; public static string consoleLogPath; public static string companyName; public static string productName; public static event Action quitting; static void NoWarn() { quitting(); } }
     public static class SystemInfo { public static string operatingSystem; }
     public static class GUIUtility { public static string systemCopyBuffer; }
     public static class Time { public static float unscaledDeltaTime; public static float realtimeSinceStartup; public static int frameCount; }
@@ -78,7 +78,7 @@ namespace Kingmaker.UnitLogic.Buffs { using Kingmaker.UnitLogic.Buffs.Blueprints
     public class BuffCollection { public IEnumerable<Buff> Enumerable; public Buff AddBuff(BlueprintBuff b, UnitEntityData caster, TimeSpan? duration, object abilityParams = null) { return null; } } }
 namespace Kingmaker.Blueprints.Area { public class BlueprintArea : BlueprintScriptableObject { } }
 namespace Kingmaker.View.MapObjects { public class MapObjectView : UnityEngine.MonoBehaviour { } public class InteractionComponent : UnityEngine.MonoBehaviour { } public class LootComponent : InteractionComponent { public Kingmaker.Items.ItemsCollection Loot; } }
-namespace Kingmaker.EntitySystem.Persistence { public class SaveInfo { public string FolderName; public string Name; public System.DateTime SystemSaveTime; } public class LoadingProcess { public static LoadingProcess Instance; public bool IsLoadingInProcess; }
+namespace Kingmaker.EntitySystem.Persistence { public class SaveInfo { public string FolderName; public string Name; public System.DateTime SystemSaveTime; public SaveType Type; public enum SaveType { Manual = 0, Quick = 1, Auto = 2, Remote = 3, Bugreport = 4, IronMan = 5, ForImport = 6 } } public class LoadingProcess { public static LoadingProcess Instance; public bool IsLoadingInProcess; }
     public class SaveManager : IEnumerable<SaveInfo> { public static string SaveFolderName; public IEnumerator<SaveInfo> GetEnumerator() { return null; } System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() { return null; } string m_SavePath; public void UpdateSaveListIfNeeded(bool force) { } public void DeleteSave(SaveInfo s) { } public string SavePath; public bool IsSaveAllowed() { return true; } public bool CommitInProgress; public SaveInfo CreateNewSave(string name) { return null; } public SaveInfo LoadZipSave(string path) { return null; } } }
 namespace Kingmaker.Blueprints.Items { public class BlueprintItem : Kingmaker.Blueprints.BlueprintScriptableObject { } }
 namespace Kingmaker.Blueprints.Root { using Kingmaker.Blueprints.Items; public class SystemMechanicsRoot { public BlueprintItem GoldCoin; } public class BlueprintRoot { public DialogRoot Dialog; public static BlueprintRoot Instance; public BlueprintItem CoinItem; public SystemMechanicsRoot SystemMechanics; } }

@@ -113,6 +113,7 @@ static class P2PTest
         b.Join(P2PTransport.Join(bs, ht.LobbyId, "TestMod"), "Bob", "Joining through Steam...");
         Pump(host, a, b);
         Check(a.Status == "Joined" && b.Status == "Joined" && host.Players.Count == 3, "friends join through the lobby (" + a.Status + " / " + b.Status + ")");
+        Check(((P2PTransport)a.Net).HostSteamId == 1, "a joined client knows the host's Steam id (for rejoining a host with a new lobby)");
 
         // someone who is not in the lobby knocks
         stranger.Send(1, new byte[] { 0, 1, 0, 0, 0 }); Pump(host, a, b);
@@ -146,7 +147,7 @@ static class P2PTest
 
         // A drops out of the lobby without saying goodbye
         hub.Lobbies[ht.LobbyId].Remove(2); Pump(host, b2);
-        Check(host.Players.Count == 2 && host.OwnerOf("u-amiri") == Session.HostId, "a player who vanishes from the lobby is dropped and their character returns to the host");
+        Check(host.Players.Count == 2 && host.OwnerOf("u-amiri") == Session.HostId && host.LeaveNotice.Contains("Alice left the session") && host.LeaveNotice.Contains("Amiri"), "a player who vanishes from the lobby is dropped and their character returns to the host, with a notice (" + host.LeaveNotice + ")");
 
         // wrong kind of lobby, and no lobby at all
         ulong other = hub.NextLobby++; hub.Lobbies[other] = new List<ulong> { 9 }; hub.Data[other] = new Dictionary<string, string> { { "mod", "SomethingElse" } };
@@ -160,7 +161,7 @@ static class P2PTest
 
         // host leaves
         host.Stop(); Pump(b2);
-        Check(b2.Mode == SessionMode.Offline && !hub.Lobbies[ht.LobbyId].Contains(1), "host leaving closes the session and leaves the lobby");
+        Check(b2.Mode == SessionMode.Offline && !hub.Lobbies[ht.LobbyId].Contains(1) && b2.LeaveNotice.StartsWith("The host left the session") && !b2.Rejoining, "host leaving closes the session and leaves the lobby; its goodbye arrives before Steam's (" + b2.LeaveNotice + ")");
 
         Console.WriteLine(failed == 0 ? "P2P ALL PASSED" : "P2P " + failed + " FAILED");
         return failed;

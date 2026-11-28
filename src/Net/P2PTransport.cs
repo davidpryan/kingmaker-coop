@@ -84,6 +84,8 @@ namespace KingmakerCoop.Net
         public bool IsHost { get { return _isHost; } }
         public bool LobbyReady { get { return _lobby != 0; } }
         public ulong LobbyId { get { return _lobby; } }
+        /// <summary>Client: the Steam id of the lobby's owner once known (0 before), so a rejoin can find that host's new lobby.</summary>
+        public ulong HostSteamId { get { return _host; } }
         public int ConnectionCount { get { return _byConn.Count; } }
         /// <summary>For tests: seconds on this transport's clock.</summary>
         double Now { get { return _clock.Elapsed.TotalSeconds; } }
