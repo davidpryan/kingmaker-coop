@@ -27,7 +27,7 @@ Why equipment changes did not arrive is **not known**. To find out, each running
 their results, and equipment sent, received and applied. Before this, two copies on one machine overwrote each other
 in the manager's single log.
 
-Tests run: 86 checks, all passing. Rebuilt against the real libraries, zero errors. None of this has run in the game.
+Tests run: 87 checks, all passing. Rebuilt against the real libraries, zero errors. None of this has run in the game.
 
 Next: repeat loot (a body and a chest) and an equipment change with two copies, then read both logs.
 
