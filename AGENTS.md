@@ -24,9 +24,9 @@ Read these before doing anything, in this order:
 ## Rules specific to this repository
 
 - Everything that touches the game's own code lives in `src/Game/GameBridge.cs` and `src/Main.cs`. Session rules and
-  networking (`src/Session.cs`, `src/Net/`) must stay free of game and Steam types so the tests can run without the game.
+  networking (`src/Session.cs`, `src/Net/`) and the test bot (`src/TestBot.cs`) must stay free of game and Steam types so the tests can run without the game.
 - Run the tests before every commit and say in the commit or in `PROGRESS.md` what ran:
-  `mcs -out:test.exe src/Net/Protocol.cs src/Net/Transport.cs src/Net/P2PTransport.cs src/Session.cs tests/LoopbackTest.cs tests/P2PTest.cs && mono test.exe`
+  `mcs -out:test.exe src/Net/Protocol.cs src/Net/Transport.cs src/Net/P2PTransport.cs src/Session.cs src/TestBot.cs tests/LoopbackTest.cs tests/P2PTest.cs tests/BotTest.cs && mono test.exe`
 - When the compiler or the game confirms or refutes a guess, move it in `NOTES.md` and update `tests/GameApiStubs.cs`
   to match the real signature.
 - Never write "works" without a run that showed it. Tests against the fake game and fake Steam are not a run in the game.

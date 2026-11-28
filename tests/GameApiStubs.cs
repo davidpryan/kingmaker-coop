@@ -8,6 +8,7 @@ namespace UnityEngine {
     public struct Vector3 { public float x, y, z; public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; }
         public float magnitude { get { return (float)Math.Sqrt(x * x + y * y + z * z); } }
         public static float Distance(Vector3 a, Vector3 b) { return (a - b).magnitude; }
+        public static Vector3 operator +(Vector3 a, Vector3 b) { return new Vector3(a.x + b.x, a.y + b.y, a.z + b.z); }
         public static Vector3 operator -(Vector3 a, Vector3 b) { return new Vector3(a.x - b.x, a.y - b.y, a.z - b.z); } }
     public class Object { public string name; public static T FindObjectOfType<T>() where T : Object { return null; } public static T[] FindObjectsOfType<T>() where T : Object { return new T[0]; } public static implicit operator bool(Object o) { return o != null; } }
     public class Transform { public Vector3 position; }
@@ -48,7 +49,7 @@ namespace Kingmaker {
     public class TimeController { public TimeSpan GameTime; }
     public class GameState { public IEnumerable<UnitEntityData> Units; }
     public class UnitReference { public UnitEntityData Value; }
-    public class Player { public IEnumerable<UnitEntityData> ControllableCharacters; public long Money; public UnitReference MainCharacter; public Kingmaker.Items.ItemsCollection Inventory; public bool IsInCombat;
+    public class Player { public List<UnitEntityData> AllCharacters; public int Chapter; public Kingmaker.AreaLogic.QuestSystem.QuestBook QuestBook; public Kingmaker.AreaLogic.QuestSystem.UnlockableFlagsManager UnlockableFlags; public Kingmaker.Items.ItemsCollection SharedStash; public IEnumerable<UnitEntityData> ControllableCharacters; public long Money; public UnitReference MainCharacter; public Kingmaker.Items.ItemsCollection Inventory; public bool IsInCombat;
         public void GainMoney(long n) { } public void GainPartyExperience(int n) { } }
 }
 namespace Kingmaker.Blueprints { public class BlueprintScriptableObject : UnityEngine.Object { public string AssetGuid; }
@@ -69,9 +70,12 @@ namespace Kingmaker.Blueprints.Items { public class BlueprintItem : Kingmaker.Bl
 namespace Kingmaker.Blueprints.Root { using Kingmaker.Blueprints.Items; public class SystemMechanicsRoot { public BlueprintItem GoldCoin; } public class BlueprintRoot { public static BlueprintRoot Instance; public BlueprintItem CoinItem; public SystemMechanicsRoot SystemMechanics; } }
 namespace Kingmaker.Items { using Kingmaker.Blueprints.Items;
     public class ItemEntity { public BlueprintItem Blueprint; public int Count; public Kingmaker.Items.Slots.ItemSlot HoldingSlot; }
-    public class ItemsCollection { public ItemEntity Transfer(ItemEntity item, int count, ItemsCollection to) { return item; } public List<ItemEntity> Items; public void Add(BlueprintItem b, int n) { } public void Remove(BlueprintItem b, int n) { } } }
+    public class ItemsCollection { public ItemEntity Transfer(ItemEntity item, ItemsCollection to) { return item; } public ItemEntity Remove(ItemEntity item) { return item; } public ItemEntity Transfer(ItemEntity item, int count, ItemsCollection to) { return item; } public List<ItemEntity> Items; public void Add(BlueprintItem b, int n) { } public void Remove(BlueprintItem b, int n) { } } }
 namespace Kingmaker.Items.Slots { public class ItemSlot { public Kingmaker.Items.ItemEntity MaybeItem; public bool RemoveItem() { return true; } public void InsertItem(Kingmaker.Items.ItemEntity i) { } }
     public class UnitBody { public IEnumerable<ItemSlot> AllSlots; } }
+namespace Kingmaker.AreaLogic.QuestSystem { using Kingmaker.Blueprints;
+    public class QuestObjective { public BlueprintScriptableObject Blueprint; public int State; } public class Quest { public BlueprintScriptableObject Blueprint; public int State; public IEnumerable<QuestObjective> Objectives; }
+    public class QuestBook { public IEnumerable<Quest> Quests; } public class UnlockableFlagsManager { public Dictionary<BlueprintScriptableObject, int> UnlockedFlags; } }
 namespace Kingmaker.GameModes { public enum GameModeType { None, Default, Pause, Dialog, Cutscene } }
 namespace Kingmaker.Utility {
     using Kingmaker.EntitySystem.Entities;
@@ -80,7 +84,7 @@ namespace Kingmaker.Utility {
 namespace Kingmaker.EntitySystem.Entities {
     using Kingmaker.UnitLogic; using Kingmaker.UnitLogic.Commands;
     public class UnitCombatState { public bool PreventAttacksOfOpporunityNextFrame; }
-    public class UnitEntityData { public void JoinCombat() { } public void LeaveCombat() { } public UnitCombatState CombatState; public Kingmaker.Items.Slots.UnitBody Body; public string UniqueId; public string CharacterName; public UnitCommands Commands; public UnitDescriptor Descriptor; public UnityEngine.Vector3 Position { get; set; } public float Orientation; public int Damage { get; set; } public bool IsInGame; public bool IsInCombat; public int HPLeft; public bool IsPlayerFaction; public Kingmaker.Blueprints.BlueprintScriptableObject Blueprint; }
+    public class UnitEntityData { public bool IsEnemy(UnitEntityData other) { return false; } public void JoinCombat() { } public void LeaveCombat() { } public UnitCombatState CombatState; public Kingmaker.Items.Slots.UnitBody Body; public string UniqueId; public string CharacterName; public UnitCommands Commands; public UnitDescriptor Descriptor; public UnityEngine.Vector3 Position { get; set; } public float Orientation; public int Damage { get; set; } public bool IsInGame; public bool IsInCombat; public int HPLeft; public bool IsPlayerFaction; public Kingmaker.Blueprints.BlueprintScriptableObject Blueprint; }
 }
 namespace Kingmaker.UnitLogic {
     using Kingmaker.UnitLogic.Abilities; using Kingmaker.Blueprints;

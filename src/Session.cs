@@ -98,7 +98,29 @@ namespace KingmakerCoop
         /// <summary>Differences between players that commonly cause trouble (game version, other mods). Shown in the mod window.</summary>
         public List<string> Warnings { get; private set; }
         readonly Dictionary<int, double> _lastResync = new Dictionary<int, double>();
-        const double ResyncCooldownSeconds = 30;
+        const double ResyncCooldownSeconds = 10;
+
+        // ---- story sync without needless reloads
+        // The host no longer pushes a save after every conversation, level-up, rest or party change. It sends its
+        // state summary at once instead, and a client asks for a save only if its own story state really differs.
+        const string StoryPrefix = "story.";
+        const double ClientSettleSeconds = 12;      // after arriving in the game, before a client may ask again
+        const double MinHandoffGapSeconds = 20;     // host: between two saves sent
+        const double AwaitReadySeconds = 120;       // host: how long to wait for clients still loading the last one
+        double _arrivedAt = -1000, _lastHandoffAt = -1000, _awaitingSince;
+        int _storyDiffStreak, _fruitlessReloads;
+        const int MaxFruitlessReloads = 3;
+        bool _digestUrgent;
+        readonly HashSet<int> _awaitingReady = new HashSet<int>();   // host: players still loading the last save
+        /// <summary>How many saves this session has asked for or sent because story state differed (for the log and tests).</summary>
+        public int StoryResyncs { get; private set; }
+
+        // ---- test bot plumbing
+        /// <summary>A bot message arrived: sender's player id (0 = host) and text.</summary>
+        public Action<int, string> BotMessage;
+        /// <summary>Client: called after every comparison with the host's summary, with the report text.</summary>
+        public Action<string> StateChecked;
+        public string LastStateCheck { get; private set; }
 
         // ---- diagnostics
         const float DigestInterval = 5f;
@@ -251,6 +273,7 @@ namespace KingmakerCoop
             _lastPartyKey = "";
             _incomingSave = null;
             _saveQueue.Clear();
+            _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _digestUrgent = false; _arrivedAt = -1000; _lastHandoffAt = -1000; StoryResyncs = 0;
             _hostInventory = null; _prevLocal = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear();
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
@@ -360,13 +383,16 @@ namespace KingmakerCoop
                 catch (Exception ex) { _game.Log("Belongings sync failed: " + ex); }
 
                 _digestTimer += BelongingsInterval;
-                if (_digestTimer >= DigestInterval)
+                if (_digestTimer >= DigestInterval || _digestUrgent)
                 {
                     _digestTimer = 0;
                     try
                     {
-                        if (Mode == SessionMode.Host && _connToPlayer.Count > 0 && _game.InGame)
-                            ToPlayers(Protocol.Encode(new Message { Type = MsgType.Digest, Values = _game.GetDigest() }));
+                        if (Mode == SessionMode.Host && _connToPlayer.Count > 0 && _game.InGame && !_game.StoryBusy)
+                        {
+                            ToPlayers(Protocol.Encode(new Message { Type = MsgType.Digest, Values = _game.GetDigest(), Urgent = _digestUrgent }));
+                            _digestUrgent = false;
+                        }
                     }
                     catch (Exception ex) { _game.Log("Digest failed: " + ex); }
                 }
@@ -408,6 +434,9 @@ namespace KingmakerCoop
             if (Mode == SessionMode.Client && !_welcomed) return;
             if (arrived && Mode == SessionMode.Client)
             {
+                _arrivedAt = _now;
+                _storyDiffStreak = 0;
+                _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
                 // Just finished loading: take the host's pause state instead of pushing this game's own onto everyone.
                 _lastPaused = _hostPaused;
                 if (_game.Paused != _hostPaused) _game.Paused = _hostPaused;
@@ -497,6 +526,8 @@ namespace KingmakerCoop
                     return;
                 }
                 player = new PlayerInfo { Id = _nextPlayerId++, Name = Clean(m.Text) };
+                // Two players with the same name make the party list unreadable ("este=Player, Linzi=Player").
+                for (int n = 2; Players.Any(p => p.Name == player.Name); n++) player.Name = Clean(m.Text) + " " + n;
                 _connToPlayer[conn] = player;
                 Players.Add(player);
                 string differences = Compare(player.Name, m.GameVersion, m.Mods);
@@ -542,12 +573,22 @@ namespace KingmakerCoop
                     _hostInventory = null;   // send fresh totals on the next tick
                     break;
 
+                case MsgType.Ready:
+                    if (_awaitingReady.Remove(player.Id)) _game.Log(player.Name + " is back in the game after loading");
+                    break;
+
+                case MsgType.Bot:
+                    if (BotMessage != null) BotMessage(player.Id, m.Text);
+                    break;
+
                 case MsgType.Resync:
                 {
                     // A client thinks it has drifted too far: send everyone a fresh save, but not too often.
                     double last;
                     if (_lastResync.TryGetValue(player.Id, out last) && _now - last < ResyncCooldownSeconds) break;
+                    _game.Log(player.Name + " asked for a fresh save");
                     _lastResync[player.Id] = _now;
+                    StoryResyncs++;
                     RequestHandoff(player.Name + " asked to resync");
                     break;
                 }
@@ -614,7 +655,11 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Digest:
-                    if (_welcomed && _game.InGame && !AreaMismatch) CompareDigest(m.Values);
+                    if (_welcomed && _game.InGame && !AreaMismatch) CompareDigest(m.Values, m.Urgent);
+                    break;
+
+                case MsgType.Bot:
+                    if (BotMessage != null) BotMessage(HostId, m.Text);
                     break;
 
                 case MsgType.SaveBegin:
@@ -652,7 +697,11 @@ namespace KingmakerCoop
                         if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
                             SaveNotice = "Loading the host's save...";
                         else
+                        {
                             SaveNotice = "Received the host's save. Open Load Game and load the newest save (file '" + ReceivedSaveFile + "').";
+                            // Not loading it now, so the host must not wait for this player before the next save.
+                            _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
+                        }
                     }
                     catch (Exception ex) { SaveNotice = "Could not store the host's save: " + ex.Message; }
                     break;
@@ -683,6 +732,10 @@ namespace KingmakerCoop
                 }
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveEnd }));
                 _game.Log("Sending save '" + newest.Name + "' (" + all.Length + " bytes) to " + _connToPlayer.Count + " player(s)");
+                _lastHandoffAt = _now;
+                _awaitingSince = _now;
+                _awaitingReady.Clear();
+                foreach (PlayerInfo p in _connToPlayer.Values) _awaitingReady.Add(p.Id);
                 SaveNotice = "Sending '" + newest.Name + "' (" + (all.Length / 1024) + " KB, saved " + newest.LastWriteTime.ToString("HH:mm:ss") + ") to " + _connToPlayer.Count + " player(s).";
             }
             catch (Exception ex) { SaveNotice = "Could not send save: " + ex.Message; }
@@ -695,7 +748,7 @@ namespace KingmakerCoop
             var current = _game.InGame ? _game.GetParty() : new List<PartySlot>();
             string key = (_game.InGame ? _game.AreaId : "") + "|" + string.Join(",", current.Select(s => s.UnitId + ":" + s.Name).ToArray());
             if (key == _lastPartyKey) return;
-            if (_lastPartyKey != "" && _game.InGame) RequestHandoff("the party changed");
+            if (_lastPartyKey != "" && _game.InGame) _digestUrgent = true;
             _lastPartyKey = key;
             Party = current;
             _lobbyDirty = true;
@@ -734,15 +787,46 @@ namespace KingmakerCoop
         }
 
         /// <summary>Client: log where this game's state differs from the host's summary. Says so again only when the picture changes.</summary>
-        void CompareDigest(Dictionary<string, string> host)
+        void CompareDigest(Dictionary<string, string> host, bool urgent)
         {
             Dictionary<string, string> mine = _game.GetDigest();
             var differences = new List<string>();
+            bool storyDiffers = false;
             foreach (var kv in host)
             {
                 string here;
                 if (!mine.TryGetValue(kv.Key, out here)) differences.Add(kv.Key + ": host=" + kv.Value + " here=(none)");
-                else if (here != kv.Value) differences.Add(kv.Key + ": host=" + kv.Value + " here=" + here);
+                else if (here != kv.Value && !CloseEnough(kv.Key, kv.Value, here)) differences.Add(kv.Key + ": host=" + kv.Value + " here=" + here);
+                else continue;
+                if (kv.Key.StartsWith(StoryPrefix)) storyDiffers = true;
+            }
+
+            // Story state (quests, flags, who is in the party, levels, the calendar) cannot be patched piece by
+            // piece, so a difference there is settled by loading the host's save - but only when it is real, has
+            // lasted (unless the host says something just happened), and this game is not fresh from a loading screen.
+            _storyDiffStreak = storyDiffers ? _storyDiffStreak + 1 : 0;
+            if (!storyDiffers) _fruitlessReloads = 0;
+            if (storyDiffers && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettleSeconds && _incomingSave == null)
+            {
+                _storyDiffStreak = 0;
+                _arrivedAt = _now;   // do not ask again until this one has had time to arrive and load
+                if (_fruitlessReloads >= MaxFruitlessReloads)
+                {
+                    // Loading the host's save has not removed the difference. Asking again would only loop.
+                    if (_fruitlessReloads == MaxFruitlessReloads)
+                    {
+                        _fruitlessReloads++;
+                        SaveNotice = "Still out of step with the host after " + MaxFruitlessReloads + " reloads. Not reloading again automatically; use the button if needed.";
+                        _game.Log(SaveNotice);
+                    }
+                }
+                else
+                {
+                    _fruitlessReloads++;
+                    StoryResyncs++;
+                    _game.Log("Story state differs from the host's; asking for its save (" + _fruitlessReloads + " of " + MaxFruitlessReloads + " before giving up)");
+                    _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync }));
+                }
             }
             foreach (var kv in mine)
                 if (!host.ContainsKey(kv.Key)) differences.Add(kv.Key + ": host=(none) here=" + kv.Value);
@@ -750,10 +834,49 @@ namespace KingmakerCoop
             string report = differences.Count == 0
                 ? "State check: in step with the host (" + host.Count + " values)"
                 : "State check: " + differences.Count + " of " + host.Count + " values differ - " + string.Join("; ", differences.Take(25).ToArray()) + (differences.Count > 25 ? "; ..." : "");
+            LastStateCheck = report;
+            if (StateChecked != null) StateChecked(report);
             if (report == _lastDigestReport) return;
             _lastDigestReport = report;
             _game.Log(report);
         }
+
+        /// <summary>Positions are never identical on two machines; anything within three metres counts as the same place.</summary>
+        static bool CloseEnough(string key, string a, string b)
+        {
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            if (key.EndsWith(".hours"))
+            {
+                // Each machine runs its own clock; within an hour is the same time of day.
+                double ha, hb;
+                return double.TryParse(a, System.Globalization.NumberStyles.Float, invariant, out ha) && double.TryParse(b, System.Globalization.NumberStyles.Float, invariant, out hb) && Math.Abs(ha - hb) <= 1.0;
+            }
+            if (!key.EndsWith(".pos")) return false;
+            string[] pa = a.Split(','), pb = b.Split(',');
+            float ax, az, bx, bz;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (pa.Length != 2 || pb.Length != 2 ||
+                !float.TryParse(pa[0], System.Globalization.NumberStyles.Float, inv, out ax) || !float.TryParse(pa[1], System.Globalization.NumberStyles.Float, inv, out az) ||
+                !float.TryParse(pb[0], System.Globalization.NumberStyles.Float, inv, out bx) || !float.TryParse(pb[1], System.Globalization.NumberStyles.Float, inv, out bz)) return false;
+            return (ax - bx) * (ax - bx) + (az - bz) * (az - bz) <= 9f;
+        }
+
+        // ---------------------------------------------------------------- test bot plumbing
+
+        /// <summary>Send a bot message: from a client to the host, or from the host to every client.</summary>
+        public void SendBot(string text)
+        {
+            if (Mode == SessionMode.Offline || _net == null) return;
+            var data = Protocol.Encode(new Message { Type = MsgType.Bot, Text = text });
+            if (Mode == SessionMode.Host) ToPlayers(data);
+            else if (_welcomed) _net.Send(_hostConn, data);
+        }
+
+        /// <summary>Host: send the state summary now, without waiting for the five-second tick.</summary>
+        public void SendDigestNow() { _digestUrgent = false; _digestTimer = DigestInterval; }
+
+        public bool Welcomed { get { return _welcomed; } }
+        public int PlayerCount { get { return Players.Count; } }
 
         /// <summary>Write a numbered marker to the log, so the person testing can say "after marker 3 I looted the chest".</summary>
         public int AddMarker()
@@ -873,19 +996,25 @@ namespace KingmakerCoop
             double hours = _game.GameHours;
             if (_watchArea != null)
             {
+                // A new area is a loading screen for everyone anyway, so that save is sent straight away.
+                // For the rest, clients are told at once and ask for a save only if they really differ.
                 if (area != _watchArea) RequestHandoff("the party travelled");
-                else if (levels != _watchLevels) RequestHandoff("someone levelled up");
-                else if (hours - _watchHours >= RestJumpHours) RequestHandoff("the party rested");
+                else if (levels != _watchLevels || hours - _watchHours >= RestJumpHours) _digestUrgent = true;
             }
             // Conversations and cutscenes run on the host only, and what they change (who is hostile, who joined,
             // quests) reaches the others through a save once they are over.
             bool storyBusy = _game.StoryBusy;
-            if (_watchStoryBusy && !storyBusy) RequestHandoff("a conversation or cutscene ended");
+            if (_watchStoryBusy && !storyBusy) _digestUrgent = true;
             _watchStoryBusy = storyBusy;
             _watchArea = area; _watchLevels = levels; _watchHours = hours;
 
             _handoffTimer += dt;
-            if (_handoff == Handoff.Settling && _handoffTimer >= HandoffSettleSeconds && _saveQueue.Count == 0)
+            // Never stack saves: wait for players still loading the last one, and leave a gap between two.
+            if (_awaitingReady.Count > 0 && _now - _awaitingSince > AwaitReadySeconds) _awaitingReady.Clear();
+            bool clear = _awaitingReady.Count == 0 && _now - _lastHandoffAt >= MinHandoffGapSeconds;
+            if (_handoff == Handoff.Settling && _handoffTimer >= HandoffSettleSeconds && _saveQueue.Count == 0 && !clear)
+                SaveNotice = "A save for the others is due (" + _handoffReason + "); waiting for them to finish loading the last one.";
+            if (_handoff == Handoff.Settling && _handoffTimer >= HandoffSettleSeconds && _saveQueue.Count == 0 && clear)
             {
                 if (_connToPlayer.Count == 0) { _handoff = Handoff.Idle; return; }
                 if (_game.BeginSave())

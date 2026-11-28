@@ -2,6 +2,36 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-27 — second run results; story sync on request with loop guards; test bot
+
+Second instrumented run (build cb3f5b1, two copies on one Mac), from the logs and the owner's report:
+- The mod manager's Reload button reloads this mod in a running game.
+- The second player looted a body: the host found the same items in its own copy of the loot and handed them over
+  ("found 2 in the host's loot").
+- Copying sides and combat state was in that build but no fight was run with it; still unverified.
+
+Changed since, **none of it run in the game**:
+- **Story sync on request instead of pushed saves.** The state check now carries a story fingerprint (chapter, game
+  hours, party levels, party, roster, quests, unlocked flags). After a conversation, cutscene, rest, level-up or
+  party change the host sends a check at once and no save. A client asks for a save only if its story fingerprint
+  differs. Travel to another area and joining still send a save.
+- **Guards against a loading loop** (the owner's concern): a client does not ask within 12 s of arriving; the host
+  answers at most one request per client until that client reports it has arrived, and not more often than every
+  20 s; after 3 loads in a row that did not bring the story into step the client stops asking and says so.
+- **Test bot** (`src/TestBot.cs`, off unless `autotest/enable.txt` exists; see README). Reloads the mod when the DLL
+  changes; on a new `autotest/run.txt` one copy hosts (loading the newest co-op save from the main menu), the other
+  joins, and a script of orders, pauses, equipment changes, looting, an attack and a save handoff is played, each
+  followed by a state comparison. `tests/BotTest.cs` runs the bot against two fake games.
+- Protocol version 9 (`Bot`, `Ready`, urgent state check).
+
+Tests run: 106 checks + P2P + bot, all passing (command in `AGENTS.md`, which now includes the bot files).
+Rebuilt against the real libraries, zero errors.
+
+Not solved: a conversation still cannot be followed without a load on the other side; that needs dialogue
+mirroring, which is planned and not built.
+
+Next: start two copies once; read `autotest/result-<id>.txt` and both logs; fix what the bot finds.
+
 ## 2026-11-27 — first instrumented two-copy run: what the logs show
 
 Two copies on one Mac, prologue (area `JamandisMansion`), game 2.1.7b. In this run the host did everything; the second

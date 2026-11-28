@@ -7,8 +7,17 @@ using System.Threading;
 using KingmakerCoop;
 using KingmakerCoop.Net;
 
-class FakeGame : IGame {
-    public string Name; public bool InGame { get; set; } public string AreaId { get; set; } public bool Paused { get; set; }
+class FakeGame : IGame, IBotGame {
+    // test bot
+    public bool AtMainMenu { get { return false; } }
+    public string LoadLatestCoopSave() { return "loading"; }
+    public List<string> BotDid = new List<string>();
+    public string BotAction(string[] w, Session session) { BotDid.Add(string.Join(" ", w)); return w[0] == "bogus" ? "fail: unknown action 'bogus'" : "ok: did " + string.Join(" ", w); }
+    public string Name; public string AreaId { get; set; } public bool Paused { get; set; }
+    // After LoadSave the game reports "not in game" for a few frames, like a loading screen.
+    bool _inGame; int _loadingReads;
+    public bool InGame { get { if (_loadingReads > 0) { _loadingReads--; return false; } return _inGame; } set { _inGame = value; } }
+    public Action OnLoad; public string StoryFlag = "start"; public int Loads;
     public List<CommandMsg> Executed = new List<CommandMsg>(); public List<UnitSnapshot> Applied; public List<string> Logs = new List<string>();
     public string SaveFolder { get; set; }
     public FakeGame(string n) { Name = n; InGame = true; AreaId = "Oleg"; SaveFolder = Path.Combine(Path.GetTempPath(), "cooptest-" + Guid.NewGuid().ToString("N"), n); Directory.CreateDirectory(SaveFolder); GameVersion = "2.1.7"; OtherMods = new List<string> { "TurnBased 1.0.9" }; PartyLevelSum = 12; GameHours = 100; }
@@ -57,11 +66,18 @@ class FakeGame : IGame {
         return true;
     }
     public bool StoryBusy { get; set; }
-    public bool LoadSave(string path) { Loaded = path; LoadedBytes = File.ReadAllBytes(path); return true; }
+    public bool LoadWorks = true;
+    public bool LoadSave(string path) { if (!LoadWorks) return false; Loaded = path; LoadedBytes = File.ReadAllBytes(path); Loads++; _loadingReads = 6; if (OnLoad != null) OnLoad(); return true; }
     public byte[] LoadedBytes;
 
     public Dictionary<string, string> Digest = new Dictionary<string, string> { { "gold", "100" }, { "party.Amiri.equip", "0=Greatsword" } };
-    public Dictionary<string, string> GetDigest() { return new Dictionary<string, string>(Digest); }
+    public Dictionary<string, string> GetDigest()
+    {
+        var d = new Dictionary<string, string>(Digest);
+        d["story.levels"] = PartyLevelSum.ToString(); d["story.flag"] = StoryFlag;
+        d["story.hours"] = GameHours.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return d;
+    }
 
     // keeping in step
     public string GameVersion { get; set; }
@@ -74,6 +90,8 @@ static class LoopbackTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
     static void Pump(params Session[] s) { for (int i = 0; i < 40; i++) { foreach (var x in s) x.Update(0.05f); Thread.Sleep(10); } }
+    /// <summary>Let simulated time pass quickly (half a second per step) while messages still get through.</summary>
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); Thread.Sleep(6); } }
 
     static int Main() {
         // protocol round trip
@@ -231,7 +249,7 @@ static class LoopbackTest {
         Check(ag.Logs.Count(l => l.StartsWith("State check: in step")) == 1 && ag.Logs.Count(l => l.StartsWith("State check")) == 1, "a client in step with the host says so once (" + ag.Logs.Count(l => l.StartsWith("State check")) + ")");
         ag.Digest["party.Amiri.equip"] = "0=Club"; ag.Digest["only.here"] = "1"; for (int i = 0; i < 3; i++) Pump(host, a, b);
         string diff = ag.Logs.LastOrDefault(l => l.StartsWith("State check")) ?? "";
-        Check(diff.Contains("2 of 2 values differ") && diff.Contains("party.Amiri.equip: host=0=Greatsword here=0=Club") && diff.Contains("only.here: host=(none) here=1"), "differences are named with both values (" + diff + ")");
+        Check(diff.Contains("2 of 5 values differ") && diff.Contains("party.Amiri.equip: host=0=Greatsword here=0=Club") && diff.Contains("only.here: host=(none) here=1"), "differences are named with both values (" + diff + ")");
         ag.Digest["party.Amiri.equip"] = "0=Greatsword"; ag.Digest.Remove("only.here");
         Check(host.AddMarker() == 1 && host.AddMarker() == 2 && hg.Logs.Any(l => l.Contains("=== MARKER 2 ===")), "markers are numbered and written to the log");
 
@@ -240,37 +258,73 @@ static class LoopbackTest {
         Thread.Sleep(200); ag.Applied = null; a.Update(0.01f);
         Check(ag.Applied != null, "after a stall the newest correction is applied in one step");
 
-        // ---- automatic save handoff
+        // ---- saves sent automatically: pushed for travel, otherwise only when a client really differs
         host.AutoSendSaves = true;
+        Action<FakeGame> copyHost = g => { g.PartyLevelSum = hg.PartyLevelSum; g.GameHours = hg.GameHours; g.StoryFlag = hg.StoryFlag; g.AreaId = hg.AreaId; };
+        ag.OnLoad = () => copyHost(ag); bg.OnLoad = () => copyHost(bg);
         hg.NextSave = new byte[] { 1, 2, 3, 4, 5 };
-        hg.AreaId = "Trading Post"; for (int i = 0; i < 5; i++) Pump(host, a, b);
-        Check(hg.SavesStarted == 1 && ag.Loaded != null && ag.LoadedBytes.SequenceEqual(hg.NextSave) && bg.Loaded != null, "area change: host saves, clients load automatically (" + host.SaveNotice + ")");
-        ag.AreaId = "Trading Post"; bg.AreaId = "Trading Post";
-        ag.Loaded = null; hg.PartyLevelSum = 13; for (int i = 0; i < 5; i++) Pump(host, a, b);
-        Check(hg.SavesStarted == 2 && ag.Loaded != null, "level-up triggers a handoff");
-        ag.Loaded = null; hg.GameHours += 8; for (int i = 0; i < 5; i++) Pump(host, a, b);
-        Check(hg.SavesStarted == 3 && ag.Loaded != null, "resting triggers a handoff");
-        ag.Loaded = null; hg.GameHours += 0.5; for (int i = 0; i < 4; i++) Pump(host, a, b);
-        Check(hg.SavesStarted == 3 && ag.Loaded == null, "ordinary play does not trigger one");
-        int storySaves = hg.SavesStarted; ag.Loaded = null;
-        hg.StoryBusy = true; for (int i = 0; i < 3; i++) Pump(host, a, b);
-        Check(hg.SavesStarted == storySaves, "no handoff while a conversation is still running");
-        hg.StoryBusy = false; for (int i = 0; i < 5; i++) Pump(host, a, b);
-        Check(hg.SavesStarted == storySaves + 1 && ag.Loaded != null, "the end of a conversation or cutscene triggers a handoff");
-        int resyncSaves = hg.SavesStarted; ag.Loaded = null;
-        a.RequestResync(); for (int i = 0; i < 5; i++) Pump(host, a, b);
-        Check(hg.SavesStarted == resyncSaves + 1 && ag.Loaded != null, "a client can ask for a resync");
-        a.RequestResync(); for (int i = 0; i < 4; i++) Pump(host, a, b);
-        Check(hg.SavesStarted == resyncSaves + 1, "resync requests are rate-limited");
-        b.AutoLoadSaves = false; bg.Loaded = null; ag.Loaded = null; hg.PartyLevelSum = 14; for (int i = 0; i < 5; i++) Pump(host, a, b);
-        Check(ag.Loaded != null && bg.Loaded == null && b.SaveNotice.StartsWith("Received"), "a client can opt out of automatic loading");
-        hg.CanSave = false; int saves = hg.SavesStarted; hg.PartyLevelSum = 15; for (int i = 0; i < 4; i++) Pump(host, a, b);
-        Check(hg.SavesStarted == saves && host.SaveNotice.StartsWith("Waiting for a quiet moment"), "handoff waits while the game cannot save, and says so");
-        for (int i = 0; i < 60; i++) host.Update(2f);   // two simulated minutes of combat
+        Fast(30, host, a, b);   // let the earlier manual transfers age out
+        int loadsAtStart = ag.Loads;
+        hg.AreaId = "Trading Post"; Fast(12, host, a, b);
+        Check(hg.SavesStarted == 1 && ag.Loads == loadsAtStart + 1 && ag.LoadedBytes.SequenceEqual(hg.NextSave) && bg.Loaded != null && ag.AreaId == "Trading Post", "travel: host saves at once, clients load automatically (" + host.SaveNotice + ")");
+
+        int saves = hg.SavesStarted, loads = ag.Loads;
+        hg.GameHours += 0.5; Fast(40, host, a, b);
+        Check(hg.SavesStarted == saves && ag.Loads == loads, "ordinary play, with clocks half an hour apart, causes no reload");
+
+        hg.StoryBusy = true; Fast(6, host, a, b); hg.StoryBusy = false; Fast(40, host, a, b);
+        Check(hg.SavesStarted == saves && ag.Loads == loads, "a conversation that changes nothing costs no reload");
+
+        hg.StoryBusy = true; Fast(6, host, a, b);
+        hg.StoryFlag = "met Linzi"; Fast(8, host, a, b);
+        Check(hg.SavesStarted == saves, "nothing is sent while the conversation is still running");
+        hg.StoryBusy = false; Fast(40, host, a, b);
+        Check(hg.SavesStarted == saves + 1 && ag.Loads == loads + 1 && bg.StoryFlag == "met Linzi" && a.LastStateCheck.StartsWith("State check: in step"), "a conversation that changes the story: one save, asked for by the clients that differ (" + hg.SavesStarted + ", " + ag.Loads + ")");
+
+        saves = hg.SavesStarted; loads = ag.Loads;
+        hg.PartyLevelSum = 13; Fast(40, host, a, b);
+        Check(hg.SavesStarted == saves + 1 && ag.Loads == loads + 1, "a level-up reaches the clients the same way");
+        saves = hg.SavesStarted; loads = ag.Loads;
+        hg.GameHours += 8; Fast(40, host, a, b);
+        Check(hg.SavesStarted == saves + 1 && ag.Loads == loads + 1, "so does a rest");
+
+        // several story events in quick succession must not stack reloads
+        saves = hg.SavesStarted; loads = ag.Loads;
+        for (int k = 0; k < 8; k++) { hg.StoryFlag = "event " + k; hg.PartyLevelSum++; Fast(3, host, a, b); }
+        Check(ag.Loads - loads <= 2 && hg.SavesStarted - saves <= 2, "eight story events in 24 seconds cost at most two reloads (" + (ag.Loads - loads) + ")");
+        Fast(60, host, a, b);
+        Check(ag.StoryFlag == "event 7" && a.LastStateCheck.StartsWith("State check: in step") && ag.Loads - loads <= 3, "and the clients still end up in step (" + (ag.Loads - loads) + " reloads in all)");
+
+        // a difference that loading does not cure must not become a loop
+        saves = hg.SavesStarted; loads = ag.Loads;
+        ag.OnLoad = () => { copyHost(ag); ag.StoryFlag = "stubborn"; };
+        hg.StoryFlag = "changed again"; Fast(400, host, a, b);
+        Check(ag.Loads - loads == 3 && a.SaveNotice.StartsWith("Still out of step"), "a client that stays different after three reloads stops reloading and says so (" + (ag.Loads - loads) + ")");
+        ag.OnLoad = () => copyHost(ag);
+        loads = ag.Loads; a.RequestResync(); Fast(40, host, a, b);
+        Check(ag.Loads == loads + 1 && a.LastStateCheck.StartsWith("State check: in step"), "the manual button still works, and being in step again re-arms the automatic one");
+        saves = hg.SavesStarted; a.RequestResync(); a.RequestResync(); Fast(6, host, a, b);
+        Check(hg.SavesStarted <= saves + 1, "manual requests are rate-limited");
+        Fast(40, host, a, b);
+
+        // a client that opted out of automatic loading is never reloaded, and does not keep asking
+        b.AutoLoadSaves = false; int bLoads = bg.Loads; saves = hg.SavesStarted;
+        hg.StoryFlag = "opt-out test"; Fast(60, host, a, b);
+        Check(bg.Loads == bLoads && ag.StoryFlag == "opt-out test" && hg.SavesStarted == saves + 1 && b.SaveNotice.StartsWith("Received"), "a client can opt out of automatic loading (" + (hg.SavesStarted - saves) + " save)");
+        b.AutoLoadSaves = true; copyHost(bg);
+
+        // the game refuses to save (combat, dialogue): wait, however long, then go
+        Fast(30, host, a, b);
+        hg.CanSave = false; saves = hg.SavesStarted; hg.StoryFlag = "during a fight"; Fast(30, host, a, b);
+        Check(hg.SavesStarted == saves && host.SaveNotice.StartsWith("Waiting for a quiet moment"), "a save that is due waits while the game cannot save, and says so (" + host.SaveNotice + ")");
+        Fast(300, host, a, b);
         Check(hg.SavesStarted == saves && host.SaveNotice.StartsWith("Waiting for a quiet moment"), "it keeps waiting however long the fight lasts");
-        hg.CanSave = true; for (int i = 0; i < 4; i++) Pump(host, a, b);
-        Check(hg.SavesStarted == saves + 1, "and goes ahead once it can");
+        hg.CanSave = true; Fast(30, host, a, b);
+        Check(hg.SavesStarted == saves + 1 && ag.StoryFlag == "during a fight", "and goes ahead once it can");
         host.AutoSendSaves = false;
+
+        // two players with the same name are told apart
+        Check(host.Players.Select(p => p.Name).Distinct().Count() == host.Players.Count, "player names are unique");
 
         // version mismatch
         var old = new Transport(); old.Connect("127.0.0.1", port); for (int i = 0; i < 100 && !old.TryDequeue(out ev); i++) Thread.Sleep(10);
@@ -294,6 +348,6 @@ static class LoopbackTest {
         Check(c.Mode == SessionMode.Offline && c.Status.Contains("Could not connect"), "failed connection is reported (" + c.Status + ")");
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
-        return failed + P2PTest.Run();
+        return failed + P2PTest.Run() + BotTest.Run();
     }
 }

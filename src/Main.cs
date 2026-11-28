@@ -22,6 +22,7 @@ namespace KingmakerCoop
         static UnityModManager.ModEntry _mod;
         static GameBridge _bridge;
         static Session _session;
+        static TestBot _bot;
         static bool _enabled;
         static readonly List<string> _hookErrors = new List<string>();
         static int _hooksInstalled, _hooksWanted;
@@ -50,6 +51,13 @@ namespace KingmakerCoop
             GameBridge.LogFolder = System.IO.Path.Combine(modEntry.Path, "logs");
             _bridge = new GameBridge(text => modEntry.Logger.Log(text));
             _session = new Session(_bridge);
+            _bot = new TestBot(modEntry.Path, () =>
+            {
+                // The mod manager's Reload is not public; it is the same call its own Reload button makes.
+                MethodInfo reload = modEntry.GetType().GetMethod("Reload", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                if (reload != null) reload.Invoke(modEntry, null);
+                else modEntry.Logger.Log("Cannot reload: the mod manager has no Reload method");
+            }, _session, _bridge);
             _enabled = true;
 
             // Each hook is installed on its own, so one wrong name does not take the others down,
@@ -167,6 +175,8 @@ namespace KingmakerCoop
             catch (Exception ex) { _bridge.Log("Update failed: " + ex); }
             try { _bridge.Tick(dt, _session); }
             catch (Exception ex) { modEntry.Logger.Log("Diagnostics failed: " + ex.Message); }
+            try { _bot.Tick(dt); }
+            catch (Exception ex) { modEntry.Logger.Log("Test bot failed: " + ex.Message); }
         }
 
         /// <summary>True when this machine must leave damage and healing to the host.</summary>
@@ -197,6 +207,7 @@ namespace KingmakerCoop
                 GUILayout.Label("WARNING: no game hooks could be installed. The mod does not match this game version and will do nothing.");
 
             GUILayout.Label("Status: " + _session.Status + "   (hooks " + _hooksInstalled + "/" + _hooksWanted + ")");
+            if (_bot != null && _bot.Enabled) GUILayout.Label("Test bot enabled (autotest/enable.txt): " + (_bot.Status == "" ? "waiting for autotest/run.txt" : _bot.Status));
 
             // For testing: drop a numbered line in this copy's log, so "after marker 3 I looted the chest" can be matched up.
             GUILayout.BeginHorizontal();

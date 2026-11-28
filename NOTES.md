@@ -129,7 +129,22 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   `UnitEntityData.JoinCombat` / `LeaveCombat`, `SaveManager.DeleteSave(SaveInfo)` exist (compiler).
 - Combat is entered through `UnitCombatJoinController.TickUnit`, which looks at the unit group's remembered enemies.
 
+## Observed in the game on 2026-11-27, second instrumented run (build cb3f5b1)
+
+- Unity Mod Manager's Reload button reloads this mod in a running game (`[EnableReloading]` + `OnUnload`).
+- A client looting a body works: the host finds the same items in its own copy of the loot and transfers them.
+- `Player.Chapter`, `Player.AllCharacters`, `Player.QuestBook.Quests`, `Quest.Objectives`,
+  `Player.UnlockableFlags.UnlockedFlags`, `ItemsCollection.Transfer(item, to)`, `ItemsCollection.Remove`,
+  `UnitEntityData.IsEnemy`, `ItemSlot.InsertItem` / `RemoveItem`, `LootComponent.Loot`, `MainMenu` exist (compiler).
+
 ## Guesses still open (behaviour, not names)
+
+- The story fingerprint (chapter, hours, levels, party, roster, quest states, unlocked flags) is equal on two copies
+  that loaded the same save and stays equal while nothing story-related happens. If not, the client would ask for
+  saves needlessly; the three-fruitless-loads guard limits the damage.
+- `ModEntry.Reload` (non-public) can be called by reflection from inside the mod's own update.
+- Two copies see the same `Mods/KingmakerCoop/autotest` folder and `FileMode.CreateNew` lets exactly one claim a run.
+- An item removed from a slot by `RemoveItem` goes to the party inventory and can be put back with `InsertItem`.
 
 - Enemy AI and scripted NPC orders all pass through `UnitCommands.Run` (the inner overload is now the one hooked).
 - Skipping `RuleDealDamage` / `RuleHealDamage` `OnTrigger` on clients has no side effects beyond "nothing applied".

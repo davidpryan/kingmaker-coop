@@ -94,7 +94,7 @@ The same DLL works on Windows and macOS, and Windows and macOS players can play 
 `tests/LoopbackTest.cs` and `tests/P2PTest.cs` run a host and two clients with a fake game: over localhost TCP, and over
 a fake Steam that copies the rules the mod relies on (held packets until accepted, refused sends, size limits).
 
-    mcs -out:test.exe src/Net/Protocol.cs src/Net/Transport.cs src/Net/P2PTransport.cs src/Session.cs tests/LoopbackTest.cs tests/P2PTest.cs && mono test.exe
+    mcs -out:test.exe src/Net/Protocol.cs src/Net/Transport.cs src/Net/P2PTransport.cs src/Session.cs src/TestBot.cs tests/LoopbackTest.cs tests/P2PTest.cs tests/BotTest.cs && mono test.exe
 
 `tests/GameApiStubs.cs` lists every game API the mod assumes, in one place.
 
@@ -103,3 +103,21 @@ a fake Steam that copies the rules the mod relies on (held packets until accepte
 `PROGRESS.md` has the current state and next steps, `NOTES.md` separates what is known from what is guessed, and
 `AGENTS.md` tells AI agents how to work here, including the shared playbook at
 https://github.com/cranebeaker/coop-anything that this project follows.
+
+## Automatic test runs (two copies on one computer)
+
+The mod contains a test bot. It does nothing unless `Mods/KingmakerCoop/autotest/enable.txt` exists. With it:
+
+- each running copy reloads the mod by itself when `KingmakerCoop.dll` changes on disk;
+- a run starts when `autotest/run.txt` has a new id on its first line. The remaining lines are the script; with none,
+  a built-in script is used. The first copy to claim the run hosts (at the main menu it first loads the newest
+  save whose file name contains `Coop_sync`); the other joins `127.0.0.1`.
+- the result is written to `autotest/result-<id>.txt`, and every step to each copy's log with the prefix `BOT`.
+
+Script lines: `H <action>` (host does it), `C <action>` (client does it), `wait <seconds>`,
+`expect-instep <seconds>` (the client must report its state equal to the host's within that time).
+Actions: `move <unit> <dx> <dz>`, `attack <unit>`, `loot-body <unit>`, `loot-chest <unit>`, `take-all`,
+`unequip <unit>`, `reequip`, `pause`, `unpause`; host only: `assign <unit> C|H`, `handoff`.
+`<unit>` is a party member's name or number (0 = first).
+
+Delete `enable.txt` before playing for real.

@@ -5,7 +5,7 @@ using System.Text;
 
 namespace KingmakerCoop.Net
 {
-    public enum MsgType : byte { Hello = 1, Welcome = 2, Reject = 3, Lobby = 4, Command = 5, Pause = 6, Snapshot = 7, SaveBegin = 8, SaveChunk = 9, SaveEnd = 10, Inventory = 11, LootTake = 12, Equip = 13, Resync = 14, Digest = 15 }
+    public enum MsgType : byte { Hello = 1, Welcome = 2, Reject = 3, Lobby = 4, Command = 5, Pause = 6, Snapshot = 7, SaveBegin = 8, SaveChunk = 9, SaveEnd = 10, Inventory = 11, LootTake = 12, Equip = 13, Resync = 14, Digest = 15, Bot = 16, Ready = 17 }
 
     public enum CommandKind : byte
     {
@@ -127,11 +127,13 @@ namespace KingmakerCoop.Net
 
         // Digest: the host's summary of its own state, as named values, for clients to compare with theirs
         public Dictionary<string, string> Values = new Dictionary<string, string>();
+        /// <summary>Digest: sent right after something happened in the story on the host, so a client that differs should not wait.</summary>
+        public bool Urgent;
     }
 
     public static class Protocol
     {
-        public const int Version = 8;
+        public const int Version = 9;
         public const int DefaultPort = 7777;
         public const int MaxMessageBytes = 1 << 20;
         public const int SaveChunkBytes = 256 * 1024;
@@ -160,7 +162,13 @@ namespace KingmakerCoop.Net
                         break;
                     case MsgType.Resync:
                         break;
+                    case MsgType.Bot:
+                        w.Write(m.Text ?? "");
+                        break;
+                    case MsgType.Ready:
+                        break;
                     case MsgType.Digest:
+                        w.Write(m.Urgent);
                         w.Write(m.Values.Count);
                         foreach (var kv in m.Values) { w.Write(kv.Key ?? ""); w.Write(kv.Value ?? ""); }
                         break;
@@ -266,8 +274,14 @@ namespace KingmakerCoop.Net
                         break;
                     case MsgType.Resync:
                         break;
+                    case MsgType.Bot:
+                        m.Text = r.ReadString();
+                        break;
+                    case MsgType.Ready:
+                        break;
                     case MsgType.Digest:
                     {
+                        m.Urgent = r.ReadBoolean();
                         int n = ReadCount(r, 5000);
                         for (int i = 0; i < n; i++) { string key = r.ReadString(); m.Values[key] = r.ReadString(); }
                         break;

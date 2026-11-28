@@ -29,7 +29,7 @@ namespace KingmakerCoop
     /// The only file that talks to Pathfinder: Kingmaker's own code. If the mod fails to compile
     /// against your game version, the fixes belong here (see "API notes" in the README).
     /// </summary>
-    public class GameBridge : IGame
+    public class GameBridge : IGame, IBotGame
     {
         /// <summary>Clients are snapped to the host's position only when they drift further than this (metres).</summary>
         const float PositionTolerance = 4f;
@@ -257,9 +257,29 @@ namespace KingmakerCoop
             d["units.inCombat"] = combat.ToString();
             d["units.combatHp"] = combatHp.ToString();
 
+            // Story state: what cannot be patched piece by piece. A client that differs here asks for the host's save.
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            Player player = game.Player;
+            d["story.chapter"] = player.Chapter.ToString();
+            d["story.hours"] = game.TimeController.GameTime.TotalHours.ToString("0.00", invariant);
+            d["story.levels"] = PartyLevelSum.ToString();
+            d["story.party"] = Fingerprint(player.ControllableCharacters.Select(u => u.UniqueId).OrderBy(x => x, StringComparer.Ordinal));
+            d["story.roster"] = Fingerprint(player.AllCharacters.Select(u => u.UniqueId).OrderBy(x => x, StringComparer.Ordinal));
+            var quests = new List<string>();
+            foreach (var quest in player.QuestBook.Quests)
+            {
+                quests.Add(quest.Blueprint.AssetGuid + "=" + quest.State);
+                foreach (var objective in quest.Objectives) quests.Add(objective.Blueprint.AssetGuid + "=" + objective.State);
+            }
+            quests.Sort(StringComparer.Ordinal);
+            d["story.quests"] = quests.Count + ":" + Fingerprint(quests);
+            var flags = player.UnlockableFlags.UnlockedFlags.Select(kv => kv.Key.AssetGuid + "=" + kv.Value).OrderBy(x => x, StringComparer.Ordinal).ToList();
+            d["story.flags"] = flags.Count + ":" + Fingerprint(flags);
+
             foreach (UnitEntityData unit in game.Player.ControllableCharacters)
             {
                 string key = "party." + unit.CharacterName + ".";
+                d[key + "pos"] = unit.Position.x.ToString("0.0", invariant) + "," + unit.Position.z.ToString("0.0", invariant);
                 d[key + "hp"] = unit.HPLeft.ToString();
                 d[key + "dead"] = unit.Descriptor.State.IsDead.ToString();
                 d[key + "level"] = unit.Descriptor.Progression.CharacterLevel.ToString();
@@ -1050,6 +1070,148 @@ namespace KingmakerCoop
                 Application.runInBackground = _runInBackgroundBefore.Value;
                 _runInBackgroundBefore = null;
             }
+        }
+
+        // ---------------------------------------------------------------- test bot
+
+        public bool AtMainMenu
+        {
+            get { return !LoadingProcess.Instance.IsLoadingInProcess && UnityEngine.Object.FindObjectOfType<MainMenu>() != null; }
+        }
+
+        /// <summary>Loads the newest save this mod made for the other players (file name contains "Coop_sync").</summary>
+        public string LoadLatestCoopSave()
+        {
+            var dir = new DirectoryInfo(SaveFolder);
+            FileInfo newest = dir.Exists ? dir.GetFiles("*Coop_sync*.zks").OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault() : null;
+            if (newest == null) return "no co-op save found in " + SaveFolder;
+            return LoadSave(newest.FullName) ? "loading " + newest.Name : "could not load " + newest.Name;
+        }
+
+        ItemsCollection _botLoot;
+        ItemSlot _botSlot;
+        ItemEntity _botItem;
+
+        UnitEntityData BotUnit(string which)
+        {
+            List<UnitEntityData> party = Game.Instance.Player.ControllableCharacters.ToList();
+            int index;
+            if (int.TryParse(which, out index)) return index >= 0 && index < party.Count ? party[index] : null;
+            return party.FirstOrDefault(u => string.Equals(u.CharacterName, which, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// One scripted action for the test bot, done the way a player's click would do it: by giving the unit a
+        /// real order, so it passes through the same hook as everything else. Returns "ok: ..." or "fail: ...".
+        /// </summary>
+        public string BotAction(string[] w, Session session)
+        {
+            if (!InGame) return "fail: not in a game";
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            Game game = Game.Instance;
+
+            if (w[0] == "pause") { game.IsPaused = true; return "ok: paused"; }
+            if (w[0] == "unpause") { game.IsPaused = false; return "ok: unpaused"; }
+
+            if (w[0] == "take-all")
+            {
+                if (_botLoot == null) return "fail: nothing was opened to take from";
+                int taken = 0; long coins = 0;
+                foreach (ItemEntity item in _botLoot.Items.ToList())
+                {
+                    if (item == null || item.Blueprint == null) continue;
+                    if (LooksLikeCoins(item)) { coins += item.Count; _botLoot.Remove(item); }
+                    else { taken += item.Count; _botLoot.Transfer(item, game.Player.Inventory); }
+                }
+                if (coins > 0) game.Player.GainMoney(coins);
+                return "ok: took " + taken + " item(s) and " + coins + " gold";
+            }
+
+            if (w[0] == "reequip")
+            {
+                if (_botSlot == null || _botItem == null) return "fail: nothing was unequipped";
+                _botSlot.InsertItem(_botItem);
+                bool back = _botSlot.MaybeItem == _botItem;
+                string name = _botItem.Blueprint.name;
+                _botSlot = null; _botItem = null;
+                return back ? "ok: put " + name + " back on" : "fail: the game did not accept " + name;
+            }
+
+            if (w.Length < 2) return "fail: '" + w[0] + "' needs a party member";
+            UnitEntityData unit = BotUnit(w[1]);
+            if (unit == null) return "fail: no party member '" + w[1] + "'";
+            if (session.Mode != SessionMode.Offline && session.OwnerOf(HostId(unit)) != session.LocalId) return "fail: " + unit.CharacterName + " does not belong to this player";
+
+            switch (w[0])
+            {
+                case "move":
+                {
+                    float dx = 0, dz = 0;
+                    if (w.Length > 2) float.TryParse(w[2], System.Globalization.NumberStyles.Float, invariant, out dx);
+                    if (w.Length > 3) float.TryParse(w[3], System.Globalization.NumberStyles.Float, invariant, out dz);
+                    Vector3 target = unit.Position + new Vector3(dx, 0, dz);
+                    unit.Commands.Run(new UnitMoveTo(target, 0.3f));
+                    return "ok: " + unit.CharacterName + " ordered to " + target.x.ToString("0.0", invariant) + "," + target.z.ToString("0.0", invariant);
+                }
+                case "attack":
+                {
+                    UnitEntityData enemy = Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u), 40f);
+                    if (enemy == null) return "fail: no living enemy within 40 m of " + unit.CharacterName;
+                    unit.Commands.Run(new UnitAttack(enemy));
+                    return "ok: " + unit.CharacterName + " ordered to attack " + enemy.CharacterName;
+                }
+                case "loot-body":
+                {
+                    var party = new HashSet<UnitEntityData>(game.Player.ControllableCharacters);
+                    UnitEntityData body = Nearest(unit, u => u.Descriptor.State.IsDead && !party.Contains(u) && u.Descriptor.Inventory != null && u.Descriptor.Inventory.Items.Count > 0, 40f);
+                    if (body == null) return "fail: no body with anything on it within 40 m of " + unit.CharacterName;
+                    _botLoot = body.Descriptor.Inventory;
+                    unit.Commands.Run(new UnitLootUnit(body));
+                    return "ok: " + unit.CharacterName + " ordered to loot " + body.CharacterName + " (" + _botLoot.Items.Count + " stack(s))";
+                }
+                case "loot-chest":
+                {
+                    LootComponent best = null;
+                    float bestDistance = 40f;
+                    foreach (LootComponent chest in UnityEngine.Object.FindObjectsOfType<LootComponent>())
+                    {
+                        if (chest == null || !chest.isActiveAndEnabled || chest.Loot == null || chest.Loot == game.Player.SharedStash || chest.Loot.Items.Count == 0) continue;
+                        float distance = Vector3.Distance(chest.transform.position, unit.Position);
+                        if (distance <= bestDistance) { best = chest; bestDistance = distance; }
+                    }
+                    if (best == null) return "fail: no container with anything in it within 40 m of " + unit.CharacterName;
+                    _botLoot = best.Loot;
+                    unit.Commands.Run(new UnitInteractWithObject(best));
+                    return "ok: " + unit.CharacterName + " ordered to open a container " + bestDistance.ToString("0.0", invariant) + " m away (" + _botLoot.Items.Count + " stack(s))";
+                }
+                case "unequip":
+                {
+                    foreach (ItemSlot slot in unit.Body.AllSlots)
+                    {
+                        ItemEntity item = slot.MaybeItem;
+                        if (item == null || item.Blueprint == null) continue;
+                        slot.RemoveItem();
+                        if (slot.MaybeItem != null) continue;   // the game would not let go of this one; try the next
+                        _botSlot = slot; _botItem = item;
+                        return "ok: took " + item.Blueprint.name + " off " + unit.CharacterName;
+                    }
+                    return "fail: " + unit.CharacterName + " wears nothing that can be taken off";
+                }
+            }
+            return "fail: unknown action '" + w[0] + "'";
+        }
+
+        static UnitEntityData Nearest(UnitEntityData from, Func<UnitEntityData, bool> wanted, float within)
+        {
+            UnitEntityData best = null;
+            float bestDistance = within;
+            foreach (UnitEntityData other in Game.Instance.State.Units)
+            {
+                if (other == from || !other.IsInGame || !wanted(other)) continue;
+                float distance = (other.Position - from.Position).magnitude;
+                if (distance <= bestDistance) { best = other; bestDistance = distance; }
+            }
+            return best;
         }
     }
 }
