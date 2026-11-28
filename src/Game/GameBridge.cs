@@ -332,7 +332,7 @@ namespace KingmakerCoop
             Player player = game.Player;
             d["story.chapter"] = player.Chapter.ToString();
             d["story.hours"] = game.TimeController.GameTime.TotalHours.ToString("0.00", invariant);
-            d["story.levels"] = PartyLevelSum.ToString();
+            d["story.levels"] = (PartyLevelSum - LevelUpsAwaitingHost()).ToString();
             d["story.party"] = Fingerprint(player.ControllableCharacters.Select(u => u.UniqueId).OrderBy(x => x, StringComparer.Ordinal));
             d["story.roster"] = Fingerprint(player.AllCharacters.Select(u => u.UniqueId).OrderBy(x => x, StringComparer.Ordinal));
             var quests = new List<string>();
@@ -644,6 +644,7 @@ namespace KingmakerCoop
                     snap.HasBuffs = true;
                     foreach (Buff buff in unit.Descriptor.Buffs.Enumerable)
                     {
+                        if (SkipBuff(buff.Blueprint)) continue;   // AI-only: each copy's own enemy brain keeps its own
                         float left = buff.EndTime == TimeSpan.MaxValue ? -1f : (float)(buff.EndTime - now).TotalSeconds;
                         if (snap.Buffs.Count < 200) snap.Buffs.Add(new BuffSnapshot { Guid = buff.Blueprint.AssetGuid, SecondsLeft = left });
                     }
@@ -654,6 +655,7 @@ namespace KingmakerCoop
         }
 
         readonly Dictionary<string, float> _lastLifeChange = new Dictionary<string, float>();
+        bool _aiNoteLogged;
 
         /// <summary>At most one kill or revival per unit every five seconds: the game may take a while (or a pause) to settle it.</summary>
         bool LifeChangeDue(string unitId)
@@ -854,7 +856,8 @@ namespace KingmakerCoop
             foreach (BuffSnapshot b in s.Buffs) hostBuffs[b.Guid] = b.SecondsLeft;
 
             var localBuffs = new Dictionary<string, Buff>();
-            foreach (Buff buff in unit.Descriptor.Buffs.Enumerable) localBuffs[buff.Blueprint.AssetGuid] = buff;
+            foreach (Buff buff in unit.Descriptor.Buffs.Enumerable) if (!SkipBuff(buff.Blueprint)) localBuffs[buff.Blueprint.AssetGuid] = buff;
+            if (AiOnlyBuffNote != null && !_aiNoteLogged) { _aiNoteLogged = true; Log(AiOnlyBuffNote); }
 
             foreach (var kv in hostBuffs)
             {
@@ -863,7 +866,7 @@ namespace KingmakerCoop
                 if (!_pendingBuffChanges.Contains(key)) { stillPending.Add(key); continue; }
 
                 BlueprintBuff blueprint = ResourcesLibrary.TryGetBlueprint<BlueprintBuff>(kv.Key);
-                if (blueprint == null) continue;
+                if (blueprint == null || SkipBuff(blueprint)) continue;
                 TimeSpan? duration = kv.Value < 0 ? (TimeSpan?)null : TimeSpan.FromSeconds(Math.Max(1f, kv.Value));
                 try { unit.Descriptor.Buffs.AddBuff(blueprint, unit, duration); _buffAdds++; Once("buff+" + blueprint.name, "Copied buff from host (first time for this buff): " + blueprint.name + " on " + unit.CharacterName); }
                 catch (Exception ex) { Log("Could not add buff " + blueprint.name + " to " + unit.CharacterName + ": " + ex.Message); }
@@ -1085,7 +1088,16 @@ namespace KingmakerCoop
                 // plus ours: only from normal play.
                 if (!InGame || !Game.Instance.SaveManager.IsSaveAllowed()) return false;
                 GameModeType mode = Game.Instance.CurrentMode;
-                return mode == GameModeType.Default || mode == GameModeType.Pause;
+                if (mode == GameModeType.Default || mode == GameModeType.Pause) return true;
+#if !COOP_STUBS
+                // The world map, while the party stands still: the game saves there itself.
+                if (mode == GameModeType.GlobalMap)
+                {
+                    var rules = Kingmaker.Globalmap.GlobalMapRules.Instance;
+                    return rules == null || !rules.PartyInTravel;
+                }
+#endif
+                return false;
             }
         }
 
@@ -1320,6 +1332,16 @@ namespace KingmakerCoop
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
 #if !COOP_STUBS
             if (topic == "exit") { if (Session.Mode == SessionMode.Host) ApplyExitRequest(v, fromPlayer); return; }
+            if (topic == "exit.answer")
+            {
+                if (Session.Mode == SessionMode.Client)
+                    Log("The host is leading the party to the exit: " + Value(v, "result") + (Value(v, "loot") == "1" ? ". Loot is still lying here, so the host will be asked to collect it or leave first." : ""));
+                return;
+            }
+#endif
+#if !COOP_STUBS
+            if (topic == "levelup") { if (Session.Mode == SessionMode.Host) OnLevelUpAsked(v, fromPlayer); return; }
+            if (topic == "levelup.done") { if (Session.Mode == SessionMode.Client) OnLevelUpDone(v); return; }
 #endif
             if (!topic.StartsWith("dialog.")) return;
 
@@ -1537,6 +1559,252 @@ namespace KingmakerCoop
                 + (conjured > 0 ? "; " + conjured + " not in this copy's stock, added directly" : "") + (missing > 0 ? "; " + missing + " to sell not found here" : ""));
         }
 
+        // ---------------------------------------------------------------- level-ups
+        //
+        // The level-up window works on a preview copy and, on "done", LevelUpController.Commit() replays the list of
+        // choices (LevelUpActions) on the real character. That list is the game's own LevelPlanData, which the game
+        // already writes into saves with its JSON settings. A client sends it to the host; the host replays it the
+        // way Commit does and tells everyone; the other machines replay it too. Party level sums then agree and no
+        // save has to change hands. If the host cannot take it, the client fetches the host's save as before.
+
+        const float LevelUpAnswerSeconds = 30f;
+
+        class PendingLevelUp { public float Deadline; public bool InParty; public string Name; }
+        readonly Dictionary<string, PendingLevelUp> _levelUpsAwaitingHost = new Dictionary<string, PendingLevelUp>();
+
+        /// <summary>Client: level-ups made here that the host has not answered yet and that count in the party level sum.</summary>
+        int LevelUpsAwaitingHost()
+        {
+            if (_levelUpsAwaitingHost.Count == 0) return 0;
+            float now = Time.realtimeSinceStartup;
+            foreach (var kv in _levelUpsAwaitingHost.Where(kv => kv.Value.Deadline <= now).ToList())
+            {
+                _levelUpsAwaitingHost.Remove(kv.Key);
+                Log("The host did not answer the level-up of " + kv.Value.Name + " within " + LevelUpAnswerSeconds + " s; the state check will fetch its save");
+            }
+            return _levelUpsAwaitingHost.Values.Count(p => p.InParty);
+        }
+
+#if !COOP_STUBS
+        Kingmaker.UnitLogic.LevelPlanData _commitPlan;
+        int _commitLevelBefore;
+        bool _commitDropsPlans;
+
+        static readonly System.Reflection.FieldInfo PlanChangedField = typeof(LevelUpController).GetField("m_PlanChanged",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+        /// <summary>Hook, before LevelUpController.Commit(): take the plan while LevelUpActions still holds it.</summary>
+        public void BeforeLevelUpCommit(LevelUpController levelUp)
+        {
+            _commitPlan = null;
+            if (ApplyingRemote || !Mirroring || levelUp == null || levelUp.AutoCommit) return;   // AutoCommit: Commit() only logs a warning
+            if (levelUp.Unit == null || levelUp.Unit.Unit == null || levelUp.State == null) return;
+            if (levelUp.State.Mode != LevelUpState.CharBuildMode.LevelUp)
+            {
+                Log("Character creation or respec committed for " + levelUp.Unit.CharacterName + " (" + levelUp.State.Mode + "); not sent, the state check settles it");
+                return;
+            }
+            _commitPlan = levelUp.GetPlan();   // new LevelPlanData(State.NextLevel, LevelUpActions.ToArray())
+            _commitLevelBefore = levelUp.Unit.Progression.CharacterLevel;
+            // Commit drops all stored level plans (companion auto level-up) when the player changed the suggested plan.
+            _commitDropsPlans = PlanChangedField != null && (bool)PlanChangedField.GetValue(levelUp);
+        }
+
+        /// <summary>Hook, after LevelUpController.Commit(): tell the host (from a client) or the clients (from the host).</summary>
+        public void AfterLevelUpCommit(LevelUpController levelUp)
+        {
+            Kingmaker.UnitLogic.LevelPlanData plan = _commitPlan;
+            _commitPlan = null;
+            if (plan == null || levelUp == null || levelUp.Unit == null || levelUp.Unit.Unit == null) return;
+            UnitDescriptor unit = levelUp.Unit;
+            int after = unit.Progression.CharacterLevel;
+            if (after != _commitLevelBefore + 1 || plan.Level != after)
+            {
+                Log("Level-up of " + unit.CharacterName + " committed but level went " + _commitLevelBefore + " -> " + after + " (plan for " + plan.Level + "); not sent");
+                return;
+            }
+            string json = SerializePlan(plan);
+            if (json == null) return;
+            var v = new Dictionary<string, string>
+            {
+                { "unit", HostId(unit.Unit) }, { "name", unit.CharacterName }, { "level", plan.Level.ToString() },
+                { "plan", json }, { "dropPlans", _commitDropsPlans ? "1" : "0" }
+            };
+            if (Session.Mode == SessionMode.Client)
+            {
+                string token = Guid.NewGuid().ToString("N");
+                v["token"] = token;
+                bool inParty = Game.Instance.Player.ControllableCharacters.Contains(unit.Unit);
+                _levelUpsAwaitingHost[token] = new PendingLevelUp { Deadline = Time.realtimeSinceStartup + LevelUpAnswerSeconds, InParty = inParty, Name = unit.CharacterName };
+                Log("Level-up of " + unit.CharacterName + " to " + plan.Level + " (" + plan.Actions.Length + " choice(s), " + json.Length + " bytes); asking the host to apply it");
+                Session.SendGame("levelup", v);
+            }
+            else if (Session.Mode == SessionMode.Host)
+            {
+                v["ok"] = "1";
+                Log("Level-up of " + unit.CharacterName + " to " + plan.Level + " here; telling the others");
+                Session.SendGame("levelup.done", v);
+            }
+        }
+
+        /// <summary>Host: a client levelled one of the characters through its own window.</summary>
+        void OnLevelUpAsked(Dictionary<string, string> v, int fromPlayer)
+        {
+            string name = Value(v, "name");
+            string why = null;
+            UnitEntityData unit = InGame ? FindCharacter(Value(v, "unit")) : null;
+            int level;
+            Kingmaker.UnitLogic.LevelPlanData plan = null;
+            if (!int.TryParse(Value(v, "level"), out level)) why = "no level in the message";
+            else if (!InGame) why = "the host is not in a game";
+            else if (unit == null) why = "character not found on the host";
+            else if (unit.Descriptor.Progression.CharacterLevel + 1 != level) why = "it is level " + unit.Descriptor.Progression.CharacterLevel + " on the host";
+            else if (LevelUpWindowOpenFor(unit)) why = "the host has the level-up window open for this character";
+            else if (!LevelUpController.CanLevelUp(unit.Descriptor)) why = "the game does not allow a level-up on the host now (combat, death, or not enough experience)";
+            else if ((plan = DeserializePlan(Value(v, "plan"))) == null || plan.Level != level) why = "the choices could not be read on the host";
+
+            int skipped = 0;
+            if (why == null)
+            {
+                skipped = ApplyLevelPlan(unit.Descriptor, plan, Value(v, "dropPlans") == "1");
+                if (unit.Descriptor.Progression.CharacterLevel != level) why = "the game did not take the level on the host (" + skipped + " choice(s) refused)";
+            }
+
+            var answer = new Dictionary<string, string>(v);   // same unit, level and plan, so the other clients can replay it
+            answer["ok"] = why == null ? "1" : "0";
+            answer["skipped"] = skipped.ToString();
+            if (why != null) answer["why"] = why;
+            Log("Level-up of " + name + " to " + level + " from " + Session.PlayerName(fromPlayer) + ": " + (why == null ? "applied" + (skipped > 0 ? ", " + skipped + " choice(s) refused by the game" : "") : "refused, " + why));
+            Session.SendGame("levelup.done", answer);
+        }
+
+        /// <summary>Client: the host's answer to a level-up (ours or someone else's), or a level-up the host made itself.</summary>
+        void OnLevelUpDone(Dictionary<string, string> v)
+        {
+            string token = Value(v, "token");
+            bool ok = Value(v, "ok") == "1";
+            PendingLevelUp mine;
+            if (token != "" && _levelUpsAwaitingHost.TryGetValue(token, out mine))
+            {
+                _levelUpsAwaitingHost.Remove(token);
+                if (ok)
+                {
+                    Log("The host applied the level-up of " + mine.Name + (Value(v, "skipped") != "0" ? " (" + Value(v, "skipped") + " choice(s) refused there; asking for its save)" : ""));
+                    if (Value(v, "skipped") != "0") Session.RequestResync();   // the level matches but some pick differs: take the host's version
+                }
+                else
+                {
+                    Log("The host refused the level-up of " + mine.Name + ": " + Value(v, "why") + ". Loading the host's save; the choices made here are lost.");
+                    Session.RequestResync();
+                }
+                return;
+            }
+            if (!ok || !InGame) return;
+
+            // Someone else's level-up (the host's own, or another client's that the host accepted): replay it here.
+            UnitEntityData unit = FindCharacter(Value(v, "unit"));
+            int level;
+            if (unit == null || !int.TryParse(Value(v, "level"), out level)) return;
+            int here = unit.Descriptor.Progression.CharacterLevel;
+            if (here + 1 != level) { if (here < level) Log("Level-up of " + unit.CharacterName + " to " + level + " from the host: it is level " + here + " here; left to the state check"); return; }
+            if (LevelUpWindowOpenFor(unit)) { Log("Level-up of " + unit.CharacterName + " from the host while the level-up window is open for it here; left to the state check"); return; }
+            Kingmaker.UnitLogic.LevelPlanData plan = DeserializePlan(Value(v, "plan"));
+            if (plan == null || plan.Level != level) return;
+            int skipped = ApplyLevelPlan(unit.Descriptor, plan, Value(v, "dropPlans") == "1");
+            Log("Level-up of " + unit.CharacterName + " to " + level + " copied from the host" + (skipped > 0 ? "; " + skipped + " choice(s) refused here" : "")
+                + (unit.Descriptor.Progression.CharacterLevel != level ? "; the level did not take, the state check will fetch the host's save" : ""));
+        }
+
+        /// <summary>
+        /// Replays a level plan on the real character, the way LevelUpController.Commit() does after the window:
+        /// importable-companion record, ApplyLevelup (fresh LevelUpState; Check, Apply, OnApplyAction per action;
+        /// ReapplyFeaturesOnLevelUp; UpdateAllSlotsSize(true) per spellbook), TurnOff(false)/TurnOn(),
+        /// UpdateClassEquipment(), and DropLevelPlans() when the player had changed a suggested plan.
+        /// Returns how many actions the game refused (Check false); Commit skips those the same way.
+        /// </summary>
+        int ApplyLevelPlan(UnitDescriptor unit, Kingmaker.UnitLogic.LevelPlanData plan, bool dropPlans)
+        {
+            int skipped = 0;
+            ApplyingRemote = true;
+            try
+            {
+                // Commit adds the plan to UnitPartImportableCompanion.Levels (DLC dungeon companions). That part is internal.
+                object imported = ImportableCompanionGet == null ? null : ImportableCompanionGet.Invoke(unit, null);
+                var levels = imported == null || ImportableCompanionLevels == null ? null : ImportableCompanionLevels.GetValue(imported) as List<Kingmaker.UnitLogic.LevelPlanData>;
+                if (levels != null) levels.Add(plan);
+                var state = new LevelUpState(unit, LevelUpState.CharBuildMode.LevelUp);
+                foreach (Kingmaker.UnitLogic.Class.LevelUp.Actions.ILevelUpAction action in plan.Actions)
+                {
+                    if (action == null || !action.Check(state, unit))
+                    {
+                        skipped++;
+                        Log("Level-up of " + unit.CharacterName + ": the game refused " + (action == null ? "an unreadable choice" : action.GetType().Name));
+                        continue;
+                    }
+                    action.Apply(state, unit);
+                    state.OnApplyAction();
+                }
+                unit.Progression.ReapplyFeaturesOnLevelUp();
+                foreach (Kingmaker.UnitLogic.Spellbook book in unit.Spellbooks) book.UpdateAllSlotsSize(true);
+                unit.TurnOff(false);
+                unit.TurnOn();
+                if (unit.Unit.View != null) unit.Unit.View.UpdateClassEquipment();
+                if (dropPlans) unit.Progression.DropLevelPlans();
+            }
+            finally { ApplyingRemote = false; }
+            return skipped;
+        }
+
+        static readonly Type ImportableCompanionType = typeof(UnitDescriptor).Assembly.GetType("Kingmaker.Dungeon.Units.UnitPartImportableCompanion");
+        static readonly System.Reflection.MethodInfo ImportableCompanionGet = ImportableCompanionType == null ? null
+            : typeof(UnitDescriptor).GetMethod("Get", Type.EmptyTypes).MakeGenericMethod(ImportableCompanionType);
+        static readonly System.Reflection.FieldInfo ImportableCompanionLevels = ImportableCompanionType == null ? null : ImportableCompanionType.GetField("Levels");
+
+        /// <summary>The level-up window is showing for this character on this machine.</summary>
+        static bool LevelUpWindowOpenFor(UnitEntityData unit)
+        {
+            var window = Game.Instance.UI.CharacterBuildController;
+            return window != null && window.IsShow && window.Unit == unit.Descriptor;
+        }
+
+        /// <summary>Any character the player has (the party, the camp, the capital), then any unit in the area.</summary>
+        UnitEntityData FindCharacter(string uniqueId)
+        {
+            foreach (UnitEntityData unit in Game.Instance.Player.AllCharacters)
+                if (unit != null && unit.UniqueId == uniqueId) return unit;
+            return FindUnit(uniqueId);
+        }
+
+        /// <summary>The game's own save settings: blueprints as guids, actions with "$type", FeatureParam included.</summary>
+        string SerializePlan(Kingmaker.UnitLogic.LevelPlanData plan)
+        {
+            try
+            {
+                var serializer = Newtonsoft.Json.JsonSerializer.Create(Kingmaker.EntitySystem.Persistence.JsonUtility.DefaultJsonSettings.DefaultSettings);
+                using (var writer = new StringWriter(System.Globalization.CultureInfo.InvariantCulture))
+                {
+                    serializer.Serialize(writer, plan, typeof(Kingmaker.UnitLogic.LevelPlanData));
+                    return writer.ToString();
+                }
+            }
+            catch (Exception ex) { Log("Could not write the level-up choices: " + ex.Message); return null; }
+        }
+
+        Kingmaker.UnitLogic.LevelPlanData DeserializePlan(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return null;
+            try
+            {
+                var serializer = Newtonsoft.Json.JsonSerializer.Create(Kingmaker.EntitySystem.Persistence.JsonUtility.DefaultJsonSettings.DefaultSettings);
+                var plan = serializer.Deserialize(new Newtonsoft.Json.JsonTextReader(new StringReader(json)), typeof(Kingmaker.UnitLogic.LevelPlanData)) as Kingmaker.UnitLogic.LevelPlanData;
+                if (plan == null || plan.Actions == null) return null;
+                plan.PostLoad();   // SelectFeature.PostLoad finds its Item again from Selection.Items (feature + param)
+                return plan;
+            }
+            catch (Exception ex) { Log("Could not read the level-up choices: " + ex.Message); return null; }
+        }
+#endif
+
         // ---------------------------------------------------------------- saves: own folder, tidy up
 
         /// <summary>
@@ -1595,6 +1863,7 @@ namespace KingmakerCoop
         }
 
         float _lastExitAsk = -100f;
+        AreaTransition _pendingExit;
 
         /// <summary>Client: an order to use an exit. Sends one request to the host (per click) and cancels it here.</summary>
         bool RelayExit(UnitCommand cmd)
@@ -1639,6 +1908,12 @@ namespace KingmakerCoop
             if (best == null) { Log("Exit asked for by " + Session.PlayerName(fromPlayer) + " ('" + Value(v, "name") + "') is not usable here; ignored"); return; }
             string result = StartExit(best);
             Log("Exit to '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + ": " + result);
+            _pendingExit = best;
+            // When the party reaches the exit, the host's game may first show the "trophies left" window (loot still
+            // lying in the area). That choice is the host's; tell the others why nothing happens yet.
+            bool lootLeft = false;
+            try { lootLeft = !best.SuppressLoot && Kingmaker.Utility.MassLootHelper.CanLootZone(); } catch (Exception) { }
+            Session.SendGame("exit.answer", new Dictionary<string, string> { { "result", result }, { "loot", lootLeft ? "1" : "0" } });
         }
 #endif
 
@@ -1875,17 +2150,40 @@ namespace KingmakerCoop
                 }
                 return "ok: party moved " + gap.ToString("0", invariant) + " m from " + target.CharacterName + " (" + target.Blueprint.name + ")";
             }
+            if (w[0] == "leave-zone")
+            {
+                // Host: what the "Leave" button of the trophies window does: use the exit now, leaving the loot.
+                if (session.Mode == SessionMode.Client) return "fail: only the host leaves the area";
+                AreaTransition exit = _pendingExit;
+                if (exit == null) return "fail: no exit was asked for";
+                AreaTransitionGroupCommand.ExecuteTransition(exit);
+                _pendingExit = null;
+                return "ok: leaving through '" + exit.name + "' to " + (exit.AreaEnterPoint != null ? exit.AreaEnterPoint.name : "?");
+            }
+            if (w[0] == "to-menu")
+            {
+                if (session.Mode == SessionMode.Host && !(w.Length > 1 && w[1] == "force")) return "fail: this is the host; 'to-menu force' to send the host to the menu";
+                if (LoadingProcess.Instance.IsLoadingInProcess) return "fail: still loading";
+                Game.Instance.ResetToMainMenu(null, null);
+                return "ok: returning to the main menu";
+            }
             if (w[0] == "find-dialog" && w.Length > 1)
             {
-                // Search the game's conversations for one in which a skill check, a vendor or a fight can be reached
-                // from the start through lines and answers the game would show right now.
-                string filter = w.Length > 2 ? w[2] : "";
+                string filter = w.Length > 2 && w[2] != "any" ? w[2] : "";
+                bool anywhere = w.Contains("any");
                 var hits = new List<string>();
-                int seen = 0, startable = 0;
+                int seen = 0, startable = 0, owned = 0;
                 foreach (var dialog in ResourcesLibrary.GetBlueprints<Kingmaker.DialogSystem.Blueprints.BlueprintDialog>())
                 {
                     if (dialog == null || dialog.FirstCue == null || dialog.name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0) continue;
                     seen++;
+                    bool canStart = false;
+                    try { canStart = (dialog.Conditions == null || dialog.Conditions.Check(null)) && dialog.FirstCue.Cues.Any(c => c != null && c.CanShow()); } catch (Exception) { }
+                    if (!canStart) continue;
+                    startable++;
+                    UnitEntityData owner = SpeakerInArea(dialog);   // cheaper than the graph search, so ask first
+                    if (owner != null) owned++;
+                    else if (!anywhere) continue;
                     int best = int.MaxValue; string what = null;
                     foreach (var first in dialog.FirstCue.Cues)
                     {
@@ -1893,13 +2191,10 @@ namespace KingmakerCoop
                         int d = DialogDistance(first, w[1], true, out found);
                         if (d < best) { best = d; what = found; }
                     }
-                    bool canStart = false;
-                    try { canStart = (dialog.Conditions == null || dialog.Conditions.Check(null)) && dialog.FirstCue.Cues.Any(c => c != null && c.CanShow()); } catch (Exception) { }
-                    if (canStart) startable++;
-                    if (what != null && canStart) hits.Add(dialog.name + " [" + what + " after " + best + " step(s)]");
+                    if (what != null) hits.Add(dialog.name + " [" + what + " after " + best + " step(s)" + (owner != null ? ", with " + owner.CharacterName + "/" + owner.Blueprint.name : ", nobody here") + "]");
                     if (hits.Count >= 10) break;
                 }
-                return "ok: looked at " + seen + " conversation(s), " + startable + " could start now: " + (hits.Count == 0 ? "none found" : string.Join("; ", hits.ToArray()));
+                return "ok: looked at " + seen + " conversation(s), " + startable + " could start now, " + owned + " with their speaker here: " + (hits.Count == 0 ? "none found" : string.Join("; ", hits.ToArray()));
             }
             if (w[0] == "start-dialog" && w.Length > 1)
             {
@@ -1915,6 +2210,8 @@ namespace KingmakerCoop
                     StartDialogExact.Invoke(Dialogs, new object[] { dialog, game.Player.MainCharacter.Value, speaker, null, null });
                     return "ok: started '" + dialog.name + "' with " + speaker.CharacterName;
                 }
+                UnitEntityData owner = SpeakerInArea(dialog);
+                if (owner != null) { StartDialogExact.Invoke(Dialogs, new object[] { dialog, game.Player.MainCharacter.Value, owner, null, null }); return "ok: started '" + dialog.name + "' with " + owner.CharacterName; }
                 Dialogs.StartDialogWithoutTarget(dialog, null, game.Player.MainCharacter.Value);
                 return "ok: started '" + dialog.name + "' without a target";
             }
@@ -2214,8 +2511,12 @@ namespace KingmakerCoop
                     // Party-wide first, as a quest reward would be. How much each member gets depends on the
                     // "only active companions receive experience" setting and on Player.ExperienceRatePercent, so
                     // top this member up afterwards if it fell short.
+                    bool windowLike = w.Length > 2 && w[2] == "window";   // through Commit(), as the level-up window does
+                    bool xpOnly = w.Length > 2 && w[2] == "xp";
+                    if (progression.Experience < needed && session.Mode == SessionMode.Client) return "fail: not enough experience here (" + progression.Experience + " of " + needed + "); give it on the host with 'level-up <unit> xp'";
                     if (progression.Experience < needed) game.Player.GainPartyExperience(needed - progression.Experience);
                     if (progression.Experience < needed) progression.AdvanceExperienceTo(needed, false);
+                    if (xpOnly) return "ok: " + unit.CharacterName + " has " + progression.Experience + " experience, enough for level " + (before + 1);
                     if (!LevelUpController.CanLevelUp(who))
                         return "fail: " + unit.CharacterName + " cannot level up (level " + before + ", experience " + progression.Experience + " of " + needed + ")";
 
@@ -2228,7 +2529,7 @@ namespace KingmakerCoop
                     // instantCommit = true: every choice is applied to the real unit as it is made; there is no
                     // preview copy and no Commit() (Commit only logs a warning in this mode). Not assigned to
                     // Game.Instance.UI.LevelUpController, so the level-up window never hears of it.
-                    LevelUpController levelUp = LevelUpController.StartWithoutAssigningStaticInstance(who, true, null, null, LevelUpState.CharBuildMode.LevelUp);
+                    LevelUpController levelUp = LevelUpController.StartWithoutAssigningStaticInstance(who, !windowLike, null, null, LevelUpState.CharBuildMode.LevelUp);
                     bool fromPlan = levelUp.State.SelectedClass != null;   // the constructor applied a stored level plan (auto level-up setting)
                     if (!fromPlan)
                     {
@@ -2262,6 +2563,12 @@ namespace KingmakerCoop
                             }
                             if (!picked) break;
                         }
+                    }
+                    if (windowLike)
+                    {
+                        // The choices went to a preview; Commit() applies them to the real character, as the window's
+                        // confirm button does (and so goes through the mod's hook on Commit).
+                        levelUp.Commit();
                     }
                     // What AddClassLevels.LevelUp does after its levels (minus the free rest it also gives).
                     progression.ReapplyFeaturesOnLevelUp();
@@ -2372,11 +2679,177 @@ namespace KingmakerCoop
                     foreach (var actions in lists)
                         if (actions != null && actions.Actions != null)
                             foreach (var action in actions.Actions)
-                                if (action != null && marks.Any(m => action.GetType().Name.IndexOf(m, StringComparison.Ordinal) >= 0)) { found = action.GetType().Name; return at.Value; }
+                                if (action != null && marks.Any(m => action.GetType().Name.IndexOf(m, StringComparison.Ordinal) >= 0)) { found = action.GetType().Name + "(" + ActionTargets(action) + ")"; return at.Value; }
                 foreach (var n in next) open.Enqueue(new KeyValuePair<BlueprintScriptableObject, int>(n, at.Value + 1));
             }
             return int.MaxValue;
         }
+#endif
+
+#if !COOP_STUBS
+        static readonly System.Reflection.FieldInfo InteractionsField = typeof(Kingmaker.UnitLogic.Parts.UnitPartInteractions)
+            .GetField("m_Interactions", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+        /// <summary>
+        /// True if clicking this unit starts the conversation: a DialogOnClick component on its blueprint, or a
+        /// DialogOnClick / SpawnerInteractionDialog that the game put into its UnitPartInteractions (spawner ones only exist there).
+        /// </summary>
+        static bool OffersDialog(UnitEntityData unit, Kingmaker.DialogSystem.Blueprints.BlueprintDialog dialog)
+        {
+            foreach (var c in BlueprintExtenstions.GetComponents<Kingmaker.UnitLogic.Interaction.DialogOnClick>(unit.Blueprint))
+                if (c != null && c.Dialog == dialog) return true;
+            var part = unit.Get<Kingmaker.UnitLogic.Parts.UnitPartInteractions>();
+            var list = part == null || InteractionsField == null ? null : InteractionsField.GetValue(part) as System.Collections.IEnumerable;
+            if (list != null)
+                foreach (object i in list)
+                {
+                    var onClick = i as Kingmaker.UnitLogic.Interaction.DialogOnClick;
+                    if (onClick != null && onClick.Dialog == dialog) return true;
+                    var spawner = i as Kingmaker.UnitLogic.Interaction.SpawnerInteractionDialog;   // a MonoBehaviour: Unity's != null also catches destroyed ones
+                    if (spawner != null && spawner.Dialog == dialog) return true;
+                }
+            return false;
+        }
+
+        /// <summary>The unit blueprints named as speakers on the conversation's lines (DialogSpeaker.Blueprint), first lines first.</summary>
+        static List<BlueprintUnit> DialogSpeakers(Kingmaker.DialogSystem.Blueprints.BlueprintDialog dialog)
+        {
+            var result = new List<BlueprintUnit>();
+            var visited = new HashSet<BlueprintScriptableObject>();
+            var open = new Queue<BlueprintScriptableObject>();
+            if (dialog.FirstCue != null && dialog.FirstCue.Cues != null) foreach (var c in dialog.FirstCue.Cues) open.Enqueue(c);
+            while (open.Count > 0 && visited.Count < 400)
+            {
+                BlueprintScriptableObject node = open.Dequeue();
+                if (node == null || !visited.Add(node)) continue;
+                var cue = node as Kingmaker.DialogSystem.Blueprints.BlueprintCue;
+                var answer = node as Kingmaker.DialogSystem.Blueprints.BlueprintAnswer;
+                var list = node as Kingmaker.DialogSystem.Blueprints.BlueprintAnswersList;
+                var sequence = node as Kingmaker.DialogSystem.Blueprints.BlueprintCueSequence;
+                var check = node as Kingmaker.DialogSystem.Blueprints.BlueprintCheck;
+                var page = node as Kingmaker.DialogSystem.Blueprints.BlueprintBookPage;
+                if (cue != null)
+                {
+                    if (cue.Speaker != null && !cue.Speaker.NoSpeaker && cue.Speaker.Blueprint != null && !result.Contains(cue.Speaker.Blueprint)) result.Add(cue.Speaker.Blueprint);
+                    if (cue.Answers != null) foreach (var a in cue.Answers) open.Enqueue(a);
+                    if (cue.Continue != null && cue.Continue.Cues != null) foreach (var c in cue.Continue.Cues) open.Enqueue(c);
+                }
+                if (answer != null && answer.NextCue != null && answer.NextCue.Cues != null) foreach (var c in answer.NextCue.Cues) open.Enqueue(c);
+                if (list != null && list.Answers != null) foreach (var a in list.Answers) open.Enqueue(a);
+                if (sequence != null && sequence.Cues != null) foreach (var c in sequence.Cues) open.Enqueue(c);
+                if (check != null) { open.Enqueue(check.Success); open.Enqueue(check.Fail); }
+                if (page != null) { if (page.Cues != null) foreach (var c in page.Cues) open.Enqueue(c); if (page.Answers != null) foreach (var a in page.Answers) open.Enqueue(a); }
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// A living unit in the current area that the conversation belongs to, or null: first one whose click starts it,
+        /// else one whose blueprint speaks one of its lines (non-party before party, nearest to the main character first).
+        /// </summary>
+        static UnitEntityData SpeakerInArea(Kingmaker.DialogSystem.Blueprints.BlueprintDialog dialog)
+        {
+            if (dialog == null) return null;
+            Game game = Game.Instance;
+            UnitEntityData me = game.Player.MainCharacter.Value;
+            var party = new HashSet<UnitEntityData>(game.Player.Party);
+            var here = game.State.Units.Where(u => u != null && u.IsInGame && !u.Descriptor.State.IsDead && u != me)
+                .OrderBy(u => party.Contains(u) ? 1 : 0).ThenBy(u => me == null ? 0f : (u.Position - me.Position).magnitude).ToList();
+            foreach (UnitEntityData u in here)
+            {
+                try { if (OffersDialog(u, dialog)) return u; } catch (Exception) { }
+            }
+            List<BlueprintUnit> speakers;
+            try { speakers = DialogSpeakers(dialog); } catch (Exception) { return null; }
+            foreach (BlueprintUnit speaker in speakers)
+            {
+                UnitEntityData u = here.FirstOrDefault(x => x.Blueprint == speaker);
+                if (u != null) return u;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// What a fight or trade action points at, e.g. "Vendor=DialogFirstSpeaker" or "Unit1=PlayerCharacter,Unit2=UnitFromSpawner".
+        /// DialogFirstSpeaker / DialogCurrentSpeaker mean the unit the conversation was started with must be the right one.
+        /// </summary>
+        static string ActionTargets(Kingmaker.ElementsSystem.GameAction action)
+        {
+            var trade = action as Kingmaker.Designers.EventConditionActionSystem.Actions.StartTrade;
+            if (trade != null) return "Vendor=" + EvaluatorName(trade.Vendor);
+            var combat = action as Kingmaker.Designers.EventConditionActionSystem.Actions.StartCombat;
+            if (combat != null) return "Unit1=" + EvaluatorName(combat.Unit1) + ",Unit2=" + EvaluatorName(combat.Unit2);
+            var enemy = action as Kingmaker.Designers.EventConditionActionSystem.Actions.SwitchToEnemy;
+            if (enemy != null) return "Target=" + EvaluatorName(enemy.Target);
+            return "";
+        }
+
+        static string EvaluatorName(Kingmaker.ElementsSystem.UnitEvaluator e) { return e == null ? "none" : e.GetType().Name; }
+#endif
+
+#if !COOP_STUBS
+        static HashSet<BlueprintBuff> _aiOnlyBuffs;
+        /// <summary>What the first SkipBuff call found, for the instance code to Log once (Log is not static).</summary>
+        static string AiOnlyBuffNote;
+
+        /// <summary>
+        /// Buffs that only steer enemy target choice: the Patience / Impatience / TargetedImpatience buffs named by the
+        /// game's ImpatienceWatcherTickingResolve and ImpatienceCalmingPart components, and the buff carrying the ticking one.
+        /// They change CombatAiData.DislikedTarget on the side that runs the AI and nothing a player sees.
+        /// </summary>
+        static bool SkipBuff(BlueprintBuff b)
+        {
+            if (b == null) return false;
+            if (_aiOnlyBuffs == null)
+            {
+                var found = new HashSet<BlueprintBuff>();
+                try
+                {
+                    foreach (var fact in ResourcesLibrary.GetBlueprints<Kingmaker.Blueprints.Facts.BlueprintUnitFact>())
+                        if (fact != null) NoteAiOnlyBuffs(fact, found);
+                }
+                catch (Exception ex) { AiOnlyBuffNote = "could not list the AI-only buffs: " + ex.Message; }
+                _aiOnlyBuffs = found;
+                if (AiOnlyBuffNote == null) AiOnlyBuffNote = "buffs not copied between players (AI only): " + string.Join(", ", found.Select(x => x.name).ToArray());
+            }
+            if (_aiOnlyBuffs.Contains(b)) return true;
+            // A buff met later that carries the ticking component (in case the list above missed it).
+            if (NoteAiOnlyBuffs(b, _aiOnlyBuffs)) return true;
+            return false;
+        }
+
+        /// <summary>Adds the buffs named by an Impatience component on this blueprint; true if the blueprint itself is the ticking buff.</summary>
+        static bool NoteAiOnlyBuffs(BlueprintScriptableObject fact, HashSet<BlueprintBuff> into)
+        {
+            bool any = false;
+            var components = fact.ComponentsArray;
+            if (components == null) return false;
+            foreach (var c in components)
+            {
+                var ticking = c as Kingmaker.Designers.Mechanics.Facts.Behavior.ImpatienceWatcherTickingResolve;
+                if (ticking != null)
+                {
+                    any = true;
+                    var self = fact as BlueprintBuff;
+                    if (self != null) into.Add(self);
+                    if (ticking.Impatience != null) into.Add(ticking.Impatience);
+                    if (ticking.TargetedImpatience != null) into.Add(ticking.TargetedImpatience);
+                    if (ticking.Patience != null) into.Add(ticking.Patience);
+                }
+                var calming = c as Kingmaker.Designers.Mechanics.Facts.Behavior.ImpatienceCalmingPart;
+                if (calming != null)
+                {
+                    if (calming.Impatience != null) into.Add(calming.Impatience);
+                    if (calming.TargetedImpatience != null) into.Add(calming.TargetedImpatience);
+                    if (calming.Patience != null) into.Add(calming.Patience);
+                }
+            }
+            return any;
+        }
+#else
+        // The stand-ins do not model blueprint components; MatchBuffs (outside the #if) still needs the name.
+        static bool SkipBuff(BlueprintBuff b) { return false; }
+        static string AiOnlyBuffNote = null;
 #endif
 
         static UnitEntityData Nearest(UnitEntityData from, Func<UnitEntityData, bool> wanted, float within)

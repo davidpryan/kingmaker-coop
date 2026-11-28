@@ -1178,7 +1178,7 @@ namespace KingmakerCoop
                 }
                 else
                 {
-                    if (_blockedFor == 0 || !_blockLogged) { _blockLogged = true; _game.Log("A save for the others is due (" + _handoffReason + ") but the game will not save now (combat, conversation or cutscene); waiting"); }
+                    if (!_blockLogged) { _blockLogged = true; _game.Log("A save for the others is due (" + _handoffReason + ") but the game will not save now (combat, conversation or cutscene); waiting"); }
                     // Not a quiet moment (combat, dialogue, cutscene, loading). Keep waiting for as long as it takes:
                     // a save taken now may not load to the same state on the other machines.
                     SaveNotice = "Waiting for a quiet moment to save for the others (" + _handoffReason + "): not in combat or dialogue.";

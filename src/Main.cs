@@ -86,6 +86,12 @@ namespace KingmakerCoop
             Hook(harmony, "save folder, list task", saves, "UpdateSaveListTask", new Type[0], "SaveListFix", true);
             Hook(harmony, "save folder, new saves", saves, "PrepareSave", new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "NothingPrefix", true, "NewSaveFix");
             Hook(harmony, "rests (clients will keep used spells after the host rests)", typeof(Kingmaker.Controllers.Rest.RestController), "ApplyRest", new[] { typeof(Kingmaker.UnitLogic.UnitDescriptor) }, "NothingPrefix", false, "RestPostfix");
+#if !COOP_STUBS
+            // LevelUpController.Commit() is the level-up window's "done" (CharacterBuildController.Commit calls it).
+            // Prefix: Commit's ApplyLevelup empties LevelUpActions, so the plan must be read before it runs.
+            Hook(harmony, "level-ups (a client's level-up will be replaced by the host's save)", typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), "Commit", new Type[0], "LevelUpCommitPrefix", false, "LevelUpCommitPostfix");
+#endif
+
             modEntry.Logger.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted);
             try { _bridge.LogEnvironment(modEntry.Info.Version); _bridge.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted); }
             catch (Exception ex) { modEntry.Logger.Log("Could not write the environment to the log: " + ex.Message); }
@@ -491,6 +497,18 @@ namespace KingmakerCoop
         {
             try { Main.Bridge.AfterSkillCheck(__instance); } catch (Exception ex) { Main.Bridge.Log("Skill check hook failed: " + ex); }
         }
+
+#if !COOP_STUBS
+        static void LevelUpCommitPrefix(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController __instance)
+        {
+            try { Main.Bridge.BeforeLevelUpCommit(__instance); } catch (Exception ex) { Main.Bridge.Log("Level-up hook failed: " + ex); }
+        }
+
+        static void LevelUpCommitPostfix(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController __instance)
+        {
+            try { Main.Bridge.AfterLevelUpCommit(__instance); } catch (Exception ex) { Main.Bridge.Log("Level-up hook failed: " + ex); }
+        }
+#endif
 
         static void NothingPrefix() { }
 

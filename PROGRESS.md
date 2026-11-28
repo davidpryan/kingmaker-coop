@@ -2,6 +2,39 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-28 (overnight) — death on clients, a client's exit click, a client's level-up, world-map saves
+
+Seen in the game (runs 1128s to 1128za, two copies, Thorn River Camp, build kc34 to kc41):
+- **Dead for good.** A party member killed outright on the host was killed for good on the client
+  ("Killed Tartuccio to match the host (dead there for good, alive here)"); revived on the host, revived on the
+  client. In step after each.
+- **Fault found and fixed: revival loop while paused.** A fight pauses the game when it starts; the game settles
+  life states only on ticks that do not run while paused, so a revival on the client never took and was retried on
+  every correction (258 times in one run). Now a revival sets the life state at once, and kills and revivals are
+  limited to one per unit every five seconds. Rerun afterwards: two revivals, no loop.
+- **Fault found and fixed: experience given twice.** The client gained experience for kills the host had made
+  (2054 against 2036): the host's damage killed the unit on the client's next tick and the game paid out again.
+  Clients no longer give experience for units killed by the host's corrections (`GiveExperienceOnDeath = false`).
+  Not yet rerun in a fight.
+- **A client's level-up through Commit()** (the window's confirm path) went to the host as a plan of 9 choices,
+  1194 bytes; the host applied it ("applied") and the state check was in step with no save.
+- **A client's click on an area exit** was sent to the host, which led the party there. The host's game showed
+  the "trophies left" window (loot still in the area); the client was told so. After the host chose Leave (bot
+  action `leave-zone`), the party went to the world map; the host saved there and the client loaded it; in step.
+- **Fault found and fixed: no saves on the world map.** The mod only saved in normal play; the world map is now
+  allowed while the party stands still. And a refused save logged a line every frame (1 MB of log); it now logs once.
+- **AI-only buffs** (`ImpatienceTickingBuff`, `ImpatienceBuff`, `TargetedImpatienceBuff`, `TargetedPatienceBuff`,
+  found by their components at start-up) are no longer copied.
+- The bot keeps the same copy as host from run to run (a swap had undone the host's travel).
+
+Built, not yet seen: a regenerating enemy killed on the host (none in reach); conversations matched to a speaker in
+the area; the bot's `to-menu`.
+
+The level-up relay, speaker search, main-menu action and AI-buff list came from three helpers working in parallel
+(their notes: `local/research/`); the gold-flicker fix and PLAYING.md from a fourth, in its own copy, merged here.
+
+Tests run: 124 session checks + P2P + bot checks, all passing. Built against the real libraries. Protocol 13.
+
 ## 2026-11-28 — gold flicker after a client's vendor deal; tests for recent session code; PLAYING.md
 
 **Gold flicker (cause found against the fake game; not run in the game).** After a client's deal, the client's next

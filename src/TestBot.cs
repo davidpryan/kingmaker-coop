@@ -63,7 +63,8 @@ namespace KingmakerCoop
         string _phase = "";
         int _step, _passed, _failed;
         float _phaseSince, _nextAt, _replyDeadline, _lastNudge, _lastInGame, _busySince, _quietSince, _rejoinAt;
-        string _rejoinStep;
+        string _rejoinStep, _seenRun;
+        float _seenRunAt;
         bool _waitingReply, _loadAsked, _clientAnnounced;
         int _checkStep = -1;
         float _checkDeadline;
@@ -155,9 +156,18 @@ namespace KingmakerCoop
             else if (_session.Mode == SessionMode.Client && _session.Welcomed) _role = Role.Client;
             else
             {
-                // Both copies see the same folder; whoever creates the lock file first hosts.
+                // Both copies see the same folder; whoever creates the lock file first hosts. The copy that hosted
+                // last time gets a head start, so roles stay put from run to run (a swap would undo the host's travel).
+                string lastHost = null;
+                try { string f = Path.Combine(_folder, "host.txt"); if (File.Exists(f)) lastHost = File.ReadAllText(f).Trim(); } catch (Exception) { }
+                if (lastHost != null && lastHost != _pid.ToString() && !File.Exists(Path.Combine(_folder, id + ".hostlock")))
+                {
+                    if (_seenRun != id) { _seenRun = id; _seenRunAt = _clock; }
+                    if (_clock - _seenRunAt < 8) { _runId = null; return; }   // wait for the usual host to claim it
+                }
                 try { using (new FileStream(Path.Combine(_folder, id + ".hostlock"), FileMode.CreateNew)) { } _role = Role.Host; }
                 catch (IOException) { _role = Role.Client; }
+                if (_role == Role.Host) { try { File.WriteAllText(Path.Combine(_folder, "host.txt"), _pid.ToString()); } catch (Exception) { } }
             }
             Enter("boot");
             Say("run " + id + " started as " + _role + " (" + _script.Count + " script lines)");
