@@ -207,6 +207,8 @@ namespace KingmakerCoop
             Status = "Offline";
             HostArea = "";
             SaveNotice = "";
+            LeaveNotice = "";
+            RejoinTarget = "";
         }
 
         public bool AreaMismatch
@@ -238,6 +240,7 @@ namespace KingmakerCoop
         public void StartHost(ITransport listening, string name, string status)
         {
             Stop();
+            CancelRejoin(); _rejoinFactory = null; RejoinTarget = ""; LeaveNotice = "";
             _localName = Clean(name);
             _net = listening;
             _game.KeepRunningInBackground(true);
@@ -252,13 +255,30 @@ namespace KingmakerCoop
 
         public void Join(string host, int port, string name)
         {
-            var tcp = new Transport();
-            tcp.Connect(host, port);
-            Join(tcp, name, "Connecting to " + host + ":" + port + "...");
+            Func<ITransport> connect = () => { var t = new Transport(); t.Connect(host, port); return t; };
+            Join(connect(), name, "Connecting to " + host + ":" + port + "...", connect, host + ":" + port);
         }
 
-        /// <summary>Join over any transport that is already connecting (TCP or a Steam lobby).</summary>
+        /// <summary>Join over any transport that is already connecting (TCP or a Steam lobby). No automatic rejoin.</summary>
         public void Join(ITransport connecting, string name, string status)
+        {
+            Join(connecting, name, status, null, "");
+        }
+
+        /// <summary>
+        /// Join over a transport that is already connecting. reconnect, if given, makes a fresh transport to the same
+        /// host; it is used to rejoin automatically after the connection is lost, and by the Rejoin button.
+        /// </summary>
+        public void Join(ITransport connecting, string name, string status, Func<ITransport> reconnect, string target)
+        {
+            CancelRejoin();
+            _rejoinFactory = reconnect;
+            RejoinTarget = target ?? "";
+            LeaveNotice = "";
+            BeginJoin(connecting, name, status);
+        }
+
+        void BeginJoin(ITransport connecting, string name, string status)
         {
             Stop();
             _localName = Clean(name);
@@ -267,6 +287,7 @@ namespace KingmakerCoop
             Mode = SessionMode.Client;
             LocalId = -1;
             Status = status;
+            _attemptStartedAt = _now;
         }
 
         /// <summary>The transport in use, so the mod window can offer transport-specific buttons.</summary>
@@ -274,7 +295,10 @@ namespace KingmakerCoop
 
         public void Stop()
         {
-            if (_net != null) { _net.Dispose(); _game.KeepRunningInBackground(false); }
+            if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
+            _byeReason = "";
+            _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear();
+            _hostLoading = false; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
             _net = null;
             Warnings.Clear(); _lastResync.Clear();
             Mode = SessionMode.Offline;
@@ -317,6 +341,7 @@ namespace KingmakerCoop
             if (Mode != SessionMode.Host) return;
             if (Players.All(p => p.Id != playerId)) playerId = HostId;
             _owners[unitId] = playerId;
+            foreach (List<string> remembered in _departed.Values) remembered.Remove(unitId);   // the host chose: do not undo it on a rejoin
             _sentEquip.Remove(unitId);
             _lobbyDirty = true;
         }
@@ -363,7 +388,11 @@ namespace KingmakerCoop
 
         public void Update(float dt)
         {
-            if (Mode == SessionMode.Offline || _net == null) return;
+            if (Mode == SessionMode.Offline || _net == null)
+            {
+                if (Mode == SessionMode.Offline) { _now += dt; try { RejoinTick(); } catch (Exception ex) { _game.Log("Co-op: rejoin attempt failed: " + ex.Message); } }
+                return;
+            }
 
             _net.Poll();
 
@@ -391,6 +420,8 @@ namespace KingmakerCoop
             SyncPause();
 
             _now += dt;
+            LeaveTick(dt);
+            if (Mode == SessionMode.Offline || _net == null) return;
             _belongingsTimer += dt;
             if (_belongingsTimer >= BelongingsInterval)
             {
@@ -509,25 +540,17 @@ namespace KingmakerCoop
                 case NetEventKind.Disconnected:
                     if (Mode == SessionMode.Client)
                     {
-                        Stop();
-                        Status = "Disconnected from host";
+                        // A joined client lost its host (crash, network, or a host that closed without a goodbye):
+                        // play on alone and try to get back. One still joining just reports it, as before.
+                        if (_welcomed) LoseHost(false, "the connection closed");
+                        else { Stop(); Status = "Disconnected from host"; }
                     }
-                    else
-                    {
-                        PlayerInfo gone;
-                        if (_connToPlayer.TryGetValue(e.ConnId, out gone))
-                        {
-                            _connToPlayer.Remove(e.ConnId);
-                            Players.RemoveAll(p => p.Id == gone.Id);
-                            foreach (var key in _owners.Where(kv => kv.Value == gone.Id).Select(kv => kv.Key).ToList())
-                                _owners[key] = HostId;   // their characters return to the host
-                            _lobbyDirty = true;
-                            _game.Log(gone.Name + " left");
-                        }
-                    }
+                    else DropPlayer(e.ConnId, "the connection closed");
                     break;
 
                 case NetEventKind.Data:
+                    if (Mode == SessionMode.Host) _heardFrom[e.ConnId] = _now;
+                    else _lastHeardHost = _now;
                     var m = Protocol.Decode(e.Data);
                     if (Mode == SessionMode.Host) HostReceive(e.ConnId, m);
                     else ClientReceive(m);
@@ -548,11 +571,16 @@ namespace KingmakerCoop
                     _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = "Mod version mismatch (host uses protocol " + Protocol.Version + ")" }));
                     return;
                 }
+                string identity = Identity(m.PlayerKey, m.Text);
+                DropStaleCopyOf(identity, conn);
                 player = new PlayerInfo { Id = _nextPlayerId++, Name = Clean(m.Text) };
                 // Two players with the same name make the party list unreadable ("este=Player, Linzi=Player").
                 for (int n = 2; Players.Any(p => p.Name == player.Name); n++) player.Name = Clean(m.Text) + " " + n;
                 _connToPlayer[conn] = player;
                 Players.Add(player);
+                _playerKeys[player.Id] = identity;
+                _heardFrom[conn] = _now;
+                GiveBackCharacters(player, identity);
                 string differences = Compare(player.Name, m.GameVersion, m.Mods);
                 _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Welcome, PlayerId = player.Id, Text = differences }));
                 _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Pause, Paused = _lastPaused, PlayerId = HostId }));
@@ -608,7 +636,13 @@ namespace KingmakerCoop
                     _hostInventory = null;   // send fresh totals on the next tick
                     break;
 
+                case MsgType.Bye:
+                    DropPlayer(conn, "said goodbye" + (string.IsNullOrEmpty(m.Text) ? "" : ": " + m.Text));
+                    _net.Disconnect(conn);
+                    break;
+
                 case MsgType.Game:
+                    if (m.Text == AliveTopic) { string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; break; }
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
                     break;
 
@@ -652,13 +686,25 @@ namespace KingmakerCoop
                     Warnings.Clear();
                     if (!string.IsNullOrEmpty(m.Text)) Warnings.Add(m.Text);
                     _lastPaused = _game.Paused;
+                    _lastHeardHost = _now;
+                    if (Rejoining)
+                    {
+                        Rejoining = false;
+                        LeaveNotice = "Back in the session (reconnected after " + RejoinAttempts + " attempt" + (RejoinAttempts == 1 ? "" : "s") + "). Your characters are handed over again as before.";
+                        _game.Log("Co-op: " + LeaveNotice);
+                    }
                     Status = "Joined";
                     _game.Log("Joined as player " + LocalId + (string.IsNullOrEmpty(m.Text) ? "" : " - " + m.Text));
                     break;
 
                 case MsgType.Reject:
+                    CancelRejoin();
                     Stop();
                     Status = "Host refused: " + m.Text;
+                    break;
+
+                case MsgType.Bye:
+                    LoseHost(true, m.Text);
                     break;
 
                 case MsgType.Lobby:
@@ -707,6 +753,7 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Game:
+                    if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; break; }
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
                     break;
 
@@ -1213,12 +1260,401 @@ namespace KingmakerCoop
                 if (conn != exceptConn) _net.Send(conn, data);
         }
 
+        // ---------------------------------------------------------------- leaving and rejoining
+        //
+        // A host or a player can leave on purpose (a goodbye message), crash (the transport notices the connection
+        // closing, or Steam drops them from the lobby), or drop off the network (nothing arrives any more). The last
+        // is noticed by silence: both sides send a keep-alive every few seconds that also says whether the sender
+        // is in the game or loading, and loading gets a much longer allowance. A client that loses its host goes
+        // back to playing on its own at once (no corrections, every character its own), and if the connection was
+        // lost rather than closed by the host it tries to get back for a while. A host that loses a player takes
+        // their characters back and remembers them, so the same player rejoining gets the same characters.
+
+        /// <summary>Game-message topic of the keep-alive. Handled here, never passed to the game layer.</summary>
+        public const string AliveTopic = "leave.alive";
+        public float AliveSeconds = 2f;
+        /// <summary>Client: after this much silence from the host the window says so (nothing else changes yet).</summary>
+        public double HostQuietSeconds = 8;
+        /// <summary>Client: silence after which the host counts as gone, when it last said it was in the game.</summary>
+        public double HostLostSeconds = 30;
+        /// <summary>Client: the same when the host last said it was loading (a loading screen sends nothing for a while).</summary>
+        public double HostLostLoadingSeconds = 240;
+        /// <summary>Host: silence after which a player counts as gone, and the same while they load.</summary>
+        public double PlayerLostSeconds = 45, PlayerLostLoadingSeconds = 300;
+        /// <summary>Client, after losing the host: first try after, time between tries, for how long, and how long one try may take.</summary>
+        public double RejoinFirstSeconds = 2, RejoinEverySeconds = 10, RejoinForSeconds = 180, RejoinAttemptSeconds = 40;
+        /// <summary>Host: a known player's old connection that has been quiet this long is replaced by their new one.</summary>
+        const double StaleCopySeconds = 6;
+        const int MaxRemembered = 32;
+
+        /// <summary>Who this player is across reconnects (the Steam id, or "" without Steam). Sent in Hello; set before joining.</summary>
+        public string PlayerKey = "";
+        /// <summary>The latest news about people leaving, losing the connection and coming back. Shown in the mod window.</summary>
+        public string LeaveNotice { get; private set; }
+        /// <summary>Client: automatic reconnecting is under way.</summary>
+        public bool Rejoining { get; private set; }
+        public int RejoinAttempts { get; private set; }
+        /// <summary>Client: a readable name for the host last joined ("127.0.0.1:7777", "Steam lobby ..."), or "".</summary>
+        public string RejoinTarget { get; private set; }
+        /// <summary>Offline, and the last host joined can be tried again.</summary>
+        public bool CanRejoin { get { return Mode == SessionMode.Offline && _rejoinFactory != null; } }
+
+        Func<ITransport> _rejoinFactory;
+        double _nextRejoinAt, _rejoinUntil, _attemptStartedAt, _lastHeardHost;
+        double _backInGameAt;   // when this copy last came out of a loading screen (host or client)
+        bool _hostLoading, _quietShown;
+        bool? _sentAliveInGame;
+        float _aliveTimer;
+        string _byeReason = "";
+        readonly Dictionary<int, double> _heardFrom = new Dictionary<int, double>();            // host: connection -> last message
+        readonly Dictionary<int, bool> _connLoading = new Dictionary<int, bool>();              // host: connection -> said it is loading
+        readonly Dictionary<int, string> _playerKeys = new Dictionary<int, string>();           // host: player id -> identity
+        readonly Dictionary<string, List<string>> _departed = new Dictionary<string, List<string>>(); // host: identity -> characters they had
+
+        /// <summary>Leave on purpose: the others are told (goodbye), and no automatic rejoin follows.</summary>
+        public void Leave(string reason)
+        {
+            SessionMode was = Mode;
+            CancelRejoin();
+            _byeReason = reason ?? "";
+            Stop();
+            if (was == SessionMode.Host) LeaveNotice = "You stopped hosting; the others were told.";
+            else if (was == SessionMode.Client) LeaveNotice = "You left the session." + (CanRejoin ? " Press Rejoin to go back." : "");
+        }
+
+        /// <summary>Client, offline: try the last host again now, and keep trying for a while.</summary>
+        public void Rejoin()
+        {
+            if (!CanRejoin) return;
+            Rejoining = true;
+            RejoinAttempts = 0;
+            _rejoinUntil = _now + RejoinForSeconds;
+            _nextRejoinAt = _now;
+            LeaveNotice = "Rejoining " + RejoinTarget + "...";
+            RejoinTick();
+        }
+
+        /// <summary>Client: give up the automatic reconnecting (and an attempt still under way).</summary>
+        public void StopRejoining()
+        {
+            if (!Rejoining) return;
+            CancelRejoin();
+            if (Mode == SessionMode.Client && !_welcomed) Stop();
+            LeaveNotice = "Stopped trying to reconnect. Press Rejoin to try again.";
+        }
+
+        void CancelRejoin() { Rejoining = false; }
+
+        void SayBye()
+        {
+            try
+            {
+                byte[] data = Protocol.Encode(new Message { Type = MsgType.Bye, Text = _byeReason ?? "" });
+                if (Mode == SessionMode.Host && _connToPlayer.Count > 0) ToPlayers(data);
+                else if (Mode == SessionMode.Client && _welcomed && _hostConn >= 0) _net.Send(_hostConn, data);
+                else return;
+                _net.Poll();   // a Steam transport hands its queue to Steam here, before its own goodbye
+                var tcp = _net as Transport;
+                if (tcp != null) tcp.Flush(300);
+            }
+            catch (Exception ex) { _game.Log("Co-op: could not say goodbye: " + ex.Message); }
+        }
+
+        /// <summary>Client: the host is gone. Play on alone at once; after a lost (not closed) connection, try to get back.</summary>
+        void LoseHost(bool clean, string why)
+        {
+            if (Mode != SessionMode.Client) return;
+            bool retry = !clean && _rejoinFactory != null;
+            if (clean) CancelRejoin();   // a host that says goodbye is not chased; Rejoin stays offered
+            _byeReason = clean ? "" : "lost the connection";
+            Stop();   // no more corrections; every order runs here again; the goodbye tells a host that is still there
+            LeaveNotice = (clean
+                    ? "The host left the session" + (string.IsNullOrEmpty(why) ? "" : " (" + why + ")")
+                    : "Lost connection to the host — " + (retry ? "trying to reconnect" : "cannot reconnect automatically") + " (" + why + ")")
+                + ". Your characters are under your control again; you can keep playing or save."
+                + (clean && _rejoinFactory != null ? " Press Rejoin when the host is back." : "");
+            Status = clean ? "The host left the session" : "Lost connection to the host";
+            _game.Log("Co-op: " + LeaveNotice);
+            if (!retry) return;
+            Rejoining = true;
+            RejoinAttempts = 0;
+            _rejoinUntil = _now + RejoinForSeconds;
+            _nextRejoinAt = _now + RejoinFirstSeconds;
+        }
+
+        /// <summary>Host: a player is gone. Their characters come back to the host at once and are remembered for their return.</summary>
+        void DropPlayer(int conn, string how)
+        {
+            PlayerInfo gone;
+            if (!_connToPlayer.TryGetValue(conn, out gone)) return;
+            _connToPlayer.Remove(conn);
+            _heardFrom.Remove(conn);
+            _connLoading.Remove(conn);
+            Players.RemoveAll(p => p.Id == gone.Id);
+            List<string> units = _owners.Where(kv => kv.Value == gone.Id).Select(kv => kv.Key).ToList();
+            foreach (string key in units)
+            {
+                _owners[key] = HostId;   // their characters return to the host
+                _sentEquip.Remove(key); _wantedEquip.Remove(key);
+            }
+            string identity;
+            if (_playerKeys.TryGetValue(gone.Id, out identity))
+            {
+                _playerKeys.Remove(gone.Id);
+                if (_departed.ContainsKey(identity) || _departed.Count < MaxRemembered) _departed[identity] = units;
+            }
+            _awaitingReady.Remove(gone.Id);   // do not hold the next save for someone who is not there
+            _lastResync.Remove(gone.Id);
+            _lobbyDirty = true;
+            LeaveNotice = gone.Name + " left the session (" + how + "). "
+                + (units.Count > 0 ? UnitNames(units) + (units.Count == 1 ? " is" : " are") + " under your control again; if " + gone.Name + " rejoins, they get " + (units.Count == 1 ? "it" : "them") + " back." : "They had no characters.");
+            _game.Log(gone.Name + " left - " + LeaveNotice);
+        }
+
+        /// <summary>Host: the same player on a new connection while the old one has gone quiet: the old one is dropped first.</summary>
+        void DropStaleCopyOf(string identity, int newConn)
+        {
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
+            {
+                string other;
+                if (kv.Key == newConn || !_playerKeys.TryGetValue(kv.Value.Id, out other) || other != identity) continue;
+                double heard;
+                if (_heardFrom.TryGetValue(kv.Key, out heard) && _now - heard < StaleCopySeconds) continue;   // alive: another copy with the same name
+                DropPlayer(kv.Key, "came back on a new connection");
+                _net.Disconnect(kv.Key);
+            }
+        }
+
+        /// <summary>Host: a player who left earlier is back: the characters they had, and the host has not handed elsewhere, are theirs again.</summary>
+        void GiveBackCharacters(PlayerInfo player, string identity)
+        {
+            List<string> units;
+            if (!_departed.TryGetValue(identity, out units)) return;
+            _departed.Remove(identity);
+            List<string> back = units.Where(u => OwnerOf(u) == HostId).ToList();
+            foreach (string u in back) { _owners[u] = player.Id; _sentEquip.Remove(u); }
+            if (back.Count == 0) return;
+            _lobbyDirty = true;
+            LeaveNotice = player.Name + " is back: " + UnitNames(back) + (back.Count == 1 ? " is" : " are") + " theirs again.";
+            _game.Log("Co-op: " + LeaveNotice);
+        }
+
+        static string Identity(string key, string name) { return (key ?? "").Trim() + "|" + Clean(name); }
+
+        string UnitNames(IEnumerable<string> units)
+        {
+            return string.Join(", ", units.Select(u => { PartySlot s = Party.FirstOrDefault(x => x.UnitId == u); return s != null && s.Name != "" ? s.Name : u; }).ToArray());
+        }
+
+        /// <summary>Every frame while connected: keep-alives, and noticing silence.</summary>
+        void LeaveTick(float dt)
+        {
+            _aliveTimer += dt;
+            bool inGame = _game.InGame;
+            if (Mode == SessionMode.Host)
+            {
+                if (inGame && _sentAliveInGame == false) _backInGameAt = _now;   // just out of a loading screen: count silence from here
+                if (_connToPlayer.Count > 0 && (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame)) SendAlive(inGame);
+                foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
+                {
+                    double heard;
+                    if (!_heardFrom.TryGetValue(kv.Key, out heard)) { _heardFrom[kv.Key] = _now; continue; }
+                    bool loading;
+                    _connLoading.TryGetValue(kv.Key, out loading);
+                    // While the host itself is loading, the others usually are too (an area change, a save handed out).
+                    double limit = loading || !inGame || _awaitingReady.Contains(kv.Value.Id) ? PlayerLostLoadingSeconds : PlayerLostSeconds;
+                    if (_now - Math.Max(heard, _backInGameAt) <= limit) continue;
+                    DropPlayer(kv.Key, "no word from them for " + (int)(_now - heard) + " s");
+                    _net.Disconnect(kv.Key);
+                }
+                return;
+            }
+            if (Mode != SessionMode.Client) return;
+            if (!_welcomed)
+            {
+                if (Rejoining && _now - _attemptStartedAt > RejoinAttemptSeconds)
+                {
+                    Stop();
+                    Status = "Reconnect attempt " + RejoinAttempts + " got no answer";
+                    _game.Log("Co-op: " + Status);
+                }
+                return;
+            }
+            if (inGame && _sentAliveInGame == false) _backInGameAt = _now;   // this copy just finished loading: count from here
+            if (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame) SendAlive(inGame);
+            double silent = _now - Math.Max(_lastHeardHost, _backInGameAt);
+            double lost = _hostLoading || !inGame ? HostLostLoadingSeconds : HostLostSeconds;
+            if (silent > lost) { LoseHost(false, "no word from the host for " + (int)silent + " s"); return; }
+            if (silent > HostQuietSeconds)
+            {
+                _quietShown = true;
+                LeaveNotice = "No word from the host for " + (int)silent + " s" + (_hostLoading ? " (it said it is loading)" : "") + "; waiting up to " + (int)lost + " s before playing on alone.";
+            }
+            else if (_quietShown) { _quietShown = false; LeaveNotice = ""; }
+        }
+
+        void SendAlive(bool inGame)
+        {
+            _aliveTimer = 0;
+            _sentAliveInGame = inGame;
+            byte[] data = Protocol.Encode(new Message { Type = MsgType.Game, Text = AliveTopic, Values = new Dictionary<string, string> { { "ingame", inGame ? "1" : "0" } } });
+            if (Mode == SessionMode.Host) ToPlayers(data);
+            else _net.Send(_hostConn, data);
+        }
+
+        /// <summary>Offline, after losing the host: the next reconnect attempt when it is due, until the time runs out.</summary>
+        void RejoinTick()
+        {
+            if (!Rejoining || _rejoinFactory == null) return;
+            if (_now >= _rejoinUntil)
+            {
+                Rejoining = false;
+                LeaveNotice = "Could not reach the host again (" + RejoinAttempts + " attempt" + (RejoinAttempts == 1 ? "" : "s") + "). You are playing on your own; press Rejoin to try again.";
+                _game.Log("Co-op: " + LeaveNotice);
+                return;
+            }
+            if (_now < _nextRejoinAt) return;
+            _nextRejoinAt = _now + RejoinEverySeconds;
+            RejoinAttempts++;
+            _game.Log("Co-op: reconnecting to " + RejoinTarget + " (attempt " + RejoinAttempts + ")");
+            ITransport attempt = _rejoinFactory();
+            BeginJoin(attempt, _localName, "Reconnecting to the host (attempt " + RejoinAttempts + ")...");
+            LeaveNotice = "Lost connection to the host — trying to reconnect (attempt " + RejoinAttempts + "). Meanwhile your characters are yours to control.";
+        }
+
         static string Clean(string name)
         {
             name = (name ?? "").Trim();
             if (name.Length == 0) name = "Player";
             if (name.Length > 24) name = name.Substring(0, 24);
             return name;
+        }
+    }
+}
+
+namespace KingmakerCoop
+{
+    /// <summary>
+    /// Which of this mod's own co-op saves in a player's real saves folder may be removed (thread "leave").
+    /// Game-free, so the rules can be tested. Very strict on purpose: an earlier version deleted the mod's saves from
+    /// the real folder by mistake. A save is only a candidate if ALL of these hold: it is a manual save; its name is
+    /// exactly "Coop sync" or "Coop sync N" (the game's MakeNameUnique adds " N"); its file name is exactly
+    /// "Manual_&lt;n&gt;_Coop_sync[_N].zks" (what PrepareSave makes of that name); it lies directly in the given folder; this
+    /// mod wrote it down as made by itself; it is neither the save just made nor the save currently loaded.
+    /// Nothing is removed unless the save just made and the currently loaded save are both known.
+    /// </summary>
+    public static class CoopSaveRules
+    {
+        public const string SaveName = "Coop sync";
+        public class Entry { public string Path = ""; public string Name = ""; public bool Manual; public DateTime Time; }
+
+        static readonly System.Text.RegularExpressions.Regex NamePattern = new System.Text.RegularExpressions.Regex(@"^Coop sync( [0-9]{1,5})?$");
+        static readonly System.Text.RegularExpressions.Regex FilePattern = new System.Text.RegularExpressions.Regex(@"^Manual_[0-9]{1,6}_Coop_sync(_[0-9]{1,5})?\.zks$");
+
+        public static bool IsOwnName(string name) { return name != null && NamePattern.IsMatch(name); }
+        public static bool IsOwnFileName(string fileName) { return fileName != null && FilePattern.IsMatch(fileName); }
+
+        /// <summary>The saves to remove so that, with the one just made, at most keep of the mod's own remain (the loaded one aside).</summary>
+        public static List<Entry> ToRemove(IEnumerable<Entry> saves, int keep, string folder, ICollection<string> madeByMod, string justMade, string loaded)
+        {
+            var none = new List<Entry>();
+            string dir = Full(folder), made = Full(justMade), current = Full(loaded);
+            if (saves == null || madeByMod == null || dir == null || made == null || current == null) return none;
+            keep = Math.Max(1, Math.Min(keep, 1000));
+            var ours = new HashSet<string>(madeByMod.Select(Full).Where(p => p != null), StringComparer.OrdinalIgnoreCase);
+            if (!ours.Contains(made)) return none;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var candidates = new List<Entry>();
+            foreach (Entry e in saves)
+            {
+                string path = e == null ? null : Full(e.Path);
+                if (path == null || !seen.Add(path)) continue;
+                if (!e.Manual || !IsOwnName(e.Name) || !IsOwnFileName(Path.GetFileName(path))) continue;
+                if (!string.Equals(Full(Path.GetDirectoryName(path)), dir, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!ours.Contains(path)) continue;
+                if (string.Equals(path, made, StringComparison.OrdinalIgnoreCase) || string.Equals(path, current, StringComparison.OrdinalIgnoreCase)) continue;
+                candidates.Add(e);
+            }
+            return candidates.OrderByDescending(e => e.Time).Skip(keep - 1).ToList();
+        }
+
+        /// <summary>The save files this mod has noted as made by itself (one full path per line).</summary>
+        public static List<string> ReadMade(string ledger)
+        {
+            try { return File.Exists(ledger) ? File.ReadAllLines(ledger).Select(l => l.Trim()).Where(l => l.Length > 0).ToList() : new List<string>(); }
+            catch (Exception) { return new List<string>(); }
+        }
+
+        /// <summary>Note a save file as made by this mod; entries whose file is gone are dropped from the list.</summary>
+        public static void NoteMade(string ledger, string savePath)
+        {
+            List<string> lines = ReadMade(ledger).Where(File.Exists).ToList();
+            string full = Full(savePath);
+            if (full != null && !lines.Contains(full, StringComparer.OrdinalIgnoreCase)) lines.Add(full);
+            File.WriteAllLines(ledger, lines.ToArray());
+        }
+
+        static string Full(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            try { return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar); }
+            catch (Exception) { return null; }
+        }
+    }
+
+    /// <summary>
+    /// Writes a plain zip file without compression ("stored"), so log files can be bundled without
+    /// System.IO.Compression, which the game's Mono does not ship. Entries must stay under 4 GB in all.
+    /// </summary>
+    public static class StoredZip
+    {
+        static uint[] _table;
+
+        public static uint Crc32(byte[] data)
+        {
+            if (_table == null)
+            {
+                var t = new uint[256];
+                for (uint n = 0; n < 256; n++) { uint c = n; for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1; t[n] = c; }
+                _table = t;
+            }
+            uint crc = 0xFFFFFFFFu;
+            foreach (byte b in data) crc = _table[(crc ^ b) & 0xFF] ^ (crc >> 8);
+            return crc ^ 0xFFFFFFFFu;
+        }
+
+        public static void Write(string path, IList<KeyValuePair<string, byte[]>> entries)
+        {
+            DateTime now = DateTime.Now;
+            ushort time = (ushort)((now.Hour << 11) | (now.Minute << 5) | (now.Second / 2));
+            ushort date = (ushort)(((Math.Max(now.Year, 1980) - 1980) << 9) | (now.Month << 5) | now.Day);
+            var central = new MemoryStream();
+            var cw = new BinaryWriter(central);
+            string temp = path + ".part";
+            using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write))
+            using (var w = new BinaryWriter(file))
+            {
+                foreach (KeyValuePair<string, byte[]> entry in entries)
+                {
+                    byte[] name = System.Text.Encoding.UTF8.GetBytes(entry.Key.Replace('\\', '/'));
+                    byte[] data = entry.Value ?? new byte[0];
+                    uint crc = Crc32(data);
+                    uint offset = (uint)file.Position;
+                    w.Write(0x04034b50u); w.Write((ushort)20); w.Write((ushort)0x0800); w.Write((ushort)0); w.Write(time); w.Write(date);
+                    w.Write(crc); w.Write((uint)data.Length); w.Write((uint)data.Length); w.Write((ushort)name.Length); w.Write((ushort)0);
+                    w.Write(name); w.Write(data);
+                    cw.Write(0x02014b50u); cw.Write((ushort)20); cw.Write((ushort)20); cw.Write((ushort)0x0800); cw.Write((ushort)0); cw.Write(time); cw.Write(date);
+                    cw.Write(crc); cw.Write((uint)data.Length); cw.Write((uint)data.Length); cw.Write((ushort)name.Length); cw.Write((ushort)0); cw.Write((ushort)0);
+                    cw.Write((ushort)0); cw.Write((ushort)0); cw.Write(0u); cw.Write(offset); cw.Write(name);
+                }
+                cw.Flush();
+                uint centralAt = (uint)file.Position;
+                w.Write(central.ToArray());
+                w.Write(0x06054b50u); w.Write((ushort)0); w.Write((ushort)0); w.Write((ushort)entries.Count); w.Write((ushort)entries.Count);
+                w.Write((uint)central.Length); w.Write(centralAt); w.Write((ushort)0);
+            }
+            if (File.Exists(path)) File.Delete(path);
+            File.Move(temp, path);
         }
     }
 }

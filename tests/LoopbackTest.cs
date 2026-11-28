@@ -351,7 +351,7 @@ static class LoopbackTest {
 
         // host leaving
         host.Stop(); Pump(b);
-        Check(b.Mode == SessionMode.Offline && b.Status.Contains("Disconnected"), "client notices host leaving");
+        Check(b.Mode == SessionMode.Offline && b.Status.Contains("host left") && b.LeaveNotice.StartsWith("The host left the session") && !b.Rejoining && b.CanRejoin, "client notices host leaving, is told so, and is offered Rejoin without retrying by itself (" + b.Status + " / " + b.LeaveNotice + ")");
         Check(b.OnLocalCommand("u-main", null), "offline play is untouched");
 
         // joining nobody
@@ -489,6 +489,210 @@ static class LoopbackTest {
         }
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
-        return failed + P2PTest.Run() + BotTest.Run();
+        return failed + P2PTest.Run() + BotTest.Run() + LeaveTest.Run();
     }
+}
+
+/// <summary>A transport that can go silent in both directions, like a network that drops without closing anything.</summary>
+class MuteNet : ITransport {
+    public readonly ITransport Inner; public bool Muted;
+    public MuteNet(ITransport inner) { Inner = inner; }
+    public int ConnectionCount { get { return Inner.ConnectionCount; } }
+    public void Poll() { Inner.Poll(); }
+    public bool TryDequeue(out NetEvent e) { while (Inner.TryDequeue(out e)) { if (Muted && e.Kind == NetEventKind.Data) continue; return true; } return false; }
+    public void Send(int conn, byte[] data) { if (!Muted) Inner.Send(conn, data); }
+    public void Disconnect(int conn) { Inner.Disconnect(conn); }
+    public void Dispose() { Inner.Dispose(); }
+}
+
+/// <summary>Leaving, losing the connection and rejoining (thread "leave"). Ports 47961-47969.</summary>
+static class LeaveTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); Thread.Sleep(6); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.5) { foreach (var x in s) x.Update(0.5f); Thread.Sleep(6); } }
+    static CommandMsg Move(string unit) { return new CommandMsg { UnitId = unit, Kind = CommandKind.Move, HasPoint = true, X = 1 }; }
+
+    public static int Run() {
+        // messages
+        var bye = Protocol.Decode(Protocol.Encode(new Message { Type = MsgType.Bye, Text = "quit the game" }));
+        Check(bye.Type == MsgType.Bye && (byte)MsgType.Bye == 20 && bye.Text == "quit the game", "goodbye message survives encode/decode as type 20");
+        Check(Protocol.Decode(new byte[] { 20 }).Type == MsgType.Bye, "a goodbye with no reason decodes");
+        var hello = Protocol.Decode(Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = "Ann", Area = "Oleg", PlayerKey = "7656119" }));
+        Check(hello.PlayerKey == "7656119" && hello.Area == "Oleg", "the player key travels in Hello");
+        byte[] oldHello; using (var ms = new MemoryStream()) using (var w = new BinaryWriter(ms)) { w.Write((byte)MsgType.Hello); w.Write(Protocol.Version); w.Write("Ann"); w.Write("2.1.7"); w.Write(0); w.Write("Oleg"); w.Flush(); oldHello = ms.ToArray(); }
+        var oh = Protocol.Decode(oldHello);
+        Check(oh.Area == "Oleg" && oh.PlayerKey == "", "a Hello without the key (older build) still decodes");
+
+        // 1. the network drops (both directions silent): the client notices, plays on alone, reconnects, gets its character back
+        {
+            const int port = 47961;
+            var hg = new FakeGame("lv-host"); var cg = new FakeGame("lv-c");
+            var host = new Session(hg); host.AutoSendSaves = false; host.StartHost(port, "Hosty");
+            MuteNet current = null;
+            Func<ITransport> connect = () => { var t = new Transport(); t.Connect("127.0.0.1", port); current = new MuteNet(t); return current; };
+            var c = new Session(cg); c.PlayerKey = "steam-42";
+            c.Join(connect(), "Cleo", "Connecting...", connect, "127.0.0.1:" + port);
+            Until(() => c.Welcomed, 10, host, c);
+            host.Assign("u-amiri", c.LocalId); Fast(2, host, c);
+            int firstId = c.LocalId;
+            Check(c.Welcomed && c.OwnerOf("u-amiri") == firstId && !c.OnLocalCommand("u-main", Move("u-main")), "joined; Amiri is the client's, the Baron is not");
+            Check(!hg.GameMessages.Any(m => m.Contains(Session.AliveTopic)) && !cg.GameMessages.Any(m => m.Contains(Session.AliveTopic)), "keep-alives never reach the game layer");
+
+            current.Muted = true;
+            Fast(9, host, c);
+            Check(c.Welcomed && c.LeaveNotice.StartsWith("No word from the host"), "after a few quiet seconds the window says so, and nothing else changes yet (" + c.LeaveNotice + ")");
+            Fast(22.5, host, c);
+            Check(c.Mode == SessionMode.Offline && c.Rejoining && c.LeaveNotice.StartsWith("Lost connection to the host — trying to reconnect"), "about 30 s of silence: the client counts the host as gone and says it is reconnecting (" + c.Mode + ", " + c.LeaveNotice + ")");
+            Check(!c.HostDecidesOutcomes && c.OnLocalCommand("u-main", Move("u-main")) && c.OnLocalCommand("u-amiri", Move("u-amiri")), "meanwhile no host corrections, and every character obeys this player again");
+            Check(host.Players.Count == 1 && host.OwnerOf("u-amiri") == Session.HostId && host.LeaveNotice.Contains("Cleo left the session") && host.LeaveNotice.Contains("Amiri"), "the host takes Amiri back and says so (" + host.LeaveNotice + ")");
+            Until(() => c.Welcomed, 20, host, c); Fast(1.5, host, c);
+            Check(c.Welcomed && !c.Rejoining && c.RejoinAttempts >= 1 && c.LeaveNotice.StartsWith("Back in the session"), "it reconnects by itself (" + c.RejoinAttempts + " attempt(s); " + c.LeaveNotice + ")");
+            Check(host.OwnerOf("u-amiri") == c.LocalId && c.OwnerOf("u-amiri") == c.LocalId && c.LocalId != firstId && host.LeaveNotice.Contains("Cleo is back"), "the returning player gets Amiri back (" + host.LeaveNotice + ")");
+            Check(host.Players.Count(p => p.Name == "Cleo") == 1, "and is listed once, under the same name");
+            host.Stop(); c.Stop();
+        }
+
+        // 2. the host loads: a long silence is allowed when the host said it is loading
+        {
+            const int port = 47962;
+            var hg = new FakeGame("lv2-host"); var cg = new FakeGame("lv2-c");
+            var host = new Session(hg); host.AutoSendSaves = false; host.StartHost(port, "Hosty");
+            MuteNet current = null;
+            Func<ITransport> connect = () => { var t = new Transport(); t.Connect("127.0.0.1", port); current = new MuteNet(t); return current; };
+            var c = new Session(cg);
+            c.Join(connect(), "Cleo", "Connecting...", connect, "here");
+            Until(() => c.Welcomed, 10, host, c);
+            hg.InGame = false; Fast(1, host, c);
+            current.Muted = true; Fast(60, host, c);
+            Check(c.Welcomed && c.LeaveNotice.Contains("loading"), "a host that said it is loading may be silent for a minute (" + c.LeaveNotice + ")");
+            current.Muted = false; hg.InGame = true; Fast(3, host, c);
+            Check(c.Welcomed && c.LeaveNotice == "", "when it speaks again the notice goes away");
+            host.Stop(); c.Stop();
+        }
+
+        // 3. the client's game freezes or its network drops: the host notices by itself; the client rejoins later
+        {
+            const int port = 47963;
+            var hg = new FakeGame("lv3-host"); var cg = new FakeGame("lv3-c");
+            var host = new Session(hg); host.AutoSendSaves = false; host.StartHost(port, "Hosty");
+            var c = new Session(cg);
+            c.Join("127.0.0.1", port, "Dana");
+            Until(() => c.Welcomed, 10, host, c);
+            host.Assign("u-linzi", c.LocalId); Fast(2, host, c);
+            Fast(40, host);
+            Check(host.Players.Count == 2, "a client quiet for 40 s is still in (" + host.Players.Count + ")");
+            Fast(8, host);
+            Check(host.Players.Count == 1 && host.OwnerOf("u-linzi") == Session.HostId && host.LeaveNotice.Contains("no word from them"), "quiet for 45 s: the host drops them and takes Linzi back (" + host.LeaveNotice + ")");
+            Until(() => c.Welcomed && c.Status == "Joined" && c.RejoinAttempts > 0, 20, host, c); Fast(1.5, host, c);
+            Check(c.Welcomed && c.RejoinAttempts > 0 && host.OwnerOf("u-linzi") == c.LocalId, "the client, told it was dropped, rejoins and gets Linzi back (attempts " + c.RejoinAttempts + ")");
+            host.Stop(); c.Stop();
+        }
+
+        // 4. a player restarts their game and comes back while the host still holds the old, now silent, connection
+        {
+            const int port = 47964;
+            var hg = new FakeGame("lv4-host");
+            var host = new Session(hg); host.AutoSendSaves = false; host.StartHost(port, "Hosty");
+            MuteNet first = null;
+            var c1 = new Session(new FakeGame("lv4-c1")); c1.PlayerKey = "k1";
+            c1.Join(first = new MuteNet(Connect(port)), "Eli", "Connecting...", null, "");
+            var twin = new Session(new FakeGame("lv4-twin")); twin.PlayerKey = "k1";
+            Until(() => c1.Welcomed, 10, host, c1);
+            host.Assign("u-amiri", c1.LocalId); Fast(1, host, c1);
+            twin.Join("127.0.0.1", port, "Eli"); Until(() => twin.Welcomed, 10, host, c1, twin);
+            Check(host.Players.Count == 3 && host.OwnerOf("u-amiri") == c1.LocalId, "a second live copy with the same name and key does not push the first one out");
+            twin.Stop(); Fast(1, host, c1);
+            first.Muted = true; Fast(8, host, c1);
+            var c2 = new Session(new FakeGame("lv4-c2")); c2.PlayerKey = "k1";
+            c2.Join("127.0.0.1", port, "Eli"); Until(() => c2.Welcomed, 10, host, c2); Fast(1, host, c2);
+            Check(c2.Welcomed && host.Players.Count == 2 && host.Players.Count(p => p.Name == "Eli") == 1 && host.OwnerOf("u-amiri") == c2.LocalId, "the restarted copy replaces the silent old connection and gets Amiri (players " + string.Join(",", host.Players.Select(p => p.Name).ToArray()) + ")");
+            host.Stop(); c1.Stop(); c2.Stop();
+        }
+
+        // 5. the host hands a departed player's character elsewhere: the host's choice stands on their return
+        {
+            const int port = 47965;
+            var hg = new FakeGame("lv5-host");
+            var host = new Session(hg); host.AutoSendSaves = false; host.StartHost(port, "Hosty");
+            var c = new Session(new FakeGame("lv5-c"));
+            c.Join("127.0.0.1", port, "Finn"); Until(() => c.Welcomed, 10, host, c);
+            host.Assign("u-amiri", c.LocalId); host.Assign("u-linzi", c.LocalId); Fast(1, host, c);
+            c.Leave("left"); Fast(1, host);
+            Check(host.LeaveNotice.Contains("Finn left the session (said goodbye: left)") && host.LeaveNotice.Contains("Amiri, Linzi") && c.LeaveNotice.StartsWith("You left") && !c.Rejoining, "a goodbye is named on the host; leaving on purpose does not retry (" + host.LeaveNotice + ")");
+            host.Assign("u-linzi", Session.HostId);
+            c.Rejoin(); Until(() => c.Welcomed, 10, host, c); Fast(1, host, c);
+            Check(c.Welcomed && host.OwnerOf("u-amiri") == c.LocalId && host.OwnerOf("u-linzi") == Session.HostId, "Rejoin brings back Amiri but not Linzi, whom the host took on meanwhile");
+            host.Stop(); c.Stop();
+        }
+
+        // 6. the host closes for good: retries stop after a while; Rejoin works once it is back
+        {
+            const int port = 47966;
+            var host = new Session(new FakeGame("lv6-host")); host.AutoSendSaves = false; host.StartHost(port, "Hosty");
+            var c = new Session(new FakeGame("lv6-c")); c.RejoinForSeconds = 30;
+            c.Join("127.0.0.1", port, "Gus"); Until(() => c.Welcomed, 10, host, c);
+            host.Net.Dispose(); host = null;   // a crash: the socket closes, nobody says goodbye
+            Fast(2, c);
+            Check(c.Mode == SessionMode.Offline && c.Rejoining && c.LeaveNotice.Contains("connection closed"), "a host whose connection closes without a goodbye is lost, not left (" + c.LeaveNotice + ")");
+            Fast(35, c);
+            Check(!c.Rejoining && c.RejoinAttempts >= 2 && c.LeaveNotice.StartsWith("Could not reach the host again") && c.CanRejoin && c.Mode == SessionMode.Offline, "retries stop after the allowed time (" + c.RejoinAttempts + " attempts; " + c.LeaveNotice + ")");
+            var back = new Session(new FakeGame("lv6-back")); back.AutoSendSaves = false; back.StartHost(port, "Hosty");
+            c.Rejoin(); Until(() => c.Welcomed, 10, back, c);
+            Check(c.Welcomed, "Rejoin reaches a host that is back on the same address");
+            c.StopRejoining();
+            back.Stop(); Fast(1, c);
+            Check(c.Mode == SessionMode.Offline && c.Status.Contains("host left"), "a host that stops sends a goodbye (" + c.Status + ")");
+            c.Rejoin(); Fast(1, c); c.StopRejoining();
+            Check(!c.Rejoining && c.Mode == SessionMode.Offline && c.LeaveNotice.StartsWith("Stopped trying"), "Stop trying ends the attempts (" + c.LeaveNotice + ")");
+        }
+
+        // 7. which co-op saves may go from a real saves folder
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "cooptest-saves-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            Func<string, string> at = f => Path.Combine(dir, f);
+            var t0 = new DateTime(2026, 11, 28, 12, 0, 0);
+            var saves = new List<CoopSaveRules.Entry>();
+            for (int i = 1; i <= 8; i++) saves.Add(new CoopSaveRules.Entry { Path = at("Manual_" + i + "_Coop_sync_" + i + ".zks"), Name = "Coop sync " + i, Manual = true, Time = t0.AddMinutes(i) });
+            saves.Add(new CoopSaveRules.Entry { Path = at("Manual_20_Coop_sync.zks"), Name = "Coop sync", Manual = true, Time = t0.AddMinutes(-5) });
+            var justMade = new CoopSaveRules.Entry { Path = at("Manual_9_Coop_sync_9.zks"), Name = "Coop sync 9", Manual = true, Time = t0.AddMinutes(9) };
+            saves.Add(justMade);
+            // look-alikes that must never be touched
+            saves.Add(new CoopSaveRules.Entry { Path = at("Manual_30_Coop_sync_backup.zks"), Name = "Coop sync backup", Manual = true, Time = t0.AddMinutes(-9) });
+            saves.Add(new CoopSaveRules.Entry { Path = at("Manual_31_My_Coop_sync.zks"), Name = "My Coop sync", Manual = true, Time = t0.AddMinutes(-9) });
+            saves.Add(new CoopSaveRules.Entry { Path = at("Auto_3.zks"), Name = "Coop sync", Manual = false, Time = t0.AddMinutes(-9) });
+            saves.Add(new CoopSaveRules.Entry { Path = at("Quick_2.zks"), Name = "Coop sync 4", Manual = false, Time = t0.AddMinutes(-9) });
+            saves.Add(new CoopSaveRules.Entry { Path = at(Session.ReceivedSaveFile), Name = "Coop sync", Manual = true, Time = t0.AddMinutes(-9) });
+            saves.Add(new CoopSaveRules.Entry { Path = at("Manual_40_Coop_sync_40.zks"), Name = "Coop sync 40", Manual = true, Time = t0.AddMinutes(-9) });   // not noted as made by the mod
+            saves.Add(new CoopSaveRules.Entry { Path = Path.Combine(dir, "sub", "Manual_41_Coop_sync_41.zks"), Name = "Coop sync 41", Manual = true, Time = t0.AddMinutes(-9) });
+            var made = saves.Where(e => !e.Path.Contains("_40") ).Select(e => e.Path).ToList();
+            string loaded = at("Manual_2_Coop_sync_2.zks");
+            var gone = CoopSaveRules.ToRemove(saves, 5, dir, made, justMade.Path, loaded).Select(e => Path.GetFileName(e.Path)).OrderBy(x => x, StringComparer.Ordinal).ToList();
+            Check(string.Join(",", gone.ToArray()) == "Manual_1_Coop_sync_1.zks,Manual_20_Coop_sync.zks,Manual_3_Coop_sync_3.zks,Manual_4_Coop_sync_4.zks", "keeps the newest 5 including the new one, spares the loaded save and every look-alike (" + string.Join(",", gone.ToArray()) + ")");
+            Check(CoopSaveRules.ToRemove(saves, 5, dir, made, justMade.Path, null).Count == 0, "nothing goes while the loaded save is unknown");
+            Check(CoopSaveRules.ToRemove(saves, 5, dir, made, null, loaded).Count == 0, "nothing goes without a new co-op save");
+            Check(CoopSaveRules.ToRemove(saves, 5, dir, made.Where(x => x != justMade.Path).ToList(), justMade.Path, loaded).Count == 0, "nothing goes if the new save was not noted as the mod's own");
+            Check(CoopSaveRules.ToRemove(saves, 5, Path.Combine(dir, "other"), made, justMade.Path, loaded).Count == 0, "nothing goes from another folder");
+            Check(CoopSaveRules.ToRemove(saves, 0, dir, made, justMade.Path, loaded).Count == 8, "keep is at least one: the new save");
+            string ledger = Path.Combine(dir, "made.txt");
+            File.WriteAllText(at("Manual_5_Coop_sync_5.zks"), "x");
+            CoopSaveRules.NoteMade(ledger, at("Manual_5_Coop_sync_5.zks")); CoopSaveRules.NoteMade(ledger, at("Manual_6_Coop_sync_6.zks")); CoopSaveRules.NoteMade(ledger, at("Manual_5_Coop_sync_5.zks"));
+            var listed = CoopSaveRules.ReadMade(ledger);
+            Check(listed.Count == 1 && listed[0].EndsWith("Manual_5_Coop_sync_5.zks"), "the list of the mod's own saves keeps one line per file and forgets files that are gone (" + listed.Count + ")");
+
+            // the log bundle's zip
+            string zip = Path.Combine(dir, "logs.zip");
+            byte[] helloBytes = System.Text.Encoding.ASCII.GetBytes("hello");
+            StoredZip.Write(zip, new List<KeyValuePair<string, byte[]>> { new KeyValuePair<string, byte[]>("a/Player.log", helloBytes), new KeyValuePair<string, byte[]>("empty.txt", new byte[0]) });
+            byte[] z = File.ReadAllBytes(zip);
+            Check(StoredZip.Crc32(helloBytes) == 0x3610A686u && BitConverter.ToUInt32(z, 0) == 0x04034b50u && BitConverter.ToUInt32(z, 14) == 0x3610A686u && BitConverter.ToUInt32(z, z.Length - 22) == 0x06054b50u && BitConverter.ToUInt16(z, z.Length - 12) == 2, "the log zip has the right headers, checksums and entry count");
+            try { Directory.Delete(dir, true); } catch { }
+        }
+
+        Console.WriteLine(failed == 0 ? "LEAVE ALL PASSED" : "LEAVE " + failed + " FAILED");
+        return failed;
+    }
+
+    static ITransport Connect(int port) { var t = new Transport(); t.Connect("127.0.0.1", port); return t; }
 }

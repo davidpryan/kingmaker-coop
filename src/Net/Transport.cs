@@ -42,6 +42,7 @@ namespace KingmakerCoop.Net
             public TcpClient Client;
             public BlockingCollection<byte[]> Outbox = new BlockingCollection<byte[]>(new ConcurrentQueue<byte[]>());
             public int Closed;
+            public volatile bool Writing;
         }
 
         readonly ConcurrentQueue<NetEvent> _events = new ConcurrentQueue<NetEvent>();
@@ -100,6 +101,26 @@ namespace KingmakerCoop.Net
         {
             Conn c;
             if (_conns.TryGetValue(connId, out c)) Close(c, true);
+        }
+
+        /// <summary>
+        /// Waits (at most maxMilliseconds) until everything queued so far has been handed to the sockets, so a last
+        /// message such as a goodbye is not cut off by Dispose. Blocks the calling thread; meant for leaving only.
+        /// </summary>
+        public void Flush(int maxMilliseconds)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            int quiet = 0;
+            while (clock.ElapsedMilliseconds < maxMilliseconds)
+            {
+                bool pending = false;
+                foreach (var kv in _conns)
+                    if (kv.Value.Closed == 0 && (kv.Value.Outbox.Count > 0 || kv.Value.Writing)) pending = true;
+                // Twice in a row: the send thread may have taken the last message but not yet started writing it.
+                if (!pending) { if (++quiet >= 2) return; }
+                else quiet = 0;
+                Thread.Sleep(5);
+            }
         }
 
         public void Dispose()
@@ -163,9 +184,11 @@ namespace KingmakerCoop.Net
                 var stream = c.Client.GetStream();
                 foreach (var payload in c.Outbox.GetConsumingEnumerable())
                 {
+                    c.Writing = true;
                     var header = BitConverter.GetBytes(payload.Length);
                     stream.Write(header, 0, 4);
                     stream.Write(payload, 0, payload.Length);
+                    c.Writing = false;
                 }
             }
             catch (IOException) { }

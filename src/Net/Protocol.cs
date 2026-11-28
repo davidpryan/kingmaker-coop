@@ -5,7 +5,9 @@ using System.Text;
 
 namespace KingmakerCoop.Net
 {
-    public enum MsgType : byte { Hello = 1, Welcome = 2, Reject = 3, Lobby = 4, Command = 5, Pause = 6, Snapshot = 7, SaveBegin = 8, SaveChunk = 9, SaveEnd = 10, Inventory = 11, LootTake = 12, Equip = 13, Resync = 14, Digest = 15, Bot = 16, Ready = 17, Flags = 18, Game = 19 }
+    public enum MsgType : byte { Hello = 1, Welcome = 2, Reject = 3, Lobby = 4, Command = 5, Pause = 6, Snapshot = 7, SaveBegin = 8, SaveChunk = 9, SaveEnd = 10, Inventory = 11, LootTake = 12, Equip = 13, Resync = 14, Digest = 15, Bot = 16, Ready = 17, Flags = 18, Game = 19,
+        /// <summary>Goodbye: the sender is leaving on purpose (Text = why). Optional: a peer that never says it is noticed by silence or by the transport.</summary>
+        Bye = 20 }
 
     public enum CommandKind : byte
     {
@@ -108,6 +110,8 @@ namespace KingmakerCoop.Net
         public int PlayerId;          // Welcome, Pause (who paused)
         public string GameVersion = "";              // Hello
         public List<string> Mods = new List<string>();  // Hello: the other mods this player runs ("id version")
+        /// <summary>Hello: who this player is across reconnects (Steam id, or ""), so a returning player gets their characters back.</summary>
+        public string PlayerKey = "";
 
         // Lobby / Snapshot
         public string Area = "";
@@ -165,6 +169,10 @@ namespace KingmakerCoop.Net
                         w.Write(m.Mods.Count);
                         foreach (string mod in m.Mods) w.Write(mod ?? "");
                         w.Write(m.Area ?? "");   // where the joiner already is, or "" at the menu
+                        w.Write(m.PlayerKey ?? "");   // optional: older builds stop before it
+                        break;
+                    case MsgType.Bye:
+                        w.Write(m.Text ?? "");
                         break;
                     case MsgType.Welcome:
                         w.Write(m.PlayerId);
@@ -293,6 +301,7 @@ namespace KingmakerCoop.Net
                             int mods = ReadCount(r, 500);
                             for (int i = 0; i < mods; i++) m.Mods.Add(r.ReadString());
                             if (r.BaseStream.Position < r.BaseStream.Length) m.Area = r.ReadString();
+                            if (r.BaseStream.Position < r.BaseStream.Length) m.PlayerKey = r.ReadString();
                         }
                         break;
                     case MsgType.Welcome:
@@ -306,6 +315,9 @@ namespace KingmakerCoop.Net
                         m.Text = r.ReadString();
                         break;
                     case MsgType.Ready:
+                        break;
+                    case MsgType.Bye:
+                        if (r.BaseStream.Position < r.BaseStream.Length) m.Text = r.ReadString();
                         break;
                     case MsgType.Game:
                     {

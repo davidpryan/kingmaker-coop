@@ -57,6 +57,29 @@ namespace KingmakerCoop.Net
 
         public static string PersonaName() { return SteamFriends.GetPersonaName(); }
 
+        /// <summary>This player's Steam id as text: who they are when they rejoin a host.</summary>
+        public static string MyKey() { return SteamUser.GetSteamID().m_SteamID.ToString(); }
+
+        /// <summary>
+        /// The lobby a friend is in now (0 if none is known): their "Join Game" rich presence, else the lobby Steam
+        /// reports for the game they play. Used to rejoin a host that came back with a new lobby.
+        /// </summary>
+        public static ulong FriendLobby(ulong friend)
+        {
+            var id = new CSteamID(friend);
+            SteamFriends.RequestFriendRichPresence(id);
+            string connect = SteamFriends.GetFriendRichPresence(id, "connect") ?? "";
+            string[] parts = connect.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i + 1 < parts.Length; i++)
+            {
+                ulong lobby;
+                if (parts[i] == "+connect_lobby" && ulong.TryParse(parts[i + 1], out lobby) && lobby != 0) return lobby;
+            }
+            FriendGameInfo_t game;
+            if (SteamFriends.GetFriendGamePlayed(id, out game) && game.m_steamIDLobby.IsValid()) return game.m_steamIDLobby.m_SteamID;
+            return 0;
+        }
+
         public ulong MyId { get { return SteamUser.GetSteamID().m_SteamID; } }
 
         public void Pump()
