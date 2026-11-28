@@ -911,7 +911,9 @@ namespace KingmakerCoop
             if (pa.Length != 2 || pb.Length != 2 ||
                 !float.TryParse(pa[0], System.Globalization.NumberStyles.Float, inv, out ax) || !float.TryParse(pa[1], System.Globalization.NumberStyles.Float, inv, out az) ||
                 !float.TryParse(pb[0], System.Globalization.NumberStyles.Float, inv, out bx) || !float.TryParse(pb[1], System.Globalization.NumberStyles.Float, inv, out bz)) return false;
-            return (ax - bx) * (ax - bx) + (az - bz) * (az - bz) <= 9f;
+            // A little over the 4 m the host's corrections allow before moving a unit, or a unit resting 3-4 m off would
+            // be reported as different for ever without ever being corrected (seen in a long fight).
+            return (ax - bx) * (ax - bx) + (az - bz) * (az - bz) <= 4.5f * 4.5f;
         }
 
         // ---------------------------------------------------------------- test bot plumbing

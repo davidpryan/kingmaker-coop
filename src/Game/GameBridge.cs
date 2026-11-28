@@ -378,7 +378,8 @@ namespace KingmakerCoop
                 d[key + "hp"] = unit.HPLeft.ToString();
                 d[key + "dead"] = unit.Descriptor.State.IsDead.ToString();
                 d[key + "level"] = unit.Descriptor.Progression.CharacterLevel.ToString();
-                d[key + "buffs"] = unit.Descriptor.Buffs.Enumerable.Count(b => !SkipBuff(b.Blueprint)).ToString();   // AI-only buffs are each copy's own
+                // Distinct kinds, as the corrections match them (a stacking buff can sit twice on one copy, once on the other).
+                d[key + "buffs"] = unit.Descriptor.Buffs.Enumerable.Where(b => !SkipBuff(b.Blueprint)).Select(b => b.Blueprint).Distinct().Count().ToString();   // AI-only buffs are each copy's own
                 var worn = new List<string>();
                 int index = 0;
                 foreach (ItemSlot slot in unit.Body.AllSlots)
@@ -1116,6 +1117,8 @@ namespace KingmakerCoop
         /// Makes the unit's buffs match the host's. A difference must be seen in two corrections in a row
         /// before it is acted on, so buffs that are merely a moment late here are not added twice.
         /// </summary>
+        readonly Dictionary<string, int> _buffTries = new Dictionary<string, int>();
+
         void MatchBuffs(UnitEntityData unit, UnitSnapshot s, HashSet<string> stillPending)
         {
             var hostBuffs = new Dictionary<string, float>();
@@ -1132,7 +1135,13 @@ namespace KingmakerCoop
                 if (!_pendingBuffChanges.Contains(key)) { stillPending.Add(key); continue; }
 
                 BlueprintBuff blueprint = ResourcesLibrary.TryGetBlueprint<BlueprintBuff>(kv.Key);
-                if (blueprint == null || SkipBuff(blueprint)) continue;
+                if (blueprint == null) { Once("buff?" + kv.Key, "Host has a buff this copy does not know (" + kv.Key + ") on " + unit.CharacterName); continue; }
+                if (SkipBuff(blueprint)) continue;
+                int tries;
+                _buffTries.TryGetValue(key, out tries);
+                _buffTries[key] = ++tries;
+                if (tries == 5) Log("Buff " + blueprint.name + " on " + unit.CharacterName + " does not stay when added here (5 tries); the game removes or refuses it");
+                if (tries > 5) continue;
                 TimeSpan? duration = kv.Value < 0 ? (TimeSpan?)null : TimeSpan.FromSeconds(Math.Max(1f, kv.Value));
                 try { unit.Descriptor.Buffs.AddBuff(blueprint, unit, duration); _buffAdds++; Once("buff+" + blueprint.name, "Copied buff from host (first time for this buff): " + blueprint.name + " on " + unit.CharacterName); }
                 catch (Exception ex) { Log("Could not add buff " + blueprint.name + " to " + unit.CharacterName + ": " + ex.Message); }
@@ -2730,6 +2739,38 @@ namespace KingmakerCoop
                 if (flag == null) return "fail: no story flag named '" + w[1] + "'";
                 var manager = game.Player.UnlockableFlags;
                 return "ok: story flag " + flag.name + (manager.IsUnlocked(flag) ? " = " + manager.GetFlagValue(flag) : " not set") + " here";
+            }
+            if (w[0] == "map-go")
+            {
+                // The world map, the way a click on a revealed location does it: on a client the hook sends it to the host.
+                var rules = Kingmaker.Globalmap.GlobalMapRules.Instance;
+                if (rules == null) return "fail: not on the world map";
+                var state = Kingmaker.Globalmap.GlobalMapRules.State;
+                var options = state.Locations.Values.Where(l => l != null && l.IsRevealed && l.Blueprint != null && l.Blueprint != state.PartyLocation).ToList();
+                var pick = w.Length > 1 ? options.FirstOrDefault(l => l.Blueprint.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0) : options.FirstOrDefault();
+                if (pick == null) return "fail: no revealed location" + (w.Length > 1 ? " named like '" + w[1] + "'" : "") + " (" + string.Join(", ", options.Select(l => l.Blueprint.name).Take(12).ToArray()) + ")";
+                var target = rules.GetLocationObject(pick.Blueprint);
+                if (target == null) return "fail: no map object for " + pick.Blueprint.name;
+                rules.GoToLocationRevealed(target);
+                return "ok: asked to travel to " + pick.Blueprint.name + (session.Mode == SessionMode.Client ? " (sent to the host)" : "");
+            }
+            if (w[0] == "map-state")
+            {
+                var rules = Kingmaker.Globalmap.GlobalMapRules.Instance;
+                if (rules == null) return "fail: not on the world map";
+                var state = Kingmaker.Globalmap.GlobalMapRules.State;
+                return "ok: at " + (state.PartyLocation != null ? state.PartyLocation.name : "(road)") + ", travelling " + rules.PartyInTravel + ", game time " + game.TimeController.GameTime;
+            }
+            if (w[0] == "drink" && w.Length > 1)
+            {
+                // Use a potion (or any usable item) from the inventory on a party member, as the inventory's "use" does.
+                UnitEntityData who = BotUnit(w[1]);
+                if (who == null) return "fail: no party member '" + w[1] + "'";
+                ItemEntity item = game.Player.Inventory.Items.FirstOrDefault(i => i is ItemEntityUsable && i.Wielder == null && i.Blueprint != null && i.Blueprint.name.IndexOf(w.Length > 2 ? w[2] : "Potion", StringComparison.OrdinalIgnoreCase) >= 0);
+                if (item == null) return "fail: no usable item named like '" + (w.Length > 2 ? w[2] : "Potion") + "' in the inventory";
+                int before = item.Count;
+                bool used = item.TryUseFromInventory(who, new Kingmaker.Utility.TargetWrapper(who));
+                return "ok: " + who.CharacterName + " used " + item.Blueprint.name + " (" + before + " before, returned " + used + ")" + (session.Mode == SessionMode.Client ? "; sent to the host" : "");
             }
             if (w[0] == "leave-zone")
             {
