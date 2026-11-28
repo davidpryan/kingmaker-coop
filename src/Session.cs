@@ -109,6 +109,11 @@ namespace KingmakerCoop
         const double AwaitReadySeconds = 120;       // host: how long to wait for clients still loading the last one
         double _arrivedAt = -1000, _lastHandoffAt = -1000, _awaitingSince;
         int _storyDiffStreak, _fruitlessReloads;
+        double _resyncAnswerDue;
+        const double ResyncAnswerSeconds = 90;
+
+        /// <summary>Host: a save for the others is being made, sent, or still being loaded by someone.</summary>
+        public bool HandoffPending { get { return _handoff != Handoff.Idle || _saveQueue.Count > 0 || _awaitingReady.Count > 0; } }
         const int MaxFruitlessReloads = 3;
         bool _digestUrgent;
         readonly HashSet<int> _awaitingReady = new HashSet<int>();   // host: players still loading the last save
@@ -273,7 +278,7 @@ namespace KingmakerCoop
             _lastPartyKey = "";
             _incomingSave = null;
             _saveQueue.Clear();
-            _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _digestUrgent = false; _arrivedAt = -1000; _lastHandoffAt = -1000; StoryResyncs = 0;
+            _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _lastHandoffAt = -1000; StoryResyncs = 0;
             _hostInventory = null; _prevLocal = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear();
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
@@ -434,7 +439,7 @@ namespace KingmakerCoop
             if (Mode == SessionMode.Client && !_welcomed) return;
             if (arrived && Mode == SessionMode.Client)
             {
-                _arrivedAt = _now;
+                _arrivedAt = _now; _resyncAnswerDue = 0;
                 _storyDiffStreak = 0;
                 _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
                 // Just finished loading: take the host's pause state instead of pushing this game's own onto everyone.
@@ -479,7 +484,7 @@ namespace KingmakerCoop
                     {
                         _hostConn = e.ConnId;
                         Status = "Connected, joining...";
-                        _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods }));
+                        _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = _game.InGame ? _game.AreaId : "" }));
                     }
                     break;
 
@@ -536,8 +541,18 @@ namespace KingmakerCoop
                 _lobbyDirty = true;
                 _hostInventory = null;   // resend belongings to the newcomer
                 _sentEquip.Clear();
-                RequestHandoff(player.Name + " joined");
-                _game.Log(player.Name + " joined");
+                if (_game.InGame && !string.IsNullOrEmpty(m.Area) && m.Area == _game.AreaId)
+                {
+                    // Already in the same place (a rejoin, or both loaded the same save): no save, no loading screen.
+                    // The state check that follows makes the newcomer ask for one if its story differs after all.
+                    _digestUrgent = true;
+                    _game.Log(player.Name + " joined, already in this area: comparing state instead of sending a save");
+                }
+                else
+                {
+                    RequestHandoff(player.Name + " joined");
+                    _game.Log(player.Name + " joined");
+                }
                 return;
             }
 
@@ -806,9 +821,10 @@ namespace KingmakerCoop
             // lasted (unless the host says something just happened), and this game is not fresh from a loading screen.
             _storyDiffStreak = storyDiffers ? _storyDiffStreak + 1 : 0;
             if (!storyDiffers) _fruitlessReloads = 0;
-            if (storyDiffers && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettleSeconds && _incomingSave == null)
+            if (storyDiffers && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettleSeconds && _incomingSave == null && _now >= _resyncAnswerDue)
             {
                 _storyDiffStreak = 0;
+                _resyncAnswerDue = _now + ResyncAnswerSeconds;   // one request at a time: give the host's save time to be made and arrive
                 _arrivedAt = _now;   // do not ask again until this one has had time to arrive and load
                 if (_fruitlessReloads >= MaxFruitlessReloads)
                 {

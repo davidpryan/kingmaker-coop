@@ -137,14 +137,26 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   `Player.UnlockableFlags.UnlockedFlags`, `ItemsCollection.Transfer(item, to)`, `ItemsCollection.Remove`,
   `UnitEntityData.IsEnemy`, `ItemSlot.InsertItem` / `RemoveItem`, `LootComponent.Loot`, `MainMenu` exist (compiler).
 
+## Observed in the game on 2026-11-27, test bot runs a to d
+
+- Unity Mod Manager passes game time to `OnUpdate`; it is zero while the game is paused. `Time.unscaledDeltaTime` keeps running.
+- `ModEntry.Reload` called by reflection from the mod's own update reloads the mod (both copies, twice).
+- Two copies share `Mods/KingmakerCoop/autotest`; exactly one claimed each run.
+- `MainMenu.LoadGame` on the newest `*Coop_sync*.zks` works from the main menu. With the window in the background the
+  load took up to 160 s; in front, 10 to 40 s.
+- Client-side unequip and re-equip (`RemoveItem` / `InsertItem`) reach the host and end in step.
+- A client looting a container: the host matched the same object by position ('cupboards', 0.0 m) and handed over the gold.
+- A client's attack order runs on the host; the fight that followed was in step at the next check.
+- The story fingerprint is equal on two copies after the same save and stayed equal through moves, pauses, equipment
+  changes and looting, except once: after a client first opened a container it had one more unlocked flag than the host.
+- `JoinCombat` on a client to match the host runs without error.
+- Once, both copies closed unexpectedly within seconds of each other, seconds after a run ended. Nothing in the mod logs.
+
 ## Guesses still open (behaviour, not names)
 
 - The story fingerprint (chapter, hours, levels, party, roster, quest states, unlocked flags) is equal on two copies
   that loaded the same save and stays equal while nothing story-related happens. If not, the client would ask for
   saves needlessly; the three-fruitless-loads guard limits the damage.
-- `ModEntry.Reload` (non-public) can be called by reflection from inside the mod's own update.
-- Two copies see the same `Mods/KingmakerCoop/autotest` folder and `FileMode.CreateNew` lets exactly one claim a run.
-- An item removed from a slot by `RemoveItem` goes to the party inventory and can be put back with `InsertItem`.
 
 - Enemy AI and scripted NPC orders all pass through `UnitCommands.Run` (the inner overload is now the one hooked).
 - Skipping `RuleDealDamage` / `RuleHealDamage` `OnTrigger` on clients has no side effects beyond "nothing applied".
@@ -157,6 +169,8 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 
 ## Unknown
 
+- Why both copies closed unexpectedly after test run d on 2026-11-27.
+- Which story flag a client sets by opening a container that the host does not set.
 - Why loading one save crashed the test copy on 2026-11-27 with the mod idle, and why that save then disappeared from its slot.
 - How to give the test copy a save folder of its own.
 - Whether Steam allows lobbies and peer-to-peer sessions under this game's app id.

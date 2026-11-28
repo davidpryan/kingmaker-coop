@@ -62,7 +62,7 @@ namespace KingmakerCoop
         List<string> _script;
         string _phase = "";
         int _step, _passed, _failed;
-        float _phaseSince, _nextAt, _replyDeadline, _lastNudge;
+        float _phaseSince, _nextAt, _replyDeadline, _lastNudge, _lastInGame, _busySince, _quietSince;
         bool _waitingReply, _loadAsked, _clientAnnounced;
         int _checkStep = -1;
         float _checkDeadline;
@@ -178,7 +178,7 @@ namespace KingmakerCoop
                     break;
 
                 case "await-client":
-                    while (_inbox.Count > 0) if (_inbox.Dequeue().Value == "ready") { Say("the client is in the game; starting the script"); Enter("steps"); return; }
+                    while (_inbox.Count > 0) if (_inbox.Dequeue().Value == "ready") { Say("the client is in the game; starting the script"); _lastInGame = _clock; _busySince = _clock; _quietSince = _clock; Enter("steps"); return; }
                     if (inPhase > 600) { Say("no client became ready in ten minutes"); Finish(false); }
                     break;
 
@@ -213,7 +213,13 @@ namespace KingmakerCoop
             }
 
             _inbox.Clear();
+            if (_game.InGame) _lastInGame = _clock;
+            else if (_clock - _lastInGame > 60) { Record(false, "the host has been out of the game for a minute before step " + _step); Finish(false); return; }
             if (_clock < _nextAt) return;
+            // Never act while a save is on its way to the client or being loaded there: the step would hit a loading screen.
+            if (_session.HandoffPending && _clock - _busySince < 240) { _quietSince = _clock; return; }
+            if (_clock - _quietSince < 3) return;
+            _busySince = _clock;
             if (_step >= _script.Count) { Finish(true); return; }
             if (_session.PlayerCount < 2) { Record(false, "the client left before step " + _step); Finish(false); return; }
 

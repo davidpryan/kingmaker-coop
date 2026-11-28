@@ -157,6 +157,10 @@ namespace KingmakerCoop
 
         static void OnUpdate(UnityModManager.ModEntry modEntry, float dt)
         {
+            // The mod manager passes game time, which stands still while the game is paused. The session's timers
+            // (corrections, state checks, the test bot's waits) must keep running then, so use real time.
+            dt = Math.Min(UnityEngine.Time.unscaledDeltaTime, 1f);
+
             if (!_enabled) return;
 
             if (_steam == SteamState.Waiting)

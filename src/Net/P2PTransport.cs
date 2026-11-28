@@ -52,7 +52,9 @@ namespace KingmakerCoop.Net
         const byte KConnect = 0, KAccept = 1, KData = 2, KPart = 3, KLast = 4, KBye = 5, KPing = 6;
         const double HousekeepingSeconds = 2, PingSeconds = 1, ConnectTimeoutSeconds = 30;
         /// <summary>Long, because a player sitting in a loading screen sends nothing for a while.</summary>
-        public double SilentPeerSeconds = 120;
+        // Longer than the longest loading screen seen (150 s for a window in the background on a Mac): a game that
+        // is loading sends nothing. A player who really leaves is noticed at once through the lobby's member list.
+        public double SilentPeerSeconds = 300;
 
         class Peer
         {

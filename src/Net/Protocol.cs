@@ -133,7 +133,7 @@ namespace KingmakerCoop.Net
 
     public static class Protocol
     {
-        public const int Version = 9;
+        public const int Version = 10;
         public const int DefaultPort = 7777;
         public const int MaxMessageBytes = 1 << 20;
         public const int SaveChunkBytes = 256 * 1024;
@@ -155,6 +155,7 @@ namespace KingmakerCoop.Net
                         w.Write(m.GameVersion ?? "");
                         w.Write(m.Mods.Count);
                         foreach (string mod in m.Mods) w.Write(mod ?? "");
+                        w.Write(m.Area ?? "");   // where the joiner already is, or "" at the menu
                         break;
                     case MsgType.Welcome:
                         w.Write(m.PlayerId);
@@ -266,6 +267,7 @@ namespace KingmakerCoop.Net
                             m.GameVersion = r.ReadString();
                             int mods = ReadCount(r, 500);
                             for (int i = 0; i < mods; i++) m.Mods.Add(r.ReadString());
+                            if (r.BaseStream.Position < r.BaseStream.Length) m.Area = r.ReadString();
                         }
                         break;
                     case MsgType.Welcome:

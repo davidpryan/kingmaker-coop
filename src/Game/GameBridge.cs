@@ -167,6 +167,26 @@ namespace KingmakerCoop
         /// <summary>Damage and healing results skipped on this machine because the host decides them. Counted by the hook.</summary>
         public static int OutcomesSkipped;
         float _statsTimer;
+        Dictionary<string, int> _flagsSeen;
+
+        /// <summary>Logs every story flag that appears or changes, by name, so two copies' logs can be compared.</summary>
+        void TraceFlags()
+        {
+            var now = new Dictionary<string, int>();
+            foreach (var kv in Game.Instance.Player.UnlockableFlags.UnlockedFlags) if (kv.Key != null) now[kv.Key.name] = kv.Value;
+            if (_flagsSeen != null)
+            {
+                foreach (var kv in now)
+                {
+                    int old;
+                    if (!_flagsSeen.TryGetValue(kv.Key, out old)) Log("Story flag set: " + kv.Key + "=" + kv.Value);
+                    else if (old != kv.Value) Log("Story flag changed: " + kv.Key + " " + old + " -> " + kv.Value);
+                }
+                foreach (var kv in _flagsSeen) if (!now.ContainsKey(kv.Key)) Log("Story flag gone: " + kv.Key);
+            }
+            _flagsSeen = now;
+        }
+
         bool? _wasInGame;
         readonly Dictionary<string, string> _lastTrace = new Dictionary<string, string>();
         readonly Dictionary<string, float> _lastTraceAt = new Dictionary<string, float>();
@@ -195,6 +215,7 @@ namespace KingmakerCoop
         public void Tick(float dt, Session session)
         {
             bool inGame = InGame;
+            if (inGame) TraceFlags();
             if (_wasInGame != inGame)
             {
                 _wasInGame = inGame;
@@ -469,6 +490,7 @@ namespace KingmakerCoop
                     if (distance <= bestDistance) { best = candidate; bestDistance = distance; }
                 }
                 if (best == null) { _remoteFailed++; Log(unit.CharacterName + ": nothing to interact with within " + InteractMatchRadius + " m of the sent position (" + msg.X.ToString("0.0") + ", " + msg.Y.ToString("0.0") + ", " + msg.Z.ToString("0.0") + ")"); return; }
+                Log(unit.CharacterName + ": interacting with '" + best.name + "' (" + bestDistance.ToString("0.0") + " m from the sent position)");
                 cmd = new UnitInteractWithObject(best);
             }
             if (cmd == null)
@@ -1182,6 +1204,7 @@ namespace KingmakerCoop
                     if (best == null) return "fail: no container with anything in it within 40 m of " + unit.CharacterName;
                     _botLoot = best.Loot;
                     unit.Commands.Run(new UnitInteractWithObject(best));
+                    Log("Bot: container '" + best.name + "' at " + best.transform.position.x.ToString("0.0", invariant) + "," + best.transform.position.z.ToString("0.0", invariant));
                     return "ok: " + unit.CharacterName + " ordered to open a container " + bestDistance.ToString("0.0", invariant) + " m away (" + _botLoot.Items.Count + " stack(s))";
                 }
                 case "unequip":

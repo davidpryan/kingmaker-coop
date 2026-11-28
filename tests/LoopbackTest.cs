@@ -347,6 +347,24 @@ static class LoopbackTest {
         var c = new Session(new FakeGame("c")); c.Join("127.0.0.1", 47812, "Carol"); for (int i = 0; i < 300 && c.Mode != SessionMode.Offline; i++) { c.Update(0.05f); Thread.Sleep(10); }
         Check(c.Mode == SessionMode.Offline && c.Status.Contains("Could not connect"), "failed connection is reported (" + c.Status + ")");
 
+        // joining: no save when the newcomer is already in the host's area, a save otherwise
+        {
+            var jh = new FakeGame("jh"); var j1 = new FakeGame("j1"); var j2 = new FakeGame("j2") { AreaId = "Elsewhere" }; var j3 = new FakeGame("j3"); j3.InGame = false;
+            var sh = new Session(jh); var s1 = new Session(j1); var s2 = new Session(j2); var s3 = new Session(j3);
+            sh.StartHost(47833, "H");
+            s1.Join("127.0.0.1", 47833, "Same"); Fast(15, sh, s1);
+            Check(s1.Status == "Joined" && jh.SavesStarted == 0 && j1.Loads == 0, "a joiner already in the host's area gets no save and no loading screen");
+            j1.OnLoad = () => j1.StoryFlag = "start"; j1.StoryFlag = "other"; Fast(30, sh, s1);
+            Check(jh.SavesStarted == 1, "but if its story differs after all, it asks and gets one (" + jh.SavesStarted + ")");
+            int savesBefore = jh.SavesStarted;
+            s2.Join("127.0.0.1", 47833, "Away"); Fast(40, sh, s1, s2);
+            Check(jh.SavesStarted == savesBefore + 1, "a joiner in another area is sent a save (" + (jh.SavesStarted - savesBefore) + ")");
+            savesBefore = jh.SavesStarted;
+            s3.Join("127.0.0.1", 47833, "Menu"); Fast(40, sh, s1, s2, s3);
+            Check(jh.SavesStarted == savesBefore + 1, "a joiner at the main menu is sent a save (" + (jh.SavesStarted - savesBefore) + ")");
+            sh.Stop(); s1.Stop(); s2.Stop(); s3.Stop();
+        }
+
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
         return failed + P2PTest.Run() + BotTest.Run();
     }

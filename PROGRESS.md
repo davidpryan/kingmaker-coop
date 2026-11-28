@@ -2,6 +2,37 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-27 — test bot runs in the game (four runs); both copies then closed unexpectedly
+
+Two copies on one Mac, prologue, driven by the test bot. Results are in each run's `autotest/result-<id>.txt`.
+
+- Run a (build fe365a0): the bot loaded the newest co-op save from the main menu, hosted, the other copy joined and
+  loaded; 6 steps passed, then the owner returned both copies to the menu. Not a fault of the mod.
+- Run b: stalled after the client's pause. **Fault found:** the mod's timers ran on game time, which stands still
+  while paused, so corrections, state checks and the bot all stopped during a pause. Fixed (real time, in `Main`).
+- Run c: 19 passed, 5 failed. Both copies reloaded the new DLL by themselves. Pause/unpause, unequip/re-equip by the
+  client, body and chest looting by the client, and the save handoff all ended in step. Faults: the bot gave
+  steps while the client was on a loading screen (4 failures); after the client opened a container its story flags
+  differed from the host's (19 against 18), it asked for a save and loaded it; it asked twice for the one save.
+- Run d (this commit's build): **24 passed, 0 failed**, including an attack ordered by the client. Joining while
+  already in the host's area sent no save and both were in step at once. The flag difference did not recur (the
+  container had been opened before), so its cause is still unknown; flags are now logged by name when they change.
+  Sides and combat state were copied to the client in this run ("put into combat to match the host"), but that
+  happened around a save load, so it is seen running, not yet seen fixing a fight.
+
+**Open fault:** seconds after run d ended, the owner reports both copies closed unexpectedly. Neither mod log shows
+an error; both end with the run summary at 22:49:39. Cause unknown; the system crash report and Unity's
+`Player.log` are outside the folders this workspace can read.
+
+Changed in this commit: real-time timers; one save request at a time from a client; the bot waits while a save is
+being made, sent or loaded, and stops if the host leaves the game for a minute; a joiner already in the host's
+area gets a state check and no save; silent-peer limit on Steam connections raised from 120 s to 300 s (a
+150 s loading screen was seen); story flags and interaction targets logged by name. Protocol version 10.
+
+Tests run: 110 session checks + P2P + bot checks, all passing. Built against the real libraries.
+
+Next: read the crash report; repeat run d to see whether the closing repeats; find the flag a container sets.
+
 ## 2026-11-27 — second run results; story sync on request with loop guards; test bot
 
 Second instrumented run (build cb3f5b1, two copies on one Mac), from the logs and the owner's report:
