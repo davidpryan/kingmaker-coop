@@ -48,9 +48,12 @@ Read from the owner's macOS Steam install (a copy made for testing) on 2026-11-2
 - **2026-11-27: the mod loads in the running game** (macOS test copy, 2.1.7b): Unity Mod Manager's log shows it
   loading with 3 of 3 hooks installed and no errors, and the owner saw the same in the mod window.
 
+- **2026-11-27: two real copies joined over 127.0.0.1**; the joiner loaded the host's save from the main menu and the
+  host reassigned a character (owner's report). Sync of orders and state after that point is not yet observed.
+
 ## Checks that did not run
 
-- No session has been hosted or joined in the game. No real Steam session. No two-player test.
+- No real Steam session. No test across two computers. No observation yet of orders or state staying in step.
 - A compile proves names, types and visibility. It does not prove behaviour: none of the "does the game react the way
   the mod expects" questions below are answered yet.
 

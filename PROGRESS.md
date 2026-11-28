@@ -2,6 +2,18 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-27 — second two-copy test: the joiner loads the host's save; a character was handed over
+
+With the fixes below in place (owner's report, two copies on one Mac over 127.0.0.1):
+- The second copy, at the main menu, received the host's save and **loaded into the game**.
+- The host handed a party member to the second player through the mod window.
+- The manager's log shows no error lines from the mod (the two copies share one log file, so only one side is visible).
+
+Not yet reported either way: whether orders, pause, combat results, loot or equipment actually stay in step.
+
+Next: the checklist in the owner's hands - move each side's character and watch the other screen, try to move a
+character you do not own, pause, fight, loot, equip.
+
 ## 2026-11-27 — first two-copy test on one Mac: join works, save handoff found two faults
 
 Two copies of the test install on the owner's Mac, second joined over 127.0.0.1.
