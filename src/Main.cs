@@ -47,6 +47,37 @@ namespace KingmakerCoop
 #endif
         public const string ModTag = "KingmakerCoop";
 
+        #region net
+        /// <summary>Call from the hook list in Load, next to InstallGapHooks. Also hands the session what it needs for
+        /// real networks: the mod's version for the join fingerprint, and simulated lag when autotest/lag.txt exists.</summary>
+        static void InstallNetHooks(HarmonyInstance harmony)
+        {
+            GameBridge.ModVersionText = _mod.Info.Version ?? "";
+            _session.WrapTransport = LagFromFile;
+            Hook(harmony, "conversation answer run (a client could play an answer before the host's skill-check results arrive)", typeof(Kingmaker.Controllers.Dialog.DialogController), "SelectAnswer",
+                new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer), typeof(UnitEntityData) }, "NothingPrefix", false, "DialogAnsweredPostfix");
+        }
+
+        /// <summary>
+        /// For tests: Mods/KingmakerCoop/autotest/lag.txt holding "latency_ms jitter_ms loss_percent" (for example
+        /// "150 50 5") puts a simulated slow network under every session this copy starts. Read at each start.
+        /// </summary>
+        static ITransport LagFromFile(ITransport transport)
+        {
+            string file = System.IO.Path.Combine(System.IO.Path.Combine(_mod.Path, "autotest"), "lag.txt");
+            if (!System.IO.File.Exists(file)) return transport;
+            double latency, jitter, loss;
+            if (!LagTransport.TryParseSettings(System.IO.File.ReadAllText(file), out latency, out jitter, out loss))
+            {
+                _bridge.Log("Co-op: autotest/lag.txt should read 'latency_ms jitter_ms loss_percent' (e.g. 150 50 5); no simulated lag");
+                return transport;
+            }
+            var lag = new LagTransport(transport, latency / 1000, jitter / 1000, loss / 100);
+            _bridge.Log("Co-op: simulated network lag ON (autotest/lag.txt): " + lag.Describe());
+            return lag;
+        }
+        #endregion
+
         static UnityModManager.ModEntry _mod;
         static GameBridge _bridge;
         internal static GameBridge Bridge { get { return _bridge; } }
@@ -117,6 +148,7 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             InstallGapHooks(harmony);
 #endif
+            InstallNetHooks(harmony);
             Hook(harmony, "rests (clients will keep used spells after the host rests)", typeof(Kingmaker.Controllers.Rest.RestController), "ApplyRest", new[] { typeof(Kingmaker.UnitLogic.UnitDescriptor) }, "NothingPrefix", false, "RestPostfix");
 #if !COOP_STUBS
             Hook(harmony, "summons, clients (each copy would make its own summons, the enemy's not at all)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnMonster), "RunAction", new Type[0], "SpawnMonsterPrefix");
@@ -448,7 +480,8 @@ namespace KingmakerCoop
         /// <summary>Invite controls for a host using Steam. P2PTransport itself names no Steam types.</summary>
         static void SteamHostGUI(UnityModManager.ModEntry modEntry)
         {
-            var steam = _session.Net as P2PTransport;
+            var lagged = _session.Net as LagTransport;
+            var steam = (lagged != null ? lagged.Inner : _session.Net) as P2PTransport;
             if (steam == null || !steam.LobbyReady) return;
             try
             {
@@ -729,6 +762,12 @@ namespace KingmakerCoop
 #endif
 
         static void NothingPrefix() { }
+
+        // Real parameter names: SelectAnswer(BlueprintAnswer answer, UnitEntityData manualUnitSelection).
+        static void DialogAnsweredPostfix(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer)
+        {
+            try { Main.Bridge.AfterDialogAnswer(answer); } catch (Exception ex) { Main.Bridge.Log("Answer hook failed: " + ex); }
+        }
 
         static void NewSaveFix(Kingmaker.EntitySystem.Persistence.SaveInfo save)
         {

@@ -159,3 +159,251 @@ static class P2PTest
         return failed;
     }
 }
+
+/// <summary>Records what a LagTransport hands on, against the test's clock.</summary>
+class RecordingTransport : ITransport
+{
+    public Func<double> Clock;
+    public List<KeyValuePair<double, byte[]>> Out = new List<KeyValuePair<double, byte[]>>();
+    public int ConnectionCount { get { return 1; } }
+    public void Poll() { }
+    public bool TryDequeue(out NetEvent e) { e = null; return false; }
+    public void Send(int connId, byte[] payload) { Out.Add(new KeyValuePair<double, byte[]>(Clock(), payload)); }
+    public void Disconnect(int connId) { }
+    public void Dispose() { }
+}
+
+/// <summary>
+/// The session's flows over a simulated slow network (LagTransport around the real TCP transport, and around the
+/// Steam transport with a fake Steam). The lag runs on the same simulated clock as the sessions' own timers.
+/// </summary>
+static class LagTest
+{
+    static int failed;
+    static string _tag = "";
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + _tag + what); if (!ok) failed++; }
+    static double Clock;
+    const float Dt = 0.05f;
+    static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); } }
+    static bool Ever(double seconds, Func<bool> bad, params Session[] s) { bool seen = false; for (double t = 0; t < seconds; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); seen |= bad(); } return seen; }
+    static double _lat, _jit, _loss;
+    static int _seed = 1;
+    static Session Lagged(FakeGame g) { var s = new Session(g); int seed = _seed++; s.WrapTransport = t => new LagTransport(t, _lat, _jit, _loss, () => Clock, seed); return s; }
+
+    public static int Run()
+    {
+        TransportChecks();
+        Flows(0.150, 0.050, 0.05, 47960, "[150+-50 ms, 5% loss] ");
+        Flows(0.300, 0.100, 0.10, 47980, "[300+-100 ms, 10% loss] ");
+        Console.WriteLine(failed == 0 ? "LAG ALL PASSED" : "LAG " + failed + " FAILED");
+        return failed;
+    }
+
+    static void TransportChecks()
+    {
+        double now = 0;
+        var inner = new RecordingTransport { Clock = () => now };
+        var lag = new LagTransport(inner, 0.15, 0.05, 0.05, () => now, 42);
+        for (int i = 0; i < 400; i++) { lag.Send(1, BitConverter.GetBytes(i)); now += 0.01; lag.Poll(); }
+        for (int i = 0; i < 300; i++) { now += 0.01; lag.Poll(); }
+        var order = inner.Out.Select(kv => BitConverter.ToInt32(kv.Value, 0)).ToList();
+        var delays = inner.Out.Select(kv => kv.Key - BitConverter.ToInt32(kv.Value, 0) * 0.01).ToList();
+        Check(order.SequenceEqual(Enumerable.Range(0, 400)), "reliable messages all arrive, in order, under loss");
+        Check(delays.Min() >= 0.1 - 1e-9 && lag.Resent > 5 && delays.Max() >= 0.15 + lag.RetransmitSeconds - 0.06, "they are delayed by at least latency - jitter, and lost ones by a retransmission (" + lag.Resent + " resent, delay " + delays.Min().ToString("0.000") + ".." + delays.Max().ToString("0.000") + " s)");
+
+        now = 0; inner.Out.Clear();
+        var lossy = new LagTransport(inner, 0.1, 0.1, 0.3, () => now, 7) { Unreliable = b => true };
+        for (int i = 0; i < 300; i++) { lossy.Send(1, BitConverter.GetBytes(i)); now += 0.005; lossy.Poll(); }
+        for (int i = 0; i < 100; i++) { now += 0.01; lossy.Poll(); }
+        var got = inner.Out.Select(kv => BitConverter.ToInt32(kv.Value, 0)).ToList();
+        bool reordered = got.Zip(got.Skip(1), (x, y) => y < x).Any(b => b);
+        Check(lossy.Dropped > 30 && got.Count == 300 - lossy.Dropped && reordered, "messages marked unreliable can be dropped and overtaken (" + lossy.Dropped + " dropped)");
+
+        double l, j, p;
+        Check(LagTransport.TryParseSettings("150 50 5\r\n", out l, out j, out p) && l == 150 && j == 50 && p == 5, "lag.txt '150 50 5' with a Windows line end is read");
+        Check(LagTransport.TryParseSettings("\uFEFF200 # comment", out l, out j, out p) && l == 200 && j == 0, "a byte-order mark and a trailing comment are ignored");
+        Check(LagTransport.TryParseSettings("80.5\t10", out l, out j, out p) && l == 80.5 && j == 10 && p == 0, "decimals with a point and missing numbers");
+        Check(!LagTransport.TryParseSettings("slow", out l, out j, out p) && !LagTransport.TryParseSettings("", out l, out j, out p), "nonsense is refused");
+
+        // the join fingerprint travels in Hello, and an older Hello without it still reads
+        var hello = new Message { Type = MsgType.Hello, ProtocolVersion = 1, Text = "A", GameVersion = "2.1.7b", Area = "Oleg", HasFingerprint = true, ModVersion = "1.2", Dlcs = new List<string> { "Varnhold", "Arcane", "Varnhold" } };
+        var back = Protocol.Decode(Protocol.Encode(hello));
+        Check(back.HasFingerprint && back.ModVersion == "1.2" && back.Dlcs.SequenceEqual(new[] { "Arcane", "Varnhold" }) && back.Area == "Oleg", "Hello carries mod version and the sorted DLC list after the area");
+        var old = Protocol.Decode(Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = 1, Text = "A", GameVersion = "2.1.7b", Area = "Oleg" }));
+        Check(!old.HasFingerprint && old.Area == "Oleg" && old.Dlcs.Count == 0, "a Hello without the fingerprint still reads");
+        Check(Session.ReleaseOf("2.1.7b (build 1234)") == "2.1.7b" && Session.ReleaseOf("2.1.7b-development") == "2.1.7b" && Session.ReleaseOf("") == "", "release number of a version string");
+    }
+
+    static void Flows(double lat, double jit, double loss, int port, string tag)
+    {
+        _lat = lat; _jit = jit; _loss = loss; _tag = tag;
+
+        // ---- join, warnings, orders, pause, game messages (host + two clients)
+        {
+            var hg = new FakeGame("lag-h"); var ag = new FakeGame("lag-a"); var bg = new FakeGame("lag-b");
+            bg.Dlcs = new List<string> { "Tieflings" }; bg.ModVersion = "0.9.1"; bg.GameVersion = "2.1.7 (other build)";
+            var host = Lagged(hg); var a = Lagged(ag); var b = Lagged(bg);
+            host.AutoSendSaves = false;
+            host.StartHost(port, "Hosty");
+            a.Join("127.0.0.1", port, "Alice"); b.Join("127.0.0.1", port, "Bob"); Run(4, host, a, b);
+            Check(a.Status == "Joined" && b.Status == "Joined" && host.Players.Count == 3 && a.Party.Count == 3, "both clients join (" + a.Status + " / " + b.Status + ")");
+            string w = b.Warnings.FirstOrDefault() ?? "";
+            Check(a.Warnings.Count == 0 && w.Contains("DLC only the host has: Varnhold") && w.Contains("co-op mod 0.9.1 vs host 0.9.0") && w.Contains("2.1.7 (other build)") && host.Warnings.Any(x => x.Contains("Varnhold")), "different DLC, mod version and build suffix: joined, with a warning on both sides (" + w + ")");
+
+            host.Assign("u-amiri", a.LocalId); Run(2, host, a, b);
+            for (int i = 0; i < 20; i++) { a.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = i }); Run(0.05, host, a, b); }
+            Run(3, host, a, b);
+            Check(hg.Executed.Select(o => (int)o.X).SequenceEqual(Enumerable.Range(0, 20)) && bg.Executed.Select(o => (int)o.X).SequenceEqual(Enumerable.Range(0, 20)), "20 orders arrive complete and in order on the host and the other client");
+
+            // conversation steps sent in one frame arrive in the order sent
+            ag.GameMessages.Clear();
+            host.SendGame("dialog.start", new Dictionary<string, string> { { "dialog", "d" } });
+            host.SendGame("dialog.answer", new Dictionary<string, string> { { "answer", "x" }, { "answered", "1" } });
+            host.SendGame("dialog.check", new Dictionary<string, string> { { "passed", "1" } });
+            host.SendGame("dialog.answered", new Dictionary<string, string> { { "answer", "x" } });
+            host.SendGame("dialog.end", new Dictionary<string, string>());
+            Run(3, host, a, b);
+            Check(string.Join(" ", ag.GameMessages.Select(x => x.Split(':')[1]).ToArray()) == "dialog.start dialog.answer dialog.check dialog.answered dialog.end", "conversation steps arrive in the order sent (" + string.Join(" ", ag.GameMessages.ToArray()) + ")");
+
+            // pause: the host's combat auto-pause, unpaused at once, crossing a client's own auto-pause
+            Check(!hg.Paused && !ag.Paused && !bg.Paused, "nobody paused to begin with");
+            hg.Paused = true; Run(0.1, host, a, b);
+            ag.Paused = true; Run(0.1, host, a, b);
+            hg.Paused = false; Run(4, host, a, b);
+            Check(hg.Paused == ag.Paused && ag.Paused == bg.Paused, "pause changes that cross on the way end with every game in the same state (host " + hg.Paused + ", A " + ag.Paused + ", B " + bg.Paused + ")");
+            // a quick double press on a client while the host presses once
+            hg.Paused = false; ag.Paused = false; bg.Paused = false; Run(3, host, a, b);
+            hg.Paused = true; Run(0.05, host, a, b); ag.Paused = true; Run(0.05, host, a, b); ag.Paused = false; Run(4, host, a, b);
+            Check(hg.Paused == ag.Paused && ag.Paused == bg.Paused, "a client's quick pause-unpause crossing the host's pause also ends in one state (host " + hg.Paused + ", A " + ag.Paused + ", B " + bg.Paused + ")");
+            hg.Paused = false; Run(3, host, a, b);
+            ag.Paused = true; Run(3, host, a, b);
+            Check(hg.Paused && bg.Paused && ag.Paused, "an ordinary client pause still reaches everyone");
+            hg.Paused = false; Run(3, host, a, b);
+            Check(!ag.Paused && !bg.Paused, "and an ordinary host unpause too");
+            Check(ag.Applied != null && ag.Applied.Count == 3, "corrections reach the client");
+
+            // loot picked up on a client, confirmed by the host through the delay
+            hg.Chest["gem"] = 2; ag.Inv.Items["gem"] = 2;
+            bool lost = false; Run(2, host, a, b);
+            lost = Ever(8, () => !ag.Inv.Items.ContainsKey("gem") || ag.Inv.Items["gem"] != 2, host, a, b);
+            Check(!lost && hg.Inv.Items.ContainsKey("gem") && hg.Inv.Items["gem"] == 2 && bg.Inv.Items.ContainsKey("gem"), "a client's loot is confirmed by the host and never flickers away meanwhile");
+            ag.Inv.Items["crown"] = 1; Run(12, host, a, b);
+            Check(!ag.Inv.Items.ContainsKey("crown") && !hg.Inv.Items.ContainsKey("crown"), "loot the host cannot find still disappears after the grace period");
+
+            // urgent state check right after the host's story flags changed: copied, not reloaded
+            int loads = ag.Loads; Run(3, host, a, b);
+            hg.Flags["f-door"] = "1"; host.MarkStoryChanged(); Run(15, host, a, b);
+            Check(ag.Flags.ContainsKey("f-door") && hg.SavesStarted == 0 && ag.Loads == loads && !ag.Logs.Any(l => l.StartsWith("Story state differs")), "a story flag set with an urgent state check is copied, without asking for a save");
+
+            // refused: another release of the game
+            var cg = new FakeGame("lag-c") { GameVersion = "2.1.5" }; var c = Lagged(cg);
+            c.Join("127.0.0.1", port, "Carl"); Run(4, host, a, b, c);
+            Check(c.Mode == SessionMode.Offline && c.Status.StartsWith("Host refused") && c.Status.Contains("2.1.5") && c.Warnings.Any(x => x.Contains("game version")) && host.Warnings.Any(x => x.StartsWith("Refused Carl")) && host.Players.Count == 3, "a joiner with another game release is refused, and both sides say why (" + c.Status + ")");
+            host.Stop(); Run(2, a, b);
+            Check(a.Mode == SessionMode.Offline && b.Mode == SessionMode.Offline, "clients notice the host leaving");
+        }
+
+        // ---- saves sent automatically: travel, story changes, rate limits (host + two clients)
+        {
+            var hg = new FakeGame("lag-sh"); var ag = new FakeGame("lag-sa"); var bg = new FakeGame("lag-sb");
+            var host = Lagged(hg); var a = Lagged(ag); var b = Lagged(bg);
+            host.StartHost(port + 1, "H"); a.Join("127.0.0.1", port + 1, "A"); b.Join("127.0.0.1", port + 1, "B"); Run(6, host, a, b);
+            Action<FakeGame> copyHost = g => { g.PartyLevelSum = hg.PartyLevelSum; g.GameHours = hg.GameHours; g.StoryFlag = hg.StoryFlag; g.AreaId = hg.AreaId; };
+            ag.OnLoad = () => copyHost(ag); bg.OnLoad = () => copyHost(bg);
+            hg.NextSave = new byte[] { 1, 2, 3, 4, 5 };
+            Run(25, host, a, b);
+            int loads = ag.Loads;
+            hg.AreaId = "Trading Post"; Run(15, host, a, b);
+            Check(hg.SavesStarted == 1 && ag.Loads == loads + 1 && bg.Loads == 1 && ag.AreaId == "Trading Post", "travel: one save, every client loads it (" + host.SaveNotice + ")");
+            int saves = hg.SavesStarted; loads = ag.Loads;
+            hg.GameHours += 0.5; Run(40, host, a, b);
+            Check(hg.SavesStarted == saves && ag.Loads == loads, "ordinary play costs no reload");
+            hg.StoryBusy = true; Run(6, host, a, b); hg.StoryFlag = "met Linzi"; Run(6, host, a, b); hg.StoryBusy = false; Run(40, host, a, b);
+            Check(hg.SavesStarted == saves + 1 && ag.Loads == loads + 1 && bg.StoryFlag == "met Linzi" && a.LastStateCheck.StartsWith("State check: in step"), "a conversation that changes the story: one save (" + (hg.SavesStarted - saves) + ")");
+            saves = hg.SavesStarted; loads = ag.Loads;
+            hg.PartyLevelSum = 13; Run(40, host, a, b);
+            Check(hg.SavesStarted == saves + 1 && ag.Loads == loads + 1, "a level-up: one save");
+            saves = hg.SavesStarted; loads = ag.Loads;
+            for (int k = 0; k < 8; k++) { hg.StoryFlag = "event " + k; hg.PartyLevelSum++; Run(3, host, a, b); }
+            Check(ag.Loads - loads <= 2 && hg.SavesStarted - saves <= 2, "eight story events in 24 s cost at most two reloads (" + (ag.Loads - loads) + ")");
+            Run(60, host, a, b);
+            Check(ag.StoryFlag == "event 7" && bg.StoryFlag == "event 7" && a.LastStateCheck.StartsWith("State check: in step") && ag.Loads - loads <= 3, "and both clients end up in step (" + (ag.Loads - loads) + " reloads)");
+            saves = hg.SavesStarted; loads = ag.Loads;
+            ag.OnLoad = () => { copyHost(ag); ag.StoryFlag = "stubborn"; };
+            hg.StoryFlag = "changed again"; Run(400, host, a, b);
+            Check(ag.Loads - loads == 3 && a.SaveNotice.StartsWith("Still out of step"), "a difference loading does not cure stops after three reloads (" + (ag.Loads - loads) + ")");
+            ag.OnLoad = () => copyHost(ag);
+            saves = hg.SavesStarted; a.RequestResync(); a.RequestResync(); Run(6, host, a, b);
+            Check(hg.SavesStarted <= saves + 1, "manual requests are still rate-limited");
+            Run(40, host, a, b);
+            Check(a.LastStateCheck.StartsWith("State check: in step"), "and the manual one brings it back in step");
+            host.Stop(); a.Stop(); b.Stop();
+        }
+
+        // ---- a newcomer at the menu while the host cannot save; a stuck client
+        {
+            var fh = new FakeGame("lag-nh"); var fc = new FakeGame("lag-nc"); fc.InGame = false; fh.CanSave = false; fc.OnLoad = () => fc.InGame = true;
+            File.WriteAllBytes(Path.Combine(fh.SaveFolder, "older.zks"), new byte[] { 1, 2, 3, 4 });
+            var sh = Lagged(fh); var sc = Lagged(fc);
+            sh.StartHost(port + 2, "H"); sc.Join("127.0.0.1", port + 2, "C"); Run(5, sh, sc);
+            Check(fc.Loads == 0, "host in a fight, newcomer at the menu: nothing sent at first");
+            Run(25, sh, sc);
+            Check(fc.Loads == 1 && fh.SavesStarted == 0, "the newest existing save is sent after the wait (" + fc.Loads + ")");
+            Run(40, sh, sc);
+            Check(fc.Loads == 1, "and only once");
+            sc.RequestResync(true); Run(30, sh, sc);
+            Check(fc.Loads == 2, "a stuck client gets the newest existing save during the fight (" + fc.Loads + ")");
+            sh.Stop(); sc.Stop();
+        }
+
+        // ---- a deal made on a client
+        {
+            var th = new FakeGame("lag-th"); var tc = new FakeGame("lag-tc");
+            th.Inv.Gold = tc.Inv.Gold = 622;
+            var sh = Lagged(th); var sc = Lagged(tc);
+            sh.StartHost(port + 3, "H"); sc.Join("127.0.0.1", port + 3, "C"); Run(6, sh, sc);
+            sc.SendGame("trade", new Dictionary<string, string> { { "money", "-15" } });
+            sc.NoteLocalTrade(new[] { "scroll", "potion" });
+            tc.Inv.Gold = 607; tc.Inv.Items["scroll"] = 1; tc.Inv.Items["potion"] = 2;
+            Func<bool> bounced = () => tc.Inv.Gold != 607 || tc.Inv.Items["potion"] != 2 || tc.Inv.Items["scroll"] != 1;
+            bool early = Ever(1, bounced, sh, sc);
+            th.Inv.Gold = 607; th.Inv.Items["scroll"] = 1; th.Inv.Items["potion"] = 2;
+            bool later = Ever(12, bounced, sh, sc);
+            Check(!early && !later && th.GameMessages.Any(m => m.EndsWith("money=-15")), "a client's deal does not flicker back while the host's figures catch up (early " + early + ", later " + later + ")");
+            sh.Stop(); sc.Stop();
+        }
+
+        // ---- a 5 MB save over TCP, and over Steam (fake, with refused sends), both delayed and lossy
+        {
+            var rng = new Random(3); var save = new byte[5 * 1024 * 1024 + 777]; rng.NextBytes(save);
+            var hg = new FakeGame("lag-bh"); var ag = new FakeGame("lag-ba");
+            File.WriteAllBytes(Path.Combine(hg.SaveFolder, "Big.zks"), save);
+            var host = Lagged(hg); var a = Lagged(ag); host.AutoSendSaves = false;
+            host.StartHost(port + 4, "H"); a.Join("127.0.0.1", port + 4, "A"); Run(4, host, a);
+            host.SendLatestSave();
+            double started = Clock; double doneAt = -1;
+            for (int i = 0; i < 1200 && doneAt < 0; i++) { Run(0.05, host, a); if (ag.LoadedBytes != null) doneAt = Clock; }
+            Check(ag.LoadedBytes != null && ag.LoadedBytes.SequenceEqual(save), "a 5 MB save arrives intact over TCP (" + (doneAt < 0 ? "not done" : (doneAt - started).ToString("0.0") + " s") + ")");
+            host.Stop(); a.Stop();
+
+            var hub = new FakeSteamHub { MaxPacket = 1024 * 1024, FailEvery = 4 };
+            var hs = new FakeSteam(hub, 101); var cs = new FakeSteam(hub, 102);
+            var hg2 = new FakeGame("lag-ph"); var ag2 = new FakeGame("lag-pa");
+            File.WriteAllBytes(Path.Combine(hg2.SaveFolder, "Big.zks"), save);
+            var h2 = Lagged(hg2); var a2 = Lagged(ag2); h2.AutoSendSaves = false;
+            var ht = P2PTransport.Host(hs, "TestMod");
+            h2.StartHost(ht, "H", "Opening a Steam lobby..."); Run(1, h2);
+            a2.Join(P2PTransport.Join(cs, ht.LobbyId, "TestMod"), "A", "Joining through Steam...");
+            // The Steam transport's own knocking and housekeeping run on real seconds, so give it real time.
+            for (int i = 0; i < 500 && a2.Status != "Joined"; i++) { Run(0.05, h2, a2); Thread.Sleep(10); }
+            Run(3, h2, a2);
+            Check(a2.Status == "Joined", "joined through the (fake) Steam lobby with the delay (" + a2.Status + ")");
+            h2.SendLatestSave();
+            started = Clock; doneAt = -1;
+            for (int i = 0; i < 1200 && doneAt < 0; i++) { Run(0.05, h2, a2); if (ag2.LoadedBytes != null) doneAt = Clock; }
+            Check(ag2.LoadedBytes != null && ag2.LoadedBytes.SequenceEqual(save), "a 5 MB save arrives intact over Steam pieces with refused sends (" + (doneAt < 0 ? "not done" : (doneAt - started).ToString("0.0") + " s") + ")");
+            h2.Stop(); a2.Stop();
+        }
+        _tag = "";
+    }
+}

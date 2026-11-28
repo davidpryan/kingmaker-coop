@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace KingmakerCoop.Net
@@ -108,6 +109,11 @@ namespace KingmakerCoop.Net
         public int PlayerId;          // Welcome, Pause (who paused)
         public string GameVersion = "";              // Hello
         public List<string> Mods = new List<string>();  // Hello: the other mods this player runs ("id version")
+        /// <summary>Hello, optional and last: this co-op mod's version and the DLC enabled in this copy (sorted).
+        /// HasFingerprint is false when the sender's build did not send them.</summary>
+        public bool HasFingerprint;
+        public string ModVersion = "";
+        public List<string> Dlcs = new List<string>();
 
         // Lobby / Snapshot
         public string Area = "";
@@ -165,6 +171,13 @@ namespace KingmakerCoop.Net
                         w.Write(m.Mods.Count);
                         foreach (string mod in m.Mods) w.Write(mod ?? "");
                         w.Write(m.Area ?? "");   // where the joiner already is, or "" at the menu
+                        if (m.HasFingerprint)
+                        {
+                            w.Write(m.ModVersion ?? "");
+                            var dlcs = (m.Dlcs ?? new List<string>()).Select(x => x ?? "").Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
+                            w.Write(dlcs.Count);
+                            foreach (string dlc in dlcs) w.Write(dlc);
+                        }
                         break;
                     case MsgType.Welcome:
                         w.Write(m.PlayerId);
@@ -293,6 +306,13 @@ namespace KingmakerCoop.Net
                             int mods = ReadCount(r, 500);
                             for (int i = 0; i < mods; i++) m.Mods.Add(r.ReadString());
                             if (r.BaseStream.Position < r.BaseStream.Length) m.Area = r.ReadString();
+                            if (r.BaseStream.Position < r.BaseStream.Length)
+                            {
+                                m.HasFingerprint = true;
+                                m.ModVersion = r.ReadString();
+                                int dlcs = ReadCount(r, 200);
+                                for (int i = 0; i < dlcs; i++) m.Dlcs.Add(r.ReadString());
+                            }
                         }
                         break;
                     case MsgType.Welcome:
