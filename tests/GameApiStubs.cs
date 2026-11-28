@@ -54,12 +54,14 @@ namespace Kingmaker {
 }
 namespace Kingmaker.Blueprints { public class BlueprintUnlockableFlag : BlueprintScriptableObject { } public class BlueprintScriptableObject : UnityEngine.Object { public string AssetGuid; }
     public class BlueprintFaction : BlueprintScriptableObject { }
+    public class BlueprintUnit : BlueprintScriptableObject { public IEnumerable<BlueprintFaction> AttackFactions { get { return null; } } }
     public static class ResourcesLibrary { public static T TryGetBlueprint<T>(string guid) where T : BlueprintScriptableObject { return null; } } }
 namespace Kingmaker.RuleSystem { public class RulebookEventContext { } }
 namespace Kingmaker.RuleSystem.Rules { public class RuleHealDamage { } public class RuleSkillCheck { public bool? EnsureSuccess { get; set; } public bool IsPassed; public Kingmaker.EntitySystem.Stats.StatType StatType; } }
 namespace Kingmaker.EntitySystem.Stats { public enum StatType { Unknown } }
 namespace Kingmaker.UnitLogic.Parts { public interface IUnitInteractionStub { void Interact(Kingmaker.EntitySystem.Entities.UnitEntityData a, Kingmaker.EntitySystem.Entities.UnitEntityData b); } public class UnitPartInteractions { public IUnitInteractionStub SelectClickInteraction(Kingmaker.EntitySystem.Entities.UnitEntityData u) { return null; } } }
 namespace Kingmaker.Localization { public class LocalizedString { } }
+namespace Kingmaker.Controllers.Combat { public class GameOverController { public void Tick() { } } }
 namespace Kingmaker.Designers { public static class GameHelper { public static void KillUnit(Kingmaker.EntitySystem.Entities.UnitEntityData unit, Kingmaker.EntitySystem.Entities.UnitEntityData killer, bool byCrit) { } } }
 namespace Kingmaker.Utility { public static class ApplicationPaths { public static string persistentDataPath; } }
 namespace Kingmaker.Controllers.Rest { public class RestController { public static void ApplyRest(Kingmaker.UnitLogic.UnitDescriptor unit) { } } }
@@ -89,7 +91,7 @@ namespace Kingmaker.Items.Slots { public class ItemSlot { public Kingmaker.Items
 namespace Kingmaker.AreaLogic.QuestSystem { using Kingmaker.Blueprints;
     public class QuestObjective { public BlueprintScriptableObject Blueprint; public int State; } public class Quest { public BlueprintScriptableObject Blueprint; public int State; public IEnumerable<QuestObjective> Objectives; }
     public class QuestBook { public IEnumerable<Quest> Quests; } public class UnlockableFlagsManager { public Dictionary<BlueprintUnlockableFlag, int> UnlockedFlags; public void Lock(BlueprintUnlockableFlag f) { } public void Unlock(BlueprintUnlockableFlag f) { } public void SetFlagValue(BlueprintUnlockableFlag f, int v) { } public int GetFlagValue(BlueprintUnlockableFlag f) { return 0; } } }
-namespace Kingmaker.GameModes { public enum GameModeType { None, Default, Pause, Dialog, Cutscene } }
+namespace Kingmaker.GameModes { public enum GameModeType { None, Default, Pause, Dialog, Cutscene, GameOver, GlobalMap, Kingdom, KingdomSettlement, Rest } }
 namespace Kingmaker.Utility {
     using Kingmaker.EntitySystem.Entities;
     public class TargetWrapper { public UnitEntityData Unit; public UnityEngine.Vector3 Point; public TargetWrapper(UnitEntityData u) { } public TargetWrapper(UnityEngine.Vector3 p, float? orientation = null) { } }
@@ -97,7 +99,7 @@ namespace Kingmaker.Utility {
 namespace Kingmaker.EntitySystem.Entities {
     using Kingmaker.UnitLogic; using Kingmaker.UnitLogic.Commands;
     public class UnitCombatState { public bool PreventAttacksOfOpporunityNextFrame; }
-    public class UnitEntityData { public bool GiveExperienceOnDeath; public T Get<T>() where T : class { return null; } public Kingmaker.Items.ItemsCollection VendorInventory; public bool IsEnemy(UnitEntityData other) { return false; } public void JoinCombat() { } public void LeaveCombat() { } public UnitCombatState CombatState; public Kingmaker.Items.Slots.UnitBody Body; public string UniqueId; public string CharacterName; public UnitCommands Commands; public UnitDescriptor Descriptor; public UnityEngine.Vector3 Position { get; set; } public float Orientation; public int Damage { get; set; } public bool IsInGame; public bool IsInCombat; public int HPLeft; public bool IsPlayerFaction; public Kingmaker.Blueprints.BlueprintScriptableObject Blueprint; }
+    public class UnitEntityData { public bool GiveExperienceOnDeath; public T Get<T>() where T : class { return null; } public Kingmaker.Items.ItemsCollection VendorInventory; public bool IsEnemy(UnitEntityData other) { return false; } public void JoinCombat() { } public void LeaveCombat() { } public UnitCombatState CombatState; public Kingmaker.Items.Slots.UnitBody Body; public string UniqueId; public string CharacterName; public UnitCommands Commands; public UnitDescriptor Descriptor; public UnityEngine.Vector3 Position { get; set; } public float Orientation; public int Damage { get; set; } public bool IsInGame; public bool IsInCombat; public int HPLeft; public bool IsPlayerFaction; public Kingmaker.Blueprints.BlueprintUnit Blueprint; }
 }
 namespace Kingmaker.UnitLogic {
     using Kingmaker.UnitLogic.Abilities; using Kingmaker.Blueprints;
@@ -105,7 +107,15 @@ namespace Kingmaker.UnitLogic {
     public class UnitState { public bool IsDead, IsFinallyDead, MarkedForDeath, ForceKill; public UnitLifeState LifeState; }
     public class AbilityCollection { public IEnumerable<Ability> Enumerable; }
     public class UnitProgressionData { public int Experience { get; private set; } public int CharacterLevel; }
-    public class UnitDescriptor { public bool IsPet; public Kingmaker.EntitySystem.Entities.UnitEntityData Unit; public Kingmaker.Blueprints.BlueprintFaction Faction; public void SwitchFactions(Kingmaker.Blueprints.BlueprintFaction f, bool reset) { } public Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbilityCollection ActivatableAbilities; public UnitProgressionData Progression; public Kingmaker.Items.ItemsCollection Inventory; public void Resurrect(float hp, bool restore) { } public Kingmaker.UnitLogic.Buffs.BuffCollection Buffs; public UnitState State; public AbilityCollection Abilities; public IEnumerable<Spellbook> Spellbooks; }
+    public class UnitAttackFactions : IEnumerable<Kingmaker.Blueprints.BlueprintFaction>
+    {
+        public bool IsPlayerEnemy { get; private set; }
+        public void Add(Kingmaker.Blueprints.BlueprintFaction f) { } public void Remove(Kingmaker.Blueprints.BlueprintFaction f) { }
+        public void Match(IEnumerable<Kingmaker.Blueprints.BlueprintFaction> f) { } public bool Contains(Kingmaker.Blueprints.BlueprintFaction f) { return false; }
+        public IEnumerator<Kingmaker.Blueprints.BlueprintFaction> GetEnumerator() { yield break; }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() { return GetEnumerator(); }
+    }
+    public class UnitDescriptor { public UnitAttackFactions AttackFactions; public bool IsPet; public Kingmaker.EntitySystem.Entities.UnitEntityData Unit; public Kingmaker.Blueprints.BlueprintFaction Faction; public void SwitchFactions(Kingmaker.Blueprints.BlueprintFaction f, bool reset) { } public Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbilityCollection ActivatableAbilities; public UnitProgressionData Progression; public Kingmaker.Items.ItemsCollection Inventory; public void Resurrect(float hp, bool restore) { } public Kingmaker.UnitLogic.Buffs.BuffCollection Buffs; public UnitState State; public AbilityCollection Abilities; public IEnumerable<Spellbook> Spellbooks; }
     public class Spellbook { public BlueprintScriptableObject Blueprint; public IEnumerable<AbilityData> GetKnownSpells(int level) { return null; } }
 }
 namespace Kingmaker.UnitLogic.ActivatableAbilities { public class ActivatableAbility { public Kingmaker.Blueprints.BlueprintScriptableObject Blueprint; } public class ActivatableAbilityCollection { public IEnumerable<ActivatableAbility> Enumerable; } }

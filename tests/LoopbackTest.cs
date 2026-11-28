@@ -374,6 +374,19 @@ static class LoopbackTest {
             sh.Stop(); sc.Stop();
         }
 
+        // a client that cannot play on asks with "stuck": the host sends the newest existing save even during a fight
+        {
+            var fh = new FakeGame("sh2"); var fc = new FakeGame("sc2"); fh.CanSave = false;
+            File.WriteAllBytes(Path.Combine(fh.SaveFolder, "older.zks"), new byte[] { 9, 9, 9 });
+            var sh = new Session(fh); var sc = new Session(fc);
+            sh.StartHost(47837, "H"); sc.Join("127.0.0.1", 47837, "C"); Fast(8, sh, sc);
+            sc.RequestResync(); Fast(30, sh, sc);
+            Check(fc.Loads == 0, "an ordinary request waits while the host cannot save");
+            sc.RequestResync(true); Fast(30, sh, sc);
+            Check(fc.Loads == 1, "a stuck client gets the newest existing save (" + fc.Loads + " load)");
+            sh.Stop(); sc.Stop();
+        }
+
         // story flags are copied without a save
         {
             var fh = new FakeGame("fh"); var fc = new FakeGame("fc");

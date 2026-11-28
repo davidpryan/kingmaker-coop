@@ -30,6 +30,13 @@ using Kingmaker.View.MapObjects;
 using KingmakerCoop.Net;
 using UnityEngine;
 using UnityModManagerNet;
+#if !COOP_STUBS
+using Kingmaker.AreaLogic.Cutscenes;
+using Kingmaker.Controllers.Rest;
+using Kingmaker.UnitLogic.Abilities.Blueprints;
+using CultureInfo = System.Globalization.CultureInfo;
+using NumberStyles = System.Globalization.NumberStyles;
+#endif
 
 namespace KingmakerCoop
 {
@@ -199,6 +206,7 @@ namespace KingmakerCoop
         }
 
         bool? _wasInGame;
+        float _lastGameOverAsk = -100f;
         readonly Dictionary<string, string> _lastTrace = new Dictionary<string, string>();
         readonly Dictionary<string, float> _lastTraceAt = new Dictionary<string, float>();
 
@@ -227,6 +235,17 @@ namespace KingmakerCoop
         {
             bool inGame = InGame;
             if (inGame) TraceFlags();
+            // A client that reached the game-over screen before the hook existed (or by a path it does not cover) cannot
+            // play on from there: ask for the host's save, at most once a minute.
+            if (inGame && session.Mode == SessionMode.Client && session.Welcomed && Game.Instance.CurrentMode == GameModeType.GameOver && Time.realtimeSinceStartup - _lastGameOverAsk > 60f)
+            {
+                _lastGameOverAsk = Time.realtimeSinceStartup;
+                Log("This copy is on the game-over screen while the host plays on; asking for the host's save");
+                session.RequestResync(true);
+            }
+#if !COOP_STUBS
+            try { GapsTick(); } catch (Exception ex) { Log("Gap watchers failed: " + ex.Message); }
+#endif
             try { DialogTick(dt); } catch (Exception ex) { Log("Conversation step failed: " + ex); _dialogSteps.Clear(); }
             if (_wasInGame != inGame)
             {
@@ -345,6 +364,12 @@ namespace KingmakerCoop
             d["story.quests"] = quests.Count + ":" + Fingerprint(quests);
             var flags = player.UnlockableFlags.UnlockedFlags.Select(kv => kv.Key.AssetGuid + "=" + kv.Value).OrderBy(x => x, StringComparer.Ordinal).ToList();
             d["story.flags"] = flags.Count + ":" + Fingerprint(flags);
+#if !COOP_STUBS
+            d["story.kingdom"] = KingdomPrint();
+            var kingdom = Kingmaker.Kingdom.KingdomState.Instance;
+            d["kingdom.day"] = kingdom == null ? "" : kingdom.CurrentDay.ToString();   // shown in the report, never forces a load
+#endif
+
 
             foreach (UnitEntityData unit in game.Player.ControllableCharacters)
             {
@@ -353,7 +378,7 @@ namespace KingmakerCoop
                 d[key + "hp"] = unit.HPLeft.ToString();
                 d[key + "dead"] = unit.Descriptor.State.IsDead.ToString();
                 d[key + "level"] = unit.Descriptor.Progression.CharacterLevel.ToString();
-                d[key + "buffs"] = unit.Descriptor.Buffs.Enumerable.Count().ToString();
+                d[key + "buffs"] = unit.Descriptor.Buffs.Enumerable.Count(b => !SkipBuff(b.Blueprint)).ToString();   // AI-only buffs are each copy's own
                 var worn = new List<string>();
                 int index = 0;
                 foreach (ItemSlot slot in unit.Body.AllSlots)
@@ -407,6 +432,9 @@ namespace KingmakerCoop
                 msg.Kind = CommandKind.Ability;
                 msg.AbilityGuid = use.Spell.Blueprint.AssetGuid;
                 msg.SpellbookGuid = use.Spell.Spellbook != null ? use.Spell.Spellbook.Blueprint.AssetGuid : "";
+#if !COOP_STUBS
+                if (msg.SpellbookGuid == "") msg.SpellbookGuid = ItemTag(unit, use.Spell);
+#endif
                 if (cmd.Target != null && cmd.Target.Unit != null) msg.TargetUnitId = HostId(cmd.Target.Unit);
                 else if (cmd.Target != null) SetPoint(msg, cmd.Target.Point);
                 return msg;
@@ -580,6 +608,9 @@ namespace KingmakerCoop
 
         static AbilityData FindAbility(UnitEntityData unit, string abilityGuid, string spellbookGuid)
         {
+#if !COOP_STUBS
+            if (IsItemTag(spellbookGuid)) return FindItemAbility(unit, abilityGuid, spellbookGuid);
+#endif
             if (string.IsNullOrEmpty(spellbookGuid))
             {
                 foreach (Ability fact in unit.Descriptor.Abilities.Enumerable)
@@ -637,6 +668,7 @@ namespace KingmakerCoop
                 // the host. Send it, so the others see the same fight.
                 snap.InCombat = unit.IsInCombat;
                 if (snap.InCombat && unit.Descriptor.Faction != null) snap.FactionGuid = unit.Descriptor.Faction.AssetGuid;
+                CaptureAttackFactions(unit, snap);
 
                 // Buffs only for units that matter right now, to keep the message small.
                 if (SyncBuffs && !snap.Dead && (unit.IsInCombat || party.Contains(unit)))
@@ -710,7 +742,21 @@ namespace KingmakerCoop
                         _snapRevives++;
                         Log("Revived " + unit.CharacterName + " to match the host" + (unit.Descriptor.State.IsDead ? " (still dead here: will retry)" : ""));
                     }
-                    catch (Exception ex) { Log("Could not revive " + unit.CharacterName + ": " + ex.Message); }
+                    catch (Exception ex)
+                    {
+                        // Seen when the whole party was down on a client: Resurrect touches the unit's view and can throw.
+                        // Do its essential part directly.
+                        try
+                        {
+                            var state = unit.Descriptor.State;
+                            state.MarkedForDeath = false; state.ForceKill = false; state.IsFinallyDead = false;
+                            unit.Damage = s.Damage;
+                            if (unit.HPLeft > 0) state.LifeState = UnitLifeState.Conscious;
+                            _snapRevives++;
+                            Once("revive-fallback", "Revived " + unit.CharacterName + " by setting its state directly (the game's own revive failed: " + ex.Message + ")");
+                        }
+                        catch (Exception ex2) { Log("Could not revive " + unit.CharacterName + ": " + ex.Message + " / " + ex2.Message); }
+                    }
                     continue;
                 }
 
@@ -753,6 +799,7 @@ namespace KingmakerCoop
                 }
 
                 MatchCombat(unit, s, stillPending);
+                MatchAttackFactions(unit, s, stillPending);
 
                 if (SyncBuffs && s.HasBuffs) MatchBuffs(unit, s, stillPending);
             }
@@ -796,6 +843,225 @@ namespace KingmakerCoop
             catch (Exception ex) { Once("combat-" + unit.UniqueId, "Could not match combat state of " + unit.CharacterName + ": " + ex); }
         }
 
+        // ---------------------------------------------------------------- A. who attacks whom (attack factions)
+        //
+        // UnitEntityData.IsEnemy(other) = Group.IsEnemy(other.Group), true when either group's cached attack-faction
+        // list holds a faction present in the other group's faction set (or an AlwaysEnemy faction). The cache is the
+        // union of the members' Descriptor.AttackFactions; it is rebuilt on UnitGroupsController.Tick for groups
+        // whose member raised IUnitChangeAttackFactionsHandler (UnitAttackFactions.Add/UnionWith/Match do that).
+        // SwitchToEnemy only calls `member.AttackFactions.Add(FactionToAttack)` for every member of the target's
+        // group: the unit's own Faction does not change, so copying FactionGuid alone cannot reproduce it.
+
+        int _attackChanges;
+
+        static List<string> SortedGuids(IEnumerable<Kingmaker.Blueprints.BlueprintFaction> factions, Kingmaker.Blueprints.BlueprintFaction except)
+        {
+            var list = new List<string>();
+            if (factions != null)
+                foreach (Kingmaker.Blueprints.BlueprintFaction f in factions)
+                    if (f != null && f != except && !list.Contains(f.AssetGuid)) list.Add(f.AssetGuid);
+            list.Sort(StringComparer.Ordinal);
+            return list;
+        }
+
+        static bool SameList(List<string> a, List<string> b)
+        {
+            if (a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++) if (a[i] != b[i]) return false;
+            return true;
+        }
+
+        /// <summary>What the unit starts with (UnitDescriptor.Initialize: BlueprintUnit.AttackFactions = faction's list plus/minus FactionOverrides).</summary>
+        static List<string> DefaultAttackFactions(UnitEntityData unit)
+        {
+            try { return SortedGuids(unit.Blueprint.AttackFactions, unit.Descriptor.Faction); }
+            catch (Exception) { return new List<string>(); }   // a blueprint without a faction or overrides
+        }
+
+        /// <summary>Host: list the unit's attack factions when it fights, or when they are not the blueprint's defaults.</summary>
+        void CaptureAttackFactions(UnitEntityData unit, UnitSnapshot snap)
+        {
+            List<string> now = SortedGuids(unit.Descriptor.AttackFactions, unit.Descriptor.Faction);
+            if (!snap.InCombat && SameList(now, DefaultAttackFactions(unit))) return;
+            snap.HasAttackFactions = true;
+            snap.AttackFactions = now;
+        }
+
+        /// <summary>
+        /// Client: give the unit the host's attack factions (or its blueprint's defaults when the host sent none).
+        /// A difference must be seen in two corrections in a row, like buffs, because the same change often happens
+        /// here a moment later by itself (the conversation or the attack ran on this copy too).
+        /// Call after MatchCombat: SwitchFactions there resets part of the set.
+        /// </summary>
+        void MatchAttackFactions(UnitEntityData unit, UnitSnapshot s, HashSet<string> stillPending)
+        {
+            try
+            {
+                Kingmaker.Blueprints.BlueprintFaction own = unit.Descriptor.Faction;
+                // The game never lists a unit's own faction (SwitchToEnemy refuses it, PostLoad removes it).
+                List<string> wanted = s.HasAttackFactions ? s.AttackFactions.Where(g => own == null || g != own.AssetGuid).ToList() : DefaultAttackFactions(unit);
+                wanted.Sort(StringComparer.Ordinal);
+                List<string> mine = SortedGuids(unit.Descriptor.AttackFactions, own);
+                if (SameList(mine, wanted)) return;
+
+                string key = s.UnitId + "|attack";
+                if (!_pendingBuffChanges.Contains(key)) { stillPending.Add(key); return; }
+
+                var factions = new List<Kingmaker.Blueprints.BlueprintFaction>();
+                foreach (string guid in wanted)
+                {
+                    var f = ResourcesLibrary.TryGetBlueprint<Kingmaker.Blueprints.BlueprintFaction>(guid);
+                    if (f == null) { Once("attack-guid-" + guid, "Host lists an attack faction this copy does not know: " + guid); return; }
+                    factions.Add(f);
+                }
+                bool wasEnemyOfParty = unit.Descriptor.AttackFactions.IsPlayerEnemy;
+                // Match = Clear + UnionWith: updates IsPlayerEnemy and raises IUnitChangeAttackFactionsHandler, so
+                // UnitGroupsController rebuilds the group's cache (and IsEnemy) on its next tick.
+                unit.Descriptor.AttackFactions.Match(factions);
+                _attackChanges++;
+                Once("attack-" + unit.UniqueId + "-" + string.Join(",", wanted.ToArray()),
+                    unit.CharacterName + ": attack factions set to the host's (" + wanted.Count + "), hostile to the party " + wasEnemyOfParty + " -> " + unit.Descriptor.AttackFactions.IsPlayerEnemy);
+            }
+            catch (Exception ex) { Once("attack-fail-" + unit.UniqueId, "Could not match attack factions of " + unit.CharacterName + ": " + ex); }
+        }
+
+#if !COOP_STUBS
+        // ---------------------------------------------------------------- B. summons made by the host only
+        //
+        // Every summon spell ends in ContextActionSpawnMonster.RunAction -> (CountValue dice, rolled on each copy) times
+        // `new RuleSummonUnit(caster, blueprint, position, duration, level)` -> RuleSummonUnit.OnTrigger ->
+        // EntityCreationController.SpawnUnit, whose unit id is Guid.NewGuid(). Party orders run on every copy, so
+        // each copy made its own summons, maybe a different number, under other ids; enemy orders run on the host
+        // only, so an enemy's summons never existed on a client at all. Now clients skip RunAction, and the host
+        // tells them about each unit its RuleSummonUnit made; the client makes the same unit through the same rule
+        // and records the pair at once (PairSummons stays as the fallback for other spawns).
+
+        /// <summary>True while this client makes a unit the host announced (lets RuleSummonUnit through, no echo).</summary>
+        public static bool SpawningForHost;
+        int _summonsSent, _summonsMade, _summonsSuppressed;
+
+        /// <summary>Prefix on ContextActionSpawnMonster.RunAction: false on a joined client.</summary>
+        public bool AllowSpawnMonster()
+        {
+            if (SpawningForHost || Session == null || !Session.HostDecidesOutcomes) return true;
+            _summonsSuppressed++;
+            Once("summon-skip", "A summon effect ran here; skipped, the host's summons are copied instead (first time)");
+            return false;
+        }
+
+        /// <summary>Postfix on RuleSummonUnit.OnTrigger: the host announces the unit it just made.</summary>
+        public void AfterSummonRule(Kingmaker.RuleSystem.Rules.RuleSummonUnit rule)
+        {
+            if (SpawningForHost || Session == null || Session.Mode != SessionMode.Host || rule == null) return;
+            UnitEntityData made = rule.SummonedUnit;
+            if (made == null || rule.Initiator == null || rule.Blueprint == null) return;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var v = new Dictionary<string, string>
+            {
+                { "id", made.UniqueId },
+                { "bp", rule.Blueprint.AssetGuid },
+                { "caster", HostId(rule.Initiator) },
+                { "x", rule.Position.x.ToString("R", inv) }, { "y", rule.Position.y.ToString("R", inv) }, { "z", rule.Position.z.ToString("R", inv) },
+                { "rounds", (rule.Duration + rule.BonusDuration).Value.ToString(inv) },
+                { "level", rule.Level.ToString(inv) },
+                { "unlinked", rule.DoNotLinkToCaster ? "1" : "0" },
+                { "control", rule.IsDirectlyControllable ? "1" : "0" },
+                { "area", AreaId }
+            };
+            Session.SendGame("summon", v);
+            _summonsSent++;
+        }
+
+        /// <summary>Client: make the unit the host's rule made, and pair the two ids at once.</summary>
+        void OnHostSummon(Dictionary<string, string> v)
+        {
+            if (Session.Mode != SessionMode.Client || !InGame) return;
+            if (Value(v, "area") != AreaId) return;   // the host is elsewhere; its save will bring the unit
+            string hostId = Value(v, "id");
+            if (hostId == "" || _aliasToLocal.ContainsKey(hostId) || Game.Instance.State.Units.Any(u => u.UniqueId == hostId)) return;
+
+            UnitEntityData caster = FindUnit(Value(v, "caster"));
+            var blueprint = ResourcesLibrary.TryGetBlueprint<BlueprintUnit>(Value(v, "bp"));
+            if (caster == null || blueprint == null)
+            {
+                Log("Host summoned " + Value(v, "bp") + " (" + hostId + ") but this copy lacks " + (caster == null ? "the caster " + Value(v, "caster") : "that blueprint"));
+                return;
+            }
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            float x, y, z; int rounds, level;
+            float.TryParse(Value(v, "x"), System.Globalization.NumberStyles.Float, inv, out x);
+            float.TryParse(Value(v, "y"), System.Globalization.NumberStyles.Float, inv, out y);
+            float.TryParse(Value(v, "z"), System.Globalization.NumberStyles.Float, inv, out z);
+            int.TryParse(Value(v, "rounds"), System.Globalization.NumberStyles.Integer, inv, out rounds);
+            int.TryParse(Value(v, "level"), System.Globalization.NumberStyles.Integer, inv, out level);
+
+            // The rule does what the host's did: spawn, copy the caster's attack factions and group, link the summon
+            // to the caster (UnitPartSummonedMonster), give it the summoned-unit buff that ends it after `rounds`.
+            // Not repeated here: the spell's AfterSpawn actions and summon-pool registration (ContextActionSpawnMonster
+            // does those after the rule); buffs from AfterSpawn arrive through the corrections (MatchBuffs).
+            var rule = new Kingmaker.RuleSystem.Rules.RuleSummonUnit(caster, blueprint, new Vector3(x, y, z), new Rounds(rounds), level);
+            rule.DoNotLinkToCaster = Value(v, "unlinked") == "1";
+            rule.IsDirectlyControllable = Value(v, "control") == "1";
+            SpawningForHost = true;
+            try { Kingmaker.RuleSystem.Rulebook.Trigger(rule); }
+            catch (Exception ex) { Log("Could not make the host's summon " + blueprint.name + ": " + ex.Message); return; }
+            finally { SpawningForHost = false; }
+
+            UnitEntityData made = rule.SummonedUnit;
+            if (made == null) { Log("The game made no unit for the host's summon " + blueprint.name); return; }
+            if (AreaId != _aliasArea) { _aliasToLocal.Clear(); _aliasToHost.Clear(); _aliasArea = AreaId; }
+            _aliasToLocal[hostId] = made;
+            _aliasToHost[made.UniqueId] = hostId;
+            _summonsMade++;
+            Log("Made the host's summon " + blueprint.name + " for " + caster.CharacterName + " (host id " + hostId + ", here " + made.UniqueId + ")");
+        }
+
+        // ---------------------------------------------------------------- C. test bot: find a regenerating enemy
+        //
+        // usage: regen [name part]   (default "troll")
+        // Lists units in this area that regenerate now (State.IsRegenerate), then unit blueprints named like the
+        // filter whose facts carry AddEffectRegeneration, and enter points named like the filter (for goto-area).
+        string BotRegen(string[] w)
+        {
+            string filter = w.Length > 1 ? w[1] : "troll";
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            var lines = new List<string>();
+            UnitEntityData me = Game.Instance.Player.MainCharacter.Value;
+            foreach (UnitEntityData u in Game.Instance.State.Units)
+                if (u.IsInGame && u.Descriptor.State.IsRegenerate)
+                    lines.Add("here: " + u.CharacterName + "/" + u.Blueprint.name + " " + (u.Position - me.Position).magnitude.ToString("0", invariant) + "m" + (me.IsEnemy(u) ? " ENEMY" : "") + (u.Descriptor.State.IsDead ? " dead" : ""));
+
+            int units = 0;
+            foreach (BlueprintUnit bp in ResourcesLibrary.GetBlueprints<BlueprintUnit>())
+            {
+                if (bp == null || bp.name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (!Regenerates(bp.AddFacts, 0)) continue;
+                if (++units <= 15) lines.Add("blueprint: " + bp.name + " " + bp.AssetGuid);
+            }
+            int points = 0;
+            foreach (Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint p in ResourcesLibrary.GetBlueprints<Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint>())
+                if (p != null && p.Area != null && (p.name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0 || p.Area.name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0))
+                    if (++points <= 10) lines.Add("enter point: " + p.name + " (area " + p.Area.name + ")");
+            return "ok: " + units + " regenerating blueprint(s), " + points + " enter point(s) like '" + filter + "': " + string.Join("; ", lines.ToArray());
+        }
+
+        /// <summary>Whether these facts (or facts they add, three levels deep) carry the regeneration buff component.</summary>
+        static bool Regenerates(IEnumerable<Kingmaker.Blueprints.Facts.BlueprintUnitFact> facts, int depth)
+        {
+            if (facts == null || depth > 3) return false;
+            foreach (Kingmaker.Blueprints.Facts.BlueprintUnitFact fact in facts)
+            {
+                if (fact == null || fact.ComponentsArray == null) continue;
+                foreach (BlueprintComponent c in fact.ComponentsArray)
+                {
+                    if (c is Kingmaker.UnitLogic.Buffs.Components.AddEffectRegeneration) return true;
+                    var adds = c as Kingmaker.UnitLogic.FactLogic.AddFacts;
+                    if (adds != null && Regenerates(adds.Facts, depth + 1)) return true;
+                }
+            }
+            return false;
+        }
+#endif
         /// <summary>
         /// Pairs units the host has but this machine does not know by id (summons) with unpaired local
         /// units of the same kind standing nearby.
@@ -1273,6 +1539,15 @@ namespace KingmakerCoop
         Kingmaker.DialogSystem.Blueprints.BlueprintDialog _announcedDialog;
 
         /// <summary>Hook, after DialogController.StartScheduledDialogImmediately: a conversation has begun here.</summary>
+        /// <summary>Hook, prefix on GameOverController.Tick: on a joined client the host decides when the game is lost.</summary>
+        public bool AllowGameOverCheck()
+        {
+            if (Session == null || Session.Mode != SessionMode.Client || !Session.Welcomed) return true;
+            // A client's party can all be down for a moment between corrections (damage arrives before healing); its own
+            // game must not declare the game lost. If the host's game ends, the host's players see it there.
+            return false;
+        }
+
         public void AfterDialogBegan()
         {
             if (ApplyingRemote || !Mirroring || Session.Mode != SessionMode.Host) return;
@@ -1361,6 +1636,9 @@ namespace KingmakerCoop
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
 #if !COOP_STUBS
             if (topic == "exit") { if (Session.Mode == SessionMode.Host) ApplyExitRequest(v, fromPlayer); return; }
+            if (topic == "map.travel") { if (Session.Mode == SessionMode.Host) ApplyMapRequest(v, fromPlayer); return; }
+            if (topic == "map.answer") { if (Session.Mode == SessionMode.Client) Log("World map " + Value(v, "kind") + ", the host answered: " + Value(v, "result")); return; }
+
             if (topic == "exit.answer")
             {
                 if (Session.Mode == SessionMode.Client)
@@ -1371,6 +1649,12 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             if (topic == "levelup") { if (Session.Mode == SessionMode.Host) OnLevelUpAsked(v, fromPlayer); return; }
             if (topic == "levelup.done") { if (Session.Mode == SessionMode.Client) OnLevelUpDone(v); return; }
+#endif
+#if !COOP_STUBS
+            if (topic == "summon") { OnHostSummon(v); return; }
+#endif
+#if !COOP_STUBS
+            if (OnGapMessage(topic, v, fromPlayer)) return;
 #endif
             if (!topic.StartsWith("dialog.")) return;
 
@@ -1953,6 +2237,247 @@ namespace KingmakerCoop
         }
 #endif
 
+#if !COOP_STUBS
+        // ---------------------------------------------------------------- the world map, clicked on a client
+        //
+        // Travel on the world map moves the game clock and rolls encounters (MapMovementController.Tick and
+        // RandomEncountersController.RollTravelEncounter only do anything while GlobalMapRules.PartyInTravel). So only
+        // the host travels. A client's click is cancelled here and sent to the host as "map.travel", naming the target
+        // by blueprint guid; the host makes the same call its own click would. The client's pawn stays where it is;
+        // when the host stops, the state check (story.hours) makes the client load the host's world-map save.
+
+        float _lastMapAsk = -100f;
+        string _lastMapAskKey = "";
+
+        static string MapPositionText(Kingmaker.Globalmap.State.MapPosition pos, Dictionary<string, string> v)
+        {
+            if (pos == null) return "";
+            v["loc"] = GuidOf(pos.Location);
+            v["edge"] = GuidOf(pos.Edge);
+            v["edgePos"] = pos.EdgePosition.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            return pos.Location != null ? pos.Location.name : pos.Edge != null ? pos.Edge.name + "@" + v["edgePos"] : "?";
+        }
+
+        static Kingmaker.Globalmap.State.MapPosition MapPositionFrom(Dictionary<string, string> v)
+        {
+            var location = ResourcesLibrary.TryGetBlueprint<Kingmaker.Globalmap.Blueprints.BlueprintLocation>(Value(v, "loc"));
+            if (location != null) return new Kingmaker.Globalmap.State.MapPosition(location);
+            var edge = ResourcesLibrary.TryGetBlueprint<Kingmaker.Globalmap.Blueprints.BlueprintMapEdge>(Value(v, "edge"));
+            float at;
+            if (edge != null && float.TryParse(Value(v, "edgePos"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out at))
+                return new Kingmaker.Globalmap.State.MapPosition(edge, at);
+            return null;
+        }
+
+        /// <summary>Hook: a world-map click. On a client: sends it to the host and returns false (cancelled here).</summary>
+        public bool OnMapClick(string kind, Kingmaker.Globalmap.GlobalMapLocation location, Kingmaker.Globalmap.State.MapPosition pos, Kingmaker.Globalmap.State.LocationData data = null)
+        {
+            if (ApplyingRemote || Session == null || !Session.HostDecidesOutcomes) return true;
+            var v = new Dictionary<string, string> { { "kind", kind } };
+            string what = kind;
+            if (location != null) { v["loc"] = GuidOf(location.Blueprint); what += " " + (location.Blueprint != null ? location.Blueprint.name : "?"); }
+            if (pos != null) what += " " + MapPositionText(pos, v);
+            if (data != null) { v["loc"] = GuidOf(data.Blueprint); what += " " + (data.Blueprint != null ? data.Blueprint.name : "?"); }
+            AskHostOnMap(v, what);
+            return false;
+        }
+
+        /// <summary>Hook: a click on a direction marker (a point on a road). Sent as its map position.</summary>
+        public bool OnMapMarker(Kingmaker.Globalmap.GlobalMapUiDirectionMarker marker)
+        {
+            if (ApplyingRemote || Session == null || !Session.HostDecidesOutcomes) return true;
+            if (marker == null) return false;
+            var v = new Dictionary<string, string> { { "kind", "marker" } };
+            string what = "marker " + MapPositionText(marker.Position, v);
+            if (marker.DirectionLocation != null) v["dir"] = GuidOf(marker.DirectionLocation.Blueprint);
+            AskHostOnMap(v, what);
+            return false;
+        }
+
+        static readonly System.Reflection.FieldInfo TeleportDestination = typeof(Kingmaker.UI.GlobalMap.Teleport.TeleportModel).GetField("m_Destination", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+        /// <summary>Hook: the teleport-circle window's Go. The destination is a private field of the model.</summary>
+        public bool OnMapTeleport(Kingmaker.UI.GlobalMap.Teleport.TeleportModel model)
+        {
+            if (ApplyingRemote || Session == null || !Session.HostDecidesOutcomes) return true;
+            var destination = TeleportDestination == null ? null : TeleportDestination.GetValue(model) as Kingmaker.Globalmap.GlobalMapLocation;
+            if (destination == null) return false;
+            AskHostOnMap(new Dictionary<string, string> { { "kind", "teleport" }, { "loc", GuidOf(destination.Blueprint) } }, "teleport to " + destination.Blueprint.name);
+            return false;
+        }
+
+        void AskHostOnMap(Dictionary<string, string> v, string what)
+        {
+            // One click can reach two hooks (OnBreak from a key and the button); ask once per second for the same thing.
+            string key = string.Join("|", v.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + "=" + kv.Value).ToArray());
+            if (key == _lastMapAskKey && Time.realtimeSinceStartup - _lastMapAsk < 1f) return;
+            _lastMapAsk = Time.realtimeSinceStartup; _lastMapAskKey = key;
+            Log("World map: " + what + " clicked here; the host leads travel, asking the host");
+            Session.SendGame("map.travel", v);
+        }
+
+        /// <summary>Host: why the party cannot be moved on the world map right now, or null.</summary>
+        static string MapBusy(Kingmaker.Globalmap.GlobalMapRules rules, bool encounterAllowed)
+        {
+            Game game = Game.Instance;
+            if (game.CurrentMode != GameModeType.GlobalMap) return "the host is not on the world map (" + game.CurrentMode + ")";
+            if (rules == null) return "the world map is not ready";
+            if (game.CutsceneLock) return "a cutscene is running";
+            if (game.DialogController.Dialog != null) return "a conversation is running";
+            if (!encounterAllowed && Kingmaker.Globalmap.GlobalMapRules.State.CurrentEncounterData != null) return "an encounter is waiting for the host";
+            if (rules.PathsVisual != null && rules.PathsVisual.LockControls) return "the map controls are locked";
+            return null;
+        }
+
+        void ApplyMapRequest(Dictionary<string, string> v, int fromPlayer)
+        {
+            var rules = Kingmaker.Globalmap.GlobalMapRules.Instance;
+            string kind = Value(v, "kind");
+            string result = MapBusy(rules, kind == "encounter");
+            if (result == null) result = DoMapRequest(rules, kind, v);
+            Log("World map " + kind + " asked for by " + Session.PlayerName(fromPlayer) + ": " + result);
+            Session.SendGame("map.answer", new Dictionary<string, string> { { "kind", kind }, { "result", result } });
+        }
+
+        /// <summary>Host: the same calls the host's own clicks end in (GlobalMapMessageBox.Accept, the marker, the compass, the buttons).</summary>
+        static string DoMapRequest(Kingmaker.Globalmap.GlobalMapRules rules, string kind, Dictionary<string, string> v)
+        {
+            var state = Kingmaker.Globalmap.GlobalMapRules.State;
+            var blueprint = ResourcesLibrary.TryGetBlueprint<Kingmaker.Globalmap.Blueprints.BlueprintLocation>(Value(v, "loc"));
+            var location = blueprint == null ? null : rules.GetLocationObject(blueprint);
+            switch (kind)
+            {
+                case "location":
+                    if (location == null) return "fail: no such location here";
+                    if (!location.Data.EdgesOpened) return "fail: no known road to " + blueprint.name;   // the message box's own rule
+                    if (blueprint == state.PartyLocation) return "fail: the party is already there";
+                    rules.GoToLocationRevealed(location);
+                    return rules.PartyInTravel ? "travelling to " + blueprint.name : "fail: no path to " + blueprint.name;
+                case "direction":
+                    if (location == null) return "fail: no such location here";
+                    rules.TravelByDirection(location);
+                    return rules.PartyInTravel ? "travelling towards " + blueprint.name : "fail: cannot head that way";
+                case "marker":
+                case "position":
+                {
+                    var pos = MapPositionFrom(v);
+                    if (pos == null) return "fail: unknown map position";
+                    if (kind == "marker")
+                        foreach (var marker in UnityEngine.Object.FindObjectsOfType<Kingmaker.Globalmap.GlobalMapUiDirectionMarker>())
+                            if (marker != null && marker.Position != null && marker.Position.IsSame(pos)) { rules.GoToMarker(marker); return rules.PartyInTravel ? "travelling to the marker" : "fail: no path to the marker"; }
+                    rules.TravelToMapPosition(pos);
+                    return rules.PartyInTravel ? "travelling to the position" : "fail: no path to the position";
+                }
+                case "break":
+                    rules.OnBreak();   // the game's own toggle: stops a walking party, resumes a stopped journey
+                    return rules.PartyInTravel ? "travel resumed" : "travel paused";
+                case "stop":
+                    if (state.TravelData != null && state.TravelData.Walking) state.TravelData.Stop();
+                    return "travel paused";
+                case "enter":
+                    if (rules.PartyInTravel) return "fail: the party is travelling";
+                    if (state.PartyLocation == null) return "fail: the party is not at a location";
+                    if (blueprint != null && blueprint != state.PartyLocation) return "fail: the host's party is at " + state.PartyLocation.name;
+                    rules.EnterLocation();
+                    return "entering " + state.PartyLocation.name;
+                case "encounter":
+                    if (state.CurrentEncounterData == null) return "fail: no encounter is waiting";
+                    rules.EnterEncounter();
+                    return "entering the encounter";
+                case "teleport":
+                    if (location == null) return "fail: no such location here";
+                    if (!rules.Teleport.CanTeleportSomewhere(location)) return "fail: cannot teleport to " + blueprint.name;
+                    rules.Teleport.SetDestination(location);
+                    rules.Teleport.Go();
+                    return "teleported to " + blueprint.name;
+                case "claim":
+                    if (location == null || blueprint != state.PartyLocation) return "fail: the host's party is not at that resource";
+                    if (location.Data.Resource != Kingmaker.Globalmap.State.LocationData.ResourceStateType.CanClaim) return "fail: the resource cannot be claimed (" + location.Data.Resource + ")";
+                    location.Data.ClaimResource();
+                    return "claimed " + blueprint.name;
+            }
+            return "fail: unknown request " + kind;
+        }
+
+        // ---------------------------------------------------------------- the kingdom, on a client
+        //
+        // Kingdom management is the host's. On a client the methods a kingdom-screen click commits through are
+        // cancelled with a log line. Some of them are also run by the story (KingdomActionFillSettlement,
+        // KingdomActionImproveSettlement, KingdomActionRemoveEvent) or by the kingdom's own day
+        // (AutoAssignLeaders); those are cancelled only while the kingdom screens are open ("screen" hooks).
+        // The host's changes reach clients through story.kingdom in the state check and the host's save.
+
+        float _lastKingdomRefusal = -100f;
+        public int KingdomActionsCancelled;
+
+        static bool KingdomScreenOpen
+        {
+            get { GameModeType mode = Game.Instance.CurrentMode; return mode == GameModeType.Kingdom || mode == GameModeType.KingdomSettlement; }
+        }
+
+        /// <summary>Hook: a kingdom action is about to be committed here. False cancels it.</summary>
+        public bool OnKingdomAction(System.Reflection.MethodBase method, bool onlyOnScreen)
+        {
+            if (ApplyingRemote || Session == null || Session.Mode == SessionMode.Offline) return true;
+            if (Session.Mode == SessionMode.Host)
+            {
+                // Tell the others at once that the kingdom changed (they compare story.kingdom and load the host's save).
+                Session.MarkStoryChanged();
+                return true;
+            }
+            if (!Session.HostDecidesOutcomes) return true;
+            if (onlyOnScreen && !KingdomScreenOpen) return true;
+            KingdomActionsCancelled++;
+            string name = method == null ? "?" : method.DeclaringType.Name + "." + method.Name;
+            if (Time.realtimeSinceStartup - _lastKingdomRefusal > 2f)
+            {
+                _lastKingdomRefusal = Time.realtimeSinceStartup;
+                Log("Kingdom: " + name + " cancelled here; only the host manages the kingdom (its changes arrive with its save)");
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// A fingerprint of what kingdom actions change. Not the day: each copy runs its own clock (up to an hour apart),
+        /// so a day boundary would differ for a moment; the day is sent apart, outside story.*.
+        /// </summary>
+        string KingdomPrint()
+        {
+            var k = Kingmaker.Kingdom.KingdomState.Instance;
+            if (k == null) return "none";
+            var parts = new List<string>
+            {
+                "founded=" + Kingmaker.Kingdom.KingdomState.Founded, "turn=" + k.CurrentTurn, "bp=" + k.BuildPoints,
+                "unrest=" + k.Unrest, "name=" + k.KingdomName, "resources=" + k.Resources.Count, "finished=" + k.FinishedEvents.Count
+            };
+            foreach (var leader in k.Leaders)
+                parts.Add("leader." + leader.Type + "=" + (leader.LeaderSelection == null || leader.LeaderSelection.Empty ? "" : GuidOf(leader.LeaderSelection.Blueprint)));
+            var events = new List<string>();
+            foreach (var e in k.ActiveEvents)
+            {
+                var t = e.AssociatedTask;
+                events.Add(GuidOf(e.EventBlueprint) + "@" + (e.Region != null ? GuidOf(e.Region.Blueprint) : "") + ":" + e.StartedOn
+                    + (t == null ? "" : ":" + t.IsStarted + ":" + (t.AssignedLeader != null ? t.AssignedLeader.Type.ToString() : "")));
+            }
+            foreach (var t in k.ActiveTasks)
+                if (!(t is Kingmaker.Kingdom.Tasks.KingdomTaskEvent))
+                    events.Add(t.GetType().Name + "@" + (t.Region != null ? GuidOf(t.Region.Blueprint) : "") + ":" + t.StartedOn + ":" + t.IsStarted + ":" + (t.AssignedLeader != null ? t.AssignedLeader.Type.ToString() : ""));
+            events.Sort(StringComparer.Ordinal);
+            parts.Add("events=" + events.Count + ":" + Fingerprint(events));
+            var regions = new List<string>();
+            foreach (var r in k.Regions)
+            {
+                string s = GuidOf(r.Blueprint) + ":" + (r.IsClaimed ? "c" : "") + (r.IsUpgraded ? "u" : "");
+                if (r.Settlement != null)
+                    s += ":" + r.Settlement.Level + ":" + Fingerprint(r.Settlement.Buildings.Select(b => GuidOf(b.Blueprint) + (b.IsFinished ? "" : "*")).OrderBy(x => x, StringComparer.Ordinal));
+                regions.Add(s);
+            }
+            regions.Sort(StringComparer.Ordinal);
+            parts.Add("regions=" + Fingerprint(regions));
+            return Fingerprint(parts);
+        }
+#endif
+
         /// <summary>Hooked after SaveManager.PrepareSave, which gives a new save its place under the usual folder directly.</summary>
         public static void MoveNewSave(SaveInfo save)
         {
@@ -2153,6 +2678,7 @@ namespace KingmakerCoop
                 }
                 return "ok: " + (lines.Count == 0 ? "nobody here offers a conversation or goods" : string.Join("; ", lines.ToArray()));
             }
+            if (w[0] == "regen") return BotRegen(w);
             if (w[0] == "units")
             {
                 UnitEntityData me = game.Player.MainCharacter.Value;
@@ -2920,5 +3446,340 @@ namespace KingmakerCoop
             }
             return best;
         }
+#if !COOP_STUBS
+        // ================================================================ A. potions, scrolls, wands
+        //
+        // Quick slots: a usable item in a belt slot gives its wearer an Ability fact whose SourceItem is the item
+        // (ItemEntity.OnDidEquipped -> UnitHelper.AddFact(Wielder, BlueprintItemEquipment.Ability) -> fact.SourceItem
+        // = item; BlueprintAbility.GetTargetCollection is UnitDescriptor.Abilities). Clicking it is an ordinary
+        // UnitUseAbility whose Spell.Fact is that fact; AbilityData.Spend calls SourceItem.SpendCharges(Caster).
+        // The order is "run and sent", so each copy spends once on its own copy of the item.
+        //
+        // The old relay sent only the ability's blueprint with an empty spellbook. The host then took the FIRST fact
+        // in Abilities with that blueprint, which can be another item giving the same spell (a potion and a wand of
+        // the same spell), or nothing at all for a variant. This tags the order with the item and its slot, in the
+        // SpellbookGuid string, which is empty for item abilities anyway: no change to the wire format.
+        // A host without this code reads the tag as an unknown spellbook and logs "could not find ability", which
+        // is what happens today for anything it cannot match. Bump Protocol.Version anyway so the mismatch is named.
+
+        const string ItemTagPrefix = "item:";
+
+        static bool IsItemTag(string spellbookGuid)
+        {
+            return spellbookGuid != null && spellbookGuid.StartsWith(ItemTagPrefix, StringComparison.Ordinal);
+        }
+
+        /// <summary>"item:&lt;item blueprint&gt;:&lt;index in Body.AllSlots or -1&gt;" for an ability that comes from an item, else "".</summary>
+        static string ItemTag(UnitEntityData unit, AbilityData spell)
+        {
+            ItemEntity item = spell != null ? spell.SourceItem : null;
+            if (item == null || item.Blueprint == null) return "";
+            int index = -1, i = 0;
+            foreach (ItemSlot slot in unit.Body.AllSlots)
+            {
+                if (ReferenceEquals(slot.MaybeItem, item)) { index = i; break; }
+                i++;
+            }
+            return ItemTagPrefix + item.Blueprint.AssetGuid + ":" + index.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Host (and other clients): the same item's ability on this copy of the unit, preferring the same slot.</summary>
+        static AbilityData FindItemAbility(UnitEntityData unit, string abilityGuid, string tag)
+        {
+            string[] parts = tag.Substring(ItemTagPrefix.Length).Split(':');
+            string itemGuid = parts[0];
+            int wantedIndex = -1;
+            if (parts.Length > 1) int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out wantedIndex);
+
+            Ability fact = null;
+            int i = 0;
+            foreach (ItemSlot slot in unit.Body.AllSlots)
+            {
+                ItemEntity item = slot.MaybeItem;
+                if (item != null && item.Blueprint != null && item.Blueprint.AssetGuid == itemGuid && item.Ability != null)
+                {
+                    if (fact == null || i == wantedIndex) fact = item.Ability;
+                    if (i == wantedIndex) break;
+                }
+                i++;
+            }
+            if (fact == null)
+            {
+                // Not in a slot here (equipment sync behind?): any fact on the unit that the same item gave.
+                foreach (Ability candidate in unit.Descriptor.Abilities.Enumerable)
+                    if (candidate.SourceItem != null && candidate.SourceItem.Blueprint != null && candidate.SourceItem.Blueprint.AssetGuid == itemGuid) { fact = candidate; break; }
+            }
+            if (fact == null) return null;
+            if (fact.Blueprint.AssetGuid == abilityGuid) return fact.Data;
+
+            // A variant of the item's ability (AbilityVariants): the game builds it as new AbilityData(parent, variant),
+            // which keeps the parent's Fact and so its SourceItem.
+            BlueprintAbility variant = ResourcesLibrary.TryGetBlueprint<BlueprintAbility>(abilityGuid);
+            return variant != null ? new AbilityData(fact.Data, variant) : null;
+        }
+
+        /// <summary>
+        /// Hook, after ItemEntity.SpendCharges(UnitDescriptor user) on a client. The client spent its own copy before
+        /// the host did; without a hold the next belongings tick puts the potion back (ApplyInventory fills every
+        /// shortfall) and takes it away again a second later. NoteLocalTrade keeps this copy's count of that item until
+        /// the host's count agrees, or 10 s pass (then the host's figure wins: the host could not use it).
+        /// </summary>
+        public void AfterSpendCharges(ItemEntity item, bool spent)
+        {
+            if (!spent || ApplyingRemote || item == null || item.Blueprint == null || !Mirroring || Session.Mode != SessionMode.Client) return;
+            if (!ReferenceEquals(item.Collection, Game.Instance.Player.Inventory)) return;   // not the party's shared stash
+            Session.NoteLocalTrade(new[] { item.Blueprint.AssetGuid });
+        }
+
+        /// <summary>
+        /// Hook, prefix on ItemEntity.TryUseFromInventory(user, target): the inventory window's "use" (right click or
+        /// drag on a portrait, only out of combat). It is not a unit order: it casts at once through RuleCastSpell and
+        /// spends the item, so OnLocalRun never sees it. On a client it is sent to the host instead and skipped here;
+        /// the host's buffs (MatchBuffs), hit points (snapshot) and item count (ApplyInventory) then reach this copy.
+        /// Returns false to skip the original; result is what the UI is told (true: no error sound).
+        /// </summary>
+        public bool OnUseFromInventory(ItemEntity item, UnitEntityData user, TargetWrapper target, out bool result)
+        {
+            result = true;
+            if (ApplyingRemote || !Mirroring || Session.Mode != SessionMode.Client || item == null || item.Blueprint == null || user == null) return true;
+            var v = new Dictionary<string, string> { { "item", item.Blueprint.AssetGuid }, { "user", HostId(user) } };
+            UnitEntityData on = target != null ? target.Unit : null;
+            if (on != null) v["target"] = HostId(on);
+            Session.SendGame("item.use", v);
+            Log("Asked the host to use " + item.Blueprint.name + " (" + user.CharacterName + (on != null ? " on " + on.CharacterName : "") + ")");
+            return false;
+        }
+
+        void ApplyItemUse(Dictionary<string, string> v, int fromPlayer)
+        {
+            UnitEntityData user = FindUnit(Value(v, "user"));
+            if (user == null) { Log("Item use from player " + fromPlayer + ": unknown user " + Value(v, "user")); return; }
+            if (Session.OwnerOf(user.UniqueId) != fromPlayer) { Log("Item use from player " + fromPlayer + " ignored: " + user.CharacterName + " is not theirs"); return; }
+            UnitEntityData target = string.IsNullOrEmpty(Value(v, "target")) ? user : FindUnit(Value(v, "target"));
+            if (target == null) target = user;
+            string guid = Value(v, "item");
+            ItemEntity found = null;
+            foreach (ItemEntity item in Game.Instance.Player.Inventory.Items)
+                if (item != null && item.Blueprint != null && item.Blueprint.AssetGuid == guid && item.IsUsableFromInventory)
+                {
+                    found = item;
+                    if (item.HoldingSlot == null) break;   // prefer a loose one over one in a belt slot
+                }
+            if (found == null) { Log("Item use from player " + fromPlayer + ": no usable " + guid + " in the host's inventory (or in combat)"); return; }
+            bool ok;
+            ApplyingRemote = true;
+            try { ok = found.TryUseFromInventory(user, new TargetWrapper(target)); }
+            finally { ApplyingRemote = false; }
+            Log("Used " + found.Blueprint.name + " for player " + fromPlayer + " (" + user.CharacterName + " on " + target.CharacterName + "): " + (ok ? "done" : "the game refused"));
+        }
+
+        // ================================================================ B. camping
+        //
+        // Camping is host-only. A client never starts the camp here: its marker click, its click on a camp fire
+        // and its camp button are turned into a request; the host camps (camp screen, roles, cooking, encounter
+        // roll, clock, rations) and, when the camp is over, sends a save so every copy has the same clock, rations,
+        // weariness, CampingState and whatever the night spawned.
+
+        /// <summary>Client: the host is in its camp screen or asleep (between camp.start and camp.end).</summary>
+        public bool HostCamping { get; private set; }
+        /// <summary>Host: start the camp at once when a client asks (false: only tell the host's player).</summary>
+        public static bool AutoCampOnRequest = true;
+
+        bool IsWelcomedClient { get { return Mirroring && Session.Mode == SessionMode.Client && Session.HostDecidesOutcomes; } }
+
+        /// <summary>Hook, prefix on RestController.SpawnCampPlace(Vector3 worldPosition): the "place camp" click. False skips it.</summary>
+        public bool OnSpawnCampPlace(Vector3 worldPosition)
+        {
+            if (ApplyingRemote || !IsWelcomedClient) return true;
+            var inv = CultureInfo.InvariantCulture;
+            Session.SendGame("camp.ask", new Dictionary<string, string> { { "x", worldPosition.x.ToString("R", inv) }, { "y", worldPosition.y.ToString("R", inv) }, { "z", worldPosition.z.ToString("R", inv) } });
+            Log("Asked the host to camp here");
+            return false;
+        }
+
+        /// <summary>Hook, prefix on RestInteraction.OnInteract(UnitEntityData user) (a camp fire clicked). The click's
+        /// UnitInteractWithObject is already relayed by position, so on a client only the local camp is skipped.</summary>
+        public bool OnRestInteract(UnitEntityData user)
+        {
+            if (ApplyingRemote || !IsWelcomedClient) return true;
+            Once("camp-interact", "Camp fire used here: the host camps for everyone (the order went to the host)");
+            return false;
+        }
+
+        /// <summary>Hook, prefix on RestController.Start(CampPlaceView campPlace): every way into the camp (camp fire,
+        /// world-map camp button via RestCampController.ShowRestUI, scripted camp). Skipped on a client.</summary>
+        public bool OnRestStart(CampPlaceView campPlace)
+        {
+            if (ApplyingRemote || !IsWelcomedClient) return true;
+            if (campPlace == null) Session.SendGame("camp.ask", new Dictionary<string, string>());   // world map: no position
+            Log("Camp start skipped here: the host camps for everyone");
+            return false;
+        }
+
+        /// <summary>Hook, postfix on RestController.Start(CampPlaceView campPlace) (host).</summary>
+        public void AfterRestStart(CampPlaceView campPlace)
+        {
+            if (!Mirroring || Session.Mode != SessionMode.Host || _campOpen) return;
+            _campOpen = true;
+            Session.SendGame("camp.start", new Dictionary<string, string>());
+            Log("Camp started on the host");
+        }
+
+        bool _campOpen;          // host: between camp.start and camp.end
+        bool _wasRestMode;
+
+        /// <summary>Hook, postfix on RestController.Stop() (host). Stop moves the party to its camp positions, runs the
+        /// camp's end actions, and calls Game.MatchTimeOfDay; the clock, rations, weariness and camp state are the host's.</summary>
+        public void AfterRestStop()
+        {
+            if (!Mirroring || Session.Mode != SessionMode.Host || !_campOpen) return;
+            _campOpen = false;
+            Session.SendGame("camp.end", new Dictionary<string, string>());
+            Session.RequestHandoff("the party camped");
+            Log("Camp over on the host; a save for the others is due");
+        }
+
+        /// <summary>Hook, postfix on RestController.StartRandomEncounter(bool enemiesSpotted) (host): note it.</summary>
+        public void AfterCampEncounter(bool started)
+        {
+            if (!Mirroring || Session.Mode != SessionMode.Host || !started) return;
+            Log("A camp encounter started on the host; its enemies exist only here until the save after the fight");
+            Session.SendGame("camp.encounter", new Dictionary<string, string>());
+        }
+
+        void ApplyCampAsk(Dictionary<string, string> v, int fromPlayer)
+        {
+            Game game = Game.Instance;
+            if (game.CurrentMode == GameModeType.Rest) return;
+            if (!v.ContainsKey("x"))
+            {
+                Log("Player " + fromPlayer + " asks to camp (on the world map): use the camp button here");
+                return;
+            }
+            var inv = CultureInfo.InvariantCulture;
+            var p = new Vector3(float.Parse(v["x"], inv), float.Parse(v["y"], inv), float.Parse(v["z"], inv));
+            if (game.Player.IsInCombat) { Log("Player " + fromPlayer + " asks to camp, but the party is in combat"); return; }
+            Log("Player " + fromPlayer + " asks to camp at (" + p.x.ToString("0.0") + ", " + p.y.ToString("0.0") + ", " + p.z.ToString("0.0") + ")");
+            ApplyingRemote = true;
+            try { RestController.SpawnCampPlace(p); }
+            finally { ApplyingRemote = false; }
+            if (!AutoCampOnRequest) return;
+
+            // The camp fire just placed (the nearest RestInteraction); the party leader walks to it like after a click.
+            RestInteraction best = null;
+            float bestDistance = 5f;
+            foreach (RestInteraction fire in UnityEngine.Object.FindObjectsOfType<RestInteraction>())
+            {
+                if (fire == null || !fire.isActiveAndEnabled) continue;
+                float d = Vector3.Distance(fire.transform.position, p);
+                if (d < bestDistance) { best = fire; bestDistance = d; }
+            }
+            UnitEntityData leader = game.Player.MainCharacter.Value;
+            if (best == null || leader == null) { Log("No camp fire appeared at the asked spot (camping not allowed here?)"); return; }
+            ApplyingRemote = true;
+            try { leader.Commands.Run(new UnitInteractWithObject(best)); }
+            finally { ApplyingRemote = false; }
+        }
+
+        // ================================================================ C. cutscenes
+        //
+        // Cutscenes start from area scripts and dialogue (PlayCutscene game action), NPC roaming
+        // (UnitRoamingController) and the camp (RestController.PlayCutscene). The first two run on every copy, the
+        // camp only on the host. The game has no "skip cutscene" (no such command, key or string in 2.1.7b), so
+        // there is nothing to relay for a skip. This only watches: the host names each foreground cutscene it starts
+        // and finishes; a client logs any that it does not play, or still plays well after the host finished.
+
+        readonly Dictionary<string, string> _localCutscenes = new Dictionary<string, string>();   // guid -> name, playing here
+        readonly Dictionary<string, float> _hostEndedAt = new Dictionary<string, float>();         // client: guid -> when the host finished
+        const float CutsceneLagSeconds = 20f;
+        /// <summary>Client: stop a cutscene the host finished long ago and ask for the host's save (off until seen in a run).</summary>
+        public static bool CutsceneCatchUp = false;
+
+        static bool Foreground(CutscenePlayerData data)
+        {
+            return data != null && data.Cutscene != null && !data.Cutscene.IsBackground;
+        }
+
+        /// <summary>Hook, postfix on CutscenePlayerData.Start(bool queued).</summary>
+        public void AfterCutsceneStart(CutscenePlayerData data)
+        {
+            if (!Mirroring || !Foreground(data)) return;
+            string guid = data.Cutscene.AssetGuid;
+            _localCutscenes[guid] = data.Cutscene.name;
+            if (Session.Mode == SessionMode.Host) Session.SendGame("cutscene.start", new Dictionary<string, string> { { "guid", guid }, { "name", data.Cutscene.name } });
+            Log("Cutscene started here: " + data.Cutscene.name);
+        }
+
+        /// <summary>Hooks, postfix on CutscenePlayerData.set_IsFinished(bool value) with value true, and on CutscenePlayerData.Stop().</summary>
+        public void AfterCutsceneEnd(CutscenePlayerData data, bool stopped)
+        {
+            if (!Mirroring || !Foreground(data)) return;
+            string guid = data.Cutscene.AssetGuid;
+            if (!_localCutscenes.Remove(guid)) return;   // Stop after finishing, or never seen starting
+            _hostEndedAt.Remove(guid);
+            if (Session.Mode == SessionMode.Host) Session.SendGame("cutscene.end", new Dictionary<string, string> { { "guid", guid }, { "name", data.Cutscene.name }, { "stopped", stopped ? "1" : "0" } });
+            Log("Cutscene " + (stopped ? "stopped" : "finished") + " here: " + data.Cutscene.name);
+        }
+
+        void GapsTick()
+        {
+            // Host: RestController.Stop() has no caller in Assembly-CSharp that the call search finds, so the end of
+            // the camp is also taken from the game mode: Rest (8) on, then off. StartScripted(false) (FakePartyRest
+            // from a conversation, which runs on every copy) enters Rest mode without Start; it is announced too.
+            if (Session != null && Session.Mode == SessionMode.Host && InGame)
+            {
+                bool rest = Game.Instance.IsModeActive(GameModeType.Rest);
+                if (rest && !_wasRestMode) AfterRestStart(null);
+                if (!rest && _wasRestMode) AfterRestStop();
+                _wasRestMode = rest;
+            }
+            if (_hostEndedAt.Count == 0 || Session == null || Session.Mode != SessionMode.Client) return;
+            float now = Time.realtimeSinceStartup;
+            foreach (var kv in new List<KeyValuePair<string, float>>(_hostEndedAt))
+            {
+                if (now - kv.Value < CutsceneLagSeconds) continue;
+                _hostEndedAt.Remove(kv.Key);
+                string name;
+                if (!_localCutscenes.TryGetValue(kv.Key, out name)) continue;
+                Log("Cutscene '" + name + "' is still playing here " + CutsceneLagSeconds + " s after the host finished it" + (CutsceneCatchUp ? "; stopping it and asking for the host's save" : ""));
+                if (!CutsceneCatchUp) continue;
+                foreach (CutscenePlayerData playing in CutscenePlayerData.Queue)
+                    if (playing != null && playing.Cutscene != null && playing.Cutscene.AssetGuid == kv.Key) { playing.Stop(); break; }
+                Session.RequestResync();
+            }
+        }
+
+        /// <summary>The new game messages. True when the topic was one of them.</summary>
+        bool OnGapMessage(string topic, Dictionary<string, string> v, int fromPlayer)
+        {
+            switch (topic)
+            {
+                case "item.use":
+                    if (Session.Mode == SessionMode.Host && InGame) ApplyItemUse(v, fromPlayer);
+                    return true;
+                case "camp.ask":
+                    if (Session.Mode == SessionMode.Host && InGame) ApplyCampAsk(v, fromPlayer);
+                    return true;
+                case "camp.start":
+                    if (Session.Mode == SessionMode.Client) { HostCamping = true; Log("The host is camping; a save follows when the camp is over"); }
+                    return true;
+                case "camp.end":
+                    if (Session.Mode == SessionMode.Client) { HostCamping = false; Log("The host's camp is over"); }
+                    return true;
+                case "camp.encounter":
+                    if (Session.Mode == SessionMode.Client) Log("The host's camp was attacked; those enemies are not on this copy until the save after the fight");
+                    return true;
+                case "cutscene.start":
+                    if (Session.Mode == SessionMode.Client)
+                        Log("Host started cutscene " + Value(v, "name") + (_localCutscenes.ContainsKey(Value(v, "guid")) ? " (playing here too)" : " (not playing here yet)"));
+                    return true;
+                case "cutscene.end":
+                    if (Session.Mode == SessionMode.Client && _localCutscenes.ContainsKey(Value(v, "guid")))
+                        _hostEndedAt[Value(v, "guid")] = Time.realtimeSinceStartup;
+                    return true;
+            }
+            return false;
+        }
+#endif
     }
 }

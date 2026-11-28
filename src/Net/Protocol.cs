@@ -86,6 +86,13 @@ namespace KingmakerCoop.Net
         /// <summary>Whether the host has this unit in combat, and which side it is on there ("" when not sent).</summary>
         public bool InCombat;
         public string FactionGuid = "";
+        /// <summary>
+        /// True when the host lists this unit's attack factions (always while it is in combat, and whenever they differ
+        /// from its blueprint's defaults). The game decides `IsEnemy` from these, not from the unit's faction: a
+        /// conversation's SwitchToEnemy, an attack on a neutral, StartCombat... only add to this set.
+        /// </summary>
+        public bool HasAttackFactions;
+        public List<string> AttackFactions = new List<string>();
         /// <summary>False when the host did not list buffs for this unit (so the client leaves them alone).</summary>
         public bool HasBuffs;
         public List<BuffSnapshot> Buffs = new List<BuffSnapshot>();
@@ -135,7 +142,7 @@ namespace KingmakerCoop.Net
 
     public static class Protocol
     {
-        public const int Version = 13;
+        public const int Version = 15;
         public const int DefaultPort = 7777;
         public const int MaxMessageBytes = 1 << 20;
         public const int SaveChunkBytes = 256 * 1024;
@@ -164,6 +171,7 @@ namespace KingmakerCoop.Net
                         w.Write(m.Text ?? "");
                         break;
                     case MsgType.Resync:
+                        w.Write(m.Urgent);   // the client cannot play on (game-over screen): any save will do
                         break;
                     case MsgType.Bot:
                         w.Write(m.Text ?? "");
@@ -222,6 +230,12 @@ namespace KingmakerCoop.Net
                             w.Write(u.BlueprintGuid ?? "");
                             w.Write(u.InCombat);
                             w.Write(u.FactionGuid ?? "");
+                            w.Write(u.HasAttackFactions);
+                            if (u.HasAttackFactions)
+                            {
+                                w.Write((ushort)u.AttackFactions.Count);
+                                foreach (string f in u.AttackFactions) w.Write(f ?? "");
+                            }
                             w.Write(u.HasBuffs);
                             if (u.HasBuffs)
                             {
@@ -286,6 +300,7 @@ namespace KingmakerCoop.Net
                         m.Text = r.ReadString();
                         break;
                     case MsgType.Resync:
+                        if (r.BaseStream.Position < r.BaseStream.Length) m.Urgent = r.ReadBoolean();
                         break;
                     case MsgType.Bot:
                         m.Text = r.ReadString();
@@ -361,9 +376,15 @@ namespace KingmakerCoop.Net
                                 Dead = life != 0, FinallyDead = life == 2,
                                 BlueprintGuid = r.ReadString(),
                                 InCombat = r.ReadBoolean(),
-                                FactionGuid = r.ReadString(),
-                                HasBuffs = r.ReadBoolean()
+                                FactionGuid = r.ReadString()
                             };
+                            u.HasAttackFactions = r.ReadBoolean();
+                            if (u.HasAttackFactions)
+                            {
+                                int count = r.ReadUInt16();
+                                for (int f = 0; f < count; f++) u.AttackFactions.Add(r.ReadString());
+                            }
+                            u.HasBuffs = r.ReadBoolean();
                             if (u.HasBuffs)
                             {
                                 int buffs = r.ReadUInt16();

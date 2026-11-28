@@ -629,6 +629,7 @@ namespace KingmakerCoop
                     _lastResync[player.Id] = _now;
                     StoryResyncs++;
                     RequestHandoff(player.Name + " asked to resync");
+                    if (m.Urgent) _newcomerWaiting = true;   // cannot play on: the newest existing save beats waiting for a fight to end
                     break;
                 }
 
@@ -925,6 +926,8 @@ namespace KingmakerCoop
         }
 
         /// <summary>Host: send the state summary now, without waiting for the five-second tick.</summary>
+        /// <summary>The game layer saw a story change on the host: send the next state check as urgent.</summary>
+        public void MarkStoryChanged() { if (Mode == SessionMode.Host) _digestUrgent = true; }
         public void SendDigestNow() { _digestUrgent = false; _digestTimer = DigestInterval; }
 
         public bool Welcomed { get { return _welcomed; } }
@@ -940,10 +943,12 @@ namespace KingmakerCoop
         int _markers;
 
         /// <summary>Client: ask the host for a fresh save because this game has drifted.</summary>
-        public void RequestResync()
+        /// <param name="stuck">This copy cannot play on at all (for example its own game-over screen): the host may send
+        /// the newest existing save if it cannot make a fresh one now.</param>
+        public void RequestResync(bool stuck = false)
         {
             if (Mode != SessionMode.Client || !_welcomed) return;
-            _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync }));
+            _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync, Urgent = stuck }));
             SaveNotice = "Asked the host for a fresh save...";
         }
 

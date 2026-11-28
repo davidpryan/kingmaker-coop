@@ -2,6 +2,34 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-28 (overnight, later) — soak run; client game-over; drafts from four helpers merged
+
+**Soak in a real fight** (Old Sycamore, kobolds; 14 rounds of orders, unpauses and state checks; run 1128zl):
+79 passed, 8 failed. What failed, and what was done:
+- **A client's own game declared game over.** Its party was briefly all down between corrections and the game's
+  `GameOverController` ended its game; the host played on. On the game-over screen the client also could not be
+  revived (`Resurrect` threw). Now: clients skip `GameOverController.Tick` (the host decides); a revival that throws
+  falls back to setting the life state directly; a client found on the game-over screen asks for the host's save as
+  "stuck", and the host then sends its newest existing save even in a fight. **Seen:** the stuck client asked,
+  received the newest save 12 s later during the fight, loaded it and was back in normal play.
+- **Party buff counts differed** (client one more each): AI-only buffs (not copied, by design) were counted in the
+  state check. They are left out of the count now. One buff difference on Tartuccio remained; not explained yet.
+
+**Merged from helpers (all built against the real libraries and type-checked; none seen in the game yet):**
+- World map: a client's travel, enter, encounter, teleport and claim clicks go to the host as requests; the host
+  makes the same call. Kingdom actions are host-only on clients; the host's kingdom changes make the next state
+  check urgent; new key `story.kingdom` (a fingerprint of turn, build points, unrest, events, advisors, regions).
+- Hostility by relation: snapshots carry each unit's attack-factions set when it matters; clients match it.
+- Summons: clients no longer spawn their own summons; the host tells them what it summoned and they spawn the same.
+- Bot action `regen [name]` to find regenerating units and where they appear.
+- Consumables: a used item's identity travels with the order (`SpellbookGuid` = `item:<guid>:<slot>`); a client's
+  use from the inventory is sent to the host; spent charges no longer flicker back.
+- Camping is host-only: a client's camp click is sent to the host; the end of a camp sends a save.
+- Cutscenes: the host reports starts and ends; a client logs any it does not play (no correction made yet).
+Protocol version 15. Hooks: 53 of 53 installed in the game.
+
+Tests run: 136 session checks + P2P + bot checks, all passing.
+
 ## 2026-11-28 — README and PLAYING.md brought up to date; tests for the bot's roles and newer runs, game messages
 
 Documents only, plus tests; nothing here touches the game or ran in it.

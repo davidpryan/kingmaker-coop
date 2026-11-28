@@ -12,12 +12,39 @@ using Kingmaker.UnitLogic.Commands.Base;
 using KingmakerCoop.Net;
 using UnityEngine;
 using UnityModManagerNet;
+#if !COOP_STUBS
+using Kingmaker.AreaLogic.Cutscenes;
+using Kingmaker.Controllers.Rest;
+using Kingmaker.Items;
+using Kingmaker.View.MapObjects;
+using TargetWrapper = Kingmaker.Utility.TargetWrapper;
+using UnitDescriptor = Kingmaker.UnitLogic.UnitDescriptor;
+#endif
 
 namespace KingmakerCoop
 {
     [EnableReloading]
     public static class Main
     {
+#if !COOP_STUBS
+        /// <summary>Call from the hook list in Load, after the rest hook.</summary>
+        static void InstallGapHooks(HarmonyInstance harmony)
+        {
+            var items = typeof(ItemEntity);
+            Hook(harmony, "item charges (a client's used potion flickers back for a second)", items, "SpendCharges", new[] { typeof(UnitDescriptor) }, "NothingPrefix", false, "SpendChargesPostfix");
+            Hook(harmony, "inventory use (a client's potion from the inventory only works on its own copy)", items, "TryUseFromInventory", new[] { typeof(UnitEntityData), typeof(TargetWrapper) }, "UseFromInventoryPrefix");
+            var rest = typeof(RestController);
+            Hook(harmony, "camp marker (a client could camp on its own)", rest, "SpawnCampPlace", new[] { typeof(Vector3) }, "SpawnCampPlacePrefix");
+            Hook(harmony, "camp fire (a client could camp on its own)", typeof(RestInteraction), "OnInteract", new[] { typeof(UnitEntityData) }, "RestInteractPrefix");
+            Hook(harmony, "camp start", rest, "Start", new[] { typeof(CampPlaceView) }, "RestStartPrefix", false, "RestStartPostfix");
+            Hook(harmony, "camp end (no save is sent after the host camps)", rest, "Stop", new Type[0], "NothingPrefix", false, "RestStopPostfix");
+            Hook(harmony, "camp encounter", rest, "StartRandomEncounter", new[] { typeof(bool) }, "NothingPrefix", true, "CampEncounterPostfix");
+            var cutscene = typeof(CutscenePlayerData);
+            Hook(harmony, "cutscene start", cutscene, "Start", new[] { typeof(bool) }, "NothingPrefix", true, "CutsceneStartPostfix");
+            Hook(harmony, "cutscene finished", cutscene, "set_IsFinished", new[] { typeof(bool) }, "NothingPrefix", true, "CutsceneFinishedPostfix");
+            Hook(harmony, "cutscene stopped", cutscene, "Stop", new Type[0], "NothingPrefix", true, "CutsceneStopPostfix");
+        }
+#endif
         public const string ModTag = "KingmakerCoop";
 
         static UnityModManager.ModEntry _mod;
@@ -77,6 +104,7 @@ namespace KingmakerCoop
             Hook(harmony, "healing (clients will apply their own healing)", typeof(RuleHealDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "OutcomePrefix");
             var dialogs = typeof(Kingmaker.Controllers.Dialog.DialogController);
             Hook(harmony, "conversation start (conversations will not be shared)", dialogs, "StartDialog", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintDialog), typeof(UnitEntityData), typeof(UnitEntityData), typeof(Kingmaker.View.MapObjects.MapObjectView), typeof(Kingmaker.Localization.LocalizedString) }, "DialogStartPrefix");
+            Hook(harmony, "game over (a client's own game would end on its own)", typeof(Kingmaker.Controllers.Combat.GameOverController), "Tick", new Type[0], "GameOverPrefix");
             Hook(harmony, "conversation begins", dialogs, "StartScheduledDialogImmediately", new Type[0], "NothingPrefix", false, "DialogBeganPostfix");
             Hook(harmony, "conversation answers (conversations will not be shared)", dialogs, "SelectAnswer", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer), typeof(UnitEntityData) }, "DialogAnswerPrefix");
             Hook(harmony, "conversation end", dialogs, "StopDialog", new Type[0], "DialogStopPrefix");
@@ -86,12 +114,54 @@ namespace KingmakerCoop
             Hook(harmony, "save folder, list refresh", saves, "UpdateSaveListAsync", new Type[0], "NothingPrefix", true, "SaveListFix");
             Hook(harmony, "save folder, list task", saves, "UpdateSaveListTask", new Type[0], "SaveListFix", true);
             Hook(harmony, "save folder, new saves", saves, "PrepareSave", new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "NothingPrefix", true, "NewSaveFix");
+#if !COOP_STUBS
+            InstallGapHooks(harmony);
+#endif
             Hook(harmony, "rests (clients will keep used spells after the host rests)", typeof(Kingmaker.Controllers.Rest.RestController), "ApplyRest", new[] { typeof(Kingmaker.UnitLogic.UnitDescriptor) }, "NothingPrefix", false, "RestPostfix");
 #if !COOP_STUBS
+            Hook(harmony, "summons, clients (each copy would make its own summons, the enemy's not at all)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnMonster), "RunAction", new Type[0], "SpawnMonsterPrefix");
+            Hook(harmony, "summons, host (clients will not see the host's summons)", typeof(Kingmaker.RuleSystem.Rules.RuleSummonUnit), "OnTrigger", new[] { typeof(RulebookEventContext) }, "NothingPrefix", false, "SummonPostfix");
             // LevelUpController.Commit() is the level-up window's "done" (CharacterBuildController.Commit calls it).
             // Prefix: Commit's ApplyLevelup empties LevelUpActions, so the plan must be read before it runs.
             Hook(harmony, "level-ups (a client's level-up will be replaced by the host's save)", typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), "Commit", new Type[0], "LevelUpCommitPrefix", false, "LevelUpCommitPostfix");
 #endif
+#if !COOP_STUBS
+            // World map: the clicks a player's travel ends in. On a client they are cancelled and sent to the host,
+            // which makes the same call. Only the host's clock, encounter rolls and pawn move.
+            var map = typeof(Kingmaker.Globalmap.GlobalMapRules);
+            Hook(harmony, "world map: travel to a location (a client's travel would split the clock)", map, "GoToLocationRevealed", new[] { typeof(Kingmaker.Globalmap.GlobalMapLocation) }, "MapGoToLocationPrefix");
+            Hook(harmony, "world map: travel to a marker", map, "GoToMarker", new[] { typeof(Kingmaker.Globalmap.GlobalMapUiDirectionMarker) }, "MapGoToMarkerPrefix");
+            Hook(harmony, "world map: travel by compass direction", map, "TravelByDirection", new[] { typeof(Kingmaker.Globalmap.GlobalMapLocation) }, "MapDirectionPrefix");
+            Hook(harmony, "world map: travel to a position (console UI)", map, "TravelToMapPosition", new[] { typeof(Kingmaker.Globalmap.State.MapPosition) }, "MapPositionPrefix", true);
+            Hook(harmony, "world map: pause or continue travel", map, "OnBreak", new Type[0], "MapBreakPrefix");
+            Hook(harmony, "world map: stop button", typeof(Kingmaker.Globalmap.GlobalMapUI), "OnStop", new Type[0], "MapStopPrefix", true);
+            Hook(harmony, "world map: enter a location", map, "EnterLocation", new Type[0], "MapEnterPrefix");
+            Hook(harmony, "world map: enter an encounter", map, "EnterEncounter", new Type[0], "MapEncounterPrefix");
+            Hook(harmony, "world map: teleport circle", typeof(Kingmaker.UI.GlobalMap.Teleport.TeleportModel), "Go", new Type[0], "MapTeleportPrefix", true);
+            Hook(harmony, "world map: claim a resource", typeof(Kingmaker.Globalmap.State.LocationData), "ClaimResource", new Type[0], "MapClaimPrefix");
+
+            // Kingdom: host-only. On a client each of these is cancelled with a log line; the host's change reaches
+            // the client through the state check (story.kingdom) and a save.
+            var task = typeof(Kingmaker.Kingdom.Tasks.KingdomTask);
+            var settlement = typeof(Kingmaker.Kingdom.Settlements.SettlementState);
+            Hook(harmony, "kingdom: start an event or project", task, "Start", new[] { typeof(bool) }, "KingdomAlwaysPrefix");
+            Hook(harmony, "kingdom: start an event (event override)", typeof(Kingmaker.Kingdom.Tasks.KingdomTaskEvent), "Start", new[] { typeof(bool) }, "KingdomAlwaysPrefix");
+            Hook(harmony, "kingdom: assign an advisor to an event", task, "HandleByLeader", new[] { typeof(Kingmaker.Kingdom.LeaderState) }, "KingdomScreenPrefix");
+            Hook(harmony, "kingdom: take an advisor off an event", task, "CancelLeader", new[] { typeof(bool) }, "KingdomScreenPrefix");
+            Hook(harmony, "kingdom: cancel an event", task, "Cancel", new Type[0], "KingdomScreenPrefix");
+            Hook(harmony, "kingdom: ignore an event", task, "IgnoreTask", new[] { typeof(bool) }, "KingdomAlwaysPrefix");
+            Hook(harmony, "kingdom: ignore an event (event override)", typeof(Kingmaker.Kingdom.Tasks.KingdomTaskEvent), "IgnoreTask", new[] { typeof(bool) }, "KingdomAlwaysPrefix");
+            Hook(harmony, "kingdom: choose an advisor", typeof(Kingmaker.Kingdom.LeaderState), "SetLeaderSelection", new[] { typeof(Kingmaker.Kingdom.LeaderState.Leader) }, "KingdomAlwaysPrefix");
+            Hook(harmony, "kingdom: build", settlement, "Build", new[] { typeof(Kingmaker.Kingdom.Settlements.BlueprintSettlementBuilding), typeof(Kingmaker.Kingdom.Settlements.SettlementGridTopology.Slot), typeof(bool) }, "KingdomScreenPrefix");
+            Hook(harmony, "kingdom: sell a building", settlement, "Sell", new[] { typeof(Kingmaker.Kingdom.Settlements.SettlementBuilding) }, "KingdomAlwaysPrefix");
+            Hook(harmony, "kingdom: upgrade a building", settlement, "UpgradeBuilding", new[] { typeof(Kingmaker.Kingdom.Settlements.SettlementBuilding) }, "KingdomAlwaysPrefix");
+            Hook(harmony, "kingdom: upgrade a settlement", settlement, "LevelUp", new Type[0], "KingdomScreenPrefix");
+            Hook(harmony, "kingdom: found a settlement", typeof(Kingmaker.Kingdom.RegionState), "FoundSettlement", new[] { typeof(Kingmaker.Kingdom.RegionSettlementLocation), typeof(string) }, "KingdomAlwaysPrefix");
+            Hook(harmony, "kingdom: skip a day", typeof(Kingmaker.Kingdom.KingdomState), "SkipTime", new Type[0], "KingdomAlwaysPrefix");
+            Hook(harmony, "kingdom: name the kingdom", typeof(Kingmaker.Kingdom.KingdomState), "SetKingdomName", new[] { typeof(string) }, "KingdomAlwaysPrefix");
+            Hook(harmony, "kingdom: buy build points", typeof(Kingmaker.UI.Kingdom.KingdomPurchaseBuildPoint), "OnConfirmClick", new Type[0], "KingdomAlwaysPrefix", true);
+#endif
+
 
             modEntry.Logger.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted);
             try { _bridge.LogEnvironment(modEntry.Info.Version); _bridge.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted); }
@@ -461,6 +531,71 @@ namespace KingmakerCoop
 
     static class Hooks
     {
+#if !COOP_STUBS
+        static void SpendChargesPostfix(ItemEntity __instance, bool __result)
+        {
+            try { Main.Bridge.AfterSpendCharges(__instance, __result); } catch (Exception ex) { Main.Bridge.Log("Item charge hook failed: " + ex); }
+        }
+
+        // Real parameter names: TryUseFromInventory(UnitEntityData user, TargetWrapper target).
+        static bool UseFromInventoryPrefix(ItemEntity __instance, UnitEntityData user, TargetWrapper target, ref bool __result)
+        {
+            try
+            {
+                bool result;
+                bool run = Main.Bridge.OnUseFromInventory(__instance, user, target, out result);
+                if (!run) __result = result;
+                return run;
+            }
+            catch (Exception ex) { Main.Bridge.Log("Item use hook failed: " + ex); return true; }
+        }
+
+        static bool SpawnCampPlacePrefix(Vector3 worldPosition)
+        {
+            try { return Main.Bridge.OnSpawnCampPlace(worldPosition); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); return true; }
+        }
+
+        static bool RestInteractPrefix(UnitEntityData user)
+        {
+            try { return Main.Bridge.OnRestInteract(user); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); return true; }
+        }
+
+        static bool RestStartPrefix(CampPlaceView campPlace)
+        {
+            try { return Main.Bridge.OnRestStart(campPlace); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); return true; }
+        }
+
+        static void RestStartPostfix(CampPlaceView campPlace)
+        {
+            try { Main.Bridge.AfterRestStart(campPlace); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); }
+        }
+
+        static void RestStopPostfix()
+        {
+            try { Main.Bridge.AfterRestStop(); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); }
+        }
+
+        static void CampEncounterPostfix(bool __result)
+        {
+            try { Main.Bridge.AfterCampEncounter(__result); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); }
+        }
+
+        static void CutsceneStartPostfix(CutscenePlayerData __instance)
+        {
+            try { Main.Bridge.AfterCutsceneStart(__instance); } catch (Exception ex) { Main.Bridge.Log("Cutscene hook failed: " + ex); }
+        }
+
+        static void CutsceneFinishedPostfix(CutscenePlayerData __instance, bool value)
+        {
+            if (!value) return;
+            try { Main.Bridge.AfterCutsceneEnd(__instance, false); } catch (Exception ex) { Main.Bridge.Log("Cutscene hook failed: " + ex); }
+        }
+
+        static void CutsceneStopPostfix(CutscenePlayerData __instance)
+        {
+            try { Main.Bridge.AfterCutsceneEnd(__instance, true); } catch (Exception ex) { Main.Bridge.Log("Cutscene hook failed: " + ex); }
+        }
+#endif
         /// <summary>
         /// Every order a unit starts goes through UnitCommands.Run. Hooking it lets the mod send orders to
         /// the other players and cancel orders this machine is not allowed to give.
@@ -484,6 +619,11 @@ namespace KingmakerCoop
             try { return Main.Bridge.OnDialogAnswer(answer, manualUnitSelection); } catch (Exception ex) { Main.Bridge.Log("Answer hook failed: " + ex); return true; }
         }
 
+        static bool GameOverPrefix()
+        {
+            try { return Main.Bridge.AllowGameOverCheck(); } catch (Exception) { return true; }
+        }
+
         static void DialogBeganPostfix()
         {
             try { Main.Bridge.AfterDialogBegan(); } catch (Exception ex) { Main.Bridge.Log("Conversation hook failed: " + ex); }
@@ -505,6 +645,15 @@ namespace KingmakerCoop
         }
 
 #if !COOP_STUBS
+        static bool SpawnMonsterPrefix()
+        {
+            try { return Main.Bridge.AllowSpawnMonster(); } catch (Exception ex) { Main.Bridge.Log("Summon hook failed: " + ex); return true; }
+        }
+
+        static void SummonPostfix(Kingmaker.RuleSystem.Rules.RuleSummonUnit __instance)
+        {
+            try { Main.Bridge.AfterSummonRule(__instance); } catch (Exception ex) { Main.Bridge.Log("Summon hook failed: " + ex); }
+        }
         static void LevelUpCommitPrefix(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController __instance)
         {
             try { Main.Bridge.BeforeLevelUpCommit(__instance); } catch (Exception ex) { Main.Bridge.Log("Level-up hook failed: " + ex); }
@@ -513,6 +662,69 @@ namespace KingmakerCoop
         static void LevelUpCommitPostfix(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController __instance)
         {
             try { Main.Bridge.AfterLevelUpCommit(__instance); } catch (Exception ex) { Main.Bridge.Log("Level-up hook failed: " + ex); }
+        }
+#endif
+
+#if !COOP_STUBS
+        static bool MapGoToLocationPrefix(Kingmaker.Globalmap.GlobalMapLocation selectedLocation)
+        {
+            try { return Main.Bridge.OnMapClick("location", selectedLocation, null); } catch (Exception ex) { Main.Bridge.Log("World map hook failed: " + ex); return true; }
+        }
+
+        static bool MapGoToMarkerPrefix(Kingmaker.Globalmap.GlobalMapUiDirectionMarker marker)
+        {
+            try { return Main.Bridge.OnMapMarker(marker); } catch (Exception ex) { Main.Bridge.Log("World map hook failed: " + ex); return true; }
+        }
+
+        static bool MapDirectionPrefix(Kingmaker.Globalmap.GlobalMapLocation location)
+        {
+            try { return Main.Bridge.OnMapClick("direction", location, null); } catch (Exception ex) { Main.Bridge.Log("World map hook failed: " + ex); return true; }
+        }
+
+        static bool MapPositionPrefix(Kingmaker.Globalmap.State.MapPosition pos)
+        {
+            try { return Main.Bridge.OnMapClick("position", null, pos); } catch (Exception ex) { Main.Bridge.Log("World map hook failed: " + ex); return true; }
+        }
+
+        static bool MapBreakPrefix()
+        {
+            try { return Main.Bridge.OnMapClick("break", null, null); } catch (Exception ex) { Main.Bridge.Log("World map hook failed: " + ex); return true; }
+        }
+
+        static bool MapStopPrefix()
+        {
+            try { return Main.Bridge.OnMapClick("stop", null, null); } catch (Exception ex) { Main.Bridge.Log("World map hook failed: " + ex); return true; }
+        }
+
+        static bool MapEnterPrefix()
+        {
+            try { return Main.Bridge.OnMapClick("enter", null, null); } catch (Exception ex) { Main.Bridge.Log("World map hook failed: " + ex); return true; }
+        }
+
+        static bool MapEncounterPrefix()
+        {
+            try { return Main.Bridge.OnMapClick("encounter", null, null); } catch (Exception ex) { Main.Bridge.Log("World map hook failed: " + ex); return true; }
+        }
+
+        static bool MapTeleportPrefix(Kingmaker.UI.GlobalMap.Teleport.TeleportModel __instance)
+        {
+            try { return Main.Bridge.OnMapTeleport(__instance); } catch (Exception ex) { Main.Bridge.Log("World map hook failed: " + ex); return true; }
+        }
+
+        static bool MapClaimPrefix(Kingmaker.Globalmap.State.LocationData __instance)
+        {
+            try { return Main.Bridge.OnMapClick("claim", null, null, __instance); } catch (Exception ex) { Main.Bridge.Log("World map hook failed: " + ex); return true; }
+        }
+
+        // Harmony fills __originalMethod (Harmony 1.2 has it) so one prefix can name what it cancelled.
+        static bool KingdomAlwaysPrefix(MethodBase __originalMethod)
+        {
+            try { return Main.Bridge.OnKingdomAction(__originalMethod, false); } catch (Exception ex) { Main.Bridge.Log("Kingdom hook failed: " + ex); return true; }
+        }
+
+        static bool KingdomScreenPrefix(MethodBase __originalMethod)
+        {
+            try { return Main.Bridge.OnKingdomAction(__originalMethod, true); } catch (Exception ex) { Main.Bridge.Log("Kingdom hook failed: " + ex); return true; }
         }
 #endif
 
