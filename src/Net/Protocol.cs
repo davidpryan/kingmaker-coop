@@ -81,6 +81,9 @@ namespace KingmakerCoop.Net
         public bool Dead;
         /// <summary>Unit blueprint, sent only for units that may need pairing with a differently-numbered local copy (summons).</summary>
         public string BlueprintGuid = "";
+        /// <summary>Whether the host has this unit in combat, and which side it is on there ("" when not sent).</summary>
+        public bool InCombat;
+        public string FactionGuid = "";
         /// <summary>False when the host did not list buffs for this unit (so the client leaves them alone).</summary>
         public bool HasBuffs;
         public List<BuffSnapshot> Buffs = new List<BuffSnapshot>();
@@ -128,7 +131,7 @@ namespace KingmakerCoop.Net
 
     public static class Protocol
     {
-        public const int Version = 7;
+        public const int Version = 8;
         public const int DefaultPort = 7777;
         public const int MaxMessageBytes = 1 << 20;
         public const int SaveChunkBytes = 256 * 1024;
@@ -197,6 +200,8 @@ namespace KingmakerCoop.Net
                             w.Write(u.Damage);
                             w.Write(u.Dead);
                             w.Write(u.BlueprintGuid ?? "");
+                            w.Write(u.InCombat);
+                            w.Write(u.FactionGuid ?? "");
                             w.Write(u.HasBuffs);
                             if (u.HasBuffs)
                             {
@@ -313,6 +318,8 @@ namespace KingmakerCoop.Net
                                 Damage = r.ReadInt32(),
                                 Dead = r.ReadBoolean(),
                                 BlueprintGuid = r.ReadString(),
+                                InCombat = r.ReadBoolean(),
+                                FactionGuid = r.ReadString(),
                                 HasBuffs = r.ReadBoolean()
                             };
                             if (u.HasBuffs)

@@ -162,6 +162,7 @@ namespace KingmakerCoop
 
         // ---------------------------------------------------------------- diagnostics
 
+        int _sideChanges, _combatJoins, _combatLeaves;
         int _npcRun, _npcCancelled, _remoteOrders, _remoteFailed, _snapPos, _snapHp, _snapDeaths, _snapRevives, _buffAdds, _buffRemoves, _paired;
         /// <summary>Damage and healing results skipped on this machine because the host decides them. Counted by the hook.</summary>
         public static int OutcomesSkipped;
@@ -203,10 +204,11 @@ namespace KingmakerCoop
             if (_statsTimer < 5f) return;
             _statsTimer = 0;
             int skipped = OutcomesSkipped; OutcomesSkipped = 0;
-            if (session.Mode != SessionMode.Offline && _npcRun + _npcCancelled + _remoteOrders + _remoteFailed + skipped + _snapPos + _snapHp + _snapDeaths + _snapRevives + _buffAdds + _buffRemoves + _paired > 0)
+            if (session.Mode != SessionMode.Offline && _npcRun + _npcCancelled + _remoteOrders + _remoteFailed + skipped + _snapPos + _snapHp + _snapDeaths + _snapRevives + _buffAdds + _buffRemoves + _paired + _sideChanges + _combatJoins + _combatLeaves > 0)
                 Log("Last 5s: non-party orders run=" + _npcRun + " cancelled=" + _npcCancelled + "; orders from others run=" + _remoteOrders + " failed=" + _remoteFailed +
                     "; damage/heal results left to host=" + skipped + "; corrections from host: moved=" + _snapPos + " hp=" + _snapHp + " killed=" + _snapDeaths +
-                    " revived=" + _snapRevives + " buffs +" + _buffAdds + "/-" + _buffRemoves + "; summons paired=" + _paired);
+                    " revived=" + _snapRevives + " buffs +" + _buffAdds + "/-" + _buffRemoves + " sides=" + _sideChanges + " into combat=" + _combatJoins + " out of combat=" + _combatLeaves + "; summons paired=" + _paired);
+            _sideChanges = _combatJoins = _combatLeaves = 0;
             _npcRun = _npcCancelled = _remoteOrders = _remoteFailed = _snapPos = _snapHp = _snapDeaths = _snapRevives = _buffAdds = _buffRemoves = _paired = 0;
         }
 
@@ -527,6 +529,10 @@ namespace KingmakerCoop
                     Dead = unit.Descriptor.State.IsDead
                 };
                 if (unit.IsInCombat || unit.IsPlayerFaction) snap.BlueprintGuid = unit.Blueprint.AssetGuid;
+                // Who is fighting, and on which side, is often decided by a conversation or script that only ran on
+                // the host. Send it, so the others see the same fight.
+                snap.InCombat = unit.IsInCombat;
+                if (snap.InCombat && unit.Descriptor.Faction != null) snap.FactionGuid = unit.Descriptor.Faction.AssetGuid;
 
                 // Buffs only for units that matter right now, to keep the message small.
                 if (SyncBuffs && !snap.Dead && (unit.IsInCombat || party.Contains(unit)))
@@ -598,10 +604,48 @@ namespace KingmakerCoop
                     continue;
                 }
 
+                MatchCombat(unit, s, stillPending);
+
                 if (SyncBuffs && s.HasBuffs) MatchBuffs(unit, s, stillPending);
             }
 
             _pendingBuffChanges = stillPending;
+        }
+
+        /// <summary>
+        /// Puts the unit on the same side and in or out of combat as on the host. Joining is immediate;
+        /// leaving waits for two corrections in a row, so a unit is not pulled out of a fight by one late message.
+        /// </summary>
+        void MatchCombat(UnitEntityData unit, UnitSnapshot s, HashSet<string> stillPending)
+        {
+            try
+            {
+                if (s.FactionGuid != "" && (unit.Descriptor.Faction == null || unit.Descriptor.Faction.AssetGuid != s.FactionGuid))
+                {
+                    var faction = ResourcesLibrary.TryGetBlueprint<Kingmaker.Blueprints.BlueprintFaction>(s.FactionGuid);
+                    if (faction != null)
+                    {
+                        Log(unit.CharacterName + ": side changed to " + faction.name + " to match the host (was " + (unit.Descriptor.Faction != null ? unit.Descriptor.Faction.name : "none") + ")");
+                        unit.Descriptor.SwitchFactions(faction, false);
+                        _sideChanges++;
+                    }
+                }
+
+                if (s.InCombat && !unit.IsInCombat)
+                {
+                    unit.JoinCombat();
+                    _combatJoins++;
+                    Once("join-" + unit.UniqueId, unit.CharacterName + ": put into combat to match the host (first time for this unit)");
+                }
+                else if (!s.InCombat && unit.IsInCombat)
+                {
+                    string key = s.UnitId + "|leave";
+                    if (!_pendingBuffChanges.Contains(key)) { stillPending.Add(key); return; }
+                    unit.LeaveCombat();
+                    _combatLeaves++;
+                }
+            }
+            catch (Exception ex) { Once("combat-" + unit.UniqueId, "Could not match combat state of " + unit.CharacterName + ": " + ex); }
         }
 
         /// <summary>
@@ -902,10 +946,22 @@ namespace KingmakerCoop
         public bool BeginSave()
         {
             if (_saving || !QuietMoment || Game.Instance.SaveManager.CommitInProgress) return false;
-            if (_syncSave == null) _syncSave = Game.Instance.SaveManager.CreateNewSave("Coop sync");
+            // A fresh save each time (the game writes a new file per manual save anyway). Once it is written, the
+            // previous one this session made is removed through the game's own delete, so they do not pile up.
+            SaveInfo previous = _syncSave;
+            _syncSave = Game.Instance.SaveManager.CreateNewSave("Coop sync");
             _saving = true;
             _savingSince = Time.realtimeSinceStartup;
-            try { Game.Instance.SaveGame(_syncSave, () => _saving = false); }
+            try
+            {
+                Game.Instance.SaveGame(_syncSave, () =>
+                {
+                    _saving = false;
+                    if (previous == null) return;
+                    try { Game.Instance.SaveManager.DeleteSave(previous); }
+                    catch (Exception ex) { Log("Could not remove the previous co-op save: " + ex.Message); }
+                });
+            }
             catch { _saving = false; _syncSave = null; throw; }
             return true;
         }
@@ -948,7 +1004,24 @@ namespace KingmakerCoop
 
         // ---------------------------------------------------------------- keeping players in step
 
-        public string GameVersion { get { return Application.version ?? ""; } }
+        public string GameVersion
+        {
+            get
+            {
+                // Unity's own version string is "UNKNOWN" for this game; the game has its own.
+                try { return Kingmaker.GameVersion.GetVersion() ?? ""; }
+                catch (Exception) { return Application.version ?? ""; }
+            }
+        }
+
+        public bool StoryBusy
+        {
+            get
+            {
+                GameModeType mode = Game.Instance.CurrentMode;
+                return mode == GameModeType.Dialog || mode == GameModeType.Cutscene;
+            }
+        }
 
         public List<string> OtherMods
         {

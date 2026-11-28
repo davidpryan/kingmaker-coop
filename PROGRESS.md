@@ -2,6 +2,41 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-27 — first instrumented two-copy run: what the logs show
+
+Two copies on one Mac, prologue (area `JamandisMansion`), game 2.1.7b. In this run the host did everything; the second
+player was not given a character, so client-to-host looting and equipment are **still untested**.
+
+Seen working, from both logs:
+- Join; automatic save on join (written in about 2 s, 607 KB); the client loaded it in about 18 s; state check "in step".
+- Host looted a body: `UnitLootUnit` relayed and replayed; client inventory brought into line two seconds later.
+- Host changed equipment and dropped two items: client unequipped and equipped to match, removed the dropped items;
+  state check back in step within about 12 s.
+- Non-party orders: run and sent on the host, cancelled on the client, replayed there.
+- Experience and a looted ring copied to the client. Party change and level-up on the host led to an automatic save,
+  which the client received and loaded.
+- No exceptions in either log.
+
+Faults found:
+1. **The client was never in combat** (`units.inCombat: host=4 here=0` for the whole fight; about 90 position
+   corrections in five seconds; only one damage result skipped). The fight was started by a conversation that ran
+   only on the host, so on the client nobody had turned hostile. Fix: the host's corrections now carry each unit's
+   side and whether it is in combat, and the client copies both (`SwitchFactions`, `JoinCombat`, `LeaveCombat`).
+2. **Story changes reached the client late or by luck.** New triggers for an automatic save: a conversation or
+   cutscene ending, and the party changing. (The game refuses saves in combat, so a fight that starts straight out of
+   a conversation is still covered only by fix 1 until it ends.)
+3. Each automatic save made a new save file (`Manual_6_Coop_sync_2`, `Manual_7_...`). The previous one made in the
+   same session is now deleted through the game's own `DeleteSave` once the next is written.
+4. The game version showed as UNKNOWN (Unity's own string). Now read from `Kingmaker.GameVersion.GetVersion()`.
+
+Noted, not changed: buffs named `...Patience...`/`...Impatience...` on Linzi were copied and removed repeatedly.
+They look like short-lived AI timers; harmless so far, but noisy.
+
+Tests run: 92 checks, all passing. Rebuilt against the real libraries, zero errors. The fixes have not run in the game.
+
+Next: reload the mod in both copies, give the second player a character, and repeat: loot, equipment change and a
+fight **as the second player**.
+
 ## 2026-11-27 — diagnostics added so each two-copy run tells more
 
 The owner asked for fewer test runs. Added, before the next one:

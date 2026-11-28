@@ -44,6 +44,8 @@ namespace KingmakerCoop
         bool SaveInProgress { get; }
         /// <summary>Client: load the save file at this path. Returns false if that could not be started.</summary>
         bool LoadSave(string path);
+        /// <summary>True while a conversation or cutscene is running. What it changes in the story only happens on the host.</summary>
+        bool StoryBusy { get; }
 
         // ---- keeping players in step
         /// <summary>The game's own version string, compared between players.</summary>
@@ -156,6 +158,7 @@ namespace KingmakerCoop
         string _watchArea;
         int _watchLevels = -1;
         double _watchHours = -1;
+        bool _watchStoryBusy;
 
         public Session(IGame game)
         {
@@ -692,6 +695,7 @@ namespace KingmakerCoop
             var current = _game.InGame ? _game.GetParty() : new List<PartySlot>();
             string key = (_game.InGame ? _game.AreaId : "") + "|" + string.Join(",", current.Select(s => s.UnitId + ":" + s.Name).ToArray());
             if (key == _lastPartyKey) return;
+            if (_lastPartyKey != "" && _game.InGame) RequestHandoff("the party changed");
             _lastPartyKey = key;
             Party = current;
             _lobbyDirty = true;
@@ -873,6 +877,11 @@ namespace KingmakerCoop
                 else if (levels != _watchLevels) RequestHandoff("someone levelled up");
                 else if (hours - _watchHours >= RestJumpHours) RequestHandoff("the party rested");
             }
+            // Conversations and cutscenes run on the host only, and what they change (who is hostile, who joined,
+            // quests) reaches the others through a save once they are over.
+            bool storyBusy = _game.StoryBusy;
+            if (_watchStoryBusy && !storyBusy) RequestHandoff("a conversation or cutscene ended");
+            _watchStoryBusy = storyBusy;
             _watchArea = area; _watchLevels = levels; _watchHours = hours;
 
             _handoffTimer += dt;

@@ -42,6 +42,7 @@ namespace Harmony12 {
 namespace Kingmaker {
     using Kingmaker.EntitySystem.Entities; using Kingmaker.GameModes;
     public class MainMenu : UnityEngine.MonoBehaviour { public void LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo s) { } }
+    public static class GameVersion { public static string GetVersion() { return ""; } }
     public class Game { public static Game Instance; public Player Player; public Blueprints.Area.BlueprintArea CurrentlyLoadedArea; public bool IsPaused { get; set; } public GameModeType CurrentMode; public GameState State; public TimeController TimeController; public Kingmaker.EntitySystem.Persistence.SaveManager SaveManager;
         public void SaveGame(Kingmaker.EntitySystem.Persistence.SaveInfo s, Action done) { } public void LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo s) { } }
     public class TimeController { public TimeSpan GameTime; }
@@ -51,6 +52,7 @@ namespace Kingmaker {
         public void GainMoney(long n) { } public void GainPartyExperience(int n) { } }
 }
 namespace Kingmaker.Blueprints { public class BlueprintScriptableObject : UnityEngine.Object { public string AssetGuid; }
+    public class BlueprintFaction : BlueprintScriptableObject { }
     public static class ResourcesLibrary { public static T TryGetBlueprint<T>(string guid) where T : BlueprintScriptableObject { return null; } } }
 namespace Kingmaker.RuleSystem { public class RulebookEventContext { } }
 namespace Kingmaker.RuleSystem.Rules { public class RuleHealDamage { } }
@@ -62,7 +64,7 @@ namespace Kingmaker.UnitLogic.Buffs { using Kingmaker.UnitLogic.Buffs.Blueprints
 namespace Kingmaker.Blueprints.Area { public class BlueprintArea : BlueprintScriptableObject { } }
 namespace Kingmaker.View.MapObjects { public class InteractionComponent : UnityEngine.MonoBehaviour { } public class LootComponent : InteractionComponent { public Kingmaker.Items.ItemsCollection Loot; } }
 namespace Kingmaker.EntitySystem.Persistence { public class SaveInfo { } public class LoadingProcess { public static LoadingProcess Instance; public bool IsLoadingInProcess; }
-    public class SaveManager { public string SavePath; public bool IsSaveAllowed() { return true; } public bool CommitInProgress; public SaveInfo CreateNewSave(string name) { return null; } public SaveInfo LoadZipSave(string path) { return null; } } }
+    public class SaveManager { public void DeleteSave(SaveInfo s) { } public string SavePath; public bool IsSaveAllowed() { return true; } public bool CommitInProgress; public SaveInfo CreateNewSave(string name) { return null; } public SaveInfo LoadZipSave(string path) { return null; } } }
 namespace Kingmaker.Blueprints.Items { public class BlueprintItem : Kingmaker.Blueprints.BlueprintScriptableObject { } }
 namespace Kingmaker.Blueprints.Root { using Kingmaker.Blueprints.Items; public class SystemMechanicsRoot { public BlueprintItem GoldCoin; } public class BlueprintRoot { public static BlueprintRoot Instance; public BlueprintItem CoinItem; public SystemMechanicsRoot SystemMechanics; } }
 namespace Kingmaker.Items { using Kingmaker.Blueprints.Items;
@@ -70,7 +72,7 @@ namespace Kingmaker.Items { using Kingmaker.Blueprints.Items;
     public class ItemsCollection { public ItemEntity Transfer(ItemEntity item, int count, ItemsCollection to) { return item; } public List<ItemEntity> Items; public void Add(BlueprintItem b, int n) { } public void Remove(BlueprintItem b, int n) { } } }
 namespace Kingmaker.Items.Slots { public class ItemSlot { public Kingmaker.Items.ItemEntity MaybeItem; public bool RemoveItem() { return true; } public void InsertItem(Kingmaker.Items.ItemEntity i) { } }
     public class UnitBody { public IEnumerable<ItemSlot> AllSlots; } }
-namespace Kingmaker.GameModes { public enum GameModeType { None, Default, Pause, Dialog } }
+namespace Kingmaker.GameModes { public enum GameModeType { None, Default, Pause, Dialog, Cutscene } }
 namespace Kingmaker.Utility {
     using Kingmaker.EntitySystem.Entities;
     public class TargetWrapper { public UnitEntityData Unit; public UnityEngine.Vector3 Point; public TargetWrapper(UnitEntityData u) { } public TargetWrapper(UnityEngine.Vector3 p, float? orientation = null) { } }
@@ -78,14 +80,14 @@ namespace Kingmaker.Utility {
 namespace Kingmaker.EntitySystem.Entities {
     using Kingmaker.UnitLogic; using Kingmaker.UnitLogic.Commands;
     public class UnitCombatState { public bool PreventAttacksOfOpporunityNextFrame; }
-    public class UnitEntityData { public UnitCombatState CombatState; public Kingmaker.Items.Slots.UnitBody Body; public string UniqueId; public string CharacterName; public UnitCommands Commands; public UnitDescriptor Descriptor; public UnityEngine.Vector3 Position { get; set; } public float Orientation; public int Damage { get; set; } public bool IsInGame; public bool IsInCombat; public int HPLeft; public bool IsPlayerFaction; public Kingmaker.Blueprints.BlueprintScriptableObject Blueprint; }
+    public class UnitEntityData { public void JoinCombat() { } public void LeaveCombat() { } public UnitCombatState CombatState; public Kingmaker.Items.Slots.UnitBody Body; public string UniqueId; public string CharacterName; public UnitCommands Commands; public UnitDescriptor Descriptor; public UnityEngine.Vector3 Position { get; set; } public float Orientation; public int Damage { get; set; } public bool IsInGame; public bool IsInCombat; public int HPLeft; public bool IsPlayerFaction; public Kingmaker.Blueprints.BlueprintScriptableObject Blueprint; }
 }
 namespace Kingmaker.UnitLogic {
     using Kingmaker.UnitLogic.Abilities; using Kingmaker.Blueprints;
     public class UnitState { public bool IsDead; }
     public class AbilityCollection { public IEnumerable<Ability> Enumerable; }
     public class UnitProgressionData { public int Experience; public int CharacterLevel; }
-    public class UnitDescriptor { public Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbilityCollection ActivatableAbilities; public UnitProgressionData Progression; public Kingmaker.Items.ItemsCollection Inventory; public void Resurrect(float hp, bool restore) { } public Kingmaker.UnitLogic.Buffs.BuffCollection Buffs; public UnitState State; public AbilityCollection Abilities; public IEnumerable<Spellbook> Spellbooks; }
+    public class UnitDescriptor { public Kingmaker.Blueprints.BlueprintFaction Faction; public void SwitchFactions(Kingmaker.Blueprints.BlueprintFaction f, bool reset) { } public Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbilityCollection ActivatableAbilities; public UnitProgressionData Progression; public Kingmaker.Items.ItemsCollection Inventory; public void Resurrect(float hp, bool restore) { } public Kingmaker.UnitLogic.Buffs.BuffCollection Buffs; public UnitState State; public AbilityCollection Abilities; public IEnumerable<Spellbook> Spellbooks; }
     public class Spellbook { public BlueprintScriptableObject Blueprint; public IEnumerable<AbilityData> GetKnownSpells(int level) { return null; } }
 }
 namespace Kingmaker.UnitLogic.ActivatableAbilities { public class ActivatableAbility { public Kingmaker.Blueprints.BlueprintScriptableObject Blueprint; } public class ActivatableAbilityCollection { public IEnumerable<ActivatableAbility> Enumerable; } }

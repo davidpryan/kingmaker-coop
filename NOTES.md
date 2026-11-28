@@ -118,6 +118,17 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   SwitchHandEquipmentSet. Host-decided and replayed: AttackOfOpportunity, RunAway, SelfHarm, DoNothing.
   Host only, not sent: the rest.
 
+## Observed in the game on 2026-11-27, instrumented run (both copies' logs)
+
+- Host to client: body looting, inventory changes, dropped items, equipment changes, experience and non-party orders
+  all arrive and are applied. Automatic save on join, on party change and on level-up, with automatic load, works.
+- A fight started by a conversation on the host does not start on the client by itself: nobody is hostile there.
+- A manual save through one `SaveInfo` produces a new file each time.
+- `Application.version` is "UNKNOWN" for this game.
+- `GameModeType.Dialog` and `GameModeType.Cutscene`, `BlueprintFaction`, `UnitDescriptor.SwitchFactions`,
+  `UnitEntityData.JoinCombat` / `LeaveCombat`, `SaveManager.DeleteSave(SaveInfo)` exist (compiler).
+- Combat is entered through `UnitCombatJoinController.TickUnit`, which looks at the unit group's remembered enemies.
+
 ## Guesses still open (behaviour, not names)
 
 - Enemy AI and scripted NPC orders all pass through `UnitCommands.Run` (the inner overload is now the one hooked).

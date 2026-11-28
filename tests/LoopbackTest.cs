@@ -56,6 +56,7 @@ class FakeGame : IGame {
         File.WriteAllBytes(Path.Combine(SaveFolder, "Auto_" + SavesStarted + ".zks"), NextSave ?? new byte[] { (byte)SavesStarted, 7, 7 });
         return true;
     }
+    public bool StoryBusy { get; set; }
     public bool LoadSave(string path) { Loaded = path; LoadedBytes = File.ReadAllBytes(path); return true; }
     public byte[] LoadedBytes;
 
@@ -251,10 +252,16 @@ static class LoopbackTest {
         Check(hg.SavesStarted == 3 && ag.Loaded != null, "resting triggers a handoff");
         ag.Loaded = null; hg.GameHours += 0.5; for (int i = 0; i < 4; i++) Pump(host, a, b);
         Check(hg.SavesStarted == 3 && ag.Loaded == null, "ordinary play does not trigger one");
+        int storySaves = hg.SavesStarted; ag.Loaded = null;
+        hg.StoryBusy = true; for (int i = 0; i < 3; i++) Pump(host, a, b);
+        Check(hg.SavesStarted == storySaves, "no handoff while a conversation is still running");
+        hg.StoryBusy = false; for (int i = 0; i < 5; i++) Pump(host, a, b);
+        Check(hg.SavesStarted == storySaves + 1 && ag.Loaded != null, "the end of a conversation or cutscene triggers a handoff");
+        int resyncSaves = hg.SavesStarted; ag.Loaded = null;
         a.RequestResync(); for (int i = 0; i < 5; i++) Pump(host, a, b);
-        Check(hg.SavesStarted == 4 && ag.Loaded != null, "a client can ask for a resync");
+        Check(hg.SavesStarted == resyncSaves + 1 && ag.Loaded != null, "a client can ask for a resync");
         a.RequestResync(); for (int i = 0; i < 4; i++) Pump(host, a, b);
-        Check(hg.SavesStarted == 4, "resync requests are rate-limited");
+        Check(hg.SavesStarted == resyncSaves + 1, "resync requests are rate-limited");
         b.AutoLoadSaves = false; bg.Loaded = null; ag.Loaded = null; hg.PartyLevelSum = 14; for (int i = 0; i < 5; i++) Pump(host, a, b);
         Check(ag.Loaded != null && bg.Loaded == null && b.SaveNotice.StartsWith("Received"), "a client can opt out of automatic loading");
         hg.CanSave = false; int saves = hg.SavesStarted; hg.PartyLevelSum = 15; for (int i = 0; i < 4; i++) Pump(host, a, b);
