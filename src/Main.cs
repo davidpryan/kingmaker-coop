@@ -46,6 +46,17 @@ namespace KingmakerCoop
             Hook(harmony, "cutscene finished", cutscene, "set_IsFinished", new[] { typeof(bool) }, "NothingPrefix", true, "CutsceneFinishedPostfix");
             Hook(harmony, "cutscene stopped", cutscene, "Stop", new Type[0], "NothingPrefix", true, "CutsceneStopPostfix");
         }
+        /// <summary>Turn-based combat (thread "turns"): clients follow the host's turns; end-turn and delay only for the owner.</summary>
+        static void InstallTurnsHooks(HarmonyInstance harmony)
+        {
+            var combat = typeof(TurnBased.Controllers.CombatController);
+            var turn = typeof(TurnBased.Controllers.TurnController);
+            Hook(harmony, "turn-based: next unit (a client would choose its own next turn)", combat, "ChooseNextUnit", new Type[0], "TurnsChooseNextPrefix");
+            Hook(harmony, "turn-based: turn start (a client would start turns the host has not)", combat, "StartTurn", new[] { typeof(UnitEntityData) }, "TurnsStartTurnPrefix", false, "TurnsStartTurnPostfix");
+            Hook(harmony, "turn-based: turn end (a client would end the host's turns on its own)", turn, "ToEnd", new Type[0], "TurnsToEndPrefix");
+            Hook(harmony, "turn-based: end-turn key (a player could end another player's turn)", typeof(Kingmaker.Game), "PauseBind", new Type[0], "TurnsPauseBindPrefix");
+            Hook(harmony, "turn-based: delay (a delay would change the order on one copy only)", turn, "DelayInitiaive", new[] { typeof(UnitEntityData) }, "TurnsDelayPrefix");
+        }
         /// <summary>Hooks from the relay audit (thread "confirm").</summary>
         static void InstallConfirmHooks(HarmonyInstance harmony)
         {
@@ -198,6 +209,7 @@ namespace KingmakerCoop
             InstallGapHooks(harmony);
             InstallVendorHooks(harmony);
             InstallRecoverHooks(harmony);
+            InstallTurnsHooks(harmony);
             InstallConfirmHooks(harmony);
             InstallPlayersHooks(harmony);
             InstallLocalHooks(harmony);
@@ -1024,6 +1036,37 @@ namespace KingmakerCoop
             try { Main.Bridge.AfterCutsceneEnd(__instance, true); } catch (Exception ex) { Main.Bridge.Log("Cutscene hook failed: " + ex); }
         }
 
+        #region turns
+        static bool TurnsChooseNextPrefix(TurnBased.Controllers.CombatController __instance)
+        {
+            try { return Main.Bridge.TurnsAllowChooseNext(__instance); } catch (Exception ex) { Main.Bridge.Log("Co-op: turn-based next-unit hook failed: " + ex.Message); return true; }
+        }
+
+        static bool TurnsStartTurnPrefix(TurnBased.Controllers.CombatController __instance, UnitEntityData unit)
+        {
+            try { return Main.Bridge.TurnsAllowStartTurn(__instance, unit); } catch (Exception ex) { Main.Bridge.Log("Co-op: turn-based turn-start hook failed: " + ex.Message); return true; }
+        }
+
+        static void TurnsStartTurnPostfix(TurnBased.Controllers.CombatController __instance, UnitEntityData unit)
+        {
+            try { Main.Bridge.TurnsAfterStartTurn(__instance, unit); } catch (Exception ex) { Main.Bridge.Log("Co-op: turn-based turn-start hook (after) failed: " + ex.Message); }
+        }
+
+        static bool TurnsToEndPrefix(TurnBased.Controllers.TurnController __instance)
+        {
+            try { return Main.Bridge.TurnsAllowToEnd(__instance); } catch (Exception ex) { Main.Bridge.Log("Co-op: turn-based turn-end hook failed: " + ex.Message); return true; }
+        }
+
+        static bool TurnsPauseBindPrefix()
+        {
+            try { return Main.Bridge.TurnsAllowEndTurnKey(); } catch (Exception ex) { Main.Bridge.Log("Co-op: turn-based end-turn key hook failed: " + ex.Message); return true; }
+        }
+
+        static bool TurnsDelayPrefix(TurnBased.Controllers.TurnController __instance, UnitEntityData delayTarget)
+        {
+            try { return Main.Bridge.TurnsAllowDelay(__instance, delayTarget); } catch (Exception ex) { Main.Bridge.Log("Co-op: turn-based delay hook failed: " + ex.Message); return true; }
+        }
+        #endregion
         #region players
         // Real parameter names: Game.LoadGame(SaveInfo saveInfo); GroupManager.SetGroup(List<UnitReference> newCompanions);
         // GroupManager.Show(bool state); GroupManagerBase.DismissCompanion(UnitReference unitReference);
