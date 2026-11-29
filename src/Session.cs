@@ -88,6 +88,32 @@ namespace KingmakerCoop
         ICollection<string> ApplyStoryDetail(ICollection<string> keys, Dictionary<string, string> detail);
     }
 
+    /// <summary>
+    /// Optional, next to IGame (thread "recover"): catching up from the host's live state without loading a save,
+    /// difference reports, and a co-op save kept ready on the host. Implemented by GameBridge; a game without it keeps
+    /// the old behaviour (the button asks for a save at once, no reports, no save kept ready).
+    /// </summary>
+    public interface IRecoverGame
+    {
+        /// <summary>Host: everything a client needs to catch up, as named values: units (positions, damage, life
+        /// state, buffs, sides), party inventory, gold, equipment, story flags, and the story detail behind the given
+        /// story keys. Null when it cannot be collected now (loading, conversation, cutscene).</summary>
+        Dictionary<string, string> GetCatchUp(ICollection<string> storyKeys);
+        /// <summary>Client: apply a package from GetCatchUp in one go through the usual corrections. False when it was
+        /// refused here (busy, another area). The summary says what was done or why not.</summary>
+        bool ApplyCatchUp(Dictionary<string, string> package, out string summary);
+        /// <summary>Host: a moment for a background co-op save: no fight, conversation, cutscene, loading or world-map travel.</summary>
+        bool QuietForReadySave { get; }
+        /// <summary>Host: full path of the co-op save the last BeginSave wrote, or null when not known or gone.</summary>
+        string LastCoopSavePath { get; }
+        /// <summary>Write a difference report into the mod's logs folder. Returns the file's path, or null.</summary>
+        string WriteDiffReport(string fileName, string text);
+        /// <summary>The newest lines of this copy's co-op log (corrections and notes), oldest first.</summary>
+        List<string> RecentLog(int max);
+        /// <summary>Client: no automatic catch-up now (the party is fighting: values come and go by the second).</summary>
+        bool BusyForAutoCatchUp { get; }
+    }
+
     public enum SessionMode { Offline, Host, Client }
 
     /// <summary>
@@ -387,6 +413,7 @@ namespace KingmakerCoop
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
             _pauseEchoes = 0;
+            ResetRecover();
             HostArea = "";
             Status = "Offline";
         }
@@ -492,6 +519,7 @@ namespace KingmakerCoop
             _now += dt;
             LeaveTick(dt);
             if (Mode == SessionMode.Offline || _net == null) return;
+            try { RecoverTick(); } catch (Exception ex) { _game.Log("Co-op: catch-up or ready-save step failed: " + ex.Message); }
             _belongingsTimer += dt;
             if (_belongingsTimer >= BelongingsInterval)
             {
@@ -739,6 +767,7 @@ namespace KingmakerCoop
                 case MsgType.Game:
                     if (m.Text == RepairAskTopic) { AnswerRepair(conn, player, m.Values); break; }
                     if (m.Text == RepairDataTopic) break;
+                    if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { OnRecoverMessage(m.Text, m.Values, player.Id, conn); break; }
                     if (m.Text == AliveTopic) { string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; break; }
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
                     break;
@@ -759,6 +788,7 @@ namespace KingmakerCoop
                     _game.Log(player.Name + " asked for a fresh save");
                     _lastResync[player.Id] = _now;
                     StoryResyncs++;
+                    if (TrySendReadySave(player.Name)) break;
                     RequestHandoff(player.Name + " asked to resync");
                     if (m.Urgent) _newcomerWaiting = true;   // cannot play on: the newest existing save beats waiting for a fight to end
                     break;
@@ -869,6 +899,7 @@ namespace KingmakerCoop
                 case MsgType.Game:
                     if (m.Text == RepairDataTopic) { if (_welcomed) OnRepairData(m.Values); break; }
                     if (m.Text == RepairAskTopic) break;
+                    if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { if (_welcomed) OnRecoverMessage(m.Text, m.Values, HostId, _hostConn); break; }
                     if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; break; }
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
                     break;
@@ -936,6 +967,16 @@ namespace KingmakerCoop
                     ? dir.GetFiles("*.zks").Where(f => f.Name != ReceivedSaveFile).OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault()
                     : null;
                 if (newest == null) { SaveNotice = "No save files found in " + _game.SaveFolder; return; }
+                SendSaveFile(newest);
+            }
+            catch (Exception ex) { SaveNotice = "Could not send save: " + ex.Message; }
+        }
+
+        /// <summary>Host only: send this save file to every joined player, who load it automatically.</summary>
+        void SendSaveFile(FileInfo newest)
+        {
+            try
+            {
                 if (newest.Length > Protocol.MaxSaveBytes) { SaveNotice = "Newest save is too large to send."; return; }
                 byte[] all = File.ReadAllBytes(newest.FullName);
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = all.LongLength, AutoLoad = true }));
@@ -1097,6 +1138,7 @@ namespace KingmakerCoop
                     _fruitlessReloads++;
                     StoryResyncs++;
                     _game.Log("Story state differs from the host's; asking for its save (" + _fruitlessReloads + " of " + MaxFruitlessReloads + " before giving up)");
+                    RecoverReport("a save was asked for: story state differs (" + string.Join(", ", storyKeys.ToArray()) + ")", host, mine);
                     _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync }));
                 }
             }
@@ -1112,6 +1154,7 @@ namespace KingmakerCoop
                 ? "State check: in step with the host (" + checkedValues + " values)"
                 : "State check: " + differences.Count + " of " + checkedValues + " values differ - " + string.Join("; ", differences.Take(25).ToArray()) + (differences.Count > 25 ? "; ..." : "");
             LastStateCheck = report;
+            RecoverAfterCheck(host, mine, differences);
             if (StateChecked != null) StateChecked(report);
             if (report == _lastDigestReport) return;
             _lastDigestReport = report;
@@ -1324,6 +1367,17 @@ namespace KingmakerCoop
         public void RequestResync(bool stuck = false)
         {
             if (Mode != SessionMode.Client || !_welcomed) return;
+            RecoverReport(stuck ? "a save was asked for: this copy cannot play on" : "the player asked to resync", null, null);
+            // Catch up from the host's live state first; the save only if that does not put this copy in step.
+            if (!stuck && _catchUp == CatchUpPhase.Idle && StartCatchUp("asked by the player", true)) return;
+            SendResync(stuck);
+        }
+
+        /// <summary>Client: ask the host for its save now, without trying a catch-up first.</summary>
+        public void SendResync(bool stuck = false)
+        {
+            if (Mode != SessionMode.Client || !_welcomed) return;
+            if (_catchUp != CatchUpPhase.Idle) { _catchUp = CatchUpPhase.Idle; _game.Log("Co-op: catch-up abandoned; asking for the host's save instead"); }
             _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync, Urgent = stuck }));
             SaveNotice = "Asked the host for a fresh save...";
         }
@@ -1540,6 +1594,7 @@ namespace KingmakerCoop
                 if (_game.BeginSave())
                 {
                     _game.Log("Saving for the others: " + _handoffReason);
+                    RecoverSaveStarted();
                     _handoff = Handoff.Saving;
                     _handoffTimer = 0;
                     _blockedFor = 0; _newcomerWaiting = false;
@@ -1570,6 +1625,7 @@ namespace KingmakerCoop
                 if (!_game.SaveInProgress)
                 {
                     _handoff = Handoff.Idle;
+                    RecoverSaveFinished();
                     SendLatestSave();
                 }
                 else if (_handoffTimer > HandoffSaveTimeout)
@@ -1857,6 +1913,581 @@ namespace KingmakerCoop
             if (name.Length > 24) name = name.Substring(0, 24);
             return name;
         }
+
+        // ---------------------------------------------------------------- recover: sync light, catch-up, difference reports, a save kept ready
+        //
+        // Thread "recover": getting out of step made visible and, where possible, mended without a loading screen.
+        // - SyncLight: one short line and a colour for a corner of the screen (Main draws it).
+        // - Catch-up: the "Out of step?" button, and a non-story value that keeps differing, first ask the host for a
+        //   full state package (recover.ask, answered with recover.pack) that IRecoverGame.ApplyCatchUp applies in one
+        //   go through the usual corrections; the next state checks decide (recover.check asks for one at once). Only
+        //   the button falls back to the host's save when that did not help: the automatic path never loads by itself.
+        // - Difference reports: when a non-story value differs in two checks in a row, or a save is asked for, both
+        //   copies write logs/diff-<time>.txt (the client sends its digest to the host with recover.report).
+        // - A save kept ready: while someone is joined the host makes a co-op save in a quiet moment every
+        //   ReadySaveMinutes, and answers a resync with it at once while the story is still what it was then.
+
+        public const string RecoverPrefix = "recover.";
+        const string CatchUpAskTopic = "recover.ask", CatchUpPackTopic = "recover.pack", CatchUpCheckTopic = "recover.check", ReportTopic = "recover.report", LightTopic = "recover.light";
+
+        /// <summary>Client: the button tries a catch-up from the host's live state before asking for its save.</summary>
+        public bool CatchUpFirst = true;
+        /// <summary>Client: ask for a catch-up by itself when a non-story value differs in AutoCatchUpChecks checks in a row.</summary>
+        public bool AutoCatchUp = true;
+        public int AutoCatchUpChecks = 3;
+        public double AutoCatchUpGapSeconds = 120;
+        /// <summary>Client: how long to wait for the host's package (it can take several messages on a slow network).</summary>
+        public double CatchUpAnswerSeconds = 20;
+        const double CatchUpVerifyDelay = 1.5;     // after applying, let the game settle before judging
+        const double CatchUpVerifySeconds = 20;    // no verdict by then: not fixed
+        const double CatchUpAnswerGapSeconds = 5;  // host: between two packages for the same player
+        /// <summary>Host: minutes between two co-op saves kept ready for a quick resync (0 = off).</summary>
+        public double ReadySaveMinutes = 10;
+        /// <summary>Write difference reports into the logs folder.</summary>
+        public bool WriteDiffReports = true;
+        const double ReportGapSeconds = 20, ReportAutoGapSeconds = 180;
+        const int MaxReportsPerSession = 30;
+        const int BulkPartBytes = 50000, BulkPartValues = 4000;
+
+        /// <summary>Round trip to the host in seconds, -1 while not measured. STUB: thread "time" supplies the real one.</summary>
+        public double RoundTripSeconds { get { return -1; } }
+
+        public int CatchUpsAsked { get; private set; }
+        public int CatchUpsApplied { get; private set; }
+        public int CatchUpsFixed { get; private set; }
+        public int CatchUpFallbacks { get; private set; }
+        public int ReadySavesMade { get; private set; }
+        public int ReadySavesSent { get; private set; }
+        public int DiffReportsWritten { get; private set; }
+        /// <summary>Path of the newest difference report this copy wrote ("" before the first).</summary>
+        public string LastDiffReport { get; private set; } = "";
+        /// <summary>What the last catch-up did, in words ("" before the first).</summary>
+        public string LastCatchUp { get; private set; } = "";
+        /// <summary>"idle", "asked" or "verifying" (for the window and the test bot).</summary>
+        public string CatchUpState { get { return _catchUp.ToString().ToLowerInvariant(); } }
+        /// <summary>Host: when the save kept ready was made, in session seconds (-1 when there is none).</summary>
+        public double ReadySaveAt { get { return _readyPath == null ? -1 : _readyAt; } }
+
+        enum CatchUpPhase { Idle, Asked, Verifying }
+        CatchUpPhase _catchUp;
+        double _catchUpSince, _lastAutoCatchUp = -1000, _checkAskedAt = -1000, _checkAnsweredAt = -1000;
+        bool _catchUpFromButton;
+        string _catchUpId = "";
+        int _catchUpSerial, _bulkSerial;
+        HashSet<string> _catchUpFirstDiffs;   // null until the first check after applying
+        readonly Dictionary<string, int> _keyStreak = new Dictionary<string, int>();   // client: key -> checks in a row it differed
+        int _lastDiffCount = -1, _lastPersistent;
+        Dictionary<string, string> _lastHostDigest, _lastMyDigest;
+        double _lastReportAt = -1000, _lastAutoReportAt = -1000;
+        readonly Dictionary<int, double> _catchUpAnsweredAt = new Dictionary<int, double>();   // host: player -> time
+        readonly Dictionary<int, double> _reportWrittenAt = new Dictionary<int, double>();     // host: player -> time
+        readonly Dictionary<int, string> _playerLight = new Dictionary<int, string>();         // host: player -> their light code
+        string _lightSent = ""; double _lightSentAt = -1000;
+        readonly Bulk.Assembler _bulkIn = new Bulk.Assembler();
+        // host: the save kept ready
+        bool _readySaving;
+        double _readyDueAt = -1, _readyAt = -1;
+        string _readyPath;
+        Dictionary<string, string> _readyStory, _savingStory;
+
+        void ResetRecover()
+        {
+            _catchUp = CatchUpPhase.Idle; _catchUpFirstDiffs = null; _lastAutoCatchUp = -1000; _checkAskedAt = -1000; _checkAnsweredAt = -1000;
+            _keyStreak.Clear(); _lastDiffCount = -1; _lastPersistent = 0; _lastHostDigest = null; _lastMyDigest = null;
+            _lastReportAt = -1000; _lastAutoReportAt = -1000; _catchUpAnsweredAt.Clear(); _reportWrittenAt.Clear(); _playerLight.Clear();
+            _lightSent = ""; _lightSentAt = -1000; _bulkIn.Clear();
+            _readySaving = false; _readyDueAt = -1; _readyAt = -1; _readyPath = null; _readyStory = null; _savingStory = null;
+            CatchUpsAsked = CatchUpsApplied = CatchUpsFixed = CatchUpFallbacks = ReadySavesMade = ReadySavesSent = DiffReportsWritten = 0;
+        }
+
+        // ---- the sync light
+
+        /// <summary>What the corner light shows: Level 0 = nothing to show, 1 green, 2 yellow, 3 red.</summary>
+        public struct SyncLightInfo { public int Level; public string Text; }
+
+        public SyncLightInfo SyncLight
+        {
+            get
+            {
+                if (Mode == SessionMode.Offline)
+                    return Rejoining ? Light(3, "Co-op: reconnecting to the host...") : Light(0, "");
+                string delay = RoundTripSeconds >= 0 ? " | " + Math.Round(RoundTripSeconds * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture) + " ms" : "";
+                if (Mode == SessionMode.Client)
+                {
+                    if (!_welcomed) return Light(2, "Co-op: joining...");
+                    string head = "Co-op client" + delay + " | ";
+                    if (_hostLoading) return Light(2, head + "the host is loading");
+                    if (_now - _lastHeardHost > HostQuietSeconds) return Light(3, head + "no word from the host");
+                    if (!_game.InGame || _incomingSave != null) return Light(2, head + "loading");
+                    if (AreaMismatch) return Light(3, head + "the host is in another area");
+                    if (_catchUp != CatchUpPhase.Idle) return Light(2, head + "catching up");
+                    if (_repairAskDue > _now) return Light(2, head + "correcting the story");
+                    if (_resyncAnswerDue > _now || SaveNotice.StartsWith("Asked the host for a fresh save")) return Light(2, head + "waiting for the host's save");
+                    if (_lastDiffCount < 0) return Light(2, head + "no state check yet");
+                    if (_lastDiffCount == 0) return Light(1, head + "in step");
+                    string n = _lastDiffCount + (_lastDiffCount == 1 ? " difference" : " differences");
+                    return _lastPersistent > 0 || _fruitlessReloads > MaxFruitlessReloads ? Light(3, head + n) : Light(2, head + n);
+                }
+                // Host: the worst of what the players report.
+                if (_connToPlayer.Count == 0) return Light(1, "Co-op host | nobody joined yet");
+                int level = 1;
+                var said = new List<string>();
+                foreach (var kv in _connToPlayer)
+                {
+                    bool loading; _connLoading.TryGetValue(kv.Key, out loading);
+                    string code;
+                    if (loading || _awaitingReady.Contains(kv.Value.Id)) code = "load";
+                    else if (!_playerLight.TryGetValue(kv.Value.Id, out code)) code = "none";
+                    int l; string words = LightWords(code, out l);
+                    if (l > 1) said.Add(kv.Value.Name + " " + words);
+                    level = Math.Max(level, l);
+                }
+                if (HandoffPending) { level = Math.Max(level, 2); said.Insert(0, "sending a save"); }
+                string players = _connToPlayer.Count + " joined";
+                return Light(level, "Co-op host" + delay + " | " + players + " | " + (said.Count == 0 ? "in step" : string.Join(", ", said.Take(2).ToArray()) + (said.Count > 2 ? "..." : "")));
+            }
+        }
+
+        static SyncLightInfo Light(int level, string text) { return new SyncLightInfo { Level = level, Text = text }; }
+
+        /// <summary>A client's light code (sent to the host) in words, with its colour.</summary>
+        static string LightWords(string code, out int level)
+        {
+            level = 2;
+            if (code == "ok") { level = 1; return "in step"; }
+            if (code == "load") return "loading";
+            if (code == "fix") return "correcting";
+            if (code == "none") return "no check yet";
+            int colon = code.IndexOf(':');
+            if (colon > 0)
+            {
+                if (code.StartsWith("red")) level = 3;
+                return code.Substring(colon + 1) + " differ";
+            }
+            return code;
+        }
+
+        /// <summary>Client: this copy's light in a few letters, for the host's light.</summary>
+        string LightCode()
+        {
+            if (!_game.InGame || _incomingSave != null) return "load";
+            if (_catchUp != CatchUpPhase.Idle || _repairAskDue > _now || _resyncAnswerDue > _now) return "fix";
+            if (_lastDiffCount < 0) return "none";
+            if (_lastDiffCount == 0) return "ok";
+            return (_lastPersistent > 0 ? "red:" : "diff:") + _lastDiffCount;
+        }
+
+        // ---- every frame
+
+        void RecoverTick()
+        {
+            if (Mode == SessionMode.Host) { HostReadySaveTick(); return; }
+            if (Mode != SessionMode.Client || !_welcomed) return;
+            if (!_game.InGame)
+            {
+                // A loading screen: what was counted before it no longer says anything.
+                _keyStreak.Clear(); _lastDiffCount = -1; _lastPersistent = 0;
+                if (_catchUp != CatchUpPhase.Idle) { _catchUp = CatchUpPhase.Idle; _game.Log("Co-op: catch-up dropped: this copy is loading"); }
+            }
+            else if (_catchUp == CatchUpPhase.Asked && _now - _catchUpSince > CatchUpAnswerSeconds)
+                CatchUpFailed("no answer from the host in " + CatchUpAnswerSeconds + " s");
+            else if (_catchUp == CatchUpPhase.Verifying && _now - _catchUpSince > CatchUpVerifySeconds)
+                CatchUpFailed("no state check confirmed it within " + CatchUpVerifySeconds + " s");
+            else if (_catchUp == CatchUpPhase.Verifying && _now - _checkAskedAt > 6) AskCheck();
+
+            string light = LightCode();
+            if (light != _lightSent && _now - _lightSentAt >= 2)
+            {
+                _lightSent = light; _lightSentAt = _now;
+                _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = LightTopic, Values = new Dictionary<string, string> { { "state", light } } }));
+            }
+        }
+
+        void AskCheck()
+        {
+            _checkAskedAt = _now;
+            _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = CatchUpCheckTopic, Values = new Dictionary<string, string>() }));
+        }
+
+        // ---- messages (both sides)
+
+        void OnRecoverMessage(string topic, Dictionary<string, string> v, int fromPlayer, int conn)
+        {
+            v = _bulkIn.Add(fromPlayer.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + topic, v, _now);
+            if (v == null) return;   // more parts to come
+            if (Mode == SessionMode.Host)
+            {
+                PlayerInfo player = Players.FirstOrDefault(p => p.Id == fromPlayer);
+                if (player == null) return;
+                switch (topic)
+                {
+                    case CatchUpAskTopic: AnswerCatchUp(conn, player, v); break;
+                    case CatchUpCheckTopic: if (_now - _checkAnsweredAt >= 1) { _checkAnsweredAt = _now; _digestUrgent = true; } break;
+                    case ReportTopic: WritePlayerReport(player, v); break;
+                    case LightTopic: { string s; if (v.TryGetValue("state", out s) && s.Length <= 16) _playerLight[player.Id] = s; break; }
+                }
+            }
+            else if (topic == CatchUpPackTopic) OnCatchUpPack(v);
+        }
+
+        /// <summary>
+        /// The one place this thread's big payloads go out: in parts of at most about 50 KB, as ordinary game messages.
+        /// Thread "lanes" adds a low-priority lane for bulk data; the merger switches this method to it.
+        /// </summary>
+        void SendBulk(int conn, string topic, Dictionary<string, string> values)
+        {
+            string id = (++_bulkSerial).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            foreach (Dictionary<string, string> part in Bulk.Split(values, id, BulkPartBytes, BulkPartValues))
+                _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Game, Text = topic, Values = part }));
+        }
+
+        // ---- catch-up, client
+
+        /// <summary>Client: ask the host for its full current state now (test bot and window). False if not possible.</summary>
+        public bool CatchUpNow() { return _catchUp == CatchUpPhase.Idle && StartCatchUp("asked for directly", false); }
+
+        bool StartCatchUp(string reason, bool fromButton)
+        {
+            if (fromButton && !CatchUpFirst) return false;
+            if (!(_game is IRecoverGame) || Mode != SessionMode.Client || !_welcomed || !_game.InGame || AreaMismatch || _incomingSave != null) return false;
+            _catchUpId = LocalId + "-" + (++_catchUpSerial);
+            _catchUp = CatchUpPhase.Asked; _catchUpSince = _now; _catchUpFromButton = fromButton; _catchUpFirstDiffs = null;
+            CatchUpsAsked++;
+            var story = new List<string>();
+            if (_lastHostDigest != null && _lastMyDigest != null)
+                foreach (string line in DigestDifferences(_lastHostDigest, _lastMyDigest)) { string k = KeyOf(line); if (k.StartsWith(StoryPrefix)) story.Add(k); }
+            _game.Log("Co-op: asking the host for its full current state, to catch up without a reload (" + reason + ")");
+            SaveNotice = "Catching up with the host's current state" + (fromButton ? " (its save only if that is not enough)..." : "...");
+            _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = CatchUpAskTopic, Values = new Dictionary<string, string> { { "id", _catchUpId }, { "story", string.Join(",", story.ToArray()) } } }));
+            return true;
+        }
+
+        void OnCatchUpPack(Dictionary<string, string> v)
+        {
+            string id; v.TryGetValue("id", out id);
+            if (_catchUp != CatchUpPhase.Asked || id != _catchUpId) { _game.Log("Co-op: a catch-up package arrived that is no longer waited for; ignored"); return; }
+            string refuse;
+            if (v.TryGetValue("refuse", out refuse)) { CatchUpFailed("the host could not collect its state now (" + refuse + ")"); return; }
+            if (!_game.InGame || AreaMismatch || _incomingSave != null || _game.StoryBusy) { CatchUpFailed("this copy is loading, in a conversation or in another area"); return; }
+            // What the players chose not to share is not shared here either.
+            if (!SyncBelongings)
+                foreach (string k in v.Keys.Where(k => k == "inv" || k == "flags" || k.StartsWith("eq:", StringComparison.Ordinal) || k.StartsWith("f:", StringComparison.Ordinal)).ToList()) v.Remove(k);
+            // Leave alone what this copy is still waiting for the host to confirm (a pickup, a deal).
+            if (_tradeHoldUntil > _now) v.Remove("inv");
+            v["keep"] = string.Join(",", _lootGrace.Where(kv => kv.Value > _now).Select(kv => kv.Key).ToArray());
+            if (_goldGraceUntil > _now) v["keepgold"] = "1";
+            bool ok; string summary;
+            try { ok = ((IRecoverGame)_game).ApplyCatchUp(v, out summary); }
+            catch (Exception ex) { ok = false; summary = "failed: " + ex.Message; }
+            _prevLocal = null;   // what the package changed was not picked up here
+            if (!ok) { CatchUpFailed("refused here: " + summary); return; }
+            CatchUpsApplied++;
+            LastCatchUp = summary ?? "";
+            _game.Log("Co-op: caught up from the host's current state: " + LastCatchUp + "; checking whether that was enough");
+            _catchUp = CatchUpPhase.Verifying; _catchUpSince = _now; _catchUpFirstDiffs = null;
+            AskCheck();
+        }
+
+        void CatchUpFailed(string why)
+        {
+            bool fromButton = _catchUpFromButton;
+            _catchUp = CatchUpPhase.Idle;
+            LastCatchUp = "not enough: " + why;
+            if (fromButton)
+            {
+                CatchUpFallbacks++;
+                _game.Log("Co-op: catching up did not put this copy in step (" + why + "); asking for the host's save");
+                SendResync(false);
+            }
+            else
+            {
+                _game.Log("Co-op: catching up did not put this copy in step (" + why + "); not reloading by itself - press 'Out of step?' if it matters");
+                SaveNotice = "Still out of step after catching up (" + why + "). Press 'Out of step?' to load the host's save.";
+            }
+        }
+
+        /// <summary>Client, after every state check: the catch-up's verdict, difference reports, the automatic catch-up.</summary>
+        void RecoverAfterCheck(Dictionary<string, string> host, Dictionary<string, string> mine, List<string> differences)
+        {
+            _lastHostDigest = host; _lastMyDigest = mine;
+            var keys = differences.Select(KeyOf).Distinct().ToList();
+            _lastDiffCount = keys.Count;
+            foreach (string k in _keyStreak.Keys.ToList()) if (!keys.Contains(k)) _keyStreak.Remove(k);
+            foreach (string k in keys) { int n; _keyStreak.TryGetValue(k, out n); _keyStreak[k] = n + 1; }
+            _lastPersistent = keys.Count(k => _keyStreak[k] >= 2);
+            var nonStory = keys.Where(k => !k.StartsWith(StoryPrefix)).ToList();
+
+            if (_catchUp == CatchUpPhase.Verifying && _now - _catchUpSince >= CatchUpVerifyDelay)
+            {
+                // Two checks: a difference still there in both is real; one that came and went was a passing value.
+                var still = _catchUpFirstDiffs == null ? keys : keys.Where(_catchUpFirstDiffs.Contains).ToList();
+                if (still.Count == 0)
+                {
+                    _catchUp = CatchUpPhase.Idle;
+                    CatchUpsFixed++;
+                    _game.Log("Co-op: in step with the host again after catching up; no reload needed");
+                    SaveNotice = "Caught up with the host without a reload.";
+                }
+                else if (_catchUpFirstDiffs == null) { _catchUpFirstDiffs = new HashSet<string>(keys); AskCheck(); }
+                else CatchUpFailed(still.Count + " value(s) still differ: " + string.Join(", ", still.Take(8).ToArray()));
+            }
+
+            if (nonStory.Any(k => _keyStreak[k] >= 2) && _now - _lastAutoReportAt >= ReportAutoGapSeconds)
+            {
+                _lastAutoReportAt = _now;
+                RecoverReport("a state check failed twice in a row (" + string.Join(", ", nonStory.Where(k => _keyStreak[k] >= 2).Take(8).ToArray()) + ")", host, mine);
+            }
+
+            if (AutoCatchUp && _catchUp == CatchUpPhase.Idle && !_game.StoryBusy && _incomingSave == null && _now >= _resyncAnswerDue && !AutoCatchUpBusy()
+                && _now - _arrivedAt >= ClientSettleSeconds && _now - _lastAutoCatchUp >= AutoCatchUpGapSeconds)
+            {
+                var lasting = nonStory.Where(k => _keyStreak[k] >= AutoCatchUpChecks).ToList();
+                if (lasting.Count > 0)
+                {
+                    _lastAutoCatchUp = _now;
+                    StartCatchUp(lasting.Count + " value(s) differed in " + AutoCatchUpChecks + " checks in a row: " + string.Join(", ", lasting.Take(6).ToArray()), false);
+                }
+            }
+        }
+
+        bool AutoCatchUpBusy()
+        {
+            try { var rg = _game as IRecoverGame; return rg == null || rg.BusyForAutoCatchUp; } catch (Exception) { return true; }
+        }
+
+        static string KeyOf(string differenceLine) { int i = differenceLine.IndexOf(": ", StringComparison.Ordinal); return i < 0 ? differenceLine : differenceLine.Substring(0, i); }
+
+        // ---- catch-up, host
+
+        void AnswerCatchUp(int conn, PlayerInfo player, Dictionary<string, string> v)
+        {
+            string id; v.TryGetValue("id", out id);
+            var answer = new Dictionary<string, string>();
+            double last;
+            var rg = _game as IRecoverGame;
+            if (_catchUpAnsweredAt.TryGetValue(player.Id, out last) && _now - last < CatchUpAnswerGapSeconds) answer["refuse"] = "asked again too soon";
+            else if (rg == null) answer["refuse"] = "not supported";
+            else if (!_game.InGame || _game.StoryBusy) answer["refuse"] = "the host is loading or in a conversation";
+            else
+            {
+                _catchUpAnsweredAt[player.Id] = _now;
+                string story; v.TryGetValue("story", out story);
+                var storyKeys = string.IsNullOrEmpty(story) ? new List<string>() : story.Split(',').Where(k => k.StartsWith(StoryPrefix)).Distinct().ToList();
+                Dictionary<string, string> package = null;
+                try { package = rg.GetCatchUp(storyKeys); }
+                catch (Exception ex) { _game.Log("Co-op: could not collect the state for " + player.Name + "'s catch-up: " + ex.Message); }
+                if (package == null) answer["refuse"] = "its state could not be collected now";
+                else answer = package;
+            }
+            answer["id"] = id ?? "";
+            string refused; answer.TryGetValue("refuse", out refused);
+            _game.Log("Co-op: " + player.Name + " asked for the full current state to catch up; " + (refused != null ? "refused: " + refused : "sending " + answer.Count + " values"));
+            SendBulk(conn, CatchUpPackTopic, answer);
+        }
+
+        // ---- difference reports
+
+        /// <summary>Write a difference report now, whatever the timers say (window button, test bot). Returns the path or "".</summary>
+        public string WriteDiffReportNow(string why)
+        {
+            _lastReportAt = -1000;
+            string before = LastDiffReport;
+            RecoverReport(why, null, null);
+            return LastDiffReport == before ? "" : LastDiffReport;
+        }
+
+        void RecoverReport(string reason, Dictionary<string, string> host, Dictionary<string, string> mine)
+        {
+            var rg = _game as IRecoverGame;
+            if (rg == null || !WriteDiffReports || Mode == SessionMode.Offline || DiffReportsWritten >= MaxReportsPerSession || _now - _lastReportAt < ReportGapSeconds) return;
+            _lastReportAt = _now;
+            if (mine == null) mine = _game.InGame ? SafeDigest() : _lastMyDigest;
+            if (Mode == SessionMode.Host)
+            {
+                WriteReport(rg, "the host (" + _localName + ")", reason, mine, null, "host", "-", "");
+                return;
+            }
+            if (host == null) host = _lastHostDigest;
+            WriteReport(rg, _localName + " (player " + LocalId + ")", reason, host, mine, "host, as last received", "this copy", "");
+            if (!_welcomed || mine == null) return;
+            // The host writes its own, with its digest of now next to this one.
+            var v = new Dictionary<string, string> { { "reason", reason } };
+            foreach (var kv in mine) v["d:" + kv.Key] = kv.Value;
+            if (host != null) v["diffs"] = string.Join("\n", DigestDifferences(host, mine).ToArray());
+            SendBulk(_hostConn, ReportTopic, v);
+        }
+
+        void WritePlayerReport(PlayerInfo player, Dictionary<string, string> v)
+        {
+            var rg = _game as IRecoverGame;
+            double last;
+            if (rg == null || !WriteDiffReports || DiffReportsWritten >= MaxReportsPerSession) return;
+            if (_reportWrittenAt.TryGetValue(player.Id, out last) && _now - last < ReportGapSeconds) return;
+            _reportWrittenAt[player.Id] = _now;
+            var theirs = new Dictionary<string, string>();
+            foreach (var kv in v) if (kv.Key.StartsWith("d:", StringComparison.Ordinal)) theirs[kv.Key.Substring(2)] = kv.Value;
+            string reason, diffs;
+            v.TryGetValue("reason", out reason); v.TryGetValue("diffs", out diffs);
+            WriteReport(rg, "the host (" + _localName + ") for " + player.Name, player.Name + " reported: " + (reason ?? ""), _game.InGame ? SafeDigest() : null, theirs, "host, now", player.Name + ", as sent",
+                string.IsNullOrEmpty(diffs) ? "" : "What " + player.Name + "'s copy found different at its last check:" + Environment.NewLine + "  " + diffs.Replace("\n", Environment.NewLine + "  ") + Environment.NewLine);
+        }
+
+        void WriteReport(IRecoverGame rg, string by, string reason, Dictionary<string, string> host, Dictionary<string, string> other, string hostLabel, string otherLabel, string extra)
+        {
+            try
+            {
+                string text = DiffReportText(by, reason, host, other, hostLabel, otherLabel, RoundTripSeconds, LastStateCheck ?? "", rg.RecentLog(80), extra);
+                string name = "diff-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) + "-" + (Mode == SessionMode.Host ? "host" : "p" + LocalId) + ".txt";
+                string path = rg.WriteDiffReport(name, text);
+                if (string.IsNullOrEmpty(path)) return;
+                DiffReportsWritten++;
+                LastDiffReport = path;
+                _game.Log("Co-op: difference report written (" + reason + "): " + path);
+            }
+            catch (Exception ex) { _game.Log("Co-op: could not write a difference report: " + ex.Message); }
+        }
+
+        Dictionary<string, string> SafeDigest()
+        {
+            try { return _game.GetDigest(); } catch (Exception ex) { _game.Log("Co-op: could not read this copy's state summary: " + ex.Message); return null; }
+        }
+
+        /// <summary>The values that differ between two state summaries, as "key: host=.. here=..", the way the state check counts them.</summary>
+        public static List<string> DigestDifferences(Dictionary<string, string> host, Dictionary<string, string> mine)
+        {
+            var list = new List<string>();
+            if (host == null || mine == null) return list;
+            foreach (var kv in host.OrderBy(x => x.Key, StringComparer.Ordinal))
+            {
+                if (IsReportOnly(kv.Key)) continue;
+                string here;
+                if (!mine.TryGetValue(kv.Key, out here)) list.Add(kv.Key + ": host=" + kv.Value + " here=(none)");
+                else if (here != kv.Value && !CloseEnough(kv.Key, kv.Value, here)) list.Add(kv.Key + ": host=" + kv.Value + " here=" + here);
+            }
+            foreach (var kv in mine.OrderBy(x => x.Key, StringComparer.Ordinal))
+                if (!IsReportOnly(kv.Key) && !host.ContainsKey(kv.Key)) list.Add(kv.Key + ": host=(none) here=" + kv.Value);
+            return list;
+        }
+
+        /// <summary>The text of a difference report. Game-free, so it can be tested.</summary>
+        public static string DiffReportText(string by, string reason, Dictionary<string, string> host, Dictionary<string, string> other, string hostLabel, string otherLabel,
+            double roundTripSeconds, string lastCheck, IEnumerable<string> recent, string extra)
+        {
+            var nl = Environment.NewLine;
+            var t = new System.Text.StringBuilder();
+            t.Append("Kingmaker Co-op difference report").Append(nl);
+            t.Append("Written ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)).Append(" by ").Append(by).Append(nl);
+            t.Append("Reason: ").Append(reason).Append(nl);
+            t.Append("Round trip: ").Append(roundTripSeconds >= 0 ? Math.Round(roundTripSeconds * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture) + " ms" : "not measured").Append(nl);
+            t.Append("Last state check here: ").Append(string.IsNullOrEmpty(lastCheck) ? "(none)" : lastCheck).Append(nl).Append(nl);
+            if (host != null && other != null)
+            {
+                List<string> diffs = DigestDifferences(host, other);
+                t.Append("Values that differ (").Append(diffs.Count).Append("), ").Append(hostLabel).Append(" vs ").Append(otherLabel).Append(":").Append(nl);
+                foreach (string d in diffs) t.Append("  ").Append(d).Append(nl);
+                var notes = host.Where(kv => IsReportOnly(kv.Key)).Select(kv => { string o; return other.TryGetValue(kv.Key, out o) && o == kv.Value ? null : kv.Key + ": host=" + kv.Value + " here=" + (o ?? "(none)"); }).Where(x => x != null).ToList();
+                if (notes.Count > 0) { t.Append("Report-only values that differ:").Append(nl); foreach (string n in notes) t.Append("  ").Append(n).Append(nl); }
+                t.Append(nl);
+            }
+            if (!string.IsNullOrEmpty(extra)) t.Append(extra).Append(nl);
+            Action<string, Dictionary<string, string>> dump = (label, d) =>
+            {
+                if (d == null) { t.Append("State summary, ").Append(label).Append(": (not available)").Append(nl).Append(nl); return; }
+                t.Append("State summary, ").Append(label).Append(" (").Append(d.Count).Append(" values):").Append(nl);
+                foreach (var kv in d.OrderBy(x => x.Key, StringComparer.Ordinal)) t.Append("  ").Append(kv.Key).Append(" = ").Append(kv.Value).Append(nl);
+                t.Append(nl);
+            };
+            dump(hostLabel, host);
+            if (other != null) dump(otherLabel, other);
+            t.Append("Recent log here (corrections and notes, oldest first):").Append(nl);
+            if (recent != null) foreach (string line in recent) t.Append("  ").Append(line).Append(nl);
+            return t.ToString();
+        }
+
+        // ---- a save kept ready (host)
+
+        /// <summary>Host (test bot, window): make the save kept ready at the next quiet moment.</summary>
+        public bool MakeReadySaveNow()
+        {
+            if (Mode != SessionMode.Host || !(_game is IRecoverGame)) return false;
+            _readyDueAt = _now;
+            return true;
+        }
+
+        void HostReadySaveTick()
+        {
+            double interval = ReadySaveMinutes * 60;
+            if (_readySaving)
+            {
+                if (_game.SaveInProgress) return;
+                _readySaving = false;
+                RecoverSaveFinished();
+                if (_readyPath != null) { ReadySavesMade++; _game.Log("Co-op: a co-op save is kept ready for a quick resync (" + Path.GetFileName(_readyPath) + ")"); }
+                return;
+            }
+            if (_readyDueAt < 0 && interval > 0) _readyDueAt = _now + interval;
+            if (_connToPlayer.Count == 0) { if (interval > 0) _readyDueAt = Math.Max(_readyDueAt, _now + interval); return; }
+            if (_readyDueAt < 0 || _now < _readyDueAt) return;
+            if (_handoff != Handoff.Idle || _saveQueue.Count > 0 || _awaitingReady.Count > 0 || _connLoading.Values.Any(x => x) || !_game.InGame || _game.StoryBusy) return;
+            var rg = _game as IRecoverGame;
+            if (rg == null || !rg.QuietForReadySave) return;
+            bool started;
+            try { started = _game.BeginSave(); }
+            catch (Exception ex) { _game.Log("Co-op: could not make the save kept ready: " + ex.Message); _readyDueAt = _now + 60; return; }
+            if (!started) { _readyDueAt = _now + 30; return; }
+            _readySaving = true;
+            RecoverSaveStarted();
+            _game.Log("Co-op: making a co-op save to keep ready (a quiet moment; every " + ReadySaveMinutes + " min while someone is joined)");
+        }
+
+        /// <summary>Host: a co-op save was just started; note the story as it is in it.</summary>
+        void RecoverSaveStarted()
+        {
+            _savingStory = _game is IRecoverGame ? StoryPart(SafeDigest()) : null;
+        }
+
+        /// <summary>Host: a co-op save has been written; it is the one kept ready from now on.</summary>
+        void RecoverSaveFinished()
+        {
+            var rg = _game as IRecoverGame;
+            Dictionary<string, string> story = _savingStory;
+            _savingStory = null;
+            if (ReadySaveMinutes > 0) _readyDueAt = _now + ReadySaveMinutes * 60;
+            if (rg == null || story == null) return;
+            string path = null;
+            try { path = rg.LastCoopSavePath; } catch (Exception) { }
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+            _readyPath = path; _readyStory = story; _readyAt = _now;
+        }
+
+        /// <summary>The values a save kept ready must still share with the game for it to be sent: area, story, dead units.</summary>
+        static Dictionary<string, string> StoryPart(Dictionary<string, string> digest)
+        {
+            if (digest == null) return null;
+            return digest.Where(kv => kv.Key == "area" || kv.Key == "units.dead" || kv.Key.StartsWith(StoryPrefix, StringComparison.Ordinal)).ToDictionary(kv => kv.Key, kv => kv.Value);
+        }
+
+        /// <summary>Host, when a player asks for a save: send the one kept ready at once if nothing in the story has changed since.</summary>
+        bool TrySendReadySave(string playerName)
+        {
+            if (_readyPath == null || ReadySaveMinutes <= 0 || _handoff != Handoff.Idle || _saveQueue.Count > 0 || _readySaving || !_game.InGame || _game.StoryBusy) return false;
+            if (!File.Exists(_readyPath)) { _readyPath = null; return false; }
+            Dictionary<string, string> now = StoryPart(SafeDigest());
+            if (now == null) return false;
+            var changed = DigestDifferences(_readyStory, now).Select(KeyOf).ToList();
+            if (changed.Count > 0)
+            {
+                _game.Log("Co-op: the save kept ready is out of date (" + string.Join(", ", changed.Take(6).ToArray()) + " changed since); making a fresh one");
+                _readyPath = null;
+                return false;
+            }
+            _game.Log("Co-op: " + playerName + " asked for a save; sending the one kept ready (made " + Math.Round((_now - _readyAt) / 60, 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + " min ago, story unchanged since) instead of making a new one");
+            SendSaveFile(new FileInfo(_readyPath));
+            if (_saveQueue.Count == 0) return false;   // could not be read: make a fresh one as before
+            ReadySavesSent++;
+            _digestUrgent = true;
+            return true;
+        }
     }
 }
 
@@ -1983,6 +2614,115 @@ namespace KingmakerCoop
             }
             if (File.Exists(path)) File.Delete(path);
             File.Move(temp, path);
+        }
+    }
+}
+
+namespace KingmakerCoop
+{
+    /// <summary>
+    /// Thread "recover": a large set of named values cut into game messages of a bounded size, and put together again
+    /// on the other side. A value too long for one message is cut into pieces too. Game-free, so it can be tested.
+    /// Reserved keys: "bulk.id", "bulk.part", "bulk.of", and any key holding the character U+0001.
+    /// </summary>
+    public static class Bulk
+    {
+        const char Cut = '\u0001';
+
+        static int Bytes(string s) { return System.Text.Encoding.UTF8.GetByteCount(s ?? "") + 5; }
+
+        public static List<Dictionary<string, string>> Split(Dictionary<string, string> values, string id, int maxBytes, int maxValues)
+        {
+            int pieceChars = Math.Max(16, maxBytes / 4);   // a character is at most 3 bytes in UTF-8 (4 for a pair, cut never splits one)
+            var items = new List<KeyValuePair<string, string>>();
+            foreach (var kv in values)
+            {
+                string v = kv.Value ?? "";
+                if (Bytes(kv.Key) + Bytes(v) <= maxBytes / 2) { items.Add(new KeyValuePair<string, string>(kv.Key, v)); continue; }
+                int n = 0;
+                for (int at = 0; at < v.Length; n++)
+                {
+                    int len = Math.Min(pieceChars, v.Length - at);
+                    if (at + len < v.Length && char.IsHighSurrogate(v[at + len - 1])) len--;
+                    items.Add(new KeyValuePair<string, string>(kv.Key + Cut + n.ToString(System.Globalization.CultureInfo.InvariantCulture), v.Substring(at, len)));
+                    at += len;
+                }
+                items.Add(new KeyValuePair<string, string>(kv.Key + Cut + "n", n.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            }
+            var parts = new List<Dictionary<string, string>>();
+            var part = new Dictionary<string, string>();
+            int size = 0;
+            foreach (var kv in items)
+            {
+                int b = Bytes(kv.Key) + Bytes(kv.Value);
+                if (part.Count > 0 && (size + b > maxBytes || part.Count >= maxValues - 3)) { parts.Add(part); part = new Dictionary<string, string>(); size = 0; }
+                part[kv.Key] = kv.Value; size += b;
+            }
+            parts.Add(part);
+            for (int i = 0; i < parts.Count; i++)
+            {
+                parts[i]["bulk.id"] = id;
+                parts[i]["bulk.part"] = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                parts[i]["bulk.of"] = parts.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+            return parts;
+        }
+
+        /// <summary>Collects parts per sender. A set that never completes is dropped after two minutes.</summary>
+        public class Assembler
+        {
+            class Pending { public double Started; public int Of; public long Size; public readonly Dictionary<int, Dictionary<string, string>> Parts = new Dictionary<int, Dictionary<string, string>>(); }
+            readonly Dictionary<string, Pending> _pending = new Dictionary<string, Pending>();
+            const double KeepSeconds = 120;
+            const long MaxBytes = 64L * 1024 * 1024;
+
+            public void Clear() { _pending.Clear(); }
+
+            /// <summary>One message in; the whole set when it is complete (a message that is not a part comes straight back), else null.</summary>
+            public Dictionary<string, string> Add(string from, Dictionary<string, string> part, double now)
+            {
+                string id, ps, ofs;
+                if (part == null || !part.TryGetValue("bulk.id", out id)) return part;
+                int index, of;
+                if (!part.TryGetValue("bulk.part", out ps) || !part.TryGetValue("bulk.of", out ofs)
+                    || !int.TryParse(ps, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out index)
+                    || !int.TryParse(ofs, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out of)
+                    || of < 1 || of > 20000 || index < 0 || index >= of) return null;
+                foreach (string stale in _pending.Where(kv => now - kv.Value.Started > KeepSeconds).Select(kv => kv.Key).ToList()) _pending.Remove(stale);
+                string key = from + "|" + id;
+                Pending p;
+                if (!_pending.TryGetValue(key, out p) || p.Of != of) { p = new Pending { Started = now, Of = of }; _pending[key] = p; }
+                foreach (var kv in part) p.Size += (kv.Key.Length + (kv.Value ?? "").Length) * 2;
+                if (_pending.Values.Sum(x => x.Size) > MaxBytes) { _pending.Clear(); return null; }
+                p.Parts[index] = part;
+                if (p.Parts.Count < of) return null;
+                _pending.Remove(key);
+
+                var merged = new Dictionary<string, string>();
+                var pieces = new Dictionary<string, SortedDictionary<int, string>>();
+                var counts = new Dictionary<string, int>();
+                for (int i = 0; i < of; i++)
+                    foreach (var kv in p.Parts[i])
+                    {
+                        if (kv.Key == "bulk.id" || kv.Key == "bulk.part" || kv.Key == "bulk.of") continue;
+                        int cut = kv.Key.LastIndexOf(Cut);
+                        if (cut < 0) { merged[kv.Key] = kv.Value; continue; }
+                        string name = kv.Key.Substring(0, cut), tail = kv.Key.Substring(cut + 1);
+                        int n;
+                        if (tail == "n") { if (int.TryParse(kv.Value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n)) counts[name] = n; continue; }
+                        if (!int.TryParse(tail, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n)) continue;
+                        SortedDictionary<int, string> list;
+                        if (!pieces.TryGetValue(name, out list)) pieces[name] = list = new SortedDictionary<int, string>();
+                        list[n] = kv.Value;
+                    }
+                foreach (var kv in pieces)
+                {
+                    int want;
+                    if (!counts.TryGetValue(kv.Key, out want) || kv.Value.Count != want) continue;   // incomplete value: left out
+                    merged[kv.Key] = string.Concat(kv.Value.Values.ToArray());
+                }
+                return merged;
+            }
         }
     }
 }

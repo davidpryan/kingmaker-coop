@@ -180,6 +180,7 @@ namespace KingmakerCoop
             Hook(harmony, "save folder, new saves", saves, "PrepareSave", new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "NothingPrefix", true, "NewSaveFix");
 #if !COOP_STUBS
             InstallGapHooks(harmony);
+            InstallRecoverHooks(harmony);
             InstallConfirmHooks(harmony);
             InstallPlayersHooks(harmony);
             InstallLocalHooks(harmony);
@@ -256,6 +257,7 @@ namespace KingmakerCoop
                 _bridge.Log("Unloading for a reload");
                 Application.quitting -= OnQuitting;
                 _session.Stop();
+                RecoverUnload();
                 if (_harmony != null) _harmony.UnpatchAll(modEntry.Info.Id);
             }
             catch (Exception ex) { modEntry.Logger.Log("Unload failed: " + ex); }
@@ -436,6 +438,7 @@ namespace KingmakerCoop
                 if (GUILayout.Button("Out of step? Ask the host for a fresh save", GUILayout.Width(300))) _session.RequestResync();
             }
             if (!string.IsNullOrEmpty(_session.SaveNotice)) GUILayout.Label(_session.SaveNotice);
+            RecoverGUI();
 
             // ---- what is shared live
             _session.SyncBelongings = GUILayout.Toggle(_session.SyncBelongings, " Share inventory, gold, experience and equipment live (same setting on every machine)");
@@ -746,6 +749,85 @@ namespace KingmakerCoop
             return int.TryParse(_port, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out port) && port > 0 && port < 65536
                 ? port : Protocol.DefaultPort;
         }
+        #region recover
+        // ---------------------------------------------------------------- recover: the sync light, catch-up and reports in the window
+#if !COOP_STUBS
+        const string SyncLightName = "KingmakerCoop.SyncLight";
+        static GameObject _syncLight;
+
+        /// <summary>Thread "recover": no game hooks. Puts the sync light on screen (its own object, drawn with Unity's
+        /// immediate-mode GUI outside the mod manager's window), replacing one left by an earlier copy of the mod.</summary>
+        static void InstallRecoverHooks(HarmonyInstance harmony)
+        {
+            try
+            {
+                GameObject old = GameObject.Find(SyncLightName);
+                if (old != null) UnityEngine.Object.Destroy(old);
+                _syncLight = new GameObject(SyncLightName);
+                UnityEngine.Object.DontDestroyOnLoad(_syncLight);
+                _syncLight.AddComponent<SyncLightView>();
+            }
+            catch (Exception ex) { _mod.Logger.Log("Co-op: the sync light could not be put on screen: " + ex.Message); }
+        }
+#endif
+
+        /// <summary>From OnUnload: take the sync light off the screen.</summary>
+        static void RecoverUnload()
+        {
+#if !COOP_STUBS
+            try { if (_syncLight != null) UnityEngine.Object.Destroy(_syncLight); } catch (Exception) { }
+            _syncLight = null;
+#endif
+        }
+
+        /// <summary>What the corner light shows now (Level 0: nothing).</summary>
+        internal static Session.SyncLightInfo SyncLightNow()
+        {
+            if (!_enabled || _session == null || !GameBridge.ShowSyncLight) return new Session.SyncLightInfo();
+            try { return _session.SyncLight; } catch (Exception) { return new Session.SyncLightInfo(); }
+        }
+
+        static string _readyMinutesText, _recoverNote = "";
+
+        static string LightColourName(int level) { return level == 1 ? "green" : level == 2 ? "yellow" : level == 3 ? "red" : "off"; }
+
+        /// <summary>The window's part for thread "recover": the light in words, its toggle, the save kept ready, reports.</summary>
+        static void RecoverGUI()
+        {
+            Session.SyncLightInfo light = _session.SyncLight;
+            if (light.Level > 0) GUILayout.Label("Sync light: " + LightColourName(light.Level) + " - " + light.Text);
+            GameBridge.ShowSyncLight = GUILayout.Toggle(GameBridge.ShowSyncLight, " Show the sync light in the top-left corner of the screen");
+            if (_session.Mode == SessionMode.Client)
+            {
+                GUILayout.Label("The 'Out of step?' button first catches up from the host's current state; the host's save is loaded only if that is not enough.");
+                if (_session.LastCatchUp != "") GUILayout.Label("Last catch-up: " + _session.LastCatchUp);
+            }
+            if (_session.Mode == SessionMode.Host)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("Keep a co-op save ready every (minutes, 0 = off)", GUILayout.Width(320));
+                if (_readyMinutesText == null) _readyMinutesText = _session.ReadySaveMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                string text = GUILayout.TextField(_readyMinutesText, 4, GUILayout.Width(50));
+                if (text != _readyMinutesText)
+                {
+                    _readyMinutesText = text;
+                    double minutes;
+                    if (double.TryParse(text.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out minutes) && minutes >= 0 && minutes <= 240)
+                        _session.ReadySaveMinutes = minutes;
+                }
+                GUILayout.Label(_session.ReadySaveAt < 0 ? "none kept yet" : "one is kept ready");
+                GUILayout.EndHorizontal();
+            }
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Write a difference report", GUILayout.Width(240)))
+            {
+                string path = _session.WriteDiffReportNow("asked for in the mod window");
+                _recoverNote = path == "" ? "No report written (not in a session, or too many already)." : "Written: " + path;
+            }
+            GUILayout.Label(_recoverNote != "" ? _recoverNote : "Both copies' state summaries side by side, into the logs folder ('Save my logs' takes them along).");
+            GUILayout.EndHorizontal();
+        }
+        #endregion
     }
 
     /// <summary>
@@ -753,6 +835,45 @@ namespace KingmakerCoop
     /// game without Steamworks, the failure happens inside the call (where Main catches it) and not
     /// while Main's own methods are being prepared.
     /// </summary>
+#if !COOP_STUBS
+    /// <summary>Thread "recover": the sync light, a small box in the top-left corner of the screen while in a session.</summary>
+    class SyncLightView : MonoBehaviour
+    {
+        Session.SyncLightInfo _light;
+        float _next;
+        string _text = "";
+        Vector2 _size;
+        GUIStyle _style;
+
+        void Update()
+        {
+            if (Time.unscaledTime < _next) return;
+            _next = Time.unscaledTime + 0.25f;
+            _light = Main.SyncLightNow();
+        }
+
+        void OnGUI()
+        {
+            if (_light.Level == 0 || string.IsNullOrEmpty(_light.Text)) return;
+            if (_style == null)
+            {
+                _style = new GUIStyle(GUI.skin.label) { fontSize = 11, wordWrap = false, padding = new RectOffset(0, 0, 0, 0) };
+                _style.normal.textColor = Color.white;
+                _text = "";
+            }
+            if (_text != _light.Text) { _text = _light.Text; _size = _style.CalcSize(new GUIContent(_text)); }
+            var box = new Rect(6f, 6f, _size.x + 26f, Mathf.Max(18f, _size.y + 4f));
+            Color before = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, 0.6f);
+            GUI.DrawTexture(box, Texture2D.whiteTexture);
+            GUI.color = _light.Level == 1 ? new Color(0.25f, 0.85f, 0.3f) : _light.Level == 2 ? new Color(1f, 0.8f, 0.15f) : new Color(1f, 0.25f, 0.2f);
+            GUI.DrawTexture(new Rect(box.x + 6f, box.y + (box.height - 9f) / 2f, 9f, 9f), Texture2D.whiteTexture);
+            GUI.color = before;
+            GUI.Label(new Rect(box.x + 21f, box.y + (box.height - _size.y) / 2f, _size.x + 4f, _size.y), _text, _style);
+        }
+    }
+#endif
+
     static class SteamGlue
     {
 #if NO_STEAM
