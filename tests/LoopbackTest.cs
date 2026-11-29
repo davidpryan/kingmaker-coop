@@ -642,7 +642,7 @@ static class LoopbackTest {
         }
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
-        return failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run();
+        return failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run();
     }
 }
 
@@ -848,4 +848,117 @@ static class LeaveTest {
     }
 
     static ITransport Connect(int port) { var t = new Transport(); t.Connect("127.0.0.1", port); return t; }
+}
+
+/// <summary>Rules for copying custom portraits (thread "portraits"), and portrait-sized game messages. Ports 48200-48209.</summary>
+static class PortraitTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[portraits] " + what); if (!ok) failed++; }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.05) { foreach (var x in s) x.Update(0.05f); Thread.Sleep(2); } }
+
+    static byte[] Png(int size, int seed) {
+        var b = new byte[size]; new Random(seed).NextBytes(b);
+        byte[] magic = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }; Array.Copy(magic, b, 8); return b;
+    }
+
+    static string Feed(PortraitRules.Assembler a, string set, int k, byte[] data, Func<List<string>, IEnumerable<int>> order = null) {
+        var parts = PortraitRules.Split(data); string last = null;
+        foreach (int p in (order ?? (l => Enumerable.Range(0, l.Count)))(parts))
+            last = a.Add(set, PortraitRules.Kinds[k], p, parts.Count, data.Length, PortraitRules.Sha1(data), parts[p]) ?? last;
+        return last;
+    }
+
+    public static int Run() {
+        // ids and names
+        Check(new[] { "0001", "coop-0a1b2c3d4e5f", "My_Portrait-2" }.All(PortraitRules.IsSafeId), "the game's ids and the mod's own are safe folder names");
+        Check(!new[] { null, "", ".", "..", "../x", "a/b", "a\\b", "C:", "-x", "a b", "a.b", "~", "x\u0000", new string('a', 65), "été" }.Any(PortraitRules.IsSafeId), "path characters, dots, empty and long ids are refused");
+        Check(PortraitRules.IsSafeFileName("Small.png") && PortraitRules.IsSafeFileName("Fulllength.PNG") && PortraitRules.IsSafeFileName("Medium.jpg")
+            && !PortraitRules.IsSafeFileName("../Small.png") && !PortraitRules.IsSafeFileName("Small.exe") && !PortraitRules.IsSafeFileName("a/Small.png") && !PortraitRules.IsSafeFileName(".png"), "only plain image file names");
+        string root = Path.Combine(Path.GetTempPath(), "cooptest-portraits-" + Guid.NewGuid().ToString("N"));
+        Check(PortraitRules.FolderFor(root, "0001") == Path.GetFullPath(Path.Combine(root, "0001")) && PortraitRules.FolderFor(root, "..") == null && PortraitRules.FolderFor(root, "a/b") == null && PortraitRules.FolderFor(null, "0001") == null, "a folder is always directly under the Portraits folder");
+
+        // images
+        Check(PortraitRules.LooksLikeImage(Png(100, 1)) && PortraitRules.LooksLikeImage(new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0, 0 }), "PNG and JPEG are accepted");
+        Check(!PortraitRules.LooksLikeImage(System.Text.Encoding.ASCII.GetBytes("#!/bin/sh\necho hi\n")) && !PortraitRules.LooksLikeImage(new byte[3]) && !PortraitRules.LooksLikeImage(null), "other files are refused");
+        Check(!PortraitRules.LooksLikeImage(Png(PortraitRules.MaxFileBytes + 1, 2)) && PortraitRules.LooksLikeImage(Png(PortraitRules.MaxFileBytes, 2)), "at most 5 MB per image");
+
+        // chunks
+        var small = Png(1000, 3); var medium = Png(150000, 4); var big = Png(PortraitRules.MaxFileBytes, 5);
+        string set = PortraitRules.SetHash(new[] { small, medium, big }.Select(PortraitRules.Sha1).ToList());
+        Check(PortraitRules.IsHash(set) && PortraitRules.CoopId(set) == "coop-" + set.Substring(0, 12) && PortraitRules.IsSafeId(PortraitRules.CoopId(set)), "a set hash and its coop id");
+        Check(PortraitRules.Split(big).All(c => c.Length <= PortraitRules.ChunkChars) && PortraitRules.Split(big).Count == PortraitRules.PartsFor(big.Length) && PortraitRules.PartsFor(big.Length) <= PortraitRules.MaxParts, "chunks stay under the message size; " + PortraitRules.PartsFor(big.Length) + " for a 5 MB image");
+        var a = new PortraitRules.Assembler();
+        Check(Feed(a, set, 0, small) == "not asked for" && a.Take(set) == null, "chunks nobody asked for are refused");
+        Check(a.Expect(set), "a wanted set is expected");
+        Feed(a, set, 0, small); Feed(a, set, 2, big, l => Enumerable.Range(0, l.Count).Reverse());
+        Check(a.Take(set) == null, "not handed out while an image is missing");
+        Feed(a, set, 1, medium, l => Enumerable.Range(0, l.Count).Concat(Enumerable.Range(0, l.Count)));
+        var got = a.Take(set);
+        Check(got != null && got[0].SequenceEqual(small) && got[1].SequenceEqual(medium) && got[2].SequenceEqual(big) && !a.Expects(set), "out-of-order and repeated chunks assemble to the same three images; the set is then forgotten");
+        a.Expect(set);
+        var parts = PortraitRules.Split(small);
+        Check(a.Add(set, "../evil", 0, parts.Count, small.Length, PortraitRules.Sha1(small), parts[0]) != null, "an unknown image kind is refused");
+        Check(a.Add(set, "small", 0, 1, PortraitRules.MaxFileBytes + 1, PortraitRules.Sha1(small), parts[0]) != null, "a declared size above 5 MB is refused");
+        Check(a.Add(set, "small", 5, parts.Count, small.Length, PortraitRules.Sha1(small), parts[0]) != null && a.Add(set, "small", 0, 3, small.Length, PortraitRules.Sha1(small), parts[0]) != null, "chunk numbers that do not fit the size are refused");
+        Check(a.Add(set, "small", 0, parts.Count, small.Length, PortraitRules.Sha1(medium), parts[0]) != null, "an image that does not match its hash is refused");
+        Check(a.Add(set, "small", 0, 1, small.Length, PortraitRules.Sha1(small), new string('A', PortraitRules.ChunkChars + 1)) != null, "an over-long chunk is refused");
+        var script = System.Text.Encoding.ASCII.GetBytes("#!/bin/sh\nrm -rf ~\n"); var sp = PortraitRules.Split(script);
+        Check(a.Add(set, "medium", 0, sp.Count, script.Length, PortraitRules.Sha1(script), sp[0]) != null, "a file that is not an image is refused even with a matching hash");
+        var other = Png(2000, 9);
+        Feed(a, set, 0, other); Feed(a, set, 1, medium); Feed(a, set, 2, big);
+        Check(a.Take(set) == null, "three valid images that are not the wanted set are not handed out");
+        var b = new PortraitRules.Assembler(); int taken = 0;
+        for (int i = 0; i < 20; i++) if (b.Expect(PortraitRules.Sha1(new[] { (byte)i }))) taken++;
+        Check(taken == PortraitRules.Assembler.MaxSets && !b.Expect("not-a-hash"), "at most " + PortraitRules.Assembler.MaxSets + " sets at a time");
+
+        // writing
+        string[] names = { "Small.png", "Medium.png", "Fulllength.png" };
+        var files = new[] { small, medium, big };
+        Check(PortraitRules.WriteSet(root, "0001", names, files) == null && File.ReadAllBytes(Path.Combine(root, "0001", "Medium.png")).SequenceEqual(medium), "a set is written into a new folder");
+        Directory.CreateDirectory(Path.Combine(root, "0002")); File.WriteAllBytes(Path.Combine(root, "0002", "Small.png"), other);
+        Check(PortraitRules.WriteSet(root, "0002", names, files) != null && File.ReadAllBytes(Path.Combine(root, "0002", "Small.png")).SequenceEqual(other) && Directory.GetFiles(Path.Combine(root, "0002")).Length == 1, "an existing folder is never written into");
+        Check(PortraitRules.WriteSet(root, "../escape", names, files) != null && !Directory.Exists(Path.Combine(Path.GetDirectoryName(root), "escape")), "an unsafe id writes nothing");
+        Check(PortraitRules.WriteSet(root, "0003", new[] { "Small.png", "../Medium.png", "Big.png" }, files) != null && !Directory.Exists(Path.Combine(root, "0003")), "an unsafe file name writes nothing");
+        Check(PortraitRules.WriteSet(root, "0004", names, new[] { small, script, big }) != null && !Directory.Exists(Path.Combine(root, "0004")), "a non-image writes nothing");
+
+        // where a received set goes
+        var hashes = new Dictionary<string, string> { { "0001", set }, { "0002", "1111111111111111111111111111111111111111" } };
+        Func<string, bool> exists = id => hashes.ContainsKey(id);
+        Func<string, string> hashOf = id => { string h; return hashes.TryGetValue(id, out h) ? h : ""; };
+        bool write;
+        Check(PortraitRules.ChooseFolder("0009", set, exists, hashOf, out write) == "0009" && write, "a free id: written under the same id");
+        Check(PortraitRules.ChooseFolder("0001", set, exists, hashOf, out write) == "0001" && !write, "the same picture already under that id: used, nothing written");
+        Check(PortraitRules.ChooseFolder("0002", set, exists, hashOf, out write) == PortraitRules.CoopId(set) && write, "the id taken by another picture: written under coop-<hash>");
+        hashes[PortraitRules.CoopId(set)] = set;
+        Check(PortraitRules.ChooseFolder("0002", set, exists, hashOf, out write) == PortraitRules.CoopId(set) && !write, "a coop copy already here: used again");
+        hashes[PortraitRules.CoopId(set)] = "2222222222222222222222222222222222222222";
+        Check(PortraitRules.ChooseFolder("0002", set, exists, hashOf, out write) == null, "both taken by other pictures: skipped");
+        Check(PortraitRules.ChooseFolder("../x", set, exists, hashOf, out write) == PortraitRules.CoopId(set) || PortraitRules.ChooseFolder("../x", set, id => false, hashOf, out write) == PortraitRules.CoopId(set), "an unsafe wanted id never becomes a folder name");
+        try { Directory.Delete(root, true); } catch (Exception) { }
+
+        // portrait-sized game messages both ways, plain and with lag
+        foreach (bool lag in new[] { false, true }) {
+            int port = lag ? 48201 : 48200; double clock = 0;
+            var hg = new FakeGame("pt-host"); var cg = new FakeGame("pt-c");
+            var host = new Session(hg); host.AutoSendSaves = false;
+            var c = new Session(cg);
+            if (lag) { int seed = 11; host.WrapTransport = t => new LagTransport(t, 0.2, 0.05, 0.05, () => clock, seed++); c.WrapTransport = t => new LagTransport(t, 0.2, 0.05, 0.05, () => clock, seed++); }
+            host.StartHost(port, "Hosty"); c.Join("127.0.0.1", port, "Cleo");
+            for (double t = 0; t < 15 && !c.Welcomed; t += 0.05) { clock += 0.05; host.Update(0.05f); c.Update(0.05f); Thread.Sleep(2); }
+            var chunks = PortraitRules.Split(big);
+            for (int i = 0; i < 6; i++) {
+                host.SendGame("portraits.file", new Dictionary<string, string> { { "p", "0001" }, { "h", set }, { "kind", "big" }, { "part", i.ToString() }, { "parts", chunks.Count.ToString() }, { "size", big.Length.ToString() }, { "fh", PortraitRules.Sha1(big) }, { "data", chunks[i] } });
+                c.SendGame("portraits.file", new Dictionary<string, string> { { "p", "0001" }, { "h", set }, { "kind", "big" }, { "part", i.ToString() }, { "data", chunks[i] } });
+            }
+            for (double t = 0; t < 15 && (cg.GameMessages.Count(m => m.Contains("portraits.file")) < 6 || hg.GameMessages.Count(m => m.Contains("portraits.file")) < 6); t += 0.05) { clock += 0.05; host.Update(0.05f); c.Update(0.05f); Thread.Sleep(2); }
+            var atClient = cg.GameMessages.Where(m => m.Contains(":portraits.file:")).ToList();
+            var atHost = hg.GameMessages.Where(m => m.Contains(":portraits.file:")).ToList();
+            bool inOrder = Enumerable.Range(0, 6).All(i => atClient.Count > i && atClient[i].Contains("part=" + i + ",") && atClient[i].Contains("data=" + chunks[i]));
+            Check(c.Welcomed && atClient.Count == 6 && atHost.Count == 6 && inOrder && c.Mode == SessionMode.Client, (lag ? "with 200 ms lag and 5% loss: " : "") + "six ~48 KB portrait chunks arrive whole and in order, host to client and client to host (" + atClient.Count + "/" + atHost.Count + ")");
+            host.Stop(); c.Stop();
+        }
+
+        Console.WriteLine(failed == 0 ? "PORTRAITS ALL PASSED" : "PORTRAITS " + failed + " FAILED");
+        return failed;
+    }
 }

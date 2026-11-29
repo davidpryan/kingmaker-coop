@@ -1985,4 +1985,207 @@ namespace KingmakerCoop
             File.Move(temp, path);
         }
     }
+
+    /// <summary>
+    /// Rules for copying custom portraits (thread "portraits"): a player-made portrait is a folder of three images
+    /// under the game's Portraits folder, named by a short id ("0001", "0002": the game numbers them itself, so the
+    /// same id on two computers is often a different picture). The folders are compared by content (SHA-1), sent in
+    /// base64 chunks, and written on the other computer only into a folder that does not exist yet; nothing that is
+    /// already there is ever overwritten. No game types here, so the tests can check the rules.
+    /// </summary>
+    public static class PortraitRules
+    {
+        public const int MaxFileBytes = 5 * 1024 * 1024;
+        /// <summary>Base64 characters per message: with the other values a message stays under ~60 KB.</summary>
+        public const int ChunkChars = 48000;
+        public const int MaxParts = (((MaxFileBytes + 2) / 3) * 4 + ChunkChars - 1) / ChunkChars;
+        /// <summary>The three images of a portrait, in this order. Each copy maps them to its own game's file names.</summary>
+        public static readonly string[] Kinds = { "small", "medium", "big" };
+        /// <summary>Folder name prefix for a portrait stored under a new id because its own id was taken here.</summary>
+        public const string CoopPrefix = "coop-";
+
+        static readonly System.Text.RegularExpressions.Regex IdPattern = new System.Text.RegularExpressions.Regex(@"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$");
+        static readonly System.Text.RegularExpressions.Regex FilePattern = new System.Text.RegularExpressions.Regex(@"^[A-Za-z0-9_][A-Za-z0-9_ -]{0,39}\.(png|jpg|jpeg)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        static readonly System.Text.RegularExpressions.Regex HashPattern = new System.Text.RegularExpressions.Regex(@"^[0-9a-f]{40}$");
+
+        /// <summary>A portrait id that is safe as one folder name: letters, digits, '-' and '_' only, 1 to 64 characters.</summary>
+        public static bool IsSafeId(string id) { return id != null && IdPattern.IsMatch(id); }
+        /// <summary>The game's own image file names (from its settings) must look like "Small.png".</summary>
+        public static bool IsSafeFileName(string name) { return name != null && FilePattern.IsMatch(name); }
+        public static bool IsHash(string h) { return h != null && HashPattern.IsMatch(h); }
+        public static int KindIndex(string kind) { return Array.IndexOf(Kinds, kind); }
+
+        /// <summary>PNG or JPEG by its first bytes, and not larger than MaxFileBytes.</summary>
+        public static bool LooksLikeImage(byte[] data)
+        {
+            if (data == null || data.Length < 8 || data.Length > MaxFileBytes) return false;
+            bool png = data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47 && data[4] == 0x0D && data[5] == 0x0A && data[6] == 0x1A && data[7] == 0x0A;
+            bool jpg = data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF;
+            return png || jpg;
+        }
+
+        public static string Sha1(byte[] data)
+        {
+            using (var sha = System.Security.Cryptography.SHA1.Create())
+                return string.Concat(sha.ComputeHash(data ?? new byte[0]).Select(b => b.ToString("x2")).ToArray());
+        }
+
+        /// <summary>The hash of a whole portrait from the hashes of its three files, in the order of Kinds.</summary>
+        public static string SetHash(IList<string> fileHashes)
+        {
+            if (fileHashes == null || fileHashes.Count != Kinds.Length || fileHashes.Any(h => !IsHash(h))) return null;
+            return Sha1(System.Text.Encoding.ASCII.GetBytes(string.Join("|", fileHashes.ToArray())));
+        }
+
+        /// <summary>The id a portrait is stored under when its own id is taken here by a different picture.</summary>
+        public static string CoopId(string setHash) { return IsHash(setHash) ? CoopPrefix + setHash.Substring(0, 12) : null; }
+
+        /// <summary>The base64 chunks of one file.</summary>
+        public static List<string> Split(byte[] data)
+        {
+            string all = Convert.ToBase64String(data ?? new byte[0]);
+            var parts = new List<string>();
+            for (int i = 0; i < all.Length; i += ChunkChars) parts.Add(all.Substring(i, Math.Min(ChunkChars, all.Length - i)));
+            if (parts.Count == 0) parts.Add("");
+            return parts;
+        }
+
+        /// <summary>How many chunks a file of this size takes.</summary>
+        public static int PartsFor(int size) { return size <= 0 ? 1 : (((size + 2) / 3) * 4 + ChunkChars - 1) / ChunkChars; }
+
+        /// <summary>The full path of a portrait's folder directly under root, or null if the id is unsafe or the path leaves root.</summary>
+        public static string FolderFor(string root, string id)
+        {
+            if (string.IsNullOrEmpty(root) || !IsSafeId(id)) return null;
+            try
+            {
+                string full = Path.GetFullPath(Path.Combine(root, id));
+                string parent = Path.GetDirectoryName(full);
+                string top = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                return parent != null && string.Equals(parent.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), top, StringComparison.Ordinal) && Path.GetFileName(full) == id ? full : null;
+            }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>
+        /// Where a received portrait goes. Its own id when no folder of that name exists here, or one exists with the same
+        /// picture (write = false); otherwise the coop-&lt;hash&gt; id, likewise. Null when even that is taken by a different
+        /// picture. hashOf gives the content hash of an existing folder here (null if it is not a complete portrait).
+        /// </summary>
+        public static string ChooseFolder(string wantedId, string setHash, Func<string, bool> exists, Func<string, string> hashOf, out bool write)
+        {
+            write = false;
+            if (!IsHash(setHash)) return null;
+            foreach (string id in new[] { IsSafeId(wantedId) ? wantedId : null, CoopId(setHash) })
+            {
+                if (id == null) continue;
+                if (!exists(id)) { write = true; return id; }
+                if (hashOf(id) == setHash) return id;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Writes the three images into a new folder root/id. Refuses when the folder already exists; files are created
+        /// with CreateNew (never replacing one); on any failure the files written here are removed again. Null when done,
+        /// else why not.
+        /// </summary>
+        public static string WriteSet(string root, string id, IList<string> fileNames, IList<byte[]> files)
+        {
+            string folder = FolderFor(root, id);
+            if (folder == null) return "unsafe portrait id '" + id + "'";
+            if (fileNames == null || files == null || fileNames.Count != Kinds.Length || files.Count != Kinds.Length) return "three images are needed";
+            for (int i = 0; i < Kinds.Length; i++)
+            {
+                if (!IsSafeFileName(fileNames[i])) return "unexpected file name '" + fileNames[i] + "'";
+                if (!LooksLikeImage(files[i])) return "the " + Kinds[i] + " image is not a PNG or JPEG of at most " + (MaxFileBytes >> 20) + " MB";
+            }
+            if (fileNames.Distinct(StringComparer.OrdinalIgnoreCase).Count() != Kinds.Length) return "the file names repeat";
+            if (Directory.Exists(folder) || File.Exists(folder)) return "a folder '" + id + "' already exists";
+            var written = new List<string>();
+            try
+            {
+                Directory.CreateDirectory(Path.GetFullPath(root));
+                Directory.CreateDirectory(folder);
+                for (int i = 0; i < Kinds.Length; i++)
+                {
+                    string file = Path.Combine(folder, fileNames[i]);
+                    using (var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        written.Add(file);
+                        stream.Write(files[i], 0, files[i].Length);
+                    }
+                }
+                return null;
+            }
+            catch (Exception ex)
+            {
+                foreach (string file in written) { try { File.Delete(file); } catch (Exception) { } }
+                try { if (Directory.Exists(folder) && !Directory.GetFileSystemEntries(folder).Any()) Directory.Delete(folder, false); } catch (Exception) { }
+                return "could not write: " + ex.Message;
+            }
+        }
+
+        /// <summary>
+        /// Collects the chunks of portraits this copy asked for. Only sets added with Expect are taken; each file is
+        /// checked against its declared size and hash, and the set against its hash, before Take hands it out.
+        /// </summary>
+        public class Assembler
+        {
+            public const int MaxSets = 8;
+            class Part { public int Size = -1; public string Hash; public string[] Chunks; public byte[] Data; }
+            readonly Dictionary<string, Part[]> _sets = new Dictionary<string, Part[]>();
+
+            public int Count { get { return _sets.Count; } }
+            public bool Expects(string setHash) { return setHash != null && _sets.ContainsKey(setHash); }
+
+            public bool Expect(string setHash)
+            {
+                if (!IsHash(setHash)) return false;
+                if (_sets.ContainsKey(setHash)) return true;
+                if (_sets.Count >= MaxSets) return false;
+                _sets[setHash] = new Part[Kinds.Length];
+                return true;
+            }
+
+            public void Drop(string setHash) { if (setHash != null) _sets.Remove(setHash); }
+            public void Clear() { _sets.Clear(); }
+
+            /// <summary>Adds one chunk. Returns null when taken (or a harmless repeat), else why it was refused.</summary>
+            public string Add(string setHash, string kind, int part, int parts, int size, string fileHash, string chunk)
+            {
+                Part[] set;
+                if (setHash == null || !_sets.TryGetValue(setHash, out set)) return "not asked for";
+                int k = KindIndex(kind);
+                if (k < 0) return "unknown image kind";
+                if (size <= 0 || size > MaxFileBytes) return "size out of range";
+                if (parts != PartsFor(size) || parts > MaxParts || part < 0 || part >= parts) return "bad chunk numbers";
+                if (!IsHash(fileHash)) return "bad file hash";
+                if (chunk == null || chunk.Length > ChunkChars) return "chunk too long";
+                Part p = set[k];
+                if (p == null) set[k] = p = new Part { Size = size, Hash = fileHash, Chunks = new string[parts] };
+                if (p.Data != null) return null;
+                if (p.Size != size || p.Hash != fileHash || p.Chunks.Length != parts) return "does not match earlier chunks";
+                if (p.Chunks[part] != null) return null;
+                p.Chunks[part] = chunk;
+                if (p.Chunks.Any(c => c == null)) return null;
+                byte[] data;
+                try { data = Convert.FromBase64String(string.Concat(p.Chunks)); }
+                catch (FormatException) { set[k] = null; return "not base64"; }
+                if (data.Length != size || Sha1(data) != fileHash || !LooksLikeImage(data)) { set[k] = null; return "the image does not match its size or hash, or is not a PNG or JPEG"; }
+                p.Data = data; p.Chunks = null;
+                return null;
+            }
+
+            /// <summary>The three images once all are in and the set matches its hash (the set is then forgotten); else null.</summary>
+            public byte[][] Take(string setHash)
+            {
+                Part[] set;
+                if (setHash == null || !_sets.TryGetValue(setHash, out set) || set.Any(p => p == null || p.Data == null)) return null;
+                if (SetHash(set.Select(p => p.Hash).ToList()) != setHash) { _sets[setHash] = new Part[Kinds.Length]; return null; }
+                _sets.Remove(setHash);
+                return set.Select(p => p.Data).ToArray();
+            }
+        }
+    }
 }
