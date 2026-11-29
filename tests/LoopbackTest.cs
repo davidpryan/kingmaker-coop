@@ -855,6 +855,35 @@ static class LeaveTest {
             try { Directory.Delete(dir, true); } catch { }
         }
 
+        // 8. waiting for the new co-op save's file before tidying (thread "dlcsave"); no ports
+        {
+            var wait = new CoopSaveWait();
+            int looks = 0; bool there = false;
+            Func<bool> look = () => { looks++; return there; };
+            Check(wait.Poll(0, false, look) == CoopSaveWait.Step.Idle && looks == 0, "an idle wait does nothing");
+            wait.Begin(10);
+            var steps = new List<CoopSaveWait.Step>();
+            for (double t = 10; t < 20; t += 0.1) steps.Add(wait.Poll(t, true, look));   // the game still writes
+            Check(steps.All(x => x == CoopSaveWait.Step.Wait) && looks == 0, "while the game writes, the file is not looked for");
+            CoopSaveWait.Step last = CoopSaveWait.Step.Wait; double readyAt = -1;
+            for (double t = 20; t < 40 && last == CoopSaveWait.Step.Wait; t += 0.1) { if (t >= 23.5) there = true; last = wait.Poll(t, false, look); if (last == CoopSaveWait.Step.Ready) readyAt = t; }
+            Check(last == CoopSaveWait.Step.Ready && readyAt >= 23.5 && readyAt < 24.6 && looks == 5 && !wait.Active, "the file that appears 3.5 s after writing ends is found on a later look, once a second (" + looks + " looks, at " + readyAt.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s)");
+            Check(wait.Poll(50, false, look) == CoopSaveWait.Step.Idle && looks == 5, "after it was found, nothing more is looked for");
+
+            there = false; looks = 0; wait.Begin(100); last = CoopSaveWait.Step.Wait; double gaveUpAt = -1;
+            for (double t = 100; t < 200 && last == CoopSaveWait.Step.Wait; t += 0.25) { last = wait.Poll(t, false, look); if (last == CoopSaveWait.Step.GiveUp) gaveUpAt = t; }
+            Check(last == CoopSaveWait.Step.GiveUp && gaveUpAt >= 130 && gaveUpAt < 131.5 && looks >= 30 && looks <= 32 && wait.Reason.Contains("not on disk 30 s"), "a file that never appears: given up after 30 s, about one look a second (" + looks + " looks; " + wait.Reason + ")");
+
+            looks = 0; wait.Begin(300); last = CoopSaveWait.Step.Wait;
+            for (double t = 300; t < 500 && last == CoopSaveWait.Step.Wait; t += 1) last = wait.Poll(t, true, look);
+            Check(last == CoopSaveWait.Step.GiveUp && looks == 0 && wait.Reason.Contains("still writing"), "a save the game never finishes writing: given up after 120 s (" + wait.Reason + ")");
+
+            int calls = 0; wait.Begin(600);
+            Check(wait.Poll(600, false, () => { calls++; throw new InvalidOperationException("boom"); }) == CoopSaveWait.Step.Wait && calls == 1, "a look that throws counts as not there yet");
+            wait.Begin(700); there = true; looks = 0;
+            Check(wait.Poll(700, false, look) == CoopSaveWait.Step.Ready && looks == 1, "Begin starts afresh: a file already there is found on the first look");
+        }
+
         Console.WriteLine(failed == 0 ? "LEAVE ALL PASSED" : "LEAVE " + failed + " FAILED");
         return failed;
     }

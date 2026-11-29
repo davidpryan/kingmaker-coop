@@ -1083,8 +1083,8 @@ namespace KingmakerCoop
                 var joinDlcs = new HashSet<string>(hello.Dlcs);
                 var dlcOnlyHost = hostDlcs.Where(x => !joinDlcs.Contains(x)).OrderBy(x => x, StringComparer.Ordinal).ToList();
                 var dlcOnlyJoin = joinDlcs.Where(x => !hostDlcs.Contains(x)).OrderBy(x => x, StringComparer.Ordinal).ToList();
-                if (dlcOnlyHost.Count > 0) notes.Add("DLC only the host has: " + string.Join(", ", dlcOnlyHost.ToArray()));
-                if (dlcOnlyJoin.Count > 0) notes.Add("DLC only " + playerName + " has: " + string.Join(", ", dlcOnlyJoin.ToArray()));
+                if (dlcOnlyHost.Count > 0) notes.Add("DLC only the host has: " + string.Join(", ", dlcOnlyHost.ToArray()) + " (on " + playerName + "'s copy: " + DlcRules.Differs(dlcOnlyHost) + ")");
+                if (dlcOnlyJoin.Count > 0) notes.Add("DLC only " + playerName + " has: " + string.Join(", ", dlcOnlyJoin.ToArray()) + " (on the host's copy: " + DlcRules.Differs(dlcOnlyJoin) + ")");
             }
 
             var hostMods = new HashSet<string>(_game.OtherMods ?? new List<string>());
@@ -3184,6 +3184,84 @@ namespace KingmakerCoop
 
 namespace KingmakerCoop
 {
+    /// <summary>
+    /// What a DLC difference changes for co-op (thread "dlcsave"), as plain text for warnings. Read from the game's code
+    /// (2.1.7b): a DLC is switched on per store account (DlcData holds only store ids; that every copy also holds the
+    /// DLC's blueprints is likely, not verified); the game locks DLC content where it
+    /// checks DlcRoot.DlcData.Enabled: new games of a DLC campaign and the Load menu (SaveInfo.CampaignDLC, DlcRequired),
+    /// character creation (races, classes, portraits), spell lists, camp roles, kingdom buildings, and new items
+    /// (ItemDlcRestriction swaps a locked item for a stand-in when one is made).
+    /// </summary>
+    public static class DlcRules
+    {
+        public static string Effect(string dlc)
+        {
+            switch (dlc)
+            {
+                case "Varnhold": return "Varnhold's Lot campaign saves are not loaded";
+                case "Endless": return "Beneath the Stolen Lands saves are not loaded";
+                case "Tieflings": return "no tiefling race in character creation";
+                case "BloodOnCharacter": return "no blood on characters (looks only)";
+                default: return "what the game calls DLC '" + dlc + "' is locked";
+            }
+        }
+
+        /// <summary>One sentence: what differs on the copy that lacks these DLC.</summary>
+        public static string Differs(IEnumerable<string> missing)
+        {
+            var parts = (missing ?? new string[0]).Where(x => !string.IsNullOrEmpty(x)).Distinct().OrderBy(x => x, StringComparer.Ordinal).Select(Effect).ToList();
+            if (parts.Count == 0) return "";
+            if (parts.All(x => x.EndsWith("(looks only)", StringComparison.Ordinal))) return string.Join("; ", parts.ToArray());
+            return string.Join("; ", parts.ToArray()) + "; that DLC's spells, portraits, camp roles and kingdom buildings are locked there, "
+                + "and DLC items the host has are copied as they are";
+        }
+    }
+
+    /// <summary>
+    /// Waiting for a co-op save file before old ones are tidied (thread "dlcsave"). The game reports a save as finished
+    /// before every part of it is known here (and writes it through a fresh copy of the save asked for), so the file
+    /// is looked for after the game has stopped writing: at most once per PollGap seconds, for at most FileLimit
+    /// seconds, and the whole wait gives up after WriteLimit seconds of writing. Nothing is ever removed on a give-up.
+    /// </summary>
+    public class CoopSaveWait
+    {
+        public enum Step { Idle, Wait, Ready, GiveUp }
+        public double WriteLimit = 120, FileLimit = 30, PollGap = 1;
+        double _since = -1, _writtenAt = -1, _nextLook;
+        public int Looks { get; private set; }
+        public string Reason { get; private set; }
+        public bool Active { get { return _since >= 0; } }
+
+        public CoopSaveWait() { Reason = ""; }
+
+        public void Begin(double now) { _since = now; _writtenAt = -1; _nextLook = now; Looks = 0; Reason = ""; }
+        public void Cancel() { _since = -1; }
+
+        /// <summary>Every frame. writing: the game still writes; look: true once the new file is there (called at most once per PollGap).</summary>
+        public Step Poll(double now, bool writing, Func<bool> look)
+        {
+            if (_since < 0) return Step.Idle;
+            if (writing)
+            {
+                if (now - _since < WriteLimit) return Step.Wait;
+                _since = -1;
+                Reason = "the game was still writing the co-op save after " + WriteLimit.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s";
+                return Step.GiveUp;
+            }
+            if (_writtenAt < 0) { _writtenAt = now; _nextLook = now; }
+            if (now < _nextLook) return Step.Wait;
+            Looks++;
+            _nextLook = now + PollGap;
+            bool there = false;
+            try { there = look != null && look(); } catch (Exception) { there = false; }
+            if (there) { _since = -1; return Step.Ready; }
+            if (now - _writtenAt < FileLimit) return Step.Wait;
+            _since = -1;
+            Reason = "the new co-op save was not on disk " + FileLimit.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s after the game finished writing it (" + Looks + " looks)";
+            return Step.GiveUp;
+        }
+    }
+
     /// <summary>
     /// Which of this mod's own co-op saves in a player's real saves folder may be removed (thread "leave").
     /// Game-free, so the rules can be tested. Very strict on purpose: an earlier version deleted the mod's saves from
