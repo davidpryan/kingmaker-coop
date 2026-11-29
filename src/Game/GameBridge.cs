@@ -6033,6 +6033,7 @@ namespace KingmakerCoop
         }
 
         /// <summary>Big game messages go through here, so the merger can move them to the bulk lane.</summary>
+        /// <summary>Big payloads (vendor stock, portraits, stash contents...): the low-priority lane once it exists.</summary>
         void SendBulk(string topic, Dictionary<string, string> values) { Session.SendGame(topic, values); }
 
         /// <summary>Host: send a vendor's whole stock to every player. Without force, the same list is not sent twice within 2 s.</summary>
@@ -6515,10 +6516,7 @@ namespace KingmakerCoop
             PortraitsSay("point-" + unit.UniqueId, unit.CharacterName + "'s portrait on this copy: " + (before ?? "none") + " -> " + id + " (" + why + ")");
         }
 
-        void SendBulk(string topic, Dictionary<string, string> values)
-        {
-            Session.SendGame(topic, values);   // the merger may move this to the low-priority bulk lane
-        }
+        // SendBulk is shared by every part (defined once, in the vendor region).
 
         void PortraitsTick(Session session)
         {
