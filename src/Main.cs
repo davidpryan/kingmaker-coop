@@ -85,6 +85,15 @@ namespace KingmakerCoop
             Hook(harmony, "kingdom day (a client would roll its own kingdom events)", typeof(Kingmaker.Kingdom.KingdomTimelineManager), "UpdateTimeline", new Type[0], "LocalKingdomDayPrefix", false, "LocalKingdomDayPostfix");
         }
 #endif
+#if !COOP_STUBS
+        /// <summary>Items moved into the shared stash, chests and bodies (thread "stash").</summary>
+        static void InstallStashHooks(HarmonyInstance harmony)
+        {
+            // Every public Transfer and TransferWithoutMerge, so every UI path, ends in this private overload.
+            Hook(harmony, "moving items into the stash or a container (a client's item came back into its inventory)", typeof(ItemsCollection), "Transfer",
+                new[] { typeof(ItemEntity), typeof(int), typeof(ItemsCollection), typeof(bool) }, "StashTransferPrefix", false, "StashTransferPostfix");
+        }
+#endif
         public const string ModTag = "KingmakerCoop";
 
         #region net
@@ -191,6 +200,7 @@ namespace KingmakerCoop
             InstallConfirmHooks(harmony);
             InstallPlayersHooks(harmony);
             InstallLocalHooks(harmony);
+            InstallStashHooks(harmony);
 #endif
             InstallNetHooks(harmony);
             InstallLeaveHooks(harmony);
@@ -445,6 +455,7 @@ namespace KingmakerCoop
                 if (GUILayout.Button("Out of step? Ask the host for a fresh save", GUILayout.Width(300))) _session.RequestResync();
             }
             if (!string.IsNullOrEmpty(_session.SaveNotice)) GUILayout.Label(_session.SaveNotice);
+            if (_bridge != null && _bridge.StashStatusLine != "") GUILayout.Label(_bridge.StashStatusLine);
 
             // ---- what is shared live
             _session.SyncBelongings = GUILayout.Toggle(_session.SyncBelongings, " Share inventory, gold, experience and equipment live (same setting on every machine)");
@@ -941,6 +952,21 @@ namespace KingmakerCoop
                 return run;
             }
             catch (Exception ex) { Main.Bridge.Log("Drop hook failed: " + ex); return true; }
+        }
+        #endregion
+        #region stash
+        // Real parameter names: ItemsCollection.Transfer(ItemEntity item, int count, ItemsCollection to, bool noAutoMerge), private.
+        static void StashTransferPrefix(ItemsCollection __instance, ItemEntity item, int count, ItemsCollection to, out object __state)
+        {
+            __state = null;
+            try { if (Main.Bridge != null) __state = Main.Bridge.StashBeforeTransfer(__instance, item, count, to); }
+            catch (Exception ex) { Main.Bridge.Log("Stash hook failed: " + ex.Message); }
+        }
+
+        static void StashTransferPostfix(ItemEntity __result, object __state)
+        {
+            if (__state == null) return;
+            try { Main.Bridge.StashAfterTransfer(__state, __result); } catch (Exception ex) { Main.Bridge.Log("Stash hook failed: " + ex); }
         }
         #endregion
 #endif
