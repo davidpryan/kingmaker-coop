@@ -256,6 +256,7 @@ namespace KingmakerCoop
             try { TurnsTick(); } catch (Exception ex) { TurnsNote("tick-failed", "Co-op: turn-based watchers failed: " + ex.Message); }
             try { TrapsTick(dt); } catch (Exception ex) { LocalNote("traps-tick", "Co-op: trap effect watchers failed: " + ex.Message, 10f); }
             try { SeenAfterSnapshot(); } catch (Exception) { }
+            try { PartsTick(session); } catch (Exception ex) { PartsSay("tick-failed", "Co-op: area part watcher failed: " + ex.Message); }
 #endif
             try { FeedbackTick(dt, session); } catch (Exception ex) { FeedbackSay("tick", "Co-op: position smoothing failed: " + ex.Message); }
             // Steps the host sent are only for a joined client: after Stop (or as host) they must not touch the game.
@@ -373,6 +374,7 @@ namespace KingmakerCoop
             var kingdom = Kingmaker.Kingdom.KingdomState.Instance;
             d["info.kingdom.day"] = kingdom == null ? "" : kingdom.CurrentDay.ToString();   // shown in the report, never forces a load
             StashDigestKeys(d);
+            PartsDigestKeys(d);   // areapart: the part this copy's lights are for (not a story key)
 #endif
 
             AuditPartyKeys(d);   // party.<blueprint>.dead/level/pos/damage/buffs/equip, info.party.*
@@ -1685,6 +1687,7 @@ namespace KingmakerCoop
             if (OnStashMessage(topic, v, fromPlayer)) return;
             if (OnTurnsMessage(topic, v, fromPlayer)) return;
             if (OnTrapsMessage(topic, v, fromPlayer)) return;
+            if (OnPartsMessage(topic, v, fromPlayer)) return;
 #endif
             if (!topic.StartsWith("dialog.")) return;
 
@@ -2707,6 +2710,7 @@ namespace KingmakerCoop
             { string turns = BotTurns(w, session); if (turns != null) return turns; }
             { string traps = BotTraps(w, session); if (traps != null) return traps; }
             { string seen = BotSeen(w); if (seen != null) return seen; }
+            { string parts = BotParts(w, session); if (parts != null) return parts; }
             if (w[0] == "units")
             {
                 UnitEntityData me = game.Player.MainCharacter.Value;

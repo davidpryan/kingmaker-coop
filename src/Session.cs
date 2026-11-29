@@ -2324,6 +2324,8 @@ namespace KingmakerCoop
         readonly Dictionary<string, int> _keyStreak = new Dictionary<string, int>();   // client: key -> checks in a row it differed
         int _lastDiffCount = -1, _lastPersistent;
         Dictionary<string, string> _lastHostDigest, _lastMyDigest;
+        /// <summary>Client: the host's latest state summary as compared (null before the first check). Read-only use.</summary>
+        public Dictionary<string, string> LastHostDigest { get { return _lastHostDigest; } }
         double _lastReportAt = -1000, _lastAutoReportAt = -1000;
         readonly Dictionary<int, double> _catchUpAnsweredAt = new Dictionary<int, double>();   // host: player -> time
         readonly Dictionary<int, double> _reportWrittenAt = new Dictionary<int, double>();     // host: player -> time
