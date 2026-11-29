@@ -1,0 +1,18 @@
+# Scenario: all - every main flow once, without simulated lag. Run it with a run.txt of two lines:
+#   <run id>
+#   include all
+# or a run.txt that is just "scenarios: join-handoff-rejoin, fight, ..." (pick some).
+# Needs: what each included scenario needs (see their headers); the Oleg's save covers all but traps and the
+#   enemy steps of fight.
+# Passing: each scenario's own passing rule; compare the result file with the previous build's:
+#   python3 tools/compare-results.py result-<old>.txt result-<new>.txt
+# The scenario files must be in Mods/KingmakerCoop/autotest/scenarios (or Mods/KingmakerCoop/scenarios) of the
+# copy that hosts: copy tests/scenarios/*.txt there.
+include join-handoff-rejoin
+include pause-load
+include dialog-check
+include vendor
+include loot-chest
+include stash-put
+include fight
+include traps

@@ -13,7 +13,9 @@ class FakeGame : IGame, IBotGame {
     public bool Stuck { get { return false; } }
     public string LoadLatestCoopSave() { return "loading"; }
     public List<string> BotDid = new List<string>();
-    public string BotAction(string[] w, Session session) { BotDid.Add(string.Join(" ", w)); return w[0] == "bogus" ? "fail: unknown action 'bogus'" : "ok: did " + string.Join(" ", w); }
+    public string BotAction(string[] w, Session session) { BotDid.Add(string.Join(" ", w)); if (w[0] == "bump") Counters["corr.moved"] += 10; return w[0] == "bogus" ? "fail: unknown action 'bogus'" : "ok: did " + string.Join(" ", w); }
+    public Dictionary<string, double> Counters = new Dictionary<string, double> { { "corr.moved", 0 }, { "dialog.outofstep", 0 } };
+    public Dictionary<string, double> Metrics() { return new Dictionary<string, double>(Counters); }
     public string Name; public string AreaId { get; set; } public bool Paused { get; set; }
     // After LoadSave the game reports "not in game" for a few frames, like a loading screen.
     bool _inGame; int _loadingReads;

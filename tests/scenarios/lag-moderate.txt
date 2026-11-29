@@ -1,0 +1,11 @@
+# Scenario: lag-moderate - the flows most sensitive to delay, under a moderate simulated network.
+# BEFORE writing run.txt, put a file autotest/lag.txt on both copies containing:   150 50 5
+#   (latency 150 ms, jitter 50 ms, 5 % loss). It is read when a session starts, and the bots start theirs at the
+#   start of the run; delete lag.txt afterwards, or every later session (also a real one) runs slowed.
+# Needs: as the included scenarios.
+# Passing: as the included scenarios, with longer waits allowed by the state check's settle window; METRICS
+#   rtt_ms around 150-300, and corrections per minute not more than about twice the run without lag.
+include join-handoff-rejoin
+include pause-load
+include fight
+include dialog-check

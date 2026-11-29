@@ -1,0 +1,26 @@
+# Scenario: join-handoff-rejoin - a client joins, gets a character, takes the host's save, leaves and comes back.
+# Needs: the test copies' save in Oleg's Trading Post (prologue party: este, Linzi, Tartuccio; party member 0 is
+#   este), no fight going on. Both bots join at the start of the run, so the join itself is part of every run.
+# Passing: every step PASS. The handoff save reaches the client and it loads it (client METRICS saves.loaded > 0
+#   for this scenario); the host pauses while the client loads (lanes-expect-loadpauses: FAILs if "pause while
+#   players load" is switched off in the mod's options); after leaving and rejoining the client still has este
+#   (its move order is accepted) and the state check is in step after each part.
+# Assumes no action that does not exist ('rejoin' is the test bot's own).
+H assign 0 C
+wait 3
+expect-instep 30
+C recover-light
+H net-stats
+C net-stats
+H handoff
+wait 45
+expect-instep 45
+H lanes-expect-loadpauses 1
+H lanes-expect-paused off
+C rejoin 5
+wait 5
+expect-instep 45
+C move 0 2 0
+wait 5
+expect-instep 20
+C recover-stats

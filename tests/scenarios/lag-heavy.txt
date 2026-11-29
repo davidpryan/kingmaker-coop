@@ -1,0 +1,10 @@
+# Scenario: lag-heavy - a bad connection: slow, jittery, lossy, with little upload.
+# BEFORE writing run.txt, put a file autotest/lag.txt on both copies containing:   400 150 10 256
+#   (latency 400 ms, jitter 150 ms, 10 % loss, 256 KB/s upload). Read when a session starts; delete it afterwards.
+# Needs: as the included scenarios.
+# Passing: no step that passes without lag FAILs here, except expect-instep steps that time out while a save is
+#   still on its way (say so when reporting); the handoff save arrives through the bulk lane at the slow upload.
+include join-handoff-rejoin
+include vendor
+include stash-put
+include fight

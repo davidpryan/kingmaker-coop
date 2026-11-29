@@ -19,6 +19,12 @@ namespace KingmakerCoop
     /// Everything is written to each copy's log with the prefix BOT, and a summary to autotest/result-<id>.txt.
     ///
     /// Script lines:  H|C <action> [args]   |   wait <seconds>   |   expect-instep <seconds>
+    ///                include <scenario>   |   scenarios: a,b,c   |   expect-same <word> [tokens]
+    /// A run.txt may be just "scenarios: a,b,c" (the run id is then made from the file's time). Each scenario is
+    /// a file <name>.txt in autotest/scenarios (or the mod's scenarios folder; the repository keeps them in
+    /// tests/scenarios); they run one after another with ScenarioSettleSeconds between. expect-same compares the
+    /// <tokens> words (default 1) after <word> in the newest H result and the newest C result (for fingerprints).
+    /// Every run ends with METRICS lines (per minute of run time, host and client, whole run and per scenario).
     /// Actions: move <unit> <dx> <dz>, attack <unit>, loot-body <unit>, loot-chest <unit>, take-all,
     ///          unequip <unit>, reequip, pause, unpause, and for the host only: assign <unit> C|H, handoff.
     /// <unit> is a party member's name or its number in the party list (0 = first).
@@ -33,6 +39,11 @@ namespace KingmakerCoop
         string LoadLatestCoopSave();
         string BotAction(string[] words, Session session);
         void Log(string text);
+        /// <summary>
+        /// Counters since the mod was loaded, never reset (corrections by kind, conversations out of step, ...).
+        /// The bot takes differences between two calls; the session's own counters it reads from Session.
+        /// </summary>
+        Dictionary<string, double> Metrics();
     }
 
     public class TestBot
@@ -53,7 +64,7 @@ namespace KingmakerCoop
         readonly Action _reload;
         readonly Session _session;
         readonly IBotGame _game;
-        readonly string _folder, _dll;
+        readonly string _folder, _dll, _modFolder;
         readonly int _pid;   // which copy of the game this is: the process id, or a stand-in given by a test
         readonly DateTime _dllStamp;
         readonly Queue<KeyValuePair<int, string>> _inbox = new Queue<KeyValuePair<int, string>>();
@@ -73,6 +84,26 @@ namespace KingmakerCoop
         string _lastReport = "";
         readonly List<string> _results = new List<string>();
 
+        // scenarios and metrics
+        /// <summary>Seconds of quiet between two scenarios of one run.</summary>
+        public static float ScenarioSettleSeconds = 5f;
+        /// <summary>Seconds the host waits for the client's counters at a scenario boundary or the end.</summary>
+        public static float MetricsAnswerSeconds = 10f;
+        /// <summary>The port the bots host on and join (tests use their own).</summary>
+        public static int Port = Net.Protocol.DefaultPort;
+        List<string> _lineScenario = new List<string>();   // which scenario each script line came from
+        List<int> _lineIndex = new List<int>();            // its line number within that scenario
+        readonly List<string> _scenarioOrder = new List<string>();
+        readonly Dictionary<string, int[]> _scenarioCounts = new Dictionary<string, int[]>();
+        class Mark { public string Scenario; public float Clock; public Dictionary<string, double> Host, Client; }
+        readonly List<Mark> _marks = new List<Mark>();
+        string _markScenario;          // non-null while the host waits for the client's counters
+        int _markId;
+        float _markDeadline;
+        int _resultsAtMark;
+        bool _finishing;
+        string _lastH, _lastC;         // newest result of a host step and of a client step (for expect-same)
+
         public string Status { get; private set; }
         public bool Enabled { get; private set; }
 
@@ -83,7 +114,7 @@ namespace KingmakerCoop
         {
             _reload = reload; _session = session; _game = game;
             _pid = copyId != 0 ? copyId : System.Diagnostics.Process.GetCurrentProcess().Id;
-            _folder = Path.Combine(modFolder, "autotest");
+            _folder = Path.Combine(modFolder, "autotest"); _modFolder = modFolder;
             _dll = Path.Combine(modFolder, "KingmakerCoop.dll");
             try { _dllStamp = File.GetLastWriteTimeUtc(_dll); } catch (Exception) { }
             Status = "";
@@ -142,7 +173,7 @@ namespace KingmakerCoop
         {
             string file = Path.Combine(_folder, "run.txt");
             if (!File.Exists(file)) return false;
-            string first = File.ReadAllLines(file).Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0 && !l.StartsWith("#"));
+            string first = RunIdOf(File.ReadAllLines(file).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("#")).ToArray(), File.GetLastWriteTimeUtc(file));
             return first != null && first != _runId && !File.Exists(Path.Combine(_folder, "done-" + first + "-" + _pid + ".txt"));
         }
 
@@ -152,7 +183,7 @@ namespace KingmakerCoop
             if (!File.Exists(file)) return;
             string[] lines = File.ReadAllLines(file).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("#")).ToArray();
             if (lines.Length == 0) return;
-            string id = lines[0];
+            string id = RunIdOf(lines, File.GetLastWriteTimeUtc(file));
             if (File.Exists(Path.Combine(_folder, "done-" + id + "-" + _pid + ".txt"))) return;
             // A run file left over from an earlier session is not started again when the game is restarted: seen,
             // a restarted copy kept trying to join for fifteen minutes while its owner was hosting a real session.
@@ -164,7 +195,9 @@ namespace KingmakerCoop
             }
 
             _runId = id;
-            _script = (lines.Length > 1 ? lines.Skip(1) : DefaultScript.Split('\n')).ToList();
+            string[] body = IsScenarioList(lines[0]) ? lines : lines.Skip(1).ToArray();
+            ExpandScript(body.Length > 0 ? body : DefaultScript.Split('\n'));
+            _scenarioOrder.Clear(); _scenarioCounts.Clear(); _marks.Clear(); _markScenario = null; _finishing = false; _lastH = null; _lastC = null;
             _step = 0; _passed = 0; _failed = 0; _results.Clear(); _waitingReply = false; _loadAsked = false; _clientAnnounced = false; _checkStep = -1;
 
             if (_session.Mode == SessionMode.Host) _role = Role.Host;
@@ -213,13 +246,13 @@ namespace KingmakerCoop
                     break;
 
                 case "host":
-                    if (_session.Mode == SessionMode.Offline) _session.StartHost(Net.Protocol.DefaultPort, "Host bot");
+                    if (_session.Mode == SessionMode.Offline) _session.StartHost(Port, "Host bot");
                     if (_session.Mode == SessionMode.Host) { Say("hosting; waiting for the other copy"); Enter("await-client"); }
                     else if (inPhase > 20) { Say("could not host: " + _session.Status); Finish(false); }
                     break;
 
                 case "await-client":
-                    while (_inbox.Count > 0) if (_inbox.Dequeue().Value == "ready") { Say("the client is in the game; starting the script"); _lastInGame = _clock; _busySince = _clock; _quietSince = _clock; Enter("steps"); return; }
+                    while (_inbox.Count > 0) if (_inbox.Dequeue().Value == "ready") { Say("the client is in the game; starting the script"); _lastInGame = _clock; _busySince = _clock; _quietSince = _clock; Enter("steps"); BeginMark(ScenarioOf(0)); return; }
                     if (inPhase > 600) { Say("no client became ready in ten minutes"); Finish(false); }
                     break;
 
@@ -231,6 +264,7 @@ namespace KingmakerCoop
 
         void HostSteps()
         {
+            if (_markScenario != null) { PollMark(); return; }
             if (_waitingReply)
             {
                 while (_inbox.Count > 0)
@@ -239,6 +273,7 @@ namespace KingmakerCoop
                     if (p.Length >= 3 && (p[0] == "done" || p[0] == "state") && p[1] == _step.ToString())
                     {
                         bool ok = p[0] == "done" ? p[2].StartsWith("ok") : p[2] == "ok";
+                        if (p[0] == "done") _lastC = string.Join(" ", p.Skip(2).ToArray());
                         Record(ok, _script[_step] + " -> " + string.Join(" ", p.Skip(2).ToArray()));
                         _waitingReply = false; _step++; _nextAt = _clock + 0.5f;
                         return;
@@ -261,7 +296,7 @@ namespace KingmakerCoop
             if (_session.HandoffPending && _clock - _busySince < 240) { _quietSince = _clock; return; }
             if (_clock - _quietSince < 3) return;
             _busySince = _clock;
-            if (_step >= _script.Count) { Finish(true); return; }
+            if (_step >= _script.Count) { _finishing = true; BeginMark(null); return; }
             if (_session.PlayerCount < 2) { Record(false, "the client left before step " + _step); Finish(false); return; }
 
             string line = _script[_step];
@@ -270,6 +305,31 @@ namespace KingmakerCoop
             {
                 _nextAt = _clock + Number(w, 1, 3);
                 _step++;
+            }
+            else if (w[0] == "scenario")
+            {
+                // The start of a scenario that was included: close the last one's counters (not a step of its own).
+                string name = w.Length > 1 ? w[1] : "?";
+                bool fresh = _marks.Count == 0 || _marks[_marks.Count - 1].Scenario != name || _results.Count != _resultsAtMark;
+                _step++;
+                if (fresh) { Say("scenario " + name); BeginMark(name); }
+            }
+            else if (w[0] == "missing-scenario")
+            {
+                Record(false, "no scenario file named '" + (w.Length > 1 ? w[1] : "") + ".txt' in " + string.Join(" or ", ScenarioFolders().ToArray()));
+                _step++;
+            }
+            else if (w[0] == "expect-same")
+            {
+                if (w.Length < 2) Record(false, line + " -> expect-same needs the word to compare after");
+                else if (_lastH == null || _lastC == null) Record(false, line + " -> needs a host (H) and a client (C) result before it");
+                else
+                {
+                    int tokens = (int)Number(w, 2, 1);
+                    string a = WordsAfter(_lastH, w[1], tokens), b = WordsAfter(_lastC, w[1], tokens);
+                    Record(a != null && a == b, line + " -> host '" + (a ?? "(no '" + w[1] + "')") + "', client '" + (b ?? "(no '" + w[1] + "')") + "'");
+                }
+                _step++; _nextAt = _clock + 0.5f;
             }
             else if (w[0] == "expect-instep")
             {
@@ -288,6 +348,7 @@ namespace KingmakerCoop
                 string result;
                 try { result = HostAction(w.Skip(1).ToArray()); }
                 catch (Exception ex) { result = "fail: " + ex.GetType().Name + ": " + ex.Message; _game.Log("BOT action failed: " + ex); }
+                _lastH = result;
                 Record(result.StartsWith("ok"), line + " -> " + result);
                 _step++; _nextAt = _clock + 0.5f;
             }
@@ -324,7 +385,11 @@ namespace KingmakerCoop
         void Record(bool ok, string text)
         {
             if (ok) _passed++; else _failed++;
-            string line = (ok ? "PASS " : "FAIL ") + "step " + _step + ": " + text;
+            string scenario = ScenarioOf(_step);
+            int[] counts;
+            if (!_scenarioCounts.TryGetValue(scenario, out counts)) { counts = new int[2]; _scenarioCounts[scenario] = counts; _scenarioOrder.Add(scenario); }
+            counts[ok ? 0 : 1]++;
+            string line = (ok ? "PASS " : "FAIL ") + "step " + _step + " [" + scenario + ":" + (_step < _lineIndex.Count ? _lineIndex[_step] : -1) + "]: " + text;
             _results.Add(line);
             Say(line);
         }
@@ -339,7 +404,7 @@ namespace KingmakerCoop
                 if (_session.Mode == SessionMode.Offline && _clock >= _nextAt)
                 {
                     _nextAt = _clock + 8;
-                    _session.Join("127.0.0.1", Net.Protocol.DefaultPort, "Client bot");
+                    _session.Join("127.0.0.1", Port, "Client bot");
                 }
                 if (_session.Mode == SessionMode.Client && _session.Welcomed && _game.InGame && !_session.AreaMismatch) { Say("joined and in the game"); Enter("serve"); }
                 else if (inPhase > 900) { Say("could not join and get into the game in fifteen minutes"); Finish(false); }
@@ -349,7 +414,7 @@ namespace KingmakerCoop
             if (_rejoinStep != null)
             {
                 if (_clock < _rejoinAt) return;
-                if (_session.Mode == SessionMode.Offline && _clock >= _nextAt) { _nextAt = _clock + 8; _session.Join("127.0.0.1", Net.Protocol.DefaultPort, "Client bot"); }
+                if (_session.Mode == SessionMode.Offline && _clock >= _nextAt) { _nextAt = _clock + 8; _session.Join("127.0.0.1", Port, "Client bot"); }
                 if (_session.Mode == SessionMode.Client && _session.Welcomed && _game.InGame && !_session.AreaMismatch)
                 {
                     _session.SendBot("done|" + _rejoinStep + "|ok: left and rejoined");
@@ -374,6 +439,7 @@ namespace KingmakerCoop
                 string[] p = _inbox.Dequeue().Value.Split(new[] { '|' }, 3);
                 if (p.Length < 3) continue;
                 _clientAnnounced = true;
+                if (p[0] == "metrics") { _session.SendBot("metrics|" + p[1] + "|" + EncodeMetrics(Counters())); continue; }
                 if (p[0] == "do" && p[2].StartsWith("rejoin"))
                 {
                     // Leave and come back: the answer is sent once this copy is joined and in the game again.
@@ -411,16 +477,211 @@ namespace KingmakerCoop
             if (_role == Role.Host)
             {
                 _session.SendBot("end|0|" + summary);
+                List<string> metrics = new List<string>();
+                try { metrics = MetricsLines(); } catch (Exception ex) { metrics.Add("METRICS failed: " + ex.Message); }
+                foreach (string m in metrics) Say(m);
+                bool scenarios = _scenarioOrder.Count > 1 || _lineScenario.Any(s => s != "main");
+                var heads = scenarios ? _scenarioOrder.Select(n => "SCENARIO " + n + ": " + _scenarioCounts[n][0] + " passed, " + _scenarioCounts[n][1] + " failed") : Enumerable.Empty<string>();
                 try
                 {
                     Directory.CreateDirectory(_folder);
-                    File.WriteAllLines(Path.Combine(_folder, "result-" + _runId + ".txt"), new[] { summary }.Concat(_results).ToArray());
+                    File.WriteAllLines(Path.Combine(_folder, "result-" + _runId + ".txt"), new[] { summary }.Concat(heads).Concat(_results).Concat(metrics).ToArray());
                 }
                 catch (Exception ex) { _game.Log("BOT could not write the result file: " + ex.Message); }
             }
             Say(summary);
             try { File.WriteAllText(Path.Combine(_folder, "done-" + _runId + "-" + _pid + ".txt"), summary); } catch (Exception) { }
-            _runId = null; _role = Role.None; _phase = "";
+            _runId = null; _role = Role.None; _phase = ""; _markScenario = null; _finishing = false;
+        }
+
+        // ---------------------------------------------------------------- scenarios
+
+        static bool IsScenarioList(string line) { return line.StartsWith("scenarios:", StringComparison.OrdinalIgnoreCase); }
+
+        /// <summary>The run's id: the first line, or for a run.txt that starts with "scenarios:" one made from the file's time.</summary>
+        static string RunIdOf(string[] lines, DateTime written)
+        {
+            if (lines.Length == 0) return null;
+            return IsScenarioList(lines[0]) ? "scenarios-" + written.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) : lines[0];
+        }
+
+        List<string> ScenarioFolders()
+        {
+            return new List<string> { Path.Combine(_folder, "scenarios"), Path.Combine(_modFolder, "scenarios") };
+        }
+
+        string ScenarioOf(int step) { return step >= 0 && step < _lineScenario.Count ? _lineScenario[step] : _lineScenario.Count > 0 ? _lineScenario[_lineScenario.Count - 1] : "main"; }
+
+        /// <summary>Turns run.txt's lines into the script: "include x" and "scenarios: x,y" pull in scenario files.</summary>
+        void ExpandScript(IEnumerable<string> body)
+        {
+            _script = new List<string>(); _lineScenario = new List<string>(); _lineIndex = new List<int>();
+            Expand(body, "main", 0);
+        }
+
+        void Expand(IEnumerable<string> lines, string scenario, int depth)
+        {
+            int index = 0;
+            bool resumed = true;   // false after an include: the next own line marks this scenario again
+            foreach (string raw in lines)
+            {
+                string line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("#")) continue;
+                List<string> names = null;
+                if (IsScenarioList(line)) names = line.Substring("scenarios:".Length).Split(',').Select(n => n.Trim()).Where(n => n.Length > 0).ToList();
+                else if (line.StartsWith("include ")) names = new List<string> { line.Substring(8).Trim() };
+                if (names != null)
+                {
+                    foreach (string name in names) Include(name, depth);
+                    resumed = false;
+                    continue;
+                }
+                if (!resumed) { Add("scenario " + scenario, scenario, -1); resumed = true; }
+                Add(line, scenario, index++);
+            }
+        }
+
+        void Include(string name, int depth)
+        {
+            if (_script.Count > 0) Add("wait " + ScenarioSettleSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture), _lineScenario[_lineScenario.Count - 1], -1);
+            Add("scenario " + name, name, -1);
+            string file = name.IndexOfAny(new[] { '/', '\\' }) >= 0 || depth > 3 ? null
+                : ScenarioFolders().Select(f => Path.Combine(f, name + ".txt")).FirstOrDefault(File.Exists);
+            if (file == null) { Add("missing-scenario " + name, name, 0); return; }
+            Expand(File.ReadAllLines(file), name, depth + 1);
+        }
+
+        void Add(string line, string scenario, int index) { _script.Add(line); _lineScenario.Add(scenario); _lineIndex.Add(index); }
+
+        /// <summary>The <paramref name="count"/> words after the word <paramref name="word"/> in a result, or null.</summary>
+        public static string WordsAfter(string text, string word, int count)
+        {
+            string[] t = (text ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim(';', ',', ':')).ToArray();
+            for (int i = 0; i < t.Length; i++)
+                if (t[i] == word) return i + 1 < t.Length ? string.Join(" ", t.Skip(i + 1).Take(Math.Max(1, count)).ToArray()) : "";
+            return null;
+        }
+
+        // ---------------------------------------------------------------- metrics
+
+        /// <summary>This copy's counters now: the game's (IBotGame.Metrics) and the session's.</summary>
+        Dictionary<string, double> Counters()
+        {
+            var m = new Dictionary<string, double>();
+            try { Dictionary<string, double> g = _game.Metrics(); if (g != null) foreach (var kv in g) m[kv.Key] = kv.Value; }
+            catch (Exception ex) { _game.Log("BOT could not read the game's counters: " + ex.Message); }
+            m["saves.loaded"] = _session.SavesLoaded;
+            m["story.resyncs"] = _session.StoryResyncs;
+            m["story.repairs.asked"] = _session.StoryRepairsAsked;
+            m["story.repairs.applied"] = _session.StoryRepairsApplied;
+            m["catchup.asked"] = _session.CatchUpsAsked;
+            m["catchup.applied"] = _session.CatchUpsApplied;
+            m["catchup.fallback"] = _session.CatchUpFallbacks;
+            m["refusals.sent"] = _session.RefusalsSent;
+            m["refusals.received"] = _session.RefusalsReceived;
+            m["statecheck.done"] = _session.StateChecksDone;
+            m["statecheck.differing"] = _session.StateChecksDiffering;
+            m["rtt_ms"] = Math.Round(_session.RoundTripSeconds * 1000);
+            return m;
+        }
+
+        static string EncodeMetrics(Dictionary<string, double> m)
+        {
+            return string.Join(";", m.Select(kv => kv.Key + "=" + kv.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).ToArray());
+        }
+
+        static Dictionary<string, double> DecodeMetrics(string text)
+        {
+            var m = new Dictionary<string, double>();
+            foreach (string part in (text ?? "").Split(';'))
+            {
+                int eq = part.IndexOf('=');
+                double v;
+                if (eq > 0 && double.TryParse(part.Substring(eq + 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)) m[part.Substring(0, eq)] = v;
+            }
+            return m;
+        }
+
+        /// <summary>Host: note the counters now and ask the client for its own; <paramref name="scenario"/> runs from here (null = the end).</summary>
+        void BeginMark(string scenario)
+        {
+            _markScenario = scenario ?? "(end)";
+            _markId++;
+            _markDeadline = _clock + MetricsAnswerSeconds;
+            _resultsAtMark = _results.Count;
+            _marks.Add(new Mark { Scenario = _markScenario, Clock = _clock, Host = Counters() });
+            if (_session.PlayerCount >= 2) _session.SendBot("metrics|" + _markId + "|");
+            else _markDeadline = _clock;
+        }
+
+        void PollMark()
+        {
+            while (_inbox.Count > 0)
+            {
+                string[] p = _inbox.Dequeue().Value.Split(new[] { '|' }, 3);
+                if (p.Length == 3 && p[0] == "metrics" && p[1] == _markId.ToString()) { _marks[_marks.Count - 1].Client = DecodeMetrics(p[2]); _markDeadline = _clock; }
+            }
+            if (_clock < _markDeadline) return;
+            if (_marks[_marks.Count - 1].Client == null) Say("no counters from the client in time for the metrics");
+            _markScenario = null; _nextAt = _clock + 0.5f;
+            if (_finishing) Finish(true);
+        }
+
+        /// <summary>The METRICS lines: per minute of run time, for the whole run and (with scenarios) each scenario.</summary>
+        List<string> MetricsLines()
+        {
+            var lines = new List<string>();
+            if (_marks.Count == 0) return lines;
+            if (_marks[_marks.Count - 1].Scenario != "(end)")
+                _marks.Add(new Mark { Scenario = "(end)", Clock = _clock, Host = Counters() });   // stopped early: the client's are not known
+            var all = Enumerable.Range(0, _marks.Count - 1).ToList();
+            lines.Add(MetricsLine("run", "host", all, m => m.Host));
+            lines.Add(MetricsLine("run", "client", all, m => m.Client));
+            var names = _marks.Take(_marks.Count - 1).Select(m => m.Scenario).Distinct().ToList();
+            if (names.Count > 1 || names.Any(n => n != "main"))
+                foreach (string name in names)
+                {
+                    var segments = all.Where(i => _marks[i].Scenario == name).ToList();
+                    lines.Add(MetricsLine("scenario:" + name, "host", segments, m => m.Host));
+                    lines.Add(MetricsLine("scenario:" + name, "client", segments, m => m.Client));
+                }
+            return lines;
+        }
+
+        /// <summary>
+        /// One line: the counters' rise over the given segments (mark i to mark i+1) per minute; keys ending in _ms
+        /// are levels (the value at the end). A counter that went down (the session restarted) counts from zero.
+        /// </summary>
+        string MetricsLine(string scope, string side, List<int> segments, Func<Mark, Dictionary<string, double>> pick)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            double seconds = 0;
+            var sum = new SortedDictionary<string, double>(StringComparer.Ordinal);
+            var level = new SortedDictionary<string, double>(StringComparer.Ordinal);
+            int missing = 0;
+            foreach (int i in segments)
+            {
+                Dictionary<string, double> a = pick(_marks[i]), b = pick(_marks[i + 1]);
+                if (a == null || b == null) { missing++; continue; }
+                seconds += _marks[i + 1].Clock - _marks[i].Clock;
+                foreach (var kv in b)
+                {
+                    if (kv.Key.EndsWith("_ms")) { level[kv.Key] = kv.Value; continue; }
+                    double before;
+                    if (!a.TryGetValue(kv.Key, out before) || kv.Value < before) before = 0;
+                    double total;
+                    sum.TryGetValue(kv.Key, out total);
+                    sum[kv.Key] = total + kv.Value - before;
+                }
+            }
+            string head = "METRICS " + scope + " " + side;
+            if (missing == segments.Count) return head + " (no counters" + (side == "client" ? " from the client" : "") + ")";
+            double minutes = Math.Max(seconds / 60.0, 1.0 / 60);
+            var parts = new List<string> { "minutes=" + (seconds / 60.0).ToString("0.00", inv) };
+            foreach (var kv in sum) parts.Add(kv.Key + "=" + (kv.Value / minutes).ToString("0.00", inv));
+            foreach (var kv in level) parts.Add(kv.Key + "=" + kv.Value.ToString("0", inv));
+            if (missing > 0) parts.Add("(" + missing + " of " + segments.Count + " parts without counters)");
+            return head + " " + string.Join(" ", parts.ToArray());
         }
     }
 }

@@ -1,0 +1,43 @@
+# Scenario: fight - a client's attack order, a kill on the host, a body looted, a party member down and revived,
+#   a client-only change corrected.
+# Needs: the Oleg's Trading Post save, and for the attack, kill and loot-body steps a living enemy within 120 m
+#   of the party (`H units` lists who is here; ENEMY marks enemies). Without an enemy those steps FAIL with "no
+#   living enemy" / "no body" / "nobody dead here": that is the save, not the mod. A save at the bandit attack on
+#   Oleg's (or the Old Sycamore kobolds) has enemies.
+# Passing: every step PASS. After kill-enemy the client shows the enemy dead (state check in step; client METRICS
+#   corr.killed > 0 when the client had not seen it itself); the host refuses the client's attack on a dead enemy
+#   and the client sees the refusal (C refused); C hurt changes only the client's copy and the host's hit points
+#   put it back (corr.hp > 0, then in step); rest heals the party on every copy.
+#   Out of combat "H revive 1" may answer "is not down" because the game itself stood Linzi up at once: not a fault.
+H assign 0 C
+wait 2
+H units
+C attack 0
+wait 8
+expect-instep 30
+H down 1 out
+wait 3
+expect-instep 20
+H revive 1
+wait 3
+expect-instep 20
+H kill-enemy 2
+wait 4
+expect-instep 30
+C attack-dead 0
+wait 3
+C refused
+C loot-body 0
+wait 6
+C take-all
+wait 6
+expect-instep 30
+C hurt 0 3
+wait 6
+expect-instep 20
+H hurt 2 4
+wait 3
+expect-instep 20
+H rest
+wait 4
+expect-instep 30

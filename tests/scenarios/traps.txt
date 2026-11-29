@@ -1,0 +1,17 @@
+# Scenario: traps - a trap's look shown on the client, and a trap set off by the host.
+# Needs: a trap within 40 m of a party member. Oleg's Trading Post has none that we know of: there trap-show and
+#   trap-fire FAIL with "no trap within 40 m" (that is the save). Use a save next to a trapped spot.
+#   trap-fire runs the trap's real effect on Tartuccio.
+# Passing: every step PASS: the client's trap-show plays only there; after the host sets one off the client is
+#   told (host "clients told=True", client trap-stats received > 0, shown > 0, failed 0) and the state check
+#   (damage, buffs) is in step.
+H assign 0 C
+wait 2
+H trap-stats
+C trap-show 0
+wait 3
+H trap-fire 2
+wait 5
+H trap-stats
+C trap-stats
+expect-instep 30

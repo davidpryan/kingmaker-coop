@@ -47,13 +47,14 @@ static class BotTest
         clientGame.Digest["gold"] = "999";
         File.WriteAllText(Path.Combine(auto, "run.txt"), "t2\nexpect-instep 6\n");
         run(40);
-        string[] r2 = File.Exists(Path.Combine(auto, "result-t2.txt")) ? File.ReadAllLines(Path.Combine(auto, "result-t2.txt")) : new string[0];
+        string[] r2 = File.Exists(Path.Combine(auto, "result-t2.txt")) ? File.ReadAllLines(Path.Combine(auto, "result-t2.txt")).Where(l => !l.StartsWith("METRICS")).ToArray() : new string[0];
         Check(r2.Length == 2 && r2[0].Contains("0 passed, 1 failed") && r2[1].Contains("gold: host=100 here=999"), "a state difference fails the step and is named (" + string.Join(" | ", r2) + ")");
         clientGame.Digest["gold"] = "100";
 
         // the same run id is not started twice
         int did = clientGame.BotDid.Count; run(10);
-        Check(clientGame.BotDid.Count == did && File.ReadAllLines(Path.Combine(auto, "result-t2.txt")).Length == 2, "a finished run is not repeated");
+        Check(clientGame.BotDid.Count == did && File.ReadAllLines(Path.Combine(auto, "result-t2.txt")).Count(l => !l.StartsWith("METRICS")) == 2, "a finished run is not repeated");
+        Check(result.Any(l => l.StartsWith("METRICS run host minutes=")) && result.Any(l => l.StartsWith("METRICS run client minutes=")), "every run ends with metrics lines for host and client (" + string.Join(" | ", result.Where(l => l.StartsWith("METRICS")).ToArray()) + ")");
 
         // a new DLL on disk triggers a reload request
         File.WriteAllText(Path.Combine(folder, "KingmakerCoop.dll"), "v2 with more bytes");
@@ -63,6 +64,7 @@ static class BotTest
 
         s1.Stop(); s2.Stop();
         RolesAndNewerRuns();
+        ScenariosAndMetrics();
         Console.WriteLine(failed == 0 ? "BOT ALL PASSED" : "BOT " + failed + " FAILED");
         return failed;
     }
@@ -111,5 +113,72 @@ static class BotTest
         Check(r4.Length > 0 && r4[0].Contains("finished: 1 passed, 0 failed") && s1.Mode == SessionMode.Host, "and the newer run starts and finishes, with the same host (" + (r4.Length > 0 ? r4[0] : "no result; " + b1.Status + " / " + b2.Status) + ")");
 
         s1.Stop(); s2.Stop();
+    }
+
+    static double MetricValue(string line, string key)
+    {
+        foreach (string part in line.Split(' '))
+            if (part.StartsWith(key + "=")) { double v; if (double.TryParse(part.Substring(key.Length + 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)) return v; }
+        return double.NaN;
+    }
+
+    /// <summary>run.txt "scenarios: a,b,c" and "include x": scenario files one after another, a combined result, metrics per scenario.</summary>
+    static void ScenariosAndMetrics()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "cooptest-bot3-" + Guid.NewGuid().ToString("N"));
+        string auto = Path.Combine(folder, "autotest");
+        string scen = Path.Combine(folder, "scenarios");   // the mod's own scenarios folder
+        Directory.CreateDirectory(Path.Combine(auto, "scenarios")); Directory.CreateDirectory(scen);
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "301");
+        File.WriteAllText(Path.Combine(scen, "alpha.txt"), "# needs: anything\n# passing: all steps pass\nH assign 0 C\nC move 0 1 0\nexpect-instep 10\n");
+        File.WriteAllText(Path.Combine(auto, "scenarios", "beta.txt"), "# corrections on the client\nC bump\nH stock 0\nC stock 0\nexpect-same did 2\nH move 0 1 0\nC move 0 2 0\nexpect-same move 3\n");
+        File.WriteAllText(Path.Combine(scen, "outer.txt"), "H pause\ninclude alpha\nH unpause\n");
+
+        int savedPort = TestBot.Port; float savedSettle = TestBot.ScenarioSettleSeconds;
+        TestBot.Port = 48351; TestBot.ScenarioSettleSeconds = 2;
+        var g1 = new FakeGame("bot3-1"); var g2 = new FakeGame("bot3-2");
+        var s1 = new Session(g1); var s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        var b1 = new TestBot(folder, null, s1, g1, 301);
+        var b2 = new TestBot(folder, null, s2, g2, 302);
+        Func<string, string> resultOf = id => Directory.GetFiles(auto, "result-" + id + "*.txt").FirstOrDefault();
+        Action<double, Func<bool>> runUntil = (seconds, stop) =>
+        {
+            for (double t = 0; t < seconds && !stop(); t += 0.25) { s1.Update(0.25f); s2.Update(0.25f); b1.Tick(0.25f); b2.Tick(0.25f); Thread.Sleep(8); }
+        };
+        try
+        {
+            // (a) a run.txt that is just a list of scenarios
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "scenarios: alpha, beta, nosuch\n");
+            runUntil(150, () => resultOf("scenarios-") != null);
+            string file = resultOf("scenarios-");
+            string[] r = file != null ? File.ReadAllLines(file) : new string[0];
+            Check(r.Length > 0 && r[0].StartsWith("run scenarios-") && r[0].Contains("finished: 9 passed, 2 failed"), "'scenarios: a,b,c' runs the scenario files one after another, with an id from the file's time (" + (r.Length > 0 ? r[0] : "no result; " + b1.Status + " / " + b2.Status) + ")");
+            Check(r.Contains("SCENARIO alpha: 3 passed, 0 failed") && r.Contains("SCENARIO beta: 6 passed, 1 failed") && r.Contains("SCENARIO nosuch: 0 passed, 1 failed"), "the combined result names each scenario's count (" + string.Join(" | ", r.Where(l => l.StartsWith("SCENARIO")).ToArray()) + ")");
+            Check(r.Any(l => l.StartsWith("PASS") && l.Contains("[beta:") && l.Contains("expect-same did 2") && l.Contains("host 'stock 0', client 'stock 0'"))
+                && r.Any(l => l.StartsWith("FAIL") && l.Contains("expect-same move 3") && l.Contains("host '0 1 0', client '0 2 0'")), "expect-same compares the host's and the client's newest results");
+            Check(r.Any(l => l.StartsWith("FAIL") && l.Contains("[nosuch:") && l.Contains("no scenario file named 'nosuch.txt'")), "a missing scenario file is a failed step");
+            Check(g2.BotDid.Concat(g1.BotDid).Count(x => x == "bump") == 1 && !g1.BotDid.Contains("scenario alpha") && !g2.BotDid.Any(x => x.StartsWith("wait") || x.StartsWith("scenario")), "scenario markers and settle waits are not sent to the game as actions");
+            string ca = r.FirstOrDefault(l => l.StartsWith("METRICS scenario:alpha client")) ?? "";
+            string cb = r.FirstOrDefault(l => l.StartsWith("METRICS scenario:beta client")) ?? "";
+            string run = r.FirstOrDefault(l => l.StartsWith("METRICS run client")) ?? "";
+            Check(MetricValue(ca, "corr.moved") == 0 && MetricValue(cb, "corr.moved") > 0 && MetricValue(run, "corr.moved") > 0 && MetricValue(cb, "minutes") > 0 && !double.IsNaN(MetricValue(run, "statecheck.done")) && !double.IsNaN(MetricValue(run, "rtt_ms")),
+                "metrics per minute, per scenario and side: the client's corrections land in the scenario that caused them (" + ca + " || " + cb + ")");
+            Check(r.Any(l => l.StartsWith("METRICS run host minutes=")), "the host's metrics line is there too");
+
+            // (b) include lines inside run.txt and inside a scenario file
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "inc1\nH pause\ninclude outer\nC move 0 1 0\n");
+            runUntil(150, () => resultOf("inc1") != null);
+            string[] ri = resultOf("inc1") != null ? File.ReadAllLines(resultOf("inc1")) : new string[0];
+            Check(ri.Length > 0 && ri[0].Contains("finished: 7 passed, 0 failed") && ri.Contains("SCENARIO main: 2 passed, 0 failed") && ri.Contains("SCENARIO outer: 2 passed, 0 failed") && ri.Contains("SCENARIO alpha: 3 passed, 0 failed"),
+                "include works in run.txt and in scenario files, and the lines after it count for the outer scenario again (" + string.Join(" | ", ri.Where(l => !l.StartsWith("METRICS")).Take(5).ToArray()) + ")");
+            Check(ri.Count(l => l.StartsWith("METRICS scenario:")) == 6, "per-scenario metrics for main, outer and alpha");
+        }
+        finally
+        {
+            s1.Stop(); s2.Stop();
+            TestBot.Port = savedPort; TestBot.ScenarioSettleSeconds = savedSettle;
+        }
     }
 }

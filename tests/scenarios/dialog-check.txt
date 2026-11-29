@@ -1,0 +1,34 @@
+# Scenario: dialog-check - a conversation run by the host, mirrored on the client, with a skill check and a
+#   client's answer.
+# Needs: the Oleg's Trading Post save, and someone here with a conversation to offer (`H people` lists them;
+#   Oleg and Svetlana normally do). The conversation picked is the nearest one; if it has no skill check, "answer
+#   seek check" just picks the answer nearest to one. If the conversation ends early, later answers FAIL with
+#   "no conversation is open here" and expect-same cue FAILs with "(no 'cue')".
+# Passing: every step PASS: both copies show the same cue after each answer (expect-same cue), the skill check's
+#   result comes from the host ("checks sent" on the host, "forced" on the client in dialog-state), the client's
+#   answer is carried out (as a request to the host), and the client METRICS dialog.outofstep stays 0.
+H assign 0 C
+wait 2
+H people
+H talk 1 now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer seek check
+wait 3
+H answer check
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+expect-instep 20
+C answer 0
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H end-dialog
+wait 3
+C dialog-state
+expect-instep 20

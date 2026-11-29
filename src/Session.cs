@@ -199,6 +199,11 @@ namespace KingmakerCoop
         /// <summary>Client: called after every comparison with the host's summary, with the report text.</summary>
         public Action<string> StateChecked;
         public string LastStateCheck { get; private set; }
+        /// <summary>Client: state checks made, and how many found a difference (for the test bot's metrics).</summary>
+        public int StateChecksDone { get; private set; }
+        public int StateChecksDiffering { get; private set; }
+        /// <summary>Client: saves of the host's this copy started loading by itself (for the test bot's metrics).</summary>
+        public int SavesLoaded { get; private set; }
 
         // ---- diagnostics
         const float DigestInterval = 5f;
@@ -986,7 +991,7 @@ namespace KingmakerCoop
                         _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
                         _game.Log("Host's save received: " + received.Length + " bytes, automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
                         if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
-                            SaveNotice = "Loading the host's save...";
+                        { SaveNotice = "Loading the host's save..."; SavesLoaded++; }
                         else
                         {
                             SaveNotice = "Received the host's save. Open Load Game and load the newest save (file '" + ReceivedSaveFile + "').";
@@ -1201,6 +1206,7 @@ namespace KingmakerCoop
                 ? "State check: in step with the host (" + checkedValues + " values" + (unsettled.Count > 0 ? ", " + unsettled.Count + " still settling" : "") + ")"
                 : "State check: " + differences.Count + " of " + checkedValues + " values differ" + (unsettled.Count > 0 ? " (" + unsettled.Count + " still settling)" : "") + " - " + string.Join("; ", differences.Take(25).ToArray()) + (differences.Count > 25 ? "; ..." : "");
             LastStateCheck = report;
+            StateChecksDone++; if (differences.Count > 0) StateChecksDiffering++;
             RecoverAfterCheck(host, mine, differences);
             if (StateChecked != null) StateChecked(report);
             if (report == _lastDigestReport) return;

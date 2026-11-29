@@ -1,0 +1,32 @@
+# Scenario: pause-load - pausing from either side, and the host pausing while the client loads a save.
+# Needs: the Oleg's Trading Post save, no fight going on, "pause while players load" on in the mod's options.
+# Passing: every step PASS: a pause or unpause on one copy reaches the other (lanes-expect-paused), the host
+#   pauses while the client loads its save after a handoff and after the client's own ask, and unpauses after.
+#   The load-pause counts are "at least": in a longer run (scenarios before this one) they pass more easily.
+H assign 0 C
+wait 2
+C pause
+wait 2
+H lanes-expect-paused on
+expect-instep 15
+C unpause
+wait 2
+H lanes-expect-paused off
+H pause
+wait 2
+C lanes-expect-paused on
+H unpause
+wait 2
+C lanes-expect-paused off
+expect-instep 15
+H handoff
+wait 45
+H lanes-expect-loadpauses 1
+H lanes-expect-paused off
+expect-instep 45
+C recover-ask-save
+wait 45
+H lanes-expect-loadpauses 2
+H lanes-expect-paused off
+H lanes-state
+expect-instep 45
