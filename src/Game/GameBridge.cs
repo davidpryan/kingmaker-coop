@@ -2568,6 +2568,7 @@ namespace KingmakerCoop
             if (w[0] == "pause") { game.IsPaused = true; return "ok: paused"; }
             if (w[0] == "unpause") { game.IsPaused = false; return "ok: unpaused"; }
             { string recover = BotRecover(w, session); if (recover != null) return recover; }
+            string lanes = LanesBotAction(w, session); if (lanes != null) return lanes;
 
             if (w[0] == "take-all")
             {
@@ -6060,7 +6061,10 @@ namespace KingmakerCoop
 
         /// <summary>Big game messages go through here, so the merger can move them to the bulk lane.</summary>
         /// <summary>Big payloads (vendor stock, portraits, stash contents...): the low-priority lane once it exists.</summary>
-        void SendBulk(string topic, Dictionary<string, string> values) { Session.SendGame(topic, values); }
+        void SendBulk(string topic, Dictionary<string, string> values)
+        {
+            if (!Session.SendGameBulk(topic, values)) Session.SendGame(topic, values);   // too big for one bulk message: try the normal way
+        }
 
         /// <summary>Host: send a vendor's whole stock to every player. Without force, the same list is not sent twice within 2 s.</summary>
         void SendVendorStock(UnitEntityData unit, string why, bool force)
@@ -8742,5 +8746,42 @@ namespace KingmakerCoop
         }
         #endregion
 #endif
-}
+
+        #region lanes
+        /// <summary>For Session.InCombat: whether the party is in combat now (the loading pause has an option for each case).</summary>
+        public bool LanesInCombat()
+        {
+            Game game = Game.Instance;
+            return game != null && game.Player != null && game.Player.IsInCombat;
+        }
+
+        /// <summary>
+        /// Bot actions of thread "lanes" (null when the words are not one of them):
+        ///   lanes-state                      paused or not, loading pauses taken, who is loading, the latest line
+        ///   lanes-expect-paused on|off       fails unless the game's pause is as given
+        ///   lanes-expect-loadpauses N        host: fails unless at least N loading pauses were taken in this session
+        /// </summary>
+        string LanesBotAction(string[] w, Session session)
+        {
+            if (w.Length == 0 || !w[0].StartsWith("lanes-")) return null;
+            Game game = Game.Instance;
+            string state = "paused " + (game.IsPaused ? "on" : "off") + ", loading pauses taken " + session.LoadPausesTaken
+                + (session.Mode == SessionMode.Host ? ", loading now: " + (session.LoadingPlayers().Count == 0 ? "nobody" : string.Join(", ", session.LoadingPlayers().ToArray())) : "")
+                + ", line: '" + session.LoadPauseNotice + "'";
+            if (w[0] == "lanes-state") return "ok: " + state;
+            if (w[0] == "lanes-expect-paused" && w.Length > 1)
+            {
+                bool want = w[1] == "on";
+                return (game.IsPaused == want ? "ok: " : "fail: expected paused " + w[1] + "; ") + state;
+            }
+            if (w[0] == "lanes-expect-loadpauses" && w.Length > 1)
+            {
+                int want;
+                if (!int.TryParse(w[1], out want)) return "fail: lanes-expect-loadpauses needs a number";
+                return (session.LoadPausesTaken >= want ? "ok: " : "fail: expected at least " + want + " loading pauses; ") + state;
+            }
+            return "fail: unknown action '" + w[0] + "'";
+        }
+        #endregion
+    }
 }

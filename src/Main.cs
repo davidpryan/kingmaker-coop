@@ -112,6 +112,28 @@ namespace KingmakerCoop
 #endif
         public const string ModTag = "KingmakerCoop";
 
+        #region lanes
+        /// <summary>
+        /// No game hooks: hands the session what pausing while a player loads needs (whether the party is in combat).
+        /// Called next to InstallGapHooks in Load.
+        /// </summary>
+        static void InstallLanesHooks(HarmonyInstance harmony)
+        {
+            _session.InCombat = _bridge.LanesInCombat;
+        }
+
+        /// <summary>Mod window: the loading-pause options (host) and the latest line about it (everyone).</summary>
+        static void LanesGUI()
+        {
+            if (_session.Mode == SessionMode.Host)
+            {
+                _session.PauseForLoadingInCombat = GUILayout.Toggle(_session.PauseForLoadingInCombat, " Pause for everyone while a player is loading, in combat");
+                _session.PauseForLoadingOutOfCombat = GUILayout.Toggle(_session.PauseForLoadingOutOfCombat, " ... and out of combat (anyone can unpause; that wins until they are back)");
+            }
+            if (!string.IsNullOrEmpty(_session.LoadPauseNotice)) GUILayout.Label(_session.LoadPauseNotice);
+        }
+        #endregion
+
         #region net
         /// <summary>Call from the hook list in Load, next to InstallGapHooks. Also hands the session what it needs for
         /// real networks: the mod's version for the join fingerprint, and simulated lag when autotest/lag.txt exists.</summary>
@@ -131,13 +153,13 @@ namespace KingmakerCoop
         {
             string file = System.IO.Path.Combine(System.IO.Path.Combine(_mod.Path, "autotest"), "lag.txt");
             if (!System.IO.File.Exists(file)) return transport;
-            double latency, jitter, loss;
-            if (!LagTransport.TryParseSettings(System.IO.File.ReadAllText(file), out latency, out jitter, out loss))
+            double latency, jitter, loss, upload;
+            if (!LagTransport.TryParseSettings(System.IO.File.ReadAllText(file), out latency, out jitter, out loss, out upload))
             {
-                _bridge.Log("Co-op: autotest/lag.txt should read 'latency_ms jitter_ms loss_percent' (e.g. 150 50 5); no simulated lag");
+                _bridge.Log("Co-op: autotest/lag.txt should read 'latency_ms jitter_ms loss_percent [upload_KB_per_s]' (e.g. 150 50 5 1024); no simulated lag");
                 return transport;
             }
-            var lag = new LagTransport(transport, latency / 1000, jitter / 1000, loss / 100);
+            var lag = new LagTransport(transport, latency / 1000, jitter / 1000, loss / 100) { BytesPerSecond = upload * 1024 };
             _bridge.Log("Co-op: simulated network lag ON (autotest/lag.txt): " + lag.Describe());
             return lag;
         }
@@ -216,6 +238,7 @@ namespace KingmakerCoop
             InstallRecoverHooks(harmony);
             InstallTurnsHooks(harmony);
             InstallTrapsHooks(harmony);
+            InstallLanesHooks(harmony);
             InstallConfirmHooks(harmony);
             InstallPlayersHooks(harmony);
             InstallLocalHooks(harmony);
@@ -478,6 +501,7 @@ namespace KingmakerCoop
             if (!string.IsNullOrEmpty(_session.SaveNotice)) GUILayout.Label(_session.SaveNotice);
             if (_bridge != null && _bridge.StashStatusLine != "") GUILayout.Label(_bridge.StashStatusLine);
             RecoverGUI();
+            LanesGUI();
 
             // ---- what is shared live
             _session.SyncBelongings = GUILayout.Toggle(_session.SyncBelongings, " Share inventory, gold, experience and equipment live (same setting on every machine)");

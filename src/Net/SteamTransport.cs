@@ -10,7 +10,7 @@ namespace KingmakerCoop.Net
     /// on a copy of the game without Steam. Only two callbacks are registered (invite accepted, and
     /// "Join Game"); everything else is polled.
     /// </summary>
-    public class SteamBackend : IP2PBackend
+    public class SteamBackend : IP2PBackend, IP2PQueueInfo
     {
         const int Channel = 7;
 
@@ -169,6 +169,14 @@ namespace KingmakerCoop.Net
         public bool Send(ulong to, byte[] data)
         {
             return SteamNetworking.SendP2PPacket(new CSteamID(to), data, (uint)data.Length, EP2PSend.k_EP2PSendReliable, Channel);
+        }
+
+        /// <summary>What Steam still holds for this user (its reliable send queue), -1 when it has no session with them.</summary>
+        public int BytesQueuedForSend(ulong to)
+        {
+            P2PSessionState_t state;
+            if (!SteamNetworking.GetP2PSessionState(new CSteamID(to), out state)) return -1;
+            return state.m_nBytesQueuedForSend;
         }
 
         public bool TryRead(out ulong from, out byte[] data)

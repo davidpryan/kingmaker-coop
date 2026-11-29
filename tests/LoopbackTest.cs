@@ -653,7 +653,7 @@ static class LoopbackTest {
         }
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
-        return failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run();
+        return failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run();
     }
 }
 

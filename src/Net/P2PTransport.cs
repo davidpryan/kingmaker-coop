@@ -41,16 +41,33 @@ namespace KingmakerCoop.Net
     }
 
     /// <summary>
+    /// Optional, next to IP2PBackend: how much Steam still holds for a peer, so bulk data is handed over only as fast
+    /// as Steam sends it (what Steam already holds is ahead of any priority message given to it later).
+    /// </summary>
+    public interface IP2PQueueInfo
+    {
+        /// <summary>Bytes Steam has queued for sending to this user; -1 when unknown.</summary>
+        int BytesQueuedForSend(ulong to);
+    }
+
+    /// <summary>
     /// Transport over a Steam lobby: the host opens a friends-only lobby, friends join it, and messages
     /// travel through Steam's relay, so nobody types addresses or forwards ports.
     /// Created, polled and disposed on the game thread.
     /// </summary>
-    public class P2PTransport : ITransport
+    public class P2PTransport : ITransport, ISendLanes
     {
         public const int MaxPlayers = 8;
         /// <summary>Largest piece handed to Steam in one send; bigger messages are split and rejoined.</summary>
         public const int PieceBytes = 200 * 1024;
-        const byte KConnect = 0, KAccept = 1, KData = 2, KPart = 3, KLast = 4, KBye = 5, KPing = 6;
+        /// <summary>Piece size of bulk messages (ISendLanes). They use their own kinds, so priority pieces can come between.</summary>
+        public const int BulkPieceBytes = 32 * 1024;
+        /// <summary>Bulk is handed to Steam only while Steam holds less than this for the peer (when the backend says).</summary>
+        public int BulkInSteamBytes = 64 * 1024;
+        /// <summary>Most bulk bytes handed to Steam in one Poll (the only limit when the backend cannot tell its queue).</summary>
+        public int BulkBytesPerPoll = 64 * 1024;
+        const double BulkStallSeconds = 0.5;
+        const byte KConnect = 0, KAccept = 1, KData = 2, KPart = 3, KLast = 4, KBye = 5, KPing = 6, KBulkPart = 7, KBulkLast = 8;
         const double HousekeepingSeconds = 2, PingSeconds = 1, ConnectTimeoutSeconds = 30;
         /// <summary>Long, because a player sitting in a loading screen sends nothing for a while.</summary>
         // Longer than the longest loading screen seen (150 s for a window in the background on a Mac): a game that
@@ -63,8 +80,11 @@ namespace KingmakerCoop.Net
             public int Conn;
             public uint Run;                 // the joiner's number for this run of their game
             public double LastHeard;
-            public readonly Queue<byte[]> Outbox = new Queue<byte[]>();
-            public MemoryStream Partial;
+            public readonly Queue<byte[]> Outbox = new Queue<byte[]>();       // priority: framed packets
+            public readonly Queue<byte[]> BulkOutbox = new Queue<byte[]>();   // bulk: framed pieces, sent when the priority one is empty
+            public long BulkBytes;                                            // payload bytes in BulkOutbox
+            public double BulkSentAt;                                         // when a bulk piece last went to Steam
+            public MemoryStream Partial, BulkPartial;
         }
 
         readonly IP2PBackend _steam;
@@ -189,8 +209,30 @@ namespace KingmakerCoop.Net
                 _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, Text = "Could not connect: the host did not answer through Steam" });
             }
 
-            foreach (Peer p in _peers.Values)
-                while (p.Outbox.Count > 0 && _steam.Send(p.Id, p.Outbox.Peek())) p.Outbox.Dequeue();
+            foreach (Peer p in _peers.Values) SendQueued(p, now);
+        }
+
+        /// <summary>Priority packets first; bulk pieces only once none is waiting, and only as fast as Steam takes them.</summary>
+        void SendQueued(Peer p, double now)
+        {
+            while (p.Outbox.Count > 0 && _steam.Send(p.Id, p.Outbox.Peek())) p.Outbox.Dequeue();
+            if (p.Outbox.Count > 0) return;
+            var info = _steam as IP2PQueueInfo;
+            int sent = 0;
+            while (p.BulkOutbox.Count > 0)
+            {
+                int queued = info != null ? info.BytesQueuedForSend(p.Id) : -1;
+                // Knowing Steam's queue, keep it topped up (with a safety cap per frame); not knowing it, a fixed budget.
+                // Should Steam's figure never come down, a piece still goes every half second rather than none.
+                if (queued >= BulkInSteamBytes && (sent > 0 || now - p.BulkSentAt < BulkStallSeconds)) break;
+                if (sent >= (queued >= 0 ? 4 * BulkBytesPerPoll : BulkBytesPerPoll)) break;
+                byte[] piece = p.BulkOutbox.Peek();
+                if (!_steam.Send(p.Id, piece)) break;
+                p.BulkOutbox.Dequeue();
+                p.BulkSentAt = now;
+                p.BulkBytes -= piece.Length - 5;
+                sent += piece.Length;
+            }
         }
 
         void CheckLobby(double now)
@@ -303,6 +345,18 @@ namespace KingmakerCoop.Net
                         Deliver(peer, whole, 0, whole.Length);
                     }
                     break;
+                case KBulkPart:
+                case KBulkLast:
+                    if (peer.BulkPartial == null) peer.BulkPartial = new MemoryStream();
+                    peer.BulkPartial.Write(packet, 5, packet.Length - 5);
+                    if (peer.BulkPartial.Length > Protocol.MaxMessageBytes) { Drop(peer, true); return; }
+                    if (kind == KBulkLast)
+                    {
+                        byte[] whole = peer.BulkPartial.ToArray();
+                        peer.BulkPartial = null;
+                        Deliver(peer, whole, 0, whole.Length);
+                    }
+                    break;
                 case KBye:
                     Drop(peer, true);
                     break;
@@ -361,6 +415,28 @@ namespace KingmakerCoop.Net
                 bool last = offset + n >= payload.Length;
                 p.Outbox.Enqueue(Frame(last ? KLast : KPart, p.Run, payload, offset, n));
             }
+        }
+
+        public void SendBulk(int connId, byte[] payload)
+        {
+            Peer p;
+            if (_disposed || payload == null || payload.Length == 0 || !_byConn.TryGetValue(connId, out p)) return;
+            for (int offset = 0; offset < payload.Length; offset += BulkPieceBytes)
+            {
+                int n = Math.Min(BulkPieceBytes, payload.Length - offset);
+                bool last = offset + n >= payload.Length;
+                p.BulkOutbox.Enqueue(Frame(last ? KBulkLast : KBulkPart, p.Run, payload, offset, n));
+            }
+            p.BulkBytes += payload.Length;
+        }
+
+        public long BulkBytesWaiting(int connId)
+        {
+            Peer p;
+            if (!_byConn.TryGetValue(connId, out p)) return 0;
+            var info = _steam as IP2PQueueInfo;
+            int queued = info != null ? info.BytesQueuedForSend(p.Id) : -1;
+            return p.BulkBytes + Math.Max(0, queued);
         }
 
         public void Disconnect(int connId)
