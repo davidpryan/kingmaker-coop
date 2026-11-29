@@ -1,0 +1,279 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Kingmaker;
+using Kingmaker.Blueprints;
+#if !COOP_STUBS
+using Kingmaker.Blueprints.Classes;
+using Kingmaker.Blueprints.Classes.Selection;
+using Kingmaker.Controllers.Units;
+using Kingmaker.Designers;
+using Kingmaker.EntitySystem.Stats;
+using Kingmaker.UnitLogic.Class.LevelUp;
+#endif
+using Kingmaker.Blueprints.Items;
+using Kingmaker.Blueprints.Root;
+using Kingmaker.EntitySystem.Persistence;
+using Kingmaker.Items;
+using Kingmaker.Items.Slots;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.GameModes;
+using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Abilities;
+using Kingmaker.UnitLogic.Buffs;
+using Kingmaker.UnitLogic.Buffs.Blueprints;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
+using Kingmaker.Utility;
+using Kingmaker.View.MapObjects;
+using KingmakerCoop.Net;
+using UnityEngine;
+using UnityModManagerNet;
+#if !COOP_STUBS
+using Kingmaker.AreaLogic.Cutscenes;
+using Kingmaker.Controllers.Rest;
+using Kingmaker.UnitLogic.Abilities.Blueprints;
+using CultureInfo = System.Globalization.CultureInfo;
+using NumberStyles = System.Globalization.NumberStyles;
+#endif
+
+namespace KingmakerCoop
+{
+    // Part of GameBridge: the "recover" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs.
+    public partial class GameBridge
+    {
+        #region recover
+        // ---------------------------------------------------------------- recover: catch-up package, difference reports, the save kept ready
+        //
+        // Thread "recover" (the rules are in Session, see IRecoverGame). The package is the host's state of the moment in
+        // named values: "units" (a full correction - every unit's position, damage, life state, sides and, unlike the
+        // four-a-second corrections, the buffs and sides of every unit, in or out of a fight), "inv" (party inventory,
+        // gold, experience), "eq:<unit>" (equipment), "f:<flag>" (story flags), "s:<detail>" (the story repair's detail
+        // for the story keys that differed). Map objects are not in it: building it asks the host's map-object watcher
+        // for a full list, which goes to every client as "local.objects" (the same as "local.ask").
+
+        /// <summary>Show the small sync light in a corner of the screen while in a session (mod window toggle).</summary>
+        public static bool ShowSyncLight = true;
+
+        bool _recoverFull;   // Snapshot(): every unit's buffs and side, not only those in a fight
+        bool _recoverWasInGame;
+        readonly Queue<string> _recentLog = new Queue<string>();
+        const int RecentLogLines = 120;
+
+        /// <summary>From Log(): remember the newest lines for difference reports.</summary>
+        void RecoverRemember(string text)
+        {
+            lock (_recentLog)
+            {
+                _recentLog.Enqueue(DateTime.Now.ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + " " + text);
+                while (_recentLog.Count > RecentLogLines) _recentLog.Dequeue();
+            }
+        }
+
+        public List<string> RecentLog(int max)
+        {
+            lock (_recentLog) return _recentLog.Skip(Math.Max(0, _recentLog.Count - max)).ToList();
+        }
+
+        /// <summary>From Tick: on a client back in the game after a load, ask the host for every map object's state again
+        /// (the loaded save may be older than what was last applied here, for example the save kept ready).</summary>
+        void RecoverTick(Session session)
+        {
+            bool inGame = InGame;
+            bool arrived = inGame && !_recoverWasInGame;
+            _recoverWasInGame = inGame;
+            if (!arrived || session.Mode != SessionMode.Client || !session.Welcomed) return;
+#if !COOP_STUBS
+            _hostObjArea = "";   // ClientObjectsTick resets and asks
+#endif
+        }
+
+        List<UnitSnapshot> RecoverFullSnapshot()
+        {
+            _recoverFull = true;
+            try { return Snapshot(); }
+            finally { _recoverFull = false; }
+        }
+
+        public Dictionary<string, string> GetCatchUp(ICollection<string> storyKeys)
+        {
+            if (!InGame || StoryBusy || Session == null) return null;
+            var p = new Dictionary<string, string>();
+            string area = AreaId;
+            p["area"] = area;
+            p["units"] = Convert.ToBase64String(Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = area, Units = RecoverFullSnapshot() }));
+            InventoryState inv = GetInventory();
+            if (inv != null) p["inv"] = Convert.ToBase64String(Protocol.Encode(new Message { Type = MsgType.Inventory, Inventory = inv }));
+            foreach (PartySlot slot in GetParty())
+            {
+                List<string> worn = GetEquipment(slot.UnitId);
+                if (worn != null) p["eq:" + slot.UnitId] = string.Join("|", worn.ToArray());
+            }
+            foreach (var kv in GetFlags()) p["f:" + kv.Key] = kv.Value;
+            p["flags"] = "1";
+            var keys = (storyKeys ?? new List<string>()).Where(k => PatchableStoryKeys.Contains(k)).ToList();
+            if (keys.Count > 0)
+            {
+                p["storykeys"] = string.Join(",", keys.ToArray());
+                foreach (var kv in GetStoryDetail(keys)) p["s:" + kv.Key] = kv.Value;
+            }
+#if !COOP_STUBS
+            _objFullAsked = true; _identAsked = true;   // map objects and identified items: a full list to everyone, as for local.ask
+#endif
+            return p;
+        }
+
+        public bool ApplyCatchUp(Dictionary<string, string> p, out string summary)
+        {
+            summary = "";
+            if (!InGame || StoryBusy) { summary = "this copy is loading or in a conversation"; return false; }
+            if (Value(p, "area") != AreaId) { summary = "the host is in '" + Value(p, "area") + "', this copy in '" + AreaId + "'"; return false; }
+            var done = new List<string>();
+            string text;
+            if (p.TryGetValue("units", out text))
+            {
+                try
+                {
+                    Message m = Protocol.Decode(Convert.FromBase64String(text));
+                    if (m.Area == AreaId && m.Units != null)
+                    {
+                        int pos = _snapPos, hp = _snapHp, dead = _snapDeaths, up = _snapRevives, add = _buffAdds, rem = _buffRemoves, sides = _sideChanges;
+                        // Twice: a change the usual corrections only make when two in a row agree (deaths, buffs,
+                        // sides, leaving a fight) is made now, from this one fresh picture.
+                        ApplySnapshot(m.Units);
+                        ApplySnapshot(m.Units);
+                        done.Add(m.Units.Count + " units (moved " + (_snapPos - pos) + ", hit points " + (_snapHp - hp) + ", killed " + (_snapDeaths - dead) + ", revived " + (_snapRevives - up)
+                            + ", buffs +" + (_buffAdds - add) + "/-" + (_buffRemoves - rem) + ", sides " + (_sideChanges - sides) + ")");
+                    }
+                }
+                catch (Exception ex) { Log("Co-op: catch-up: the units could not be applied: " + ex.Message); }
+            }
+            if (p.TryGetValue("inv", out text))
+            {
+                try
+                {
+                    Message m = Protocol.Decode(Convert.FromBase64String(text));
+                    if (m.Inventory != null)
+                    {
+                        var keep = Value(p, "keep").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+                        ApplyInventory(m.Inventory, keep, Value(p, "keepgold") == "1");
+                        done.Add("inventory and gold");
+                    }
+                }
+                catch (Exception ex) { Log("Co-op: catch-up: the inventory could not be applied: " + ex.Message); }
+            }
+            int equipped = 0;
+            foreach (var kv in p.Where(x => x.Key.StartsWith("eq:", StringComparison.Ordinal)).ToList())
+            {
+                string unit = kv.Key.Substring(3);
+                if (Session != null && Session.OwnerOf(unit) == Session.LocalId) continue;   // this player's own: they are the truth
+                try { ApplyEquipment(unit, kv.Value.Split('|').ToList()); equipped++; }
+                catch (Exception ex) { Log("Co-op: catch-up: equipment of " + unit + " could not be applied: " + ex.Message); }
+            }
+            if (equipped > 0) done.Add("equipment of " + equipped);
+            if (p.ContainsKey("flags"))
+            {
+                try
+                {
+                    var flags = p.Where(x => x.Key.StartsWith("f:", StringComparison.Ordinal)).ToDictionary(x => x.Key.Substring(2), x => x.Value);
+                    done.Add("story flags (" + ApplyFlags(flags) + " changed)");
+                }
+                catch (Exception ex) { Log("Co-op: catch-up: story flags could not be applied: " + ex.Message); }
+            }
+            string story;
+            if (p.TryGetValue("storykeys", out story) && story != "")
+            {
+                try
+                {
+                    var keys = story.Split(',').ToList();
+                    var detail = p.Where(x => x.Key.StartsWith("s:", StringComparison.Ordinal)).ToDictionary(x => x.Key.Substring(2), x => x.Value);
+                    ICollection<string> refused = ApplyStoryDetail(keys, detail) ?? new List<string>();
+                    done.Add("story " + string.Join(", ", keys.Where(k => !refused.Contains(k)).ToArray()) + (refused.Count > 0 ? " (refused: " + string.Join(", ", refused.ToArray()) + ")" : ""));
+                }
+                catch (Exception ex) { Log("Co-op: catch-up: the story could not be corrected: " + ex.Message); }
+            }
+            summary = done.Count == 0 ? "nothing could be applied" : string.Join("; ", done.ToArray());
+            return done.Count > 0;
+        }
+
+        public bool BusyForAutoCatchUp { get { return !InGame || Game.Instance.Player.IsInCombat; } }
+
+        public bool QuietForReadySave
+        {
+            get { return QuietMoment && !StoryBusy && !_saving && !Game.Instance.SaveManager.CommitInProgress && !Game.Instance.Player.IsInCombat; }
+        }
+
+        public string LastCoopSavePath
+        {
+            get
+            {
+                try { return _syncSave == null || string.IsNullOrEmpty(_syncSave.FolderName) ? null : Path.GetFullPath(_syncSave.FolderName); }
+                catch (Exception) { return null; }
+            }
+        }
+
+        static string RecoverLogsFolder { get { return LeaveModFolder != null ? Path.Combine(LeaveModFolder, "logs") : LogFolder; } }
+
+        public string WriteDiffReport(string fileName, string text)
+        {
+            string folder = RecoverLogsFolder;
+            if (folder == null || string.IsNullOrEmpty(fileName)) return null;
+            string safe = new string(fileName.Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == '.').ToArray());
+            if (!safe.StartsWith("diff-") || !safe.EndsWith(".txt")) return null;
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, safe);
+            for (int n = 2; File.Exists(path); n++) path = Path.Combine(folder, safe.Substring(0, safe.Length - 4) + "-" + n + ".txt");
+            File.WriteAllText(path, text);
+            return path;
+        }
+
+        /// <summary>From SaveLogs: the difference reports of the last three days go into the bundle too.</summary>
+        static void RecoverAddDiffReports(string logs, Action<string, string> add)
+        {
+            try
+            {
+                foreach (FileInfo f in new DirectoryInfo(logs).GetFiles("diff-*.txt").Where(f => f.LastWriteTime > DateTime.Now.AddDays(-3)).OrderByDescending(f => f.LastWriteTimeUtc).Take(30))
+                    add("diffs", f.FullName);
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>Bot actions: recover-catchup, recover-ask-save, recover-light, recover-report, recover-ready-save, recover-stats. Null: not one of these.</summary>
+        string BotRecover(string[] w, Session session)
+        {
+            switch (w[0])
+            {
+                case "recover-catchup":
+                    if (session.Mode != SessionMode.Client) return "fail: only a client catches up";
+                    return session.CatchUpNow() ? "ok: asked the host for its full state" : "fail: a catch-up cannot start now (" + session.CatchUpState + ")";
+                case "recover-button":   // what the window's "Out of step?" button does
+                    if (session.Mode != SessionMode.Client) return "fail: only a client has the button";
+                    session.RequestResync();
+                    return "ok: pressed 'Out of step?' (" + session.CatchUpState + ")";
+                case "recover-ask-save":
+                    if (session.Mode != SessionMode.Client) return "fail: only a client asks for a save";
+                    session.SendResync();
+                    return "ok: asked the host for its save directly";
+                case "recover-light":
+                {
+                    Session.SyncLightInfo light = session.SyncLight;
+                    return "ok: " + (light.Level == 1 ? "green" : light.Level == 2 ? "yellow" : light.Level == 3 ? "red" : "off") + " - " + light.Text;
+                }
+                case "recover-report":
+                {
+                    string path = session.WriteDiffReportNow("asked by the test bot");
+                    return path == "" ? "fail: no report written (not in a session, or the limit was reached)" : "ok: " + path;
+                }
+                case "recover-ready-save":
+                    return session.MakeReadySaveNow() ? "ok: the host makes a save to keep ready at the next quiet moment" : "fail: only a host keeps a save ready";
+                case "recover-stats":
+                    return "ok: catch-ups asked=" + session.CatchUpsAsked + " applied=" + session.CatchUpsApplied + " fixed=" + session.CatchUpsFixed + " fell back to a save=" + session.CatchUpFallbacks
+                        + "; ready saves made=" + session.ReadySavesMade + " sent=" + session.ReadySavesSent + "; reports=" + session.DiffReportsWritten + "; state=" + session.CatchUpState + "; last: " + session.LastCatchUp;
+            }
+            return null;
+        }
+        #endregion
+
+    }
+}

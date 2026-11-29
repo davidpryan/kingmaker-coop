@@ -2,6 +2,37 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-29 (evening) — round 3 merged (0.6.0, protocol 17); first two-computer session; GameBridge split
+
+**First real two-computer session (owner, two Macs, 0.5.0, Steam route).** It connected and played: joining,
+handoff, orders both ways, area-part changes in Oleg's Trading Post, chests. Seen problems (host log
+coop-20261129-165601-60082, uploaded by the owner):
+- The second computer reports no DLC while the host has Endless, Tieflings, Varnhold (warning shown) — real or
+  read too early, not known.
+- Area-part changes (stairs between floors of Oleg's) ran on the host only ("UnitAreaTransition: run on host only");
+  player 2's characters were carried by the corrections, but player 2's copy stayed on the old part: darkness.
+- Player 1 opened a chest; the relayed order opened the loot window on player 2's copy too; it did not update when
+  player 1 took everything, and player 2 could "collect all" again (the host found 0 of those items, so nothing was
+  created on the host; player 2's extra items were removed by the next belongings sync).
+- Player 2 looted chests their own character opened, and the host found 0 of most items ("found 0 in the host's
+  loot"): chest contents are generated when first opened, separately on each copy.
+- "the new co-op save is not on disk; no old co-op save removed" after a handoff save: keeping the newest N co-op
+  saves did not run.
+
+**Round 3 merged** (nine helpers): delay measurement and the host's clock on state messages, settling values left
+out of the state check, the client's game clock following the host's (time); priority and bulk lanes, paced saves,
+pause while someone loads (lanes); refusals shown to player 2 and smoothed movement (feedback); sync light,
+catch-up before reload, difference reports, a save kept ready (recover); vendor stock from the host and checked
+client deals (vendor); stash and container moves (stash); custom portraits by content (portraits); trap looks on
+player 2's copy (traps); turn-based basics (turns). Plus fixes from the session: the loot window opens only for the
+player whose character opened it; player 2's camera follows when their characters are carried far; the join
+advice names macOS's Local Network setting for "No route to host".
+
+**GameBridge split** into `src/Game/GameBridge.cs` (core) and one `GameBridge.<Part>.cs` per part (owner's OK;
+AGENTS.md rule updated). No code change; both builds pass.
+
+Tests: 525 checks; ALL, P2P, BOT, LAG, LEAVE, PORTRAITS, RECOVER, FEEDBACK, LANES and TIME suites passed, before and after the split. Nothing of round 3 has run in the game.
+
 ## 2026-11-28 (15:10) — one-click Mac installer for friends
 
 `tools/mac-installer/` builds `KingmakerCoop-0.5.0-Mac.zip`: double-click `Install Kingmaker Co-op.command`. It finds

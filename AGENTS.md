@@ -23,7 +23,9 @@ Read these before doing anything, in this order:
 
 ## Rules specific to this repository
 
-- Everything that touches the game's own code lives in `src/Game/GameBridge.cs` and `src/Main.cs`. Session rules and
+- Everything that touches the game's own code lives in `src/Game/` (GameBridge, a partial class split into one file
+  per part: `GameBridge.cs` is the core, `GameBridge.<Part>.cs` the rest) and `src/Main.cs`. (Changed with the owner's
+  OK on 2026-11-29; it was one file.) Session rules and
   networking (`src/Session.cs`, `src/Net/`) and the test bot (`src/TestBot.cs`) must stay free of game and Steam types so the tests can run without the game.
 - Run the tests before every commit and say in the commit or in `PROGRESS.md` what ran:
   `mcs -out:test.exe src/Net/Protocol.cs src/Net/Transport.cs src/Net/P2PTransport.cs src/Session.cs src/TestBot.cs tests/LoopbackTest.cs tests/P2PTest.cs tests/BotTest.cs && mono test.exe`
