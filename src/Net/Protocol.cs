@@ -148,6 +148,14 @@ namespace KingmakerCoop.Net
         public Dictionary<string, string> Values = new Dictionary<string, string>();
         /// <summary>Digest: sent right after something happened in the story on the host, so a client that differs should not wait.</summary>
         public bool Urgent;
+
+        // Snapshot / Digest, optional and last (thread "time"): when the host made it, on its session clock (seconds),
+        // and its game clock (hours). HasClock is false when the sender's build did not write them.
+        public bool HasClock;
+        public double HostTime, HostGameHours;
+        /// <summary>Digest, after the clock: keys whose value changed on the host recently, with how many seconds before
+        /// the digest was made (keys not listed have been stable for longer, or the sender did not say).</summary>
+        public Dictionary<string, float> Ages = new Dictionary<string, float>();
     }
 
     public static class Protocol
@@ -212,6 +220,13 @@ namespace KingmakerCoop.Net
                         w.Write(m.Urgent);
                         w.Write(m.Values.Count);
                         foreach (var kv in m.Values) { w.Write(kv.Key ?? ""); w.Write(kv.Value ?? ""); }
+                        if (m.HasClock)   // optional: older builds stop before it
+                        {
+                            w.Write(m.HostTime); w.Write(m.HostGameHours);
+                            var ages = m.Ages ?? new Dictionary<string, float>();
+                            w.Write(ages.Count);
+                            foreach (var kv in ages) { w.Write(kv.Key ?? ""); w.Write((ushort)Math.Max(0, Math.Min(65535, Math.Round(kv.Value * 10)))); }
+                        }
                         break;
                     case MsgType.Reject:
                         w.Write(m.Text ?? "");
@@ -264,6 +279,7 @@ namespace KingmakerCoop.Net
                                 foreach (var b in u.Buffs) { w.Write(b.Guid ?? ""); w.Write(b.SecondsLeft); }
                             }
                         }
+                        if (m.HasClock) { w.Write(m.HostTime); w.Write(m.HostGameHours); }   // optional: older builds stop before it
                         break;
                     case MsgType.SaveBegin:
                         w.Write(m.Text ?? "");
@@ -357,6 +373,13 @@ namespace KingmakerCoop.Net
                         m.Urgent = r.ReadBoolean();
                         int n = ReadCount(r, 5000);
                         for (int i = 0; i < n; i++) { string key = r.ReadString(); m.Values[key] = r.ReadString(); }
+                        if (r.BaseStream.Position < r.BaseStream.Length)
+                        {
+                            m.HasClock = true;
+                            m.HostTime = r.ReadDouble(); m.HostGameHours = r.ReadDouble();
+                            int ages = ReadCount(r, 5000);
+                            for (int i = 0; i < ages; i++) { string key = r.ReadString(); m.Ages[key] = r.ReadUInt16() / 10f; }
+                        }
                         break;
                     }
                     case MsgType.Reject:
@@ -425,6 +448,7 @@ namespace KingmakerCoop.Net
                             }
                             m.Units.Add(u);
                         }
+                        if (r.BaseStream.Position < r.BaseStream.Length) { m.HasClock = true; m.HostTime = r.ReadDouble(); m.HostGameHours = r.ReadDouble(); }
                         break;
                     }
                     case MsgType.SaveBegin:

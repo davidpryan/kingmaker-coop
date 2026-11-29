@@ -293,7 +293,8 @@ static class LoopbackTest {
         // ---- state comparison: the client logs where it differs from the host, once per change
         for (int i = 0; i < 3; i++) Pump(host, a, b);
         Check(ag.Logs.Count(l => l.StartsWith("State check: in step")) == 1 && ag.Logs.Count(l => l.StartsWith("State check")) == 1, "a client in step with the host says so once (" + ag.Logs.Count(l => l.StartsWith("State check")) + ")");
-        ag.Digest["party.Amiri.equip"] = "0=Club"; ag.Digest["only.here"] = "1"; for (int i = 0; i < 3; i++) Pump(host, a, b);
+        // (values that just changed here are first left out as "still settling"; they are judged once they have stood still)
+        ag.Digest["party.Amiri.equip"] = "0=Club"; ag.Digest["only.here"] = "1"; for (int i = 0; i < 6; i++) Pump(host, a, b);
         string diff = ag.Logs.LastOrDefault(l => l.StartsWith("State check")) ?? "";
         Check(diff.Contains("2 of 6 values differ") && diff.Contains("party.Amiri.equip: host=0=Greatsword here=0=Club") && diff.Contains("only.here: host=(none) here=1"), "differences are named with both values (" + diff + ")");
         ag.Digest["party.Amiri.equip"] = "0=Greatsword"; ag.Digest.Remove("only.here");
@@ -642,7 +643,7 @@ static class LoopbackTest {
         }
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
-        return failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run();
+        return failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + TimeTest.Run();
     }
 }
 
