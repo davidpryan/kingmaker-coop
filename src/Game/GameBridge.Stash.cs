@@ -397,9 +397,9 @@ namespace KingmakerCoop
                     int have;
                     here.TryGetValue(kv.Key, out have);
                     if (have >= kv.Value) continue;
-                    BlueprintItem bp = ResourcesLibrary.TryGetBlueprint<BlueprintItem>(kv.Key);
-                    if (bp == null) { Once("stash-bp-" + kv.Key, "Co-op: the host's " + StashName(id) + " holds item " + kv.Key + " that this game cannot find"); continue; }
-                    c.Add(bp, kv.Value - have);
+                    BlueprintItem bp = DlcsaveItem(kv.Key, StashName(id) + " item");
+                    if (bp == null) continue;   // said once
+                    DlcsaveAdd(c, bp, kv.Value - have);
                     added += kv.Value - have;
                 }
                 foreach (var kv in here)
@@ -407,7 +407,7 @@ namespace KingmakerCoop
                     int want;
                     host.TryGetValue(kv.Key, out want);
                     if (kv.Value <= want) continue;
-                    BlueprintItem bp = ResourcesLibrary.TryGetBlueprint<BlueprintItem>(kv.Key);
+                    BlueprintItem bp = DlcsaveItem(kv.Key, StashName(id) + " item");
                     if (bp == null) continue;
                     c.Remove(bp, kv.Value - want);
                     removed += kv.Value - want;

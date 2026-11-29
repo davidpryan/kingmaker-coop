@@ -269,9 +269,9 @@ namespace KingmakerCoop
                     }
                     else if (w > h)
                     {
-                        BlueprintItem blueprint = ResourcesLibrary.TryGetBlueprint<BlueprintItem>(guid);
+                        BlueprintItem blueprint = DlcsaveItem(guid, "vendor item");
                         if (blueprint == null) { unknown++; continue; }
-                        stock.Add(blueprint, w - h);
+                        DlcsaveAdd(stock, blueprint, w - h);
                         added += w - h;
                         // BeginTrading identifies a vendor's goods; goods added after it would show unidentified.
                         foreach (ItemEntity item in stock.Items) if (item != null && item.Blueprint == blueprint && !item.IsIdentified) item.Identify();

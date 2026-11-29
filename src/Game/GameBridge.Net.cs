@@ -50,39 +50,11 @@ namespace KingmakerCoop
         public static string ModVersionText = "";
         public string ModVersion { get { return ModVersionText ?? ""; } }
 
-        List<string> _dlcs;
-
         /// <summary>
-        /// DLC enabled in this copy, by name (DlcType names, plus "BloodOnCharacter"), sorted. DlcRoot.DlcData.Enabled is
-        /// the game's own check and asks whichever store the game came from (Steam, GOG...), so no Steam call is needed.
+        /// DLC enabled in this copy, by name (DlcType names, plus "BloodOnCharacter"), sorted. Read again when asked
+        /// until the store is ready, and how each DLC was decided is logged: see the "dlcsave" part (DlcsaveDlcs).
         /// </summary>
-        public List<string> Dlcs
-        {
-            get
-            {
-                if (_dlcs != null) return new List<string>(_dlcs);
-                var list = new List<string>();
-#if !COOP_STUBS
-                try
-                {
-                    DlcRoot root = BlueprintRoot.Instance != null ? BlueprintRoot.Instance.DlcSettings : null;
-                    if (root == null) return list;   // blueprints not loaded yet: ask again next time
-                    foreach (DlcType type in Enum.GetValues(typeof(DlcType)))
-                    {
-                        if (type == DlcType.None) continue;
-                        DlcRoot.DlcData data = root.Get(type);
-                        if (data != null && data != DlcRoot.DlcData.None && data.Enabled) list.Add(type.ToString());
-                    }
-                    if (root.BloodOnCharacterDLC != null && root.BloodOnCharacterDLC.Enabled) list.Add("BloodOnCharacter");
-                }
-                catch (Exception ex) { Once("net-dlc", "Co-op: could not list this game's DLC (" + ex.Message + "); DLC will not be compared"); return list; }
-#endif
-                list.Sort(StringComparer.Ordinal);
-                _dlcs = list;
-                Log("Co-op: DLC enabled here: " + (list.Count == 0 ? "none" : string.Join(", ", list.ToArray())));
-                return new List<string>(list);
-            }
-        }
+        public List<string> Dlcs { get { return DlcsaveDlcs(); } }
 
         // A client's own characters run ahead of the host's copy of them by the round trip: the order reaches the host
         // late, and the host's position comes back late. At 300 ms and running speed that is a few metres, close to

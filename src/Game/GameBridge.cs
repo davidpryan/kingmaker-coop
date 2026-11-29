@@ -257,6 +257,7 @@ namespace KingmakerCoop
             try { TrapsTick(dt); } catch (Exception ex) { LocalNote("traps-tick", "Co-op: trap effect watchers failed: " + ex.Message, 10f); }
             try { SeenAfterSnapshot(); } catch (Exception) { }
             try { PartsTick(session); } catch (Exception ex) { PartsSay("tick-failed", "Co-op: area part watcher failed: " + ex.Message); }
+            try { DlcsaveTick(session); } catch (Exception ex) { Once("dlcsave-tick", "Co-op: DLC comparison failed: " + ex.Message); }
 #endif
             try { FeedbackTick(dt, session); } catch (Exception ex) { FeedbackSay("tick", "Co-op: position smoothing failed: " + ex.Message); }
             // Steps the host sent are only for a joined client: after Stop (or as host) they must not touch the game.
@@ -303,6 +304,7 @@ namespace KingmakerCoop
             var flags = new Dictionary<string, string>();
             foreach (var kv in Game.Instance.Player.UnlockableFlags.UnlockedFlags)
                 if (kv.Key != null) flags[kv.Key.AssetGuid] = kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            DlcsaveFlagsHere(flags);   // client: host flags this game has no blueprint for count as matching
             return flags;
         }
 
@@ -310,10 +312,11 @@ namespace KingmakerCoop
         {
             var manager = Game.Instance.Player.UnlockableFlags;
             int changed = 0;
+            DlcsaveBeginFlags();
             // Set what the host has...
             foreach (var kv in wanted)
             {
-                var flag = ResourcesLibrary.TryGetBlueprint<Kingmaker.Blueprints.BlueprintUnlockableFlag>(kv.Key);
+                var flag = DlcsaveFlag(kv.Key, kv.Value);   // null (said once) when this game has no such flag
                 int value;
                 if (flag == null || !int.TryParse(kv.Value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out value)) continue;
                 int have;
@@ -343,6 +346,7 @@ namespace KingmakerCoop
             d["paused"] = game.IsPaused.ToString();
 
             InventoryState inv = GetInventory();
+            DlcsaveDigestItems(inv.Items);   // client: host items this game has no blueprint for count as matching
             d["gold"] = inv.Gold.ToString();
             d["xp"] = inv.Xp.ToString();
             d["items.kinds"] = inv.Items.Count.ToString();
@@ -369,6 +373,7 @@ namespace KingmakerCoop
             quests.Sort(StringComparer.Ordinal);
             d["story.quests"] = quests.Count + ":" + Fingerprint(quests);
             var flags = player.UnlockableFlags.UnlockedFlags.Select(kv => kv.Key.AssetGuid + "=" + kv.Value).OrderBy(x => x, StringComparer.Ordinal).ToList();
+            DlcsaveDigestFlags(flags);
             d["story.flags"] = flags.Count + ":" + Fingerprint(flags);
 #if !COOP_STUBS
             d["story.kingdom"] = KingdomPrint();
@@ -1182,15 +1187,16 @@ namespace KingmakerCoop
         {
             Player player = Game.Instance.Player;
             InventoryState local = GetInventory();
+            DlcsaveBeginInventory();
 
             foreach (var kv in host.Items)
             {
                 int have;
                 local.Items.TryGetValue(kv.Key, out have);
                 if (have >= kv.Value) continue;
-                BlueprintItem blueprint = ResourcesLibrary.TryGetBlueprint<BlueprintItem>(kv.Key);
-                if (blueprint != null) { player.Inventory.Add(blueprint, kv.Value - have); Log("Inventory: added " + (kv.Value - have) + " x " + blueprint.name + " to match the host"); }
-                else Once("no-bp-" + kv.Key, "Inventory: the host has item " + kv.Key + " that this game cannot find");
+                BlueprintItem blueprint = DlcsaveItem(kv.Key, "item");
+                if (blueprint != null) { DlcsaveAdd(player.Inventory, blueprint, kv.Value - have); Log("Inventory: added " + (kv.Value - have) + " x " + blueprint.name + " to match the host"); }
+                else DlcsaveMissingItem(kv.Key, kv.Value);   // said once; skipped, and counted as matching in the state check
             }
 
             foreach (var kv in local.Items)
@@ -1445,6 +1451,7 @@ namespace KingmakerCoop
             {
                 SaveInfo save = Game.Instance.SaveManager.LoadZipSave(path);
                 if (save == null) return false;
+                if (!DlcsaveMayLoad(save)) return false;   // a DLC campaign this copy does not have: the game's own rule
                 _commandOwners.Clear(); _aliasToLocal.Clear(); _aliasToHost.Clear(); _pendingBuffChanges.Clear();
                 _dialogSteps.Clear(); _hostChecks.Clear();   // steps of a conversation from before the load
 #if !COOP_STUBS
@@ -1689,6 +1696,7 @@ namespace KingmakerCoop
             if (OnTurnsMessage(topic, v, fromPlayer)) return;
             if (OnTrapsMessage(topic, v, fromPlayer)) return;
             if (OnPartsMessage(topic, v, fromPlayer)) return;
+            if (OnDlcsaveMessage(topic, v, fromPlayer)) return;
 #endif
             if (!topic.StartsWith("dialog.")) return;
 

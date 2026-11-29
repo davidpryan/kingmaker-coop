@@ -1337,6 +1337,7 @@ namespace KingmakerCoop
         static void NewSaveFix(Kingmaker.EntitySystem.Persistence.SaveInfo save)
         {
             try { GameBridge.MoveNewSave(save); } catch (Exception ex) { Main.Bridge.Log("Save folder hook failed: " + ex); }
+            try { if (Main.Bridge != null) Main.Bridge.DlcsaveNoteNewSave(save); } catch (Exception ex) { Main.Bridge.Log("Co-op: new-save hook failed: " + ex.Message); }
         }
 
         static void SaveListFix(Kingmaker.EntitySystem.Persistence.SaveManager __instance)

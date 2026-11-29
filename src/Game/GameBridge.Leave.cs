@@ -54,27 +54,34 @@ namespace KingmakerCoop
         public static string LoadedSavePath;
 
         SaveInfo _tidyAfterCommit;
-        float _tidyDueSince;
+        readonly CoopSaveWait _tidyWait = new CoopSaveWait();
 
-        /// <summary>The save's callback: the game may still be writing the file (CommitInProgress), so the tidy-up waits for that.</summary>
+        /// <summary>
+        /// The save's callback. The game writes a fresh copy of the SaveInfo it was given (SaveManager.SaveRoutine), so
+        /// the one BeginSave holds has no file name; the file is looked for once the game has finished writing
+        /// (CoopSaveWait: bounded, see DlcsaveWrittenPath). Seen in the first two-computer session: checking the given
+        /// SaveInfo's file at once never found it, and no old co-op save was ever removed.
+        /// </summary>
         void LeaveCoopSaveFinished(SaveInfo made)
         {
             if (SaveFolderOverride != null || made == null) return;
             _tidyAfterCommit = made;
-            _tidyDueSince = Time.realtimeSinceStartup;
+            _tidyWait.Begin(Time.realtimeSinceStartup);
         }
 
-        /// <summary>Every frame (from Tick): run the tidy-up once the game has finished writing the new co-op save.</summary>
+        /// <summary>Every frame (from Tick): run the tidy-up once the game has finished writing the new co-op save and its file is there.</summary>
         void LeaveTick()
         {
             if (_tidyAfterCommit == null) return;
             var game = Game.Instance;
             bool writing = _saving || game == null || game.SaveManager == null || game.SaveManager.CommitInProgress;
-            if (writing && Time.realtimeSinceStartup - _tidyDueSince < 120f) return;
             SaveInfo made = _tidyAfterCommit;
+            string path = null;
+            CoopSaveWait.Step step = _tidyWait.Poll(Time.realtimeSinceStartup, writing, () => (path = DlcsaveWrittenPath(made)) != null);
+            if (step == CoopSaveWait.Step.Wait) return;
             _tidyAfterCommit = null;
-            if (writing) { Log("Co-op: the game was still writing the co-op save after 2 minutes; no old co-op save removed"); return; }
-            AfterCoopSaveDone(made);
+            if (step != CoopSaveWait.Step.Ready) { Log("Co-op: " + (_tidyWait.Reason == "" ? "the co-op save was not followed" : _tidyWait.Reason) + "; no old co-op save removed this time (tried again after the next co-op save)"); return; }
+            AfterCoopSaveDone(made, path);
         }
 
         static string CoopSaveLedger { get { return LeaveModFolder == null ? null : Path.Combine(LeaveModFolder, "coop-saves-made.txt"); } }
@@ -91,12 +98,11 @@ namespace KingmakerCoop
         /// file as the mod's own, then keep the newest KeepCoopSaves of the mod's own co-op saves and remove older ones.
         /// See CoopSaveRules for what may be removed; a manual or automatic save of the player's is never a candidate.
         /// </summary>
-        void AfterCoopSaveDone(SaveInfo made)
+        void AfterCoopSaveDone(SaveInfo made, string path)
         {
             if (SaveFolderOverride != null || made == null) return;
             try
             {
-                string path = string.IsNullOrEmpty(made.FolderName) ? null : Path.GetFullPath(made.FolderName);
                 if (path == null || !File.Exists(path) || new FileInfo(path).Length == 0) { Log("Co-op: the new co-op save is not on disk; no old co-op save removed"); return; }
                 string ledger = CoopSaveLedger;
                 if (ledger == null) return;
