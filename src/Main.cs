@@ -104,6 +104,11 @@ namespace KingmakerCoop
             Hook(harmony, "moving items into the stash or a container (a client's item came back into its inventory)", typeof(ItemsCollection), "Transfer",
                 new[] { typeof(ItemEntity), typeof(int), typeof(ItemsCollection), typeof(bool) }, "StashTransferPrefix", false, "StashTransferPostfix");
         }
+        /// <summary>Traps: the host tells the clients when one of its traps went off, so they can show it (region "traps").</summary>
+        static void InstallTrapsHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "trap went off (clients would not see the host's traps go off)", typeof(TrapObjectView), "TriggerTrap", new[] { typeof(UnitEntityData) }, "TrapsTriggerPrefix", false, "TrapsTriggerPostfix");
+        }
 #endif
         public const string ModTag = "KingmakerCoop";
 
@@ -210,6 +215,7 @@ namespace KingmakerCoop
             InstallVendorHooks(harmony);
             InstallRecoverHooks(harmony);
             InstallTurnsHooks(harmony);
+            InstallTrapsHooks(harmony);
             InstallConfirmHooks(harmony);
             InstallPlayersHooks(harmony);
             InstallLocalHooks(harmony);
@@ -1321,6 +1327,18 @@ namespace KingmakerCoop
         static bool LocalTriggerTrapPrefix(TrapObjectView __instance)
         {
             try { return Main.Bridge.OnTriggerTrap(__instance); } catch (Exception ex) { Main.Bridge.Log("Trap hook failed: " + ex); return true; }
+        }
+
+        // ---- traps: the host's traps shown on the clients (GameBridge region "traps").
+        // Real parameter name: TrapObjectView.TriggerTrap(UnitEntityData triggeringUnit) (private).
+        static void TrapsTriggerPrefix(TrapObjectView __instance, out bool __state)
+        {
+            __state = __instance != null && __instance.TrapActive;
+        }
+
+        static void TrapsTriggerPostfix(TrapObjectView __instance, UnitEntityData triggeringUnit, bool __state)
+        {
+            try { Main.Bridge.AfterTriggerTrap(__instance, triggeringUnit, __state); } catch (Exception ex) { Main.Bridge.Log("Trap hook (after) failed: " + ex); }
         }
 
         static bool LocalPerceptionPrefix()
