@@ -258,6 +258,7 @@ namespace KingmakerCoop
             try { SeenAfterSnapshot(); } catch (Exception) { }
             try { PartsTick(session); } catch (Exception ex) { PartsSay("tick-failed", "Co-op: area part watcher failed: " + ex.Message); }
             try { DlcsaveTick(session); } catch (Exception ex) { Once("dlcsave-tick", "Co-op: DLC comparison failed: " + ex.Message); }
+            try { AutonomyTick(); } catch (Exception ex) { Once("autonomy-tick", "Co-op: client-autonomy log failed: " + ex.Message); }
 #endif
             try { FeedbackTick(dt, session); } catch (Exception ex) { FeedbackSay("tick", "Co-op: position smoothing failed: " + ex.Message); }
             // Steps the host sent are only for a joined client: after Stop (or as host) they must not touch the game.
@@ -2588,6 +2589,7 @@ namespace KingmakerCoop
         public string BotAction(string[] w, Session session)
         {
             { string time = BotTime(w, session); if (time != null) return time; }
+            { string autonomy = AutonomyBotAction(w); if (autonomy != null) return autonomy; }
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;

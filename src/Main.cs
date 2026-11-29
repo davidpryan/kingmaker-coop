@@ -132,6 +132,35 @@ namespace KingmakerCoop
             Hook(harmony, "loot window, containers (another player's chest opened the window on every copy)", lw, "HandleLootInterraction",
                 new[] { typeof(UnitEntityData), typeof(Kingmaker.View.EntityViewBase[]), typeof(Kingmaker.View.MapObjects.LootContainerType), typeof(Action) }, "LootWindowObjectsPrefix");
         }
+
+        /// <summary>
+        /// Client-autonomy log (thread "autonomy", step A: log only, nothing skipped): the controller loop, scripted action
+        /// lists and every rule type's own OnTrigger. All prefixes return void; they never stop the original.
+        /// Checked signatures: GameMode.Tick(), ActionList.Run() (both no parameters, each step inside its own try/catch, so
+        /// the postfixes always run), RulebookEvent.OnTrigger(RulebookEventContext context) overridden in 47 rule types.
+        /// </summary>
+        static void InstallAutonomyHooks(HarmonyInstance harmony)
+        {
+            GameBridge.AutonomyModeHooked = Hook(harmony, "client-autonomy log: controller loop", typeof(Kingmaker.GameModes.GameMode), "Tick", new Type[0], "AutonomyModeTickPrefix", true, "AutonomyModeTickPostfix");
+            GameBridge.AutonomyActionsHooked = Hook(harmony, "client-autonomy log: scripted actions", typeof(Kingmaker.ElementsSystem.ActionList), "Run", new Type[0], "AutonomyActionsPrefix", true, "AutonomyActionsPostfix");
+            GameBridge.AutonomyRulesHooked.Clear(); GameBridge.AutonomyRulesSkipped.Clear();
+            Type rule = typeof(RulebookEvent);
+            Type[] types;
+            try { types = rule.Assembly.GetTypes(); }
+            catch (ReflectionTypeLoadException ex) { types = ex.Types.Where(t => t != null).ToArray(); }
+            var prefix = new HarmonyMethod(typeof(Hooks).GetMethod("AutonomyRulePrefix", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public));
+            foreach (Type t in types.Where(t => rule.IsAssignableFrom(t)).OrderBy(t => t.FullName))
+            {
+                // Only a type's own override: AccessTools.Method would find the inherited one and patch it twice.
+                MethodInfo own = t.GetMethod("OnTrigger", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly, null, new[] { typeof(RulebookEventContext) }, null);
+                if (own == null) { if (!t.IsAbstract) GameBridge.AutonomyRulesSkipped.Add(t.Name + " (inherits its OnTrigger; counted under its own name)"); continue; }
+                if (own.IsAbstract || t.ContainsGenericParameters || own.GetMethodBody() == null) { GameBridge.AutonomyRulesSkipped.Add(t.Name + (own.IsAbstract ? " (abstract)" : t.ContainsGenericParameters ? " (generic)" : " (no body)")); continue; }
+                try { harmony.Patch(own, prefix: prefix); GameBridge.AutonomyRulesHooked.Add(t.Name); }
+                catch (Exception ex) { GameBridge.AutonomyRulesSkipped.Add(t.Name + " (" + ex.GetType().Name + ": " + ex.Message + ")"); }
+            }
+            _bridge.Log("Co-op: client-autonomy log hooks: controller loop " + (GameBridge.AutonomyModeHooked ? "yes" : "no") + ", scripted actions " + (GameBridge.AutonomyActionsHooked ? "yes" : "no")
+                + ", rule types " + GameBridge.AutonomyRulesHooked.Count + (GameBridge.AutonomyRulesSkipped.Count > 0 ? "; not hooked: " + string.Join(", ", GameBridge.AutonomyRulesSkipped.ToArray()) : ""));
+        }
 #endif
 #if !COOP_STUBS
         /// <summary>The same ids on every copy (thread "ids"): a unit made for the host gets the host's id.</summary>
@@ -266,6 +295,7 @@ namespace KingmakerCoop
             Hook(harmony, "save folder, new saves", saves, "PrepareSave", new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "NothingPrefix", true, "NewSaveFix");
 #if !COOP_STUBS
             InstallGapHooks(harmony);
+            InstallAutonomyHooks(harmony);
             InstallVendorHooks(harmony);
             InstallRecoverHooks(harmony);
             InstallTurnsHooks(harmony);
@@ -541,6 +571,7 @@ namespace KingmakerCoop
             // ---- what is shared live
             _session.SyncBelongings = GUILayout.Toggle(_session.SyncBelongings, " Share inventory, gold, experience and equipment live (same setting on every machine)");
             GameBridge.SyncBuffs = GUILayout.Toggle(GameBridge.SyncBuffs, " Copy the host's buffs and conditions (same setting on every machine)");
+            GameBridge.AutonomyLog = GUILayout.Toggle(GameBridge.AutonomyLog, " Joined player: log what this copy still runs on its own (logs/autonomy-*.txt; changes nothing)");
 
             GUILayout.Label("Players:");
             foreach (PlayerInfo p in _session.Players)
@@ -691,6 +722,7 @@ namespace KingmakerCoop
             try
             {
                 if (_session == null || _session.Mode == SessionMode.Offline) return;
+                try { _bridge.AutonomyQuit(); } catch (Exception) { }
                 _bridge.Log("Co-op: the game is closing; saying goodbye");
                 _session.Leave("quit the game");
             }
@@ -1192,6 +1224,39 @@ namespace KingmakerCoop
         static void IdsSpawnViewPrefix(Kingmaker.View.EntityViewBase view)
         {
             try { GameBridge.IdsBeforeSpawnView(view); } catch (Exception ex) { Main.Bridge.Log("Unit id hook failed: " + ex.Message); }
+        }
+        #endregion
+        #region autonomy
+        // Client-autonomy log: void prefixes (never skip the original); the static flag is read first so a host or an
+        // offline game pays one field read per call.
+        static void AutonomyModeTickPrefix(Kingmaker.GameModes.GameMode __instance)
+        {
+            if (!GameBridge.AutonomyActive) return;
+            try { Main.Bridge.AutonomyModeTick(__instance); } catch (Exception) { }
+        }
+
+        static void AutonomyModeTickPostfix(Kingmaker.GameModes.GameMode __instance)
+        {
+            if (!GameBridge.AutonomyActive) return;
+            try { Main.Bridge.AutonomyModeTicked(__instance); } catch (Exception) { }
+        }
+
+        static void AutonomyActionsPrefix(Kingmaker.ElementsSystem.ActionList __instance)
+        {
+            if (!GameBridge.AutonomyActive || __instance == null) return;
+            try { Main.Bridge.AutonomyActions(__instance); } catch (Exception) { }
+        }
+
+        static void AutonomyActionsPostfix()
+        {
+            if (!GameBridge.AutonomyActive) return;
+            GameBridge.AutonomyActionsDone();
+        }
+
+        static void AutonomyRulePrefix(RulebookEvent __instance)
+        {
+            if (!GameBridge.AutonomyActive || __instance == null) return;
+            try { Main.Bridge.AutonomyRule(__instance); } catch (Exception) { }
         }
         #endregion
         #region stash
