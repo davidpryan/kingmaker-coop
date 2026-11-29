@@ -256,6 +256,7 @@ namespace KingmakerCoop
             try { TurnsTick(); } catch (Exception ex) { TurnsNote("tick-failed", "Co-op: turn-based watchers failed: " + ex.Message); }
             try { TrapsTick(dt); } catch (Exception ex) { LocalNote("traps-tick", "Co-op: trap effect watchers failed: " + ex.Message, 10f); }
             try { SeenAfterSnapshot(); } catch (Exception) { }
+            try { LootTick(dt); } catch (Exception ex) { LootSay("tick", "loot list watcher failed: " + ex.Message); }
 #endif
             try { FeedbackTick(dt, session); } catch (Exception ex) { FeedbackSay("tick", "Co-op: position smoothing failed: " + ex.Message); }
             // Steps the host sent are only for a joined client: after Stop (or as host) they must not touch the game.
@@ -1247,7 +1248,7 @@ namespace KingmakerCoop
         public int TakeLoot(string itemGuid, int count)
         {
             int taken = 0;
-            foreach (ItemsCollection source in StashOrderSources(itemGuid, LootSources()))
+            foreach (ItemsCollection source in StashOrderSources(itemGuid, LootWithMore(LootSources())))
             {
                 if (taken >= count) break;
                 // Move the real items (not fresh copies), so charges and enchantments come along.
@@ -1260,6 +1261,7 @@ namespace KingmakerCoop
                     taken += move;
                 }
             }
+            LootNoteTake(itemGuid, count, taken);
             return taken;
         }
 
@@ -1277,7 +1279,7 @@ namespace KingmakerCoop
         public long TakeGold(long amount)
         {
             long taken = 0;
-            foreach (ItemsCollection source in LootSources())
+            foreach (ItemsCollection source in LootWithMore(LootSources()))
             {
                 if (taken >= amount) break;
                 foreach (ItemEntity item in source.Items.ToList())
@@ -1685,6 +1687,7 @@ namespace KingmakerCoop
             if (OnStashMessage(topic, v, fromPlayer)) return;
             if (OnTurnsMessage(topic, v, fromPlayer)) return;
             if (OnTrapsMessage(topic, v, fromPlayer)) return;
+            if (OnLootMessage(topic, v, fromPlayer)) return;
 #endif
             if (!topic.StartsWith("dialog.")) return;
 
@@ -2707,6 +2710,7 @@ namespace KingmakerCoop
             { string turns = BotTurns(w, session); if (turns != null) return turns; }
             { string traps = BotTraps(w, session); if (traps != null) return traps; }
             { string seen = BotSeen(w); if (seen != null) return seen; }
+            { string lootBot = BotLoot(w); if (lootBot != null) return lootBot; }
             if (w[0] == "units")
             {
                 UnitEntityData me = game.Player.MainCharacter.Value;
