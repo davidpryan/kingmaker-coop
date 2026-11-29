@@ -420,6 +420,7 @@ namespace KingmakerCoop
             _pauseEchoes = 0;
             ResetRecover();
             ResetLoadPause();
+            ResetTime();
             HostArea = "";
             Status = "Offline";
         }
@@ -538,10 +539,11 @@ namespace KingmakerCoop
                 if (_heldDigest != null && Mode == SessionMode.Client && _game.InGame && !_game.StoryBusy && _incomingSave == null && ++_heldQuiet >= 3)
                 {
                     Message held = _heldDigest; _heldDigest = null;
-                    if (!AreaMismatch) CompareDigest(held.Values, held.Urgent);
+                    if (!AreaMismatch) CompareDigest(held.Values, held.Urgent, held);
                 }
 
                 _digestTimer += BelongingsInterval;
+                Dictionary<string, string> sample = null;
                 if (_digestTimer >= DigestInterval || _digestUrgent)
                 {
                     _digestTimer = 0;
@@ -549,12 +551,14 @@ namespace KingmakerCoop
                     {
                         if (Mode == SessionMode.Host && _connToPlayer.Count > 0 && _game.InGame && !_game.StoryBusy)
                         {
-                            ToPlayers(Protocol.Encode(new Message { Type = MsgType.Digest, Values = _game.GetDigest(), Urgent = _digestUrgent }));
+                            sample = SampleDigest();
+                            ToPlayers(Protocol.Encode(new Message { Type = MsgType.Digest, Values = sample, Urgent = _digestUrgent, HasClock = true, HostTime = _now, HostGameHours = SafeGameHours(), Ages = RecentAges() }));
                             _digestUrgent = false;
                         }
                     }
                     catch (Exception ex) { _game.Log("Digest failed: " + ex); }
                 }
+                if (sample == null) try { SampleTick(); } catch (Exception ex) { TimeSay("sample", "Co-op: state sampling failed: " + ex.Message); }
             }
 
             if (Mode == SessionMode.Host)
@@ -573,7 +577,7 @@ namespace KingmakerCoop
                 {
                     _snapshotTimer = 0;
                     if (_connToPlayer.Count > 0 && _game.InGame)
-                        ToPlayers(Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = _game.Snapshot() }));
+                        ToPlayers(Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = _game.Snapshot(), HasClock = true, HostTime = _now, HostGameHours = SafeGameHours() }));
                 }
             }
         }
@@ -801,7 +805,7 @@ namespace KingmakerCoop
                     if (m.Text == RepairAskTopic) { AnswerRepair(conn, player, m.Values); break; }
                     if (m.Text == RepairDataTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { OnRecoverMessage(m.Text, m.Values, player.Id, conn); break; }
-                    if (m.Text == AliveTopic) { string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; break; }
+                    if (m.Text == AliveTopic) { string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); break; }
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
                     break;
 
@@ -847,6 +851,7 @@ namespace KingmakerCoop
                     if (!string.IsNullOrEmpty(m.Text)) Warnings.Add(m.Text);
                     _lastPaused = _game.Paused;
                     _lastHeardHost = _now;
+                    _lastSnapshotHostTime = double.MinValue; _clock.Reset();
                     if (Rejoining)
                     {
                         Rejoining = false;
@@ -885,7 +890,7 @@ namespace KingmakerCoop
 
                 case MsgType.Pause:
                     if (!_welcomed) break;
-                    if (_pauseEchoes > 0 && _now - _pauseSentAt > PauseEchoSeconds) _pauseEchoes = 0;   // a host that does not echo
+                    if (_pauseEchoes > 0 && _now - _pauseSentAt > LagAllowance(PauseEchoSeconds, 2, 10)) _pauseEchoes = 0;   // a host that does not echo
                     if (_pauseEchoes > 0)
                     {
                         if (m.PlayerId == LocalId) _pauseEchoes--;
@@ -899,7 +904,9 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Snapshot:
+                    if (!SnapshotInOrder(m)) break;
                     _latestSnapshot = m;   // applied once per frame, newest only
+                    NoteHostClock(m);
                     break;
 
                 case MsgType.Inventory:
@@ -924,7 +931,7 @@ namespace KingmakerCoop
                     // While the host's save is still arriving, its summary already describes the state after that save
                     // (the save travels in the bulk lane and is overtaken by small messages): judge after loading.
                     else if (_incomingSave != null) { _heldDigest = m; _heldQuiet = 0; }
-                    else if (_heldDigest == null) CompareDigest(m.Values, m.Urgent);
+                    else if (_heldDigest == null) CompareDigest(m.Values, m.Urgent, m);
                     else _heldDigest = m;
                     break;
 
@@ -936,7 +943,7 @@ namespace KingmakerCoop
                     if (m.Text == RepairDataTopic) { if (_welcomed) OnRepairData(m.Values); break; }
                     if (m.Text == RepairAskTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { if (_welcomed) OnRecoverMessage(m.Text, m.Values, HostId, _hostConn); break; }
-                    if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; break; }
+                    if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(_hostPeer, m.Values); break; }
                     if (m.Text == RefusedTopic) { if (!_welcomed || !NoteRefusal(m.Values)) break; }
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
@@ -1125,9 +1132,10 @@ namespace KingmakerCoop
         }
 
         /// <summary>Client: log where this game's state differs from the host's summary. Says so again only when the picture changes.</summary>
-        void CompareDigest(Dictionary<string, string> host, bool urgent)
+        void CompareDigest(Dictionary<string, string> host, bool urgent, Message from = null)
         {
-            Dictionary<string, string> mine = _game.GetDigest();
+            Dictionary<string, string> mine = SampleDigest();
+            var unsettled = UnsettledKeys(host, mine, from);
             var differences = new List<string>();
             var storyKeys = new List<string>();
             bool storyDiffers = false;
@@ -1143,6 +1151,7 @@ namespace KingmakerCoop
                     if (here != kv.Value) notes.Add(kv.Key + ": host=" + kv.Value + " here=" + here);
                     continue;
                 }
+                if (unsettled.Contains(kv.Key)) continue;   // changed too recently on one side to judge (see UnsettledKeys)
                 checkedValues++;
                 if (!mine.TryGetValue(kv.Key, out here)) differences.Add(kv.Key + ": host=" + kv.Value + " here=(none)");
                 else if (here != kv.Value && !CloseEnough(kv.Key, kv.Value, here)) differences.Add(kv.Key + ": host=" + kv.Value + " here=" + here);
@@ -1155,7 +1164,7 @@ namespace KingmakerCoop
             // lasted (unless the host says something just happened), and this game is not fresh from a loading screen.
             _storyDiffStreak = storyDiffers ? _storyDiffStreak + 1 : 0;
             if (!storyDiffers) { _fruitlessReloads = 0; ResetRepair(); }
-            if (storyDiffers && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettleSeconds && _incomingSave == null && _now >= _resyncAnswerDue
+            if (storyDiffers && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettle && _incomingSave == null && _now >= _resyncAnswerDue
                 && !TryRepair(storyKeys))
             {
                 _storyDiffStreak = 0;
@@ -1184,13 +1193,13 @@ namespace KingmakerCoop
                 if (!host.ContainsKey(kv.Key))
                 {
                     if (IsReportOnly(kv.Key)) { if (kv.Value != "0" && kv.Value != "") notes.Add(kv.Key + ": host=(none) here=" + kv.Value); }   // client-only counts: worth a note only when not zero
-                    else differences.Add(kv.Key + ": host=(none) here=" + kv.Value);
+                    else if (!unsettled.Contains(kv.Key)) differences.Add(kv.Key + ": host=(none) here=" + kv.Value);
                 }
             NoteReportOnly(notes);
 
             string report = differences.Count == 0
-                ? "State check: in step with the host (" + checkedValues + " values)"
-                : "State check: " + differences.Count + " of " + checkedValues + " values differ - " + string.Join("; ", differences.Take(25).ToArray()) + (differences.Count > 25 ? "; ..." : "");
+                ? "State check: in step with the host (" + checkedValues + " values" + (unsettled.Count > 0 ? ", " + unsettled.Count + " still settling" : "") + ")"
+                : "State check: " + differences.Count + " of " + checkedValues + " values differ" + (unsettled.Count > 0 ? " (" + unsettled.Count + " still settling)" : "") + " - " + string.Join("; ", differences.Take(25).ToArray()) + (differences.Count > 25 ? "; ..." : "");
             LastStateCheck = report;
             RecoverAfterCheck(host, mine, differences);
             if (StateChecked != null) StateChecked(report);
@@ -1272,7 +1281,7 @@ namespace KingmakerCoop
             if (_now < _repairAskDue) return true;   // one request at a time: the last ask may still be answered
             foreach (string k in keys) { int n; _repairTries.TryGetValue(k, out n); _repairTries[k] = n + 1; }
             if (_repairFirstAt < 0) _repairFirstAt = _now;
-            _repairAskDue = _now + RepairAnswerSeconds;
+            _repairAskDue = _now + LagAllowance(RepairAnswerSeconds, 2, 16);
             StoryRepairsAsked++;
             int attempt = keys.Max(k => _repairTries[k]);
             _game.Log("Co-op: story state differs (" + joined + "); asking the host for the detail to correct it in place (try " + attempt + " of " + MaxRepairTries + ")");
@@ -1579,15 +1588,15 @@ namespace KingmakerCoop
         public void NoteLocalTrade(IEnumerable<string> itemGuids)
         {
             if (_tradeHoldUntil <= _now) _tradeItems.Clear();
-            foreach (string guid in itemGuids) { _lootGrace[guid] = _now + LootGraceSeconds; _tradeItems.Add(guid); }
-            _goldGraceUntil = _now + LootGraceSeconds;
+            foreach (string guid in itemGuids) { _lootGrace[guid] = _now + LootGrace; _tradeItems.Add(guid); }
+            _goldGraceUntil = _now + LootGrace;
             _prevLocal = null;
             // The grace above only keeps a surplus. After a purchase the client has LESS gold than the host's last
             // figure (sent before the host made the same deal), and ApplyInventory always fills a shortfall: the
             // gold went back up, and the grace then kept that surplus when the host's new figure came. Seen in the
             // game as "gold: host=597 here=622" four seconds after a purchase. So hold gold and the traded items
             // until the host's figures match this copy's again; the time limit lets a refused deal settle to the host.
-            _tradeHoldUntil = _now + TradeHoldSeconds;
+            _tradeHoldUntil = _now + TradeHold;
         }
 
         /// <summary>
@@ -1672,9 +1681,9 @@ namespace KingmakerCoop
                 {
                     int before;
                     _prevLocal.Items.TryGetValue(kv.Key, out before);
-                    if (kv.Value > before) { picked.Items[kv.Key] = kv.Value - before; _lootGrace[kv.Key] = _now + LootGraceSeconds; }
+                    if (kv.Value > before) { picked.Items[kv.Key] = kv.Value - before; _lootGrace[kv.Key] = _now + LootGrace; }
                 }
-                if (local.Gold > _prevLocal.Gold) { picked.Gold = local.Gold - _prevLocal.Gold; _goldGraceUntil = _now + LootGraceSeconds; }
+                if (local.Gold > _prevLocal.Gold) { picked.Gold = local.Gold - _prevLocal.Gold; _goldGraceUntil = _now + LootGrace; }
                 if (picked.Items.Count > 0 || picked.Gold > 0)
                 {
                     _game.Log("Picked up here, asking the host: " + string.Join(", ", picked.Items.Select(kv => kv.Value + " x " + kv.Key).ToArray()) + (picked.Gold > 0 ? " gold " + picked.Gold : ""));
@@ -1695,7 +1704,7 @@ namespace KingmakerCoop
             bool shown = _hostInventory.Gold == local.Gold && _tradeItems.All(g => Count(_hostInventory, g) == Count(local, g));
             if (shown || _tradeHoldUntil <= _now)
             {
-                _game.Log(shown ? "Host's inventory shows the deal made here" : "Host's inventory still does not show the deal made here after " + TradeHoldSeconds + " s; taking the host's figures");
+                _game.Log(shown ? "Host's inventory shows the deal made here" : "Host's inventory still does not show the deal made here after " + TradeHold.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " s; taking the host's figures");
                 _tradeHoldUntil = 0; _tradeItems.Clear();
                 return _hostInventory;
             }
@@ -2110,6 +2119,7 @@ namespace KingmakerCoop
             _connToPlayer.Remove(conn);
             _heardFrom.Remove(conn);
             _connLoading.Remove(conn);
+            _peers.Remove(conn);
             Players.RemoveAll(p => p.Id == gone.Id);
             List<string> units = _owners.Where(kv => kv.Value == gone.Id).Select(kv => kv.Key).ToList();
             foreach (string key in units)
@@ -2217,9 +2227,11 @@ namespace KingmakerCoop
         {
             _aliveTimer = 0;
             _sentAliveInGame = inGame;
-            byte[] data = Protocol.Encode(new Message { Type = MsgType.Game, Text = AliveTopic, Values = new Dictionary<string, string> { { "ingame", inGame ? "1" : "0" } } });
-            if (Mode == SessionMode.Host) ToPlayers(data);
-            else _net.Send(_hostConn, data);
+            // Each keep-alive also carries this copy's clock and echoes the other side's (AliveStamp), for the round trip.
+            if (Mode == SessionMode.Host)
+                foreach (int conn in _connToPlayer.Keys.ToList())
+                    _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Game, Text = AliveTopic, Values = AliveStamp(inGame, PeerOf(conn)) }));
+            else _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = AliveTopic, Values = AliveStamp(inGame, _hostPeer) }));
         }
 
         /// <summary>Offline, after losing the host: the next reconnect attempt when it is due, until the time runs out.</summary>
@@ -2285,8 +2297,6 @@ namespace KingmakerCoop
         const int MaxReportsPerSession = 30;
         const int BulkPartBytes = 50000, BulkPartValues = 4000;
 
-        /// <summary>Round trip to the host in seconds, -1 while not measured. STUB: thread "time" supplies the real one.</summary>
-        public double RoundTripSeconds { get { return -1; } }
 
         public int CatchUpsAsked { get; private set; }
         public int CatchUpsApplied { get; private set; }
@@ -2823,6 +2833,351 @@ namespace KingmakerCoop
             ReadySavesSent++;
             _digestUrgent = true;
             return true;
+        }
+
+        // ---------------------------------------------------------------- time: round trip, host clock, settling (thread "time")
+        //
+        // Over a real network the host's corrections are half a round trip old when they arrive, and a state check
+        // compares the host's value from then with this copy's value now. Measured here, game-free:
+        // - the round trip, per connection, from the keep-alives: each carries the sender's session clock ("t") and
+        //   echoes the last one it got from the other side ("et") with how long it held it ("eh");
+        // - the host's session and game clock, stamped on every snapshot and digest (optional trailing fields);
+        // - per state-check key, when its value last changed, on both sides (sampled once a second). A key that changed
+        //   within SettleWindow on either side is not judged in that check ("still settling"), at most
+        //   MaxUnsettledChecks checks in a row. Story keys keep their own two-checks-in-a-row rule and are never skipped.
+
+        /// <summary>Extra seconds on top of the round trip before a changed value is judged by the state check.</summary>
+        public double SettleMarginSeconds = 1;
+        /// <summary>Skip values that changed too recently on either side in the state check. Off = the old behaviour.</summary>
+        public bool SettleChecks = true;
+        const int MaxUnsettledChecks = 3;          // a value that never settles is judged anyway every fourth check
+        const double MaxSettleSeconds = 6, MaxAgeSent = 30;
+
+        class Peer { public readonly RttMeter Rtt = new RttMeter(); public double TheirT = double.NaN, GotAt; }
+        readonly Dictionary<int, Peer> _peers = new Dictionary<int, Peer>();   // host: connection -> its clock
+        Peer _hostPeer = new Peer();                                            // client: the host's
+        readonly GameClockEstimator _clock = new GameClockEstimator();
+        double _lastSnapshotHostTime = double.MinValue;
+        Dictionary<string, string> _lastSample;
+        readonly Dictionary<string, double> _keyChangedAt = new Dictionary<string, double>();
+        readonly Dictionary<string, int> _unsettledStreak = new Dictionary<string, int>();
+        readonly Dictionary<string, double> _timeSaid = new Dictionary<string, double>();
+        double _rttLogged = -1, _rttLoggedAt = -1000;
+
+        /// <summary>Client: values the latest state check left out because they had just changed on one side.</summary>
+        public int LastUnsettledSkipped { get; private set; }
+        public int UnsettledSkippedTotal { get; private set; }
+        /// <summary>Client: snapshots dropped because an older one overtook a newer one on the way.</summary>
+        public int SnapshotsOutOfOrder { get; private set; }
+
+        void ResetTime()
+        {
+            _peers.Clear(); _hostPeer = new Peer(); _clock.Reset(); _lastSnapshotHostTime = double.MinValue;
+            _lastSample = null; _keyChangedAt.Clear(); _unsettledStreak.Clear();
+            LastUnsettledSkipped = 0; UnsettledSkippedTotal = 0; SnapshotsOutOfOrder = 0; _rttLogged = -1;
+        }
+
+        static string Num(double v) { return v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture); }
+        static bool TryNum(Dictionary<string, string> v, string key, out double n)
+        {
+            string text; n = 0;
+            return v != null && v.TryGetValue(key, out text) && double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out n) && !double.IsNaN(n) && !double.IsInfinity(n);
+        }
+
+        Peer PeerOf(int conn) { Peer p; if (!_peers.TryGetValue(conn, out p)) _peers[conn] = p = new Peer(); return p; }
+
+        Dictionary<string, string> AliveStamp(bool inGame, Peer peer)
+        {
+            var v = new Dictionary<string, string> { { "ingame", inGame ? "1" : "0" }, { "t", Num(_now) } };
+            if (!double.IsNaN(peer.TheirT)) { v["et"] = Num(peer.TheirT); v["eh"] = Num(_now - peer.GotAt); peer.TheirT = double.NaN; }   // each echoed once
+            return v;
+        }
+
+        void NoteAlive(Peer peer, Dictionary<string, string> v)
+        {
+            double t, et, eh;
+            if (TryNum(v, "t", out t)) { peer.TheirT = t; peer.GotAt = _now; }
+            if (TryNum(v, "et", out et) && TryNum(v, "eh", out eh)) peer.Rtt.Add(_now - et - eh);
+            double rtt = RoundTripSeconds;
+            if (peer.Rtt.Samples > 0 && (_rttLogged < 0 || (Math.Abs(rtt - _rttLogged) > Math.Max(0.05, _rttLogged * 0.5) && _now - _rttLoggedAt > 60)))
+            {
+                _rttLogged = rtt; _rttLoggedAt = _now;
+                _game.Log("Co-op: round trip " + (Mode == SessionMode.Host ? "to the slowest player" : "to the host") + " about " + (int)(rtt * 1000) + " ms (+/- " + (int)(RoundTripJitterSeconds * 1000) + " ms); allowances and the state check follow it");
+            }
+        }
+
+        IEnumerable<Peer> PlayerPeers() { foreach (int conn in _connToPlayer.Keys) { Peer p; if (_peers.TryGetValue(conn, out p) && p.Rtt.Samples > 0) yield return p; } }
+
+        /// <summary>Smoothed round trip in seconds (0 until measured): a client's to the host; the host's to its slowest player.</summary>
+        public double RoundTripSeconds
+        {
+            get
+            {
+                if (Mode == SessionMode.Client) return _hostPeer.Rtt.Smoothed;
+                if (Mode != SessionMode.Host) return 0;
+                double worst = 0; foreach (Peer p in PlayerPeers()) worst = Math.Max(worst, p.Rtt.Smoothed); return worst;
+            }
+        }
+
+        /// <summary>How much the round trip varies (mean deviation, seconds), matching RoundTripSeconds.</summary>
+        public double RoundTripJitterSeconds
+        {
+            get
+            {
+                if (Mode == SessionMode.Client) return _hostPeer.Rtt.Jitter;
+                if (Mode != SessionMode.Host) return 0;
+                double worst = 0; foreach (Peer p in PlayerPeers()) worst = Math.Max(worst, p.Rtt.Jitter); return worst;
+            }
+        }
+
+        /// <summary>Host: the round trip to one player (-1 when not measured yet). Client: the round trip to the host for HostId.</summary>
+        public double RoundTripFor(int playerId)
+        {
+            if (Mode == SessionMode.Client) return playerId == HostId && _hostPeer.Rtt.Samples > 0 ? _hostPeer.Rtt.Smoothed : -1;
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
+            {
+                Peer p;
+                if (kv.Value.Id == playerId && _peers.TryGetValue(kv.Key, out p) && p.Rtt.Samples > 0) return p.Rtt.Smoothed;
+            }
+            return -1;
+        }
+
+        /// <summary>A wait or allowance that grows with the network: base + perRoundTrip x round trip, at most max (never below base).</summary>
+        public double LagAllowance(double baseValue, double perRoundTrip, double max)
+        {
+            return Math.Max(baseValue, Math.Min(max, baseValue + perRoundTrip * RoundTripSeconds));
+        }
+
+        double LootGrace { get { return LagAllowance(LootGraceSeconds, 2, 8); } }
+        double TradeHold { get { return LagAllowance(TradeHoldSeconds, 2, 16); } }
+        double ClientSettle { get { return LagAllowance(ClientSettleSeconds, 2, 18); } }
+
+        /// <summary>How long a changed value must have stood still on both sides before the state check judges it.</summary>
+        public double SettleWindow { get { return Math.Max(1, Math.Min(MaxSettleSeconds, RoundTripSeconds + 2 * RoundTripJitterSeconds + SettleMarginSeconds)); } }
+
+        double SafeGameHours() { try { return _game.GameHours; } catch (Exception) { return 0; } }
+
+        void TimeSay(string key, string text)
+        {
+            double last;
+            if (_timeSaid.TryGetValue(key, out last) && _now - last < 60) return;
+            _timeSaid[key] = _now;
+            _game.Log(text);
+        }
+
+        /// <summary>Client: false for a snapshot made before one already taken (it was overtaken on the way).</summary>
+        bool SnapshotInOrder(Message m)
+        {
+            if (!m.HasClock) return true;
+            if (m.HostTime < _lastSnapshotHostTime && m.HostTime > _lastSnapshotHostTime - 5)
+            {
+                SnapshotsOutOfOrder++;
+                TimeSay("snap-order", "Co-op: an older correction from the host arrived after a newer one; dropped it");
+                return false;
+            }
+            _lastSnapshotHostTime = m.HostTime;   // also after a host that started again (its clock went far back)
+            return true;
+        }
+
+        /// <summary>Client: one reading of the host's game clock from a snapshot, against this copy's at the same moment.</summary>
+        void NoteHostClock(Message m)
+        {
+            if (!m.HasClock) return;
+            if (!_welcomed || !_game.InGame || m.Area != _game.AreaId) { _clock.Reset(); return; }
+            _clock.Add(m.HostTime, m.HostGameHours * 3600, _now, SafeGameHours() * 3600, RoundTripSeconds / 2);
+        }
+
+        /// <summary>Client: this copy's game clock is known relative to the host's (GameClockOffsetSeconds).</summary>
+        public bool GameClockKnown { get { return Mode == SessionMode.Client && _welcomed && _clock.Known; } }
+        /// <summary>Client: this copy's game clock minus the host's, in seconds (positive: this copy is ahead).</summary>
+        public double GameClockOffsetSeconds { get { return _clock.Offset; } }
+        /// <summary>Client: the game layer moved this copy's game clock by this many seconds (keeps the estimate current).</summary>
+        public void NoteGameClockStep(double seconds) { _clock.Shift(seconds); }
+
+        Dictionary<string, string> SampleDigest()
+        {
+            Dictionary<string, string> d = _game.GetDigest();
+            if (_lastSample != null)
+            {
+                foreach (var kv in d)
+                {
+                    string old;
+                    if (!_lastSample.TryGetValue(kv.Key, out old) || old != kv.Value) _keyChangedAt[kv.Key] = _now;
+                }
+                foreach (string key in _lastSample.Keys) if (!d.ContainsKey(key)) _keyChangedAt[key] = _now;
+                if (_keyChangedAt.Count > 2000)
+                    foreach (string old in _keyChangedAt.Where(kv => _now - kv.Value > 120).Select(kv => kv.Key).ToList()) _keyChangedAt.Remove(old);
+            }
+            _lastSample = new Dictionary<string, string>(d);
+            return d;
+        }
+
+        /// <summary>Once a second while connected: read the state summary, to know when each value last changed.</summary>
+        void SampleTick()
+        {
+            if (!SettleChecks || !_game.InGame || _game.StoryBusy) return;
+            if (Mode == SessionMode.Host ? _connToPlayer.Count > 0 : Mode == SessionMode.Client && _welcomed && !AreaMismatch) SampleDigest();
+        }
+
+        /// <summary>Host: keys (not story, not report-only) that changed within MaxAgeSent, with how long ago.</summary>
+        Dictionary<string, float> RecentAges()
+        {
+            var ages = new Dictionary<string, float>();
+            if (!SettleChecks) return ages;
+            foreach (var kv in _keyChangedAt)
+            {
+                double age = _now - kv.Value;
+                if (age < MaxAgeSent && !IsReportOnly(kv.Key) && !kv.Key.StartsWith(StoryPrefix)) ages[kv.Key] = (float)age;
+            }
+            return ages;
+        }
+
+        /// <summary>
+        /// Client: keys that differ but changed within SettleWindow on the host (before its digest was made) or here, so
+        /// the difference may only be the network's delay. Each is skipped at most MaxUnsettledChecks checks in a row.
+        /// </summary>
+        HashSet<string> UnsettledKeys(Dictionary<string, string> host, Dictionary<string, string> mine, Message from)
+        {
+            var set = new HashSet<string>();
+            LastUnsettledSkipped = 0;
+            if (!SettleChecks) return set;
+            double window = SettleWindow;
+            foreach (string key in host.Keys.Concat(mine.Keys).Distinct().ToList())
+            {
+                if (IsReportOnly(key) || key.StartsWith(StoryPrefix)) continue;
+                float hostAge; double at;
+                bool recent = (from != null && from.Ages != null && from.Ages.TryGetValue(key, out hostAge) && hostAge < window)
+                              || (_keyChangedAt.TryGetValue(key, out at) && _now - at < window);
+                string hv, mv;
+                host.TryGetValue(key, out hv); mine.TryGetValue(key, out mv);
+                bool same = hv == mv || (hv != null && mv != null && CloseEnough(key, hv, mv));
+                if (!recent || same) { _unsettledStreak.Remove(key); continue; }
+                int n;
+                _unsettledStreak.TryGetValue(key, out n);
+                if (n >= MaxUnsettledChecks) { _unsettledStreak.Remove(key); continue; }   // never settles: judge it this time
+                _unsettledStreak[key] = n + 1;
+                set.Add(key);
+            }
+            LastUnsettledSkipped = set.Count;
+            UnsettledSkippedTotal += set.Count;
+            return set;
+        }
+
+        /// <summary>One line for the test bot and the log: round trip, jitter, game clock offset, values left out as settling.</summary>
+        public string NetStats()
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string text = "rtt=" + (int)(RoundTripSeconds * 1000) + "ms jitter=" + (int)(RoundTripJitterSeconds * 1000) + "ms";
+            if (Mode == SessionMode.Host)
+                text += " players=[" + string.Join(", ", _connToPlayer.Values.Select(p => { double r = RoundTripFor(p.Id); return p.Name + " " + (r < 0 ? "?" : (int)(r * 1000) + "ms"); }).ToArray()) + "]";
+            text += " settle-window=" + SettleWindow.ToString("0.0", inv) + "s";
+            if (Mode == SessionMode.Client)
+                text += " clock-offset=" + (GameClockKnown ? GameClockOffsetSeconds.ToString("+0.00;-0.00;0.00", inv) + "s" : "unknown")
+                      + " unsettled-last=" + LastUnsettledSkipped + " unsettled-total=" + UnsettledSkippedTotal + " snapshots-out-of-order=" + SnapshotsOutOfOrder;
+            return text;
+        }
+    }
+}
+
+namespace KingmakerCoop
+{
+    /// <summary>Smoothed round trip and its variation, as TCP does it (RFC 6298 weights). Game-free (thread "time").</summary>
+    public class RttMeter
+    {
+        public int Samples { get; private set; }
+        public double Smoothed { get; private set; }
+        public double Jitter { get; private set; }
+        public double Last { get; private set; }
+
+        public void Add(double sample)
+        {
+            if (double.IsNaN(sample) || double.IsInfinity(sample) || sample < -0.05 || sample > 30) return;   // clocks read a frame apart, or nonsense
+            sample = Math.Max(0, sample);
+            Last = sample;
+            if (Samples == 0) { Smoothed = sample; Jitter = sample / 2; }
+            else { Jitter = 0.75 * Jitter + 0.25 * Math.Abs(Smoothed - sample); Smoothed = 0.875 * Smoothed + 0.125 * sample; }
+            Samples++;
+        }
+    }
+
+    /// <summary>
+    /// Client: this copy's game clock against the host's, from the host's stamps on its snapshots. A reading counts
+    /// only when both clocks ran at about the same rate since the last one (not while one side is paused, loading or
+    /// in another mode); the offset is the median of the latest Window readings. Game-free (thread "time").
+    /// </summary>
+    public class GameClockEstimator
+    {
+        public int Window = 9, MinSamples = 5;
+        readonly List<double> _samples = new List<double>();
+        double _hostT = double.NaN, _hostG, _localT, _localG;
+
+        public void Reset() { _samples.Clear(); _hostT = double.NaN; }
+        public bool Known { get { return _samples.Count >= MinSamples; } }
+        public int Count { get { return _samples.Count; } }
+
+        public double Offset
+        {
+            get
+            {
+                if (_samples.Count == 0) return 0;
+                var sorted = _samples.OrderBy(x => x).ToList();
+                int n = sorted.Count;
+                return n % 2 == 1 ? sorted[n / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
+            }
+        }
+
+        /// <param name="hostT">Host's session clock when it made the snapshot (s).</param>
+        /// <param name="hostG">Host's game clock then (s).</param>
+        /// <param name="localT">This copy's session clock on arrival (s).</param>
+        /// <param name="localG">This copy's game clock on arrival (s).</param>
+        /// <param name="oneWay">How old the snapshot is on arrival (half the round trip).</param>
+        public void Add(double hostT, double hostG, double localT, double localG, double oneWay)
+        {
+            bool first = double.IsNaN(_hostT);
+            double dtH = hostT - _hostT, dtL = localT - _localT, rateH = 0, rateL = 0;
+            if (!first) { rateH = (hostG - _hostG) / dtH; rateL = (localG - _localG) / dtL; }
+            bool ordered = first || (dtH > 0 && dtL > 0);
+            if (ordered) { _hostT = hostT; _hostG = hostG; _localT = localT; _localG = localG; }
+            if (first || !ordered) return;
+            if (rateH < -0.01 || rateL < -0.01 || rateH > 5 || rateL > 5) { _samples.Clear(); return; }   // a jump (rest, load, travel): start again
+            if (Math.Abs(rateH - rateL) > 0.35) return;   // one side paused, loading or in a conversation just now: not a fair reading
+            double offset = localG - (hostG + rateH * Math.Max(0, oneWay));
+            if (_samples.Count >= MinSamples && Math.Abs(offset - Offset) > 30) _samples.Clear();
+            _samples.Add(offset);
+            while (_samples.Count > Window) _samples.RemoveAt(0);
+        }
+
+        /// <summary>This copy's game clock was moved by this many seconds.</summary>
+        public void Shift(double seconds)
+        {
+            for (int i = 0; i < _samples.Count; i++) _samples[i] += seconds;
+            _localG += seconds;
+        }
+    }
+
+    /// <summary>
+    /// Client: how much to move this copy's game clock in one frame so it follows the host's. Only while the clocks
+    /// are within MaxSeconds (further apart is left to the state check's repair or the host's save); starts at
+    /// StartSeconds apart and stops at StopSeconds. Never backwards: when ahead it only holds back up to AheadRate of
+    /// what the clock advanced this frame (it runs at 90% for a while); when behind it adds up to BehindRate.
+    /// Game-free (thread "time"), so the tests run the same rule.
+    /// </summary>
+    public static class ClockFollow
+    {
+        public const double MaxSeconds = 60, StartSeconds = 0.5, StopSeconds = 0.1, AheadRate = 0.1, BehindRate = 0.2, MaxFrameSeconds = 1;
+
+        /// <param name="offset">This copy minus the host, seconds.</param>
+        /// <param name="advanced">How far this copy's game clock moved by itself since the last call, seconds.</param>
+        /// <returns>Seconds to add to this copy's game clock now (negative holds it back; never more than AheadRate x advanced).</returns>
+        public static double Step(double offset, double advanced, ref bool following)
+        {
+            if (double.IsNaN(offset) || advanced <= 0 || advanced > MaxFrameSeconds || Math.Abs(offset) > MaxSeconds) { following = false; return 0; }
+            double size = Math.Abs(offset);
+            if (!following && size < StartSeconds) return 0;
+            if (size < StopSeconds) { following = false; return 0; }
+            following = true;
+            double step = Math.Min(size, advanced * (offset > 0 ? AheadRate : BehindRate));
+            return offset > 0 ? -step : step;
         }
     }
 }

@@ -684,3 +684,211 @@ static class LanesTest
         a.Stop(); b.Stop();
     }
 }
+/// <summary>
+/// Thread "time": round trip from the keep-alives, the host's clock on snapshots and digests, values that are still
+/// settling left out of the state check, and the client's game clock following the host's. Runs on a simulated
+/// clock with LagTransport at 0, 150 and 300 ms one way. Ports 48100-48119.
+/// </summary>
+static class TimeTest
+{
+    static int failed;
+    static string _tag = "";
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + _tag + what); if (!ok) failed++; }
+    static double Clock;
+    const float Dt = 0.05f;
+    static double _lat, _jit;
+    static int _seed = 100;
+    static Session Lagged(FakeGame g)
+    {
+        var s = new Session(g); int seed = _seed++;
+        if (_lat > 0) s.WrapTransport = t => new LagTransport(t, _lat, _jit, 0, () => Clock, seed);
+        return s;
+    }
+    /// <summary>Runs the sessions; both game clocks run at real speed, and the client's follows the host's the way GameBridge does it.</summary>
+    static void Run(double seconds, Session host, Session client, FakeGame hg, FakeGame cg, Action each = null)
+    {
+        for (double t = 0; t < seconds; t += Dt)
+        {
+            Clock += Dt;
+            hg.GameHours += Dt / 3600.0;
+            cg.GameHours += Dt / 3600.0 * _clientRate;
+            host.Update(Dt); client.Update(Dt);
+            if (_follow && client.GameClockKnown)
+            {
+                double step = ClockFollow.Step(client.GameClockOffsetSeconds, Dt * _clientRate, ref _following);
+                if (step != 0) { cg.GameHours += step / 3600.0; client.NoteGameClockStep(step); }
+            }
+            double off = (cg.GameHours - hg.GameHours) * 3600;
+            if (cg.GameHours < _lastClientHours) _wentBack = true;
+            _lastClientHours = cg.GameHours;
+            if (each != null) each();
+            Thread.Sleep(1);
+        }
+    }
+    static bool _follow, _following, _wentBack;
+    static double _clientRate = 1, _lastClientHours;
+
+    public static int Run()
+    {
+        Units();
+        Flows(0, 0, 48100, "[no lag] ");
+        Flows(0.150, 0.050, 48105, "[150+-50 ms] ");
+        Flows(0.300, 0.100, 48110, "[300+-100 ms] ");
+        _tag = "";
+        Console.WriteLine(failed == 0 ? "TIME ALL PASSED" : "TIME " + failed + " FAILED");
+        return failed;
+    }
+
+    static void Units()
+    {
+        // protocol: optional trailing clock; the old fields come first and unchanged, so older builds read them as before
+        var snap = new Message { Type = MsgType.Snapshot, Area = "Oleg", Units = new List<UnitSnapshot> { new UnitSnapshot { UnitId = "u", X = 1, Damage = 3 } } };
+        byte[] plain = Protocol.Encode(snap);
+        snap.HasClock = true; snap.HostTime = 123.25; snap.HostGameHours = 456.5;
+        byte[] stamped = Protocol.Encode(snap);
+        var back = Protocol.Decode(stamped);
+        Check(back.HasClock && back.HostTime == 123.25 && back.HostGameHours == 456.5 && back.Units.Count == 1 && back.Units[0].Damage == 3, "a snapshot carries the host's session and game clock");
+        Check(stamped.Length == plain.Length + 16 && plain.SequenceEqual(stamped.Take(plain.Length)) && !Protocol.Decode(plain).HasClock, "the clock is a trailing field: an older snapshot reads without it and an older reader stops before it");
+        var dig = new Message { Type = MsgType.Digest, Urgent = true, Values = new Dictionary<string, string> { { "gold", "5" }, { "party.A.pos", "1,2" } } };
+        byte[] oldDigest = Protocol.Encode(dig);
+        dig.HasClock = true; dig.HostTime = 9; dig.HostGameHours = 10; dig.Ages = new Dictionary<string, float> { { "party.A.pos", 0.34f }, { "gold", 12.5f } };
+        byte[] newDigest = Protocol.Encode(dig);
+        var d = Protocol.Decode(newDigest);
+        Check(d.HasClock && d.HostTime == 9 && Math.Abs(d.Ages["party.A.pos"] - 0.3f) < 0.01 && d.Ages["gold"] == 12.5f && d.Values["gold"] == "5" && d.Urgent, "a digest carries the clock and recent change ages (tenths of a second)");
+        Check(oldDigest.SequenceEqual(newDigest.Take(oldDigest.Length)) && !Protocol.Decode(oldDigest).HasClock && Protocol.Decode(oldDigest).Ages.Count == 0, "and an older digest still reads, without ages");
+
+        // round trip meter
+        var meter = new RttMeter();
+        for (int i = 0; i < 40; i++) meter.Add(0.3 + (i % 2 == 0 ? 0.02 : -0.02));
+        Check(Math.Abs(meter.Smoothed - 0.3) < 0.02 && meter.Jitter < 0.05 && meter.Samples == 40, "the round trip meter smooths samples (" + meter.Smoothed.ToString("0.000") + " +/- " + meter.Jitter.ToString("0.000") + ")");
+        meter.Add(-5); meter.Add(double.NaN); meter.Add(100);
+        Check(meter.Samples == 40, "and ignores nonsense samples");
+
+        // the follow rule: never backwards, limits, start and stop
+        bool f = false;
+        Check(ClockFollow.Step(0.3, 0.016, ref f) == 0 && !f, "clocks 0.3 s apart are left alone");
+        double s1 = ClockFollow.Step(2, 0.016, ref f);
+        Check(f && s1 < 0 && -s1 <= 0.016 * ClockFollow.AheadRate + 1e-12, "2 s ahead: held back by at most a tenth of the frame, so the clock still moves forward (" + s1 + ")");
+        double s2 = ClockFollow.Step(-2, 0.016, ref f);
+        Check(s2 > 0 && s2 <= 0.016 * ClockFollow.BehindRate + 1e-12, "2 s behind: moved forward by at most a fifth of the frame");
+        Check(ClockFollow.Step(0.3, 0.016, ref f) != 0 && f, "once following, it goes on below the start threshold");
+        Check(ClockFollow.Step(0.05, 0.016, ref f) == 0 && !f, "and stops within 0.1 s");
+        Check(ClockFollow.Step(120, 0.016, ref f) == 0 && ClockFollow.Step(-120, 0.016, ref f) == 0, "more than a minute apart is left to the state check");
+        Check(ClockFollow.Step(5, 0, ref f) == 0 && ClockFollow.Step(5, 3, ref f) == 0, "nothing while the clock stands still or after a jump");
+
+        // the estimator: a fair reading needs both clocks running alike
+        var est = new GameClockEstimator();
+        for (int i = 0; i < 12; i++) est.Add(i * 0.25, 1000 + i * 0.25, 50 + i * 0.25, 2002 + i * 0.25, 0.1);
+        Check(est.Known && Math.Abs(est.Offset - (1002 - 0.1)) < 1e-6, "estimator: 1002 s minus half a round trip (" + est.Offset + ")");
+        var paused = new GameClockEstimator();
+        for (int i = 0; i < 12; i++) paused.Add(i * 0.25, 1000 + i * 0.25, 50 + i * 0.25, 2000, 0.1);
+        Check(!paused.Known, "no readings while only this copy is paused");
+        est.Shift(-0.5);
+        Check(Math.Abs(est.Offset - (1001.5 - 0.1)) < 1e-6, "a step of this copy's clock moves the estimate at once");
+    }
+
+    static void Flows(double lat, double jit, int port, string tag)
+    {
+        _lat = lat; _jit = jit; _tag = tag;
+        double rtt = 2 * lat;
+
+        // ---- round trip on both sides, and the host's clock followed
+        {
+            var hg = new FakeGame("time-h"); var cg = new FakeGame("time-c");
+            cg.GameHours = hg.GameHours + 3.0 / 3600;   // the client's clock runs 3 s ahead
+            var host = Lagged(hg); var c = Lagged(cg);
+            host.AutoSendSaves = false;
+            _follow = false; _following = false; _wentBack = false; _clientRate = 1; _lastClientHours = 0;
+            host.StartHost(port, "Hosty"); c.Join("127.0.0.1", port, "Cleo");
+            Run(14, host, c, hg, cg);
+            Check(c.Status == "Joined", "the client joins (" + c.Status + ")");
+            double cr = c.RoundTripSeconds, hr = host.RoundTripFor(c.LocalId);
+            Check(cr >= rtt - 0.05 && cr <= rtt + 0.2, "the client measures the round trip to the host (" + (int)(cr * 1000) + " ms, network " + (int)(rtt * 1000) + " ms)");
+            Check(hr >= rtt - 0.05 && hr <= rtt + 0.2 && Math.Abs(host.RoundTripSeconds - hr) < 1e-9, "the host measures it per player, and its worst is that (" + (int)(hr * 1000) + " ms)");
+            Check(host.LagAllowance(4, 2, 8) >= 4 && host.LagAllowance(4, 2, 8) <= 8 && Math.Abs(c.LagAllowance(4, 2, 100) - (4 + 2 * cr)) < 1e-9, "allowances grow with the round trip, within bounds");
+            Check(c.GameClockKnown && Math.Abs(c.GameClockOffsetSeconds - 3) < 0.35, "the client knows its game clock is 3 s ahead (" + c.GameClockOffsetSeconds.ToString("0.00") + ")");
+            Check(!hg.GameMessages.Any(m => m.Contains(Session.AliveTopic)) && !cg.GameMessages.Any(m => m.Contains(Session.AliveTopic)), "keep-alives with clocks still never reach the game layer");
+            string stats = c.NetStats();
+            Check(stats.Contains("rtt=") && stats.Contains("clock-offset=+") && stats.Contains("unsettled-total="), "net stats line (" + stats + ")");
+
+            _follow = true;
+            Run(40, host, c, hg, cg);
+            double off = (cg.GameHours - hg.GameHours) * 3600;
+            Check(Math.Abs(off) < 0.3 && !_wentBack, "following, the client's clock comes within 0.3 s of the host's in 40 s and never goes back (" + off.ToString("0.00") + " s)");
+            // a client whose clock runs 5% slow (slow frames, its own slow motion) is kept in step
+            _clientRate = 0.95;
+            Run(30, host, c, hg, cg);
+            off = (cg.GameHours - hg.GameHours) * 3600;
+            Check(Math.Abs(off) < 0.6 && !_wentBack, "a client clock running 5% slow is kept within 0.6 s (" + off.ToString("0.00") + " s)");
+            _clientRate = 1;
+            // a minute and more apart: left alone (the state check's repair or the host's save handle that)
+            cg.GameHours = hg.GameHours - 300.0 / 3600; _lastClientHours = cg.GameHours;
+            Run(8, host, c, hg, cg);
+            off = (cg.GameHours - hg.GameHours) * 3600;
+            Check(Math.Abs(off + 300) < 0.5, "five minutes behind is not eased (" + off.ToString("0.0") + " s)");
+            _follow = false;
+            host.Stop(); c.Stop();
+        }
+
+        // ---- the state check leaves out values that are still on their way
+        {
+            var hg = new FakeGame("set-h"); var cg = new FakeGame("set-c");
+            var host = Lagged(hg); var c = Lagged(cg);
+            host.AutoSendSaves = false; c.AutoLoadSaves = false;
+            host.StartHost(port + 1, "Hosty"); c.Join("127.0.0.1", port + 1, "Cleo");
+            Run(12, host, c, hg, cg);
+            Check(c.LastStateCheck != null && c.LastStateCheck.StartsWith("State check: in step"), "starts in step (" + c.LastStateCheck + ")");
+
+            // the host's value changes; the client's copy follows a little later (as a correction would)
+            // (the host's digest goes out within a second of the change; the copy here changes after it has arrived)
+            hg.Digest["units.dead"] = "1"; cg.Digest["units.dead"] = "1"; Run(8, host, c, hg, cg);
+            double follow = lat + _jit + 1.2;
+            Func<bool> differs = () => c.LastStateCheck.Contains("units.dead");
+            bool everDiffered = false;
+            for (int round = 0; round < 4; round++)
+            {
+                string v = (round + 2).ToString();
+                Run(4, host, c, hg, cg);
+                hg.Digest["units.dead"] = v; host.SendDigestNow();
+                double t0 = Clock;
+                Run(3, host, c, hg, cg, () => { if (Clock - t0 >= follow && cg.Digest["units.dead"] != v) cg.Digest["units.dead"] = v; everDiffered |= differs(); });
+            }
+            Check(!everDiffered && c.UnsettledSkippedTotal > 0, "a value that changed on the host just before its check, and here a moment later, is never reported (" + c.UnsettledSkippedTotal + " left out as settling)");
+
+            // without the rule, the same thing is reported (what happened before)
+            c.SettleChecks = false; host.SettleChecks = false; everDiffered = false;
+            for (int round = 0; round < 4; round++)
+            {
+                string v = (round + 10).ToString();
+                Run(4, host, c, hg, cg);
+                hg.Digest["units.dead"] = v; host.SendDigestNow();
+                double t0 = Clock;
+                Run(3, host, c, hg, cg, () => { if (Clock - t0 >= follow && cg.Digest["units.dead"] != v) cg.Digest["units.dead"] = v; everDiffered |= differs(); });
+            }
+            Check(everDiffered, "(with the rule off the same changes are reported as differences)");
+            c.SettleChecks = true; host.SettleChecks = true;
+
+            // a real difference that has stood still is reported
+            cg.Digest["gold"] = "777";
+            Run(16, host, c, hg, cg);
+            Check(c.LastStateCheck.Contains("gold: host=100 here=777"), "a difference that has stood still is reported (" + c.LastStateCheck + ")");
+            cg.Digest["gold"] = "100";
+            Run(12, host, c, hg, cg);
+            Check(c.LastStateCheck.StartsWith("State check: in step"), "and in step again once it is gone (" + c.LastStateCheck + ")");
+
+            // a value that never stands still here is still judged now and then
+            bool seen = false; int n = 0;
+            Run(40, host, c, hg, cg, () => { if (n++ % 10 == 0) cg.Digest["party.A.damage"] = (n / 10).ToString(); seen |= c.LastStateCheck.Contains("party.A.damage"); });
+            Check(seen, "a value that never settles is still reported every few checks");
+            cg.Digest.Remove("party.A.damage");
+
+            // story keys keep their own rule: judged at once, even just after a change
+            Run(12, host, c, hg, cg);
+            hg.StoryFlag = "met Linzi"; host.SendDigestNow();
+            bool storySeen = false;
+            Run(4, host, c, hg, cg, () => { storySeen |= c.LastStateCheck.Contains("story.flag"); });
+            Check(storySeen, "a story key that just changed is judged at once, not left out");
+            host.Stop(); c.Stop();
+        }
+    }
+}

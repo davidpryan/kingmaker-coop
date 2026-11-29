@@ -109,6 +109,16 @@ namespace KingmakerCoop
         {
             Hook(harmony, "trap went off (clients would not see the host's traps go off)", typeof(TrapObjectView), "TriggerTrap", new[] { typeof(UnitEntityData) }, "TrapsTriggerPrefix", false, "TrapsTriggerPostfix");
         }
+
+        /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
+        static void InstallSeenHooks(HarmonyInstance harmony)
+        {
+            Type lw = typeof(Kingmaker.UI.Loot.LootWindowController);
+            Hook(harmony, "loot window (another player's chest opened the window on every copy)", lw, "HandleLootInterraction",
+                new[] { typeof(UnitEntityData), typeof(Kingmaker.Items.ItemsCollection), typeof(string) }, "LootWindowItemsPrefix");
+            Hook(harmony, "loot window, containers (another player's chest opened the window on every copy)", lw, "HandleLootInterraction",
+                new[] { typeof(UnitEntityData), typeof(Kingmaker.View.EntityViewBase[]), typeof(Kingmaker.View.MapObjects.LootContainerType), typeof(Action) }, "LootWindowObjectsPrefix");
+        }
 #endif
         public const string ModTag = "KingmakerCoop";
 
@@ -238,6 +248,7 @@ namespace KingmakerCoop
             InstallRecoverHooks(harmony);
             InstallTurnsHooks(harmony);
             InstallTrapsHooks(harmony);
+            InstallSeenHooks(harmony);
             InstallLanesHooks(harmony);
             InstallConfirmHooks(harmony);
             InstallPlayersHooks(harmony);
@@ -751,6 +762,10 @@ namespace KingmakerCoop
                     + "Guest Wi-Fi networks often block computers from reaching each other.";
             if (p.Contains("no such host") || p.Contains("name") && p.Contains("resol") || p.Contains("unknown host") || p.Contains("could not resolve"))
                 return "That address could not be found: check for a typo. Use numbers like 192.168.1.20.";
+            if (p.Contains("no route to host"))
+                return "This computer could not reach that address. On a Mac this is usually macOS blocking the game from the local network: "
+                    + "System Settings > Privacy & Security > Local Network, switch Kingmaker on, then restart the game. "
+                    + "Otherwise the two computers are on different networks (guest Wi-Fi, a hotspot, a VPN), or the address is wrong.";
             if (p.Contains("unreachable"))
                 return "This computer has no route to that address: check that both computers are online and the address is right.";
             if (p.Contains("version") || p.Contains("protocol"))
@@ -1363,6 +1378,19 @@ namespace KingmakerCoop
         static void TrapsTriggerPostfix(TrapObjectView __instance, UnitEntityData triggeringUnit, bool __state)
         {
             try { Main.Bridge.AfterTriggerTrap(__instance, triggeringUnit, __state); } catch (Exception ex) { Main.Bridge.Log("Trap hook (after) failed: " + ex); }
+        }
+
+        // ---- loot window: only the player whose character opened the container sees the window.
+        // Real parameter names: HandleLootInterraction(UnitEntityData unit, ItemsCollection loot, String lootCOntainerName)
+        // and HandleLootInterraction(UnitEntityData unit, EntityViewBase[] objects, LootContainerType containerType, Action closeCallback).
+        static bool LootWindowItemsPrefix(UnitEntityData unit)
+        {
+            try { return Main.Bridge.LootWindowAllowed(unit, null); } catch (Exception) { return true; }
+        }
+
+        static bool LootWindowObjectsPrefix(UnitEntityData unit, Action closeCallback)
+        {
+            try { return Main.Bridge.LootWindowAllowed(unit, closeCallback); } catch (Exception) { return true; }
         }
 
         static bool LocalPerceptionPrefix()
