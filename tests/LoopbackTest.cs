@@ -653,7 +653,7 @@ static class LoopbackTest {
         }
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
-        return failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run();
+        return failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run();
     }
 }
 
@@ -971,5 +971,205 @@ static class PortraitTest {
 
         Console.WriteLine(failed == 0 ? "PORTRAITS ALL PASSED" : "PORTRAITS " + failed + " FAILED");
         return failed;
+    }
+}
+/// <summary>A fake game that can also catch up from a state package, write difference reports and keep a save ready (thread "recover").</summary>
+class RecoverFakeGame : RepairFakeGame, IRecoverGame {
+    public RecoverFakeGame(string n) : base(n) { ReportFolder = Path.Combine(Path.GetDirectoryName(SaveFolder), n + "-logs"); }
+    public string ReportFolder; public List<string> Reports = new List<string>();
+    public bool StubbornCatchUp, RefuseCatchUp, Quiet = true;
+    public int PackagesGiven, PackagesApplied; public string BigSeen; public bool HadBelongings;
+    public static readonly string Big = new string('x', 150000) + "\U0001F600" + new string('y', 150000);
+    public Dictionary<string, string> GetCatchUp(ICollection<string> storyKeys)
+    {
+        if (!InGame || StoryBusy) return null;
+        PackagesGiven++;
+        var p = new Dictionary<string, string> { { "area", AreaId }, { "gold", Inv.Gold.ToString() }, { "big", Big }, { "inv", "x" }, { "flags", "1" }, { "eq:u-main", "a|b" } };
+        foreach (var kv in Digest) p["digest:" + kv.Key] = kv.Value;
+        for (int i = 0; i < 6000; i++) p["pad:" + i] = "v" + i;   // more values than one game message may carry
+        if (storyKeys.Contains("story.flag")) p["s:flag"] = StoryFlag;
+        return p;
+    }
+    public bool ApplyCatchUp(Dictionary<string, string> p, out string summary)
+    {
+        if (RefuseCatchUp) { summary = "refused by the test"; return false; }
+        PackagesApplied++;
+        string big; p.TryGetValue("big", out big); BigSeen = big; HadBelongings = p.ContainsKey("inv") || p.ContainsKey("flags") || p.ContainsKey("eq:u-main");
+        if (!StubbornCatchUp) Digest = p.Where(x => x.Key.StartsWith("digest:")).ToDictionary(x => x.Key.Substring(7), x => x.Value);
+        if (!StubbornCatchUp && p.ContainsKey("s:flag")) StoryFlag = p["s:flag"];
+        summary = "applied " + p.Count + " values";
+        return true;
+    }
+    public bool QuietForReadySave { get { return Quiet && CanSave && !StoryBusy; } }
+    public string LastCoopSavePath { get { return SavesStarted == 0 ? null : Path.Combine(SaveFolder, "Auto_" + SavesStarted + ".zks"); } }
+    public string WriteDiffReport(string fileName, string text) { Directory.CreateDirectory(ReportFolder); string path = Path.Combine(ReportFolder, fileName); File.WriteAllText(path, text); Reports.Add(path); return path; }
+    public List<string> RecentLog(int max) { return Logs.Skip(Math.Max(0, Logs.Count - max)).ToList(); }
+    public bool Fighting; public bool BusyForAutoCatchUp { get { return Fighting; } }
+}
+
+/// <summary>Thread "recover": sync light, catch-up before a reload, difference reports, the save kept ready. Ports 48160-48179.</summary>
+static class RecoverTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
+    static double Clock;
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { Clock += 0.25; foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { Clock += 0.25; foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+
+    public static int Run() {
+        BulkChecks();
+        Flows(48160, 0, 0, 0, "");
+        Flows(48164, 0.150, 0.050, 0.05, "[lag 150+-50 ms, 5% loss] ");
+        ReadySave(48168);
+        Console.WriteLine(failed == 0 ? "RECOVER ALL PASSED" : "RECOVER " + failed + " FAILED");
+        return failed;
+    }
+
+    static void BulkChecks()
+    {
+        var values = new Dictionary<string, string>();
+        for (int i = 0; i < 9000; i++) values["k" + i] = "value " + i;
+        values["big"] = RecoverFakeGame.Big;
+        values["empty"] = "";
+        var parts = Bulk.Split(values, "7", 50000, 4000);
+        bool small = parts.All(p => p.Count <= 4000 && p.Sum(kv => System.Text.Encoding.UTF8.GetByteCount(kv.Key) + System.Text.Encoding.UTF8.GetByteCount(kv.Value)) <= 60000);
+        Check(parts.Count >= 4 && small, "bulk: a big set is cut into parts of at most 4000 values and about 50 KB (" + parts.Count + " parts)");
+        var asm = new Bulk.Assembler();
+        Dictionary<string, string> whole = null;
+        int early = 0;
+        foreach (var p in Enumerable.Reverse(parts)) { whole = asm.Add("1|t", Protocol.Decode(Protocol.Encode(new Message { Type = MsgType.Game, Text = "t", Values = p })).Values, 0); if (whole == null) early++; }
+        Check(early == parts.Count - 1 && whole != null && whole.Count == values.Count && values.All(kv => whole.ContainsKey(kv.Key) && whole[kv.Key] == kv.Value), "bulk: the parts, in any order and through the wire format, give back exactly the same values (a 300 KB value with an emoji included)");
+        var plain = new Dictionary<string, string> { { "a", "1" } };
+        Check(asm.Add("1|t", plain, 0) == plain, "bulk: a message that is not a part passes straight through");
+        var one = Bulk.Split(new Dictionary<string, string> { { "x", "1" } }, "8", 50000, 4000);
+        Check(one.Count == 1 && asm.Add("1|t", one[0], 0)["x"] == "1", "bulk: a small set is one part");
+        var two = Bulk.Split(values, "9", 50000, 4000);
+        asm.Add("1|t", two[0], 0);
+        Check(asm.Add("1|t", two[1], 500) == null, "bulk: an incomplete set is never handed on, and is forgotten after two minutes");
+
+        var host = new Dictionary<string, string> { { "gold", "100" }, { "party.A.pos", "1,1" }, { "info.x", "1" }, { "story.flag", "a" } };
+        var here = new Dictionary<string, string> { { "gold", "90" }, { "party.A.pos", "2,1" }, { "info.x", "2" }, { "only.here", "1" } };
+        var diffs = Session.DigestDifferences(host, here);
+        Check(diffs.Count == 3 && diffs.Contains("gold: host=100 here=90") && diffs.Contains("story.flag: host=a here=(none)") && diffs.Contains("only.here: host=(none) here=1"), "differences are counted like the state check (positions within reach and report-only values left out): " + string.Join("; ", diffs.ToArray()));
+        string text = Session.DiffReportText("tester", "a test", host, here, "host", "here", 0.123, "State check: 3 differ", new[] { "Co-op: line one" }, "");
+        Check(text.Contains("Reason: a test") && text.Contains("Round trip: 123 ms") && text.Contains("Values that differ (3)") && text.Contains("  gold: host=100 here=90") && text.Contains("info.x: host=1 here=2")
+            && text.Contains("State summary, host (4 values)") && text.Contains("  only.here = 1") && text.Contains("  Co-op: line one"), "a difference report has the reason, round trip, differing keys, both summaries and the recent log");
+    }
+
+    static void Flows(int port, double lat, double jit, double loss, string tag)
+    {
+        var hg = new RecoverFakeGame("rc-host" + port); var cg = new RecoverFakeGame("rc-c" + port);
+        var host = new Session(hg); var c = new Session(cg);
+        if (lat > 0) { int seed = port; host.WrapTransport = t => new LagTransport(t, lat, jit, loss, () => Clock, seed); c.WrapTransport = t => new LagTransport(t, lat, jit, loss, () => Clock, seed + 1); }
+        host.ReadySaveMinutes = 0; c.AutoCatchUpGapSeconds = 0;
+        host.StartHost(port, "Hosty"); c.Join("127.0.0.1", port, "Cleo");
+        Until(() => c.Welcomed, 20, host, c);
+        Check(c.SyncLight.Level == 2 && c.SyncLight.Text.Contains("no state check yet"), tag + "light: yellow until the first state check (" + c.SyncLight.Text + ")");
+        Fast(12, host, c);
+        Check(c.SyncLight.Level == 1 && c.SyncLight.Text.StartsWith("Co-op client") && c.SyncLight.Text.EndsWith("in step"), tag + "light: green and 'in step' on the client (" + c.SyncLight.Text + ")");
+        Check(host.SyncLight.Level == 1 && host.SyncLight.Text.Contains("1 joined") && host.SyncLight.Text.EndsWith("in step"), tag + "light: green on the host, with the number of players (" + host.SyncLight.Text + ")");
+        Check(new Session(new FakeGame("rc-off")).SyncLight.Level == 0, tag + "light: nothing to show offline");
+
+        // a. a non-story value that live corrections do not mend: caught up automatically, no save
+        int loads = cg.Loads, saves = hg.SavesStarted;
+        hg.Digest["units.dead"] = "3"; cg.Digest["units.dead"] = "5";
+        cg.Fighting = true; Fast(25, host, c);
+        Check(c.CatchUpsAsked == 0, tag + "no automatic catch-up while the party is fighting");
+        cg.Fighting = false;
+        Until(() => c.CatchUpsFixed == 1, 40, host, c);
+        Check(c.CatchUpsAsked == 1 && hg.PackagesGiven == 1 && cg.PackagesApplied == 1 && c.CatchUpsFixed == 1 && cg.Digest["units.dead"] == "3", tag + "a value that differs in 3 checks in a row is caught up from the host's state package (" + c.LastCatchUp + ")");
+        Check(cg.BigSeen == RecoverFakeGame.Big && cg.HadBelongings, tag + "the package arrives whole although it needs several messages");
+        Check(cg.Loads == loads && hg.SavesStarted == saves && c.LastStateCheck.StartsWith("State check: in step"), tag + "and no save was made or loaded (" + c.LastStateCheck + ")");
+        Check(cg.Reports.Count == 1 && hg.Reports.Count == 1 && File.ReadAllText(cg.Reports[0]).Contains("units.dead: host=3 here=5") && File.ReadAllText(hg.Reports[0]).Contains("units.dead: host=3 here=5")
+            && Path.GetFileName(cg.Reports[0]).StartsWith("diff-") && File.ReadAllText(hg.Reports[0]).Contains("Cleo reported"), tag + "after two failed checks in a row both copies wrote a difference report (" + cg.Reports.Count + "/" + hg.Reports.Count + ")");
+        Check(cg.Logs.Any(l => l.StartsWith("Co-op: in step with the host again after catching up")), tag + "the client says it is in step again without a reload");
+
+        // b. the same, but the catch-up cannot mend it: said so, still no reload by itself
+        cg.StubbornCatchUp = true; cg.Digest["units.dead"] = "6";
+        Until(() => cg.Logs.Any(l => l.Contains("not reloading by itself")), 50, host, c);
+        Check(cg.Logs.Any(l => l.Contains("catching up did not put this copy in step") && l.Contains("not reloading by itself")) && cg.Loads == loads && c.CatchUpFallbacks == 0, tag + "a catch-up that does not help is reported, and the automatic path never loads a save");
+        c.AutoCatchUpGapSeconds = 120;
+        Until(() => c.CatchUpState == "idle", 30, host, c);
+        Fast(6, host, c);
+        Check(c.SyncLight.Level == 3 && c.SyncLight.Text.Contains("1 difference"), tag + "light: red while the same value keeps differing (" + c.SyncLight.Text + ")");
+        Check(host.SyncLight.Level == 3 && host.SyncLight.Text.Contains("Cleo"), tag + "light: the host sees it too (" + host.SyncLight.Text + ")");
+
+        // c. the button with a difference the catch-up cannot mend: catch-up first, then the host's save
+        c.AutoCatchUp = false; Until(() => c.CatchUpState == "idle", 30, host, c);
+        int asked = c.CatchUpsAsked, resyncs = host.StoryResyncs;
+        c.RequestResync();
+        Check(c.CatchUpState == "asked" && c.SaveNotice.StartsWith("Catching up"), tag + "the button asks for the host's state first (" + c.SaveNotice + ")");
+        Until(() => cg.Loads > loads, 60, host, c);
+        Check(c.CatchUpsAsked == asked + 1 && c.CatchUpFallbacks == 1 && host.StoryResyncs == resyncs + 1 && cg.Loads == loads + 1, tag + "and loads the host's save when that was not enough (" + c.CatchUpFallbacks + " fallback, " + (cg.Loads - loads) + " load)");
+        cg.StubbornCatchUp = false; cg.Digest["units.dead"] = "3";
+        Fast(25, host, c);
+
+        // d. the button when the catch-up is enough: no save
+        loads = cg.Loads; saves = hg.SavesStarted; resyncs = host.StoryResyncs;
+        cg.Digest["gold.extra"] = "1";
+        Fast(6, host, c);
+        c.RequestResync();
+        Until(() => c.CatchUpState == "idle", 30, host, c);
+        Fast(15, host, c);
+        Check(c.CatchUpsFixed == 2 && cg.Loads == loads && hg.SavesStarted == saves && host.StoryResyncs == resyncs && c.SaveNotice == "Caught up with the host without a reload.", tag + "the button settles a difference without a save when the catch-up mends it (" + c.SaveNotice + ")");
+
+        // e. a story difference: the package carries the story detail for the differing key
+        cg.StoryFlag = "behind"; c.AutoCatchUp = false; c.RepairInPlace = false; c.AutoLoadSaves = false;
+        Fast(6, host, c);
+        c.RequestResync();
+        Until(() => c.CatchUpState == "idle", 30, host, c);
+        Check(cg.StoryFlag == hg.StoryFlag, tag + "a story key named in the ask is corrected from the package too");
+        c.AutoLoadSaves = true; c.RepairInPlace = true;
+        Fast(12, host, c);
+
+        // f. host refuses (in a conversation): straight on to the save
+        int fallbacks = c.CatchUpFallbacks;
+        hg.StoryBusy = true; c.RequestResync();
+        Until(() => c.CatchUpState == "idle", 30, host, c);
+        Check(c.CatchUpFallbacks == fallbacks + 1 && cg.Logs.Any(l => l.Contains("the host could not collect its state now")), tag + "a host that cannot collect its state now sends the client on to the save");
+        hg.StoryBusy = false; Fast(30, host, c);
+
+        // h. belongings not shared: the package does not share them either
+        c.SyncBelongings = false; Check(c.CatchUpNow(), tag + "a catch-up can be asked for directly");
+        Until(() => c.CatchUpState == "idle", 30, host, c);
+        Check(!cg.HadBelongings && cg.PackagesApplied > 0, tag + "with belongings not shared, inventory, equipment and flags are left out of the catch-up");
+        c.SyncBelongings = true; Fast(8, host, c);
+
+        // g. a copy that cannot play on asks for the save directly
+        asked = c.CatchUpsAsked; resyncs = host.StoryResyncs;
+        c.RequestResync(true); Fast(3, host, c);
+        Check(c.CatchUpsAsked == asked && host.StoryResyncs == resyncs + 1, tag + "a 'stuck' request skips the catch-up");
+        host.Stop(); c.Stop();
+    }
+
+    static void ReadySave(int port)
+    {
+        var hg = new RecoverFakeGame("rs-host"); var cg = new RecoverFakeGame("rs-c");
+        var host = new Session(hg); var c = new Session(cg);
+        host.ReadySaveMinutes = 0.5;
+        host.StartHost(port, "Hosty");
+        Fast(40, host);
+        Check(hg.SavesStarted == 0 && host.ReadySaveAt < 0, "ready save: none while nobody is joined");
+        c.Join("127.0.0.1", port, "Cleo"); Until(() => c.Welcomed, 20, host, c);
+        hg.Quiet = false; Fast(40, host, c);
+        Check(hg.SavesStarted == 0, "ready save: none while the host is not in a quiet moment");
+        hg.Quiet = true; Fast(3, host, c);
+        Check(hg.SavesStarted == 1 && host.ReadySavesMade == 1 && host.ReadySaveAt >= 0 && cg.Loads == 0, "ready save: made at the next quiet moment once someone is joined, and not sent to anyone");
+        Fast(20, host, c);
+        Check(hg.SavesStarted == 1, "ready save: not again before the interval");
+
+        int loads = cg.Loads;
+        c.SendResync(); Fast(1.5, host, c);
+        Check(host.ReadySavesSent == 1 && hg.SavesStarted == 1 && hg.Logs.Any(l => l.Contains("sending the one kept ready")), "ready save: a resync is answered with it at once, without a new save");
+        Until(() => cg.Loads > loads, 20, host, c);
+        Check(cg.Loads == loads + 1 && cg.LoadedBytes != null && cg.LoadedBytes.SequenceEqual(File.ReadAllBytes(hg.LastCoopSavePath)), "ready save: the client loads exactly that file");
+
+        Fast(15, host, c);
+        hg.StoryFlag = "moved on"; Fast(1, host, c);
+        int saves = hg.SavesStarted; host.ReadySaveMinutes = 0.5;
+        c.SendResync(); Until(() => hg.SavesStarted > saves, 15, host, c);
+        Check(hg.SavesStarted == saves + 1 && host.ReadySavesSent == 1 && hg.Logs.Any(l => l.Contains("kept ready is out of date") && l.Contains("story.flag")), "ready save: after a story change it is not used; a fresh save is made as before");
+        Fast(10, host, c);
+        Check(host.ReadySaveAt >= 0, "ready save: and that fresh save is the one kept ready from then on");
+        host.Stop(); c.Stop();
     }
 }

@@ -100,8 +100,17 @@ A loading screen for the other players happens when:
 Many story differences (flags, quests, a small clock difference, the chapter) are now corrected without a loading
 screen; a save is loaded only when that is not possible.
 
-If your game seems out of step, press "Out of step? Ask the host for a fresh save". Loading your own save while
+If your game seems out of step, press "Out of step? Ask the host for a fresh save". It first copies the host's
+current state (everyone's position, hit points, buffs and sides, the party's belongings, story flags, map objects)
+without a loading screen, and loads the host's save only if that was not enough. Loading your own save while
 you are joined (F9 included) is blocked: the mod asks the host for a fresh save instead.
+
+A small light in the top-left corner shows how the session is doing: green when your game matches the host's,
+yellow while loading, correcting or after a passing difference, red when something keeps differing or the host
+cannot be heard. It can be switched off in the mod window. When something keeps differing, both games write a
+`diff-<time>.txt` file into the mod's `logs` folder; "Save my logs" takes these along. The host also keeps a
+recent co-op save ready (every 10 minutes in quiet moments while someone is joined), so a fresh save can often be
+sent at once.
 
 ## If someone leaves or the connection drops
 
