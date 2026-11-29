@@ -403,6 +403,7 @@ namespace KingmakerCoop
             _connToPlayer.Clear();
             _hostConn = -1;
             _welcomed = false;
+            ResetRefusals();
             _nextPlayerId = 1;
             _lastPartyKey = "";
             _incomingSave = null;
@@ -735,6 +736,7 @@ namespace KingmakerCoop
                     if (m.Command == null || m.Command.HostDecided || OwnerOf(m.Command.UnitId) != player.Id)
                     {
                         _game.Log("Ignored order from " + player.Name + " for a character they do not control");
+                        if (m.Command != null) RefuseNotYours(player.Id, m.Command);
                         return;
                     }
                     if (_game.InGame) _game.Execute(m.Command);
@@ -901,6 +903,7 @@ namespace KingmakerCoop
                     if (m.Text == RepairAskTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { if (_welcomed) OnRecoverMessage(m.Text, m.Values, HostId, _hostConn); break; }
                     if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; break; }
+                    if (m.Text == RefusedTopic) { if (!_welcomed || !NoteRefusal(m.Values)) break; }
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
                     break;
 
@@ -1393,6 +1396,97 @@ namespace KingmakerCoop
             byte[] data = Protocol.Encode(new Message { Type = MsgType.Game, Text = topic, Values = values ?? new Dictionary<string, string>() });
             if (Mode == SessionMode.Host) ToPlayers(data);
             else if (Mode == SessionMode.Client && _welcomed) _net.Send(_hostConn, data);
+        }
+
+        // ---------------------------------------------------------------- feedback: refusals back to the asking player
+        //
+        // A click that no longer makes sense on the host (the target died, the loot is gone, the conversation moved on)
+        // used to fail with a line in the host's log only, and the player who clicked saw nothing happen. The host now
+        // answers that player alone with a short plain reason ("feedback.refused": reason, and when it was an order,
+        // unit, kind and target). The client keeps the newest one for the mod window (LastRefusal) and passes it on to
+        // the game layer, which shows it on screen and stops its own copy of the refused order.
+
+        public const string RefusedTopic = "feedback.refused";
+        /// <summary>Host: the same reason to the same player at most once in this many seconds.</summary>
+        public const double RefusalRepeatSeconds = 3;
+        /// <summary>Host: at most RefusalsPerWindow refusals per player in this many seconds.</summary>
+        public const double RefusalWindowSeconds = 10;
+        public const int RefusalsPerWindow = 5;
+        /// <summary>Client: how long the mod window shows the newest refusal.</summary>
+        public const double RefusalShowSeconds = 20;
+
+        readonly Dictionary<string, double> _refusalSaidAt = new Dictionary<string, double>();
+        readonly Dictionary<int, List<double>> _refusalTimes = new Dictionary<int, List<double>>();
+        double _lastRefusalAt = -1000;
+        public int RefusalsSent { get; private set; }
+        public int RefusalsReceived { get; private set; }
+        /// <summary>Client: the host's newest refusal, in plain words ("" before the first).</summary>
+        public string LastRefusal { get; private set; } = "";
+        /// <summary>Client: true while LastRefusal is recent enough to show.</summary>
+        public bool RefusalRecent { get { return LastRefusal != "" && _now - _lastRefusalAt < RefusalShowSeconds; } }
+
+        void ResetRefusals()
+        {
+            _refusalSaidAt.Clear(); _refusalTimes.Clear(); _lastRefusalAt = -1000; LastRefusal = "";
+        }
+
+        /// <summary>Host: a game-layer message to one player only. False if that player is not connected.</summary>
+        public bool SendGameTo(int playerId, string topic, Dictionary<string, string> values)
+        {
+            if (Mode != SessionMode.Host || _net == null) return false;
+            foreach (var kv in _connToPlayer)
+                if (kv.Value.Id == playerId)
+                {
+                    _net.Send(kv.Key, Protocol.Encode(new Message { Type = MsgType.Game, Text = topic, Values = values ?? new Dictionary<string, string>() }));
+                    return true;
+                }
+            return false;
+        }
+
+        /// <summary>
+        /// Host: tell one player that what they asked for was not done, and why (plain words, no ids). detail may carry
+        /// "unit", "kind" and "target" so the client can stop its own copy of a refused order. Rate-limited per player:
+        /// the same reason once per RefusalRepeatSeconds, at most RefusalsPerWindow per RefusalWindowSeconds.
+        /// Returns true if it was sent.
+        /// </summary>
+        public bool Refuse(int playerId, string reason, Dictionary<string, string> detail = null)
+        {
+            if (Mode != SessionMode.Host || playerId == HostId || string.IsNullOrEmpty(reason)) return false;
+            reason = reason.Length > 200 ? reason.Substring(0, 200) : reason;
+            string key = playerId + "|" + reason;
+            double at;
+            if (_refusalSaidAt.TryGetValue(key, out at) && _now - at < RefusalRepeatSeconds) return false;
+            List<double> times;
+            if (!_refusalTimes.TryGetValue(playerId, out times)) _refusalTimes[playerId] = times = new List<double>();
+            times.RemoveAll(t => _now - t >= RefusalWindowSeconds);
+            if (times.Count >= RefusalsPerWindow) return false;
+            var v = detail != null ? new Dictionary<string, string>(detail) : new Dictionary<string, string>();
+            v["reason"] = reason;
+            if (!SendGameTo(playerId, RefusedTopic, v)) return false;
+            _refusalSaidAt[key] = _now; times.Add(_now);
+            RefusalsSent++;
+            _game.Log("Co-op: told " + PlayerName(playerId) + " that the host did not do what they asked: " + reason);
+            return true;
+        }
+
+        void RefuseNotYours(int playerId, CommandMsg cmd)
+        {
+            var slot = Party.FirstOrDefault(p => p.UnitId == cmd.UnitId);
+            string who = slot != null && !string.IsNullOrEmpty(slot.Name) ? slot.Name : "that character";
+            string reason = cmd.HostDecided ? "the host decides that for " + who
+                : "not your character: " + who + " is controlled by " + PlayerName(OwnerOf(cmd.UnitId));
+            Refuse(playerId, reason, new Dictionary<string, string> { { "unit", cmd.UnitId ?? "" }, { "kind", cmd.Kind.ToString() }, { "target", cmd.TargetUnitId ?? "" } });
+        }
+
+        /// <summary>Client: a refusal from the host arrived. False if it is not usable (no reason).</summary>
+        bool NoteRefusal(Dictionary<string, string> v)
+        {
+            string reason;
+            if (v == null || !v.TryGetValue("reason", out reason) || string.IsNullOrEmpty(reason)) return false;
+            bool repeat = reason == LastRefusal && _now - _lastRefusalAt < RefusalRepeatSeconds;
+            LastRefusal = reason; _lastRefusalAt = _now; RefusalsReceived++;
+            if (!repeat) _game.Log("Co-op: the host did not do what you asked: " + reason);
+            return true;
         }
 
         /// <summary>

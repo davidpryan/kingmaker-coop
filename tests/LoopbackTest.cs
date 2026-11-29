@@ -653,7 +653,7 @@ static class LoopbackTest {
         }
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
-        return failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run();
+        return failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run();
     }
 }
 
@@ -1171,5 +1171,108 @@ static class RecoverTest {
         Fast(10, host, c);
         Check(host.ReadySaveAt >= 0, "ready save: and that fresh save is the one kept ready from then on");
         host.Stop(); c.Stop();
+    }
+}
+/// <summary>Refusals sent back to the asking player, and snapshot velocities (thread "feedback"). Ports 48140-48159.</summary>
+static class FeedbackTest {
+    static int failed;
+    static string _tag = "";
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + _tag + what); if (!ok) failed++; }
+    static double Clock;
+    const float Dt = 0.05f;
+    static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); } }
+    static CommandMsg Move(string unit) { return new CommandMsg { UnitId = unit, Kind = CommandKind.Move, HasPoint = true, X = 1 }; }
+    static int Refusals(FakeGame g) { return g.GameMessages.Count(m => m.Contains(Session.RefusedTopic)); }
+
+    public static int Run() {
+        Velocities();
+        Flows(0, 0, 0, 48140, "");
+        Flows(0.200, 0.080, 0.10, 48150, "[200+-80 ms, 10% loss] ");
+        Console.WriteLine(failed == 0 ? "FEEDBACK ALL PASSED" : "FEEDBACK " + failed + " FAILED");
+        return failed;
+    }
+
+    static void Velocities() {
+        var units = new List<UnitSnapshot> {
+            new UnitSnapshot { UnitId = "still", X = 1, Damage = 2 },
+            new UnitSnapshot { UnitId = "walker", X = 5, HasBuffs = true, Buffs = new List<BuffSnapshot> { new BuffSnapshot { Guid = "haste", SecondsLeft = 3 } }, HasVelocity = true, VX = 1.5f, VZ = -4.25f },
+            new UnitSnapshot { UnitId = "runner", HasVelocity = true, VX = -7, VZ = 0.5f } };
+        byte[] data = Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = "Oleg", Units = units });
+        var back = Protocol.Decode(data).Units;
+        Check(back.Count == 3 && !back[0].HasVelocity && back[1].HasVelocity && back[1].VX == 1.5f && back[1].VZ == -4.25f && back[1].Buffs.Count == 1 && back[2].HasVelocity && back[2].VX == -7 && back[2].VZ == 0.5f,
+            "snapshot velocities survive encode/decode, only for the units that have one");
+
+        byte[] none = Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = "Oleg", Units = new List<UnitSnapshot> { new UnitSnapshot { UnitId = "a" }, new UnitSnapshot { UnitId = "b" } } });
+        var nb = Protocol.Decode(none).Units;
+        Check(nb.Count == 2 && nb.All(u => !u.HasVelocity), "nobody moving: no velocity block, and it decodes as before (an older host's snapshot reads the same)");
+        byte[] plain = Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = "Oleg", Units = new List<UnitSnapshot> { new UnitSnapshot { UnitId = "a" } } });
+        Check(data.Length > plain.Length && Protocol.Decode(data).Area == "Oleg", "the block only adds bytes at the end (older readers stop before it)");
+
+        // Another optional trailing block in front (another thread's field): the velocity reader rewinds and leaves it alone.
+        var other = plain.Concat(new byte[] { 0x54, 1, 2, 3, 4, 5, 6, 7, 8 }).ToArray();
+        bool threw = false; List<UnitSnapshot> ob = null;
+        try { ob = Protocol.Decode(other).Units; } catch { threw = true; }
+        Check(!threw && ob.Count == 1 && !ob[0].HasVelocity, "an unknown trailing block is not mistaken for velocities");
+        var bad = data.Take(data.Length - 12).Concat(BitConverter.GetBytes(99)).Concat(BitConverter.GetBytes(1f)).Concat(BitConverter.GetBytes(1f)).ToArray();
+        threw = false; try { Protocol.Decode(bad); } catch (InvalidDataException) { threw = true; }
+        Check(threw, "a velocity for a unit index that is not in the snapshot is rejected");
+    }
+
+    static void Flows(double lat, double jit, double loss, int port, string tag) {
+        _tag = tag;
+        int seed = port;
+        Func<FakeGame, Session> make = g => { var s = new Session(g); if (lat > 0) { int my = seed++; s.WrapTransport = t => new LagTransport(t, lat, jit, loss, () => Clock, my); } return s; };
+        var hg = new FakeGame("fb-host"); var ag = new FakeGame("fb-a"); var bg = new FakeGame("fb-b");
+        var host = make(hg); host.AutoSendSaves = false; host.StartHost(port, "Hosty");
+        var a = make(ag); a.Join("127.0.0.1", port, "Ann");
+        var b = make(bg); b.Join("127.0.0.1", port, "Bob");
+        Until(() => a.Welcomed && b.Welcomed, 15, host, a, b);
+        host.Assign("u-amiri", a.LocalId); Run(2, host, a, b);
+        Check(a.Welcomed && b.Welcomed && a.OwnerOf("u-amiri") == a.LocalId && !a.RefusalRecent && a.LastRefusal == "", "two players joined; Amiri is Ann's; no refusal yet");
+
+        // the host's game layer refuses something Ann asked for
+        var detail = new Dictionary<string, string> { { "unit", "u-amiri" }, { "kind", "Attack" }, { "target", "wolf" }, { "cancel", "1" } };
+        Check(host.Refuse(a.LocalId, "the target is already dead", detail), "the host sends a refusal");
+        Until(() => a.RefusalRecent, 5, host, a, b); Run(0.5, host, a, b);
+        Check(a.RefusalRecent && a.LastRefusal == "the target is already dead" && a.RefusalsReceived == 1, "it reaches Ann, and her window can show it (" + a.LastRefusal + ")");
+        string got = ag.GameMessages.FirstOrDefault(m => m.Contains(Session.RefusedTopic)) ?? "";
+        Check(got.StartsWith("0:" + Session.RefusedTopic) && got.Contains("unit=u-amiri") && got.Contains("kind=Attack") && got.Contains("target=wolf") && got.Contains("cancel=1") && got.Contains("reason=the target is already dead"),
+            "her game layer gets it with the order's details, to stop its own copy (" + got + ")");
+        Check(Refusals(bg) == 0 && !b.RefusalRecent && Refusals(hg) == 0, "Bob and the host's own game layer do not get it");
+        Check(ag.Logs.Any(l => l.StartsWith("Co-op: the host did not do what you asked: the target is already dead")) && hg.Logs.Any(l => l.StartsWith("Co-op: told Ann")), "one clear line in each log");
+
+        // rate limits
+        Check(!host.Refuse(a.LocalId, "the target is already dead", detail), "the same reason again at once is not sent");
+        Check(host.Refuse(b.LocalId, "the target is already dead"), "but the same reason to another player is");
+        int sent = 0;
+        for (int i = 0; i < 8; i++) if (host.Refuse(a.LocalId, "reason " + i)) sent++;
+        Check(sent == Session.RefusalsPerWindow - 1, "at most " + Session.RefusalsPerWindow + " refusals per player in " + Session.RefusalWindowSeconds + " s (" + (sent + 1) + " sent)");
+        Check(!host.Refuse(Session.HostId, "x") && !a.Refuse(b.LocalId, "x"), "nothing is sent to the host itself, and clients cannot refuse");
+        Run(Session.RefusalWindowSeconds + 0.5, host, a, b);
+        Check(host.Refuse(a.LocalId, "the target is already dead", detail), "after the window, the same reason can be sent again");
+        Run(1, host, a, b);
+        Check(Refusals(ag) == Session.RefusalsPerWindow + 1 && Refusals(bg) == 1, "the players got exactly what was sent (" + Refusals(ag) + " and " + Refusals(bg) + ")");
+
+        // an order for a character that is no longer theirs: the host refuses it by name
+        host.Assign("u-amiri", Session.HostId);           // Ann has not heard of it yet when she clicks
+        int before = hg.Executed.Count;
+        Check(a.OnLocalCommand("u-amiri", Move("u-amiri")), "Ann's copy still lets her order Amiri (the new owner is not known there yet)");
+        Until(() => a.LastRefusal.StartsWith("not your character"), 5, host, a, b);
+        Check(hg.Executed.Count == before && a.LastRefusal == "not your character: Amiri is controlled by Hosty", "the host ignores the order and tells her why (" + a.LastRefusal + ")");
+        got = ag.GameMessages.LastOrDefault(m => m.Contains(Session.RefusedTopic)) ?? "";
+        Check(got.Contains("unit=u-amiri") && got.Contains("kind=Move") && !got.Contains("cancel=1"), "with the order's details, and no cancel (a move is harmless; the corrections settle it)");
+        Run(Session.RefusalShowSeconds + 1, host, a, b);
+        Check(!a.RefusalRecent && a.LastRefusal != "", "after " + Session.RefusalShowSeconds + " s the window stops showing it");
+
+        // a message without a reason is not passed on; leaving clears it
+        Check(host.SendGameTo(a.LocalId, Session.RefusedTopic, new Dictionary<string, string> { { "kind", "x" } }) && !host.SendGameTo(99, "x", null), "SendGameTo reaches one connected player only");
+        int count = Refusals(ag);
+        Run(1, host, a, b);
+        Check(Refusals(ag) == count, "a refusal without a reason does not reach the game layer");
+        a.Stop();
+        Check(a.LastRefusal == "" && !a.RefusalRecent, "leaving clears the refusal");
+        host.Stop(); b.Stop();
+        _tag = "";
     }
 }

@@ -421,6 +421,7 @@ namespace KingmakerCoop
 
             GUILayout.Label("Status: " + _session.Status + "   (hooks " + _hooksInstalled + "/" + _hooksWanted + ")");
             if (GameBridge.VendorNotice != "") GUILayout.Label(GameBridge.VendorNotice);
+            if (_session.RefusalRecent) GUILayout.Label("Not done on the host: " + _session.LastRefusal);
             if (_bot != null && _bot.Enabled) GUILayout.Label("Test bot enabled (autotest/enable.txt): " + (_bot.Status == "" ? "waiting for autotest/run.txt" : _bot.Status));
 
             // For testing: drop a numbered line in this copy's log, so "after marker 3 I looted the chest" can be matched up.
