@@ -207,6 +207,7 @@ namespace KingmakerCoop
             }
             catch (Exception) { }
             RecoverAddDiffReports(logs, add);
+            AutonomyAddReports(logs, add);
 
             string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
             string target = Path.Combine(logs, "coop-logs-" + stamp + ".zip");
