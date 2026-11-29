@@ -205,7 +205,9 @@ namespace KingmakerCoop
         long _incomingSize;
         readonly Queue<byte[]> _saveQueue = new Queue<byte[]>();   // host only: paced so no transport is flooded
         float _saveTimer;
-        const float SaveChunkInterval = 0.05f;
+        const float SaveChunkInterval = 0.05f;   // only for a transport without a bulk lane (ISendLanes)
+        /// <summary>Host: save pieces are handed to the bulk lane only while it stays within this for every player.</summary>
+        public const long MaxBulkQueuedBytes = 512 * 1024;
 
         // ---- belongings
         const float BelongingsInterval = 1f;
@@ -250,6 +252,7 @@ namespace KingmakerCoop
             SaveNotice = "";
             LeaveNotice = "";
             RejoinTarget = "";
+            LoadPauseNotice = "";
         }
 
         public bool AreaMismatch
@@ -363,6 +366,7 @@ namespace KingmakerCoop
 
         public void Stop()
         {
+            ReleaseLoadPause();
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
             _byeReason = "";
             _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear();
@@ -387,6 +391,7 @@ namespace KingmakerCoop
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
             _pauseEchoes = 0;
+            ResetLoadPause();
             HostArea = "";
             Status = "Offline";
         }
@@ -487,6 +492,7 @@ namespace KingmakerCoop
                 _latestSnapshot = null;
             }
 
+            LoadPauseTick();
             SyncPause();
 
             _now += dt;
@@ -500,7 +506,7 @@ namespace KingmakerCoop
                 catch (Exception ex) { _game.Log("Belongings sync failed: " + ex); }
                 try { SyncFlags(); }
                 catch (Exception ex) { _game.Log("Story flag sync failed: " + ex); }
-                if (_heldDigest != null && Mode == SessionMode.Client && _game.InGame && !_game.StoryBusy && ++_heldQuiet >= 3)
+                if (_heldDigest != null && Mode == SessionMode.Client && _game.InGame && !_game.StoryBusy && _incomingSave == null && ++_heldQuiet >= 3)
                 {
                     Message held = _heldDigest; _heldDigest = null;
                     if (!AreaMismatch) CompareDigest(held.Values, held.Urgent);
@@ -524,13 +530,7 @@ namespace KingmakerCoop
 
             if (Mode == SessionMode.Host)
             {
-                _saveTimer += dt;
-                if (_saveQueue.Count > 0 && _saveTimer >= SaveChunkInterval)
-                {
-                    _saveTimer = 0;
-                    ToPlayers(_saveQueue.Dequeue());
-                    if (_saveQueue.Count == 0) SaveNotice = SaveNotice.Replace("Sending", "Sent");
-                }
+                PumpSave(dt);
 
                 try { HandoffTick(dt); }
                 catch (Exception ex) { _handoff = Handoff.Idle; _game.Log("Automatic save failed: " + ex); }
@@ -547,6 +547,35 @@ namespace KingmakerCoop
                         ToPlayers(Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = _game.Snapshot() }));
                 }
             }
+        }
+
+        /// <summary>
+        /// Host: hand the queued save to the players. Over a transport with a bulk lane, only as fast as that lane
+        /// drains (at most MaxBulkQueuedBytes waiting for the slowest player), so orders, pauses and conversation
+        /// steps never queue behind seconds of save; otherwise one piece every SaveChunkInterval, as before.
+        /// </summary>
+        void PumpSave(float dt)
+        {
+            _saveTimer += dt;
+            var lanes = _net as ISendLanes;
+            if (_saveQueue.Count > 0)
+            {
+                if (lanes != null)
+                {
+                    for (int n = 0; n < 8 && _saveQueue.Count > 0; n++)
+                    {
+                        long waiting = BulkQueued();
+                        if (waiting > 0 && waiting + _saveQueue.Peek().Length > MaxBulkQueuedBytes) break;
+                        ToPlayersBulk(_saveQueue.Dequeue());
+                    }
+                }
+                else if (_saveTimer >= SaveChunkInterval)
+                {
+                    _saveTimer = 0;
+                    ToPlayers(_saveQueue.Dequeue());
+                }
+            }
+            if (_saveQueue.Count == 0 && SaveNotice.StartsWith("Sending") && BulkQueued() == 0) SaveNotice = SaveNotice.Replace("Sending", "Sent");
         }
 
         void SyncPause()
@@ -714,6 +743,8 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Pause:
+                    // A player's own pause: from now on it is theirs, and the end of a loading pause leaves it alone.
+                    if (m.Paused && _loadPauseOwned) { _loadPauseOwned = false; LoadPauseSay("Co-op: " + player.Name + " paused during the loading pause; the game stays paused until someone unpauses it"); }
                     ApplyPause(m.Paused);
                     m.PlayerId = player.Id;
                     ToPlayers(Protocol.Encode(m));   // the sender too: its echo tells it the host's order of events (see _pauseEchoes)
@@ -858,6 +889,9 @@ namespace KingmakerCoop
                     try { SyncFlags(); } catch (Exception ex) { _game.Log("Story flag sync failed: " + ex); }
                     // In a conversation this copy is a few lines behind the host by design; judge the state afterwards.
                     if (_game.StoryBusy) { _heldDigest = m; _heldQuiet = 0; }
+                    // While the host's save is still arriving, its summary already describes the state after that save
+                    // (the save travels in the bulk lane and is overtaken by small messages): judge after loading.
+                    else if (_incomingSave != null) { _heldDigest = m; _heldQuiet = 0; }
                     else if (_heldDigest == null) CompareDigest(m.Values, m.Urgent);
                     else _heldDigest = m;
                     break;
@@ -870,6 +904,7 @@ namespace KingmakerCoop
                     if (m.Text == RepairDataTopic) { if (_welcomed) OnRepairData(m.Values); break; }
                     if (m.Text == RepairAskTopic) break;
                     if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; break; }
+                    if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
                     break;
 
@@ -1342,6 +1377,54 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// Game layer to game layer like SendGame, but in the low-priority bulk lane: for big payloads (pictures, full
+        /// state dumps) that must not hold up orders, pauses or conversation steps. Host: to every player, or only to
+        /// toPlayer; client: to the host. Bulk messages keep their order among themselves, but a SendGame sent later
+        /// may arrive before them. One message must stay below Protocol.MaxMessageBytes (1 MB) encoded; returns false
+        /// (and sends nothing) if it is larger or there is nobody to send to. Over a transport without a bulk lane it
+        /// goes as an ordinary message. Use BulkQueued to pace a long series.
+        /// </summary>
+        public bool SendGameBulk(string topic, Dictionary<string, string> values, int toPlayer = -1)
+        {
+            byte[] data = Protocol.Encode(new Message { Type = MsgType.Game, Text = topic, Values = values ?? new Dictionary<string, string>() });
+            if (data.Length > Protocol.MaxMessageBytes)
+            {
+                _game.Log("Co-op: bulk message '" + topic + "' is too large to send (" + data.Length + " bytes, limit " + Protocol.MaxMessageBytes + ")");
+                return false;
+            }
+            bool any = false;
+            if (Mode == SessionMode.Host)
+            {
+                foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
+                    if (toPlayer < 0 || kv.Value.Id == toPlayer) { SendBulkTo(kv.Key, data); any = true; }
+            }
+            else if (Mode == SessionMode.Client && _welcomed && (toPlayer < 0 || toPlayer == HostId)) { SendBulkTo(_hostConn, data); any = true; }
+            return any;
+        }
+
+        /// <summary>
+        /// Bulk bytes still waiting to go out: to one player (host), to the host (client), or the most for any one
+        /// player (toPlayer -1). 0 over a transport without a bulk lane.
+        /// </summary>
+        public long BulkQueued(int toPlayer = -1)
+        {
+            var lanes = _net as ISendLanes;
+            if (lanes == null) return 0;
+            if (Mode == SessionMode.Client) return _hostConn >= 0 ? lanes.BulkBytesWaiting(_hostConn) : 0;
+            long most = 0;
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
+                if (toPlayer < 0 || kv.Value.Id == toPlayer) most = Math.Max(most, lanes.BulkBytesWaiting(kv.Key));
+            return most;
+        }
+
+        void SendBulkTo(int conn, byte[] data)
+        {
+            var lanes = _net as ISendLanes;
+            if (lanes != null) lanes.SendBulk(conn, data);
+            else _net.Send(conn, data);
+        }
+
+        /// <summary>
         /// Client: these items and the gold just changed here through a trade that the host has been told about.
         /// Do not report them as loot, and leave them alone for a few seconds while the host catches up.
         /// </summary>
@@ -1585,6 +1668,150 @@ namespace KingmakerCoop
         {
             foreach (int conn in _connToPlayer.Keys)
                 if (conn != exceptConn) _net.Send(conn, data);
+        }
+
+        /// <summary>Host only: the same in the bulk lane.</summary>
+        void ToPlayersBulk(byte[] data)
+        {
+            foreach (int conn in _connToPlayer.Keys) SendBulkTo(conn, data);
+        }
+
+        // ---------------------------------------------------------------- pausing while someone loads (thread "lanes")
+        //
+        // Host: while a joined player is in a loading screen (a save handed out, a resync, a newcomer, an area change:
+        // their keep-alive says "loading"), the game is paused for everyone through the ordinary pause path, and
+        // unpaused when they are all back - but only if the pause is still the mod's own. A player who unpauses
+        // during it wins for the rest of that loading (no second pause); a player who pauses keeps their pause.
+        // Not started during a conversation or cutscene, and given up after MaxLoadPauseSeconds.
+
+        /// <summary>Host: pause while a player loads, in combat and out of combat.</summary>
+        public bool PauseForLoadingInCombat = true, PauseForLoadingOutOfCombat = true;
+        /// <summary>Host: whether the party is in combat (set by the game layer; null = never).</summary>
+        public Func<bool> InCombat;
+        /// <summary>Host: a loading pause is let go after this long, and the game runs on.</summary>
+        public double MaxLoadPauseSeconds = 240;
+        /// <summary>The latest line about a loading pause ("Paused while X is loading"), on the host and on clients.</summary>
+        public string LoadPauseNotice { get; private set; }
+        /// <summary>Host: how many times this session has paused the game because a player was loading (for the bot and the log).</summary>
+        public int LoadPausesTaken { get; private set; }
+        /// <summary>Host: the game is paused now because someone is loading, and that pause is still the mod's.</summary>
+        public bool LoadPauseActive { get { return _loadPauseOwned; } }
+        /// <summary>Game-message topic of the notice sent to the clients. Handled here, never passed to the game layer.</summary>
+        public const string LoadPauseTopic = "lanes.loadpause";
+
+        bool _loadPauseOwned, _loadPauseOverruled, _loadLastPaused, _loadHostWasOut;
+        string _loadSaidLine = "";
+        double _loadSaidAt = -1000;
+        double _loadEpisodeStart = -1;
+        string _loadNames = "";
+
+        /// <summary>Host: names of the joined players whose last keep-alive said they are loading.</summary>
+        public List<string> LoadingPlayers()
+        {
+            var names = new List<string>();
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.OrderBy(x => x.Value.Id))
+            {
+                bool loading;
+                if (_connLoading.TryGetValue(kv.Key, out loading) && loading) names.Add(kv.Value.Name);
+            }
+            return names;
+        }
+
+        void LoadPauseTick()
+        {
+            if (Mode != SessionMode.Host) return;
+            if (!_game.InGame) { _loadHostWasOut = true; return; }   // the host's own loading screen: nothing to pause
+            bool paused = _game.Paused;
+            if (_loadHostWasOut)
+            {
+                // Back from the host's own loading screen, which may have reset the pause: not a player's unpause.
+                _loadHostWasOut = false;
+                _loadLastPaused = paused;
+                if (_loadPauseOwned && !paused) _loadPauseOwned = false;
+            }
+            List<string> loading = LoadingPlayers();
+            bool combat = false;
+            if (InCombat != null) { try { combat = InCombat(); } catch (Exception) { combat = false; } }
+            bool wanted = combat ? PauseForLoadingInCombat : PauseForLoadingOutOfCombat;
+            if (loading.Count == 0 || !wanted)
+            {
+                if (_loadEpisodeStart >= 0)
+                {
+                    if (_loadPauseOwned && paused)
+                    {
+                        _game.Paused = false;
+                        LoadPauseSay(loading.Count == 0 ? "Co-op: " + _loadNames + (_loadNames.Contains(", ") ? " are" : " is") + " back; unpaused" : "Co-op: pausing while players load is off; unpaused");
+                    }
+                    else if (loading.Count == 0) LoadPauseNotice = "";
+                }
+                _loadEpisodeStart = -1; _loadPauseOwned = false; _loadPauseOverruled = false; _loadNames = "";
+                _loadLastPaused = _game.Paused;
+                return;
+            }
+            string names = string.Join(", ", loading.ToArray());
+            if (_loadEpisodeStart < 0) { _loadEpisodeStart = _now; _loadPauseOverruled = false; _loadLastPaused = paused; }
+            if (_loadLastPaused && !paused && !_loadPauseOverruled)
+            {
+                // Someone unpaused (here or on another machine) while a player is still loading: their choice stands.
+                _loadPauseOverruled = true;
+                _loadPauseOwned = false;
+                LoadPauseSay("Co-op: unpaused by a player while " + names + (loading.Count > 1 ? " are" : " is") + " loading; not pausing again until they are back");
+            }
+            if (!_loadPauseOverruled && _now - _loadEpisodeStart > MaxLoadPauseSeconds)
+            {
+                _loadPauseOverruled = true;
+                if (_loadPauseOwned && paused) { _game.Paused = false; paused = false; }
+                _loadPauseOwned = false;
+                LoadPauseSay("Co-op: " + names + (loading.Count > 1 ? " are" : " is") + " still loading after " + (int)MaxLoadPauseSeconds + " s; unpaused, playing on");
+            }
+            if (!_loadPauseOverruled && !_loadPauseOwned && !paused && !_game.StoryBusy)
+            {
+                _game.Paused = true;
+                paused = true;
+                _loadPauseOwned = true;
+                LoadPausesTaken++;
+                _loadNames = names;
+                LoadPauseSay("Co-op: Paused while " + names + (loading.Count > 1 ? " are" : " is") + " loading");
+            }
+            else if (_loadPauseOwned && names != _loadNames)
+            {
+                _loadNames = names;
+                LoadPauseSay("Co-op: Paused while " + names + (loading.Count > 1 ? " are" : " is") + " loading");
+            }
+            _loadLastPaused = paused;
+        }
+
+        /// <summary>Host, stopping: a loading pause that is still the mod's own is undone.</summary>
+        void ReleaseLoadPause()
+        {
+            if (Mode == SessionMode.Host && _loadPauseOwned && _game.InGame && _game.Paused) _game.Paused = false;
+            _loadPauseOwned = false;
+        }
+
+        void ResetLoadPause()
+        {
+            _loadPauseOwned = false; _loadPauseOverruled = false; _loadLastPaused = false; _loadHostWasOut = false; _loadEpisodeStart = -1; _loadNames = "";
+            LoadPauseNotice = ""; LoadPausesTaken = 0;
+        }
+
+        void LoadPauseSay(string line)
+        {
+            LoadPauseNotice = line.StartsWith("Co-op: ") ? line.Substring(7) : line;
+            if (line != _loadSaidLine || _now - _loadSaidAt >= 10) _game.Log(line);
+            _loadSaidLine = line; _loadSaidAt = _now;
+            if (Mode == SessionMode.Host && _connToPlayer.Count > 0)
+                ToPlayers(Protocol.Encode(new Message { Type = MsgType.Game, Text = LoadPauseTopic, Values = new Dictionary<string, string> { { "text", LoadPauseNotice } } }));
+        }
+
+        /// <summary>Client: the host's line about a loading pause, for the mod window and the log.</summary>
+        void OnLoadPauseNote(Dictionary<string, string> values)
+        {
+            string text;
+            if (!_welcomed || values == null || !values.TryGetValue("text", out text)) return;
+            text = text ?? "";
+            if (text.Length > 200) text = text.Substring(0, 200);
+            LoadPauseNotice = text;
+            if (text != "") _game.Log("Co-op (host): " + text);
         }
 
         // ---------------------------------------------------------------- leaving and rejoining

@@ -415,3 +415,272 @@ static class LagTest
         _tag = "";
     }
 }
+
+/// <summary>Records what a LagTransport hands on, by lane, against the test's clock.</summary>
+class LaneRecorder : ITransport, ISendLanes
+{
+    public Func<double> Clock;
+    public List<Tuple<double, bool, byte[]>> Out = new List<Tuple<double, bool, byte[]>>();
+    public int ConnectionCount { get { return 1; } }
+    public void Poll() { }
+    public bool TryDequeue(out NetEvent e) { e = null; return false; }
+    public void Send(int connId, byte[] payload) { Out.Add(Tuple.Create(Clock(), false, payload)); }
+    public void SendBulk(int connId, byte[] payload) { Out.Add(Tuple.Create(Clock(), true, payload)); }
+    public long BulkBytesWaiting(int connId) { return 0; }
+    public void Disconnect(int connId) { }
+    public void Dispose() { }
+}
+
+/// <summary>A fake Steam that also says how much it holds for sending (like SteamBackend's GetP2PSessionState).</summary>
+class QueuedFakeSteam : FakeSteam, IP2PQueueInfo
+{
+    public int Queued;
+    public QueuedFakeSteam(FakeSteamHub hub, ulong id) : base(hub, id) { }
+    public int BytesQueuedForSend(ulong to) { return Queued; }
+}
+
+/// <summary>
+/// Thread "lanes": a priority lane and a paced bulk lane, so a save in transfer does not hold up orders, pauses or
+/// conversation steps; and pausing the game while a player loads. Ports 48120-48139.
+/// </summary>
+static class LanesTest
+{
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
+    static double Clock;
+    const float Dt = 0.05f;
+    static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds - 1e-9; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(4); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(4); } }
+    static void Pump(params Session[] s) { for (int i = 0; i < 260; i++) { foreach (var x in s) x.Update(0.02f); Thread.Sleep(10); } }
+
+    public static int Run()
+    {
+        LinkChecks();
+        SaveUnderBandwidth(48120);
+        SteamChecks();
+        LoadPause(48125);
+        Console.WriteLine(failed == 0 ? "LANES ALL PASSED" : "LANES " + failed + " FAILED");
+        return failed;
+    }
+
+    /// <summary>LagTransport's simulated link: priority overtakes bulk, bulk keeps its order, the speed is kept.</summary>
+    static void LinkChecks()
+    {
+        double now = 0;
+        var inner = new LaneRecorder { Clock = () => now };
+        var lag = new LagTransport(inner, 0.1, 0, 0, () => now, 5) { BytesPerSecond = 1024 * 1024 };
+        var big = new byte[5 * 1024 * 1024];
+        for (int i = 0; i < 20; i++) lag.SendBulk(1, new byte[256 * 1024]);
+        lag.SendBulk(1, big);
+        for (int i = 0; i < 100; i++) { now += 0.01; lag.Poll(); }
+        long waiting = lag.BulkBytesWaiting(1);
+        lag.Send(1, new byte[] { 42 });
+        double sentAt = now;
+        for (int i = 0; i < 1200; i++) { now += 0.01; lag.Poll(); }
+        var small = inner.Out.FirstOrDefault(o => !o.Item2);
+        double delay = small == null ? -1 : small.Item1 - sentAt;
+        double slice = (Transport.SliceBytes + 4) / lag.BytesPerSecond;
+        Check(small != null && delay <= 0.1 + slice + 0.02 && delay >= 0.1 - 1e-9, "simulated 1 MB/s link: a small message sent behind 10 MB of bulk waits at most one slice + latency (" + delay.ToString("0.000") + " s, slice " + slice.ToString("0.000") + " s)");
+        var bulks = inner.Out.Where(o => o.Item2).ToList();
+        Check(bulks.Count == 21 && bulks.Last().Item3 == big && waiting >= 8 * 1024 * 1024, "bulk messages all arrive in their lane, in order; bytes waiting are reported (" + bulks.Count + ", " + (waiting / 1024) + " KB waiting)");
+        double last = bulks.Last().Item1;
+        double expected = (20 * 256 * 1024 + big.Length) / lag.BytesPerSecond + 0.1;
+        Check(Math.Abs(last - expected) < 0.2, "and take as long as the speed says (" + last.ToString("0.00") + " s, expected about " + expected.ToString("0.00") + ")");
+        double l, j, p, up;
+        Check(LagTransport.TryParseSettings("150 50 5 1024", out l, out j, out p, out up) && up == 1024 && LagTransport.TryParseSettings("150", out l, out j, out p, out up) && up == 0, "lag.txt may give an upload speed in KB/s as a fourth number");
+    }
+
+    /// <summary>A 5 MB save over TCP at 1 MB/s with 100 ms latency: a pause, an order and a conversation step sent during it are not held up.</summary>
+    static void SaveUnderBandwidth(int port)
+    {
+        const double latency = 0.1, bandwidth = 1024 * 1024;
+        Func<FakeGame, Session> lagged = g => { var s = new Session(g); s.WrapTransport = t => new LagTransport(t, latency, 0, 0, () => Clock, 9) { BytesPerSecond = bandwidth }; return s; };
+        var rng = new Random(5); var save = new byte[5 * 1024 * 1024 + 99]; rng.NextBytes(save);
+        var hg = new FakeGame("lanes-h"); var ag = new FakeGame("lanes-a"); var bg = new FakeGame("lanes-b");
+        File.WriteAllBytes(Path.Combine(hg.SaveFolder, "Big.zks"), save);
+        Action<FakeGame> copyHost = g => { g.StoryFlag = hg.StoryFlag; };
+        ag.OnLoad = () => copyHost(ag); bg.OnLoad = () => copyHost(bg);
+        var host = lagged(hg); var a = lagged(ag); var b = lagged(bg);
+        host.AutoSendSaves = false;
+        host.StartHost(port, "Hosty");
+        a.Join("127.0.0.1", port, "Alice"); b.Join("127.0.0.1", port, "Bob"); Run(4, host, a, b);
+        host.Assign("u-amiri", a.LocalId); Run(1, host, a, b);
+        Check(a.Status == "Joined" && b.Status == "Joined" && host.Net is ISendLanes, "two clients joined over a 1 MB/s link (" + a.Status + ", " + b.Status + ")");
+        int resyncsBefore = a.StoryResyncs + b.StoryResyncs;
+        bool judgedEarly = false;
+
+        hg.StoryFlag = "after the save";   // from now on the host's summary describes the state after the save
+        host.SendLatestSave();
+        double started = Clock, doneAt = -1;
+        long mostQueued = 0;
+        double pauseSent = -1, pauseSeen = -1, orderSent = -1, orderSeen = -1, stepSent = -1, stepSeen = -1;
+        int bExecuted = bg.Executed.Count;
+        for (int i = 0; i < 400 && doneAt < 0; i++)
+        {
+            Run(Dt, host, a, b);
+            mostQueued = Math.Max(mostQueued, host.BulkQueued());
+            if (ag.LoadedBytes == null && a.LastStateCheck != null && a.LastStateCheck.Contains("story.flag")) judgedEarly = true;
+            double t = Clock - started;
+            if (pauseSent < 0 && t >= 1.0) { hg.Paused = true; pauseSent = Clock; }
+            if (orderSent < 0 && t >= 2.0) { a.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = 77 }); orderSent = Clock; }
+            if (stepSent < 0 && t >= 3.0) { host.SendGame("dialog.answer", new Dictionary<string, string> { { "answer", "x" } }); stepSent = Clock; }
+            if (pauseSent >= 0 && pauseSeen < 0 && ag.Paused && bg.Paused) pauseSeen = Clock;
+            if (orderSent >= 0 && orderSeen < 0 && bg.Executed.Count > bExecuted) orderSeen = Clock;
+            if (stepSent >= 0 && stepSeen < 0 && ag.GameMessages.Any(m => m.Contains("dialog.answer"))) stepSeen = Clock;
+            if (ag.LoadedBytes != null && bg.LoadedBytes != null) doneAt = Clock;
+        }
+        double took = doneAt - started;
+        Check(doneAt > 0 && ag.LoadedBytes.SequenceEqual(save) && bg.LoadedBytes.SequenceEqual(save), "the 5 MB save arrives intact at both (" + (doneAt < 0 ? "not done" : took.ToString("0.0") + " s") + ")");
+        Check(doneAt > 0 && took >= save.Length / bandwidth * 0.9, "and the link's speed really held it back (" + took.ToString("0.0") + " s for " + (save.Length / 1024) + " KB at 1024 KB/s)");
+        // Bound: one slice ahead on the link, the latency, and a frame or two on each side of the simulated clock.
+        double bound = (Transport.SliceBytes + 4) / bandwidth + latency + 3 * Dt + 1e-6;
+        double pauseDelay = pauseSeen - pauseSent, orderDelay = orderSeen - orderSent, stepDelay = stepSeen - stepSent;
+        Check(pauseSeen > 0 && pauseDelay <= bound, "a host pause sent 1 s into the save reaches both clients within one slice + latency (" + pauseDelay.ToString("0.00") + " s, bound " + bound.ToString("0.00") + " s)");
+        Check(orderSeen > 0 && orderDelay <= bound + latency + Dt, "a client's order relayed by the host during the save reaches the other client without waiting for it (" + orderDelay.ToString("0.00") + " s)");
+        Check(stepSeen > 0 && stepDelay <= bound && stepSeen < doneAt - 1, "a conversation step sent during the save arrives within one slice + latency, long before the save ends (" + stepDelay.ToString("0.00") + " s)");
+        Check(mostQueued > 0 && mostQueued <= Session.MaxBulkQueuedBytes + Protocol.SaveChunkBytes + 64 * 1024, "the save is paced: at most " + (mostQueued / 1024) + " KB queued in the bulk lanes at any time (limit " + (Session.MaxBulkQueuedBytes / 1024) + " KB, plus a piece still on its way through the inner transport)");
+        Check(!judgedEarly && a.StoryResyncs + b.StoryResyncs == resyncsBefore && a.StoryRepairsAsked + b.StoryRepairsAsked == 0, "the host's summaries that overtake the save are not judged before it is loaded: no difference reported, no repair or resync asked");
+        Run(14, host, a, b);
+        Check(a.LastStateCheck != null && a.LastStateCheck.StartsWith("State check: in step") && a.StoryResyncs + b.StoryResyncs == resyncsBefore, "after loading, the client is in step (" + a.LastStateCheck + ")");
+        Check(host.SaveNotice.StartsWith("Sent"), "the host says the save was sent once the lane is empty (" + host.SaveNotice + ")");
+
+        // bulk game messages: to one player or all, in their own lane, in order among themselves
+        ag.GameMessages.Clear(); bg.GameMessages.Clear();
+        var pad = new string('p', 300 * 1024);
+        Check(host.SendGameBulk("lanes.test", new Dictionary<string, string> { { "n", "1" }, { "pad", pad } }, b.LocalId), "a bulk game message to one player is accepted");
+        host.SendGameBulk("lanes.test", new Dictionary<string, string> { { "n", "2" }, { "pad", pad } });
+        host.SendGame("lanes.small", new Dictionary<string, string> { { "n", "3" } });
+        Run(3, host, a, b);
+        Func<FakeGame, string> order = g => string.Join(" ", g.GameMessages.Where(m => m.Contains(":lanes.")).Select(m => m.Split(':')[1] + (m.Contains("n=1") ? "#1" : m.Contains("n=2") ? "#2" : "#3")).ToArray());
+        Check(order(bg) == "lanes.small#3 lanes.test#1 lanes.test#2" && order(ag) == "lanes.small#3 lanes.test#2", "bulk game messages reach the right players, in order, and a small one sent after them overtakes them (A: " + order(ag) + "; B: " + order(bg) + ")");
+        a.SendGameBulk("lanes.up", new Dictionary<string, string> { { "pad", pad } }); Run(2, host, a, b);
+        Check(hg.GameMessages.Any(m => m.StartsWith(a.LocalId + ":lanes.up:")), "a client's bulk game message reaches the host");
+        Check(!host.SendGameBulk("lanes.huge", new Dictionary<string, string> { { "pad", new string('h', Protocol.MaxMessageBytes) } }) && hg.Logs.Any(x => x.Contains("too large")), "a bulk message over the size limit is refused with a log line");
+        host.Stop(); a.Stop(); b.Stop();
+    }
+
+    /// <summary>The Steam transport's bulk pieces: priority first, paced by what Steam holds.</summary>
+    static void SteamChecks()
+    {
+        var hub = new FakeSteamHub();
+        var hs = new QueuedFakeSteam(hub, 201) { Queued = -1 }; var cs = new FakeSteam(hub, 202);
+        var hg = new FakeGame("lanes-sh"); var ag = new FakeGame("lanes-sa");
+        var host = new Session(hg); var a = new Session(ag); host.AutoSendSaves = false;
+        var ht = P2PTransport.Host(hs, "TestMod");
+        host.StartHost(ht, "H", "Opening..."); Pump(host);
+        a.Join(P2PTransport.Join(cs, ht.LobbyId, "TestMod"), "A", "Joining..."); Pump(host, a);
+        Check(a.Status == "Joined", "joined through the fake Steam lobby (" + a.Status + ")");
+        var pad = new string('s', 700 * 1024);
+        ag.GameMessages.Clear();
+        host.SendGameBulk("lanes.big", new Dictionary<string, string> { { "pad", pad } });
+        host.SendGame("lanes.small", null);
+        host.Update(0.02f); a.Update(0.02f);
+        Check(ag.GameMessages.Count == 1 && ag.GameMessages[0].Contains("lanes.small") && host.BulkQueued() > 500 * 1024, "Steam: a small message sent after 700 KB of bulk arrives first; the bulk is handed over a piece budget at a time (" + (host.BulkQueued() / 1024) + " KB still waiting)");
+        for (int i = 0; i < 30; i++) { host.Update(0.02f); a.Update(0.02f); }
+        Check(ag.GameMessages.Count == 2 && ag.GameMessages[1].Contains("pad=" + pad) && host.BulkQueued() == 0, "and the bulk message arrives whole after it");
+        hs.Queued = 100 * 1024;
+        host.SendGameBulk("lanes.held", new Dictionary<string, string> { { "pad", new string('h', 200 * 1024) } });
+        for (int i = 0; i < 10; i++) { host.Update(0.02f); a.Update(0.02f); }
+        Check(ag.GameMessages.Count == 2 && host.BulkQueued() >= 100 * 1024 + 150 * 1024, "while Steam holds more than " + (ht.BulkInSteamBytes / 1024) + " KB for the peer, (almost) no bulk is added to it (" + (host.BulkQueued() / 1024) + " KB waiting, Steam's share included)");
+        for (int i = 0; i < 9 && ag.GameMessages.Count < 3; i++) { Thread.Sleep(600); host.Update(0.02f); a.Update(0.02f); }
+        Check(ag.GameMessages.Count == 3 && ag.GameMessages[2].Contains("lanes.held"), "should Steam's figure never come down, a piece still goes every half second (no stalled save)");
+        hs.Queued = 0;
+        host.SendGameBulk("lanes.free", new Dictionary<string, string> { { "pad", new string('f', 200 * 1024) } });
+        for (int i = 0; i < 3; i++) { host.Update(0.02f); a.Update(0.02f); }
+        Check(ag.GameMessages.Count == 4 && ag.GameMessages[3].Contains("lanes.free"), "and bulk goes at full speed once Steam's queue has drained");
+        host.Stop(); a.Stop();
+    }
+
+    /// <summary>Pausing the game for everyone while a player loads.</summary>
+    static void LoadPause(int port)
+    {
+        var hg = new FakeGame("lp-h"); var ag = new FakeGame("lp-a"); var bg = new FakeGame("lp-b");
+        var host = new Session(hg); var a = new Session(ag); var b = new Session(bg);
+        host.AutoSendSaves = false;
+        bool combat = false;
+        host.InCombat = () => combat;
+        host.StartHost(port, "Hosty");
+        a.Join("127.0.0.1", port, "Alice"); b.Join("127.0.0.1", port, "Bob");
+        Until(() => a.Welcomed && b.Welcomed, 10, host, a, b); Fast(2, host, a, b);
+        Check(!hg.Paused && !ag.Paused && !bg.Paused && host.PauseForLoadingInCombat && host.PauseForLoadingOutOfCombat, "joined, nobody paused; pausing while someone loads is on by default, in and out of combat");
+
+        // Alice goes into a loading screen and comes back
+        ag.InGame = false; Fast(1.5, host, a, b);
+        Check(hg.Paused && bg.Paused && host.LoadPauseActive && host.LoadPausesTaken == 1 && host.LoadPauseNotice == "Paused while Alice is loading" && hg.Logs.Contains("Co-op: Paused while Alice is loading"), "a player loading pauses the host and the others, with a line saying why (" + host.LoadPauseNotice + ")");
+        Check(b.LoadPauseNotice == "Paused while Alice is loading" && bg.Logs.Any(x => x.Contains("Paused while Alice is loading")), "the other players see the same line (" + b.LoadPauseNotice + ")");
+        bg.InGame = false; Fast(1.5, host, a, b);
+        Check((host.LoadPauseNotice == "Paused while Alice, Bob are loading" || host.LoadPauseNotice == "Paused while Bob, Alice are loading"), "a second player loading is named too (" + host.LoadPauseNotice + ")");
+        ag.InGame = true; Fast(1.5, host, a, b);
+        Check(hg.Paused && ag.Paused, "still paused while one of them loads; the one back takes the pause on arrival");
+        bg.InGame = true; Fast(1.5, host, a, b);
+        Check(!hg.Paused && !ag.Paused && !bg.Paused && !host.LoadPauseActive && host.LoadPauseNotice.Contains("back; unpaused"), "everyone back: unpaused everywhere (" + host.LoadPauseNotice + ")");
+
+        // the game was already paused by a player: left paused afterwards
+        hg.Paused = true; Fast(1, host, a, b);
+        ag.InGame = false; Fast(1.5, host, a, b);
+        Check(hg.Paused && !host.LoadPauseActive, "a player's own pause is not taken over");
+        ag.InGame = true; Fast(1.5, host, a, b);
+        Check(hg.Paused && ag.Paused && bg.Paused, "and is not undone when the loading player is back");
+        hg.Paused = false; Fast(1.5, host, a, b);
+
+        // a player unpauses during the loading pause: their choice stands
+        ag.InGame = false; Fast(1.5, host, a, b);
+        Check(hg.Paused && host.LoadPauseActive, "loading pause again");
+        bg.Paused = false; Fast(1.5, host, a, b);
+        Check(!hg.Paused && !bg.Paused && !host.LoadPauseActive && host.LoadPauseNotice.StartsWith("unpaused by a player"), "a player who unpauses during it wins (" + host.LoadPauseNotice + ")");
+        Fast(3, host, a, b);
+        Check(!hg.Paused && !bg.Paused, "and the game is not paused again while the same player is still loading");
+        ag.InGame = true; Fast(1.5, host, a, b);
+        Check(!hg.Paused && !ag.Paused, "nor when they come back");
+
+        // a client pauses during the loading pause (unpause, then pause): the pause is theirs and stays
+        ag.InGame = false; Fast(1.5, host, a, b);
+        bg.Paused = false; b.Update(0.05f); bg.Paused = true; Fast(1.5, host, a, b);
+        ag.InGame = true; Fast(1.5, host, a, b);
+        Check(hg.Paused && bg.Paused && ag.Paused, "a player's pause made during the loading pause is left in place afterwards");
+        hg.Paused = false; Fast(1.5, host, a, b);
+
+        // options: off out of combat; on in combat
+        host.PauseForLoadingOutOfCombat = false;
+        ag.InGame = false; Fast(1.5, host, a, b);
+        Check(!hg.Paused && !host.LoadPauseActive, "with the out-of-combat option off, no pause out of combat");
+        combat = true; Fast(1.5, host, a, b);
+        Check(hg.Paused && host.LoadPauseActive, "in combat (option on) the game is paused");
+        host.PauseForLoadingInCombat = false; Fast(1.5, host, a, b);
+        Check(!hg.Paused && !host.LoadPauseActive, "turning the option off lets the mod's own pause go");
+        ag.InGame = true; combat = false; host.PauseForLoadingInCombat = true; host.PauseForLoadingOutOfCombat = true; Fast(1.5, host, a, b);
+
+        // not started during a conversation; given up after the time limit
+        hg.StoryBusy = true; ag.InGame = false; Fast(1.5, host, a, b);
+        Check(!hg.Paused, "no loading pause is started during a conversation or cutscene");
+        hg.StoryBusy = false; Fast(1, host, a, b);
+        Check(hg.Paused && host.LoadPauseActive, "it starts once the conversation is over");
+        host.MaxLoadPauseSeconds = 5; Fast(6, host, a, b);
+        Check(!hg.Paused && !host.LoadPauseActive && host.LoadPauseNotice.Contains("still loading after 5 s"), "a loading pause that lasts too long is let go (" + host.LoadPauseNotice + ")");
+        ag.InGame = true; host.MaxLoadPauseSeconds = 240; Fast(1.5, host, a, b);
+
+        // the host's own loading screen resets the game's pause: not mistaken for a player's unpause
+        ag.InGame = false; Fast(1.5, host, a, b);
+        hg.InGame = false; hg.Paused = false; Fast(1, host, a, b); hg.InGame = true; Fast(1.5, host, a, b);
+        Check(hg.Paused && host.LoadPauseActive, "after the host's own loading screen the loading pause is taken again");
+        ag.InGame = true; Fast(1.5, host, a, b);
+        Check(!hg.Paused, "and let go when the player is back");
+
+        // a save handed out and loaded: paused during the client's loading screen, unpaused after
+        File.WriteAllBytes(Path.Combine(hg.SaveFolder, "Auto.zks"), new byte[] { 1, 2, 3 });
+        bool seen = false;
+        ag.OnLoad = () => { };
+        host.SendLatestSave();
+        for (int i = 0; i < 40; i++) { host.Update(0.05f); a.Update(0.05f); b.Update(0.05f); Thread.Sleep(5); seen |= hg.Paused && host.LoadPauseActive; }
+        Fast(2, host, a, b);
+        Check(ag.Loads == 1 && seen && !hg.Paused && !ag.Paused && !bg.Paused, "a save handed out: paused while the client loads it, unpaused when it is back (seen " + seen + ")");
+
+        // stopping while the mod's pause is on undoes it
+        ag.InGame = false; Fast(1.5, host, a, b);
+        Check(hg.Paused, "paused again for a stop test");
+        host.Stop(); Fast(0.5, a, b);
+        Check(!hg.Paused, "a host that stops hosting undoes its own loading pause");
+        a.Stop(); b.Stop();
+    }
+}
