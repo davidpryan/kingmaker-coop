@@ -110,6 +110,19 @@ namespace KingmakerCoop
             Hook(harmony, "trap went off (clients would not see the host's traps go off)", typeof(TrapObjectView), "TriggerTrap", new[] { typeof(UnitEntityData) }, "TrapsTriggerPrefix", false, "TrapsTriggerPostfix");
         }
 
+        /// <summary>Area part changes (thread "parts"): the host's stairs inside one area, followed on the clients.</summary>
+        static void InstallPartsHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "area part change (another player's copy would stay on the old floor, in darkness)", typeof(Kingmaker.Game), "Teleport",
+                new[] { typeof(Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint) }, "NothingPrefix", false, "PartsTeleportPostfix");
+        }
+
+        // Real parameter name: Game.Teleport(BlueprintAreaEnterPoint areaEnterPoint) (public).
+        static void PartsTeleportPostfix(Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint areaEnterPoint)
+        {
+            try { Main.Bridge.PartsAfterTeleport(areaEnterPoint); } catch (Exception ex) { Main.Bridge.Log("Area part hook failed: " + ex.Message); }
+        }
+
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
         static void InstallSeenHooks(HarmonyInstance harmony)
         {
@@ -249,6 +262,7 @@ namespace KingmakerCoop
             InstallTurnsHooks(harmony);
             InstallTrapsHooks(harmony);
             InstallSeenHooks(harmony);
+            InstallPartsHooks(harmony);
             InstallLanesHooks(harmony);
             InstallConfirmHooks(harmony);
             InstallPlayersHooks(harmony);

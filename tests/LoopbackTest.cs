@@ -301,6 +301,19 @@ static class LoopbackTest {
         Check(diff.Contains("2 of 6 values differ") && diff.Contains("party.Amiri.equip: host=0=Greatsword here=0=Club") && diff.Contains("only.here: host=(none) here=1"), "differences are named with both values (" + diff + ")");
         ag.Digest["party.Amiri.equip"] = "0=Greatsword"; ag.Digest.Remove("only.here");
 
+        // ---- a different area part ("areapart", thread "parts") is a plain difference: the game layer follows it, no save is asked
+        {
+            int resyncsBefore = a.StoryResyncs, loadsBefore = ag.Loads;
+            hg.Digest["areapart"] = "OlegsTradingPost_SecondFloor"; ag.Digest["areapart"] = "OlegsTradingPost_FirstFloor";
+            for (int i = 0; i < 6; i++) Pump(host, a, b);
+            string hostPart; a.LastHostDigest.TryGetValue("areapart", out hostPart);
+            Check(hostPart == "OlegsTradingPost_SecondFloor" && a.LastStateCheck.Contains("areapart: host=OlegsTradingPost_SecondFloor here=OlegsTradingPost_FirstFloor")
+                && a.StoryResyncs == resyncsBefore && ag.Loads == loadsBefore, "the client can read the host's area part from its last state summary, and a different part asks for no save (" + hostPart + ")");
+            ag.Digest["areapart"] = "OlegsTradingPost_SecondFloor"; for (int i = 0; i < 6; i++) Pump(host, a, b);
+            Check(a.LastStateCheck.StartsWith("State check: in step"), "and once the client has followed, it is in step again (" + a.LastStateCheck + ")");
+            hg.Digest.Remove("areapart"); ag.Digest.Remove("areapart"); for (int i = 0; i < 6; i++) Pump(host, a, b);
+        }
+
         // ---- report-only values ("info." keys): named with both values, never a difference, never a reload
         {
             int resyncsBefore = a.StoryResyncs, loadsBefore = ag.Loads, notesBefore = ag.Logs.Count(l => l.StartsWith("State check note"));
