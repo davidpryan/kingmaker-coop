@@ -53,6 +53,13 @@ namespace KingmakerCoop
             GameBridge.ConfirmDealPostfix = Hook(harmony, "vendor deals, after (a client's deal is sent before the game has made it)", typeof(VendorLogic), "Deal", new Type[0], "NothingPrefix", true, "DealPostfix");
         }
 
+        /// <summary>Vendor stock from the host (thread "vendor"): sent when trading opens and after deals.</summary>
+        static void InstallVendorHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "vendor window opened (a vendor's goods are not copied from the host)", typeof(VendorLogic), "BeginTrading", new[] { typeof(UnitEntityData) }, "NothingPrefix", false, "VendorBeginTradingPostfix");
+            Hook(harmony, "vendor deals, host (the host's purchases do not reach the other players' vendors)", typeof(VendorLogic), "Deal", new Type[0], "NothingPrefix", false, "VendorDealPostfix");
+        }
+
         /// <summary>Loads, the party screen, mercenaries, respec, stealth button, dropping items (thread "players").</summary>
         static void InstallPlayersHooks(HarmonyInstance harmony)
         {
@@ -180,6 +187,7 @@ namespace KingmakerCoop
             Hook(harmony, "save folder, new saves", saves, "PrepareSave", new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "NothingPrefix", true, "NewSaveFix");
 #if !COOP_STUBS
             InstallGapHooks(harmony);
+            InstallVendorHooks(harmony);
             InstallConfirmHooks(harmony);
             InstallPlayersHooks(harmony);
             InstallLocalHooks(harmony);
@@ -400,6 +408,7 @@ namespace KingmakerCoop
                 GUILayout.Label("WARNING: no game hooks could be installed. The mod does not match this game version and will do nothing.");
 
             GUILayout.Label("Status: " + _session.Status + "   (hooks " + _hooksInstalled + "/" + _hooksWanted + ")");
+            if (GameBridge.VendorNotice != "") GUILayout.Label(GameBridge.VendorNotice);
             if (_bot != null && _bot.Enabled) GUILayout.Label("Test bot enabled (autotest/enable.txt): " + (_bot.Status == "" ? "waiting for autotest/run.txt" : _bot.Status));
 
             // For testing: drop a numbered line in this copy's log, so "after marker 3 I looted the chest" can be matched up.
@@ -1099,6 +1108,17 @@ namespace KingmakerCoop
         static void DealPostfix(Kingmaker.Items.VendorLogic __instance)
         {
             try { Main.Bridge.ConfirmAfterDeal(__instance); } catch (Exception ex) { Main.Bridge.Log("Vendor hook (after) failed: " + ex); }
+        }
+
+        // ---- vendor: stock from the host (GameBridge region "vendor")
+        static void VendorBeginTradingPostfix(Kingmaker.Items.VendorLogic __instance, UnitEntityData vendor)
+        {
+            try { Main.Bridge.VendorAfterBeginTrading(__instance, vendor); } catch (Exception ex) { Main.Bridge.Log("Vendor hook (trading opened) failed: " + ex); }
+        }
+
+        static void VendorDealPostfix(Kingmaker.Items.VendorLogic __instance)
+        {
+            try { Main.Bridge.VendorAfterDeal(__instance); } catch (Exception ex) { Main.Bridge.Log("Vendor hook (host's deal) failed: " + ex); }
         }
 
         // ---- local: rolls a client leaves to the host (GameBridge region "local")

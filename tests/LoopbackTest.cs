@@ -530,6 +530,17 @@ static class LoopbackTest {
             bool heldThenSettled = tc.Inv.Gold == 582;
             Fast(12, sh, sc);
             Check(heldThenSettled && tc.Inv.Gold == 607 && tc.Inv.Items["scroll"] == 1, "a deal the host does not make is undone after the time limit (gold " + tc.Inv.Gold + ")");
+            // a deal the host refuses (vendor.refused): the client stops holding it and settles at once
+            sc.NoteLocalTrade(new[] { "scroll" }); tc.Inv.Gold = 582; tc.Inv.Items["scroll"] = 2;
+            Fast(1, sh, sc);
+            bool heldBeforeRefusal = tc.Inv.Gold == 582 && tc.Inv.Items["scroll"] == 2;
+            sc.DropLocalTrade();
+            Fast(2, sh, sc);
+            Check(heldBeforeRefusal && tc.Inv.Gold == 607 && tc.Inv.Items["scroll"] == 1 && !th.Logs.Any(l => l.StartsWith("Loot from") || l.StartsWith("Gold from")),
+                "a refused deal is undone at once after DropLocalTrade, not after the time limit, and not reported as loot (gold " + tc.Inv.Gold + ", scroll " + tc.Inv.Items["scroll"] + ")");
+            sh.DropLocalTrade();   // the host has no local trade to drop: nothing happens
+            Fast(1, sh, sc);
+            Check(th.Inv.Gold == 607 && tc.Inv.Gold == 607, "DropLocalTrade on the host changes nothing");
             sh.Stop(); sc.Stop();
         }
 

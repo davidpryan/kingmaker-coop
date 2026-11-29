@@ -1359,6 +1359,21 @@ namespace KingmakerCoop
             _tradeHoldUntil = _now + TradeHoldSeconds;
         }
 
+        /// <summary>
+        /// Client: the host refused the deal last noted with NoteLocalTrade. Stop holding gold and the traded items,
+        /// so the next copy of the host's belongings undoes the deal here at once instead of after the time limit.
+        /// </summary>
+        public void DropLocalTrade()
+        {
+            if (Mode != SessionMode.Client) return;
+            foreach (string guid in _tradeItems) _lootGrace.Remove(guid);
+            _tradeItems.Clear();
+            _tradeHoldUntil = 0;
+            _goldGraceUntil = 0;
+            _prevLocal = null;   // what goes back is the host's, not a pick-up here
+            _game.Log("The host refused the deal made here; taking the host's gold and items");
+        }
+
         Dictionary<string, string> _sentFlags, _hostFlags;
         public int FlagsCopied { get; private set; }
 
