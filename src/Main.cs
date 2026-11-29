@@ -1477,16 +1477,17 @@ namespace KingmakerCoop
         }
 
         // ---- loot window: only the player whose character opened the container sees the window.
+        // On a joined client it then waits (at most a second) for the host's list of what it holds (part "loot").
         // Real parameter names: HandleLootInterraction(UnitEntityData unit, ItemsCollection loot, String lootCOntainerName)
         // and HandleLootInterraction(UnitEntityData unit, EntityViewBase[] objects, LootContainerType containerType, Action closeCallback).
-        static bool LootWindowItemsPrefix(UnitEntityData unit)
+        static bool LootWindowItemsPrefix(UnitEntityData unit, Kingmaker.Items.ItemsCollection loot, string lootCOntainerName)
         {
-            try { return Main.Bridge.LootWindowAllowed(unit, null); } catch (Exception) { return true; }
+            try { return Main.Bridge.LootWindowAllowed(unit, null) && Main.Bridge.LootWindowWait(unit, loot, lootCOntainerName, null, default(Kingmaker.View.MapObjects.LootContainerType), null, false); } catch (Exception) { return true; }
         }
 
-        static bool LootWindowObjectsPrefix(UnitEntityData unit, Action closeCallback)
+        static bool LootWindowObjectsPrefix(UnitEntityData unit, Kingmaker.View.EntityViewBase[] objects, Kingmaker.View.MapObjects.LootContainerType containerType, Action closeCallback)
         {
-            try { return Main.Bridge.LootWindowAllowed(unit, closeCallback); } catch (Exception) { return true; }
+            try { return Main.Bridge.LootWindowAllowed(unit, closeCallback) && Main.Bridge.LootWindowWait(unit, null, null, objects, containerType, closeCallback, true); } catch (Exception) { return true; }
         }
 
         static bool LocalPerceptionPrefix()
