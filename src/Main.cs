@@ -133,6 +133,15 @@ namespace KingmakerCoop
                 new[] { typeof(UnitEntityData), typeof(Kingmaker.View.EntityViewBase[]), typeof(Kingmaker.View.MapObjects.LootContainerType), typeof(Action) }, "LootWindowObjectsPrefix");
         }
 #endif
+#if !COOP_STUBS
+        /// <summary>The same ids on every copy (thread "ids"): a unit made for the host gets the host's id.</summary>
+        static void InstallIdsHooks(HarmonyInstance harmony)
+        {
+            // Real parameter names: SpawnEntityWithView(EntityViewBase view, SceneEntitiesState state).
+            Hook(harmony, "unit ids (a summon made for the host gets its own id, and is matched by kind and distance)", typeof(Kingmaker.Controllers.EntityCreationController), "SpawnEntityWithView",
+                new[] { typeof(Kingmaker.View.EntityViewBase), typeof(Kingmaker.EntitySystem.SceneEntitiesState) }, "IdsSpawnViewPrefix");
+        }
+#endif
         public const string ModTag = "KingmakerCoop";
 
         #region lanes
@@ -268,6 +277,7 @@ namespace KingmakerCoop
             InstallPlayersHooks(harmony);
             InstallLocalHooks(harmony);
             InstallStashHooks(harmony);
+            InstallIdsHooks(harmony);
 #endif
             InstallNetHooks(harmony);
             InstallLeaveHooks(harmony);
@@ -1176,6 +1186,12 @@ namespace KingmakerCoop
                 return run;
             }
             catch (Exception ex) { Main.Bridge.Log("Drop hook failed: " + ex); return true; }
+        }
+        #endregion
+        #region ids
+        static void IdsSpawnViewPrefix(Kingmaker.View.EntityViewBase view)
+        {
+            try { GameBridge.IdsBeforeSpawnView(view); } catch (Exception ex) { Main.Bridge.Log("Unit id hook failed: " + ex.Message); }
         }
         #endregion
         #region stash

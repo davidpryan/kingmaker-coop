@@ -571,15 +571,18 @@ namespace KingmakerCoop
                 InteractionComponent best = null;
                 float bestDistance = InteractMatchRadius;
 #if !COOP_STUBS
-                best = FindTaggedInteraction(msg.AbilityGuid);   // the very component, when the sender named it
+                best = IdsFindInteraction(msg.AbilityGuid);   // the very component, or the same map object, by id
                 if (best != null) bestDistance = Vector3.Distance(best.transform.position, point);
 #endif
                 if (best == null)
-                foreach (InteractionComponent candidate in UnityEngine.Object.FindObjectsOfType<InteractionComponent>())
                 {
-                    if (candidate == null || !candidate.isActiveAndEnabled) continue;
-                    float distance = Vector3.Distance(candidate.transform.position, point);
-                    if (distance <= bestDistance) { best = candidate; bestDistance = distance; }
+                    foreach (InteractionComponent candidate in UnityEngine.Object.FindObjectsOfType<InteractionComponent>())
+                    {
+                        if (candidate == null || !candidate.isActiveAndEnabled) continue;
+                        float distance = Vector3.Distance(candidate.transform.position, point);
+                        if (distance <= bestDistance) { best = candidate; bestDistance = distance; }
+                    }
+                    if (best != null) IdsUsedPosition("interact", msg.AbilityGuid, best.name, bestDistance);
                 }
                 if (best == null) { _remoteFailed++; FeedbackRefuse(msg, "nothing to use there on the host (it is gone, already used, or not in the same place)", true); Log(unit.CharacterName + ": nothing to interact with within " + InteractMatchRadius + " m of the sent position (" + msg.X.ToString("0.0") + ", " + msg.Y.ToString("0.0") + ", " + msg.Z.ToString("0.0") + ")"); return; }
                 Log(unit.CharacterName + ": interacting with '" + best.name + "' (" + bestDistance.ToString("0.0") + " m from the sent position)");
@@ -1014,13 +1017,15 @@ namespace KingmakerCoop
             rule.DoNotLinkToCaster = Value(v, "unlinked") == "1";
             rule.IsDirectlyControllable = Value(v, "control") == "1";
             SpawningForHost = true;
+            IdsSpawnAs(hostId, blueprint.AssetGuid);   // the unit gets the host's id here too (part "ids")
             try { Kingmaker.RuleSystem.Rulebook.Trigger(rule); }
             catch (Exception ex) { Log("Could not make the host's summon " + blueprint.name + ": " + ex.Message); return; }
-            finally { SpawningForHost = false; }
+            finally { SpawningForHost = false; IdsSpawnDone(); }
 
             UnitEntityData made = rule.SummonedUnit;
             if (made == null) { Log("The game made no unit for the host's summon " + blueprint.name); return; }
             if (AreaId != _aliasArea) { _aliasToLocal.Clear(); _aliasToHost.Clear(); _aliasArea = AreaId; }
+            IdsMadeWithHostId(made, hostId, blueprint.name);   // with the same id this is an identity pair, kept while the unit waits to enter
             _aliasToLocal[hostId] = made;
             _aliasToHost[made.UniqueId] = hostId;
             _summonsMade++;
@@ -1120,6 +1125,7 @@ namespace KingmakerCoop
                 _aliasToLocal[s.UnitId] = best;
                 _aliasToHost[best.UniqueId] = s.UnitId;
                 _paired++;
+                IdsNoteGuessPaired(s.UnitId, best);
                 Log("Paired host unit " + s.UnitId + " with local " + best.CharacterName + " (" + best.UniqueId + ")");
             }
         }
@@ -1592,6 +1598,7 @@ namespace KingmakerCoop
                 var invariant = System.Globalization.CultureInfo.InvariantCulture;
                 Vector3 p = d.MapObject.transform.position;
                 v["x"] = p.x.ToString("R", invariant); v["y"] = p.y.ToString("R", invariant); v["z"] = p.z.ToString("R", invariant);
+                IdsAddDialogObject(v, d.MapObject);   // by id; the position stays for older copies and as fallback
             }
             Log("Conversation '" + d.Dialog.name + "' began; telling the others");
             Session.SendGame("dialog.start", v);
@@ -1765,8 +1772,8 @@ namespace KingmakerCoop
                 }
                 UnitEntityData initiator = step.Values.ContainsKey("initiator") ? FindUnit(step.Values["initiator"]) : null;
                 UnitEntityData unit = step.Values.ContainsKey("unit") ? FindUnit(step.Values["unit"]) : null;
-                MapObjectView mapObject = null;
-                if (step.Values.ContainsKey("x"))
+                MapObjectView mapObject = IdsFindDialogObject(step.Values);
+                if (mapObject == null && step.Values.ContainsKey("x"))
                 {
                     var invariant = System.Globalization.CultureInfo.InvariantCulture;
                     var at = new Vector3(float.Parse(step.Values["x"], invariant), float.Parse(step.Values["y"], invariant), float.Parse(step.Values["z"], invariant));
@@ -1776,6 +1783,7 @@ namespace KingmakerCoop
                         float d = Vector3.Distance(candidate.transform.position, at);
                         if (d <= best) { best = d; mapObject = candidate; }
                     }
+                    if (mapObject != null) IdsUsedPosition("dialog", Value(step.Values, "mo"), mapObject.name, best);
                 }
                 _dialogSteps.RemoveAt(0);
                 TakeHostChecks();   // checks in its first lines
@@ -2230,15 +2238,18 @@ namespace KingmakerCoop
             if (!InGame || PlayersRefuseExit(fromPlayer)) return;
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Vector3 at = new Vector3(float.Parse(Value(v, "x"), invariant), float.Parse(Value(v, "y"), invariant), float.Parse(Value(v, "z"), invariant));
-            AreaTransition best = null;
+            // The same object on both machines: same scene id, or failing that the same place and destination.
+            AreaTransition best = IdsFindExit(Value(v, "id"));
             float bestDistance = 3f;
-            foreach (AreaTransition exit in UnityEngine.Object.FindObjectsOfType<AreaTransition>())
+            if (best == null)
             {
-                if (exit == null || !exit.isActiveAndEnabled || exit.MapObject == null || !exit.MapObject.IsInGame) continue;
-                // The same object on both machines: same scene id, or failing that the same place and destination.
-                if (exit.MapObject.UniqueId == Value(v, "id") && Value(v, "id") != "") { best = exit; break; }
-                float d = Vector3.Distance(exit.transform.position, at);
-                if (d <= bestDistance && (exit.AreaEnterPoint == null || exit.AreaEnterPoint.AssetGuid == Value(v, "to"))) { best = exit; bestDistance = d; }
+                foreach (AreaTransition exit in UnityEngine.Object.FindObjectsOfType<AreaTransition>())
+                {
+                    if (exit == null || !exit.isActiveAndEnabled || exit.MapObject == null || !exit.MapObject.IsInGame) continue;
+                    float d = Vector3.Distance(exit.transform.position, at);
+                    if (d <= bestDistance && (exit.AreaEnterPoint == null || exit.AreaEnterPoint.AssetGuid == Value(v, "to"))) { best = exit; bestDistance = d; }
+                }
+                if (best != null) IdsUsedPosition("exit", Value(v, "id"), best.name, bestDistance);
             }
             if (best == null) { Log("Exit asked for by " + Session.PlayerName(fromPlayer) + " ('" + Value(v, "name") + "') is not usable here; ignored"); Session.Refuse(fromPlayer, "that exit cannot be used on the host right now"); return; }
             string result = ConfirmExitNote(StartExit(best));
@@ -2585,6 +2596,7 @@ namespace KingmakerCoop
             if (w[0] == "unpause") { game.IsPaused = false; return "ok: unpaused"; }
             { string recover = BotRecover(w, session); if (recover != null) return recover; }
             string lanes = LanesBotAction(w, session); if (lanes != null) return lanes;
+            { string ids = IdsBotAction(w); if (ids != null) return ids; }
 
             if (w[0] == "take-all")
             {
