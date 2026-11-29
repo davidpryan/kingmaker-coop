@@ -249,6 +249,7 @@ namespace KingmakerCoop
             try { PlayersTick(session); } catch (Exception ex) { PlayersSay("tick-failed", "player-action watchers failed: " + ex.Message); }
             try { LocalTick(dt); } catch (Exception ex) { LocalNote("local-tick", "Co-op: map-object and item watchers failed: " + ex.Message, 10f); }
 #endif
+            try { FeedbackTick(dt, session); } catch (Exception ex) { FeedbackSay("tick", "Co-op: position smoothing failed: " + ex.Message); }
             // Steps the host sent are only for a joined client: after Stop (or as host) they must not touch the game.
             if (session.Mode != SessionMode.Client) { _dialogSteps.Clear(); _hostChecks.Clear(); }
             else try { DialogTick(dt); } catch (Exception ex) { Log("Conversation step failed: " + ex); _dialogSteps.Clear(); }
@@ -494,7 +495,7 @@ namespace KingmakerCoop
         public void Execute(CommandMsg msg)
         {
             UnitEntityData unit = FindUnit(msg.UnitId);
-            if (unit == null) { _remoteFailed++; Once("unknown-unit-" + msg.UnitId, "Order " + msg.Kind + " for unknown unit " + msg.UnitId + " (are both players on the same save?)"); return; }
+            if (unit == null) { _remoteFailed++; Once("unknown-unit-" + msg.UnitId, "Order " + msg.Kind + " for unknown unit " + msg.UnitId + " (are both players on the same save?)"); FeedbackRefuse(msg, "that character is not in the host's game (are you both on the same save?)", false); return; }
 
             var point = new Vector3(msg.X, msg.Y, msg.Z);
             UnitEntityData target = string.IsNullOrEmpty(msg.TargetUnitId) ? null : FindUnit(msg.TargetUnitId);
@@ -512,7 +513,7 @@ namespace KingmakerCoop
 
                 case CommandKind.Ability:
                     AbilityData ability = FindAbility(unit, msg.AbilityGuid, msg.SpellbookGuid);
-                    if (ability == null) { Log(unit.CharacterName + ": could not find ability " + msg.AbilityGuid); return; }
+                    if (ability == null) { Log(unit.CharacterName + ": could not find ability " + msg.AbilityGuid); FeedbackRefuse(msg, unit.CharacterName + " cannot do that on the host (that spell or ability is not there, or used up)", true); return; }
                     if (target != null) cmd = new UnitUseAbility(ability, new TargetWrapper(target));
                     else if (msg.HasPoint) cmd = new UnitUseAbility(ability, new TargetWrapper(point, unit.Orientation));
                     break;
@@ -562,7 +563,7 @@ namespace KingmakerCoop
                     float distance = Vector3.Distance(candidate.transform.position, point);
                     if (distance <= bestDistance) { best = candidate; bestDistance = distance; }
                 }
-                if (best == null) { _remoteFailed++; Log(unit.CharacterName + ": nothing to interact with within " + InteractMatchRadius + " m of the sent position (" + msg.X.ToString("0.0") + ", " + msg.Y.ToString("0.0") + ", " + msg.Z.ToString("0.0") + ")"); return; }
+                if (best == null) { _remoteFailed++; FeedbackRefuse(msg, "nothing to use there on the host (it is gone, already used, or not in the same place)", true); Log(unit.CharacterName + ": nothing to interact with within " + InteractMatchRadius + " m of the sent position (" + msg.X.ToString("0.0") + ", " + msg.Y.ToString("0.0") + ", " + msg.Z.ToString("0.0") + ")"); return; }
                 Log(unit.CharacterName + ": interacting with '" + best.name + "' (" + bestDistance.ToString("0.0") + " m from the sent position)");
                 cmd = new UnitInteractWithObject(best);
             }
@@ -570,6 +571,7 @@ namespace KingmakerCoop
             {
                 _remoteFailed++;
                 Log("Could not rebuild order " + msg.Kind + " for " + unit.CharacterName + (string.IsNullOrEmpty(msg.TargetUnitId) ? "" : " (target " + msg.TargetUnitId + (target == null ? " not found here" : " found") + ")"));
+                FeedbackRefuse(msg, FeedbackWhyNotRebuilt(msg, target), true);
                 return;
             }
 
@@ -585,6 +587,7 @@ namespace KingmakerCoop
                 }
             }
 
+            FeedbackCheckOrder(msg, unit, target, cmd);   // tells the player when it will come to nothing; runs it all the same
             ApplyingRemote = true;
             try { unit.Commands.Run(cmd); }
             finally { ApplyingRemote = false; }
@@ -667,6 +670,7 @@ namespace KingmakerCoop
                 }
                 result.Add(snap);
             }
+            FeedbackAddVelocities(result);
             return result;
         }
 
@@ -746,7 +750,8 @@ namespace KingmakerCoop
                 }
 
                 var hostPos = new Vector3(s.X, s.Y, s.Z);
-                if ((unit.Position - hostPos).magnitude > PositionToleranceFor(unit, s.UnitId))
+                float tolerance = PositionToleranceFor(unit, s.UnitId);
+                if (!FeedbackSmooth(unit, s, hostPos, tolerance) && (unit.Position - hostPos).magnitude > tolerance)
                 {
                     // Same two lines the game's own teleport effects use.
                     unit.CombatState.PreventAttacksOfOpporunityNextFrame = true;
@@ -1640,6 +1645,7 @@ namespace KingmakerCoop
                 if (_restsCopied++ == 0) Log("Rest copied from host (first time): " + rested.CharacterName);
                 return;
             }
+            if (FeedbackMessage(topic, v, fromPlayer)) return;
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
 #if !COOP_STUBS
             if (topic == "exit") { if (Session.Mode == SessionMode.Host) ApplyExitRequest(v, fromPlayer); return; }
@@ -1674,6 +1680,7 @@ namespace KingmakerCoop
                 if (answer == null || dialogs.Dialog == null || GuidOf(dialogs.CurrentCue) != Value(v, "cue") || !(IsSystemAnswer(answer) || dialogs.Answers.Contains(answer)))
                 {
                     Log("Answer '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + " is not available here now; ignored");
+                    Session.Refuse(fromPlayer, dialogs.Dialog == null ? "the conversation is over on the host" : "the conversation moved on: that answer is no longer offered on the host");
                     return;
                 }
                 Log("Answer '" + answer.name + "' chosen by " + Session.PlayerName(fromPlayer));
@@ -1901,9 +1908,10 @@ namespace KingmakerCoop
             long money;
             long.TryParse(Value(v, "money"), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out money);
             if (money > 0) player.GainMoney(money);
-            else if (money < 0 && !player.SpendMoney(-money)) Log("Trade from " + Session.PlayerName(fromPlayer) + ": not enough gold here for " + (-money));
+            else if (money < 0 && !player.SpendMoney(-money)) { Log("Trade from " + Session.PlayerName(fromPlayer) + ": not enough gold here for " + (-money)); FeedbackTrade(fromPlayer, "not enough gold on the host for that deal (" + (-money) + " needed); the host's gold count wins"); }
             Log("Trade from " + Session.PlayerName(fromPlayer) + (vendorUnit != null ? " with " + vendorUnit.CharacterName : " (vendor not found here)") + ": bought " + bought + ", sold " + sold + ", gold " + (money >= 0 ? "+" : "") + money
                 + (conjured > 0 ? "; " + conjured + " not in this copy's stock, added directly" : "") + (missing > 0 ? "; " + missing + " to sell not found here" : ""));
+            if (missing > 0) FeedbackTrade(fromPlayer, "already gone: " + missing + " of the items you sold were not in the party's bags on the host (sold or used there first); the host's bags win");
         }
 
         // ---------------------------------------------------------------- level-ups
@@ -2253,8 +2261,9 @@ namespace KingmakerCoop
                 float d = Vector3.Distance(exit.transform.position, at);
                 if (d <= bestDistance && (exit.AreaEnterPoint == null || exit.AreaEnterPoint.AssetGuid == Value(v, "to"))) { best = exit; bestDistance = d; }
             }
-            if (best == null) { Log("Exit asked for by " + Session.PlayerName(fromPlayer) + " ('" + Value(v, "name") + "') is not usable here; ignored"); return; }
+            if (best == null) { Log("Exit asked for by " + Session.PlayerName(fromPlayer) + " ('" + Value(v, "name") + "') is not usable here; ignored"); Session.Refuse(fromPlayer, "that exit cannot be used on the host right now"); return; }
             string result = ConfirmExitNote(StartExit(best));
+            FeedbackAnswerFailed(fromPlayer, "exit", result);
             Log("Exit to '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + ": " + result);
             _pendingExit = best;
             // When the party reaches the exit, the host's game may first show the "trophies left" window (loot still
@@ -2366,6 +2375,7 @@ namespace KingmakerCoop
             string result = MapBusy(rules, kind == "encounter");
             if (result == null) result = DoMapRequest(rules, kind, v);
             Log("World map " + kind + " asked for by " + Session.PlayerName(fromPlayer) + ": " + result);
+            FeedbackAnswerFailed(fromPlayer, "world map", result);
             Session.SendGame("map.answer", new Dictionary<string, string> { { "kind", kind }, { "result", result } });
         }
 
@@ -2720,6 +2730,7 @@ namespace KingmakerCoop
             }
             if (w[0] == "regen") return BotRegen(w);
             { string local = BotLocal(w, session); if (local != null) return local; }
+            { string feedback = BotFeedback(w, session); if (feedback != null) return feedback; }
             if (w[0] == "units")
             {
                 UnitEntityData me = game.Player.MainCharacter.Value;
@@ -4372,6 +4383,7 @@ namespace KingmakerCoop
                 : mode == GameModeType.Rest ? "the host is camping" : null;
             if (why == null) return false;
             Log("Co-op: exit asked for by " + Session.PlayerName(fromPlayer) + " refused: " + why);
+            Session.Refuse(fromPlayer, "exit not taken: " + why + "; click the exit again when it is over");
             Session.SendGame("exit.answer", new Dictionary<string, string> { { "result", "fail: " + why + "; click the exit again when it is over" }, { "loot", "0" } });
             return true;
         }
@@ -5981,6 +5993,365 @@ namespace KingmakerCoop
                 }
                 return folder + " (a folder: the zip failed - " + zipFailed.Message + ")";
             }
+        }
+        #endregion
+
+        #region feedback
+        // ================================================================ feedback: refusals the asking player sees; smooth corrections
+        //
+        // 1. A click that no longer makes sense on the host (the target died there, nothing is left to use, the
+        //    conversation moved on, the trade cannot be made) is answered to the player who asked: Session.Refuse sends
+        //    "feedback.refused" with a plain reason to that player only (rate-limited there). The client shows it in the
+        //    mod window (Session.LastRefusal), on screen and in the combat log (the game's own warning line:
+        //    EventBus IWarningNotificationUIHandler.HandleWarning(text, addToLog: true), the call the game makes for
+        //    "cannot move there" at area exits), and stops its own copy of the refused order. The host's behaviour is
+        //    unchanged: it runs or drops each order exactly as before; the refusal is only an extra message.
+        // 2. Small position corrections on a client glide instead of jumping: a unit that is off by more than its
+        //    tolerance but less than SmoothFactor times it is moved toward the host's position over 0.25-0.5 s, the
+        //    way the game itself moves units (UnitMoveController: the movement agent's Move while it walks along a
+        //    path, then Position = the view's position; UnitForceMoveController: Position stepped along the navmesh
+        //    with ObstacleAnalyzer.TraceAlongNavmesh while it stands). The host measures each moving unit's velocity
+        //    between two snapshots and sends it (optional trailing block, Protocol.WriteVelocities); the glide aims
+        //    at where the unit is by now. Larger differences still teleport; this player's own characters are never
+        //    glided (PositionToleranceFor and the teleport keep handling them as before).
+
+        // ---------------------------------------------------------------- 1. refusals
+
+        /// <summary>Host, from Execute: tell the owner of the ordered unit why their order came to nothing.</summary>
+        void FeedbackRefuse(CommandMsg msg, string reason, bool cancel)
+        {
+            if (Session == null || Session.Mode != SessionMode.Host || msg == null) return;
+            int player = Session.OwnerOf(msg.UnitId);
+            if (player == Session.HostId) return;   // an order for one of the host's characters (relayed by a client): nobody to tell
+            var detail = new Dictionary<string, string> { { "unit", msg.UnitId ?? "" }, { "kind", msg.Kind.ToString() }, { "target", msg.TargetUnitId ?? "" } };
+            if (cancel) detail["cancel"] = "1";
+            Session.Refuse(player, reason, detail);
+        }
+
+        static string FeedbackWhyNotRebuilt(CommandMsg msg, UnitEntityData target)
+        {
+            if (!string.IsNullOrEmpty(msg.TargetUnitId) && target == null) return "the target is not there on the host (gone, or not the same creature there)";
+            if (msg.Kind == CommandKind.ActivateAbility) return "that ability cannot be switched on the host (not known there)";
+            return "the host could not repeat that order (" + msg.Kind + ")";
+        }
+
+        /// <summary>Host, from Execute just before the order runs: orders the game will let come to nothing.</summary>
+        void FeedbackCheckOrder(CommandMsg msg, UnitEntityData unit, UnitEntityData target, UnitCommand cmd)
+        {
+            if (Session == null || Session.Mode != SessionMode.Host) return;
+            if (unit.Descriptor.State.IsDead) { FeedbackRefuse(msg, unit.CharacterName + " is down on the host and cannot act", true); return; }
+            if (msg.Kind == CommandKind.Attack && target != null && target.Descriptor.State.IsDead)
+            {
+                FeedbackRefuse(msg, "the target is already dead" + (string.IsNullOrEmpty(target.CharacterName) ? "" : " (" + target.CharacterName + ")") + " on the host", true);
+                return;
+            }
+#if !COOP_STUBS
+            // A container that someone has opened on the host and that is empty there now. Only after it has been
+            // viewed: a container that was never opened may fill itself from its loot tables when it is.
+            var use = cmd as UnitInteractWithObject;
+            var loot = use != null ? use.Interaction as Kingmaker.View.MapObjects.LootComponent : null;
+            if (loot != null && loot.Loot != null && loot.LootViewed && !loot.Loot.Items.Any(i => i != null))
+                FeedbackRefuse(msg, "already taken: that container is empty on the host", true);
+#endif
+        }
+
+        /// <summary>Host, from ApplyTrade.</summary>
+        void FeedbackTrade(int fromPlayer, string reason)
+        {
+            if (Session != null) Session.Refuse(fromPlayer, reason, new Dictionary<string, string> { { "kind", "trade" } });
+        }
+
+        /// <summary>Host, from the exit and world-map requests: a "fail: ..." answer also goes to the asker as a refusal.</summary>
+        void FeedbackAnswerFailed(int fromPlayer, string what, string result)
+        {
+            if (Session == null || result == null || !result.StartsWith("fail")) return;
+            string why = result.StartsWith("fail: ") ? result.Substring(6) : result;
+            Session.Refuse(fromPlayer, what + " not taken: " + why, new Dictionary<string, string> { { "kind", what } });
+        }
+
+        bool FeedbackMessage(string topic, Dictionary<string, string> v, int fromPlayer)
+        {
+            if (topic != Session.RefusedTopic) return false;
+            if (Session.Mode == SessionMode.Client && InGame) FeedbackOnRefused(v);
+            return true;
+        }
+
+        readonly Dictionary<string, float> _feedbackSaidAt = new Dictionary<string, float>();
+        float _feedbackShownAt = -100f;
+        string _feedbackShownText = "";
+        int _feedbackShown, _feedbackCancelled;
+
+        /// <summary>One log line per key at most every ten seconds.</summary>
+        void FeedbackSay(string key, string text)
+        {
+            float now = Time.realtimeSinceStartup, at;
+            if (_feedbackSaidAt.TryGetValue(key, out at) && now - at < 10f) return;
+            _feedbackSaidAt[key] = now;
+            Log(text);
+        }
+
+        /// <summary>Client: the host refused something this player asked for.</summary>
+        void FeedbackOnRefused(Dictionary<string, string> v)
+        {
+            string reason = Value(v, "reason");
+            if (reason == "") return;
+            FeedbackShow("Co-op: not done on the host - " + reason);
+            if (Value(v, "cancel") == "1") FeedbackCancel(Value(v, "unit"), Value(v, "kind"), Value(v, "target"));
+        }
+
+        /// <summary>
+        /// Client: a short line on screen and in the combat log, the game's own way. At most one every 1.5 s, and the same
+        /// text not again within 5 s (the mod window keeps the newest either way).
+        /// </summary>
+        void FeedbackShow(string text)
+        {
+            float now = Time.realtimeSinceStartup;
+            if (now - _feedbackShownAt < 1.5f || (text == _feedbackShownText && now - _feedbackShownAt < 5f)) return;
+            _feedbackShownAt = now; _feedbackShownText = text;
+#if !COOP_STUBS
+            try
+            {
+                Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IWarningNotificationUIHandler>(h => h.HandleWarning(text, true));
+                if (_feedbackShown++ == 0) Log("Co-op: refusals from the host are shown on screen and in the combat log (first: " + text + ")");
+            }
+            catch (Exception ex) { FeedbackSay("show", "Co-op: could not show a refusal on screen (" + ex.Message + "); it is in the mod window"); }
+#endif
+        }
+
+        /// <summary>Client: stop this copy's own order that the host refused (e.g. walking up to a target that is dead there).</summary>
+        void FeedbackCancel(string unitId, string kind, string targetId)
+        {
+#if !COOP_STUBS
+            if (unitId == "" || Session.OwnerOf(unitId) != Session.LocalId) return;   // only this player's own characters ran it here
+            UnitEntityData unit = FindUnit(unitId);
+            if (unit == null || unit.Commands == null) return;
+            UnitEntityData target = targetId == "" ? null : FindUnit(targetId);
+            Func<UnitCommand, bool> refused = null;
+            if (kind == CommandKind.Attack.ToString()) refused = c => c is UnitAttack && (target == null || c.TargetUnit == target);
+            else if (kind == CommandKind.Ability.ToString()) refused = c => c is UnitUseAbility && (target == null || c.TargetUnit == target);
+            else if (kind == CommandKind.Interact.ToString()) refused = c => c is UnitInteractWithObject;
+            else if (kind == CommandKind.LootUnit.ToString()) refused = c => c is UnitLootUnit && (target == null || c.TargetUnit == target);
+            else if (kind == CommandKind.InteractUnit.ToString()) refused = c => c is UnitInteractWithUnit;
+            else if (kind == CommandKind.ActivateAbility.ToString()) refused = null;   // a toggle: the host's buffs settle it
+            if (refused == null) return;
+            bool had = false;
+            Func<UnitCommand, bool> matchAndNote = c => { bool hit = c != null && !c.IsFinished && refused(c); had |= hit; return hit; };
+            try { unit.Commands.InterruptAll(matchAndNote); }
+            catch (Exception ex) { FeedbackSay("cancel", "Co-op: could not stop " + unit.CharacterName + "'s refused order here: " + ex.Message); return; }
+            if (had) { _feedbackCancelled++; FeedbackSay("cancel-" + unitId, "Co-op: stopped " + unit.CharacterName + "'s " + kind + " here too (the host refused it)"); }
+#endif
+        }
+
+        // ---------------------------------------------------------------- 2. smooth corrections
+
+        /// <summary>Glide when off by more than the tolerance and less than this many times it; teleport beyond.</summary>
+        const float SmoothFactor = 2f;
+        const float SmoothMinSeconds = 0.25f, SmoothMaxSeconds = 0.5f, SmoothMetresPerSecond = 12f;
+        /// <summary>The host-reported velocity is followed for at most this long after a snapshot arrived.</summary>
+        const float ExtrapolateMaxSeconds = 0.5f;
+        /// <summary>
+        /// A unit the host reports as moving is glided once it is this far off, even inside the tolerance: units that
+        /// only move by corrections here (enemies, whose orders only run on the host) then follow the host's track
+        /// instead of standing still until they are a whole tolerance behind and jumping.
+        /// </summary>
+        const float FollowMinMetres = 0.75f;
+        /// <summary>Host: velocities above this (m/s) are a teleport or a load, not walking.</summary>
+        const float VelocityMax = 20f, VelocityMin = 0.3f;
+
+        class Glide { public UnitEntityData Unit; public Vector3 HostPos; public float VX, VZ; public float ArrivedAt, EndsAt; }
+        readonly Dictionary<string, Glide> _glides = new Dictionary<string, Glide>();
+        int _glidesStarted, _glidesFinished, _glidesDropped, _glidesTeleported;
+        int _glidesStartedSaid, _glidesSaidAtCount;
+
+        /// <summary>
+        /// How old the snapshot being applied is, in seconds, when the sender says when it was taken. 0 until then:
+        /// the helper "time" adds a timestamp to snapshots; the merger can return its age here, and the glide then
+        /// aims at hostPos + velocity * age.
+        /// </summary>
+        float FeedbackSnapshotAge() { return 0f; }
+
+        // Host: the last snapshot's positions, to measure velocity by.
+        Dictionary<string, Vector3> _velPrevPos = new Dictionary<string, Vector3>();
+        float _velPrevAt = -1f;
+
+        /// <summary>Host, at the end of Snapshot: each unit's velocity from its position in the previous snapshot.</summary>
+        void FeedbackAddVelocities(List<UnitSnapshot> units)
+        {
+            float now = Time.realtimeSinceStartup, dt = now - _velPrevAt;
+            var current = new Dictionary<string, Vector3>();
+            bool usable = _velPrevAt >= 0 && dt >= 0.1f && dt <= 1.5f;
+            foreach (UnitSnapshot s in units)
+            {
+                var p = new Vector3(s.X, s.Y, s.Z);
+                current[s.UnitId] = p;
+                Vector3 before;
+                if (!usable || s.Dead || !_velPrevPos.TryGetValue(s.UnitId, out before)) continue;
+                float vx = (p.x - before.x) / dt, vz = (p.z - before.z) / dt;
+                float speed = (float)Math.Sqrt(vx * vx + vz * vz);
+                if (speed < VelocityMin || speed > VelocityMax) continue;
+                s.HasVelocity = true; s.VX = vx; s.VZ = vz;
+            }
+            _velPrevPos = current; _velPrevAt = now;
+        }
+
+        /// <summary>
+        /// Client, from ApplySnapshot for each living unit. True when the glide takes care of the difference (the caller
+        /// then does not teleport); false leaves the old behaviour (teleport when beyond the tolerance).
+        /// </summary>
+        bool FeedbackSmooth(UnitEntityData unit, UnitSnapshot s, Vector3 hostPos, float tolerance)
+        {
+#if !COOP_STUBS
+            try
+            {
+                if (Session == null || Session.Mode != SessionMode.Client || Paused || unit.View == null || Session.OwnerOf(s.UnitId) == Session.LocalId)
+                {
+                    if (_glides.Remove(s.UnitId)) _glidesDropped++;
+                    return false;
+                }
+                float age = Math.Min(FeedbackSnapshotAge(), ExtrapolateMaxSeconds);
+                Vector3 aim = hostPos;
+                if (s.HasVelocity) aim += new Vector3(s.VX, 0f, s.VZ) * age;
+                Vector3 off = aim - unit.Position; off.y = 0f;
+                float distance = off.magnitude;
+                Glide glide;
+                bool gliding = _glides.TryGetValue(s.UnitId, out glide);
+                if (distance >= tolerance * SmoothFactor)
+                {
+                    if (gliding) { _glides.Remove(s.UnitId); _glidesDropped++; }
+                    _glidesTeleported++;
+                    return false;   // far off: the teleport as before
+                }
+                float now = Time.realtimeSinceStartup;
+                if (distance > tolerance || (s.HasVelocity && distance > FollowMinMetres) || (gliding && now < glide.EndsAt))
+                {
+                    if (!gliding) { glide = new Glide { Unit = unit }; _glides[s.UnitId] = glide; }
+                    // A new correction moves the aim; a glide already under way keeps its end (no endless chasing).
+                    if (!gliding || now >= glide.EndsAt)
+                    {
+                        glide.EndsAt = now + Math.Max(SmoothMinSeconds, Math.Min(SmoothMaxSeconds, distance / SmoothMetresPerSecond));
+                        _glidesStarted++;
+                        if (_glidesStartedSaid++ == 0) Log("Co-op: small position corrections now glide instead of jumping (first: " + unit.CharacterName + ", " + distance.ToString("0.0") + " m)");
+                    }
+                    glide.Unit = unit;
+                    glide.HostPos = hostPos; glide.VX = s.HasVelocity ? s.VX : 0f; glide.VZ = s.HasVelocity ? s.VZ : 0f;
+                    glide.ArrivedAt = now - age;
+                    return true;
+                }
+            }
+            catch (Exception ex) { FeedbackSay("smooth", "Co-op: position smoothing skipped (" + ex.Message + "); corrections jump as before"); _glides.Remove(s.UnitId); }
+#endif
+            return false;
+        }
+
+        /// <summary>Client, every frame: move each gliding unit a share of its remaining difference.</summary>
+        void FeedbackTick(float dt, Session session)
+        {
+            if (_glides.Count == 0) return;
+#if !COOP_STUBS
+            if (session.Mode != SessionMode.Client || !InGame || Paused || dt <= 0f)
+            {
+                _glidesDropped += _glides.Count; _glides.Clear();
+                return;
+            }
+            float now = Time.realtimeSinceStartup;
+            foreach (string id in _glides.Keys.ToList())
+            {
+                Glide g = _glides[id];
+                UnitEntityData unit = g.Unit;
+                if (unit == null || !unit.IsInGame || unit.View == null || unit.Descriptor.State.IsDead || Session.OwnerOf(id) == Session.LocalId)
+                { _glides.Remove(id); _glidesDropped++; continue; }
+                float left = g.EndsAt - now;
+                if (left <= 0f) { _glides.Remove(id); _glidesFinished++; continue; }
+                float since = Math.Min(Math.Max(0f, now - g.ArrivedAt), ExtrapolateMaxSeconds);
+                Vector3 aim = g.HostPos + new Vector3(g.VX, 0f, g.VZ) * since;
+                Vector3 off = aim - unit.Position; off.y = 0f;
+                Vector3 step = off * Math.Min(1f, dt / left);
+                if (step.sqrMagnitude < 1e-6f) continue;
+                if (step.magnitude > 1f) step = step.normalized * 0.9f;   // the game treats a jump of 1 m or more as a teleport
+
+                var agent = unit.View.MovementAgent;
+                if (agent != null && agent.IsReallyMoving && unit.Descriptor.State.CanMove)
+                {
+                    // Walking (a relayed order): the agent's own transform is the truth while it moves, and
+                    // UnitMoveController copies it into Position after each step. Shift it the same way its step does.
+                    if (agent.MoveChecked(step)) unit.Position = unit.View.transform.position;
+                }
+                else
+                {
+                    // Standing: UnitMoveController places the view at Position; step it along the navmesh like a push.
+                    Vector3 from = unit.Position;
+                    unit.Position = Kingmaker.View.ObstacleAnalyzer.TraceAlongNavmesh(from, from + step);
+                }
+                unit.CombatState.PreventAttacksOfOpporunityNextFrame = true;   // as the game's own teleports do
+            }
+            if (_glidesStarted - _glidesSaidAtCount >= 50)
+            {
+                _glidesSaidAtCount = _glidesStarted;
+                FeedbackSay("glide-stats", "Co-op: position glides so far: " + _glidesStarted + " started, " + _glidesFinished + " finished, " + _glidesDropped + " dropped; " + _glidesTeleported + " differences too large (teleported)");
+            }
+#endif
+        }
+
+        // ---------------------------------------------------------------- bot actions
+
+        int _botGlidesAt, _botTeleportsAt;
+
+        /// <summary>
+        /// attack-dead [who]         this player's character attacks the nearest dead creature (on a client: the host refuses)
+        /// refused [words...]        ok if the host's newest refusal (within 20 s) contains the words
+        /// nudge who metres          host: shift a unit sideways by that many metres (its copies then glide or jump)
+        /// glides [smoothed|teleported]  client: glides and teleports since the last call; with a word, fail if none of that kind
+        /// </summary>
+        string BotFeedback(string[] w, Session session)
+        {
+#if !COOP_STUBS
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            Game game = Game.Instance;
+            if (w[0] == "attack-dead")
+            {
+                UnitEntityData me = w.Length > 1 ? BotUnit(w[1])
+                    : game.Player.ControllableCharacters.FirstOrDefault(u => session.Mode == SessionMode.Offline || session.OwnerOf(HostId(u)) == session.LocalId);
+                if (me == null) return "fail: no character of this player" + (w.Length > 1 ? " named '" + w[1] + "'" : "");
+                var party = new HashSet<UnitEntityData>(game.Player.ControllableCharacters);
+                UnitEntityData dead = game.State.Units.Where(u => u.IsInGame && u.Descriptor.State.IsDead && !party.Contains(u))
+                    .OrderBy(u => (u.Position - me.Position).magnitude).FirstOrDefault();
+                if (dead == null) return "fail: nobody dead here (kill-enemy first)";
+                me.Commands.Run(new UnitAttack(dead));
+                return "ok: " + me.CharacterName + " ordered to attack " + dead.CharacterName + " (dead, " + (dead.Position - me.Position).magnitude.ToString("0", invariant) + " m)" + (session.Mode == SessionMode.Client ? "; the host should refuse" : "");
+            }
+            if (w[0] == "refused")
+            {
+                string want = string.Join(" ", w.Skip(1).ToArray());
+                if (!session.RefusalRecent) return "fail: no refusal from the host in the last " + Session.RefusalShowSeconds + " s (received so far: " + session.RefusalsReceived + ")";
+                if (want != "" && session.LastRefusal.IndexOf(want, StringComparison.OrdinalIgnoreCase) < 0) return "fail: the newest refusal is '" + session.LastRefusal + "'";
+                return "ok: the host refused: " + session.LastRefusal + " (shown on screen " + _feedbackShown + " time(s), orders stopped here " + _feedbackCancelled + ")";
+            }
+            if (w[0] == "nudge" && w.Length > 2)
+            {
+                if (session.Mode == SessionMode.Client) return "fail: nudge on the host (its position is the truth)";
+                UnitEntityData unit = BotUnit(w[1]) ?? game.State.Units.FirstOrDefault(u => u.IsInGame && !u.Descriptor.State.IsDead
+                    && (u.CharacterName.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0 || u.Blueprint.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0));
+                if (unit == null) return "fail: no unit named like '" + w[1] + "'";
+                float metres;
+                if (!float.TryParse(w[2], System.Globalization.NumberStyles.Float, invariant, out metres) || metres <= 0 || metres > 30) return "fail: metres must be between 0 and 30";
+                Vector3 from = unit.Position;
+                Vector3 spot = Kingmaker.View.ObstacleAnalyzer.GetDeepNavmeshPoint(from + new Vector3(metres, 0f, 0f), 1.5f);
+                if ((spot - from).magnitude < metres * 0.5f) spot = Kingmaker.View.ObstacleAnalyzer.GetDeepNavmeshPoint(from - new Vector3(metres, 0f, 0f), 1.5f);
+                unit.CombatState.PreventAttacksOfOpporunityNextFrame = true;
+                unit.Position = spot;
+                return "ok: moved " + unit.CharacterName + " " + (spot - from).magnitude.ToString("0.0", invariant) + " m" + (session.Mode == SessionMode.Host && session.OwnerOf(unit.UniqueId) != Session.HostId ? " (belongs to " + session.PlayerName(session.OwnerOf(unit.UniqueId)) + ": its owner keeps its own position)" : "");
+            }
+            if (w[0] == "glides")
+            {
+                int glides = _glidesStarted - _botGlidesAt, jumps = _glidesTeleported - _botTeleportsAt;
+                _botGlidesAt = _glidesStarted; _botTeleportsAt = _glidesTeleported;
+                string text = glides + " glide(s) and " + jumps + " teleport(s) since the last ask (gliding now: " + _glides.Count + ")";
+                if (w.Length > 1 && w[1] == "smoothed" && glides == 0) return "fail: no glide; " + text;
+                if (w.Length > 1 && w[1] == "teleported" && jumps == 0) return "fail: no teleport; " + text;
+                return "ok: " + text;
+            }
+#endif
+            return null;
         }
         #endregion
     }

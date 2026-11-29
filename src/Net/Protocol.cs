@@ -99,6 +99,12 @@ namespace KingmakerCoop.Net
         /// <summary>False when the host did not list buffs for this unit (so the client leaves them alone).</summary>
         public bool HasBuffs;
         public List<BuffSnapshot> Buffs = new List<BuffSnapshot>();
+        /// <summary>
+        /// The host's measured ground velocity of a moving unit, in metres per second (thread "feedback"). False when the
+        /// unit stands, or the host is an older build. Travels in an optional block after all units (see Protocol).
+        /// </summary>
+        public bool HasVelocity;
+        public float VX, VZ;
     }
 
     public class Message
@@ -264,6 +270,7 @@ namespace KingmakerCoop.Net
                                 foreach (var b in u.Buffs) { w.Write(b.Guid ?? ""); w.Write(b.SecondsLeft); }
                             }
                         }
+                        WriteVelocities(w, m.Units);   // optional trailing block (feedback)
                         break;
                     case MsgType.SaveBegin:
                         w.Write(m.Text ?? "");
@@ -425,6 +432,7 @@ namespace KingmakerCoop.Net
                             }
                             m.Units.Add(u);
                         }
+                        ReadVelocities(r, m.Units);   // optional trailing block (feedback)
                         break;
                     }
                     case MsgType.SaveBegin:
@@ -461,6 +469,39 @@ namespace KingmakerCoop.Net
                         throw new InvalidDataException("Unknown message type " + (byte)m.Type);
                 }
                 return m;
+            }
+        }
+
+        // Velocities of moving units, appended after all units of a snapshot: a tag byte, a count, then (unit index,
+        // vx, vz) per moving unit. Older readers stop before it (Decode ignores trailing bytes); a snapshot without it
+        // (older host, nobody moving) decodes with HasVelocity false everywhere. Another optional trailing block may
+        // come before or after it: the tag tells them apart, and a reader that does not find its tag rewinds.
+        public const byte VelocityBlockTag = 0x56;
+
+        static void WriteVelocities(BinaryWriter w, List<UnitSnapshot> units)
+        {
+            int moving = 0;
+            foreach (var u in units) if (u.HasVelocity) moving++;
+            if (moving == 0) return;
+            w.Write(VelocityBlockTag);
+            w.Write(moving);
+            for (int i = 0; i < units.Count; i++)
+                if (units[i].HasVelocity) { w.Write(i); w.Write(units[i].VX); w.Write(units[i].VZ); }
+        }
+
+        static void ReadVelocities(BinaryReader r, List<UnitSnapshot> units)
+        {
+            Stream s = r.BaseStream;
+            if (s.Length - s.Position < 5) return;
+            long start = s.Position;
+            if (r.ReadByte() != VelocityBlockTag) { s.Position = start; return; }
+            int n = ReadCount(r, units.Count);
+            for (int k = 0; k < n; k++)
+            {
+                int i = r.ReadInt32();
+                float vx = r.ReadSingle(), vz = r.ReadSingle();
+                if (i < 0 || i >= units.Count) throw new InvalidDataException("Bad unit index " + i + " in velocities");
+                units[i].HasVelocity = true; units[i].VX = vx; units[i].VZ = vz;
             }
         }
 
