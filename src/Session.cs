@@ -457,6 +457,7 @@ namespace KingmakerCoop
         public void Join(ITransport connecting, string name, string status, Func<ITransport> reconnect, string target)
         {
             CancelRejoin();
+            _rejoinOfId = 0;   // a join the player started is a first join
             _rejoinFactory = reconnect;
             RejoinTarget = target ?? "";
             LeaveNotice = "";
@@ -529,7 +530,7 @@ namespace KingmakerCoop
             ReleaseLoadPause();
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
             _byeReason = "";
-            _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _strangers.Clear(); _closedConns.Clear();
+            _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _helloAt.Clear(); _strangers.Clear(); _closedConns.Clear();
             _hostLoading = false; _hostAwaySince = -1; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
             ResetActivity();   // thread "activity"
             _net = null;
@@ -840,7 +841,7 @@ namespace KingmakerCoop
                     {
                         _hostConn = e.ConnId;
                         Status = "Connected, joining...";
-                        NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = _game.InGame ? _game.AreaId : "", ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = PlayerKey ?? "" }));
+                        NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = _game.InGame ? _game.AreaId : "", ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = PlayerKey ?? "", RejoinOf = Rejoining ? _rejoinOfId : 0 }));
                     }
                     break;
 
@@ -944,7 +945,7 @@ namespace KingmakerCoop
                     return;
                 }
                 string identity = Identity(m.PlayerKey, m.Text);
-                DropStaleCopyOf(identity, conn);
+                bool keptLiveCopy = DropStaleCopyOf(identity, conn, m.RejoinOf);
                 if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers)
                 {
                     string full = "The session is full (" + MaxPlayers + " players besides the host)";
@@ -960,6 +961,7 @@ namespace KingmakerCoop
                 Players.Add(player);
                 _playerKeys[player.Id] = identity;
                 _heardFrom[conn] = _now;
+                if (keptLiveCopy) _helloAt[player.Id] = _now;   // #107: may yet turn out to be that copy reconnecting
                 GiveBackCharacters(player, identity);
                 string differences = Compare(player.Name, m);
                 NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Welcome, PlayerId = player.Id, Text = differences }));
@@ -1083,7 +1085,9 @@ namespace KingmakerCoop
                     if (Rejoining)
                     {
                         Rejoining = false;
-                        LeaveNotice = "Back in the session (reconnected after " + RejoinAttempts + " attempt" + (RejoinAttempts == 1 ? "" : "s") + "). Your characters are handed over again as before.";
+                        _rejoinOfId = 0;
+                        // #107: no promise here; the host decides, and the party list that follows shows it.
+                        LeaveNotice = "Back in the session (reconnected after " + RejoinAttempts + " attempt" + (RejoinAttempts == 1 ? "" : "s") + "). The host gives your characters back if it still holds them; the party list shows who controls whom.";
                         _game.Log("Co-op: " + LeaveNotice);
                     }
                     Status = "Joined";
@@ -2509,6 +2513,9 @@ namespace KingmakerCoop
         readonly Dictionary<int, bool> _connLoading = new Dictionary<int, bool>();              // host: connection -> said it is loading
         readonly Dictionary<int, string> _playerKeys = new Dictionary<int, string>();           // host: player id -> identity
         readonly Dictionary<string, List<string>> _departed = new Dictionary<string, List<string>>(); // host: identity -> characters they had
+        /// <summary>Host (#107): players let in while an older connection with the same identity still counted as alive -> when.</summary>
+        readonly Dictionary<int, double> _helloAt = new Dictionary<int, double>();
+        int _rejoinOfId;   // client: the player id held when the connection was lost (sent in the reconnect's Hello), or 0
 
         /// <summary>Leave on purpose: the others are told (goodbye), and no automatic rejoin follows.</summary>
         public void Leave(string reason)
@@ -2583,6 +2590,9 @@ namespace KingmakerCoop
         {
             if (Mode != SessionMode.Client) return;
             bool retry = !clean && _rejoinFactory != null;
+            // #107: the reconnect's Hello names the player this copy was, so the host replaces that connection even when it
+            // has not noticed the drop yet. A clean end (a goodbye either way) leaves nothing to replace.
+            _rejoinOfId = retry && _welcomed && LocalId > 0 ? LocalId : 0;
             if (clean) CancelRejoin();   // a host that says goodbye is not chased; Rejoin stays offered
             _byeReason = bye ?? (clean ? "" : "lost the connection");
             StopFor(clean ? "the host left the session" : "lost the host: " + why);   // no more corrections; every order runs here again; the goodbye tells a host that is still there
@@ -2666,9 +2676,12 @@ namespace KingmakerCoop
             if (!_connToPlayer.TryGetValue(conn, out gone)) return;
             _connToPlayer.Remove(conn);
             _closedConns.Add(conn);
-            _heardFrom.Remove(conn);
             _connLoading.Remove(conn);
             _peers.Remove(conn);
+            double lastHeard;
+            bool everHeard = _heardFrom.TryGetValue(conn, out lastHeard);
+            _heardFrom.Remove(conn);
+            _helloAt.Remove(gone.Id);
             Players.RemoveAll(p => p.Id == gone.Id);
             List<string> units = _owners.Where(kv => kv.Value == gone.Id).Select(kv => kv.Key).ToList();
             foreach (string key in units)
@@ -2682,6 +2695,7 @@ namespace KingmakerCoop
                 _playerKeys.Remove(gone.Id);
                 if (_departed.ContainsKey(identity) || _departed.Count < MaxRemembered) _departed[identity] = units;
             }
+            PlayerInfo heir = identity != null && everHeard ? SameCopyBackAlready(identity, lastHeard) : null;
             _awaitingReady.Remove(gone.Id);   // do not hold the next save for someone who is not there
             _joining.Remove(gone.Id); _reportedPhase.Remove(gone.Id); _saveDelivered.Remove(gone.Id);
             PhaseMachine gonePhase;
@@ -2691,20 +2705,58 @@ namespace KingmakerCoop
             LeaveNotice = gone.Name + " left the session (" + how + "). "
                 + (units.Count > 0 ? UnitNames(units) + (units.Count == 1 ? " is" : " are") + " under your control again; if " + gone.Name + " rejoins, they get " + (units.Count == 1 ? "it" : "them") + " back." : "They had no characters.");
             _game.Log(gone.Name + " left - " + LeaveNotice);
+            if (heir != null) AdoptOldCopy(heir, gone, identity, how);
+        }
+
+        /// <summary>Host (#107): the connection being dropped never spoke again after a player with the same identity was
+        /// let in beside it. Then that newer player is the same copy, back before the host noticed the drop (an older build,
+        /// which does not say so in its Hello). A real second copy keeps talking, so it is never taken for this.</summary>
+        PlayerInfo SameCopyBackAlready(string identity, double oldLastHeard)
+        {
+            PlayerInfo found = null;
+            foreach (PlayerInfo p in Players)
+            {
+                string key; double at;
+                if (!_playerKeys.TryGetValue(p.Id, out key) || key != identity || !_helloAt.TryGetValue(p.Id, out at) || at < oldLastHeard) continue;
+                if (found != null) return null;   // two candidates: not clear whose they are, the host hands them out
+                found = p;
+            }
+            return found;
+        }
+
+        /// <summary>Host (#107): what GiveBackCharacters does on a Hello, for a player who is in already, plus the old name.</summary>
+        void AdoptOldCopy(PlayerInfo heir, PlayerInfo gone, string identity, string how)
+        {
+            _helloAt.Remove(heir.Id);
+            string was = heir.Name;
+            if (heir.Name != gone.Name && !Players.Any(p => p.Name == gone.Name)) heir.Name = gone.Name;
+            GiveBackCharacters(heir, identity);
+            _departed.Remove(identity);
+            _lobbyDirty = true;
+            if (LeaveNotice == null || !LeaveNotice.Contains(" is back: "))
+                LeaveNotice = heir.Name + "'s old connection was closed (" + how + "); they are in on the new one.";
+            _game.Log("Co-op: " + was + " is the same player as " + gone.Name + " on a new connection (the old one never spoke again: " + how + ")"
+                + (was != heir.Name ? "; listed as " + heir.Name + " again" : ""));
         }
 
         /// <summary>Host: the same player on a new connection while the old one has gone quiet: the old one is dropped first.</summary>
-        void DropStaleCopyOf(string identity, int newConn)
+        /// rejoinOf (#107): the player id the newcomer says it had before its connection dropped (0 = a first join); that
+        /// connection is replaced even when the host heard from it a moment ago, since only the client noticed the drop.
+        /// True when a connection with this identity was kept as alive (another copy, or an older build's quick reconnect).
+        bool DropStaleCopyOf(string identity, int newConn, int rejoinOf)
         {
+            bool kept = false;
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
             {
                 string other;
                 if (kv.Key == newConn || !_playerKeys.TryGetValue(kv.Value.Id, out other) || other != identity) continue;
                 double heard;
-                if (_heardFrom.TryGetValue(kv.Key, out heard) && _now - heard < StaleCopySeconds) continue;   // alive: another copy with the same name
-                DropPlayer(kv.Key, "came back on a new connection");
+                bool named = rejoinOf > 0 && kv.Value.Id == rejoinOf;
+                if (!named && _heardFrom.TryGetValue(kv.Key, out heard) && _now - heard < StaleCopySeconds) { kept = true; continue; }   // alive: another copy with the same name
+                DropPlayer(kv.Key, named ? "reconnected: their copy lost this connection" : "came back on a new connection");
                 _net.Disconnect(kv.Key);
             }
+            return kept;
         }
 
         /// <summary>Host: a player who left earlier is back: the characters they had, and the host has not handed elsewhere, are theirs again.</summary>
