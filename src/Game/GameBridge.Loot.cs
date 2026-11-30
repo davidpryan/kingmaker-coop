@@ -110,7 +110,9 @@ namespace KingmakerCoop
         readonly HeldParts _lootAllHeld = new HeldParts();   // #34: every part that came while a loot window was open, not only the last
         string _botLootId;
         public int LootAsks, LootAnswered, LootTimeouts, LootLate, LootMatched, LootMissing, LootAllApplied;
-        public int LootAnswersSent, LootTakes, LootTakesShort, LootItemsAsked, LootItemsFound;
+        public int LootAnswersSent;
+        /// <summary>Host: the client pick-ups since the last reset (#190: refusals a scenario asked for are no fault).</summary>
+        public readonly LootTakeBook LootBook = new LootTakeBook();
         readonly Dictionary<string, float> _lootSaidAt = new Dictionary<string, float>();
 
         void LootSay(string key, string text)
@@ -455,8 +457,7 @@ namespace KingmakerCoop
         void LootNoteTake(string itemGuid, int asked, int found)
         {
             if (Session == null || Session.Mode != SessionMode.Host) return;
-            LootTakes++; LootItemsAsked += asked; LootItemsFound += found;
-            if (found < asked) LootTakesShort++;
+            LootBook.Note(asked, found, LootwinRefusedInTake);
         }
 
         // ---------------------------------------------------------------- tick and messages
@@ -583,10 +584,24 @@ namespace KingmakerCoop
             if (w[0] == "loot-stats")
             {
                 string line = "asks " + LootAsks + ", answered " + LootAnswered + ", timed out " + LootTimeouts + ", late " + LootLate + ", containers matched " + LootMatched + ", missing on host " + LootMissing + ", area lists " + LootAllApplied
-                    + "; host: answers sent " + LootAnswersSent + ", takes " + LootTakes + " (" + LootItemsFound + " of " + LootItemsAsked + " item(s) found, " + LootTakesShort + " short)";
-                bool shortTakes = Session != null && Session.Mode == SessionMode.Host && LootTakesShort > 0;
-                if (w.Length > 1 && w[1] == "reset") { LootAsks = LootAnswered = LootTimeouts = LootLate = LootMatched = LootMissing = LootAllApplied = 0; LootAnswersSent = LootTakes = LootTakesShort = LootItemsAsked = LootItemsFound = 0; }
-                return (shortTakes ? "fail: a client's pick-up found fewer items in the host's loot than it took; " : "ok: ") + line;
+                    + "; host: answers sent " + LootAnswersSent + ", " + LootBook.Line();
+                bool reset = w.Length > 1 && w[1] == "reset";
+                // #190: a reset never fails for what was counted before it, and a refusal a scenario asked for is no fault.
+                string answer = LootBook.Answer(line, Session != null && Session.Mode == SessionMode.Host, reset);
+                if (reset) { LootAsks = LootAnswered = LootTimeouts = LootLate = LootMatched = LootMissing = LootAllApplied = 0; LootAnswersSent = 0; }
+                return answer;
+            }
+            if (w[0] == "fresh-counters")
+            {
+                // #190: the bot calls this on every copy before a scenario's first step, so no scenario inherits
+                // another's counters. Never a step, never a failure.
+                string before = "loot " + LootBook.Line() + ", lootwin refused " + LootwinRefusedTakes + ", bag failures " + LootwinMakeFailed;
+                bool carried = LootBook.Faults > 0 || LootwinMakeFailed > 0;   // only what no scenario asked for
+                LootAsks = LootAnswered = LootTimeouts = LootLate = LootMatched = LootMissing = LootAllApplied = 0; LootAnswersSent = 0;
+                LootBook.Reset();
+                LootwinResetCounters();
+                if (carried) Log("Co-op: test bot: scenario " + (w.Length > 1 ? w[1] : "?") + " starts with fresh loot counters; left behind by the steps before: " + before);
+                return "ok: fresh counters for scenario " + (w.Length > 1 ? w[1] : "?") + (carried ? " (left behind: " + before + ")" : "");
             }
             return null;
         }

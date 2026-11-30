@@ -32,6 +32,7 @@ expect-instep 30
 C lootwin-phantom-take opened any
 wait 6
 H lootwin-expect-refused 1
+H loot-stats
 C lootwin-stats
 H lootwin-stats
 expect-instep 30
