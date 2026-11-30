@@ -53,6 +53,13 @@ namespace KingmakerCoop
             // A prefix, because the method counts its own 'rolls' argument down. Quiet: the mod plays the same without it.
             Hook(harmony, "rng diagnostics: dice (report only)", typeof(RulebookEvent.Dice), "D", new[] { typeof(int), typeof(DiceType) }, "RngDicePrefix", true);
         }
+        /// <summary>Thread "soak": which save the game in progress came from, so a soak runs only on a soak or co-op save.</summary>
+        static void InstallSoakHooks(HarmonyInstance harmony)
+        {
+            // Real parameter name: Game.LoadGame(SaveInfo saveInfo) (public); every load goes through it (menu, load window, the mod's own).
+            Hook(harmony, "game load (a soak could not tell which save it runs on)", typeof(Kingmaker.Game), "LoadGame",
+                new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "SoakLoadPrefix", true);
+        }
         /// <summary>Turn-based combat (thread "turns"): clients follow the host's turns; end-turn and delay only for the owner.</summary>
         static void InstallTurnsHooks(HarmonyInstance harmony)
         {
@@ -122,12 +129,6 @@ namespace KingmakerCoop
         {
             Hook(harmony, "area part change (another player's copy would stay on the old floor, in darkness)", typeof(Kingmaker.Game), "Teleport",
                 new[] { typeof(Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint) }, "NothingPrefix", false, "PartsTeleportPostfix");
-        }
-
-        // Real parameter name: Game.Teleport(BlueprintAreaEnterPoint areaEnterPoint) (public).
-        static void PartsTeleportPostfix(Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint areaEnterPoint)
-        {
-            try { Main.Bridge.PartsAfterTeleport(areaEnterPoint); } catch (Exception ex) { Main.Bridge.Log("Area part hook failed: " + ex.Message); }
         }
 
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
@@ -327,6 +328,7 @@ namespace KingmakerCoop
             Safely("InstallStashHooks", () => InstallStashHooks(harmony));
             Safely("InstallIdsHooks", () => InstallIdsHooks(harmony));
             Safely("InstallLootwinHooks", () => InstallLootwinHooks(harmony));
+            Safely("InstallSoakHooks", () => InstallSoakHooks(harmony));
 #endif
             Safely("InstallNetHooks", () => InstallNetHooks(harmony));
             Safely("InstallLeaveHooks", () => InstallLeaveHooks(harmony));
@@ -462,6 +464,9 @@ namespace KingmakerCoop
                 if (original == null) throw new MissingMethodException(type.Name + "." + method + " not found");
                 MethodInfo patch = typeof(Hooks).GetMethod(prefix, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
                 MethodInfo after = postfix == null ? null : typeof(Hooks).GetMethod(postfix, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                // A misnamed or misplaced patch method used to install silently without it (the floors postfix did, 2026-11-29).
+                if (patch == null) throw new MissingMethodException("patch method Hooks." + prefix + " not found");
+                if (postfix != null && after == null) throw new MissingMethodException("patch method Hooks." + postfix + " not found");
                 string skip = GameBridge.HookcheckSkip(original, prefix, postfix);   // hookcheck: its feature is off for this run
                 if (skip != null) { _mod.Logger.Log("Co-op: hook not installed - " + label + ": " + skip); if (!quietIfMissing) _hookErrors.Add(label + ": not installed, " + skip); return false; }
                 harmony.Patch(original, prefix: new HarmonyMethod(patch), postfix: after == null ? null : new HarmonyMethod(after));
@@ -1180,6 +1185,13 @@ namespace KingmakerCoop
 
     static class Hooks
     {
+        // Moved from Main (2026-11-29): Hook() looks up patch methods in Hooks only, so in Main this postfix never ran.
+        // Real parameter name: Game.Teleport(BlueprintAreaEnterPoint areaEnterPoint) (public).
+        static void PartsTeleportPostfix(Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint areaEnterPoint)
+        {
+            try { Main.Bridge.PartsAfterTeleport(areaEnterPoint); } catch (Exception ex) { Main.Bridge.Log("Area part hook failed: " + ex.Message); }
+        }
+
 #if !COOP_STUBS
         static void SpendChargesPostfix(ItemEntity __instance, bool __result)
         {
@@ -1541,6 +1553,13 @@ namespace KingmakerCoop
 #endif
 
         static void NothingPrefix() { }
+#if !COOP_STUBS
+        // Thread "soak". Real parameter name: Game.LoadGame(SaveInfo saveInfo). Never skips the load.
+        static void SoakLoadPrefix(Kingmaker.EntitySystem.Persistence.SaveInfo saveInfo)
+        {
+            try { GameBridge.SoakSawLoad(saveInfo); } catch (Exception) { }
+        }
+#endif
 
         // Real parameter names: SelectAnswer(BlueprintAnswer answer, UnitEntityData manualUnitSelection).
         static void DialogAnsweredPostfix(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer)

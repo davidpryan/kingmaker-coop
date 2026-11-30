@@ -1,0 +1,1150 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace KingmakerCoop
+{
+    // Thread "soak": long unattended stress runs of the test bot. Game-free (no game or Steam types), tested in
+    // tests/SoakTest.cs. TestBot drives a soak with these pieces:
+    //   SoakPlan       the run.txt line "soak: <minutes> [seed <n>] [options]" (plus options in lag.txt after a '#')
+    //   SoakRandom     a seeded generator that gives the same numbers on every machine and runtime
+    //   SoakMenu       the weighted menu of safe actions
+    //   SoakGenerator  turns picks into script lines (H/C actions, waits, state checks, chaos events)
+    //   SoakStats      counts of the steps' results per kind
+    //   SoakFrames     frame times per minute
+    //   SoakLog        counts problem lines ("... failed: ...", exceptions) in this copy's Co-op log
+    //   SoakReport     builds the result file from the progress file (also after a crash)
+    //   SoakFiles      progress file names, recovery of runs that never ended
+
+    /// <summary>xorshift64*: the same sequence for a seed everywhere (System.Random's sequence is not promised across runtimes).</summary>
+    public sealed class SoakRandom
+    {
+        ulong _s;
+        public SoakRandom(long seed)
+        {
+            // splitmix64 of the seed, so small seeds (1, 2, 3) start far apart; never zero
+            ulong z = unchecked((ulong)seed + 0x9E3779B97F4A7C15UL);
+            z = unchecked((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL);
+            z = unchecked((z ^ (z >> 27)) * 0x94D049BB133111EBUL);
+            z ^= z >> 31;
+            _s = z == 0 ? 0x2545F4914F6CDD1DUL : z;
+        }
+        public ulong NextULong()
+        {
+            _s ^= _s >> 12; _s ^= _s << 25; _s ^= _s >> 27;
+            return unchecked(_s * 0x2545F4914F6CDD1DUL);
+        }
+        /// <summary>0 &lt;= result &lt; n (0 when n &lt;= 0).</summary>
+        public int Next(int n) { return n <= 0 ? 0 : (int)(NextULong() % (ulong)n); }
+        /// <summary>0 &lt;= result &lt; 1.</summary>
+        public double NextDouble() { return (NextULong() >> 11) * (1.0 / 9007199254740992.0); }
+        public double Range(double a, double b) { return a + (b - a) * NextDouble(); }
+    }
+
+    /// <summary>One network profile for the lag chaos: one-way latency and jitter in ms, loss in percent.</summary>
+    public struct SoakProfile
+    {
+        public double LatencyMs, JitterMs, LossPercent;
+        public SoakProfile(double latency, double jitter, double loss) { LatencyMs = latency; JitterMs = jitter; LossPercent = loss; }
+        public override string ToString()
+        {
+            return Num(LatencyMs) + "/" + Num(JitterMs) + "/" + Num(LossPercent);
+        }
+        internal static string Num(double v) { return v.ToString("0.###", CultureInfo.InvariantCulture); }
+    }
+
+    /// <summary>
+    /// What a soak does. run.txt: "soak: &lt;minutes&gt; [seed &lt;n&gt;] [lag-every &lt;min&gt;] [profiles a/b/c,a/b/c...]
+    /// [disconnect-every &lt;min&gt;] [radius &lt;m&gt;] [parts] [&lt;kind&gt;=&lt;weight&gt; ...]". The same options may follow a '#'
+    /// in autotest/lag.txt as "# soak: lag-every 20 profiles ..." (the soak line wins where both say something).
+    /// </summary>
+    public sealed class SoakPlan
+    {
+        public double Minutes = 60;
+        public long Seed = 1;
+        public bool SeedGiven;
+        public double LagEveryMinutes;          // 0 = no lag changes
+        public List<SoakProfile> Profiles = new List<SoakProfile>();
+        public double DisconnectEveryMinutes;   // 0 = no forced disconnects
+        public double Radius = 6;               // metres a walk goes from where the soak started
+        public bool Parts;                      // area-part moves (same-area teleports between enter points)
+        public Dictionary<string, double> Weights = new Dictionary<string, double>(StringComparer.Ordinal);
+
+        public const double MaxMinutes = 24 * 60;
+        public static readonly SoakProfile[] DefaultProfiles = { new SoakProfile(0, 0, 0), new SoakProfile(80, 20, 1), new SoakProfile(150, 50, 5), new SoakProfile(300, 100, 10) };
+
+        public static bool IsSoakLine(string line)
+        {
+            return line != null && line.TrimStart().StartsWith("soak:", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Reads the soak line and (optionally) lag.txt's "# soak: ..." options. Null with a reason when it cannot.</summary>
+        public static SoakPlan Parse(string line, string lagText, out string error)
+        {
+            error = null;
+            var plan = new SoakPlan();
+            if (!IsSoakLine(line)) { error = "not a soak line"; return null; }
+            string extra = LagOptions(lagText);
+            if (extra != null && !plan.Read(extra, false, out error)) { error = "lag.txt: " + error; return null; }
+            if (!plan.Read(line.TrimStart().Substring(5), true, out error)) return null;
+            if (plan.LagEveryMinutes > 0 && plan.Profiles.Count == 0) plan.Profiles.AddRange(DefaultProfiles);
+            return plan;
+        }
+
+        /// <summary>The text after "soak:" in a '#' comment of lag.txt, or null.</summary>
+        static string LagOptions(string lagText)
+        {
+            if (string.IsNullOrEmpty(lagText)) return null;
+            foreach (string raw in lagText.Split('\n'))
+            {
+                int hash = raw.IndexOf('#');
+                if (hash < 0) continue;
+                string rest = raw.Substring(hash + 1).Trim();
+                if (rest.StartsWith("soak:", StringComparison.OrdinalIgnoreCase)) return rest.Substring(5);
+            }
+            return null;
+        }
+
+        bool Read(string text, bool main, out string error)
+        {
+            error = null;
+            string[] w = text.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            int i = 0;
+            if (main)
+            {
+                double minutes;
+                if (w.Length == 0 || !TryNum(w[0], out minutes) || minutes <= 0 || minutes > MaxMinutes) { error = "soak: needs the minutes first (1 to " + MaxMinutes + "), e.g. 'soak: 480 seed 7'"; return false; }
+                Minutes = minutes; i = 1;
+            }
+            for (; i < w.Length; i++)
+            {
+                string k = w[i].ToLowerInvariant();
+                double v;
+                if (k == "parts") { Parts = true; continue; }
+                if (k.Contains("="))
+                {
+                    string kind = k.Substring(0, k.IndexOf('='));
+                    if (!TryNum(k.Substring(k.IndexOf('=') + 1), out v) || v < 0) { error = "weight for '" + kind + "' must be a number of 0 or more"; return false; }
+                    if (!SoakMenu.Kinds.Contains(kind)) { error = "no action kind '" + kind + "' (kinds: " + string.Join(", ", SoakMenu.Kinds.ToArray()) + ")"; return false; }
+                    Weights[kind] = v; continue;
+                }
+                if (Array.IndexOf(ValueOptions, k) < 0) { error = "unknown soak option '" + w[i] + "' (seed, lag-every, profiles, disconnect-every, radius, parts, <kind>=<weight>)"; return false; }
+                if (i + 1 >= w.Length) { error = "'" + w[i] + "' needs a value after it"; return false; }
+                string val = w[++i];
+                if (k == "profiles")
+                {
+                    var list = new List<SoakProfile>();
+                    foreach (string p in val.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        string[] n = p.Split('/');
+                        double a = 0, b = 0, c = 0;
+                        if (n.Length < 1 || n.Length > 3 || !TryNum(n[0], out a) || (n.Length > 1 && !TryNum(n[1], out b)) || (n.Length > 2 && !TryNum(n[2], out c)) || a < 0 || b < 0 || c < 0 || c > 90)
+                        { error = "profiles are latency/jitter/loss in ms, ms and percent, comma separated (e.g. 0/0/0,150/50/5), not '" + p + "'"; return false; }
+                        list.Add(new SoakProfile(a, Math.Min(b, a), c));
+                    }
+                    if (list.Count == 0) { error = "profiles needs at least one latency/jitter/loss"; return false; }
+                    Profiles = list; continue;
+                }
+                if (!TryNum(val, out v)) { error = "'" + w[i - 1] + "' needs a number, not '" + val + "'"; return false; }
+                switch (k)
+                {
+                    case "seed": Seed = (long)v; SeedGiven = true; break;
+                    case "lag-every": if (v < 1 && v != 0) { error = "lag-every is at least 1 minute (0 = off)"; return false; } LagEveryMinutes = v; break;
+                    case "disconnect-every": if (v < 2 && v != 0) { error = "disconnect-every is at least 2 minutes (0 = off)"; return false; } DisconnectEveryMinutes = v; break;
+                    case "radius": if (v < 1 || v > 30) { error = "radius is 1 to 30 metres"; return false; } Radius = v; break;
+                    default: error = "unknown soak option '" + w[i - 1] + "' (seed, lag-every, profiles, disconnect-every, radius, parts, <kind>=<weight>)"; return false;
+                }
+            }
+            return true;
+        }
+
+        static readonly string[] ValueOptions = { "seed", "lag-every", "profiles", "disconnect-every", "radius" };
+
+        static bool TryNum(string s, out double v)
+        {
+            return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v) && !double.IsNaN(v) && !double.IsInfinity(v);
+        }
+
+        public string Describe()
+        {
+            var parts = new List<string> { "minutes=" + SoakProfile.Num(Minutes), "seed=" + Seed, "radius=" + SoakProfile.Num(Radius) };
+            if (LagEveryMinutes > 0) parts.Add("lag-every=" + SoakProfile.Num(LagEveryMinutes) + " profiles=" + string.Join(",", Profiles.Select(p => p.ToString()).ToArray()));
+            if (DisconnectEveryMinutes > 0) parts.Add("disconnect-every=" + SoakProfile.Num(DisconnectEveryMinutes));
+            if (Parts) parts.Add("parts");
+            foreach (var kv in Weights.OrderBy(k => k.Key, StringComparer.Ordinal)) parts.Add(kv.Key + "=" + SoakProfile.Num(kv.Value));
+            return string.Join(" ", parts.ToArray());
+        }
+    }
+
+    /// <summary>The weighted menu of safe actions. Every kind maps to bot actions that already exist (see SoakGenerator).</summary>
+    public sealed class SoakMenu
+    {
+        /// <summary>Default weights. "parts" is 0 unless the plan says "parts".</summary>
+        public static readonly KeyValuePair<string, double>[] Defaults =
+        {
+            new KeyValuePair<string, double>("walk.host", 20),
+            new KeyValuePair<string, double>("walk.client", 20),
+            new KeyValuePair<string, double>("check", 8),
+            new KeyValuePair<string, double>("pause.host", 4),
+            new KeyValuePair<string, double>("pause.client", 4),
+            new KeyValuePair<string, double>("loot.host", 3),
+            new KeyValuePair<string, double>("loot.client", 5),
+            new KeyValuePair<string, double>("stash.host", 3),
+            new KeyValuePair<string, double>("stash.client", 5),
+            new KeyValuePair<string, double>("save", 2),
+            new KeyValuePair<string, double>("handoff", 1),
+            new KeyValuePair<string, double>("rest", 2),
+            new KeyValuePair<string, double>("rejoin", 1),
+            new KeyValuePair<string, double>("parts", 0),
+        };
+        public static readonly List<string> Kinds = Defaults.Select(d => d.Key).ToList();
+
+        readonly List<KeyValuePair<string, double>> _entries = new List<KeyValuePair<string, double>>();
+        public double Total { get; private set; }
+
+        public SoakMenu(IEnumerable<KeyValuePair<string, double>> entries)
+        {
+            foreach (var e in entries) if (e.Value > 0) { _entries.Add(e); Total += e.Value; }
+        }
+
+        public static SoakMenu For(SoakPlan plan)
+        {
+            return new SoakMenu(Defaults.Select(d =>
+            {
+                double w;
+                if (plan.Weights.TryGetValue(d.Key, out w)) return new KeyValuePair<string, double>(d.Key, w);
+                if (d.Key == "parts" && plan.Parts) return new KeyValuePair<string, double>(d.Key, 3);
+                return d;
+            }));
+        }
+
+        /// <summary>A kind by weight; only kinds <paramref name="allowed"/> accepts (null = all). Null if none is left.</summary>
+        public string Pick(SoakRandom random, Func<string, bool> allowed = null)
+        {
+            var usable = allowed == null ? _entries : _entries.Where(e => allowed(e.Key)).ToList();
+            double total = usable.Sum(e => e.Value);
+            if (usable.Count == 0 || total <= 0) return null;
+            double r = random.NextDouble() * total;
+            foreach (var e in usable) { if (r < e.Value) return e.Key; r -= e.Value; }
+            return usable[usable.Count - 1].Key;
+        }
+    }
+
+    /// <summary>One script line and the kind of action it belongs to.</summary>
+    public struct SoakLine
+    {
+        public string Line, Kind;
+        public SoakLine(string line, string kind) { Line = line; Kind = kind; }
+        public override string ToString() { return Line; }
+    }
+
+    /// <summary>
+    /// Makes the soak's script lines, a few at a time. Each action is followed by a short wait; every fifth action
+    /// (and every "check") by a state check. Chaos events come first when due. Party members are given by their
+    /// number in the party list, split by who owns them.
+    /// </summary>
+    public sealed class SoakGenerator
+    {
+        public readonly SoakPlan Plan;
+        readonly SoakRandom _random;
+        readonly SoakMenu _menu;
+        int _actions, _profile;
+        double _nextLagAt, _nextDropAt;
+        public SoakProfile? CurrentProfile { get; private set; }
+
+        public SoakGenerator(SoakPlan plan)
+        {
+            Plan = plan;
+            _random = new SoakRandom(plan.Seed);
+            _menu = SoakMenu.For(plan);
+            _nextLagAt = plan.LagEveryMinutes > 0 ? 0 : double.MaxValue;   // the first profile at once
+            _nextDropAt = plan.DisconnectEveryMinutes > 0 ? plan.DisconnectEveryMinutes : double.MaxValue;
+        }
+
+        /// <summary>Lines run once before the random actions (after any lines run.txt has after the soak line).</summary>
+        public static List<SoakLine> Preamble()
+        {
+            return new List<SoakLine>
+            {
+                new SoakLine("H soak-begin", "setup"), new SoakLine("C soak-begin", "setup"),
+                new SoakLine("H assign 0 C", "setup"), new SoakLine("wait 3", "setup"), new SoakLine("expect-instep 30", "setup"),
+            };
+        }
+
+        /// <summary>The next lines at <paramref name="minute"/> of the soak.</summary>
+        public List<SoakLine> Next(double minute, IList<int> hostUnits, IList<int> clientUnits)
+        {
+            var lines = new List<SoakLine>();
+            var inv = CultureInfo.InvariantCulture;
+            if (minute >= _nextLagAt && Plan.Profiles.Count > 0)
+            {
+                SoakProfile p = Plan.Profiles[_profile % Plan.Profiles.Count];
+                _profile++;
+                _nextLagAt = minute + Plan.LagEveryMinutes;
+                CurrentProfile = p;
+                string args = SoakProfile.Num(p.LatencyMs) + " " + SoakProfile.Num(p.JitterMs) + " " + SoakProfile.Num(p.LossPercent);
+                lines.Add(new SoakLine("H soak-lag " + args, "chaos.lag"));
+                lines.Add(new SoakLine("C soak-lag " + args, "chaos.lag"));
+                lines.Add(new SoakLine("wait 5", "chaos.lag"));
+                lines.Add(new SoakLine("expect-instep 60", "chaos.lag"));
+                return lines;
+            }
+            if (minute >= _nextDropAt)
+            {
+                _nextDropAt = minute + Plan.DisconnectEveryMinutes;
+                lines.Add(new SoakLine("C soak-drop", "chaos.drop"));
+                lines.Add(new SoakLine("wait 5", "chaos.drop"));
+                lines.Add(new SoakLine("expect-instep 90", "chaos.drop"));
+                return lines;
+            }
+
+            Func<string, bool> allowed = k =>
+                (!k.EndsWith(".host") || hostUnits.Count > 0) && (!k.EndsWith(".client") || clientUnits.Count > 0) || k.StartsWith("pause.");
+            string kind = _menu.Pick(_random, allowed) ?? "check";
+            bool host = kind.EndsWith(".host");
+            string side = host ? "H" : "C";
+            IList<int> units = host ? hostUnits : clientUnits;
+            int unit = units.Count > 0 ? units[_random.Next(units.Count)] : 0;
+            switch (kind)
+            {
+                case "walk.host":
+                case "walk.client":
+                {
+                    // a point in a disc around where the soak started (soak-walk adds the start position)
+                    double angle = _random.NextDouble() * Math.PI * 2, dist = Math.Sqrt(_random.NextDouble()) * Plan.Radius;
+                    lines.Add(new SoakLine(side + " soak-walk " + unit + " " + (Math.Cos(angle) * dist).ToString("0.0", inv) + " " + (Math.Sin(angle) * dist).ToString("0.0", inv), kind));
+                    break;
+                }
+                case "pause.host":
+                case "pause.client":
+                    lines.Add(new SoakLine(side + " pause", kind));
+                    lines.Add(new SoakLine("wait " + (1 + _random.Next(4)), kind));
+                    lines.Add(new SoakLine(side + " unpause", kind));
+                    break;
+                case "loot.host":
+                case "loot.client":
+                    lines.Add(new SoakLine(side + " loot-chest " + unit, kind));
+                    lines.Add(new SoakLine("wait 6", kind));
+                    lines.Add(new SoakLine(side + " take-all", kind));
+                    break;
+                case "stash.host":
+                case "stash.client":
+                    lines.Add(new SoakLine(side + " soak-stash-put", kind));
+                    lines.Add(new SoakLine("wait 3", kind));
+                    lines.Add(new SoakLine("expect-instep 30", kind));
+                    lines.Add(new SoakLine(side + " soak-stash-take", kind));
+                    break;
+                case "save": lines.Add(new SoakLine("H recover-ready-save", kind)); break;
+                case "handoff":
+                    lines.Add(new SoakLine("H handoff", kind));
+                    lines.Add(new SoakLine("wait 45", kind));
+                    lines.Add(new SoakLine("expect-instep 60", kind));
+                    break;
+                case "rest": lines.Add(new SoakLine("H rest", kind)); break;
+                case "rejoin":
+                    lines.Add(new SoakLine("C rejoin " + (3 + _random.Next(8)), kind));
+                    lines.Add(new SoakLine("expect-instep 60", kind));
+                    break;
+                case "parts":
+                    lines.Add(new SoakLine("H soak-part " + _random.Next(1000), kind));
+                    lines.Add(new SoakLine("wait 8", kind));
+                    lines.Add(new SoakLine("expect-instep 45", kind));
+                    break;
+                default:   // "check"
+                    lines.Add(new SoakLine("expect-instep 30", "check"));
+                    return lines;
+            }
+            _actions++;
+            lines.Add(new SoakLine("wait " + (2 + _random.Next(5)), kind));
+            if (_actions % 5 == 0 && !lines.Any(l => l.Line.StartsWith("expect-instep", StringComparison.Ordinal))) lines.Add(new SoakLine("expect-instep 30", "check"));
+            return lines;
+        }
+    }
+
+    /// <summary>Results of the soak's steps per kind: ok, skipped (nothing to do there now) or failed.</summary>
+    public sealed class SoakStats
+    {
+        public sealed class Count { public int Ok, Skipped, Failed; }
+        public readonly SortedDictionary<string, Count> Kinds = new SortedDictionary<string, Count>(StringComparer.Ordinal);
+        public int Steps, Ok, Skipped, Failed, CheckSteps, CheckFailed;
+
+        /// <summary>Failures that only mean "nothing to do here now" (an empty area, a refusal the game gives by design).</summary>
+        static readonly string[] Benign =
+        {
+            "no container with anything in it", "nothing was opened to take from", "no loose item", "nothing in the shared stash",
+            "nothing the soak put", "the party is in combat", "no other enter point", "is not in a game yet", "cannot rest in mode",
+            "only the host keeps a save ready", "no body with anything",
+        };
+
+        public static bool IsBenign(string result)
+        {
+            if (result == null) return false;
+            foreach (string b in Benign) if (result.IndexOf(b, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return false;
+        }
+
+        /// <summary>Notes one step. Returns "ok", "skipped" or "failed".</summary>
+        public string Note(string kind, bool ok, string text, bool isCheck)
+        {
+            Count c;
+            if (!Kinds.TryGetValue(kind ?? "?", out c)) Kinds[kind ?? "?"] = c = new Count();
+            Steps++;
+            string verdict = ok ? "ok" : IsBenign(text) ? "skipped" : "failed";
+            if (verdict == "ok") { c.Ok++; Ok++; } else if (verdict == "skipped") { c.Skipped++; Skipped++; } else { c.Failed++; Failed++; }
+            if (isCheck) { CheckSteps++; if (!ok) CheckFailed++; }
+            return verdict;
+        }
+
+        /// <summary>The counts as sample keys (act.&lt;kind&gt;.ok / .skipped / .failed), cumulative.</summary>
+        public void AddTo(Dictionary<string, double> sample)
+        {
+            foreach (var kv in Kinds)
+            {
+                sample["act." + kv.Key + ".ok"] = kv.Value.Ok;
+                sample["act." + kv.Key + ".skipped"] = kv.Value.Skipped;
+                sample["act." + kv.Key + ".failed"] = kv.Value.Failed;
+            }
+            sample["steps.checks"] = CheckSteps;
+            sample["steps.checks.failed"] = CheckFailed;
+        }
+    }
+
+    /// <summary>Frame times of one minute: average and worst.</summary>
+    public sealed class SoakFrames
+    {
+        double _sum, _max; int _n;
+        public void Add(float dt) { if (dt <= 0) return; _sum += dt; _n++; if (dt > _max) _max = dt; }
+        /// <summary>frame.avg_ms, frame.max_ms and frame.count for the time since the last call; then starts again.</summary>
+        public void TakeInto(Dictionary<string, double> sample)
+        {
+            sample["frame.avg_ms"] = _n > 0 ? Math.Round(_sum / _n * 1000, 2) : 0;
+            sample["frame.max_ms"] = Math.Round(_max * 1000, 1);
+            sample["frame.count"] = _n;
+            _sum = 0; _max = 0; _n = 0;
+        }
+    }
+
+    /// <summary>
+    /// Counts problem lines in this copy's Co-op log while a soak runs (GameBridge.Log calls Note). A line counts as an
+    /// exception when it holds "Exception", as a failure when it holds " failed: " or " failed - ". The first
+    /// distinct lines (numbers blanked) are kept, with how often each came.
+    /// </summary>
+    public static class SoakLog
+    {
+        static readonly object Lock = new object();
+        public static bool Active;
+        public static int Exceptions, Failures;
+        public const int KeepDistinct = 40;
+        static readonly Dictionary<string, int> _seen = new Dictionary<string, int>(StringComparer.Ordinal);
+        static readonly List<string> _order = new List<string>();
+        static readonly Queue<string> _fresh = new Queue<string>();
+
+        public static void Start() { lock (Lock) { Active = true; Exceptions = 0; Failures = 0; _seen.Clear(); _order.Clear(); _fresh.Clear(); } }
+        public static void Stop() { lock (Lock) Active = false; }
+
+        public static bool IsException(string line) { return line != null && line.IndexOf("Exception", StringComparison.Ordinal) >= 0; }
+        public static bool IsFailure(string line) { return line != null && (line.IndexOf(" failed: ", StringComparison.Ordinal) >= 0 || line.IndexOf(" failed - ", StringComparison.Ordinal) >= 0); }
+
+        public static void Note(string line)
+        {
+            if (!Active || line == null) return;
+            // The bot's own step lines quote results ("fail: ..."); its "run failed:" and "poll failed:" still count.
+            if (line.StartsWith("BOT PASS", StringComparison.Ordinal) || line.StartsWith("BOT FAIL", StringComparison.Ordinal) || line.StartsWith("BOT step", StringComparison.Ordinal)) return;
+            bool ex = IsException(line), fail = !ex && IsFailure(line);
+            if (!ex && !fail) return;
+            lock (Lock)
+            {
+                if (ex) Exceptions++; else Failures++;
+                string first = line.Split('\n')[0];
+                if (first.Length > 240) first = first.Substring(0, 240);
+                string key = Blank(first);
+                int n;
+                if (_seen.TryGetValue(key, out n)) { _seen[key] = n + 1; return; }
+                if (_order.Count >= KeepDistinct) return;
+                _seen[key] = 1; _order.Add(key);
+                _fresh.Enqueue((ex ? "exception " : "failure ") + first);
+            }
+        }
+
+        /// <summary>Keeps a distinct line for the report without counting it (the caller counts it elsewhere).</summary>
+        public static void Keep(string text)
+        {
+            if (!Active || text == null) return;
+            lock (Lock)
+            {
+                string first = text.Split('\n')[0];
+                if (first.Length > 240) first = first.Substring(0, 240);
+                string key = Blank(first);
+                int n;
+                if (_seen.TryGetValue(key, out n)) { _seen[key] = n + 1; return; }
+                if (_order.Count >= KeepDistinct) return;
+                _seen[key] = 1; _order.Add(key);
+                _fresh.Enqueue(first);
+            }
+        }
+
+        /// <summary>Distinct lines not taken before (each is handed out once).</summary>
+        public static List<string> TakeFresh()
+        {
+            lock (Lock) { var l = _fresh.ToList(); _fresh.Clear(); return l; }
+        }
+
+        static string Blank(string s)
+        {
+            var b = new StringBuilder(s.Length);
+            bool digits = false;
+            foreach (char c in s)
+            {
+                if (char.IsDigit(c)) { if (!digits) b.Append('#'); digits = true; }
+                else { b.Append(c); digits = false; }
+            }
+            return b.ToString();
+        }
+    }
+
+    /// <summary>Which saves a soak may run on: ones named "Coop soak..." (made for it) or the mod's own co-op saves.</summary>
+    public static class SoakSaves
+    {
+        public const string SoakName = "Coop soak", SyncName = "Coop sync";
+
+        public static bool IsSoakSave(string name, string file)
+        {
+            return Starts(name, SoakName) || Has(file, "Coop_soak") || Has(file, "Coop soak");
+        }
+
+        public static bool Allowed(string name, string file)
+        {
+            return IsSoakSave(name, file) || Starts(name, SyncName) || Has(file, "Coop_sync") || Has(file, "Coop sync");
+        }
+
+        static bool Starts(string s, string what) { return s != null && s.TrimStart().StartsWith(what, StringComparison.OrdinalIgnoreCase); }
+        static bool Has(string s, string what) { return s != null && Path.GetFileName(s).IndexOf(what, StringComparison.OrdinalIgnoreCase) >= 0; }
+    }
+
+    /// <summary>Progress file lines: "KEY k=v k=v ..." and the sample encoding.</summary>
+    public static class SoakFiles
+    {
+        public static string ProgressFile(string folder, string runId) { return Path.Combine(folder, "soak-progress-" + runId + ".txt"); }
+        public static string ResultFile(string folder, string runId) { return Path.Combine(folder, "result-" + runId + ".txt"); }
+
+        public static void Append(string file, string line)
+        {
+            try { File.AppendAllText(file, line + Environment.NewLine); } catch (Exception) { }
+        }
+
+        /// <summary>"k=v k=v" with invariant numbers, keys sorted. Spaces and '=' in keys become '_'.</summary>
+        public static string Encode(Dictionary<string, double> sample)
+        {
+            return string.Join(" ", sample.OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                .Select(kv => kv.Key.Replace(' ', '_').Replace('=', '_') + "=" + kv.Value.ToString("R", CultureInfo.InvariantCulture)).ToArray());
+        }
+
+        public static Dictionary<string, double> Decode(string text)
+        {
+            var m = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (string part in (text ?? "").Split(new[] { ' ', ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int eq = part.IndexOf('=');
+                double v;
+                if (eq > 0 && double.TryParse(part.Substring(eq + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out v)) m[part.Substring(0, eq)] = v;
+            }
+            return m;
+        }
+
+        /// <summary>The value of "key=..." in a line of words, or null.</summary>
+        public static string Word(string line, string key)
+        {
+            foreach (string w in line.Split(' ')) if (w.StartsWith(key + "=", StringComparison.Ordinal)) return w.Substring(key.Length + 1);
+            return null;
+        }
+
+        /// <summary>The run id in a progress file's SOAK-START line, and the process that wrote it.</summary>
+        public static bool ReadStart(string[] lines, out string runId, out string pid)
+        {
+            runId = null; pid = null;
+            string start = lines.FirstOrDefault(l => l.StartsWith("SOAK-START ", StringComparison.Ordinal));
+            if (start == null) return false;
+            runId = Word(start, "id"); pid = Word(start, "pid");
+            return runId != null;
+        }
+
+        /// <summary>
+        /// Soaks that never ended (no SOAK-END, no result file) and whose progress file has been quiet for
+        /// <paramref name="quietMinutes"/>: their result is written from the progress file. Returns the run ids.
+        /// </summary>
+        public static List<string> RecoverAll(string folder, double quietMinutes, string skipRunId)
+        {
+            var done = new List<string>();
+            if (!Directory.Exists(folder)) return done;
+            foreach (string file in Directory.GetFiles(folder, "soak-progress-*.txt"))
+            {
+                try
+                {
+                    if ((DateTime.UtcNow - File.GetLastWriteTimeUtc(file)).TotalMinutes < quietMinutes) continue;
+                    string[] lines = File.ReadAllLines(file);
+                    string id, pid;
+                    if (!ReadStart(lines, out id, out pid) || id == skipRunId) continue;
+                    if (lines.Any(l => l.StartsWith("SOAK-END ", StringComparison.Ordinal)) || File.Exists(ResultFile(folder, id))) continue;
+                    Recover(folder, file, lines, id);
+                    done.Add(id);
+                }
+                catch (Exception) { }
+            }
+            return done;
+        }
+
+        /// <summary>Ends a progress file that never ended and writes its result.</summary>
+        public static void Recover(string folder, string file, string[] lines, string id)
+        {
+            const string why = "no clean end: the game stopped, crashed or was closed during the soak; recovered from the progress file at the next start";
+            Append(file, "SOAK-END recovered=1 reason=" + why.Replace(' ', '_'));
+            var all = lines.Concat(new[] { "SOAK-END recovered=1 reason=" + why.Replace(' ', '_') }).ToArray();
+            var report = SoakReport.Build(all);
+            File.WriteAllLines(ResultFile(folder, id), new[] { "run " + id + " stopped early: " + why }.Concat(report).ToArray());
+        }
+    }
+
+    /// <summary>
+    /// Turns a progress file into the result's SOAK lines. Progress lines:
+    ///   SOAK-START id=.. pid=.. started=.. plan=..           (plan words follow)
+    ///   SOAK-MIN side=host|client m=&lt;minute&gt; t=&lt;seconds&gt; k=v ...   cumulative counters and levels
+    ///   SOAK-FAIL m=.. kind=.. &lt;text&gt;                           a failed step
+    ///   SOAK-EXC side=.. &lt;text&gt;                                a distinct problem line from a Co-op log
+    ///   SOAK-NOTE &lt;text&gt;                                       anything else worth keeping (chaos, stop checks)
+    ///   SOAK-END reason=&lt;words_with_underscores&gt; [recovered=1]
+    /// Counters (keys not listed in Levels and not frame.*) are summed over rises, so a copy whose counters started
+    /// again from zero (a mod reload) is still counted right.
+    /// </summary>
+    public static class SoakReport
+    {
+        /// <summary>Keys that are levels (a value now), not counters.</summary>
+        public static bool IsLevel(string key)
+        {
+            return key.StartsWith("mem.", StringComparison.Ordinal) || key.StartsWith("frame.", StringComparison.Ordinal) || key.EndsWith("_ms", StringComparison.Ordinal)
+                || key.StartsWith("soak.", StringComparison.Ordinal) || key.StartsWith("lag.", StringComparison.Ordinal) || key == "players";
+        }
+
+        sealed class Sample { public double T; public Dictionary<string, double> V; }
+
+        static double Rise(List<Sample> s, string key)
+        {
+            double total = 0, last = double.NaN;
+            foreach (Sample x in s)
+            {
+                double v;
+                if (!x.V.TryGetValue(key, out v)) continue;
+                if (!double.IsNaN(last)) total += v >= last ? v - last : v;   // went down: counting started again
+                last = v;
+            }
+            return total;
+        }
+
+        /// <summary>Rise of a counter between the samples at index a and b (inclusive range of samples).</summary>
+        static double RiseBetween(List<Sample> s, int a, int b, string key) { return a >= b ? 0 : Rise(s.GetRange(a, b - a + 1), key); }
+
+        static List<double> Levels(List<Sample> s, string key, out List<double> times)
+        {
+            var l = new List<double>(); times = new List<double>();
+            foreach (Sample x in s) { double v; if (x.V.TryGetValue(key, out v)) { l.Add(v); times.Add(x.T); } }
+            return l;
+        }
+
+        /// <summary>Least-squares slope of v over t (per hour), 0 with fewer than 3 points.</summary>
+        public static double SlopePerHour(IList<double> t, IList<double> v)
+        {
+            int n = Math.Min(t.Count, v.Count);
+            if (n < 3) return 0;
+            double mt = 0, mv = 0;
+            for (int i = 0; i < n; i++) { mt += t[i]; mv += v[i]; }
+            mt /= n; mv /= n;
+            double num = 0, den = 0;
+            for (int i = 0; i < n; i++) { num += (t[i] - mt) * (v[i] - mv); den += (t[i] - mt) * (t[i] - mt); }
+            return den <= 0 ? 0 : num / den * 3600;
+        }
+
+        static string F(double v, string fmt = "0.##") { return v.ToString(fmt, CultureInfo.InvariantCulture); }
+
+        static double AvgOfTail(List<double> v, bool first)
+        {
+            if (v.Count == 0) return 0;
+            int n = Math.Max(1, v.Count / 10);
+            return (first ? v.Take(n) : v.Skip(v.Count - n)).Average();
+        }
+
+        public static List<string> Build(IEnumerable<string> progress)
+        {
+            var lines = progress.ToList();
+            var outp = new List<string>();
+            var flags = new List<string>();
+            string start = lines.FirstOrDefault(l => l.StartsWith("SOAK-START ", StringComparison.Ordinal)) ?? "SOAK-START";
+            string end = lines.LastOrDefault(l => l.StartsWith("SOAK-END ", StringComparison.Ordinal));
+            string reason = end == null ? "(no end line)" : (SoakFiles.Word(end, "reason") ?? "?").Replace('_', ' ');
+            bool timeUp = reason.StartsWith("time is up", StringComparison.Ordinal);
+            int planAt = start.IndexOf(" plan=", StringComparison.Ordinal);
+            outp.Add("SOAK plan " + (planAt >= 0 ? start.Substring(planAt + 6) : "(unknown)"));
+            outp.Add("SOAK end " + reason + (end != null && end.Contains("recovered=1") ? " [recovered]" : ""));
+            if (!timeUp) flags.Add("stopped early: " + reason);
+
+            var sides = new Dictionary<string, List<Sample>>(StringComparer.Ordinal) { { "host", new List<Sample>() }, { "client", new List<Sample>() } };
+            foreach (string l in lines.Where(x => x.StartsWith("SOAK-MIN ", StringComparison.Ordinal)))
+            {
+                string side = SoakFiles.Word(l, "side") ?? "host";
+                double t;
+                if (!double.TryParse(SoakFiles.Word(l, "t") ?? "", NumberStyles.Float, CultureInfo.InvariantCulture, out t)) continue;
+                List<Sample> list;
+                if (!sides.TryGetValue(side, out list)) sides[side] = list = new List<Sample>();
+                Dictionary<string, double> v = SoakFiles.Decode(l.Substring(9));
+                list.Add(new Sample { T = t, V = v });
+            }
+            List<Sample> host = sides["host"];
+            double minutes = host.Count > 0 ? (host[host.Count - 1].T - host[0].T) / 60.0 : 0;
+            outp.Add("SOAK minutes=" + F(minutes, "0.0") + " samples host=" + host.Count + " client=" + sides["client"].Count);
+
+            // actions per kind (the host counts both sides' steps); cumulative, so the last sample has the totals
+            Sample last = host.Count > 0 ? host[host.Count - 1] : null;
+            int ok = 0, skipped = 0, failed = 0;
+            if (last != null)
+            {
+                var kinds = last.V.Keys.Where(k => k.StartsWith("act.", StringComparison.Ordinal) && k.EndsWith(".ok", StringComparison.Ordinal))
+                    .Select(k => k.Substring(4, k.Length - 7)).OrderBy(k => k, StringComparer.Ordinal).ToList();
+                foreach (string k in kinds)
+                {
+                    double o, s, f;
+                    last.V.TryGetValue("act." + k + ".ok", out o); last.V.TryGetValue("act." + k + ".skipped", out s); last.V.TryGetValue("act." + k + ".failed", out f);
+                    ok += (int)o; skipped += (int)s; failed += (int)f;
+                    outp.Add("SOAK action " + k + " ok=" + F(o, "0") + " skipped=" + F(s, "0") + " failed=" + F(f, "0"));
+                }
+            }
+            outp.Add("SOAK steps ok=" + ok + " skipped=" + skipped + " failed=" + failed);
+            if (ok + failed >= 20 && failed > 0.1 * (ok + failed)) flags.Add("many failed steps: " + failed + " of " + (ok + failed) + " (skipped ones not counted)");
+
+            foreach (var kv in sides)
+            {
+                string side = kv.Key;
+                List<Sample> s = kv.Value;
+                if (s.Count == 0) { outp.Add("SOAK " + side + " no samples"); continue; }
+                double checks = Rise(s, "statecheck.done"), differ = Rise(s, "statecheck.differing");
+                int mid = s.Count / 2;
+                double c1 = RiseBetween(s, 0, mid, "statecheck.done"), d1 = RiseBetween(s, 0, mid, "statecheck.differing");
+                double c2 = RiseBetween(s, mid, s.Count - 1, "statecheck.done"), d2 = RiseBetween(s, mid, s.Count - 1, "statecheck.differing");
+                double r1 = c1 > 0 ? d1 / c1 : 0, r2 = c2 > 0 ? d2 / c2 : 0;
+                outp.Add("SOAK " + side + " statechecks done=" + F(checks, "0") + " differing=" + F(differ, "0") + " rate first-half=" + F(r1, "0.###") + " second-half=" + F(r2, "0.###"));
+                if (c2 >= 20 && r2 > 0.05 && r2 > 2 * r1) flags.Add(side + ": state-check mismatch rate rising (" + F(r1, "0.###") + " -> " + F(r2, "0.###") + ")");
+                outp.Add("SOAK " + side + " repairs asked=" + F(Rise(s, "story.repairs.asked"), "0") + " applied=" + F(Rise(s, "story.repairs.applied"), "0")
+                    + " resyncs=" + F(Rise(s, "story.resyncs"), "0") + " saves-loaded=" + F(Rise(s, "saves.loaded"), "0"));
+                outp.Add("SOAK " + side + " catchups asked=" + F(Rise(s, "catchup.asked"), "0") + " applied=" + F(Rise(s, "catchup.applied"), "0") + " fell-back=" + F(Rise(s, "catchup.fallback"), "0")
+                    + " refusals sent=" + F(Rise(s, "refusals.sent"), "0") + " received=" + F(Rise(s, "refusals.received"), "0"));
+                outp.Add("SOAK " + side + " glides started=" + F(Rise(s, "glides.started"), "0") + " teleported=" + F(Rise(s, "glides.teleported"), "0")
+                    + " corrections moved=" + F(Rise(s, "corr.moved"), "0") + " hp=" + F(Rise(s, "corr.hp"), "0") + " buffs=" + F(Rise(s, "corr.buffs"), "0"));
+                double trips = Rise(s, "guard.trips");
+                outp.Add("SOAK " + side + " guard trips=" + F(trips, "0"));
+                if (trips > 0) flags.Add(side + ": the guard tripped " + F(trips, "0") + " time(s)");
+                double exc = Rise(s, "log.exceptions"), fails = Rise(s, "log.failures"), uex = Rise(s, "unity.exceptions"), uexMod = Rise(s, "unity.exceptions.coop");
+                outp.Add("SOAK " + side + " log exceptions=" + F(exc, "0") + " failures=" + F(fails, "0") + " unity-exceptions=" + F(uex, "0") + " (from the mod: " + F(uexMod, "0") + ")");
+                if (exc > 0 || uexMod > 0) flags.Add(side + ": " + F(exc + uexMod, "0") + " exception(s) in the log");
+
+                List<double> times, rtt = Levels(s, "rtt_ms", out times);
+                var rttUsed = rtt.Where(v => v > 0).ToList();
+                outp.Add("SOAK " + side + " rtt_ms max=" + F(rttUsed.Count > 0 ? rttUsed.Max() : 0, "0") + " avg=" + F(rttUsed.Count > 0 ? rttUsed.Average() : 0, "0"));
+
+                foreach (string mem in new[] { "mem.gc_mb", "mem.mono_mb", "mem.unity_mb" })
+                {
+                    List<double> mt, mv = Levels(s, mem, out mt);
+                    if (mv.Count == 0 || mv.All(v => v <= 0)) continue;
+                    double first = AvgOfTail(mv, true), lastV = AvgOfTail(mv, false), slope = SlopePerHour(mt, mv);
+                    outp.Add("SOAK " + side + " " + mem + " first=" + F(first, "0") + " last=" + F(lastV, "0") + " max=" + F(mv.Max(), "0") + " slope_per_hour=" + F(slope, "0.#"));
+                    double span = mt.Count > 1 ? (mt[mt.Count - 1] - mt[0]) / 60.0 : 0;
+                    if (span >= 30 && lastV - first > Math.Max(100, 0.25 * first)) flags.Add(side + ": " + mem + " grew " + F(first, "0") + " -> " + F(lastV, "0") + " MB (" + F(slope, "0") + " MB/hour)");
+                }
+                List<double> ft, fv = Levels(s, "frame.avg_ms", out ft);
+                fv = fv.Where(v => v > 0).ToList();
+                if (fv.Count > 0)
+                {
+                    List<double> xt, fmax = Levels(s, "frame.max_ms", out xt);
+                    double f1 = AvgOfTail(fv, true), f2 = AvgOfTail(fv, false);
+                    outp.Add("SOAK " + side + " frame_ms first=" + F(f1, "0.#") + " last=" + F(f2, "0.#") + " worst=" + F(fmax.Count > 0 ? fmax.Max() : 0, "0"));
+                    if (fv.Count >= 10 && f2 > 25 && f2 > 1.5 * f1) flags.Add(side + ": frames slower at the end (" + F(f1, "0.#") + " -> " + F(f2, "0.#") + " ms)");
+                }
+            }
+
+            foreach (string f in flags) outp.Add("FLAG " + f);
+            if (flags.Count == 0) outp.Add("SOAK no red flags");
+            foreach (string l in lines.Where(x => x.StartsWith("SOAK-EXC ", StringComparison.Ordinal)).Take(40)) outp.Add("EXC " + l.Substring(9));
+            foreach (string l in lines.Where(x => x.StartsWith("SOAK-NOTE ", StringComparison.Ordinal)).Take(60)) outp.Add("NOTE " + l.Substring(10));
+            var fl = lines.Where(x => x.StartsWith("SOAK-FAIL ", StringComparison.Ordinal)).ToList();
+            foreach (string l in fl.Take(100)) outp.Add("FAILED " + l.Substring(10));
+            if (fl.Count > 100) outp.Add("FAILED ... and " + (fl.Count - 100) + " more in the progress file");
+            return outp;
+        }
+    }
+
+    /// <summary>
+    /// The test bot's soak mode (thread "soak"). run.txt's first line "soak: &lt;minutes&gt; [seed &lt;n&gt;] [options]" (see
+    /// SoakPlan); lines after it run first, as a normal script. The host loads a safe save (soak-load: a save named
+    /// "Coop soak..." or the bot's own co-op save), checks it (soak-safe), hosts, and then keeps adding random safe
+    /// actions (SoakGenerator) until the minutes are up or a stop check fires. Every minute each copy takes a sample
+    /// (counters, memory, frame times, problem log lines); the host writes them to autotest/soak-progress-&lt;id&gt;.txt
+    /// and at the end autotest/result-&lt;id&gt;.txt (SoakReport). A progress file that never ended is turned into a result
+    /// at the next start of either copy.
+    /// </summary>
+    public partial class TestBot
+    {
+        SoakPlan _soakPlan;
+        SoakGenerator _soakGen;
+        SoakStats _soakStats;
+        readonly SoakFrames _soakFrames = new SoakFrames();
+        string _soakFile, _soakStop;
+        float _soakStartedAt = -1, _soakNextSample, _soakNextCheck, _soakDialogSince = -1, _soakCombatSince = -1, _soakLoadAt;
+        int _soakMinute, _soakTripsAt, _soakSampleNo;
+        bool _soakReady, _soakLoadAsked, _soakStaying, _soakStopSent, _soakRecoverDone, _soakWrapped, _soakBegun;
+        Func<Net.ITransport, Net.ITransport> _soakPrevWrap;
+        SoakProfile? _soakProfile;
+
+        /// <summary>Minutes a progress file must have been quiet before another start counts its soak as ended.</summary>
+        public static double SoakRecoverQuietMinutes = 10;
+        /// <summary>Seconds between samples (tests make it shorter).</summary>
+        public static float SoakSampleSeconds = 60f;
+        /// <summary>Seconds the host waits after asking for the soak save before checking it.</summary>
+        public static float SoakLoadSettleSeconds = 15f;
+
+        bool SoakHost { get { return _soakPlan != null && _role == Role.Host; } }
+
+        void SoakFrame(float dt) { if (_soakPlan != null && _soakStartedAt >= 0) _soakFrames.Add(dt); }
+
+        void SoakRecoverOnce()
+        {
+            if (_soakRecoverDone) return;
+            _soakRecoverDone = true;
+            foreach (string id in SoakFiles.RecoverAll(_folder, SoakRecoverQuietMinutes, _runId))
+                Say("soak " + id + " never ended (the game stopped or crashed); its result was written from the progress file");
+        }
+
+        string SoakFolderLag()
+        {
+            try { string f = Path.Combine(_folder, "lag.txt"); return File.Exists(f) ? File.ReadAllText(f) : null; } catch (Exception) { return null; }
+        }
+
+        /// <summary>Reads the soak line. False (and the run is marked done for this copy) when it cannot be read.</summary>
+        bool SoakSetup(string id, string[] lines)
+        {
+            SoakClear();
+            string error;
+            SoakPlan plan = SoakPlan.Parse(lines[0], SoakFolderLag(), out error);
+            if (plan == null)
+            {
+                string why = "soak line not understood: " + error;
+                Say("run " + id + " refused: " + why);
+                try
+                {
+                    File.WriteAllText(Path.Combine(_folder, "done-" + id + "-" + _pid + ".txt"), "refused: " + why);
+                    File.WriteAllLines(SoakFiles.ResultFile(_folder, id), new[] { "run " + id + " refused: " + why, "FLAG refused: " + why });
+                }
+                catch (Exception) { }
+                return false;
+            }
+            _soakPlan = plan;
+            _soakGen = new SoakGenerator(plan);
+            _soakStats = new SoakStats();
+            if (plan.LagEveryMinutes > 0 && plan.Profiles.Count > 0)
+            {
+                // Lag changes need a simulated network under this copy's session: put one under every session started
+                // from now on (on top of lag.txt's, if any).
+                _soakPrevWrap = _session.WrapTransport; _soakWrapped = true;
+                _session.WrapTransport = SoakWrap;
+            }
+            return true;
+        }
+
+        Net.ITransport SoakWrap(Net.ITransport t)
+        {
+            Net.ITransport inner = _soakPrevWrap != null ? (_soakPrevWrap(t) ?? t) : t;
+            var lag = inner as Net.LagTransport ?? new Net.LagTransport(inner, 0, 0, 0);
+            if (_soakProfile.HasValue) lag.SetProfile(_soakProfile.Value.LatencyMs / 1000, _soakProfile.Value.JitterMs / 1000, _soakProfile.Value.LossPercent / 100);
+            return lag;
+        }
+
+        void SoakClear()
+        {
+            if (_soakWrapped) { _session.WrapTransport = _soakPrevWrap; _soakWrapped = false; }
+            _soakPlan = null; _soakGen = null; _soakStats = null; _soakFile = null; _soakStop = null; _soakPrevWrap = null; _soakProfile = null;
+            _soakStartedAt = -1; _soakLoadAt = 0; _soakDialogSince = -1; _soakCombatSince = -1; _soakMinute = 0; _soakSampleNo = 0;
+            _soakReady = false; _soakLoadAsked = false; _soakStaying = false; _soakStopSent = false; _soakBegun = false;
+        }
+
+        /// <summary>Host: the progress file. False when this soak id already ran in an earlier process (crashed): not run twice.</summary>
+        bool SoakClaim()
+        {
+            _soakFile = SoakFiles.ProgressFile(_folder, _runId);
+            if (File.Exists(_soakFile))
+            {
+                string[] old = File.ReadAllLines(_soakFile);
+                string id, pid;
+                SoakFiles.ReadStart(old, out id, out pid);
+                if (pid != _pid.ToString())
+                {
+                    bool ended = old.Any(l => l.StartsWith("SOAK-END ", StringComparison.Ordinal));
+                    bool live = !ended && (DateTime.UtcNow - File.GetLastWriteTimeUtc(_soakFile)).TotalMinutes < SoakRecoverQuietMinutes;
+                    if (!ended && !live) SoakFiles.Recover(_folder, _soakFile, old, _runId);
+                    string why = live ? "another copy (" + pid + ") is hosting this soak" : "this soak already ran in an earlier start of the game (see its result); write run.txt again for a new one";
+                    try { File.WriteAllText(Path.Combine(_folder, "done-" + _runId + "-" + _pid + ".txt"), "skipped: " + why); } catch (Exception) { }
+                    Say("run " + _runId + " skipped: " + why);
+                    return false;
+                }
+            }
+            SoakFiles.Append(_soakFile, "SOAK-START id=" + _runId + " pid=" + _pid + " started=" + DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture) + " plan=" + _soakPlan.Describe());
+            return true;
+        }
+
+        void SoakAppend(IEnumerable<SoakLine> lines)
+        {
+            int n = 0;
+            foreach (SoakLine l in lines) Add(l.Line, "soak:" + l.Kind, n++);
+        }
+
+        string SoakBot(string action)
+        {
+            try { return _game.BotAction(new[] { action }, _session) ?? "fail: no answer"; }
+            catch (Exception ex) { return "fail: " + ex.GetType().Name + ": " + ex.Message; }
+        }
+
+        /// <summary>Host, phase boot: load the soak save (once), then check it. True once the soak may host.</summary>
+        bool SoakBootReady(float inPhase)
+        {
+            if (_soakReady) return true;
+            if (!_soakLoadAsked)
+            {
+                if (inPhase < 3 || _clock < _soakLoadAt) return false;
+                string r = SoakBot("soak-load");
+                if (r.StartsWith("wait"))
+                {
+                    // e.g. a loading screen: ask again in a few seconds, for at most five minutes
+                    if (inPhase > 300) { SoakRefuse("fail: " + r.Substring(4).Trim(':', ' ') + " for five minutes"); return false; }
+                    _soakLoadAt = _clock + 5; return false;
+                }
+                Say("soak: " + r);
+                if (!r.StartsWith("ok")) { SoakRefuse(r); return false; }
+                _soakLoadAsked = true; _soakLoadAt = _clock; _soakStaying = r.Contains("staying");
+                return false;
+            }
+            if (!_soakStaying && _clock - _soakLoadAt < SoakLoadSettleSeconds) return false;
+            if (!_game.InGame || _game.Stuck)
+            {
+                if (_clock - _soakLoadAt > 300) SoakRefuse("fail: not in a game five minutes after asking for the soak save");
+                return false;
+            }
+            string s = SoakBot("soak-safe");
+            if (!s.StartsWith("ok")) { SoakRefuse(s); return false; }
+            Say("soak: " + s);
+            if (_soakFile != null) SoakFiles.Append(_soakFile, "SOAK-NOTE save " + s);
+            _soakReady = true;
+            return true;
+        }
+
+        void SoakRefuse(string why)
+        {
+            _soakStop = "refused: " + why;
+            Finish(false);
+        }
+
+        /// <summary>Host, every tick of the steps phase: start, samples, stop checks. False when the soak just ended.</summary>
+        bool SoakHostTick()
+        {
+            if (_soakStartedAt < 0) SoakBegin();
+            if (_clock >= _soakNextCheck)
+            {
+                _soakNextCheck = _clock + 2f;
+                string stop = SoakStopCheck();
+                if (stop != null && _soakStop == null) _soakStop = stop;
+            }
+            if (_clock >= _soakNextSample)
+            {
+                _soakNextSample = _clock + SoakSampleSeconds;
+                Dictionary<string, double> d = SoakSample();
+                SoakFiles.Append(_soakFile, "SOAK-MIN side=host m=" + _soakMinute + " t=" + (_clock - _soakStartedAt).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " " + SoakFiles.Encode(d));
+                foreach (string x in SoakLog.TakeFresh()) SoakFiles.Append(_soakFile, "SOAK-EXC side=host " + x);
+                SoakProgressLine(d);
+                _soakMinute++;
+            }
+            if (_soakStop != null)
+            {
+                Say("soak stopping: " + _soakStop);
+                Finish(false);
+                return false;
+            }
+            return true;
+        }
+
+        void SoakBegin()
+        {
+            _soakStartedAt = _clock; _soakNextSample = _clock; _soakNextCheck = _clock + 2f;
+            _soakTripsAt = Guard.Book.TripsTotal;
+            SoakLog.Start(); _soakBegun = true;
+            _soakFrames.TakeInto(new Dictionary<string, double>());   // forget the frames before the start
+            Say("soak " + _runId + " under way: " + _soakPlan.Describe());
+        }
+
+        /// <summary>Counters now, plus memory, frames, guard trips, problem log lines and (host) step counts.</summary>
+        Dictionary<string, double> SoakSample()
+        {
+            Dictionary<string, double> d = Counters();
+            d["mem.gc_mb"] = Math.Round(GC.GetTotalMemory(false) / 1048576.0, 1);
+            _soakFrames.TakeInto(d);
+            d["guard.trips"] = Guard.Book.TripsTotal;
+            d["log.exceptions"] = SoakLog.Exceptions;
+            d["log.failures"] = SoakLog.Failures;
+            d["players"] = _session.PlayerCount;
+            if (_soakProfile.HasValue) { d["lag.latency_ms"] = _soakProfile.Value.LatencyMs; d["lag.loss_pct"] = _soakProfile.Value.LossPercent; }
+            if (_soakStats != null && _role == Role.Host) _soakStats.AddTo(d);
+            _soakSampleNo++;
+            return d;
+        }
+
+        void SoakProgressLine(Dictionary<string, double> d)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            Func<string, string> v = k => { double x; return d.TryGetValue(k, out x) ? x.ToString("0.#", inv) : "?"; };
+            string steps = _soakStats == null || _role != Role.Host ? "" : _soakStats.Steps + " steps (" + _soakStats.Failed + " failed, " + _soakStats.Skipped + " skipped), ";
+            Say("SOAK minute " + _soakMinute + " of " + _soakPlan.Minutes.ToString("0", inv) + ": " + steps + "state checks " + v("statecheck.done") + " (" + v("statecheck.differing") + " differing), rtt " + v("rtt_ms")
+                + " ms, gc " + v("mem.gc_mb") + " MB, mono " + v("mem.mono_mb") + " MB, frames " + v("frame.avg_ms") + " ms avg / " + v("frame.max_ms") + " worst, guard trips " + v("guard.trips") + ", problem log lines " + (SoakLog.Exceptions + SoakLog.Failures));
+        }
+
+        /// <summary>A reason to stop now, or null: game over, a conversation, a long fight, a guard trip.</summary>
+        string SoakStopCheck()
+        {
+            if (_game.Stuck) return "the game-over screen is up";
+            Dictionary<string, double> m = null;
+            try { m = _game.Metrics(); } catch (Exception) { }
+            double v;
+            if (m != null && m.TryGetValue("soak.dialog", out v) && v > 0)
+            {
+                if (_soakDialogSince < 0) _soakDialogSince = _clock;
+                else if (_clock - _soakDialogSince >= 4) return "a conversation is open (the soak does not choose answers)";
+            }
+            else _soakDialogSince = -1;
+            if (m != null && m.TryGetValue("soak.combat", out v) && v > 0)
+            {
+                if (_soakCombatSince < 0) _soakCombatSince = _clock;
+                else if (_clock - _soakCombatSince >= 300) return "in combat for five minutes (the soak does not fight)";
+            }
+            else _soakCombatSince = -1;
+            if (Guard.Book.TripsTotal > _soakTripsAt)
+            {
+                var trips = Guard.Book.Trips;
+                return "the guard paused an automatic action" + (trips.Count > 0 ? ": " + trips[trips.Count - 1].Text : "");
+            }
+            return null;
+        }
+
+        /// <summary>Host: more lines when the script has run out. False when the soak's time is up (or this is no soak).</summary>
+        bool SoakRefill()
+        {
+            if (_soakPlan == null || _role != Role.Host || _soakStop != null) return false;
+            double minute = (_clock - _soakStartedAt) / 60.0;
+            if (minute >= _soakPlan.Minutes) { _soakStop = null; Say("soak: time is up (" + _soakPlan.Minutes.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " minutes)"); return false; }
+            var hostUnits = new List<int>(); var clientUnits = new List<int>();
+            for (int i = 0; i < _session.Party.Count; i++)
+            {
+                if (_session.OwnerOf(_session.Party[i].UnitId) == Session.HostId) hostUnits.Add(i); else clientUnits.Add(i);
+            }
+            List<SoakLine> next = _soakGen.Next(minute, hostUnits, clientUnits);
+            foreach (SoakLine l in next.Where(l => l.Kind.StartsWith("chaos.", StringComparison.Ordinal) && (l.Line.StartsWith("H ") || l.Line.StartsWith("C soak-drop"))))
+                SoakFiles.Append(_soakFile, "SOAK-NOTE m=" + _soakMinute + " " + l.Kind + " " + l.Line.Substring(2));
+            SoakAppend(next);
+            return true;
+        }
+
+        /// <summary>Host: one step's result. Counted per kind; a real failure (not "nothing to do here") also goes to the progress file.</summary>
+        void SoakRecord(bool ok, string scenario, string text, string line)
+        {
+            if (_soakStats == null) return;
+            string kind = scenario.StartsWith("soak:", StringComparison.Ordinal) ? scenario.Substring(5) : scenario;
+            bool check = _step < _script.Count && _script[_step].StartsWith("expect-instep", StringComparison.Ordinal);
+            string verdict = _soakStats.Note(kind, ok, text, check);
+            if (verdict == "failed" && _soakFile != null) SoakFiles.Append(_soakFile, "SOAK-FAIL m=" + _soakMinute + " kind=" + kind + " " + (text.Length > 400 ? text.Substring(0, 400) : text));
+        }
+
+        /// <summary>Bot actions the bot does itself (either copy): soak-lag &lt;latency ms&gt; &lt;jitter ms&gt; &lt;loss %&gt;. Null otherwise.</summary>
+        string SoakAction(string[] w)
+        {
+            if (w == null || w.Length == 0) return null;
+            if (w[0] == "soak-drop") return "fail: soak-drop is a client step (C soak-drop)";
+            if (w[0] != "soak-lag") return null;
+            double a, b = 0, c = 0;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (w.Length < 2 || !double.TryParse(w[1], System.Globalization.NumberStyles.Float, inv, out a)
+                || (w.Length > 2 && !double.TryParse(w[2], System.Globalization.NumberStyles.Float, inv, out b))
+                || (w.Length > 3 && !double.TryParse(w[3], System.Globalization.NumberStyles.Float, inv, out c)) || a < 0 || b < 0 || c < 0)
+                return "fail: soak-lag <latency ms> [jitter ms] [loss %]";
+            _soakProfile = new SoakProfile(a, Math.Min(a, b), Math.Min(c, 90));
+            var lag = _session.Net as Net.LagTransport;
+            if (lag == null) return "fail: this copy's connection has no simulated network (the session was started before the soak, or the soak has no lag-every); it applies at the next join";
+            lag.SetProfile(a / 1000, Math.Min(a, b) / 1000, Math.Min(c, 90) / 100);
+            _game.Log("Co-op: soak: simulated network now " + lag.Describe());
+            return "ok: simulated network now " + lag.Describe();
+        }
+
+        /// <summary>Host: a soak message from the client (sample, problem line, stop). True when it was one.</summary>
+        bool SoakInbox(string text)
+        {
+            if (text == null || !text.StartsWith("soak", StringComparison.Ordinal) || !SoakHost) return false;
+            string[] p = text.Split(new[] { '|' }, 3);
+            if (p.Length < 3) return false;
+            if (p[0] == "soakm") { if (_soakFile != null) SoakFiles.Append(_soakFile, "SOAK-MIN side=client m=" + p[1] + " " + p[2]); return true; }
+            if (p[0] == "soakx") { if (_soakFile != null) SoakFiles.Append(_soakFile, "SOAK-EXC side=client " + p[2]); return true; }
+            if (p[0] == "soakstop") { if (_soakStop == null && _soakStartedAt >= 0) _soakStop = "client: " + p[2]; return true; }
+            return false;
+        }
+
+        /// <summary>Client: samples for the host every minute, problem lines, and its own stop checks.</summary>
+        void SoakClientTick()
+        {
+            if (_phase != "serve" || !_clientAnnounced) return;
+            if (_soakStartedAt < 0) SoakBegin();
+            bool joined = _session.Mode == SessionMode.Client && _session.Welcomed;
+            if (_clock >= _soakNextCheck)
+            {
+                _soakNextCheck = _clock + 2f;
+                string stop = SoakStopCheck();
+                if (stop != null && !_soakStopSent && joined) { _soakStopSent = true; Say("soak: asking the host to stop: " + stop); _session.SendBot("soakstop|0|" + stop); }
+            }
+            if (_clock >= _soakNextSample && joined)
+            {
+                _soakNextSample = _clock + SoakSampleSeconds;
+                Dictionary<string, double> d = SoakSample();
+                _session.SendBot("soakm|" + _soakMinute + "|t=" + (_clock - _soakStartedAt).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " " + SoakFiles.Encode(d));
+                foreach (string x in SoakLog.TakeFresh()) _session.SendBot("soakx|0|" + x);
+                SoakProgressLine(d);
+                _soakMinute++;
+            }
+        }
+
+        /// <summary>Host: the end line and the result file.</summary>
+        void SoakWriteResult(bool completed, string summary, List<string> metrics)
+        {
+            if (_soakFile == null) _soakFile = SoakFiles.ProgressFile(_folder, _runId);
+            if (_soakStartedAt >= 0)
+            {
+                Dictionary<string, double> d = SoakSample();   // the last sample, so the totals include the last minute
+                SoakFiles.Append(_soakFile, "SOAK-MIN side=host m=" + _soakMinute + " t=" + (_clock - _soakStartedAt).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " " + SoakFiles.Encode(d));
+                foreach (string x in SoakLog.TakeFresh()) SoakFiles.Append(_soakFile, "SOAK-EXC side=host " + x);
+            }
+            string reason = _soakStop ?? (completed ? "time is up (" + _soakPlan.Minutes.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " minutes)" : "stopped early: " + (Status ?? "?"));
+            if (!completed && reason.StartsWith("time is up", StringComparison.Ordinal)) reason = "stopped early: " + reason;
+            SoakFiles.Append(_soakFile, "SOAK-END reason=" + reason.Replace(' ', '_').Replace('=', ':'));
+            string[] progress = File.Exists(_soakFile) ? File.ReadAllLines(_soakFile) : new string[0];
+            List<string> report = SoakReport.Build(progress);
+            string head = completed ? summary : summary + " (" + reason + ")";
+            File.WriteAllLines(SoakFiles.ResultFile(_folder, _runId), new[] { head }.Concat(report).Concat(metrics).ToArray());
+            Say("soak result: " + SoakFiles.ResultFile(_folder, _runId));
+        }
+
+        /// <summary>Either copy, at the end: the game side stops its log tap.</summary>
+        void SoakEnd()
+        {
+            if (_soakBegun) { SoakLog.Stop(); SoakBot("soak-end"); }
+        }
+    }
+}

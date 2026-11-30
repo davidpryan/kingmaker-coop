@@ -343,7 +343,9 @@ namespace KingmakerCoop.Net
     public class LagTransport : ITransport, ISendLanes
     {
         public readonly ITransport Inner;
-        public readonly double LatencySeconds, JitterSeconds, LossFraction;
+        public double LatencySeconds { get; private set; }
+        public double JitterSeconds { get; private set; }
+        public double LossFraction { get; private set; }
         /// <summary>Messages this picks out may be dropped or overtaken; null (the default) = everything is reliable.</summary>
         public Func<byte[], bool> Unreliable;
         /// <summary>How long a lost reliable message takes to be sent again.</summary>
@@ -372,13 +374,22 @@ namespace KingmakerCoop.Net
         public LagTransport(ITransport inner, double latencySeconds, double jitterSeconds, double lossFraction, Func<double> clock = null, int seed = 0)
         {
             Inner = inner;
+            SetProfile(latencySeconds, jitterSeconds, lossFraction);
+            if (clock == null) { var watch = System.Diagnostics.Stopwatch.StartNew(); clock = () => watch.Elapsed.TotalSeconds; }
+            _clock = clock;
+            _random = seed == 0 ? new Random() : new Random(seed);
+        }
+
+        /// <summary>
+        /// Changes the simulated network from now on (thread "soak": a soak switches profiles while it runs). Messages
+        /// already on their way keep the delay they were given; order within a lane is still kept.
+        /// </summary>
+        public void SetProfile(double latencySeconds, double jitterSeconds, double lossFraction)
+        {
             LatencySeconds = Math.Max(0, latencySeconds);
             JitterSeconds = Math.Max(0, Math.Min(jitterSeconds, LatencySeconds));
             LossFraction = Math.Max(0, Math.Min(lossFraction, 0.9));
             RetransmitSeconds = Math.Max(0.2, 2 * LatencySeconds);
-            if (clock == null) { var watch = System.Diagnostics.Stopwatch.StartNew(); clock = () => watch.Elapsed.TotalSeconds; }
-            _clock = clock;
-            _random = seed == 0 ? new Random() : new Random(seed);
         }
 
         /// <summary>

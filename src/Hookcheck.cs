@@ -428,7 +428,7 @@ namespace KingmakerCoop
             { "IdsSpawnViewPrefix", "summonids" },
             { "StashTransferPrefix", "stash" }, { "StashTransferPostfix", "stash" },
             { "AutonomyModeTickPrefix", "autonomy" }, { "AutonomyModeTickPostfix", "autonomy" }, { "AutonomyActionsPrefix", "autonomy" }, { "AutonomyActionsPostfix", "autonomy" },
-            { "AutonomyRulePrefix", "autonomy" }, { "RngDicePrefix", "rng" },
+            { "AutonomyRulePrefix", "autonomy" }, { "RngDicePrefix", "rng" }, { "SoakLoadPrefix", Core },
         };
 
         /// <summary>Reflection lookups by the field they are kept in (or the member name when not kept), where the file's default is wrong.</summary>

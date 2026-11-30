@@ -28,7 +28,7 @@ Read these before doing anything, in this order:
   OK on 2026-11-29; it was one file.) Session rules and
   networking (`src/Session.cs`, `src/Net/`) and the test bot (`src/TestBot.cs`) must stay free of game and Steam types so the tests can run without the game.
 - Run the tests before every commit and say in the commit or in `PROGRESS.md` what ran:
-  `mcs -out:test.exe src/Net/Protocol.cs src/Net/Transport.cs src/Net/P2PTransport.cs src/Session.cs src/TestBot.cs src/Hookcheck.cs src/Rng.cs src/StateHash.cs src/Blackbox.cs tests/LoopbackTest.cs tests/P2PTest.cs tests/BotTest.cs tests/HookcheckTest.cs tests/RngTest.cs tests/StateHashTest.cs tests/BlackboxTest.cs && mono test.exe`
+  `mcs -out:test.exe src/Net/Protocol.cs src/Net/Transport.cs src/Net/P2PTransport.cs src/Session.cs src/TestBot.cs src/Hookcheck.cs src/Rng.cs src/StateHash.cs src/Blackbox.cs src/Soak.cs tests/LoopbackTest.cs tests/P2PTest.cs tests/BotTest.cs tests/HookcheckTest.cs tests/RngTest.cs tests/StateHashTest.cs tests/BlackboxTest.cs tests/SoakTest.cs && mono test.exe`
 - When the compiler or the game confirms or refutes a guess, move it in `NOTES.md` and update `tests/GameApiStubs.cs`
   to match the real signature.
 - Never write "works" without a run that showed it. Tests against the fake game and fake Steam are not a run in the game.

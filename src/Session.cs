@@ -498,6 +498,27 @@ namespace KingmakerCoop
 
         public void Stop() { StopFor("stopped"); }
 
+        /// <summary>
+        /// Test aid (thread "soak"): closes this copy's connections at the network, the way a failure would (no
+        /// goodbye). A client that joined by address then reconnects by itself (Rejoining); the host drops the players.
+        /// False when there is nothing to close.
+        /// </summary>
+        public bool DropConnectionForTest()
+        {
+            if (_net == null || Mode == SessionMode.Offline) return false;
+            if (Mode == SessionMode.Client)
+            {
+                if (_hostConn < 0) return false;
+                _game.Log("Co-op: test: dropping the connection to the host without a goodbye");
+                _net.Disconnect(_hostConn);
+                return true;
+            }
+            List<int> conns = _connToPlayer.Keys.ToList();
+            if (conns.Count > 0) _game.Log("Co-op: test: dropping " + conns.Count + " player connection(s) without a goodbye");
+            foreach (int conn in conns) _net.Disconnect(conn);
+            return conns.Count > 0;
+        }
+
         /// <summary>Stop the session; why goes into the phase log ("phase: InStep -> Leaving (why)").</summary>
         void StopFor(string why)
         {

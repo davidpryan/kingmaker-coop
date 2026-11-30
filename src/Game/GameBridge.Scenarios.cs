@@ -40,6 +40,7 @@ namespace KingmakerCoop
             m["dialog.outofstep"] = DialogsOutOfStep;
             m["feedback.shown"] = _feedbackShown;
             m["feedback.cancelled"] = _feedbackCancelled;
+            SoakMetrics(m);   // thread "soak": only while a soak runs
             return m;
         }
         #endregion
