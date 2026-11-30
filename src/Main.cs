@@ -605,13 +605,14 @@ namespace KingmakerCoop
                 catch (Exception ex) { SteamFailed(ex.GetType().Name); modEntry.Logger.Log("Steam invite handling failed: " + ex); }
             }
 
+            Framecost.AllocBegin();   // #156: heap growth and collections while each top slot runs
             long fc = Framecost.Begin();   // thread "framecost": the two top slots of the mod's frame
             try { _session.Update(dt); }
             catch (Exception ex) { _bridge.Log("Update failed: " + ex); }
-            Framecost.End(Framecost.Session, fc); fc = Framecost.Begin();
+            Framecost.End(Framecost.Session, fc); Framecost.AllocEnd(Framecost.Session); Framecost.AllocBegin(); fc = Framecost.Begin();
             try { _bridge.Tick(dt, _session); }
             catch (Exception ex) { modEntry.Logger.Log("Diagnostics failed: " + ex.Message); }
-            Framecost.End(Framecost.Bridge, fc);
+            Framecost.End(Framecost.Bridge, fc); Framecost.AllocEnd(Framecost.Bridge);
             _bridge.FramecostFrameEnd(_session);
             if (!_saveFolderDone && Kingmaker.Game.Instance != null && Kingmaker.Game.Instance.SaveManager != null)
             {
@@ -1391,7 +1392,9 @@ namespace KingmakerCoop
         static bool TbmoreTickBrainPrefix(UnitEntityData unit)
         {
             var bridge = Main.Bridge;   // called for every AI unit's brain tick: keep it cheap
+            long fc = Framecost.Begin();   // #156
             try { return bridge == null || bridge.TbmoreAllowBrain(unit); } catch (Exception) { return true; }
+            finally { Framecost.End(GameBridge.FcHookBrain, fc); }
         }
         #endregion
         #region players
@@ -1520,7 +1523,9 @@ namespace KingmakerCoop
         /// </summary>
         static bool RunPrefix(UnitCommands __instance, UnitCommand cmd)
         {
-            return Main.AllowLocalRun(__instance, cmd);
+            long fc = Framecost.Begin();   // #156
+            try { return Main.AllowLocalRun(__instance, cmd); }
+            finally { Framecost.End(GameBridge.FcHookOrder, fc); }
         }
 
         /// <summary>
@@ -1769,7 +1774,9 @@ namespace KingmakerCoop
 
         static bool LocalPerceptionPrefix()
         {
+            long fc = Framecost.Begin();   // #156
             try { return Main.Bridge.AllowPerceptionRoll(); } catch (Exception ex) { Main.Bridge.Log("Perception hook failed: " + ex); return true; }
+            finally { Framecost.End(GameBridge.FcHookPerception, fc); }
         }
 
         static bool LocalIdentifyPrefix(ItemEntity __instance)

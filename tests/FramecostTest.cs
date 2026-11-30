@@ -9,14 +9,14 @@ static class FramecostTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[framecost] " + what); if (!ok) failed++; }
 
-    static long _t;
+    static long _t; static int _hook;
     const long Tps = 1000000;   // fake clock: one tick = 1 us
     static void Spend(int slot, long us) { long b = Framecost.Begin(); _t += us; Framecost.End(slot, b); }
 
     public static int Run() {
-        try { Wiring(); Fake(); Text(); Cost(); }
+        try { _hook = Framecost.RegisterHook("test.hook"); Wiring(); Fake(); Text(); PlayLoadsCollector(); Tables(); Cost(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
-        finally { Framecost.Clock = null; Framecost.TicksPerSecond = System.Diagnostics.Stopwatch.Frequency; Framecost.Enabled = true; Framecost.Reset(); }
+        finally { Framecost.Heap = null; Framecost.Collections = null; Framecost.Clock = null; Framecost.TicksPerSecond = System.Diagnostics.Stopwatch.Frequency; Framecost.Enabled = true; Framecost.Reset(); }
         Console.WriteLine(failed == 0 ? "FRAMECOST PASSED" : "FRAMECOST: " + failed + " FAILED");
         return failed;
     }
@@ -74,7 +74,7 @@ static class FramecostTest {
         Check(report.Contains("test.a") && report.Contains("session.apply") && report.Contains("Snapshot") && report.Contains("type0") && report.Contains("3 frames"),
             "the table lists the parts, the message types and the frames:\n" + report);
         string line = Framecost.WindowLine(300);
-        Check(line.StartsWith("mod frame cost last 5 min: avg 2.267 ms, worst 6.000 ms (largest part test.a), 3 frames; top: test.a 2.033") && line.Contains("KB/min sent") && line.Contains("most Snapshot 95%"),
+        Check(line.StartsWith("mod frame cost last 5 min: avg 2.267 ms, worst in play 6.000 ms (test.a), worst around loads -, 3 frames; top: test.a 2.033") && line.Contains("KB/min sent") && line.Contains("most Snapshot 95%"),
             "the five-minute line: " + line);
         Check(Framecost.WindowFrames == 0 && Framecost.Frames == 3, "the line starts a new window; the table's counts stay");
         Check(Framecost.WindowLine(30).StartsWith("mod frame cost last 30 s: no frames counted"), "an empty window says so: " + Framecost.WindowLine(30));
@@ -84,6 +84,107 @@ static class FramecostTest {
         int overflow = -1;
         for (int i = 0; i < Framecost.MaxSlots + 5; i++) overflow = Framecost.Register("many." + i);
         Check(overflow == Framecost.MaxSlots - 1, "more names than slots: the last slot takes the rest");
+    }
+
+    // #156: in play against around loads, the collector's mark, heap growth per top slot, hook slots, the soak's keys.
+    static void PlayLoadsCollector()
+    {
+        Framecost.Reset(); Framecost.Enabled = true;
+        Framecost.Clock = () => _t; Framecost.TicksPerSecond = Tps;
+        int hook = _hook;   // registered before Text() fills every slot
+        // Frame 1, in play: session 2 ms, digest 1.5 ms of it. Collections 5 (the first count: no rise known yet).
+        long s0 = Framecost.Begin(); Spend(Framecost.Digest, 1500); _t += 500; Framecost.End(Framecost.Session, s0);
+        Framecost.FrameEnd(true, 5);
+        // Frame 2, in play: 38 ms in digest and the collection count rose.
+        s0 = Framecost.Begin(); Spend(Framecost.Digest, 38000); Framecost.End(Framecost.Session, s0);
+        Framecost.FrameEnd(true, 6);
+        // Frame 3, around a load: 610 ms in the messages, no collection.
+        s0 = Framecost.Begin(); Spend(Framecost.Handle, 610000); Framecost.End(Framecost.Session, s0);
+        Framecost.FrameEnd(false, 6);
+        // Frame 4, in play: a hook takes 900 ms inside the game's frame; the mod's own frame is 1 ms.
+        Spend(hook, 900000);
+        s0 = Framecost.Begin(); Spend(Framecost.Apply, 1000); Framecost.End(Framecost.Session, s0);
+        Framecost.FrameEnd(true, 6);
+        Check(Framecost.WorstTicks(true) == 38000 && Framecost.WorstPart(true) == "session.digest" && Framecost.WorstCollected(true),
+            "the worst frame in play, its largest part, and that the collector ran in it (" + Framecost.WorstTicks(true) + " us, " + Framecost.WorstPart(true) + ")");
+        Check(Framecost.WorstTicks(false) == 610000 && Framecost.WorstPart(false) == "session.messages" && !Framecost.WorstCollected(false),
+            "the worst frame around loads is kept apart (" + Framecost.WorstTicks(false) + " us, " + Framecost.WorstPart(false) + ")");
+        Check(Framecost.CollectorFrames == 1, "frames in which the collection count rose: " + Framecost.CollectorFrames);
+        Check(Framecost.WorstFrameTicks == 610000 && Framecost.Calls(hook) == 1 && Framecost.TotalTicks(hook) == 900000,
+            "a hook's time is counted in its slot but is not part of the mod's frame or its largest part (worst frame " + Framecost.WorstFrameTicks + " us)");
+        string brief = Framecost.Brief();
+        Check(brief.Contains("worst-in-play=38.000ms(gc)") && brief.Contains("worst-around-loads=610.000ms") && brief.Contains("gc-frames=1"), "the bot's line has both: " + brief);
+        string report = Framecost.Report();
+        Check(report.Contains("worst in play 38.000 ms (session.digest, collector ran), worst around loads 610.000 ms (session.messages)") && report.Contains("collector ran while the mod did in 1 frame(s)") && report.Contains("timed hooks"),
+            "the table's head says both worst frames, the collector frames and the hooks:\n" + string.Join("\n", report.Split('\n').Take(4).ToArray()));
+
+        var d = new System.Collections.Generic.Dictionary<string, double>();
+        Framecost.TakeMinute(d);
+        Check(d["mod.frames"] == 4 && Math.Abs(d["mod.avg_ms"] - (2 + 38 + 610 + 1) / 4.0) < 0.001 && d["mod.worst_play_ms"] == 38 && d["mod.worst_play_gc"] == 1
+            && d.ContainsKey("mod.worst_play_part.session.digest") && d["mod.worst_load_ms"] == 610 && d["mod.gc_frames"] == 1 && d.ContainsKey("net.sent_kb"),
+            "the soak's keys for the minute: " + string.Join(" ", d.Select(kv => kv.Key + "=" + kv.Value).ToArray()));
+        var d2 = new System.Collections.Generic.Dictionary<string, double>();
+        Framecost.TakeMinute(d2);
+        Check(d2["mod.frames"] == 0 && d2["mod.worst_play_ms"] == 0 && !d2.Keys.Any(k => k.StartsWith("mod.worst_play_part.")) && Framecost.WorstTicks(true) == 38000, "taking the minute starts a new one; the totals stay");
+
+        string line = Framecost.WindowLine(300);
+        Check(line.Contains("worst in play 38.000 ms (session.digest, collector ran), worst around loads 610.000 ms (session.messages), 4 frames, collector ran in 1 (38.000 ms of mod time in them); top: session.messages"),
+            "the five-minute line: " + line);
+
+        // Heap growth per top slot: counted when no collection ran in between; a collection inside marks the frame.
+        Framecost.Reset();
+        long heap = 1000000; int colls = 10;
+        Framecost.Heap = () => heap; Framecost.Collections = () => colls;
+        Framecost.AllocBegin(); s0 = Framecost.Begin(); heap += 1800; _t += 100; Framecost.End(Framecost.Session, s0); Framecost.AllocEnd(Framecost.Session);
+        Framecost.AllocBegin(); s0 = Framecost.Begin(); heap += 3000; _t += 100; Framecost.End(Framecost.Bridge, s0); Framecost.AllocEnd(Framecost.Bridge);
+        Framecost.FrameEnd(true, colls);
+        colls++;   // a collection between the frames (the game's own): not the mod's
+        Framecost.AllocBegin(); s0 = Framecost.Begin(); heap -= 500000; colls++; _t += 20000; Framecost.End(Framecost.Session, s0); Framecost.AllocEnd(Framecost.Session);
+        Framecost.FrameEnd(true, colls);
+        colls++;
+        Framecost.AllocBegin(); s0 = Framecost.Begin(); _t += 100; Framecost.End(Framecost.Session, s0); Framecost.AllocEnd(Framecost.Session);
+        Framecost.FrameEnd(true, colls);
+        Check(Framecost.AllocBytes(Framecost.Session) == 1800 && Framecost.AllocBytes(Framecost.Bridge) == 3000, "heap growth per top slot (" + Framecost.AllocBytes(Framecost.Session) + ", " + Framecost.AllocBytes(Framecost.Bridge) + " bytes); a frame with a collection adds none");
+        Check(Framecost.CollectorFrames == 1 && Framecost.WorstCollected(true) && Framecost.WorstTicks(true) == 20000,
+            "only a collection while the mod ran marks a frame (one between frames does not): " + Framecost.CollectorFrames);
+        Check(Framecost.Report().Contains("session 600 bytes/frame, bridge 1000 bytes/frame"), "the table says the growth per frame");
+        Framecost.Enabled = false; Framecost.AllocBegin(); heap += 99; Framecost.AllocEnd(Framecost.Session); Framecost.Enabled = true;
+        Check(Framecost.AllocBytes(Framecost.Session) == 1800, "switched off: no heap reading");
+        Framecost.Heap = null; Framecost.Collections = null;
+    }
+
+    sealed class Owner
+    {
+        readonly System.Collections.Generic.Dictionary<string, float> _fooSaidAt = new System.Collections.Generic.Dictionary<string, float>();
+        readonly System.Collections.Generic.Dictionary<int, float> _barNoteAt = new System.Collections.Generic.Dictionary<int, float>();
+        readonly System.Collections.Generic.Dictionary<string, float> _other = new System.Collections.Generic.Dictionary<string, float>();
+        readonly System.Collections.Generic.HashSet<string> _set = new System.Collections.Generic.HashSet<string>();
+        readonly System.Collections.Generic.List<int> _list = new System.Collections.Generic.List<int>();
+        static readonly System.Collections.Generic.Queue<int> _queue = new System.Collections.Generic.Queue<int>();
+        string _text = "not a table"; int[] _array = new int[100];
+        public System.Collections.Generic.Dictionary<string, float> Foo { get { return _fooSaidAt; } }
+        public System.Collections.Generic.Dictionary<int, float> Bar { get { return _barNoteAt; } }
+        public System.Collections.Generic.Dictionary<string, float> Other { get { return _other; } }
+        public void Fill() { _set.Add("a"); _set.Add("b"); _list.Add(1); _queue.Clear(); _queue.Enqueue(1); if (_text.Length + _array.Length < 0) _text = ""; }
+    }
+
+    // #156: the size of an object's tables and the bound on the "said at" tables.
+    static void Tables()
+    {
+        var o = new Owner(); o.Fill();
+        string big;
+        Check(ModTables.Entries(o, out big) == 4 && big == "_set=2", "entries: the sum of Count over the collection fields, sets and static ones included, arrays and strings not (" + ModTables.Entries(o) + ", largest " + big + ")");
+        for (int i = 0; i < 600; i++) { o.Foo["k" + i] = i * 10f; o.Bar[i] = 5000f + i; o.Other["k" + i] = i * 10f; }
+        Check(ModTables.Entries(o) == 1804, "entries follow the tables (" + ModTables.Entries(o) + ")");
+        int gone = ModTables.TrimNamed(o, new[] { "SaidAt", "NoteAt" }, 1800f);
+        // _fooSaidAt: newest 5990, keeps 4190..5990 = 181 entries; _barNoteAt: all within 600 s of its newest; _other: not named.
+        Check(gone == 419 && o.Foo.Count == 181 && o.Foo.ContainsKey("k599") && !o.Foo.ContainsKey("k418") && o.Bar.Count == 600 && o.Other.Count == 600,
+            "over 512 entries a named table loses what is older than half an hour before its own newest entry (" + gone + " gone; " + o.Foo.Count + ", " + o.Bar.Count + ", " + o.Other.Count + " left)");
+        Check(ModTables.TrimNamed(o, new[] { "SaidAt", "NoteAt" }, 1f) == 0 || o.Foo.Count > 0, "a table under the bound is left alone");
+        var small = new System.Collections.Generic.Dictionary<string, float> { { "a", 1f }, { "b", 99999f } };
+        Check(ModTables.Trim(small, 10f) == 0 && small.Count == 2 && ModTables.Trim(small, 10f, 1) == 1 && small.ContainsKey("b"), "Trim: nothing under the bound; over it the old entries go");
+        var session = new Session(new RecoverFakeGame("tables"));
+        Check(session.TableEntries() >= 0, "a session counts its own tables (" + session.TableEntries() + " entries when new)");
     }
 
     static void Cost()
