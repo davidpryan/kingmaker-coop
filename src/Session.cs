@@ -184,6 +184,8 @@ namespace KingmakerCoop
         bool QuietForReadySave { get; }
         /// <summary>Host: full path of the co-op save the last BeginSave wrote, or null when not known or gone.</summary>
         string LastCoopSavePath { get; }
+        /// <summary>Host (#22): full path of the save this game was loaded from (the same campaign by definition), or null.</summary>
+        string LoadedSavePath { get; }
         /// <summary>Write a difference report into the mod's logs folder. Returns the file's path, or null.</summary>
         string WriteDiffReport(string fileName, string text);
         /// <summary>The newest lines of this copy's co-op log (corrections and notes), oldest first.</summary>
@@ -552,7 +554,7 @@ namespace KingmakerCoop
             _nextPlayerId = 1;
             _lastPartyKey = "";
             _incomingSave = null;
-            _saveQueue.Clear();
+            _saveQueue.Clear(); _saveFor = null; _needSave.Clear();
             _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; FlagsCopied = 0; _heldDigest = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
@@ -765,13 +767,13 @@ namespace KingmakerCoop
                     {
                         long waiting = BulkQueued();
                         if (waiting > 0 && waiting + _saveQueue.Peek().Length > MaxBulkQueuedBytes) break;
-                        ToPlayersBulk(_saveQueue.Dequeue());
+                        ToSaveRecipients(_saveQueue.Dequeue(), true);
                     }
                 }
                 else if (_saveTimer >= SaveChunkInterval)
                 {
                     _saveTimer = 0;
-                    ToPlayers(_saveQueue.Dequeue());
+                    ToSaveRecipients(_saveQueue.Dequeue(), false);
                 }
             }
             if (_saveQueue.Count == 0 && SaveNotice.StartsWith("Sending") && BulkQueued() == 0) SaveNotice = SaveNotice.Replace("Sending", "Sent");
@@ -1024,6 +1026,12 @@ namespace KingmakerCoop
                     _digestUrgent = true;
                     _game.Log(player.Name + " joined, already in this area: comparing state instead of sending a save");
                 }
+                else if (TrySendReadySave(player.Name, player.Id, "joined from " + (string.IsNullOrEmpty(m.Area) ? "the main menu" : "another area")))
+                {
+                    // #22: the save kept ready is current (same area, story and dead as now): no fresh save, no hitch
+                    // on the host, and only the newcomer loads it (#37).
+                    _game.Log(player.Name + " joined");
+                }
                 else
                 {
                     RequestHandoff(player.Name + " joined");
@@ -1105,9 +1113,9 @@ namespace KingmakerCoop
                     _game.Log(player.Name + " asked for a fresh save");
                     _lastResync[player.Id] = _now;
                     StoryResyncs++;
-                    if (TrySendReadySave(player.Name)) break;
+                    if (TrySendReadySave(player.Name, player.Id, "asked for a save")) break;
                     RequestHandoff(player.Name + " asked to resync");
-                    if (m.Urgent) _newcomerWaiting = true;   // cannot play on: the newest existing save beats waiting for a fight to end
+                    if (m.Urgent) { _newcomerWaiting = true; _needSave.Add(player.Id); }   // cannot play on: an existing save of this session beats waiting for a fight to end
                     break;
                 }
 
@@ -1388,11 +1396,79 @@ namespace KingmakerCoop
             catch (Exception ex) { SaveNotice = "Could not send save: " + ex.Message; }
         }
 
-        /// <summary>Host only: send this save file to every joined player, who load it automatically.</summary>
-        void SendSaveFile(FileInfo newest)
+        /// <summary>Host: players who cannot play on until a save reaches them (an urgent ask), besides those in _joining.</summary>
+        readonly HashSet<int> _needSave = new HashSet<int>();
+        /// <summary>Host (#37): the players the save being sent goes to; null = every joined player.</summary>
+        HashSet<int> _saveFor;
+
+        void ToSaveRecipients(byte[] piece, bool bulk)
+        {
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
+            {
+                if (_saveFor != null && !_saveFor.Contains(kv.Value.Id)) continue;
+                if (bulk) SendBulkTo(kv.Key, piece); else NetSend(kv.Key, piece);
+            }
+        }
+
+        /// <summary>
+        /// Host (#22): the save to send when the game will not save now (a fight, a conversation) and someone cannot
+        /// play on without one. Only saves known to belong to this session's campaign come before "the newest file in
+        /// the folder": the save kept ready if it is of this area, the last co-op save, the save the host loaded.
+        /// </summary>
+        string FallbackSavePath(out string why)
+        {
+            var skipped = new List<string>();
+            var rg = _game as IRecoverGame;
+            if (_readyPath != null && File.Exists(_readyPath))
+            {
+                string was = null, now = null;
+                if (_readyStory != null) _readyStory.TryGetValue("area", out was);
+                Dictionary<string, string> digest = SafeDigest();
+                if (digest != null) digest.TryGetValue("area", out now);
+                if (!string.IsNullOrEmpty(was) && was == now) { why = "the save kept ready (same area; made " + (int)(_now - _readyAt) + " s ago)"; return _readyPath; }
+                skipped.Add("the save kept ready is of another area");
+            }
+            else skipped.Add("no save kept ready");
+            string path = null;
+            try { path = rg != null ? rg.LastCoopSavePath : null; } catch (Exception) { }
+            if (!string.IsNullOrEmpty(path) && File.Exists(path)) { why = "the last co-op save of this session (" + string.Join("; ", skipped.ToArray()) + ")"; return path; }
+            skipped.Add("no co-op save made in this session");
+            path = null;
+            try { path = rg != null ? rg.LoadedSavePath : null; } catch (Exception) { }
+            if (!string.IsNullOrEmpty(path) && File.Exists(path)) { why = "the save the host loaded (" + string.Join("; ", skipped.ToArray()) + ")"; return path; }
+            skipped.Add("the save the host loaded is not known");
+            var dir = new DirectoryInfo(_game.SaveFolder);
+            FileInfo newest = dir.Exists
+                ? dir.GetFiles("*.zks").Where(f => f.Name != ReceivedSaveFile).OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault()
+                : null;
+            why = "the newest save in the folder, not known to be this campaign's (" + string.Join("; ", skipped.ToArray()) + ")";
+            return newest != null ? newest.FullName : null;
+        }
+
+        /// <summary>Host: the game will not save now; send the best existing save to the players who cannot play on without one (#22, #37).</summary>
+        void SendFallbackSave()
+        {
+            var only = new HashSet<int>(_joining.Concat(_needSave).Where(id => _connToPlayer.Values.Any(p => p.Id == id)));
+            _needSave.Clear();
+            if (only.Count == 0) { _game.Log("Co-op: nobody is waiting for a save any more; none sent"); return; }
+            try
+            {
+                string why;
+                string path = FallbackSavePath(out why);
+                if (path == null) { SaveNotice = "No save files found in " + _game.SaveFolder; _game.Log("Co-op: " + SaveNotice); return; }
+                _game.Log("Co-op: sending " + why + ": " + Path.GetFileName(path) + ", only to " + string.Join(", ", only.Select(PlayerName).ToArray()));
+                SendSaveFile(new FileInfo(path), only);
+            }
+            catch (Exception ex) { SaveNotice = "Could not send save: " + ex.Message; }
+        }
+
+        /// <summary>Host only: send this save file to every joined player (or, #37, only to these), who load it automatically.</summary>
+        void SendSaveFile(FileInfo newest, HashSet<int> only = null)
         {
             try
             {
+                List<int> to = _connToPlayer.Values.Select(p => p.Id).Where(id => only == null || only.Contains(id)).ToList();
+                if (to.Count == 0) return;
                 if (newest.Length > Protocol.MaxSaveBytes) { SaveNotice = "Newest save is too large to send."; return; }
                 byte[] all = File.ReadAllBytes(newest.FullName);
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = all.LongLength, AutoLoad = true }));
@@ -1403,14 +1479,14 @@ namespace KingmakerCoop
                     _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveChunk, Bytes = chunk }));
                 }
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveEnd }));
-                _game.Log("Sending save '" + newest.Name + "' (" + all.Length + " bytes) to " + _connToPlayer.Count + " player(s)");
+                _game.Log("Sending save '" + newest.Name + "' (" + all.Length + " bytes) to " + to.Count + " player(s)" + (to.Count < _connToPlayer.Count ? " of " + _connToPlayer.Count : ""));
                 _lastHandoffAt = _now;
                 _awaitingSince = _now;
-                _awaitingReady.Clear();
-                foreach (PlayerInfo p in _connToPlayer.Values) _awaitingReady.Add(p.Id);
-                _joining.Clear();   // every player is sent this save: nobody is still waiting for their first
-                _saveDelivered.Clear();
-                SaveNotice = "Sending '" + newest.Name + "' (" + (all.Length / 1024) + " KB, saved " + newest.LastWriteTime.ToString("HH:mm:ss") + ") to " + _connToPlayer.Count + " player(s).";
+                _saveFor = to.Count < _connToPlayer.Count ? new HashSet<int>(to) : null;
+                // Everyone: nobody is still waiting for their first save. Some (#37): the others keep playing and are not waited for.
+                if (_saveFor == null) { _awaitingReady.Clear(); _joining.Clear(); _saveDelivered.Clear(); _needSave.Clear(); }
+                foreach (int id in to) { _awaitingReady.Add(id); _joining.Remove(id); _saveDelivered.Remove(id); _needSave.Remove(id); }
+                SaveNotice = "Sending '" + newest.Name + "' (" + (all.Length / 1024) + " KB, saved " + newest.LastWriteTime.ToString("HH:mm:ss") + ") to " + to.Count + " player(s).";
             }
             catch (Exception ex) { SaveNotice = "Could not send save: " + ex.Message; }
         }
@@ -2512,8 +2588,8 @@ namespace KingmakerCoop
                     // save their state check will ask for a fresh one once saving is possible. Once per newcomer.
                     _newcomerWaiting = false; _blockedFor = 0;
                     _handoff = Handoff.Idle;
-                    _game.Log("Cannot save now (" + _handoffReason + "); sending the newest existing save so the newcomer need not wait");
-                    SendLatestSave();
+                    _game.Log("Cannot save now (" + _handoffReason + "); sending an existing save so the newcomer need not wait");
+                    SendFallbackSave();
                     _digestUrgent = true;
                 }
                 else
@@ -2967,6 +3043,7 @@ namespace KingmakerCoop
             }
             PlayerInfo heir = identity != null && everHeard ? SameCopyBackAlready(identity, lastHeard) : null;
             _awaitingReady.Remove(gone.Id);   // do not hold the next save for someone who is not there
+            _needSave.Remove(gone.Id);
             _joining.Remove(gone.Id); _reportedPhase.Remove(gone.Id); _playerArea.Remove(gone.Id); _saveDelivered.Remove(gone.Id);
             PhaseMachine gonePhase;
             if (_playerPhases.TryGetValue(gone.Id, out gonePhase)) { MovePlayerPhase(gone.Id, gonePhase, SessionPhase.Leaving, "left: " + how); _playerPhases.Remove(gone.Id); }
@@ -3780,7 +3857,8 @@ namespace KingmakerCoop
         }
 
         /// <summary>Host, when a player asks for a save: send the one kept ready at once if nothing in the story has changed since.</summary>
-        bool TrySendReadySave(string playerName)
+        /// Only that player (and anyone still waiting for a first save) is sent it: the others are in step already (#37).
+        bool TrySendReadySave(string playerName, int playerId, string what)
         {
             if (_readyPath == null || ReadySaveMinutes <= 0 || !FeatureSwitches.On(FeatureSwitches.ReadySave) || _handoff != Handoff.Idle || _saveQueue.Count > 0 || _readySaving || !_game.InGame || _game.StoryBusy) return false;
             if (!File.Exists(_readyPath)) { _readyPath = null; return false; }
@@ -3790,11 +3868,12 @@ namespace KingmakerCoop
             if (changed.Count > 0)
             {
                 _game.Log("Co-op: the save kept ready is out of date (" + string.Join(", ", changed.Take(6).ToArray()) + " changed since); making a fresh one");
-                _readyPath = null;
+                // Kept all the same (#22): if the game will not save now, a save of this area beats any other existing file.
                 return false;
             }
-            _game.Log("Co-op: " + playerName + " asked for a save; sending the one kept ready (made " + Math.Round((_now - _readyAt) / 60, 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + " min ago, story unchanged since) instead of making a new one");
-            SendSaveFile(new FileInfo(_readyPath));
+            _game.Log("Co-op: " + playerName + " " + what + "; sending the one kept ready (made " + Math.Round((_now - _readyAt) / 60, 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + " min ago, story unchanged since) instead of making a new one");
+            var only = new HashSet<int>(_joining) { playerId };
+            SendSaveFile(new FileInfo(_readyPath), only);
             if (_saveQueue.Count == 0) return false;   // could not be read: make a fresh one as before
             ReadySavesSent++;
             _digestUrgent = true;
