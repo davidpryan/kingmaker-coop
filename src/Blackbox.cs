@@ -1202,6 +1202,14 @@ namespace KingmakerCoop
     public static class BlackboxCompare
     {
         /// <summary>Align a host's recording with one client's: which messages each side sent that the other never got, delays, state checks.</summary>
+        static List<KeyValuePair<RecEntry, RecEntry>> Steady(List<KeyValuePair<RecEntry, RecEntry>> pairs, Recording sender)
+        {
+            if (pairs.Count == 0 || sender.Entries.Count == 0) return pairs;
+            double end = sender.Entries.Max(e => e.Seconds) - 1.0;
+            var kept = pairs.Where(p => p.Key.Seconds < end).ToList();
+            return kept.Count > 0 ? kept : pairs;
+        }
+
         public static CompareResult Run(Recording host, Recording client, double slowSeconds = 1.0)
         {
             var res = new CompareResult();
@@ -1227,8 +1235,11 @@ namespace KingmakerCoop
             res.MatchedDown = down.Count; res.MatchedUp = up.Count;
 
             // Offset: the fastest message each way bounds it (NTP style); without both, the wall clocks are trusted.
-            double minDown = down.Count > 0 ? down.Min(p => p.Value.Seconds + shift - p.Key.Seconds) : double.NaN;   // delay + error
-            double minUp = up.Count > 0 ? up.Min(p => p.Value.Seconds - (p.Key.Seconds + shift)) : double.NaN;      // delay - error
+            // Messages sent in the sender's last second are left out of it: a leave hands them over at once (a simulated
+            // lag flushes its queue with the goodbye, #65), so they are faster than the network ever was.
+            var downAlign = Steady(down, host); var upAlign = Steady(up, client);
+            double minDown = downAlign.Count > 0 ? downAlign.Min(p => p.Value.Seconds + shift - p.Key.Seconds) : double.NaN;   // delay + error
+            double minUp = upAlign.Count > 0 ? upAlign.Min(p => p.Value.Seconds - (p.Key.Seconds + shift)) : double.NaN;      // delay - error
             double err = !double.IsNaN(minDown) && !double.IsNaN(minUp) ? (minDown - minUp) / 2 : 0;
             double offset = shift - err;
             res.ClockOffset = offset;

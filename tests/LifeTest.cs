@@ -196,6 +196,8 @@ static class LifeTest
             foreach (Profile p in Profiles) simulated += Travel(p);
             foreach (Profile p in Profiles) simulated += ClientLoads(p);
             simulated += LongPause();
+            simulated += LeaveUnderLag(true);
+            simulated += LeaveUnderLag(false);
         }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine((failed == 0 ? "LIFE PASSED" : "LIFE: " + failed + " FAILED") + (known > 0 ? ", " + known + " KNOWN" : "")
@@ -215,6 +217,38 @@ static class LifeTest
         bool gone = p[1].TryDequeue(out e) && e.Kind == NetEventKind.Disconnected && p[1].ConnectionCount == 0;
         Check(hc && cc && data && gone, "the in-memory link: Connected on both ends, data to the other end, Disconnect reaches the other end");
         return 0;
+    }
+
+    /// <summary>Issue #65: a goodbye under simulated lag (LagTransport over the in-memory link) reaches the other side;
+    /// a host that left is not chased. hostLeaves false: the client leaves.</summary>
+    static double LeaveUnderLag(bool hostLeaves)
+    {
+        string tag = "f leave under 150 ms lag (" + (hostLeaves ? "host" : "client") + " leaves): ";
+        var hg = new LifeGame("h") { SaveSeconds = 0, LoadSeconds = 0 }; var cg = new LifeGame("c") { SaveSeconds = 0, LoadSeconds = 0 };
+        var h = new Session(hg) { AutoSendSaves = false }; var c = new Session(cg);
+        MemLink[] pair = MemLink.Pair();
+        Func<ITransport> dead = () => { var l = new MemLink { Up = false }; l.Other = new MemLink(); l.In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = 0 }); return l; };
+        h.StartHost(new LagTransport(pair[0], 0.15, 0, 0, () => LifeGame.Clock, 7), "H", "hosting");
+        c.Join(new LagTransport(pair[1], 0.15, 0, 0, () => LifeGame.Clock, 8), "Cleo", "joining", dead, "mem");
+        double t = 0;
+        Action<double, Func<bool>> step = (secs, done) => { for (double e = 0; e < secs && (done == null || !done()); e += 0.05) { LifeGame.Clock += 0.05; t += 0.05; h.Update(0.05f); c.Update(0.05f); } };
+        step(15, () => c.Welcomed); step(2, null);
+        Check(c.Welcomed, tag + "joined");
+        if (hostLeaves)
+        {
+            h.Leave("done for tonight");
+            step(5, () => c.Mode == SessionMode.Offline);
+            Check((c.LeaveNotice ?? "").StartsWith("The host left the session"), tag + "the client got the host's goodbye (" + c.LeaveNotice + ")");
+            Check(!c.Rejoining, tag + "the client does not chase a host that said goodbye");
+        }
+        else
+        {
+            c.Leave("bedtime");
+            step(5, () => h.Players.Count == 1);
+            Check(hg.Logs.Any(l => l.Contains("Cleo left") && l.Contains("said goodbye")), tag + "the host got the client's goodbye (" + (hg.Logs.LastOrDefault(l => l.Contains("Cleo left")) ?? "no line") + ")");
+        }
+        h.Stop(); c.Stop();
+        return t;
     }
 
     /// <summary>Flow a (and d): a ready save every 30 s while the client orders its character every 0.5 s.</summary>
