@@ -260,6 +260,7 @@ namespace KingmakerCoop
             try { DlcsaveTick(session); } catch (Exception ex) { Once("dlcsave-tick", "Co-op: DLC comparison failed: " + ex.Message); }
             try { AutonomyTick(); } catch (Exception ex) { Once("autonomy-tick", "Co-op: client-autonomy log failed: " + ex.Message); }
             try { LootTick(dt); } catch (Exception ex) { LootSay("tick", "loot list watcher failed: " + ex.Message); }
+            try { ItemstateTick(dt); } catch (Exception ex) { Once("itemstate-tick", "Co-op: item state watcher failed: " + ex.Message); }
 #endif
             try { FeedbackTick(dt, session); } catch (Exception ex) { FeedbackSay("tick", "Co-op: position smoothing failed: " + ex.Message); }
             // Steps the host sent are only for a joined client: after Stop (or as host) they must not touch the game.
@@ -383,6 +384,7 @@ namespace KingmakerCoop
             d["info.kingdom.day"] = kingdom == null ? "" : kingdom.CurrentDay.ToString();   // shown in the report, never forces a load
             StashDigestKeys(d);
             PartsDigestKeys(d);   // areapart: the part this copy's lights are for (not a story key)
+            ItemstateDigestKeys(d);   // items.state: charges, identified, non-removable per item (not a story key)
 #endif
 
             AuditPartyKeys(d);   // party.<blueprint>.dead/level/pos/damage/buffs/equip, info.party.*
@@ -1241,6 +1243,7 @@ namespace KingmakerCoop
                 }
                 Log("Experience: " + (diff > 0 ? "+" : "") + diff + " for each party member to match the host's " + host.Xp);
             }
+            ItemstateAfterMatch();   // itemstate part: fresh copies get the host's charges and identification
         }
 
         static readonly System.Reflection.MethodInfo ExperienceSetter = typeof(UnitProgressionData).GetProperty("Experience").GetSetMethod(true);
@@ -1708,6 +1711,7 @@ namespace KingmakerCoop
             if (OnPartsMessage(topic, v, fromPlayer)) return;
             if (OnDlcsaveMessage(topic, v, fromPlayer)) return;
             if (OnLootMessage(topic, v, fromPlayer)) return;
+            if (OnItemstateMessage(topic, v, fromPlayer)) return;
 #endif
             if (!topic.StartsWith("dialog.")) return;
 
@@ -2738,6 +2742,7 @@ namespace KingmakerCoop
             { string seen = BotSeen(w); if (seen != null) return seen; }
             { string parts = BotParts(w, session); if (parts != null) return parts; }
             { string lootBot = BotLoot(w); if (lootBot != null) return lootBot; }
+            { string itemstate = BotItemstate(w); if (itemstate != null) return itemstate; }
             if (w[0] == "units")
             {
                 UnitEntityData me = game.Player.MainCharacter.Value;
@@ -3641,6 +3646,7 @@ namespace KingmakerCoop
             if (!spent || ApplyingRemote || item == null || item.Blueprint == null || !Mirroring || Session.Mode != SessionMode.Client) return;
             if (!ReferenceEquals(item.Collection, Game.Instance.Player.Inventory)) return;   // not the party's shared stash
             Session.NoteLocalTrade(new[] { item.Blueprint.AssetGuid });
+            ItemstateNoteSpent(item);   // itemstate part: keep this copy's charges until the host replays the use
         }
 
         /// <summary>
