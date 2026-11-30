@@ -2292,6 +2292,13 @@ namespace KingmakerCoop
         /// table of a spellbook is the whole table, #199).</summary>
         static readonly Dictionary<string, string[]> HeldLatest = new Dictionary<string, string[]>
             { { "toggles.set", new[] { "unit", "guid" } }, { "spellprep.book", new[] { "unit", "book" } } };
+            { { "toggles.set", false }, { "levelup", false }, { "trade", true }, { "exit", true }, { "stash.put", true }, { "item.copy", false },
+              // #224: an item use from the inventory window (the party inventory is the same in every area; the host
+              // checks the user again at replay), a camp request and the use of a door or lever (both name a place)
+              { "item.use", false }, { "camp.ask", true }, { "local.interact", true } };
+        /// <summary>Of these held requests only the newest per player and per these values is kept (on, off, on = on).</summary>
+        const string HeldLatestTopic = "toggles.set";
+        static readonly string[] HeldLatestKeys = { "unit", "guid" };
 
         static bool SameHeldRequest(Message a, Message b)
         {
@@ -2346,6 +2353,17 @@ namespace KingmakerCoop
         {
             return topic == "toggles.set" ? "toggle" : topic == "trade" ? "deal with the vendor" : topic == "exit" ? "exit"
                 : topic == "levelup" ? "level-up" : topic == "stash.put" ? "putting the item away" : topic == "item.copy" ? "copying the scroll" : topic == "spellprep.book" ? "spell preparation" : "request";
+                : topic == "levelup" ? "level-up" : topic == "stash.put" ? "putting the item away" : topic == "item.copy" ? "copying the scroll"
+                : topic == "item.use" ? "item use" : topic == "camp.ask" ? "camping" : topic == "local.interact" ? "using that object" : "request";
+        }
+
+        /// <summary>
+        /// #224: what the host's game layer answers when a held request reaches it while the host is not in a game
+        /// (the hold ran out, or the switch savehold is off), so no request is dropped without a word.
+        /// </summary>
+        public static string NotInGameAnswer(string topic)
+        {
+            return HeldRequestName(topic) + " not done: the host was saving or loading; try again";
         }
 
         void HeldWhileSavingTick()

@@ -2718,6 +2718,32 @@ static class SaveHoldTest {
             Check(iTrade >= 0 && iTrade < iPower && iPower < iExit, "the requests are replayed in the order they were made (deal " + iTrade + ", toggle " + iPower + ", exit " + iExit + ")");
             Check(host.HeldReplayed == heldBefore + 5 && host.HeldWhileSavingCount == 0, "five held messages replayed, nothing stays held (" + (host.HeldReplayed - heldBefore) + ")");
 
+            // 3d2. #146 (PR #168) with #106: an item use from the inventory window is a request too (#224)
+            hg.GameMessages.Clear();
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            a.SendGame("item.use", new Dictionary<string, string> { { "item", "potion-guid" }, { "user", "u-amiri" }, { "name", "Potion of Cure Light Wounds" } });
+            Fast(1, host, a, b);
+            Check(got("item.use") == 0 && host.HeldWhileSavingCount == 1, "while the host saves, an item use is held, not handed to a game that is not in a game (held " + host.HeldWhileSavingCount + ", game got " + got("item.use") + ")");
+            hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a, b);
+            Check(got("item.use") == 1 && host.HeldWhileSavingCount == 0, "after the save the item use reaches the host's game once, now in a game (game got " + got("item.use") + ")");
+            // 3d3. #224: a camp request and the use of a door or lever are held the same way
+            hg.GameMessages.Clear();
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            a.SendGame("camp.ask", new Dictionary<string, string> { { "x", "1" }, { "y", "0" }, { "z", "2" } });
+            a.SendGame("local.interact", new Dictionary<string, string> { { "tag", "door-1" }, { "user", "u-amiri" } });
+            Fast(1, host, a, b);
+            Check(got("camp.ask") == 0 && got("local.interact") == 0 && host.HeldWhileSavingCount == 2, "while the host saves, a camp request and the use of an object are held (held " + host.HeldWhileSavingCount + ")");
+            hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a, b);
+            Check(got("camp.ask") == 1 && got("local.interact") == 1 && host.HeldWhileSavingCount == 0, "after the save both reach the host's game once (camp " + got("camp.ask") + ", object " + got("local.interact") + ")");
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            a.SendGame("camp.ask", new Dictionary<string, string> { { "x", "1" }, { "y", "0" }, { "z", "2" } }); Fast(1, host, a, b);
+            hg.GameMessages.Clear();
+            hg.AreaId = "Tavern"; hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a, b);
+            Check(got("camp.ask") == 0 && a.LastRefusal.Contains("camping not done") && a.LastRefusal.Contains("changed area"), "a camp request held while the host moved to another area is not carried out there, and the player is told (" + a.LastRefusal + ")");
+            hg.AreaId = "Oleg"; ag.AreaId = "Oleg"; bg.AreaId = "Oleg"; Fast(2, host, a, b);
+            Check(Session.NotInGameAnswer("item.use") == "item use not done: the host was saving or loading; try again" && Session.NotInGameAnswer("camp.ask").StartsWith("camping not done") && Session.NotInGameAnswer("local.interact").StartsWith("using that object not done"),
+                "the host's answer to a request that reaches a game that is not in a game names the request (" + Session.NotInGameAnswer("item.use") + ")");
+
             // 3e. the host changes area while saving: a deal is refused by name, a toggle is still carried out
             hg.GameMessages.Clear();
             hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
@@ -2733,12 +2759,14 @@ static class SaveHoldTest {
             hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
             a.SendGame("toggles.set", toggle("u-amiri", "power", "0"));
             a.SendGame("trade", new Dictionary<string, string> { { "vendor", "u-oleg" }, { "money", "-7" } });
+            a.SendGame("item.use", new Dictionary<string, string> { { "item", "potion-guid" }, { "user", "u-amiri" } });   // #224
             Fast(Session.HoldWhileSavingSeconds - 3, host, a, b);
-            Check(got("toggles.set") == 0 && got("trade") == 0 && host.HeldWhileSavingCount == 2, "requests stay held up to the limit");
+            Check(got("toggles.set") == 0 && got("trade") == 0 && got("item.use") == 0 && host.HeldWhileSavingCount == 3, "requests stay held up to the limit");
             Fast(5, host, a, b);
             Check(got("toggles.set") == 1 && got("trade") == 1 && host.HeldWhileSavingCount == 0 && !hg.InGame, "past the limit the requests are handed to the game layer once, to be refused there (toggle " + got("toggles.set") + ", deal " + got("trade") + ")");
+            Check(got("item.use") == 1, "past the limit an item use is handed to the game layer once too, which answers it (#224; got " + got("item.use") + ")");
             hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a, b);
-            Check(got("toggles.set") == 1 && got("trade") == 1, "and are not carried out again later");
+            Check(got("toggles.set") == 1 && got("trade") == 1 && got("item.use") == 1, "and are not carried out again later");
 
             // 3g. #199: a prepared spell table sent while the host saves is held; of two for the same book only the newest is replayed
             Func<string, string, string, Dictionary<string, string>> prep = (unit, bk, table) => new Dictionary<string, string> { { "unit", unit }, { "book", bk }, { "prep", table }, { "seq", "1" } };

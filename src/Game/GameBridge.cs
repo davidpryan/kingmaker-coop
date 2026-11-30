@@ -3993,9 +3993,11 @@ namespace KingmakerCoop
             {
                 case "item.use":
                     if (Session.Mode == SessionMode.Host && InGame) ApplyItemUse(v, fromPlayer);
+                    else if (Session.Mode == SessionMode.Host) ItemuseAnswer(fromPlayer, Session.NotInGameAnswer(topic));   // #224: never dropped without a word
                     return true;
                 case "camp.ask":
                     if (Session.Mode == SessionMode.Host && InGame) ApplyCampAsk(v, fromPlayer);
+                    else if (Session.Mode == SessionMode.Host) Session.Refuse(fromPlayer, Session.NotInGameAnswer(topic), new Dictionary<string, string> { { "kind", topic } });   // #224
                     return true;
                 case "camp.start":
                     if (Session.Mode == SessionMode.Client) { HostCamping = true; CampnoteHeard(topic, v); Log("The host is camping; a save follows when the camp is over"); }
