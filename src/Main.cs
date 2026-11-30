@@ -723,6 +723,7 @@ namespace KingmakerCoop
             }
 
             foreach (string warning in _session.Warnings) GUILayout.Label("WARNING: " + warning);
+            if (_session.Mode == SessionMode.Host) JoinAskGUI();   // #49
             if (_session.AreaMismatch)
                 GUILayout.Label("WARNING: the host is in '" + _session.HostArea + "' but you are somewhere else. Load the host's save.");
 
@@ -777,6 +778,24 @@ namespace KingmakerCoop
             }
         }
 
+        /// <summary>Host (#49): each player waiting to be let in from the public lobby, with Let in and Refuse.</summary>
+        static void JoinAskGUI()
+        {
+            if (!_session.AskBeforeLettingIn) return;
+            List<Session.JoinAsk> asks = _session.JoinAsks;
+            if (asks.Count == 0) { GUILayout.Label("Public lobby: you are asked before each new player is let in."); return; }
+            foreach (Session.JoinAsk ask in asks)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(ask.Name + " asks to join (" + _session.JoinAskSecondsLeft(ask) + " s left)", GUILayout.Width(360));
+                bool letIn = GUILayout.Button("Let in", GUILayout.Width(90));
+                bool refuse = GUILayout.Button("Refuse", GUILayout.Width(90));
+                GUILayout.EndHorizontal();
+                if (letIn) _session.LetIn(ask.Conn);
+                else if (refuse) _session.RefuseJoin(ask.Conn);
+            }
+        }
+
         static void OfflineGUI(UnityModManager.ModEntry modEntry)
         {
             GUILayout.BeginHorizontal();
@@ -788,7 +807,7 @@ namespace KingmakerCoop
             GUILayout.Label("Steam", GUILayout.Width(110));
             if (_steam == SteamState.Ready)
             {
-                if (GUILayout.Button("Host through Steam (friends only)", GUILayout.Width(260)))
+                if (GUILayout.Button(_openToCode ? "Host through Steam (public lobby)" : "Host through Steam (friends only)", GUILayout.Width(260)))
                 {
                     try { SteamGlue.Host(_session, _name, _openToCode); }
                     catch (Exception ex) { SteamFailed(ex.GetType().Name); modEntry.Logger.Log("Steam hosting failed: " + ex); }
@@ -816,13 +835,13 @@ namespace KingmakerCoop
                     }
                 }
                 GUILayout.EndHorizontal();
-                _openToCode = GUILayout.Toggle(_openToCode, " When I host through Steam, anyone with the join code may join (not only my Steam friends)");
+                _openToCode = GUILayout.Toggle(_openToCode, " When I host through Steam, make it a public lobby: anyone who finds it or has the join code can ask to join, and I am asked before each new player is let in");
             }
 
             GUILayout.BeginHorizontal();
             GUILayout.Label("Direct: port", GUILayout.Width(110));
             _port = GUILayout.TextField(_port, 5, GUILayout.Width(80));
-            if (GUILayout.Button("Host a game", GUILayout.Width(140))) _session.StartHost(ParsePort(), _name);
+            if (GUILayout.Button("Host a game", GUILayout.Width(140))) { _session.AskBeforeLettingIn = false; _session.StartHost(ParsePort(), _name); }   // #49: only the public Steam lobby asks
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
@@ -1269,6 +1288,7 @@ namespace KingmakerCoop
         public static void Host(Session session, string name, bool openToCode)
         {
             SteamBackend.OpenToAnyoneWithCode = openToCode;
+            session.AskBeforeLettingIn = openToCode;   // #49: a public lobby is found by any lobby search: the host lets each new player in
             _hostLast = P2PTransport.Host(new SteamBackend(), Main.ModTag, GameBridge.ModVersionText ?? "", session.AllowOtherModVersions);
             session.StartHost(_hostLast, name, "Opening a Steam lobby...");
         }

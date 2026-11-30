@@ -421,7 +421,7 @@ namespace KingmakerCoop.Net
             var p = new Peer { Id = id, Conn = ++_nextConn, Run = run, LastHeard = now };
             _peers[id] = p;
             _byConn[p.Conn] = p;
-            _events.Enqueue(new NetEvent { Kind = NetEventKind.Connected, ConnId = p.Conn });
+            _events.Enqueue(new NetEvent { Kind = NetEventKind.Connected, ConnId = p.Conn, PeerKey = id.ToString() });   // #49: the account Steam vouches for
             return p;
         }
 
