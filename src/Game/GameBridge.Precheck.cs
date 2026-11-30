@@ -134,6 +134,7 @@ namespace KingmakerCoop
             PrecheckTurnSettings(out tb, out autoend);
             v["tb"] = tb == null ? "" : tb.Value ? "on" : "off";
             v["autoend"] = autoend == null ? "" : autoend.Value ? "on" : "off";
+            PrecheckDifficulty(v);   // issue #150
             try { v["dlc"] = string.Join(",", DlcsaveDlcs().ToArray()); v["dlcwhy"] = string.Join("\n", DlcsaveReasons().ToArray()); }
             catch (Exception) { v["dlc"] = ""; v["dlcwhy"] = ""; }
             try
@@ -243,7 +244,36 @@ namespace KingmakerCoop
             turnBased = TurnBasedSetting();
             autoEndTurn = AutoEndTurnSetting();
         }
+
+        /// <summary>
+        /// Issue #150: the difficulty options as this computer's settings have them now (GameDifficulty.ExtractFromSettings,
+        /// the same entries the game's own getters read), and whether the loaded campaign's difficulty is custom
+        /// (then loading a save does not set them). Report only: nothing is changed.
+        /// </summary>
+        void PrecheckDifficulty(Dictionary<string, string> v)
+        {
+            v[DifficultyRules.ValuesKey] = ""; v[DifficultyRules.ModeKey] = "";
+            try
+            {
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                Kingmaker.Blueprints.GameDifficulties.GameDifficultySettings d = GameDifficulty.ExtractFromSettings();
+                if (d != null)
+                    v[DifficultyRules.ValuesKey] = DifficultyRules.Format(
+                        "enemy", d.EnemyDifficulty.ToString(), "stats", d.StatsAdjustmentsType.ToString(), "damage", d.DamageToParty.ToString("0.##", inv),
+                        "crits", d.CritsOnParty.ToString(), "deathdoor", d.DeathDoorCondition ? "on" : "off", "truedeath", d.TrueDeath ? "on" : "off",
+                        "restheal", d.RemoveNegativeEffectsOnRest ? "on" : "off", "encumbrance", d.EncumbranceSlowdown ? "on" : "off", "autolevel", d.AutoLevelup.ToString());
+            }
+            catch (Exception ex) { Once("precheck-difficulty", "Co-op: could not read the difficulty options for the check: " + ex.Message); }
+            try
+            {
+                Player player = Game.Instance != null ? Game.Instance.Player : null;
+                Kingmaker.Blueprints.GameDifficulties.BlueprintGameDifficulty bp = player != null && player.Difficulty != null ? player.Difficulty.Blueprint : null;
+                if (bp != null) v[DifficultyRules.ModeKey] = bp.IsCustomMode ? DifficultyRules.Custom : (DifficultyRules.NamedPrefix + " " + (bp.name ?? "")).Trim();
+            }
+            catch (Exception) { }
+        }
 #else
+        void PrecheckDifficulty(Dictionary<string, string> v) { }
         static string PrecheckLanguage() { return ""; }
         static void PrecheckTurnSettings(out bool? turnBased, out bool? autoEndTurn) { turnBased = null; autoEndTurn = null; }
 #endif
