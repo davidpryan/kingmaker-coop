@@ -1,0 +1,20 @@
+# Scenario: field-sell - part of a field trip: the steps of "sell-table" (an item waits on the sell table, #39)
+#   with the nearest merchant.
+# Needs: to be on a field trip ("need trip" skips it otherwise), a vendor within 300 m (one without goods will do)
+#   and a loose sellable item in the party inventory; sell-put answers "skip: ..." without either.
+# Passing: as "sell-table": in step while the item is on a copy's sell table and after the deal or the cancel.
+H need trip
+H assign 0 C
+wait 2
+C sell-put
+wait 5
+expect-instep 10
+C sell-end deal
+wait 3
+expect-instep 30
+H sell-put
+wait 5
+expect-instep 10
+H sell-end cancel
+wait 3
+expect-instep 30
