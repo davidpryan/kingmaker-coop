@@ -1,0 +1,20 @@
+# Scenario: sell-table-worn - a copy on the client's sell table that the host no longer has must not cost the
+#   client's character the copy it wears (#111).
+# Needs: the Oleg's Trading Post save (a vendor within 300 m, as for "vendor"); party member 0 wears an item (below:
+#   a Dagger; change the name in all five lines to fit the save) and exactly one more loose copy of the same item is in
+#   the party inventory.
+# Passing: every step PASS. The client's log has "on the sell table, so left alone" and no "Co-op: took ... off ..."
+#   line; after the client's cancel the returned copy is removed ("Inventory: removed 1 x ...") and both copies are in
+#   step.
+H assign 0 C
+wait 2
+C sell-put Dagger
+wait 2
+H sell-put Dagger
+H sell-end deal
+wait 15
+C sell-expect-worn Dagger
+C sell-end cancel
+wait 4
+C sell-expect-worn Dagger
+expect-instep 30

@@ -1218,11 +1218,15 @@ namespace KingmakerCoop
                 BlueprintItem blueprint = null;
                 foreach (ItemEntity item in player.Inventory.Items)
                     if (item != null && item.Blueprint != null && item.Blueprint.AssetGuid == kv.Key && item.HoldingSlot == null) { loose += item.Count; blueprint = item.Blueprint; }
-                int remove = Math.Min(loose, kv.Value - want);
+                // #111: a copy on this player's sell table is neither loose nor worn. It is left where it is (the deal or
+                // the cancel settles it) and must not count as a worn extra, or a worn copy would be taken off a character.
+                int remove, onTable, worn;
+                InventoryState.SplitSurplus(kv.Value, want, loose, SelltableCount(kv.Key), out remove, out onTable, out worn);
                 if (remove > 0 && blueprint != null && !Guard.Allow("inv.remove", kv.Key)) continue;
                 if (remove > 0 && blueprint != null) { player.Inventory.Remove(blueprint, remove); Log("Inventory: removed " + remove + " x " + blueprint.name + " (host has " + want + ", here " + kv.Value + ")"); }
-                else if (kv.Value > want) Once("worn-surplus-" + kv.Key, "Inventory: " + (kv.Value - want) + " more of " + kv.Key + " here than on the host, but worn, so left alone");
-                AuditWornSurplus(kv.Key, kv.Value - want - (remove > 0 && blueprint != null ? remove : 0));
+                if (onTable > 0) Once("table-surplus-" + kv.Key, "Co-op: " + onTable + " more of " + kv.Key + " here than on the host, but on the sell table, so left alone until the deal or the cancel");
+                if (worn > 0) Once("worn-surplus-" + kv.Key, "Inventory: " + worn + " more of " + kv.Key + " here than on the host, but worn, so left alone");
+                AuditWornSurplus(kv.Key, worn);
             }
             AuditWornSurplusDone();
 
