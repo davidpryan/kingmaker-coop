@@ -308,7 +308,7 @@ static class SoakTest
         {
             // (a) a 2.5-minute soak with lag changes every minute and a forced disconnect after two
             // (the simulated network keeps real time while these sessions run 60 times faster: keep its delays tiny)
-            File.WriteAllText(Path.Combine(auto, "run.txt"), "soak: 3 seed 5 lag-every 1 profiles 0/0/0,4/1/0 disconnect-every 2 handoff=0 save=0 rest=0 rejoin=0\nH pause\nH unpause\n");
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "soak: 3 seed 5 lag-every 1 profiles 0/0/0,4/1/0 disconnect-every 2 handoff=0 save=0 rest=0 rejoin=0\nH pause\nH unpause\nH fightnow\nH nothing\n");
             var watch = System.Diagnostics.Stopwatch.StartNew();
             Func<bool> bothDone = () => Directory.GetFiles(auto, "done-soak-*-601.txt").Length > 0 && Directory.GetFiles(auto, "done-soak-*-602.txt").Length > 0;
             runUntil(600, bothDone);
@@ -318,6 +318,14 @@ static class SoakTest
             string id = file != null ? Path.GetFileNameWithoutExtension(file).Substring(7) : "?";
             string[] prog = File.Exists(SoakFiles.ProgressFile(auto, id)) ? File.ReadAllLines(SoakFiles.ProgressFile(auto, id)) : new string[0];
             Check(r.Length > 0 && r[0].StartsWith("run soak-") && r[0].Contains("finished:") && r.Contains("SOAK end time is up (3 minutes)"), "a soak runs for its minutes and ends with a result (" + (r.Length > 0 ? r[0] : "no result; " + b1.Status + " / " + b2.Status) + ")");
+            // #159: the run line and the soak section count the same steps the same way, also for a harmless "fail:" answer
+            string stepsLine = r.FirstOrDefault(l => l.StartsWith("SOAK steps ok=")) ?? "(no SOAK steps line)";
+            var runCounts = System.Text.RegularExpressions.Regex.Match(r.Length > 0 ? r[0] : "", @": (\d+) passed, (\d+) failed(?:, (\d+) skipped)?$");
+            string asSoak = runCounts.Success ? "SOAK steps ok=" + runCounts.Groups[1].Value + " skipped=" + (runCounts.Groups[3].Success ? runCounts.Groups[3].Value : "0") + " failed=" + runCounts.Groups[2].Value : "(run line not read)";
+            string doneLine = Directory.GetFiles(auto, "done-soak-*-601.txt").Select(f => File.ReadAllText(f)).FirstOrDefault() ?? "";
+            Check(g1.BotDid.Contains("fightnow") && asSoak == stepsLine && runCounts.Success && runCounts.Groups[3].Success && int.Parse(runCounts.Groups[3].Value) >= 2,
+                "a soak's run line counts harmless answers ('fail: the party is in combat', 'skip: ...') as skipped, the same as its soak section (" + (r.Length > 0 ? r[0] : "no result") + " | " + stepsLine + ")");
+            Check(doneLine == (r.Length > 0 ? r[0] : "?") && !r.Any(l => l.StartsWith("FAILED") && l.Contains("the party is in combat")), "the done file carries the same line, and the harmless answer is not listed as a failure");
             Check(g1.BotDid.Take(2).SequenceEqual(new[] { "soak-load", "soak-safe" }) && g1.BotDid.Contains("soak-begin") && g2.BotDid.Contains("soak-begin") && g1.BotDid.Contains("pause") && g1.BotDid.Contains("soak-end") && g2.BotDid.Contains("soak-end"),
                 "the host loads and checks the save first, the lines after the soak line run, both copies begin and end (" + string.Join(",", g1.BotDid.Take(6).ToArray()) + " ... " + string.Join(",", g1.BotDid.Skip(Math.Max(0, g1.BotDid.Count - 3)).ToArray()) + " / client ... " + string.Join(",", g2.BotDid.Skip(Math.Max(0, g2.BotDid.Count - 3)).ToArray()) + "; " + b1.Status + " / " + b2.Status + ")");
             Check(g2.BotDid.Any(x => x.StartsWith("soak-walk 0 ")) && g1.BotDid.Any(x => x.StartsWith("soak-walk 1 ") || x.StartsWith("soak-walk 2 ")) && !g2.BotDid.Any(x => x.StartsWith("soak-walk 1") || x.StartsWith("soak-walk 2")), "random walks run on the copy that owns each character");

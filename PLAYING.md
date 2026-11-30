@@ -67,7 +67,9 @@ Direct traffic is not encrypted and has no password. Only play with people you t
 
 At first the host controls every party member. In the mod window the host clicks the name next to a party member
 to hand it to the next player. You can only give orders to your own characters. When a player leaves, their
-characters go back to the host.
+characters go back to the host. The same goes for equipment: only a character's own player can change what it
+wears. An item you put on someone else's character is taken off again within a second (a line on screen says
+so); it is back in the shared inventory, where its player can put it on.
 
 ## What is kept in step while you play
 

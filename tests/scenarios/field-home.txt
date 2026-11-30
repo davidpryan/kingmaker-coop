@@ -1,0 +1,21 @@
+# Scenario: field-home - the way back from a field trip: any open conversation is ended, enemies that are fighting
+#   or near are killed (the party cannot leave in combat), the protection is taken off, the host loads the area
+#   the trip started from and puts every party member back on the spot it stood on.
+# Needs: to be on a field trip ("need trip" answers "skip: not on a field trip ..." otherwise, e.g. when the area
+#   was not found on the way out; nothing is then changed).
+# Passing: every step PASS: "protect all off" reports protected 0, the client is in step after loading the host's
+#   save, trip-spot says the members are back where they stood, and the last "H where" names the area the run
+#   started in. goto-area is given "force" so that a fight that will not end cannot keep the party away from home:
+#   loading out of a fight has not been seen in the game, so read the log if clear-enemies left the party in combat.
+H need trip
+H end-dialog
+H clear-enemies 40
+wait 6
+H protect all off
+H goto-area home force
+wait 25
+expect-instep 60
+H trip-spot
+wait 3
+expect-instep 30
+H where
