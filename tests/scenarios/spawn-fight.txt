@@ -1,6 +1,6 @@
 # Scenario: spawn-fight - the host's bot spawns one enemy next to the party; a client's attack order, the host's
 #   combat log on the client, a kill on the host, the body looted (#141). Runs on the early save: no enemy needed.
-# features: refusals, clog, summonids
+# features: refusals, clog, summonids, enternow
 # Needs: any save where the party stands in an area in the normal mode (the Oleg's Trading Post save does), and both
 #   copies' test bots running (a client makes the host's test unit only while its own bot runs).
 #   "enemy" is the game's own test enemy (BlueprintRoot.Cheats.Enemy, what its spawn-enemy cheat uses). If the
@@ -9,6 +9,11 @@
 #   weaker blueprint instead (`H find-unit-bp goblin` lists names and guids; `H spawn <name|guid> near 0 enemy`),
 #   or add `hp 8` to the spawn line (the host lowers it to 8 hit points; kill-enemy then FAILs with "no living
 #   enemy" if the party kills it first: that is the script, not the mod).
+#   THE SPAWN AND A PAUSE (#235): the host's game may pause the moment the enemy appears (auto-pause, each copy's own
+#   settings, #217); that pause can reach the client in the same frame as the spawn. With "Host's summons appear
+#   while paused" on (default) the client adds the unit while paused ("C enter-stats" counts it: "added while
+#   paused 1"); the two "retry 20 ... spawn-check" steps wait up to 20 s until every copy reports the unit "here"
+#   before anyone attacks; "H unpause" before them lets the fight run if an auto-pause stopped it.
 # Passing: every step PASS. `C ids-expect-same 1`: the client made the unit under the host's id (no alias).
 #   After the client's attack "C clog-count lines" reports lines > 0 and drops 0 (#91); after kill-enemy the
 #   client shows the enemy dead (state check in step); the host refuses the client's attack on the dead enemy
@@ -20,8 +25,11 @@ H unpause
 wait 2
 H spawn enemy near 0 dist 8
 wait 3
-H spawn-check
-C spawn-check
+C enter-stats
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
 expect-same state
 H units
 C ids-expect-same 1

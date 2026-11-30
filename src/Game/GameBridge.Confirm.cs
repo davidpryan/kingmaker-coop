@@ -120,6 +120,7 @@ namespace KingmakerCoop
         /// PairSummons keeps the pair meanwhile (it used to drop it, as the unit was not in State.Units yet).</summary>
         void ConfirmSummonMade(UnitEntityData made, string name)
         {
+            EnterWatch(made, name);   // #235: part "enternow" adds it to the area now when paused (and says so)
             if (ConfirmWaitingToEnter(made) && ConfirmPaused)
                 ConfirmLog("summon-paused", "the host's summon " + name + " is made; the game adds it to the area when unpaused (pairing kept)");
         }

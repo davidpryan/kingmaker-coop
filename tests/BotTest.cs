@@ -65,6 +65,7 @@ static class BotTest
 
         s1.Stop(); s2.Stop();
         RolesAndNewerRuns();
+        RetrySteps();
         ScenariosAndMetrics();
         ScenarioHeaders();
         Console.WriteLine(failed == 0 ? "BOT ALL PASSED" : "BOT " + failed + " FAILED");
@@ -117,6 +118,42 @@ static class BotTest
         runUntil(20, () => !b1.Running && !b2.Running);
         Check(!b1.Running && !b2.Running, "after the run ended neither bot says Running (" + b1.Running + "/" + b2.Running + ")");
 
+        s1.Stop(); s2.Stop();
+    }
+
+    /// <summary>#235: "retry <seconds> H|C <action>" repeats an action until it answers ok or the time is over.</summary>
+    static void RetrySteps()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "cooptest-bot235-" + Guid.NewGuid().ToString("N"));
+        string auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(auto);
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        var g1 = new FakeGame("bot235-1"); var g2 = new FakeGame("bot235-2");
+        var s1 = new Session(g1); var s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        var b1 = new TestBot(folder, null, s1, g1, 101);
+        var b2 = new TestBot(folder, null, s2, g2, 202);
+        Func<string, bool> done = id => File.Exists(Path.Combine(auto, "result-" + id + ".txt"));
+        Action<double, Func<bool>> runUntil = (seconds, stop) =>
+        {
+            for (double t = 0; t < seconds && !stop(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); Thread.Sleep(8); }
+        };
+        // spawn-check stands for an action whose answer needs a moment: "waiting" twice on each copy, then "here"
+        int hostAsked = 0, clientAsked = 0;
+        g1.BotAnswer = w => w[0] == "spawn-check" ? (++hostAsked < 3 ? "fail: state here: still waits on another" : "ok: state here: all") : w[0] == "never" ? "skip: state waiting: not yet" : null;
+        g2.BotAnswer = w => w[0] == "spawn-check" ? (++clientAsked < 3 ? "skip: state waiting: paused" : "ok: state here: all") : w[0] == "never" ? "fail: state waiting: not yet" : null;
+        File.WriteAllText(Path.Combine(auto, "run.txt"), "y1\nretry 20 C spawn-check\nretry 20 H spawn-check\nexpect-same state\nretry 5 H never\nretry 5 C never\nretry 20 H pause\nH spawn-check\n");
+        runUntil(150, () => done("y1"));
+        string[] r = done("y1") ? File.ReadAllLines(Path.Combine(auto, "result-y1.txt")).Where(l => !l.StartsWith("METRICS")).ToArray() : new string[0];
+        Check(r.Length > 0 && r[0].Contains("finished: 5 passed, 1 failed, 1 skipped"), "#235: a retry step is one step in the result, whatever the number of tries (" + (r.Length > 0 ? r[0] : "no result; " + b1.Status) + ")");
+        Check(clientAsked == 3 && hostAsked == 4, "#235: an action is repeated until it answers ok, on the client and on the host (" + clientAsked + ", " + hostAsked + ")");
+        Check(r.Any(l => l.StartsWith("PASS") && l.Contains("retry 20 C spawn-check -> ok: state here: all (try 3)")) && r.Any(l => l.StartsWith("PASS") && l.Contains("retry 20 H spawn-check -> ok: state here: all (try 3)")), "#235: only the last answer is recorded, with the number of tries (" + string.Join(" | ", r.Skip(1).Take(2).ToArray()) + ")");
+        Check(r.Any(l => l.StartsWith("PASS") && l.Contains("expect-same state") && l.Contains("host 'here', client 'here'")), "#235: expect-same after two retry steps compares their last answers");
+        Check(r.Any(l => l.StartsWith("SKIP") && l.Contains("retry 5 H never")) && r.Any(l => l.StartsWith("FAIL") && l.Contains("retry 5 C never -> fail: state waiting: not yet (try ")), "#235: when the time is over the last answer stands, a skip as a skip and a failure as a failure (" + string.Join(" | ", r.Where(l => l.Contains("never")).ToArray()) + ")");
+        int hn = g1.BotDid.Count(d => d == "never"), cn = g2.BotDid.Count(d => d == "never");
+        Check(hn >= 2 && hn <= 3 && cn >= 2 && cn <= 3, "#235: 5 s of retries every " + TestBot.RetryEverySeconds + " s are two or three tries (" + hn + ", " + cn + ")");
+        Check(g1.BotDid.Count(d => d == "pause") == 1 && r.Any(l => l.Contains("retry 20 H pause -> ok: did pause") && !l.Contains("(try")), "#235: an action that answers ok at once runs once");
         s1.Stop(); s2.Stop();
     }
 
