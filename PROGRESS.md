@@ -2,6 +2,33 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-29 (late evening) — round 4 merged: bugs from the first session, structural changes 2, 1A, 5, 6
+
+Seven helpers, merged into 0.6.0 (protocol 17):
+- **parts:** stairs between floors are a same-area teleport (`Game.LoadArea` → `Game.Teleport` → `TeleportParty`,
+  lights and audio matched to the camera's `LocalMapArea`). The host now announces it (`parts.enter`), player 2's copy
+  runs the same teleport, the state check compares a new non-story key `areapart`, a failed follow asks for the save once.
+- **loot:** chest contents are fixed per area visit (from loot tables), not rolled per copy — the earlier guess was
+  wrong; bodies are rolled when spawned. Player 2's loot window now waits up to 1 s for the host's list and shows
+  that; on arrival in an area player 2 matches all containers and bodies to the host's; the host's TakeLoot also
+  searches inactive containers (other floors).
+- **dlcsave:** the co-op save tidy never ran because `SaveRoutine` copies the SaveInfo before `PrepareSave` names its
+  file; the mod now follows that copy (this also wakes up the recover part's ready save). DLC: read via Steam
+  (owned and installed), reasons logged per DLC and exchanged; DLC items no longer turn into stand-ins and loop on a
+  copy without the DLC; player 2 does not auto-load a save from a DLC campaign it doesn't own; missing blueprints are
+  skipped with one line.
+- **ids:** summons made for the host get the host's id (prefix on `SpawnEntityWithView`); map objects for interact
+  orders, conversations and exits are found by id, position only as a logged fallback.
+- **autonomy** (step A, logging only): what player 2's copy runs on its own — controllers per mode, scripted action
+  types with their starter, rule types with the initiator — written to logs/autonomy-*.txt and Save my logs.
+- **phases:** explicit session phases with logged transitions and consistency checks; fixes a second save request
+  after the resync button and the bot stepping during loads the host did not cause.
+- **scenarios:** tests/scenarios/*.txt, `include` and `scenarios:` run modes, end-of-run METRICS lines, and
+  tools/compare-results.py.
+
+Tests: 616 checks; ALL, P2P, BOT, LAG, LEAVE, PORTRAITS, RECOVER, FEEDBACK, LANES, TIME and PHASES suites passed. Both
+builds pass. Nothing from rounds 3 and 4 has run in the game yet.
+
 ## 2026-11-29 (evening) — round 3 merged (0.6.0, protocol 17); first two-computer session; GameBridge split
 
 **First real two-computer session (owner, two Macs, 0.5.0, Steam route).** It connected and played: joining,

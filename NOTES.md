@@ -214,6 +214,21 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   `ConditionsChecker.Check(null)` can be walked at run time to find conversations that would start now.
 - A conversation started without its speaker runs, but its trade action does nothing.
 
+## Learned from the game's code on 2026-11-29 (IL read by helpers; not yet seen running)
+- Stairs between floors are not a load: `Game.LoadArea` with an enter point of the current area calls
+  `Game.Teleport(BlueprintAreaEnterPoint)`, which queues `TeleportParty`, snaps the camera, and matches light/audio
+  scenes to the `LocalMapArea` whose `CameraBounds` hold the camera. There is no "current area part" field.
+- Chest contents come from fixed loot tables when the map object's data is first made; random filler is only used
+  by the dungeon generator. Bodies roll their loot (`AddLoot.OnEntityCreated`) when created.
+- `SaveManager.SaveRoutine` replaces the SaveInfo before `PrepareSave`, so the object `CreateNewSave` returned never
+  gets a file name.
+- `DlcData.Enabled` asks only the detected store; on Steam: `SteamManager.Initialized && BIsDlcInstalled`. Items with
+  `ItemDlcRestriction` become a stand-in on a copy without the DLC.
+- `SpawnUnit` writes a new Guid into the prefab's UniqueId, then `SpawnEntityWithView` copies the view's id into
+  the entity.
+- `TimeController.Tick` writes `Player.GameTime` directly (min(deltaTime, timescale/12)) in Default and Cutscene
+  modes; turn-based combat sets it in `CombatController.TickTime`.
+
 ## Observed in the game on 2026-11-28 afternoon (runs 1128zb1, 1128zb2, build kc59/kc60; two copies on one Mac)
 
 - **The owner's first two-computer attempt (direct, by address) never reached the host.** The host copy logged
