@@ -285,7 +285,8 @@ namespace KingmakerCoop
         /// <summary>
         /// Bot actions, on either copy and outside a game too: "precheck" starts a check (on both copies once joined)
         /// and returns the summary when it ends at once; "precheck-result" gives the newest summary; "precheck-expect
-        /// ready" passes when the newest finished result is Ready, "precheck-expect <words>" when it contains them.
+        /// ready" passes when the newest finished result is Ready, "precheck-expect ready-or-slow" also when its only
+        /// problems are slow-connection lines (two copies on one machine), "precheck-expect <words>" when it contains them.
         /// Null for any other action.
         /// </summary>
         string BotPrecheck(string[] w, Session session)
@@ -304,8 +305,9 @@ namespace KingmakerCoop
                 if (x.Running) return "fail: the check is still running";
                 if (x.Runs == 0) return "fail: no check has finished yet";
                 string want = string.Join(" ", w.Skip(1).ToArray()).Trim();
-                bool ok = want == "" || string.Equals(want, "ready", StringComparison.OrdinalIgnoreCase)
-                    ? x.Summary == "Ready" : x.Summary.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0;
+                bool ok = want == "" || string.Equals(want, "ready", StringComparison.OrdinalIgnoreCase) ? x.Summary == "Ready"
+                    : string.Equals(want, "ready-or-slow", StringComparison.OrdinalIgnoreCase) ? PrecheckRules.ReadyOrSlow(x.Summary)
+                    : x.Summary.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0;
                 return (ok ? "ok: " : "fail: expected " + (want == "" ? "ready" : want) + "; got ") + x.Summary;
             }
             return null;

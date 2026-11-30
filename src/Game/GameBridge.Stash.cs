@@ -518,7 +518,7 @@ namespace KingmakerCoop
                     if (w[1] != "any" && item.Blueprint.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) < 0) continue;
                     pick = item; break;
                 }
-                if (pick == null) return "fail: no loose item " + (w[1] == "any" ? "" : "named like '" + w[1] + "' ") + "in the party inventory";
+                if (pick == null) return "skip: no loose item " + (w[1] == "any" ? "" : "named like '" + w[1] + "' ") + "in the party inventory";
                 string name = pick.Blueprint.name;
                 int n = Math.Min(count, pick.Count);
                 string id = StashId(target);

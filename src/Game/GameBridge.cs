@@ -2956,11 +2956,10 @@ namespace KingmakerCoop
             {
                 // A whole deal the way the vendor window does it: begin, put one item on the table, close the deal, end.
                 UnitEntityData me = game.Player.MainCharacter.Value;
-                var partyNow = new HashSet<UnitEntityData>(game.Player.ControllableCharacters);
                 // A real vendor if one is here; otherwise a party member stocked by the "stock" action.
-                UnitEntityData vendor = Nearest(me, u => !u.Descriptor.State.IsDead && !partyNow.Contains(u) && u.VendorInventory != null && u.VendorInventory.Any(), 300f)
-                    ?? Nearest(me, u => !u.Descriptor.State.IsDead && u.VendorInventory != null && u.VendorInventory.Any(), 300f);
-                if (vendor == null) return "fail: no vendor with goods in this area";
+                string noVendor;
+                UnitEntityData vendor = BotFindVendor(me, w[0] == "buy", out noVendor);
+                if (vendor == null) return noVendor;
                 long goldBefore = game.Player.Money;
                 VendorLogic trade = game.Vendor;
                 trade.BeginTrading(vendor);
@@ -3345,7 +3344,7 @@ namespace KingmakerCoop
                 {
                     var party = new HashSet<UnitEntityData>(game.Player.ControllableCharacters);
                     UnitEntityData body = Nearest(unit, u => u.Descriptor.State.IsDead && !party.Contains(u) && u.Descriptor.Inventory != null && u.Descriptor.Inventory.Items.Count > 0, 40f);
-                    if (body == null) return "fail: no body with anything on it within 40 m of " + unit.CharacterName;
+                    if (body == null) return "skip: no body with anything on it within 40 m of " + unit.CharacterName;
                     _botLoot = body.Descriptor.Inventory;
                     unit.Commands.Run(new UnitLootUnit(body));
                     return "ok: " + unit.CharacterName + " ordered to loot " + body.CharacterName + " (" + _botLoot.Items.Count + " stack(s))";
@@ -3360,7 +3359,7 @@ namespace KingmakerCoop
                         float distance = Vector3.Distance(chest.transform.position, unit.Position);
                         if (distance <= bestDistance) { best = chest; bestDistance = distance; }
                     }
-                    if (best == null) return "fail: no container with anything in it within 40 m of " + unit.CharacterName;
+                    if (best == null) return "skip: no container with anything in it within 40 m of " + unit.CharacterName;
                     _botLoot = best.Loot;
                     unit.Commands.Run(new UnitInteractWithObject(best));
                     Log("Bot: container '" + best.name + "' at " + best.transform.position.x.ToString("0.0", invariant) + "," + best.transform.position.z.ToString("0.0", invariant));
