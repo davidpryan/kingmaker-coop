@@ -504,6 +504,10 @@ static class WiringTest
         Check(r["actions"].Count == 0 && actions >= 50, "3. every bot action in tests/scenarios and the soak generator is handled (" + actions + " actions): " + string.Join(" | ", r["actions"].ToArray()));
         Check(r["topics"].Count == 0 && topics >= 60, "4. every game-message topic sent has a handler (" + topics + " topics): " + string.Join(" | ", r["topics"].ToArray()));
 
+        // #19/#33: Harmony 2 runs every prefix; the patches sharing an original with a blocking prefix must ask about the call.
+        var asks = BlockedAsks(t);
+        Check(asks.Count == 0, "5. the patches that share an original with a blocking prefix ask whether this call was blocked (#19, #33): " + string.Join(" | ", asks.ToArray()));
+
         // The mutations of the issue: each must make exactly its own check fail, naming a file and line.
         Mutation(t, "a renamed patch parameter", "patches", s => s.Contains("'owner'") && s.Contains("Main.cs:"),
             tree => RenameParam(tree, "UseFromInventoryPrefix", "user", "owner"));
@@ -515,6 +519,31 @@ static class WiringTest
             tree => FirstThatWorks(tree, "loot-chest.txt", new[] { "C loot-chest 0", "C loot-chest" }, "C loot-chst"));
         Mutation(t, "a renamed topic", "topics", s => s.Contains("traps.fird") && s.Contains("GameBridge.Traps.cs:"),
             tree => tree.With("GameBridge.Traps.cs", "SendGame(\"traps.fired\"", "SendGame(\"traps.fird\""));
+    }
+
+    /// <summary>Each (file, method, text it must contain): the blocking prefix notes or tests, the others ask (#19, #33).</summary>
+    static readonly string[][] BlockedPairs =
+    {
+        new[] { "GameBridge.Players.cs", "public bool OnGameLoad(", "NoteBlocked(saveInfo)" },
+        new[] { "GameBridge.Soak.cs", "public static void SoakSawLoad(", "LoadBlockedHere(saveInfo)" },
+        new[] { "GameBridge.Leave.cs", "public static void OnLoadGame(", "LoadBlockedHere(saveInfo)" },
+        new[] { "GameBridge.Autonomy.cs", "public void AutonomyRule(", "OutcomeLeftToHost(rule)" },
+        new[] { "GameBridge.Autonomy.cs", "public void AutonomyActions(", "ActionLeftToHost(act)" },
+    };
+
+    static List<string> BlockedAsks(Tree t)
+    {
+        var problems = new List<string>();
+        foreach (string[] p in BlockedPairs)
+        {
+            WiringFile f = t.Game.FirstOrDefault(x => x.Name == p[0]);
+            int at = f == null ? -1 : f.Text.IndexOf(p[1], StringComparison.Ordinal);
+            if (at < 0) { problems.Add(p[0] + ": " + p[1] + " not found (update BlockedPairs in tests/WiringTest.cs)"); continue; }
+            int end = f.Text.IndexOf("\n        }\n", at, StringComparison.Ordinal);
+            string body = end < 0 ? f.Text.Substring(at) : f.Text.Substring(at, end - at);
+            if (body.IndexOf(p[2], StringComparison.Ordinal) < 0) problems.Add(p[0] + ": " + p[1] + "...) no longer calls " + p[2] + ": Harmony 2 runs it even when another prefix blocked the call");
+        }
+        return problems;
     }
 
     static Tree FirstThatWorks(Tree t, string file, string[] froms, string to)

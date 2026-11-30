@@ -188,25 +188,7 @@ namespace KingmakerCoop
         /// <summary>Damage and healing results skipped on this machine because the host decides them. Counted by the hook.</summary>
         public static int OutcomesSkipped;
         float _statsTimer;
-        Dictionary<string, int> _flagsSeen;
-
-        /// <summary>Logs every story flag that appears or changes, by name, so two copies' logs can be compared.</summary>
-        void TraceFlags()
-        {
-            var now = new Dictionary<string, int>();
-            foreach (var kv in Game.Instance.Player.UnlockableFlags.UnlockedFlags) if (kv.Key != null) now[kv.Key.name] = kv.Value;
-            if (_flagsSeen != null)
-            {
-                foreach (var kv in now)
-                {
-                    int old;
-                    if (!_flagsSeen.TryGetValue(kv.Key, out old)) Log("Story flag set: " + kv.Key + "=" + kv.Value);
-                    else if (old != kv.Value) Log("Story flag changed: " + kv.Key + " " + old + " -> " + kv.Value);
-                }
-                foreach (var kv in _flagsSeen) if (!now.ContainsKey(kv.Key)) Log("Story flag gone: " + kv.Key);
-            }
-            _flagsSeen = now;
-        }
+        // TraceFlags: src/Game/GameBridge.Flagsig.cs (issue #20).
 
         bool? _wasInGame;
         float _lastGameOverAsk = -100f;
@@ -382,9 +364,7 @@ namespace KingmakerCoop
             }
             quests.Sort(StringComparer.Ordinal);
             d["story.quests"] = quests.Count + ":" + Fingerprint(quests);
-            var flags = player.UnlockableFlags.UnlockedFlags.Select(new Func<KeyValuePair<BlueprintUnlockableFlag, int>, string>(CtFlagPrint)).OrderBy(x => x, StringComparer.Ordinal).ToList();
-            DlcsaveDigestFlags(flags);
-            d["story.flags"] = flags.Count + ":" + Fingerprint(flags);
+            d["story.flags"] = FlagsigDigest(player.UnlockableFlags.UnlockedFlags);   // rebuilt only when the flags changed (issue #20)
 #if !COOP_STUBS
             d["story.kingdom"] = KingdomPrint();
             var kingdom = Kingmaker.Kingdom.KingdomState.Instance;
@@ -967,7 +947,7 @@ namespace KingmakerCoop
         /// <summary>Prefix on ContextActionSpawnMonster.RunAction: false on a joined client.</summary>
         public bool AllowSpawnMonster()
         {
-            if (SpawningForHost || Session == null || !Session.HostDecidesOutcomes) return true;
+            if (SpawningForHost || Session == null || !Session.HostDecidesOutcomes) return true;   // keep in step with SpawnLeftToHost (#33)
             _summonsSuppressed++;
             Once("summon-skip", "A summon effect ran here; skipped, the host's summons are copied instead (first time)");
             return false;
