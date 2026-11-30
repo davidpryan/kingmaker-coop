@@ -610,7 +610,15 @@ static class QuickReconnectTest
             r.H.Assign("u-amiri", c.LocalId); r.Step(2);
             int firstId = c.LocalId;
             bool had = c.OwnerOf("u-amiri") == firstId;
-            if (duringSave) { r.HG.BeginSave(); r.Step(0.5); }
+            bool heldOrder = false;
+            if (duringSave)
+            {
+                r.HG.BeginSave(); r.Step(0.5);
+                // #162: an order given during the save is held on the host for the connection that is about to be replaced
+                heldOrder = c.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = 77 });
+                r.Step(0.3);
+                heldOrder &= r.H.HeldWhileSavingCount == 1;
+            }
             link().Drop();
             r.Step(1);
             bool noticed = c.Rejoining && r.H.Players.Count == 2;
@@ -620,6 +628,14 @@ static class QuickReconnectTest
             Check(r.H.Players.Count == 2 && r.H.Players.Count(p => p.Name == "Cleo") == 1 && !r.H.Players.Any(p => p.Name == "Cleo 2"),
                 tag + "the host lists the player once, under the same name (" + r.Names + ")");
             Check(r.H.OwnerOf("u-amiri") == c.LocalId && c.OwnerOf("u-amiri") == c.LocalId, tag + "their character is theirs again at once (owner " + r.H.OwnerOf("u-amiri") + ", player " + c.LocalId + ")");
+            if (duringSave)
+            {
+                bool ran = r.Until(() => r.HG.Executed.Any(x => x.UnitId == "u-amiri" && x.X == 77), 12);
+                Check(heldOrder && ran && r.H.HeldWhileSavingCount == 0 && r.H.HeldDropped == 0 && r.H.HeldReplayed == 1,
+                    tag + "#162: the order held for the replaced connection is carried out for the same player on the new one (held " + heldOrder + ", ran " + ran + ", replayed " + r.H.HeldReplayed + ", dropped " + r.H.HeldDropped + ")");
+                Check(r.HG.Logs.Any(l => l.StartsWith("Co-op: held 1 order(s) from Cleo while the host saved; replayed 1")) && !r.HG.Logs.Any(l => l.Contains("order(s) from Player ")),
+                    tag + "#162: and the log counts it once, under the player's name");
+            }
             r.HG.Executed.Clear();
             bool ordered = c.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = 99 });
             r.Step(8);

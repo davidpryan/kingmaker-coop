@@ -2092,7 +2092,7 @@ namespace KingmakerCoop
         /// <summary>Host: at most this many held messages; more are dropped (and the player told).</summary>
         public const int HoldWhileSavingMax = 32;
 
-        sealed class HeldWhileSaving { public int Conn; public int PlayerId; public Message Msg; public double At; public string Area; }
+        sealed class HeldWhileSaving { public int Conn; public int PlayerId; public Message Msg; public double At; public string Area; public string Identity; }
         readonly List<HeldWhileSaving> _heldWhileSaving = new List<HeldWhileSaving>();
         // per player in the current hold episode: [held, replayed, dropped]
         readonly Dictionary<int, int[]> _heldEpisode = new Dictionary<int, int[]>();
@@ -2147,7 +2147,9 @@ namespace KingmakerCoop
                 return true;
             }
             ep[0]++;
-            _heldWhileSaving.Add(new HeldWhileSaving { Conn = conn, PlayerId = player.Id, Msg = m, At = _now, Area = _lastInGameArea });
+            string identity;
+            _playerKeys.TryGetValue(player.Id, out identity);
+            _heldWhileSaving.Add(new HeldWhileSaving { Conn = conn, PlayerId = player.Id, Msg = m, At = _now, Area = _lastInGameArea, Identity = identity });
             return true;
         }
 
@@ -2181,6 +2183,7 @@ namespace KingmakerCoop
                 {
                     PlayerInfo p;
                     bool still = _connToPlayer.TryGetValue(h.Conn, out p) && p.Id == h.PlayerId;
+                    if (!still && HeldForReconnected(h)) still = true;   // #162: the same player, back on a new connection during the save
                     int[] ep;
                     if (!_heldEpisode.TryGetValue(h.PlayerId, out ep)) _heldEpisode[h.PlayerId] = ep = new int[3];
                     if (!still) { ep[2]++; HeldDropped++; continue; }   // the player left: nobody to replay for
@@ -2209,6 +2212,33 @@ namespace KingmakerCoop
                         + (kv.Value[2] > 0 ? ", dropped " + kv.Value[2] : ""));
                 _heldEpisode.Clear();
             }
+        }
+
+        /// <summary>Host (#162): the connection a held message came on is gone, but exactly one player with the same identity
+        /// is in on another connection (a quick reconnect while the host saved, #107). The message is theirs: it is
+        /// replayed or refused under their new id instead of being dropped without a word.</summary>
+        bool HeldForReconnected(HeldWhileSaving h)
+        {
+            if (string.IsNullOrEmpty(h.Identity)) return false;
+            int conn = -1; PlayerInfo found = null;
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
+            {
+                string key;
+                if (!_playerKeys.TryGetValue(kv.Value.Id, out key) || key != h.Identity) continue;
+                if (found != null) return false;   // two copies with this identity: not clear whose it was
+                found = kv.Value; conn = kv.Key;
+            }
+            if (found == null) return false;
+            int[] old;
+            if (_heldEpisode.TryGetValue(h.PlayerId, out old) && h.PlayerId != found.Id)
+            {
+                int[] ep;
+                if (!_heldEpisode.TryGetValue(found.Id, out ep)) _heldEpisode[found.Id] = ep = new int[3];
+                if (old[0] > 0) { old[0]--; ep[0]++; }
+                if (old[0] <= 0 && old[1] == 0 && old[2] == 0) _heldEpisode.Remove(h.PlayerId);
+            }
+            h.Conn = conn; h.PlayerId = found.Id;
+            return true;
         }
 
         /// <summary>Host, still not in a game after the hold time: the request goes to the game layer, whose handler refuses it.</summary>
