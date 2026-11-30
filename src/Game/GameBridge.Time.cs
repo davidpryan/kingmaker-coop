@@ -102,6 +102,7 @@ namespace KingmakerCoop
             }
             bool was = _clockFollowing;
             double step = ClockFollow.Step(offset, advanced, ref _clockFollowing);
+            if (_clockFollowing && !was && !Guard.Allow("clock.follow")) { _clockFollowing = false; _clockState = "easing paused (guard)"; return; }
             if (_clockFollowing && !was)
                 TimeSay("clock-start", "Co-op: this copy's game clock is " + Math.Abs(offset).ToString("0.0", invariant) + " s " + (offset > 0 ? "ahead of" : "behind") + " the host's; easing it " + (offset > 0 ? "(running it slower, never backwards)" : "forward"));
             if (!_clockFollowing && was)

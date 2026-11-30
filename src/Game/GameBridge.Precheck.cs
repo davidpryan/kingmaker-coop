@@ -113,9 +113,13 @@ namespace KingmakerCoop
             return problems;
         }
 
-        /// <summary>Filled by the guard part once merged: currently paused kinds of automatic action.</summary>
-        partial void PrecheckGuardTripsInto(List<string> into);
-        List<string> PrecheckGuardTrips() { var l = new List<string>(); PrecheckGuardTripsInto(l); return l; }
+        /// <summary>The guard's currently paused kinds of automatic action, one line each.</summary>
+        List<string> PrecheckGuardTrips()
+        {
+            var l = new List<string>();
+            try { if (Guard.Book != null) foreach (string line in Guard.Book.WindowLines()) if (line.StartsWith("Guard: paused") || line.StartsWith("Guard: off")) l.Add(line); } catch (Exception) { }
+            return l;
+        }
 
         Dictionary<string, string> PrecheckFacts()
         {

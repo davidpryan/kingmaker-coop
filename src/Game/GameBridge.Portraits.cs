@@ -264,7 +264,7 @@ namespace KingmakerCoop
                 v["p" + ni] = want.Id; v["h" + ni] = want.Hash;
                 if (++n >= 8) break;
             }
-            if (n == 0) return;
+            if (n == 0 || !Guard.Allow("portrait.ask")) return;
             v["n"] = n.ToString(CultureInfo.InvariantCulture);
             Session.SendGame("portraits.need", v);
         }

@@ -369,6 +369,7 @@ namespace KingmakerCoop
                 free.Add(h);
             }
             if (left.Count == 0 && free.All(f => f.Value == "")) return 0;
+            if (!Guard.Allow("itemstate.fix", ItemstateGuid(key))) return 0;
             // Items with a wrong state first, then fresh ones; each in a stable order.
             free = free.OrderBy(f => f.Value == "" ? 1 : 0).ThenBy(f => f.Value, StringComparer.Ordinal).ThenBy(f => f.Key.InventorySlotIndex).ToList();
             int changed = 0;

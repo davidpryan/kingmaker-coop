@@ -670,7 +670,7 @@ static class LoopbackTest {
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
         int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
-        return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run();
+        return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run() + GuardTest.Run();
     }
 }
 
@@ -1915,5 +1915,107 @@ static class SwitchesTest {
         Until(() => c.StoryRepairsApplied > 0 && cg.StoryFlag == hg.StoryFlag, 40, host, c);
         Check(c.StoryRepairsAsked > asked && cg.StoryFlag == hg.StoryFlag, "repair on again mid-session: corrected in place (" + (c.StoryRepairsAsked - asked) + " repair asked, " + (host.StoryResyncs - resyncs) + " saves)");
         host.Stop(); c.Stop();
+    }
+}
+
+/// <summary>Thread "guard": the brake for looping automatic actions (GuardBook), game-free; one host and client on 48460.</summary>
+static class GuardTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); Thread.Sleep(6); } }
+
+    public static int Run() {
+        failed = 0;
+        double t = 0;
+        var log = new List<string>();
+        var g = new GuardBook(() => t, log.Add);
+
+        // within budget, spread over minutes: never trips
+        bool all = true;
+        for (int i = 0; i < 120; i++) { t += 2.5; all &= g.Allow("inv.add", "potion"); }
+        Check(all && g.TripsTotal == 0 && log.Count == 0, "guard: 24 a minute for five minutes (budget 6, trip above 30) never trips");
+
+        // a burst far over budget trips at the 31st within a minute, with the one log line
+        t = 1000; int allowed = 0;
+        for (int i = 0; i < 40; i++) { t += 0.1; if (g.Allow("inv.add", "sword")) allowed++; }
+        Check(allowed == 30 && g.TripsTotal == 1, "guard: the 31st in a minute trips; the rest are refused (" + allowed + " allowed)");
+        Check(log.Count == 1 && log[0].StartsWith("Co-op: guard: inv.add (sword) ran 31 times in a minute (normal <= 6); paused it for 2 min"), "guard: one log line in the agreed words (" + (log.Count > 0 ? log[0] : "none") + ")");
+        Check(g.IsPaused("inv.add", "sword") && !g.IsPaused("inv.add", "potion") && g.Allow("inv.add", "potion") && !g.IsPaused("inv.add"), "guard: only that subject is paused; other items and the kind as a whole go on");
+        Check(g.SkippedTotal == 9, "guard: refusals while paused are counted as skipped, not as runs (" + g.SkippedTotal + ")");
+        Check(g.LightNote() == "guard paused inv.add (sword)" && g.WindowLines().Any(l => l.Contains("paused inv.add (sword) for 2 more min")), "guard: the light note and the window name it (" + g.LightNote() + ")");
+        Check(g.ReportText().Contains("inv.add (sword) ran 31 times") && g.ReportText().Contains("paused now: inv.add (sword)"), "guard: the report block lists the trip and the pause");
+
+        // the pause runs out
+        t += 119; Check(!g.Allow("inv.add", "sword"), "guard: still paused just before two minutes");
+        t += 2; Check(g.Allow("inv.add", "sword") && !g.IsPaused("inv.add", "sword") && log.Last().Contains("inv.add (sword) resumed"), "guard: allowed again after the pause, with a 'resumed' line");
+        Check(g.LightNote() == "", "guard: nothing on the light once the pause is over");
+
+        // escalation: a repeat trip soon after doubles the pause, up to the cap; a long quiet spell resets it
+        Func<string, string, double> burst = (kind, subject) => { int before = g.TripsTotal; for (int i = 0; i < 5000 && g.TripsTotal == before; i++) { t += 0.01; g.Allow(kind, subject); } return g.Trips.Last().Minutes; };
+        double m2 = burst("inv.add", "sword");
+        Check(m2 == 4 && log.Last().Contains("paused it for 4 min (trip 2 in a row)"), "guard: a second trip soon after pauses for 4 min (" + m2 + ")");
+        t += 4 * 60 + 1; double m3 = burst("inv.add", "sword");
+        t += 8 * 60 + 1; double m4 = burst("inv.add", "sword");
+        t += 16 * 60 + 1; double m5 = burst("inv.add", "sword");
+        Check(m3 == 8 && m4 == 16 && m5 == 30, "guard: then 8, 16 and at most 30 min (" + m3 + ", " + m4 + ", " + m5 + ")");
+        t += 30 * 60 + 15 * 60 + 5; double again = burst("inv.add", "sword");
+        Check(again == 2, "guard: after 15 quiet minutes the next trip is a first one again (" + again + " min)");
+
+        // kinds: budgets differ; an unknown kind gets the default; kinds without a subject
+        t = 100000; int n = 0; while (g.Allow("catchup.auto") && n < 100) n++;
+        Check(n == 5, "guard: automatic catch-ups (normal 1 a minute) trip at the 6th in a minute (" + n + " allowed)");
+        n = 0; while (g.Allow("something.new") && n < 1000) n++;
+        Check(n == 150, "guard: a kind without a rule has budget 30 and trips above 150 (" + n + ")");
+        n = 0; while (g.Allow("pos.glide", "u1") && n < 5000) { n++; t += 0.25; }
+        Check(n == 5000, "guard: following glides (one per 0.25 s per unit at most) never trip by themselves (" + n + ")");
+        t += 1000;
+
+        // Record: a limit kept elsewhere shows in the report without a pause
+        g.Record("save.ask", "story", "still out of step after 3 reloads");
+        Check(g.ReportText().Contains("(noted) still out of step after 3 reloads") && !g.IsPaused("save.ask"), "guard: a limit kept elsewhere (MaxFruitlessReloads) is noted in the report, nothing paused");
+
+        // ClearPauses (bot)
+        g.ClearPauses();
+        Check(!g.IsPaused("inv.add", "sword") && !g.IsPaused("catchup.auto") && g.LightNote() == "", "guard: clear lifts every pause");
+
+        // guard.txt
+        var h = new GuardBook(() => t, null);
+        List<string> notes = h.Configure("# test\npos.teleport = 20\ncatchup.auto off\nfactor: 3\npause 1\nbogus\nnot.a.kind 4\n");
+        Check(notes.Count == 2 && notes.Any(x => x.Contains("'bogus'")) && notes.Any(x => x.Contains("not.a.kind")), "guard.txt: unknown lines are named (" + string.Join(" | ", notes.ToArray()) + ")");
+        n = 0; while (h.Allow("pos.teleport", "u") && n < 1000) n++;
+        Check(n == 60 && h.Trips.Last().Minutes == 1, "guard.txt: a budget and the factor and pause are taken (" + n + " allowed, " + h.Trips.Last().Minutes + " min)");
+        n = 0; while (h.Allow("catchup.auto") && n < 500) n++;
+        Check(n == 500, "guard.txt: a kind switched off is never paused");
+        var off = new GuardBook(() => t, null); off.Configure("off");
+        n = 0; while (off.Allow("inv.add", "x") && n < 500) n++;
+        Check(n == 500 && !off.Enabled && off.WindowLines()[0].Contains("off"), "guard.txt: 'off' switches the whole guard off");
+        Check(GuardBook.Rules.Count >= 21 && GuardBook.Rules.Values.All(r => r.Budget > 0 && r.Fallback != ""), "guard: every kind has a budget and a fallback (" + GuardBook.Rules.Count + " kinds)");
+
+        // in a session: session time, the sync light, save asks from the game layer
+        {
+            var hg = new FakeGame("gh"); var cg = new FakeGame("gc");
+            var sh = new Session(hg); var sc = new Session(cg);
+            sh.AutoSendSaves = false; sc.AutoLoadSaves = false;
+            sh.StartHost(48460, "H");
+            Session.SyncLightInfo l0 = sh.SyncLight;
+            Check(l0.Level == 1 && !l0.Text.Contains("guard"), "guard: host light green before anything trips (" + l0.Text + ")");
+            n = 0; while (sh.Guards.Allow("vendor.stock", "trader") && n < 1000) n++;
+            Session.SyncLightInfo l1 = sh.SyncLight;
+            Check(n == 50 && l1.Level == 2 && l1.Text.EndsWith("| guard paused vendor.stock (trader)") && hg.Logs.Any(x => x.StartsWith("Co-op: guard: vendor.stock (trader) ran 51 times")), "guard: a trip turns the light yellow, names it, and is logged through the game (" + l1.Text + ")");
+            Fast(125, sh);
+            Check(!sh.Guards.IsPaused("vendor.stock", "trader") && sh.SyncLight.Level == 1, "guard: the session's book runs on session time; the pause ends after two minutes of it");
+
+            sc.Join("127.0.0.1", 48460, "C"); Fast(8, sh, sc);
+            Check(sc.Status == "Joined", "guard: client joined (" + sc.Status + ")");
+            for (int i = 0; i < 14; i++) sc.SendResync(false);
+            Check(sc.Guards.IsPaused("save.ask") && sc.SaveNotice.Contains("(guard)") && cg.Logs.Any(x => x.StartsWith("Co-op: guard: save.ask ran 11 times")), "guard: save asks from a looping game layer stop after 10 in a minute (" + sc.SaveNotice + ")");
+            sc.SendResync(true);
+            Check(sc.SaveNotice.StartsWith("Asked the host for a fresh save"), "guard: a stuck copy's ask still goes out while paused");
+            Check(sc.SyncLight.Text.Contains("guard paused save.ask") && sc.SyncLight.Level >= 2, "guard: the client's light names it (" + sc.SyncLight.Text + ")");
+            sh.Stop(); sc.Stop();
+        }
+
+        Console.WriteLine(failed == 0 ? "GUARD ALL PASSED" : "GUARD " + failed + " FAILED");
+        return failed;
     }
 }

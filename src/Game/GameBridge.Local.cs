@@ -452,6 +452,7 @@ namespace KingmakerCoop
         /// <summary>Client: make one map object match the host's state. False when part of it must wait (used here just now).</summary>
         bool ApplyObject(string id, string state)
         {
+            if (Guard.IsPaused("object.fix", id)) return true;   // guard: left as it is here while paused
             MapObjectEntityData d = FindMapObject(id);
             if (d == null || d.View == null)
             {
@@ -558,6 +559,7 @@ namespace KingmakerCoop
         void Corrected(MapObjectEntityData d, string what)
         {
             ObjectsCorrected++;
+            Guard.Allow("object.fix", d.UniqueId);   // counted; a trip stops this object's corrections for a while (ApplyObject)
             float now = Time.realtimeSinceStartup;
             if (now - _correctedWindow > 5f)
             {

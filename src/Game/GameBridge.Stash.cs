@@ -392,6 +392,7 @@ namespace KingmakerCoop
                 if (int.TryParse(kv.Value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n) && n > 0) host[kv.Key.Substring(2)] = n;
             }
             Dictionary<string, int> here = StashCounts(c);
+            if (GuardCountsDiffer(host, here) && !Guard.Allow("container.match", id)) return;
             int added = 0, removed = 0;
             StashApplying = true;
             try

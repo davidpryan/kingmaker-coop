@@ -778,7 +778,7 @@ namespace KingmakerCoop
 
                 var hostPos = new Vector3(s.X, s.Y, s.Z);
                 float tolerance = PositionToleranceFor(unit, s.UnitId);
-                if (!FeedbackSmooth(unit, s, hostPos, tolerance) && (unit.Position - hostPos).magnitude > tolerance)
+                if (!FeedbackSmooth(unit, s, hostPos, tolerance) && (unit.Position - hostPos).magnitude > tolerance && Guard.Allow("pos.teleport", s.UnitId))
                 {
                     // Same two lines the game's own teleport effects use.
                     unit.CombatState.PreventAttacksOfOpporunityNextFrame = true;
@@ -1160,6 +1160,7 @@ namespace KingmakerCoop
                 if (blueprint == null) { Once("buff?" + kv.Key, "Host has a buff this copy does not know (" + kv.Key + ") on " + unit.CharacterName); continue; }
                 if (SkipBuff(blueprint)) continue;
                 if (!AuditMayTry(key, "buff " + blueprint.name + " on " + unit.CharacterName + " does not stay when added here; the game removes or refuses it")) continue;
+                if (!Guard.Allow("buff.fix", s.UnitId)) continue;
                 TimeSpan? duration = kv.Value < 0 ? (TimeSpan?)null : TimeSpan.FromSeconds(Math.Max(1f, kv.Value));
                 try { unit.Descriptor.Buffs.AddBuff(blueprint, unit, duration); _buffAdds++; Once("buff+" + blueprint.name, "Copied buff from host (first time for this buff): " + blueprint.name + " on " + unit.CharacterName); }
                 catch (Exception ex) { Log("Could not add buff " + blueprint.name + " to " + unit.CharacterName + ": " + ex.Message); }
@@ -1171,6 +1172,7 @@ namespace KingmakerCoop
                 string key = s.UnitId + "|-" + kv.Key;
                 if (!_pendingBuffChanges.Contains(key)) { stillPending.Add(key); continue; }
                 if (!AuditMayTry(key, "buff " + kv.Value.Blueprint.name + " on " + unit.CharacterName + " comes back when removed here; the game puts it back")) continue;
+                if (!Guard.Allow("buff.fix", s.UnitId)) continue;
                 try { kv.Value.Remove(); _buffRemoves++; Once("buff-" + kv.Value.Blueprint.name, "Removed buff the host does not have (first time for this buff): " + kv.Value.Blueprint.name + " on " + unit.CharacterName); }
                 catch (Exception ex) { Log("Could not remove buff from " + unit.CharacterName + ": " + ex.Message); }
             }
@@ -1207,6 +1209,7 @@ namespace KingmakerCoop
                 local.Items.TryGetValue(kv.Key, out have);
                 if (have >= kv.Value) continue;
                 BlueprintItem blueprint = DlcsaveItem(kv.Key, "item");
+                if (blueprint != null && !Guard.Allow("inv.add", kv.Key)) continue;
                 if (blueprint != null) { DlcsaveAdd(player.Inventory, blueprint, kv.Value - have); Log("Inventory: added " + (kv.Value - have) + " x " + blueprint.name + " to match the host"); }
                 else DlcsaveMissingItem(kv.Key, kv.Value);   // said once; skipped, and counted as matching in the state check
             }
@@ -1222,6 +1225,7 @@ namespace KingmakerCoop
                 foreach (ItemEntity item in player.Inventory.Items)
                     if (item != null && item.Blueprint != null && item.Blueprint.AssetGuid == kv.Key && item.HoldingSlot == null) { loose += item.Count; blueprint = item.Blueprint; }
                 int remove = Math.Min(loose, kv.Value - want);
+                if (remove > 0 && blueprint != null && !Guard.Allow("inv.remove", kv.Key)) continue;
                 if (remove > 0 && blueprint != null) { player.Inventory.Remove(blueprint, remove); Log("Inventory: removed " + remove + " x " + blueprint.name + " (host has " + want + ", here " + kv.Value + ")"); }
                 else if (kv.Value > want) Once("worn-surplus-" + kv.Key, "Inventory: " + (kv.Value - want) + " more of " + kv.Key + " here than on the host, but worn, so left alone");
                 AuditWornSurplus(kv.Key, kv.Value - want - (remove > 0 && blueprint != null ? remove : 0));
@@ -1764,6 +1768,7 @@ namespace KingmakerCoop
             TakeHostChecks();
             if (_dialogSteps.Count == 0 || !InGame) return;
             DialogStep step = _dialogSteps[0];
+            if (Guard.IsPaused("dialog.outofstep")) { _dialogSteps.Clear(); _hostChecks.Clear(); return; }   // guard: not mirrored while paused
             if (_dialogClock < step.Due) return;
             if (step.Since < 0) step.Since = _dialogClock;
             var dialogs = Dialogs;
@@ -1863,6 +1868,7 @@ namespace KingmakerCoop
         void OutOfStep(string why)
         {
             DialogsOutOfStep++;
+            Guard.Allow("dialog.outofstep");   // counted; a trip stops the mirroring for a while (DialogTick)
             Log("Conversation out of step with the host: " + why + ". Ending it here; the state check will fetch the host's save if needed.");
             // Give up this conversation only: keep a later one the host has started since (no longer cleared on arrival).
             int next = -1;
@@ -2606,6 +2612,7 @@ namespace KingmakerCoop
             { string time = BotTime(w, session); if (time != null) return time; }
             { string autonomy = AutonomyBotAction(w); if (autonomy != null) return autonomy; }
             { string precheck = BotPrecheck(w, session); if (precheck != null) return precheck; }
+            { string guard = GuardBotAction(w, session); if (guard != null) return guard; }
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;

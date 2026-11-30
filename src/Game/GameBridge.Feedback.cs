@@ -273,6 +273,7 @@ namespace KingmakerCoop
                     return false;   // far off: the teleport as before
                 }
                 float now = Time.realtimeSinceStartup;
+                if (Guard.IsPaused("pos.glide.stuck", s.UnitId)) { if (gliding) _glides.Remove(s.UnitId); return false; }   // guard: teleport as before
                 // Seen in the game (2026-11-29): a glide along the navmesh can be blocked (a chest, a wall corner), so it
                 // "finishes" without arriving and starts again, endlessly; the unit stayed 5 m off for minutes and the
                 // catch-up could not fix it. A unit still beyond the tolerance when a new glide would start, twice in a
@@ -287,6 +288,7 @@ namespace KingmakerCoop
                         _glideFails.Remove(s.UnitId);
                         if (gliding) _glides.Remove(s.UnitId);
                         _glidesStuck++;
+                        Guard.Allow("pos.glide.stuck", s.UnitId);   // counted; a trip stops this unit's glides for a while
                         if (_glidesStuck == 1 || _glidesStuck % 20 == 0) Log("Co-op: " + unit.CharacterName + " could not glide to the host's position (" + distance.ToString("0.0") + " m off, path blocked?); moved there directly (" + _glidesStuck + " so far)");
                         return false;
                     }
@@ -294,6 +296,7 @@ namespace KingmakerCoop
                 }
                 if (distance > tolerance || (s.HasVelocity && distance > FollowMinMetres) || (gliding && now < glide.EndsAt))
                 {
+                    if ((!gliding || now >= glide.EndsAt) && !Guard.Allow("pos.glide", s.UnitId)) { if (gliding) _glides.Remove(s.UnitId); return false; }
                     if (!gliding) { glide = new Glide { Unit = unit }; _glides[s.UnitId] = glide; }
                     // A new correction moves the aim; a glide already under way keeps its end (no endless chasing).
                     if (!gliding || now >= glide.EndsAt)

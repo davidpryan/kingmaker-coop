@@ -361,9 +361,13 @@ namespace KingmakerCoop
         double _loadStartedAt;
         string _phaseSent = "";
 
+        /// <summary>Thread "guard": counts automatic actions per minute in session time and pauses one that loops (see GuardBook).</summary>
+        public readonly GuardBook Guards;
+
         public Session(IGame game)
         {
             _game = game;
+            Guards = new GuardBook(() => _now, text => _game.Log(text));
             _phase = new PhaseMachine("", false, PhaseLog, _phaseGate, 0);
             Players = new List<PlayerInfo>();
             Party = new List<PartySlot>();
@@ -1282,7 +1286,7 @@ namespace KingmakerCoop
             _storyDiffStreak = storyDiffers ? _storyDiffStreak + 1 : 0;
             if (!storyDiffers) { _fruitlessReloads = 0; ResetRepair(); }
             if (storyDiffers && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettle && _incomingSave == null && _now >= _resyncAnswerDue
-                && !TryRepair(storyKeys))
+                && !TryRepair(storyKeys) && Guards.Allow("save.ask"))
             {
                 _storyDiffStreak = 0;
                 _resyncAnswerDue = _now + ResyncAnswerSeconds;   // one request at a time: give the host's save time to be made and arrive
@@ -1295,6 +1299,7 @@ namespace KingmakerCoop
                         _fruitlessReloads++;
                         SaveNotice = "Still out of step with the host after " + MaxFruitlessReloads + " reloads. Not reloading again automatically; use the button if needed.";
                         _game.Log(SaveNotice);
+                        Guards.Record("save.ask", "story", "still out of step after " + MaxFruitlessReloads + " reloads of the host's save; automatic reloads stopped (MaxFruitlessReloads)");
                     }
                 }
                 else
@@ -1397,6 +1402,7 @@ namespace KingmakerCoop
                 return false;
             }
             if (_now < _repairAskDue) return true;   // one request at a time: the last ask may still be answered
+            if (!Guards.Allow("repair.ask")) return false;   // guard: paused, the host's save as before
             foreach (string k in keys) { int n; _repairTries.TryGetValue(k, out n); _repairTries[k] = n + 1; }
             if (_repairFirstAt < 0) _repairFirstAt = _now;
             _repairAskDue = _now + LagAllowance(RepairAnswerSeconds, 2, 16);
@@ -1542,6 +1548,7 @@ namespace KingmakerCoop
         public void SendResync(bool stuck = false)
         {
             if (Mode != SessionMode.Client || !_welcomed) return;
+            if (!stuck && !Guards.Allow("save.ask")) { SaveNotice = "Not asking for the host's save again yet: it was asked for too often (guard)."; return; }
             if (_catchUp != CatchUpPhase.Idle) { _catchUp = CatchUpPhase.Idle; _game.Log("Co-op: catch-up abandoned; asking for the host's save instead"); }
             _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync, Urgent = stuck }));
             SaveNotice = "Asked the host for a fresh save...";
@@ -1626,6 +1633,7 @@ namespace KingmakerCoop
             if (!_refusalTimes.TryGetValue(playerId, out times)) _refusalTimes[playerId] = times = new List<double>();
             times.RemoveAll(t => _now - t >= RefusalWindowSeconds);
             if (times.Count >= RefusalsPerWindow) return false;
+            if (!Guards.Allow("refusal", PlayerName(playerId))) return false;
             var v = detail != null ? new Dictionary<string, string>(detail) : new Dictionary<string, string>();
             v["reason"] = reason;
             if (!SendGameTo(playerId, RefusedTopic, v)) return false;
@@ -2481,7 +2489,16 @@ namespace KingmakerCoop
         /// <summary>What the corner light shows: Level 0 = nothing to show, 1 green, 2 yellow, 3 red.</summary>
         public struct SyncLightInfo { public int Level; public string Text; }
 
-        public SyncLightInfo SyncLight
+        public SyncLightInfo SyncLight { get { return GuardTint(SyncLightCore); } }
+
+        /// <summary>Thread "guard": a paused automatic action turns a green light yellow and is named on it.</summary>
+        SyncLightInfo GuardTint(SyncLightInfo light)
+        {
+            string note = light.Level > 0 ? Guards.LightNote() : "";
+            return note == "" ? light : Light(Math.Max(2, light.Level), light.Text + " | " + note);
+        }
+
+        SyncLightInfo SyncLightCore
         {
             get
             {
@@ -2721,7 +2738,7 @@ namespace KingmakerCoop
                 && _now - _arrivedAt >= ClientSettleSeconds && _now - _lastAutoCatchUp >= AutoCatchUpGapSeconds)
             {
                 var lasting = nonStory.Where(k => _keyStreak[k] >= AutoCatchUpChecks).ToList();
-                if (lasting.Count > 0)
+                if (lasting.Count > 0 && Guards.Allow("catchup.auto"))
                 {
                     _lastAutoCatchUp = _now;
                     StartCatchUp(lasting.Count + " value(s) differed in " + AutoCatchUpChecks + " checks in a row: " + string.Join(", ", lasting.Take(6).ToArray()), false);
@@ -2815,7 +2832,7 @@ namespace KingmakerCoop
         {
             try
             {
-                string text = DiffReportText(by, reason, host, other, hostLabel, otherLabel, RoundTripSeconds, LastStateCheck ?? "", rg.RecentLog(80), extra);
+                string text = DiffReportText(by, reason, host, other, hostLabel, otherLabel, RoundTripSeconds, LastStateCheck ?? "", rg.RecentLog(80), extra + Guards.ReportText());
                 string name = "diff-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) + "-" + (Mode == SessionMode.Host ? "host" : "p" + LocalId) + ".txt";
                 string path = rg.WriteDiffReport(name, text);
                 if (string.IsNullOrEmpty(path)) return;
@@ -4924,5 +4941,307 @@ namespace KingmakerCoop
             sb.AppendLine("Result: " + Summary);
             return sb.ToString();
         }
+    }
+}
+
+namespace KingmakerCoop
+{
+    /// <summary>
+    /// Thread "guard": a general brake for automatic actions that loop. Seen in the game (2026-11-29): a position glide
+    /// on player 2's copy restarted ~400 times in a few minutes and nothing noticed. Every automatic correction or
+    /// request names its kind (and, where one unit, item or container can loop on its own, a subject) at its call
+    /// site: <c>if (!Guard.Allow("kind", subject)) skip;</c>. The book counts them per rolling minute; a count above
+    /// Factor x the kind's normal budget (never above Ceiling) "trips": that kind (for that subject) is paused for
+    /// PauseMinutes, doubling on each repeat trip up to MaxPauseMinutes (forgotten after ForgetMinutes without a
+    /// trip), with one log line. While paused, Allow answers false at once without counting and the call site falls
+    /// back to the old or safe behaviour (a teleport instead of a glide, a correction skipped, the save instead of a
+    /// repair); the core (orders, snapshots, saves the player asks for) is never stopped. Game-free and tested.
+    /// Defaults (Rules) can be overridden in guard.txt in the mod's folder (see Configure).
+    /// </summary>
+    public sealed class GuardBook
+    {
+        public struct Rule
+        {
+            public int Budget; public string Per, Normal, Fallback;
+            public Rule(int budget, string per, string normal, string fallback) { Budget = budget; Per = per; Normal = normal; Fallback = fallback; }
+        }
+
+        /// <summary>Normal counts per minute, chosen from what the code does when all is well (see each Normal).</summary>
+        public static readonly Dictionary<string, Rule> Rules = new Dictionary<string, Rule>(StringComparer.Ordinal)
+        {
+            { "pos.teleport",     new Rule(12,  "unit",      "a unit more than twice its tolerance off: after a load, a blink or a knock-back; a few a minute in a fight", "that unit's teleports are skipped (it stays where this copy has it; the state check and catch-up decide)") },
+            { "pos.glide",        new Rule(240, "unit",      "a glide starts at most every 0.25 s per unit while the host reports it moving (bounded by the code)", "corrections teleport as before") },
+            { "pos.glide.stuck",  new Rule(2,   "unit",      "a glide that ended still beyond the tolerance twice in a row (path blocked); rare", "no glides for that unit: corrections teleport as before") },
+            { "buff.fix",         new Rule(12,  "unit",      "a buff added or removed to match the host after two snapshots; a few per round in a fight", "that unit's buff differences are left alone") },
+            { "inv.add",          new Rule(6,   "item",      "belongings are matched at most once a second, normally only after loot, trade or crafting", "the item is not added here") },
+            { "inv.remove",       new Rule(6,   "item",      "as inv.add", "the item is not removed here") },
+            { "itemstate.fix",    new Rule(6,   "item",      "charges or identification copied after a host change (at most once a second)", "the item's state is left as it is here") },
+            { "container.match",  new Rule(10,  "container", "a chest, body, bag or the shared stash matched after someone took or put something", "the container is left as this copy has it") },
+            { "bag.make",         new Rule(2,   "bag",       "a host loot bag is made here once (twice if a list and an announcement cross)", "the bag is not made here") },
+            { "bag.remove",       new Rule(2,   "bag",       "a bag made here is removed once when the host's is gone", "the bag stays here") },
+            { "object.fix",       new Rule(6,   "object",    "a door, lever, lock, trap or hidden cache corrected after someone used it", "the object is left as it is here") },
+            { "part.follow",      new Rule(4,   "",          "a move between floors (stairs) followed; a few a minute at most", "the move is not followed (the state check asks for the save)") },
+            { "catchup.auto",     new Rule(1,   "",          "an automatic catch-up at most every 2 minutes (AutoCatchUpGapSeconds)", "no automatic catch-up (the button still works)") },
+            { "save.ask",         new Rule(2,   "",          "the host's save asked for: one at a time, each waits up to 90 s for an answer", "the save is not asked for automatically (a stuck copy still asks)") },
+            { "repair.ask",       new Rule(6,   "",          "a story repair asked for: one at a time, 10 s answer, 2 tries a key", "no repair: the host's save as before") },
+            { "kingdom.patch",    new Rule(2,   "",          "the kingdom corrected in place after a kingdom turn or event", "refused in place: the host's save as before") },
+            { "dialog.outofstep", new Rule(2,   "",          "a mirrored conversation ended for being out of step; each waits several seconds first", "the host's conversations are not mirrored here (the save brings the story)") },
+            { "refusal",          new Rule(12,  "player",    "the host tells a player it did not do something; already at most a few per 10 s", "not sent (the host still refuses)") },
+            { "vendor.stock",     new Rule(10,  "vendor",    "a vendor's stock sent after every deal or ask", "not sent (deals are still checked on the host)") },
+            { "portrait.ask",     new Rule(6,   "",          "portraits asked for at most every few seconds, a few times each", "not asked (this copy shows its own picture)") },
+            { "clock.follow",     new Rule(4,   "",          "the game clock starts easing towards the host's after a load or a pause; a few a minute", "the clock is not eased (the state check decides)") },
+        };
+        public const int DefaultBudget = 30;
+        public const double WindowSeconds = 60;
+        public double Factor = 5, Ceiling = 1200, PauseMinutes = 2, MaxPauseMinutes = 30, ForgetMinutes = 15;
+        public bool Enabled = true;
+        /// <summary>Subjects counted apart per kind; beyond this all others share one count ("others").</summary>
+        public int MaxSubjects = 300;
+
+        class Counter
+        {
+            public readonly Queue<double> Times = new Queue<double>();
+            public double PausedUntil = -1, LastPauseEnd = -1e9;
+            public int Trips, Skipped;
+        }
+        class Kind
+        {
+            public string Name; public int Budget; public bool Off; public int Limit; public string Fallback = "";
+            public readonly Counter Whole = new Counter();
+            public readonly Dictionary<string, Counter> Subjects = new Dictionary<string, Counter>(StringComparer.Ordinal);
+            public Counter Others;
+        }
+        public class Trip { public DateTime At; public double Time; public string Kind, Subject, Text; public int Count, Budget; public double Minutes; public bool Pause; }
+        class Pause { public Kind K; public string Subject; public Counter C; }
+
+        readonly Func<double> _clock;
+        public Action<string> Log;
+        readonly Dictionary<string, Kind> _kinds = new Dictionary<string, Kind>(StringComparer.Ordinal);
+        readonly Dictionary<string, int> _budgets = new Dictionary<string, int>(StringComparer.Ordinal);   // guard.txt overrides
+        readonly HashSet<string> _off = new HashSet<string>(StringComparer.Ordinal);
+        readonly List<Pause> _paused = new List<Pause>();
+        readonly List<Trip> _trips = new List<Trip>();
+        public int TripsTotal { get; private set; }
+        public int SkippedTotal { get; private set; }
+        public IList<Trip> Trips { get { return _trips.AsReadOnly(); } }
+
+        public GuardBook(Func<double> clock, Action<string> log) { _clock = clock; Log = log; }
+
+        /// <summary>A real-time book (seconds since it was made), for code that runs before a session sets its own.</summary>
+        public static GuardBook RealTime()
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            return new GuardBook(() => watch.Elapsed.TotalSeconds, null);
+        }
+
+        Kind KindOf(string name)
+        {
+            Kind k;
+            if (_kinds.TryGetValue(name, out k)) return k;
+            Rule r;
+            bool known = Rules.TryGetValue(name, out r);
+            int b;
+            int budget = _budgets.TryGetValue(name, out b) ? b : known ? r.Budget : DefaultBudget;
+            k = new Kind { Name = name, Budget = budget, Off = _off.Contains(name), Fallback = known ? r.Fallback : "" };
+            k.Limit = (int)Math.Max(1, Math.Min(Ceiling, Math.Ceiling(Math.Max(1, budget) * Factor)));
+            _kinds[name] = k;
+            return k;
+        }
+
+        Counter CounterOf(Kind k, string subject)
+        {
+            if (subject == null) return k.Whole;
+            Counter c;
+            if (k.Subjects.TryGetValue(subject, out c)) return c;
+            if (k.Subjects.Count >= MaxSubjects)
+            {
+                // Forget subjects that have gone quiet before falling back to one shared count.
+                double now = _clock();
+                foreach (var kv in k.Subjects.Where(kv => kv.Value.PausedUntil < now && (kv.Value.Times.Count == 0 || now - kv.Value.Times.Last() >= WindowSeconds)).ToList()) k.Subjects.Remove(kv.Key);
+                if (k.Subjects.Count >= MaxSubjects) return k.Others ?? (k.Others = new Counter());
+            }
+            k.Subjects[subject] = c = new Counter();
+            return c;
+        }
+
+        /// <summary>Count one automatic action of this kind (for this unit, item or container). False while it is paused,
+        /// and for the one that trips it: the caller then skips it and keeps to the old or safe behaviour.</summary>
+        public bool Allow(string kind, string subject = null)
+        {
+            if (!Enabled || kind == null) return true;
+            Kind k = KindOf(kind);
+            if (k.Off) return true;
+            Counter c = CounterOf(k, subject);
+            double now = _clock();
+            if (c.PausedUntil > now) { c.Skipped++; SkippedTotal++; return false; }
+            if (c.PausedUntil >= 0)
+            {
+                c.PausedUntil = -1;
+                if (Log != null) Log("Co-op: guard: " + Label(kind, subject) + " resumed after its pause (" + c.Skipped + " skipped meanwhile)");
+                c.Skipped = 0;
+            }
+            while (c.Times.Count > 0 && (now - c.Times.Peek() >= WindowSeconds || c.Times.Peek() > now)) c.Times.Dequeue();
+            c.Times.Enqueue(now);
+            if (c.Times.Count <= k.Limit) return true;
+            TripNow(k, subject, c, now);
+            return false;
+        }
+
+        /// <summary>True while this kind (for this subject) is paused; counts nothing.</summary>
+        public bool IsPaused(string kind, string subject = null)
+        {
+            if (!Enabled || kind == null) return false;
+            Kind k;
+            if (!_kinds.TryGetValue(kind, out k) || k.Off) return false;
+            Counter c;
+            if (subject == null) c = k.Whole;
+            else if (!k.Subjects.TryGetValue(subject, out c)) c = k.Others;
+            return c != null && c.PausedUntil > _clock();
+        }
+
+        /// <summary>A limit kept elsewhere (MaxFruitlessReloads, a two-tries rule) gave up: noted with the trips for reports and the window, no pause.</summary>
+        public void Record(string kind, string subject, string text)
+        {
+            AddTrip(new Trip { At = DateTime.Now, Time = _clock(), Kind = kind, Subject = subject, Text = text });
+        }
+
+        void AddTrip(Trip t)
+        {
+            _trips.Add(t);
+            if (_trips.Count > 50) _trips.RemoveAt(0);
+        }
+
+        void TripNow(Kind k, string subject, Counter c, double now)
+        {
+            if (now - c.LastPauseEnd > ForgetMinutes * 60) c.Trips = 0;
+            c.Trips++;
+            double minutes = Math.Min(MaxPauseMinutes, PauseMinutes * Math.Pow(2, c.Trips - 1));
+            int n = c.Times.Count;
+            c.Times.Clear();
+            c.PausedUntil = now + minutes * 60; c.LastPauseEnd = c.PausedUntil; c.Skipped = 0;
+            TripsTotal++;
+            _paused.Add(new Pause { K = k, Subject = subject, C = c });
+            string text = Label(k.Name, subject) + " ran " + n + " times in a minute (normal <= " + k.Budget + "); paused it for " + Minutes(minutes) + " min"
+                + (c.Trips > 1 ? " (trip " + c.Trips + " in a row)" : "") + (k.Fallback != "" ? "; meanwhile " + k.Fallback : "");
+            AddTrip(new Trip { At = DateTime.Now, Time = now, Kind = k.Name, Subject = subject, Count = n, Budget = k.Budget, Minutes = minutes, Pause = true, Text = text });
+            if (Log != null) Log("Co-op: guard: " + text);
+        }
+
+        static string Label(string kind, string subject) { return string.IsNullOrEmpty(subject) ? kind : kind + " (" + subject + ")"; }
+        static string Minutes(double m) { return m.ToString(m == Math.Floor(m) ? "0" : "0.#", System.Globalization.CultureInfo.InvariantCulture); }
+
+        /// <summary>What is paused now, newest first.</summary>
+        public List<string> PausedNow()
+        {
+            double now = _clock();
+            _paused.RemoveAll(p => p.C.PausedUntil <= now);
+            return Enumerable.Reverse(_paused).Select(p => Label(p.K.Name, p.Subject) + " for " + Minutes(Math.Ceiling((p.C.PausedUntil - now) / 6) / 10) + " more min").ToList();
+        }
+
+        /// <summary>A short note for the sync light ("" when nothing is paused).</summary>
+        public string LightNote()
+        {
+            if (_paused.Count == 0) return "";
+            List<string> p = PausedNow();
+            if (p.Count == 0) return "";
+            return "guard paused " + p[0].Substring(0, p[0].IndexOf(" for ", StringComparison.Ordinal)) + (p.Count > 1 ? " +" + (p.Count - 1) : "");
+        }
+
+        /// <summary>Lines for the mod window: what is paused, and the last trip.</summary>
+        public List<string> WindowLines()
+        {
+            var lines = new List<string>();
+            if (!Enabled) { lines.Add("Guard: off (guard.txt)"); return lines; }
+            foreach (string p in PausedNow()) lines.Add("Guard: paused " + p + " (it was looping)");
+            Trip last = _trips.Count > 0 ? _trips[_trips.Count - 1] : null;
+            if (last != null) lines.Add("Guard: " + TripsTotal + " trip(s) this game; last at " + last.At.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + ": " + last.Text);
+            return lines;
+        }
+
+        /// <summary>A block for difference reports and 'Save my logs' ("" before the first trip).</summary>
+        public string ReportText()
+        {
+            if (_trips.Count == 0 && _paused.Count == 0) return "";
+            var nl = Environment.NewLine;
+            var t = new System.Text.StringBuilder();
+            t.Append("Guard (automatic actions far over their normal count; ").Append(TripsTotal).Append(" trip(s), ").Append(SkippedTotal).Append(" action(s) skipped while paused):").Append(nl);
+            foreach (string p in PausedNow()) t.Append("  paused now: ").Append(p).Append(nl);
+            foreach (Trip tr in _trips) t.Append("  ").Append(tr.At.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)).Append(tr.Pause ? " " : " (noted) ").Append(tr.Text).Append(nl);
+            return t.ToString();
+        }
+
+        /// <summary>
+        /// Read guard.txt. One setting a line, '#' starts a comment; "name value", "name = value" or "name: value":
+        ///   off                    the guard does nothing          factor 5       trip above this many times the budget
+        ///   pause 2                minutes, first trip              maxpause 30    longest pause (doubling stops there)
+        ///   forget 15              minutes without a trip before the doubling starts again    ceiling 1200
+        ///   &lt;kind&gt; &lt;n&gt;             normal count per minute for that kind (e.g. pos.teleport 20)
+        ///   &lt;kind&gt; off           never pause that kind
+        /// Returns a note for each line it did not understand. Applies to kinds counted from now on.
+        /// </summary>
+        static readonly string[] Settings = { "factor", "pause", "maxpause", "forget", "ceiling" };
+
+        public List<string> Configure(string text)
+        {
+            var notes = new List<string>();
+            if (text == null) return notes;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            foreach (string raw in text.Split('\n'))
+            {
+                string line = raw;
+                int hash = line.IndexOf('#');
+                if (hash >= 0) line = line.Substring(0, hash);
+                line = line.Replace('=', ' ').Replace(':', ' ').Replace('\t', ' ').Trim();
+                if (line == "") continue;
+                string[] w = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                string name = w[0].ToLowerInvariant();
+                if (w.Length == 1)
+                {
+                    if (name == "off") Enabled = false; else if (name == "on") Enabled = true; else notes.Add("guard.txt: '" + raw.Trim() + "' not understood");
+                    continue;
+                }
+                string val = w[1].ToLowerInvariant();
+                double d;
+                bool num = double.TryParse(val, System.Globalization.NumberStyles.Float, inv, out d) && d >= 0 && d < 1e6;
+                if (name == "factor" && num && d >= 1) Factor = d;
+                else if (name == "pause" && num && d > 0) PauseMinutes = d;
+                else if (name == "maxpause" && num && d > 0) MaxPauseMinutes = d;
+                else if (name == "forget" && num) ForgetMinutes = d;
+                else if (name == "ceiling" && num && d >= 1) Ceiling = d;
+                else if (val == "off") _off.Add(name);
+                else if (val == "on") _off.Remove(name);
+                else if (num && name.IndexOf('.') > 0 || num && name == "refusal") _budgets[name] = (int)Math.Round(d);
+                else { notes.Add("guard.txt: '" + raw.Trim() + "' not understood"); continue; }
+                if (!Rules.ContainsKey(name) && Array.IndexOf(Settings, name) < 0) notes.Add("guard.txt: '" + name + "' is not a kind this build counts (kept anyway)");
+            }
+            _kinds.Clear();   // budgets and limits are worked out again on next use
+            _paused.Clear();
+            return notes;
+        }
+
+        /// <summary>Lift every pause and forget the counts and trip levels (test bot; trips stay listed).</summary>
+        public void ClearPauses()
+        {
+            foreach (Kind k in _kinds.Values) { k.Whole.PausedUntil = -1; k.Whole.Times.Clear(); k.Whole.Trips = 0; k.Subjects.Clear(); k.Others = null; }
+            _paused.Clear();
+        }
+
+        /// <summary>The budget table (for the log at start and the docs).</summary>
+        public static string Table()
+        {
+            var t = new System.Text.StringBuilder();
+            foreach (var kv in Rules) t.Append(kv.Key).Append(" ").Append(kv.Value.Budget).Append("/min").Append(kv.Value.Per != "" ? " per " + kv.Value.Per : "").Append(Environment.NewLine);
+            return t.ToString();
+        }
+    }
+
+    /// <summary>The book the game-facing code counts in: Main points it at the session's own (session time) when it loads.</summary>
+    public static class Guard
+    {
+        public static GuardBook Book = GuardBook.RealTime();
+        public static bool Allow(string kind) { return Book.Allow(kind, null); }
+        public static bool Allow(string kind, string subject) { return Book.Allow(kind, subject); }
+        public static bool IsPaused(string kind) { return Book.IsPaused(kind, null); }
+        public static bool IsPaused(string kind, string subject) { return Book.IsPaused(kind, subject); }
     }
 }
