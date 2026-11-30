@@ -93,6 +93,7 @@ namespace KingmakerCoop
             bool stuck = Game.Instance.CurrentMode == GameModeType.GameOver;
             PlayersSay("load", "loading a save of your own is blocked while you are joined (it would put you out of step with the host); asked the host for its current save instead"
                 + (saveInfo != null ? " (wanted: '" + saveInfo.Name + "')" : ""));
+            LocalRefuseShow("load", "you cannot load a save of your own while joined; the host's current save is loading instead");   // #38
             Session.RequestResync(stuck);
             return false;
         }
@@ -141,6 +142,7 @@ namespace KingmakerCoop
             };
             Session.SendGame("players.party", v);
             PlayersSay("party", "party chosen here; asked the host to take the same party (if it cannot, its save replaces this choice)");
+            LocalRefuseShow("party", "the host was asked to take the same party; if it cannot, its save replaces your choice");   // #38
         }
 
         static UnitEntityData RosterUnit(string id)
@@ -203,6 +205,7 @@ namespace KingmakerCoop
             if (ApplyingRemote || !IsWelcomedClient) return true;
             UnitEntityData unit = unitReference.Value;
             PlayersSay("dismiss", "dismissing " + (unit != null ? unit.CharacterName : "a companion") + " is up to the host in co-op (it is for good); nothing was changed here");
+            LocalRefuseShow("dismiss", "only the host can dismiss a companion; nothing was changed");   // #38
             return false;
         }
 
@@ -212,6 +215,7 @@ namespace KingmakerCoop
         {
             if (ApplyingRemote || !IsWelcomedClient) return true;
             PlayersSay("mercenary", "the host creates the new mercenary; it reaches you with the host's save afterwards");
+            LocalRefuseShow("mercenary", "the host creates the new mercenary; it reaches you with the host's save");   // #38
             return false;
         }
 
@@ -221,6 +225,7 @@ namespace KingmakerCoop
         {
             if (ApplyingRemote || !IsWelcomedClient) return true;
             PlayersSay("respec", "rebuilding " + (unit != null ? unit.CharacterName : "a character") + " is done on the host in co-op; ask the host to do it, the result reaches you with its save");
+            LocalRefuseShow("respec", "only the host can rebuild a character; ask the host to do it");   // #38
             return false;
         }
 
@@ -258,6 +263,7 @@ namespace KingmakerCoop
                 if (Session.OwnerOf(HostId(unit)) != Session.LocalId)
                 {
                     PlayersSay("stealth-not-yours", unit.CharacterName + " belongs to " + Session.PlayerName(Session.OwnerOf(HostId(unit))) + "; their stealth was left as it is");
+                    LocalRefuseShow("stealth-" + HostId(unit), unit.CharacterName + " is " + Session.PlayerName(Session.OwnerOf(HostId(unit))) + "'s character: only they can change their stealth");   // #38
                     return false;
                 }
             }
@@ -346,6 +352,7 @@ namespace KingmakerCoop
             if (ApplyingRemote || !IsWelcomedClient || item == null) return true;
             PlayersSay("drop", "dropping items on the ground is left to the host in co-op (the bag would exist on your copy only); "
                 + (item.Blueprint != null ? item.Blueprint.name : "the item") + " stays in the inventory");
+            LocalRefuseShow("drop", "items cannot be dropped on the ground by a joined player; it stays in the inventory");   // #38
             return false;
         }
 
