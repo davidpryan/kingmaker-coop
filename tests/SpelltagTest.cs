@@ -232,6 +232,8 @@ static class SpelltagTest {
         Check(SpellConvert.Kind("cure1", SpellConvert.Ability, false, 0, variants, cures, out why) == -1 && why.Contains("not a variant of that ability"), "an ability has no conversions, whatever list is given (" + why + ")");
         Check(SpellConvert.Kind(B, SpellConvert.Ability, false, 0, none, null, out why) == -1 && why.Contains("no variants"), "an ability without variants is refused (" + why + ")");
         Check(SpellConvert.Kind("", SpellPick.Slot, false, 1, variants, cures, out why) == -1 && SpellConvert.Kind(null, SpellPick.Slot, false, 1, null, null, out why) == -1 && why != null, "bad input is refused, nothing throws");
+    }
+
     // Thread "spellprep" (#199, step 2 of #15): the steps that make one prepared table match another, and the host's gate.
     static Dictionary<SlotAddr, SpellRef> T(params object[] pairs)
     {

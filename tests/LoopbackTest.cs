@@ -2758,7 +2758,7 @@ static class SaveHoldTest {
             hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
             hg.GameMessages.Clear();
             a.SendGame("toggles.set", toggle("u-amiri", "power", "1")); Fast(0.5, host, a, b);
-            Check(got("toggles.set") == 1 && host.HeldWhileSavingCount == 0, "switch off: a request goes straight to the game layer (which now answers it with a refusal)");
+            Check(got("toggles.set") == 1 && host.HeldWhileSavingCount == 0, "switch off: a request goes straight to the game layer (which now answers it with a refusal)" + " [got " + got("toggles.set") + " held " + host.HeldWhileSavingCount + " msgs " + string.Join(" | ", hg.GameMessages.ToArray()) + "]");
             a.OnLocalCommand("u-amiri", Move(44)); Fast(1, host, a, b);
             Check(host.HeldWhileSavingCount == 0 && bg.Executed.Any(c => c.X == 44), "switch off: nothing is held, the order is relayed at once as before");
             hg.SaveInProgress = false; hg.InGame = true; Fast(1, host, a, b);
