@@ -5,6 +5,8 @@
 # Passing: every step PASS. With safe mode on, the client's loot window opens at once (no "asked the host what"
 #   line for that open in the client's log) and position differences jump instead of gliding; after "all on" the
 #   client asks the host for the area's loot lists and item states again (log lines "area loot lists on again").
+# The fill-container lines (#142) put the same items into the nearest container on both copies, so the
+#   container steps run on a save whose containers are already empty; "skip: ..." when no container is in reach.
 H assign 0 C
 wait 2
 expect-instep 15
@@ -17,6 +19,9 @@ C feature-expect lootwait off
 H feature-expect readysave off
 wait 5
 expect-instep 30
+H fill-container near 0
+C fill-container near 0
+expect-same id 1
 C loot-chest 0
 wait 4
 C take-all
