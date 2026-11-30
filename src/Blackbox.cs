@@ -314,6 +314,9 @@ namespace KingmakerCoop
         int _seg = -1;
         long _lastFlushMs;
         byte[] _lastPayload;
+        readonly RecordingNames _names = new RecordingNames();
+        /// <summary>The players' names this recording replaced, and their aliases (for tests and the window).</summary>
+        public RecordingNames Names { get { return _names; } }
         Dictionary<string, string> _lastDigest;
         int _digestsSinceFull;
 
@@ -426,18 +429,26 @@ namespace KingmakerCoop
 
         void WriteLocked(RecKind kind, int conn, int player, byte[] payload, byte flags)
         {
+            byte[] original = payload;   // what the sender passed: the repeat test compares this one (issue #4)
+            bool message = kind == RecKind.Send || kind == RecKind.Recv || kind == RecKind.Input;
             int full = payload == null ? 0 : payload.Length, stored = full;
-            if (full > 0 && (kind == RecKind.Send || kind == RecKind.Recv || kind == RecKind.Input))
+            if (full > 0 && message)
             {
                 if (payload[0] == (byte)MsgType.SaveChunk) { flags |= Blackbox.FlagElided; stored = 0; }
                 else if (full > Blackbox.MaxPayloadBytes) { flags |= Blackbox.FlagTruncated; stored = Math.Min(full, Blackbox.CutKeepBytes); }
                 else if (ReferenceEquals(payload, _lastPayload)) { flags |= Blackbox.FlagRepeat; stored = 0; }   // the host's same message to several players
             }
+            if (stored > 0)
+            {
+                // Player names never reach the file: learned from Hello and Lobby, replaced by aliases (issue #4).
+                payload = _names.Clean(payload, message && stored == full);
+                if (stored == full) full = stored = payload.Length;
+            }
             long need = Blackbox.RecordHeaderBytes + stored + 4;
             if (kind != RecKind.Header && _segBytes + need > Blackbox.SegmentBytes && _segBytes > 64)
             {
                 NextSegment();
-                if ((flags & Blackbox.FlagRepeat) != 0) { flags = (byte)(flags & ~Blackbox.FlagRepeat); stored = full; need = Blackbox.RecordHeaderBytes + stored + 4; }
+                if ((flags & Blackbox.FlagRepeat) != 0) { flags = (byte)(flags & ~Blackbox.FlagRepeat); payload = _names.Clean(payload, true); full = stored = payload.Length; need = Blackbox.RecordHeaderBytes + stored + 4; }
             }
             long ms = _watch.ElapsedMilliseconds;
             byte[] h = _head;
@@ -452,7 +463,7 @@ namespace KingmakerCoop
             _fs.Write(h, 0, h.Length);
             if (stored > 0) _fs.Write(payload, 0, stored);
             _fs.Write(_tail, 0, 4);
-            if (stored == full && full > 0 && (kind == RecKind.Send || kind == RecKind.Recv || kind == RecKind.Input)) _lastPayload = payload;
+            if (stored == full && full > 0 && message) _lastPayload = original;
             _segBytes += need; BytesWritten += need; Records++;
             int last = _segments.Count - 1;
             _segments[last] = new KeyValuePair<string, long>(_segments[last].Key, _segBytes);
@@ -1289,5 +1300,95 @@ namespace KingmakerCoop
 
         static string T(double s) { return s.ToString("0.000", CultureInfo.InvariantCulture) + "s"; }
         static string Ms(double s) { return (s * 1000).ToString("0", CultureInfo.InvariantCulture) + " ms"; }
+    }
+
+    /// <summary>
+    /// Issue #4: recordings go into "Save my logs", which players send to others, so the players' (Steam display) names
+    /// must not be in them. Names are learned from Hello (the joiner's name) and Lobby (every player) as they are
+    /// recorded; in those two messages the name fields are replaced by an alias. In every other record each known name
+    /// is replaced, byte for byte at the same length (so the length-prefixed strings around it stay valid), wherever it
+    /// stands (also inside a longer word). The alias is "P" and hex digits of the name's hash, the same on every copy, so a host and
+    /// a client recording still compare. Kept: player ids and the player key. Not covered: names shorter than four
+    /// bytes, names made of hex digits only and a few protocol words ("host", "client"...) outside Hello and Lobby,
+    /// and anything written before the name was first seen.
+    /// </summary>
+    public sealed class RecordingNames
+    {
+        /// <summary>Off: names are recorded as they are (tests).</summary>
+        public static bool Enabled = true;
+        const int MinGenericBytes = 4;
+        static readonly string[] Reserved = { "host", "client", "player", "players", "party", "area", "unit", "name", "none", "game", "lobby", "hello", "welcome" };
+        readonly Dictionary<string, string> _alias = new Dictionary<string, string>(StringComparer.Ordinal);
+        readonly List<KeyValuePair<byte[], byte[]>> _generic = new List<KeyValuePair<byte[], byte[]>>();
+
+        /// <summary>Names seen so far -> their alias.</summary>
+        public Dictionary<string, string> Known { get { return new Dictionary<string, string>(_alias); } }
+
+        /// <summary>"P" and eight hex digits of the name's FNV-1a hash: stable across copies and runs.</summary>
+        public static string AliasOf(string name)
+        {
+            byte[] b = Encoding.UTF8.GetBytes(name ?? "");
+            return "P" + Blackbox.Fnv(b, 0, b.Length, Blackbox.FnvStart).ToString("x8", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>The alias fitted to exactly `bytes` ASCII bytes (cut, or padded with '_').</summary>
+        public static string Fitted(string alias, int bytes) { return alias.Length >= bytes ? alias.Substring(0, bytes) : alias + new string('_', bytes - alias.Length); }
+
+        public string Learn(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return name;
+            string a;
+            if (_alias.TryGetValue(name, out a)) return a;
+            a = AliasOf(name);
+            _alias[name] = a;
+            byte[] b = Encoding.UTF8.GetBytes(name);
+            bool hexOnly = name.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F') || c == '-');
+            if (b.Length >= MinGenericBytes && !hexOnly && !Reserved.Contains(name.ToLowerInvariant()))
+            {
+                _generic.Add(new KeyValuePair<byte[], byte[]>(b, Encoding.ASCII.GetBytes(Fitted(a, b.Length))));
+                _generic.Sort((x, y) => y.Key.Length.CompareTo(x.Key.Length));   // longer names first ("Alice B" before "Alice")
+            }
+            return a;
+        }
+
+        /// <summary>
+        /// The bytes to store for one record: the same array when nothing changes, otherwise a new one (the caller's is
+        /// never changed). `wholeMessage`: the payload is a complete protocol message (Hello and Lobby are re-encoded).
+        /// </summary>
+        public byte[] Clean(byte[] data, bool wholeMessage)
+        {
+            if (!Enabled || data == null || data.Length == 0) return data;
+            if (wholeMessage && (data[0] == (byte)MsgType.Hello || data[0] == (byte)MsgType.Lobby))
+            {
+                try
+                {
+                    Message m = Protocol.Decode(data);
+                    if (m.Type == MsgType.Hello && !string.IsNullOrEmpty(m.Text)) { m.Text = Learn(m.Text); data = Protocol.Encode(m); }
+                    else if (m.Type == MsgType.Lobby && m.Players.Any(p => !string.IsNullOrEmpty(p.Name)))
+                    {
+                        foreach (PlayerInfo p in m.Players) p.Name = Learn(p.Name);
+                        data = Protocol.Encode(m);
+                    }
+                }
+                catch (Exception) { }   // a message that does not decode is stored as it is (with the generic pass below)
+            }
+            byte[] copy = null;
+            foreach (var kv in _generic)
+            {
+                byte[] name = kv.Key, alias = kv.Value;
+                byte[] src = copy ?? data;
+                for (int at = Array.IndexOf(src, name[0]); at >= 0 && at <= src.Length - name.Length; at = Array.IndexOf(src, name[0], at + 1))
+                {
+                    int i = 1;
+                    while (i < name.Length && src[at + i] == name[i]) i++;
+                    if (i < name.Length) continue;   // also inside longer words: hiding the name comes before readability
+                    int end = at + name.Length;
+                    if (copy == null) { copy = (byte[])data.Clone(); src = copy; }
+                    Buffer.BlockCopy(alias, 0, copy, at, alias.Length);
+                    at = end - 1;
+                }
+            }
+            return copy ?? data;
+        }
     }
 }

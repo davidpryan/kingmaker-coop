@@ -88,13 +88,25 @@ namespace KingmakerCoop
                 _hostLoadPending = true; _hostLoadSawLoading = false; _hostLoadAt = Time.realtimeSinceStartup;
                 return true;
             }
-            if (!Session.Welcomed || !Session.AutoLoadSaves || Time.realtimeSinceStartup < _playersOwnLoadUntil || !InGame) return true;   // automatic loads off: the player manages saves
-            if (UnityEngine.Object.FindObjectOfType<MainMenu>() != null) return true;   // the main menu: as before
+            if (!ClientOwnLoadBlocked()) return true;
+            NoteBlocked(saveInfo);   // the other prefixes on LoadGame still run (Harmony 2, #19): they ask LoadBlockedHere
             bool stuck = Game.Instance.CurrentMode == GameModeType.GameOver;
             PlayersSay("load", "loading a save of your own is blocked while you are joined (it would put you out of step with the host); asked the host for its current save instead"
                 + (saveInfo != null ? " (wanted: '" + saveInfo.Name + "')" : ""));
             Session.RequestResync(stuck);
             return false;
+        }
+
+        /// <summary>
+        /// OnGameLoad's verdict on a joined client, with no side effects (the soak and loaded-save prefixes ask it too, #19):
+        /// true when a load of the client's own, made in an area, is cancelled.
+        /// </summary>
+        public bool ClientOwnLoadBlocked()
+        {
+            if (!Mirroring || Session.Mode == SessionMode.Host) return false;
+            if (!Session.Welcomed || !Session.AutoLoadSaves || Time.realtimeSinceStartup < _playersOwnLoadUntil || !InGame) return false;   // automatic loads off: the player manages saves
+            if (UnityEngine.Object.FindObjectOfType<MainMenu>() != null) return false;   // the main menu: as before
+            return true;
         }
 
         // ---------------------------------------------------------------- the party screen

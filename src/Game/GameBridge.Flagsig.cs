@@ -1,0 +1,85 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Kingmaker;
+using Kingmaker.Blueprints;
+using UnityEngine;
+
+namespace KingmakerCoop
+{
+    // Part of GameBridge: the "flagsig" part (issue #20). Game-facing code lives in src/Game/ and src/Main.cs.
+    //
+    // The story-flag trace ("Story flag set/changed/gone" lines) ran every frame on every copy, solo too: a new
+    // name-keyed dictionary of every unlocked flag and one engine name read (a new string) per flag, per frame. The
+    // state check's "story.flags" key sorted and joined every flag again once a second. Both now first take
+    // Flagsig.Of (src/Flagsig.cs) over the game's own dictionary (Player.UnlockableFlags.UnlockedFlags, the live
+    // Dictionary<BlueprintUnlockableFlag,int>): no allocation, no engine call. Only when it differs from last time is
+    // the old work done (names are read only for the lines actually logged). The log lines and the digest value are
+    // the same as before. The trace takes the signature when the flag count changes, else twice a second (a changed
+    // value is logged up to 0.5 s later than before); the digest takes it on each state check (once a second).
+    public partial class GameBridge
+    {
+        FlagsigWatch _flagsigTrace;
+        readonly Dictionary<BlueprintUnlockableFlag, int> _flagsSeen = new Dictionary<BlueprintUnlockableFlag, int>();
+        bool _flagsSeenFilled;
+        int _flagsigCount = -1;
+        float _flagsigAt;
+        const float FlagsigTraceSeconds = 0.5f;
+
+        /// <summary>Logs every story flag that appears or changes, by name, so two copies' logs can be compared.
+        /// Called every frame; allocates nothing while the flags are unchanged. A changed value is logged within half a
+        /// second, a flag set or gone in the same frame.</summary>
+        void TraceFlags()
+        {
+            Dictionary<BlueprintUnlockableFlag, int> now = Game.Instance.Player.UnlockableFlags.UnlockedFlags;
+            if (now == null) return;
+            // Walking the dictionary costs ~12-30 ns per flag on Mono (measured off the game), so the full signature is
+            // taken twice a second, or at once when the number of flags changed (a set or gone flag: free to see).
+            float at = Time.realtimeSinceStartup;
+            if (now.Count == _flagsigCount && at - _flagsigAt < FlagsigTraceSeconds && at >= _flagsigAt) return;
+            _flagsigCount = now.Count;
+            _flagsigAt = at;
+            if (!_flagsigTrace.Changed(Flagsig.Of(now))) return;
+            if (_flagsSeenFilled)
+            {
+                foreach (var kv in now)
+                {
+                    if (kv.Key == null) continue;
+                    int old;
+                    if (!_flagsSeen.TryGetValue(kv.Key, out old)) Log("Story flag set: " + FlagsigName(kv.Key) + "=" + kv.Value);
+                    else if (old != kv.Value) Log("Story flag changed: " + FlagsigName(kv.Key) + " " + old + " -> " + kv.Value);
+                }
+                foreach (var kv in _flagsSeen) if (!now.ContainsKey(kv.Key)) Log("Story flag gone: " + FlagsigName(kv.Key));
+            }
+            _flagsSeen.Clear();
+            foreach (var kv in now) if (kv.Key != null) _flagsSeen[kv.Key] = kv.Value;
+            _flagsSeenFilled = true;
+        }
+
+        static string FlagsigName(BlueprintUnlockableFlag flag)
+        {
+            try { return flag.name; } catch (Exception) { return flag.AssetGuid; }
+        }
+
+        FlagsigWatch _flagsigDigest;
+        List<string> _flagsigSorted;   // "guid=value" of every unlocked flag, sorted (ordinal): valid while the signature holds
+        string _flagsigPrint;          // count + ":" + Fingerprint of _flagsigSorted
+
+        /// <summary>The state check's "story.flags" value. Rebuilt only when the flags' signature changed; the client's
+        /// DLC/missing-blueprint additions (DlcsaveDigestFlags) are applied to a copy each time, as they depend on
+        /// what the host sent, not on this copy's flags.</summary>
+        string FlagsigDigest(Dictionary<BlueprintUnlockableFlag, int> unlocked)
+        {
+            if (unlocked == null) unlocked = new Dictionary<BlueprintUnlockableFlag, int>();
+            if (_flagsigDigest.Changed(Flagsig.Of(unlocked)) || _flagsigSorted == null)
+            {
+                _flagsigSorted = unlocked.Where(kv => kv.Key != null).Select(new Func<KeyValuePair<BlueprintUnlockableFlag, int>, string>(CtFlagPrint)).OrderBy(x => x, StringComparer.Ordinal).ToList();
+                _flagsigPrint = _flagsigSorted.Count + ":" + Fingerprint(_flagsigSorted);
+            }
+            if (_dlcsaveMissingFlags.Count == 0) return _flagsigPrint;
+            var flags = new List<string>(_flagsigSorted);
+            DlcsaveDigestFlags(flags);
+            return flags.Count + ":" + Fingerprint(flags);
+        }
+    }
+}
