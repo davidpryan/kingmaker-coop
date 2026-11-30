@@ -241,6 +241,7 @@ namespace KingmakerCoop
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); }
             bool inGame = InGame;
             if (inGame) TraceFlags();
+            try { DlgmenuTick(session, inGame); } catch (Exception ex) { Once("dlgmenu-tick", "Co-op: conversation end watcher failed: " + ex.Message); }
             // A client that reached the game-over screen before the hook existed (or by a path it does not cover) cannot
             // play on from there: ask for the host's save, at most once a minute.
             if (inGame && session.Mode == SessionMode.Client && session.Welcomed && Game.Instance.CurrentMode == GameModeType.GameOver && Time.realtimeSinceStartup - _lastGameOverAsk > 60f)
@@ -1735,7 +1736,13 @@ namespace KingmakerCoop
 
             if (topic == "dialog.ask")
             {
-                if (Session.Mode != SessionMode.Host || !InGame) return;
+                if (Session.Mode != SessionMode.Host) return;
+                if (!InGame)
+                {
+                    Log("Answer '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + " while this copy is not in a game; refused");
+                    Session.Refuse(fromPlayer, DlgmenuNotInGameReason());
+                    return;
+                }
                 var answer = ResourcesLibrary.TryGetBlueprint<Kingmaker.DialogSystem.Blueprints.BlueprintAnswer>(Value(v, "answer"));
                 var dialogs = Dialogs;
                 if (answer == null || dialogs.Dialog == null || GuidOf(dialogs.CurrentCue) != Value(v, "cue") || !(IsSystemAnswer(answer) || dialogs.Answers.Contains(answer)))
