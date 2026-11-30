@@ -6,6 +6,8 @@ Usage: python3 tools/soak-report.py RESULT [RESULT2]
 
 With two results, the second is shown with the first beside it (an earlier build or an earlier night).
 Exits 1 when the (last) result has a red flag, 2 when the file is not a soak result.
+A soak the bot refused to start (its result holds only "run <id> refused: <why>" and a FLAG line) counts as a
+soak result with a red flag: the reason is printed and the exit is 1.
 
 The red flags are the FLAG lines the bot wrote (src/Soak.cs, SoakReport): stopped early, a guard trip, any exception
 in a Co-op log or from the mod in Unity's log, memory growth (more than 25% and 100 MB after 30 minutes), a rising
@@ -101,6 +103,14 @@ def main(argv):
         return 2
     results = [parse(p) for p in argv]
     r, old = results[-1], (results[0] if len(results) == 2 else None)
+    if not r["soak"] and r["flags"] and re.match(r"run \S+ refused: ", r["head"]):
+        # a soak that never started: only the head line and its red flag exist
+        print(r["head"])
+        print("the soak did not start; nothing else was measured")
+        print("RED FLAGS (%d)" % len(r["flags"]))
+        for f in r["flags"]:
+            print("  " + f)
+        return 1
     if not r["soak"]:
         print("%s: not a soak result (no SOAK lines); for scenario results use tools/compare-results.py" % argv[-1])
         return 2

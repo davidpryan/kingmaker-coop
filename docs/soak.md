@@ -66,6 +66,8 @@ trip max/avg, memory (GC, Mono heap, Unity) first/last/max/slope per hour, frame
 problem lines, failed steps and **RED FLAGS**. Exit code 1 when there is a flag. Flags: stopped early, any guard trip,
 any exception from the mod, memory up more than 25 % and 100 MB after 30 minutes, mismatch rate in the second half
 above 5 % and twice the first half's, frames 1.5 times slower at the end, more than 10 % of steps failed.
+A soak the bot refused to start (for example a soak line it could not read) shows its `run <id> refused: <why>`
+line and one red flag with the reason, exit code 1. Exit code 2 means the file is not a soak result at all.
 Then look at both copies' logs around the times the flags name (`BOT SOAK minute` lines give the clock).
 
 ## First check in the game (10 minutes, before any long run)
