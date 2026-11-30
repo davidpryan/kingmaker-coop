@@ -5691,6 +5691,106 @@ namespace KingmakerCoop
     /// diskmb (free MB where saves go, -1 unknown), os (mac/windows/linux), joiner (1 unless hosting), extra (more
     /// problems from the game layer, newline-separated, for example switched-off features or guard trips).
     /// </summary>
+    /// <summary>
+    /// Issue #150: the game's difficulty options beside another copy's. The game reads them from each computer's own
+    /// settings; loading a save sets them only when that campaign's difficulty is a named one, not "Custom". Game-free:
+    /// the game layer sends "diff" ("key=value;key=value" from Format) and "diffmode" ("custom", "named <name>", or
+    /// "" when no campaign is loaded or it could not be read).
+    /// </summary>
+    public static class DifficultyRules
+    {
+        public const string ValuesKey = "diff", ModeKey = "diffmode", Custom = "custom", NamedPrefix = "named";
+        /// <summary>The option keys in the order shown, each with the words a player sees.</summary>
+        static readonly string[][] Options = {
+            new[] { "enemy", "Enemy difficulty" }, new[] { "stats", "Enemy stat adjustment" }, new[] { "damage", "Damage to party" },
+            new[] { "crits", "Enemy critical hits" }, new[] { "deathdoor", "Death's door" }, new[] { "truedeath", "Dead companions stay dead" },
+            new[] { "restheal", "Rest removes negative effects" }, new[] { "encumbrance", "Weight slows the party" }, new[] { "autolevel", "Auto level up" } };
+
+        /// <summary>The "diff" fact from pairs (key, value, key, value...); ';' and '=' in a value become spaces.</summary>
+        public static string Format(params string[] keyValue)
+        {
+            var parts = new List<string>();
+            for (int i = 0; keyValue != null && i + 1 < keyValue.Length; i += 2)
+                parts.Add((keyValue[i] ?? "").Trim() + "=" + (keyValue[i + 1] ?? "").Replace(';', ' ').Replace('=', ' ').Trim());
+            return string.Join(";", parts.ToArray());
+        }
+
+        public static Dictionary<string, string> Parse(string fact)
+        {
+            var d = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string part in (fact ?? "").Split(';'))
+            {
+                int eq = part.IndexOf('=');
+                if (eq <= 0) continue;
+                d[part.Substring(0, eq).Trim()] = part.Substring(eq + 1).Trim();
+            }
+            return d;
+        }
+
+        static string Label(string key) { foreach (string[] o in Options) if (o[0] == key) return o[1]; return key; }
+        static IEnumerable<string> Keys(Dictionary<string, string> a, Dictionary<string, string> b)
+        {
+            var known = Options.Select(o => o[0]).ToList();
+            return known.Concat(a.Keys.Concat(b.Keys).Where(k => !known.Contains(k)).Distinct().OrderBy(k => k, StringComparer.Ordinal));
+        }
+        static bool IsCustom(string mode) { return mode == Custom; }
+        static bool IsNamed(string mode) { return mode != null && mode.StartsWith(NamedPrefix, StringComparison.Ordinal); }
+        static string ModeWords(string mode)
+        {
+            if (IsCustom(mode)) return "custom";
+            if (IsNamed(mode)) { string n = mode.Substring(NamedPrefix.Length).Trim(); return n == "" ? "a named difficulty" : "named difficulty " + n; }
+            return "no campaign loaded";
+        }
+
+        /// <summary>This copy's own line: the options as they are now. Never a problem on its own.</summary>
+        public static PrecheckLine LocalLine(IDictionary<string, string> v)
+        {
+            var mine = Parse(PrecheckRules.Get(v, ValuesKey));
+            if (mine.Count == 0) return PrecheckLine.Info("Difficulty options: not read");
+            return PrecheckLine.Ok("Difficulty options (" + ModeWords(PrecheckRules.Get(v, ModeKey)) + "): "
+                + string.Join(", ", Keys(mine, mine).Where(k => mine.ContainsKey(k)).Select(k => Label(k) + " " + mine[k]).ToArray()));
+        }
+
+        /// <summary>
+        /// The two copies' options. Same: one OK line. Different with a custom difficulty on either copy (or a mode
+        /// that could not be read): one line to fix naming each option and both values, because no save load will
+        /// make them equal. Different while both campaigns use a named difficulty: information only (loading the
+        /// host's save sets the options to that difficulty). A copy that sent nothing (an older build): one
+        /// information line.
+        /// </summary>
+        public static List<PrecheckLine> CompareLines(IDictionary<string, string> mine, IDictionary<string, string> theirs, string who)
+        {
+            var lines = new List<PrecheckLine>();
+            var a = Parse(PrecheckRules.Get(mine, ValuesKey)); var b = Parse(PrecheckRules.Get(theirs, ValuesKey));
+            if (a.Count == 0 && b.Count == 0) return lines;
+            if (a.Count == 0 || b.Count == 0) { lines.Add(PrecheckLine.Info("Difficulty options could not be compared with " + who + " (not read " + (a.Count == 0 ? "here" : "there") + ")")); return lines; }
+            var differ = new List<string>(); var names = new List<string>();
+            foreach (string k in Keys(a, b))
+            {
+                string x, y;
+                if (!a.TryGetValue(k, out x) || !b.TryGetValue(k, out y) || x == y) continue;   // an option only one build knows is not a difference
+                differ.Add(Label(k) + ": " + x + " here, " + y + " for " + who);
+                names.Add(Label(k).ToLowerInvariant());
+            }
+            string myMode = PrecheckRules.Get(mine, ModeKey), theirMode = PrecheckRules.Get(theirs, ModeKey);
+            if (differ.Count == 0)
+            {
+                lines.Add(PrecheckLine.Ok("Same difficulty options as " + who + (IsCustom(myMode) || IsCustom(theirMode) ? " (custom difficulty: the save does not carry them, keep them the same by hand)" : "")));
+                return lines;
+            }
+            string list = string.Join("; ", differ.ToArray());
+            if (IsNamed(myMode) && IsNamed(theirMode))
+                lines.Add(PrecheckLine.Info("Difficulty options differ now (" + list + "), but both campaigns use a named difficulty (" + ModeWords(myMode) + " here, " + ModeWords(theirMode) + " for " + who
+                    + "): loading the host's save sets the joiner's options to the host's. Check again once everyone is in the host's game"));
+            else
+                lines.Add(PrecheckLine.ToFix("difficulty options differ (" + string.Join(", ", names.ToArray()) + ")",
+                    "Difficulty options differ: " + list + ". Set the same under Options > Difficulty on both computers ("
+                    + (IsCustom(myMode) || IsCustom(theirMode) ? "with a custom difficulty the host's save does not carry them" : "the campaign's difficulty could not be read, so the save may not carry them")
+                    + "; enemies' statistics, walking speed under load, rests and death's door follow each computer's own values)"));
+            return lines;
+        }
+    }
+
     public static class PrecheckRules
     {
         /// <summary>Round trips above this get a warning (ms).</summary>
@@ -5746,6 +5846,7 @@ namespace KingmakerCoop
 
             lines.Add(Get(v, "lang") == "" ? PrecheckLine.Info("Game language: not read") : PrecheckLine.Ok("Game language: " + Get(v, "lang")));
             lines.Add(PrecheckLine.Ok("Turn-based mode: " + Shown(Get(v, "tb")) + "; auto end turn: " + Shown(Get(v, "autoend"))));
+            lines.Add(DifficultyRules.LocalLine(v));   // issue #150
 
             if (Get(v, "botfile") == "1")
                 lines.Add(botRun ? PrecheckLine.Info("Test bot switched on (autotest/enable.txt): a test copy, asked by the bot")
@@ -5813,6 +5914,7 @@ namespace KingmakerCoop
 
             Same(lines, "turn-based mode", Get(mine, "tb"), Get(theirs, "tb"), who, "Options > Game > Turn-based mode");
             Same(lines, "auto end turn", Get(mine, "autoend"), Get(theirs, "autoend"), who, "Options > Game > Auto end turn");
+            lines.AddRange(DifficultyRules.CompareLines(mine, theirs, who));   // issue #150
 
             lines.AddRange(HookcheckRules.CompareLines(mine, theirs, who));   // thread "hookcheck"
             foreach (string f in Lines(Get(theirs, "fix"))) lines.Add(PrecheckLine.ToFix(who + ": " + f, who + "'s copy: " + f));
@@ -5981,7 +6083,7 @@ namespace KingmakerCoop
         Dictionary<string, string> Facts(string ask)
         {
             var v = new Dictionary<string, string>();
-            foreach (string k in new[] { "mod", "build", "protocol", "umm", "lang", "tb", "autoend", "dlc", "dlcwhy" }) v[k] = PrecheckRules.Get(_mine, k);
+            foreach (string k in new[] { "mod", "build", "protocol", "umm", "lang", "tb", "autoend", "dlc", "dlcwhy", DifficultyRules.ValuesKey, DifficultyRules.ModeKey }) v[k] = PrecheckRules.Get(_mine, k);
             foreach (string k in HookcheckRules.FactKeys) v[k] = PrecheckRules.Get(_mine, k);   // thread "hookcheck"
             v["fix"] = PrecheckRules.FixList(_local);
             v["phase"] = _session.Phase.ToString();

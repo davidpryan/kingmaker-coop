@@ -1853,6 +1853,47 @@ static class PrecheckTest {
             { "hooks.installed", "88" }, { "hooks.wanted", "88" }, { "steamok", "1" }, { "steam", "signed in" }, { "botfile", "" }, { "lag", "" }, { "savefolder", "" }, { "diskmb", "50000" }, { "os", "windows" } };
     }
 
+
+    // Issue #150: difficulty options are each computer's own; a custom difficulty is not carried by the host's save.
+    static void RunDifficulty()
+    {
+        string normal = DifficultyRules.Format("enemy", "Normal", "stats", "None", "damage", "1", "crits", "Normal", "deathdoor", "on", "truedeath", "off", "restheal", "on", "encumbrance", "on", "autolevel", "Off");
+        string weak = normal.Replace("enemy=Normal", "enemy=Weak");
+        Check(normal.StartsWith("enemy=Normal;stats=None;damage=1;") && DifficultyRules.Parse(normal).Count == 9 && DifficultyRules.Parse(DifficultyRules.Format("a", "x;y=z"))["a"] == "x y z" && DifficultyRules.Parse("").Count == 0 && DifficultyRules.Parse(null).Count == 0,
+            "difficulty: the fact is key=value pairs and survives separators in a value");
+        var mine = Facts(); var theirs = Facts();
+        var cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(!cmp.Any(l => l.Text.Contains("ifficulty")), "difficulty: two copies that send nothing (older builds) get no line");
+        mine["diff"] = normal; mine["diffmode"] = "custom";
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(Has(cmp, PrecheckLine.Note, "Difficulty options could not be compared with Bob (not read there)") && PrecheckRules.Summary(cmp) == "Ready", "difficulty: one copy without the fact is information, not a problem");
+        var local = PrecheckRules.Local(mine, false);
+        Check(Has(local, PrecheckLine.Fine, "Difficulty options (custom): Enemy difficulty Normal, Enemy stat adjustment None, Damage to party 1,") && Has(local, PrecheckLine.Fine, "Auto level up Off") && Has(PrecheckRules.Local(Facts(), false), PrecheckLine.Note, "Difficulty options: not read"),
+            "difficulty: the local line lists this copy's options, or says they were not read");
+        theirs["diff"] = normal; theirs["diffmode"] = "custom";
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(Has(cmp, PrecheckLine.Fine, "Same difficulty options as Bob (custom difficulty") && PrecheckRules.Summary(cmp) == "Ready", "difficulty: equal options -> no problem line");
+        theirs["diff"] = weak;
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        var back = PrecheckRules.Compare(theirs, mine, "Ann");
+        Check(cmp.Count(l => l.Mark == PrecheckLine.Fix) == 1 && Has(cmp, PrecheckLine.Fix, "Enemy difficulty: Normal here, Weak for Bob. Set the same under Options > Difficulty") && PrecheckRules.Summary(cmp) == "Fix: difficulty options differ (enemy difficulty)",
+            "difficulty: one option differs under a custom difficulty -> one problem line naming it and both values (" + PrecheckRules.Summary(cmp) + ")");
+        Check(back.Count(l => l.Mark == PrecheckLine.Fix) == 1 && Has(back, PrecheckLine.Fix, "Enemy difficulty: Weak here, Normal for Ann"), "difficulty: the other copy gets the same line the other way round");
+        theirs["diffmode"] = "named Normal"; mine["diffmode"] = "custom";
+        Check(PrecheckRules.Compare(mine, theirs, "Bob").Count(l => l.Mark == PrecheckLine.Fix) == 1, "difficulty: custom on one copy only is still a problem");
+        mine["diffmode"] = "named Normal"; theirs["diffmode"] = "named Easy";
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(PrecheckRules.Summary(cmp) == "Ready" && Has(cmp, PrecheckLine.Note, "both campaigns use a named difficulty (named difficulty Normal here, named difficulty Easy for Bob)") && Has(cmp, PrecheckLine.Note, "Enemy difficulty: Normal here, Weak for Bob"),
+            "difficulty: with a named difficulty on both copies a difference is information (the host's save sets it)");
+        theirs["diff"] = normal;
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(Has(cmp, PrecheckLine.Fine, "Same difficulty options as Bob") && !cmp.Any(l => l.Text.Contains("custom")), "difficulty: named and equal -> a plain OK line");
+        mine["diffmode"] = ""; theirs["diffmode"] = ""; theirs["diff"] = weak.Replace("deathdoor=on", "deathdoor=off") + ";newoption=1";
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(cmp.Count(l => l.Mark == PrecheckLine.Fix) == 1 && Has(cmp, PrecheckLine.Fix, "Enemy difficulty: Normal here, Weak for Bob; Death's door: on here, off for Bob.") && Has(cmp, PrecheckLine.Fix, "could not be read") && !cmp.Any(l => l.Text.Contains("newoption")),
+            "difficulty: an unread campaign difficulty is treated as custom; several options share one line; an option only one build knows is skipped");
+    }
+
     static bool Has(List<PrecheckLine> lines, int mark, string text) { return lines.Any(l => l.Mark == mark && l.Text.Contains(text)); }
 
     public static int Run() {
@@ -1909,6 +1950,8 @@ static class PrecheckTest {
             && PrecheckRules.Delay("Round trip", 300, 40, true).Mark == PrecheckLine.Note && PrecheckRules.Delay("Round trip", 0, 0, false).Mark == PrecheckLine.Note, "round trips above 250 ms are a problem (information under the bot's simulated lag)");
         Check(PrecheckRules.Phase("x", "InStep", false).Mark == PrecheckLine.Fine && PrecheckRules.Phase("x", "Settling", false).Mark == PrecheckLine.Fix && PrecheckRules.Phase("h", "Hosting", true).Mark == PrecheckLine.Fine,
             "a player must be InStep, the host Hosting");
+
+        RunDifficulty();   // issue #150
 
         // ---- offline: local only, at once
         var lone = new PrecheckExchange(new Session(new FakeGame("pl")), () => Clock) { LocalFacts = () => Facts() };
