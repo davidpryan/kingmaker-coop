@@ -256,6 +256,7 @@ namespace KingmakerCoop
             try { PartsTick(session); } catch (Exception ex) { PartsSay("tick-failed", "Co-op: area part watcher failed: " + ex.Message); } Framecost.Lap(FcParts, ref _fc);
             try { DlcsaveTick(session); } catch (Exception ex) { Once("dlcsave-tick", "Co-op: DLC comparison failed: " + ex.Message); } Framecost.Lap(FcDlcsave, ref _fc);
             try { AutonomyTick(); } catch (Exception ex) { Once("autonomy-tick", "Co-op: client-autonomy log failed: " + ex.Message); } Framecost.Lap(FcAutonomy, ref _fc);
+            try { BotspawnTick(); } catch (Exception) { }   // test bot only (#179): nothing unless the bot spawned a unit
             try { LootTick(dt); } catch (Exception ex) { LootSay("tick", "loot list watcher failed: " + ex.Message); } Framecost.Lap(FcLoot, ref _fc);
             try { LootwinTick(dt); } catch (Exception ex) { LootwinSay("tick", "loot bag and loot window watcher failed: " + ex.Message); } Framecost.Lap(FcLootwin, ref _fc);
             try { ItemstateTick(dt); } catch (Exception ex) { Once("itemstate-tick", "Co-op: item state watcher failed: " + ex.Message); } Framecost.Lap(FcItemstate, ref _fc);
@@ -1721,6 +1722,7 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             if (topic == "summon") { OnHostSummon(v); return; }
             if (topic == "botspawn") { OnBotspawn(v); return; }   // test bot only (#141)
+            if (topic == "botspawn.state") { OnBotspawnState(v, fromPlayer); return; }   // test bot only (#179)
 #endif
 #if !COOP_STUBS
             if (OnGapMessage(topic, v, fromPlayer)) return;
@@ -2777,7 +2779,7 @@ namespace KingmakerCoop
                     lines.Add(u.CharacterName + " " + (u.Position - me.Position).magnitude.ToString("0", invariant) + "m" + (click != null ? " " + click.GetType().Name : "") + (stock > 0 ? " stock=" + stock : "") + (me.IsEnemy(u) ? " ENEMY" : ""));
                     if (lines.Count >= 14) break;
                 }
-                return "ok: " + (lines.Count == 0 ? "nobody here offers a conversation or goods" : string.Join("; ", lines.ToArray()));
+                return "ok: " + (lines.Count == 0 ? "nobody here offers a conversation or goods" : string.Join("; ", lines.ToArray())) + BotspawnNote();   // #179: a spawned unit that is made but not in the game says so
             }
             if (w[0] == "regen") return BotRegen(w);
             { string local = BotLocal(w, session); if (local != null) return local; }
