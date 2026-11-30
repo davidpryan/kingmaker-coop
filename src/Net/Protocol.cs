@@ -57,6 +57,20 @@ namespace KingmakerCoop.Net
         public int Xp;
         public Dictionary<string, int> Items = new Dictionary<string, int>();
 
+        /// <summary>
+        /// A client has `here` copies of an item and the host `host` (fewer). Of the copies here, `loose` lie in the
+        /// inventory and `onTable` on this player's sell table (#111); the rest are worn. Says how many loose copies to
+        /// remove now, how many of the surplus are on the table (left alone: the deal or the cancel settles them) and how
+        /// many are worn beyond that (the only ones the worn-surplus rule may take off a character).
+        /// </summary>
+        public static void SplitSurplus(int here, int host, int loose, int onTable, out int remove, out int table, out int worn)
+        {
+            int surplus = Math.Max(0, here - Math.Max(0, host));
+            remove = Math.Min(Math.Max(0, loose), surplus);
+            table = Math.Min(Math.Max(0, onTable), surplus - remove);
+            worn = surplus - remove - table;
+        }
+
         public bool SameAs(InventoryState other)
         {
             if (other == null || Gold != other.Gold || Xp != other.Xp || Items.Count != other.Items.Count) return false;
