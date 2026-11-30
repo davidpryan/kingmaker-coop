@@ -4080,7 +4080,23 @@ namespace KingmakerCoop
         /// <summary>What the corner light shows: Level 0 = nothing to show, 1 green, 2 yellow, 3 red.</summary>
         public struct SyncLightInfo { public int Level; public string Text; }
 
-        public SyncLightInfo SyncLight { get { return GuardTint(ActivityTint(SyncLightCore)); } }
+        public SyncLightInfo SyncLight { get { return GuardTint(HostDoingTint(ActivityTint(SyncLightCore))); } }
+
+        readonly SortedDictionary<string, string> _hostDoing = new SortedDictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>Client: something the host is doing that this copy does not show (its camp), for the light; "" takes it off.</summary>
+        public void SetHostDoing(string key, string text)
+        {
+            if (string.IsNullOrEmpty(text)) { if (_hostDoing.Count > 0) _hostDoing.Remove(key); }
+            else _hostDoing[key] = text;
+        }
+
+        /// <summary>Client: what the host is doing turns a green light yellow and is named on it.</summary>
+        SyncLightInfo HostDoingTint(SyncLightInfo light)
+        {
+            if (light.Level == 0 || Mode != SessionMode.Client || _hostDoing.Count == 0 || _hostLoading || !PhaseRules.IsJoined(_phase.Current)) return light;
+            return Light(Math.Max(2, light.Level), light.Text + " | " + string.Join(" | ", _hostDoing.Values));
+        }
 
         /// <summary>Thread "guard": a paused automatic action turns a green light yellow and is named on it.</summary>
         SyncLightInfo GuardTint(SyncLightInfo light)
@@ -6081,6 +6097,8 @@ namespace KingmakerCoop
         public const string TravelSave = "travelsave";
         /// <summary>Thread "travelsave" (#187): a player left behind follows the host by an area change of its own when the host's game cannot save.</summary>
         public const string TravelFollow = "travelfollow";
+        /// <summary>Thread "campnote" (#212): camp requests are answered, the host's camp is said on screen, orders wait meanwhile.</summary>
+        public const string CampNote = "campnote";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -6125,6 +6143,7 @@ namespace KingmakerCoop
             F(DlgCross, "Quiet crossed conversation clicks", "both", "a 'continue' a joined player clicks for a line the host has already left is dropped without a warning, a real answer that came too late is refused as 'the host had already answered this line', and a second click at the same line within 2 s is not sent; off: each is refused with a warning as before"),
             F(TravelSave, "Travel save in the loading screen", "host", "when the party changes area, the host makes the save for the others in the loading screen, where the game makes its own autosave, so it exists even when the party arrives in a fight or a cutscene; off: the save is made after arriving, once the game allows it"),
             F(TravelFollow, "Follow the host when it cannot save", "client", "when the host arrived in another area and its game has refused to save for 8 s, your copy changes area by itself and is corrected live until the host's save comes; off: you stay in the old area until the save comes"),
+            F(CampNote, "Camp answers and notices", "both", "a camp request is answered on screen, the host's camp (setting up, sleeping, over) is said on the joined copies and on their light, and orders for your characters wait while the host camps; off: only in the log as before, and orders are sent"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>
