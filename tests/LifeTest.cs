@@ -574,11 +574,14 @@ static class QuickReconnectTest
         public readonly Session H;
         public readonly ManyHost Hub = new ManyHost();
         public readonly List<Session> All = new List<Session>();
+        public readonly Dictionary<Session, LifeGame> Games = new Dictionary<Session, LifeGame>();
         public double T;
         public Rig() { H = new Session(HG) { AutoSendSaves = false, ReadySaveMinutes = 0 }; H.StartHost(Hub, "H", "hosting"); All.Add(H); }
         public Session Client(string game, string name, string key, bool reconnects, out Func<ManyClient> link)
         {
-            var s = new Session(new LifeGame(game) { SaveSeconds = 6, LoadSeconds = 5 }) { PlayerKey = key };
+            var g = new LifeGame(game) { SaveSeconds = 6, LoadSeconds = 5 };
+            var s = new Session(g) { PlayerKey = key };
+            Games[s] = g;
             ManyClient cur = Hub.Connect();
             Func<ITransport> again = () => { cur = Hub.Connect(); return cur; };
             s.Join(cur, name, "joining", reconnects ? again : null, "mem");
@@ -610,7 +613,16 @@ static class QuickReconnectTest
             r.H.Assign("u-amiri", c.LocalId); r.Step(2);
             int firstId = c.LocalId;
             bool had = c.OwnerOf("u-amiri") == firstId;
-            if (duringSave) { r.HG.BeginSave(); r.Step(0.5); }
+            bool heldOrder = false;
+            int sameAreaBefore = r.HG.Logs.Count(l => l.Contains("joined, already in this area")), loadsBefore = r.Games[c].Loads, savesBefore = r.HG.SavesStarted + (duringSave ? 1 : 0);
+            if (duringSave)
+            {
+                r.HG.BeginSave(); r.Step(0.5);
+                // #162: an order given during the save is held on the host for the connection that is about to be replaced
+                heldOrder = c.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = 77 });
+                r.Step(0.3);
+                heldOrder &= r.H.HeldWhileSavingCount == 1;
+            }
             link().Drop();
             r.Step(1);
             bool noticed = c.Rejoining && r.H.Players.Count == 2;
@@ -620,6 +632,16 @@ static class QuickReconnectTest
             Check(r.H.Players.Count == 2 && r.H.Players.Count(p => p.Name == "Cleo") == 1 && !r.H.Players.Any(p => p.Name == "Cleo 2"),
                 tag + "the host lists the player once, under the same name (" + r.Names + ")");
             Check(r.H.OwnerOf("u-amiri") == c.LocalId && c.OwnerOf("u-amiri") == c.LocalId, tag + "their character is theirs again at once (owner " + r.H.OwnerOf("u-amiri") + ", player " + c.LocalId + ")");
+            if (duringSave)
+            {
+                bool ran = r.Until(() => r.HG.Executed.Any(x => x.UnitId == "u-amiri" && x.X == 77), 12);
+                Check(heldOrder && ran && r.H.HeldWhileSavingCount == 0 && r.H.HeldDropped == 0 && r.H.HeldReplayed == 1,
+                    tag + "#162: the order held for the replaced connection is carried out for the same player on the new one (held " + heldOrder + ", ran " + ran + ", replayed " + r.H.HeldReplayed + ", dropped " + r.H.HeldDropped + ")");
+                Check(r.HG.Logs.Any(l => l.StartsWith("Co-op: held 1 order(s) from Cleo while the host saved; replayed 1")) && !r.HG.Logs.Any(l => l.Contains("order(s) from Player ")),
+                    tag + "#162: and the log counts it once, under the player's name");
+            }
+            Check(r.Games[c].Loads == loadsBefore && r.HG.SavesStarted == savesBefore && r.HG.Logs.Count(l => l.Contains("joined, already in this area")) == sameAreaBefore + 1 && !r.H.HandoffPending,
+                tag + "#162: back from the same area, the player is sent no save and loads nothing (" + (r.Games[c].Loads - loadsBefore) + " loads, " + (r.HG.SavesStarted - savesBefore) + " extra saves, save asked for: " + r.H.HandoffPending + "; rescue saves on the client " + c.RescueSavesMade + (c.RescueBusy ? " and one being written" : "") + ")");
             r.HG.Executed.Clear();
             bool ordered = c.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = 99 });
             r.Step(8);

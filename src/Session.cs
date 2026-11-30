@@ -882,7 +882,7 @@ namespace KingmakerCoop
                     {
                         _hostConn = e.ConnId;
                         Status = "Connected, joining...";
-                        NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = _game.InGame ? _game.AreaId : "", ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = PlayerKey ?? "", RejoinOf = Rejoining ? _rejoinOfId : 0 }));
+                        NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = HelloArea(), ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = PlayerKey ?? "", RejoinOf = Rejoining ? _rejoinOfId : 0 }));
                     }
                     break;
 
@@ -1027,12 +1027,15 @@ namespace KingmakerCoop
                 _hostInventory = null;   // resend belongings to the newcomer
                 _sentFlags = null;
                 _sentEquip.Clear();
-                if (_game.InGame && !string.IsNullOrEmpty(m.Area) && m.Area == _game.AreaId)
+                // #162: while the host writes a save its game is briefly "not in a game", but it is still in the area it
+                // was in (#42); a player who rejoins from that area in that moment needs no save either.
+                bool hostSaving = !_game.InGame && _game.SaveInProgress;
+                if (!string.IsNullOrEmpty(m.Area) && (_game.InGame ? m.Area == _game.AreaId : hostSaving && m.Area == _lastInGameArea))
                 {
                     // Already in the same place (a rejoin, or both loaded the same save): no save, no loading screen.
                     // The state check that follows makes the newcomer ask for one if its story differs after all.
                     _digestUrgent = true;
-                    _game.Log(player.Name + " joined, already in this area: comparing state instead of sending a save");
+                    _game.Log(player.Name + " joined, already in this area" + (hostSaving ? " (the host is writing a save)" : "") + ": comparing state instead of sending a save");
                 }
                 else if (TrySendReadySave(player.Name, player.Id, "joined from " + (string.IsNullOrEmpty(m.Area) ? "the main menu" : "another area")))
                 {
@@ -1532,6 +1535,9 @@ namespace KingmakerCoop
         // joiner whose mod version is not its own, unless the host allowed it (AllowOtherModVersions). When it is
         // allowed, the host tells that joiner (MixedVersionsTopic, a game-layer message: an older build ignores it),
         // and the joiner's state check then treats values known to one side only as report-only.
+        // The option is read at each Hello only (#162): un-ticking it during a session leaves a mixed-version player in,
+        // and refuses them at their next join or reconnect. The mod window sets it while it is drawn (Main.cs); it is
+        // not stored, so it starts unticked with each start of the game.
 
         /// <summary>Host: let a joiner with another version of this mod in (off: refused with both versions named).</summary>
         public bool AllowOtherModVersions;
@@ -2134,7 +2140,7 @@ namespace KingmakerCoop
         /// <summary>Host: at most this many held messages; more are dropped (and the player told).</summary>
         public const int HoldWhileSavingMax = 32;
 
-        sealed class HeldWhileSaving { public int Conn; public int PlayerId; public Message Msg; public double At; public string Area; }
+        sealed class HeldWhileSaving { public int Conn; public int PlayerId; public Message Msg; public double At; public string Area; public string Identity; }
         readonly List<HeldWhileSaving> _heldWhileSaving = new List<HeldWhileSaving>();
         // per player in the current hold episode: [held, replayed, dropped]
         readonly Dictionary<int, int[]> _heldEpisode = new Dictionary<int, int[]>();
@@ -2189,7 +2195,9 @@ namespace KingmakerCoop
                 return true;
             }
             ep[0]++;
-            _heldWhileSaving.Add(new HeldWhileSaving { Conn = conn, PlayerId = player.Id, Msg = m, At = _now, Area = _lastInGameArea });
+            string identity;
+            _playerKeys.TryGetValue(player.Id, out identity);
+            _heldWhileSaving.Add(new HeldWhileSaving { Conn = conn, PlayerId = player.Id, Msg = m, At = _now, Area = _lastInGameArea, Identity = identity });
             return true;
         }
 
@@ -2223,6 +2231,7 @@ namespace KingmakerCoop
                 {
                     PlayerInfo p;
                     bool still = _connToPlayer.TryGetValue(h.Conn, out p) && p.Id == h.PlayerId;
+                    if (!still && HeldForReconnected(h)) still = true;   // #162: the same player, back on a new connection during the save
                     int[] ep;
                     if (!_heldEpisode.TryGetValue(h.PlayerId, out ep)) _heldEpisode[h.PlayerId] = ep = new int[3];
                     if (!still) { ep[2]++; HeldDropped++; continue; }   // the player left: nobody to replay for
@@ -2251,6 +2260,33 @@ namespace KingmakerCoop
                         + (kv.Value[2] > 0 ? ", dropped " + kv.Value[2] : ""));
                 _heldEpisode.Clear();
             }
+        }
+
+        /// <summary>Host (#162): the connection a held message came on is gone, but exactly one player with the same identity
+        /// is in on another connection (a quick reconnect while the host saved, #107). The message is theirs: it is
+        /// replayed or refused under their new id instead of being dropped without a word.</summary>
+        bool HeldForReconnected(HeldWhileSaving h)
+        {
+            if (string.IsNullOrEmpty(h.Identity)) return false;
+            int conn = -1; PlayerInfo found = null;
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
+            {
+                string key;
+                if (!_playerKeys.TryGetValue(kv.Value.Id, out key) || key != h.Identity) continue;
+                if (found != null) return false;   // two copies with this identity: not clear whose it was
+                found = kv.Value; conn = kv.Key;
+            }
+            if (found == null) return false;
+            int[] old;
+            if (_heldEpisode.TryGetValue(h.PlayerId, out old) && h.PlayerId != found.Id)
+            {
+                int[] ep;
+                if (!_heldEpisode.TryGetValue(found.Id, out ep)) _heldEpisode[found.Id] = ep = new int[3];
+                if (old[0] > 0) { old[0]--; ep[0]++; }
+                if (old[0] <= 0 && old[1] == 0 && old[2] == 0) _heldEpisode.Remove(h.PlayerId);
+            }
+            h.Conn = conn; h.PlayerId = found.Id;
+            return true;
         }
 
         /// <summary>Host, still not in a game after the hold time: the request goes to the game layer, whose handler refuses it.</summary>
@@ -3039,6 +3075,16 @@ namespace KingmakerCoop
             _rescuePending = true; _rescueElapsed = 0; _rescueRetryAt = 0;
         }
 
+        /// <summary>Client: the area to name in a Hello ("" = not in a game: the host sends a save). While this copy writes
+        /// its rescue save (#24) its game is briefly "not in a game" but still in the area the save was started in; a
+        /// quick reconnect (#107) in that moment must not look like a join from the menu (#162).</summary>
+        string HelloArea()
+        {
+            if (_game.InGame) return _game.AreaId ?? "";
+            return _rescueSaving && _game.SaveInProgress ? _rescueArea ?? "" : "";
+        }
+        string _rescueArea;
+
         /// <summary>Every frame, in a session or not: make the one rescue save at the first quiet moment, then say where it is.</summary>
         void RescueTick(float dt)
         {
@@ -3075,6 +3121,7 @@ namespace KingmakerCoop
             try { var rg = _game as IRecoverGame; quiet = rg != null && _game.InGame && !_game.StoryBusy && !_game.SaveInProgress && rg.QuietForReadySave; } catch (Exception) { }
             if (!quiet) return;
             bool started;
+            try { _rescueArea = _game.AreaId; } catch (Exception) { _rescueArea = null; }
             try { started = _game.BeginSave(); }
             catch (Exception ex) { _rescuePending = false; _game.Log("Co-op: could not make the rescue save after losing the host: " + ex.Message); return; }
             if (!started) { _rescueRetryAt = _rescueElapsed + 5; return; }
