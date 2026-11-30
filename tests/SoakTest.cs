@@ -265,10 +265,16 @@ static class SoakTest
         s1.AutoSendSaves = false; s2.AutoSendSaves = false;
         var b1 = new TestBot(folder, null, s1, g1, 601);
         var b2 = new TestBot(folder, null, s2, g2, 602);
+        int lagSeen1 = 0, lagSeen2 = 0;   // ticks during which each session ran over the simulated network
         Func<string> resultOf = () => Directory.GetFiles(auto, "result-soak-*.txt").FirstOrDefault();
         Action<double, Func<bool>> runUntil = (seconds, stop) =>
         {
-            for (double t = 0; t < seconds && !stop(); t += 0.25) { s1.Update(0.25f); s2.Update(0.25f); b1.Tick(0.25f); b2.Tick(0.25f); Thread.Sleep(4); }
+            for (double t = 0; t < seconds && !stop(); t += 0.25)
+            {
+                s1.Update(0.25f); s2.Update(0.25f); b1.Tick(0.25f); b2.Tick(0.25f); Thread.Sleep(4);
+                if (s1.Net is LagTransport) lagSeen1++;
+                if (s2.Net is LagTransport) lagSeen2++;
+            }
         };
         try
         {
@@ -290,9 +296,9 @@ static class SoakTest
             Check(prog.Count(l => l.StartsWith("SOAK-MIN side=host")) >= 10 && prog.Count(l => l.StartsWith("SOAK-MIN side=client")) >= 8, "both copies send a sample every interval (" + prog.Count(l => l.StartsWith("SOAK-MIN side=host")) + " host, " + prog.Count(l => l.StartsWith("SOAK-MIN side=client")) + " client)");
             Check(prog.Any(l => l.StartsWith("SOAK-NOTE") && l.Contains("chaos.lag soak-lag 4 1 0")) && prog.Any(l => l.StartsWith("SOAK-NOTE") && l.Contains("chaos.drop soak-drop")), "lag changes and the forced disconnect are noted");
             Check(r.Any(l => l.StartsWith("SOAK action chaos.lag ok=") && !l.Contains("ok=0 ")) && r.Any(l => l.StartsWith("SOAK action chaos.drop ok=") && !l.Contains("ok=0 ") && l.EndsWith("failed=0")) && r.Any(l => l.StartsWith("SOAK action walk.client ok=")), "lag changes worked on both copies, the client came back after the drop, actions are counted per kind (" + string.Join(" | ", r.Where(l => l.StartsWith("SOAK action")).ToArray()) + ")");
-            Check(s1.Net == null || s1.Net is LagTransport || s1.Mode == SessionMode.Offline, "the soak put a simulated network under the session");
+            Check(lagSeen1 > 0 && lagSeen2 > 0, "the soak put a simulated network under both sessions while it ran (" + lagSeen1 + " / " + lagSeen2 + " ticks)");
             Check(r.Any(l => l.StartsWith("SOAK host rtt_ms")) && r.Any(l => l.StartsWith("SOAK client mem.gc_mb first=")) && r.Any(l => l.StartsWith("SOAK host frame_ms")) && r.Any(l => l.StartsWith("METRICS run host")), "the result has round trips, memory, frames and the usual metrics");
-            Check(r.Count(l => l.StartsWith("FLAG")) == 0 || r.Where(l => l.StartsWith("FLAG")).All(l => l.Contains("many failed")), "no red flags on fake games (" + string.Join(" | ", r.Where(l => l.StartsWith("FLAG")).ToArray()) + ")");
+            Check(r.Count(l => l.StartsWith("FLAG")) == 0, "no red flags on fake games, not even many failed steps (" + string.Join(" | ", r.Where(l => l.StartsWith("FLAG")).ToArray()) + ")");
             Check(s1.WrapTransport == null && s2.WrapTransport == null, "the session's network wrapper is put back afterwards");
 
             Console.WriteLine("(soak bot (b) at " + watch.Elapsed.TotalSeconds.ToString("0") + " s)");

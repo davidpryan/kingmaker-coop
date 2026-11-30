@@ -992,7 +992,16 @@ static class PortraitTest {
         Check(PortraitRules.ChooseFolder("0002", set, exists, hashOf, out write) == PortraitRules.CoopId(set) && !write, "a coop copy already here: used again");
         hashes[PortraitRules.CoopId(set)] = "2222222222222222222222222222222222222222";
         Check(PortraitRules.ChooseFolder("0002", set, exists, hashOf, out write) == null, "both taken by other pictures: skipped");
-        Check(PortraitRules.ChooseFolder("../x", set, exists, hashOf, out write) == PortraitRules.CoopId(set) || PortraitRules.ChooseFolder("../x", set, id => false, hashOf, out write) == PortraitRules.CoopId(set), "an unsafe wanted id never becomes a folder name");
+        // every unsafe id, with the coop folder taken or free: the answer is the coop id (or nothing), never a path
+        var unsafeAnswers = new List<string>();
+        foreach (string bad in new[] { "../x", "..", "a/b", "..\\x", "/abs", "x\\..\\y", "" })
+            foreach (Func<string, bool> ex in new[] { exists, (Func<string, bool>)(id => false) })
+            {
+                string pick = PortraitRules.ChooseFolder(bad, set, ex, hashOf, out write);
+                unsafeAnswers.Add(pick ?? "(none)");
+                Check(pick == null || pick == PortraitRules.CoopId(set), "an unsafe wanted id never becomes a folder name ('" + bad + "' -> " + (pick ?? "none") + ")");
+            }
+        Check(unsafeAnswers.All(x => !x.Contains("..") && !x.Contains("/") && !x.Contains("\\")) && unsafeAnswers.Contains(PortraitRules.CoopId(set)), "no answer for an unsafe id holds '..' or a path separator, and the coop id is used when it is free (" + string.Join(", ", unsafeAnswers.Distinct().ToArray()) + ")");
         try { Directory.Delete(root, true); } catch (Exception) { }
 
         // portrait-sized game messages both ways, plain and with lag
@@ -1448,7 +1457,7 @@ static class PhaseTest {
         int a = mine.IndexOf(SessionPhase.AtMenuWaitingForSave), r = mine.IndexOf(SessionPhase.ReceivingSave), l2 = mine.IndexOf(SessionPhase.LoadingHostSave), st = mine.IndexOf(SessionPhase.Settling);
         Check(mine.Take(2).SequenceEqual(new[] { SessionPhase.Connecting, SessionPhase.AwaitingWelcome }) && a >= 0 && a < r && r < l2 && l2 < st,
             "the client passed Connecting > AwaitingWelcome > AtMenuWaitingForSave > ReceivingSave > LoadingHostSave > Settling (" + Seq(mine) + ")");
-        Check(view.First() == SessionPhase.Joining && view.Contains(SessionPhase.SendingSave) || view.Contains(SessionPhase.PlayerLoading),
+        Check(view.First() == SessionPhase.Joining && (view.Contains(SessionPhase.SendingSave) || view.Contains(SessionPhase.PlayerLoading)),
             "the host's view passed Joining, then a save on its way or loading (" + Seq(view) + ")");
         Check(cg.Paused && hg.Paused, "on arrival the newcomer takes the host's pause and does not push its own (both paused)");
         Until(() => c.Phase == SessionPhase.InStep && host.PlayerPhase(c.LocalId) == SessionPhase.InStep, 40, host, c);
