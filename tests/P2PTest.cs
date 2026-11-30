@@ -301,10 +301,69 @@ static class LagTest
     public static int Run()
     {
         TransportChecks();
+        PacketChecks();
         Flows(0.150, 0.050, 0.05, 47960, "[150+-50 ms, 5% loss] ");
         Flows(0.300, 0.100, 0.10, 47980, "[300+-100 ms, 10% loss] ");
         Console.WriteLine(failed == 0 ? "LAG ALL PASSED" : "LAG " + failed + " FAILED");
         return failed;
+    }
+
+    /// <summary>Issue #29: loss per packet (PacketBytes), not per message. No ports.</summary>
+    static void PacketChecks()
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        // share of reliable messages held up by a loss, and what the transport handed on
+        Func<int, int, int, int, LagTransport> run = (packetBytes, size, count, seed) =>
+        {
+            double now = 0;
+            var inner = new RecordingTransport { Clock = () => now };
+            var lag = new LagTransport(inner, 0.1, 0, 0.05, () => now, seed) { PacketBytes = packetBytes };
+            for (int i = 0; i < count; i++) { var m = new byte[size]; BitConverter.GetBytes(i).CopyTo(m, 0); lag.Send(1, m); now += 1; lag.Poll(); }   // 1 s apart: no message waits behind another
+            now += 10; lag.Poll();
+            bool inOrder = inner.Out.Select(kv => BitConverter.ToInt32(kv.Value, 0)).SequenceEqual(Enumerable.Range(0, count));
+            // every delay is the latency plus a whole number of retransmissions: the worst packet's tries, not their sum
+            bool steps = inner.Out.All(kv => { double extra = (kv.Key - BitConverter.ToInt32(kv.Value, 0) - 1 - 0.1) / lag.RetransmitSeconds; return extra > -0.01 && Math.Abs(extra - Math.Round(extra)) < 0.01 || extra <= 0; });
+            int late = inner.Out.Count(kv => kv.Key - BitConverter.ToInt32(kv.Value, 0) - 1 > 0.1 + lag.RetransmitSeconds / 2);
+            Check(inOrder && steps && inner.Out.Count == count && late <= lag.Delayed, "#29 packets " + packetBytes + ", " + size + " B: all " + count + " arrive in order, each late by whole retransmissions (" + lag.Delayed + " held up, " + late + " seen late by the polls)");
+            return lag;
+        };
+        var big = run(1200, 37000, 2000, 29);
+        double share = big.Delayed / 2000.0;
+        Check(Math.Abs(share - 0.80) <= 0.03, "#29 a 37 KB snapshot (31 packets of 1200 B) at 5% loss is held up about 80% of the time (" + share.ToString("0.000", inv) + ")");
+        Check(big.Resent > big.Delayed && big.Resent > 2000 * 31 * 0.04 && big.Resent < 2000 * 31 * 0.066, "#29 Resent counts lost packets (" + big.Resent + " of " + 2000 * 31 + "), more than the messages held up");
+        var small = run(1200, 500, 2000, 29);
+        double smallShare = small.Delayed / 2000.0;
+        Check(Math.Abs(smallShare - 0.05) <= 0.02, "#29 a 500-byte message is one packet: held up about 5% of the time (" + smallShare.ToString("0.000", inv) + ")");
+        var smallOld = run(0, 500, 2000, 29);
+        Check(smallOld.Delayed == small.Delayed && smallOld.Resent == small.Resent, "#29 for one-packet messages the result is the same with and without PacketBytes, same seed (" + smallOld.Resent + " resent)");
+        var bigOld = run(0, 37000, 2000, 29);
+        double oldShare = bigOld.Delayed / 2000.0;
+        Check(new LagTransport(new RecordingTransport(), 0.1, 0, 0.05).PacketBytes == 0 && Math.Abs(oldShare - 0.05) <= 0.02 && bigOld.Resent == smallOld.Resent, "#29 PacketBytes is 0 unless set: whole messages are lost, whatever their size, with the same rolls as before (" + oldShare.ToString("0.000", inv) + ")");
+        var edge = run(1200, 1196, 300, 5); var edge2 = run(1200, 1197, 300, 5); var one = run(0, 1196, 300, 5);
+        Check(edge.Resent == one.Resent && edge2.Resent != one.Resent, "#29 the 4-byte length counts: 1196 bytes are one packet, 1197 are two");
+
+        // unreliable: gone when any packet is lost
+        double t = 0;
+        var rec = new RecordingTransport { Clock = () => t };
+        var lossy = new LagTransport(rec, 0.1, 0, 0.05, () => t, 31) { PacketBytes = 1200, Unreliable = b => true };
+        for (int i = 0; i < 1000; i++) { lossy.Send(1, new byte[37000]); t += 1; lossy.Poll(); }
+        Check(Math.Abs(lossy.Dropped / 1000.0 - 0.80) <= 0.04 && rec.Out.Count == 1000 - lossy.Dropped && lossy.Resent == 0, "#29 an unreliable 37 KB message is dropped when any of its packets is lost (" + lossy.Dropped + " of 1000)");
+
+        // the bulk lane over a slow link: the same rule on the whole message
+        t = 0;
+        var lanes = new LaneRecorder { Clock = () => t };
+        var slow = new LagTransport(lanes, 0.1, 0, 0.05, () => t, 33) { PacketBytes = 1200, BytesPerSecond = 1024 * 1024 };
+        for (int i = 0; i < 300; i++) { slow.SendBulk(1, new byte[120000]); for (int k = 0; k < 20; k++) { t += 0.05; slow.Poll(); } }
+        t += 30; slow.Poll();
+        Check(lanes.Out.Count == 300 && lanes.Out.All(o => o.Item2) && slow.Delayed >= 295, "#29 bulk messages of 120 KB (101 packets) are nearly always held up, and all arrive in their lane (" + slow.Delayed + " of 300)");
+
+        // lag.txt and the description
+        double l, j, p, up, pk;
+        Check(LagTransport.TryParseSettings("150 50 5 1024", out l, out j, out p, out up, out pk) && pk == -1 && up == 1024, "#29 lag.txt without a fifth number: no packet size given (the game then uses " + LagTransport.SteamPacketBytes + ")");
+        Check(LagTransport.TryParseSettings("150 50 5 0 0", out l, out j, out p, out up, out pk) && pk == 0 && LagTransport.TryParseSettings("150 50 5 0 576 # note", out l, out j, out p, out up, out pk) && pk == 576 && up == 0, "#29 a fifth number sets it (0 = per message)");
+        var d = new LagTransport(rec, 0.15, 0.05, 0.05);
+        string plain = d.Describe(); d.PacketBytes = 1200;
+        Check(!plain.Contains("per ") && d.Describe().Contains("5% of packets lost") && d.Describe().Contains("(loss per 1200-byte packet)"), "#29 the description says when loss is per packet (" + d.Describe() + ")");
     }
 
     static void TransportChecks()
