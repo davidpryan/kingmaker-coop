@@ -532,6 +532,7 @@ namespace KingmakerCoop
             _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _strangers.Clear(); _closedConns.Clear();
             _hostLoading = false; _hostAwaySince = -1; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
             ResetActivity();   // thread "activity"
+            _unknownTopics.Clear(); MixedVersions = false; HostModVersion = "";   // issue #50
             _net = null;
             Warnings.Clear(); _lastResync.Clear();
             Mode = SessionMode.Offline;
@@ -946,6 +947,14 @@ namespace KingmakerCoop
                     _game.Log("Co-op: refused " + Clean(m.Text) + ": " + refusal);
                     return;
                 }
+                string modRefusal = ModVersionRefusal(m);
+                if (modRefusal != null)
+                {
+                    NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = modRefusal }));
+                    if (Warnings.Count < 20) Warnings.Add("Refused " + Clean(m.Text) + ": " + modRefusal);
+                    RefusalLog("refused " + Clean(m.Text) + " (connection " + conn + "): " + modRefusal);
+                    return;
+                }
                 string identity = Identity(m.PlayerKey, m.Text);
                 DropStaleCopyOf(identity, conn);
                 if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers)
@@ -967,6 +976,7 @@ namespace KingmakerCoop
                 GiveBackCharacters(player, identity);
                 string differences = Compare(player.Name, m);
                 NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Welcome, PlayerId = player.Id, Text = differences }));
+                TellMixedVersions(conn, player, m);   // issue #50: another mod version let in on purpose
                 NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Pause, Paused = _lastPaused, PlayerId = HostId }));
                 _lobbyDirty = true;
                 _hostInventory = null;   // resend belongings to the newcomer
@@ -1080,6 +1090,7 @@ namespace KingmakerCoop
                 case MsgType.Welcome:
                     LocalId = m.PlayerId;
                     _welcomed = true;
+                    MixedVersions = false; HostModVersion = "";   // the host says so after each Welcome (issue #50)
                     Warnings.Clear();
                     if (!string.IsNullOrEmpty(m.Text)) Warnings.Add(m.Text);
                     _lastPaused = _game.Paused;
@@ -1181,6 +1192,7 @@ namespace KingmakerCoop
                     if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteAlive(_hostPeer, m.Values); NoteHostActivity(m.Values); break; }
                     if (m.Text == RefusedTopic) { if (!_welcomed || !NoteRefusal(m.Values)) break; }
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
+                    if (m.Text == MixedVersionsTopic) { OnMixedVersions(m.Values); break; }
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
                     break;
 
@@ -1389,6 +1401,72 @@ namespace KingmakerCoop
 
         // ---------------------------------------------------------------- keeping players in step
 
+        // ---- issue #50: different versions of this mod on the same protocol number
+        //
+        // Releases add state-check values and game-message topics without changing Protocol.Version (that number is
+        // the wire format). Two different releases therefore connect, then drift: a value only one side knows counts
+        // as a difference for ever, and a message the other side does not know is dropped. So the host refuses a
+        // joiner whose mod version is not its own, unless the host allowed it (AllowOtherModVersions). When it is
+        // allowed, the host tells that joiner (MixedVersionsTopic, a game-layer message: an older build ignores it),
+        // and the joiner's state check then treats values known to one side only as report-only.
+
+        /// <summary>Host: let a joiner with another version of this mod in (off: refused with both versions named).</summary>
+        public bool AllowOtherModVersions;
+        public const string MixedVersionsTopic = "session.mixedversions";
+        /// <summary>Client: the host runs another version of this mod and let this copy in anyway.</summary>
+        public bool MixedVersions { get; private set; }
+        /// <summary>Client: the host's mod version, when the host said it differs ("" otherwise).</summary>
+        public string HostModVersion { get; private set; } = "";
+
+        static string ShownVersion(string v) { return string.IsNullOrEmpty(v) ? "(unknown)" : v; }
+        static string ModVersionOf(Message hello) { return hello.HasFingerprint ? (hello.ModVersion ?? "").Trim() : ""; }
+
+        /// <summary>
+        /// Host: why a joiner with this mod version may not join, or null. An empty version (a build too old to send
+        /// one) counts as different. A host that does not know its own version refuses nobody.
+        /// </summary>
+        string ModVersionRefusal(Message hello)
+        {
+            string mine = (_game.ModVersion ?? "").Trim(), theirs = ModVersionOf(hello);
+            if (mine == "" || theirs == mine || AllowOtherModVersions) return null;
+            return "the host runs co-op mod " + mine + ", you run " + ShownVersion(theirs) + ": install the same version on both computers, then join again. (The host can let other versions in: \"Let a player with another version of this mod join\" in the host's mod window. Things will then go out of step in places.)";
+        }
+
+        void TellMixedVersions(int conn, PlayerInfo player, Message hello)
+        {
+            string mine = (_game.ModVersion ?? "").Trim(), theirs = ModVersionOf(hello);
+            if (mine == "" || theirs == mine) return;
+            NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Game, Text = MixedVersionsTopic, Values = new Dictionary<string, string> { { "host", mine }, { "yours", theirs } } }));
+            _game.Log("Co-op: " + player.Name + " runs co-op mod " + ShownVersion(theirs) + ", this host " + mine + " (let in because other versions are allowed): values and messages only one version knows are reported, not corrected");
+        }
+
+        void OnMixedVersions(Dictionary<string, string> v)
+        {
+            string host;
+            HostModVersion = v != null && v.TryGetValue("host", out host) ? host ?? "" : "";
+            MixedVersions = true;
+            _game.Log("Co-op: the host runs co-op mod " + ShownVersion(HostModVersion) + ", this copy " + ShownVersion(_game.ModVersion) + " (the host allowed it): state-check values only one version knows are reported, not corrected; messages this version does not know are ignored");
+        }
+
+        const int MaxUnknownTopics = 200;
+        readonly HashSet<string> _unknownTopics = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>Game-message topics no handler of this copy took, this session.</summary>
+        public int UnknownTopics { get { return _unknownTopics.Count; } }
+
+        /// <summary>
+        /// Called by the game side for a game message none of its handlers took (issue #50). Logs one line per topic
+        /// per session, so a message that is dropped because the two copies run different versions leaves a trace.
+        /// True when the line was written.
+        /// </summary>
+        public bool NoteUnknownTopic(string topic, int fromPlayer)
+        {
+            topic = topic ?? "";
+            if (_unknownTopics.Count >= MaxUnknownTopics || !_unknownTopics.Add(topic)) return false;
+            _game.Log("Co-op: message '" + (topic.Length > 60 ? topic.Substring(0, 60) + "..." : topic) + "' from " + PlayerName(fromPlayer) + " was not handled by this copy (co-op mod " + ShownVersion(_game.ModVersion) + "): the other copy may run another version; ignored"
+                + (_unknownTopics.Count == MaxUnknownTopics ? " (no more of these lines this session)" : ""));
+            return true;
+        }
+
         /// <summary>Host: note how a joining player's game differs from this one. Returns the text sent back to them.</summary>
         string Compare(string playerName, Message hello)
         {
@@ -1510,6 +1588,13 @@ namespace KingmakerCoop
                     continue;
                 }
                 if (unsettled.Contains(kv.Key)) continue;   // changed too recently on one side to judge (see UnsettledKeys)
+                if (MixedVersions && !mine.ContainsKey(kv.Key))
+                {
+                    // Issue #50: another mod version was let in. A value only the host's version knows cannot be made
+                    // equal here, so it is shown and never counted (no catch-up, no save asked for).
+                    notes.Add(kv.Key + ": host=" + kv.Value + " here=(none)");
+                    continue;
+                }
                 checkedValues++;
                 if (!mine.TryGetValue(kv.Key, out here)) differences.Add(kv.Key + ": host=" + kv.Value + " here=(none)");
                 else if (here != kv.Value && !CloseEnough(kv.Key, kv.Value, here)) differences.Add(kv.Key + ": host=" + kv.Value + " here=" + here);
@@ -1552,6 +1637,7 @@ namespace KingmakerCoop
                 if (!host.ContainsKey(kv.Key))
                 {
                     if (IsReportOnly(kv.Key)) { if (kv.Value != "0" && kv.Value != "") notes.Add(kv.Key + ": host=(none) here=" + kv.Value); }   // client-only counts: worth a note only when not zero
+                    else if (MixedVersions) { if (!unsettled.Contains(kv.Key)) notes.Add(kv.Key + ": host=(none) here=" + kv.Value); }   // issue #50: only this version knows it
                     else if (!unsettled.Contains(kv.Key)) differences.Add(kv.Key + ": host=(none) here=" + kv.Value);
                 }
             NoteReportOnly(notes);

@@ -163,8 +163,108 @@ static class P2PTest
         host.Stop(); Pump(b2);
         Check(b2.Mode == SessionMode.Offline && !hub.Lobbies[ht.LobbyId].Contains(1) && b2.LeaveNotice.StartsWith("The host left the session") && !b2.Rejoining, "host leaving closes the session and leaves the lobby; its goodbye arrives before Steam's (" + b2.LeaveNotice + ")");
 
+        ModVersions();
         Console.WriteLine(failed == 0 ? "P2P ALL PASSED" : "P2P " + failed + " FAILED");
         return failed;
+    }
+
+    // ---------------------------------------------------------------- issue #50: different versions of this mod on one protocol number
+    // In-memory links and a simulated clock (no ports).
+    static void Steps(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.05) foreach (var x in s) x.Update(0.05f); }
+
+    static void ModVersions()
+    {
+        // 1. refused by default, with both versions in the text, on both sides
+        {
+            var hg = new FakeGame("mv-h") { ModVersion = "0.8.0" }; var cg = new FakeGame("mv-c") { ModVersion = "0.7.0" };
+            var host = new Session(hg) { AutoSendSaves = false }; var c = new Session(cg);
+            MemLink[] pair = MemLink.Pair();
+            host.StartHost(pair[0], "Hosty", "hosting"); c.Join(pair[1], "Cleo", "joining");
+            Steps(3, host, c);
+            Check(c.Mode == SessionMode.Offline && !c.Welcomed && c.Status.StartsWith("Host refused") && c.Status.Contains("0.8.0") && c.Status.Contains("0.7.0") && c.Status.Contains("install the same version"),
+                "mod versions: another version is refused, with both versions named (" + c.Status + ")");
+            Check(host.Players.Count == 1 && host.Warnings.Any(w => w.StartsWith("Refused Cleo") && w.Contains("0.7.0")) && hg.Logs.Any(l => l.StartsWith("Co-op: refused Cleo") && l.Contains("0.8.0")) && !c.Rejoining,
+                "mod versions: the host notes the refusal, nobody was added, the joiner does not keep trying");
+            // the same version joins as before
+            var sg = new FakeGame("mv-s") { ModVersion = "0.8.0" }; var same = new Session(sg);
+            MemLink[] pair2 = MemLink.Pair();
+            host.Stop(); host.StartHost(pair2[0], "Hosty", "hosting"); same.Join(pair2[1], "Sam", "joining");
+            Steps(3, host, same);
+            Check(same.Welcomed && !same.MixedVersions && same.Warnings.Count == 0, "mod versions: the same version joins, with no warning (" + same.Status + ")");
+            // a build too old to say its version counts as different
+            host.Stop();
+            MemLink[] pair3 = MemLink.Pair();
+            host.StartHost(pair3[0], "Hosty", "hosting");
+            pair3[1].Send(0, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = "Old", GameVersion = hg.GameVersion, Mods = hg.OtherMods }));
+            Steps(1, host);
+            Message answer = null;
+            NetEvent e; while (pair3[1].TryDequeue(out e)) if (e.Kind == NetEventKind.Data) { Message m = Protocol.Decode(e.Data); if (m.Type == MsgType.Reject || m.Type == MsgType.Welcome) answer = m; }
+            Check(answer != null && answer.Type == MsgType.Reject && answer.Text.Contains("(unknown)") && answer.Text.Contains("0.8.0"), "mod versions: a Hello without a mod version is refused too (" + (answer == null ? "no answer" : answer.Text) + ")");
+            host.Stop();
+            // a host that does not know its own version refuses nobody
+            var ng = new FakeGame("mv-n") { ModVersion = "" }; var nohost = new Session(ng) { AutoSendSaves = false };
+            var jg = new FakeGame("mv-j") { ModVersion = "0.7.0" }; var j = new Session(jg);
+            MemLink[] pair4 = MemLink.Pair();
+            nohost.StartHost(pair4[0], "Hosty", "hosting"); j.Join(pair4[1], "Jo", "joining"); Steps(3, nohost, j);
+            Check(j.Welcomed && !j.MixedVersions, "mod versions: a host without a version of its own lets everyone in, as before");
+            nohost.Stop(); j.Stop();
+        }
+
+        // 2. allowed by the host: welcomed with the warning, told about it, and one-sided values are report-only
+        {
+            var hg = new FakeGame("mv2-h") { ModVersion = "0.8.0" }; var cg = new FakeGame("mv2-c") { ModVersion = "0.7.0" };
+            var host = new Session(hg) { AutoSendSaves = false, AllowOtherModVersions = true }; var c = new Session(cg);
+            MemLink[] pair = MemLink.Pair();
+            host.StartHost(pair[0], "Hosty", "hosting"); c.Join(pair[1], "Cleo", "joining");
+            Steps(3, host, c);
+            Check(c.Welcomed && c.MixedVersions && c.HostModVersion == "0.8.0" && c.Warnings.Any(w => w.Contains("co-op mod 0.7.0 vs host 0.8.0")),
+                "mod versions: allowed by the host, the other version is welcomed with the warning and knows the host's version (" + c.HostModVersion + ")");
+            Check(hg.Logs.Any(l => l.StartsWith("Co-op: Cleo runs co-op mod 0.7.0")) && cg.Logs.Any(l => l.StartsWith("Co-op: the host runs co-op mod 0.8.0")) && !cg.GameMessages.Any(g => g.Contains(":" + Session.MixedVersionsTopic + ":")),
+                "mod versions: both logs say so once, and the notice does not reach the game side");
+            hg.Digest["items.state"] = "h1234"; hg.Digest["story.newpart"] = "7";   // only the host's version knows these
+            cg.Digest["old.only"] = "3";                                            // only the joiner's version knows this
+            int asked = c.CatchUpsAsked, resyncs = c.StoryResyncs, loads = cg.Loads, differing = c.StateChecksDiffering, done = c.StateChecksDone;
+            Steps(40, host, c);
+            Check(c.StateChecksDone > done + 3 && c.StateChecksDiffering == differing && (c.LastStateCheck ?? "").StartsWith("State check: in step"),
+                "mod versions: values only one version knows do not count as differences (" + c.LastStateCheck + ")");
+            Check(c.LastStateNotes.Contains("items.state: host=h1234 here=(none)") && c.LastStateNotes.Contains("story.newpart: host=7 here=(none)") && c.LastStateNotes.Contains("old.only: host=(none) here=3"),
+                "mod versions: they are shown as report-only notes, both ways (" + c.LastStateNotes + ")");
+            Check(c.CatchUpsAsked == asked && c.StoryResyncs == resyncs && cg.Loads == loads && hg.SavesStarted == 0,
+                "mod versions: no catch-up, no save asked for and no load because of them (a story key included)");
+            Check(cg.Logs.Count(l => l.StartsWith("State check note") && l.Contains("items.state")) == 1, "mod versions: each such value is logged once (" + cg.Logs.Count(l => l.StartsWith("State check note")) + " note lines)");
+            // a value both know still counts
+            cg.Digest["gold"] = "999";
+            Steps(12, host, c);
+            Check(c.StateChecksDiffering > differing && (c.LastStateCheck ?? "").Contains("gold: host=100 here=999") && !(c.LastStateCheck ?? "").Contains("items.state"),
+                "mod versions: a value both versions know still counts as a difference (" + c.LastStateCheck + ")");
+            cg.Digest["gold"] = "100";
+            host.Stop(); Steps(2, c); c.Stop();
+            Check(!c.MixedVersions && c.HostModVersion == "", "mod versions: forgotten when the session ends");
+        }
+
+        // 3. same versions: a one-sided value is a difference, as before
+        {
+            var hg = new FakeGame("mv3-h"); var cg = new FakeGame("mv3-c");
+            var host = new Session(hg) { AutoSendSaves = false }; var c = new Session(cg);
+            MemLink[] pair = MemLink.Pair();
+            host.StartHost(pair[0], "Hosty", "hosting"); c.Join(pair[1], "Cleo", "joining"); Steps(3, host, c);
+            hg.Digest["items.state"] = "h1234"; Steps(20, host, c);
+            Check(c.Welcomed && !c.MixedVersions && (c.LastStateCheck ?? "").Contains("items.state: host=h1234 here=(none)"), "mod versions: with the same version a one-sided value is still a difference (" + c.LastStateCheck + ")");
+
+            // 4. a game message nobody handles: one line per topic per session
+            int before = hg.Logs.Count;
+            bool first = host.NoteUnknownTopic("newpart.thing", c.LocalId), again = host.NoteUnknownTopic("newpart.thing", c.LocalId), other = host.NoteUnknownTopic("newpart.other", Session.HostId);
+            var lines = hg.Logs.Skip(before).ToList();
+            Check(first && !again && other && lines.Count == 2 && lines[0] == "Co-op: message 'newpart.thing' from Cleo was not handled by this copy (co-op mod 0.9.0): the other copy may run another version; ignored" && host.UnknownTopics == 2,
+                "unknown topic: logged once per topic, with the sender and this copy's version (" + string.Join(" | ", lines.ToArray()) + ")");
+            for (int i = 0; i < 300; i++) host.NoteUnknownTopic("flood." + i, c.LocalId);
+            Check(host.UnknownTopics == 200 && hg.Logs.Count(l => l.Contains("was not handled by this copy")) == 200 && hg.Logs.Last(l => l.Contains("was not handled by this copy")).EndsWith("(no more of these lines this session)"),
+                "unknown topic: at most 200 lines a session, and the last one says so");
+            host.Stop(); c.Stop();
+            host.StartHost(MemLink.Pair()[0], "Hosty", "hosting");
+            Check(host.UnknownTopics == 0 && host.NoteUnknownTopic("newpart.thing", Session.HostId), "unknown topic: a new session starts the list again");
+            host.Stop();
+        }
     }
 }
 
@@ -252,6 +352,7 @@ static class LagTest
             bg.Dlcs = new List<string> { "Tieflings" }; bg.ModVersion = "0.9.1"; bg.GameVersion = "2.1.7 (other build)";
             var host = Lagged(hg); var a = Lagged(ag); var b = Lagged(bg);
             host.AutoSendSaves = false;
+            host.AllowOtherModVersions = true;   // issue #50: Bob's other mod version is let in on purpose here
             host.StartHost(port, "Hosty");
             a.Join("127.0.0.1", port, "Alice"); b.Join("127.0.0.1", port, "Bob"); Run(4, host, a, b);
             Check(a.Status == "Joined" && b.Status == "Joined" && host.Players.Count == 3 && a.Party.Count == 3, "both clients join (" + a.Status + " / " + b.Status + ")");

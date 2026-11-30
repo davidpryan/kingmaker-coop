@@ -657,6 +657,9 @@ namespace KingmakerCoop
             if (_session.Mode == SessionMode.Host)
             {
                 _session.AutoSendSaves = GUILayout.Toggle(_session.AutoSendSaves, " Send my save automatically (when someone joins, after travel, rest and level-ups)");
+                // Issue #50: off, a joiner with another version of this mod is refused, with both versions named.
+                _allowOtherMods = GUILayout.Toggle(_allowOtherMods, " Let a player with another version of this mod join (not advised: things go out of step in places)");
+                _session.AllowOtherModVersions = _allowOtherMods;
                 if (GUILayout.Button("Send my newest save to everyone now", GUILayout.Width(300))) _session.SendLatestSave();
             }
             else
@@ -885,6 +888,7 @@ namespace KingmakerCoop
 
         static string _joinHint = "";
         static bool _openToCode;
+        static bool _allowOtherMods;
 
         /// <summary>Reads "1.2.3.4", "1.2.3.4:7777", "host.name", with stray spaces or a pasted "http://".</summary>
         static void DirectJoin()
