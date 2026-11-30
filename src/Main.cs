@@ -546,10 +546,14 @@ namespace KingmakerCoop
                 catch (Exception ex) { SteamFailed(ex.GetType().Name); modEntry.Logger.Log("Steam invite handling failed: " + ex); }
             }
 
+            long fc = Framecost.Begin();   // thread "framecost": the two top slots of the mod's frame
             try { _session.Update(dt); }
             catch (Exception ex) { _bridge.Log("Update failed: " + ex); }
+            Framecost.End(Framecost.Session, fc); fc = Framecost.Begin();
             try { _bridge.Tick(dt, _session); }
             catch (Exception ex) { modEntry.Logger.Log("Diagnostics failed: " + ex.Message); }
+            Framecost.End(Framecost.Bridge, fc);
+            _bridge.FramecostFrameEnd(_session);
             if (!_saveFolderDone && Kingmaker.Game.Instance != null && Kingmaker.Game.Instance.SaveManager != null)
             {
                 // Mods/KingmakerCoop/savefolder.txt names a folder for this copy's saves (relative to the game's folder,
@@ -827,7 +831,8 @@ namespace KingmakerCoop
                     + "Session: " + _session.Mode + " - " + _session.Status + Environment.NewLine
                     + "Notice: " + _session.LeaveNotice + Environment.NewLine
                     + "Hooks " + _hooksInstalled + "/" + _hooksWanted + (_hookErrors.Count > 0 ? "; failed: " + string.Join("; ", _hookErrors.ToArray()) : "") + Environment.NewLine
-                    + "Feature switches: " + FeatureSwitches.Summary() + Environment.NewLine + "  " + FeatureSwitches.List() + Environment.NewLine;
+                    + "Feature switches: " + FeatureSwitches.Summary() + Environment.NewLine + "  " + FeatureSwitches.List() + Environment.NewLine
+                    + GameBridge.FramecostReport();
                 _bridge.SaveLogs(about);
             }
             string saved = _bridge.LogBundleResult;

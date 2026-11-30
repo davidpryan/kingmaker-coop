@@ -28,7 +28,7 @@ Read these before doing anything, in this order:
   OK on 2026-11-29; it was one file.) Session rules and
   networking (`src/Session.cs`, `src/Net/`) and the test bot (`src/TestBot.cs`) must stay free of game and Steam types so the tests can run without the game.
 - Run the tests before every commit and say in the commit or in `PROGRESS.md` what ran:
-  `mcs -out:test.exe src/Net/Protocol.cs src/Net/Transport.cs src/Net/P2PTransport.cs src/Session.cs src/TestBot.cs src/Hookcheck.cs src/Rng.cs src/StateHash.cs src/Blackbox.cs src/Soak.cs tests/LoopbackTest.cs tests/P2PTest.cs tests/BotTest.cs tests/HookcheckTest.cs tests/RngTest.cs tests/StateHashTest.cs tests/BlackboxTest.cs tests/SoakTest.cs tests/WiringTest.cs tests/SizecheckTest.cs tests/LifeTest.cs && mono test.exe`
+  `mcs -out:test.exe src/Net/Protocol.cs src/Net/Transport.cs src/Net/P2PTransport.cs src/Session.cs src/TestBot.cs src/Hookcheck.cs src/Rng.cs src/StateHash.cs src/Blackbox.cs src/Soak.cs src/Framecost.cs tests/LoopbackTest.cs tests/P2PTest.cs tests/BotTest.cs tests/HookcheckTest.cs tests/RngTest.cs tests/StateHashTest.cs tests/BlackboxTest.cs tests/SoakTest.cs tests/WiringTest.cs tests/SizecheckTest.cs tests/LifeTest.cs tests/FramecostTest.cs && mono test.exe`
 - Several copies of the suite can run at once if each sets its own `COOP_TEST_PORT_OFFSET` (e.g. 1000, 2000, ... up
   to 15000; it shifts every TCP port the tests use). Without it, only one copy may run at a time.
 - When the compiler or the game confirms or refutes a guess, move it in `NOTES.md` and update `tests/GameApiStubs.cs`

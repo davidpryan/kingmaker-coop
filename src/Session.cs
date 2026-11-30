@@ -643,6 +643,7 @@ namespace KingmakerCoop
             _latestSnapshot = null;
 
             NetEvent e;
+            long fcMessages = Framecost.Begin();   // thread "framecost"
             while (_net != null && _net.TryDequeue(out e))
             {
                 try { Handle(e); }
@@ -653,11 +654,14 @@ namespace KingmakerCoop
                 }
                 RefreshPhase();   // after every message, so a save that starts, ends and loads in one frame still passes each phase
             }
+            Framecost.End(Framecost.Handle, fcMessages);
             if (Mode == SessionMode.Offline || _net == null) return;
 
             if (_latestSnapshot != null && _welcomed && _game.InGame && _latestSnapshot.Area == _game.AreaId)
             {
+                long fc = Framecost.Begin();
                 _game.ApplySnapshot(_latestSnapshot.Units);
+                Framecost.End(Framecost.Apply, fc);
                 _latestSnapshot = null;
             }
 
@@ -672,10 +676,12 @@ namespace KingmakerCoop
             if (_belongingsTimer >= BelongingsInterval)
             {
                 _belongingsTimer = 0;
+                long fcBelongings = Framecost.Begin();
                 try { SyncBelongingsTick(); }
                 catch (Exception ex) { _game.Log("Belongings sync failed: " + ex); }
                 try { SyncFlags(); }
                 catch (Exception ex) { _game.Log("Story flag sync failed: " + ex); }
+                Framecost.End(Framecost.Belongings, fcBelongings);
                 if (_heldDigest != null && Mode == SessionMode.Client && _game.InGame && !_game.StoryBusy && _incomingSave == null && ++_heldQuiet >= 3)
                 {
                     Message held = _heldDigest; _heldDigest = null;
@@ -684,6 +690,7 @@ namespace KingmakerCoop
 
                 _digestTimer += BelongingsInterval;
                 Dictionary<string, string> sample = null;
+                long fcDigest = Framecost.Begin();
                 if (_digestTimer >= DigestInterval || _digestUrgent)
                 {
                     _digestTimer = 0;
@@ -699,6 +706,7 @@ namespace KingmakerCoop
                     catch (Exception ex) { _game.Log("Digest failed: " + ex); }
                 }
                 if (sample == null) try { SampleTick(); } catch (Exception ex) { TimeSay("sample", "Co-op: state sampling failed: " + ex.Message); }
+                Framecost.End(Framecost.Digest, fcDigest);
             }
 
             if (Mode == SessionMode.Host)
@@ -717,7 +725,11 @@ namespace KingmakerCoop
                 {
                     _snapshotTimer = 0;
                     if (_connToPlayer.Count > 0 && _game.InGame)
+                    {
+                        long fc = Framecost.Begin();
                         ToPlayers(Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = _game.Snapshot(), HasClock = true, HostTime = _now, HostGameHours = SafeGameHours() }));
+                        Framecost.End(Framecost.Snapshot, fc);
+                    }
                 }
             }
             if (Mode == SessionMode.Offline || _net == null) return;
@@ -842,6 +854,7 @@ namespace KingmakerCoop
                 case NetEventKind.Data:
                     if (Mode == SessionMode.Host) _heardFrom[e.ConnId] = _now;
                     else _lastHeardHost = _now;
+                    Framecost.Received(e.Data);   // thread "framecost": bytes per message type
                     var m = Protocol.Decode(e.Data);
                     if (Mode == SessionMode.Host) HostReceive(e.ConnId, m);
                     else ClientReceive(m);
@@ -1741,6 +1754,7 @@ namespace KingmakerCoop
         {
             var lanes = _net as ISendLanes;
             if (!FitsOnWire(data, "bulk")) return;
+            Framecost.Sent(data);   // thread "framecost"
             if (lanes != null) lanes.SendBulk(conn, data);
             else _net.Send(conn, data);
         }
@@ -2030,7 +2044,7 @@ namespace KingmakerCoop
 
         void NetSend(int conn, byte[] data)
         {
-            if (FitsOnWire(data, "priority")) _net.Send(conn, data);
+            if (FitsOnWire(data, "priority")) { Framecost.Sent(data); _net.Send(conn, data); }
         }
 
         /// <summary>Host only: send to every connection that has completed the join handshake.</summary>
@@ -4441,7 +4455,8 @@ namespace KingmakerCoop
         public const string Glide = "glide", Refusals = "refusals", Clock = "clock", Settle = "settle", CatchUp = "catchup", ReadySave = "readysave",
             PauseLoad = "pauseload", LootWait = "lootwait", LootLists = "lootlists", LootRefresh = "lootrefresh", ItemState = "itemstate",
             Stash = "stash", Portraits = "portraits", Traps = "traps", Floors = "floors", Turns = "turns", VendorStock = "vendorstock",
-            VendorPrice = "vendorprice", DlcItems = "dlcitems", Repair = "repair", Kingdom = "kingdom", Autonomy = "autonomy", SummonIds = "summonids", Recording = "recording";
+            VendorPrice = "vendorprice", DlcItems = "dlcitems", Repair = "repair", Kingdom = "kingdom", Autonomy = "autonomy", SummonIds = "summonids", Recording = "recording",
+            FrameCost = "framecost";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -4470,6 +4485,7 @@ namespace KingmakerCoop
             F(Kingdom, "Kingdom repair in place", "client", "plain kingdom values are corrected without a reload; off: a kingdom difference loads the host's save"),
             F(Autonomy, "Log what this copy runs by itself", "client", "writes logs/autonomy-*.txt (changes nothing in the game); off: no log"),
             F(SummonIds, "Host's ids for summons", "client", "the host's summons get the host's id here; off: they get their own id and an alias as before"),
+            F(FrameCost, "Frame cost meter", "both", "times the mod's own work each frame and counts bytes per message type; one log line every 5 minutes, the table in 'Save my logs' (changes nothing in the game; about 1-2 us a frame); off: not measured"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>
