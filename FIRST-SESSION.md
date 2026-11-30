@@ -77,7 +77,7 @@ If that does not help, both leave the session (mod window), the host saves, and 
   step. Red that stays: press **Out of step?** (it tries a quick catch-up first, then the host's save).
 - **If one feature misbehaves** (characters sliding oddly, loot windows waiting, etc.): open **Features** in the mod
   window and switch that one off, or press **Safe mode** to switch all the newer parts off at once. Tell me which.
-  Switches are per computer, and each one is marked (host), (client) or (both) for the computer it acts on. So
+  Switches are per computer, and each one says where it acts: "host only", "joined player's copy only" or "host and players". So
   switch the same ones off on both computers (or press Safe mode on both); otherwise the other computer's parts
   stay on. While anything is switched off on either computer, Check before playing lists it under things to fix
   and does not say Ready. That is expected; **All on** on both computers brings Ready back.
