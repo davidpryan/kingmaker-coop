@@ -214,10 +214,12 @@ namespace KingmakerCoop
             try { ActivityTick(session); } catch (Exception ex) { Once("activity-tick", "Co-op: window and menu watcher failed: " + ex.Message); }   // thread "activity" (#55)
             try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
             try { TravelsaveTick(session); } catch (Exception ex) { Once("travelsave-tick", "Co-op: travel-save line failed: " + ex.Message); }   // thread "travelsave" (#187)
+            try { AbilTick(session); } catch (Exception ex) { Once("abil-tick", "Co-op: ability damage is not sent or set: " + ex.Message); }   // thread "abil" (#219)
             try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
             try { FeedbackLinesTick(); } catch (Exception ex) { Once("feedback-lines-tick", "Co-op: a line waiting for the screen was not shown: " + ex.Message); }   // #160
             try { SpellprepTick(session); } catch (Exception ex) { Once("spellprep-tick", "Co-op: spellprep: your prepared spells are not sent to the host: " + ex.Message); }   // thread "spellprep" (#198)
+            try { CastfixTick(session); } catch (Exception ex) { Once("castfix-tick", "Co-op: casting: the watcher for the host's ability uses and spell slots failed: " + ex.Message); }   // thread "castfix" (#208)
             try { ClogTick(session); } catch (Exception ex) { Once("clog-tick", "Co-op: clog: the host's results are not sent to the others' combat log: " + ex.Message); }   // thread "clog" (#91)
             Framecost.Lap(FcNotices, ref _fc);   // #156: the notice lines have their own slot
             bool inGame = InGame;
@@ -671,7 +673,7 @@ namespace KingmakerCoop
                     Dead = unit.Descriptor.State.IsDead,
                     FinallyDead = unit.Descriptor.State.IsDead && unit.Descriptor.State.IsFinallyDead
                 };
-                if (unit.IsInCombat || unit.IsPlayerFaction) snap.BlueprintGuid = unit.Blueprint.AssetGuid;
+                if (unit.IsInCombat || unit.IsPlayerFaction || _recoverFull) snap.BlueprintGuid = unit.Blueprint.AssetGuid;
                 // Who is fighting, and on which side, is often decided by a conversation or script that only ran on
                 // the host. Send it, so the others see the same fight.
                 snap.InCombat = unit.IsInCombat;
@@ -1695,6 +1697,8 @@ namespace KingmakerCoop
             if (RngMessage(topic, v, fromPlayer)) return;
             if (FeedbackMessage(topic, v, fromPlayer)) return;
             if (TogglesMessage(topic, v, fromPlayer)) return;
+            if (CastfixMessage(topic, v, fromPlayer)) return;   // thread "castfix" (#208)
+            if (AbilMessage(topic, v, fromPlayer)) return;   // thread "abil" (#219)
             if (CopyitemMessage(topic, v, fromPlayer)) return;   // thread "copyitem" (#90)
             if (SpellprepMessage(topic, v, fromPlayer)) return;   // thread "spellprep" (#198)
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
@@ -2655,12 +2659,15 @@ namespace KingmakerCoop
             { string perf = FramecostBotAction(w, session); if (perf != null) return perf; }   // thread "framecost"
             { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
             { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
+            { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
+            { string onesided = OnesidedBotAction(w, session); if (onesided != null) return onesided; }   // thread "onesided" (#194)
             { string dlgcross = DlgcrossBotAction(w, session); if (dlgcross != null) return dlgcross; }   // thread "dlgcross" (#148)
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
             { string travelsave = TravelsaveBotAction(w, session); if (travelsave != null) return travelsave; }   // thread "travelsave" (#187)
             { string localrefuse = LocalRefuseBotAction(w, session); if (localrefuse != null) return localrefuse; }   // thread "localrefuse" (#38)
             { string copyitem = CopyitemBotAction(w, session); if (copyitem != null) return copyitem; }   // thread "copyitem" (#90)
+            { string castfix = CastfixBotAction(w, session); if (castfix != null) return castfix; }   // thread "castfix" (#208)
             { string castcheck = CastcheckBotAction(w, session); if (castcheck != null) return castcheck; }   // thread "castcheck" (#89)
             { string clog = ClogBotAction(w, session); if (clog != null) return clog; }   // thread "clog" (#91)
             { string logfile = LogfileBotAction(w); if (logfile != null) return logfile; }   // thread "logfile" (#153)

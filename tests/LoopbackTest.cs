@@ -701,7 +701,7 @@ static class LoopbackTest {
         int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + RescueTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
         return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run() + GuardTest.Run()
             + HookcheckTest.Run() + RngTest.Run() + StateHashTest.Run()
-            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + FlagsigTest.Run() + AreaOrdersTest.Run() + SaveHoldTest.Run() + HandlerFailureTest.Run() + SaveStoreTest.Run() + FramecostTest.Run() + ActivityTest.Run() + WhopausedTest.Run() + PartyMemoryTest.Run() + LocalrefuseTest.Run() + SpelltagTest.Run() + CastprintTest.Run() + ClogTest.Run() + AutosampleTest.Run() + ItemuseTest.Run() + GearownerTest.Run() + FieldtripTest.Run() + DlgcrossTest.Run() + LogfileTest.Run() + PortraitHashTest.Run() + LootbookTest.Run() + BotpickTest.Run() + QuietAllocTest.Run() + SpawnwatchTest.Run();
+            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + FlagsigTest.Run() + AreaOrdersTest.Run() + SaveHoldTest.Run() + HandlerFailureTest.Run() + SaveStoreTest.Run() + FramecostTest.Run() + ActivityTest.Run() + WhopausedTest.Run() + PartyMemoryTest.Run() + LocalrefuseTest.Run() + SpelltagTest.Run() + CastprintTest.Run() + ClogTest.Run() + AutosampleTest.Run() + ItemuseTest.Run() + GearownerTest.Run() + FieldtripTest.Run() + DlgcrossTest.Run() + LogfileTest.Run() + PortraitHashTest.Run() + LootbookTest.Run() + BotpickTest.Run() + QuietAllocTest.Run() + SpawnwatchTest.Run() + CastfixTest.Run() + OnesidedTest.Run() + AbilTest.Run();
     }
 }
 
@@ -2740,12 +2740,25 @@ static class SaveHoldTest {
             hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a, b);
             Check(got("toggles.set") == 1 && got("trade") == 1, "and are not carried out again later");
 
+            // 3g. #199: a prepared spell table sent while the host saves is held; of two for the same book only the newest is replayed
+            Func<string, string, string, Dictionary<string, string>> prep = (unit, bk, table) => new Dictionary<string, string> { { "unit", unit }, { "book", bk }, { "prep", table }, { "seq", "1" } };
+            hg.GameMessages.Clear();
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            a.SendGame("spellprep.book", prep("u-amiri", "wizard", "1.0.0=aaaa")); Fast(0.25, host, a, b);
+            a.SendGame("spellprep.book", prep("u-amiri", "cleric", "1.0.0=cccc")); Fast(0.25, host, a, b);
+            a.SendGame("spellprep.book", prep("u-amiri", "wizard", "1.0.0=bbbb")); Fast(1, host, a, b);
+            Check(got("spellprep.book") == 0 && host.HeldWhileSavingCount == 2, "#199: prepared spell tables sent while the host saves are held, the newest per character and book (held " + host.HeldWhileSavingCount + ")");
+            hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a, b);
+            var preps = hg.GameMessages.Where(g => g.Contains(":spellprep.book:")).ToList();
+            Check(preps.Count == 2 && preps.Any(g => g.Contains("book=wizard") && g.Contains("1.0.0=bbbb")) && preps.Any(g => g.Contains("book=cleric")) && !preps.Any(g => g.Contains("1.0.0=aaaa")) && host.HeldWhileSavingCount == 0,
+                "#199: after the save each book's newest table reaches the host's game once, so the save sent after a camp is followed by the player's preparation (" + string.Join(" | ", preps.ToArray()) + ")");
+
             // 4. switch off: as before (not held, not run on the host, relayed at once)
             FeatureSwitches.Set(FeatureSwitches.SaveHold, false);
             hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
             hg.GameMessages.Clear();
             a.SendGame("toggles.set", toggle("u-amiri", "power", "1")); Fast(0.5, host, a, b);
-            Check(got("toggles.set") == 1 && host.HeldWhileSavingCount == 0, "switch off: a request goes straight to the game layer (which now answers it with a refusal)");
+            Check(got("toggles.set") == 1 && host.HeldWhileSavingCount == 0, "switch off: a request goes straight to the game layer (which now answers it with a refusal)" + " [got " + got("toggles.set") + " held " + host.HeldWhileSavingCount + " msgs " + string.Join(" | ", hg.GameMessages.ToArray()) + "]");
             a.OnLocalCommand("u-amiri", Move(44)); Fast(1, host, a, b);
             Check(host.HeldWhileSavingCount == 0 && bg.Executed.Any(c => c.X == 44), "switch off: nothing is held, the order is relayed at once as before");
             hg.SaveInProgress = false; hg.InGame = true; Fast(1, host, a, b);
