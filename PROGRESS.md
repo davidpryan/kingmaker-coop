@@ -2,6 +2,35 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-29 (19:05–19:40) — first in-game run of rounds 3–5 (two test copies, one Mac; 0.6.1, then 0.6.2)
+
+Both copies: 88 of 88 hooks. Scenario runs with the new bot modes:
+- **join-handoff-rejoin, no lag: 14/14.** Seen: join, handoff save sent and loaded, the host pausing while the client
+  loads and unpausing ("Paused while Client bot is loading" / "is back; unpaused"), session phases logged
+  (InStep → ReceivingSave → LoadingHostSave → Settling → InStep), the client's game clock eased 0.5 s back to the host's
+  ("running it slower, never backwards"), sync light green, round trip measured, rejoin keeping este.
+- **Main set, no lag: 98 passed, 50 failed.** The save (prologue, Oleg's Trading Post) has no trader, no one with a
+  conversation, no enemies and no traps: vendor, vendor-price, dialog-check, fight and traps fail on that alone. The
+  rest of the failures were one real bug: a host character walking to a chest stayed 5.4 m off on the client for
+  minutes; the glide along the navmesh was blocked, "finished" without arriving and restarted endlessly (400 glides,
+  0 teleports), and the catch-up could not fix it either. **Fixed (0.6.2):** after two glides that end still beyond the
+  tolerance, the unit is moved directly (logged).
+  Seen working in the same run: host's container contents sent before player 2's loot window opens; a loot bag made
+  on the host, copied and removed on player 2's copy; a take from a stale slot refused, with the reason sent to player
+  2; puts into the shared stash and a chest done by the host; catch-up asked and applied (and correctly reporting it did
+  not help); difference reports written; the ready co-op save made (the host shows ~4 s "not in a game" while it saves).
+- **With simulated lag (150 ms ± 50, 5% loss), 0.6.2: 85 passed, 1 failed** (join-handoff-rejoin, loot-chest, lootwin,
+  stash-put, pause-load). The one failure: no chest with items left within 40 m (the bot had emptied them). Positions
+  in step; the open loot window refreshed in place for the host's take.
+- **Autonomy log (client):** on area load the client's own copy ran AreaDidLoadTrigger and DeactivateTrigger action
+  lists (UnlockFlag, LockFlag, DetachBuff, StopCutscene, RunActionHolder, AddPremiumReward); flags are copied from the
+  host afterwards.
+
+Not seen yet (needs a later save or two computers): vendors, conversations, fights, traps, kingdom, turn-based,
+portraits, stairs between floors, Steam join codes.
+
+Tests: 644 checks; all suites passed. Both builds pass.
+
 ## 2026-11-29 (night) — known gaps closed in code (0.6.1)
 
 Five helpers, merged:

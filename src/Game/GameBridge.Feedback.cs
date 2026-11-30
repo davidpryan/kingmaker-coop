@@ -245,6 +245,10 @@ namespace KingmakerCoop
         /// Client, from ApplySnapshot for each living unit. True when the glide takes care of the difference (the caller
         /// then does not teleport); false leaves the old behaviour (teleport when beyond the tolerance).
         /// </summary>
+        readonly Dictionary<string, int> _glideFails = new Dictionary<string, int>();
+        int _glidesStuck;
+        const int GlideTriesBeforeTeleport = 2;
+
         bool FeedbackSmooth(UnitEntityData unit, UnitSnapshot s, Vector3 hostPos, float tolerance)
         {
 #if !COOP_STUBS
@@ -269,6 +273,25 @@ namespace KingmakerCoop
                     return false;   // far off: the teleport as before
                 }
                 float now = Time.realtimeSinceStartup;
+                // Seen in the game (2026-11-29): a glide along the navmesh can be blocked (a chest, a wall corner), so it
+                // "finishes" without arriving and starts again, endlessly; the unit stayed 5 m off for minutes and the
+                // catch-up could not fix it. A unit still beyond the tolerance when a new glide would start, twice in a
+                // row, is teleported as before.
+                int fails;
+                _glideFails.TryGetValue(s.UnitId, out fails);
+                if (distance <= tolerance) { if (fails > 0) _glideFails.Remove(s.UnitId); }
+                else if (!gliding || now >= glide.EndsAt)
+                {
+                    if (++fails >= GlideTriesBeforeTeleport)
+                    {
+                        _glideFails.Remove(s.UnitId);
+                        if (gliding) _glides.Remove(s.UnitId);
+                        _glidesStuck++;
+                        if (_glidesStuck == 1 || _glidesStuck % 20 == 0) Log("Co-op: " + unit.CharacterName + " could not glide to the host's position (" + distance.ToString("0.0") + " m off, path blocked?); moved there directly (" + _glidesStuck + " so far)");
+                        return false;
+                    }
+                    _glideFails[s.UnitId] = fails;
+                }
                 if (distance > tolerance || (s.HasVelocity && distance > FollowMinMetres) || (gliding && now < glide.EndsAt))
                 {
                     if (!gliding) { glide = new Glide { Unit = unit }; _glides[s.UnitId] = glide; }
