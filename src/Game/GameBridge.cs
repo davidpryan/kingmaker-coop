@@ -263,6 +263,7 @@ namespace KingmakerCoop
             try { LootTick(dt); } catch (Exception ex) { LootSay("tick", "loot list watcher failed: " + ex.Message); }
             try { LootwinTick(dt); } catch (Exception ex) { LootwinSay("tick", "loot bag and loot window watcher failed: " + ex.Message); }
             try { ItemstateTick(dt); } catch (Exception ex) { Once("itemstate-tick", "Co-op: item state watcher failed: " + ex.Message); }
+            try { StatehashTick(dt, session); } catch (Exception ex) { Once("statehash-tick", "Co-op: state hash failed (report only, nothing changed): " + ex.Message); }
 #endif
             try { FeedbackTick(dt, session); } catch (Exception ex) { FeedbackSay("tick", "Co-op: position smoothing failed: " + ex.Message); }
             // Steps the host sent are only for a joined client: after Stop (or as host) they must not touch the game.
@@ -1724,6 +1725,7 @@ namespace KingmakerCoop
             if (OnLootMessage(topic, v, fromPlayer)) return;
             if (OnLootwinMessage(topic, v, fromPlayer)) return;
             if (OnItemstateMessage(topic, v, fromPlayer)) return;
+            if (OnStatehashMessage(topic, v, fromPlayer)) return;
 #endif
             if (!topic.StartsWith("dialog.")) return;
 
@@ -2763,6 +2765,7 @@ namespace KingmakerCoop
             { string lootBot = BotLoot(w); if (lootBot != null) return lootBot; }
             { string lootwin = BotLootwin(w); if (lootwin != null) return lootwin; }
             { string itemstate = BotItemstate(w); if (itemstate != null) return itemstate; }
+            { string statehash = BotStatehash(w, session); if (statehash != null) return statehash; }
             if (w[0] == "units")
             {
                 UnitEntityData me = game.Player.MainCharacter.Value;

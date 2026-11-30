@@ -670,7 +670,7 @@ static class LoopbackTest {
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
         int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
-        return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run() + GuardTest.Run();
+        return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run() + GuardTest.Run() + StateHashTest.Run();
     }
 }
 
@@ -1806,9 +1806,9 @@ static class SwitchesTest {
     static void Rules()
     {
         FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true);
-        int n = FeatureSwitches.All.Count;
+        int n = FeatureSwitches.All.Count(f => f.DefaultOn), all = FeatureSwitches.All.Count;   // statehash: opt-in switches are off by default
         Check(n >= 20 && FeatureSwitches.OffCount == 0 && FeatureSwitches.Summary() == "all " + n + " on", "every switch is on by default (" + FeatureSwitches.Summary() + ")");
-        Check(FeatureSwitches.All.All(f => f.Side == "client" || f.Side == "host" || f.Side == "both") && FeatureSwitches.All.Select(f => f.Name).Distinct().Count() == n, "each switch has a unique name and says which copy it acts on");
+        Check(FeatureSwitches.All.All(f => f.Side == "client" || f.Side == "host" || f.Side == "both") && FeatureSwitches.All.Select(f => f.Name).Distinct().Count() == all, "each switch has a unique name and says which copy it acts on");
         Check(FeatureSwitches.On("no-such-switch"), "an unknown name counts as on (a guard never switches a part off by mistake)");
 
         var problems = FeatureSwitches.Parse("# comment\n\nglide=off\nnope=on\nclock=maybe\n STASH = OFF   # trailing comment\nbroken line\n");
@@ -1833,9 +1833,23 @@ static class SwitchesTest {
         Check(!FeatureSwitches.On("traps") && FeatureSwitches.On("portraits") && line.Contains("off: traps"), "read again at start: the switches as last left (" + line + ")");
         seen.Clear();
         List<string> changed = FeatureSwitches.SetAll(false);
-        Check(FeatureSwitches.OffCount == n && changed.Count == n - 1 && seen.Count == n - 1 && File.ReadAllText(file).Split('\n').Count(l => l.Contains("=off")) == n, "safe mode: every switch off, each change announced, written");
+        Check(FeatureSwitches.OffCount == n && changed.Count == n - 1 && seen.Count == n - 1 && File.ReadAllText(file).Split('\n').Count(l => l.Contains("=off")) == all, "safe mode: every switch off, each change announced, written");
         FeatureSwitches.SetAll(true);
         FeatureSwitches.Changed -= listen;
+        // statehash: an opt-in switch is off by default, not "switched off", survives "All on", is off in safe mode
+        Check(!FeatureSwitches.On("statehash") && FeatureSwitches.OffCount == 0 && !FeatureSwitches.OffNames().Contains("statehash") && FeatureSwitches.Summary() == "all " + n + " on",
+            "statehash: opt-in, off by default and not counted as switched off (" + FeatureSwitches.Summary() + ")");
+        FeatureSwitches.Set("statehash", true);
+        Check(FeatureSwitches.On("statehash") && FeatureSwitches.Summary() == "all " + n + " on; opt-in on: statehash" && File.ReadAllText(file).Contains("statehash=on"), "statehash: switched on, named in the summary and written (" + FeatureSwitches.Summary() + ")");
+        Check(FeatureSwitches.SetAll(true).Count == 0 && FeatureSwitches.On("statehash"), "statehash: 'All on' leaves an opt-in switch as it is");
+        line = FeatureSwitches.Load(file);
+        Check(FeatureSwitches.On("statehash") && line.Contains("opt-in on: statehash"), "statehash: read back on from the file (" + line + ")");
+        Check(FeatureSwitches.SetAll(false).Contains("statehash") && !FeatureSwitches.On("statehash"), "statehash: safe mode switches it off too");
+        FeatureSwitches.SetAll(true);
+        Check(!FeatureSwitches.On("statehash"), "statehash: and 'All on' does not switch it back on");
+        File.Delete(file);
+        line = FeatureSwitches.Load(file);
+        Check(!FeatureSwitches.On("statehash") && FeatureSwitches.OffCount == 0 && line.Contains("all on"), "statehash: no file: off again (the default)");
         FeatureSwitches.FilePath = null;
         try { Directory.Delete(folder, true); } catch (Exception) { }
 

@@ -4355,6 +4355,8 @@ namespace KingmakerCoop
         /// <summary>"client" (only a joined player's copy uses it), "host" (only the host's) or "both".</summary>
         public string Side;
         public bool On = true;
+        /// <summary>False for an opt-in switch (a diagnostic that costs time): off until switched on, not counted as "switched off".</summary>
+        public bool DefaultOn = true;
         public string SideText { get { return Side == "client" ? "joined player's copy only" : Side == "host" ? "host only" : "host and players"; } }
     }
 
@@ -4363,7 +4365,8 @@ namespace KingmakerCoop
         public const string Glide = "glide", Refusals = "refusals", Clock = "clock", Settle = "settle", CatchUp = "catchup", ReadySave = "readysave",
             PauseLoad = "pauseload", LootWait = "lootwait", LootLists = "lootlists", LootRefresh = "lootrefresh", ItemState = "itemstate",
             Stash = "stash", Portraits = "portraits", Traps = "traps", Floors = "floors", Turns = "turns", VendorStock = "vendorstock",
-            VendorPrice = "vendorprice", DlcItems = "dlcitems", Repair = "repair", Kingdom = "kingdom", Autonomy = "autonomy", SummonIds = "summonids";
+            VendorPrice = "vendorprice", DlcItems = "dlcitems", Repair = "repair", Kingdom = "kingdom", Autonomy = "autonomy", SummonIds = "summonids",
+            StateHash = "statehash";
 
         static readonly List<FeatureInfo> _all = new List<FeatureInfo>
         {
@@ -4390,10 +4393,13 @@ namespace KingmakerCoop
             F(Kingdom, "Kingdom repair in place", "client", "plain kingdom values are corrected without a reload; off: a kingdom difference loads the host's save"),
             F(Autonomy, "Log what this copy runs by itself", "client", "writes logs/autonomy-*.txt (changes nothing in the game); off: no log"),
             F(SummonIds, "Host's ids for summons", "client", "the host's summons get the host's id here; off: they get their own id and an alias as before"),
+            Opt(StateHash, "State hash (report only)", "both", "both copies hash the game's own save data, section by section, and differences are logged with their place (logs/statehash-*.txt); changes nothing in the game; costs a few ms per frame while a check runs; off by default"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
 
         static FeatureInfo F(string name, string label, string side, string description) { return new FeatureInfo { Name = name, Label = label, Side = side, Description = description }; }
+        /// <summary>An opt-in switch: off by default, off in safe mode, left as it is by "All on".</summary>
+        static FeatureInfo Opt(string name, string label, string side, string description) { FeatureInfo f = F(name, label, side, description); f.DefaultOn = false; f.On = false; return f; }
 
         /// <summary>Raised after a switch changed (name, now on). The game layer drops or re-asks what that part holds.</summary>
         public static event Action<string, bool> Changed;
@@ -4406,7 +4412,10 @@ namespace KingmakerCoop
         public static FeatureInfo Find(string name) { FeatureInfo f; return name != null && _byName.TryGetValue(name, out f) ? f : null; }
         /// <summary>True when the switch is on (an unknown name counts as on).</summary>
         public static bool On(string name) { FeatureInfo f; return name == null || !_byName.TryGetValue(name, out f) || f.On; }
-        public static int OffCount { get { return _all.Count(f => !f.On); } }
+        /// <summary>Switches that are on by default and now off (opt-in switches that are off are not counted).</summary>
+        public static int OffCount { get { return _all.Count(f => f.DefaultOn && !f.On); } }
+        /// <summary>Opt-in switches (off by default) that are on now.</summary>
+        public static List<string> OptInOnNames() { return _all.Where(f => !f.DefaultOn && f.On).Select(f => f.Name).ToList(); }
 
         /// <summary>Set one switch. True when it changed. Writes the file and raises Changed when it did.</summary>
         public static bool Set(string name, bool on)
@@ -4420,11 +4429,14 @@ namespace KingmakerCoop
             return true;
         }
 
-        /// <summary>Safe mode: every switch off (the core of the mod stays). Returns the names that changed.</summary>
+        /// <summary>
+        /// Safe mode (false): every switch off, opt-in ones too (the core of the mod stays). All on (true): every switch
+        /// that is on by default; opt-in switches are left as they are. Returns the names that changed.
+        /// </summary>
         public static List<string> SetAll(bool on)
         {
             var changed = new List<string>();
-            foreach (FeatureInfo f in _all) if (f.On != on) { f.On = on; changed.Add(f.Name); }
+            foreach (FeatureInfo f in _all) if (f.On != on && (!on || f.DefaultOn)) { f.On = on; changed.Add(f.Name); }
             if (changed.Count == 0) return changed;
             Save();
             Action<string, bool> h = Changed;
@@ -4443,8 +4455,8 @@ namespace KingmakerCoop
         }
 
         /// <summary>
-        /// Read "name=on|off" lines (# comments and blank lines allowed). Names not in the text stay as they are (on
-        /// by default). Returns problems (unknown names, unreadable values); those lines are ignored. Does not write
+        /// Read "name=on|off" lines (# comments and blank lines allowed). Names not in the text stay as they are (their
+        /// default after Load). Returns problems (unknown names, unreadable values); those lines are ignored. Does not write
         /// the file and does not raise Changed.
         /// </summary>
         public static List<string> Parse(string text)
@@ -4476,7 +4488,7 @@ namespace KingmakerCoop
         {
             var t = new System.Text.StringBuilder();
             t.Append("# Kingmaker Co-op feature switches (on/off), this computer only. Written by the mod on every change.\n");
-            t.Append("# Off falls back to what the mod did before that part existed. Delete this file to have everything on.\n");
+            t.Append("# Off falls back to what the mod did before that part existed. Delete this file to have the defaults (all on but opt-in diagnostics).\n");
             foreach (FeatureInfo f in _all) t.Append(f.Name).Append('=').Append(f.On ? "on" : "off").Append("   # ").Append(f.Label).Append(" (").Append(f.SideText).Append(")\n");
             return t.ToString();
         }
@@ -4488,26 +4500,30 @@ namespace KingmakerCoop
             catch (Exception ex) { FileProblem = "could not write " + FilePath + ": " + ex.Message; }
         }
 
-        /// <summary>Every switch on, then the file's values. Returns a line for the log.</summary>
+        /// <summary>Every switch at its default (on, opt-in ones off), then the file's values. Returns a line for the log.</summary>
         public static string Load(string path)
         {
             FilePath = path;
-            foreach (FeatureInfo f in _all) f.On = true;
+            foreach (FeatureInfo f in _all) f.On = f.DefaultOn;
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return "Co-op: feature switches: all on (no " + (string.IsNullOrEmpty(path) ? "switches.txt" : Path.GetFileName(path)) + " yet)";
             List<string> problems;
             try { problems = Parse(File.ReadAllText(path)); }
             catch (Exception ex) { FileProblem = "could not read " + path + ": " + ex.Message; return "Co-op: feature switches: all on (" + FileProblem + ")"; }
             FileProblem = problems.Count > 0 ? string.Join("; ", problems.ToArray()) : "";
-            return "Co-op: feature switches read from " + Path.GetFileName(path) + ": " + (OffCount == 0 ? "all on" : "off: " + string.Join(", ", OffNames().ToArray()))
+            return "Co-op: feature switches read from " + Path.GetFileName(path) + ": " + (OffCount == 0 ? "all on" : "off: " + string.Join(", ", OffNames().ToArray())) + (OptInOnNames().Count > 0 ? "; opt-in on: " + string.Join(", ", OptInOnNames().ToArray()) : "")
                 + (problems.Count > 0 ? " (ignored: " + FileProblem + ")" : "");
         }
 
-        public static List<string> OffNames() { return _all.Where(f => !f.On).Select(f => f.Name).ToList(); }
+        /// <summary>Switches on by default that are off now (what safe mode and the check before playing mention).</summary>
+        public static List<string> OffNames() { return _all.Where(f => f.DefaultOn && !f.On).Select(f => f.Name).ToList(); }
 
         /// <summary>One line for difference reports, about.txt and the bot: "all on", or the ones that are off.</summary>
         public static string Summary()
         {
-            return OffCount == 0 ? "all " + _all.Count + " on" : OffCount + " of " + _all.Count + " off: " + string.Join(", ", OffNames().ToArray());
+            int usual = _all.Count(f => f.DefaultOn);
+            List<string> opt = OptInOnNames();
+            return (OffCount == 0 ? "all " + usual + " on" : OffCount + " of " + usual + " off: " + string.Join(", ", OffNames().ToArray()))
+                + (opt.Count > 0 ? "; opt-in on: " + string.Join(", ", opt.ToArray()) : "");
         }
 
         /// <summary>Every switch as name=on|off, for the bot's "features".</summary>
