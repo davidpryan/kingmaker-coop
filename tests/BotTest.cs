@@ -266,11 +266,11 @@ static class BotTest
             File.WriteAllText(Path.Combine(scen, "walk.txt"), "# needs: stairs 60; container 40\nH climb 0\n");
             g1.BotAnswer = w => w[0] != "needs" ? null : w[1] == "vendor" ? "fail: no vendor within 40 m" : w[1] == "enemy" ? "fail: unknown action 'needs'" : "ok: 2 found";
             File.WriteAllText(Path.Combine(auto, "run.txt"), "needs1\n# needs: trap 40\nH pause\ninclude shop\ninclude brawl\ninclude walk\nH unpause\n");
-            int before54 = g1.BotDid.Count + g2.BotDid.Count;
+            int before1 = g1.BotDid.Count, before2 = g2.BotDid.Count;
             runUntil(200, () => resultOf("needs1") != null);
             g1.BotAnswer = null;
             string[] rn = resultOf("needs1") != null ? File.ReadAllLines(resultOf("needs1")) : new string[0];
-            var did54 = g1.BotDid.Concat(g2.BotDid).Skip(before54).ToList();
+            var did54 = g1.BotDid.Skip(before1).Concat(g2.BotDid.Skip(before2)).ToList();   // what this run sent to either game
             Check(rn.Length > 0 && rn[0].Contains("finished: 5 passed, 0 failed, 4 skipped"), "#54: the result counts the skipped scenario apart: 5 passed, 0 failed, 4 skipped (" + (rn.Length > 0 ? rn[0] : "no result; " + b1.Status + " / " + b2.Status) + ")");
             Check(rn.Any(l => l.StartsWith("SKIP") && l.Contains("[shop:-1]: scenario shop: fail: no vendor within 40 m (needs vendor 40)")), "#54: the unmet need is one SKIP line naming the scenario and the game's reason (" + string.Join(" | ", rn.Where(l => l.StartsWith("SKIP")).Select(l => l.Substring(0, Math.Min(90, l.Length))).ToArray()) + ")");
             Check(rn.Contains("SCENARIO shop: 0 passed, 0 failed, 4 skipped (no vendor within 40 m)") && !did54.Contains("sell 0") && !did54.Contains("needs talker 40") && !rn.Any(l => l.Contains("needs talker")),
@@ -278,7 +278,7 @@ static class BotTest
             Check(rn.Contains("SCENARIO brawl: 2 passed, 0 failed") && did54.Count(x => x == "hit 0") == 2 && did54.Contains("needs enemy 120"), "#54: a game that does not know 'needs' (unknown action): the scenario runs as before");
             Check(rn.Contains("SCENARIO walk: 1 passed, 0 failed") && did54.Contains("needs stairs 60") && did54.Contains("needs container 40") && did54.Contains("climb 0") && !rn.Any(l => l.Contains("needs stairs") || l.Contains("needs container")),
                 "#54: needs that are met are asked of the host's game and counted as nothing: the scenario's own steps are its whole count");
-            Check(rn.Contains("SCENARIO main: 2 passed, 0 failed") && !did54.Contains("needs trap 40") && !g2.BotDid.Any(x => x.StartsWith("needs")), "#54: a needs line in run.txt itself asks nothing, and the client's game is never asked");
+            Check(rn.Contains("SCENARIO main: 2 passed, 0 failed") && !did54.Contains("needs trap 40") && !g2.BotDid.Skip(before2).Any(x => x.StartsWith("needs")), "#54: a needs line in run.txt itself asks nothing, and the client's game is never asked");
 
             // (b) include lines inside run.txt and inside a scenario file
             File.WriteAllText(Path.Combine(auto, "run.txt"), "inc1\nH pause\ninclude outer\nC move 0 1 0\n");
