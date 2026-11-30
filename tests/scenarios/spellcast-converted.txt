@@ -1,0 +1,24 @@
+# Scenario: spellcast-converted (issue #196, step 3 of #16) - a spontaneous conversion player 2 casts (a cleric's cure
+#   in place of a prepared spell, a druid's summon) is cast on the host as the same conversion and spends the same
+#   prepared slot.
+# features: spellcast
+# Needs: a save where party member 1 is controlled by the joined player and has a spellbook that offers spontaneous
+#   conversions (cleric, druid, ...) with a spell prepared and not spent. Change the 1 to that member and "Cure" to
+#   a part of the converted spell's blueprint name (it must be castable on oneself or, with an enemy near, on an
+#   enemy). Switch "Spell casts keep metamagic" on (default) on both copies. Without such a spell cast-converted
+#   answers "skip: ..." and the rest is SKIPped, not failed.
+# Passing: every step PASS. The spell-slots lines agree before the cast and again after it, and the line after the
+#   cast has one prepared spell fewer than the line before: both copies spent the same slot. Before this step the
+#   host cast the cure as a plain known spell and spent another slot or none. The host's log has "Co-op: a relayed
+#   spontaneous conversion was rebuilt from this copy's own spell or ability" once, the client's "Co-op: casts made
+#   from another spell or ability (variants, spontaneous conversions) name their source to the other copies" once.
+#   A line "Co-op: spell cast: ... was not done on this copy: <reason>" in the host's log is a failure to look at.
+H spell-slots 1
+C spell-slots 1
+expect-same slots
+C cast-converted 1 Cure
+wait 6
+H spell-slots 1
+C spell-slots 1
+expect-same slots
+expect-instep 20

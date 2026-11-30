@@ -16,8 +16,13 @@
 #   client (take-all carried out by the host, in step afterwards; "loot-body" answers skip when the body is empty).
 H assign 0 C
 wait 2
+H unpause
+wait 2
 H spawn enemy near 0 dist 8
 wait 3
+H spawn-check
+C spawn-check
+expect-same state
 H units
 C ids-expect-same 1
 C ids-stats

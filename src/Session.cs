@@ -65,6 +65,9 @@ namespace KingmakerCoop
         Dictionary<string, string> GetDigest();
         /// <summary>Story flags that are set, by blueprint id, with their values.</summary>
         Dictionary<string, string> GetFlags();
+        /// <summary>#155: a value that changes whenever GetFlags would return something else, cheap and without
+        /// allocation; 0 when not known (the session then reads the flags every time, as before).</summary>
+        long FlagsSignature { get; }
         /// <summary>Make the local story flags equal to the given set. Returns how many were changed.</summary>
         int ApplyFlags(Dictionary<string, string> flags);
         /// <summary>A message from the game layer on another machine (conversations, trades). fromPlayer is 0 for the host.</summary>
@@ -583,7 +586,7 @@ namespace KingmakerCoop
             DropIncomingSave();
             DropOutgoingSave(); _saveFor = null; _needSave.Clear();
             _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
-            _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; FlagsCopied = 0; _heldDigest = null;
+            _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; _flagsSig = 0; _flagsSigFor = null; FlagsCopied = 0; _heldDigest = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
@@ -2607,20 +2610,37 @@ namespace KingmakerCoop
         void SyncFlags()
         {
             if (!SyncBelongings || !_game.InGame) return;
+            // #155: the game's flags are read in full only when their signature changed since the last compare (or
+            // what they are compared with did): once a second this used to build a dictionary of every flag on both copies.
             if (Mode == SessionMode.Host)
             {
                 if (_connToPlayer.Count == 0 || _game.StoryBusy) return;
+                long sig = FlagsSignatureNow();
+                if (sig != 0 && sig == _flagsSig && _sentFlags != null && ReferenceEquals(_flagsSigFor, _sentFlags)) { FlagReadsSkipped++; return; }
                 Dictionary<string, string> flags = _game.GetFlags();
-                if (_sentFlags != null && SameValues(flags, _sentFlags)) return;
-                _sentFlags = flags;
+                if (_sentFlags != null && SameValues(flags, _sentFlags)) { _flagsSig = sig; _flagsSigFor = _sentFlags; return; }
+                _sentFlags = flags; _flagsSig = sig; _flagsSigFor = flags;
                 ToPlayers(Protocol.Encode(new Message { Type = MsgType.Flags, Values = flags }));
             }
             else if (Mode == SessionMode.Client && _welcomed && !AreaMismatch && _hostFlags != null && _incomingSave == null)
             {
-                if (SameValues(_game.GetFlags(), _hostFlags)) return;
+                long sig = FlagsSignatureNow();
+                if (sig != 0 && sig == _flagsSig && ReferenceEquals(_flagsSigFor, _hostFlags)) { FlagReadsSkipped++; return; }
+                if (SameValues(_game.GetFlags(), _hostFlags)) { _flagsSig = sig; _flagsSigFor = _hostFlags; return; }
+                _flagsSig = 0; _flagsSigFor = null;   // compared in full again after the copy
                 int changed = _game.ApplyFlags(_hostFlags);
                 FlagsCopied += changed;
             }
+        }
+
+        long _flagsSig;                              // the game's flag signature at the last full compare that found nothing to do
+        Dictionary<string, string> _flagsSigFor;     // what that compare was against (host: the set last sent; client: the host's set)
+        /// <summary>#155: flag syncs that needed no read of the game's flags because nothing had changed.</summary>
+        public int FlagReadsSkipped { get; private set; }
+
+        long FlagsSignatureNow()
+        {
+            try { return _game.FlagsSignature; } catch (Exception) { return 0; }
         }
 
         static bool SameValues(Dictionary<string, string> a, Dictionary<string, string> b)
@@ -3160,6 +3180,14 @@ namespace KingmakerCoop
             return names;
         }
 
+        static readonly List<string> NobodyLoading = new List<string>();
+
+        bool AnyoneLoading()
+        {
+            foreach (KeyValuePair<int, bool> kv in _connLoading) if (kv.Value) return true;
+            return false;
+        }
+
         void LoadPauseTick()
         {
             if (Mode != SessionMode.Host) return;
@@ -3172,7 +3200,8 @@ namespace KingmakerCoop
                 _loadLastPaused = paused;
                 if (_loadPauseOwned && !paused) _loadPauseOwned = false;
             }
-            List<string> loading = LoadingPlayers();
+            // Nobody loading (the usual frame): no list, no sort (#152). NobodyLoading is only ever read.
+            List<string> loading = AnyoneLoading() ? LoadingPlayers() : NobodyLoading;
             bool combat = false;
             if (InCombat != null) { try { combat = InCombat(); } catch (Exception) { combat = false; } }
             bool wanted = FeatureSwitches.On(FeatureSwitches.PauseLoad) && (combat ? PauseForLoadingInCombat : PauseForLoadingOutOfCombat);
@@ -3805,6 +3834,8 @@ namespace KingmakerCoop
         }
 
         /// <summary>Every frame while connected: keep-alives, and noticing silence.</summary>
+        readonly List<int> _leaveSilent = new List<int>(), _leaveUnheard = new List<int>();   // LeaveTick's reused lists (#152)
+
         void LeaveTick(float dt)
         {
             _aliveTimer += dt;
@@ -3814,18 +3845,29 @@ namespace KingmakerCoop
                 if (inGame && _sentAliveInGame == false) _backInGameAt = _now;   // just out of a loading screen: count silence from here
                 if (_connToPlayer.Count > 0 && (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame || ActivityDue())) SendAlive(inGame);
                 StrangersTick();
-                foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
+                // No copy of the table per frame (#152): the silent ones (rare) are collected in a reused list and
+                // dropped after the loop, because dropping changes the table.
+                _leaveSilent.Clear();
+                foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
                 {
                     double heard;
-                    if (!_heardFrom.TryGetValue(kv.Key, out heard)) { _heardFrom[kv.Key] = _now; continue; }
+                    if (!_heardFrom.TryGetValue(kv.Key, out heard)) { _leaveUnheard.Add(kv.Key); continue; }
                     bool loading;
                     _connLoading.TryGetValue(kv.Key, out loading);
                     // While the host itself is loading, the others usually are too (an area change, a save handed out).
                     double limit = loading || !inGame || _awaitingReady.Contains(kv.Value.Id) ? PlayerLostLoadingSeconds : PlayerLostSeconds;
                     if (_now - Math.Max(heard, _backInGameAt) <= limit) continue;
-                    DropPlayer(kv.Key, "no word from them for " + (int)(_now - heard) + " s");
-                    _net.Disconnect(kv.Key);
+                    _leaveSilent.Add(kv.Key);
                 }
+                if (_leaveUnheard.Count > 0) { foreach (int conn in _leaveUnheard) _heardFrom[conn] = _now; _leaveUnheard.Clear(); }
+                foreach (int conn in _leaveSilent)
+                {
+                    double heard;
+                    if (!_connToPlayer.ContainsKey(conn) || !_heardFrom.TryGetValue(conn, out heard)) continue;   // went with an earlier drop
+                    DropPlayer(conn, "no word from them for " + (int)(_now - heard) + " s");
+                    _net.Disconnect(conn);
+                }
+                _leaveSilent.Clear();
                 return;
             }
             if (Mode != SessionMode.Client) return;
@@ -4182,6 +4224,8 @@ namespace KingmakerCoop
 
         // ---- every frame
 
+        SessionPhase _phaseNameOf; string _phaseName;
+
         void RecoverTick()
         {
             if (Mode == SessionMode.Host) { HostReadySaveTick(); PartyMemoryTick(); return; }
@@ -4199,7 +4243,9 @@ namespace KingmakerCoop
             else if (_catchUp == CatchUpPhase.Verifying && _now - _checkAskedAt > 6) AskCheck();
 
             string light = LightCode();
-            string phaseName = _phase.Current.ToString();
+            // The phase's name is made when the phase changes, not every frame (#152).
+            if (_phaseNameOf != _phase.Current || _phaseName == null) { _phaseNameOf = _phase.Current; _phaseName = _phaseNameOf.ToString(); }
+            string phaseName = _phaseName;
             if ((light != _lightSent || phaseName != _phaseSent) && _now - _lightSentAt >= 2)
             {
                 _lightSent = light; _lightSentAt = _now; _phaseSent = phaseName;
@@ -4667,6 +4713,7 @@ namespace KingmakerCoop
         readonly GameClockEstimator _clock = new GameClockEstimator();
         double _lastSnapshotHostTime = double.MinValue;
         Dictionary<string, string> _lastSample;
+        bool _sampleCopies;
         readonly Dictionary<string, double> _keyChangedAt = new Dictionary<string, double>();
         readonly Dictionary<string, int> _unsettledStreak = new Dictionary<string, int>();
         readonly Dictionary<string, double> _timeSaid = new Dictionary<string, double>();
@@ -4681,7 +4728,7 @@ namespace KingmakerCoop
         void ResetTime()
         {
             _peers.Clear(); _hostPeer = new Peer(); _clock.Reset(); _lastSnapshotHostTime = double.MinValue;
-            _lastSample = null; _keyChangedAt.Clear(); _unsettledStreak.Clear();
+            _lastSample = null; _sampledAt = -1000; _sampleMovedAt = -1000; _keyChangedAt.Clear(); _unsettledStreak.Clear();
             LastUnsettledSkipped = 0; UnsettledSkippedTotal = 0; SnapshotsOutOfOrder = 0; _rttLogged = -1;
         }
 
@@ -4808,19 +4855,29 @@ namespace KingmakerCoop
         Dictionary<string, string> SampleDigest()
         {
             Dictionary<string, string> d = _game.GetDigest();
+            // #155: the game hands out a new dictionary each time and nobody changes it afterwards, so the recorder and
+            // _lastSample keep that same one instead of a copy each. A game that hands out the same one twice is copied.
+            if (_sampleCopies || ReferenceEquals(d, _lastSample))
+            {
+                if (!_sampleCopies) { _sampleCopies = true; _game.Log("Co-op: the state summary came back as the same object twice; copying it from now on"); }
+                d = new Dictionary<string, string>(d);
+            }
             Blackbox.Digest(_net, d);   // thread "blackbox"
+            bool moved = _lastSample == null;
             if (_lastSample != null)
             {
                 foreach (var kv in d)
                 {
                     string old;
-                    if (!_lastSample.TryGetValue(kv.Key, out old) || old != kv.Value) _keyChangedAt[kv.Key] = _now;
+                    if (!_lastSample.TryGetValue(kv.Key, out old) || old != kv.Value) { _keyChangedAt[kv.Key] = _now; moved = true; }
                 }
-                foreach (string key in _lastSample.Keys) if (!d.ContainsKey(key)) _keyChangedAt[key] = _now;
+                foreach (string key in _lastSample.Keys) if (!d.ContainsKey(key)) { _keyChangedAt[key] = _now; moved = true; }
                 if (_keyChangedAt.Count > 2000)
                     foreach (string old in _keyChangedAt.Where(kv => _now - kv.Value > 120).Select(kv => kv.Key).ToList()) _keyChangedAt.Remove(old);
             }
-            _lastSample = new Dictionary<string, string>(d);
+            _lastSample = d;
+            if (moved) _sampleMovedAt = _now;
+            _sampledAt = _now;
             return d;
         }
 
@@ -4828,7 +4885,27 @@ namespace KingmakerCoop
         void SampleTick()
         {
             if (!SettleOn || !_game.InGame || _game.StoryBusy) return;
-            if (Mode == SessionMode.Host ? _connToPlayer.Count > 0 : Mode == SessionMode.Client && _welcomed && !AreaMismatch) SampleDigest();
+            if (!(Mode == SessionMode.Host ? _connToPlayer.Count > 0 : Mode == SessionMode.Client && _welcomed && !AreaMismatch)) return;
+            // #155: the once-a-second reading only dates changes. While the last reading found none and no check,
+            // repair or catch-up is under way, one reading per DigestInterval is enough (the host's send and the
+            // client's compare read anyway); the first change found brings the one-second rate back until no
+            // reading has shown a change for SampleBusySeconds. A change after a quiet stretch is then dated up to DigestInterval
+            // late, i.e. as newer than it is: a real difference in it is judged one check later, never earlier.
+            if (QuietSampling && FeatureSwitches.On(FeatureSwitches.QuietSample) && !SamplingBusy() && _now - _sampledAt < DigestInterval - BelongingsInterval / 2) { SamplesSkipped++; return; }
+            SampleDigest();
+        }
+
+        /// <summary>#155: read the state summary less often while nothing in it changes (see SampleTick). Off: every second, as before.</summary>
+        public bool QuietSampling = true;
+        /// <summary>#155: once-a-second readings of the state summary left out because the last one showed no change.</summary>
+        public int SamplesSkipped { get; private set; }
+        double _sampledAt = -1000, _sampleMovedAt = -1000;
+        /// <summary>#155: after a reading that showed a change, the one-second rate is kept for this long.</summary>
+        const double SampleBusySeconds = 2.5;
+
+        bool SamplingBusy()
+        {
+            return _now - _sampleMovedAt < SampleBusySeconds || _digestUrgent || _heldDigest != null || _unsettledStreak.Count > 0 || _catchUp != CatchUpPhase.Idle || _repairAskDue != 0 || _resyncAnswerDue != 0;
         }
 
         /// <summary>Host: keys (not story, not report-only) that changed within MaxAgeSent, with how long ago.</summary>
@@ -5060,6 +5137,14 @@ namespace KingmakerCoop
             return SessionPhase.InStep;
         }
 
+        static readonly string[] _theyReport = new string[64];
+        static string TheyReport(SessionPhase reported)
+        {
+            int i = (int)reported;
+            if (i < 0 || i >= _theyReport.Length) return "they report " + reported;
+            return _theyReport[i] ?? (_theyReport[i] = "they report " + reported);
+        }
+
         /// <summary>Host: a player's phase as the host sees it: its own part first (a save due, sent, being loaded), then what the player reported.</summary>
         SessionPhase DerivePlayerPhase(int conn, PlayerInfo player, out string why)
         {
@@ -5077,8 +5162,9 @@ namespace KingmakerCoop
             SessionPhase reported;
             if (_reportedPhase.TryGetValue(player.Id, out reported))
             {
-                if (PhaseRules.IsLoading(reported)) { why = "they report " + reported; return SessionPhase.PlayerLoading; }
-                why = "they report " + reported; return reported;
+                // The text is the same every time for a phase: made once (#152; this runs twice a frame per player).
+                why = TheyReport(reported);
+                return PhaseRules.IsLoading(reported) ? SessionPhase.PlayerLoading : reported;
             }
             why = "in the game (they have not reported a phase)";
             return SessionPhase.InStep;
@@ -5121,11 +5207,22 @@ namespace KingmakerCoop
             {
                 if (_welcomed || _incomingSave != null || _catchUp != CatchUpPhase.Idle || _loadingHostSave || _hostConn >= 0)
                     PhaseWarn("host-client", "the host holds client-only state");
-                var ids = new HashSet<int>(_connToPlayer.Values.Select(p => p.Id));
-                if (_awaitingReady.Any(id => !ids.Contains(id)) || _joining.Any(id => !ids.Contains(id)) || _playerPhases.Keys.Any(id => !ids.Contains(id)))
-                    PhaseWarn("strangers", "the host waits for, or tracks, a player who is not joined");
-                if (_joining.Any(id => _awaitingReady.Contains(id))) PhaseWarn("joining-awaited", "a player counts as joining and as loading the last save at once");
+                // Plain loops (#152): this runs every frame, and a set plus three closures a frame was most of the
+                // host's quiet-frame garbage. At most eight players, so the nested loop is cheaper than a set.
+                bool strangers = false, both = false;
+                foreach (int id in _awaitingReady) if (!IsJoinedId(id)) { strangers = true; break; }
+                if (!strangers) foreach (int id in _joining) if (!IsJoinedId(id)) { strangers = true; break; }
+                if (!strangers) foreach (KeyValuePair<int, PhaseMachine> kv in _playerPhases) if (!IsJoinedId(kv.Key)) { strangers = true; break; }
+                if (strangers) PhaseWarn("strangers", "the host waits for, or tracks, a player who is not joined");
+                foreach (int id in _joining) if (_awaitingReady.Contains(id)) { both = true; break; }
+                if (both) PhaseWarn("joining-awaited", "a player counts as joining and as loading the last save at once");
             }
+        }
+
+        bool IsJoinedId(int id)
+        {
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer) if (kv.Value.Id == id) return true;
+            return false;
         }
 
         void PhaseWarn(string key, string text)
@@ -6064,6 +6161,7 @@ namespace KingmakerCoop
 
     public static class FeatureSwitches
     {
+        public const string QuietSample = "quietsample";   // #155
         public const string Glide = "glide", Refusals = "refusals", Clock = "clock", Settle = "settle", CatchUp = "catchup", ReadySave = "readysave",
             PauseLoad = "pauseload", LootWait = "lootwait", LootLists = "lootlists", LootRefresh = "lootrefresh", ItemState = "itemstate",
             Stash = "stash", Portraits = "portraits", Traps = "traps", Floors = "floors", Turns = "turns", VendorStock = "vendorstock",
@@ -6085,6 +6183,8 @@ namespace KingmakerCoop
         public const string Clog = "clog";
         /// <summary>Thread "spellcast" (#163, step 2 of #16): relayed spell casts name their metamagic, and the replaying copy casts its own matching spell.</summary>
         public const string SpellCast = "spellcast";
+        /// <summary>Thread "spellprep" (#198, step 1 of #15): a joined player's prepared spells are sent to the host and compared there (report only).</summary>
+        public const string SpellPrep = "spellprep";
         /// <summary>Thread "itemuse" (#146): a refused item use from the inventory window is answered and explained.</summary>
         public const string ItemAnswers = "itemanswers";
         /// <summary>Thread "gearowner" (#147): say whose character it is when gear put on it here is taken off again.</summary>
@@ -6108,6 +6208,7 @@ namespace KingmakerCoop
             F(Refusals, "Show refusals on screen", "client", "the host's 'not done' reasons appear on screen and stop your own refused order; off: only in this window"),
             F(Clock, "Game clock follows the host", "client", "your game clock eases towards the host's; off: left alone (the state check still compares it)"),
             F(Settle, "Skip values still settling", "both", "the state check skips values that changed in the last second or two; off: every value is judged at once"),
+            F(QuietSample, "Read the state summary less often while nothing changes", "both", "the once-a-second reading that dates changes drops to once per check while the last one showed no change; off: every second (a difference that appears after a quiet stretch is then judged one check sooner)"),
             F(CatchUp, "Automatic catch-up", "client", "a value that keeps differing is fetched from the host's state by itself; off: only the button does it"),
             F(ReadySave, "Keep a co-op save ready", "host", "the host makes a save at quiet moments to answer a resync at once; off: a fresh save each time"),
             F(PauseLoad, "Pause while someone loads", "host", "the host pauses while a player loads a save (the options above say when); off: no pause"),
@@ -6137,6 +6238,7 @@ namespace KingmakerCoop
             F(CastCheck, "Compare spell slots and ability uses", "both", "the state check also lists, per party member, ability uses left, spell slots and known spells that differ from the host's (report only: nothing is corrected or reloaded); off: not compared"),
             F(Clog, "Host's combat log", "both", "the host's attack, damage, healing, saving-throw and skill-check results are written into the joined players' combat log, marked 'on the host' (display only); off: not sent and not written"),
             F(SpellCast, "Spell casts keep metamagic", "both", "a spell cast with metamagic (Empowered, Quickened, ...) is cast on the host with the same metamagic and spends the same prepared slot; off: the host casts the plain spell as before"),
+            F(SpellPrep, "Spell preparation goes to the host", "both", "what you prepare for your own characters in the spellbook window (memorize, forget, move, metamagic spells written) is sent to the host, which compares it with its own copy and logs the difference (report only in this step); off: not sent and not compared"),
             F(ItemAnswers, "Explain refused item use", "both", "an item use from the inventory window that the host does not carry out (not your character, no such item left, in combat, the game said no) is answered on the asker's screen, and a use for another player's character is explained at once and not sent; off: dropped with a log line on the host only"),
             F(GearOwner, "Say whose gear it is", "both", "when equipment you changed on another player's character is put back, one line on screen says that only its player can change it (display only; it is put back either way); off: only in the log"),
             F(Rescue, "Save this copy when the host is lost", "client", "when the host's game is lost without a goodbye (a crash, a dead connection) while your copy was in step, your copy makes one co-op save at the first quiet moment, so the newest state survives; off: no save is made"),
