@@ -455,7 +455,7 @@ static class LifeTest
             tag + "the client goes OtherArea -> ReceivingSave/LoadingHostSave -> Settling -> InStep and loads once (" + shown + "; " + r.CG.Loads + " load, area " + r.CG.AreaId + ")");
         Check(!seq.Skip(Math.Max(0, iOther)).Take(Math.Max(0, iStep - iOther)).Contains("InStep"), tag + "never in step between leaving the area and settling in the new one (#42's second symptom)");
         Check(r.LongestInStepWhileApart < 2.0, tag + "never InStep while the areas differ for longer than a report takes (2 s): longest " + r.LongestInStepWhileApart.ToString("0.00") + " s");
-        Known("#36", crossed == 0, tag + "no order the client gave in the old area runs on the host in the new one: " + crossed + " of " + apartOrders + " ran");
+        Check(crossed == 0, tag + "no order the client gave in the old area runs on the host in the new one (#36): " + crossed + " of " + apartOrders + " ran");
         int settled = 0;
         for (int i = 1; i < seq.Count; i++) if (seq[i] == "InStep" && seq[i - 1] == "Settling") settled++;
         Check(settled == 1, tag + "settling ends once for the one arrival (" + settled + ")");

@@ -130,6 +130,8 @@ static class BlackboxTest
         Func<FakeGame, Session> lagged = g => { var s = new Session(g); int sd = seed++; s.WrapTransport = t => new LagTransport(t, 0.15, 0.05, 0.05, () => Clock, sd); return s; };
         var host = lagged(hg); var a = lagged(ag);
         host.AutoSendSaves = false;
+        const string steamKey = "76561190000000001";   // issue #94: shaped like a Steam ID64
+        a.PlayerKey = steamKey;
         host.StartHost(port, "Hosty"); a.Join("127.0.0.1", port, "Alice"); Run(4, host, a);
         Check(a.Status == "Joined" && host.Recorder != null && a.Recorder != null && host.Recorder.Active && a.Recorder.Active, "both sides of a lagged session are recorded (" + a.Status + ")");
         Check(host.Net is LagTransport && !(host.Net is BlackboxTransport), "Session.Net still shows the transport under the recorder (the lag here)");
@@ -170,6 +172,20 @@ static class BlackboxTest
             foreach (string name in new[] { "Hosty", "Alice" }) if (IndexOf(bytes, System.Text.Encoding.UTF8.GetBytes(name)) >= 0) nameHits.Add(Path.GetFileName(f) + ": " + name);
         }
         Check(nameHits.Count == 0, "no player name is in the recording files (" + string.Join(", ", nameHits.ToArray()) + ")");
+        // issue #94: neither the player key (a Steam ID) nor the other side's address is in any recording file
+        var idHits = new List<string>();
+        foreach (var g in sessions) foreach (string f in g.Value)
+        {
+            byte[] bytes = File.ReadAllBytes(f);
+            foreach (string secret in new[] { steamKey, "127.0.0.1" }) if (IndexOf(bytes, System.Text.Encoding.UTF8.GetBytes(secret)) >= 0) idHits.Add(Path.GetFileName(f) + ": " + secret);
+        }
+        Check(idHits.Count == 0, "no player key and no address is in the recording files (" + string.Join(", ", idHits.ToArray()) + ")");
+        string standIn = RecordingNames.KeyStandIn(steamKey);
+        Check(hr.Entries.Any(e => e.Type == MsgType.Hello && e.Msg != null && e.Msg.PlayerKey == standIn) && cr.Entries.Any(e => e.Type == MsgType.Hello && e.Msg != null && e.Msg.PlayerKey == standIn),
+            "the joiner's Hello carries the same stand-in key in both recordings (" + standIn + ")");
+        var connected = hr.Entries.Where(e => e.Kind == RecKind.Connected).Select(e => e.Text ?? "").ToList();
+        Check(connected.Count >= 1 && connected.All(t => t.StartsWith("remote:") && t.Length > 7 && t.Substring(7).All(char.IsDigit)),
+            "the host's 'connected' record keeps the port only (" + string.Join(", ", connected.ToArray()) + ")");
         string aliasA = RecordingNames.AliasOf("Alice"), aliasH = RecordingNames.AliasOf("Hosty");
         Check(hr.Entries.Any(e => e.Type == MsgType.Hello && e.Msg != null && e.Msg.Text == aliasA) && cr.Entries.Any(e => e.Type == MsgType.Hello && e.Msg != null && e.Msg.Text == aliasA),
             "the joiner's Hello carries the same alias in both recordings (" + aliasA + ")");
@@ -320,7 +336,8 @@ static class BlackboxTest
         byte[] hello = Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = "Bo", GameVersion = "2.1.7", ModVersion = "0.9.0", HasFingerprint = true, PlayerKey = "7656" });
         byte[] keep = (byte[])hello.Clone();
         Message h = Protocol.Decode(n.Clean(hello, true));
-        Check(h.Text == RecordingNames.AliasOf("Bo") && h.PlayerKey == "7656" && h.GameVersion == "2.1.7" && h.ModVersion == "0.9.0", "Hello: a short name is replaced by its alias, the rest kept (" + h.Text + ")");
+        Check(h.Text == RecordingNames.AliasOf("Bo") && h.GameVersion == "2.1.7" && h.ModVersion == "0.9.0", "Hello: a short name is replaced by its alias, the rest kept (" + h.Text + ")");
+        Keys_and_addresses_hidden(h.PlayerKey);
         Check(hello.SequenceEqual(keep), "the sender's array is never changed");
         var lobby = new Message { Type = MsgType.Lobby, Area = "a" };
         lobby.Players.Add(new PlayerInfo { Id = 0, Name = "Ærin Høst" }); lobby.Players.Add(new PlayerInfo { Id = 3, Name = "Alice" });
@@ -344,6 +361,50 @@ static class BlackboxTest
         RecordingNames.Enabled = false;
         try { Check(Protocol.Decode(n.Clean(Protocol.Encode(lobby), true)).Players[1].Name == "Alice", "switched off: names are kept"); }
         finally { RecordingNames.Enabled = true; }
+    }
+
+    // ---------------------------------------------------------------- issue #94: the player key and the other side's address
+    static void Keys_and_addresses_hidden(string shortKeyInHello)
+    {
+        Check(shortKeyInHello != "7656" && shortKeyInHello.Length == 4 && shortKeyInHello.All(char.IsDigit) && shortKeyInHello == RecordingNames.KeyStandIn("7656"),
+            "Hello: the player key is replaced by a stand-in of the same shape (" + shortKeyInHello + ")");
+        const string id = "76561198012345678", id2 = "76561198012345679";
+        string s1 = RecordingNames.KeyStandIn(id), s2 = RecordingNames.KeyStandIn(id2);
+        Check(s1.Length == id.Length && s1.All(char.IsDigit) && s1[0] != '0' && s1 != id && s1 == RecordingNames.KeyStandIn(id) && s1 != s2,
+            "a Steam ID's stand-in: 17 digits, not the ID, the same every time, different for another ID (" + s1 + ", " + s2 + ")");
+        int same = 0; for (int i = 0; i < id.Length; i++) if (s1[i] == id[i]) same++;
+        Check(same <= 8, "the stand-in does not keep the ID's digits (" + same + " of 17 in place)");
+        string mixed = RecordingNames.KeyStandIn("dev-Ab12");
+        Check(mixed.Length == 8 && mixed[3] == '-' && char.IsLower(mixed[0]) && char.IsUpper(mixed[4]) && char.IsLower(mixed[5]) && char.IsDigit(mixed[6]) && mixed != "dev-Ab12", "letters stay letters, digits digits, other signs stay (" + mixed + ")");
+        Check(RecordingNames.KeyStandIn("") == "" && RecordingNames.KeyStandIn("--") != "--", "an empty key stays empty; a key without letters or digits still changes");
+        bool never = true; for (int i = 0; i < 2000 && never; i++) { string k = i.ToString(); if (RecordingNames.KeyStandIn(k) == k) never = false; }
+        Check(never, "a stand-in is never the key itself (0..1999)");
+
+        // two recorders (host and client) learn the key from the same Hello: equal keys stay equal, and the key is
+        // replaced in later records too
+        var hostSide = new RecordingNames(); var clientSide = new RecordingNames();
+        byte[] hello = Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = "", HasFingerprint = true, PlayerKey = id });
+        Message a = Protocol.Decode(hostSide.Clean(hello, true)), b = Protocol.Decode(clientSide.Clean(hello, true));
+        Check(a.PlayerKey == s1 && b.PlayerKey == s1 && a.Text == "", "a Hello without a name: the key is still replaced, the same on both sides");
+        var later = new Message { Type = MsgType.Game, Text = "x.note", Values = new Dictionary<string, string> { { "who", "player " + id + " came back" }, { "n", "7" } } };
+        byte[] l0 = Protocol.Encode(later), l1 = hostSide.Clean(l0, true);
+        Message lm = Protocol.Decode(l1);
+        Check(l1.Length == l0.Length && lm.Values["who"] == "player " + s1 + " came back" && lm.Values["n"] == "7", "a known key is replaced in other messages too, at the same length (" + lm.Values["who"] + ")");
+        var shortKey = new RecordingNames(); shortKey.LearnKey("7656");
+        byte[] plain = Protocol.Encode(new Message { Type = MsgType.Game, Text = "x", Values = new Dictionary<string, string> { { "gold", "76561" } } });
+        Check(shortKey.Clean(plain, true) == plain, "a key under eight bytes is only replaced in Hello (no stray replacements in numbers)");
+
+        // the transport's texts: only the port stays
+        Check(RecordingNames.NoAddress("192.168.1.20:51234") == "remote:51234", "an IPv4 address and port: " + RecordingNames.NoAddress("192.168.1.20:51234"));
+        Check(RecordingNames.NoAddress("[fe80::1c2d:3e4f%en0]:7777") == "remote:7777" && RecordingNames.NoAddress("[::ffff:10.0.0.7]:7777") == "remote:7777", "an IPv6 address and port: " + RecordingNames.NoAddress("[fe80::1c2d:3e4f%en0]:7777") + ", " + RecordingNames.NoAddress("[::ffff:10.0.0.7]:7777"));
+        string t1 = RecordingNames.NoAddress("Could not connect to my-pc.example.org:7777: no answer in 10 s (timed out)");
+        Check(t1 == "Could not connect to remote:7777: no answer in 10 s (timed out)", "a host name after 'connect to': " + t1);
+        string t2 = RecordingNames.NoAddress("Could not connect to 203.0.113.9:7777: Connection refused 203.0.113.9:7777");
+        Check(t2 == "Could not connect to remote:7777: Connection refused remote:7777", "an address inside the system's own message: " + t2);
+        string t3 = RecordingNames.NoAddress("Accept failed: 2001:db8:0:0:0:0:2:1 closed");
+        Check(t3 == "Accept failed: remote closed", "a bare IPv6 address: " + t3);
+        Check(RecordingNames.NoAddress("Could not connect: the host did not answer through Steam") == "Could not connect: the host did not answer through Steam" && RecordingNames.NoAddress(null) == "" && RecordingNames.NoAddress("refused at 12:30:45") == "refused at 12:30:45",
+            "texts without an address are kept as they are");
     }
 
     static void Cap_rotation_and_failures()

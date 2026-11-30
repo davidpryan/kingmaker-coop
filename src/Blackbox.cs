@@ -601,9 +601,10 @@ namespace KingmakerCoop
                     switch (e.Kind)
                     {
                         case NetEventKind.Data: Recorder.Write(RecKind.Recv, e.ConnId, PlayerOf(e.ConnId), e.Data, false); break;
-                        case NetEventKind.Connected: Recorder.Write(RecKind.Connected, e.ConnId, -1, Encoding.UTF8.GetBytes(e.Text ?? ""), false); break;
-                        case NetEventKind.Disconnected: Recorder.Write(RecKind.Disconnected, e.ConnId, PlayerOf(e.ConnId), Encoding.UTF8.GetBytes(e.Text ?? ""), false); break;
-                        default: Recorder.Write(RecKind.NetText, e.ConnId, (int)e.Kind, Encoding.UTF8.GetBytes(e.Text ?? ""), false); break;
+                        // Issue #94: the transport's texts name the other side's address (direct sessions); only the port is stored.
+                        case NetEventKind.Connected: Recorder.Write(RecKind.Connected, e.ConnId, -1, Encoding.UTF8.GetBytes(RecordingNames.NoAddress(e.Text)), false); break;
+                        case NetEventKind.Disconnected: Recorder.Write(RecKind.Disconnected, e.ConnId, PlayerOf(e.ConnId), Encoding.UTF8.GetBytes(RecordingNames.NoAddress(e.Text)), false); break;
+                        default: Recorder.Write(RecKind.NetText, e.ConnId, (int)e.Kind, Encoding.UTF8.GetBytes(RecordingNames.NoAddress(e.Text)), false); break;
                     }
                 }
                 catch (Exception) { }
@@ -1342,7 +1343,11 @@ namespace KingmakerCoop
     /// recorded; in those two messages the name fields are replaced by an alias. In every other record each known name
     /// is replaced, byte for byte at the same length (so the length-prefixed strings around it stay valid), wherever it
     /// stands (also inside a longer word). The alias is "P" and hex digits of the name's hash, the same on every copy, so a host and
-    /// a client recording still compare. Kept: player ids and the player key. Not covered: names shorter than four
+    /// a client recording still compare. Kept: player ids. Issue #94: the Hello's player key (a Steam ID in Steam
+    /// sessions) is replaced by a stand-in of the same length and shape (digits for digits, letters for letters), the
+    /// same on every copy, so equal keys stay equal and host/client matching and replay work as before; a key of eight
+    /// bytes or more is also replaced wherever else it stands. The transport's own texts (connected, errors) lose
+    /// the other side's address (NoAddress). Not covered: names shorter than four
     /// bytes, names made of hex digits only and a few protocol words ("host", "client"...) outside Hello and Lobby,
     /// and anything written before the name was first seen.
     /// </summary>
@@ -1367,6 +1372,79 @@ namespace KingmakerCoop
 
         /// <summary>The alias fitted to exactly `bytes` ASCII bytes (cut, or padded with '_').</summary>
         public static string Fitted(string alias, int bytes) { return alias.Length >= bytes ? alias.Substring(0, bytes) : alias + new string('_', bytes - alias.Length); }
+
+        const int MinGenericKeyBytes = 8;
+        readonly Dictionary<string, string> _keys = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Issue #94: the stand-in for a player key. Same length; a digit stays a digit (the first one never 0), a letter
+        /// a letter of the same case, anything else is kept. It depends only on the key, so it is the same on every
+        /// copy and in every run, and it is never the key itself.
+        /// </summary>
+        public static string KeyStandIn(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return key ?? "";
+            byte[] b = Encoding.UTF8.GetBytes(key);
+            uint h = Blackbox.Fnv(b, 0, b.Length, Blackbox.FnvStart);
+            var c = key.ToCharArray();
+            int lastChanged = -1;
+            for (int i = 0; i < c.Length; i++)
+            {
+                h = h * 1664525u + 1013904223u;
+                uint x = h >> 16;
+                if (c[i] >= '0' && c[i] <= '9') { c[i] = i == 0 ? (char)('1' + x % 9) : (char)('0' + x % 10); lastChanged = i; }
+                else if (c[i] >= 'a' && c[i] <= 'z') { c[i] = (char)('a' + x % 26); lastChanged = i; }
+                else if (c[i] >= 'A' && c[i] <= 'Z') { c[i] = (char)('A' + x % 26); lastChanged = i; }
+            }
+            if (lastChanged < 0) return "K" + Blackbox.Fnv(b, 0, b.Length, Blackbox.FnvStart).ToString("x8", CultureInfo.InvariantCulture);   // no letter or digit to change
+            if (new string(c) == key)
+            {
+                char k = c[lastChanged];
+                c[lastChanged] = k == '9' ? '1' : k == 'z' ? 'a' : k == 'Z' ? 'A' : (char)(k + 1);
+            }
+            return new string(c);
+        }
+
+        /// <summary>Remembers a player key and gives its stand-in; from then on a long enough key is replaced in every record.</summary>
+        public string LearnKey(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return key;
+            string a;
+            if (_keys.TryGetValue(key, out a)) return a;
+            a = KeyStandIn(key);
+            _keys[key] = a;
+            byte[] b = Encoding.UTF8.GetBytes(key), sb = Encoding.UTF8.GetBytes(a);
+            if (b.Length >= MinGenericKeyBytes && sb.Length == b.Length)
+            {
+                _generic.Add(new KeyValuePair<byte[], byte[]>(b, sb));
+                _generic.Sort((x, y) => y.Key.Length.CompareTo(x.Key.Length));
+            }
+            return a;
+        }
+
+        static readonly System.Text.RegularExpressions.Regex ConnectTo = new System.Text.RegularExpressions.Regex(@"(connect to )(\S+?)(:\d+)?(:?)(?=\s|$)");
+        static readonly System.Text.RegularExpressions.Regex Bracketed = new System.Text.RegularExpressions.Regex(@"\[[0-9A-Fa-f:.%a-z]*:[0-9A-Fa-f:.%a-z]*\]");
+        static readonly System.Text.RegularExpressions.Regex V4 = new System.Text.RegularExpressions.Regex(@"(?<![0-9.])(?:[0-9A-Fa-f:]*:)?\d{1,3}(?:\.\d{1,3}){3}(?![0-9.])");
+        static readonly System.Text.RegularExpressions.Regex V6 = new System.Text.RegularExpressions.Regex(@"(?<![0-9A-Za-z:])(?:[0-9A-Fa-f]{0,4}:){3,7}[0-9A-Fa-f]{0,4}(?![0-9A-Za-z])");
+
+        /// <summary>
+        /// Issue #94: a transport text ("192.168.1.20:51234", "Could not connect to host.example:7777: ...") without
+        /// the address: "remote:51234", "Could not connect to remote:7777: ...". The port stays (it tells direct
+        /// sessions apart and is no secret). IPv4, IPv6 (bracketed or bare) and the host name after "connect to".
+        /// </summary>
+        public static string NoAddress(string text)
+        {
+            if (string.IsNullOrEmpty(text) || !Enabled) return text ?? "";
+            try
+            {
+                text = ConnectTo.Replace(text, "$1remote$3$4");
+                text = Bracketed.Replace(text, "remote");
+                text = V4.Replace(text, "remote");
+                text = V6.Replace(text, "remote");
+                return text;
+            }
+            catch (Exception) { return "(text withheld)"; }
+        }
 
         public string Learn(string name)
         {
@@ -1397,7 +1475,12 @@ namespace KingmakerCoop
                 try
                 {
                     Message m = Protocol.Decode(data);
-                    if (m.Type == MsgType.Hello && !string.IsNullOrEmpty(m.Text)) { m.Text = Learn(m.Text); data = Protocol.Encode(m); }
+                    if (m.Type == MsgType.Hello && (!string.IsNullOrEmpty(m.Text) || !string.IsNullOrEmpty(m.PlayerKey)))
+                    {
+                        m.Text = Learn(m.Text);
+                        m.PlayerKey = LearnKey(m.PlayerKey);   // issue #94: a Steam ID leads to the profile and so to the name
+                        data = Protocol.Encode(m);
+                    }
                     else if (m.Type == MsgType.Lobby && m.Players.Any(p => !string.IsNullOrEmpty(p.Name)))
                     {
                         foreach (PlayerInfo p in m.Players) p.Name = Learn(p.Name);
