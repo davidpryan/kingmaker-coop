@@ -2,6 +2,43 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-30 (23:30–02:45) — overnight agent round: 103 GitHub issues and PRs, 31 PRs merged (0.8.0)
+
+Run by a coordinator with researcher, issue-finder and solver agents working through GitHub issues and pull requests
+(davidpryan/kingmaker-coop). Nothing of this round has run in the game; every fix below is tested against the fake game
+only, and the issues that need a game run carry the label `needs-game-test`.
+
+Fixed and merged (issue numbers):
+- Player 2's play: own characters no longer lost for each host save (#42); orders and loot takes that arrive while the
+  host saves are held and replayed (#23, switch `savehold`); toggles such as Power Attack or Rage reach the host (#14,
+  switch `toggles`); vendor sell table items no longer come back (#39); mid-fight joiners get the host's initiative
+  order (#40); a conversation ends when the host goes to the main menu (#45); who paused is shown (#35); the host's
+  full-screen windows and Esc menu are shown to the others (#55, switch `hostwindows`, report only).
+- Connections: one failing message no longer disconnects a player (#47); messages over 1 MB are refused at the sender
+  (#67); a client that cannot store the host's save tells it and stops asking (#51); the client keeps trying to
+  reconnect for 15 minutes and gives up on a host that stays at the main menu for 10 (#31, #71); the direct host caps
+  players at 8 and closes connections that never say Hello (#48).
+- Harmony 2 (shipped by UMM 0.33.3 behind the Harmony12 name) runs every prefix even when one blocks the call: patches
+  that share a blocked method now ask whether it was blocked (#19, #33).
+- Logs and recordings: Save my logs caps recordings at 20 MB (#3); player names are aliased in recordings (#4);
+  reconnect attempts no longer delete the dropped session's recording (#64).
+- Performance: story flags compared by an allocation-free signature instead of per-frame dictionaries (#20); a frame
+  cost meter (#28, switch `framecost`).
+- Load safety: feature-only game types moved out of GameBridge's class-level fields (#5).
+- Installer and tools: the Mac installer recovers after a Steam update or Verify integrity (#9, with a shell test);
+  bundle script, replay build and soak report fixes (#8, #10, #11); docs brought up to date (#12).
+- Tests: wiring checks (#52), a lifecycle fake game with real save/load windows on an in-memory link (#46), weak checks
+  fixed (#13), lag simulation keeps the goodbye (#65), opt-in switch blocking (#66), state hash shared objects (#7),
+  RNG generator report (#6 step). `COOP_TEST_PORT_OFFSET` lets several suites run at once. Two timing checks made
+  robust on a busy machine (leave reconnect race, lanes bound).
+
+Open for the next session: #97 (orders crossing areas, #36) conflicts with the save holds and is left as a hand-over;
+the spellcasting plan (#88–#91 are ready-to-start steps for #15–#18 and #41); #49 (public lobby on the join-code
+option); #93, #94 (found in a review of tonight's merges); hand-over issues #57, #58, #68, #74, #79, #95.
+
+Tests: full suite 1315 ok, 0 failed, 5 KNOWN (#36). Both builds pass. Hook list all same on 2.1.7b (98 hooks, 47 rule
+hooks, 46 lookups).
+
 ## 2026-11-29 (22:00–23:25) — round 7: whole-state check, recorder, randomness map, game-build check, soak (0.7.0)
 
 Five helpers, merged. Nothing of this round has run in the game yet.
