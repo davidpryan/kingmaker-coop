@@ -1,5 +1,6 @@
 # Scenario: sell-table-worn - a copy on the client's sell table that the host no longer has must not cost the
 #   client's character the copy it wears (#111).
+# needs: vendor 300
 # Needs: the Oleg's Trading Post save (a vendor within 300 m, as for "vendor"); party member 0 wears an item (below:
 #   a Dagger; change the name in all five lines to fit the save) and exactly one more loose copy of the same item is in
 #   the party inventory.

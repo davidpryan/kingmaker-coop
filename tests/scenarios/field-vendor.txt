@@ -1,5 +1,6 @@
 # Scenario: field-vendor - part of a field trip: the steps of "vendor" and "vendor-price" with the nearest merchant
 #   instead of a named one.
+# features: vendorstock, vendorprice
 # Needs: to be on a field trip (after field-camp-go or field-cave-go; otherwise "need trip" skips it), a vendor
 #   within 300 m and gold for its cheapest item. Without a vendor the first vendor step answers "skip: no vendor
 #   ... in this area (what was looked at)" and the rest is SKIPped.

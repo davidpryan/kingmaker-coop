@@ -1,5 +1,6 @@
 # Scenario: dialog-crossed (issue #148) - both players click in a conversation at the same moment, and the client
 #   clicks twice.
+# features: dlgcross
 # Needs: the Oleg's Trading Post save, and someone with a conversation to offer (`H people`; see dialog-check);
 #   "Quiet crossed conversation clicks" on (default) on both copies.
 # Passing: every step PASS. The client's click right after the host's is for a line the host has left: if it was

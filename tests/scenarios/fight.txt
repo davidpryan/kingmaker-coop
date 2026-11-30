@@ -1,5 +1,6 @@
 # Scenario: fight - a client's attack order, a kill on the host, a body looted, a party member down and revived,
 #   a client-only change corrected.
+# features: refusals, clog
 # Needs: the Oleg's Trading Post save, and for the attack, kill and loot-body steps a living enemy within 120 m
 #   of the party (`H units` lists who is here; ENEMY marks enemies). Without an enemy those steps FAIL with "no
 #   living enemy" / "no body" / "nobody dead here": that is the save, not the mod. A save at the bandit attack on

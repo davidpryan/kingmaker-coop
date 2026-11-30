@@ -22,6 +22,11 @@ namespace KingmakerCoop
     ///                ({host} and {client} in a line become the two players' names as the session knows them)
     /// An action that answers "skip: <reason>" (the save has nothing for it to act on) is listed as SKIP, counted
     /// apart from passed and failed, and the rest of its scenario is skipped with that reason.
+    /// A scenario file may say what it needs from the save in a comment line "# needs: vendor 300; trap 40" (kinds:
+    /// NeedKinds). Before the scenario's first step the host's game is asked "needs <kind> <radius>"; an answer of
+    /// "fail: ..." skips the whole scenario with that reason (one SKIP line, its steps counted as skipped), "ok" or
+    /// "unknown action" (an older build) lets it run, and nothing is counted. "# features: a, b" names the feature
+    /// switches a scenario exercises (the test suite checks that every switch is named somewhere or listed as a gap).
     ///                include <scenario>   |   scenarios: a,b,c   |   expect-same <word> [tokens]
     /// A run.txt may be just "scenarios: a,b,c" (the run id is then made from the file's time). Each scenario is
     /// a file <name>.txt in autotest/scenarios (or the mod's scenarios folder; the repository keeps them in
@@ -334,7 +339,8 @@ namespace KingmakerCoop
             {
                 // An earlier step of this scenario found nothing to act on in this save: its other steps are not run
                 // (they would fail on that alone); waits take no time.
-                if (w[0] != "wait") RecordSkip(line + " -> not run: " + skipWhy, null);
+                bool need = w[0] == "H" && w.Length > 1 && w[1] == "needs";   // #54: a further need of a skipped scenario is not asked and not listed
+                if (w[0] != "wait" && !need) RecordSkip(line + " -> not run: " + skipWhy, null);
                 _step++;
                 return;
             }
@@ -385,6 +391,17 @@ namespace KingmakerCoop
                 string result;
                 try { result = HostAction(w.Skip(1).ToArray()); }
                 catch (Exception ex) { result = "fail: " + ex.GetType().Name + ": " + ex.Message; _game.Log("BOT action failed: " + ex); }
+                if (w[1] == "needs")
+                {
+                    // #54: a scenario's "# needs:" header line. Not a step of the scenario: when it is met nothing is
+                    // counted; when the save lacks it the whole scenario is skipped, with the game's reason. A build
+                    // whose game does not know "needs" (unknown action) counts as met, so the scenario runs as before.
+                    string need = string.Join(" ", w.Skip(2).ToArray());
+                    if (NeedMet(result)) Say("scenario " + ScenarioOf(_step) + " needs " + need + " -> " + result + (result.StartsWith("ok") ? "" : " (not checked by this build: taken as met)"));
+                    else RecordSkip("scenario " + ScenarioOf(_step) + ": " + result + " (needs " + need + ")", SkipReason(result));
+                    _step++; _nextAt = _clock;
+                    return;
+                }
                 _lastH = result;
                 if (IsSkip(result)) RecordSkip(line + " -> " + result, SkipReason(result));
                 else Record(result.StartsWith("ok"), line + " -> " + result);
@@ -438,6 +455,31 @@ namespace KingmakerCoop
             if (_soakPlan != null) { SoakRecord(ok, scenario, text, line); Say(line); return; }   // thread "soak": counted, not listed
             _results.Add(line);
             Say(line);
+        }
+
+        // ---- #54: machine-readable scenario headers
+        /// <summary>What a "# needs:" line may ask for (the game's `needs <kind> <radius>` action counts them around the party).</summary>
+        public static readonly string[] NeedKinds = { "vendor", "talker", "enemy", "trap", "container", "stairs" };
+
+        /// <summary>
+        /// The items of a header line "# name: a; b, c" (the name in lower case exactly, so the prose "# Needs: ..."
+        /// lines stay prose), or null when the line is not that header. Items are separated by ';' or ','.
+        /// </summary>
+        public static List<string> HeaderList(string line, string name)
+        {
+            if (line == null) return null;
+            string t = line.Trim();
+            if (!t.StartsWith("#", StringComparison.Ordinal)) return null;
+            t = t.Substring(1).TrimStart();
+            if (!t.StartsWith(name + ":", StringComparison.Ordinal)) return null;
+            return t.Substring(name.Length + 1).Split(';', ',').Select(x => string.Join(" ", x.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))).Where(x => x.Length > 0).ToList();
+        }
+
+        /// <summary>The answer to a "needs" step counts as met unless the game says the save lacks it ("fail:" or "skip:" with a reason of its own).</summary>
+        public static bool NeedMet(string result)
+        {
+            if (result == null || result.StartsWith("ok", StringComparison.Ordinal)) return true;
+            return result.IndexOf("unknown action", StringComparison.OrdinalIgnoreCase) >= 0 || result.IndexOf("unknown bot action", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         /// <summary>True for a bot action's answer "skip: &lt;reason&gt;": the save has nothing for this step to act on.</summary>
@@ -683,6 +725,8 @@ namespace KingmakerCoop
             foreach (string raw in lines)
             {
                 string line = raw.Trim();
+                // #54: "# needs: vendor 40; enemy 120" in a scenario file asks the host for each before its first step
+                if (scenario != "main") foreach (string need in HeaderList(line, "needs") ?? new List<string>()) Add("H needs " + need, scenario, -1);
                 if (line.Length == 0 || line.StartsWith("#")) continue;
                 List<string> names = null;
                 if (IsScenarioList(line)) names = line.Substring("scenarios:".Length).Split(',').Select(n => n.Trim()).Where(n => n.Length > 0).ToList();

@@ -1,4 +1,5 @@
 # Scenario: who-paused (issue #35, the naming part) - a pause or unpause by one player is named on the other copy.
+# features: whopaused
 # Needs: any save; both copies joined; "Say who paused" on (default). {host} and {client} are filled in by the bot
 #   with the names the two copies joined with (the bot's own are "Host bot" and "Client bot").
 # Passing: every step PASS; each copy also shows "Co-op: Paused by ..." once on screen and in the combat log.

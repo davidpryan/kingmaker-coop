@@ -1,4 +1,5 @@
 # Scenario: item-use-answers (issue #146) - an item use from the inventory window that is not carried out is explained.
+# features: itemanswers, refusals
 # Needs: a save out of combat with a usable potion in the shared inventory; both copies joined; party member 0 is the
 #   host's and the client has at least one character of its own (put its index for 1 below if it differs);
 #   "Explain refused item use" and "Show refusals on screen" on (default).

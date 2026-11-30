@@ -13,7 +13,8 @@ class FakeGame : IGame, IBotGame {
     public bool Stuck { get { return false; } }
     public string LoadLatestCoopSave() { return "loading"; }
     public List<string> BotDid = new List<string>();
-    public string BotAction(string[] w, Session session) { BotDid.Add(string.Join(" ", w)); if (w[0] == "bump") Counters["corr.moved"] += 10; if (w[0] == "nothing") return "skip: nothing here to act on"; if (w[0] == "fightnow") return "fail: the party is in combat"; return w[0] == "bogus" ? "fail: unknown action 'bogus'" : "ok: did " + string.Join(" ", w); }
+    public Func<string[], string> BotAnswer;   // #54: a test's own answer to an action (null: the usual one)
+    public string BotAction(string[] w, Session session) { BotDid.Add(string.Join(" ", w)); string own = BotAnswer != null ? BotAnswer(w) : null; if (own != null) return own; if (w[0] == "bump") Counters["corr.moved"] += 10; if (w[0] == "nothing") return "skip: nothing here to act on"; if (w[0] == "fightnow") return "fail: the party is in combat"; return w[0] == "bogus" ? "fail: unknown action 'bogus'" : "ok: did " + string.Join(" ", w); }
     public Dictionary<string, double> Counters = new Dictionary<string, double> { { "corr.moved", 0 }, { "dialog.outofstep", 0 } };
     public Dictionary<string, double> Metrics() { return new Dictionary<string, double>(Counters); }
     public string Name; public string AreaId { get; set; } public bool Paused { get; set; }

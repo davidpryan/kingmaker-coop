@@ -1,4 +1,5 @@
 # Scenario: join-handoff-rejoin - a client joins, gets a character, takes the host's save, leaves and comes back.
+# features: pauseload
 # Needs: the test copies' save in Oleg's Trading Post (prologue party: este, Linzi, Tartuccio; party member 0 is
 #   este), no fight going on. Both bots join at the start of the run, so the join itself is part of every run.
 # Passing: every step PASS. The handoff save reaches the client and it loads it (client METRICS saves.loaded > 0

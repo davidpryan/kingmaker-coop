@@ -2790,6 +2790,7 @@ namespace KingmakerCoop
             { string tbset = BotTbset(w, session); if (tbset != null) return tbset; }   // tb-set, tb-end-mine (#143)
             { string tbmore = BotTbmore(w, session); if (tbmore != null) return tbmore; }
             { string traps = BotTraps(w, session); if (traps != null) return traps; }
+            { string needs = BotNeeds(w); if (needs != null) return needs; }   // #54
             { string seen = BotSeen(w); if (seen != null) return seen; }
             { string parts = BotParts(w, session); if (parts != null) return parts; }
             { string lootBot = BotLoot(w); if (lootBot != null) return lootBot; }

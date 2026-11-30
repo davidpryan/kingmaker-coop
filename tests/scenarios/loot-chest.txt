@@ -1,4 +1,5 @@
 # Scenario: loot-chest - a container opened by the client's character, its contents decided by the host.
+# features: lootwait, lootlists
 # Needs: the Oleg's Trading Post save and a container (also an empty, already looted one) within 40 m of the first
 #   party member. fill-container (#142) puts the same items into it on both copies first, modelled on the party
 #   inventory, so the scenario no longer depends on a container that still holds something. Without any container

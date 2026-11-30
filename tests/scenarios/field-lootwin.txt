@@ -1,5 +1,6 @@
 # Scenario: field-lootwin - part of a field trip: the steps of "lootwin" (player 2's open loot window follows the
 #   host, a dropped bag, a stale take refused) with the area's own containers.
+# features: lootrefresh, lootlists
 # Needs: to be on a field trip ("need trip" skips it otherwise), a container with at least two stacks in it within
 #   40 m of member 0 (loot-chest answers "skip: ..." without one) and two loose items in the party inventory.
 #   Run after field-loot only if the area has a second filled container: an emptied one stays empty.
