@@ -4313,6 +4313,41 @@ namespace KingmakerCoop
 
 namespace KingmakerCoop
 {
+    /// <summary>
+    /// The parts of one many-part message that are kept until they can be applied (#34: the host's "loot.all" parts
+    /// that arrive while a loot window is open). Each part number is kept once (a part sent again replaces the older
+    /// copy), and they come out in part order. Game-free.
+    /// </summary>
+    public sealed class HeldParts
+    {
+        public const int Max = 64;   // far more than an area's loot list needs; beyond it a part is refused and counted
+        readonly SortedDictionary<int, Dictionary<string, string>> _parts = new SortedDictionary<int, Dictionary<string, string>>();
+        public int Count { get { return _parts.Count; } }
+        public int Replaced, Refused;
+
+        /// <summary>Keep this part (its number is the "part" value; one without a number counts as part 0). False: full, not kept.</summary>
+        public bool Hold(Dictionary<string, string> part)
+        {
+            if (part == null) return false;
+            string text; int n;
+            if (!part.TryGetValue("part", out text) || !int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n)) n = 0;
+            if (_parts.ContainsKey(n)) Replaced++;
+            else if (_parts.Count >= Max) { Refused++; return false; }
+            _parts[n] = part;
+            return true;
+        }
+
+        /// <summary>Every kept part, lowest part number first; nothing is kept afterwards.</summary>
+        public List<Dictionary<string, string>> Release()
+        {
+            var all = new List<Dictionary<string, string>>(_parts.Values);
+            _parts.Clear();
+            return all;
+        }
+
+        public void Clear() { _parts.Clear(); }
+    }
+
     /// <summary>Smoothed round trip and its variation, as TCP does it (RFC 6298 weights). Game-free (thread "time").</summary>
     public class RttMeter
     {

@@ -558,6 +558,22 @@ static class LanesTest
 
     public static int Run()
     {
+        // #34: the parts of a many-part list kept while a window is open: all of them, once each, in part order
+        {
+            Func<int, string, Dictionary<string, string>> part = (n, tag) => new Dictionary<string, string> { { "part", n.ToString() }, { "parts", "3" }, { "tag", tag } };
+            var held = new HeldParts();
+            held.Hold(part(2, "b")); held.Hold(part(1, "a")); held.Hold(part(3, "c"));
+            Check(held.Count == 3, "held parts: three parts arriving while a window is open are all kept, not only the last (" + held.Count + ")");
+            held.Hold(part(2, "b2"));
+            var all = held.Release();
+            Check(all.Count == 3 && string.Join(",", all.Select(p => p["tag"]).ToArray()) == "a,b2,c" && held.Replaced == 1 && held.Count == 0 && held.Release().Count == 0,
+                "held parts: released in part order, a part sent again replaces its older copy, and nothing is left afterwards (" + string.Join(",", all.Select(p => p["tag"]).ToArray()) + ")");
+            for (int n = 1; n <= HeldParts.Max + 5; n++) held.Hold(part(n, "x"));
+            bool again = held.Hold(part(1, "y")), nothing = held.Hold(null), plain = new HeldParts().Hold(new Dictionary<string, string> { { "n", "0" } });
+            Check(held.Count == HeldParts.Max && held.Refused == 5 && again && !nothing && plain, "held parts: at most " + HeldParts.Max + " are kept, the rest refused and counted; a kept part can still be replaced; a part without a number is kept (" + held.Count + ", refused " + held.Refused + ")");
+            held.Clear();
+            Check(held.Count == 0, "held parts: cleared on leaving the area");
+        }
         LinkChecks();
         SaveUnderBandwidth(48120);
         SteamChecks();
