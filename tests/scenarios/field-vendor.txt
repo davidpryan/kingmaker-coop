@@ -1,0 +1,34 @@
+# Scenario: field-vendor - part of a field trip: the steps of "vendor" and "vendor-price" with the nearest merchant
+#   instead of a named one.
+# Needs: to be on a field trip (after field-camp-go or field-cave-go; otherwise "need trip" skips it), a vendor
+#   within 300 m and gold for its cheapest item. Without a vendor the first vendor step answers "skip: no vendor
+#   ... in this area (what was looked at)" and the rest is SKIPped.
+# Passing: as "vendor" and "vendor-price": the same stock fingerprint on both copies before and after each deal,
+#   gold and inventory in step after each deal, both vendor-price steps say the mod's prices match the game's.
+H need trip
+H assign 0 C
+wait 2
+H people
+H vendor-stock nearest
+C vendor-stock nearest
+expect-same fingerprint
+C buy
+wait 5
+expect-instep 30
+H vendor-stock nearest
+C vendor-stock nearest
+expect-same fingerprint
+C sell
+wait 5
+expect-instep 30
+H vendor-stock nearest
+C vendor-stock nearest
+expect-same fingerprint
+H buy
+wait 5
+expect-instep 30
+H vendor-stock nearest
+C vendor-stock nearest
+expect-same fingerprint
+H vendor-price nearest
+C vendor-price nearest

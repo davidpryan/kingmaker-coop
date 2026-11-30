@@ -1,0 +1,23 @@
+# Scenario: field-camp - a field trip (#140): the host takes the party to the bandit camp by the Thorn river with
+#   goto-area, and the vendor, sell-table, conversation, fight and container steps run there with whoever is there;
+#   then the party goes back to where it started. Run it with a run.txt of one line:
+#     scenarios: field-camp
+#   (or "scenarios: field-camp, field-cave"). Not part of "all".
+# Needs: the early save at Oleg's Trading Post (any save outside combat will do). Nothing else: each part looks
+#   first whether the area has what it needs and answers "skip: <reason>" when it has not, which skips only that
+#   part. If the area itself is not found the first part says so and every part is skipped ("not on a field trip").
+#   The game's internal area names can only be read in a running game: the first steps of field-camp-go print the
+#   enter points that match (H goto-area list ...); put the exact name into field-camp-go.txt after the first run.
+# Changes the test copy: the trip leaves co-op saves in the camp and, at the end, one back at the start, with what
+#   the trip did (gold, items, experience, dead bandits). Restore the copies' save afterwards if later runs must
+#   start from the old state.
+# Passing: no FAIL. In the result: the client was in step after each goto-area (it loads the host's save), the
+#   vendor steps PASS with the camp's merchant, the fight part's "C clog-count lines" reports lines > 0, and
+#   field-home ends with "H where" back in the area the run started in. Parts listed as SKIP name what was missing.
+include field-camp-go
+include field-vendor
+include field-sell
+include field-dialog
+include field-fight
+include field-loot
+include field-home

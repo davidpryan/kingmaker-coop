@@ -1,0 +1,18 @@
+# Scenario: field-cave - a field trip (#140): the host takes the party to the Old Sycamore (kobolds and mites) with
+#   goto-area; the fight, container, loot-window, floor and trap steps run there; then the party goes back to where
+#   it started. Run it with a run.txt of one line:
+#     scenarios: field-cave
+#   Not part of "all".
+# Needs: as field-camp (the early save, outside combat). Each part answers "skip: <reason>" when the area has not
+#   got what it needs. The party is protected with the game's invulnerability cheat buff during the trip (the early
+#   party is level 1-2; a wipe would end the run).
+# Changes the test copy: as field-camp (saves on the way, dead enemies, loot taken).
+# Passing: no FAIL. The fight part PASSes its enemy steps and "C clog-count lines" reports lines > 0; the container
+#   and loot-window parts run or name what was missing; "H part-state" and "C part-state" name the same part of the
+#   area; trap steps PASS or are SKIPped with "no trap within 40 m"; field-home ends back where the run started.
+include field-cave-go
+include field-fight
+include field-loot
+include field-lootwin
+include field-traps
+include field-home
