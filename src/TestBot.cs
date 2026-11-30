@@ -549,7 +549,13 @@ namespace KingmakerCoop
                     float.TryParse(p[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out limit);
                     _checkStep = n; _checkDeadline = _clock + limit; _lastReport = "(no state check arrived)";
                 }
-                else if (p[0] == "end") { Say("the host finished the run: " + p[2]); Finish(true); }
+                else if (p[0] == "end")
+                {
+                    // The end of an earlier run can still be on its way when this copy has already started the next
+                    // one (it saw the new run.txt first): that is not this run's end.
+                    if (!p[2].StartsWith("run " + _runId + " ", StringComparison.Ordinal)) { Say("ignored the end of another run: " + p[2]); continue; }
+                    Say("the host finished the run: " + p[2]); Finish(true);
+                }
             }
             if (_session.Mode == SessionMode.Offline && inPhase > 5)
             {

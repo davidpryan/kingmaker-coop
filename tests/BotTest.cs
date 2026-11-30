@@ -193,7 +193,7 @@ static class BotTest
             runUntil(150, () => resultOf("inc1") != null);
             string[] ri = resultOf("inc1") != null ? File.ReadAllLines(resultOf("inc1")) : new string[0];
             Check(ri.Length > 0 && ri[0].Contains("finished: 7 passed, 0 failed") && ri.Contains("SCENARIO main: 2 passed, 0 failed") && ri.Contains("SCENARIO outer: 2 passed, 0 failed") && ri.Contains("SCENARIO alpha: 3 passed, 0 failed"),
-                "include works in run.txt and in scenario files, and the lines after it count for the outer scenario again (" + string.Join(" | ", ri.Where(l => !l.StartsWith("METRICS")).Take(5).ToArray()) + ")");
+                "include works in run.txt and in scenario files, and the lines after it count for the outer scenario again (" + string.Join(" | ", ri.Where(l => !l.StartsWith("METRICS")).Take(5).ToArray()) + (ri.Length == 0 ? "no result; " + b1.Status + " / " + b2.Status : "") + ")");
             Check(ri.Count(l => l.StartsWith("METRICS scenario:")) == 6, "per-scenario metrics for main, outer and alpha");
         }
         finally
