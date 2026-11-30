@@ -562,6 +562,7 @@ namespace KingmakerCoop
             _playerPhases.Clear(); _reportedPhase.Clear(); _joining.Clear(); _saveDelivered.Clear();
             _loadingHostSave = false; _phaseSent = "";
             ReleaseLoadPause();
+            ReleaseMenuPause("the session ended");   // #251: never left paused for a host that is gone
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
             _byeReason = "";
             _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _memoryCampaign = null; _memoryText = null; _memoryCheckAt = 0; _helloAt.Clear(); _strangers.Clear(); _closedConns.Clear();
@@ -718,6 +719,7 @@ namespace KingmakerCoop
             try { TravelFollowTick(); } catch (Exception ex) { _followPoint = null; _game.Log("Co-op: following the host's area change failed: " + ex.Message); }   // #187
             PauseWhileOutTick();   // #109: before the two below, which compare the game's pause with what they last saw
             LoadPauseTick();
+            MenuPauseTick();   // #251: before SyncPause, so the mod's own pause and its end are not sent as a player's
             SyncPause();
 
             _now += dt;
@@ -961,6 +963,13 @@ namespace KingmakerCoop
         {
             _hostPaused = paused;
             if (!_game.InGame) return;
+            if (_menuPauseOwned)
+            {
+                // #251: a pause from the others makes this copy's pause theirs (the host's window closing leaves it on);
+                // an unpause from them leaves the window's pause in place until the host closes it.
+                if (paused) { _menuPauseOwned = false; MenuPauseLog("Co-op: a player paused while this copy waited for the host's window; the pause is theirs now"); }
+                else if (_game.Paused) { _lastPaused = true; return; }
+            }
             _lastPaused = paused;
             if (_game.Paused != paused) _game.Paused = paused;
         }
@@ -1820,6 +1829,7 @@ namespace KingmakerCoop
         void NotePauseBy(int playerId, bool paused)
         {
             if (!FeatureSwitches.On(FeatureSwitches.WhoPaused) || !_game.InGame || _game.Paused == paused) return;
+            if (_menuPauseOwned && !paused) return;   // #251: this copy stays paused with the host's window; nothing changes here
             if (_now - _loadNoteAt < 3 && !string.IsNullOrEmpty(LoadPauseNotice)) return;   // the host's loading pause or its end: its note says why
             string who = playerId == HostId && Mode == SessionMode.Client ? HostName() : PlayerName(playerId);
             PauseByNotice = (paused ? "Paused by " : "Unpaused by ") + who;
@@ -4337,7 +4347,107 @@ namespace KingmakerCoop
             if (now == "") _playerAct.Remove(player.Id); else _playerAct[player.Id] = now;
         }
 
-        void ResetActivity() { _sentAct = ""; _hostAct = ""; _actSentAt = -1000; _hostActSince = -1000; _playerAct.Clear(); }
+        void ResetActivity() { _sentAct = ""; _hostAct = ""; _actSentAt = -1000; _hostActSince = -1000; _playerAct.Clear(); _menuPauseOwned = false; _menuPauseOverruled = false; _menuPauseCode = ""; MenuPausesTaken = 0; }
+
+        // ---- player 2 pauses with the host's window (#251, the owner's decision on #55)
+        //
+        // The host's world stops in a full-screen window or the Esc menu, so a joined copy pauses too, with a pause the
+        // mod owns (as the host's loading pause is): it is not sent to the others (SyncPause's _lastPaused is set with
+        // it), and the mod takes it off only while it is still the mod's. Anyone's pause during it makes it theirs, and
+        // the host closing its window leaves it on. A player who unpauses here plays on, and this copy is not paused
+        // again until the host has closed the window. It is let go at once when the host is back, goes out of focus
+        // only, loads, shows the game-over screen, goes quiet, leaves or is lost, or the switch goes off; a copy that
+        // goes into a loading screen forgets it (it takes the host's pause on arrival, as always). Client only.
+        // Needs the host's activity codes ("hostwindows" on both copies); off with "menupause".
+
+        /// <summary>#251, client: this copy is paused now because the host is in a window, and that pause is still the mod's.</summary>
+        public bool MenuPauseActive { get { return _menuPauseOwned; } }
+        /// <summary>#251: the newest line about the pause with the host's window ("" before the first).</summary>
+        public string MenuPauseNotice { get; private set; } = "";
+        /// <summary>#251: counts each new MenuPauseNotice meant for the screen (the game layer shows each once).</summary>
+        public int MenuPauseSerial { get; private set; }
+        /// <summary>#251: how many times this session paused with the host's window.</summary>
+        public int MenuPausesTaken { get; private set; }
+        /// <summary>#251: the host's window must have been open this long (as this copy heard it) before this copy pauses.</summary>
+        public const double MenuPauseAfter = 0.5;
+        /// <summary>#251: a pause taken is kept this long while the host is out of its game (a save written from its window).</summary>
+        public double MenuPauseLoadHold = 15;
+
+        bool _menuPauseOwned, _menuPauseOverruled;
+        string _menuPauseCode = "";
+
+        void MenuPauseTick()
+        {
+            if (Mode != SessionMode.Client) { _menuPauseOwned = false; _menuPauseOverruled = false; return; }
+            string act = HostActivity;
+            string stop = null;   // why this copy must not be paused with the host's window now
+            if (!_welcomed || !PhaseRules.IsJoined(_phase.Current)) stop = "not joined";
+            else if (!FeatureSwitches.On(FeatureSwitches.MenuPause) || !FeatureSwitches.On(FeatureSwitches.HostWindows)) stop = "pausing with the host's windows was switched off";
+            else if (_now - _lastHeardHost > HostQuietSeconds) stop = "no word from the host";
+            else if (_hostLoading)
+            {
+                // The host writes a save from its window (a few seconds out of its game) or loads one. A pause already
+                // taken is kept for a short save; nothing new is taken; a longer absence (a load, the main menu) lets go.
+                if (_menuPauseOwned && _game.InGame && _wasInGame && _game.Paused && _hostAwaySince >= 0 && _now - _hostAwaySince <= MenuPauseLoadHold) return;
+                stop = "the host is loading or at the main menu";
+            }
+            else if (act == "") stop = "the host is back in the game";
+            else if (Activity.IsGameOver(act)) stop = "the host is " + Activity.Describe(act);
+            else if (!Activity.PausesClient(act)) stop = "the host is back in the game (" + Activity.Describe(act) + ")";
+            if (stop != null)
+            {
+                _menuPauseOverruled = false;
+                ReleaseMenuPause(stop);
+                return;
+            }
+            if (!_game.InGame || !_wasInGame)
+            {
+                // A loading screen here (or the frame of arrival, before SyncPause takes the host's pause): forgotten.
+                if (_menuPauseOwned) { _menuPauseOwned = false; MenuPauseLog("Co-op: this copy is loading; its pause with the host's window is forgotten (it takes the host's pause on arrival)"); }
+                return;
+            }
+            bool paused = _game.Paused;
+            if (_menuPauseOwned)
+            {
+                if (!paused)
+                {
+                    // The player unpaused here: they play on. Nothing is sent (the others were never paused by this).
+                    _menuPauseOwned = false; _menuPauseOverruled = true; _lastPaused = false;
+                    MenuPauseSay("Co-op: Unpaused here while the host is " + Activity.Describe(act) + "; not pausing again until they close it");
+                }
+                else if (act != _menuPauseCode) { _menuPauseCode = act; MenuPauseLog("Co-op: still paused: the host is " + Activity.Describe(act)); }
+                return;
+            }
+            if (_menuPauseOverruled || paused || _game.StoryBusy || HostActivitySeconds < MenuPauseAfter) return;
+            _game.Paused = true;
+            _lastPaused = true;   // SyncPause: not this player's pause, not sent
+            _menuPauseOwned = true; _menuPauseCode = act; MenuPausesTaken++;
+            MenuPauseSay("Co-op: " + Activity.MenuPauseLine(act));
+        }
+
+        /// <summary>#251: the pause with the host's window is let go; the game is unpaused if it is still the mod's pause.</summary>
+        void ReleaseMenuPause(string why)
+        {
+            if (!_menuPauseOwned) return;
+            _menuPauseOwned = false;
+            bool undone = false;
+            try
+            {
+                if (_game.InGame && _game.Paused && !_hostPaused) { _game.Paused = false; undone = true; }
+            }
+            catch (Exception ex) { _game.Log("Co-op: could not unpause after the host's window: " + ex.Message); }
+            if (undone) _lastPaused = false;
+            MenuPauseSay("Co-op: " + (undone ? "Unpaused" : "No longer paused for the host's window") + ": " + why);
+        }
+
+        void MenuPauseSay(string line)
+        {
+            MenuPauseNotice = line.StartsWith("Co-op: ") ? line.Substring(7) : line;
+            MenuPauseSerial++;
+            _game.Log(line);
+        }
+
+        void MenuPauseLog(string line) { _game.Log(line); }
 
         /// <summary>Client: the host's window on the light (at least yellow while its world is stopped).</summary>
         SyncLightInfo ActivityTint(SyncLightInfo light)
@@ -4345,7 +4455,7 @@ namespace KingmakerCoop
             if (light.Level == 0 || Mode != SessionMode.Client) return light;
             string act = HostActivity;
             if (act == "" || _hostLoading || !PhaseRules.IsJoined(_phase.Current)) return light;
-            return Light(Activity.StopsWorld(act) ? Math.Max(2, light.Level) : light.Level, light.Text + " | " + Activity.HostLine(act));
+            return Light(Activity.StopsWorld(act) ? Math.Max(2, light.Level) : light.Level, light.Text + " | " + Activity.HostLine(act) + (_menuPauseOwned ? "; your game is paused with it" : ""));
         }
 
         // ---- the sync light
@@ -6489,6 +6599,8 @@ namespace KingmakerCoop
         public const string FrameCost = "framecost";
         /// <summary>Thread "activity" (#55): tell the other copies about this copy's windows and menus.</summary>
         public const string HostWindows = "hostwindows";
+        /// <summary>#251 (the owner's decision on #55): a joined copy pauses while the host is in a window or the Esc menu.</summary>
+        public const string MenuPause = "menupause";
         /// <summary>Thread "copyitem" (#90, step 1 of #17): a scroll or recipe a joined player copies is copied by the host's game.</summary>
         public const string CopyItem = "copyitem";
         /// <summary>Thread "whopaused" (#35): name who paused or unpaused, on screen.</summary>
@@ -6573,7 +6685,8 @@ namespace KingmakerCoop
             F(Toggles, "Toggle abilities reach the host", "both", "Power Attack, Rage, performances and other toggles a player switches are switched on the host too; off: they stay on your copy only (the host's buffs take them off again)"),
             F(SaveHold, "Hold orders while the host saves", "host", "orders, pick-ups and requests (toggles, vendor deals, exits, level-ups, items put away) that arrive while the host writes a save are carried out once it is back (15 s at most; same area where it matters); off: they are dropped or refused as before"),
             F(FrameCost, "Frame cost meter", "both", "times the mod's own work each frame and counts bytes per message type; one log line every 5 minutes, the table in 'Save my logs' (changes nothing in the game; about 1-2 us a frame); off: not measured"),
-            F(HostWindows, "Show the other copies' windows", "both", "each copy tells the others when its game stands still in a full-screen window or the Esc menu, or is not in focus; shown on the light and once on screen (report only, nothing is paused); off: not sent and not shown"),
+            F(HostWindows, "Show the other copies' windows", "both", "each copy tells the others when its game stands still in a full-screen window or the Esc menu, or is not in focus; shown on the light and once on screen (this switch pauses nothing; 'Pause with the host's menus' does); off: not sent and not shown"),
+            F(MenuPause, "Pause with the host's menus", "client", "while the host is in the inventory, character sheet, level-up, another full-screen window or the Esc menu (its game stands still there), your game pauses too and unpauses when they close it, with a line saying why; Space plays on; needs 'Show the other copies' windows' on both copies; off: your game runs on"),
             F(WhoPaused, "Say who paused", "both", "when another player's pause or unpause reaches your game, one line on screen says who (report only); off: only the pause itself"),
             F(CopyItem, "Copy scrolls and recipes on the host", "both", "a scroll you copy into a spellbook, or a recipe you learn, is copied by the host's game and the learned spell is sent back, so it survives the host's saves and the scroll is used up once; off: copied on your copy only as before (lost with the host's next save)"),
             F(PartyMemory, "Remember who controls whom", "host", "the host keeps a small file per campaign of which player had which characters, and gives them back when that player joins a later session; off: forgotten when hosting stops"),
