@@ -1,0 +1,34 @@
+# Scenario: dialog-crossed (issue #148) - both players click in a conversation at the same moment, and the client
+#   clicks twice.
+# Needs: the Oleg's Trading Post save, and someone with a conversation to offer (`H people`; see dialog-check);
+#   "Quiet crossed conversation clicks" on (default) on both copies.
+# Passing: every step PASS. The client's click right after the host's is for a line the host has left: if it was
+#   "continue" the host drops it with one log line and no warning ("dlgcross-quiet" reports 0 refusals, and
+#   "H dlgcross-quiet" counts the drop); if it was a real answer the only refusal is the note "the host had already
+#   answered this line". The client's double click sends one request ("repeated clicks held here 1").
+#   Both copies show the same cue afterwards. If the conversation ends early, later answers FAIL with
+#   "no conversation is open here".
+H assign 0 C
+wait 2
+H people
+H talk 1 now
+wait 4
+C dlgcross-mark
+H answer 0
+C answer 0
+wait 4
+C dlgcross-quiet
+H dlgcross-quiet
+H dialog-state
+C dialog-state
+expect-same cue
+C answer 0
+C answer 0
+wait 4
+C dlgcross-quiet
+H dialog-state
+C dialog-state
+expect-same cue
+H end-dialog
+wait 3
+expect-instep 20

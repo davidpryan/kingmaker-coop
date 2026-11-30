@@ -1632,6 +1632,7 @@ namespace KingmakerCoop
             if (Session.Mode == SessionMode.Client)
             {
                 if (!Session.Welcomed) return true;   // SendGame would drop the request and the answer would be lost
+                if (!DlgcrossAskDue(v["cue"], answer.name)) return false;   // thread "dlgcross" (#148): one request per line in 2 s
                 Session.SendGame("dialog.ask", v);   // the host decides; its answer comes back to everyone
                 return false;
             }
@@ -1644,6 +1645,7 @@ namespace KingmakerCoop
         public void OnDialogStop()
         {
             _announcedDialog = null;
+            _dlgcrossGate.Forget();   // thread "dlgcross" (#148): the next conversation's first click is always sent
             if (ApplyingRemote || !Mirroring || Session.Mode != SessionMode.Host) return;
             Session.SendGame("dialog.end", new Dictionary<string, string>());
         }
@@ -1751,8 +1753,11 @@ namespace KingmakerCoop
                 var dialogs = Dialogs;
                 if (answer == null || dialogs.Dialog == null || GuidOf(dialogs.CurrentCue) != Value(v, "cue") || !(IsSystemAnswer(answer) || dialogs.Answers.Contains(answer)))
                 {
+                    // thread "dlgcross" (#148): a crossed "continue" is dropped without a refusal (null); the rest is refused in plain words
+                    string why = DlgcrossHostReason(answer != null, answer != null && IsSystemAnswer(answer), dialogs.Dialog != null, GuidOf(dialogs.CurrentCue) == Value(v, "cue"), Value(v, "name"), fromPlayer);
+                    if (why == null) return;
                     Log("Answer '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + " is not available here now; ignored");
-                    Session.Refuse(fromPlayer, dialogs.Dialog == null ? "the conversation is over on the host" : "the conversation moved on: that answer is no longer offered on the host");
+                    Session.Refuse(fromPlayer, why);
                     return;
                 }
                 Log("Answer '" + answer.name + "' chosen by " + Session.PlayerName(fromPlayer));
@@ -2651,6 +2656,7 @@ namespace KingmakerCoop
             { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
             { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
+            { string dlgcross = DlgcrossBotAction(w, session); if (dlgcross != null) return dlgcross; }   // thread "dlgcross" (#148)
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
             { string localrefuse = LocalRefuseBotAction(w, session); if (localrefuse != null) return localrefuse; }   // thread "localrefuse" (#38)
             { string copyitem = CopyitemBotAction(w, session); if (copyitem != null) return copyitem; }   // thread "copyitem" (#90)
