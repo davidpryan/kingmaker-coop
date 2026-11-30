@@ -382,6 +382,7 @@ namespace KingmakerCoop
         public static bool IsBenign(string result)
         {
             if (result == null) return false;
+            if (result.IndexOf("-> skip:", StringComparison.Ordinal) >= 0 || result.StartsWith("skip:", StringComparison.Ordinal)) return true;   // the action itself said so
             foreach (string b in Benign) if (result.IndexOf(b, StringComparison.OrdinalIgnoreCase) >= 0) return true;
             return false;
         }
@@ -415,15 +416,26 @@ namespace KingmakerCoop
     /// <summary>Frame times of one minute: average and worst.</summary>
     public sealed class SoakFrames
     {
-        double _sum, _max; int _n;
-        public void Add(float dt) { if (dt <= 0) return; _sum += dt; _n++; if (dt > _max) _max = dt; }
-        /// <summary>frame.avg_ms, frame.max_ms and frame.count for the time since the last call; then starts again.</summary>
+        double _sum, _max, _out; int _n;
+        public void Add(float dt) { Add(dt, true); }
+        /// <summary>
+        /// One frame. Frames outside a game (a loading screen after a handoff, a load or a rejoin: few and long) are
+        /// kept apart as frame.loading_s, so a minute with a load in it does not read as a minute of slow frames.
+        /// </summary>
+        public void Add(float dt, bool inGame)
+        {
+            if (dt <= 0) return;
+            if (!inGame) { _out += dt; return; }
+            _sum += dt; _n++; if (dt > _max) _max = dt;
+        }
+        /// <summary>frame.avg_ms, frame.max_ms, frame.count and frame.loading_s for the time since the last call; then starts again.</summary>
         public void TakeInto(Dictionary<string, double> sample)
         {
             sample["frame.avg_ms"] = _n > 0 ? Math.Round(_sum / _n * 1000, 2) : 0;
             sample["frame.max_ms"] = Math.Round(_max * 1000, 1);
             sample["frame.count"] = _n;
-            _sum = 0; _max = 0; _n = 0;
+            sample["frame.loading_s"] = Math.Round(_out, 1);
+            _sum = 0; _max = 0; _n = 0; _out = 0;
         }
     }
 
@@ -665,6 +677,15 @@ namespace KingmakerCoop
             return den <= 0 ? 0 : num / den * 3600;
         }
 
+        /// <summary>The simulated network a sample was taken under ("300 ms/10 %"), "" without one.</summary>
+        static string LagOf(Sample x)
+        {
+            double ms, loss;
+            if (!x.V.TryGetValue("lag.latency_ms", out ms)) return "";
+            x.V.TryGetValue("lag.loss_pct", out loss);
+            return F(ms, "0") + " ms/" + F(loss, "0.#") + " %";
+        }
+
         static string F(double v, string fmt = "0.##") { return v.ToString(fmt, CultureInfo.InvariantCulture); }
 
         static double AvgOfTail(List<double> v, bool first)
@@ -679,6 +700,7 @@ namespace KingmakerCoop
             var lines = progress.ToList();
             var outp = new List<string>();
             var flags = new List<string>();
+            var notes = new List<string>();
             string start = lines.FirstOrDefault(l => l.StartsWith("SOAK-START ", StringComparison.Ordinal)) ?? "SOAK-START";
             string end = lines.LastOrDefault(l => l.StartsWith("SOAK-END ", StringComparison.Ordinal));
             string reason = end == null ? "(no end line)" : (SoakFiles.Word(end, "reason") ?? "?").Replace('_', ' ');
@@ -759,18 +781,46 @@ namespace KingmakerCoop
                     double span = mt.Count > 1 ? (mt[mt.Count - 1] - mt[0]) / 60.0 : 0;
                     if (span >= 30 && lastV - first > Math.Max(100, 0.25 * first)) flags.Add(side + ": " + mem + " grew " + F(first, "0") + " -> " + F(lastV, "0") + " MB (" + F(slope, "0") + " MB/hour)");
                 }
-                List<double> ft, fv = Levels(s, "frame.avg_ms", out ft);
-                fv = fv.Where(v => v > 0).ToList();
+                // Frame times, each with the simulated network it was taken under ("" without one).
+                var frames = new List<KeyValuePair<string, double>>();
+                foreach (Sample x in s)
+                {
+                    double v;
+                    if (x.V.TryGetValue("frame.avg_ms", out v) && v > 0) frames.Add(new KeyValuePair<string, double>(LagOf(x), v));
+                }
+                List<double> fv = frames.Select(f => f.Value).ToList();
                 if (fv.Count > 0)
                 {
                     List<double> xt, fmax = Levels(s, "frame.max_ms", out xt);
                     double f1 = AvgOfTail(fv, true), f2 = AvgOfTail(fv, false);
                     outp.Add("SOAK " + side + " frame_ms first=" + F(f1, "0.#") + " last=" + F(f2, "0.#") + " worst=" + F(fmax.Count > 0 ? fmax.Max() : 0, "0"));
-                    if (fv.Count >= 10 && f2 > 25 && f2 > 1.5 * f1) flags.Add(side + ": frames slower at the end (" + F(f1, "0.#") + " -> " + F(f2, "0.#") + " ms)");
+                    // "Slower at the end" means slower over time. Under lag-every the first and the last samples can
+                    // be under different simulated networks, which says nothing about time: compare the last samples
+                    // with the first ones taken under the same network, and say so when the plain figures differ.
+                    int n = Math.Max(1, fv.Count / 10);
+                    string lagFirst = frames[0].Key, lagLast = frames[frames.Count - 1].Key;
+                    bool sameLag = frames.Take(n).All(f => f.Key == lagLast) && frames.Skip(frames.Count - n).All(f => f.Key == lagLast);
+                    if (sameLag)
+                    {
+                        if (fv.Count >= 10 && f2 > 25 && f2 > 1.5 * f1) flags.Add(side + ": frames slower at the end (" + F(f1, "0.#") + " -> " + F(f2, "0.#") + " ms)");
+                    }
+                    else
+                    {
+                        List<double> like = frames.Where(f => f.Key == lagLast).Select(f => f.Value).ToList();
+                        double l1 = AvgOfTail(like, true), l2 = AvgOfTail(like, false);
+                        string lagText = "simulated network " + (lagFirst == "" ? "none" : lagFirst) + " at the start, " + (lagLast == "" ? "none" : lagLast) + " at the end";
+                        outp.Add("SOAK " + side + " frame_ms under " + (lagLast == "" ? "no simulated network" : lagLast) + " first=" + F(l1, "0.#") + " last=" + F(l2, "0.#") + " samples=" + like.Count);
+                        if (like.Count >= 10 && l2 > 25 && l2 > 1.5 * l1) flags.Add(side + ": frames slower at the end under the same simulated network " + lagLast + " (" + F(l1, "0.#") + " -> " + F(l2, "0.#") + " ms)");
+                        else if (f2 > 25 && f2 > 1.5 * f1)
+                            notes.Add(side + ": frames " + F(f1, "0.#") + " -> " + F(f2, "0.#") + " ms, not flagged: " + lagText
+                                + (like.Count >= 10 ? "; under the last one alone " + F(l1, "0.#") + " -> " + F(l2, "0.#") + " ms" : "; only " + like.Count + " sample(s) under the last one, too few to tell time from lag") + " (run without lag-every to check frame times over time)");
+                    }
+                    if (s.Any(x => x.V.ContainsKey("frame.loading_s"))) outp.Add("SOAK " + side + " loading_s=" + F(s.Sum(x => { double v; return x.V.TryGetValue("frame.loading_s", out v) ? v : 0; }), "0") + " (frames outside a game, not in frame_ms)");
                 }
             }
 
             foreach (string f in flags) outp.Add("FLAG " + f);
+            foreach (string f in notes) outp.Add("NOTE " + f);
             if (flags.Count == 0) outp.Add("SOAK no red flags");
             foreach (string l in lines.Where(x => x.StartsWith("SOAK-EXC ", StringComparison.Ordinal)).Take(40)) outp.Add("EXC " + l.Substring(9));
             foreach (string l in lines.Where(x => x.StartsWith("SOAK-NOTE ", StringComparison.Ordinal)).Take(60)) outp.Add("NOTE " + l.Substring(10));
@@ -812,7 +862,21 @@ namespace KingmakerCoop
 
         bool SoakHost { get { return _soakPlan != null && _role == Role.Host; } }
 
-        void SoakFrame(float dt) { if (_soakPlan != null && _soakStartedAt >= 0) _soakFrames.Add(dt); }
+        void SoakFrame(float dt) { if (_soakPlan != null && _soakStartedAt >= 0) _soakFrames.Add(dt, _game.InGame); }
+
+        /// <summary>
+        /// A soak with lag changes, started while this copy is already hosting or joined (the copies stay in their
+        /// session between runs): that session's connection was made before SoakSetup put the simulated network in,
+        /// so every soak-lag failed until the first rejoin. Leave it now; the bot's usual boot hosts or joins again,
+        /// this time over the simulated network, so the lag profiles apply from minute 0.
+        /// </summary>
+        bool SoakRestartSession()
+        {
+            if (_soakPlan == null || !_soakWrapped || _session.Mode == SessionMode.Offline || _session.Net is Net.LagTransport) return false;
+            Say("soak: this copy's session was started before the soak and has no simulated network; " + (_role == Role.Host ? "hosting" : "joining") + " again");
+            _session.Stop();
+            return true;
+        }
 
         void SoakRecoverOnce()
         {

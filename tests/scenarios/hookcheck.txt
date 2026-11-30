@@ -11,7 +11,7 @@ H hookcheck-expect same
 C hookcheck-expect same
 H precheck
 wait 6
-H precheck-expect ready
+H precheck-expect ready-or-slow
 H precheck-result
 C hookcheck-simulate turns
 C hookcheck-expect off

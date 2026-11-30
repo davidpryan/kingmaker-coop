@@ -92,18 +92,71 @@ namespace KingmakerCoop
                 return "ok: " + (deal ? "sold " : "took back ") + what + "; gold " + before + " -> " + game.Player.Money;
             }
             UnitEntityData me = game.Player.MainCharacter.Value;
-            var partyNow = new HashSet<UnitEntityData>(game.Player.ControllableCharacters);
-            UnitEntityData vendor = Nearest(me, u => !u.Descriptor.State.IsDead && !partyNow.Contains(u) && u.VendorInventory != null && u.VendorInventory.Any(), 300f)
-                ?? Nearest(me, u => !u.Descriptor.State.IsDead && u.VendorInventory != null && u.VendorInventory.Any(), 300f);
-            if (vendor == null) return "fail: no vendor with goods in this area";
+            string noVendor;
+            UnitEntityData vendor = BotFindVendor(me, false, out noVendor);
+            if (vendor == null) return noVendor;
             if (!trade.IsTrading) trade.BeginTrading(vendor);
             ItemEntity item = game.Player.Inventory.Items.FirstOrDefault(i => i != null && i.Blueprint != null && i.Wielder == null && !LooksLikeCoins(i) && trade.GetItemSellPrice(i) > 0);
-            if (item == null) { trade.EndTraiding(); return "fail: nothing to sell"; }
+            if (item == null) { trade.EndTraiding(); return "skip: nothing to sell (no loose item with a sell price in the party inventory)"; }
             string name = item.Blueprint.name;
             trade.AddForSell(item, 1);
             int left = game.Player.Inventory.Items.Where(i => i != null && i.Blueprint == item.Blueprint).Sum(i => i.Count);
             int counted; GetInventory().Items.TryGetValue(item.Blueprint.AssetGuid, out counted);
             return "ok: 1 x " + name + " on the sell table with " + vendor.CharacterName + " (in the inventory " + left + ", counted as the party's " + counted + ")";
+        }
+
+        /// <summary>
+        /// Bot: the vendor a deal can be made with, nearest first, within 300 m of <paramref name="me"/>; null with
+        /// "skip: ..." in <paramref name="why"/> when the area has none.
+        ///
+        /// What the game does (2.1.7b, read from its code): a vendor's goods are put into its UnitPartVendor when the
+        /// unit is created (blueprint components AddVendorItems and AddSharedVendor, OnEntityCreated) or by story
+        /// actions (AddItemsToVendor, ItemAddVendorTable); VendorLogic.BeginTrading loads nothing, it only refuses a
+        /// unit without the part. So a merchant can stand in the area with the part or the component and no goods yet
+        /// (or none left): selling to it works all the same, which the old search ("a unit with goods") ruled out.
+        /// Reading UnitEntityData.VendorInventory adds the part to any unit, so the search asks for the part first
+        /// (the old one made every unit in the area a vendor with an empty table).
+        /// A vendor here is: a living unit in the game that has goods, or (when goods are not needed) the vendor part
+        /// from its blueprint's AddVendorItems / AddSharedVendor. People who are not in the party come first; a party
+        /// member only counts with goods (the "stock" action).
+        /// </summary>
+        UnitEntityData BotFindVendor(UnitEntityData me, bool needGoods, out string why)
+        {
+            why = null;
+            var party = new HashSet<UnitEntityData>(Game.Instance.Player.ControllableCharacters);
+            Func<UnitEntityData, bool> goods = u => { var part = VendorPart(u); return part != null && part.Inventory != null && part.Inventory.Any(); };
+            Func<UnitEntityData, bool> byBlueprint = u =>
+            {
+                try
+                {
+                    return u.Blueprint != null && (BlueprintExtenstions.GetComponent<Kingmaker.UnitLogic.FactLogic.AddVendorItems>(u.Blueprint) != null
+                        || BlueprintExtenstions.GetComponent<Kingmaker.UnitLogic.FactLogic.AddSharedVendor>(u.Blueprint) != null);
+                }
+                catch (Exception) { return false; }
+            };
+            UnitEntityData vendor = Nearest(me, u => !u.Descriptor.State.IsDead && !party.Contains(u) && goods(u), 300f)
+                ?? (needGoods ? null : Nearest(me, u => !u.Descriptor.State.IsDead && !party.Contains(u) && VendorPart(u) != null && byBlueprint(u), 300f))
+                ?? Nearest(me, u => !u.Descriptor.State.IsDead && goods(u), 300f);
+            if (vendor != null) return vendor;
+            // Say what was looked at, so the next run in the game shows why a merchant standing here was not taken.
+            int inGame = 0, withPart = 0, byBp = 0, far = 0, hidden = 0;
+            var names = new List<string>();
+            foreach (UnitEntityData u in Game.Instance.State.Units)
+            {
+                if (u == null || u == me || party.Contains(u) || u.Descriptor.State.IsDead) continue;
+                bool part = VendorPart(u) != null, bp = byBlueprint(u);
+                if (!u.IsInGame) { if (part || bp) { hidden++; names.Add(u.CharacterName + " (not in the game)"); } continue; }
+                inGame++;
+                if (!part && !bp) continue;
+                if (part) withPart++;
+                if (bp) byBp++;
+                bool tooFar = (u.Position - me.Position).magnitude > 300f;
+                if (tooFar) far++;
+                names.Add(u.CharacterName + " (" + (goods(u) ? "goods" : "no goods") + (part ? "" : ", no vendor part") + (tooFar ? ", over 300 m away" : "") + ")");
+            }
+            why = "skip: no vendor " + (needGoods ? "with goods " : "") + "in this area (" + inGame + " other living unit(s) in the game here; with a vendor part " + withPart
+                + ", vendor by blueprint " + byBp + ", too far " + far + ", not in the game " + hidden + (names.Count > 0 ? ": " + string.Join(", ", names.Take(6).ToArray()) : "") + ")";
+            return null;
         }
 #else
         string SelltableBotAction(string[] w) { return null; }

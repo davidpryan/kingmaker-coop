@@ -173,6 +173,34 @@ static class SoakTest
         Check(flag("guard tripped") && flag("exception(s) in the log") && flag("frames slower") && flag("many failed steps"), "a guard trip, exceptions, slower frames and many failed steps are flagged (" + string.Join(" | ", rb.Where(l => l.StartsWith("FLAG")).ToArray()) + ")");
         Check(rb.Contains("EXC side=host exception Co-op: snapshot failed: NullReferenceException"), "problem log lines are listed");
         Check(rb.Any(l => l.StartsWith("FAILED m=50 kind=walk.host")), "failed steps are listed");
+        // frames: a load is kept out of the frame average; "slower at the end" compares like with like under lag-every
+        var fr = new SoakFrames();
+        for (int i = 0; i < 100; i++) fr.Add(0.01f, true);
+        fr.Add(5f, false); fr.Add(3f, false); fr.Add(0f, true);
+        var fs = new Dictionary<string, double>(); fr.TakeInto(fs);
+        Check(fs["frame.avg_ms"] == 10 && fs["frame.count"] == 100 && fs["frame.max_ms"] == 10 && fs["frame.loading_s"] == 8, "frames outside a game (a loading screen) are counted apart, not as slow frames (" + fs["frame.avg_ms"] + " ms, " + fs["frame.loading_s"] + " s)");
+        Func<Func<int, string>, Func<int, int>, List<string>> lagSoak = (lag, ms) =>
+        {
+            var l = new List<string> { "SOAK-START id=soak-3 pid=5 started=x plan=minutes=12" };
+            for (int m = 0; m <= 12; m++) l.Add(Min("host", m, m * 60, "statecheck.done=" + (m * 6) + " frame.avg_ms=" + ms(m) + " frame.max_ms=120 frame.loading_s=" + (m == 5 ? 20 : 0) + " " + lag(m)));
+            l.Add("SOAK-END reason=time_is_up_(12_minutes)");
+            return SoakReport.Build(l);
+        };
+        // the run seen in the game: four profiles of three minutes, 11 ms at the start, 99 ms under 300/100/10 at the end
+        List<string> rl = lagSoak(m => "lag.latency_ms=" + new[] { 0, 80, 150, 300 }[Math.Min(3, m / 3)] + " lag.loss_pct=" + new[] { 0, 1, 5, 10 }[Math.Min(3, m / 3)], m => m < 9 ? 11 : 99);
+        Check(!rl.Any(l => l.StartsWith("FLAG") && l.Contains("frames slower")) && rl.Any(l => l.StartsWith("NOTE host: frames 11 -> 99 ms, not flagged: simulated network 0 ms/0 % at the start, 300 ms/10 % at the end")),
+            "slower frames under another simulated network than at the start are a note, not a red flag (" + string.Join(" | ", rl.Where(l => l.Contains("frames") || l.Contains("frame_ms")).ToArray()) + ")");
+        Check(rl.Any(l => l == "SOAK host frame_ms under 300 ms/10 % first=99 last=99 samples=4") && rl.Any(l => l.StartsWith("SOAK host loading_s=20 ")), "the report gives the frame times under the last simulated network alone, and the seconds spent loading");
+        // the same network all the way and frames slower: still flagged, as without lag
+        List<string> rs = lagSoak(m => "lag.latency_ms=80 lag.loss_pct=1", m => m < 9 ? 11 : 99);
+        Check(rs.Any(l => l.StartsWith("FLAG host: frames slower at the end (11 -> 99 ms)")), "slower frames under one unchanged simulated network are still flagged (" + string.Join(" | ", rs.Where(l => l.StartsWith("FLAG")).ToArray()) + ")");
+        // profiles that come round again: slower within the last profile's own samples is flagged
+        var cyc = new List<string> { "SOAK-START id=soak-4 pid=5 started=x plan=minutes=80" };
+        for (int m = 0; m <= 80; m++) cyc.Add(Min("host", m, m * 60, "frame.avg_ms=" + (m < 60 ? 12 : 90) + " frame.max_ms=100 lag.latency_ms=" + (m / 10 % 2 == 0 ? 300 : 0) + " lag.loss_pct=0"));
+        cyc.Add("SOAK-END reason=time_is_up_(80_minutes)");
+        List<string> rc = SoakReport.Build(cyc);
+        Check(rc.Any(l => l == "FLAG host: frames slower at the end under the same simulated network 300 ms/0 % (12 -> 90 ms)"), "with profiles that come round again, a slowdown within the last profile's own samples is flagged (" + string.Join(" | ", rc.Where(l => l.StartsWith("FLAG") || l.StartsWith("NOTE")).ToArray()) + ")");
+        Check(SoakStats.IsBenign("C loot-chest 0 -> skip: no container with anything in it within 40 m of X") && SoakStats.IsBenign("H foo -> skip: whatever") && !SoakStats.IsBenign("H foo -> fail: whatever"), "a step the action itself skipped counts as skipped in a soak, not failed");
         Check(SoakFiles.Decode(SoakFiles.Encode(new Dictionary<string, double> { { "a b", 1.5 }, { "c", -2 } })).SequenceEqual(new Dictionary<string, double> { { "a_b", 1.5 }, { "c", -2 } }), "samples survive encoding");
     }
 
@@ -313,6 +341,27 @@ static class SoakTest
             clientGame.Counters["soak.dialog"] = 0;
             string[] rs = resultOf() != null ? File.ReadAllLines(resultOf()) : new string[0];
             Check(rs.Length > 0 && rs[0].Contains("stopped early") && rs.Any(l => l == "FLAG stopped early: client: a conversation is open (the soak does not choose answers)"), "a conversation on the client stops the soak and says why (" + (rs.Length > 0 ? rs[0] : "no result; " + b1.Status + " / " + b2.Status) + ")");
+
+            Console.WriteLine("(soak bot (b2) at " + watch.Elapsed.TotalSeconds.ToString("0") + " s)");
+            // (b2) a soak with lag changes started while both copies are still in a session made before it (as the
+            // copies are between runs in the game): both leave and come back over the simulated network, so the
+            // first soak-lag works on both (seen in the game: every soak-lag failed until the first rejoin)
+            foreach (string f in Directory.GetFiles(auto, "result-soak-*.txt")) File.Delete(f);
+            s1.Stop(); s2.Stop();
+            runUntil(5, () => false);
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "prelag\nH pause\nH unpause\n");
+            runUntil(150, () => File.Exists(Path.Combine(auto, "done-prelag-601.txt")) && File.Exists(Path.Combine(auto, "done-prelag-602.txt")));
+            bool plainBefore = s1.Mode != SessionMode.Offline && s2.Mode != SessionMode.Offline && !(s1.Net is LagTransport) && !(s2.Net is LagTransport);
+            int donesBefore = Directory.GetFiles(auto, "done-soak-*-601.txt").Length;
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "soak: 1 seed 4 lag-every 1 profiles 4/1/0 handoff=0 save=0 rest=0 rejoin=0\n");
+            File.SetLastWriteTimeUtc(Path.Combine(auto, "run.txt"), DateTime.UtcNow.AddSeconds(7));
+            runUntil(400, () => Directory.GetFiles(auto, "done-soak-*-601.txt").Length > donesBefore && Directory.GetFiles(auto, "done-soak-*-602.txt").Length > donesBefore);
+            string[] rl = resultOf() != null ? File.ReadAllLines(resultOf()) : new string[0];
+            string lagLine = rl.FirstOrDefault(l => l.StartsWith("SOAK action chaos.lag ")) ?? "(no chaos.lag line)";
+            Check(plainBefore, "before the soak both copies are in a session without a simulated network");
+            Check(rl.Length > 0 && rl[0].Contains("finished:") && lagLine.Contains("ok=3 ") && lagLine.EndsWith("failed=0"), "a soak started inside an older session restarts it: the first soak-lag works on both copies and the check after it passes (" + (rl.Length > 0 ? rl[0] : "no result; " + b1.Status + " / " + b2.Status) + " | " + lagLine + ")");
+            Check(g1.Logs.Concat(g2.Logs).Count(l => l.Contains("has no simulated network; hosting again") || l.Contains("has no simulated network; joining again")) == 2, "both copies say that they leave the older session for the soak");
+            Check(!rl.Any(l => l.StartsWith("FAILED") && l.Contains("no simulated network")), "no soak-lag fails for want of a simulated network");
 
             Console.WriteLine("(soak bot (c) at " + watch.Elapsed.TotalSeconds.ToString("0") + " s)");
             // (c) a soak line that cannot be read is refused without starting anything

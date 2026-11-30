@@ -64,6 +64,25 @@ namespace KingmakerCoop
                 : "The host is " + d + ".";
         }
 
+        /// <summary>
+        /// The bot's "expect-host-activity &lt;code|none|none-or-away&gt;": "ok: ..." or "fail: ...". "none" is the host in
+        /// the game with its window focused. "none-or-away" also passes when the host's window merely lacks focus, as
+        /// it always does for one of two copies on one machine; a window or the Esc menu (which stop the host's world)
+        /// still fail it, so it hides nothing the scenario is about.
+        /// </summary>
+        public static string ExpectHost(string want, string actual)
+        {
+            want = want ?? ""; actual = actual ?? "";
+            if (want == "none") want = None;
+            if (want == "none-or-away")
+            {
+                if (actual == None) return "ok: the host is in the game";
+                if (actual == Away) return "ok: the host is in the game, its window not focused ('away' is accepted here)";
+                return "fail: the host's activity is '" + actual + "', not none or away";
+            }
+            return actual == want ? "ok: the host is " + (want == None ? "in the game" : Describe(want)) : "fail: the host's activity is '" + actual + "', not '" + want + "'";
+        }
+
         /// <summary>The game's full-screen window kind (its enum name) as a code.</summary>
         public static string FromWindowKind(string kind)
         {

@@ -54,7 +54,7 @@ namespace KingmakerCoop
             return Activity.None;
         }
 
-        /// <summary>Bot: "activity" (this copy's and the host's codes, and the light), "expect-host-activity <code|none>",
+        /// <summary>Bot: "activity" (this copy's and the host's codes, and the light), "expect-host-activity <code|none|none-or-away>",
         /// "fullscreen <kind|off>" (raises the game's own full-screen event, as a window's show and hide do: StaticCanvas
         /// starts or stops the FullScreenUi mode; no window is drawn).</summary>
         string ActivityBotAction(string[] w, Session session)
@@ -66,8 +66,7 @@ namespace KingmakerCoop
             if (w[0] == "expect-host-activity")
             {
                 if (session == null || session.Mode != SessionMode.Client) return "fail: not a joined client";
-                string want = w.Length > 1 && w[1] != "none" ? w[1] : "";
-                return session.HostActivity == want ? "ok: the host is " + (want == "" ? "in the game" : Activity.Describe(want)) : "fail: the host's activity is '" + session.HostActivity + "', not '" + want + "'";
+                return Activity.ExpectHost(w.Length > 1 ? w[1] : "none", session.HostActivity);
             }
             if (w[0] == "fullscreen")
             {
