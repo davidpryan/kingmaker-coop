@@ -2147,6 +2147,54 @@ static class PrecheckTest {
 
     static bool Has(List<PrecheckLine> lines, int mark, string text) { return lines.Any(l => l.Mark == mark && l.Text.Contains(text)); }
 
+    // Issue #226: lines and the summary stay readable with other mods' patches and many difficulty differences, and a
+    // problem both copies see is one line to fix, not one per copy.
+    static void RunLong()
+    {
+        var a = Facts(); var b = Facts("0.6.1");
+        a["diff"] = DifficultyRules.Format("enemy", "Normal", "stats", "None", "damage", "1", "crits", "Normal", "deathdoor", "on", "truedeath", "off", "restheal", "on", "encumbrance", "on", "autolevel", "Off");
+        b["diff"] = DifficultyRules.Format("enemy", "Challenging", "stats", "Somewhat stronger", "damage", "1.5", "crits", "Weak", "deathdoor", "off", "truedeath", "on", "restheal", "off", "encumbrance", "off", "autolevel", "All");
+        a["diffmode"] = "custom"; b["diffmode"] = "custom";
+        var patches = new List<ForeignPatch>();
+        for (int i = 0; i < 12; i++) patches.Add(new ForeignPatch { Owner = "BagOfTricks", Kind = i == 7 ? "prefix" : i % 2 == 0 ? "prefix" : "postfix", Method = "Kingmaker.UnitLogic.Commands.Base.UnitCommand.Method" + i.ToString("00"), Label = "the co-op hook number " + i, Core = i == 7 });
+        for (int i = 0; i < 8; i++) patches.Add(new ForeignPatch { Owner = "CallOfTheWild", Kind = "transpiler", Method = "Kingmaker.RuleSystem.Rules.RuleSkillCheck.OnTrigger" + i, Label = "skill checks " + i, Core = false });
+        ForeignRules.ToFacts(patches, a); ForeignRules.ToFacts(patches, b);
+        var localA = PrecheckRules.Local(a, false); var localB = PrecheckRules.Local(b, false);
+        // what the other copy sends as its own problems: its local ones and, as measured in the issue, what its comparison found
+        b["fix"] = PrecheckRules.FixList(localB.Concat(PrecheckRules.Compare(b, a, "Ann")).ToList());
+        var all = localA.Concat(PrecheckRules.Compare(a, b, "Bob")).ToList();
+        string longest = all.OrderByDescending(l => l.Text.Length).First().Text, sum = PrecheckRules.Summary(all);
+        Check(all.Max(l => l.Text.Length) <= 320, "no line of the check is longer than 320 characters (longest " + all.Max(l => l.Text.Length) + ": " + longest + ")");
+        Check(sum.Length <= 240, "the summary stays one readable line (" + sum.Length + ": " + sum + ")");
+        Check(all.Count(l => l.Mark == PrecheckLine.Fix && l.Text.IndexOf("ifficulty options differ", StringComparison.Ordinal) >= 0) == 1, "a difference both copies see is one line to fix, not one per copy");
+        Check(all.Count(l => l.Mark == PrecheckLine.Fix && l.Text.Contains("different co-op mod versions")) == 1 && !all.Any(l => l.Mark == PrecheckLine.Fix && l.Text.StartsWith("Bob's copy: different mod versions")),
+            "the same for the mod versions, which each copy words with its own value first");
+        Check(all.Count(l => l.Mark == PrecheckLine.Fix && l.Text.Contains("BagOfTricks")) == 1 && all.Count(l => l.Mark == PrecheckLine.Fix && l.Text.Contains("CallOfTheWild")) == 1, "another mod both copies run is one line to fix per mod");
+        PrecheckLine bag = all.First(l => l.Mark == PrecheckLine.Fix && l.Text.Contains("BagOfTricks"));
+        Check(bag.Text.StartsWith("BagOfTricks also changes 12 methods the co-op mod relies on: prefix on Kingmaker.UnitLogic.Commands.Base.UnitCommand.Method07 (the co-op h... and 11 more (all in the log). Its prefix can skip")
+            && bag.Text.EndsWith("try without BagOfTricks"), "a mod's line names its serious patch first, more while there is room, then how many are left, and keeps the advice (" + bag.Text + ")");
+        Check(all.Any(l => l.Mark == PrecheckLine.Note && l.Text == "Bob's copy: BagOfTricks also changes 12 methods the co-op mod relies on with 12 patches, listed in that copy's window (may break co-op on that copy)"),
+            "the other copy's patches are one short line per mod: the count and whether any is serious");
+        PrecheckLine diff = all.First(l => l.Mark == PrecheckLine.Fix && l.Text.Contains("ifficulty options differ"));
+        Check(diff.Short == "difficulty options differ (enemy difficulty, enemy stat adjustment +7)" && diff.Text.StartsWith("Difficulty options differ: Enemy difficulty: Normal here, Challenging for Bob; ") && diff.Text.Contains("; and ") && diff.Text.Contains(" more. Set the same under Options > Difficulty")
+            && diff.Text.Contains("custom difficulty"), "nine differing options: the first few with their values, the rest as a number (" + diff.Text + ")");
+        Check(sum.StartsWith("Fix: different mod versions (0.6.2 / 0.6.1); ") && sum.Contains("other mod BagOfTricks") && sum.Contains("other mod CallOfTheWild") && sum.Contains("difficulty options differ") && !sum.Contains("Bob: "), "the summary names each problem once (" + sum + ")");
+
+        // a problem only the other copy has is still listed as theirs
+        var c = Facts(); var d2 = Facts();
+        d2["fix"] = "hooks 80 of 88\ndifferent mod builds (x / y)";
+        var cmp = PrecheckRules.Compare(c, d2, "Bob");
+        Check(Has(cmp, PrecheckLine.Fix, "Bob's copy: hooks 80 of 88") && Has(cmp, PrecheckLine.Fix, "Bob's copy: different mod builds (x / y)"), "a problem only the other copy reports is still listed as theirs");
+        Check(PrecheckRules.ProblemKey("different mod versions (0.8.2 / 0.8.1)") == PrecheckRules.ProblemKey("Different mod versions (0.8.1 / 0.8.2)") && PrecheckRules.ProblemKey("DLC Tieflings differs") != PrecheckRules.ProblemKey("DLC Varnhold differs") && PrecheckRules.ProblemKey(null) == "",
+            "a problem is told apart by its words, not by the values in brackets");
+        Check(PrecheckRules.Few(new[] { "a", "b", "c", "d", "e" }, 3, 100, ", ", " (x)") == "a, b, c and 2 more (x)" && PrecheckRules.Few(new[] { "a", "b" }, 3, 100, "; ", "") == "a; b" && PrecheckRules.Few(new[] { "aaaaaaaaaa", "bbbbbbbbbb", "c" }, 3, 15, "; ", "") == "aaaaaaaaaa; and 2 more"
+            && PrecheckRules.Few(new[] { new string('x', 200) }, 3, 15, ", ", "").Length == 40 && PrecheckRules.Few(null, 3, 10, ", ", "") == "", "the first few of a list: by count and by length, always at least one");
+        var twenty = new List<PrecheckLine>();
+        for (int i = 0; i < 7; i++) twenty.Add(PrecheckLine.ToFix("a problem with a rather long description of what is wrong, number " + i + " of several that were found", "x"));
+        string s7 = PrecheckRules.Summary(twenty);
+        Check(s7.Length <= 240 && s7.StartsWith("Fix: a problem with") && s7.EndsWith(" more") && PrecheckRules.Summary(new List<PrecheckLine> { PrecheckLine.ToFix(new string('y', 400), "x") }).Length <= 240, "a summary of long problems names fewer of them and counts the rest (" + s7.Length + ": " + s7 + ")");
+    }
+
     // Issue #43: other mods by id, and the fingerprint of the game's content (blueprint ids).
     static void RunContent()
     {
@@ -2262,7 +2310,7 @@ static class PrecheckTest {
             "a player must be InStep, the host Hosting");
 
         RunContent();   // issue #43
-        RunDifficulty();   // issue #150
+        RunDifficulty(); RunLong();   // issue #150
 
         // ---- offline: local only, at once
         var lone = new PrecheckExchange(new Session(new FakeGame("pl")), () => Clock) { LocalFacts = () => Facts() };
