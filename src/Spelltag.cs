@@ -256,6 +256,66 @@ namespace KingmakerCoop
         }
     }
 
+    /// <summary>Thread "spellprep" (#198, step 1 of #15): a list of slot addresses, "addr,addr,..." sorted (the second slots of two-slot spells).</summary>
+    public static class SlotList
+    {
+        public static string Encode(IEnumerable<SlotAddr> addrs)
+        {
+            if (addrs == null) return "";
+            var list = new List<SlotAddr>(addrs);
+            list.Sort();
+            var sb = new StringBuilder();
+            foreach (SlotAddr a in list)
+            {
+                if (sb.Length > 0) sb.Append(',');
+                sb.Append(a.Encode());
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>Reads a list. "" or null is an empty list (an older copy sends none); a bad entry gives null.</summary>
+        public static HashSet<SlotAddr> Parse(string text)
+        {
+            var set = new HashSet<SlotAddr>();
+            if (string.IsNullOrEmpty(text)) return set;
+            foreach (string entry in text.Split(','))
+            {
+                SlotAddr a;
+                if (!SlotAddr.TryParse(entry, out a)) return null;
+                set.Add(a);
+            }
+            return set;
+        }
+    }
+
+    /// <summary>
+    /// Thread "spellprep" (#198, step 1 of #15): which spellbooks changed and have been quiet long enough to send.
+    /// A book is touched on every change; it is due once nothing touched it for QuietSeconds, so a burst of clicks
+    /// in the spellbook window gives one message with the final table. Game-free; the caller supplies the clock.
+    /// </summary>
+    public sealed class PrepDebounce
+    {
+        public const double QuietSeconds = 1.0;
+        readonly Dictionary<string, double> _touched = new Dictionary<string, double>(StringComparer.Ordinal);
+
+        public int Count { get { return _touched.Count; } }
+        public bool Pending(string key) { return key != null && _touched.ContainsKey(key); }
+        public void Touch(string key, double now) { if (!string.IsNullOrEmpty(key)) _touched[key] = now; }
+        public void Clear() { _touched.Clear(); }
+
+        /// <summary>The keys quiet for QuietSeconds (or touched "in the future": the clock was reset), sorted; they are forgotten.</summary>
+        public List<string> Due(double now)
+        {
+            var due = new List<string>();
+            if (_touched.Count == 0) return due;
+            foreach (KeyValuePair<string, double> kv in _touched)
+                if (now - kv.Value >= QuietSeconds || now < kv.Value) due.Add(kv.Key);
+            foreach (string key in due) _touched.Remove(key);
+            due.Sort(string.CompareOrdinal);
+            return due;
+        }
+    }
+
     /// <summary>Thread "copyitem" (#90): one spell a spellbook gained (a copied scroll): the book's guid, the spell level, the spell's guid.</summary>
     public sealed class LearnedSpell
     {
