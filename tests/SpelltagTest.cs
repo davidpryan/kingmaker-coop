@@ -12,7 +12,7 @@ static class SpelltagTest {
     const string Book = "aaaabbbbccccddddeeeeffff00001111";
 
     public static int Run() {
-        try { Refs(); CastTags(); Slots(); Tables(); Customs(); Bad(); }
+        try { Refs(); CastTags(); Slots(); Tables(); Customs(); Bad(); Picks(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "SPELLTAG PASSED" : "SPELLTAG: " + failed + " FAILED");
         return failed;
@@ -135,6 +135,51 @@ static class SpelltagTest {
         Check(CustomList.Encode(null) == "" && CustomList.Parse("") != null && CustomList.Parse("").Count == 0, "an empty custom list is the empty string");
         var extra = CustomList.Parse("3=" + A + "*1*2*0*x=later");
         Check(extra != null && extra.Count == 1 && extra[0].Key == 3 && extra[0].Value.Equals(new SpellRef(A, 1, 2, 0)), "unknown trailing fields of a custom entry are ignored");
+    }
+
+    // Thread "spellcast" (step 2 of #16): the field a cast order carries, and which of the copy's spells it stands for.
+    static void Picks()
+    {
+        Check(SpellPick.CastField(Book, 0, 0, 0, false, true) == Book && SpellPick.CastField(Book, 0, 0, 0, false, false) == Book,
+            "a plain spellbook cast sends the bare book guid, switch on or off (unchanged from before)");
+        Check(SpellPick.CastField("", 0, 0, 0, false, true) == "" && SpellPick.CastField(null, 4, 4, 0, false, true) == "",
+            "an ability without a spellbook sends the empty field, as before (the item tag still follows)");
+        Check(SpellPick.CastField(Book, 4, 4, 0, false, true) == "spell:" + Book + ":4*4*0:-", "a metamagic cast sends the tag");
+        Check(SpellPick.CastField(Book, 4, 4, 0, false, false) == Book, "switch off: a metamagic cast sends the bare book guid, as before");
+        Check(SpellPick.CastField(Book, 4, 4, 0, true, true) == Book && SpellPick.CastField(Book, 0, 0, 0, true, true) == Book,
+            "a converted cast (variant, spontaneous conversion) is left to step 3: bare book guid, as before");
+
+        var plain = new SpellRef(A); var emp = new SpellRef(A, 1, 2, 0); var quick = new SpellRef(A, 4, 4, 0);
+        string why;
+        var book = new List<SpellCandidate>
+        {
+            new SpellCandidate(plain, SpellPick.Slot, true),      // 0
+            new SpellCandidate(emp, SpellPick.Slot, false),       // 1: spent
+            new SpellCandidate(emp, SpellPick.Slot, true),        // 2
+            new SpellCandidate(new SpellRef(B), SpellPick.Slot, true),
+            new SpellCandidate(emp, SpellPick.Custom),            // 4
+            new SpellCandidate(quick, SpellPick.Custom),          // 5
+            new SpellCandidate(plain, SpellPick.Known),           // 6
+            null,
+        };
+        Check(SpellPick.Choose(book, emp, true, false, out why) == 2 && why == null, "a tagged order picks the metamagic slot that is not spent, not the plain one and not the spent one");
+        Check(SpellPick.Choose(book, plain, true, false, out why) == 0, "a plain spell picks its own prepared slot");
+        Check(SpellPick.Choose(book, quick, true, false, out why) == -1 && why.Contains("not with that metamagic"),
+            "a cast needs the prepared slot: the custom spell alone is refused, naming the metamagic (" + why + ")");
+        Check(SpellPick.Choose(book, quick, false, false, out why) == 5, "for preparing (not a cast) the custom spell is the answer");
+        book[2].Available = false;
+        Check(SpellPick.Choose(book, emp, true, false, out why) == -1 && why.Contains("used up"), "every slot with that metamagic spent: refused as used up (" + why + ")");
+        Check(SpellPick.Choose(book, emp, false, false, out why) == 4, "not a cast: the custom spell stands in for the spent slots");
+        book[0].Available = false;
+        Check(SpellPick.Choose(book, plain, true, false, out why) == 6, "a plain spell without a ready slot falls back to the known spell (as before this step; the game then refuses the cast)");
+
+        var sorc = new List<SpellCandidate> { new SpellCandidate(plain, SpellPick.Known), new SpellCandidate(new SpellRef(A, 4, 3, 0), SpellPick.Custom), new SpellCandidate(quick, SpellPick.Custom) };
+        Check(SpellPick.Choose(sorc, quick, true, true, out why) == 2, "a spontaneous book casts the custom spell with the same mask, cost and heighten level");
+        Check(SpellPick.Choose(sorc, plain, true, true, out why) == 0, "a spontaneous book's plain spell is the known spell");
+        Check(SpellPick.Choose(sorc, new SpellRef(A, 2, 3, 0), true, true, out why) == -1 && why.Contains("not written"), "a metamagic version the host's book lacks is refused (" + why + ")");
+        Check(SpellPick.Choose(sorc, new SpellRef(B), true, true, out why) == -1 && why.Contains("not known"), "an unknown spell is refused (" + why + ")");
+        Check(SpellPick.Choose(null, plain, true, true, out why) == -1 && SpellPick.Choose(sorc, null, true, true, out why) == -1 && SpellPick.Choose(new List<SpellCandidate>(), emp, true, true, out why) == -1,
+            "nothing to choose from, or nothing wanted, is -1 and never throws");
     }
 
     static void Bad()
