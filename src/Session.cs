@@ -531,6 +531,7 @@ namespace KingmakerCoop
             _byeReason = "";
             _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _strangers.Clear(); _closedConns.Clear();
             _hostLoading = false; _hostAwaySince = -1; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
+            ResetActivity();   // thread "activity"
             _net = null;
             Warnings.Clear(); _lastResync.Clear();
             Mode = SessionMode.Offline;
@@ -1030,7 +1031,7 @@ namespace KingmakerCoop
                     if (m.Text == RepairDataTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { OnRecoverMessage(m.Text, m.Values, player.Id, conn); break; }
                     if (m.Text == SaveFailedTopic) { NoteSaveFailed(player, m.Values); break; }
-                    if (m.Text == AliveTopic) { string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); break; }
+                    if (m.Text == AliveTopic) { string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
                     break;
 
@@ -1169,7 +1170,7 @@ namespace KingmakerCoop
                     if (m.Text == RepairDataTopic) { if (_welcomed) OnRepairData(m.Values); break; }
                     if (m.Text == RepairAskTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { if (_welcomed) OnRecoverMessage(m.Text, m.Values, HostId, _hostConn); break; }
-                    if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteAlive(_hostPeer, m.Values); break; }
+                    if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteAlive(_hostPeer, m.Values); NoteHostActivity(m.Values); break; }
                     if (m.Text == RefusedTopic) { if (!_welcomed || !NoteRefusal(m.Values)) break; }
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
@@ -2697,7 +2698,7 @@ namespace KingmakerCoop
             if (Mode == SessionMode.Host)
             {
                 if (inGame && _sentAliveInGame == false) _backInGameAt = _now;   // just out of a loading screen: count silence from here
-                if (_connToPlayer.Count > 0 && (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame)) SendAlive(inGame);
+                if (_connToPlayer.Count > 0 && (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame || ActivityDue())) SendAlive(inGame);
                 StrangersTick();
                 foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
                 {
@@ -2725,7 +2726,7 @@ namespace KingmakerCoop
                 return;
             }
             if (inGame && _sentAliveInGame == false) _backInGameAt = _now;   // this copy just finished loading: count from here
-            if (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame) SendAlive(inGame);
+            if (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame || ActivityDue()) SendAlive(inGame);
             double silent = _now - Math.Max(_lastHeardHost, _backInGameAt);
             double lost = _hostLoading || !inGame ? HostLostLoadingSeconds : HostLostSeconds;
             if (silent > lost) { LoseHost(false, "no word from the host for " + (int)silent + " s"); return; }
@@ -2866,12 +2867,81 @@ namespace KingmakerCoop
             CatchUpsAsked = CatchUpsApplied = CatchUpsFixed = CatchUpFallbacks = ReadySavesMade = ReadySavesSent = DiffReportsWritten = 0;
         }
 
+        // ---- what the other copies are doing (thread "activity", issue #55 step 1)
+        //
+        // The game layer sets LocalActivity every frame (an Activity code: a full-screen window, the Esc menu, "away"
+        // for out of focus, "" for none). A change goes out on the next frame's keep-alive (at most every
+        // ActivityMinGap s; the regular keep-alive always carries the newest), as "act". Report only.
+
+        const double ActivityMinGap = 0.5;
+        string _localAct = "", _sentAct = "", _hostAct = "";
+        double _actSentAt = -1000, _hostActSince = -1000;
+        readonly Dictionary<int, string> _playerAct = new Dictionary<int, string>();
+
+        /// <summary>This copy's activity code (set by the game layer every frame; "" when none).</summary>
+        public string LocalActivity
+        {
+            get { return _localAct; }
+            set { _localAct = FeatureSwitches.On(FeatureSwitches.HostWindows) ? Activity.Clean(value) : ""; }
+        }
+
+        /// <summary>Client: the host's activity code ("" none or unknown); HostActivitySeconds: for how long.</summary>
+        public string HostActivity { get { return Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.HostWindows) ? _hostAct : ""; } }
+        public double HostActivitySeconds { get { return HostActivity == "" ? 0 : _now - _hostActSince; } }
+
+        /// <summary>Host: a player's activity code ("" none).</summary>
+        public string PlayerActivity(int playerId)
+        {
+            string a;
+            return Mode == SessionMode.Host && FeatureSwitches.On(FeatureSwitches.HostWindows) && _playerAct.TryGetValue(playerId, out a) ? a : "";
+        }
+
+        bool ActivityDue() { return _localAct != _sentAct && _now - _actSentAt >= ActivityMinGap; }
+
+        void StampActivity(Dictionary<string, string> v)
+        {
+            if (_localAct != _sentAct) _actSentAt = _now;
+            _sentAct = _localAct;
+            if (_localAct != "") v["act"] = _localAct;   // absent: nothing (what older builds send, too)
+        }
+
+        void NoteHostActivity(Dictionary<string, string> v)
+        {
+            string a;
+            string now = v.TryGetValue("act", out a) ? Activity.Clean(a) : "";
+            if (now == _hostAct) return;
+            if (now != "" || _hostAct != "") _game.Log("Co-op: the host " + (now == "" ? "is back in the game (was " + Activity.Describe(_hostAct) + ")" : "is " + Activity.Describe(now)));
+            _hostAct = now;
+            _hostActSince = _now;
+        }
+
+        void NotePlayerActivity(PlayerInfo player, Dictionary<string, string> v)
+        {
+            string a, old;
+            string now = v.TryGetValue("act", out a) ? Activity.Clean(a) : "";
+            if (!_playerAct.TryGetValue(player.Id, out old)) old = "";
+            if (now == old) return;
+            _game.Log("Co-op: " + player.Name + (now == "" ? " is back in the game (was " + Activity.Describe(old) + ")" : " is " + Activity.Describe(now)));
+            if (now == "") _playerAct.Remove(player.Id); else _playerAct[player.Id] = now;
+        }
+
+        void ResetActivity() { _sentAct = ""; _hostAct = ""; _actSentAt = -1000; _hostActSince = -1000; _playerAct.Clear(); }
+
+        /// <summary>Client: the host's window on the light (at least yellow while its world is stopped).</summary>
+        SyncLightInfo ActivityTint(SyncLightInfo light)
+        {
+            if (light.Level == 0 || Mode != SessionMode.Client) return light;
+            string act = HostActivity;
+            if (act == "" || _hostLoading || !PhaseRules.IsJoined(_phase.Current)) return light;
+            return Light(Activity.StopsWorld(act) ? Math.Max(2, light.Level) : light.Level, light.Text + " | " + Activity.HostLine(act));
+        }
+
         // ---- the sync light
 
         /// <summary>What the corner light shows: Level 0 = nothing to show, 1 green, 2 yellow, 3 red.</summary>
         public struct SyncLightInfo { public int Level; public string Text; }
 
-        public SyncLightInfo SyncLight { get { return GuardTint(SyncLightCore); } }
+        public SyncLightInfo SyncLight { get { return GuardTint(ActivityTint(SyncLightCore)); } }
 
         /// <summary>Thread "guard": a paused automatic action turns a green light yellow and is named on it.</summary>
         SyncLightInfo GuardTint(SyncLightInfo light)
@@ -2915,6 +2985,8 @@ namespace KingmakerCoop
                     else if (!_playerLight.TryGetValue(kv.Value.Id, out code)) code = "none";
                     int l; string words = LightWords(code, out l);
                     if (l > 1) said.Add(kv.Value.Name + " " + words);
+                    string act = PlayerActivity(kv.Value.Id);   // thread "activity": shown, the colour is unchanged
+                    if (act != "") said.Add(kv.Value.Name + " " + Activity.Describe(act));
                     level = Math.Max(level, l);
                 }
                 if (HandoffPending) { level = Math.Max(level, 2); said.Insert(0, "sending a save"); }
@@ -3425,6 +3497,7 @@ namespace KingmakerCoop
         {
             var v = new Dictionary<string, string> { { "ingame", inGame ? "1" : "0" }, { "t", Num(_now) } };
             if (Mode == SessionMode.Client) v["ph"] = _phase.Current.ToString();   // thread "phases": this player's phase for the host
+            StampActivity(v);   // thread "activity": "act", this copy's window or menu
             if (!double.IsNaN(peer.TheirT)) { v["et"] = Num(peer.TheirT); v["eh"] = Num(_now - peer.GotAt); peer.TheirT = double.NaN; }   // each echoed once
             return v;
         }
@@ -4761,6 +4834,8 @@ namespace KingmakerCoop
             Toggles = "toggles", SaveHold = "savehold";
         /// <summary>Thread "framecost" (#28): the frame-cost meter.</summary>
         public const string FrameCost = "framecost";
+        /// <summary>Thread "activity" (#55): tell the other copies about this copy's windows and menus.</summary>
+        public const string HostWindows = "hostwindows";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -4792,6 +4867,7 @@ namespace KingmakerCoop
             F(Toggles, "Toggle abilities reach the host", "both", "Power Attack, Rage, performances and other toggles a player switches are switched on the host too; off: they stay on your copy only (the host's buffs take them off again)"),
             F(SaveHold, "Hold orders while the host saves", "host", "orders and pick-ups that arrive while the host writes a save are carried out once it is back (same area, 15 s at most); off: they are dropped as before"),
             F(FrameCost, "Frame cost meter", "both", "times the mod's own work each frame and counts bytes per message type; one log line every 5 minutes, the table in 'Save my logs' (changes nothing in the game; about 1-2 us a frame); off: not measured"),
+            F(HostWindows, "Show the other copies' windows", "both", "each copy tells the others when its game stands still in a full-screen window or the Esc menu, or is not in focus; shown on the light and once on screen (report only, nothing is paused); off: not sent and not shown"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>

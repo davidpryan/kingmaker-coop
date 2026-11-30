@@ -91,7 +91,7 @@ namespace Kingmaker.Items.Slots { public class ItemSlot { public Kingmaker.Items
 namespace Kingmaker.AreaLogic.QuestSystem { using Kingmaker.Blueprints;
     public class QuestObjective { public BlueprintScriptableObject Blueprint; public int State; } public class Quest { public BlueprintScriptableObject Blueprint; public int State; public IEnumerable<QuestObjective> Objectives; }
     public class QuestBook { public IEnumerable<Quest> Quests; } public class UnlockableFlagsManager { public Dictionary<BlueprintUnlockableFlag, int> UnlockedFlags; public void Lock(BlueprintUnlockableFlag f) { } public void Unlock(BlueprintUnlockableFlag f) { } public void SetFlagValue(BlueprintUnlockableFlag f, int v) { } public int GetFlagValue(BlueprintUnlockableFlag f) { return 0; } } }
-namespace Kingmaker.GameModes { public enum GameModeType { None, Default, Pause, Dialog, Cutscene, GameOver, GlobalMap, Kingdom, KingdomSettlement, Rest } }
+namespace Kingmaker.GameModes { public enum GameModeType { None = 0, Default = 1, GlobalMap = 2, Dialog = 3, Pause = 4, FullScreenUi = 5, EscMode = 6, Cutscene = 7, Rest = 8, Kingdom = 9, GameOver = 10, BugReport = 11, KingdomSettlement = 12, CutsceneGlobalMap = 13 } }   // the real values (2.1.7b)
 namespace Kingmaker.Utility {
     using Kingmaker.EntitySystem.Entities;
     public class TargetWrapper { public UnitEntityData Unit; public UnityEngine.Vector3 Point; public TargetWrapper(UnitEntityData u) { } public TargetWrapper(UnityEngine.Vector3 p, float? orientation = null) { } }

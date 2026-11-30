@@ -222,6 +222,7 @@ namespace KingmakerCoop
             LeaveTick(); Framecost.Lap(FcLeave, ref _fc);
             PrecheckTick(); Framecost.Lap(FcPrecheck, ref _fc);
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
+            try { ActivityTick(session); } catch (Exception ex) { Once("activity-tick", "Co-op: window and menu watcher failed: " + ex.Message); }   // thread "activity" (#55)
             bool inGame = InGame;
             Framecost.Lap(FcOther, ref _fc);
             if (inGame) TraceFlags(); Framecost.Lap(FcTraceFlags, ref _fc);
@@ -2620,6 +2621,7 @@ namespace KingmakerCoop
             { string hookcheck = HookcheckBotAction(w); if (hookcheck != null) return hookcheck; }
             { string blackbox = BlackboxBotAction(w, session); if (blackbox != null) return blackbox; }
             { string perf = FramecostBotAction(w); if (perf != null) return perf; }   // thread "framecost"
+            { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;
