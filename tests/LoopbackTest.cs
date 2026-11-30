@@ -26,7 +26,7 @@ class FakeGame : IGame, IBotGame {
     public Action OnLoad; public string StoryFlag = "start"; public int Loads;
     public List<CommandMsg> Executed = new List<CommandMsg>(); public List<UnitSnapshot> Applied; public List<string> Logs = new List<string>();
     public string SaveFolder { get; set; }
-    public FakeGame(string n) { Name = n; InGame = true; AreaId = "Oleg"; SaveFolder = Path.Combine(Path.GetTempPath(), "cooptest-" + Guid.NewGuid().ToString("N"), n); Directory.CreateDirectory(SaveFolder); GameVersion = "2.1.7"; OtherMods = new List<string> { "TurnBased 1.0.9" }; PartyLevelSum = 12; GameHours = 100; }
+    public FakeGame(string n) { Name = n; InGame = true; AreaId = "Oleg"; SaveFolder = Path.Combine(TestTemp.New("game"), n); Directory.CreateDirectory(SaveFolder); GameVersion = "2.1.7"; OtherMods = new List<string> { "TurnBased 1.0.9" }; PartyLevelSum = 12; GameHours = 100; }
     public List<PartySlot> GetParty() { return new List<PartySlot> { new PartySlot { UnitId = "u-main", Name = "Baron" }, new PartySlot { UnitId = "u-amiri", Name = "Amiri" }, new PartySlot { UnitId = "u-linzi", Name = "Linzi" } }; }
     public int ThrowOnExecute;   // #47: the next N orders throw inside the 'game'
     public void Execute(CommandMsg c) { if (ThrowOnExecute > 0) { ThrowOnExecute--; throw new InvalidOperationException("fake game failure"); } Executed.Add(c); }
@@ -136,6 +136,43 @@ class RepairFakeGame : FakeGame, IStoryRepair {
     }
 }
 
+/// <summary>Issue #244: one temp folder per run of the suite. Every test asks here for its folders, and Main removes
+/// the lot at the end (also when a check failed or a suite threw), then checks that nothing is left.
+/// COOP_TEST_KEEP=1 (or COOP_BB_KEEP=1, the older name) keeps the folder and prints where it is.</summary>
+static class TestTemp {
+    public const string Prefix = "cooptest-run-";
+    public static readonly string Root = Path.Combine(Path.GetTempPath(), Prefix + Guid.NewGuid().ToString("N"));
+    static int _n;
+    public static bool Keep { get { return Environment.GetEnvironmentVariable("COOP_TEST_KEEP") == "1" || Environment.GetEnvironmentVariable("COOP_BB_KEEP") == "1"; } }
+    /// <summary>A fresh path under the run's folder. Not created: the caller decides whether it is a folder or a file.</summary>
+    public static string New(string tag) {
+        Directory.CreateDirectory(Root);
+        return Path.Combine(Root, tag + "-" + System.Threading.Interlocked.Increment(ref _n) + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+    }
+    /// <summary>Removes the run's folder and says how many checks failed (0 or 1).</summary>
+    public static int Finish() {
+        int bad = 0;
+        if (Keep) { Console.WriteLine("      [temp] kept on request: " + Root); }
+        else {
+            for (int i = 0; i < 5 && Directory.Exists(Root); i++) { try { Directory.Delete(Root, true); } catch (Exception) { System.Threading.Thread.Sleep(200); } }
+            bool gone = !Directory.Exists(Root);
+            Console.WriteLine((gone ? "ok   " : "FAIL ") + "[temp] the suite's temp folder is removed at the end (" + _n + " path(s) handed out)");
+            if (!gone) bad++;
+        }
+        bad += Sweep();
+        return bad;
+    }
+    /// <summary>Folders of runs that were killed before they could clean up: removed once they are a day old.</summary>
+    static int Sweep() {
+        try {
+            foreach (string d in Directory.GetDirectories(Path.GetTempPath(), Prefix + "*")) {
+                try { if (d != Root && (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(d)).TotalHours > 24) Directory.Delete(d, true); } catch (Exception) { }
+            }
+        } catch (Exception) { }
+        return 0;
+    }
+}
+
 static class LoopbackTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
@@ -147,6 +184,13 @@ static class LoopbackTest {
     static bool Ever(double seconds, Func<bool> bad, params Session[] s) { bool seen = false; for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); Thread.Sleep(6); seen |= bad(); } return seen; }
 
     static int Main() {
+        // #244: everything the suite puts on disk lives under one folder per run, removed here even when a suite throws
+        int bad = 0;
+        try { bad = MainBody(); }
+        finally { bad += TestTemp.Finish(); }
+        return bad;
+    }
+    static int MainBody() {
         // protocol round trip
         var cmd = new CommandMsg { UnitId = "u1", Kind = CommandKind.Ability, HasPoint = true, X = 1.5f, Y = -2, Z = 3, ApproachRadius = 0.3f, TargetUnitId = "t", AbilityGuid = "abc", SpellbookGuid = "sb" };
         var back = Protocol.Decode(Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd })).Command;
@@ -983,7 +1027,7 @@ static class LeaveTest {
 
         // 7. which co-op saves may go from a real saves folder
         {
-            string dir = Path.Combine(Path.GetTempPath(), "cooptest-saves-" + Guid.NewGuid().ToString("N"));
+            string dir = TestTemp.New("saves");
             Directory.CreateDirectory(dir);
             Func<string, string> at = f => Path.Combine(dir, f);
             var t0 = new DateTime(2026, 11, 28, 12, 0, 0);
@@ -1084,7 +1128,7 @@ static class PortraitTest {
         Check(!new[] { null, "", ".", "..", "../x", "a/b", "a\\b", "C:", "-x", "a b", "a.b", "~", "x\u0000", new string('a', 65), "été" }.Any(PortraitRules.IsSafeId), "path characters, dots, empty and long ids are refused");
         Check(PortraitRules.IsSafeFileName("Small.png") && PortraitRules.IsSafeFileName("Fulllength.PNG") && PortraitRules.IsSafeFileName("Medium.jpg")
             && !PortraitRules.IsSafeFileName("../Small.png") && !PortraitRules.IsSafeFileName("Small.exe") && !PortraitRules.IsSafeFileName("a/Small.png") && !PortraitRules.IsSafeFileName(".png"), "only plain image file names");
-        string root = Path.Combine(Path.GetTempPath(), "cooptest-portraits-" + Guid.NewGuid().ToString("N"));
+        string root = TestTemp.New("portraits");
         Check(PortraitRules.FolderFor(root, "0001") == Path.GetFullPath(Path.Combine(root, "0001")) && PortraitRules.FolderFor(root, "..") == null && PortraitRules.FolderFor(root, "a/b") == null && PortraitRules.FolderFor(null, "0001") == null, "a folder is always directly under the Portraits folder");
 
         // images
@@ -2294,7 +2338,7 @@ static class SwitchesTest {
         FeatureSwitches.SetAll(true);
         Check(FeatureSwitches.Parse(text).Count == 0 && FeatureSwitches.OffNames().SequenceEqual(new[] { "glide", "stash" }), "what the mod writes reads back the same");
 
-        string folder = Path.Combine(Path.GetTempPath(), "cooptest-switches-" + Guid.NewGuid().ToString("N"));
+        string folder = TestTemp.New("switches");
         Directory.CreateDirectory(folder);
         string file = Path.Combine(folder, "switches.txt");
         string line = FeatureSwitches.Load(file);
@@ -2787,7 +2831,7 @@ static class SaveStoreTest {
         ag.OnLoad = () => copyHost(ag); bg.OnLoad = () => copyHost(bg);
         Check(Session.HidePaths("Could not find a part of the path '/Users/Some One/Library/Saved Games/x.zks.part'.") == "Could not find a part of the path 'x.zks.part'.", "a quoted path with spaces keeps only the file name");
         Check(Session.HidePaths(@"Access to C:\Users\someone\Saved\Coop.zks is denied") == "Access to Coop.zks is denied" && Session.HidePaths("Disk full") == "Disk full", "a bare path keeps only the file name; plain text is unchanged");
-        string blocked = Path.Combine(Path.GetTempPath(), "cooptest-" + Guid.NewGuid().ToString("N") + "-notafolder");
+        string blocked = TestTemp.New("notafolder");
         File.WriteAllText(blocked, "a file where the save folder should be");
         try {
             host.StartHost(port, "Hosty"); a.Join("127.0.0.1", port, "Ann"); b.Join("127.0.0.1", port, "Ben"); Fast(20, host, a, b);
@@ -2802,7 +2846,7 @@ static class SaveStoreTest {
             Check(a.SaveStoreProblem != null && a.SaveNotice.Contains("Out of step?") && !a.SaveNotice.Contains(Path.GetTempPath().TrimEnd('/')), "Ann is told what to do (" + a.SaveNotice + ")");
             Check(host.Warnings.Any(w => w.StartsWith("Ann could not store the host's save")) && hg.Logs.Count(l => l.StartsWith("Co-op: Ann could not store the save")) >= 1, "the host's window and log name Ann and the reason");
             Check(!host.HandoffPending, "the host does not keep waiting for Ann to load (" + host.HandoffPending + ")");
-            ag.SaveFolder = Path.Combine(Path.GetTempPath(), "cooptest-" + Guid.NewGuid().ToString("N"), "ann2"); Directory.CreateDirectory(ag.SaveFolder);
+            ag.SaveFolder = Path.Combine(TestTemp.New("game"), "ann2"); Directory.CreateDirectory(ag.SaveFolder);
             // #112: the game layer's own asks (game over once a minute, level-up, cutscene, area part) are not the button
             string freed = ag.SaveFolder; ag.SaveFolder = blocked;
             benLoads = bg.Loads; saves = hg.SavesStarted;

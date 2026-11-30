@@ -11,7 +11,7 @@ static class PortraitHashTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[portraithash] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        string folder = Path.Combine(Path.GetTempPath(), "cooptest-portraithash-" + Guid.NewGuid().ToString("N"));
+        string folder = TestTemp.New("portraithash");
         Directory.CreateDirectory(folder);
         try { PendingThenDone(folder); Changed(folder); Unreadable(folder); Bytes(); Worker(folder); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }

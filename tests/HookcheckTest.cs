@@ -333,7 +333,7 @@ class Main {
     static void Switches()
     {
         FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); FeatureSwitches.ClearBlocks();
-        string folder = Path.Combine(Path.GetTempPath(), "cooptest-hookcheck-" + Guid.NewGuid().ToString("N"));
+        string folder = TestTemp.New("hookcheck");
         Directory.CreateDirectory(folder);
         string file = Path.Combine(folder, "switches.txt");
         FeatureSwitches.Load(file);
