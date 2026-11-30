@@ -219,6 +219,7 @@ static class LifeTest
             simulated += SlowRejoin(true);
             simulated += SlowRejoin(false);
             simulated += HostAtMenu();
+            simulated += QuickReconnectTest.Run(Check);
         }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine((failed == 0 ? "LIFE PASSED" : "LIFE: " + failed + " FAILED") + (known > 0 ? ", " + known + " KNOWN" : "")
@@ -508,5 +509,190 @@ static class LifeTest
             tag + "the client's pause reaches the host, a minute paused stays in step with nobody lost, the host's unpause reaches the client (" + hostPaused + ", " + stillInStep + ", " + clientUnpaused + ", " + r.LostLines + " lost lines)");
         r.Stop();
         return r.T;
+    }
+}
+
+/// <summary>Issue #107: a host-side in-memory transport that takes several connections. ManyClient.Drop() is a drop only
+/// the client notices (its network went away): the host hears nothing more from that connection, and no Disconnected.</summary>
+class ManyHost : ITransport
+{
+    public readonly Queue<NetEvent> In = new Queue<NetEvent>();
+    public readonly Dictionary<int, ManyClient> Clients = new Dictionary<int, ManyClient>();
+    int _next = 1;
+    public int ConnectionCount { get { return Clients.Values.Count(c => c.Up); } }
+    public void Poll() { }
+    public bool TryDequeue(out NetEvent e) { if (In.Count > 0) { e = In.Dequeue(); return true; } e = null; return false; }
+    public void Send(int conn, byte[] p) { ManyClient c; if (Clients.TryGetValue(conn, out c) && c.Up) c.In.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = 0, Data = (byte[])p.Clone() }); }
+    public void Disconnect(int conn)
+    {
+        ManyClient c;
+        if (!Clients.TryGetValue(conn, out c) || c.HostClosed) return;
+        c.HostClosed = true;
+        if (!c.Up) return;   // the client end is gone already: nobody to tell
+        c.Up = false;
+        c.In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = 0 });
+        In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = conn });
+    }
+    public void Dispose() { }
+    public ManyClient Connect()
+    {
+        var c = new ManyClient { Host = this, Conn = _next++ };
+        Clients[c.Conn] = c;
+        In.Enqueue(new NetEvent { Kind = NetEventKind.Connected, ConnId = c.Conn });
+        c.In.Enqueue(new NetEvent { Kind = NetEventKind.Connected, ConnId = 0 });
+        return c;
+    }
+}
+
+class ManyClient : ITransport
+{
+    public ManyHost Host; public int Conn; public bool Up = true, HostClosed;
+    public readonly Queue<NetEvent> In = new Queue<NetEvent>();
+    public int ConnectionCount { get { return Up ? 1 : 0; } }
+    public void Poll() { }
+    public bool TryDequeue(out NetEvent e) { if (In.Count > 0) { e = In.Dequeue(); return true; } e = null; return false; }
+    public void Send(int conn, byte[] p) { if (Up) Host.In.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = Conn, Data = (byte[])p.Clone() }); }
+    public void Disconnect(int conn)
+    {
+        if (!Up) return;
+        Up = false;
+        if (!HostClosed) Host.In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = Conn });
+        In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = 0 });
+    }
+    public void Dispose() { Disconnect(0); }
+    /// <summary>A cable pull on the client's side: the client notices at once, the host hears nothing.</summary>
+    public void Drop() { if (!Up) return; Up = false; In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = 0 }); }
+}
+
+/// <summary>Issue #107 (and candidate 2 of #114): a reconnect that reaches the host before the host has noticed the drop.</summary>
+static class QuickReconnectTest
+{
+    sealed class Rig
+    {
+        public readonly LifeGame HG = new LifeGame("qr-h") { SaveSeconds = 6, LoadSeconds = 5 };
+        public readonly Session H;
+        public readonly ManyHost Hub = new ManyHost();
+        public readonly List<Session> All = new List<Session>();
+        public double T;
+        public Rig() { H = new Session(HG) { AutoSendSaves = false, ReadySaveMinutes = 0 }; H.StartHost(Hub, "H", "hosting"); All.Add(H); }
+        public Session Client(string game, string name, string key, bool reconnects, out Func<ManyClient> link)
+        {
+            var s = new Session(new LifeGame(game) { SaveSeconds = 6, LoadSeconds = 5 }) { PlayerKey = key };
+            ManyClient cur = Hub.Connect();
+            Func<ITransport> again = () => { cur = Hub.Connect(); return cur; };
+            s.Join(cur, name, "joining", reconnects ? again : null, "mem");
+            link = () => cur;
+            All.Add(s);
+            return s;
+        }
+        public void Step(double seconds) { for (double e = 0; e < seconds; e += 0.02) { LifeGame.Clock += 0.02; T += 0.02; foreach (Session s in All) s.Update(0.02f); } }
+        public bool Until(Func<bool> done, double seconds) { double end = T + seconds; while (!done() && T < end) Step(0.1); return done(); }
+        public string Names { get { return string.Join(",", H.Players.Select(p => p.Id + "=" + p.Name).ToArray()); } }
+    }
+
+    public static double Run(Action<bool, string> Check)
+    {
+        double simulated = 0;
+        var hello = Protocol.Decode(Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = "Ann", Area = "Oleg", PlayerKey = "k", HasFingerprint = true, RejoinOf = 7 }));
+        var first = Protocol.Decode(Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = "Ann", Area = "Oleg", PlayerKey = "k", HasFingerprint = true }));
+        var bare = Protocol.Decode(Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = "Ann", RejoinOf = 3 }));
+        Check(hello.RejoinOf == 7 && hello.PlayerKey == "k" && first.RejoinOf == 0 && first.PlayerKey == "k" && bare.RejoinOf == 3 && bare.PlayerKey == "",
+            "#107 Hello: the old player id of a reconnect travels last, a first join sends none (" + hello.RejoinOf + ", " + first.RejoinOf + ", " + bare.RejoinOf + ")");
+
+        foreach (bool duringSave in new[] { false, true })
+        {
+            // The client's side drops; it reconnects 2 s later, long before the host's 6 s / 45 s / 300 s limits.
+            string tag = "#107 quick reconnect" + (duringSave ? " during a host save: " : ": ");
+            var r = new Rig(); Func<ManyClient> link;
+            Session c = r.Client("qr-c", "Cleo", "steam-9", true, out link);
+            bool joined = r.Until(() => c.Welcomed, 10);
+            r.H.Assign("u-amiri", c.LocalId); r.Step(2);
+            int firstId = c.LocalId;
+            bool had = c.OwnerOf("u-amiri") == firstId;
+            if (duringSave) { r.HG.BeginSave(); r.Step(0.5); }
+            link().Drop();
+            r.Step(1);
+            bool noticed = c.Rejoining && r.H.Players.Count == 2;
+            bool back = r.Until(() => c.Welcomed && c.LocalId != firstId, 10);
+            r.Step(3);
+            Check(joined && had && noticed && back, tag + "only the client notices the drop, and it is back in within seconds (" + joined + ", " + had + ", " + noticed + ", " + back + ")");
+            Check(r.H.Players.Count == 2 && r.H.Players.Count(p => p.Name == "Cleo") == 1 && !r.H.Players.Any(p => p.Name == "Cleo 2"),
+                tag + "the host lists the player once, under the same name (" + r.Names + ")");
+            Check(r.H.OwnerOf("u-amiri") == c.LocalId && c.OwnerOf("u-amiri") == c.LocalId, tag + "their character is theirs again at once (owner " + r.H.OwnerOf("u-amiri") + ", player " + c.LocalId + ")");
+            r.HG.Executed.Clear();
+            bool ordered = c.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = 99 });
+            r.Step(8);
+            Check(ordered && r.HG.Executed.Any(x => x.UnitId == "u-amiri" && x.X == 99), tag + "and an order for it runs on the host (" + ordered + ", " + r.HG.Executed.Count + " executed)");
+            Check(!c.LeaveNotice.Contains("as before"), tag + "the client's notice promises nothing the host has not done (" + c.LeaveNotice + ")");
+            r.Step(60);
+            Check(r.H.Players.Count == 2 && r.H.OwnerOf("u-amiri") == c.LocalId && c.Welcomed, tag + "a minute later nothing has changed (" + r.Names + ")");
+            foreach (Session s in r.All) s.Stop();
+            simulated += r.T;
+        }
+
+        {
+            // An older build's reconnect names no old player: it is first taken for a second copy, and adopted as the same
+            // player once the old connection is dropped without ever having spoken again.
+            string tag = "#107 quick reconnect by a build that does not say so: ";
+            var r = new Rig(); Func<ManyClient> link, link2;
+            Session c = r.Client("qr-old", "Cleo", "steam-9", false, out link);
+            r.Until(() => c.Welcomed, 10);
+            r.H.Assign("u-amiri", c.LocalId); r.Step(2);
+            link().Drop(); r.Step(0.1); r.All.Remove(c);
+            Session c2 = r.Client("qr-old2", "Cleo", "steam-9", false, out link2);
+            r.Until(() => c2.Welcomed, 10); r.Step(2);
+            Check(c2.Welcomed && r.H.Players.Count == 3 && r.H.OwnerOf("u-amiri") != c2.LocalId, tag + "taken for a second copy at first, as before (" + r.Names + ")");
+            r.Step(50);
+            Check(r.H.Players.Count == 2 && r.H.Players.Any(p => p.Id == c2.LocalId && p.Name == "Cleo"), tag + "when the silent old connection is dropped, one player is left, under the old name (" + r.Names + ")");
+            Check(r.H.OwnerOf("u-amiri") == c2.LocalId && c2.OwnerOf("u-amiri") == c2.LocalId, tag + "and the characters go to them, not to the host (owner " + r.H.OwnerOf("u-amiri") + ", player " + c2.LocalId + ")");
+            foreach (Session s in r.All) s.Stop();
+            simulated += r.T;
+        }
+
+        {
+            // Two live copies with the same name and key (two test copies on one account) stay two players.
+            string tag = "#107 two live copies: ";
+            var r = new Rig(); Func<ManyClient> la, lb;
+            Session a = r.Client("qr-a", "Eli", "k1", true, out la);
+            r.Until(() => a.Welcomed, 10);
+            r.H.Assign("u-amiri", a.LocalId); r.Step(1);
+            Session b = r.Client("qr-b", "Eli", "k1", true, out lb);
+            r.Until(() => b.Welcomed, 10); r.Step(20);
+            Check(r.H.Players.Count == 3 && r.H.OwnerOf("u-amiri") == a.LocalId && r.H.Players.Any(p => p.Name == "Eli 2"), tag + "the second does not push the first out (" + r.Names + ")");
+            int aId = a.LocalId;
+            r.All.Remove(a); la().Drop();   // the first copy freezes for good: silent, no goodbye
+            r.Step(50);
+            Check(r.H.Players.Count == 2 && r.H.OwnerOf("u-amiri") == Session.HostId && r.H.Players.Any(p => p.Name == "Eli 2"),
+                tag + "when the first later goes silent, its character returns to the host, not to the other copy (" + r.Names + ", owner " + r.H.OwnerOf("u-amiri") + ")");
+            // the first wakes up and reconnects; then the second copy's own quick reconnect replaces only itself
+            r.All.Add(a); r.Until(() => a.Welcomed && a.LocalId != aId, 10); r.Step(2);   // it wakes up, sees the dead link, reconnects
+            bool aBack = a.Welcomed && r.H.OwnerOf("u-amiri") == a.LocalId && a.LocalId != aId;
+            int bId = b.LocalId;
+            lb().Drop(); r.Until(() => b.Welcomed && b.LocalId != bId, 10); r.Step(3);
+            Check(aBack && r.H.Players.Count == 3 && r.H.Players.Any(p => p.Id == a.LocalId) && r.H.Players.Any(p => p.Id == b.LocalId) && r.H.OwnerOf("u-amiri") == a.LocalId,
+                tag + "the first copy rejoins and gets it back; the second's quick reconnect replaces only its own old connection (" + aBack + ", " + r.Names + ")");
+            foreach (Session s in r.All) s.Stop();
+            simulated += r.T;
+        }
+
+        {
+            // #114 candidate 2: with the session full, the quick reconnect is not refused "session full" (which ends reconnecting for good).
+            string tag = "#114.2 full session: ";
+            var r = new Rig(); r.H.MaxPlayers = 1; Func<ManyClient> link, l2;
+            Session c = r.Client("qr-full", "Cleo", "steam-9", true, out link);
+            r.Until(() => c.Welcomed, 10);
+            r.H.Assign("u-linzi", c.LocalId); r.Step(2);
+            int firstId = c.LocalId;
+            link().Drop();
+            bool back = r.Until(() => c.Welcomed && c.LocalId != firstId, 10); r.Step(2);
+            Check(back && r.H.Players.Count == 2 && r.H.OwnerOf("u-linzi") == c.LocalId && !r.HG.Logs.Any(l => l.Contains("session is full")),
+                tag + "a quick reconnect takes its own old place (" + back + ", " + r.Names + ")");
+            Session extra = r.Client("qr-extra", "Dana", "steam-10", false, out l2);
+            r.Step(3);
+            Check(!extra.Welcomed && r.H.Players.Count == 2, tag + "and a stranger is still refused (" + r.Names + ")");
+            foreach (Session s in r.All) s.Stop();
+            simulated += r.T;
+        }
+        return simulated;
     }
 }

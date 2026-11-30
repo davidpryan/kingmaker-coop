@@ -2168,6 +2168,27 @@ static class SaveHoldTest {
             Check(hg.Logs.Any(l => l.StartsWith("Co-op: held 2 order(s) from Alice while the host saved; replayed 2")), "one host log line says what was held and replayed");
             Check(host.HeldWhileSavingCount == 0, "nothing stays held");
 
+            // 1b. #109: a pause or unpause pressed while the host saves reaches the host too, once it is back
+            Fast(2, host, a, b);
+            Check(!hg.Paused && !ag.Paused && !bg.Paused, "nobody is paused before the save");
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            ag.Paused = true; Fast(1.5, host, a, b);   // Alice presses pause while the host writes a save
+            Check(bg.Paused && !hg.Paused, "during the save the pause reaches the other player; the host's game cannot take it yet");
+            hg.SaveInProgress = false; hg.InGame = true; Fast(5, host, a, b);
+            Check(hg.Paused && ag.Paused && bg.Paused, "after the save every copy is paused (host " + hg.Paused + ", Alice " + ag.Paused + ", Bob " + bg.Paused + ")");
+            Check(host.PausesAppliedLate == 1 && hg.Logs.Count(l => l.StartsWith("Co-op: Alice paused while the host was saving or loading; applied on the host now")) == 1, "the host's log says whose pause was applied late, once");
+            Check(host.PauseByNotice == "Paused by Alice", "the host is told who paused (" + host.PauseByNotice + ")");
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            bg.Paused = false; Fast(1.5, host, a, b);   // the mirror: Bob unpauses during the next save
+            hg.SaveInProgress = false; hg.InGame = true; Fast(5, host, a, b);
+            Check(!hg.Paused && !ag.Paused && !bg.Paused, "an unpause pressed during a save unpauses every copy after it (host " + hg.Paused + ", Alice " + ag.Paused + ", Bob " + bg.Paused + ")");
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            ag.Paused = true; Fast(1.5, host, a, b); bg.Paused = false; Fast(1.5, host, a, b);   // pause, then someone else unpauses: the last one counts
+            hg.SaveInProgress = false; hg.InGame = true; Fast(5, host, a, b);
+            Check(!hg.Paused && !ag.Paused && !bg.Paused, "two presses during one save: the last one stands on every copy (host " + hg.Paused + ", Alice " + ag.Paused + ", Bob " + bg.Paused + ")");
+            hg.Paused = true; Fast(2, host, a, b); hg.Paused = false; Fast(2, host, a, b);
+            Check(!ag.Paused && !bg.Paused && host.PausesAppliedLate == 3, "afterwards the host's own pause and unpause travel as before");
+
             // 2. the host changes area while saving: dropped, and the player is told
             hostBefore = hg.Executed.Count; bBefore = bg.Executed.Count;
             hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
@@ -2266,6 +2287,10 @@ static class SaveHoldTest {
             Check(host.HeldWhileSavingCount == 0 && bg.Executed.Any(c => c.X == 44), "switch off: nothing is held, the order is relayed at once as before");
             hg.SaveInProgress = false; hg.InGame = true; Fast(1, host, a, b);
             Check(!hg.Executed.Any(c => c.X == 44), "switch off: the host does not run it (the old behaviour)");
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            ag.Paused = true; Fast(1.5, host, a, b);
+            hg.SaveInProgress = false; hg.InGame = true; Fast(3, host, a, b);
+            Check(!hg.Paused && bg.Paused && host.PausesAppliedLate == 3, "switch off: a pause during the save is not applied late on the host (the old behaviour)");
         } finally { FeatureSwitches.SetAll(true); b.Stop(); a.Stop(); host.Stop(); }
         Console.WriteLine(failed == 0 ? "SAVEHOLD PASSED" : "SAVEHOLD: " + failed + " FAILED");
         return failed;
