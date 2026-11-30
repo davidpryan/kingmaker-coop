@@ -4695,7 +4695,7 @@ namespace KingmakerCoop
             string text = what + ": " + Math.Round(ms) + " ms" + (jitterMs > 0 ? " (+/- " + Math.Round(jitterMs) + ")" : "");
             if (ms <= SlowMs) return PrecheckLine.Ok(text);
             if (lagExpected) return PrecheckLine.Info(text + ", simulated lag");
-            return PrecheckLine.ToFix("slow connection (" + Math.Round(ms) + " ms)", text + ": above " + SlowMs + " ms, expect delays (a wired connection or a closer host helps)");
+            return PrecheckLine.ToFix("slow connection (" + Math.Round(ms) + " ms)", text + ": above " + SlowMs + " ms, expect delays (a wired connection or a closer host helps; a game minimized or in the background also answers slowly)");
         }
 
         /// <summary>A copy's phase: a joined player should be InStep, the host Hosting.</summary>

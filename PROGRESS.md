@@ -2,6 +2,27 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-29 (20:00–20:45) — switches, guard, check before playing (0.6.3)
+
+Owner reports the **Steam join code works** between two computers (seen by the owner).
+Three helpers, merged:
+- **switches:** 23 on/off switches in a "Features" section of the mod window, Safe mode and All on, saved in
+  switches.txt, listed in reports and Save my logs. Seen in the game (two test copies): safe mode on both, a chest
+  take and state checks in step with everything off, all on again, a single switch off and on — 29/29 steps.
+- **guard:** counts automatic actions per minute per kind (and per unit/item/container); a kind far over its normal
+  budget is paused (2 min, doubling), falls back to the old behaviour, turns the light yellow and is logged. Seen in
+  the game: a forced trip, the yellow light naming it, the pause lifted on command.
+- **precheck:** "Check before playing" (local before joining; both computers compared once joined: version and build
+  fingerprint, hooks, Steam, DLC with reasons, language, turn-based and auto-end-turn settings, test bot and lag off,
+  round trip and a timed test message both ways, phase, light, switched-off features, guard pauses). Seen in the
+  game, with two fixes made after the first run: the build fingerprint now reads the mod folder's dll (UMM loads a
+  renamed copy), and macOS volumes reporting 0 MB free are skipped (it said "0 MB free" on a Mac with 24 GB free).
+  On one Mac the background copy answers slowly (low frame rate), so the check warned "slow connection"; the warning
+  now says a game in the background also causes this.
+FIRST-SESSION.md has a short "New in 0.6.x" section (check, light, switches, guard, logs).
+
+Tests: 754 checks; all suites passed (incl. PRECHECK, SWITCHES, GUARD). Both builds pass.
+
 ## 2026-11-29 (19:05–19:40) — first in-game run of rounds 3–5 (two test copies, one Mac; 0.6.1, then 0.6.2)
 
 Both copies: 88 of 88 hooks. Scenario runs with the new bot modes:

@@ -214,6 +214,13 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   `ConditionsChecker.Check(null)` can be walked at run time to find conversations that would start now.
 - A conversation started without its speaker runs, but its trade action does nothing.
 
+## Observed in the game on 2026-11-29 evening
+- Steam join code: two computers joined with it (owner's report).
+- Under UMM 0.33.3 the mod's assembly is loaded from a copy and renamed on reload; Assembly.Location does not give
+  the mod folder's dll.
+- Unity Mono's DriveInfo on macOS lists volumes that report 0 bytes free.
+- A copy in the background answers network messages slowly (low frame rate): ~1.1 s for a test message on one Mac.
+
 ## Learned from the game's code on 2026-11-29 (IL read by helpers; not yet seen running)
 - Stairs between floors are not a load: `Game.LoadArea` with an enter point of the current area calls
   `Game.Teleport(BlueprintAreaEnterPoint)`, which queues `TeleportParty`, snaps the camera, and matches light/audio

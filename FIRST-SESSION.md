@@ -62,3 +62,16 @@ If that does not help, both leave the session (mod window), the host saves, and 
 1. Both: press "Save my logs" in the mod window and send us the files it made.
 2. Send your notes: marker numbers, what you did, what you saw, on whose screen.
 3. Three short answers: what worked, what broke, what was most annoying.
+
+## New in 0.6.x (read once)
+
+- **Before you start:** both press **Check before playing** in the mod window once you are joined. It should say
+  **Ready**. If it lists things to fix (different mod builds, DLC, settings), fix those first. Install from the same
+  zip on both computers.
+- **The small light** in a corner: green = in step, yellow = correcting something (or a paused helper), red = out of
+  step. Red that stays: press **Out of step?** (it tries a quick catch-up first, then the host's save).
+- **If one feature misbehaves** (characters sliding oddly, loot windows waiting, etc.): open **Features** in the mod
+  window and switch that one off, or press **Safe mode** to switch all the newer parts off at once. Tell me which.
+- **If something loops**, the mod pauses that one helper by itself for a few minutes and says so in the light and
+  the mod window. Note the time.
+- At the end: **Save my logs** on both computers and send both zips.
