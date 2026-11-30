@@ -265,13 +265,14 @@ namespace KingmakerCoop
         {
             string file = System.IO.Path.Combine(System.IO.Path.Combine(_mod.Path, "autotest"), "lag.txt");
             if (!System.IO.File.Exists(file)) return transport;
-            double latency, jitter, loss, upload;
-            if (!LagTransport.TryParseSettings(System.IO.File.ReadAllText(file), out latency, out jitter, out loss, out upload))
+            double latency, jitter, loss, upload, packet;
+            if (!LagTransport.TryParseSettings(System.IO.File.ReadAllText(file), out latency, out jitter, out loss, out upload, out packet))
             {
-                _bridge.Log("Co-op: autotest/lag.txt should read 'latency_ms jitter_ms loss_percent [upload_KB_per_s]' (e.g. 150 50 5 1024); no simulated lag");
+                _bridge.Log("Co-op: autotest/lag.txt should read 'latency_ms jitter_ms loss_percent [upload_KB_per_s [packet_bytes]]' (e.g. 150 50 5 1024); no simulated lag");
                 return transport;
             }
-            var lag = new LagTransport(transport, latency / 1000, jitter / 1000, loss / 100) { BytesPerSecond = upload * 1024 };
+            // #29: loss is per 1200-byte packet (Steam's size) unless a fifth number says otherwise (0 = per whole message).
+            var lag = new LagTransport(transport, latency / 1000, jitter / 1000, loss / 100) { BytesPerSecond = upload * 1024, PacketBytes = packet < 0 ? LagTransport.SteamPacketBytes : (int)packet };
             _bridge.Log("Co-op: simulated network lag ON (autotest/lag.txt): " + lag.Describe());
             return lag;
         }
