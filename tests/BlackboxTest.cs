@@ -9,10 +9,22 @@ using KingmakerCoop;
 using KingmakerCoop.Net;
 
 /// <summary>The tests' fake game for a replay: its state summary is the one recorded at that moment, when there is one.</summary>
-class ReplayFakeGame : FakeGame
+class ReplayFakeGame : FakeGame, IGame
 {
     public DigestFeed Feed;
+    /// <summary>Issue #56: when set, in-a-game, area, saving and conversation are the recorded ones at the replayed time.</summary>
+    public GameTrack Track;
+    /// <summary>The replayed session time of each order carried out here (-1 without a track).</summary>
+    public List<double> ExecutedAt = new List<double>();
     public ReplayFakeGame(string n) : base(n) { }
+    GameState Now { get { return Track == null ? null : Track.Current; } }
+    bool IGame.InGame { get { GameState g = Now; return g != null ? g.InGame : base.InGame; } }
+    string IGame.AreaId { get { GameState g = Now; return g != null && g.Full && g.InGame && g.Area != "" ? g.Area : base.AreaId; } }
+    bool IGame.SaveInProgress { get { GameState g = Now; return g != null && g.Full ? g.Saving : base.SaveInProgress; } }
+    bool IGame.StoryBusy { get { GameState g = Now; return g != null && g.Full ? g.Story : base.StoryBusy; } }
+    /// <summary>A track used only as the replay's clock (a replay without the game's states).</summary>
+    public GameTrack ClockOnly;
+    void IGame.Execute(CommandMsg c) { GameTrack t = Track ?? ClockOnly; ExecutedAt.Add(t == null ? -1 : t.Now); base.Execute(c); }
     public override Dictionary<string, string> GetDigest()
     {
         if (Feed == null || !Feed.Any) return base.GetDigest();
@@ -65,13 +77,14 @@ static class BlackboxTest
             Pruning_spares_what_is_being_recorded();
             Stopped_recording_starts_again();
             Reconnects_keep_the_first_recording();
+            Game_track();
         }
         catch (Exception ex) { Check(false, "no exception escapes the blackbox tests (" + ex + ")"); }
         finally
         {
             Blackbox.Folder = oldFolder; Blackbox.SegmentBytes = seg; Blackbox.SessionBytes = cap; Blackbox.KeepSessions = keep; Blackbox.MaxPayloadBytes = maxPayload;
             Blackbox.TimeSource = oldTime; Blackbox.ExtraHeader = oldExtra; Blackbox.Current = null;
-            Blackbox.SpareSeconds = 300; Blackbox.WatchSeconds = 10; Blackbox.MaxRestarts = 3;
+            Blackbox.SpareSeconds = 300; Blackbox.WatchSeconds = 10; Blackbox.MaxRestarts = 3; Blackbox.GameTrackOn = true;
             FeatureSwitches.Set(FeatureSwitches.Recording, true);
             // COOP_BB_KEEP=1 keeps the recordings (to try tools/replay on them)
             if (Environment.GetEnvironmentVariable("COOP_BB_KEEP") != "1") foreach (string d in _folders) try { Directory.Delete(d, true); } catch (Exception) { }
@@ -82,6 +95,92 @@ static class BlackboxTest
     }
 
     static string _hostFile, _clientFile;
+
+    // ---------------------------------------------------------------- issue #56: the game-state track
+    /// <summary>A recorded host and client over an in-memory link: the host saves for 4 s (not in a game) while the client sends two orders.</summary>
+    static Recording[] Track_session(string tag, bool trackOn, out int executedDuringSave, out int executedAfter)
+    {
+        string folder = NewFolder(tag);
+        Blackbox.Folder = folder; Blackbox.TimeSource = () => Clock; Blackbox.GameTrackOn = trackOn;
+        FeatureSwitches.Set(FeatureSwitches.Recording, true);
+        var hg = new FakeGame("bb-gt-h" + tag); var cg = new FakeGame("bb-gt-c" + tag);
+        var host = new Session(hg) { AutoSendSaves = false }; var c = new Session(cg);
+        MemLink[] pair = MemLink.Pair();
+        host.StartHost(pair[0], "Hosty", "hosting"); c.Join(pair[1], "Cleo", "joining");
+        for (int i = 0; i < 200 && !c.Welcomed; i++) { Clock += Dt; host.Update(Dt); c.Update(Dt); }
+        host.Assign("u-amiri", c.LocalId); Run(2, host, c);
+        hg.SaveInProgress = true; hg.InGame = false; Run(0.5, host, c);
+        for (int i = 0; i < 2; i++) { c.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = 40 + i }); Run(1, host, c); }
+        Run(1.5, host, c);
+        executedDuringSave = hg.Executed.Count;
+        hg.SaveInProgress = false; hg.InGame = true; Run(3, host, c);
+        executedAfter = hg.Executed.Count;
+        hg.StoryBusy = true; Run(1, host, c); hg.StoryBusy = false; hg.AreaId = "Camp"; cg.AreaId = "Camp"; Run(8, host, c);
+        host.Stop(); Run(1, c); c.Stop();
+        Blackbox.GameTrackOn = true;
+        Recording hr = null, cr = null;
+        foreach (var g in Blackbox.Sessions(folder)) { var r = Recording.Load(g.Value[0]); if (r.Role == "host") hr = r; else cr = r; }
+        return new[] { hr, cr };
+    }
+
+    static void Game_track()
+    {
+        int during, after;
+        Recording[] recs = Track_session("track", true, out during, out after);
+        Recording hr = recs[0], cr = recs[1];
+        if (hr == null || cr == null) { Check(false, "#56: a host and a client recording"); return; }
+        Check(during == 0 && after == 2, "#56: the recorded host carried out neither order while it saved, and both once it was back (" + during + ", " + after + ")");
+        GameTrack track = hr.GameTrack();
+        var st = track.States;
+        string all = string.Join(" / ", st.Select(x => x.Describe()).ToArray());
+        Check(!track.FromAlive && st.Count >= 5 && st[0].InGame && st[0].Area == "Oleg" && !st[1].InGame && st[1].Saving && st[2].InGame && !st[2].Saving,
+            "#56: the host's recording has the game's states, with two notes around the save (" + all + ")");
+        Check(st.Any(x => x.Story) && st.Last().Area == "Camp" && st.Last().InGame && !st.Last().Story, "#56: a conversation and the new area are in the track too");
+        Check(Math.Abs((st[2].SessionTime - st[1].SessionTime) - 4.0) < 0.2 && track.At(st[1].SessionTime + 1).Saving && track.At(st[0].SessionTime - 1) == null && track.NextChangeAfter(st[1].SessionTime) == st[2].SessionTime,
+            "#56: the save lasts 4 s of session time in the track; At and NextChangeAfter answer by time");
+        Check(cr.GameTrack().States.Count >= 2 && cr.GameTrack().States.All(x => x.InGame), "#56: the client's recording has its own track (in a game throughout)");
+
+        var info = GameTrack.InfoLines(hr);
+        string infoText = string.Join(" | ", info.ToArray());
+        Check(info.Any(l => l.StartsWith("received while not in a game: ") && l.Contains(" message(s)")) && info.Contains("  Command 2 (saving)") && !info.Any(l => l.Contains("leave.alive") || l.Contains("Snapshot")), "#56: info counts what was received while not in a game, by kind and cause (" + infoText + ")");
+        Check(info.Any(l => l.StartsWith("frames: ") && l.Contains("mean 50 ms") && l.Contains("0 at the 1 s cap")), "#56: info sums up the recorded frame times (" + infoText + ")");
+        Check(GameTrack.InfoLines(cr).Contains("received while not in a game: nothing (periodic messages not counted)"), "#56: nothing of the kind on the client");
+        var quiet = BlackboxTimeline.Lines(hr, new TimelineFilter { Quiet = true });
+        var full = BlackboxTimeline.Lines(hr);
+        Check(quiet.Any(l => l.Contains("game: not in a game (saving)")) && quiet.Any(l => l.Contains("game: in Oleg")) && quiet.Any(l => l.Contains("game: in Oleg (conversation or cutscene)")) && quiet.Any(l => l.Contains("game: in Camp")),
+            "#56: the timeline shows the game's states in words, also with --quiet");
+        Check(full.Any(l => l.Contains("frames: n=")) && !quiet.Any(l => l.Contains("frames: n=")), "#56: the frame-time notes are in the full timeline only");
+
+        // replay as host: with the track the orders meet a host that is saving, as recorded; without it they are carried out at once
+        double saveEnd = st[2].SessionTime;
+        var with = new ReplayFakeGame("bb-gt-r1"); with.Feed = BlackboxReplay.FeedFor(hr); with.Track = hr.GameTrack();
+        var r1 = BlackboxReplay.Run(hr, with, "host", with.Feed, s => s.AutoSendSaves = false, Dt, with.Track);
+        Check(with.ExecutedAt.Count == 2 && with.ExecutedAt.All(t => t >= saveEnd - 1e-3) && with.ExecutedAt.All(t => t < saveEnd + 1), "#56: replayed with the track, neither order is carried out while the host saves; both right after, as recorded (at " + string.Join(", ", with.ExecutedAt.Select(t => (t - saveEnd).ToString("0.00")).ToArray()) + " s from the save's end)");
+        Check(r1.Notes.Any(n => n.StartsWith("game-state track: " + st.Count + " state(s)")), "#56: the replay says it played the track back");
+        var without = new ReplayFakeGame("bb-gt-r2"); without.Feed = BlackboxReplay.FeedFor(hr); without.ClockOnly = new GameTrack();
+        var r2 = BlackboxReplay.Run(hr, without, "host", without.Feed, s => s.AutoSendSaves = false, Dt, without.ClockOnly);
+        Check(without.ExecutedAt.Count == 2 && without.ExecutedAt.All(t => t < saveEnd - 1), "#56: replayed without the track, both orders are carried out during the recorded save: the track makes the difference (at " + string.Join(", ", without.ExecutedAt.Select(t => (t - saveEnd).ToString("0.00")).ToArray()) + " s)");
+        Check(r2.Notes.Any(n => n.Contains("no game-state track")), "#56: and the replay says the game's states were not played back");
+        Check(r1.SentReplayed > 0 && Math.Abs(r1.SentRecorded - r1.SentReplayed) <= Math.Abs(r2.SentRecorded - r2.SentReplayed) + 2, "#56: the replay with the track sends about what was recorded (" + r1.SentRecorded + " recorded, " + r1.SentReplayed + " with, " + r2.SentReplayed + " without)");
+        var crg = new ReplayFakeGame("bb-gt-r3"); crg.Feed = BlackboxReplay.FeedFor(cr); crg.Track = cr.GameTrack();
+        var r3 = BlackboxReplay.Run(cr, crg, null, crg.Feed, null, Dt, crg.Track);
+        Check(r3.Delivered == r3.Incoming && r3.ChecksMatching == r3.ChecksCompared, "#56: the client's recording replays with its track too (" + r3.Delivered + "/" + r3.Incoming + " events, " + r3.ChecksMatching + "/" + r3.ChecksCompared + " checks)");
+
+        // a recording as older builds wrote it: no notes, the own keep-alives say in a game or not
+        Recording[] old = Track_session("oldtrack", false, out during, out after);
+        Recording oh = old[0];
+        if (oh == null) { Check(false, "#56: an old-format host recording"); return; }
+        GameTrack ot = oh.GameTrack();
+        Check(!oh.Entries.Any(e => e.Kind == RecKind.Note && e.Msg != null && (e.Msg.Text == GameTrack.Topic || e.Msg.Text == GameTrack.FramesTopic)), "#56: with the track off nothing new is recorded (an older build's recording)");
+        Check(ot.FromAlive && ot.States.Count == 3 && ot.States[0].InGame && !ot.States[1].InGame && ot.States[2].InGame && !ot.States[1].Full && ot.States[1].Describe() == "not in a game",
+            "#56: its track falls back to the own keep-alives: in a game or not, nothing else (" + string.Join(" / ", ot.States.Select(x => x.Describe()).ToArray()) + ")");
+        var oinfo = GameTrack.InfoLines(oh);
+        Check(oinfo[0].Contains("an older build") && oinfo.Contains("  Command 2 (cause not recorded)"), "#56: info still counts the orders received while not in a game, and says the cause is not known (" + string.Join(" | ", oinfo.ToArray()) + ")");
+        var og = new ReplayFakeGame("bb-gt-r4"); og.Feed = BlackboxReplay.FeedFor(oh); og.Track = ot;
+        var r4 = BlackboxReplay.Run(oh, og, "host", og.Feed, s => s.AutoSendSaves = false, Dt, og.Track);
+        Check(r4.Notes.Any(n => n.Contains("an older build") && n.Contains("keep-alives")) && og.ExecutedAt.All(t => t >= ot.States[2].SessionTime - 1e-3), "#56: the replay says so in its notes, and carries out no order while the host was not in a game (" + og.ExecutedAt.Count + " carried out)");
+        Check(new Recording().GameTrack().States.Count == 0 && GameTrack.InfoLines(new Recording())[0].Contains("none"), "#56: an empty recording has an empty track");
+    }
 
     // ---------------------------------------------------------------- issue #64: reconnect attempts must not prune the session that dropped
     // In-memory link and simulated clock (no ports). The host leaves; the client presses Rejoin and tries for 60 s

@@ -651,6 +651,7 @@ namespace KingmakerCoop
             }
 
             RefreshPhase();   // what changed between frames (a resync asked for by the game layer, a Stop)
+            GameTrackTick(dt);   // #56: before this frame's messages, so each is recorded after the state it met
             _net.Poll();
 
             // After a stall (loading screen, alt-tab) many corrections can be waiting. Only the newest matters.
@@ -3038,6 +3039,41 @@ namespace KingmakerCoop
             _rejoinUntil = _now + RejoinForSeconds; _rejoinSlowUntil = _now + Math.Max(RejoinForSeconds, RejoinSlowForSeconds);
             _nextRejoinAt = _now + RejoinFirstSeconds;
             RefreshPhase();
+        }
+
+        // ---------------------------------------------------------------- #56: the recording's game-state track
+        // A recording holds every message but not what the game was doing around them. While a recording is open, the
+        // session notes (in a game, area, saving, conversation, paused) whenever one changes, and the frame times every
+        // FrameNoteSeconds, so a replay can play the game's state back and `replay info` can count what arrived while
+        // this copy was not in a game. Nothing is sent; with no recording open this costs one null test a frame.
+        public const double FrameNoteSeconds = 10;
+        BlackboxRecorder _trackRecorder;
+        string _trackKey;
+        int _trackFrames, _trackCapped;
+        double _trackSum, _trackMax, _trackSince;
+
+        void GameTrackTick(float dt)
+        {
+            BlackboxRecorder rec = Blackbox.GameTrackOn ? Blackbox.Of(_net) : null;
+            if (rec == null || !rec.Active) { _trackRecorder = null; return; }
+            if (!ReferenceEquals(rec, _trackRecorder)) { _trackRecorder = rec; _trackKey = null; _trackFrames = _trackCapped = 0; _trackSum = _trackMax = _trackSince = 0; }
+            var g = new GameState { SessionTime = _now };
+            try { g.InGame = _game.InGame; } catch (Exception) { g.InGame = false; }
+            try { if (g.InGame) g.Area = _game.AreaId ?? ""; } catch (Exception) { }   // the getter can throw at the menu
+            try { g.Saving = _game.SaveInProgress; } catch (Exception) { }
+            try { g.Story = _game.StoryBusy; } catch (Exception) { }
+            try { g.Paused = _game.Paused; } catch (Exception) { }
+            string key = g.Key;
+            if (key != _trackKey) { _trackKey = key; Blackbox.Note(_net, GameTrack.Topic, g.ToValues()); }
+
+            _trackFrames++; _trackSum += dt; _trackSince += dt;
+            if (dt > _trackMax) _trackMax = dt;
+            if (dt >= 1f) _trackCapped++;   // Main caps a frame at 1 s: a frame of exactly that was longer
+            if (_trackSince < FrameNoteSeconds) return;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            Blackbox.Note(_net, GameTrack.FramesTopic, new Dictionary<string, string> {
+                { "n", _trackFrames.ToString(inv) }, { "mean", (_trackSum / _trackFrames).ToString("0.#####", inv) }, { "max", _trackMax.ToString("0.####", inv) }, { "capped", _trackCapped.ToString(inv) } });
+            _trackFrames = _trackCapped = 0; _trackSum = _trackMax = _trackSince = 0;
         }
 
         // ---------------------------------------------------------------- #24: the client's rescue save after losing the host
