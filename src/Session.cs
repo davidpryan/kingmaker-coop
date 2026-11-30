@@ -564,6 +564,7 @@ namespace KingmakerCoop
             ResetRecover();
             ResetLoadPause();
             PauseByNotice = ""; _pauseByAt = -1000;   // thread "whopaused"
+            GearNotice = ""; _gearAt = -1000; _gear.Forget();   // thread "gearowner"
             ResetTime();
             HostArea = "";
             Status = "Offline";
@@ -1665,6 +1666,40 @@ namespace KingmakerCoop
             _game.Log("Co-op: " + PauseByNotice);
         }
 
+        // ---- whose gear (thread "gearowner", issue #147)
+        //
+        // Every copy puts back, once a second, what the owner of a character reported as worn. When that undoes a
+        // change made on this copy (the character had matched the owner's list and differs now), GearNotice says whose
+        // character it is and GearSerial counts up, at most once per character in GearOwner.Seconds; the game layer
+        // shows it when the player had just used the mouse. Display only: what is applied does not change.
+
+        readonly GearOwner _gear = new GearOwner();
+        /// <summary>"Valerie is Host's character: only they can change its equipment ..." ("" before the first).</summary>
+        public string GearNotice { get; private set; } = "";
+        /// <summary>Counts each new GearNotice (the game layer shows each once).</summary>
+        public int GearSerial { get; private set; }
+        /// <summary>Changes made here to other players' characters that were put back (also when nothing was said).</summary>
+        public int GearUndone { get { return _gear.Undone; } }
+        double _gearAt = -1000;
+        /// <summary>Seconds since the last GearNotice (large when none).</summary>
+        public double GearSeconds { get { return _now - _gearAt; } }
+
+        void NoteGearUndo(PartySlot slot, List<string> wanted)
+        {
+            try
+            {
+                List<string> here = _game.GetEquipment(slot.UnitId);
+                if (here == null || !_gear.Undoes(slot.UnitId, wanted, here)) return;
+                if (!FeatureSwitches.On(FeatureSwitches.GearOwner) || !_gear.Due(slot.UnitId, _now)) return;
+                int owner = OwnerOf(slot.UnitId);
+                GearNotice = GearOwner.Line(slot.Name, owner == HostId && Mode == SessionMode.Client ? HostName() : PlayerName(owner));
+                GearSerial++;
+                _gearAt = _now;
+                _game.Log("Co-op: " + GearNotice);
+            }
+            catch (Exception ex) { _game.Log("Co-op: could not tell whose equipment was put back: " + ex.Message); }
+        }
+
         string HostName()
         {
             var p = Players == null ? null : Players.FirstOrDefault(x => x.Id == HostId);
@@ -2502,6 +2537,7 @@ namespace KingmakerCoop
                 {
                     // My character: tell the others when what it wears changes.
                     _wantedEquip.Remove(slot.UnitId);
+                    _gear.Forget(slot.UnitId);   // thread "gearowner": mine now; nothing is put back
                     List<string> worn = _game.GetEquipment(slot.UnitId);
                     if (worn == null) continue;
                     string key = string.Join("|", worn.ToArray());
@@ -2517,7 +2553,11 @@ namespace KingmakerCoop
                 {
                     // Someone else's character: keep nudging it towards what its owner reported.
                     List<string> wanted;
-                    if (_wantedEquip.TryGetValue(slot.UnitId, out wanted)) _game.ApplyEquipment(slot.UnitId, wanted);
+                    if (_wantedEquip.TryGetValue(slot.UnitId, out wanted))
+                    {
+                        NoteGearUndo(slot, wanted);   // thread "gearowner" (#147): before ApplyEquipment, which puts it back
+                        _game.ApplyEquipment(slot.UnitId, wanted);
+                    }
                 }
             }
         }
@@ -5437,6 +5477,8 @@ namespace KingmakerCoop
         public const string CastCheck = "castcheck";
         /// <summary>Thread "clog" (#91): the host's attack, damage, healing, save and skill-check results in the joined players' combat log.</summary>
         public const string Clog = "clog";
+        /// <summary>Thread "gearowner" (#147): say whose character it is when gear put on it here is taken off again.</summary>
+        public const string GearOwner = "gearowner";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -5473,6 +5515,7 @@ namespace KingmakerCoop
             F(PartyMemory, "Remember who controls whom", "host", "the host keeps a small file per campaign of which player had which characters, and gives them back when that player joins a later session; off: forgotten when hosting stops"),
             F(CastCheck, "Compare spell slots and ability uses", "both", "the state check also lists, per party member, ability uses left, spell slots and known spells that differ from the host's (report only: nothing is corrected or reloaded); off: not compared"),
             F(Clog, "Host's combat log", "both", "the host's attack, damage, healing, saving-throw and skill-check results are written into the joined players' combat log, marked 'on the host' (display only); off: not sent and not written"),
+            F(GearOwner, "Say whose gear it is", "both", "when equipment you changed on another player's character is put back, one line on screen says that only its player can change it (display only; it is put back either way); off: only in the log"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>

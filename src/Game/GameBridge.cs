@@ -225,6 +225,7 @@ namespace KingmakerCoop
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
             try { ActivityTick(session); } catch (Exception ex) { Once("activity-tick", "Co-op: window and menu watcher failed: " + ex.Message); }   // thread "activity" (#55)
             try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
+            try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
             try { ClogTick(session); } catch (Exception ex) { Once("clog-tick", "Co-op: clog: the host's results are not sent to the others' combat log: " + ex.Message); }   // thread "clog" (#91)
             bool inGame = InGame;
@@ -2644,6 +2645,7 @@ namespace KingmakerCoop
             { string blackbox = BlackboxBotAction(w, session); if (blackbox != null) return blackbox; }
             { string perf = FramecostBotAction(w); if (perf != null) return perf; }   // thread "framecost"
             { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
+            { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
             { string localrefuse = LocalRefuseBotAction(w, session); if (localrefuse != null) return localrefuse; }   // thread "localrefuse" (#38)
             { string castcheck = CastcheckBotAction(w, session); if (castcheck != null) return castcheck; }   // thread "castcheck" (#89)

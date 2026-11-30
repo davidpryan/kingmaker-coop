@@ -1,0 +1,15 @@
+# Scenario: gear-owner (issue #147) - gear changed on another player's character is put back, and a line says why.
+# Needs: any save where party member 0 (the host's) wears something; both copies joined; the client has at least one
+#   character of its own, so member 0 stays the host's; "Say whose gear it is" on (default).
+# Passing: every step PASS; the client shows once "Co-op: <name> is {host}'s character: only they can change its
+#   equipment ..." and the state check finds the equipment the same on both copies afterwards (expect-instep).
+#   The second try comes within 20 s: it is put back again, without a second line (gear-lines stays 1).
+expect-instep 30
+C gear-take-off 0
+wait 3
+C gear-lines 1
+expect-instep 20
+C gear-take-off 0
+wait 3
+C gear-lines 1
+expect-instep 20
