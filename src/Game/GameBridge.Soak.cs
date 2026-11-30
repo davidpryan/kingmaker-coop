@@ -56,10 +56,11 @@ namespace KingmakerCoop
         static int _soakUnityExceptions, _soakUnityExceptionsCoop;
         static bool _soakUnityTap;
 
-        /// <summary>Hook: Game.LoadGame(SaveInfo saveInfo), prefix (every load: the menu, the load window, the mod's own).</summary>
+        /// <summary>Hook: Game.LoadGame(SaveInfo saveInfo), prefix (every load: the menu, the load window, the mod's own; not a load PlayersLoadPrefix blocks).</summary>
         public static void SoakSawLoad(SaveInfo saveInfo)
         {
             if (saveInfo == null) return;
+            if (LoadBlockedHere(saveInfo)) { BlockedLoadNotRecorded("soak's save"); return; }   // #19: the load does not happen
             _soakLoadedName = saveInfo.Name ?? "";
             string file = null;
             try { file = saveInfo.FolderName; } catch (Exception) { }

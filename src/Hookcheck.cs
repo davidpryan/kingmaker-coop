@@ -459,7 +459,7 @@ namespace KingmakerCoop
             { "Kingmaker.Controllers.EntityCreationController::SpawnEntityWithView(Kingmaker.View.EntityViewBase,Kingmaker.EntitySystem.SceneEntitiesState)",
                 "IdsSpawnViewPrefix (summons) and LootwinSpawnViewPrefix (loot bags): checked in #19/#30, harmless together" },
             { "Kingmaker.Game::LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo)",
-                "PlayersLoadPrefix may block a client's own load while SoakLoadPrefix and LeaveLoadGamePrefix still record it: open bug #19" },
+                "PlayersLoadPrefix may block a client's own load; SoakLoadPrefix and LeaveLoadGamePrefix ask GameBridge.LoadBlockedHere and then record nothing (#19)" },
             { "Kingmaker.Items.VendorLogic::Deal()",
                 "DealPrefix, DealPostfix and VendorDealPostfix: checked in #19/#30, host-only or harmless when the deal is blocked" },
             { "Kingmaker.View.MapObjects.TrapObjectView::TriggerTrap(Kingmaker.EntitySystem.Entities.UnitEntityData)",
