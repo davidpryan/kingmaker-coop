@@ -2100,6 +2100,7 @@ namespace KingmakerCoop
         static bool CloseEnough(string key, string a, string b)
         {
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            if (key == Mapkey.Key) return Mapkey.Same(a, b);   // #214: off the map or travelling is not comparable
             if (key.EndsWith(".hours"))
             {
                 // Each machine runs its own clock; within an hour is the same time of day.
@@ -6181,6 +6182,8 @@ namespace KingmakerCoop
         public const string TravelSave = "travelsave";
         /// <summary>Thread "travelsave" (#187): a player left behind follows the host by an area change of its own when the host's game cannot save.</summary>
         public const string TravelFollow = "travelfollow";
+        /// <summary>Thread "mapkey" (#214): the world map (party position, revealed locations) is part of the state check.</summary>
+        public const string MapCheck = "mapcheck";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -6227,6 +6230,7 @@ namespace KingmakerCoop
             F(DlgCross, "Quiet crossed conversation clicks", "both", "a 'continue' a joined player clicks for a line the host has already left is dropped without a warning, a real answer that came too late is refused as 'the host had already answered this line', and a second click at the same line within 2 s is not sent; off: each is refused with a warning as before"),
             F(TravelSave, "Travel save in the loading screen", "host", "when the party changes area, the host makes the save for the others in the loading screen, where the game makes its own autosave, so it exists even when the party arrives in a fight or a cutscene; off: the save is made after arriving, once the game allows it"),
             F(TravelFollow, "Follow the host when it cannot save", "client", "when the host arrived in another area and its game has refused to save for 8 s, your copy changes area by itself and is corrected live until the host's save comes; off: you stay in the old area until the save comes"),
+            F(MapCheck, "Compare the world map", "client", "on the world map the state check also compares where the party stands and which locations are revealed, and a difference loads the host's save (not while the party travels); off: shown as a note only, as before only the game clock tells"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>
@@ -6411,6 +6415,7 @@ namespace KingmakerCoop
         {
             if (key == "items.state") return !On(ItemState);
             if (key == "areapart") return !On(Floors);
+            if (key == Mapkey.Key) return !On(MapCheck);   // #214
             return false;
         }
     }
