@@ -654,6 +654,14 @@ class QueuedFakeSteam : FakeSteam, IP2PQueueInfo
     public int BytesQueuedForSend(ulong to) { return Queued; }
 }
 
+/// <summary>#258: a fake Steam that can refuse every send for now (as Steam does when too much is queued for a peer).</summary>
+class RefusingFakeSteam : QueuedFakeSteam, IP2PBackend
+{
+    public bool Refuse;
+    public RefusingFakeSteam(FakeSteamHub hub, ulong id) : base(hub, id) { }
+    public new bool Send(ulong to, byte[] data) { return !Refuse && base.Send(to, data); }
+}
+
 /// <summary>
 /// Thread "lanes": a priority lane and a paced bulk lane, so a save in transfer does not hold up orders, pauses or
 /// conversation steps; and pausing the game while a player loads. Ports 48120-48139.
@@ -690,6 +698,7 @@ static class LanesTest
         LinkChecks();
         SaveUnderBandwidth(48120);
         SteamChecks();
+        SteamOutboxCap();
         LoadPause(48125);
         Console.WriteLine(failed == 0 ? "LANES ALL PASSED" : "LANES " + failed + " FAILED");
         return failed;
@@ -789,6 +798,52 @@ static class LanesTest
         Check(hg.GameMessages.Any(m => m.StartsWith(a.LocalId + ":lanes.up:")), "a client's bulk game message reaches the host");
         Check(!host.SendGameBulk("lanes.huge", new Dictionary<string, string> { { "pad", new string('h', Protocol.MaxMessageBytes) } }) && hg.Logs.Any(x => x.Contains("too large")), "a bulk message over the size limit is refused with a log line");
         host.Stop(); a.Stop(); b.Stop();
+    }
+
+    /// <summary>
+    /// #258: the Steam transport's priority queue has a cap. While Steam refuses everything, queued snapshots beyond the
+    /// newest are thrown away once it holds more than OutboxTrimBytes (other messages stay, in order); still more than
+    /// OutboxCloseBytes and the connection is closed. Each with a log line (a Note event). Steam's own queue counts too.
+    /// </summary>
+    static void SteamOutboxCap()
+    {
+        var hub = new FakeSteamHub();
+        var hs = new RefusingFakeSteam(hub, 301) { Queued = 0 }; var cs = new FakeSteam(hub, 302);
+        var ht = P2PTransport.Host(hs, "TestMod"); ht.Poll();
+        var ct = P2PTransport.Join(cs, ht.LobbyId, "TestMod");
+        hs.Accept(302);   // the host's housekeeping would, within 2 s
+        int conn = -1; NetEvent e;
+        for (int i = 0; i < 20 && conn < 0; i++) { ct.Poll(); ht.Poll(); while (ht.TryDequeue(out e)) if (e.Kind == NetEventKind.Connected) conn = e.ConnId; }
+        for (int i = 0; i < 5; i++) { ct.Poll(); ht.Poll(); }
+        while (ct.TryDequeue(out e)) { }
+        Check(conn > 0, "Steam outbox: a joiner is connected (connection " + conn + ")");
+        ht.OutboxTrimBytes = 100 * 1024; ht.OutboxCloseBytes = 400 * 1024;
+        Func<byte, int, byte[]> msg = (type, n) => { var b = new byte[10 * 1024]; b[0] = type; b[1] = (byte)n; return b; };
+        hs.Refuse = true;
+        ht.Send(conn, msg((byte)MsgType.Game, 1));
+        for (int i = 0; i < 20; i++) { ht.Send(conn, msg((byte)MsgType.Snapshot, 100 + i)); ht.Poll(); }
+        ht.Send(conn, msg((byte)MsgType.Game, 2));
+        ht.Poll();
+        long waiting = ht.PriorityBytesWaiting(conn);
+        var notes = new List<string>();
+        while (ht.TryDequeue(out e)) if (e.Kind == NetEventKind.Note) notes.Add(e.Text);
+        Check(ht.SnapshotsDropped > 0 && waiting <= ht.OutboxTrimBytes + 12 * 1024 && waiting > 20 * 1024, "Steam outbox: past the trim mark queued snapshots are thrown away (" + ht.SnapshotsDropped + " dropped, " + (waiting / 1024) + " KB waiting)");
+        Check(notes.Count == 1 && notes[0].Contains("thrown away"), "and one log line says so (" + (notes.Count > 0 ? notes[0] : "none") + ")");
+        hs.Queued = 50 * 1024;
+        Check(ht.PriorityBytesWaiting(conn) == waiting + 50 * 1024, "Steam's own queue for the peer counts as waiting");
+        hs.Queued = 0; hs.Refuse = false;
+        for (int i = 0; i < 5; i++) { ht.Poll(); ct.Poll(); }
+        var got = new List<string>();
+        while (ct.TryDequeue(out e)) if (e.Kind == NetEventKind.Data) got.Add((e.Data[0] == (byte)MsgType.Snapshot ? "s" : "g") + e.Data[1]);
+        int gotSnaps = got.Count(x => x.StartsWith("s"));
+        Check(got.Count >= 3 && got.First() == "g1" && got.Last() == "g2" && got[got.Count - 2] == "s119" && gotSnaps < 20 - ht.SnapshotsDropped + 1 && ht.PriorityBytesWaiting(conn) == 0, "once Steam takes again: the other messages in order, the newest snapshot, none of the dropped ones (" + string.Join(" ", got.ToArray()) + ")");
+        hs.Refuse = true;
+        for (int i = 0; i < 45; i++) ht.Send(conn, msg((byte)MsgType.Game, i));
+        bool closed = false;
+        notes.Clear();
+        while (ht.TryDequeue(out e)) { if (e.Kind == NetEventKind.Disconnected && e.ConnId == conn) closed = true; if (e.Kind == NetEventKind.Note) notes.Add(e.Text); }
+        Check(closed && ht.PriorityBytesWaiting(conn) == -1 && notes.Any(n => n.Contains("closed")), "past the close mark with nothing left to throw away, the connection is closed with a log line (" + (notes.Count > 0 ? notes.Last() : "none") + ")");
+        ht.Dispose(); ct.Dispose();
     }
 
     /// <summary>The Steam transport's bulk pieces: priority first, paced by what Steam holds.</summary>

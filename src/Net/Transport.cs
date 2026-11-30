@@ -8,7 +8,8 @@ using System.Threading;
 
 namespace KingmakerCoop.Net
 {
-    public enum NetEventKind { Connected, Disconnected, Data, Error, Info }
+    /// <summary>Note (#258): a line for the log only (no status change, no error); added last so recorded numbers stay the same.</summary>
+    public enum NetEventKind { Connected, Disconnected, Data, Error, Info, Note }
 
     public class NetEvent
     {
@@ -44,6 +45,17 @@ namespace KingmakerCoop.Net
     }
 
     /// <summary>
+    /// Optional (#258): how far the priority lane to one connection is behind. The host sends a full snapshot four times
+    /// a second; on a link slower than that stream the queue would only grow, so the session skips snapshots while
+    /// this says more than one is still waiting. A transport without it (the tests' fakes) is never judged behind.
+    /// </summary>
+    public interface IPriorityBacklog
+    {
+        /// <summary>Priority bytes queued for this connection and not yet sent on by the network; -1 when unknown.</summary>
+        long PriorityBytesWaiting(int connId);
+    }
+
+    /// <summary>
     /// Small TCP transport. Each message is a 4-byte little-endian length followed by the payload.
     /// Bulk messages (ISendLanes) travel as slices instead: a 4-byte header with the top bit set, the "last slice"
     /// bit 0x40000000 and the slice length in the low bits, followed by the slice. Priority messages are written
@@ -51,7 +63,7 @@ namespace KingmakerCoop.Net
     /// All socket work happens on background threads; the game thread only touches the event queue
     /// (TryDequeue) and the per-connection send queues (Send / Broadcast), so nothing here blocks a frame.
     /// </summary>
-    public class Transport : ITransport, ISendLanes
+    public class Transport : ITransport, ISendLanes, IPriorityBacklog
     {
         /// <summary>Largest piece of a bulk message written in one go; a priority message waits at most this long.</summary>
         public static int SliceBytes = 32 * 1024;
@@ -70,6 +82,7 @@ namespace KingmakerCoop.Net
             public readonly ConcurrentQueue<byte[]> Bulk = new ConcurrentQueue<byte[]>();
             public readonly AutoResetEvent Wake = new AutoResetEvent(false);
             public long BulkBytes;   // queued bulk bytes not yet written (Interlocked)
+            public long PriorityBytes;   // queued priority bytes not yet written to the socket (Interlocked, #258)
             public int Closed;
             public volatile bool Writing;
         }
@@ -141,6 +154,7 @@ namespace KingmakerCoop.Net
             Conn c;
             if (_conns.TryGetValue(connId, out c) && c.Closed == 0)
             {
+                Interlocked.Add(ref c.PriorityBytes, payload.Length);
                 c.Priority.Enqueue(payload);
                 try { c.Wake.Set(); } catch (ObjectDisposedException) { }
             }
@@ -162,6 +176,13 @@ namespace KingmakerCoop.Net
         {
             Conn c;
             return _conns.TryGetValue(connId, out c) ? Math.Max(0, Interlocked.Read(ref c.BulkBytes)) : 0;
+        }
+
+        /// <summary>#258: priority bytes not yet written to the socket (a full socket buffer holds the writer back).</summary>
+        public long PriorityBytesWaiting(int connId)
+        {
+            Conn c;
+            return _conns.TryGetValue(connId, out c) ? Math.Max(0, Interlocked.Read(ref c.PriorityBytes)) : -1;
         }
 
         public void Broadcast(byte[] payload, int exceptConnId = -1)
@@ -287,6 +308,7 @@ namespace KingmakerCoop.Net
                         c.Writing = true;
                         stream.Write(BitConverter.GetBytes(payload.Length), 0, 4);
                         stream.Write(payload, 0, payload.Length);
+                        Interlocked.Add(ref c.PriorityBytes, -payload.Length);
                         c.Writing = false;
                         continue;
                     }
@@ -353,7 +375,7 @@ namespace KingmakerCoop.Net
     /// (ISendLanes), which is sent in slices of Transport.SliceBytes. Order is kept within each lane.
     /// Not thread-safe: Send, Poll and Disconnect come from one thread (the game thread), as with the real transports.
     /// </summary>
-    public class LagTransport : ITransport, ISendLanes
+    public class LagTransport : ITransport, ISendLanes, IPriorityBacklog
     {
         public readonly ITransport Inner;
         public double LatencySeconds { get; private set; }
@@ -383,6 +405,7 @@ namespace KingmakerCoop.Net
             public byte[] Current; public int Offset;
             public double FreeAt;      // when the link has finished sending what it has started
             public long BulkBytes;     // bulk bytes not yet sent over the link
+            public long PriorityBytes; // priority bytes not yet sent over the link (#258)
             public bool Idle { get { return Priority.Count == 0 && Bulk.Count == 0 && Current == null; } }
         }
         readonly List<Pending> _queue = new List<Pending>();
@@ -496,6 +519,17 @@ namespace KingmakerCoop.Net
             return n;
         }
 
+        /// <summary>#258: priority bytes that the simulated link has not started sending, plus the inner transport's.</summary>
+        public long PriorityBytesWaiting(int connId)
+        {
+            long n = 0;
+            Link l;
+            if (_links.TryGetValue(connId, out l)) n += l.PriorityBytes;
+            var inner = Inner as IPriorityBacklog;
+            long more = inner != null ? inner.PriorityBytesWaiting(connId) : 0;
+            return n + Math.Max(0, more);
+        }
+
         void Admit(int connId, byte[] payload, bool bulk)
         {
             Sent++;
@@ -505,7 +539,7 @@ namespace KingmakerCoop.Net
             if (!_links.TryGetValue(connId, out l)) _links[connId] = l = new Link { FreeAt = now };
             if (l.Idle && l.FreeAt < now) l.FreeAt = now;
             if (bulk) { l.Bulk.Enqueue(payload); l.BulkBytes += payload.Length; }
-            else l.Priority.Enqueue(payload);
+            else { l.Priority.Enqueue(payload); l.PriorityBytes += payload.Length; }
             Pump(connId, l, now);
         }
 
@@ -518,6 +552,7 @@ namespace KingmakerCoop.Net
                 if (l.Priority.Count > 0)
                 {
                     byte[] p = l.Priority.Dequeue();
+                    l.PriorityBytes -= p.Length;
                     l.FreeAt += (p.Length + 4) / BytesPerSecond;
                     Schedule(connId, p, false, l.FreeAt);
                     continue;
@@ -600,7 +635,7 @@ namespace KingmakerCoop.Net
                 if (l.Current != null) { Schedule(kv.Key, l.Current, true, 0); l.Current = null; }
                 while (l.Priority.Count > 0) Schedule(kv.Key, l.Priority.Dequeue(), false, 0);
                 while (l.Bulk.Count > 0) Schedule(kv.Key, l.Bulk.Dequeue(), true, 0);
-                l.BulkBytes = 0;
+                l.BulkBytes = 0; l.PriorityBytes = 0;
             }
             List<Pending> all = new List<Pending>(_queue);
             _queue.Clear();
