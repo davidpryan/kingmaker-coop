@@ -1849,7 +1849,8 @@ namespace KingmakerCoop
         // the loot stayed in the host's chest), while the player's own copy had already done them. The host now holds
         // them and replays them through the normal path once it is back in the game, in the same area, within
         // HoldWhileSavingSeconds; the relay to the other players happens at replay time, so every copy sees one order
-        // of events. Otherwise they are dropped and the player is told.
+        // of events. Otherwise they are dropped and the player is told. A message from a player who still has held
+        // messages waiting is held behind them (#104), whatever the host's state, so each player's order is kept.
 
         /// <summary>Host: a held order older than this is dropped (and the player told) instead of replayed.</summary>
         public const double HoldWhileSavingSeconds = 15;
@@ -1871,7 +1872,12 @@ namespace KingmakerCoop
         /// <summary>Host: true if this Command or LootTake was held (or dropped with a refusal) because the host is saving.</summary>
         bool HoldWhileSaving(int conn, PlayerInfo player, Message m)
         {
-            if (_replayingHeld || _game.InGame || !_game.SaveInProgress || !FeatureSwitches.On(FeatureSwitches.SaveHold)) return false;
+            if (_replayingHeld || !FeatureSwitches.On(FeatureSwitches.SaveHold)) return false;
+            // #104: a message that arrives while older ones from the same player are still held (the frame in which the
+            // host is back from the save, before HeldWhileSavingTick has replayed them) is held behind them, so the
+            // host and the other players carry out a player's orders in the order that player gave them.
+            bool saving = !_game.InGame && _game.SaveInProgress;
+            if (!saving && !_heldWhileSaving.Any(h => h.PlayerId == player.Id)) return false;
             int[] ep;
             if (!_heldEpisode.TryGetValue(player.Id, out ep)) _heldEpisode[player.Id] = ep = new int[3];
             if (_heldWhileSaving.Count >= HoldWhileSavingMax)

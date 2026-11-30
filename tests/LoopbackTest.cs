@@ -2192,6 +2192,23 @@ static class SaveHoldTest {
             Check(host.HandlerFailures == failuresBefore + 1 && a.Status == "Joined" && host.Players.Count == 3 && a.LastRefusal.Contains("could not carry out"), "a held order that fails when replayed is counted, the player stays joined and is told (" + a.Status + ", " + a.LastRefusal + ")");
             Check(!hg.Executed.Any(c => c.X == 45) && hg.Executed.Count(c => c.X == 46) == 1 && bg.Executed.Count(c => c.X == 46) == 1 && host.HeldWhileSavingCount == 0, "the next held order is still replayed and relayed");
 
+            // 3c. #104: an order that arrives in the frame the host is back from the save runs after the held ones
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            a.OnLocalCommand("u-amiri", Move(51)); Fast(1, host, a, b);
+            Check(host.HeldWhileSavingCount == 1, "order 51 is held while the host saves");
+            hg.SaveInProgress = false; hg.InGame = true;   // the save ends; before the host's next frame Alice's next order arrives
+            a.OnLocalCommand("u-amiri", Move(52)); a.Update(0.01f); System.Threading.Thread.Sleep(150);
+            host.Update(0.01f);
+            Fast(1, host, a, b);
+            var hostRan = hg.Executed.Where(c => c.X == 51 || c.X == 52).Select(c => (int)c.X).ToList();
+            var bobRan = bg.Executed.Where(c => c.X == 51 || c.X == 52).Select(c => (int)c.X).ToList();
+            Check(hostRan.SequenceEqual(new[] { 51, 52 }), "the host runs Alice's orders in the order she gave them (ran: " + string.Join(",", hostRan) + ")");
+            Check(bobRan.SequenceEqual(new[] { 51, 52 }), "and the other player gets them in that order (got: " + string.Join(",", bobRan) + ")");
+            Check(host.HeldWhileSavingCount == 0, "nothing stays held after the late order");
+            a.OnLocalCommand("u-amiri", Move(53)); a.Update(0.01f); System.Threading.Thread.Sleep(150); host.Update(0.01f);
+            Check(hg.Executed.Count(c => c.X == 53) == 1, "with nothing held, an order runs in the frame it arrives (no extra delay)");
+            Fast(1, host, a, b);
+
             // 4. switch off: as before (not held, not run on the host, relayed at once)
             FeatureSwitches.Set(FeatureSwitches.SaveHold, false);
             hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
