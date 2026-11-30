@@ -683,7 +683,7 @@ static class LoopbackTest {
         int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
         return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run() + GuardTest.Run()
             + HookcheckTest.Run() + RngTest.Run() + StateHashTest.Run()
-            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + FlagsigTest.Run() + SaveHoldTest.Run() + HandlerFailureTest.Run() + SaveStoreTest.Run() + FramecostTest.Run() + ActivityTest.Run() + WhopausedTest.Run();
+            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + FlagsigTest.Run() + AreaOrdersTest.Run() + SaveHoldTest.Run() + HandlerFailureTest.Run() + SaveStoreTest.Run() + FramecostTest.Run() + ActivityTest.Run() + WhopausedTest.Run();
     }
 }
 
@@ -2093,6 +2093,55 @@ static class SaveOwnersTest {
     }
 }
 
+/// <summary>#36: orders do not cross areas while the host and a player are in different ones.</summary>
+static class AreaOrdersTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[areaorders] " + what); if (!ok) failed++; }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); System.Threading.Thread.Sleep(4); } }
+    static CommandMsg Move(string unit, int x) { return new CommandMsg { UnitId = unit, Kind = CommandKind.Move, HasPoint = true, X = x }; }
+    public static int Run() {
+        const int port = 48895;
+        var hg = new FakeGame("host"); var ag = new FakeGame("a");
+        var host = new Session(hg); var a = new Session(ag);
+        host.AutoSendSaves = false;
+        try {
+            host.StartHost(port, "Hosty"); a.Join("127.0.0.1", port, "Alice"); Fast(3, host, a);
+            host.Assign("u-amiri", a.LocalId); Fast(2, host, a);
+            a.OnLocalCommand("u-amiri", Move("u-amiri", 1)); host.OnLocalCommand("u-main", Move("u-main", 2)); Fast(1, host, a);
+            Check(hg.Executed.Count(c => c.X == 1) == 1 && ag.Executed.Count(c => c.X == 2) == 1, "in the same area, orders run on both copies");
+
+            // the player's copy is in another area than the host's
+            ag.AreaId = "Tavern"; Fast(3, host, a);
+            Check(a.AreaMismatch, "the player's copy knows it is in another area than the host");
+            Check(host.PlayerArea(a.LocalId) == "Tavern", "the host learns the player's new area from a keep-alive (" + host.PlayerArea(a.LocalId) + ")");
+            bool runs = a.OnLocalCommand("u-amiri", Move("u-amiri", 3));
+            host.OnLocalCommand("u-main", Move("u-main", 4)); Fast(2, host, a);
+            Check(runs && a.LastVerdict.StartsWith("run here only"), "the player's own order still runs on their copy (" + a.LastVerdict + ")");
+            Check(!hg.Executed.Any(c => c.X == 3), "but is not sent to the host's other area");
+            Check(!ag.Executed.Any(c => c.X == 4), "and the host's order is not run in the player's old area");
+            Check(ag.Logs.Count(l => l.StartsWith("Co-op: order not sent: you are in Tavern, the host is in Oleg")) == 1, "the player's log says why, once");
+
+            // the player comes back to the host's area: orders flow again at once
+            ag.AreaId = "Oleg"; Fast(0.25, a);
+            a.OnLocalCommand("u-amiri", Move("u-amiri", 5)); Fast(1, host, a);
+            Check(!a.AreaMismatch && hg.Executed.Count(c => c.X == 5) == 1, "back in the same area, the player's order runs on the host at once");
+            host.OnLocalCommand("u-main", Move("u-main", 6)); Fast(1, host, a);
+            Check(ag.Executed.Count(c => c.X == 6) == 1, "and the host's runs on the player's copy");
+
+            // the host's check: the host has just arrived elsewhere and the player has not heard yet
+            hg.AreaId = "Camp";
+            bool sent = a.OnLocalCommand("u-amiri", Move("u-amiri", 7)); Fast(2, host, a);
+            Check(sent && !hg.Executed.Any(c => c.X == 7), "an order from a player whose last reported area is not the host's is not run on the host");
+            Check(hg.Logs.Any(l => l.StartsWith("Co-op: order from Alice not run: they are in Oleg, the host is in Camp")) && a.LastRefusal.Contains("another area"), "the host logs it and tells the player (" + a.LastRefusal + ")");
+            ag.AreaId = "Camp"; Fast(0.25, a);
+            a.OnLocalCommand("u-amiri", Move("u-amiri", 8)); Fast(1, host, a);
+            Check(hg.Executed.Count(c => c.X == 8) == 1, "once the player is in the new area too, the first order runs (its area goes ahead of it)");
+        } finally { a.Stop(); host.Stop(); }
+        Console.WriteLine(failed == 0 ? "AREAORDERS PASSED" : "AREAORDERS: " + failed + " FAILED");
+        return failed;
+    }
+}
+
 /// <summary>#23: orders and loot takes that reach the host while it writes a save are replayed once it is back.</summary>
 static class SaveHoldTest {
     static int failed;
@@ -2129,6 +2178,27 @@ static class SaveHoldTest {
             Check(hg.Logs.Any(l => l.StartsWith("Co-op: held 2 order(s) from Alice while the host saved; replayed 2")), "one host log line says what was held and replayed");
             Check(host.HeldWhileSavingCount == 0, "nothing stays held");
 
+            // 1b. #109: a pause or unpause pressed while the host saves reaches the host too, once it is back
+            Fast(2, host, a, b);
+            Check(!hg.Paused && !ag.Paused && !bg.Paused, "nobody is paused before the save");
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            ag.Paused = true; Fast(1.5, host, a, b);   // Alice presses pause while the host writes a save
+            Check(bg.Paused && !hg.Paused, "during the save the pause reaches the other player; the host's game cannot take it yet");
+            hg.SaveInProgress = false; hg.InGame = true; Fast(5, host, a, b);
+            Check(hg.Paused && ag.Paused && bg.Paused, "after the save every copy is paused (host " + hg.Paused + ", Alice " + ag.Paused + ", Bob " + bg.Paused + ")");
+            Check(host.PausesAppliedLate == 1 && hg.Logs.Count(l => l.StartsWith("Co-op: Alice paused while the host was saving or loading; applied on the host now")) == 1, "the host's log says whose pause was applied late, once");
+            Check(host.PauseByNotice == "Paused by Alice", "the host is told who paused (" + host.PauseByNotice + ")");
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            bg.Paused = false; Fast(1.5, host, a, b);   // the mirror: Bob unpauses during the next save
+            hg.SaveInProgress = false; hg.InGame = true; Fast(5, host, a, b);
+            Check(!hg.Paused && !ag.Paused && !bg.Paused, "an unpause pressed during a save unpauses every copy after it (host " + hg.Paused + ", Alice " + ag.Paused + ", Bob " + bg.Paused + ")");
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            ag.Paused = true; Fast(1.5, host, a, b); bg.Paused = false; Fast(1.5, host, a, b);   // pause, then someone else unpauses: the last one counts
+            hg.SaveInProgress = false; hg.InGame = true; Fast(5, host, a, b);
+            Check(!hg.Paused && !ag.Paused && !bg.Paused, "two presses during one save: the last one stands on every copy (host " + hg.Paused + ", Alice " + ag.Paused + ", Bob " + bg.Paused + ")");
+            hg.Paused = true; Fast(2, host, a, b); hg.Paused = false; Fast(2, host, a, b);
+            Check(!ag.Paused && !bg.Paused && host.PausesAppliedLate == 3, "afterwards the host's own pause and unpause travel as before");
+
             // 2. the host changes area while saving: dropped, and the player is told
             hostBefore = hg.Executed.Count; bBefore = bg.Executed.Count;
             hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
@@ -2153,6 +2223,23 @@ static class SaveHoldTest {
             Check(host.HandlerFailures == failuresBefore + 1 && a.Status == "Joined" && host.Players.Count == 3 && a.LastRefusal.Contains("could not carry out"), "a held order that fails when replayed is counted, the player stays joined and is told (" + a.Status + ", " + a.LastRefusal + ")");
             Check(!hg.Executed.Any(c => c.X == 45) && hg.Executed.Count(c => c.X == 46) == 1 && bg.Executed.Count(c => c.X == 46) == 1 && host.HeldWhileSavingCount == 0, "the next held order is still replayed and relayed");
 
+            // 3c. #104: an order that arrives in the frame the host is back from the save runs after the held ones
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            a.OnLocalCommand("u-amiri", Move(51)); Fast(1, host, a, b);
+            Check(host.HeldWhileSavingCount == 1, "order 51 is held while the host saves");
+            hg.SaveInProgress = false; hg.InGame = true;   // the save ends; before the host's next frame Alice's next order arrives
+            a.OnLocalCommand("u-amiri", Move(52)); a.Update(0.01f); System.Threading.Thread.Sleep(150);
+            host.Update(0.01f);
+            Fast(1, host, a, b);
+            var hostRan = hg.Executed.Where(c => c.X == 51 || c.X == 52).Select(c => (int)c.X).ToList();
+            var bobRan = bg.Executed.Where(c => c.X == 51 || c.X == 52).Select(c => (int)c.X).ToList();
+            Check(hostRan.SequenceEqual(new[] { 51, 52 }), "the host runs Alice's orders in the order she gave them (ran: " + string.Join(",", hostRan) + ")");
+            Check(bobRan.SequenceEqual(new[] { 51, 52 }), "and the other player gets them in that order (got: " + string.Join(",", bobRan) + ")");
+            Check(host.HeldWhileSavingCount == 0, "nothing stays held after the late order");
+            a.OnLocalCommand("u-amiri", Move(53)); a.Update(0.01f); System.Threading.Thread.Sleep(150); host.Update(0.01f);
+            Check(hg.Executed.Count(c => c.X == 53) == 1, "with nothing held, an order runs in the frame it arrives (no extra delay)");
+            Fast(1, host, a, b);
+
             // 4. switch off: as before (not held, not run on the host, relayed at once)
             FeatureSwitches.Set(FeatureSwitches.SaveHold, false);
             hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
@@ -2160,6 +2247,10 @@ static class SaveHoldTest {
             Check(host.HeldWhileSavingCount == 0 && bg.Executed.Any(c => c.X == 44), "switch off: nothing is held, the order is relayed at once as before");
             hg.SaveInProgress = false; hg.InGame = true; Fast(1, host, a, b);
             Check(!hg.Executed.Any(c => c.X == 44), "switch off: the host does not run it (the old behaviour)");
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            ag.Paused = true; Fast(1.5, host, a, b);
+            hg.SaveInProgress = false; hg.InGame = true; Fast(3, host, a, b);
+            Check(!hg.Paused && bg.Paused && host.PausesAppliedLate == 3, "switch off: a pause during the save is not applied late on the host (the old behaviour)");
         } finally { FeatureSwitches.SetAll(true); b.Stop(); a.Stop(); host.Stop(); }
         Console.WriteLine(failed == 0 ? "SAVEHOLD PASSED" : "SAVEHOLD: " + failed + " FAILED");
         return failed;
@@ -2196,13 +2287,51 @@ static class SaveStoreTest {
             Check(host.Warnings.Any(w => w.StartsWith("Ann could not store the host's save")) && hg.Logs.Count(l => l.StartsWith("Co-op: Ann could not store the save")) >= 1, "the host's window and log name Ann and the reason");
             Check(!host.HandoffPending, "the host does not keep waiting for Ann to load (" + host.HandoffPending + ")");
             ag.SaveFolder = Path.Combine(Path.GetTempPath(), "cooptest-" + Guid.NewGuid().ToString("N"), "ann2"); Directory.CreateDirectory(ag.SaveFolder);
+            // #112: the game layer's own asks (game over once a minute, level-up, cutscene, area part) are not the button
+            string freed = ag.SaveFolder; ag.SaveFolder = blocked;
+            benLoads = bg.Loads; saves = hg.SavesStarted;
+            for (int min = 0; min < 10; min++) { a.RequestResync(true); if (min == 3) a.RequestResync(); if (min == 5) a.SendResync(false); Fast(60, host, a, b); }
+            Check(bg.Loads == benLoads && hg.SavesStarted == saves, "Ben is not made to reload once a minute by Ann's automatic asks (" + (bg.Loads - benLoads) + " loads, " + (hg.SavesStarted - saves) + " host saves)");
+            Check(a.SaveStoreProblem != null, "the store problem stays until the button is pressed");
+            Check(ag.Logs.Count(l => l.StartsWith("Co-op: not asking for the host's save: it could not be stored here last time")) == 1, "Ann's log says once why nothing was asked");
+            ag.SaveFolder = freed;
             int annLoads = ag.Loads;
-            a.RequestResync(); Fast(60, host, a, b);
+            a.RequestResync(false, true); Fast(60, host, a, b);
             Check(a.SaveStoreProblem == null && ag.Loads == annLoads + 1 && ag.StoryFlag == hg.StoryFlag, "after freeing space, the button asks again and the save is stored and loaded");
             Check(!Directory.GetFiles(ag.SaveFolder).Any(f => f.EndsWith(".part")), "no partial file is left behind");
         } finally { b.Stop(); a.Stop(); host.Stop(); try { File.Delete(blocked); } catch { } }
+        LoadFail();
         Console.WriteLine(failed == 0 ? "SAVESTORE PASSED" : "SAVESTORE: " + failed + " FAILED");
         return failed;
+    }
+
+    /// <summary>#105: the save is stored but the automatic load fails on one copy.</summary>
+    static void LoadFail() {
+        const int port = 48896;
+        FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true);
+        var hg = new FakeGame("host"); var ag = new FakeGame("ann"); var bg = new FakeGame("ben");
+        var host = new Session(hg); var a = new Session(ag); var b = new Session(bg);
+        Action<FakeGame> copyHost = g => { g.PartyLevelSum = hg.PartyLevelSum; g.GameHours = hg.GameHours; g.StoryFlag = hg.StoryFlag; g.AreaId = hg.AreaId; };
+        ag.OnLoad = () => copyHost(ag); bg.OnLoad = () => copyHost(bg);
+        try {
+            host.StartHost(port, "Hosty"); a.Join("127.0.0.1", port, "Ann"); b.Join("127.0.0.1", port, "Ben"); Fast(20, host, a, b);
+            host.AutoSendSaves = true;
+            Fast(30, host, a, b);
+            int saves = hg.SavesStarted, benLoads = bg.Loads, annAsks = a.StoryResyncs;
+            ag.LoadWorks = false; ag.StoryFlag = "only on Ann's copy";   // e.g. a campaign Ann's copy lacks, or an unreadable save
+            Fast(900, host, a, b);
+            Check(bg.Loads - benLoads <= 1 && hg.SavesStarted - saves <= 2, "Ben does not reload again and again because Ann's copy cannot load the save (Ben's loads " + (bg.Loads - benLoads) + ", host saves " + (hg.SavesStarted - saves) + ")");
+            Check(a.StoryResyncs - annAsks == 1, "Ann asks once, not again after the load failed (" + (a.StoryResyncs - annAsks) + " asks)");
+            Check(a.SaveStoreProblem != null && a.SaveNotice.Contains("Open Load Game"), "Ann is told to load it by hand (" + a.SaveNotice + ")");
+            Check(host.Warnings.Any(w => w.StartsWith("Ann could not load the host's save")) && hg.Logs.Any(l => l.StartsWith("Co-op: Ann could not load the save")), "the host's window and log name Ann and say 'load'");
+            Check(!host.HandoffPending, "the host does not keep waiting for Ann to load");
+            // Ann loads the stored save by hand: in step again, and the automatic asks work again
+            copyHost(ag); Fast(30, host, a, b);
+            Check(a.SaveStoreProblem == null, "once Ann's copy is in step again (loaded by hand) the stop is lifted");
+            ag.LoadWorks = true; int annLoads = ag.Loads;
+            ag.StoryFlag = "differs again"; Fast(120, host, a, b);
+            Check(ag.Loads == annLoads + 1 && ag.StoryFlag == hg.StoryFlag, "a later difference is settled by an automatic load as before (" + (ag.Loads - annLoads) + " loads)");
+        } finally { b.Stop(); a.Stop(); host.Stop(); }
     }
 }
 

@@ -1726,7 +1726,7 @@ namespace KingmakerCoop
             if (OnItemstateMessage(topic, v, fromPlayer)) return;
             if (OnStatehashMessage(topic, v, fromPlayer)) return;
 #endif
-            if (!topic.StartsWith("dialog.")) return;
+            if (!topic.StartsWith("dialog.")) { if (Session != null) Session.NoteUnknownTopic(topic, fromPlayer); return; }   // issue #50: one log line per topic
 
             if (topic == "dialog.ask")
             {
