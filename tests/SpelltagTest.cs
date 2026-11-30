@@ -185,6 +185,8 @@ static class SpelltagTest {
         Check(d.Count == 0 && !d.Pending(null), "no key: nothing kept");
         d.Touch("a|b", 1); d.Clear();
         Check(d.Count == 0, "Clear forgets everything");
+    }
+
     // Thread "spellcast" (step 3 of #16, issue #196): a cast made from another spell or ability.
     static void Converts()
     {

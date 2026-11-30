@@ -1163,6 +1163,9 @@ static class SavestreamTest
             Check(File.Exists(r.Got) && new FileInfo(r.Got).Length == 1000, "sending again afterwards works");
         }
         finally { r.Stop(); }
+    }
+}
+
 /// <summary>Issue #152: a quiet session (nobody orders anything, nothing changes) must not allocate on every frame.
 /// A host and a client on MemLink (no ports), 600 warm-up updates, then 600 quiet frames at 60 a second; the median
 /// allocation of one Session.Update must stay under the budget. The median, not the mean: the once-a-second and
