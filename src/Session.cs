@@ -6261,6 +6261,8 @@ namespace KingmakerCoop
         public const string MapPawn = "mappawn";
         /// <summary>Thread "campunits" (#211): the attackers of a night ambush at the host's camp are made on a joined player's copy under the host's ids.</summary>
         public const string CampUnits = "campunits";
+        /// <summary>Thread "encounter" (#210): a joined player's copy rebuilds the host's world-map random encounter and enters it by itself.</summary>
+        public const string EncounterFollow = "encounterfollow";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -6314,6 +6316,7 @@ namespace KingmakerCoop
             F(MapTravel, "World-map travel notices", "both", "the host's journey on the world map (where to, stopped) is said on the joined copies and on their light, and a map click that would turn the travelling party round is refused with a line; off: nothing is said and such a click redirects the host as before"),
             F(MapPawn, "World-map marker follows the host", "client", "while the host travels on the world map your marker is put where the host's is (display only; needs 'World-map travel notices' on the host); off: your marker stays where it was until the host's save loads"),
             F(CampUnits, "Camp attackers from the host", "client", "when the host's camp inside an area is attacked at night, the attackers are made on your copy too, under the host's ids, so you can see and fight them; off: they are not on your copy until the host's save after the fight"),
+            F(EncounterFollow, "Follow into world-map encounters", "client", "when the host enters a random fight on the world map, your copy is sent what the host's game rolled and enters the same encounter with the same enemies by itself (the game cannot save during an encounter); off: you stay on the map, or follow into an arena without the enemies, until the host's save comes"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>

@@ -1676,7 +1676,11 @@ namespace KingmakerCoop
 
         static bool MapEncounterPrefix()
         {
-            try { return Main.Bridge.OnMapClick("encounter", null, null); } catch (Exception ex) { Main.Bridge.Log("World map hook failed: " + ex); return true; }
+            bool run;
+            try { run = Main.Bridge.OnMapClick("encounter", null, null); } catch (Exception ex) { Main.Bridge.Log("World map hook failed: " + ex); return true; }
+            // thread "encounter" (#210): the host's game goes on to enter; tell the others what was rolled first
+            if (run) try { Main.Bridge.EncounterOnEnter(); } catch (Exception ex) { Main.Bridge.Log("Co-op: sending the world-map encounter failed: " + ex.Message); }
+            return run;
         }
 
         static bool MapTeleportPrefix(Kingmaker.UI.GlobalMap.Teleport.TeleportModel __instance)
