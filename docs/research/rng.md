@@ -138,6 +138,16 @@ and the "Co-op: RNG diagnostics (report only): here … | host …" line with it
    is chosen by the host at welcome.
    - The first use is report-only: wrap nothing yet. Only log what a swap would cover (calls per area to AddLoot,
      TryRollRandomEncounter, UpdateTimeline) using the counters of this thread.
+   - **Built (issue #6, report only, under the `rng` switch; not run in the game):** `src/Game/GameBridge.Rnggen.cs`
+     with a prefix and a postfix on `AddLoot.OnEntityCreated(UnitEntityData entity)` (key: host id | blueprint),
+     `KingdomTimelineManager.UpdateTimelineOneDay()` (key: day CurrentDay) and `RestController.TryRollRandomEncounter()`
+     (key: rest game-minutes). Per call: the rules' dice drawn inside it (exact) and the stream steps it moved
+     (`RngModel.StepsBetween`, -1 once the model is rejected). Game-free `RngGenLog` / `RngGenCompare` (src/Rng.cs) send
+     the last 40 calls per kind as `rng.gens` every window and match calls by key: verdict per kind `would-hold` (every
+     call with the same key drew the same: a swap keyed on it could hold; necessary, not sufficient), `differs`,
+     `one-side` (expected for the kingdom day: a client blocks it) or `none`. Bot: `rng-gens`,
+     `rng-gens-expect <kind> <verdict...>`. The `RngKey` state helper itself is left for step 3, when something is
+     swapped for real.
 3. **Spawned-body loot via keyed swap (medium payoff, medium risk; switch "both", default off).**
    - Key: the host's unit id plus the unit blueprint. Both copies wrap `AddLoot.OnEntityCreated`.
    - Keep loot.ask / loot.all. Count and log the bodies the host still had to correct.

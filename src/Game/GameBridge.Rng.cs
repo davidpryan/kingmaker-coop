@@ -105,6 +105,7 @@ namespace KingmakerCoop
                 _rngActive = true;
                 _rngMeter.Reset(); _rngTheirs.Clear(); _rngTheirsAt.Clear(); _rngSaidAt.Clear(); _rngCompared.Clear(); _rngProblem = "";
                 _rngNextSample = 0; _rngSaidOwnAt = -1000f;
+                RngGenReset();
                 Log("Co-op: RNG diagnostics on (report only): measuring the game's shared random stream and the rules' dice; nothing in the game is changed");
             }
             if (now < _rngNextSample) return;
@@ -124,6 +125,7 @@ namespace KingmakerCoop
                 session.SendGame(RngTopic, w.ToValues());
                 // A player compares against the host as soon as its own window is done (the host's may have come first).
                 if (session.Mode == SessionMode.Client) RngCompareWith(0, now);
+                RngGenWindowDone(session, now);   // rnggen: the one-shot generators' log
             }
 #endif
         }
@@ -185,6 +187,7 @@ namespace KingmakerCoop
         /// <summary>Game messages of this part; true when the topic was this part's.</summary>
         bool RngMessage(string topic, Dictionary<string, string> v, int fromPlayer)
         {
+            if (RngGenMessage(topic, v, fromPlayer)) return true;
             if (topic != RngTopic) return false;
             if (!_rngActive) return true;   // switched off here: not measured, nothing to compare with
             RngWindow theirs = RngWindow.FromValues(v);
@@ -204,6 +207,7 @@ namespace KingmakerCoop
         /// </summary>
         string RngBotAction(string[] w, Session session)
         {
+            { string gens = RngGenBotAction(w, session); if (gens != null) return gens; }
             if (w == null || w.Length == 0 || (w[0] != "rng" && w[0] != "rng-check")) return null;
             bool on = FeatureSwitches.On(FeatureSwitches.Rng);
             RngWindow mine = _rngMeter.Last;

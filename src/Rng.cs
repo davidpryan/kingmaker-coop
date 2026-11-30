@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 namespace KingmakerCoop
 {
@@ -240,6 +241,221 @@ namespace KingmakerCoop
                 ? "the copies differ by " + D(diff) + " such draws a second, so a common seed would part within about " + D(Math.Max(0.01, 1.0 / diff)) + " s"
                 : "the counts match in this window, but those draws are timed by frames and the camera, so their order against the dice differs and a common seed would still part";
             return head + "Non-dice draws (animations, barks, effects, AI timing): " + D(a) + "/s vs " + D(b) + "/s; " + when + ".";
+        }
+    }
+
+    // ---------------------------------------------------------------- one-shot generators (issue #6, step 2 of docs/research/rng.md)
+    //
+    // A keyed state swap (save UnityEngine.Random.state, set a state made from the host's session seed and a key both
+    // copies agree on, run the generator, put the old state back) can only give both copies the same result if the
+    // generator draws the same number of times from the same key. Before anything is swapped, the game layer measures
+    // that: for each call of a one-shot generator (a spawned body's loot, the kingdom's day, the camp encounter roll) it
+    // records the key a swap would use, the rules' dice drawn inside the call, and how far the shared stream moved
+    // inside it (stream steps, -1 when the model is not known to hold). Nothing is swapped and nothing changes.
+
+    /// <summary>One call of a one-shot generator: what a keyed swap would have covered.</summary>
+    public sealed class RngGenCall
+    {
+        public string Key = "";
+        public long Dice, Steps = -1;
+        public bool SameDraws(RngGenCall o) { return Dice == o.Dice && (Steps < 0 || o.Steps < 0 || Steps == o.Steps); }
+        public string Text() { return Dice + " dice/" + (Steps < 0 ? "?" : Steps.ToString(CultureInfo.InvariantCulture)) + " steps"; }
+    }
+
+    /// <summary>Per generator kind: totals since the switch went on, and the most recent calls (for matching by key).</summary>
+    public sealed class RngGenLog
+    {
+        public sealed class Kind
+        {
+            public long Calls, Dice, Steps, StepsUnknown;
+            public readonly List<RngGenCall> Recent = new List<RngGenCall>();
+        }
+
+        /// <summary>The generators measured (the game layer's kinds); kept in this order in lines.</summary>
+        public static readonly string[] Kinds = { "loot", "kingdom", "camp" };
+        public int KeepPerKind = 40;
+        public readonly Dictionary<string, Kind> ByKind = new Dictionary<string, Kind>(StringComparer.Ordinal);
+        /// <summary>Changes with every call recorded (the game layer sends the log again only when it changed).</summary>
+        public int Version { get; private set; }
+
+        static string Clean(string key) { return (key ?? "").Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' '); }
+
+        public Kind Get(string kind)
+        {
+            Kind k;
+            if (!ByKind.TryGetValue(kind, out k)) ByKind[kind] = k = new Kind();
+            return k;
+        }
+
+        public void Add(string kind, string key, long dice, long steps)
+        {
+            Kind k = Get(kind);
+            k.Calls++; k.Dice += Math.Max(0, dice);
+            if (steps >= 0) k.Steps += steps; else k.StepsUnknown++;
+            k.Recent.Add(new RngGenCall { Key = Clean(key), Dice = Math.Max(0, dice), Steps = steps < 0 ? -1 : steps });
+            while (k.Recent.Count > KeepPerKind) k.Recent.RemoveAt(0);
+            Version++;
+        }
+
+        public void Clear() { ByKind.Clear(); Version++; }
+
+        /// <summary>A copy with every recent call's key passed through map (a client's own unit ids -> the host's, known later).</summary>
+        public RngGenLog Mapped(Func<string, string> map)
+        {
+            var m = new RngGenLog { KeepPerKind = KeepPerKind };
+            foreach (KeyValuePair<string, Kind> kv in ByKind)
+            {
+                Kind k = m.Get(kv.Key);
+                k.Calls = kv.Value.Calls; k.Dice = kv.Value.Dice; k.Steps = kv.Value.Steps; k.StepsUnknown = kv.Value.StepsUnknown;
+                foreach (RngGenCall c in kv.Value.Recent) k.Recent.Add(new RngGenCall { Key = Clean(map == null ? c.Key : map(c.Key) ?? c.Key), Dice = c.Dice, Steps = c.Steps });
+            }
+            m.Version = Version;
+            return m;
+        }
+
+        IEnumerable<string> Ordered() { return Kinds.Where(ByKind.ContainsKey).Concat(ByKind.Keys.Where(k => !Kinds.Contains(k)).OrderBy(k => k, StringComparer.Ordinal)); }
+
+        /// <summary>"loot 12 calls (37 dice, 120 steps), kingdom 1 call (...)" or "no calls".</summary>
+        public string Line()
+        {
+            var parts = new List<string>();
+            foreach (string kind in Ordered())
+            {
+                Kind k = ByKind[kind];
+                parts.Add(kind + " " + k.Calls + (k.Calls == 1 ? " call" : " calls") + " (" + k.Dice + " dice, "
+                    + (k.StepsUnknown > 0 ? (k.Calls - k.StepsUnknown) + " with " + k.Steps + " steps known" : k.Steps + " steps") + ")");
+            }
+            return parts.Count == 0 ? "no calls" : string.Join(", ", parts.ToArray());
+        }
+
+        public Dictionary<string, string> ToValues()
+        {
+            var v = new Dictionary<string, string>();
+            v["kinds"] = string.Join(",", Ordered().ToArray());
+            foreach (string kind in Ordered())
+            {
+                Kind k = ByKind[kind];
+                v[kind + ".n"] = k.Calls + "," + k.Dice + "," + k.Steps + "," + k.StepsUnknown;
+                v[kind + ".calls"] = string.Join("\n", k.Recent.Select(c => c.Key + "\t" + c.Dice + "\t" + c.Steps).ToArray());
+            }
+            return v;
+        }
+
+        /// <summary>Null when the values are not a log (a broken number, a kind without its counts).</summary>
+        public static RngGenLog FromValues(Dictionary<string, string> v)
+        {
+            if (v == null) return null;
+            string kinds;
+            if (!v.TryGetValue("kinds", out kinds)) return null;
+            var log = new RngGenLog();
+            foreach (string kind in (kinds ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string n, calls;
+                if (!v.TryGetValue(kind + ".n", out n)) return null;
+                string[] f = n.Split(',');
+                long[] x = new long[4];
+                if (f.Length != 4) return null;
+                for (int i = 0; i < 4; i++) if (!long.TryParse(f[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out x[i])) return null;
+                Kind k = log.Get(kind);
+                k.Calls = x[0]; k.Dice = x[1]; k.Steps = x[2]; k.StepsUnknown = x[3];
+                if (v.TryGetValue(kind + ".calls", out calls) && !string.IsNullOrEmpty(calls))
+                    foreach (string line in calls.Split('\n'))
+                    {
+                        string[] c = line.Split('\t');
+                        long dice, steps;
+                        if (c.Length != 3 || !long.TryParse(c[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out dice)
+                            || !long.TryParse(c[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out steps)) return null;
+                        k.Recent.Add(new RngGenCall { Key = c[0], Dice = dice, Steps = steps });
+                    }
+            }
+            return log;
+        }
+    }
+
+    /// <summary>How one generator kind compares between two copies.</summary>
+    public sealed class RngGenResult
+    {
+        public string Kind = "";
+        public long HereCalls, ThereCalls;
+        /// <summary>Calls with the same key (and the same occurrence of it) in both recent lists; of those, the ones that drew the same.</summary>
+        public int Matched, Same;
+        public readonly List<string> Differ = new List<string>();
+        public int OnlyHere, OnlyThere;
+
+        /// <summary>
+        /// "would-hold": every call both copies made with the same key drew the same amount (a swap keyed on it could
+        /// give the same result; not sufficient: the draws' use also needs the same game state). "differs": at least one
+        /// such call drew differently (a swap would not give the same result: the game state going in differs).
+        /// "one-side": calls only on one copy (e.g. the kingdom day runs on the host only). "none": no calls.
+        /// </summary>
+        public string Verdict
+        {
+            get
+            {
+                if (Differ.Count > 0) return "differs";
+                if (Matched > 0) return "would-hold";
+                return HereCalls + ThereCalls > 0 ? "one-side" : "none";
+            }
+        }
+    }
+
+    public static class RngGenCompare
+    {
+        public static List<RngGenResult> Compare(RngGenLog here, RngGenLog there)
+        {
+            var results = new List<RngGenResult>();
+            if (here == null || there == null) return results;
+            var kinds = RngGenLog.Kinds.Concat(here.ByKind.Keys).Concat(there.ByKind.Keys).Distinct().ToList();
+            foreach (string kind in kinds)
+            {
+                RngGenLog.Kind a, b;
+                here.ByKind.TryGetValue(kind, out a); there.ByKind.TryGetValue(kind, out b);
+                if (a == null && b == null) continue;
+                var r = new RngGenResult { Kind = kind, HereCalls = a == null ? 0 : a.Calls, ThereCalls = b == null ? 0 : b.Calls };
+                Dictionary<string, RngGenCall> ma = Occurrences(a), mb = Occurrences(b);
+                foreach (KeyValuePair<string, RngGenCall> kv in ma.OrderBy(x => x.Key, StringComparer.Ordinal))
+                {
+                    RngGenCall other;
+                    if (!mb.TryGetValue(kv.Key, out other)) { r.OnlyHere++; continue; }
+                    r.Matched++;
+                    if (kv.Value.SameDraws(other)) r.Same++;
+                    else r.Differ.Add(kv.Key + " (here " + kv.Value.Text() + ", there " + other.Text() + ")");
+                }
+                r.OnlyThere = mb.Keys.Count(k => !ma.ContainsKey(k));
+                results.Add(r);
+            }
+            return results;
+        }
+
+        /// <summary>"key#n" (n-th call with that key in the list) to the call: a key used twice is matched in order.</summary>
+        static Dictionary<string, RngGenCall> Occurrences(RngGenLog.Kind k)
+        {
+            var d = new Dictionary<string, RngGenCall>(StringComparer.Ordinal);
+            if (k == null) return d;
+            var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (RngGenCall c in k.Recent)
+            {
+                int n;
+                seen.TryGetValue(c.Key, out n);
+                seen[c.Key] = n + 1;
+                d[n == 0 ? c.Key : c.Key + "#" + (n + 1)] = c;
+            }
+            return d;
+        }
+
+        public static string Line(List<RngGenResult> results, string hereName, string thereName)
+        {
+            if (results == null || results.Count == 0) return "Co-op: RNG generators (report only): no one-shot generator ran on " + hereName + " or " + thereName + " yet";
+            var parts = new List<string>();
+            foreach (RngGenResult r in results)
+            {
+                string s = r.Kind + " " + r.Verdict + ": " + hereName + " " + r.HereCalls + " calls, " + thereName + " " + r.ThereCalls;
+                if (r.Matched > 0) s += "; " + r.Matched + " with the same key, " + r.Same + " drew the same";
+                if (r.Differ.Count > 0) s += " (differ: " + string.Join("; ", r.Differ.Take(3).ToArray()) + (r.Differ.Count > 3 ? "; ..." : "") + ")";
+                if (r.OnlyHere + r.OnlyThere > 0) s += "; recent keys only " + hereName + " " + r.OnlyHere + ", only " + thereName + " " + r.OnlyThere;
+                parts.Add(s);
+            }
+            return "Co-op: RNG generators (report only, nothing swapped): " + string.Join(" | ", parts.ToArray());
         }
     }
 }

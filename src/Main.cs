@@ -52,6 +52,12 @@ namespace KingmakerCoop
             // Private static RulebookEvent.Dice.D(int rolls, DiceType dice): every rules die is drawn here (checked in the IL).
             // A prefix, because the method counts its own 'rolls' argument down. Quiet: the mod plays the same without it.
             Hook(harmony, "rng diagnostics: dice (report only)", typeof(RulebookEvent.Dice), "D", new[] { typeof(int), typeof(DiceType) }, "RngDicePrefix", true);
+            // Issue #6 (report only): one-shot generators a keyed state swap could cover. Real parameter names checked:
+            // AddLoot.OnEntityCreated(UnitEntityData entity) public; KingdomTimelineManager.UpdateTimelineOneDay() and
+            // RestController.TryRollRandomEncounter() private, no parameters. Prefix and postfix only measure; never skip.
+            Hook(harmony, "rng diagnostics: spawned loot (report only)", typeof(Kingmaker.UnitLogic.FactLogic.AddLoot), "OnEntityCreated", new[] { typeof(UnitEntityData) }, "RngGenLootPrefix", true, "RngGenPostfix");
+            Hook(harmony, "rng diagnostics: kingdom day (report only)", typeof(Kingmaker.Kingdom.KingdomTimelineManager), "UpdateTimelineOneDay", new Type[0], "RngGenKingdomPrefix", true, "RngGenPostfix");
+            Hook(harmony, "rng diagnostics: camp encounter roll (report only)", typeof(RestController), "TryRollRandomEncounter", new Type[0], "RngGenCampPrefix", true, "RngGenPostfix");
         }
         /// <summary>Thread "soak": which save the game in progress came from, so a soak runs only on a soak or co-op save.</summary>
         static void InstallSoakHooks(HarmonyInstance harmony)
@@ -1648,6 +1654,31 @@ namespace KingmakerCoop
         static void RngDicePrefix(int rolls)
         {
             GameBridge.RngNoteDice(rolls);
+        }
+
+        // Issue #6: report-only measuring around one-shot generators (GameBridge.Rnggen.cs). Never skip the original.
+        static void RngGenLootPrefix(UnitEntityData entity, out object __state)
+        {
+            __state = null;
+            try { __state = GameBridge.RngGenLootEnter(entity); } catch (Exception) { }
+        }
+
+        static void RngGenKingdomPrefix(out object __state)
+        {
+            __state = null;
+            try { __state = GameBridge.RngGenKingdomEnter(); } catch (Exception) { }
+        }
+
+        static void RngGenCampPrefix(out object __state)
+        {
+            __state = null;
+            try { __state = GameBridge.RngGenCampEnter(); } catch (Exception) { }
+        }
+
+        static void RngGenPostfix(object __state)
+        {
+            if (__state == null) return;
+            try { GameBridge.RngGenExit(__state); } catch (Exception) { }
         }
 
         static bool LocalPerceptionPrefix()
