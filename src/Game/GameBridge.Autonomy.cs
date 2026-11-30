@@ -48,6 +48,8 @@ namespace KingmakerCoop
         public static bool AutonomyLog = true;
         /// <summary>Read by the hooks before anything else: true only on a joined client with the switch on.</summary>
         public static bool AutonomyActive;
+        /// <summary>Issue #2: after the first minutes in an area the hooks look at one call in eight (game-free rule, src/Autosample.cs).</summary>
+        public static readonly AutonomySampler AutonomySampling = new AutonomySampler();
 #if !COOP_STUBS
         #region autonomy
         // ---------------------------------------------------------------- autonomy: what a joined client's copy still runs on its own
@@ -87,7 +89,7 @@ namespace KingmakerCoop
         {
             public GameModeType Type;
             public DateTime First;
-            public long Ticks, LoopTicks;
+            public long Ticks, LoopTicks, Timed;
             public int Minute, Peak;
             public object Instance;
             public readonly List<Type> Controllers = new List<Type>();
@@ -153,6 +155,7 @@ namespace KingmakerCoop
             AutonomyActive = true;
             try { _autoMode = (int)Game.Instance.CurrentMode; } catch (Exception) { _autoMode = 0; }
             float now = Time.realtimeSinceStartup;
+            AutonomySampling.Frame(_autoArea != null ? _autoArea.Name : null, Time.unscaledDeltaTime);   // #2: full for the first minutes in an area, then one call in eight
             if ((_autoWhoAge += Time.unscaledDeltaTime) > AutoWhoCacheSeconds) { _autoWho.Clear(); _autoWhoAge = 0; }
             if (now - _autoMinuteStart >= AutoMinute) { _autoMinuteStart = now; if (_autoArea != null) AutonomyRollMinute(_autoArea); }
             if (now - _autoLastWrite >= AutoWriteEvery) AutonomyWrite("every 5 minutes", false);
@@ -162,6 +165,7 @@ namespace KingmakerCoop
         {
             _autoAreas.Clear(); _autoArea = null; _autoAreaBp = null; _autoWho.Clear();
             _autoSelfTicks = 0; _autoSelfCalls = 0; _autoSelfTimed = 0; _autoLastRule = null;
+            AutonomySampling.Reset();
             _autoSince = DateTime.Now;
             _autoStamp = _autoSince.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
             string folder = LeaveModFolder != null ? Path.Combine(LeaveModFolder, "logs") : LogFolder;
@@ -231,7 +235,9 @@ namespace KingmakerCoop
                     var list = _autoControllersField == null ? null : _autoControllersField.GetValue(mode) as System.Collections.IEnumerable;
                     if (list != null) foreach (object c in list) if (c != null && !m.Controllers.Contains(c.GetType())) m.Controllers.Add(c.GetType());
                 }
-                m.Ticks++; m.Minute++;
+                m.Ticks++; m.Minute++;   // always exact: two integer adds
+                if (AutonomySampling.Weight() == 0) { _autoModeStart = 0; return; }   // #2: the loop is not timed on this tick
+                m.Timed++;
                 _autoModeStart = System.Diagnostics.Stopwatch.GetTimestamp();
             }
             catch (Exception ex) { AutoBroke("the controller-loop hook", ex); }
@@ -250,8 +256,10 @@ namespace KingmakerCoop
         /// <summary>Hook, prefix on ActionList.Run(): count each action type in the list by context; note a new top-level list's starter.</summary>
         public void AutonomyActions(Kingmaker.ElementsSystem.ActionList list)
         {
-            long t0 = (_autoSelfCalls++ & 63) == 0 ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;   // time one call in 64
             int depth = _autoDepth++;
+            int w = AutonomySampling.Weight();
+            if (w == 0) return;   // #2: this call is left out; the ones looked at count w times
+            long t0 = (_autoSelfCalls++ & 63) == 0 ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;   // time one call in 64
             try
             {
                 var actions = list.Actions;
@@ -264,7 +272,7 @@ namespace KingmakerCoop
                     AutoList l;
                     if (!a.Lists.TryGetValue(list, out l))
                     {
-                        if (a.Lists.Count >= AutoMaxListsPerArea) a.ListsOverCap[ctx]++;
+                        if (a.Lists.Count >= AutoMaxListsPerArea) a.ListsOverCap[ctx] += w;
                         else
                         {
                             caller = AutoCaller();
@@ -274,14 +282,14 @@ namespace KingmakerCoop
                             a.Lists[list] = l;
                         }
                     }
-                    if (l != null) l.Runs[ctx]++;
+                    if (l != null) l.Runs[ctx] += w;
                 }
                 for (int i = 0; i < actions.Length; i++)
                 {
                     var act = actions[i];
                     if ((object)act == null) continue;
                     Type type = act.GetType();
-                    if (ActionLeftToHost(act)) { AutoLeftToHost(a, type); continue; }   // #33: its run is skipped here
+                    if (ActionLeftToHost(act)) { AutoLeftToHost(a, type, w); continue; }   // #33: its run is skipped here
                     AutoStat s;
                     if (!a.Actions.TryGetValue(type, out s))
                     {
@@ -291,18 +299,18 @@ namespace KingmakerCoop
                         try { s.Sample = act.name; } catch (Exception) { }
                         a.Actions[type] = s;
                     }
-                    s.Counts[ctx]++; s.Minute++;
+                    s.Counts[ctx] += w; s.Minute += w;
                 }
             }
             catch (Exception ex) { AutoBroke("the scripted-actions hook", ex); }
             finally { if (t0 != 0) { _autoSelfTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0; _autoSelfTimed++; } }
         }
 
-        static void AutoLeftToHost(AutoArea a, Type type)
+        static void AutoLeftToHost(AutoArea a, Type type, int weight)
         {
             int n;
             a.LeftToHost.TryGetValue(type, out n);
-            a.LeftToHost[type] = n + 1;
+            a.LeftToHost[type] = n + weight;
         }
 
         /// <summary>Hook, postfix on ActionList.Run().</summary>
@@ -313,11 +321,13 @@ namespace KingmakerCoop
         {
             if (ReferenceEquals(rule, _autoLastRule)) return;   // an override calling base.OnTrigger (RuleCachedPerceptionCheck)
             _autoLastRule = rule;
+            int w = AutonomySampling.Weight();
+            if (w == 0) return;   // #2: this call is left out; the ones looked at count w times
             long t0 = (_autoSelfCalls++ & 63) == 0 ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;   // time one call in 64
             try
             {
                 AutoArea a = AutoCurrentArea();
-                if (OutcomeLeftToHost(rule)) { AutoLeftToHost(a, rule.GetType()); return; }   // #33: OutcomePrefix skips its OnTrigger here
+                if (OutcomeLeftToHost(rule)) { AutoLeftToHost(a, rule.GetType(), w); return; }   // #33: OutcomePrefix skips its OnTrigger here
                 int ctx = AutoContext();
                 int who = AutoWho(rule.Initiator);
                 Type type = rule.GetType();
@@ -328,7 +338,7 @@ namespace KingmakerCoop
                     s.FirstCaller = AutoCaller();
                     a.Rules[type] = s;
                 }
-                s.Counts[ctx * 4 + who]++; s.Minute++;
+                s.Counts[ctx * 4 + who] += w; s.Minute += w;
             }
             catch (Exception ex) { AutoBroke("the rules hook", ex); }
             finally { if (t0 != 0) { _autoSelfTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0; _autoSelfTimed++; } }
@@ -384,6 +394,7 @@ namespace KingmakerCoop
                 ", rule types " + AutonomyRulesHooked.Count + (AutonomyRulesSkipped.Count > 0 ? "; rule types not hooked: " + string.Join(", ", AutonomyRulesSkipped.ToArray()) : "; none skipped"));
             double nsPerCall = _autoSelfTimed == 0 ? 0 : _autoSelfTicks * 1e9 / System.Diagnostics.Stopwatch.Frequency / _autoSelfTimed;
             sb.AppendLine("Cost of the action and rule hooks: " + _autoSelfCalls + " calls, " + nsPerCall.ToString("0", inv) + " ns per call on average (one call in 64 timed; first sightings included)" + (_autoErrors > 0 ? "; errors in the hooks: " + _autoErrors : "") + (_autoBroken ? "; SWITCHED OFF after 100 errors" : ""));
+            sb.AppendLine(AutonomySampling.Describe());
             sb.AppendLine("Contexts: own = this copy on its own; dialog = during a conversation (host-paced, run here); cutscene = during a cutscene; host-driven = while applying something from the host or another player (ApplyingRemote, SpawningForHost, StashApplying).");
             foreach (AutoArea a in _autoAreas)
             {
@@ -395,7 +406,7 @@ namespace KingmakerCoop
                 foreach (AutoMode m in a.Modes)
                 {
                     if (m == null) continue;
-                    double ms = m.Ticks == 0 ? 0 : m.LoopTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / m.Ticks;
+                    double ms = m.Timed == 0 ? 0 : m.LoopTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / m.Timed;
                     sb.AppendLine("  mode " + m.Type + ": " + m.Ticks + " ticks (peak " + Math.Max(m.Peak, m.Minute) + "/min, this minute " + m.Minute + "), controller loop " + ms.ToString("0.000", inv) + " ms per tick, first " + m.First.ToString("HH:mm:ss", inv) + ", " + m.Controllers.Count + " controllers");
                     foreach (Type c in m.Controllers)
                     {
