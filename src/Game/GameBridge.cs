@@ -235,6 +235,7 @@ namespace KingmakerCoop
         public void Tick(float dt, Session session)
         {
             LeaveTick();
+            PrecheckTick();
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); }
             bool inGame = InGame;
             if (inGame) TraceFlags();
@@ -1682,6 +1683,7 @@ namespace KingmakerCoop
                 if (_restsCopied++ == 0) Log("Rest copied from host (first time): " + rested.CharacterName);
                 return;
             }
+            if (PrecheckMessage(topic, v, fromPlayer)) return;
             if (FeedbackMessage(topic, v, fromPlayer)) return;
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
             if (topic.StartsWith("vendor.", StringComparison.Ordinal)) { OnVendorMessage(topic, v, fromPlayer); return; }
@@ -2603,6 +2605,7 @@ namespace KingmakerCoop
         {
             { string time = BotTime(w, session); if (time != null) return time; }
             { string autonomy = AutonomyBotAction(w); if (autonomy != null) return autonomy; }
+            { string precheck = BotPrecheck(w, session); if (precheck != null) return precheck; }
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;

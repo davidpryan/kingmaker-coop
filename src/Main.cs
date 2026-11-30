@@ -335,6 +335,7 @@ namespace KingmakerCoop
 #endif
             InstallNetHooks(harmony);
             InstallLeaveHooks(harmony);
+            InstallPrecheckHooks(harmony);
             Hook(harmony, "rests (clients will keep used spells after the host rests)", typeof(Kingmaker.Controllers.Rest.RestController), "ApplyRest", new[] { typeof(Kingmaker.UnitLogic.UnitDescriptor) }, "NothingPrefix", false, "RestPostfix");
 #if !COOP_STUBS
             Hook(harmony, "summons, clients (each copy would make its own summons, the enemy's not at all)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnMonster), "RunAction", new Type[0], "SpawnMonsterPrefix");
@@ -560,6 +561,7 @@ namespace KingmakerCoop
             GUILayout.Label(_markerNote);
             GUILayout.EndHorizontal();
             LeaveGUI();
+            PrecheckGUI();
 
             if (_session.Mode == SessionMode.Offline) { OfflineGUI(modEntry); return; }
 
@@ -907,6 +909,41 @@ namespace KingmakerCoop
             return int.TryParse(_port, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out port) && port > 0 && port < 65536
                 ? port : Protocol.DefaultPort;
         }
+        #region precheck
+        // ---------------------------------------------------------------- precheck: "Check before playing"
+        static bool _precheckShow = true;
+
+        /// <summary>Thread "precheck": no game hooks. Hands the check what only Main knows (hooks, Steam, the mod folder).</summary>
+        static void InstallPrecheckHooks(HarmonyInstance harmony)
+        {
+            GameBridge.PrecheckHooks = () => new[] { _hooksInstalled, _hooksWanted };
+            GameBridge.PrecheckSteam = () => _steam == SteamState.Ready ? "ready" : _steam == SteamState.Waiting ? "waiting" : "unavailable: " + _steamProblem;
+            GameBridge.PrecheckModFolder = _mod.Path;
+        }
+
+        /// <summary>The button, the one-line result and the lines behind it (before joining: this computer only).</summary>
+        static void PrecheckGUI()
+        {
+            PrecheckExchange check = _bridge != null ? _bridge.PrecheckNow : null;
+            if (check == null) return;
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button(check.Running ? "Checking..." : "Check before playing", GUILayout.Width(240)) && !check.Running)
+            {
+                _precheckShow = true;
+                _bridge.PrecheckStart(false);
+            }
+            string summary = check.Running ? "Checking both computers (a few seconds)..." : check.Runs == 0
+                ? (_session.Mode == SessionMode.Offline ? "Checks this computer now; once joined, both computers." : "Run it on both computers once joined.")
+                : "Result: " + check.Summary;
+            GUILayout.Label(summary);
+            if (check.Runs > 0 && !check.Running && GUILayout.Button(_precheckShow ? "Hide details" : "Show details", GUILayout.Width(120))) _precheckShow = !_precheckShow;
+            GUILayout.EndHorizontal();
+            if (check.Runs == 0 || !_precheckShow) return;
+            foreach (PrecheckLine line in check.Lines) GUILayout.Label("    " + line.Marked);
+            GUILayout.Label("    (OK = fine, -- = for information, !! = to fix" + (_bridge.PrecheckFile == "" ? "" : "; written to " + _bridge.PrecheckFile) + ")");
+        }
+        #endregion
+
         #region recover
         // ---------------------------------------------------------------- recover: the sync light, catch-up and reports in the window
 #if !COOP_STUBS

@@ -1,0 +1,297 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Kingmaker;
+using Kingmaker.Blueprints;
+#if !COOP_STUBS
+using Kingmaker.Blueprints.Classes;
+using Kingmaker.Blueprints.Classes.Selection;
+using Kingmaker.Controllers.Units;
+using Kingmaker.Designers;
+using Kingmaker.EntitySystem.Stats;
+using Kingmaker.UnitLogic.Class.LevelUp;
+#endif
+using Kingmaker.Blueprints.Items;
+using Kingmaker.Blueprints.Root;
+using Kingmaker.EntitySystem.Persistence;
+using Kingmaker.Items;
+using Kingmaker.Items.Slots;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.GameModes;
+using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Abilities;
+using Kingmaker.UnitLogic.Buffs;
+using Kingmaker.UnitLogic.Buffs.Blueprints;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
+using Kingmaker.Utility;
+using Kingmaker.View.MapObjects;
+using KingmakerCoop.Net;
+using UnityEngine;
+using UnityModManagerNet;
+#if !COOP_STUBS
+using Kingmaker.AreaLogic.Cutscenes;
+using Kingmaker.Controllers.Rest;
+using Kingmaker.UnitLogic.Abilities.Blueprints;
+using CultureInfo = System.Globalization.CultureInfo;
+using NumberStyles = System.Globalization.NumberStyles;
+#endif
+
+namespace KingmakerCoop
+{
+    // Part of GameBridge: the "precheck" part, "Check before playing". The rules and the exchange between the copies
+    // are game-free (PrecheckRules, PrecheckExchange in Session.cs); this part collects this copy's facts from the
+    // game, Unity Mod Manager and the mod folder, writes each result to logs/precheck-<time>.txt (taken along by
+    // "Save my logs"), and gives the test bot "precheck", "precheck-result" and "precheck-expect <ready|words>".
+    public partial class GameBridge
+    {
+        #region precheck
+        /// <summary>From Main: hooks installed and wanted.</summary>
+        public static Func<int[]> PrecheckHooks;
+        /// <summary>From Main: Steam's state, "ready", "waiting" or "unavailable: why".</summary>
+        public static Func<string> PrecheckSteam;
+        /// <summary>From Main: the mod's folder (Mods/KingmakerCoop).</summary>
+        public static string PrecheckModFolder;
+
+        PrecheckExchange _precheck;
+        Session _precheckSession;
+        string _precheckBuild;
+        string _precheckFile = "";
+
+        /// <summary>The exchange for the current session object (the window reads its result).</summary>
+        public PrecheckExchange PrecheckNow
+        {
+            get
+            {
+                if (Session == null) return null;
+                if (_precheck == null || _precheckSession != Session)
+                {
+                    _precheckSession = Session;
+                    _precheck = new PrecheckExchange(Session, () => Time.realtimeSinceStartup) { LocalFacts = PrecheckFacts, Finished = PrecheckFinished };
+                }
+                return _precheck;
+            }
+        }
+
+        /// <summary>The window's button (and the bot). False when a check is already running.</summary>
+        public bool PrecheckStart(bool botRun)
+        {
+            PrecheckExchange x = PrecheckNow;
+            return x != null && x.Start(botRun);
+        }
+
+        /// <summary>Where the newest result was written ("" before the first).</summary>
+        public string PrecheckFile { get { return _precheckFile; } }
+
+        /// <summary>From OnGameMessage: true for the "precheck." topics.</summary>
+        bool PrecheckMessage(string topic, Dictionary<string, string> v, int fromPlayer)
+        {
+            if (topic == null || !topic.StartsWith("precheck.", StringComparison.Ordinal)) return false;
+            PrecheckExchange x = PrecheckNow;
+            if (x != null) x.OnMessage(topic, v, fromPlayer);
+            return true;
+        }
+
+        /// <summary>From Tick: ends a run whose answers are late.</summary>
+        void PrecheckTick()
+        {
+            if (_precheck != null && _precheck.Running) _precheck.Tick();
+        }
+
+        /// <summary>
+        /// For the merger: problems other threads know about that should stop "Ready" (features switched off by the
+        /// "switches" thread, guard trips from the "guard" thread), one short line each. Empty on this branch.
+        /// </summary>
+        List<string> PrecheckSwitchAndGuardProblems()
+        {
+            return new List<string>();
+        }
+
+        Dictionary<string, string> PrecheckFacts()
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var v = new Dictionary<string, string>();
+            v["mod"] = ModVersionText ?? "";
+            v["build"] = PrecheckBuildHash();
+            v["protocol"] = Protocol.Version.ToString(inv);
+            try { v["umm"] = UnityModManager.version != null ? UnityModManager.version.ToString() : ""; } catch (Exception) { v["umm"] = ""; }
+            v["lang"] = PrecheckLanguage();
+            bool? tb, autoend;
+            PrecheckTurnSettings(out tb, out autoend);
+            v["tb"] = tb == null ? "" : tb.Value ? "on" : "off";
+            v["autoend"] = autoend == null ? "" : autoend.Value ? "on" : "off";
+            try { v["dlc"] = string.Join(",", DlcsaveDlcs().ToArray()); v["dlcwhy"] = string.Join("\n", DlcsaveReasons().ToArray()); }
+            catch (Exception) { v["dlc"] = ""; v["dlcwhy"] = ""; }
+            try
+            {
+                int[] hooks = PrecheckHooks != null ? PrecheckHooks() : null;
+                if (hooks != null && hooks.Length == 2) { v["hooks.installed"] = hooks[0].ToString(inv); v["hooks.wanted"] = hooks[1].ToString(inv); }
+            }
+            catch (Exception) { }
+            string steam = "";
+            try { steam = PrecheckSteam != null ? PrecheckSteam() ?? "" : ""; } catch (Exception) { }
+            v["steamok"] = steam == "ready" ? "1" : "0";
+            v["steam"] = steam == "ready" ? "signed in" : steam == "waiting" ? "waiting for the game to start Steam" : steam == "" ? "state unknown" : steam;
+            string folder = PrecheckModFolder ?? LeaveModFolder ?? "";
+            string auto = folder == "" ? "" : Path.Combine(folder, "autotest");
+            v["botfile"] = auto != "" && File.Exists(Path.Combine(auto, "enable.txt")) ? "1" : "";
+            v["lag"] = "";
+            try
+            {
+                string lag = auto == "" ? "" : Path.Combine(auto, "lag.txt");
+                if (lag != "" && File.Exists(lag))
+                {
+                    string text = (File.ReadAllText(lag) ?? "").Trim().Replace("\r", " ").Replace("\n", " ");
+                    v["lag"] = text == "" ? "(empty file)" : text.Length > 40 ? text.Substring(0, 40) : text;
+                }
+            }
+            catch (Exception ex) { v["lag"] = "(unreadable: " + ex.Message + ")"; }
+            v["savefolder"] = SaveFolderOverride ?? "";
+            v["diskmb"] = PrecheckFreeMb(PrecheckSavePath() ?? folder).ToString(inv);
+            string os = "";
+            try { os = (SystemInfo.operatingSystem ?? "").ToLowerInvariant(); } catch (Exception) { }
+            v["os"] = os.Contains("mac") ? "mac" : os.Contains("windows") ? "windows" : os == "" ? "" : "linux";
+            try { v["extra"] = string.Join("\n", PrecheckSwitchAndGuardProblems().Where(p => !string.IsNullOrEmpty(p)).ToArray()); } catch (Exception) { v["extra"] = ""; }
+            return v;
+        }
+
+        /// <summary>
+        /// A short fingerprint of this build: the first 8 hex digits of the SHA-256 of the loaded KingmakerCoop.dll
+        /// (its file; the copy in the mod folder when the mod manager loaded it from memory). "" when neither is readable.
+        /// </summary>
+        string PrecheckBuildHash()
+        {
+            if (_precheckBuild != null) return _precheckBuild;
+            string hash = "";
+            try
+            {
+                System.Reflection.Assembly me = typeof(GameBridge).Assembly;
+                string file = "";
+                try { file = me.Location; } catch (Exception) { }
+                if (string.IsNullOrEmpty(file) || !File.Exists(file))
+                {
+                    string folder = PrecheckModFolder ?? LeaveModFolder ?? "";
+                    file = folder == "" ? "" : Path.Combine(folder, me.GetName().Name + ".dll");
+                }
+                if (file != "" && File.Exists(file))
+                    using (var sha = System.Security.Cryptography.SHA256.Create())
+                    {
+                        byte[] h = sha.ComputeHash(File.ReadAllBytes(file));
+                        hash = BitConverter.ToString(h, 0, 4).Replace("-", "").ToLowerInvariant();
+                    }
+            }
+            catch (Exception ex) { Once("precheck-hash", "Co-op: could not read this build's fingerprint: " + ex.Message); }
+            _precheckBuild = hash;
+            return hash;
+        }
+
+        static string PrecheckSavePath()
+        {
+            if (SaveFolderOverride != null) return SaveFolderOverride;
+            try { return Game.Instance != null && Game.Instance.SaveManager != null ? Game.Instance.SaveManager.SavePath : null; }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>Free megabytes on the drive holding this folder (the drive with the longest matching root), -1 unknown.</summary>
+        static long PrecheckFreeMb(string folder)
+        {
+            if (string.IsNullOrEmpty(folder)) return -1;
+            try
+            {
+                string full = Path.GetFullPath(folder);
+                DriveInfo best = null;
+                foreach (DriveInfo d in DriveInfo.GetDrives())
+                {
+                    string root;
+                    try { if (!d.IsReady) continue; root = d.RootDirectory.FullName; } catch (Exception) { continue; }
+                    if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (best == null || root.Length > best.RootDirectory.FullName.Length) best = d;
+                }
+                return best == null ? -1 : best.AvailableFreeSpace / (1024L * 1024L);
+            }
+            catch (Exception) { return -1; }
+        }
+
+#if !COOP_STUBS
+        static string PrecheckLanguage()
+        {
+            try { return Kingmaker.Localization.LocalizationManager.CurrentLocale.ToString(); }
+            catch (Exception) { return ""; }
+        }
+
+        static void PrecheckTurnSettings(out bool? turnBased, out bool? autoEndTurn)
+        {
+            turnBased = TurnBasedSetting();
+            autoEndTurn = AutoEndTurnSetting();
+        }
+#else
+        static string PrecheckLanguage() { return ""; }
+        static void PrecheckTurnSettings(out bool? turnBased, out bool? autoEndTurn) { turnBased = null; autoEndTurn = null; }
+#endif
+
+        void PrecheckFinished(PrecheckExchange x)
+        {
+            string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            string header = "Check before playing, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " - " + (Session == null ? "" : Session.Mode.ToString())
+                + (x.BotRun ? " (asked by the test bot)" : "") + Environment.NewLine + "OK = fine, -- = for information, !! = to fix";
+            string text = x.Text(header);
+            string where = "";
+            try
+            {
+                string logs = LeaveModFolder != null ? Path.Combine(LeaveModFolder, "logs") : LogFolder;
+                if (!string.IsNullOrEmpty(logs))
+                {
+                    Directory.CreateDirectory(logs);
+                    string file = Path.Combine(logs, "precheck-" + stamp + ".txt");
+                    File.WriteAllText(file, text);
+                    where = "logs/" + Path.GetFileName(file);
+                    _precheckFile = where;
+                }
+            }
+            catch (Exception ex) { Once("precheck-write", "Co-op: could not write the check's result: " + ex.Message); }
+            Log("Co-op: check before playing: " + x.Summary + (where == "" ? "" : " (" + where + ")"));
+        }
+
+        /// <summary>From SaveLogs: the newest results of "Check before playing" go into the zip.</summary>
+        static void PrecheckAddReports(string logs, Action<string, string> add)
+        {
+            try
+            {
+                foreach (FileInfo f in new DirectoryInfo(logs).GetFiles("precheck-*.txt").Where(f => f.LastWriteTime > DateTime.Now.AddDays(-3)).OrderByDescending(f => f.LastWriteTimeUtc).Take(10))
+                    add("precheck", f.FullName);
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>
+        /// Bot actions, on either copy and outside a game too: "precheck" starts a check (on both copies once joined)
+        /// and returns the summary when it ends at once; "precheck-result" gives the newest summary; "precheck-expect
+        /// ready" passes when the newest finished result is Ready, "precheck-expect <words>" when it contains them.
+        /// Null for any other action.
+        /// </summary>
+        string BotPrecheck(string[] w, Session session)
+        {
+            if (w == null || w.Length == 0 || !w[0].StartsWith("precheck", StringComparison.Ordinal)) return null;
+            PrecheckExchange x = PrecheckNow;
+            if (x == null) return "fail: no session object";
+            if (w[0] == "precheck")
+            {
+                if (!x.Start(true)) return "fail: a check is already running";
+                return x.Running ? "ok: check started (precheck-expect after a few seconds)" : "ok: " + x.Summary;
+            }
+            if (w[0] == "precheck-result") return x.Runs == 0 ? "fail: no check has finished yet" : "ok: " + x.Summary + (x.Running ? " (another check is running)" : "");
+            if (w[0] == "precheck-expect")
+            {
+                if (x.Running) return "fail: the check is still running";
+                if (x.Runs == 0) return "fail: no check has finished yet";
+                string want = string.Join(" ", w.Skip(1).ToArray()).Trim();
+                bool ok = want == "" || string.Equals(want, "ready", StringComparison.OrdinalIgnoreCase)
+                    ? x.Summary == "Ready" : x.Summary.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0;
+                return (ok ? "ok: " : "fail: expected " + (want == "" ? "ready" : want) + "; got ") + x.Summary;
+            }
+            return null;
+        }
+        #endregion
+    }
+}

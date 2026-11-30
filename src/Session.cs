@@ -4292,3 +4292,421 @@ namespace KingmakerCoop
         }
     }
 }
+
+namespace KingmakerCoop
+{
+    /// <summary>One line of "Check before playing" (thread "precheck"). Mark: 0 fine, 1 for information, 2 to fix.</summary>
+    public sealed class PrecheckLine
+    {
+        public const int Fine = 0, Note = 1, Fix = 2;
+        public int Mark;
+        /// <summary>A difference that breaks play outright (another mod build): listed first in the summary.</summary>
+        public bool Strong;
+        public string Text = "";
+        /// <summary>A few words for the one-line summary (only lines to fix); Text when empty.</summary>
+        public string Short = "";
+        public static PrecheckLine Ok(string text) { return new PrecheckLine { Mark = Fine, Text = text }; }
+        public static PrecheckLine Info(string text) { return new PrecheckLine { Mark = Note, Text = text }; }
+        public static PrecheckLine ToFix(string shortText, string text, bool strong = false) { return new PrecheckLine { Mark = Fix, Text = text, Short = shortText, Strong = strong }; }
+        /// <summary>Plain ASCII marks: Unity's default IMGUI font is not certain to have check marks.</summary>
+        public string Marked { get { return (Mark == Fine ? "OK  " : Mark == Note ? "--  " : "!!  ") + Text; } }
+    }
+
+    /// <summary>
+    /// Thread "precheck": the rules of "Check before playing", game-free. Each copy collects its own facts into a
+    /// dictionary (the game layer fills it; see the key names below), Local turns them into lines, Compare puts this
+    /// copy's facts beside another player's, and Summary makes the one plain line ("Ready" or what to fix).
+    /// Keys: mod, build, protocol, umm, lang, tb, autoend (on/off/""), dlc (comma list of DLC that are on), dlcwhy
+    /// ("Name: reason" lines, newline-separated), hooks.installed, hooks.wanted, steamok (1/0), steam (words), botfile
+    /// (1 when autotest/enable.txt exists), lag (autotest/lag.txt's settings, "" when absent), savefolder (path or ""),
+    /// diskmb (free MB where saves go, -1 unknown), os (mac/windows/linux), joiner (1 unless hosting), extra (more
+    /// problems from the game layer, newline-separated, for example switched-off features or guard trips).
+    /// </summary>
+    public static class PrecheckRules
+    {
+        /// <summary>Round trips above this get a warning (ms).</summary>
+        public const double SlowMs = 250;
+        /// <summary>Less free space than this where saves go is a problem (MB).</summary>
+        public const long LowDiskMb = 1024;
+        public const string MacLocalNetworkHint = "On a Mac: if joining by address fails with 'No route to host', allow Kingmaker in System Settings > Privacy & Security > Local Network, then restart the game.";
+
+        public static string Get(IDictionary<string, string> v, string key) { string s; return v != null && v.TryGetValue(key, out s) && s != null ? s : ""; }
+        static int Int(IDictionary<string, string> v, string key, int fallback)
+        {
+            int n; return int.TryParse(Get(v, key), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n) ? n : fallback;
+        }
+        static string[] Lines(string s) { return (s ?? "").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim()).Where(l => l != "").ToArray(); }
+        public static List<string> DlcList(IDictionary<string, string> v) { return Get(v, "dlc").Split(',').Select(d => d.Trim()).Where(d => d != "").Distinct().OrderBy(d => d, StringComparer.Ordinal).ToList(); }
+        static string DlcReason(IDictionary<string, string> v, string dlc)
+        {
+            foreach (string l in Lines(Get(v, "dlcwhy"))) if (l.StartsWith(dlc + ":", StringComparison.Ordinal)) return l.Substring(dlc.Length + 1).Trim();
+            return "";
+        }
+        static string Shown(string s) { return s == "" ? "(unknown)" : s; }
+
+        /// <summary>
+        /// This copy on its own (works before joining too). botRun: the test bot asked for this check, so the bot's
+        /// own files (enable.txt, lag.txt) are information instead of problems.
+        /// </summary>
+        public static List<PrecheckLine> Local(IDictionary<string, string> v, bool botRun)
+        {
+            var lines = new List<PrecheckLine>();
+            string build = Get(v, "build");
+            lines.Add(build == "" ? PrecheckLine.Info("Co-op mod " + Shown(Get(v, "mod")) + ", protocol " + Shown(Get(v, "protocol")) + " (the build's fingerprint could not be read)")
+                : PrecheckLine.Ok("Co-op mod " + Shown(Get(v, "mod")) + ", build " + build + ", protocol " + Shown(Get(v, "protocol"))));
+
+            int installed = Int(v, "hooks.installed", -1), wanted = Int(v, "hooks.wanted", -1);
+            if (wanted < 0) lines.Add(PrecheckLine.Info("Game hooks: not counted"));
+            else if (installed == wanted && wanted > 0) lines.Add(PrecheckLine.Ok("Game hooks: " + installed + " of " + wanted + " installed"));
+            else lines.Add(PrecheckLine.ToFix("hooks " + installed + " of " + wanted, "Game hooks: only " + installed + " of " + wanted + " installed: the mod does not fully match this game version (see the WARNING lines at the top)"));
+
+            lines.Add(Get(v, "umm") == "" ? PrecheckLine.Info("Unity Mod Manager version unknown") : PrecheckLine.Ok("Unity Mod Manager " + Get(v, "umm")));
+
+            if (Get(v, "steamok") == "1") lines.Add(PrecheckLine.Ok("Steam: " + (Get(v, "steam") == "" ? "signed in" : Get(v, "steam"))));
+            else lines.Add(PrecheckLine.Info("Steam: " + (Get(v, "steam") == "" ? "not signed in" : Get(v, "steam")) + " (Steam invites and join codes need it; joining by address still works)"));
+
+            List<string> on = DlcList(v);
+            string[] why = Lines(Get(v, "dlcwhy"));
+            if (why.Length == 0) lines.Add(PrecheckLine.Info("DLC: " + (on.Count == 0 ? "none found yet" : string.Join(", ", on.ToArray()) + " on") + " (no reasons read yet: the store or the game's data may not be ready)"));
+            foreach (string w in why)
+            {
+                int colon = w.IndexOf(':');
+                string name = colon > 0 ? w.Substring(0, colon) : w;
+                lines.Add(on.Contains(name) ? PrecheckLine.Ok("DLC " + w) : PrecheckLine.Info("DLC " + w));
+            }
+
+            lines.Add(Get(v, "lang") == "" ? PrecheckLine.Info("Game language: not read") : PrecheckLine.Ok("Game language: " + Get(v, "lang")));
+            lines.Add(PrecheckLine.Ok("Turn-based mode: " + Shown(Get(v, "tb")) + "; auto end turn: " + Shown(Get(v, "autoend"))));
+
+            if (Get(v, "botfile") == "1")
+                lines.Add(botRun ? PrecheckLine.Info("Test bot switched on (autotest/enable.txt): a test copy, asked by the bot")
+                    : PrecheckLine.ToFix("test bot on", "The test bot is switched on (Mods/KingmakerCoop/autotest/enable.txt): delete that file on a copy you play with"));
+            else lines.Add(PrecheckLine.Ok("Test bot off"));
+            if (Get(v, "lag") != "")
+                lines.Add(botRun ? PrecheckLine.Info("Simulated lag on (autotest/lag.txt: " + Get(v, "lag") + "): a test copy, asked by the bot")
+                    : PrecheckLine.ToFix("simulated lag on", "Simulated lag is on (Mods/KingmakerCoop/autotest/lag.txt: " + Get(v, "lag") + "): delete that file and start the session again"));
+            else lines.Add(PrecheckLine.Ok("Simulated lag off"));
+
+            lines.Add(Get(v, "savefolder") == "" ? PrecheckLine.Ok("Saves: the game's usual folder")
+                : PrecheckLine.Info("Saves go to " + Get(v, "savefolder") + " (set by savefolder.txt)"));
+
+            int mb = Int(v, "diskmb", -1);
+            if (mb < 0) lines.Add(PrecheckLine.Info("Free space for saves: unknown"));
+            else if (mb < LowDiskMb) lines.Add(PrecheckLine.ToFix("little disk space", "Only about " + mb + " MB free where saves go: co-op saves need room (tens of MB each); free some space"));
+            else lines.Add(PrecheckLine.Ok("Free space for saves: about " + (mb / 1024.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " GB"));
+
+            if (Get(v, "os") == "mac" && Get(v, "joiner") == "1") lines.Add(PrecheckLine.Info(MacLocalNetworkHint));
+
+            foreach (string e in Lines(Get(v, "extra"))) lines.Add(PrecheckLine.ToFix(e, e));
+            return lines;
+        }
+
+        /// <summary>The lines of Local that need fixing, as short words (what is sent to the other players as "fix").</summary>
+        public static string FixList(List<PrecheckLine> lines)
+        {
+            return string.Join("\n", lines.Where(l => l.Mark == PrecheckLine.Fix).Select(l => l.Short == "" ? l.Text : l.Short).ToArray());
+        }
+
+        /// <summary>This copy beside another player's copy (their facts as they sent them).</summary>
+        public static List<PrecheckLine> Compare(IDictionary<string, string> mine, IDictionary<string, string> theirs, string theirName)
+        {
+            var lines = new List<PrecheckLine>();
+            string who = string.IsNullOrEmpty(theirName) ? "the other player" : theirName;
+            string myMod = Get(mine, "mod"), theirMod = Get(theirs, "mod"), myBuild = Get(mine, "build"), theirBuild = Get(theirs, "build");
+            if (myMod != theirMod)
+                lines.Add(PrecheckLine.ToFix("different mod versions (" + Shown(myMod) + " / " + Shown(theirMod) + ")", "IMPORTANT: different co-op mod versions: " + Shown(myMod) + " here, " + Shown(theirMod) + " for " + who + ". Install the same KingmakerCoop build on both computers.", true));
+            else if (myBuild != "" && theirBuild != "" && myBuild != theirBuild)
+                lines.Add(PrecheckLine.ToFix("different mod builds (" + myBuild + " / " + theirBuild + ")", "IMPORTANT: same version " + Shown(myMod) + " but different builds: " + myBuild + " here, " + theirBuild + " for " + who + ". Copy the same KingmakerCoop.dll to both computers.", true));
+            else if (myBuild == "" || theirBuild == "")
+                lines.Add(PrecheckLine.Info("Same co-op mod version as " + who + " (" + Shown(myMod) + "); the builds could not be compared"));
+            else lines.Add(PrecheckLine.Ok("Same co-op mod as " + who + ": " + myMod + ", build " + myBuild));
+
+            if (Get(mine, "protocol") != Get(theirs, "protocol"))
+                lines.Add(PrecheckLine.ToFix("different protocol", "Different network protocol: " + Shown(Get(mine, "protocol")) + " here, " + Shown(Get(theirs, "protocol")) + " for " + who, true));
+
+            List<string> myDlc = DlcList(mine), theirDlc = DlcList(theirs);
+            var differ = myDlc.Except(theirDlc).Concat(theirDlc.Except(myDlc)).OrderBy(d => d, StringComparer.Ordinal).ToList();
+            foreach (string d in differ)
+            {
+                bool here = myDlc.Contains(d);
+                string myWhy = DlcReason(mine, d), theirWhy = DlcReason(theirs, d);
+                lines.Add(PrecheckLine.ToFix("DLC " + d + " differs",
+                    "DLC " + d + " differs: here " + (myWhy == "" ? (here ? "on" : "off") : myWhy) + "; for " + who + " " + (theirWhy == "" ? (here ? "off" : "on") : theirWhy)
+                    + ". DLC items, campaigns and character options can differ: make both the same"));
+            }
+            if (differ.Count == 0) lines.Add(PrecheckLine.Ok("Same DLC as " + who + (myDlc.Count == 0 ? " (none)" : "")));
+
+            string myLang = Get(mine, "lang"), theirLang = Get(theirs, "lang");
+            if (myLang != "" && theirLang != "" && myLang != theirLang)
+                lines.Add(PrecheckLine.ToFix("languages differ (" + myLang + " / " + theirLang + ")", "Languages differ: " + myLang + " here, " + theirLang + " for " + who + ". Conversation answers and party keys can go out of step: set both games to the same language"));
+            else if (myLang != "" && theirLang != "") lines.Add(PrecheckLine.Ok("Same game language as " + who + " (" + myLang + ")"));
+
+            Same(lines, "turn-based mode", Get(mine, "tb"), Get(theirs, "tb"), who, "Options > Game > Turn-based mode");
+            Same(lines, "auto end turn", Get(mine, "autoend"), Get(theirs, "autoend"), who, "Options > Game > Auto end turn");
+
+            foreach (string f in Lines(Get(theirs, "fix"))) lines.Add(PrecheckLine.ToFix(who + ": " + f, who + "'s copy: " + f));
+            return lines;
+        }
+
+        static void Same(List<PrecheckLine> lines, string what, string mine, string theirs, string who, string where)
+        {
+            if (mine == "" || theirs == "") return;
+            if (mine != theirs) lines.Add(PrecheckLine.ToFix(what + " differs", char.ToUpperInvariant(what[0]) + what.Substring(1) + ": " + mine + " here, " + theirs + " for " + who + " (" + where + "): set both the same"));
+            else lines.Add(PrecheckLine.Ok("Same " + what + " setting as " + who + " (" + mine + ")"));
+        }
+
+        /// <summary>A measured round trip (ms; 0 or less: not measured). lagExpected: simulated lag is on for a bot run.</summary>
+        public static PrecheckLine Delay(string what, double ms, double jitterMs, bool lagExpected)
+        {
+            if (ms <= 0) return PrecheckLine.Info(what + ": not measured yet");
+            string text = what + ": " + Math.Round(ms) + " ms" + (jitterMs > 0 ? " (+/- " + Math.Round(jitterMs) + ")" : "");
+            if (ms <= SlowMs) return PrecheckLine.Ok(text);
+            if (lagExpected) return PrecheckLine.Info(text + ", simulated lag");
+            return PrecheckLine.ToFix("slow connection (" + Math.Round(ms) + " ms)", text + ": above " + SlowMs + " ms, expect delays (a wired connection or a closer host helps)");
+        }
+
+        /// <summary>A copy's phase: a joined player should be InStep, the host Hosting.</summary>
+        public static PrecheckLine Phase(string who, string phase, bool host)
+        {
+            string want = host ? SessionPhase.Hosting.ToString() : SessionPhase.InStep.ToString();
+            if (phase == want) return PrecheckLine.Ok(who + ": phase " + phase);
+            return PrecheckLine.ToFix(who + " " + (phase == "" ? "phase unknown" : phase),
+                who + ": phase " + (phase == "" ? "unknown" : phase) + ", not " + want + " yet: wait a little (or use 'Out of step?') and check again");
+        }
+
+        /// <summary>The sync light (0 off, 1 green, 2 yellow, 3 red).</summary>
+        public static PrecheckLine Light(int level, string text)
+        {
+            if (level == 1) return PrecheckLine.Ok("Sync light green: " + text);
+            if (level == 0) return PrecheckLine.Info("Sync light off");
+            return PrecheckLine.ToFix("sync light " + (level == 2 ? "yellow" : "red"), "Sync light " + (level == 2 ? "yellow" : "red") + ": " + text);
+        }
+
+        /// <summary>"Ready", or "Fix: a; b; c" (strong problems first, at most five, then how many more).</summary>
+        public static string Summary(List<PrecheckLine> lines)
+        {
+            var fix = lines.Where(l => l.Mark == PrecheckLine.Fix).OrderBy(l => l.Strong ? 0 : 1).Select(l => l.Short == "" ? l.Text : l.Short).Distinct().ToList();
+            if (fix.Count == 0) return "Ready";
+            return "Fix: " + string.Join("; ", fix.Take(5).ToArray()) + (fix.Count > 5 ? "; and " + (fix.Count - 5) + " more" : "");
+        }
+    }
+
+    /// <summary>
+    /// Thread "precheck": one run of "Check before playing" between the copies of a session, game-free. Start
+    /// collects this copy's facts; once joined it sends them ("precheck.info", ask=1) and a ping ("precheck.ping") to
+    /// the host (a client) or to every player (the host). A copy that gets an ask answers with its own facts (ask=0)
+    /// and a pong, and runs its own check too, so one press checks both computers. When every other copy has
+    /// answered (or after AnswerSeconds), the run ends: each copy compares itself with the others, adds round trip,
+    /// ping, sync light and phases, and tells the copy that asked ("precheck.done") its ping and summary.
+    /// </summary>
+    public sealed class PrecheckExchange
+    {
+        public const string InfoTopic = "precheck.info", PingTopic = "precheck.ping", PongTopic = "precheck.pong", DoneTopic = "precheck.done";
+        public const double AnswerSeconds = 8;
+
+        readonly Session _session;
+        readonly Func<double> _clock;
+        /// <summary>This copy's facts (see PrecheckRules), from the game layer.</summary>
+        public Func<Dictionary<string, string>> LocalFacts;
+        /// <summary>Called with each finished run (for the log file and the log line).</summary>
+        public Action<PrecheckExchange> Finished;
+
+        public bool Running { get; private set; }
+        public bool BotRun { get; private set; }
+        /// <summary>The newest finished result: "" before the first.</summary>
+        public string Summary { get; private set; } = "";
+        public List<PrecheckLine> Lines { get; private set; } = new List<PrecheckLine>();
+        public int Runs { get; private set; }
+        public double FinishedAt { get; private set; } = -1;
+
+        Dictionary<string, string> _mine;
+        List<PrecheckLine> _local;
+        double _startedAt;
+        // The test message is timed with a real stopwatch (the session's clock may be simulated in tests).
+        readonly System.Diagnostics.Stopwatch _pingWatch = new System.Diagnostics.Stopwatch();
+        string _pingId = "";
+        readonly HashSet<int> _asked = new HashSet<int>();   // copies this run asked: their own result ("done") is waited for
+        readonly HashSet<int> _owe = new HashSet<int>();     // copies that asked this one: they get this run's result
+        readonly Dictionary<int, Dictionary<string, string>> _theirs = new Dictionary<int, Dictionary<string, string>>();
+        readonly Dictionary<int, double> _pongMs = new Dictionary<int, double>();
+        readonly Dictionary<int, Dictionary<string, string>> _done = new Dictionary<int, Dictionary<string, string>>();
+        int _seq;
+
+        public PrecheckExchange(Session session, Func<double> clock) { _session = session; _clock = clock; }
+
+        static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+        double Now { get { return _clock(); } }
+
+        bool Joined { get { return _session != null && (_session.Mode == SessionMode.Host || (_session.Mode == SessionMode.Client && _session.Welcomed)); } }
+
+        /// <summary>The other copies this one talks to: the host for a client, every player for the host.</summary>
+        List<int> Peers()
+        {
+            if (!Joined) return new List<int>();
+            if (_session.Mode == SessionMode.Client) return new List<int> { Session.HostId };
+            return _session.Players.Where(p => p.Id != _session.LocalId).Select(p => p.Id).ToList();
+        }
+
+        /// <summary>Starts a run (the button, or the bot). False when one is already running.</summary>
+        public bool Start(bool botRun) { return Begin(botRun, -1); }
+
+        bool Begin(bool botRun, int asker)
+        {
+            if (Running) return false;
+            Running = true; BotRun = botRun;
+            _startedAt = Now; _theirs.Clear(); _pongMs.Clear(); _done.Clear(); _asked.Clear(); _owe.Clear();
+            if (asker >= 0) _owe.Add(asker);
+            _mine = Collect();
+            if (Joined)
+            {
+                // The copy that asked gets an answer; every other copy is asked (a host asked by one player asks the rest).
+                foreach (int p in Peers())
+                {
+                    bool ask = p != asker;
+                    if (ask) _asked.Add(p);
+                    SendTo(p, InfoTopic, Facts(ask ? "1" : "0"));
+                }
+                _pingId = (++_seq).ToString(Inv) + "-" + _session.LocalId.ToString(Inv);
+                _pingWatch.Reset(); _pingWatch.Start();
+                foreach (int p in Peers()) SendTo(p, PingTopic, new Dictionary<string, string> { { "id", _pingId } });
+            }
+            Tick();
+            return true;
+        }
+
+        Dictionary<string, string> Collect()
+        {
+            Dictionary<string, string> facts = null;
+            try { facts = LocalFacts != null ? LocalFacts() : null; } catch (Exception) { }
+            facts = facts ?? new Dictionary<string, string>();
+            if (PrecheckRules.Get(facts, "protocol") == "") facts["protocol"] = Protocol.Version.ToString(Inv);
+            facts["joiner"] = _session != null && _session.Mode == SessionMode.Host ? "0" : "1";
+            _local = PrecheckRules.Local(facts, BotRun);
+            return facts;
+        }
+
+        /// <summary>What is sent to the other copies: the facts worth comparing, not paths.</summary>
+        Dictionary<string, string> Facts(string ask)
+        {
+            var v = new Dictionary<string, string>();
+            foreach (string k in new[] { "mod", "build", "protocol", "umm", "lang", "tb", "autoend", "dlc", "dlcwhy" }) v[k] = PrecheckRules.Get(_mine, k);
+            v["fix"] = PrecheckRules.FixList(_local);
+            v["phase"] = _session.Phase.ToString();
+            v["lag"] = PrecheckRules.Get(_mine, "lag") != "" ? "1" : "";
+            v["bot"] = BotRun ? "1" : "";
+            v["ask"] = ask;
+            return v;
+        }
+
+        void SendTo(int player, string topic, Dictionary<string, string> v)
+        {
+            if (_session.Mode == SessionMode.Client) _session.SendGame(topic, v);
+            else _session.SendGameTo(player, topic, v);
+        }
+
+        /// <summary>From GameBridge.OnGameMessage (and the tests). True when the topic was one of these.</summary>
+        public bool OnMessage(string topic, Dictionary<string, string> v, int from)
+        {
+            if (topic == null || !topic.StartsWith("precheck.", StringComparison.Ordinal)) return false;
+            v = v ?? new Dictionary<string, string>();
+            if (topic == PingTopic) { SendTo(from, PongTopic, new Dictionary<string, string> { { "id", PrecheckRules.Get(v, "id") } }); return true; }
+            if (topic == PongTopic)
+            {
+                if (Running && PrecheckRules.Get(v, "id") == _pingId && !_pongMs.ContainsKey(from)) _pongMs[from] = _pingWatch.Elapsed.TotalMilliseconds;
+                Tick();
+                return true;
+            }
+            if (topic == InfoTopic)
+            {
+                bool ask = PrecheckRules.Get(v, "ask") == "1";
+                if (!Running && ask) Begin(PrecheckRules.Get(v, "bot") == "1", from);
+                else if (ask && Running && _owe.Add(from)) SendTo(from, InfoTopic, Facts("0"));   // both pressed at once: still answer
+                if (Running) _theirs[from] = v;
+                Tick();
+                return true;
+            }
+            if (topic == DoneTopic)
+            {
+                if (Running) _done[from] = v;
+                Tick();
+                return true;
+            }
+            return true;
+        }
+
+        /// <summary>Ends the run once every other copy has answered (facts and pong, and its own result when this copy asked), or on time.</summary>
+        public void Tick()
+        {
+            if (!Running) return;
+            List<int> peers = Peers();
+            bool timeUp = Now - _startedAt > AnswerSeconds;
+            bool all = peers.All(p => _theirs.ContainsKey(p) && _pongMs.ContainsKey(p) && (!_asked.Contains(p) || _owe.Contains(p) || _done.ContainsKey(p)));
+            if (!all && !timeUp) return;
+            Finish(peers);
+        }
+
+        void Finish(List<int> peers)
+        {
+            var lines = new List<PrecheckLine>(_local);
+            if (_session != null && _session.Mode == SessionMode.Client && !_session.Welcomed)
+                lines.Add(PrecheckLine.Info("Not joined yet: the checks between the two computers run once you are in"));
+            if (Joined)
+            {
+                bool host = _session.Mode == SessionMode.Host;
+                if (peers.Count == 0) lines.Add(PrecheckLine.Info("Nobody has joined yet: the checks between the computers run once someone is in"));
+                bool lagExpected = BotRun && (PrecheckRules.Get(_mine, "lag") != "" || _theirs.Values.Any(t => PrecheckRules.Get(t, "lag") == "1"));
+                if (peers.Count > 0)
+                {
+                    lines.Add(PrecheckRules.Delay("Round trip " + (host ? "to the slowest player" : "to the host"), _session.RoundTripSeconds * 1000, _session.RoundTripJitterSeconds * 1000, lagExpected));
+                    Session.SyncLightInfo light = _session.SyncLight;
+                    lines.Add(PrecheckRules.Light(light.Level, light.Text));
+                    lines.Add(PrecheckRules.Phase("This copy", _session.Phase.ToString(), host));
+                }
+                foreach (int p in peers)
+                {
+                    string name = _session.PlayerName(p);
+                    Dictionary<string, string> theirs;
+                    if (!_theirs.TryGetValue(p, out theirs))
+                    {
+                        lines.Add(PrecheckLine.ToFix("no answer from " + name, "No answer from " + name + " to the check within " + AnswerSeconds + " s (an older build of the mod, or still loading): press the button again once they are in"));
+                        continue;
+                    }
+                    lines.AddRange(PrecheckRules.Compare(_mine, theirs, name));
+                    double ms;
+                    lines.Add(_pongMs.TryGetValue(p, out ms) ? PrecheckRules.Delay("Test message to " + name + " and back", ms, 0, lagExpected)
+                        : PrecheckLine.ToFix("no reply from " + name, "No reply from " + name + " to the test message"));
+                    Dictionary<string, string> done;
+                    if (_done.TryGetValue(p, out done))
+                    {
+                        double back;
+                        if (double.TryParse(PrecheckRules.Get(done, "ms"), System.Globalization.NumberStyles.Float, Inv, out back))
+                            lines.Add(PrecheckRules.Delay("Test message from " + name + " and back", back, 0, lagExpected));
+                        lines.Add(PrecheckLine.Info(name + "'s own check: " + PrecheckRules.Get(done, "summary")));
+                    }
+                    lines.Add(PrecheckRules.Phase(name, PrecheckRules.Get(theirs, "phase"), !host));
+                    if (host) lines.Add(PrecheckRules.Phase(name + " as this host sees them", _session.PlayerPhase(p).ToString(), false));
+                }
+            }
+            Lines = lines;
+            Summary = PrecheckRules.Summary(lines);
+            Running = false; Runs++; FinishedAt = Now;
+            if (Joined)
+                foreach (int p in _owe)
+                {
+                    double ms; _pongMs.TryGetValue(p, out ms);
+                    SendTo(p, DoneTopic, new Dictionary<string, string> { { "ms", ms > 0 ? ms.ToString("0", Inv) : "" }, { "summary", Summary } });
+                }
+            if (Finished != null) { try { Finished(this); } catch (Exception) { } }
+        }
+
+        /// <summary>The whole result as text (the window, logs/precheck-*.txt).</summary>
+        public string Text(string header)
+        {
+            var sb = new System.Text.StringBuilder();
+            if (!string.IsNullOrEmpty(header)) sb.AppendLine(header);
+            foreach (PrecheckLine l in Lines) sb.AppendLine(l.Marked);
+            sb.AppendLine("Result: " + Summary);
+            return sb.ToString();
+        }
+    }
+}

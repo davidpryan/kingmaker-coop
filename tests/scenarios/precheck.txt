@@ -1,0 +1,16 @@
+# Scenario: precheck - "Check before playing" on both copies, started from either side.
+# Needs: any save; both copies joined and in step; the same KingmakerCoop.dll on both, same DLC, language and
+#   turn-based settings. The bot's own files (autotest/enable.txt, lag.txt) count as information in a bot run.
+# Passing: every step PASS. The result is written to logs/precheck-<time>.txt on each copy (Save my logs takes it).
+#   Under lag-heavy a round trip above 250 ms is information only when lag.txt is there.
+expect-instep 30
+H precheck
+wait 6
+H precheck-expect ready
+C precheck-expect ready
+C precheck
+wait 6
+C precheck-expect ready
+H precheck-expect ready
+H precheck-result
+C precheck-result

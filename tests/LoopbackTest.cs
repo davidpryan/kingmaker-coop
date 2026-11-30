@@ -670,7 +670,7 @@ static class LoopbackTest {
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
         int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
-        return rest + PhaseTest.Run() + KingdomTest.Run();
+        return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run();
     }
 }
 
@@ -1643,6 +1643,147 @@ static class KingdomTest {
             sh.Stop(); sc.Stop();
         }
         Console.WriteLine(failed == 0 ? "KINGDOM PASSED" : "KINGDOM: " + failed + " FAILED");
+        return failed;
+    }
+}
+
+/// <summary>A fake game whose game messages go to a "Check before playing" exchange, as GameBridge does it.</summary>
+class PrecheckFakeGame : FakeGame, IGame {
+    public PrecheckExchange Check;
+    public PrecheckFakeGame(string n) : base(n) { }
+    void IGame.OnGameMessage(string topic, Dictionary<string, string> v, int from) { if (Check == null || !Check.OnMessage(topic, v, from)) OnGameMessage(topic, v, from); }
+}
+
+/// <summary>Thread "precheck": the rules of "Check before playing" and the exchange over a session. Ports 48470-48479.</summary>
+static class PrecheckTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[precheck] " + what); if (!ok) failed++; }
+    static double Clock;
+    static readonly List<PrecheckFakeGame> Games = new List<PrecheckFakeGame>();
+    // As GameBridge.Tick does: the exchange is ticked every frame, so a run ends on time without any message.
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { Clock += 0.25; foreach (var x in s) x.Update(0.25f); foreach (var g in Games) if (g.Check != null) g.Check.Tick(); Thread.Sleep(5); } }
+
+    static Dictionary<string, string> Facts(string mod = "0.6.2", string build = "abc12345")
+    {
+        return new Dictionary<string, string> {
+            { "mod", mod }, { "build", build }, { "protocol", Protocol.Version.ToString() }, { "umm", "0.33.3" }, { "lang", "enGB" }, { "tb", "off" }, { "autoend", "on" },
+            { "dlc", "Tieflings,Varnhold" }, { "dlcwhy", "Tieflings: on (Steam DLC 1 owned and installed)\nVarnhold: on (Steam DLC 2 owned and installed)\nBloodOnCharacter: off: Steam DLC 3 is not owned by this Steam account" },
+            { "hooks.installed", "88" }, { "hooks.wanted", "88" }, { "steamok", "1" }, { "steam", "signed in" }, { "botfile", "" }, { "lag", "" }, { "savefolder", "" }, { "diskmb", "50000" }, { "os", "windows" } };
+    }
+
+    static bool Has(List<PrecheckLine> lines, int mark, string text) { return lines.Any(l => l.Mark == mark && l.Text.Contains(text)); }
+
+    public static int Run() {
+        // ---- local rules
+        var f = Facts();
+        var lines = PrecheckRules.Local(f, false);
+        Check(PrecheckRules.Summary(lines) == "Ready", "a clean copy is Ready (" + PrecheckRules.Summary(lines) + ")");
+        Check(Has(lines, PrecheckLine.Fine, "build abc12345") && Has(lines, PrecheckLine.Fine, "88 of 88") && Has(lines, PrecheckLine.Fine, "Unity Mod Manager 0.33.3")
+            && Has(lines, PrecheckLine.Fine, "DLC Tieflings: on") && Has(lines, PrecheckLine.Note, "DLC BloodOnCharacter: off") && Has(lines, PrecheckLine.Fine, "Game language: enGB")
+            && Has(lines, PrecheckLine.Fine, "Turn-based mode: off; auto end turn: on") && Has(lines, PrecheckLine.Fine, "Test bot off") && Has(lines, PrecheckLine.Fine, "Simulated lag off")
+            && Has(lines, PrecheckLine.Fine, "usual folder") && Has(lines, PrecheckLine.Fine, "48.8 GB"), "the local lines name version, build, hooks, mod manager, each DLC with its reason, language, turn settings, bot, lag, saves and disk");
+        Check(lines.All(l => l.Marked.StartsWith("OK  ") || l.Marked.StartsWith("--  ") || l.Marked.StartsWith("!!  ")) && lines.All(l => l.Marked.All(c => c < 128)), "every line starts with a plain ASCII mark (OK / -- / !!)");
+        f = Facts(); f["botfile"] = "1"; f["lag"] = "150 50 5"; f["hooks.installed"] = "80"; f["diskmb"] = "300"; f["steamok"] = "0"; f["steam"] = "not available (DllNotFoundException)"; f["savefolder"] = "/tmp/saves"; f["extra"] = "co-op feature 'stash' switched off";
+        lines = PrecheckRules.Local(f, false);
+        string sum = PrecheckRules.Summary(lines);
+        Check(sum.StartsWith("Fix: ") && sum.Contains("hooks 80 of 88") && sum.Contains("test bot on") && sum.Contains("simulated lag on") && sum.Contains("little disk space") && sum.Contains("stash") && !sum.Contains("more") && !sum.Contains("Steam"),
+            "problems are listed in one line (" + sum + ")");
+        f["autoend"] = ""; f["umm"] = ""; f["diskmb"] = "10"; f["extra"] = "a\nb\nc";
+        sum = PrecheckRules.Summary(PrecheckRules.Local(f, false));
+        Check(sum.EndsWith("; and 2 more") && sum.Split(';').Length == 6, "at most five problems are named, then how many more (" + sum + ")");
+        Check(Has(lines, PrecheckLine.Fix, "autotest/enable.txt") && Has(lines, PrecheckLine.Fix, "lag.txt: 150 50 5") && Has(lines, PrecheckLine.Note, "Saves go to /tmp/saves") && Has(lines, PrecheckLine.Note, "Steam: not available") && Has(lines, PrecheckLine.Fix, "stash"),
+            "the bot and lag files are problems, the save folder and Steam are information, extra problems from the game layer are listed");
+        lines = PrecheckRules.Local(f, true);
+        Check(Has(lines, PrecheckLine.Note, "Test bot switched on") && Has(lines, PrecheckLine.Note, "Simulated lag on"), "when the bot asks, its own files are information");
+        f = Facts(); f["os"] = "mac"; f["joiner"] = "1";
+        Check(Has(PrecheckRules.Local(f, false), PrecheckLine.Note, "Local Network"), "a Mac that joins gets the Local Network hint");
+        f["joiner"] = "0";
+        Check(!Has(PrecheckRules.Local(f, false), PrecheckLine.Note, "Local Network"), "a Mac that hosts does not");
+
+        // ---- comparison rules
+        var mine = Facts(); var theirs = Facts();
+        var cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(PrecheckRules.Summary(cmp) == "Ready" && Has(cmp, PrecheckLine.Fine, "Same co-op mod as Bob: 0.6.2, build abc12345") && Has(cmp, PrecheckLine.Fine, "Same DLC") && Has(cmp, PrecheckLine.Fine, "Same game language"), "two identical copies compare Ready");
+        theirs = Facts("0.6.1", "ffff0000");
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(cmp.Any(l => l.Strong && l.Text.StartsWith("IMPORTANT: different co-op mod versions: 0.6.2 here, 0.6.1 for Bob")), "different mod versions: a strong warning");
+        theirs = Facts("0.6.2", "ffff0000");
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(cmp.Any(l => l.Strong && l.Text.Contains("same version 0.6.2 but different builds: abc12345 here, ffff0000 for Bob")), "same version, different build: a strong warning");
+        theirs = Facts(); theirs["dlc"] = "Tieflings"; theirs["dlcwhy"] = "Tieflings: on (x)\nVarnhold: off: Steam DLC 2 is owned by this Steam account but not installed"; theirs["lang"] = "deDE"; theirs["tb"] = "on"; theirs["autoend"] = "off"; theirs["fix"] = "test bot on";
+        var extra = new List<PrecheckLine>(cmp.Where(l => l.Strong)); extra.AddRange(PrecheckRules.Compare(mine, theirs, "Bob"));
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(Has(cmp, PrecheckLine.Fix, "DLC Varnhold differs: here on (Steam DLC 2 owned and installed); for Bob off: Steam DLC 2 is owned by this Steam account but not installed"), "a DLC difference names both reasons");
+        Check(Has(cmp, PrecheckLine.Fix, "Languages differ: enGB here, deDE for Bob") && Has(cmp, PrecheckLine.Fix, "Turn-based mode: off here, on for Bob") && Has(cmp, PrecheckLine.Fix, "Auto end turn: on here, off for Bob") && Has(cmp, PrecheckLine.Fix, "Bob's copy: test bot on"),
+            "language, turn-based and auto-end-turn differences and the other copy's own problems are listed");
+        sum = PrecheckRules.Summary(extra);
+        Check(sum.StartsWith("Fix: different mod builds"), "strong problems come first in the summary (" + sum + ")");
+        Check(PrecheckRules.Delay("Round trip", 300, 40, false).Mark == PrecheckLine.Fix && PrecheckRules.Delay("Round trip", 120, 10, false).Mark == PrecheckLine.Fine
+            && PrecheckRules.Delay("Round trip", 300, 40, true).Mark == PrecheckLine.Note && PrecheckRules.Delay("Round trip", 0, 0, false).Mark == PrecheckLine.Note, "round trips above 250 ms are a problem (information under the bot's simulated lag)");
+        Check(PrecheckRules.Phase("x", "InStep", false).Mark == PrecheckLine.Fine && PrecheckRules.Phase("x", "Settling", false).Mark == PrecheckLine.Fix && PrecheckRules.Phase("h", "Hosting", true).Mark == PrecheckLine.Fine,
+            "a player must be InStep, the host Hosting");
+
+        // ---- offline: local only, at once
+        var lone = new PrecheckExchange(new Session(new FakeGame("pl")), () => Clock) { LocalFacts = () => Facts() };
+        Check(lone.Start(false) && !lone.Running && lone.Summary == "Ready" && lone.Runs == 1, "before joining the check is local and ends at once (" + lone.Summary + ")");
+
+        // ---- over a session, with and without lag
+        foreach (bool lag in new[] { false, true })
+        {
+            string tag = lag ? "(lag) " : "";
+            int port = lag ? 48471 : 48470;
+            var hg = new PrecheckFakeGame("ph" + port); var cg = new PrecheckFakeGame("pc" + port);
+            Games.Clear(); Games.Add(hg); Games.Add(cg);
+            var sh = new Session(hg); var sc = new Session(cg);
+            if (lag) { sh.WrapTransport = t => new LagTransport(t, 0.15, 0.05, 0.0, () => Clock, 31); sc.WrapTransport = t => new LagTransport(t, 0.15, 0.05, 0.0, () => Clock, 32); }
+            var hostFacts = Facts(); var clientFacts = Facts();
+            if (lag) { hostFacts["lag"] = "150 50 0"; hostFacts["botfile"] = "1"; }
+            hg.Check = new PrecheckExchange(sh, () => Clock) { LocalFacts = () => new Dictionary<string, string>(hostFacts) };
+            cg.Check = new PrecheckExchange(sc, () => Clock) { LocalFacts = () => new Dictionary<string, string>(clientFacts) };
+            int written = 0; hg.Check.Finished = x => written++;
+            sh.StartHost(port, "H"); sc.Join("127.0.0.1", port, "C"); Fast(25, sh, sc);
+            Check(sc.Phase == SessionPhase.InStep, tag + "the client is in step before the check (" + sc.Phase + ")");
+
+            Check(hg.Check.Start(lag), tag + "the host starts a check");
+            Check(hg.Check.Running && !hg.Check.Start(lag), tag + "a second press while one runs is ignored");
+            Fast(4, sh, sc);
+            Check(!hg.Check.Running && !cg.Check.Running && hg.Check.Runs == 1 && cg.Check.Runs == 1 && written == 1, tag + "one press runs the check on both copies (host runs " + hg.Check.Runs + ", client " + cg.Check.Runs + ")");
+            Check(hg.Check.Summary == "Ready" && cg.Check.Summary == "Ready", tag + "two matching copies in step are Ready (host: " + hg.Check.Summary + " | client: " + cg.Check.Summary + ")");
+            if (hg.Check.Summary != "Ready") Console.WriteLine(hg.Check.Text("host"));
+            if (cg.Check.Summary != "Ready") Console.WriteLine(cg.Check.Text("client"));
+            Check(hg.Check.Lines.Any(l => l.Mark != PrecheckLine.Fix && l.Text.StartsWith("Test message to C and back: ")) && cg.Check.Lines.Any(l => l.Mark != PrecheckLine.Fix && l.Text.StartsWith("Test message to H and back: "))
+                && hg.Check.Lines.Any(l => l.Text.StartsWith("Test message from C and back")) && Has(hg.Check.Lines, PrecheckLine.Note, "C's own check: Ready"),
+                tag + "the test message went both ways, and the host shows the client's own result");
+            Check(Has(hg.Check.Lines, PrecheckLine.Fine, "C: phase InStep") && Has(hg.Check.Lines, PrecheckLine.Fine, "C as this host sees them: phase InStep") && Has(cg.Check.Lines, PrecheckLine.Fine, "H: phase Hosting")
+                && Has(hg.Check.Lines, PrecheckLine.Fine, "Sync light green") && hg.Check.Lines.Any(l => l.Text.StartsWith("Round trip to the slowest player")), tag + "phases, sync light and round trip are in the result");
+            if (lag) Check(Has(cg.Check.Lines, PrecheckLine.Note, "Test bot switched on") == false && Has(hg.Check.Lines, PrecheckLine.Note, "Test bot switched on"), tag + "a bot run started on the host makes the bot's files information on the host");
+            Check(!hg.GameMessages.Any(m => m.Contains("precheck.")) && !cg.GameMessages.Any(m => m.Contains("precheck.")), tag + "the check's messages are all taken by the exchange");
+
+            // the client presses, with a different build and language
+            clientFacts["build"] = "deadbeef"; clientFacts["lang"] = "frFR";
+            Check(cg.Check.Start(lag), tag + "the client starts a check");
+            Fast(4, sh, sc);
+            Check(cg.Check.Runs == 2 && hg.Check.Runs == 2, tag + "the client's press also runs on the host");
+            Check(hg.Check.Summary.StartsWith("Fix: different mod builds (abc12345 / deadbeef)") && hg.Check.Summary.Contains("languages differ") && cg.Check.Summary.StartsWith("Fix: different mod builds (deadbeef / abc12345)"),
+                tag + "both copies report the different build first (host: " + hg.Check.Summary + " | client: " + cg.Check.Summary + ")");
+            Check(hg.Check.Text("Check before playing").Contains("!!  IMPORTANT: same version 0.6.2 but different builds") && hg.Check.Text("x").TrimEnd().EndsWith("Result: " + hg.Check.Summary), tag + "the text block has the marks and ends with the summary");
+            clientFacts["build"] = "abc12345"; clientFacts["lang"] = "enGB";
+
+            // both press at the same moment
+            hg.Check.Start(lag); cg.Check.Start(lag);
+            Fast(4, sh, sc);
+            Check(!hg.Check.Running && !cg.Check.Running && hg.Check.Runs == 3 && cg.Check.Runs == 3 && hg.Check.Summary == "Ready" && cg.Check.Summary == "Ready", tag + "both pressing at once ends once on each copy, well within the time limit (" + hg.Check.Summary + " | " + cg.Check.Summary + ")");
+
+            // an older client that does not answer
+            cg.Check = null;
+            hg.Check.Start(lag);
+            Fast(3, sh, sc);
+            Check(hg.Check.Running, tag + "a copy that does not answer is waited for");
+            Fast(PrecheckExchange.AnswerSeconds, sh, sc);
+            Check(!hg.Check.Running && hg.Check.Summary.Contains("no answer from C"), tag + "then the check ends with 'no answer' (" + hg.Check.Summary + ")");
+            sh.Stop(); sc.Stop();
+        }
+        Console.WriteLine(failed == 0 ? "PRECHECK PASSED" : "PRECHECK: " + failed + " FAILED");
         return failed;
     }
 }
