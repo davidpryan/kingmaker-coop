@@ -119,6 +119,26 @@ static class SpelltagTest {
         Check(w != null && w.Count == 2 && w[new SlotAddr(1, 0, 0)].Equals(new SpellRef(A, 1, 1, 0)) && w[new SlotAddr(2, 0, 0)] == null, "unknown trailing fields of a table entry are ignored");
     }
 
+    // Thread "copyitem" (#90): the spells a copied scroll taught, as the host sends them back.
+    static void Learned()
+    {
+        var one = new LearnedSpell(Book, 3, A); var two = new LearnedSpell(Book, 0, B);
+        string text = LearnedList.Encode(new[] { one, null, two });
+        Check(text == Book + "@3@" + A + "," + Book + "@0@" + B, "learned list is book@level@spell, in the order given, null left out (" + text + ")");
+        var back = LearnedList.Parse(text);
+        Check(back != null && back.Count == 2 && back[0].Book == Book && back[0].Level == 3 && back[0].Spell == A && back[1].Level == 0 && back[1].Spell == B, "learned list round-trips");
+        Check(LearnedList.Encode(null) == "" && LearnedList.Encode(new LearnedSpell[0]) == "" && LearnedList.Parse("") != null && LearnedList.Parse("").Count == 0, "nothing learned (a recipe, a refusal) is the empty string");
+        Check(LearnedList.Parse(null) == null && LearnedList.Parse("x") == null && LearnedList.Parse(Book + "@x@" + A) == null && LearnedList.Parse(Book + "@1@") == null
+            && LearnedList.Parse(text + ",") == null && LearnedList.Parse("@1@" + A) == null, "bad learned lists give null, never throw");
+        var extra = LearnedList.Parse(Book + "@2@" + A + "@later@fields");
+        Check(extra != null && extra.Count == 1 && extra[0].Level == 2 && extra[0].Spell == A, "unknown trailing fields of a learned entry are ignored");
+        var before = new[] { new LearnedSpell(Book, 1, A) };
+        var after = new[] { new LearnedSpell(Book, 1, A), new LearnedSpell(Book, 2, B), new LearnedSpell(B, 1, A), new LearnedSpell(Book, 2, B) };
+        var added = LearnedList.Added(before, after);
+        Check(added.Count == 2 && added[0].Spell == B && added[0].Level == 2 && added[1].Book == B, "Added gives what the books gained, each once; the same spell in another book counts (" + LearnedList.Encode(added) + ")");
+        Check(LearnedList.Added(null, null).Count == 0 && LearnedList.Added(after, before).Count == 0 && LearnedList.Added(null, before).Count == 1, "Added handles null and nothing gained");
+    }
+
     static void Customs()
     {
         var list = new List<KeyValuePair<int, SpellRef>>();
@@ -135,6 +155,7 @@ static class SpelltagTest {
         Check(CustomList.Encode(null) == "" && CustomList.Parse("") != null && CustomList.Parse("").Count == 0, "an empty custom list is the empty string");
         var extra = CustomList.Parse("3=" + A + "*1*2*0*x=later");
         Check(extra != null && extra.Count == 1 && extra[0].Key == 3 && extra[0].Value.Equals(new SpellRef(A, 1, 2, 0)), "unknown trailing fields of a custom entry are ignored");
+        Learned();
     }
 
     // Thread "spellcast" (step 2 of #16): the field a cast order carries, and which of the copy's spells it stands for.
