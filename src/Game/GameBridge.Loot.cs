@@ -476,7 +476,8 @@ namespace KingmakerCoop
                 LootTimeouts++;
                 LootRelease("with this copy's contents: the host's list did not come within " + LootWaitSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s");
             }
-            foreach (string old in _lootLate.Where(kv => now - kv.Value > 30f).Select(kv => kv.Key).ToList()) _lootLate.Remove(old);
+            if (_lootLate.Count > 0)   // #152: no query over an empty table every frame
+                foreach (string old in _lootLate.Where(kv => now - kv.Value > 30f).Select(kv => kv.Key).ToList()) _lootLate.Remove(old);
             if (_lootAllHeld.Count > 0 && !StashLootWindowOpen() && _lootOpen == null)
                 foreach (var held in _lootAllHeld.Release()) LootOnAll(held);   // in part order; a window opened meanwhile keeps the rest again
 
