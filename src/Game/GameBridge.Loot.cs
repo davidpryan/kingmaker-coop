@@ -297,7 +297,7 @@ namespace KingmakerCoop
             else
             {
                 LootLate++;
-                LootSay("late", "the host's list of loot came after the window had opened; it is applied when the window closes");
+                LootSay("late", "the host's list of loot came after the window had opened; it is applied to the open window");
             }
         }
 

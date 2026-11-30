@@ -171,6 +171,18 @@ namespace KingmakerCoop
                 new[] { typeof(Kingmaker.View.EntityViewBase), typeof(Kingmaker.EntitySystem.SceneEntitiesState) }, "IdsSpawnViewPrefix");
         }
 #endif
+#if !COOP_STUBS
+        /// <summary>Dropped-loot bags share the host's id (thread "lootwin").</summary>
+        static void InstallLootwinHooks(HarmonyInstance harmony)
+        {
+            // Real parameter names: UnitEntityData.DropLootToGround(bool dismember, Vector3? overridePos);
+            // EntityCreationController.SpawnEntityWithView(EntityViewBase view, SceneEntitiesState state).
+            Hook(harmony, "loot bags from units (a client's bag would get its own id and its own items)", typeof(UnitEntityData), "DropLootToGround",
+                new[] { typeof(bool), typeof(Vector3?) }, "LootwinDropLootPrefix", false, "LootwinDropLootPostfix");
+            Hook(harmony, "loot bag ids (a bag made for the host gets its own id)", typeof(Kingmaker.Controllers.EntityCreationController), "SpawnEntityWithView",
+                new[] { typeof(Kingmaker.View.EntityViewBase), typeof(Kingmaker.EntitySystem.SceneEntitiesState) }, "LootwinSpawnViewPrefix");
+        }
+#endif
         public const string ModTag = "KingmakerCoop";
 
         #region lanes
@@ -308,6 +320,7 @@ namespace KingmakerCoop
             InstallLocalHooks(harmony);
             InstallStashHooks(harmony);
             InstallIdsHooks(harmony);
+            InstallLootwinHooks(harmony);
 #endif
             InstallNetHooks(harmony);
             InstallLeaveHooks(harmony);
@@ -1219,6 +1232,19 @@ namespace KingmakerCoop
                 return run;
             }
             catch (Exception ex) { Main.Bridge.Log("Drop hook failed: " + ex); return true; }
+        }
+        #endregion
+        #region lootwin
+        static bool LootwinDropLootPrefix(UnitEntityData __instance)
+        {
+            try { return Main.Bridge == null || Main.Bridge.LootwinBeforeDropLoot(__instance); } catch (Exception ex) { Main.Bridge.Log("Loot bag hook failed: " + ex.Message); return true; }
+        }
+
+        static void LootwinDropLootPostfix() { GameBridge.LootwinAfterDropLoot(); }
+
+        static void LootwinSpawnViewPrefix(Kingmaker.View.EntityViewBase view)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.LootwinBeforeSpawnView(view); } catch (Exception ex) { Main.Bridge.Log("Loot bag id hook failed: " + ex.Message); }
         }
         #endregion
         #region ids

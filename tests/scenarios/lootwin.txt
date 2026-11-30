@@ -1,0 +1,37 @@
+# Scenario: lootwin - player 2's open loot window follows the host, a dropped bag has the host's id on both copies,
+#   a stale take is refused.
+# Needs: the Oleg's Trading Post save, a container with at least two stacks in it within 40 m of member 0, and two
+#   loose items in the party inventory (the host drops one). Once emptied a container stays empty in later runs.
+# Passing: every step PASS. In the client's log: "the host changed what the open loot window shows; it now shows the
+#   host's contents" after the host's take, and "made the host's loot bag <id> here" after the drop. In the host's
+#   log: no "found 0 in the host's loot" for the take from the bag, and "refused ... take of 1 x ..." after the
+#   phantom take (the last step; loot-stats counts that refusal as a short take, so it is not called after it).
+H assign 0 C
+wait 2
+H lootwin-stats reset
+C lootwin-stats reset
+H loot-stats reset
+C loot-chest 0
+wait 6
+C lootwin-window
+H lootwin-take near:0 any 1
+wait 4
+C lootwin-window
+C lootwin-expect-refreshed 1
+expect-instep 30
+H lootwin-drop any
+wait 4
+H lootwin-bags
+C lootwin-bags
+C lootwin-take bag any
+wait 6
+H loot-stats
+H lootwin-bags
+C lootwin-bags
+expect-instep 30
+C lootwin-phantom-take opened any
+wait 6
+H lootwin-expect-refused 1
+C lootwin-stats
+H lootwin-stats
+expect-instep 30

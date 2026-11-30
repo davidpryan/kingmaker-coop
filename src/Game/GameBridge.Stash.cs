@@ -60,7 +60,7 @@ namespace KingmakerCoop
         //   items on the host; "stash.from" only tells the host which container to take them from first.
         // - Host: any container whose items changed through Transfer (its own looting, a repeated put or take) is sent
         //   as "stash.contents" (blueprint counts); clients make their copy match it, except while a put or take of
-        //   their own to that container waits for the host, and never while their loot window is open.
+        //   their own to that container waits for the host (an open loot window is refreshed: see the lootwin part).
         // Container ids: "stash" (Player.SharedStash), the LootComponent's InteractionTag ("mo:<map object>#<i>#<type>",
         // see #region local), "unit:<host unit id>" for the inventory of a dead unit that is not in the party.
         // The state check carries "info.stash" (kinds:total:fingerprint of the shared stash), report-only.
@@ -200,7 +200,7 @@ namespace KingmakerCoop
                 KeyValuePair<string, float> pending;
                 if (!_stashPending.TryGetValue(id, out pending) || pending.Key == "")
                     _stashPending[id] = new KeyValuePair<string, float>("", Time.realtimeSinceStartup + StashTakeHold);
-                Session.SendGame("stash.from", new Dictionary<string, string> { { "from", id }, { "area", AreaId }, { "item", s.Guid } });
+                Session.SendGame("stash.from", new Dictionary<string, string> { { "from", id }, { "area", AreaId }, { "item", s.Guid }, { "n", s.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) } });
             }
         }
 
@@ -359,7 +359,10 @@ namespace KingmakerCoop
 
         void StashApplyLatest()
         {
-            if (_stashLatest.Count == 0 || StashLootWindowOpen()) return;
+            if (_stashLatest.Count == 0) return;
+            bool open = StashLootWindowOpen();
+            if (open && !LootwinMayApplyOpen()) return;   // lootwin: applied to an open window too, which is refreshed below
+            int appliedBefore = StashContentsApplied;
             float now = Time.realtimeSinceStartup;
             foreach (string id in _stashLatest.Keys.ToList())
             {
@@ -376,6 +379,7 @@ namespace KingmakerCoop
                 if (c == null) { StashSay("nofind-" + id, "the host changed " + StashName(id) + " (" + id + ") that this copy cannot find", false); continue; }
                 StashMatch(id, c, v);
             }
+            if (open) LootwinRefreshOpen(StashContentsApplied - appliedBefore);
         }
 
         void StashMatch(string id, ItemsCollection c, Dictionary<string, string> v)
@@ -447,7 +451,10 @@ namespace KingmakerCoop
                     return true;
                 case "stash.from":
                     if (Session.Mode == SessionMode.Host && InGame && (!StashNeedsArea(Value(v, "from")) || Value(v, "area") == AreaId) && Value(v, "item") != "")
+                    {
                         _stashTakeHint[Value(v, "item")] = new KeyValuePair<string, float>(Value(v, "from"), Time.realtimeSinceStartup + 6f);
+                        LootwinNoteFrom(v, fromPlayer);   // lootwin: and how many, so the host takes them from that container only
+                    }
                     return true;
                 case "stash.answer":
                     if (Session.Mode == SessionMode.Client && InGame) StashOnAnswer(v);
