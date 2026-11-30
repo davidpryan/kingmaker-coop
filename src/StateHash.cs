@@ -258,6 +258,13 @@ namespace KingmakerCoop
         public bool SortKeyValueArrays = true;
         /// <summary>"$type" values are cut at the first ',' (the assembly name is the same on every copy).</summary>
         public bool ShortTypes = true;
+        /// <summary>
+        /// Objects that sit at two or more kept places (written in full at one, as {"$ref"} at the others) are written as
+        /// their label at every place, and their content once under "#shared" at the root, keyed by the label. Which
+        /// place gets the full object depends on the order the serializer met them, which can differ between copies;
+        /// this way it does not matter. Objects at one kept place stay in place (a lone $ref is replaced by the content).
+        /// </summary>
+        public bool HoistShared = true;
 
         public StateHashRules Drop(params string[] keys) { foreach (string k in keys) DropKeys.Add(k); return this; }
         public StateHashRules DropIn(string typePart, string key) { TypedDrops.Add(new KeyValuePair<string, string>(typePart, key)); return this; }
@@ -272,7 +279,7 @@ namespace KingmakerCoop
                 UnorderedKeys = new HashSet<string>(UnorderedKeys, StringComparer.Ordinal),
                 Decimals = Decimals, TimeSpanSeconds = TimeSpanSeconds,
                 IdMap = new Dictionary<string, string>(IdMap, StringComparer.Ordinal),
-                SortKeyValueArrays = SortKeyValueArrays, ShortTypes = ShortTypes,
+                SortKeyValueArrays = SortKeyValueArrays, ShortTypes = ShortTypes, HoistShared = HoistShared,
             };
         }
 
@@ -325,9 +332,122 @@ namespace KingmakerCoop
         /// <summary>A normalized copy of a parsed save-JSON value (the input is left alone).</summary>
         public static JNode Normalize(JNode raw, StateHashRules rules)
         {
-            var ids = new Dictionary<string, JNode>(StringComparer.Ordinal);
-            CollectIds(raw, ids);
-            return Norm(raw, rules ?? new StateHashRules(), ids, null);
+            var c = new NormCtx { Rules = rules ?? new StateHashRules() };
+            CollectIds(raw, c.Ids);
+            if (c.Rules.HoistShared)
+            {
+                c.RootId = raw != null && raw.Kind == JKind.Object ? raw.GetString("$id") : null;
+                Count(raw, null, c, new HashSet<string>(StringComparer.Ordinal));
+                if (c.RootId != null) c.Stack.Add(c.RootId);
+            }
+            // The root is written in place (a reference back to it is its label).
+            JNode result = c.Rules.HoistShared && raw != null && raw.Kind == JKind.Object ? NormObject(raw, c, null) : Norm(raw, c, null);
+            if (c.Hoisted.Count == 0) return result;
+            // "#shared": label -> the content (several objects with the same label: their contents, sorted).
+            var byLabel = new SortedDictionary<string, List<JNode>>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, JNode> kv in c.Hoisted)
+            {
+                string label = RefLabel(c.Ids[kv.Key], c.Rules);
+                List<JNode> l;
+                if (!byLabel.TryGetValue(label, out l)) byLabel[label] = l = new List<JNode>();
+                l.Add(kv.Value);
+            }
+            JNode shared = JNode.Obj();
+            foreach (KeyValuePair<string, List<JNode>> kv in byLabel)
+            {
+                shared.Keys.Add(kv.Key);
+                if (kv.Value.Count == 1) shared.Values.Add(kv.Value[0]);
+                else
+                {
+                    JNode a = JNode.Arr();
+                    a.Items = kv.Value.OrderBy(x => StateJson.Write(x, true), StringComparer.Ordinal).ToList();
+                    shared.Values.Add(a);
+                }
+            }
+            if (result.Kind != JKind.Object)
+            {
+                JNode wrap = JNode.Obj();
+                wrap.Keys.Add("#root"); wrap.Values.Add(result);
+                result = wrap;
+            }
+            result.Keys.Add("#shared"); result.Values.Add(shared);
+            return result;
+        }
+
+        sealed class NormCtx
+        {
+            public StateHashRules Rules;
+            public readonly Dictionary<string, JNode> Ids = new Dictionary<string, JNode>(StringComparer.Ordinal);
+            /// <summary>How many kept places (full object or $ref) point at each $id, over what is reachable from the root.</summary>
+            public readonly Dictionary<string, int> Places = new Dictionary<string, int>(StringComparer.Ordinal);
+            /// <summary>The smallest key an object sits under (a hoisted wrapped collection keeps an unordered key).</summary>
+            public readonly Dictionary<string, string> PlaceKey = new Dictionary<string, string>(StringComparer.Ordinal);
+            public string RootId;
+            /// <summary>$ids being written right now (a reference back to one of them is written as its label).</summary>
+            public readonly HashSet<string> Stack = new HashSet<string>(StringComparer.Ordinal);
+            /// <summary>$id -> normalized content of the objects written once under "#shared".</summary>
+            public readonly Dictionary<string, JNode> Hoisted = new Dictionary<string, JNode>(StringComparer.Ordinal);
+        }
+
+        static bool Kept(NormCtx c, string type, string key)
+        {
+            if (key == "$id" || c.Rules.DropKeys.Contains(key)) return false;
+            return type == null || !DroppedIn(c.Rules, type, key);
+        }
+
+        /// <summary>
+        /// Counts the kept places of every $id. Each object's members are walked once, whether it was met in full or
+        /// through a $ref first, and members the rules drop are not walked: so the counts depend only on which objects
+        /// point at which, not on where the serializer happened to write each object in full.
+        /// </summary>
+        static void Count(JNode n, string key, NormCtx c, HashSet<string> walked)
+        {
+            if (n == null) return;
+            if (n.Kind == JKind.Array) { foreach (JNode v in n.Items) Count(v, null, c, walked); return; }
+            if (n.Kind != JKind.Object) return;
+            string r = n.GetString("$ref");
+            JNode target = n;
+            string id;
+            if (r != null && n.Keys.Count == 1) { id = r; c.Ids.TryGetValue(r, out target); }
+            else id = n.GetString("$id");
+            if (id != null)
+            {
+                int k;
+                c.Places.TryGetValue(id, out k);
+                c.Places[id] = k + 1;
+                string had;
+                if (key != null && (!c.PlaceKey.TryGetValue(id, out had) || string.CompareOrdinal(key, had) < 0)) c.PlaceKey[id] = key;
+                if (!walked.Add(id)) return;
+            }
+            if (target == null) return;
+            string type = target.GetString("$type");
+            for (int i = 0; i < target.Keys.Count; i++)
+                if (Kept(c, type, target.Keys[i])) Count(target.Values[i], target.Keys[i] == "$values" ? key : target.Keys[i], c, walked);
+        }
+
+        /// <summary>
+        /// For an object that has a $id (met in full or as a $ref): its label if it is written elsewhere (under
+        /// "#shared", or it is the root, or an object being written around this place), null if it goes here in full.
+        /// </summary>
+        static JNode SharedLabel(NormCtx c, string id)
+        {
+            JNode target;
+            if (!c.Ids.TryGetValue(id, out target)) return JNode.Str(RefLabel(null, c.Rules));
+            int k;
+            if (id != c.RootId && c.Places.TryGetValue(id, out k) && k >= 2) { Hoist(c, id); return JNode.Str(RefLabel(target, c.Rules)); }
+            if (id == c.RootId || c.Stack.Contains(id)) return JNode.Str(RefLabel(target, c.Rules));
+            return null;
+        }
+
+        static void Hoist(NormCtx c, string id)
+        {
+            if (id == c.RootId || c.Hoisted.ContainsKey(id)) return;
+            c.Hoisted[id] = null;   // placeholder: a reference inside its own content stops here
+            string key;
+            c.PlaceKey.TryGetValue(id, out key);
+            c.Stack.Add(id);
+            c.Hoisted[id] = NormObject(c.Ids[id], c, key);
+            c.Stack.Remove(id);
         }
 
         /// <summary>Parse, normalize and write canonically. Throws FormatException for text that is not JSON.</summary>
@@ -405,8 +525,9 @@ namespace KingmakerCoop
             return b.ToString();
         }
 
-        static JNode Norm(JNode n, StateHashRules rules, Dictionary<string, JNode> ids, string key)
+        static JNode Norm(JNode n, NormCtx c, string key)
         {
+            StateHashRules rules = c.Rules;
             if (n == null) return new JNode { Kind = JKind.Null };
             switch (n.Kind)
             {
@@ -416,7 +537,7 @@ namespace KingmakerCoop
                 case JKind.Array:
                 {
                     JNode a = JNode.Arr();
-                    foreach (JNode item in n.Items) a.Items.Add(Norm(item, rules, ids, null));
+                    foreach (JNode item in n.Items) a.Items.Add(Norm(item, c, null));
                     bool keyed = rules.SortKeyValueArrays && a.Items.Count > 0 && a.Items.All(IsKeyValue);
                     if (keyed) a.Items = a.Items.OrderBy(x => StateJson.Write(x.Get("Key"), true), StringComparer.Ordinal).ThenBy(x => StateJson.Write(x, true), StringComparer.Ordinal).ToList();
                     else if (key != null && rules.UnorderedKeys.Contains(key)) a.Items = a.Items.OrderBy(x => StateJson.Write(x, true), StringComparer.Ordinal).ToList();
@@ -428,27 +549,50 @@ namespace KingmakerCoop
                     if (r != null && n.Keys.Count == 1)
                     {
                         JNode target;
-                        ids.TryGetValue(r, out target);
-                        return JNode.Str(RefLabel(target, rules));
+                        c.Ids.TryGetValue(r, out target);
+                        if (!rules.HoistShared || target == null) return JNode.Str(RefLabel(target, rules));
+                        JNode label = SharedLabel(c, r);
+                        if (label != null) return label;
+                        // The only kept place of an object written in full somewhere dropped (or met in full there on
+                        // the other copy): its content goes here.
+                        c.Stack.Add(r);
+                        JNode inlined = NormObject(target, c, key);
+                        c.Stack.Remove(r);
+                        return inlined;
                     }
-                    string type = n.GetString("$type");
-                    JNode o = JNode.Obj();
-                    for (int i = 0; i < n.Keys.Count; i++)
+                    string id = rules.HoistShared ? n.GetString("$id") : null;
+                    if (id != null)
                     {
-                        string k = n.Keys[i];
-                        if (k == "$id") continue;
-                        if (rules.DropKeys.Contains(k)) continue;
-                        if (type != null && DroppedIn(rules, type, k)) continue;
-                        JNode v;
-                        if (k == "$type" && rules.ShortTypes && n.Values[i].Kind == JKind.String) v = JNode.Str(ShortType(n.Values[i].Text));
-                        else if (k == "$values") v = Norm(n.Values[i], rules, ids, key);   // a wrapped collection keeps its owner's key
-                        else v = Norm(n.Values[i], rules, ids, k);
-                        o.Keys.Add(k); o.Values.Add(v);
+                        JNode label = SharedLabel(c, id);
+                        if (label != null) return label;
+                        c.Stack.Add(id);
+                        JNode o = NormObject(n, c, key);
+                        c.Stack.Remove(id);
+                        return o;
                     }
-                    return o;
+                    return NormObject(n, c, key);
                 }
             }
             return n;
+        }
+
+        /// <summary>An object's kept members, normalized (no $id; "$values" keeps the owner's key).</summary>
+        static JNode NormObject(JNode n, NormCtx c, string key)
+        {
+            StateHashRules rules = c.Rules;
+            string type = n.GetString("$type");
+            JNode o = JNode.Obj();
+            for (int i = 0; i < n.Keys.Count; i++)
+            {
+                string k = n.Keys[i];
+                if (!Kept(c, type, k)) continue;
+                JNode v;
+                if (k == "$type" && rules.ShortTypes && n.Values[i].Kind == JKind.String) v = JNode.Str(ShortType(n.Values[i].Text));
+                else if (k == "$values") v = Norm(n.Values[i], c, key);   // a wrapped collection keeps its owner's key
+                else v = Norm(n.Values[i], c, k);
+                o.Keys.Add(k); o.Values.Add(v);
+            }
+            return o;
         }
 
         static bool DroppedIn(StateHashRules rules, string type, string key)

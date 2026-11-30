@@ -14,7 +14,7 @@ static class StateHashTest {
     static string H(string json) { return StateHash.Hash(Norm(json)); }
 
     public static int Run() {
-        try { Parser(); Normalizer(); Differences(); Sums(); Parts(); Cost(); }
+        try { Parser(); Normalizer(); SharedObjects(); Differences(); Sums(); Parts(); Cost(); }
         catch (Exception ex) { Check(false, "statehash: unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "STATEHASH PASSED" : "STATEHASH: " + failed + " FAILED");
         return failed;
@@ -92,6 +92,42 @@ static class StateHashTest {
         Check(StateJson.Write(raw, false) == before && Norm(Norm(a)) == Norm(a), "normalizing leaves its input alone and is idempotent");
         Check(StateHash.Hash("abc") == StateHash.Hash("abc") && StateHash.Hash("abc").Length == 16 && StateHash.Hash("abc") != StateHash.Hash("abd") && StateHash.Hash("") == "cbf29ce484222325",
             "the hash is 16 hex digits, stable (FNV-1a 64; empty text = offset basis)");
+    }
+
+    // Issue #7: with PreserveReferencesHandling an object met twice is written in full where it is met first and as
+    // {"$ref"} after that. Two copies that meet it in another order must still give the same hash.
+    static void SharedObjects()
+    {
+        string first = "{\"$id\":\"1\",\"UniqueId\":\"u1\",\"Mods\":[{\"$id\":\"2\",\"Source\":{\"$id\":\"3\",\"Blueprint\":\"buffX\",\"Rank\":2,\"Owner\":{\"$ref\":\"1\"}}}],\"Buffs\":{\"$id\":\"4\",\"m_Facts\":[{\"$ref\":\"3\"}]}}";
+        string later = "{\"$id\":\"1\",\"UniqueId\":\"u1\",\"Buffs\":{\"$id\":\"2\",\"m_Facts\":[{\"$id\":\"3\",\"Rank\":2,\"Blueprint\":\"buffX\",\"Owner\":{\"$ref\":\"1\"}}]},\"Mods\":[{\"$id\":\"4\",\"Source\":{\"$ref\":\"3\"}}]}";
+        Check(H(first) == H(later), "an object written in full at another place (and as $ref at the first) gives the same hash (" + Norm(first) + ")");
+        var old = StateHashRules.Default();
+        old.HoistShared = false;
+        Check(StateHash.NormalizeText(first, old) != StateHash.NormalizeText(later, old), "without hoisting the two orders differ (the problem #7 describes)");
+        string n = Norm(first);
+        Check(n.Contains("\"Source\":\"#ref:bp:buffX\"") && n.Contains("\"m_Facts\":[\"#ref:bp:buffX\"]") && n.Contains("\"#shared\":{\"#ref:bp:buffX\":{\"Blueprint\":\"buffX\",\"Owner\":\"#ref:u1\",\"Rank\":2}}"),
+            "both places name the object; its content is written once under #shared, a reference to the root is its label");
+        List<string> d = StateHash.DiffText(Norm(first), Norm(later.Replace("\"Rank\":2", "\"Rank\":3")));
+        Check(d.Count == 1 && d[0] == "#shared.#ref:bp:buffX.Rank: host=2 here=3", "a change inside a shared object is still found, once, with its path (" + string.Join(" | ", d.ToArray()) + ")");
+
+        // the only kept place is a $ref, the full object sits in a dropped member (PreSave-only data): content goes in place
+        string inDropped = "{\"m_ComponentsData\":[{\"$id\":\"2\",\"Blueprint\":\"b\",\"V\":1}],\"Source\":{\"$ref\":\"2\"}}";
+        string inPlace = "{\"Source\":{\"$id\":\"5\",\"Blueprint\":\"b\",\"V\":1},\"m_ComponentsData\":[{\"$ref\":\"5\"}]}";
+        Check(H(inDropped) == H(inPlace) && Norm(inPlace) == "{\"Source\":{\"Blueprint\":\"b\",\"V\":1}}", "a place inside a dropped member does not count: the object stays in place (" + Norm(inDropped) + ")");
+        Check(Norm("{\"a\":{\"$id\":\"1\",\"Blueprint\":\"b\",\"V\":1}}") == "{\"a\":{\"Blueprint\":\"b\",\"V\":1}}", "an object at one place is not moved");
+
+        // two different objects with the same label (two instances of one buff), met in either order
+        string two1 = "{\"x\":[{\"$id\":\"1\",\"Blueprint\":\"b\",\"Rank\":1},{\"$id\":\"2\",\"Blueprint\":\"b\",\"Rank\":5}],\"y\":[{\"$ref\":\"1\"},{\"$ref\":\"2\"}]}";
+        string two2 = "{\"y\":[{\"$id\":\"7\",\"Blueprint\":\"b\",\"Rank\":5},{\"$id\":\"8\",\"Blueprint\":\"b\",\"Rank\":1}],\"x\":[{\"$ref\":\"8\"},{\"$ref\":\"7\"}]}";
+        Check(H(two1) == H(two2) && H(two1) != H(two1.Replace("\"Rank\":5", "\"Rank\":4")), "objects sharing a label are kept as a sorted list under it; a changed one still counts");
+
+        // cycles: two objects pointing at each other, an object pointing at itself; a root that is a list
+        string cyc1 = "[{\"$id\":\"1\",\"UniqueId\":\"a\",\"Other\":{\"$id\":\"2\",\"UniqueId\":\"b\",\"Other\":{\"$ref\":\"1\"},\"Me\":{\"$ref\":\"2\"}}},{\"$ref\":\"2\"}]";
+        string cyc2 = "[{\"$id\":\"1\",\"UniqueId\":\"a\",\"Other\":{\"$ref\":\"2\"}},{\"$id\":\"2\",\"UniqueId\":\"b\",\"Me\":{\"$ref\":\"2\"},\"Other\":{\"$ref\":\"1\"}}]";
+        string nc = Norm(cyc1);
+        Check(H(cyc1) == H(cyc2) && nc.StartsWith("{\"#root\":[\"#ref:a\",\"#ref:b\"]") && nc.Contains("\"#ref:b\":{\"Me\":\"#ref:b\",\"Other\":\"#ref:a\",\"UniqueId\":\"b\"}"),
+            "cycles end at labels, a list root is wrapped, the order of meeting does not matter (" + nc + ")");
+        Check(Norm(Norm(first)) == Norm(first), "normalizing the normalized text again changes nothing");
     }
 
     static void Differences()

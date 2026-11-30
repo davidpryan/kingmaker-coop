@@ -91,7 +91,7 @@ behaviour).
 | what | rule | basis |
 |---|---|---|
 | `$id` counters ("1", "2", ...) | dropped | observed (default resolver); one extra object early shifts every later number |
-| `{"$ref": n}` | replaced by `"#ref:<target UniqueId / m_UniqueId>"`, else `"#ref:bp:<Blueprint>"`, else the type | observed format; the label is a choice |
+| `{"$ref": n}` and objects at two or more places | (see "Placement of shared objects" below) replaced by `"#ref:<target UniqueId / m_UniqueId>"`, else `"#ref:bp:<Blueprint>"`, else the type | observed format; the label is a choice |
 | `$type` | assembly parts removed | cosmetic (same on both) |
 | `m_ComponentsData` | dropped | observed: PreSave-only data |
 | `Position`, `PreviousPosition`, `LastMoveTime`, `DesiredOrientation`, `m_Orientation`, `TimeToNextRoundTick`, `m_SavedRagdoll`, `CachedPerceptionRoll` | dropped | observed members; the mod corrects positions itself (snapshots) |
@@ -107,11 +107,15 @@ behaviour).
 Left in on purpose (they should be equal; a first run will tell): `GameTime` is not in any section (story.hours
 covers it); `IsBrainActive`, `m_AiEnabled`, weather, `InspectUnitsManager`, `SharedVendorTables`, `REManager`. Not
 handled, known limitations:
-- **Placement of shared objects.** With `PreserveReferencesHandling.Objects` an object is written in full where it is
-  met first and as a `$ref` after that. If two copies meet it in a different order (e.g. a buff that is both a stat
-  modifier's `Source` and an entry of `Buffs.m_Facts`, with modifiers in another order), its content lands at
-  another place and both places differ. Sorting cannot fix that. Fix idea if the first run shows it: hoist every
-  object that has a `$id` into a table keyed by a stable label and leave only references in place.
+- **Placement of shared objects** (handled since issue #7). With `PreserveReferencesHandling.Objects` an object is
+  written in full where it is met first and as a `$ref` after that; two copies that meet it in another order put its
+  content at another place. Rule `HoistShared` (on in `Default()`): the normalizer counts, for every `$id`, the kept
+  places that point at it (full or `$ref`, members the rules drop do not count, each object walked once), which
+  depends only on who points at whom. An object at two or more places is written as its label at each and its
+  content once under `"#shared"` at the root (objects with the same label: a sorted list); an object at one place is
+  written there in full, also when that place is a `$ref` and the full copy sat in a dropped member. References back
+  to the root or to an object being written around them stay labels (cycles). A list root is wrapped as
+  `{"#root": ..., "#shared": ...}`. Differences inside a shared object show as `#shared.<label>.<path>`.
 - **Units spawned independently.** Units a spawner makes on each copy after the save was loaded get a fresh
   `Guid.NewGuid()` id on each (see GameBridge.Ids.cs). They are reported as "only on the host" / "only here" unless an
   alias exists.
