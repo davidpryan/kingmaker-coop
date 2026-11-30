@@ -532,6 +532,7 @@ namespace KingmakerCoop
             _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _strangers.Clear(); _closedConns.Clear();
             _hostLoading = false; _hostAwaySince = -1; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
             ResetActivity();   // thread "activity"
+            _unknownTopics.Clear(); MixedVersions = false; HostModVersion = "";   // issue #50
             _net = null;
             Warnings.Clear(); _lastResync.Clear();
             Mode = SessionMode.Offline;
@@ -543,6 +544,7 @@ namespace KingmakerCoop
             _hostConn = -1;
             _welcomed = false;
             ResetRefusals();
+            _playerArea.Clear(); _sentAliveArea = null; _orderNotSentLoggedAt = -1000; _otherAreaLoggedAt.Clear();
             _heldWhileSaving.Clear(); _heldEpisode.Clear();
             SaveStoreProblem = null; _saveFailedSaidAt.Clear();
             _handlerFailureTimes.Clear(); _handlerFailureLoggedAt.Clear(); _handlerFailureStackShown.Clear();
@@ -555,7 +557,7 @@ namespace KingmakerCoop
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
-            _pauseEchoes = 0;
+            _pauseEchoes = 0; _pauseWhileOut = false; PausesAppliedLate = 0;
             ResetRecover();
             ResetLoadPause();
             PauseByNotice = ""; _pauseByAt = -1000;   // thread "whopaused"
@@ -622,6 +624,8 @@ namespace KingmakerCoop
                 return Mode == SessionMode.Host;
             }
             if (OwnerOf(unitId) != LocalId) { LastVerdict = "cancelled here: belongs to " + PlayerName(OwnerOf(unitId)); return false; }
+            if (Mode == SessionMode.Client && AreaMismatch) { NoteOrderNotSent(); return true; }   // #36: not into the host's other area
+            if (Mode == SessionMode.Client) SendAreaIfChanged();   // #36: the host learns this copy's area before its order
             LastVerdict = "run and sent";
             var data = Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd });
             Blackbox.Input(_net, data);   // thread "blackbox"
@@ -671,6 +675,7 @@ namespace KingmakerCoop
                 _latestSnapshot = null;
             }
 
+            PauseWhileOutTick();   // #109: before the two below, which compare the game's pause with what they last saw
             LoadPauseTick();
             SyncPause();
 
@@ -804,6 +809,38 @@ namespace KingmakerCoop
         int _pauseEchoes;
         double _pauseSentAt;
         const double PauseEchoSeconds = 5;
+
+        // Host: a player's pause or unpause that arrives while the host is not in its game (it is writing a save, or in
+        // a loading screen) is relayed to every player and applied there, but cannot be applied on the host (#109).
+        // The latest one is remembered and, in the first frame the host is back in its game, applied there and sent to
+        // everyone again as the host's state, so every copy agrees. Off with the "savehold" switch (the old behaviour).
+        bool _pauseWhileOut, _pauseWhileOutValue;
+        int _pauseWhileOutBy;
+        /// <summary>Host: pause changes by players that were applied late, after the host came back from a save or loading screen.</summary>
+        public int PausesAppliedLate { get; private set; }
+
+        void NotePauseWhileOut(int playerId, bool paused)
+        {
+            if (Mode != SessionMode.Host || _game.InGame || !FeatureSwitches.On(FeatureSwitches.SaveHold)) return;
+            _pauseWhileOut = true; _pauseWhileOutValue = paused; _pauseWhileOutBy = playerId;
+        }
+
+        void PauseWhileOutTick()
+        {
+            if (!_pauseWhileOut) return;
+            if (Mode != SessionMode.Host) { _pauseWhileOut = false; return; }
+            if (!_game.InGame) return;
+            _pauseWhileOut = false;
+            bool paused = _pauseWhileOutValue;
+            PausesAppliedLate++;
+            _game.Log("Co-op: " + PlayerName(_pauseWhileOutBy) + (paused ? " paused" : " unpaused") + " while the host was saving or loading; "
+                + (_game.Paused != paused ? "applied on the host now" : "the host's game already agrees"));
+            NotePauseBy(_pauseWhileOutBy, paused);   // "Paused by Alice" on the host, if it changes the host's game
+            _hostPaused = paused;
+            _lastPaused = paused;   // SyncPause: not the host's own change
+            if (_game.Paused != paused) _game.Paused = paused;
+            ToPlayers(Protocol.Encode(new Message { Type = MsgType.Pause, Paused = paused, PlayerId = HostId }));   // a copy that heard something else meanwhile (a joiner) agrees again
+        }
 
         void ApplyPause(bool paused)
         {
@@ -943,6 +980,14 @@ namespace KingmakerCoop
                     _game.Log("Co-op: refused " + Clean(m.Text) + ": " + refusal);
                     return;
                 }
+                string modRefusal = ModVersionRefusal(m);
+                if (modRefusal != null)
+                {
+                    NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = modRefusal }));
+                    if (Warnings.Count < 20) Warnings.Add("Refused " + Clean(m.Text) + ": " + modRefusal);
+                    RefusalLog("refused " + Clean(m.Text) + " (connection " + conn + "): " + modRefusal);
+                    return;
+                }
                 string identity = Identity(m.PlayerKey, m.Text);
                 DropStaleCopyOf(identity, conn);
                 if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers)
@@ -959,10 +1004,12 @@ namespace KingmakerCoop
                 _connToPlayer[conn] = player;
                 Players.Add(player);
                 _playerKeys[player.Id] = identity;
+                if (!string.IsNullOrEmpty(m.Area)) _playerArea[player.Id] = m.Area; else _playerArea.Remove(player.Id);   // #36
                 _heardFrom[conn] = _now;
                 GiveBackCharacters(player, identity);
                 string differences = Compare(player.Name, m);
                 NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Welcome, PlayerId = player.Id, Text = differences }));
+                TellMixedVersions(conn, player, m);   // issue #50: another mod version let in on purpose
                 NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Pause, Paused = _lastPaused, PlayerId = HostId }));
                 _lobbyDirty = true;
                 _hostInventory = null;   // resend belongings to the newcomer
@@ -996,6 +1043,7 @@ namespace KingmakerCoop
                         if (m.Command != null) RefuseNotYours(player.Id, m.Command);
                         return;
                     }
+                    if (OrderFromOtherArea(player)) return;   // #36: neither run nor relayed
                     if (HoldWhileSaving(conn, player, m)) return;   // #23: replayed (and relayed) once the save is written
                     if (_game.InGame) _game.Execute(m.Command);
                     ToPlayers(Protocol.Encode(m), conn);
@@ -1005,6 +1053,7 @@ namespace KingmakerCoop
                     // A player's own pause: from now on it is theirs, and the end of a loading pause leaves it alone.
                     if (m.Paused && _loadPauseOwned) { _loadPauseOwned = false; LoadPauseSay("Co-op: " + player.Name + " paused during the loading pause; the game stays paused until someone unpauses it"); }
                     NotePauseBy(player.Id, m.Paused);   // thread "whopaused" (#35): before ApplyPause, which changes the game
+                    NotePauseWhileOut(player.Id, m.Paused);   // #109: applied on the host once it is back in the game
                     ApplyPause(m.Paused);
                     m.PlayerId = player.Id;
                     ToPlayers(Protocol.Encode(m));   // the sender too: its echo tells it the host's order of events (see _pauseEchoes)
@@ -1033,7 +1082,7 @@ namespace KingmakerCoop
                     if (m.Text == RepairDataTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { OnRecoverMessage(m.Text, m.Values, player.Id, conn); break; }
                     if (m.Text == SaveFailedTopic) { NoteSaveFailed(player, m.Values); break; }
-                    if (m.Text == AliveTopic) { string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
+                    if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
                     break;
 
@@ -1075,6 +1124,7 @@ namespace KingmakerCoop
                 case MsgType.Welcome:
                     LocalId = m.PlayerId;
                     _welcomed = true;
+                    MixedVersions = false; HostModVersion = "";   // the host says so after each Welcome (issue #50)
                     Warnings.Clear();
                     if (!string.IsNullOrEmpty(m.Text)) Warnings.Add(m.Text);
                     _lastPaused = _game.Paused;
@@ -1114,7 +1164,7 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Command:
-                    if (_welcomed && _game.InGame && m.Command != null) _game.Execute(m.Command);
+                    if (_welcomed && _game.InGame && m.Command != null && !AreaMismatch) _game.Execute(m.Command);   // #36: not in another area
                     break;
 
                 case MsgType.Pause:
@@ -1176,6 +1226,7 @@ namespace KingmakerCoop
                     if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteAlive(_hostPeer, m.Values); NoteHostActivity(m.Values); break; }
                     if (m.Text == RefusedTopic) { if (!_welcomed || !NoteRefusal(m.Values)) break; }
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
+                    if (m.Text == MixedVersionsTopic) { OnMixedVersions(m.Values); break; }
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
                     break;
 
@@ -1213,7 +1264,7 @@ namespace KingmakerCoop
                         File.WriteAllBytes(temp, received.ToArray());
                         if (File.Exists(target)) File.Delete(target);
                         File.Move(temp, target);
-                        SaveStoreProblem = null;   // #51: stored again, automatic asks may resume
+                        SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false;   // #51: stored again, automatic asks may resume
                         _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
                         _game.Log("Host's save received: " + received.Length + " bytes, automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
                         if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
@@ -1226,6 +1277,7 @@ namespace KingmakerCoop
                             SaveNotice = "Received the host's save. Open Load Game and load the newest save (file '" + ReceivedSaveFile + "').";
                             // Not loading it now, so the host must not wait for this player before the next save.
                             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
+                            if (_incomingAuto && AutoLoadSaves) SaveLoadFailed();   // #105: the game refused to load it
                         }
                     }
                     catch (Exception ex) { SaveStoreFailed(ex); }
@@ -1253,11 +1305,41 @@ namespace KingmakerCoop
             string why = HidePaths(ex.Message ?? ex.GetType().Name);
             if (why.Length > 200) why = why.Substring(0, 200);
             try { string part = Path.Combine(_game.SaveFolder, ReceivedSaveFile) + ".part"; if (File.Exists(part)) File.Delete(part); } catch { }
-            SaveStoreProblem = why;
+            SaveStoreProblem = why; _saveProblemIsLoad = false; _saveProblemSaid = false;
             SaveNotice = "Could not store the host's save (" + why + "). Free some disk space or check the save folder, then press 'Out of step?'.";
             _game.Log("Co-op: could not store the host's save: " + why + "; not asking for it again automatically");
             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));   // not loading it: the host must not wait for this player
             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveFailedTopic, Values = new Dictionary<string, string> { { "why", why } } }));
+        }
+
+        // #105: the save was stored but this copy's game would not load it by itself (unreadable, or a campaign this copy
+        // does not have). Asking again would only make the host save and everyone else reload for nothing, so this is
+        // handled like a save that could not be stored: the host is told, and the automatic asks stop until a save
+        // loads, the player presses the button, or this copy is in step again (a save loaded by hand).
+        bool _saveProblemIsLoad, _saveProblemSaid;
+
+        void SaveLoadFailed()
+        {
+            const string why = "the save could not be loaded on this copy (see the log)";
+            SaveStoreProblem = why; _saveProblemIsLoad = true; _saveProblemSaid = false;
+            _game.Log("Co-op: the host's save was stored but could not be loaded here; not asking for it again automatically. Open Load Game and load '" + ReceivedSaveFile + "', or press 'Out of step?' to try again.");
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveFailedTopic, Values = new Dictionary<string, string> { { "why", why }, { "what", "load" } } }));
+        }
+
+        /// <summary>
+        /// Client (#112): true when a request for the host's save must not go out because the last one could not be
+        /// stored or loaded here and the player did not ask by hand. Says so once per problem.
+        /// </summary>
+        bool SaveAskStopped(bool byHand)
+        {
+            if (byHand) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; return false; }   // #51: asked by hand, automatic asks may resume
+            if (SaveStoreProblem == null) return false;
+            if (!_saveProblemSaid)
+            {
+                _saveProblemSaid = true;
+                _game.Log("Co-op: not asking for the host's save: it could not be " + (_saveProblemIsLoad ? "loaded" : "stored") + " here last time (" + SaveStoreProblem + "); press 'Out of step?' to try again");
+            }
+            return true;
         }
 
         /// <summary>An exception text without folder names (they can hold the player's user name): only the last part of each path.</summary>
@@ -1272,14 +1354,15 @@ namespace KingmakerCoop
         /// <summary>Host: a player said it could not store the save.</summary>
         void NoteSaveFailed(PlayerInfo player, Dictionary<string, string> v)
         {
-            string why;
+            string why, what;
             if (v == null || !v.TryGetValue("why", out why) || string.IsNullOrEmpty(why)) why = "no reason given";
             if (why.Length > 200) why = why.Substring(0, 200);
+            string verb = v != null && v.TryGetValue("what", out what) && what == "load" ? "load" : "store";   // #105
             double at;
             if (_saveFailedSaidAt.TryGetValue(player.Id, out at) && _now - at < SaveFailedRepeatSeconds) return;
             _saveFailedSaidAt[player.Id] = _now;
-            _game.Log("Co-op: " + player.Name + " could not store the save: " + why);
-            if (Warnings.Count < 20) Warnings.Add(player.Name + " could not store the host's save: " + why);
+            _game.Log("Co-op: " + player.Name + " could not " + verb + " the save: " + why);
+            if (Warnings.Count < 20) Warnings.Add(player.Name + " could not " + verb + " the host's save: " + why);
         }
 
         /// <summary>Host only: send the most recently written save file to every joined player.</summary>
@@ -1351,6 +1434,72 @@ namespace KingmakerCoop
         }
 
         // ---------------------------------------------------------------- keeping players in step
+
+        // ---- issue #50: different versions of this mod on the same protocol number
+        //
+        // Releases add state-check values and game-message topics without changing Protocol.Version (that number is
+        // the wire format). Two different releases therefore connect, then drift: a value only one side knows counts
+        // as a difference for ever, and a message the other side does not know is dropped. So the host refuses a
+        // joiner whose mod version is not its own, unless the host allowed it (AllowOtherModVersions). When it is
+        // allowed, the host tells that joiner (MixedVersionsTopic, a game-layer message: an older build ignores it),
+        // and the joiner's state check then treats values known to one side only as report-only.
+
+        /// <summary>Host: let a joiner with another version of this mod in (off: refused with both versions named).</summary>
+        public bool AllowOtherModVersions;
+        public const string MixedVersionsTopic = "session.mixedversions";
+        /// <summary>Client: the host runs another version of this mod and let this copy in anyway.</summary>
+        public bool MixedVersions { get; private set; }
+        /// <summary>Client: the host's mod version, when the host said it differs ("" otherwise).</summary>
+        public string HostModVersion { get; private set; } = "";
+
+        static string ShownVersion(string v) { return string.IsNullOrEmpty(v) ? "(unknown)" : v; }
+        static string ModVersionOf(Message hello) { return hello.HasFingerprint ? (hello.ModVersion ?? "").Trim() : ""; }
+
+        /// <summary>
+        /// Host: why a joiner with this mod version may not join, or null. An empty version (a build too old to send
+        /// one) counts as different. A host that does not know its own version refuses nobody.
+        /// </summary>
+        string ModVersionRefusal(Message hello)
+        {
+            string mine = (_game.ModVersion ?? "").Trim(), theirs = ModVersionOf(hello);
+            if (mine == "" || theirs == mine || AllowOtherModVersions) return null;
+            return "the host runs co-op mod " + mine + ", you run " + ShownVersion(theirs) + ": install the same version on both computers, then join again. (The host can let other versions in: \"Let a player with another version of this mod join\" in the host's mod window. Things will then go out of step in places.)";
+        }
+
+        void TellMixedVersions(int conn, PlayerInfo player, Message hello)
+        {
+            string mine = (_game.ModVersion ?? "").Trim(), theirs = ModVersionOf(hello);
+            if (mine == "" || theirs == mine) return;
+            NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Game, Text = MixedVersionsTopic, Values = new Dictionary<string, string> { { "host", mine }, { "yours", theirs } } }));
+            _game.Log("Co-op: " + player.Name + " runs co-op mod " + ShownVersion(theirs) + ", this host " + mine + " (let in because other versions are allowed): values and messages only one version knows are reported, not corrected");
+        }
+
+        void OnMixedVersions(Dictionary<string, string> v)
+        {
+            string host;
+            HostModVersion = v != null && v.TryGetValue("host", out host) ? host ?? "" : "";
+            MixedVersions = true;
+            _game.Log("Co-op: the host runs co-op mod " + ShownVersion(HostModVersion) + ", this copy " + ShownVersion(_game.ModVersion) + " (the host allowed it): state-check values only one version knows are reported, not corrected; messages this version does not know are ignored");
+        }
+
+        const int MaxUnknownTopics = 200;
+        readonly HashSet<string> _unknownTopics = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>Game-message topics no handler of this copy took, this session.</summary>
+        public int UnknownTopics { get { return _unknownTopics.Count; } }
+
+        /// <summary>
+        /// Called by the game side for a game message none of its handlers took (issue #50). Logs one line per topic
+        /// per session, so a message that is dropped because the two copies run different versions leaves a trace.
+        /// True when the line was written.
+        /// </summary>
+        public bool NoteUnknownTopic(string topic, int fromPlayer)
+        {
+            topic = topic ?? "";
+            if (_unknownTopics.Count >= MaxUnknownTopics || !_unknownTopics.Add(topic)) return false;
+            _game.Log("Co-op: message '" + (topic.Length > 60 ? topic.Substring(0, 60) + "..." : topic) + "' from " + PlayerName(fromPlayer) + " was not handled by this copy (co-op mod " + ShownVersion(_game.ModVersion) + "): the other copy may run another version; ignored"
+                + (_unknownTopics.Count == MaxUnknownTopics ? " (no more of these lines this session)" : ""));
+            return true;
+        }
 
         /// <summary>Host: note how a joining player's game differs from this one. Returns the text sent back to them.</summary>
         string Compare(string playerName, Message hello)
@@ -1473,6 +1622,13 @@ namespace KingmakerCoop
                     continue;
                 }
                 if (unsettled.Contains(kv.Key)) continue;   // changed too recently on one side to judge (see UnsettledKeys)
+                if (MixedVersions && !mine.ContainsKey(kv.Key))
+                {
+                    // Issue #50: another mod version was let in. A value only the host's version knows cannot be made
+                    // equal here, so it is shown and never counted (no catch-up, no save asked for).
+                    notes.Add(kv.Key + ": host=" + kv.Value + " here=(none)");
+                    continue;
+                }
                 checkedValues++;
                 if (!mine.TryGetValue(kv.Key, out here)) differences.Add(kv.Key + ": host=" + kv.Value + " here=(none)");
                 else if (here != kv.Value && !CloseEnough(kv.Key, kv.Value, here)) differences.Add(kv.Key + ": host=" + kv.Value + " here=" + here);
@@ -1484,7 +1640,7 @@ namespace KingmakerCoop
             // piece, so a difference there is settled by loading the host's save - but only when it is real, has
             // lasted (unless the host says something just happened), and this game is not fresh from a loading screen.
             _storyDiffStreak = storyDiffers ? _storyDiffStreak + 1 : 0;
-            if (!storyDiffers) { _fruitlessReloads = 0; ResetRepair(); }
+            if (!storyDiffers) { _fruitlessReloads = 0; ResetRepair(); if (_saveProblemIsLoad) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; } }   // #105: in step again (loaded by hand)
             if (storyDiffers && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettle && _incomingSave == null && _now >= _resyncAnswerDue && SaveStoreProblem == null
                 && !TryRepair(storyKeys) && Guards.Allow("save.ask"))
             {
@@ -1515,6 +1671,7 @@ namespace KingmakerCoop
                 if (!host.ContainsKey(kv.Key))
                 {
                     if (IsReportOnly(kv.Key)) { if (kv.Value != "0" && kv.Value != "") notes.Add(kv.Key + ": host=(none) here=" + kv.Value); }   // client-only counts: worth a note only when not zero
+                    else if (MixedVersions) { if (!unsettled.Contains(kv.Key)) notes.Add(kv.Key + ": host=(none) here=" + kv.Value); }   // issue #50: only this version knows it
                     else if (!unsettled.Contains(kv.Key)) differences.Add(kv.Key + ": host=(none) here=" + kv.Value);
                 }
             NoteReportOnly(notes);
@@ -1737,23 +1894,25 @@ namespace KingmakerCoop
         /// <summary>Client: ask the host for a fresh save because this game has drifted.</summary>
         /// <param name="stuck">This copy cannot play on at all (for example its own game-over screen): the host may send
         /// the newest existing save if it cannot make a fresh one now.</param>
-        public void RequestResync(bool stuck = false)
+        /// <param name="byHand">The player pressed the button (#112). Only then is a request sent after the last save could
+        /// not be stored or loaded here; the game layer's own requests (game over, level-up, cutscene) are not.</param>
+        public void RequestResync(bool stuck = false, bool byHand = false)
         {
             if (Mode != SessionMode.Client || !_welcomed) return;
-            SaveStoreProblem = null;   // #51: asked by hand: automatic asks may resume
+            if (SaveAskStopped(byHand)) return;
             RecoverReport(stuck ? "a save was asked for: this copy cannot play on" : "the player asked to resync", null, null);
             // Catch up from the host's live state first; the save only if that does not put this copy in step.
             if (!stuck && _catchUp == CatchUpPhase.Idle && StartCatchUp("asked by the player", true)) return;
-            SendResync(stuck);
+            SendResync(stuck, byHand);
         }
 
         /// <summary>Client: ask the host for its save now, without trying a catch-up first.</summary>
-        public void SendResync(bool stuck = false)
+        public void SendResync(bool stuck = false, bool byHand = false)
         {
             if (Mode != SessionMode.Client || !_welcomed) return;
+            if (SaveAskStopped(byHand)) return;
             if (!stuck && !Guards.Allow("save.ask")) { SaveNotice = "Not asking for the host's save again yet: it was asked for too often (guard)."; return; }
             if (_catchUp != CatchUpPhase.Idle) { _catchUp = CatchUpPhase.Idle; _game.Log("Co-op: catch-up abandoned; asking for the host's save instead"); }
-            SaveStoreProblem = null;   // #51: the player asked by hand (after freeing space): try again
             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync, Urgent = stuck }));
             SaveNotice = "Asked the host for a fresh save...";
             // Fix (thread "phases"): the automatic story check did not know about this request and could ask for a
@@ -1776,6 +1935,67 @@ namespace KingmakerCoop
             else if (Mode == SessionMode.Client && _welcomed) NetSend(_hostConn, data);
         }
 
+        // ---------------------------------------------------------------- orders across areas (#36)
+        //
+        // Orders carry no area. While the host is in one area and a player's copy is still in another (the host has
+        // travelled and the save has not reached the player yet), each side used to run the other's orders on the
+        // wrong map: a move to a point of the old area, a cast at it, with the host's characters in the new one.
+        // Now: the client does not send its orders while it knows the host is elsewhere (they still run on its own
+        // copy, which will load the host's save anyway) and does not run the host's; the host does not run or relay
+        // an order from a player whose last reported area (Hello, then each keep-alive, sent at once when it changes
+        // and before an order) is not the host's. A player that never reported an area (an older build) is not checked.
+
+        /// <summary>Client and host: one log line for these per this many seconds.</summary>
+        public const double OtherAreaLogSeconds = 10;
+        readonly Dictionary<int, string> _playerArea = new Dictionary<int, string>();   // host: player id -> the area they last reported
+        readonly Dictionary<int, double> _otherAreaLoggedAt = new Dictionary<int, double>();
+        string _sentAliveArea;
+        double _orderNotSentLoggedAt = -1000;
+        /// <summary>Client: orders kept on this copy because the host was in another area. Host: orders from another area refused.</summary>
+        public int OrdersAcrossAreas { get; private set; }
+
+        void NoteOrderNotSent()
+        {
+            OrdersAcrossAreas++;
+            LastVerdict = "run here only: the host is in another area";
+            if (_now - _orderNotSentLoggedAt < OtherAreaLogSeconds) return;
+            _orderNotSentLoggedAt = _now;
+            _game.Log("Co-op: order not sent: you are in " + _game.AreaId + ", the host is in " + HostArea + " (it runs here only until the host's save arrives)");
+        }
+
+        /// <summary>Client: a keep-alive now if this copy's area changed since the last one, so it reaches the host before the next order.</summary>
+        void SendAreaIfChanged()
+        {
+            if (!_welcomed || _net == null) return;
+            string area = _game.InGame ? (_game.AreaId ?? "") : "";
+            if (_sentAliveArea != null && area != _sentAliveArea) SendAlive(_game.InGame);
+        }
+
+        /// <summary>Host: the area this player last reported (Hello, then each keep-alive), or null if none yet.</summary>
+        public string PlayerArea(int playerId) { string area; return _playerArea.TryGetValue(playerId, out area) ? area : null; }
+
+        void NotePlayerArea(int playerId, Dictionary<string, string> v)
+        {
+            string area;
+            if (v != null && v.TryGetValue("ar", out area) && !string.IsNullOrEmpty(area) && area.Length <= 200) _playerArea[playerId] = area;
+        }
+
+        /// <summary>Host: true (and the player told) if this player's last reported area is not the host's.</summary>
+        bool OrderFromOtherArea(PlayerInfo player)
+        {
+            string theirs;
+            if (!_game.InGame || !_playerArea.TryGetValue(player.Id, out theirs) || theirs == (_game.AreaId ?? "")) return false;
+            OrdersAcrossAreas++;
+            double at;
+            if (!_otherAreaLoggedAt.TryGetValue(player.Id, out at) || _now - at >= OtherAreaLogSeconds)
+            {
+                _otherAreaLoggedAt[player.Id] = _now;
+                _game.Log("Co-op: order from " + player.Name + " not run: they are in " + theirs + ", the host is in " + _game.AreaId);
+            }
+            Refuse(player.Id, "not done on the host: you are still in another area than the host");   // no unit: their own copy keeps it
+            return true;
+        }
+
         // ---------------------------------------------------------------- orders that arrive while the host saves (#23)
         //
         // While the host writes a save its game is "not in a game" for a few seconds. Orders and loot takes that a
@@ -1783,7 +2003,8 @@ namespace KingmakerCoop
         // the loot stayed in the host's chest), while the player's own copy had already done them. The host now holds
         // them and replays them through the normal path once it is back in the game, in the same area, within
         // HoldWhileSavingSeconds; the relay to the other players happens at replay time, so every copy sees one order
-        // of events. Otherwise they are dropped and the player is told.
+        // of events. Otherwise they are dropped and the player is told. A message from a player who still has held
+        // messages waiting is held behind them (#104), whatever the host's state, so each player's order is kept.
 
         /// <summary>Host: a held order older than this is dropped (and the player told) instead of replayed.</summary>
         public const double HoldWhileSavingSeconds = 15;
@@ -1805,7 +2026,12 @@ namespace KingmakerCoop
         /// <summary>Host: true if this Command or LootTake was held (or dropped with a refusal) because the host is saving.</summary>
         bool HoldWhileSaving(int conn, PlayerInfo player, Message m)
         {
-            if (_replayingHeld || _game.InGame || !_game.SaveInProgress || !FeatureSwitches.On(FeatureSwitches.SaveHold)) return false;
+            if (_replayingHeld || !FeatureSwitches.On(FeatureSwitches.SaveHold)) return false;
+            // #104: a message that arrives while older ones from the same player are still held (the frame in which the
+            // host is back from the save, before HeldWhileSavingTick has replayed them) is held behind them, so the
+            // host and the other players carry out a player's orders in the order that player gave them.
+            bool saving = !_game.InGame && _game.SaveInProgress;
+            if (!saving && !_heldWhileSaving.Any(h => h.PlayerId == player.Id)) return false;
             int[] ep;
             if (!_heldEpisode.TryGetValue(player.Id, out ep)) _heldEpisode[player.Id] = ep = new int[3];
             if (_heldWhileSaving.Count >= HoldWhileSavingMax)
@@ -2683,7 +2909,7 @@ namespace KingmakerCoop
                 if (_departed.ContainsKey(identity) || _departed.Count < MaxRemembered) _departed[identity] = units;
             }
             _awaitingReady.Remove(gone.Id);   // do not hold the next save for someone who is not there
-            _joining.Remove(gone.Id); _reportedPhase.Remove(gone.Id); _saveDelivered.Remove(gone.Id);
+            _joining.Remove(gone.Id); _reportedPhase.Remove(gone.Id); _playerArea.Remove(gone.Id); _saveDelivered.Remove(gone.Id);
             PhaseMachine gonePhase;
             if (_playerPhases.TryGetValue(gone.Id, out gonePhase)) { MovePlayerPhase(gone.Id, gonePhase, SessionPhase.Leaving, "left: " + how); _playerPhases.Remove(gone.Id); }
             _lastResync.Remove(gone.Id);
@@ -3535,6 +3761,7 @@ namespace KingmakerCoop
         {
             var v = new Dictionary<string, string> { { "ingame", inGame ? "1" : "0" }, { "t", Num(_now) } };
             if (Mode == SessionMode.Client) v["ph"] = _phase.Current.ToString();   // thread "phases": this player's phase for the host
+            if (Mode == SessionMode.Client) { _sentAliveArea = _game.InGame ? (_game.AreaId ?? "") : ""; v["ar"] = _sentAliveArea; }   // #36: this copy's area
             StampActivity(v);   // thread "activity": "act", this copy's window or menu
             if (!double.IsNaN(peer.TheirT)) { v["et"] = Num(peer.TheirT); v["eh"] = Num(_now - peer.GotAt); peer.TheirT = double.NaN; }   // each echoed once
             return v;
