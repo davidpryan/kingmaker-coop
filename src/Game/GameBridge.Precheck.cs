@@ -185,7 +185,9 @@ namespace KingmakerCoop
                 if (string.IsNullOrEmpty(file) || !File.Exists(file))
                 {
                     string folder = PrecheckModFolder ?? LeaveModFolder ?? "";
-                    file = folder == "" ? "" : Path.Combine(folder, me.GetName().Name + ".dll");
+                    // Under Unity Mod Manager the assembly is loaded from a copy and, after a reload, renamed: use the
+                    // file in the mod folder (seen in the game: the fingerprint "could not be read").
+                    file = folder == "" ? "" : Path.Combine(folder, "KingmakerCoop.dll");
                 }
                 if (file != "" && File.Exists(file))
                     using (var sha = System.Security.Cryptography.SHA256.Create())
@@ -217,7 +219,9 @@ namespace KingmakerCoop
                 foreach (DriveInfo d in DriveInfo.GetDrives())
                 {
                     string root;
-                    try { if (!d.IsReady) continue; root = d.RootDirectory.FullName; } catch (Exception) { continue; }
+                    // macOS lists volumes (/, /System/Volumes/Data...) that report 0 free; seen in the game as "0 MB free"
+                    // on a Mac with 24 GB free. Volumes reporting nothing free are not used.
+                    try { if (!d.IsReady || d.AvailableFreeSpace <= 0) continue; root = d.RootDirectory.FullName; } catch (Exception) { continue; }
                     if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
                     if (best == null || root.Length > best.RootDirectory.FullName.Length) best = d;
                 }

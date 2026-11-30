@@ -4624,7 +4624,7 @@ namespace KingmakerCoop
                 : PrecheckLine.Info("Saves go to " + Get(v, "savefolder") + " (set by savefolder.txt)"));
 
             int mb = Int(v, "diskmb", -1);
-            if (mb < 0) lines.Add(PrecheckLine.Info("Free space for saves: unknown"));
+            if (mb <= 0) lines.Add(PrecheckLine.Info("Free space for saves: unknown"));   // 0: a volume that reports nothing (macOS), not a full disk
             else if (mb < LowDiskMb) lines.Add(PrecheckLine.ToFix("little disk space", "Only about " + mb + " MB free where saves go: co-op saves need room (tens of MB each); free some space"));
             else lines.Add(PrecheckLine.Ok("Free space for saves: about " + (mb / 1024.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " GB"));
 
