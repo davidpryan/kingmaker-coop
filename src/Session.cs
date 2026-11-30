@@ -443,6 +443,7 @@ namespace KingmakerCoop
             Stop();
             CancelRejoin(); _rejoinFactory = null; RejoinTarget = ""; LeaveNotice = "";
             _localName = Clean(name);
+            LogScrub.Learn(_localName, true);   // #79: about.txt names this copy's own alias
             _net = Blackbox.Wrap(Wrapped(listening), "host", _game, () => _now, BlackboxPlayer);   // thread "blackbox": session recording
             _game.KeepRunningInBackground(true);
             Mode = SessionMode.Host;
@@ -499,6 +500,7 @@ namespace KingmakerCoop
         {
             StopFor("joining again");
             _localName = Clean(name);
+            LogScrub.Learn(_localName, true);   // #79
             _net = Blackbox.Wrap(Wrapped(connecting), "client", _game, () => _now, BlackboxPlayer, Rejoining);   // thread "blackbox": session recording
             _game.KeepRunningInBackground(true);
             Mode = SessionMode.Client;
@@ -1304,6 +1306,7 @@ namespace KingmakerCoop
                 case MsgType.Lobby:
                     HostArea = m.Area;
                     Players = m.Players;
+                    foreach (PlayerInfo p in m.Players) LogScrub.Learn(p.Name);   // #79: before the party line below names them
                     // An empty party means the host is not in a game (saving, loading, menu): ownership has not changed,
                     // so keep it. Clearing it made a player's own characters count as the host's for every save (#42).
                     if (m.Party.Count > 0) { Party = m.Party; _owners.Clear(); }
@@ -4160,6 +4163,7 @@ namespace KingmakerCoop
             name = (name ?? "").Trim();
             if (name.Length == 0) name = "Player";
             if (name.Length > 24) name = name.Substring(0, 24);
+            LogScrub.Learn(name);   // #79: from now on written as its alias in the mod's text logs
             return name;
         }
 

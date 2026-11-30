@@ -76,6 +76,7 @@ namespace KingmakerCoop
 
         public void Log(string text)
         {
+            text = LogScrub.Clean(text);   // #79: names, home folder and Steam IDs out of every text log, at write time
             _log(text);
             SoakLog.Note(text);   // thread "soak": counts problem lines while a soak runs
             WriteOwnLog(text);
