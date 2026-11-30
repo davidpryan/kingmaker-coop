@@ -21,6 +21,7 @@ namespace KingmakerCoop
         public const string BelongsVerdict = "cancelled here: belongs to ";
 
         readonly Dictionary<string, double> _shownAt = new Dictionary<string, double>();
+        readonly Dictionary<string, string> _textOf = new Dictionary<string, string>();
         string _held = "";
         double _heldAt;
         bool _heldUrgent;
@@ -44,7 +45,7 @@ namespace KingmakerCoop
             if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(text)) return null;
             double at;
             if (_shownAt.TryGetValue(key, out at) && now - at < seconds) { Skipped++; return null; }
-            _shownAt[key] = now;
+            _shownAt[key] = now; _textOf[key] = text;
             if (!screenBusy) { Shown++; Last = text; return text; }
             if (_held != "")
             {
@@ -68,7 +69,24 @@ namespace KingmakerCoop
         }
 
         /// <summary>A new session: every key may be shown again; the counters stay (they are for the whole run).</summary>
-        public void Forget() { _shownAt.Clear(); _held = ""; }
+        public void Forget() { _shownAt.Clear(); _textOf.Clear(); _held = ""; }
+
+        /// <summary>
+        /// Issue #225: a text this class handed out never reached the screen (the shared line queue dropped it). Its
+        /// key may be shown again at the next click, and it no longer counts as shown. True when the text was one of these.
+        /// </summary>
+        public bool NotShown(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            List<string> keys = null;
+            foreach (var kv in _textOf) if (kv.Value == text) (keys ?? (keys = new List<string>())).Add(kv.Key);
+            if (keys == null) return false;
+            foreach (string k in keys) { _textOf.Remove(k); _shownAt.Remove(k); }
+            if (Shown > 0) Shown--;
+            Skipped++;
+            if (Last == text) Last = "";
+            return true;
+        }
 
         /// <summary>The other player's name from a "belongs to" verdict, or null when the verdict is another one.</summary>
         public static string OwnerFromVerdict(string verdict)
@@ -107,48 +125,76 @@ namespace KingmakerCoop
     /// The one short line on screen (the game's warning line) that every part of the mod shares: refusals from the
     /// host, lines about refusals made on this copy, who paused, the host's window notice. Game-free rule (issue #160):
     /// one line every <see cref="GapSeconds"/>, the same text not again within <see cref="RepeatSeconds"/>, and a line
-    /// that finds the screen busy waits for it (up to <see cref="HoldSeconds"/>) instead of being lost. Of the lines
-    /// waiting, the one that matters most goes first: a host refusal before a line made on this copy.
+    /// that finds the screen busy waits for it instead of being lost. Of the lines waiting, the one that matters most
+    /// goes first: a host refusal before a line made on this copy.
+    /// Issue #225: a notice or a refusal from the host (rank <see cref="Notice"/> and up) is never dropped for having
+    /// waited; a line made on this copy is dropped only when it could not be shown within <see cref="HoldSeconds"/>
+    /// of becoming the next in turn, or when too many wait. Every text dropped that way is reported by
+    /// <see cref="TakeDropped"/>, so its maker does not count it as shown.
     /// </summary>
     public sealed class ScreenLines
     {
         public const float GapSeconds = 1.5f, RepeatSeconds = 5f, HoldSeconds = 4f;
-        /// <summary>At most this many lines wait; one more pushes out the least important (the oldest of those).</summary>
+        /// <summary>At most this many lines wait while one of them was made on this copy; one more pushes out the oldest of those.</summary>
         public const int MaxHeld = 3;
+        /// <summary>At most this many notices and host refusals wait (12 s of lines); one more pushes out the oldest least important.</summary>
+        public const int MaxImportant = 8;
         /// <summary>Ranks: a line made on this copy, a notice from the host, a refusal from the host, a line before a loading screen.</summary>
         public const int Local = 0, Notice = 1, HostRefusal = 2, Urgent = 3;
 
-        sealed class Held { public string Text; public double At; public int Rank; }
+        sealed class Held { public string Text; public double At, NextAt; public int Rank; public string Slot; }
         readonly List<Held> _held = new List<Held>();
+        readonly List<string> _droppedTexts = new List<string>();
+        Held _next;
         double _shownAt = -100;
         string _shownText = "";
 
         /// <summary>Lines handed to the screen.</summary>
         public int Shown { get; private set; }
-        /// <summary>Lines never shown: a repeat, waited too long, or pushed out by more important ones.</summary>
+        /// <summary>Lines never shown: a repeat, replaced by a newer line of its slot, waited too long, or pushed out by more important ones.</summary>
         public int Dropped { get; private set; }
         /// <summary>Lines waiting for the screen now.</summary>
         public int Waiting { get { return _held.Count; } }
 
         public bool Busy(double now) { return now - _shownAt < GapSeconds; }
 
-        /// <summary>A line wants the screen at <paramref name="now"/> (seconds). Returns it when it can be shown at once, else null (held for Tick, or a repeat).</summary>
-        public string Offer(string text, double now, int rank)
+        /// <summary>
+        /// A line wants the screen at <paramref name="now"/> (seconds). Returns it when it can be shown at once, else
+        /// null (held for Tick, or a repeat). A line with a <paramref name="slot"/> states something that can change
+        /// while it waits ("Paused by ..."): a newer line of the same slot takes the waiting one's place in the queue.
+        /// </summary>
+        public string Offer(string text, double now, int rank, string slot = null)
         {
             if (string.IsNullOrEmpty(text)) return null;
-            if (text == _shownText && now - _shownAt < RepeatSeconds) { Dropped++; return null; }
+            int place = -1;
+            if (!string.IsNullOrEmpty(slot))
+                for (int i = 0; i < _held.Count; i++)
+                    if (_held[i].Slot == slot)
+                    {
+                        if (_held[i].Text == text) { if (rank > _held[i].Rank) _held[i].Rank = rank; Dropped++; return null; }
+                        if (_held[i].Rank > rank) rank = _held[i].Rank;
+                        _held.RemoveAt(i); Dropped++; place = i;   // old news: not reported, the newer line says what is true now
+                        break;
+                    }
+            if (text == _shownText && now - _shownAt < RepeatSeconds) { Dropped++; Renew(now); return null; }
             foreach (Held h in _held)
-                if (h.Text == text) { if (rank > h.Rank) h.Rank = rank; Dropped++; return null; }
+                if (h.Text == text) { if (rank > h.Rank) h.Rank = rank; Dropped++; Renew(now); return null; }
             Expire(now);
             if (!Busy(now) && _held.Count == 0) return Show(text, now);
-            _held.Add(new Held { Text = text, At = now, Rank = rank });
+            var line = new Held { Text = text, At = now, Rank = rank, Slot = slot };
+            if (place >= 0 && place <= _held.Count) _held.Insert(place, line); else _held.Add(line);
             if (_held.Count > MaxHeld)
             {
-                Held least = _held[0];
-                foreach (Held h in _held) if (h.Rank < least.Rank) least = h;   // the first of the lowest rank is the oldest of them
-                _held.Remove(least);
-                Dropped++;
+                Held least = null;
+                foreach (Held h in _held) if (h.Rank == Local) { least = h; break; }   // the oldest line made on this copy
+                if (least == null && _held.Count > MaxImportant)
+                {
+                    least = _held[0];
+                    foreach (Held h in _held) if (h.Rank < least.Rank) least = h;   // the first of the lowest rank is the oldest of them
+                }
+                if (least != null) Drop(least);
             }
+            Renew(now);
             return null;
         }
 
@@ -158,21 +204,65 @@ namespace KingmakerCoop
             if (_held.Count == 0) return null;
             Expire(now);
             if (_held.Count == 0 || Busy(now)) return null;
-            Held best = _held[0];
-            foreach (Held h in _held) if (h.Rank > best.Rank) best = h;   // the first of the highest rank is the oldest of them
+            Held best = Next();
             _held.Remove(best);
-            return Show(best.Text, now);
+            string text = Show(best.Text, now);
+            Renew(now);
+            return text;
+        }
+
+        /// <summary>
+        /// The texts dropped since the last call without having been shown (waited too long, or pushed out), or null.
+        /// Not among them: a repeat of a line that is on screen or waiting, and a line replaced by a newer one of its slot.
+        /// </summary>
+        public List<string> TakeDropped()
+        {
+            if (_droppedTexts.Count == 0) return null;
+            var list = new List<string>(_droppedTexts);
+            _droppedTexts.Clear();
+            return list;
         }
 
         /// <summary>A new session: nothing waits any more; the counters stay.</summary>
-        public void Forget() { _held.Clear(); }
+        public void Forget() { _held.Clear(); _droppedTexts.Clear(); _next = null; }
 
         string Show(string text, double now) { _shownAt = now; _shownText = text; Shown++; return text; }
 
+        /// <summary>The line that is next in turn: the oldest of the highest rank.</summary>
+        Held Next()
+        {
+            if (_held.Count == 0) return null;
+            Held best = _held[0];
+            foreach (Held h in _held) if (h.Rank > best.Rank) best = h;
+            return best;
+        }
+
+        /// <summary>Notes since when the line next in turn has been that.</summary>
+        void Renew(double now)
+        {
+            Held best = Next();
+            if (best != _next) { _next = best; if (best != null) best.NextAt = now; }
+        }
+
+        void Drop(Held h)
+        {
+            _held.Remove(h);
+            Dropped++;
+            if (_droppedTexts.Count < 32) _droppedTexts.Add(h.Text);
+        }
+
+        /// <summary>
+        /// Only a line made on this copy grows old, and only once it is next in turn (a screen that stayed busy, or no
+        /// frame for seconds): its click is old news then. While more important lines go first it keeps its place.
+        /// </summary>
         void Expire(double now)
         {
-            for (int i = _held.Count - 1; i >= 0; i--)
-                if (now - _held[i].At > HoldSeconds) { _held.RemoveAt(i); Dropped++; }
+            Renew(now);
+            while (_next != null && _next.Rank == Local && now - _next.NextAt > HoldSeconds)
+            {
+                Drop(_next);
+                Renew(now);
+            }
         }
     }
 }

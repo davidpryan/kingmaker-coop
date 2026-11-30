@@ -19,7 +19,7 @@ namespace KingmakerCoop
             if (serial < _whoPausedShown) { _whoPausedShown = serial; return; }   // a new session counts from 0 again
             _whoPausedShown = serial;
             if (session.PauseBySeconds > 2 || session.PauseByNotice == "") return;   // old news (a loading screen in between)
-            FeedbackShow("Co-op: " + session.PauseByNotice);
+            FeedbackShow("Co-op: " + session.PauseByNotice, ScreenLines.Notice, "pause");   // #225: a newer pause line takes a waiting one's place
         }
 
         /// <summary>Bot: "expect-paused-by <name|none>" (the newest "Paused by"/"Unpaused by" line names that player).</summary>
