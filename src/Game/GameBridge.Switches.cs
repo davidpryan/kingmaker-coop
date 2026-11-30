@@ -109,7 +109,7 @@ namespace KingmakerCoop
                     if (!on && _lootOpen != null) LootRelease("at once: the wait for the host's list was switched off");
                     break;
                 case FeatureSwitches.LootLists:
-                    _lootAllHeld = null;
+                    _lootAllHeld.Clear();
                     if (on)
                     {
                         // Ask again for the area's containers and bags (what changed while off is matched then).
