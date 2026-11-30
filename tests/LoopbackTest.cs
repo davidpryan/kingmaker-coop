@@ -1397,6 +1397,36 @@ static class JoinSaveTest
         Session g = r.Client("Gil", true);
         loaded = r.Until(() => r.Game[g].Loads > 0, 20); r.Step(3);
         Check(loaded && r.HG.SavesStarted == saves && r.H.ReadySavesSent == 2, "the fresh save is the one kept ready afterwards: nothing changed since, so the next newcomer gets it (" + (r.HG.SavesStarted - saves) + " new saves)");
+
+        // #161 with the casting check's fight placeholder: in a fight every casting value reads "combat" (GameBridge.Castcheck.cs) (#229)
+        r.HG.Digest["info.party.Linzi.slots.BardSpellbook"] = "combat"; r.HG.Digest["info.party.Amiri.res"] = "combat"; r.HG.CanSave = false;
+        int sent = r.H.ReadySavesSent, stale = r.HG.Logs.Count(l => l.Contains("the save kept ready is out of date"));
+        Session h = r.Client("Hal", true);
+        loaded = r.Until(() => r.Game[h].Loads > 0, 5); r.Step(1);
+        Check(loaded && r.H.ReadySavesSent == sent + 1 && r.HG.Logs.Count(l => l.Contains("the save kept ready is out of date")) == stale,
+            "in a fight the casting values are not known ('combat'): that alone does not make the kept save out of date; a newcomer gets it at once (loaded within 5 s: " + loaded + ", kept ones sent " + (r.H.ReadySavesSent - sent)
+            + ", 'out of date' lines " + (r.HG.Logs.Count(l => l.Contains("the save kept ready is out of date")) - stale) + ": " + r.HG.Logs.LastOrDefault(l => l.Contains("the save kept ready is out of date")) + ")");
+        Check(r.HG.Logs.Any(l => l.Contains("sending the one kept ready") && l.Contains("in a fight: spell slots and ability uses compared as they were before it")), "and the host's log says the values were compared as they were before the fight");
+
+        // #229: a slot spent after the kept save was made and before the fight began still makes it out of date
+        r.HG.Digest["info.party.Linzi.slots.BardSpellbook"] = "3,1"; r.HG.Digest["info.party.Amiri.res"] = "2:6:ef"; r.HG.CanSave = true; r.Step(8);   // the fight is over
+        r.HG.Digest["info.party.Linzi.slots.BardSpellbook"] = "3,0"; r.Step(8);       // a cast outside a fight, seen by the host's reading of its state summary
+        r.HG.Digest["info.party.Linzi.slots.BardSpellbook"] = "combat"; r.HG.Digest["info.party.Amiri.res"] = "combat"; r.HG.CanSave = false;   // then a fight
+        sent = r.H.ReadySavesSent; stale = r.HG.Logs.Count(l => l.Contains("out of date (casting.party.Linzi.slots.BardSpellbook changed since)"));
+        Session i = r.Client("Ida", true);
+        r.Step(3);
+        Check(r.H.ReadySavesSent == sent && r.HG.Logs.Count(l => l.Contains("out of date (casting.party.Linzi.slots.BardSpellbook changed since)")) == stale + 1,
+            "a slot spent before the fight began: the kept save is out of date in the fight too, and only that key is named (kept ones sent " + (r.H.ReadySavesSent - sent) + "; " + r.HG.Logs.LastOrDefault(l => l.Contains("the save kept ready is out of date")) + ")");
+        r.HG.CanSave = true; r.HG.Digest["info.party.Linzi.slots.BardSpellbook"] = "3,0"; r.HG.Digest["info.party.Amiri.res"] = "2:6:ef";
+        r.Until(() => r.Game[i].Loads > 0, 30);
+
+        // #229, the rule alone
+        var kept = new Dictionary<string, string> { { "area", "Oleg" }, { "casting.party.Amiri.res", "2:7:ab" }, { "casting.party.Linzi.slots.BardSpellbook", "3,2" } };
+        var fight = new Dictionary<string, string> { { "area", "combat" }, { "casting.party.Amiri.res", "combat" }, { "casting.party.Linzi.slots.BardSpellbook", "combat" }, { "casting.party.Jubilost.res", "combat" } };
+        int replaced = Session.CastingAsBeforeFight(fight, new Dictionary<string, string> { { "info.party.Linzi.slots.BardSpellbook", "3,1" } }, kept);
+        Check(replaced == 2 && fight["casting.party.Amiri.res"] == "2:7:ab" && fight["casting.party.Linzi.slots.BardSpellbook"] == "3,1" && fight["casting.party.Jubilost.res"] == "combat" && fight["area"] == "combat",
+            "a 'combat' casting value is compared as last read outside a fight, else as in the kept save; a value neither knows stays, and other keys are never touched (" + replaced + " replaced)");
+        Check(Session.DigestDifferences(kept, fight).Count >= 1 && Session.CastingAsBeforeFight(null, null, null) == 0 && Session.CastingAsBeforeFight(new Dictionary<string, string> { { "casting.party.A.res", "1:1:x" } }, null, null) == 0, "nothing to replace: nothing happens");
         r.Stop();
     }
 
