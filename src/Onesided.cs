@@ -1,0 +1,116 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace KingmakerCoop
+{
+    /// <summary>One living, in-game, non-party unit that one copy has and the other has not, as the client sees it now.</summary>
+    public sealed class OnesidedUnit
+    {
+        /// <summary>The unit's id on the copy that has it.</summary>
+        public string Id = "";
+        /// <summary>Blueprint name when known, else the id.</summary>
+        public string Name = "";
+        /// <summary>True: only the host has it. False: only this copy has it.</summary>
+        public bool HostOnly;
+        /// <summary>Why it may differ for now (waiting in the game's creation queue, ...); null when nothing excuses it.</summary>
+        public string Excuse;
+    }
+
+    /// <summary>
+    /// Thread "onesided" (issue #194), free of game types: decides when a unit that exists on one copy only counts
+    /// as a difference in the state check. A unit counts once it has been one-sided for SettleSeconds of running
+    /// (unpaused) game on this copy and in at least MinSightings looks; a summon in flight, a snapshot one tick old
+    /// or a spawn the game only adds after unpausing therefore never counts. An excused unit never counts and is
+    /// named in the note.
+    /// </summary>
+    public sealed class Onesided
+    {
+        public double SettleSeconds = 10;
+        public int MinSightings = 2;
+        /// <summary>A longer gap between two looks is a loading screen or a stall, not game time: it adds this much at most.</summary>
+        public double MaxStep = 2;
+        public const int NamesShown = 3;
+
+        sealed class Seen { public double Since; public int Sightings; public string Name; public bool HostOnly; public string Excuse; }
+        readonly Dictionary<string, Seen> _seen = new Dictionary<string, Seen>();
+        double _clock, _lastNow = double.NaN;
+
+        /// <summary>Units that count now.</summary>
+        public int Count { get; private set; }
+        /// <summary>One-sided now but not for long enough yet.</summary>
+        public int Waiting { get; private set; }
+        /// <summary>One-sided but excused: never counted.</summary>
+        public int Excused { get; private set; }
+        /// <summary>The value of the state check's counted key: "0", or the count with up to three names and which copy has each.</summary>
+        public string Value { get; private set; } = "0";
+        /// <summary>The report-only companion: waiting and excused units ("" when none).</summary>
+        public string Note { get; private set; } = "";
+        /// <summary>Keys ("host:id" / "here:id") of the units that count now.</summary>
+        public List<string> Counted { get; private set; } = new List<string>();
+
+        static string Key(OnesidedUnit u) { return (u.HostOnly ? "host:" : "here:") + u.Id; }
+
+        /// <summary>
+        /// One look. `now` is any steadily rising clock in seconds; `running` is false while the game is paused or
+        /// not ticking (the settle time then stands still: a unit made while paused enters the area only on the
+        /// next unpaused tick).
+        /// </summary>
+        public void Observe(double now, bool running, IEnumerable<OnesidedUnit> units)
+        {
+            if (!double.IsNaN(_lastNow) && running && now > _lastNow) _clock += Math.Min(now - _lastNow, MaxStep);
+            _lastNow = now;
+            var present = new HashSet<string>();
+            foreach (OnesidedUnit u in units ?? Enumerable.Empty<OnesidedUnit>())
+            {
+                if (u == null || string.IsNullOrEmpty(u.Id)) continue;
+                string key = Key(u);
+                if (!present.Add(key)) continue;
+                Seen s;
+                if (!_seen.TryGetValue(key, out s)) _seen[key] = s = new Seen { Since = _clock };
+                if (running) s.Sightings++;
+                s.Name = string.IsNullOrEmpty(u.Name) ? u.Id : u.Name; s.HostOnly = u.HostOnly; s.Excuse = u.Excuse;
+                if (u.Excuse != null) { s.Since = _clock; s.Sightings = 0; }   // the settle time starts when the excuse ends
+            }
+            foreach (string gone in _seen.Keys.Where(k => !present.Contains(k)).ToList()) _seen.Remove(gone);
+            Summarize();
+        }
+
+        void Summarize()
+        {
+            var counted = new List<KeyValuePair<string, Seen>>();
+            var notes = new List<string>();
+            int waiting = 0, excused = 0;
+            foreach (var kv in _seen.OrderBy(x => x.Key, StringComparer.Ordinal))
+            {
+                Seen s = kv.Value;
+                if (s.Excuse != null) { excused++; notes.Add(Side(s) + " " + s.Name + " (" + s.Excuse + ")"); }
+                else if (_clock - s.Since >= SettleSeconds && s.Sightings >= MinSightings) counted.Add(kv);
+                else waiting++;
+            }
+            Count = counted.Count; Waiting = waiting; Excused = excused;
+            Counted = counted.Select(kv => kv.Key).ToList();
+            Value = Count == 0 ? "0" : Count + " (" + string.Join(", ", counted.Take(NamesShown).Select(kv => Side(kv.Value) + " " + kv.Value.Name).ToArray()) + (Count > NamesShown ? ", ..." : "") + ")";
+            Note = (waiting > 0 ? waiting + " not settled yet" : "") + (waiting > 0 && notes.Count > 0 ? "; " : "")
+                + string.Join(", ", notes.Take(NamesShown).ToArray()) + (notes.Count > NamesShown ? ", ..." : "");
+        }
+
+        static string Side(Seen s) { return s.HostOnly ? "host only:" : "here only:"; }
+
+        /// <summary>No picture of the host's units now (another area, a loading screen, an old snapshot): start afresh.</summary>
+        public void Reset()
+        {
+            _seen.Clear(); _lastNow = double.NaN;
+            Count = Waiting = Excused = 0; Value = "0"; Note = ""; Counted = new List<string>();
+        }
+
+        /// <summary>
+        /// Session's last resort: may the host's save be asked for because a catch-up left one-sided units?
+        /// At most `max` times a session and `gapSeconds` apart.
+        /// </summary>
+        public static bool MaySave(int asked, int max, double now, double lastAskedAt, double gapSeconds)
+        {
+            return asked < max && now - lastAskedAt >= gapSeconds;
+        }
+    }
+}
