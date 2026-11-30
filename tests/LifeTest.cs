@@ -641,7 +641,7 @@ static class QuickReconnectTest
                     tag + "#162: and the log counts it once, under the player's name");
             }
             Check(r.Games[c].Loads == loadsBefore && r.HG.SavesStarted == savesBefore && r.HG.Logs.Count(l => l.Contains("joined, already in this area")) == sameAreaBefore + 1 && !r.H.HandoffPending,
-                tag + "#162: back from the same area, the player is sent no save and loads nothing (" + (r.Games[c].Loads - loadsBefore) + " loads, " + (r.HG.SavesStarted - savesBefore) + " extra saves, save asked for: " + r.H.HandoffPending + ")");
+                tag + "#162: back from the same area, the player is sent no save and loads nothing (" + (r.Games[c].Loads - loadsBefore) + " loads, " + (r.HG.SavesStarted - savesBefore) + " extra saves, save asked for: " + r.H.HandoffPending + "; rescue saves on the client " + c.RescueSavesMade + (c.RescueBusy ? " and one being written" : "") + ")");
             r.HG.Executed.Clear();
             bool ordered = c.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = 99 });
             r.Step(8);

@@ -882,7 +882,7 @@ namespace KingmakerCoop
                     {
                         _hostConn = e.ConnId;
                         Status = "Connected, joining...";
-                        NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = _game.InGame ? _game.AreaId : "", ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = PlayerKey ?? "", RejoinOf = Rejoining ? _rejoinOfId : 0 }));
+                        NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = HelloArea(), ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = PlayerKey ?? "", RejoinOf = Rejoining ? _rejoinOfId : 0 }));
                     }
                     break;
 
@@ -3069,6 +3069,16 @@ namespace KingmakerCoop
             _rescuePending = true; _rescueElapsed = 0; _rescueRetryAt = 0;
         }
 
+        /// <summary>Client: the area to name in a Hello ("" = not in a game: the host sends a save). While this copy writes
+        /// its rescue save (#24) its game is briefly "not in a game" but still in the area the save was started in; a
+        /// quick reconnect (#107) in that moment must not look like a join from the menu (#162).</summary>
+        string HelloArea()
+        {
+            if (_game.InGame) return _game.AreaId ?? "";
+            return _rescueSaving && _game.SaveInProgress ? _rescueArea ?? "" : "";
+        }
+        string _rescueArea;
+
         /// <summary>Every frame, in a session or not: make the one rescue save at the first quiet moment, then say where it is.</summary>
         void RescueTick(float dt)
         {
@@ -3105,6 +3115,7 @@ namespace KingmakerCoop
             try { var rg = _game as IRecoverGame; quiet = rg != null && _game.InGame && !_game.StoryBusy && !_game.SaveInProgress && rg.QuietForReadySave; } catch (Exception) { }
             if (!quiet) return;
             bool started;
+            try { _rescueArea = _game.AreaId; } catch (Exception) { _rescueArea = null; }
             try { started = _game.BeginSave(); }
             catch (Exception ex) { _rescuePending = false; _game.Log("Co-op: could not make the rescue save after losing the host: " + ex.Message); return; }
             if (!started) { _rescueRetryAt = _rescueElapsed + 5; return; }
