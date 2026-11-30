@@ -559,7 +559,7 @@ namespace KingmakerCoop
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
-            _pauseEchoes = 0;
+            _pauseEchoes = 0; _pauseWhileOut = false; PausesAppliedLate = 0;
             ResetRecover();
             ResetLoadPause();
             PauseByNotice = ""; _pauseByAt = -1000;   // thread "whopaused"
@@ -677,6 +677,7 @@ namespace KingmakerCoop
                 _latestSnapshot = null;
             }
 
+            PauseWhileOutTick();   // #109: before the two below, which compare the game's pause with what they last saw
             LoadPauseTick();
             SyncPause();
 
@@ -810,6 +811,38 @@ namespace KingmakerCoop
         int _pauseEchoes;
         double _pauseSentAt;
         const double PauseEchoSeconds = 5;
+
+        // Host: a player's pause or unpause that arrives while the host is not in its game (it is writing a save, or in
+        // a loading screen) is relayed to every player and applied there, but cannot be applied on the host (#109).
+        // The latest one is remembered and, in the first frame the host is back in its game, applied there and sent to
+        // everyone again as the host's state, so every copy agrees. Off with the "savehold" switch (the old behaviour).
+        bool _pauseWhileOut, _pauseWhileOutValue;
+        int _pauseWhileOutBy;
+        /// <summary>Host: pause changes by players that were applied late, after the host came back from a save or loading screen.</summary>
+        public int PausesAppliedLate { get; private set; }
+
+        void NotePauseWhileOut(int playerId, bool paused)
+        {
+            if (Mode != SessionMode.Host || _game.InGame || !FeatureSwitches.On(FeatureSwitches.SaveHold)) return;
+            _pauseWhileOut = true; _pauseWhileOutValue = paused; _pauseWhileOutBy = playerId;
+        }
+
+        void PauseWhileOutTick()
+        {
+            if (!_pauseWhileOut) return;
+            if (Mode != SessionMode.Host) { _pauseWhileOut = false; return; }
+            if (!_game.InGame) return;
+            _pauseWhileOut = false;
+            bool paused = _pauseWhileOutValue;
+            PausesAppliedLate++;
+            _game.Log("Co-op: " + PlayerName(_pauseWhileOutBy) + (paused ? " paused" : " unpaused") + " while the host was saving or loading; "
+                + (_game.Paused != paused ? "applied on the host now" : "the host's game already agrees"));
+            NotePauseBy(_pauseWhileOutBy, paused);   // "Paused by Alice" on the host, if it changes the host's game
+            _hostPaused = paused;
+            _lastPaused = paused;   // SyncPause: not the host's own change
+            if (_game.Paused != paused) _game.Paused = paused;
+            ToPlayers(Protocol.Encode(new Message { Type = MsgType.Pause, Paused = paused, PlayerId = HostId }));   // a copy that heard something else meanwhile (a joiner) agrees again
+        }
 
         void ApplyPause(bool paused)
         {
@@ -1028,6 +1061,7 @@ namespace KingmakerCoop
                     // A player's own pause: from now on it is theirs, and the end of a loading pause leaves it alone.
                     if (m.Paused && _loadPauseOwned) { _loadPauseOwned = false; LoadPauseSay("Co-op: " + player.Name + " paused during the loading pause; the game stays paused until someone unpauses it"); }
                     NotePauseBy(player.Id, m.Paused);   // thread "whopaused" (#35): before ApplyPause, which changes the game
+                    NotePauseWhileOut(player.Id, m.Paused);   // #109: applied on the host once it is back in the game
                     ApplyPause(m.Paused);
                     m.PlayerId = player.Id;
                     ToPlayers(Protocol.Encode(m));   // the sender too: its echo tells it the host's order of events (see _pauseEchoes)
