@@ -1,0 +1,580 @@
+// Wiring checks (issue #52): names in one file that must match names in another, read from src/ and the hook list
+// without the game. No ports, no threads. Each check is a function of the source text, so the test also runs it on
+// mutated copies (a renamed parameter, a moved postfix, a second hook, a misspelt action, a renamed topic) and expects
+// exactly that one check to fail.
+//  1. patches: every prefix/postfix named in Hook() is a static method of class Hooks (src/Main.cs), not overloaded;
+//     its parameters are the original's real names (from hooks/hooks-*.txt) or Harmony's special names, __instance only
+//     on instance methods, __result only on non-void originals and of the same type, and a prefix returns bool or void.
+//     A Prefix/Postfix method of Hooks that nothing uses is printed as a warning.
+//  2. multi: an original hooked on more than one line is listed in HookOwners.MultiHooked (Harmony 2 runs every prefix).
+//  3. actions: every bot action in tests/scenarios/*.txt and in the soak generator is handled in src/.
+//  4. topics: every game-message topic sent from src/Game or src/Main.cs has a handler.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using KingmakerCoop;
+
+/// <summary>One source file: its name, its text and its text with comments blanked (same offsets).</summary>
+sealed class WiringFile
+{
+    public string Name, Text, Clean;
+    public WiringFile(string name, string text) { Name = name; Text = text ?? ""; Clean = HookSourceScan.Clean(Text); }
+    int[] _starts;
+    public int LineOf(int index)
+    {
+        if (_starts == null) { var l = new List<int> { 0 }; for (int i = 0; i < Text.Length; i++) if (Text[i] == '\n') l.Add(i + 1); _starts = l.ToArray(); }
+        int at = Array.BinarySearch(_starts, index);
+        return at >= 0 ? at + 1 : ~at;
+    }
+    public string At(int index) { return Name + ":" + LineOf(index); }
+}
+
+/// <summary>The four checks. Each returns its problems (empty = passed); each problem names a file and line and the fix.</summary>
+static class WiringChecks
+{
+    // ------------------------------------------------------------------ 1. patch methods against the hook list
+
+    public sealed class PatchMethod
+    {
+        public string Name, Returns, Where;
+        public List<KeyValuePair<string, string>> Params = new List<KeyValuePair<string, string>>();   // type, name
+    }
+
+    static readonly Regex MethodHead = new Regex(@"\bstatic\s+((?:[A-Za-z_][\w\.]*(?:<[^;{}()]*?>)?(?:\[\])?\??)\s+)([A-Za-z_]\w*)\s*\(", RegexOptions.Compiled);
+
+    /// <summary>The static methods declared between <paramref name="from"/> and <paramref name="to"/> of a file.</summary>
+    public static List<PatchMethod> Methods(WiringFile f, int from, int to)
+    {
+        var list = new List<PatchMethod>();
+        string s = f.Clean;
+        foreach (Match m in MethodHead.Matches(s))
+        {
+            if (m.Index < from || m.Index >= to) continue;
+            string ret = m.Groups[1].Value.Trim();
+            if (ret == "readonly" || ret == "class" || ret == "new" || ret == "extern" || ret == "event") continue;
+            int open = m.Index + m.Length - 1, close = HookSourceScan.Matching(s, open);
+            if (close < 0) continue;
+            var pm = new PatchMethod { Name = m.Groups[2].Value, Returns = ret, Where = f.At(m.Index) };
+            foreach (string raw in HookSourceScan.SplitArgs(s, open, close))
+            {
+                string p = Regex.Replace(raw, @"^\s*(\[[^\]]*\]\s*)+", "");
+                int eq = p.IndexOf('=');
+                if (eq >= 0) p = p.Substring(0, eq);
+                p = Regex.Replace(p.Trim(), @"\s+", " ");
+                int sp = p.LastIndexOf(' ');
+                if (sp < 0) continue;
+                pm.Params.Add(new KeyValuePair<string, string>(p.Substring(0, sp).Trim(), p.Substring(sp + 1)));
+            }
+            list.Add(pm);
+        }
+        return list;
+    }
+
+    /// <summary>The body of "static class Hooks" in a file: start and end offsets, or false.</summary>
+    public static bool HooksClass(WiringFile f, out int from, out int to)
+    {
+        from = to = -1;
+        Match m = Regex.Match(f.Clean, @"\bstatic\s+class\s+Hooks\b");
+        if (!m.Success) return false;
+        int open = f.Clean.IndexOf('{', m.Index);
+        if (open < 0) return false;
+        int close = HookSourceScan.Matching(f.Clean, open);
+        if (close < 0) return false;
+        from = open; to = close;
+        return true;
+    }
+
+    /// <summary>The original's real signature as the hook list keeps it: static, return type, parameter (type, name) pairs.</summary>
+    public static bool ParseSig(string sig, out bool isStatic, out string ret, out List<KeyValuePair<string, string>> ps)
+    {
+        isStatic = false; ret = ""; ps = new List<KeyValuePair<string, string>>();
+        if (string.IsNullOrEmpty(sig) || sig == "-") return false;
+        foreach (string part in sig.Split('|').Select(x => x.Trim()))
+        {
+            if (part.StartsWith("static=")) isStatic = part == "static=1";
+            else if (part.StartsWith("ret=")) ret = part.Substring(4);
+            else if (part.StartsWith("params="))
+                foreach (string one in part.Substring(7).Split(';').Select(x => x.Trim()).Where(x => x != ""))
+                {
+                    int sp = one.LastIndexOf(' ');
+                    if (sp > 0) ps.Add(new KeyValuePair<string, string>(one.Substring(0, sp), one.Substring(sp + 1)));
+                }
+        }
+        return true;
+    }
+
+    static readonly Dictionary<string, string> Aliases = new Dictionary<string, string>
+    {
+        { "bool", "Boolean" }, { "int", "Int32" }, { "uint", "UInt32" }, { "long", "Int64" }, { "ulong", "UInt64" }, { "short", "Int16" },
+        { "ushort", "UInt16" }, { "byte", "Byte" }, { "sbyte", "SByte" }, { "float", "Single" }, { "double", "Double" }, { "decimal", "Decimal" },
+        { "string", "String" }, { "object", "Object" }, { "char", "Char" }, { "void", "Void" },
+    };
+
+    /// <summary>A type as written in C# or as the hook list writes it, reduced to its last name: "ref bool" and "System.Boolean" are both "Boolean".</summary>
+    public static string ShortType(string t)
+    {
+        t = Regex.Replace((t ?? "").Trim(), @"^(ref|out|in|params|this)\s+", "");
+        t = t.TrimEnd('&');
+        string alias;
+        if (Aliases.TryGetValue(t, out alias)) return alias;
+        int lt = t.IndexOfAny(new[] { '<', '`' });
+        string head = lt >= 0 ? t.Substring(0, lt) : t, tail = lt >= 0 ? t.Substring(lt) : "";
+        int dot = Math.Max(head.LastIndexOf('.'), head.LastIndexOf('+'));
+        head = dot >= 0 ? head.Substring(dot + 1) : head;
+        if (tail.StartsWith("`")) tail = Regex.Replace(tail, @"^`\d+", "");
+        if (tail != "")
+        {
+            // generic arguments: each reduced the same way
+            string inner = tail.Trim('<', '>');
+            tail = "<" + string.Join(",", inner.Split(',').Select(ShortType).ToArray()) + ">";
+        }
+        if (head == "Nullable" && tail != "") return tail.Trim('<', '>') + "?";
+        if (head.EndsWith("?")) return ShortType(head.TrimEnd('?')) + "?";
+        return head + tail;
+    }
+
+    static readonly string[] Special = { "__instance", "__result", "__state", "__originalMethod", "__args", "__runOriginal", "__exception" };
+
+    /// <summary>Check 1. <paramref name="unused"/> gets the Prefix/Postfix methods of Hooks that no hook names (warnings).</summary>
+    public static List<string> Patches(List<WiringFile> files, HookManifest manifest, out List<string> unused)
+    {
+        var problems = new List<string>();
+        unused = new List<string>();
+        WiringFile main = files.FirstOrDefault(f => f.Name == "Main.cs");
+        int from, to;
+        if (main == null || !HooksClass(main, out from, out to)) { problems.Add("src/Main.cs: no 'static class Hooks' found (Hook() looks for patch methods there)"); return problems; }
+        List<PatchMethod> hooks = Methods(main, from, to);
+        var elsewhere = new List<PatchMethod>();
+        foreach (WiringFile f in files)
+        {
+            var mine = Methods(f, 0, f.Clean.Length);
+            if (f == main) mine = mine.Where(x => !hooks.Any(h => h.Where == x.Where)).ToList();
+            elsewhere.AddRange(mine);
+        }
+        foreach (var g in hooks.GroupBy(h => h.Name).Where(g => g.Count() > 1))
+            problems.Add(g.First().Where + ": Hooks." + g.Key + " is overloaded (" + string.Join(", ", g.Select(x => x.Where).ToArray()) + "): Hook() finds patch methods by name alone, give each its own name");
+
+        List<HookSite> sites = HookSourceScan.Scan(files.Select(f => new KeyValuePair<string, string>(f.Name, f.Text)).ToList());
+        var used = new HashSet<string>();
+        foreach (HookSite s in sites.Where(x => x.Kind == HookSite.HookKind))
+        {
+            HookEntry e = manifest.Entries.FirstOrDefault(x => x.Src == s.SourceKey);
+            bool isStatic = false; string ret = ""; List<KeyValuePair<string, string>> real = null;
+            bool known = e != null && ParseSig(e.Sig, out isStatic, out ret, out real);
+            foreach (string name in new[] { s.Prefix, s.Postfix })
+            {
+                if (string.IsNullOrEmpty(name)) continue;
+                used.Add(name);
+                bool isPrefix = name == s.Prefix;
+                var found = hooks.Where(h => h.Name == name).ToList();
+                if (found.Count == 0)
+                {
+                    var other = elsewhere.FirstOrDefault(h => h.Name == name);
+                    problems.Add(s.Where + ": the patch method " + name + " is not in class Hooks" + (other != null ? " (it is at " + other.Where + "): move it into class Hooks" : ": add it there or fix the name in this Hook() call"));
+                    continue;
+                }
+                if (!known || found.Count > 1) continue;   // not in the hook list: the hookcheck suite says so
+                PatchMethod pm = found[0];
+                if (isPrefix && ShortType(pm.Returns) != "Boolean" && ShortType(pm.Returns) != "Void")
+                    problems.Add(pm.Where + ": the prefix " + name + " returns " + pm.Returns + ": a prefix returns bool or void");
+                foreach (var p in pm.Params)
+                {
+                    string pn = p.Value;
+                    if (pn.StartsWith("___")) continue;   // a private field of the original's class
+                    if (pn == "__instance")
+                    {
+                        if (isStatic) problems.Add(pm.Where + ": " + name + " takes __instance but " + e.Key + " is static (used at " + s.Where + "): remove the parameter");
+                        continue;
+                    }
+                    if (pn == "__result")
+                    {
+                        if (ShortType(ret) == "Void") problems.Add(pm.Where + ": " + name + " takes __result but " + e.Key + " returns void (used at " + s.Where + "): remove the parameter");
+                        else if (ShortType(p.Key) != ShortType(ret)) problems.Add(pm.Where + ": " + name + "'s __result is " + p.Key + " but " + e.Key + " returns " + ret + " (used at " + s.Where + "): use the same type");
+                        continue;
+                    }
+                    if (Special.Contains(pn) || Regex.IsMatch(pn, @"^__\d+$")) continue;
+                    if (pn.StartsWith("__")) { problems.Add(pm.Where + ": " + name + " has the parameter " + pn + ", which is no Harmony name (" + string.Join(", ", Special) + ", __0.., ___field)"); continue; }
+                    if (!real.Any(r => r.Value == pn))
+                        problems.Add(pm.Where + ": " + name + " has the parameter '" + pn + "' but " + e.Key + " has only (" + string.Join(", ", real.Select(r => r.Value).ToArray())
+                            + ") (used at " + s.Where + "): Harmony matches by the original's real names, rename it");
+                }
+            }
+        }
+        // Names used by hand (the autonomy loop's harmony.Patch, nameof, a string): not a leftover.
+        string all = string.Join("\n", files.Select(f => f.Text).ToArray());
+        foreach (PatchMethod h in hooks)
+            if ((h.Name.EndsWith("Prefix") || h.Name.EndsWith("Postfix")) && !used.Contains(h.Name) && !all.Contains("\"" + h.Name + "\"") && !Regex.IsMatch(all, @"\b(nameof\s*\(\s*(Hooks\.)?|Hooks\.)" + h.Name + @"\b"))
+                unused.Add(h.Where + ": Hooks." + h.Name + " is used by no hook (a leftover, or its name is mistyped in Hook())");
+        return problems;
+    }
+
+    // ------------------------------------------------------------------ 2. originals hooked more than once
+
+    public static List<string> Multi(HookManifest manifest, IDictionary<string, string> listed)
+    {
+        var problems = new List<string>();
+        var groups = manifest.Entries.Where(e => e.Kind == "H").GroupBy(e => e.Key).Where(g => g.Count() > 1).ToList();
+        foreach (var g in groups)
+        {
+            string why;
+            if (!listed.TryGetValue(g.Key, out why) || string.IsNullOrEmpty(why))
+                problems.Add("hooks list: " + g.Key + " is hooked " + g.Count() + " times (" + string.Join("; ", g.Select(e => e.Src.Substring(e.Src.LastIndexOf(' ') + 1)).ToArray())
+                    + "). Harmony 2 runs every prefix and postfix even after one returns false (#19): check each one, then add it to HookOwners.MultiHooked in src/Hookcheck.cs with a reason");
+        }
+        foreach (string k in listed.Keys)
+            if (!groups.Any(g => g.Key == k)) problems.Add("src/Hookcheck.cs: HookOwners.MultiHooked lists " + k + ", which is no longer hooked more than once: remove it");
+        return problems;
+    }
+
+    // ------------------------------------------------------------------ 3. bot actions
+
+    /// <summary>Words that TestBot reads itself (not handed to an action handler).</summary>
+    public static readonly string[] BotKeywords = { "wait", "include", "scenarios:", "expect-same", "expect-instep", "scenario", "missing-scenario" };
+
+    static readonly Regex Handled = new Regex(@"\bw\[0\]\s*[!=]=\s*""([^""]+)""|\bcase\s+""([^""]+)""\s*:", RegexOptions.Compiled);
+
+    public static HashSet<string> HandledActions(IEnumerable<WiringFile> files)
+    {
+        var set = new HashSet<string>();
+        foreach (WiringFile f in files) foreach (Match m in Handled.Matches(f.Clean)) set.Add(m.Groups[1].Success && m.Groups[1].Value != "" ? m.Groups[1].Value : m.Groups[2].Value);
+        return set;
+    }
+
+    /// <summary>Check 3. <paramref name="scripts"/>: scenario files; <paramref name="soak"/>: the soak source, whose "H x"/"C x" literals are actions too.</summary>
+    public static List<string> Actions(IEnumerable<WiringFile> handlers, IEnumerable<WiringFile> scripts, WiringFile soak, out int count)
+    {
+        var problems = new List<string>();
+        HashSet<string> known = HandledActions(handlers);
+        var used = new List<KeyValuePair<string, string>>();   // action, where
+        foreach (WiringFile f in scripts)
+        {
+            string[] lines = f.Text.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string l = lines[i];
+                int hash = l.IndexOf('#');
+                if (hash >= 0) l = l.Substring(0, hash);
+                string[] w = l.Split(new[] { ' ', '\t', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+                if (w.Length == 0) continue;
+                if ((w[0] == "H" || w[0] == "C") && w.Length > 1) used.Add(new KeyValuePair<string, string>(w[1], f.Name + ":" + (i + 1)));
+                else used.Add(new KeyValuePair<string, string>(w[0], f.Name + ":" + (i + 1)));
+            }
+        }
+        if (soak != null)
+            foreach (Match m in Regex.Matches(soak.Clean, @"""(?:[HC] )?([a-z][\w\-]*)(?: [^""]*)?"""))
+            {
+                string lit = m.Value.Trim('"');
+                if (!Regex.IsMatch(lit, @"^[HC] [a-z]") && !Regex.IsMatch(lit, @"^(wait|expect-instep|expect-same)( |$)")) continue;
+                string[] w = lit.Split(' ');
+                used.Add(new KeyValuePair<string, string>(w[0] == "H" || w[0] == "C" ? w[1] : w[0], soak.At(m.Index)));
+            }
+        var bad = used.Where(u => !known.Contains(u.Key) && !BotKeywords.Contains(u.Key)).ToList();
+        foreach (var g in bad.GroupBy(u => u.Key))
+            problems.Add(g.First().Value + ": the bot action '" + g.Key + "' is handled nowhere (no w[0] == \"" + g.Key + "\" or case \"" + g.Key + "\": in src/Game, src/TestBot.cs, src/Soak.cs, src/Main.cs)"
+                + (g.Count() > 1 ? " - also " + string.Join(", ", g.Skip(1).Take(4).Select(u => u.Value).ToArray()) : "") + ": fix the spelling or add the action to a BotAction part");
+        count = used.Select(u => u.Key).Distinct().Count();
+        return problems;
+    }
+
+    // ------------------------------------------------------------------ 4. game-message topics
+
+    /// <summary>Topics built at run time, by file: the expression as written, and why it is fine.</summary>
+    public static readonly Dictionary<string, string> RuntimeTopics = new Dictionary<string, string>
+    {
+        { "GameBridge.Portraits.cs m.Key", "portraits.* topics chosen per message from a list of literals in the same method" },
+        { "GameBridge.Vendor.cs topic", "GameBridge.SendBulk passes its caller's topic on; the callers' topics are checked" },
+    };
+
+    static readonly Regex ConstDecl = new Regex(@"\bconst\s+string\s+([^;]+);", RegexOptions.Compiled);
+
+    public static Dictionary<string, string> Consts(IEnumerable<WiringFile> files)
+    {
+        var raw = new Dictionary<string, string>();
+        foreach (WiringFile f in files)
+            foreach (Match m in ConstDecl.Matches(f.Clean))
+            {
+                string body = m.Groups[1].Value;
+                foreach (string part in HookSourceScan.SplitArgs("(" + body + ")", 0, body.Length + 1))
+                {
+                    int eq = part.IndexOf('=');
+                    if (eq > 0) raw[part.Substring(0, eq).Trim()] = part.Substring(eq + 1).Trim();
+                }
+            }
+        var values = new Dictionary<string, string>();
+        for (int pass = 0; pass < 5; pass++)
+            foreach (var kv in raw)
+                if (!values.ContainsKey(kv.Key)) { string v = Eval(kv.Value, values); if (v != null) values[kv.Key] = v; }
+        return values;
+    }
+
+    /// <summary>A string expression of literals and consts joined by '+'; null when anything else is in it.</summary>
+    public static string Eval(string expr, IDictionary<string, string> consts)
+    {
+        expr = (expr ?? "").Trim();
+        if (expr == "") return null;
+        var parts = new List<string>();
+        int depth = 0, start = 0;
+        for (int i = 0; i < expr.Length; i++)
+        {
+            int lit = HookSourceScan.SkipLiteral(expr, i);
+            if (lit > i) { i = lit - 1; continue; }
+            char c = expr[i];
+            if (c == '(') depth++; else if (c == ')') depth--;
+            else if (c == '+' && depth == 0) { parts.Add(expr.Substring(start, i - start).Trim()); start = i + 1; }
+        }
+        parts.Add(expr.Substring(start).Trim());
+        var b = new System.Text.StringBuilder();
+        foreach (string p in parts)
+        {
+            string u = HookSourceScan.Unquote(p);
+            if (u != null) { b.Append(u); continue; }
+            string name = p.Contains('.') ? p.Substring(p.LastIndexOf('.') + 1) : p;
+            string v;
+            if (Regex.IsMatch(p, @"^[A-Za-z_][\w\.]*$") && consts.TryGetValue(name, out v)) { b.Append(v); continue; }
+            return null;
+        }
+        return b.ToString();
+    }
+
+    static readonly Regex SendCall = new Regex(@"\b(SendGame|SendGameTo|SendBulk|SendGameBulk)\s*\(", RegexOptions.Compiled);
+
+    public sealed class Sent { public string Topic, Expr, Where; }
+
+    public static List<Sent> Sends(IEnumerable<WiringFile> files, IDictionary<string, string> consts, List<string> unresolved)
+    {
+        var list = new List<Sent>();
+        foreach (WiringFile f in files)
+            foreach (Match m in SendCall.Matches(f.Clean))
+            {
+                string before = f.Clean.Substring(Math.Max(0, m.Index - 40), Math.Min(40, m.Index));
+                if (Regex.IsMatch(before, @"\b(void|bool|int)\s+$")) continue;   // the method's own declaration
+                int open = m.Index + m.Length - 1, close = HookSourceScan.Matching(f.Clean, open);
+                if (close < 0) continue;
+                List<string> args = HookSourceScan.SplitArgs(f.Text, open, close);
+                int at = m.Groups[1].Value == "SendGameTo" ? 1 : 0;
+                if (args.Count <= at) continue;
+                string expr = args[at];
+                string v = Eval(expr, consts);
+                if (v == null)
+                {
+                    string why;
+                    if (!RuntimeTopics.TryGetValue(f.Name + " " + expr, out why)) unresolved.Add(f.At(m.Index) + ": the topic '" + expr + "' is built at run time: make it a literal or a const, or list it in WiringChecks.RuntimeTopics with a reason");
+                    continue;
+                }
+                list.Add(new Sent { Topic = v, Expr = expr, Where = f.At(m.Index) });
+            }
+        return list;
+    }
+
+    /// <summary>Check 4. Exact handlers: topic == / != X, case X:, Kind == / != X (the conversation steps). A family handled
+    /// only by topic.StartsWith(prefix) counts when no exact handler exists for any topic of that family (it is passed on whole).</summary>
+    public static List<string> Topics(IEnumerable<WiringFile> senders, IEnumerable<WiringFile> handlers, IEnumerable<WiringFile> all, out int count)
+    {
+        var problems = new List<string>();
+        Dictionary<string, string> consts = Consts(all);
+        List<Sent> sent = Sends(senders, consts, problems);
+        var exact = new HashSet<string>();
+        var prefixes = new HashSet<string>();
+        foreach (WiringFile f in handlers)
+        {
+            foreach (Match m in Regex.Matches(f.Clean, @"\b(?:topic|Kind)\s*[!=]=\s*((?:""[^""]*""|[A-Za-z_][\w\.]*)(?:\s*\+\s*(?:""[^""]*""|[A-Za-z_][\w\.]*))*)"))
+            { string v = Eval(m.Groups[1].Value, consts); if (v != null) exact.Add(v); }
+            foreach (Match m in Regex.Matches(f.Clean, @"\bcase\s+([^:\n]+?)\s*:"))
+            { string v = Eval(m.Groups[1].Value, consts); if (v != null) exact.Add(v); }
+            foreach (Match m in Regex.Matches(f.Clean, @"\btopic\.StartsWith\s*\(\s*([^,)]+)"))
+            { string v = Eval(m.Groups[1].Value, consts); if (v != null) prefixes.Add(v); }
+        }
+        foreach (var g in sent.GroupBy(s => s.Topic))
+        {
+            if (exact.Contains(g.Key)) continue;
+            string family = prefixes.Where(p => g.Key.StartsWith(p, StringComparison.Ordinal)).OrderByDescending(p => p.Length).FirstOrDefault();
+            if (family != null && !exact.Any(x => x.StartsWith(family, StringComparison.Ordinal))) continue;
+            problems.Add(g.First().Where + ": the topic '" + g.Key + "' is sent but nothing handles it (no topic == / case / Kind == for it" + (family != null ? "; the '" + family + "' handler matches its topics one by one" : "")
+                + "): the other copy drops it without a word. Fix the name or add a handler");
+        }
+        count = sent.Select(s => s.Topic).Distinct().Count();
+        return problems;
+    }
+}
+
+static class WiringTest
+{
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[wiring] " + what); if (!ok) failed++; }
+
+    static string Repo()
+    {
+        string dir = Directory.GetCurrentDirectory();
+        for (int i = 0; i < 4 && dir != null; i++) { if (File.Exists(Path.Combine(dir, "src/Main.cs")) && Directory.Exists(Path.Combine(dir, "src/Game"))) return dir; dir = Path.GetDirectoryName(dir); }
+        return null;
+    }
+
+    sealed class Tree
+    {
+        public List<WiringFile> Game = new List<WiringFile>();   // Main.cs and src/Game/*.cs (the hook scan's set)
+        public WiringFile TestBot, Soak, Session;
+        public List<WiringFile> Scenarios = new List<WiringFile>();
+        public HookManifest Manifest;
+        public IEnumerable<WiringFile> ActionHandlers { get { return Game.Concat(new[] { TestBot, Soak }).Where(f => f != null); } }
+        public IEnumerable<WiringFile> TopicHandlers { get { return Game.Concat(new[] { Session }).Where(f => f != null); } }
+        public IEnumerable<WiringFile> All { get { return Game.Concat(new[] { TestBot, Soak, Session }).Where(f => f != null); } }
+
+        public Tree Copy() { var t = (Tree)MemberwiseClone(); t.Game = new List<WiringFile>(Game); t.Scenarios = new List<WiringFile>(Scenarios); return t; }
+        /// <summary>A copy with one replacement made in one file (exactly once; null if the text is not there once).</summary>
+        public Tree With(string file, string from, string to)
+        {
+            Tree t = Copy();
+            Func<WiringFile, WiringFile> swap = f =>
+            {
+                if (f == null || f.Name != file) return f;
+                int i = f.Text.IndexOf(from, StringComparison.Ordinal);
+                if (i < 0 || f.Text.IndexOf(from, i + 1, StringComparison.Ordinal) >= 0) return null;
+                return new WiringFile(f.Name, f.Text.Substring(0, i) + to + f.Text.Substring(i + from.Length));
+            };
+            for (int i = 0; i < t.Game.Count; i++) { var n = swap(t.Game[i]); if (n == null) return null; t.Game[i] = n; }
+            for (int i = 0; i < t.Scenarios.Count; i++) { var n = swap(t.Scenarios[i]); if (n == null) return null; t.Scenarios[i] = n; }
+            return t;
+        }
+    }
+
+    static Tree Load(string repo)
+    {
+        var t = new Tree();
+        t.Game.Add(new WiringFile("Main.cs", File.ReadAllText(Path.Combine(repo, "src/Main.cs"))));
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "src/Game"), "*.cs").OrderBy(f => f, StringComparer.Ordinal)) t.Game.Add(new WiringFile(Path.GetFileName(f), File.ReadAllText(f)));
+        t.TestBot = new WiringFile("TestBot.cs", File.ReadAllText(Path.Combine(repo, "src/TestBot.cs")));
+        t.Soak = new WiringFile("Soak.cs", File.ReadAllText(Path.Combine(repo, "src/Soak.cs")));
+        t.Session = new WiringFile("Session.cs", File.ReadAllText(Path.Combine(repo, "src/Session.cs")));
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(f => f, StringComparer.Ordinal)) t.Scenarios.Add(new WiringFile(Path.GetFileName(f), File.ReadAllText(f)));
+        string[] lists = Directory.GetFiles(Path.Combine(repo, "hooks"), "hooks-*.txt");
+        t.Manifest = lists.Length == 1 ? HookManifest.Parse(File.ReadAllText(lists[0])) : null;
+        return t;
+    }
+
+    /// <summary>The four checks' problems, by check name.</summary>
+    static Dictionary<string, List<string>> RunAll(Tree t, out List<string> unused, out int actions, out int topics)
+    {
+        var r = new Dictionary<string, List<string>>();
+        r["patches"] = WiringChecks.Patches(t.Game, t.Manifest, out unused);
+        r["multi"] = WiringChecks.Multi(t.Manifest, HookOwners.MultiHooked);
+        r["actions"] = WiringChecks.Actions(t.ActionHandlers, t.Scenarios, t.Soak, out actions);
+        r["topics"] = WiringChecks.Topics(t.Game, t.TopicHandlers, t.All, out topics);
+        return r;
+    }
+
+    public static int Run()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        try { Units(); Repo(Repo()); }
+        catch (Exception ex) { Check(false, "no exception: " + ex); }
+        Console.WriteLine((failed == 0 ? "WIRING PASSED" : "WIRING: " + failed + " FAILED") + " (" + watch.ElapsedMilliseconds + " ms)");
+        return failed;
+    }
+
+    static void Units()
+    {
+        Check(WiringChecks.ShortType("ref bool") == "Boolean" && WiringChecks.ShortType("System.Boolean") == "Boolean" && WiringChecks.ShortType("Kingmaker.Items.ItemEntity") == "ItemEntity"
+            && WiringChecks.ShortType("System.Collections.Generic.List`1<Kingmaker.EntitySystem.Entities.UnitReference>") == WiringChecks.ShortType("List<UnitReference>")
+            && WiringChecks.ShortType("System.Nullable`1<System.Int32>") == WiringChecks.ShortType("int?"),
+            "type names compare the same written either way (ref bool / System.Boolean, List`1<...> / List<...>, Nullable`1<Int32> / int?)");
+        var consts = new Dictionary<string, string> { { "Pre", "a." } };
+        Check(WiringChecks.Eval("\"x\"", consts) == "x" && WiringChecks.Eval("Pre + \"b\"", consts) == "a.b" && WiringChecks.Eval("Foo.Pre", consts) == "a." && WiringChecks.Eval("m.Key", consts) == null && WiringChecks.Eval("\"a\" + x", consts) == null,
+            "topic expressions: a literal, a const plus a literal, a qualified const; anything else is 'built at run time'");
+        var f = new WiringFile("X.cs", "class A {\n  // static void Gone(int a) {}\n  static bool FooPrefix([HarmonyArgument(0)] ref int count, string name = \"(\", object __instance) { return true; }\n}\n");
+        var ms = WiringChecks.Methods(f, 0, f.Clean.Length);
+        Check(ms.Count == 1 && ms[0].Name == "FooPrefix" && ms[0].Where == "X.cs:3" && ms[0].Returns == "bool" && string.Join(",", ms[0].Params.Select(p => p.Key + " " + p.Value).ToArray()) == "ref int count,string name,object __instance",
+            "a patch method's parameters are read past attributes, ref and defaults; commented-out methods are not read (" + string.Join("; ", ms.Select(m => m.Name + "@" + m.Where + " " + string.Join(",", m.Params.Select(p => p.Key + " " + p.Value).ToArray())).ToArray()) + ")");
+    }
+
+    static void Repo(string repo)
+    {
+        if (repo == null) { Console.WriteLine("(wiring: src/ not found from " + Directory.GetCurrentDirectory() + "; the checks are skipped)"); return; }
+        Tree t = Load(repo);
+        Check(t.Manifest != null && t.Manifest.Entries.Count > 100, "one hook list in hooks/ read");
+        if (t.Manifest == null) return;
+
+        List<string> unused; int actions, topics;
+        var r = RunAll(t, out unused, out actions, out topics);
+        int hooked = HookSourceScan.Scan(t.Game.Select(x => new KeyValuePair<string, string>(x.Name, x.Text)).ToList()).Count(s => s.Kind == HookSite.HookKind);
+        Check(r["patches"].Count == 0 && hooked >= 80, "1. every patch method named in Hook() is in class Hooks, and its parameters match the original's real names, static-ness and return type (" + hooked + " hooks): " + string.Join(" | ", r["patches"].ToArray()));
+        foreach (string u in unused) Console.WriteLine("warn [wiring] " + u);
+        Check(r["multi"].Count == 0 && HookOwners.MultiHooked.Count >= 5, "2. each original hooked more than once is in HookOwners.MultiHooked with a reason (" + HookOwners.MultiHooked.Count + "): " + string.Join(" | ", r["multi"].ToArray()));
+        Check(r["actions"].Count == 0 && actions >= 50, "3. every bot action in tests/scenarios and the soak generator is handled (" + actions + " actions): " + string.Join(" | ", r["actions"].ToArray()));
+        Check(r["topics"].Count == 0 && topics >= 60, "4. every game-message topic sent has a handler (" + topics + " topics): " + string.Join(" | ", r["topics"].ToArray()));
+
+        // The mutations of the issue: each must make exactly its own check fail, naming a file and line.
+        Mutation(t, "a renamed patch parameter", "patches", s => s.Contains("'owner'") && s.Contains("Main.cs:"),
+            tree => RenameParam(tree, "UseFromInventoryPrefix", "user", "owner"));
+        Mutation(t, "a postfix moved out of class Hooks", "patches", s => s.Contains("CutsceneStopPostfix") && s.Contains("move it into class Hooks"),
+            tree => MovePostfix(tree, "CutsceneStopPostfix"));
+        Mutation(t, "a second hook on one original", "multi", s => s.Contains("RestController::Start"),
+            tree => SecondHook(tree));
+        Mutation(t, "a misspelt scenario action", "actions", s => s.Contains("loot-chst") && Regex.IsMatch(s, @"\.txt:\d+"),
+            tree => FirstThatWorks(tree, "loot-chest.txt", new[] { "C loot-chest 0", "C loot-chest" }, "C loot-chst"));
+        Mutation(t, "a renamed topic", "topics", s => s.Contains("traps.fird") && s.Contains("GameBridge.Traps.cs:"),
+            tree => tree.With("GameBridge.Traps.cs", "SendGame(\"traps.fired\"", "SendGame(\"traps.fird\""));
+    }
+
+    static Tree FirstThatWorks(Tree t, string file, string[] froms, string to)
+    {
+        foreach (string from in froms) { Tree m = t.With(file, from, to); if (m != null) return m; }
+        // fall back to any line of that file starting with the first form
+        WiringFile f = t.Scenarios.FirstOrDefault(x => x.Name == file);
+        if (f == null) return null;
+        string line = f.Text.Split('\n').FirstOrDefault(l => l.StartsWith(froms[froms.Length - 1]));
+        return line == null ? null : t.With(file, line, line.Replace(froms[froms.Length - 1], to));
+    }
+
+    static Tree RenameParam(Tree t, string method, string from, string to)
+    {
+        WiringFile main = t.Game.First(f => f.Name == "Main.cs");
+        Match m = Regex.Match(main.Text, @"static\s+bool\s+" + method + @"\s*\(([^)]*)\)");
+        if (!m.Success) return null;
+        string head = m.Value, renamed = Regex.Replace(head, @"\b" + from + @"\b(?=\s*[,)])", to);
+        return renamed == head ? null : t.With("Main.cs", head, renamed);
+    }
+
+    static Tree MovePostfix(Tree t, string method)
+    {
+        WiringFile main = t.Game.First(f => f.Name == "Main.cs");
+        int from, to;
+        if (!WiringChecks.HooksClass(main, out from, out to)) return null;
+        Match m = new Regex(@"static\s+void\s+" + method + @"\s*\(").Match(main.Clean, from);
+        if (!m.Success || m.Index > to) return null;
+        int body = main.Clean.IndexOf('{', m.Index), end = HookSourceScan.Matching(main.Clean, body);
+        if (body < 0 || end < 0) return null;
+        string text = main.Text.Substring(m.Index, end + 1 - m.Index);
+        // Out of Hooks and into Main: removed here, added after "public static class Main {".
+        Match cls = Regex.Match(main.Text, @"public\s+static\s+class\s+Main\s*\{");
+        if (!cls.Success) return null;
+        string moved = main.Text.Remove(m.Index, text.Length);
+        moved = moved.Insert(cls.Index + cls.Length, "\n        " + text + "\n");
+        Tree c = t.Copy();
+        c.Game[c.Game.IndexOf(main)] = new WiringFile("Main.cs", moved);
+        return c;
+    }
+
+    static Tree SecondHook(Tree t)
+    {
+        // What tools/hook-inventory would write for a second Hook() on RestController.Start: a copy of its line with another patch.
+        HookEntry e = t.Manifest.Entries.FirstOrDefault(x => x.Kind == "H" && x.Key.Contains("RestController::Start"));
+        if (e == null) return null;
+        Tree c = t.Copy();
+        c.Manifest = HookManifest.Parse(t.Manifest.ToText());
+        c.Manifest.Entries.Add(new HookEntry { Kind = "H", Owner = e.Owner, Key = e.Key, Type = e.Type, Member = e.Member, Sig = e.Sig, Src = e.Src + "-copy", Label = "a second hook" });
+        return c;
+    }
+
+    static void Mutation(Tree t, string what, string expect, Func<string, bool> names, Func<Tree, Tree> make)
+    {
+        Tree m = make(t);
+        if (m == null) { Check(false, "mutation '" + what + "': the text to change was not found (update the mutation in tests/WiringTest.cs)"); return; }
+        List<string> unused; int a, b;
+        var r = RunAll(m, out unused, out a, out b);
+        var failing = r.Where(kv => kv.Value.Count > 0).Select(kv => kv.Key).ToList();
+        bool ok = failing.Count == 1 && failing[0] == expect && r[expect].Count == 1 && names(r[expect][0]);
+        Check(ok, "mutation '" + what + "' fails check '" + expect + "' alone, once, naming the place (" + string.Join(" | ", r.Where(kv => kv.Value.Count > 0).Select(kv => kv.Key + ": " + string.Join("; ", kv.Value.ToArray())).ToArray()) + ")");
+    }
+}
