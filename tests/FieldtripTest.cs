@@ -77,6 +77,32 @@ static class FieldtripTest {
             string[] s = Steps(Path.Combine(folder, part + ".txt"));
             Check(s.Length > 1 && s[0] == "H need trip", part + " starts with the guard 'H need trip' (skipped when the trip did not get anywhere)");
         }
+        // The trap hunt (find-traps), and the scenarios that begin with the bot's own material (#144, #145).
+        string[] hunt = Steps(Path.Combine(folder, "field-trap-hunt.txt"));
+        Check(hunt.Length == 9 && Enumerable.Range(0, 3).All(k => hunt[k * 3] == "include field-traps-go" + (k == 0 ? "" : (k + 1).ToString()) && hunt[k * 3 + 1] == "include field-traps" && hunt[k * 3 + 2] == "include field-home"),
+            "field-trap-hunt tries three candidate areas in turn: way out, trap steps, way home, each");
+        foreach (string go in new[] { "field-traps-go", "field-traps-go2", "field-traps-go3" })
+        {
+            string[] g = Steps(Path.Combine(folder, go + ".txt"));
+            int list = Array.FindIndex(g, l => l.StartsWith("H goto-area list ")), load = Array.FindIndex(g, l => l.StartsWith("H goto-area ") && !l.StartsWith("H goto-area list "));
+            int protect = Array.IndexOf(g, "H protect all"), near = Array.FindIndex(g, l => l.StartsWith("H find-traps go "));
+            Check(list >= 0 && load > list && g[load].EndsWith(" first try") && Array.IndexOf(g, "H need trip") > load && protect > Array.IndexOf(g, "H need trip") && near > protect
+                && Array.IndexOf(g, "C find-traps") > protect && Array.IndexOf(g, "C find-traps") < near && g[g.Length - 1].StartsWith("expect-instep "),
+                go + " loads leniently, protects the party, reports the traps on both copies, then goes near one (after the protection) and checks the copies are in step");
+            Check(File.ReadAllLines(Path.Combine(folder, go + ".txt")).Any(l => l == "# features: traps"), go + " names the traps switch");
+        }
+        string[] kingdom = Steps(Path.Combine(folder, "kingdom.txt"));
+        string kingdomText = File.ReadAllText(Path.Combine(folder, "kingdom.txt"));
+        Check(kingdom.Length > 5 && kingdom[0].StartsWith("H backup-save ") && kingdom[0].Split(' ').Length == 3 && kingdom[1].StartsWith("wait ") && kingdom[2] == "H kingdom-found"
+            && Array.FindIndex(kingdom, l => l.StartsWith("H kingdom-bp")) > Array.FindIndex(kingdom, l => l.StartsWith("expect-instep")) && !kingdom.Any(l => l.StartsWith("C kingdom-found") || l.StartsWith("C backup-")),
+            "kingdom makes a named backup save on the host first, then founds on the host only, and compares only after the client is in step");
+        Check(kingdom.Length > 0 && kingdomText.Contains("H backup-load " + kingdom[0].Split(' ').Last()) && kingdomText.Contains("LAST") && !File.ReadAllText(Path.Combine(folder, "all.txt")).Contains("include kingdom"),
+            "kingdom's header says it must be the last scenario of a run and how to go back to the backup it made; it is not part of 'all'");
+        string[] cast = Steps(Path.Combine(folder, "castcheck.txt"));
+        Check(cast.Length > 6 && cast[0] == "H uses 0 all restore" && cast[1] == "C uses 0 all restore" && Array.LastIndexOf(cast, "C uses 0 all restore") > Array.IndexOf(cast, "C drift-resource 0") && cast[cast.Length - 1].StartsWith("expect-instep "),
+            "castcheck fills the member's ability uses on both copies first and puts the client's back after the deliberate difference");
+        Check(Steps(Path.Combine(folder, "copy-scroll.txt")).Take(2).SequenceEqual(new[] { "H give list scroll", "H give cheapest scroll" }) && Steps(Path.Combine(folder, "item-use-answers.txt"))[0].StartsWith("H give cheapest potion "),
+            "copy-scroll and item-use-answers start by giving the party their scroll and potion on the host");
         string all = File.ReadAllText(Path.Combine(folder, "all.txt"));
         Check(!all.Contains("include field-"), "the field trips are not part of 'all'");
         string[] home = Steps(Path.Combine(folder, "field-home.txt"));

@@ -335,6 +335,20 @@ namespace KingmakerCoop
                 _session.Players.Where(p => p.Id != Session.HostId).Select(p => p.Name).FirstOrDefault());
             string[] w = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             string skipWhy;
+            if (w[0] == "fresh-counters")
+            {
+                // #190: before a scenario named in run.txt, every copy starts its bot counters anew ("fresh-counters"),
+                // so a scenario never answers for what an earlier one left behind. Not a step: nothing is counted, and a
+                // build whose game does not know the action just says so.
+                string name = w.Length > 1 ? w[1] : "?";
+                string result;
+                try { result = _game.BotAction(new[] { "fresh-counters", name }, _session); }
+                catch (Exception ex) { result = "fail: " + ex.Message; }
+                if (result != null && result.IndexOf("left behind", StringComparison.Ordinal) >= 0) Say("scenario " + name + ": " + result);
+                _session.SendBot("begin|" + _step + "|" + name);
+                _step++;
+                return;
+            }
             if (w[0] != "scenario" && w[0] != "missing-scenario" && _skipScenarios.TryGetValue(ScenarioOf(_step), out skipWhy))
             {
                 // An earlier step of this scenario found nothing to act on in this save: its other steps are not run
@@ -564,6 +578,12 @@ namespace KingmakerCoop
                 if (p.Length < 3) continue;
                 _clientAnnounced = true;
                 if (p[0] == "metrics") { _session.SendBot("metrics|" + p[1] + "|" + EncodeMetrics(Counters())); continue; }
+                if (p[0] == "begin")
+                {
+                    // #190: the host's bot starts a scenario; this copy's counters start anew too. No answer is sent.
+                    try { _game.BotAction(new[] { "fresh-counters", p[2] }, _session); } catch (Exception) { }
+                    continue;
+                }
                 if (p[0] == "do" && p[2].StartsWith("soak-drop"))
                 {
                     // thread "soak": the connection closes as a network failure would; the session reconnects by itself
@@ -746,6 +766,7 @@ namespace KingmakerCoop
         {
             if (_script.Count > 0) Add("wait " + ScenarioSettleSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture), _lineScenario[_lineScenario.Count - 1], -1);
             Add("scenario " + name, name, -1);
+            if (depth == 0) Add("fresh-counters " + name, name, -1);   // #190: scenarios named in run.txt do not inherit counters
             string file = name.IndexOfAny(new[] { '/', '\\' }) >= 0 || depth > 3 ? null
                 : ScenarioFolders().Select(f => Path.Combine(f, name + ".txt")).FirstOrDefault(File.Exists);
             if (file == null) { Add("missing-scenario " + name, name, 0); return; }

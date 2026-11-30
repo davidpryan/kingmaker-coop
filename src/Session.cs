@@ -194,6 +194,23 @@ namespace KingmakerCoop
         bool BusyForAutoCatchUp { get; }
     }
 
+    /// <summary>
+    /// Optional, next to IGame (thread "travelsave", issue #187): what the session needs when the host travels into a
+    /// place where the game will not save (a fight, a conversation or a cutscene on arrival). Implemented by
+    /// GameBridge; a game without it keeps the old behaviour (the save is made after arrival, however long that takes).
+    /// </summary>
+    public interface ITravelGame
+    {
+        /// <summary>Host: full path of the save the game layer made in the loading screen of the area change that
+        /// brought the host into the area it is in now (written, on disk), or null when there is none.</summary>
+        string ArrivalSavePath { get; }
+        /// <summary>Host: what another copy needs to make the same area change by itself (the game's id of the point
+        /// the host entered its area by), or null when not known or not something to follow (a loaded save, the world map).</summary>
+        string ArrivalPoint { get; }
+        /// <summary>Client: change area by that point, as the host did. False (and why) when this copy cannot.</summary>
+        bool FollowHost(string point, out string why);
+    }
+
     public enum SessionMode { Offline, Host, Client }
 
     /// <summary>
@@ -311,11 +328,20 @@ namespace KingmakerCoop
         bool _lastPaused;
         bool _hostPaused;   // client: the latest pause state heard from the host, applied on arriving in the game
         bool _wasInGame;
-        MemoryStream _incomingSave;   // client only
+        FileStream _incomingSave;   // client only: the open .part file the pieces are written to (#154)
+        long _incomingBytes;          // client only: bytes written to it so far
+        int _incomingPercent;
         bool _incomingAuto;
         Message _latestSnapshot;      // client only
         long _incomingSize;
-        readonly Queue<byte[]> _saveQueue = new Queue<byte[]>();   // host only: paced so no transport is flooded
+        // Host only: what is left of the save being handed out, paced so no transport is flooded. #154: only the small
+        // SaveBegin and SaveEnd messages wait here; the pieces between them are read from _saveSource one at a time
+        // when the lane has room, so _saveQueue.Count > 0 still means "a save is being sent".
+        readonly Queue<byte[]> _saveQueue = new Queue<byte[]>();
+        FileStream _saveSource;       // host only: the save file being sent, open for reading
+        long _saveLeft;               // bytes of it not yet read
+        bool _saveBegun;              // SaveBegin has gone out
+        string _saveSourcePath; DateTime _saveSourceStamp;
         float _saveTimer;
         const float SaveChunkInterval = 0.05f;   // only for a transport without a bulk lane (ISendLanes)
         /// <summary>Host: save pieces are handed to the bulk lane only while it stays within this for every player.</summary>
@@ -548,13 +574,14 @@ namespace KingmakerCoop
             _welcomed = false;
             ResetRefusals();
             _playerArea.Clear(); _sentAliveArea = null; _orderNotSentLoggedAt = -1000; _otherAreaLoggedAt.Clear();
+            ResetTravel(); ArrivalSavesSent = TravelFollowsAsked = TravelFollowsDone = OrdersKeptFromOtherArea = 0; _ordersKeptSaidAt = -1000;   // #187
             _heldWhileSaving.Clear(); _heldEpisode.Clear();
             SaveStoreProblem = null; _saveFailedSaidAt.Clear();
             _handlerFailureTimes.Clear(); _handlerFailureLoggedAt.Clear(); _handlerFailureStackShown.Clear();
             _nextPlayerId = 1;
             _lastPartyKey = "";
-            _incomingSave = null;
-            _saveQueue.Clear(); _saveFor = null; _needSave.Clear();
+            DropIncomingSave();
+            DropOutgoingSave(); _saveFor = null; _needSave.Clear();
             _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; FlagsCopied = 0; _heldDigest = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
@@ -616,7 +643,7 @@ namespace KingmakerCoop
             if (!isPartyMember || (cmd != null && cmd.HostDecided))
             {
                 if (Mode == SessionMode.Client) { LastVerdict = "cancelled here: the host decides this"; return false; }
-                if (cmd != null && _connToPlayer.Count > 0) { byte[] decided = Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd }); Blackbox.Input(_net, decided); ToPlayers(decided); }
+                if (cmd != null && _connToPlayer.Count > 0) { byte[] decided = Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd }); Blackbox.Input(_net, decided); ToPlayersInHostArea(decided); }
                 LastVerdict = cmd != null ? "host decides: run and sent" : "host decides: run, not a kind that is sent";
                 return true;
             }
@@ -681,6 +708,7 @@ namespace KingmakerCoop
                 _latestSnapshot = null;
             }
 
+            try { TravelFollowTick(); } catch (Exception ex) { _followPoint = null; _game.Log("Co-op: following the host's area change failed: " + ex.Message); }   // #187
             PauseWhileOutTick();   // #109: before the two below, which compare the game's pause with what they last saw
             LoadPauseTick();
             SyncPause();
@@ -762,6 +790,7 @@ namespace KingmakerCoop
         {
             _saveTimer += dt;
             var lanes = _net as ISendLanes;
+            if (_saveQueue.Count > 0 && !AnySaveRecipient()) DropOutgoingSave();   // #154: everyone it was for has gone
             if (_saveQueue.Count > 0)
             {
                 if (lanes != null)
@@ -769,17 +798,90 @@ namespace KingmakerCoop
                     for (int n = 0; n < 8 && _saveQueue.Count > 0; n++)
                     {
                         long waiting = BulkQueued();
-                        if (waiting > 0 && waiting + _saveQueue.Peek().Length > MaxBulkQueuedBytes) break;
-                        ToSaveRecipients(_saveQueue.Dequeue(), true);
+                        if (waiting > 0 && waiting + NextSavePieceBytes() > MaxBulkQueuedBytes) break;
+                        ToSaveRecipients(NextSavePiece(), true);
                     }
                 }
                 else if (_saveTimer >= SaveChunkInterval)
                 {
                     _saveTimer = 0;
-                    ToSaveRecipients(_saveQueue.Dequeue(), false);
+                    ToSaveRecipients(NextSavePiece(), false);
                 }
             }
             if (_saveQueue.Count == 0 && SaveNotice.StartsWith("Sending") && BulkQueued() == 0) SaveNotice = SaveNotice.Replace("Sending", "Sent");
+        }
+
+        // ---------------------------------------------------------------- the save is streamed, not buffered (#154)
+        //
+        // The host used to read the whole save, cut it into pieces and encode every piece in the frame the save was
+        // ready (about four times the save's size at once), and the client collected the pieces in memory and wrote
+        // the file in one frame (about five times). Now the host keeps the file open and reads one piece when the
+        // lane has room for it, and the client writes each piece to the .part file as it arrives. The messages on the
+        // wire are the same.
+
+        bool AnySaveRecipient()
+        {
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
+                if (_saveFor == null || _saveFor.Contains(kv.Value.Id)) return true;
+            return false;
+        }
+
+        /// <summary>Host: the encoded size of the piece NextSavePiece would return (for the lane's budget), without reading it.</summary>
+        long NextSavePieceBytes()
+        {
+            if (_saveQueue.Count == 0) return 0;
+            if (!_saveBegun || _saveSource == null) return _saveQueue.Peek().Length;
+            return Math.Min(Protocol.SaveChunkBytes, _saveLeft) + Protocol.SaveChunkHeaderBytes;
+        }
+
+        /// <summary>Host: the next message of the save being sent: SaveBegin, then one piece read from the file per call, then SaveEnd.</summary>
+        byte[] NextSavePiece()
+        {
+            if (!_saveBegun || _saveSource == null) { _saveBegun = true; return _saveQueue.Dequeue(); }
+            try
+            {
+                // The file is not locked against the game (a lock could make the game's own save fail), so a save
+                // written over while it is being sent is noticed here instead.
+                if (File.GetLastWriteTimeUtc(_saveSourcePath) != _saveSourceStamp) throw new IOException("the file changed while it was being sent");
+                byte[] piece = Protocol.EncodeSaveChunk(_saveSource, (int)Math.Min(Protocol.SaveChunkBytes, _saveLeft));
+                _saveLeft -= piece.Length - Protocol.SaveChunkHeaderBytes;
+                if (_saveLeft <= 0) CloseSaveSource();
+                return piece;
+            }
+            catch (Exception ex)
+            {
+                // Nothing more of this save is read. SaveEnd still goes out: the client's size check then rejects
+                // the short file, removes its partial copy and says so, instead of waiting for pieces that never come.
+                CloseSaveSource();
+                SaveNotice = "Could not send save: " + HidePaths(ex.Message ?? ex.GetType().Name) + ". Send it again.";
+                _game.Log("Co-op: the save could not be read to the end while sending (" + HidePaths(ex.Message ?? ex.GetType().Name) + "); the players are told it is incomplete");
+                return _saveQueue.Dequeue();
+            }
+        }
+
+        void CloseSaveSource()
+        {
+            FileStream source = _saveSource;
+            _saveSource = null; _saveLeft = 0; _saveSourcePath = null;
+            if (source != null) { try { source.Dispose(); } catch { } }
+        }
+
+        /// <summary>Host: forget the save being sent (the session stopped, or nobody is left to receive it) and close its file.</summary>
+        void DropOutgoingSave()
+        {
+            CloseSaveSource();
+            _saveQueue.Clear(); _saveBegun = false;
+        }
+
+        /// <summary>Client: forget the save being received, close its partial file and remove it.</summary>
+        void DropIncomingSave()
+        {
+            FileStream incoming = _incomingSave;
+            _incomingSave = null; _incomingBytes = 0;
+            if (incoming == null) return;
+            string part = incoming.Name;
+            try { incoming.Dispose(); } catch { }
+            try { if (File.Exists(part)) File.Delete(part); } catch { }
         }
 
         void SyncPause()
@@ -1251,6 +1353,7 @@ namespace KingmakerCoop
                     if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteAlive(_hostPeer, m.Values); NoteHostActivity(m.Values); break; }
                     if (m.Text == RefusedTopic) { if (!_welcomed || !NoteRefusal(m.Values)) break; }
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
+                    if (m.Text == TravelTopic) { OnTravelNote(m.Values); break; }   // #187
                     if (m.Text == MixedVersionsTopic) { OnMixedVersions(m.Values); break; }
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
                     break;
@@ -1262,36 +1365,47 @@ namespace KingmakerCoop
                 case MsgType.SaveBegin:
                     if (!_welcomed) break;
                     _incomingAuto = m.AutoLoad;
-                    if (m.Size <= 0 || m.Size > Protocol.MaxSaveBytes) { _incomingSave = null; SaveNotice = "Host offered a save of an invalid size; ignored."; break; }
-                    _incomingSave = new MemoryStream();
-                    _incomingSize = m.Size;
+                    DropIncomingSave();   // a newer save replaces one still arriving
+                    if (m.Size <= 0 || m.Size > Protocol.MaxSaveBytes) { SaveNotice = "Host offered a save of an invalid size; ignored."; break; }
+                    try
+                    {
+                        // Always the same fixed file name inside the game's own save folder. #154: the pieces go
+                        // straight into the .part file instead of into memory.
+                        Directory.CreateDirectory(_game.SaveFolder);
+                        _incomingSave = new FileStream(Path.Combine(_game.SaveFolder, ReceivedSaveFile) + ".part", FileMode.Create, FileAccess.Write, FileShare.None, 4096);
+                    }
+                    catch (Exception ex) { SaveStoreFailed(ex); break; }
+                    _incomingSize = m.Size; _incomingBytes = 0; _incomingPercent = 0;
                     SaveNotice = "Receiving the host's save...";
                     break;
 
                 case MsgType.SaveChunk:
                     if (_incomingSave == null || m.Bytes == null) break;
-                    if (_incomingSave.Length + m.Bytes.Length > _incomingSize) { _incomingSave = null; SaveNotice = "Save transfer was corrupt; ask the host to send it again."; break; }
-                    _incomingSave.Write(m.Bytes, 0, m.Bytes.Length);
-                    SaveNotice = "Receiving the host's save... " + (_incomingSave.Length * 100 / _incomingSize) + "%";
+                    if (_incomingBytes + m.Bytes.Length > _incomingSize) { DropIncomingSave(); SaveNotice = "Save transfer was corrupt; ask the host to send it again."; break; }
+                    try { _incomingSave.Write(m.Bytes, 0, m.Bytes.Length); }
+                    catch (Exception ex) { SaveStoreFailed(ex); break; }
+                    _incomingBytes += m.Bytes.Length;
+                    int percent = (int)(_incomingBytes * 100 / _incomingSize);
+                    if (percent != _incomingPercent) { _incomingPercent = percent; SaveNotice = "Receiving the host's save... " + percent + "%"; }
                     break;
 
                 case MsgType.SaveEnd:
                     if (_incomingSave == null) break;
-                    var received = _incomingSave;
-                    _incomingSave = null;
-                    if (received.Length != _incomingSize) { SaveNotice = "Save transfer was incomplete; ask the host to send it again."; break; }
+                    if (_incomingBytes != _incomingSize) { DropIncomingSave(); SaveNotice = "Save transfer was incomplete; ask the host to send it again."; break; }
                     try
                     {
-                        // Always the same fixed file name inside the game's own save folder.
-                        Directory.CreateDirectory(_game.SaveFolder);
+                        long stored = _incomingBytes;
+                        string temp = _incomingSave.Name;
                         string target = Path.Combine(_game.SaveFolder, ReceivedSaveFile);
-                        string temp = target + ".part";
-                        File.WriteAllBytes(temp, received.ToArray());
+                        FileStream written = _incomingSave;
+                        _incomingSave = null; _incomingBytes = 0;
+                        try { written.Flush(); if (written.Length != stored) throw new IOException("the stored file has " + written.Length + " of " + stored + " bytes"); }
+                        finally { written.Dispose(); }
                         if (File.Exists(target)) File.Delete(target);
                         File.Move(temp, target);
                         SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false;   // #51: stored again, automatic asks may resume
                         _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
-                        _game.Log("Host's save received: " + received.Length + " bytes, automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
+                        _game.Log("Host's save received: " + stored + " bytes, automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
                         if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
                         {
                             SaveNotice = "Loading the host's save..."; SavesLoaded++;
@@ -1329,6 +1443,7 @@ namespace KingmakerCoop
         {
             string why = HidePaths(ex.Message ?? ex.GetType().Name);
             if (why.Length > 200) why = why.Substring(0, 200);
+            DropIncomingSave();   // #154: closes the partial file before removing it
             try { string part = Path.Combine(_game.SaveFolder, ReceivedSaveFile) + ".part"; if (File.Exists(part)) File.Delete(part); } catch { }
             SaveStoreProblem = why; _saveProblemIsLoad = false; _saveProblemSaid = false;
             SaveNotice = "Could not store the host's save (" + why + "). Free some disk space or check the save folder, then press 'Out of step?'.";
@@ -1482,23 +1597,33 @@ namespace KingmakerCoop
                 List<int> to = _connToPlayer.Values.Select(p => p.Id).Where(id => only == null || only.Contains(id)).ToList();
                 if (to.Count == 0) return;
                 if (newest.Length > Protocol.MaxSaveBytes) { SaveNotice = "Newest save is too large to send."; return; }
-                byte[] all = File.ReadAllBytes(newest.FullName);
-                _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = all.LongLength, AutoLoad = true }));
-                for (int offset = 0; offset < all.Length; offset += Protocol.SaveChunkBytes)
+                // #154: only SaveBegin and SaveEnd are queued now; PumpSave reads the pieces between them from the open
+                // file, one at a time, when the lane has room. Not locked against the game (see NextSavePiece).
+                if (_saveQueue.Count > 0)
                 {
-                    var chunk = new byte[Math.Min(Protocol.SaveChunkBytes, all.Length - offset)];
-                    Buffer.BlockCopy(all, offset, chunk, 0, chunk.Length);
-                    _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveChunk, Bytes = chunk }));
+                    // No caller starts a save while another is being sent, but if one ever does: the first one's
+                    // recipients get its SaveEnd now, so they drop their partial copy instead of waiting for the rest.
+                    if (_saveBegun) { while (_saveQueue.Count > 1) _saveQueue.Dequeue(); ToSaveRecipients(_saveQueue.Dequeue(), _net is ISendLanes); }
+                    _game.Log("Co-op: a newer save replaces the one still being sent");
+                    DropOutgoingSave();
                 }
+                var source = new FileStream(newest.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096);
+                long size;
+                try { size = source.Length; if (size > Protocol.MaxSaveBytes) { source.Dispose(); SaveNotice = "Newest save is too large to send."; return; } }
+                catch { source.Dispose(); throw; }
+                _saveSource = source; _saveLeft = size; _saveBegun = false;
+                _saveSourcePath = newest.FullName; _saveSourceStamp = File.GetLastWriteTimeUtc(newest.FullName);
+                if (size == 0) CloseSaveSource();
+                _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = size, AutoLoad = true }));
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveEnd }));
-                _game.Log("Sending save '" + newest.Name + "' (" + all.Length + " bytes) to " + to.Count + " player(s)" + (to.Count < _connToPlayer.Count ? " of " + _connToPlayer.Count : ""));
+                _game.Log("Sending save '" + newest.Name + "' (" + size + " bytes) to " + to.Count + " player(s)" + (to.Count < _connToPlayer.Count ? " of " + _connToPlayer.Count : ""));
                 _lastHandoffAt = _now;
                 _awaitingSince = _now;
                 _saveFor = to.Count < _connToPlayer.Count ? new HashSet<int>(to) : null;
                 // Everyone: nobody is still waiting for their first save. Some (#37): the others keep playing and are not waited for.
                 if (_saveFor == null) { _awaitingReady.Clear(); _joining.Clear(); _saveDelivered.Clear(); _needSave.Clear(); }
                 foreach (int id in to) { _awaitingReady.Add(id); _joining.Remove(id); _saveDelivered.Remove(id); _needSave.Remove(id); }
-                SaveNotice = "Sending '" + newest.Name + "' (" + (all.Length / 1024) + " KB, saved " + newest.LastWriteTime.ToString("HH:mm:ss") + ") to " + to.Count + " player(s).";
+                SaveNotice = "Sending '" + newest.Name + "' (" + (size / 1024) + " KB, saved " + newest.LastWriteTime.ToString("HH:mm:ss") + ") to " + to.Count + " player(s).";
             }
             catch (Exception ex) { SaveNotice = "Could not send save: " + ex.Message; }
         }
@@ -2009,6 +2134,8 @@ namespace KingmakerCoop
 
         public bool Welcomed { get { return _welcomed; } }
         public int PlayerCount { get { return Players.Count; } }
+        /// <summary>#156: entries in all of this session's own tables (the soak's mod.table_entries).</summary>
+        public int TableEntries() { return ModTables.Entries(this); }
 
         /// <summary>Write a numbered marker to the log, so the person testing can say "after marker 3 I looted the chest".</summary>
         public int AddMarker()
@@ -2634,7 +2761,7 @@ namespace KingmakerCoop
             {
                 // A new area is a loading screen for everyone anyway, so that save is sent straight away.
                 // For the rest, clients are told at once and ask for a save only if they really differ.
-                if (area != _watchArea) RequestHandoff("the party travelled");
+                if (area != _watchArea) { RequestHandoff("the party travelled"); TravelSeen(); }
                 else if (levels != _watchLevels || hours - _watchHours >= RestJumpHours) _digestUrgent = true;
             }
             // Conversations and cutscenes run on the host only, and what they change (who is hostile, who joined,
@@ -2652,7 +2779,11 @@ namespace KingmakerCoop
                 SaveNotice = "A save for the others is due (" + _handoffReason + "); waiting for them to finish loading the last one.";
             if (_handoff == Handoff.Settling && _handoffTimer >= HandoffSettleSeconds && _saveQueue.Count == 0 && clear)
             {
-                if (_connToPlayer.Count == 0) { _handoff = Handoff.Idle; return; }
+                if (_connToPlayer.Count == 0) { _handoff = Handoff.Idle; TravelOver(); return; }
+                // #187: the save made in the loading screen of the area change, while it is fresh, instead of a new one
+                // (which the game refuses when the party arrived in a fight, a conversation or a cutscene).
+                if (TrySendArrivalSave(false)) return;
+                if (_travelDue && _game.SaveInProgress) { SaveNotice = "The save made on arrival is still being written..."; return; }
                 if (_game.BeginSave())
                 {
                     _game.Log("Saving for the others: " + _handoffReason);
@@ -2661,9 +2792,13 @@ namespace KingmakerCoop
                     _handoffTimer = 0;
                     _blockedFor = 0; _newcomerWaiting = false;
                     SaveNotice = "Saving for the others (" + _handoffReason + ")...";
+                    TravelOver();
                 }
+                else if (TrySendArrivalSave(true)) return;   // #187: an older arrival save still beats waiting out a fight
                 else if (_newcomerWaiting && (_blockedFor += HandoffRetryStep(dt)) >= NewcomerWaitSeconds)
                 {
+                    TravelBlocked(HandoffRetryStep(dt));
+                    TravelKeepFollowers();
                     // Someone is sitting at the menu while the host is in a fight or a conversation, where the game
                     // refuses to save. Send the newest save there is instead of making them wait it out: it gets
                     // them into the area, live corrections do the rest, and if the story has moved on since that
@@ -2672,6 +2807,7 @@ namespace KingmakerCoop
                     _handoff = Handoff.Idle;
                     _game.Log("Cannot save now (" + _handoffReason + "); sending an existing save so the newcomer need not wait");
                     SendFallbackSave();
+                    if (_travelDue) { _handoff = Handoff.Settling; _handoffTimer = 0; }   // #187: the travel save is still owed to the others
                     _digestUrgent = true;
                 }
                 else
@@ -2680,6 +2816,7 @@ namespace KingmakerCoop
                     // Not a quiet moment (combat, dialogue, cutscene, loading). Keep waiting for as long as it takes:
                     // a save taken now may not load to the same state on the other machines.
                     SaveNotice = "Waiting for a quiet moment to save for the others (" + _handoffReason + "): not in combat or dialogue.";
+                    TravelBlocked(HandoffRetryStep(dt));
                 }
             }
             else if (_handoff == Handoff.Saving)
@@ -2697,6 +2834,245 @@ namespace KingmakerCoop
                 }
             }
         }
+
+        // ---------------------------------------------------------------- travel into a fight or a cutscene (thread "travelsave", issue #187)
+        //
+        // The save for the others used to be made after the host arrived in a new area. When the party arrives in a
+        // fight, a conversation or a cutscene the game refuses to save, and the others stayed in the old area for as
+        // long as that took (seen in the game: more than five minutes). Now, in this order:
+        // 1. The game layer makes the save in the loading screen of the area change, where the game makes its own
+        //    "after entry" autosave (ITravelGame.ArrivalSavePath). It loads into the new area as it was before play
+        //    resumed. Sent as soon as the host is in the area; no second save is made.
+        // 2. No such save (switched off, refused by the game, not written) and the game refuses to save: both sides
+        //    get a line on screen at once, and after TravelWaitSeconds the players still in another area are told the
+        //    point the host entered by (TravelTopic) and change area by themselves (ITravelGame.FollowHost); the live
+        //    corrections, the state check and catch-up then work as for anyone in the host's area.
+        // 3. The save stays due: it is made and sent to everyone when the game allows it again (the fight is over).
+
+        /// <summary>Game-message topic of the host's lines about a travel save that cannot be made, and of the point to follow by. Handled here.</summary>
+        public const string TravelTopic = "travel.note";
+        /// <summary>Host: how long the game may refuse the travel save before the players left behind are told to follow by themselves.</summary>
+        public double TravelWaitSeconds = 8;
+        /// <summary>Host: a save made on arrival is sent without trying a fresh one for this long after the host was seen in the new area.</summary>
+        public double ArrivalSaveFreshSeconds = 30;
+        /// <summary>Client: how long a point to follow by stays good while this copy cannot change area (loading, a conversation).</summary>
+        public double FollowKeepSeconds = 60;
+        /// <summary>The newest line about a travel save that cannot be made yet ("" when there is nothing to say), on the host and on clients.</summary>
+        public string TravelNotice { get; private set; } = "";
+        /// <summary>Counts each new TravelNotice (the game layer shows each once on screen).</summary>
+        public int TravelSerial { get; private set; }
+        /// <summary>Host: saves made on arrival that were sent. Host: times players were told to follow. Client: area changes made to follow the host.</summary>
+        public int ArrivalSavesSent { get; private set; }
+        public int TravelFollowsAsked { get; private set; }
+        public int TravelFollowsDone { get; private set; }
+        /// <summary>Host: host-decided orders (non-party units) not sent to a player because that player is in another area.</summary>
+        public int OrdersKeptFromOtherArea { get; private set; }
+
+        bool _travelDue, _travelSaid, _travelFollowSent;
+        double _travelBlocked, _travelSeenAt = -1000;
+        string _followPoint, _followArea;
+        double _followUntil;
+
+        void ResetTravel()
+        {
+            _travelDue = _travelSaid = _travelFollowSent = false; _travelBlocked = 0; _travelSeenAt = -1000;
+            _followPoint = _followArea = null; TravelNotice = "";
+        }
+
+        /// <summary>Host: the game is in another area than a moment ago; a save for the others is due because of it.</summary>
+        void TravelSeen()
+        {
+            if (_handoff == Handoff.Idle) return;   // no save is due (nobody joined, or automatic saves are off: RequestHandoff did nothing)
+            if (_travelSaid) TravelSay("", null, null);   // a line about the previous arrival
+            _travelDue = true; _travelSaid = false; _travelFollowSent = false; _travelBlocked = 0; _travelSeenAt = _now;
+        }
+
+        /// <summary>Host: the travel save is under way or sent (or nobody is left to send it to): nothing more to wait for.</summary>
+        void TravelOver()
+        {
+            if (!_travelDue) return;
+            _travelDue = false; _travelBlocked = 0;
+            if (_travelSaid) TravelSay("", null, null);
+            _travelSaid = false;
+        }
+
+        /// <summary>Host: the players whose last reported area is not the host's (one that never reported an area counts as elsewhere).</summary>
+        List<PlayerInfo> PlayersElsewhere()
+        {
+            string here = _game.AreaId ?? "";
+            var list = new List<PlayerInfo>();
+            foreach (PlayerInfo p in _connToPlayer.Values.OrderBy(x => x.Id))
+            {
+                string theirs;
+                if (!_playerArea.TryGetValue(p.Id, out theirs) || theirs != here) list.Add(p);
+            }
+            return list;
+        }
+
+        /// <summary>Host: send the save made in the loading screen of this area change, if there is one. A fresh one
+        /// (younger than ArrivalSaveFreshSeconds) is sent first thing; an older one only when the game refuses a new save.</summary>
+        bool TrySendArrivalSave(bool evenIfOld)
+        {
+            if (!_travelDue || !FeatureSwitches.On(FeatureSwitches.TravelSave)) return false;
+            var tg = _game as ITravelGame;
+            if (tg == null || _game.SaveInProgress) return false;
+            if (!evenIfOld && _now - _travelSeenAt > ArrivalSaveFreshSeconds) return false;
+            string path = null;
+            try { path = tg.ArrivalSavePath; } catch (Exception ex) { _game.Log("Co-op: the save made on arrival could not be looked up: " + ex.Message); }
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
+            SendSaveFile(new FileInfo(path));
+            if (_saveQueue.Count == 0) return false;   // could not be read: a fresh one as before
+            _game.Log("Co-op: the party travelled; sending the save made in the loading screen on arrival (" + Path.GetFileName(path) + ", " + (int)(_now - _travelSeenAt) + " s after arriving)"
+                + (evenIfOld ? ": the game will not save now (combat, conversation or cutscene)" : ", no second save needed"));
+            ArrivalSavesSent++;
+            _handoff = Handoff.Idle; _handoffTimer = 0;
+            _blockedFor = 0; _newcomerWaiting = false; _blockLogged = false;
+            _digestUrgent = true;
+            // The save kept ready (#1, #22): this one, if the game is still as quiet as it was in the loading screen.
+            try
+            {
+                var rg = _game as IRecoverGame;
+                if (rg != null && rg.QuietForReadySave && !_game.StoryBusy)
+                {
+                    Dictionary<string, string> story = StoryPart(SafeDigest());
+                    if (story != null) { _readyPath = path; _readyStory = story; _readyAt = _now; _readySkipSaid = false; if (ReadySaveMinutes > 0) _readyDueAt = _now + ReadySaveMinutes * 60; }
+                }
+            }
+            catch (Exception) { }
+            TravelOver();
+            return true;
+        }
+
+        /// <summary>Host, each frame the game refuses the travel save: say so on both sides (once), and after
+        /// TravelWaitSeconds tell the players still elsewhere the point to follow by (once per arrival).</summary>
+        void TravelBlocked(float step)
+        {
+            if (!_travelDue) return;
+            _travelBlocked += step;
+            string area = _game.AreaId ?? "";
+            if (!_travelSaid)
+            {
+                List<PlayerInfo> behind = PlayersElsewhere();
+                if (behind.Count == 0) return;
+                _travelSaid = true;
+                string names = string.Join(", ", behind.Select(p => p.Name).ToArray());
+                TravelSay(names + (behind.Count == 1 ? " is" : " are") + " still in the previous area: the game cannot save here yet (a fight, conversation or cutscene on arrival)",
+                    "The host is in " + area + " and its game cannot save there yet (a fight, conversation or cutscene on arrival); you stay here for a moment", area);
+            }
+            if (_travelFollowSent || _travelBlocked < TravelWaitSeconds) return;
+            _travelFollowSent = true;
+            List<PlayerInfo> still = PlayersElsewhere();
+            if (still.Count == 0) return;
+            string who = string.Join(", ", still.Select(p => p.Name).ToArray());
+            string point = null;
+            var tg = _game as ITravelGame;
+            try { point = tg != null ? tg.ArrivalPoint : null; } catch (Exception) { }
+            if (string.IsNullOrEmpty(point))
+            {
+                TravelSay(who + (still.Count == 1 ? " stays" : " stay") + " in the previous area until the game lets the host save (how the host got here is not known, so they cannot follow by themselves)",
+                    "You stay in this area until the host's game can save (it is in " + area + ", in a fight, conversation or cutscene)", area);
+                return;
+            }
+            TravelFollowsAsked++;
+            TravelSay(who + (still.Count == 1 ? " follows" : " follow") + " into " + area + " without a save (the game has refused to save for " + (int)_travelBlocked + " s); the save comes when the game allows it",
+                "Following the host into " + area + " by this copy's own area change (its game cannot save there yet); the host's save comes when it can", area, point);
+        }
+
+        /// <summary>Host (#22 meets #187): an urgent ask from a player who is in the host's area while the travel save
+        /// is still due is not answered with an older save, which would load them back into the area the party left.</summary>
+        void TravelKeepFollowers()
+        {
+            if (!_travelDue || _needSave.Count == 0 || !_game.InGame) return;
+            string here = _game.AreaId ?? "";
+            var followers = _needSave.Where(id => { string a; return _playerArea.TryGetValue(id, out a) && a == here; }).ToList();
+            if (followers.Count == 0) return;
+            foreach (int id in followers) _needSave.Remove(id);
+            _game.Log("Co-op: " + string.Join(", ", followers.Select(PlayerName).ToArray()) + " asked for a save but is in the host's area; no older save is sent (it would load the area the party left), the save comes when the game allows it");
+        }
+
+        /// <summary>Host: one line here and one for the players ("" takes the line away), with the area and, to make them follow, the point.</summary>
+        void TravelSay(string hostText, string clientText, string area, string point = null)
+        {
+            TravelNotice = hostText ?? "";
+            if (TravelNotice != "") { TravelSerial++; _game.Log("Co-op: " + TravelNotice); }
+            var values = new Dictionary<string, string> { { "text", clientText ?? "" } };
+            if (!string.IsNullOrEmpty(area)) values["area"] = area;
+            if (!string.IsNullOrEmpty(point)) values["point"] = point;
+            ToPlayers(Protocol.Encode(new Message { Type = MsgType.Game, Text = TravelTopic, Values = values }));
+        }
+
+        /// <summary>Client: the host's line about a travel save that cannot be made, and perhaps the point to follow by.</summary>
+        void OnTravelNote(Dictionary<string, string> values)
+        {
+            string text, area, point;
+            if (!_welcomed || values == null || !values.TryGetValue("text", out text)) return;
+            text = text ?? "";
+            if (text.Length > 300) text = text.Substring(0, 300);
+            if (text == "") { TravelNotice = ""; _followPoint = null; return; }
+            if (!values.TryGetValue("area", out area) || string.IsNullOrEmpty(area) || area.Length > 200) return;
+            if (_game.InGame && _game.AreaId == area) return;   // this copy is with the host already: nothing to say or do
+            TravelNotice = text; TravelSerial++;
+            _game.Log("Co-op (host): " + text);
+            if (values.TryGetValue("point", out point) && !string.IsNullOrEmpty(point) && point.Length <= 100)
+            {
+                _followPoint = point; _followArea = area; _followUntil = _now + FollowKeepSeconds;
+            }
+        }
+
+        /// <summary>Client, every frame: make the area change the host asked for once this copy can; drop the line when it is with the host again.</summary>
+        void TravelFollowTick()
+        {
+            if (Mode != SessionMode.Client) return;
+            if (!_welcomed) { _followPoint = null; TravelNotice = ""; return; }
+            if (TravelNotice != "" && _followPoint == null && _game.InGame && HostArea != "" && !AreaMismatch) TravelNotice = "";
+            if (_followPoint == null) return;
+            if (_incomingSave != null || _loadingHostSave) { _followPoint = null; return; }   // the host's save came after all
+            if (_now > _followUntil) { _followPoint = null; _game.Log("Co-op: did not follow the host into " + _followArea + ": this copy could not change area for " + (int)FollowKeepSeconds + " s; waiting for the host's save"); return; }
+            if (!_game.InGame || _game.StoryBusy) return;
+            if (_game.AreaId == _followArea || (HostArea != "" && HostArea != _followArea)) { _followPoint = null; return; }   // there already, or the host has moved on
+            string point = _followPoint, area = _followArea;
+            _followPoint = null;
+            if (!FeatureSwitches.On(FeatureSwitches.TravelFollow))
+            {
+                TravelNotice = "The host is in " + area + " and cannot save there yet; following by yourself is switched off, so you stay here until its save comes";
+                TravelSerial++; _game.Log("Co-op: " + TravelNotice);
+                return;
+            }
+            var tg = _game as ITravelGame;
+            string why = "this game cannot";
+            bool ok = false;
+            try { ok = tg != null && tg.FollowHost(point, out why); } catch (Exception ex) { why = ex.Message; }
+            if (ok)
+            {
+                TravelFollowsDone++;
+                _game.Log("Co-op: following the host into " + area + " by this copy's own area change (no save could be made there); the state check and the host's save, when it can save, bring this copy in step");
+            }
+            else
+            {
+                TravelNotice = "Could not follow the host into " + area + " (" + why + "); you stay here until the host's save comes";
+                TravelSerial++; _game.Log("Co-op: " + TravelNotice);
+            }
+        }
+
+        /// <summary>Host: a host-decided order (a non-party unit's) to every player whose copy is in the host's area.
+        /// A copy in another area has no such unit; it used to log "unknown unit" for each (#187). One line per 10 s.</summary>
+        void ToPlayersInHostArea(byte[] data)
+        {
+            string here = _game.InGame ? (_game.AreaId ?? "") : null;
+            int kept = 0;
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
+            {
+                string theirs;
+                if (here != null && _playerArea.TryGetValue(kv.Value.Id, out theirs) && theirs != here) { kept++; continue; }
+                NetSend(kv.Key, data);
+            }
+            if (kept == 0) return;
+            OrdersKeptFromOtherArea += kept;
+            if (_now - _ordersKeptSaidAt < OtherAreaLogSeconds) return;
+            _ordersKeptSaidAt = _now;
+            _game.Log("Co-op: orders of units that are not party members are not sent to players in another area (" + OrdersKeptFromOtherArea + " kept back so far)");
+        }
+        double _ordersKeptSaidAt = -1000;
 
         // ---------------------------------------------------------------- size check on every send (issue #67)
         //
@@ -5703,6 +6079,10 @@ namespace KingmakerCoop
         public const string Rescue = "rescue";
         /// <summary>Thread "dlgcross" (#148): crossed or repeated conversation clicks are not answered with a warning.</summary>
         public const string DlgCross = "dlgcross";
+        /// <summary>Thread "travelsave" (#187): the host makes the save for the others in the loading screen of an area change.</summary>
+        public const string TravelSave = "travelsave";
+        /// <summary>Thread "travelsave" (#187): a player left behind follows the host by an area change of its own when the host's game cannot save.</summary>
+        public const string TravelFollow = "travelfollow";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -5745,6 +6125,8 @@ namespace KingmakerCoop
             F(GearOwner, "Say whose gear it is", "both", "when equipment you changed on another player's character is put back, one line on screen says that only its player can change it (display only; it is put back either way); off: only in the log"),
             F(Rescue, "Save this copy when the host is lost", "client", "when the host's game is lost without a goodbye (a crash, a dead connection) while your copy was in step, your copy makes one co-op save at the first quiet moment, so the newest state survives; off: no save is made"),
             F(DlgCross, "Quiet crossed conversation clicks", "both", "a 'continue' a joined player clicks for a line the host has already left is dropped without a warning, a real answer that came too late is refused as 'the host had already answered this line', and a second click at the same line within 2 s is not sent; off: each is refused with a warning as before"),
+            F(TravelSave, "Travel save in the loading screen", "host", "when the party changes area, the host makes the save for the others in the loading screen, where the game makes its own autosave, so it exists even when the party arrives in a fight or a cutscene; off: the save is made after arriving, once the game allows it"),
+            F(TravelFollow, "Follow the host when it cannot save", "client", "when the host arrived in another area and its game has refused to save for 8 s, your copy changes area by itself and is corrected live until the host's save comes; off: you stay in the old area until the save comes"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>

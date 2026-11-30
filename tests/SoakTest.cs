@@ -137,6 +137,49 @@ static class SoakTest
 
     static string Min(string side, int m, double t, string rest) { return "SOAK-MIN side=" + side + " m=" + m + " t=" + t.ToString(System.Globalization.CultureInfo.InvariantCulture) + " " + rest; }
 
+    // #156: the heap's floor against the saw-tooth, the meter's keys, collections, tables.
+    static List<string> ModSoak(int minutes, Func<int, string> host)
+    {
+        var l = new List<string> { "SOAK-START id=soak-m pid=5 started=x plan=minutes=" + minutes };
+        for (int m = 0; m <= minutes; m++) l.Add(Min("host", m, m * 60, "statecheck.done=" + m + " " + host(m)));
+        l.Add("SOAK-END reason=time_is_up_(" + minutes + "_minutes)");
+        return SoakReport.Build(l);
+    }
+
+    static void ModReport()
+    {
+        // A collector's saw-tooth: the one reading a minute swings 300..700 MB and happens to end high; the floor stays ~300.
+        List<string> saw = ModSoak(12, m => "mem.gc_mb=" + (300 + (m * 137) % 400 + (m >= 10 ? 300 : 0)) + " mem.gc_floor_mb=" + (300 + m % 3)
+            + " mod.frames=3600 mod.avg_ms=0.4 mod.worst_play_ms=" + (m == 7 ? 38 : 3) + " mod.worst_play_gc=" + (m == 7 ? 1 : 0) + (m == 7 ? " mod.worst_play_part.session.digest=1" : " mod.worst_play_part.bridge.loot=1")
+            + " mod.worst_load_ms=" + (m == 3 ? 610 : 0) + " mod.alloc_kb=6400 gc.count=" + (m * 4) + " net.sent_kb=" + (m * 50) + " net.recv_kb=" + (m * 5) + " rec.kb=" + (m * 100) + " log.lines=" + (m * 30) + " mod.table_entries=" + (200 + m));
+        string flags = string.Join(" | ", saw.Where(l => l.StartsWith("FLAG")).ToArray());
+        Check(!saw.Any(l => l.StartsWith("FLAG")), "a saw-tooth with a flat floor is not flagged (" + flags + ")");
+        Check(saw.Any(l => l.StartsWith("SOAK host mem.gc_floor_mb first=300 last=30") && l.Contains("slope_per_hour=")) && saw.Any(l => l.StartsWith("SOAK host mem.gc_mb ") && l.Contains("judged on mem.gc_floor_mb") && !l.Contains("slope_per_hour")),
+            "the slope is the floor's; the one-reading-a-minute line gives none: " + saw.FirstOrDefault(l => l.Contains("gc_floor")));
+        Check(saw.Contains("SOAK host mod_ms avg=0.4 first=0.4 last=0.4 worst_in_play=38 (session.digest, collector ran, at 7 min) worst_around_loads=610"),
+            "the mod's frame cost: average, the worst frame in play with its part and the collector's mark, the worst around loads: " + saw.FirstOrDefault(l => l.Contains(" mod_ms ")));
+        Check(saw.Contains("SOAK host collections total=48 per_min first=4 last=4") && saw.Any(l => l.StartsWith("SOAK host alloc_kb per sample first=6400 last=6400"))
+            && saw.Contains("SOAK host traffic sent_kb=600 recv_kb=60 recording_kb=1200 log_lines=360") && saw.Contains("SOAK host tables entries first=200 last=212 max=212"),
+            "collections, heap growth, traffic and table sizes: " + string.Join(" | ", saw.Where(l => l.Contains(" collections ") || l.Contains(" alloc_kb ") || l.Contains(" traffic ") || l.Contains(" tables ")).ToArray()));
+
+        List<string> rising = ModSoak(12, m => "mem.gc_mb=" + (300 + (m * 137) % 400) + " mem.gc_floor_mb=" + (300 + m * 10));
+        Check(rising.Any(l => l.StartsWith("FLAG host: the heap's floor grew 300 -> 420 MB")), "a rising floor is flagged from ten minutes on: " + string.Join(" | ", rising.Where(l => l.StartsWith("FLAG")).ToArray()));
+        List<string> shortRun = ModSoak(9, m => "mem.gc_mb=" + (300 + m * 50) + " mem.gc_floor_mb=" + (300 + m * 50));
+        Check(shortRun.Any(l => l.StartsWith("SOAK host mem.gc_floor_mb first=300 last=750 max=750 too short to tell (9 min")) && !shortRun.Any(l => l.StartsWith("FLAG") && l.Contains("floor")) && !shortRun.Any(l => l.Contains("gc_floor") && l.Contains("slope_per_hour")),
+            "nine minutes say 'too short to tell' instead of a slope: " + shortRun.FirstOrDefault(l => l.Contains("gc_floor")));
+        List<string> old = ModSoak(40, m => "mem.gc_mb=" + (300 + m * 10));
+        Check(old.Any(l => l.StartsWith("SOAK host mem.gc_mb first=") && l.Contains("slope_per_hour=")) && old.Any(l => l.StartsWith("FLAG host: mem.gc_mb grew")) && !old.Any(l => l.Contains(" mod_ms ") || l.Contains(" tables ") || l.Contains(" collections ")),
+            "a progress file from before the floor existed is judged as before, and has no meter lines");
+
+        List<string> bad = ModSoak(30, m => "mod.frames=3600 mod.avg_ms=" + (m < 15 ? 1.5 : 3.5) + " mod.worst_play_ms=" + (m == 20 ? 240 : 5) + " mod.worst_play_gc=0" + (m == 20 ? " mod.worst_play_part.bridge.turns=1" : "")
+            + " mod.worst_load_ms=900 gc.count=" + (m < 15 ? m * 2 : 30 + (m - 15) * 9) + " mod.table_entries=" + (m <= 10 ? 300 : 300 + (m - 10) * 40));
+        Func<string, bool> flag = s => bad.Any(l => l.StartsWith("FLAG") && l.Contains(s));
+        Check(flag("mod avg above 2 ms/frame (2.53 ms)"), "an average mod frame above 2 ms is flagged: " + bad.FirstOrDefault(l => l.Contains("mod avg")));
+        Check(flag("worst in-play mod frame above 100 ms: 240 ms (bridge.turns, at 20 min)"), "a worst in-play frame above 100 ms is flagged with its part; 900 ms around a load is not: " + string.Join(" | ", bad.Where(l => l.StartsWith("FLAG") && l.Contains("worst")).ToArray()));
+        Check(flag("collections per minute at the end more than twice the start (2 -> 9)"), "collections rising to more than twice the start are flagged: " + bad.FirstOrDefault(l => l.Contains("collections per")));
+        Check(flag("the mod's tables more than doubled after minute 10 (300 -> 1100 entries)"), "tables that more than double after minute 10 are flagged: " + bad.FirstOrDefault(l => l.Contains("tables more")));
+    }
+
     static void Report()
     {
         // a clean, finished soak: no flags
@@ -173,6 +216,7 @@ static class SoakTest
         Check(flag("guard tripped") && flag("exception(s) in the log") && flag("frames slower") && flag("many failed steps"), "a guard trip, exceptions, slower frames and many failed steps are flagged (" + string.Join(" | ", rb.Where(l => l.StartsWith("FLAG")).ToArray()) + ")");
         Check(rb.Contains("EXC side=host exception Co-op: snapshot failed: NullReferenceException"), "problem log lines are listed");
         Check(rb.Any(l => l.StartsWith("FAILED m=50 kind=walk.host")), "failed steps are listed");
+        ModReport();
         // frames: a load is kept out of the frame average; "slower at the end" compares like with like under lag-every
         var fr = new SoakFrames();
         for (int i = 0; i < 100; i++) fr.Add(0.01f, true);
@@ -334,6 +378,9 @@ static class SoakTest
             Check(r.Any(l => l.StartsWith("SOAK action chaos.lag ok=") && !l.Contains("ok=0 ")) && r.Any(l => l.StartsWith("SOAK action chaos.drop ok=") && !l.Contains("ok=0 ") && l.EndsWith("failed=0")) && r.Any(l => l.StartsWith("SOAK action walk.client ok=")), "lag changes worked on both copies, the client came back after the drop, actions are counted per kind (" + string.Join(" | ", r.Where(l => l.StartsWith("SOAK action")).ToArray()) + ")");
             Check(lagSeen1 > 0 && lagSeen2 > 0, "the soak put a simulated network under both sessions while it ran (" + lagSeen1 + " / " + lagSeen2 + " ticks)");
             Check(r.Any(l => l.StartsWith("SOAK host rtt_ms")) && r.Any(l => l.StartsWith("SOAK client mem.gc_mb first=")) && r.Any(l => l.StartsWith("SOAK host frame_ms")) && r.Any(l => l.StartsWith("METRICS run host")), "the result has round trips, memory, frames and the usual metrics");
+            Check(r.Any(l => l.StartsWith("SOAK host mem.gc_floor_mb first=")) && r.Any(l => l.StartsWith("SOAK host mod_ms avg=")) && r.Any(l => l.StartsWith("SOAK client mod_ms avg=")) && r.Any(l => l.StartsWith("SOAK host collections total="))
+                && r.Any(l => l.StartsWith("SOAK host traffic sent_kb=") && !l.Contains("sent_kb=0 ")) && r.Any(l => l.StartsWith("SOAK host tables entries first=")),
+                "#156: a soak's result has the heap floor, the meter's keys, collections, traffic and table sizes from both copies: " + string.Join(" | ", r.Where(l => l.Contains("gc_floor") || l.Contains(" mod_ms ") || l.Contains(" collections ") || l.Contains(" traffic ") || l.Contains(" tables ")).ToArray()));
             Check(r.Count(l => l.StartsWith("FLAG")) == 0, "no red flags on fake games, not even many failed steps (" + string.Join(" | ", r.Where(l => l.StartsWith("FLAG")).ToArray()) + ")");
             Check(s1.WrapTransport == null && s2.WrapTransport == null, "the session's network wrapper is put back afterwards");
 
