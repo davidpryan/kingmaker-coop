@@ -1085,6 +1085,7 @@ namespace KingmakerCoop
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { OnRecoverMessage(m.Text, m.Values, player.Id, conn); break; }
                     if (m.Text == SaveFailedTopic) { NoteSaveFailed(player, m.Values); break; }
                     if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
+                    if (HeldGameTopics.ContainsKey(m.Text) && HoldWhileSaving(conn, player, m)) break;   // #106: a request, replayed once the save is written
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
                     break;
 
@@ -2027,7 +2028,30 @@ namespace KingmakerCoop
         public int HeldReplayed { get; private set; }
         public int HeldDropped { get; private set; }
 
-        /// <summary>Host: true if this Command or LootTake was held (or dropped with a refusal) because the host is saving.</summary>
+        // #106, #110: game-layer requests of a player that are held the same way (they used to reach the game layer
+        // while it was not in a game, where most were dropped without a word). The value says whether the request is
+        // bound to the area it was made in (a vendor, an exit, a container); the others (a toggle, a level-up) are
+        // replayed wherever the host is afterwards. A request that cannot be replayed in time is still handed to the
+        // game layer, which answers it with its own refusal (so the asking copy undoes what it showed).
+        static readonly Dictionary<string, bool> HeldGameTopics = new Dictionary<string, bool>
+            { { "toggles.set", false }, { "levelup", false }, { "trade", true }, { "exit", true }, { "stash.put", true } };
+        /// <summary>Of these held requests only the newest per player and per these values is kept (on, off, on = on).</summary>
+        const string HeldLatestTopic = "toggles.set";
+        static readonly string[] HeldLatestKeys = { "unit", "guid" };
+
+        static bool SameHeldRequest(Message a, Message b)
+        {
+            if (a.Type != MsgType.Game || b.Type != MsgType.Game || a.Text != HeldLatestTopic || b.Text != HeldLatestTopic || a.Values == null || b.Values == null) return false;
+            foreach (string k in HeldLatestKeys)
+            {
+                string x, y;
+                a.Values.TryGetValue(k, out x); b.Values.TryGetValue(k, out y);
+                if ((x ?? "") != (y ?? "")) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Host: true if this Command, LootTake or game-layer request was held (or dropped with a refusal) because the host is saving.</summary>
         bool HoldWhileSaving(int conn, PlayerInfo player, Message m)
         {
             if (_replayingHeld || !FeatureSwitches.On(FeatureSwitches.SaveHold)) return false;
@@ -2038,6 +2062,8 @@ namespace KingmakerCoop
             if (!saving && !_heldWhileSaving.Any(h => h.PlayerId == player.Id)) return false;
             int[] ep;
             if (!_heldEpisode.TryGetValue(player.Id, out ep)) _heldEpisode[player.Id] = ep = new int[3];
+            // #110: the same toggle switched again during the save: the newest state takes the place of the older one
+            if (_heldWhileSaving.RemoveAll(h => h.PlayerId == player.Id && SameHeldRequest(h.Msg, m)) > 0) ep[0]--;
             if (_heldWhileSaving.Count >= HoldWhileSavingMax)
             {
                 ep[2]++; HeldDropped++;
@@ -2053,8 +2079,16 @@ namespace KingmakerCoop
         {
             if (m.Type == MsgType.Command && m.Command != null)
                 Refuse(playerId, "order not done: " + why, new Dictionary<string, string> { { "unit", m.Command.UnitId ?? "" }, { "kind", m.Command.Kind.ToString() }, { "target", m.Command.TargetUnitId ?? "" } });
+            else if (m.Type == MsgType.Game)
+                Refuse(playerId, HeldRequestName(m.Text) + " not done: " + why, new Dictionary<string, string> { { "kind", m.Text ?? "" } });
             else
                 Refuse(playerId, "pick-up not done: " + why);
+        }
+
+        static string HeldRequestName(string topic)
+        {
+            return topic == "toggles.set" ? "toggle" : topic == "trade" ? "deal with the vendor" : topic == "exit" ? "exit"
+                : topic == "levelup" ? "level-up" : topic == "stash.put" ? "putting the item away" : "request";
         }
 
         void HeldWhileSavingTick()
@@ -2076,10 +2110,13 @@ namespace KingmakerCoop
                     if (!still) { ep[2]++; HeldDropped++; continue; }   // the player left: nobody to replay for
                     bool stale = _now - h.At > HoldWhileSavingSeconds;
                     if (!back && !stale) { keep.Add(h); continue; }
-                    if (stale || h.Area == "" || h.Area != (_game.AreaId ?? ""))
+                    bool request = h.Msg.Type == MsgType.Game, areaBound;
+                    bool anyArea = request && HeldGameTopics.TryGetValue(h.Msg.Text ?? "", out areaBound) && !areaBound;
+                    if (anyArea ? !back : stale || h.Area == "" || h.Area != (_game.AreaId ?? ""))
                     {
                         ep[2]++; HeldDropped++;
-                        RefuseHeld(h.PlayerId, h.Msg, stale ? "the host was saving for too long" : "the host changed area while saving");
+                        if (request && !back) HeldRequestToGame(h);   // #106: the game layer answers it with its own refusal
+                        else RefuseHeld(h.PlayerId, h.Msg, stale ? "the host was saving for too long" : "the host changed area while saving");
                         continue;
                     }
                     _replayingHeld = true;
@@ -2096,6 +2133,13 @@ namespace KingmakerCoop
                         + (kv.Value[2] > 0 ? ", dropped " + kv.Value[2] : ""));
                 _heldEpisode.Clear();
             }
+        }
+
+        /// <summary>Host, still not in a game after the hold time: the request goes to the game layer, whose handler refuses it.</summary>
+        void HeldRequestToGame(HeldWhileSaving h)
+        {
+            try { _game.OnGameMessage(h.Msg.Text, h.Msg.Values, h.PlayerId); }
+            catch (Exception ex) { _game.Log("Game message '" + h.Msg.Text + "' from " + PlayerName(h.PlayerId) + " failed: " + ex); }
         }
 
         // ---------------------------------------------------------------- feedback: refusals back to the asking player
@@ -4269,6 +4313,41 @@ namespace KingmakerCoop
 
 namespace KingmakerCoop
 {
+    /// <summary>
+    /// The parts of one many-part message that are kept until they can be applied (#34: the host's "loot.all" parts
+    /// that arrive while a loot window is open). Each part number is kept once (a part sent again replaces the older
+    /// copy), and they come out in part order. Game-free.
+    /// </summary>
+    public sealed class HeldParts
+    {
+        public const int Max = 64;   // far more than an area's loot list needs; beyond it a part is refused and counted
+        readonly SortedDictionary<int, Dictionary<string, string>> _parts = new SortedDictionary<int, Dictionary<string, string>>();
+        public int Count { get { return _parts.Count; } }
+        public int Replaced, Refused;
+
+        /// <summary>Keep this part (its number is the "part" value; one without a number counts as part 0). False: full, not kept.</summary>
+        public bool Hold(Dictionary<string, string> part)
+        {
+            if (part == null) return false;
+            string text; int n;
+            if (!part.TryGetValue("part", out text) || !int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n)) n = 0;
+            if (_parts.ContainsKey(n)) Replaced++;
+            else if (_parts.Count >= Max) { Refused++; return false; }
+            _parts[n] = part;
+            return true;
+        }
+
+        /// <summary>Every kept part, lowest part number first; nothing is kept afterwards.</summary>
+        public List<Dictionary<string, string>> Release()
+        {
+            var all = new List<Dictionary<string, string>>(_parts.Values);
+            _parts.Clear();
+            return all;
+        }
+
+        public void Clear() { _parts.Clear(); }
+    }
+
     /// <summary>Smoothed round trip and its variation, as TCP does it (RFC 6298 weights). Game-free (thread "time").</summary>
     public class RttMeter
     {
@@ -5184,7 +5263,7 @@ namespace KingmakerCoop
             F(Autonomy, "Log what this copy runs by itself", "client", "writes logs/autonomy-*.txt (changes nothing in the game); off: no log"),
             F(SummonIds, "Host's ids for summons", "client", "the host's summons get the host's id here; off: they get their own id and an alias as before"),
             F(Toggles, "Toggle abilities reach the host", "both", "Power Attack, Rage, performances and other toggles a player switches are switched on the host too; off: they stay on your copy only (the host's buffs take them off again)"),
-            F(SaveHold, "Hold orders while the host saves", "host", "orders and pick-ups that arrive while the host writes a save are carried out once it is back (same area, 15 s at most); off: they are dropped as before"),
+            F(SaveHold, "Hold orders while the host saves", "host", "orders, pick-ups and requests (toggles, vendor deals, exits, level-ups, items put away) that arrive while the host writes a save are carried out once it is back (15 s at most; same area where it matters); off: they are dropped or refused as before"),
             F(FrameCost, "Frame cost meter", "both", "times the mod's own work each frame and counts bytes per message type; one log line every 5 minutes, the table in 'Save my logs' (changes nothing in the game; about 1-2 us a frame); off: not measured"),
             F(HostWindows, "Show the other copies' windows", "both", "each copy tells the others when its game stands still in a full-screen window or the Esc menu, or is not in focus; shown on the light and once on screen (report only, nothing is paused); off: not sent and not shown"),
             F(WhoPaused, "Say who paused", "both", "when another player's pause or unpause reaches your game, one line on screen says who (report only); off: only the pause itself"),
