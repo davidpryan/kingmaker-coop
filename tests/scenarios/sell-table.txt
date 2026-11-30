@@ -1,6 +1,7 @@
 # Scenario: sell-table - an item waits on the vendor window's sell table for a while before the deal (#39).
 # Needs: the Oleg's Trading Post save (a vendor within 300 m, as for "vendor"), a loose sellable item in the party
-#   inventory.
+#   inventory. Without a vendor or anything to sell, sell-put answers "skip: ..." (with what it looked at) and the
+#   rest of the scenario is SKIPped, not failed. A vendor without goods is enough to sell to.
 # Passing: every step PASS: while the item is on a copy's sell table the state check stays in step (no "Inventory:
 #   added ... to match the host" on the client, no item removed from the client while the host holds one on its
 #   table), and after the deal or the cancel both copies are in step again.

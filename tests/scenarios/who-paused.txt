@@ -1,16 +1,16 @@
 # Scenario: who-paused (issue #35, the naming part) - a pause or unpause by one player is named on the other copy.
-# Needs: any save; both copies joined; "Say who paused" on (default). Replace HostName/ClientName with the names
-#   the two copies joined with (as shown in the mod window).
+# Needs: any save; both copies joined; "Say who paused" on (default). {host} and {client} are filled in by the bot
+#   with the names the two copies joined with (the bot's own are "Host bot" and "Client bot").
 # Passing: every step PASS; each copy also shows "Co-op: Paused by ..." once on screen and in the combat log.
 expect-instep 30
 H pause
 wait 2
-C expect-paused-by HostName
+C expect-paused-by {host}
 H unpause
 wait 2
 C pause
 wait 2
-H expect-paused-by ClientName
+H expect-paused-by {client}
 C unpause
 wait 2
 expect-instep 20

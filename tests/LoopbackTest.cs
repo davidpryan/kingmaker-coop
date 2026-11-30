@@ -13,7 +13,7 @@ class FakeGame : IGame, IBotGame {
     public bool Stuck { get { return false; } }
     public string LoadLatestCoopSave() { return "loading"; }
     public List<string> BotDid = new List<string>();
-    public string BotAction(string[] w, Session session) { BotDid.Add(string.Join(" ", w)); if (w[0] == "bump") Counters["corr.moved"] += 10; return w[0] == "bogus" ? "fail: unknown action 'bogus'" : "ok: did " + string.Join(" ", w); }
+    public string BotAction(string[] w, Session session) { BotDid.Add(string.Join(" ", w)); if (w[0] == "bump") Counters["corr.moved"] += 10; if (w[0] == "nothing") return "skip: nothing here to act on"; return w[0] == "bogus" ? "fail: unknown action 'bogus'" : "ok: did " + string.Join(" ", w); }
     public Dictionary<string, double> Counters = new Dictionary<string, double> { { "corr.moved", 0 }, { "dialog.outofstep", 0 } };
     public Dictionary<string, double> Metrics() { return new Dictionary<string, double>(Counters); }
     public string Name; public string AreaId { get; set; } public bool Paused { get; set; }
@@ -1870,6 +1870,11 @@ static class PrecheckTest {
         string sum = PrecheckRules.Summary(lines);
         Check(sum.StartsWith("Fix: ") && sum.Contains("hooks 80 of 88") && sum.Contains("test bot on") && sum.Contains("simulated lag on") && sum.Contains("little disk space") && sum.Contains("stash") && !sum.Contains("more") && !sum.Contains("Steam"),
             "problems are listed in one line (" + sum + ")");
+        // the bot's "precheck-expect ready-or-slow" (two copies on one machine: the background copy answers slowly)
+        string slowOnly = PrecheckRules.Summary(new List<PrecheckLine> { PrecheckRules.Delay("Round trip", 412, 0, false), PrecheckLine.ToFix("Client bot: slow connection (388 ms)", "x") });
+        Check(slowOnly == "Fix: slow connection (412 ms); Client bot: slow connection (388 ms)" && PrecheckRules.ReadyOrSlow(slowOnly) && PrecheckRules.ReadyOrSlow("Ready"), "ready-or-slow passes for Ready and when the only problems are slow-connection lines, here or on the other copy (" + slowOnly + ")");
+        Check(!PrecheckRules.ReadyOrSlow(sum) && !PrecheckRules.ReadyOrSlow("Fix: slow connection (412 ms); little disk space") && !PrecheckRules.ReadyOrSlow("Fix: little disk space") && !PrecheckRules.ReadyOrSlow("Fix: slow connection (412 ms); and 2 more")
+            && !PrecheckRules.ReadyOrSlow("") && !PrecheckRules.ReadyOrSlow(null) && !PrecheckRules.ReadyOrSlow("Fix: ") && !PrecheckRules.ReadyOrSlow("Fix: no slow connection (1 ms)"), "ready-or-slow fails for little disk space and anything else beside or instead of a slow connection");
         f["autoend"] = ""; f["umm"] = ""; f["diskmb"] = "10"; f["extra"] = "a\nb\nc";
         sum = PrecheckRules.Summary(PrecheckRules.Local(f, false));
         Check(sum.EndsWith("; and 2 more") && sum.Split(';').Length == 6, "at most five problems are named, then how many more (" + sum + ")");

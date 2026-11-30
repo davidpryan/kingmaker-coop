@@ -9,7 +9,7 @@ static class ActivityTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[activity] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Words(); Flow(); }
+        try { Words(); Expect(); Flow(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.HostWindows, true); }
         Console.WriteLine(failed == 0 ? "ACTIVITY PASSED" : "ACTIVITY: " + failed + " FAILED");
@@ -25,6 +25,14 @@ static class ActivityTest {
         Check(Activity.StopsWorld("esc") && Activity.StopsWorld("vendor") && !Activity.StopsWorld("away") && !Activity.StopsWorld(""), "a window or the Esc menu stops that world; out of focus does not by itself");
         Check(Activity.Clean("x-from-a-newer-build") == "window" && Activity.Clean(new string('z', 100)) == "" && Activity.Clean(null) == "", "unknown codes: a short one is 'a window', a long one is ignored");
         Check(Activity.HostNotice("levelup").StartsWith("The host is in level-up: their game is stopped"), "the on-screen line: " + Activity.HostNotice("levelup"));
+    }
+
+    static void Expect()
+    {
+        Check(Activity.ExpectHost("none", "").StartsWith("ok") && Activity.ExpectHost("none", "away").StartsWith("fail: the host's activity is 'away'"), "expect-host-activity none: only a focused host in the game passes");
+        Check(Activity.ExpectHost("none-or-away", "").StartsWith("ok") && Activity.ExpectHost("none-or-away", "away").StartsWith("ok") && Activity.ExpectHost("none-or-away", "away").Contains("not focused"), "none-or-away also passes for a host whose window is not focused (two copies on one machine), and says so");
+        Check(Activity.ExpectHost("none-or-away", "inventory").StartsWith("fail") && Activity.ExpectHost("none-or-away", "esc").StartsWith("fail") && Activity.ExpectHost("none-or-away", "window").StartsWith("fail"), "none-or-away still fails for a window or the Esc menu");
+        Check(Activity.ExpectHost("inventory", "inventory") == "ok: the host is in the inventory" && Activity.ExpectHost("inventory", "away").StartsWith("fail") && Activity.ExpectHost("away", "away").StartsWith("ok") && Activity.ExpectHost(null, null).StartsWith("ok"), "a code is compared as before");
     }
 
     static void Flow()

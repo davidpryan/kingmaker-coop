@@ -5726,6 +5726,27 @@ namespace KingmakerCoop
             return PrecheckLine.ToFix("sync light " + (level == 2 ? "yellow" : "red"), "Sync light " + (level == 2 ? "yellow" : "red") + ": " + text);
         }
 
+        /// <summary>
+        /// The bot's "precheck-expect ready-or-slow": true for "Ready" and for a summary whose only problems are
+        /// "slow connection (N ms)" lines, this copy's or another player's. Two copies on one machine always have one
+        /// in the background, which answers slowly. Anything else (little disk space, versions, ...) stays a failure,
+        /// and so does a list cut short ("and N more").
+        /// </summary>
+        public static bool ReadyOrSlow(string summary)
+        {
+            if (summary == "Ready") return true;
+            if (summary == null || !summary.StartsWith("Fix: ", StringComparison.Ordinal)) return false;
+            string[] parts = summary.Substring(5).Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0) return false;
+            foreach (string part in parts)
+            {
+                int at = part.IndexOf("slow connection (", StringComparison.Ordinal);
+                bool slow = at == 0 || (at > 1 && part.Substring(at - 2, 2) == ": " && part.IndexOf("; ", StringComparison.Ordinal) < 0);
+                if (!slow || !part.EndsWith(" ms)", StringComparison.Ordinal)) return false;
+            }
+            return true;
+        }
+
         /// <summary>"Ready", or "Fix: a; b; c" (strong problems first, at most five, then how many more).</summary>
         public static string Summary(List<PrecheckLine> lines)
         {

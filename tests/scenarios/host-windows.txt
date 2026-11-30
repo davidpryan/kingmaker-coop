@@ -3,19 +3,21 @@
 # Passing: every step PASS. The client's "activity" line names the host's window and its light says
 #   "the host is in the inventory (its game is stopped)"; on screen, player 2 sees one line after about 2 s.
 #   The host's FullScreenUi mode is the game's own (raised through the game's full-screen event; no window drawn).
+#   "none-or-away" also accepts a host whose window is merely not focused (two copies on one machine: one is always
+#   in the background); a window or the Esc menu still fails it. On two machines "none" is the stricter check.
 expect-instep 30
-C expect-host-activity none
+C expect-host-activity none-or-away
 H fullscreen Inventory
 wait 2
 C expect-host-activity inventory
 C activity
 H fullscreen off
 wait 2
-C expect-host-activity none
+C expect-host-activity none-or-away
 H fullscreen LevelUp
 wait 3
 C expect-host-activity levelup
 H fullscreen off
 wait 2
-C expect-host-activity none
+C expect-host-activity none-or-away
 expect-instep 20
