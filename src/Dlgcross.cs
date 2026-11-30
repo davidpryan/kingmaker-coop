@@ -1,0 +1,77 @@
+using System;
+
+namespace KingmakerCoop
+{
+    /// <summary>
+    /// Thread "dlgcross" (issue #148): in a shared conversation every player may click "continue" or an answer; a
+    /// joined player's click is asked of the host. Clicks cross (the host's player was faster) or repeat (the first
+    /// seemed to do nothing). This is the game-free part: what the host does with a request it cannot run, and when a
+    /// joined copy holds a repeated click back.
+    /// </summary>
+    public static class DialogCross
+    {
+        public enum Verdict
+        {
+            /// <summary>The answer is offered at the current line: run it.</summary>
+            Run,
+            /// <summary>"Continue" or "exit" for a line the host has already left: the wish is fulfilled; say nothing.</summary>
+            Quiet,
+            /// <summary>Not run; the asking player is told why.</summary>
+            Refuse,
+        }
+
+        public const string OverReason = "the conversation is over on the host";
+        public const string MovedOnReason = "the conversation moved on: that answer is no longer offered on the host";
+        public const string AlreadyAnsweredReason = "the host had already answered this line";
+        public const string NotOfferedReason = "that answer is not offered on the host at this line";
+
+        /// <summary>
+        /// Host: what to do with a joined player's request. <paramref name="quietCrossing"/> is the feature switch: off
+        /// gives the behaviour before #148 (every request that cannot be run is refused with the old wording).
+        /// </summary>
+        public static Verdict Host(bool answerKnown, bool conversationOpen, bool cueIsCurrent, bool systemAnswer, bool offered, bool quietCrossing, out string reason)
+        {
+            reason = null;
+            if (answerKnown && conversationOpen && cueIsCurrent && (systemAnswer || offered)) return Verdict.Run;
+            if (!quietCrossing)
+            {
+                reason = conversationOpen ? MovedOnReason : OverReason;
+                return Verdict.Refuse;
+            }
+            // "Go on" for a line that is no longer the host's (or a conversation that has ended there): already done.
+            if (answerKnown && systemAnswer && (!conversationOpen || !cueIsCurrent)) return Verdict.Quiet;
+            if (!conversationOpen) reason = OverReason;
+            else if (!cueIsCurrent) reason = AlreadyAnsweredReason;
+            else reason = NotOfferedReason;   // the same line, but this answer is not among the host's (or is unknown there)
+            return Verdict.Refuse;
+        }
+    }
+
+    /// <summary>
+    /// Joined copy: after a request for a line was sent, another click at the same line is held back until the line
+    /// changes or RepeatSeconds pass (the first is still on its way: one round trip plus the step delay).
+    /// </summary>
+    public sealed class DialogAskGate
+    {
+        public const double RepeatSeconds = 2;
+        string _cue;
+        double _at = -1000;
+
+        /// <summary>Requests sent on.</summary>
+        public int Sent { get; private set; }
+        /// <summary>Repeated clicks held back.</summary>
+        public int Held { get; private set; }
+
+        /// <summary>True: send the request for this line now. False: one for the same line went out less than RepeatSeconds ago.</summary>
+        public bool Due(string cue, double now)
+        {
+            cue = cue ?? "";
+            if (_cue == cue && now - _at < RepeatSeconds && now >= _at) { Held++; return false; }
+            _cue = cue; _at = now; Sent++;
+            return true;
+        }
+
+        /// <summary>The conversation ended or a new session began: the next click is sent whatever the line.</summary>
+        public void Forget() { _cue = null; _at = -1000; }
+    }
+}

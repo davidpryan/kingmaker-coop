@@ -1,0 +1,25 @@
+# Scenario: loot-differs - the two copies' container holds different things ON PURPOSE; the client must show and
+#   take the host's list (#142; the fault of the first two-computer session, reproduced deliberately).
+# Needs: the Oleg's Trading Post save, a container (also an empty one) within 40 m of the first party member, and
+#   something in the party inventory to model the items on (cheapest / dearest item kind; with only one kind the
+#   copies still differ, 2 against 1). Without a container fill-container answers "skip: ..." and the rest is
+#   SKIPped, not failed.
+# Passing: every step PASS. The host's container holds 2 x the cheapest kind, the client's 1 x the dearest. After
+#   the client opens it, "C loot-contents opened" must report the host's list ("host's last list ... (same)"; it
+#   FAILs when the client still holds its own). After take-all the state check is in step and "H loot-stats" does
+#   not report a pick-up that found fewer items in the host's loot ("C loot-stats": asks > 0, answered > 0).
+H assign 0 C
+wait 2
+H loot-stats reset
+C loot-stats reset
+H fill-container near 0 cheapest 2
+C fill-container near 0 dearest 1
+expect-same id 1
+C loot-chest 0
+wait 6
+C loot-contents opened
+C take-all
+wait 6
+expect-instep 30
+H loot-stats
+C loot-stats
