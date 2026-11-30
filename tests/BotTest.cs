@@ -15,7 +15,7 @@ static class BotTest
 
     public static int Run()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "cooptest-bot-" + Guid.NewGuid().ToString("N"));
+        string folder = TestTemp.New("bot");
         string auto = Path.Combine(folder, "autotest");
         Directory.CreateDirectory(auto);
         File.WriteAllText(Path.Combine(folder, "KingmakerCoop.dll"), "v1");
@@ -79,7 +79,7 @@ static class BotTest
     /// </summary>
     static void RolesAndNewerRuns()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "cooptest-bot2-" + Guid.NewGuid().ToString("N"));
+        string folder = TestTemp.New("bot2");
         string auto = Path.Combine(folder, "autotest");
         Directory.CreateDirectory(auto);
         File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
@@ -276,7 +276,7 @@ static class BotTest
     /// <summary>run.txt "scenarios: a,b,c" and "include x": scenario files one after another, a combined result, metrics per scenario.</summary>
     static void ScenariosAndMetrics()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "cooptest-bot3-" + Guid.NewGuid().ToString("N"));
+        string folder = TestTemp.New("bot3");
         string auto = Path.Combine(folder, "autotest");
         string scen = Path.Combine(folder, "scenarios");   // the mod's own scenarios folder
         Directory.CreateDirectory(Path.Combine(auto, "scenarios")); Directory.CreateDirectory(scen);
