@@ -9,3 +9,6 @@ local/
 Assembly-CSharp*.dll
 tools/replay/replay.exe
 *.exe
+t.txt
+t2.txt
+*.stub.dll
