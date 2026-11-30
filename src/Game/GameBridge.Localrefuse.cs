@@ -20,7 +20,7 @@ namespace KingmakerCoop
         /// <summary>Lines about refusals made on this copy that went to the screen (bot: "refusals-shown").</summary>
         public int LocalRefusalsShown { get { return _localRefusals.Shown; } }
 
-        bool LocalRefuseScreenBusy { get { return Time.realtimeSinceStartup - _feedbackShownAt < 1.5f; } }   // FeedbackShow's own limit
+        bool LocalRefuseScreenBusy { get { return _feedbackLines.Busy(Time.realtimeSinceStartup); } }   // FeedbackShow's own limit
 
         /// <summary>
         /// A joined player's own input was refused on this copy: say why on screen ("Co-op: " + text), at most once
