@@ -158,17 +158,63 @@ static class SpelltagTest {
         Learned();
     }
 
+    // Thread "spellcast" (step 3 of #16, issue #196): a cast made from another spell or ability.
+    static void Converts()
+    {
+        var slotSpell = new SpellRef(A); var empSlot = new SpellRef(A, 1, 2, 0);
+        // sender
+        string conv = SpellPick.CastField(Book, 0, 0, 0, slotSpell, true);
+        Check(conv == "spell:" + Book + ":0*0*0:" + A, "a converted cast names the spell it spends (" + conv + ")");
+        Check(SpellPick.CastField(Book, 0, 0, 0, empSlot, true) == "spell:" + Book + ":0*0*0:" + A + "*1*2*0", "the source keeps its metamagic numbers (the slot is found by them)");
+        Check(SpellPick.CastField("", 0, 0, 0, slotSpell, true) == "spell::0*0*0:" + A && SpellPick.CastField(null, 0, 0, 0, slotSpell, true) == "spell::0*0*0:" + A,
+            "a class-ability variant is tagged with an empty book");
+        Check(SpellPick.CastField(Book, 0, 0, 0, slotSpell, false) == Book && SpellPick.CastField("", 0, 0, 0, slotSpell, false) == "",
+            "switch off: a converted cast sends what it sent before (bare book guid, or nothing)");
+        CastTag tag;
+        Check(Spelltag.TryParseCastTag(conv, out tag) && tag.Book == Book && tag.From != null && tag.From.Equals(slotSpell) && tag.Mask == 0, "the tag reads back with its source");
+        Check(Spelltag.TryParseCastTag("spell::0*0*0:" + A, out tag) && tag.Book == "" && tag.From.Equals(slotSpell), "the tag without a book reads back with its source");
+        Check(Spelltag.TryParseCastTag(SpellPick.CastField(Book, 1, 2, 0, empSlot, true), out tag) && tag.Mask == 1 && tag.Cost == 2 && tag.From.Equals(empSlot), "a cast that carries metamagic itself keeps both sets of numbers");
+        Check(!Spelltag.IsSpellTag("item:" + A + ":3"), "an item tag is still not a spell tag");
+
+        Check(SpellConvert.Tagged(false, true, true, false) && SpellConvert.Tagged(false, true, true, true), "a spellbook cast with a spellbook source is tagged");
+        Check(SpellConvert.Tagged(false, false, false, false), "a class-ability variant that is not itself an ability of the unit is tagged");
+        Check(!SpellConvert.Tagged(false, false, false, true), "a cast that is itself an ability of the unit is found as before: not tagged");
+        Check(!SpellConvert.Tagged(true, false, false, false) && !SpellConvert.Tagged(true, true, true, false), "an item's ability keeps the item tag");
+        Check(!SpellConvert.Tagged(false, true, false, false) && !SpellConvert.Tagged(false, false, true, false), "cast and source disagree on the spellbook: not tagged");
+
+        // replaying copy
+        string why;
+        var variants = new List<string> { B, "v2" }; var cures = new List<string> { "cure1", "cure2" }; var none = new List<string>();
+        Check(SpellConvert.Kind(B, SpellPick.Slot, false, 2, variants, none, out why) == SpellConvert.Variant && why == null, "a variant of the prepared spell");
+        Check(SpellConvert.Kind("cure1", SpellPick.Slot, false, 1, none, cures, out why) == SpellConvert.Conversion && why == null, "a spontaneous conversion of the prepared spell");
+        Check(SpellConvert.Kind("cure1", SpellPick.Slot, false, 1, null, cures, out why) == SpellConvert.Conversion, "no variant list is the same as an empty one");
+        Check(SpellConvert.Kind(B, SpellPick.Slot, false, 1, variants, new List<string> { B }, out why) == SpellConvert.Variant, "in both lists: a variant");
+        Check(SpellConvert.Kind("cure1", SpellPick.Known, false, 1, none, cures, out why) == -1 && why.Contains("not prepared"),
+            "a book that prepares its spells: the source must be a ready slot, a known spell is not enough (" + why + ")");
+        Check(SpellConvert.Kind("cure1", SpellPick.Custom, false, 3, none, cures, out why) == -1 && why.Contains("used up"), "the same for a custom spell standing in for a spent slot");
+        Check(SpellConvert.Kind(B, SpellPick.Known, false, 0, variants, none, out why) == SpellConvert.Variant, "level 0 of a prepared book needs no slot");
+        Check(SpellConvert.Kind(B, SpellPick.Known, true, 3, variants, none, out why) == SpellConvert.Variant && SpellConvert.Kind(B, SpellPick.Custom, true, 5, variants, none, out why) == SpellConvert.Variant,
+            "a spontaneous book casts a variant of its known or custom spell");
+        Check(SpellConvert.Kind("other", SpellPick.Slot, false, 1, variants, none, out why) == -1 && why.Contains("not a variant of that spell"), "not among the variants: refused naming the variant (" + why + ")");
+        Check(SpellConvert.Kind("other", SpellPick.Slot, false, 1, none, cures, out why) == -1 && why.Contains("conversion"), "not among the conversions: refused naming the conversion (" + why + ")");
+        Check(SpellConvert.Kind("other", SpellPick.Slot, false, 1, variants, cures, out why) == -1 && why.Contains("variant") && why.Contains("conversion"), "neither: both named (" + why + ")");
+        Check(SpellConvert.Kind("other", SpellPick.Slot, false, 1, none, none, out why) == -1 && why.Contains("no variants and no conversions"), "a source with neither is refused (" + why + ")");
+        Check(SpellConvert.Kind(B, SpellConvert.Ability, false, 0, variants, null, out why) == SpellConvert.Variant, "a class ability's variant");
+        Check(SpellConvert.Kind("cure1", SpellConvert.Ability, false, 0, variants, cures, out why) == -1 && why.Contains("not a variant of that ability"), "an ability has no conversions, whatever list is given (" + why + ")");
+        Check(SpellConvert.Kind(B, SpellConvert.Ability, false, 0, none, null, out why) == -1 && why.Contains("no variants"), "an ability without variants is refused (" + why + ")");
+        Check(SpellConvert.Kind("", SpellPick.Slot, false, 1, variants, cures, out why) == -1 && SpellConvert.Kind(null, SpellPick.Slot, false, 1, null, null, out why) == -1 && why != null, "bad input is refused, nothing throws");
+    }
+
     // Thread "spellcast" (step 2 of #16): the field a cast order carries, and which of the copy's spells it stands for.
     static void Picks()
     {
-        Check(SpellPick.CastField(Book, 0, 0, 0, false, true) == Book && SpellPick.CastField(Book, 0, 0, 0, false, false) == Book,
+        Check(SpellPick.CastField(Book, 0, 0, 0, null, true) == Book && SpellPick.CastField(Book, 0, 0, 0, null, false) == Book,
             "a plain spellbook cast sends the bare book guid, switch on or off (unchanged from before)");
-        Check(SpellPick.CastField("", 0, 0, 0, false, true) == "" && SpellPick.CastField(null, 4, 4, 0, false, true) == "",
+        Check(SpellPick.CastField("", 0, 0, 0, null, true) == "" && SpellPick.CastField(null, 4, 4, 0, null, true) == "",
             "an ability without a spellbook sends the empty field, as before (the item tag still follows)");
-        Check(SpellPick.CastField(Book, 4, 4, 0, false, true) == "spell:" + Book + ":4*4*0:-", "a metamagic cast sends the tag");
-        Check(SpellPick.CastField(Book, 4, 4, 0, false, false) == Book, "switch off: a metamagic cast sends the bare book guid, as before");
-        Check(SpellPick.CastField(Book, 4, 4, 0, true, true) == Book && SpellPick.CastField(Book, 0, 0, 0, true, true) == Book,
-            "a converted cast (variant, spontaneous conversion) is left to step 3: bare book guid, as before");
+        Check(SpellPick.CastField(Book, 4, 4, 0, null, true) == "spell:" + Book + ":4*4*0:-", "a metamagic cast sends the tag");
+        Check(SpellPick.CastField(Book, 4, 4, 0, null, false) == Book, "switch off: a metamagic cast sends the bare book guid, as before");
+        Converts();
 
         var plain = new SpellRef(A); var emp = new SpellRef(A, 1, 2, 0); var quick = new SpellRef(A, 4, 4, 0);
         string why;
