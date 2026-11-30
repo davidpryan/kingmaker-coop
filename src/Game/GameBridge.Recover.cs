@@ -204,6 +204,17 @@ namespace KingmakerCoop
             get { return QuietMoment && !StoryBusy && !_saving && !Game.Instance.SaveManager.CommitInProgress && !Game.Instance.Player.IsInCombat; }
         }
 
+        /// <summary>#21: the game's id for the campaign in play (Player.GameId), or null while not in a game.</summary>
+        public static string CampaignIdOrNull()
+        {
+#if !COOP_STUBS
+            try { return Game.Instance != null && Game.Instance.Player != null ? Game.Instance.Player.GameId : null; }
+            catch (Exception) { return null; }
+#else
+            return null;
+#endif
+        }
+
         public string LastCoopSavePath
         {
             get
