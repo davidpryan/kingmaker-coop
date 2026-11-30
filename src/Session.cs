@@ -641,6 +641,7 @@ namespace KingmakerCoop
 
         public void Update(float dt)
         {
+            try { RescueTick(dt); } catch (Exception ex) { _rescuePending = false; _rescueSaving = false; _game.Log("Co-op: rescue save step failed: " + ex.Message); }   // #24: offline too
             if (Mode == SessionMode.Offline || _net == null)
             {
                 if (Mode == SessionMode.Offline) { _now += dt; try { RejoinTick(); } catch (Exception ex) { _game.Log("Co-op: rejoin attempt failed: " + ex.Message); } }
@@ -2940,6 +2941,7 @@ namespace KingmakerCoop
             // has not noticed the drop yet. A clean end (a goodbye either way) leaves nothing to replace.
             _rejoinOfId = retry && _welcomed && LocalId > 0 ? LocalId : 0;
             if (clean) CancelRejoin();   // a host that says goodbye is not chased; Rejoin stays offered
+            NoteHostLost(clean);   // #24: before StopFor forgets the last state check
             _byeReason = bye ?? (clean ? "" : "lost the connection");
             StopFor(clean ? "the host left the session" : "lost the host: " + why);   // no more corrections; every order runs here again; the goodbye tells a host that is still there
             LeaveNotice = (clean
@@ -2956,6 +2958,81 @@ namespace KingmakerCoop
             _rejoinUntil = _now + RejoinForSeconds; _rejoinSlowUntil = _now + Math.Max(RejoinForSeconds, RejoinSlowForSeconds);
             _nextRejoinAt = _now + RejoinFirstSeconds;
             RefreshPhase();
+        }
+
+        // ---------------------------------------------------------------- #24: the client's rescue save after losing the host
+        // The host's game is the truth, but when it crashes everything since its last save is gone, while this copy
+        // was in step up to that moment. So: once, at the first quiet moment after an unclean loss, this copy makes a
+        // normal co-op save. Client-only; nothing is sent. Game-free: IGame.BeginSave and IRecoverGame's quiet test.
+        /// <summary>Client: session time when the host was last lost without a goodbye (-1: never).</summary>
+        public double HostLostAt { get; private set; } = -1;
+        /// <summary>Client: at that moment the last state check was recent and found this copy in step (nothing, or
+        /// only values that differed in that one check), and no host save was arriving or loading.</summary>
+        public bool HostLostInStep { get; private set; }
+        /// <summary>The state check must be at most this old for "in step"; the save is made within RescueWithinSeconds or not at all.</summary>
+        public double RescueCheckMaxAgeSeconds = 60, RescueWithinSeconds = 120;
+        /// <summary>Client: rescue saves written this run, the newest one's file name ("" when not known), and the line for the mod window.</summary>
+        public int RescueSavesMade { get; private set; }
+        public string RescueSaveFile { get; private set; } = "";
+        public string RescueNotice { get; private set; } = "";
+        /// <summary>True while a rescue save is waiting for a quiet moment or being written.</summary>
+        public bool RescueBusy { get { return _rescuePending || _rescueSaving; } }
+        double _lastCheckAt = -1000, _rescueElapsed, _rescueStartedAfter, _rescueRetryAt;
+        bool _rescuePending, _rescueSaving;
+
+        void NoteHostLost(bool clean)
+        {
+            if (clean || !_welcomed) return;   // a goodbye is not a crash; a copy that was never let in has nothing in step
+            HostLostAt = _now;
+            HostLostInStep = _lastDiffCount >= 0 && _now - _lastCheckAt <= RescueCheckMaxAgeSeconds && (_lastDiffCount == 0 || _lastPersistent == 0)
+                && _incomingSave == null && !_loadingHostSave && !AreaMismatch;
+            if (_rescueSaving) return;   // one is being written already
+            _rescuePending = false; RescueNotice = "";
+            if (!FeatureSwitches.On(FeatureSwitches.Rescue) || !(_game is IRecoverGame)) return;
+            if (!HostLostInStep) { _game.Log("Co-op: the host was lost while this copy was not known to be in step; no rescue save is made"); return; }
+            _rescuePending = true; _rescueElapsed = 0; _rescueRetryAt = 0;
+        }
+
+        /// <summary>Every frame, in a session or not: make the one rescue save at the first quiet moment, then say where it is.</summary>
+        void RescueTick(float dt)
+        {
+            if (!_rescuePending && !_rescueSaving) return;
+            _rescueElapsed += dt;
+            if (_rescueSaving)
+            {
+                if (_game.SaveInProgress) return;
+                _rescueSaving = false;
+                string path = null;
+                try { var rg = _game as IRecoverGame; if (rg != null) path = rg.LastCoopSavePath; } catch (Exception) { }
+                RescueSaveFile = string.IsNullOrEmpty(path) ? "" : Path.GetFileName(path);
+                RescueSavesMade++;
+                string made = RescueSaveFile == "" ? "" : " as " + RescueSaveFile;
+                RescueNotice = "The host's game was lost; this copy saved its in-step state" + made + ". If the host's own last save is older, host from this save and let the other player join.";
+                _game.Log("Co-op: the host's game was lost; this copy saved its in-step state" + made + " (made " + (int)Math.Round(_rescueStartedAfter) + " s after the loss)");
+                return;
+            }
+            if (Mode == SessionMode.Client && _welcomed)
+            {
+                _rescuePending = false;
+                _game.Log("Co-op: back with the host before a quiet moment came; no rescue save is made");
+                return;
+            }
+            if (!FeatureSwitches.On(FeatureSwitches.Rescue)) { _rescuePending = false; return; }
+            if (_rescueElapsed > RescueWithinSeconds)
+            {
+                _rescuePending = false;
+                _game.Log("Co-op: no quiet moment within " + (int)RescueWithinSeconds + " s of losing the host (a fight, conversation or loading screen); no rescue save is made");
+                return;
+            }
+            if (_rescueElapsed < _rescueRetryAt) return;
+            bool quiet = false;
+            try { var rg = _game as IRecoverGame; quiet = rg != null && _game.InGame && !_game.StoryBusy && !_game.SaveInProgress && rg.QuietForReadySave; } catch (Exception) { }
+            if (!quiet) return;
+            bool started;
+            try { started = _game.BeginSave(); }
+            catch (Exception ex) { _rescuePending = false; _game.Log("Co-op: could not make the rescue save after losing the host: " + ex.Message); return; }
+            if (!started) { _rescueRetryAt = _rescueElapsed + 5; return; }
+            _rescuePending = false; _rescueSaving = true; _rescueStartedAfter = _rescueElapsed;
         }
 
         // ---------------------------------------------------------------- #48: connections that have not said Hello
@@ -3694,6 +3771,7 @@ namespace KingmakerCoop
             _lastHostDigest = host; _lastMyDigest = mine;
             var keys = differences.Select(KeyOf).Distinct().ToList();
             _lastDiffCount = keys.Count;
+            _lastCheckAt = _now;   // #24
             foreach (string k in _keyStreak.Keys.ToList()) if (!keys.Contains(k)) _keyStreak.Remove(k);
             foreach (string k in keys) { int n; _keyStreak.TryGetValue(k, out n); _keyStreak[k] = n + 1; }
             _lastPersistent = keys.Count(k => _keyStreak[k] >= 2);
@@ -5437,6 +5515,8 @@ namespace KingmakerCoop
         public const string CastCheck = "castcheck";
         /// <summary>Thread "clog" (#91): the host's attack, damage, healing, save and skill-check results in the joined players' combat log.</summary>
         public const string Clog = "clog";
+        /// <summary>#24: the client makes one co-op save at the first quiet moment after losing the host without a goodbye.</summary>
+        public const string Rescue = "rescue";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -5473,6 +5553,7 @@ namespace KingmakerCoop
             F(PartyMemory, "Remember who controls whom", "host", "the host keeps a small file per campaign of which player had which characters, and gives them back when that player joins a later session; off: forgotten when hosting stops"),
             F(CastCheck, "Compare spell slots and ability uses", "both", "the state check also lists, per party member, ability uses left, spell slots and known spells that differ from the host's (report only: nothing is corrected or reloaded); off: not compared"),
             F(Clog, "Host's combat log", "both", "the host's attack, damage, healing, saving-throw and skill-check results are written into the joined players' combat log, marked 'on the host' (display only); off: not sent and not written"),
+            F(Rescue, "Save this copy when the host is lost", "client", "when the host's game is lost without a goodbye (a crash, a dead connection) while your copy was in step, your copy makes one co-op save at the first quiet moment, so the newest state survives; off: no save is made"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>

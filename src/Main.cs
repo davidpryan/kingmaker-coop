@@ -837,6 +837,7 @@ namespace KingmakerCoop
         static void LeaveGUI()
         {
             if (!string.IsNullOrEmpty(_session.LeaveNotice)) GUILayout.Label(_session.LeaveNotice);
+            if (!string.IsNullOrEmpty(_session.RescueNotice)) GUILayout.Label(_session.RescueNotice);   // #24
             GUILayout.BeginHorizontal();
             if (_session.CanRejoin && !_session.Rejoining && GUILayout.Button("Rejoin " + (_session.RejoinTarget == "" ? "the host" : _session.RejoinTarget), GUILayout.Width(300)))
                 _session.Rejoin();
