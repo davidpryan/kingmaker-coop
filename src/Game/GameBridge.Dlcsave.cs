@@ -54,6 +54,8 @@ namespace KingmakerCoop
         const float DlcsaveRereadSeconds = 5f;
 
         /// <summary>This copy's DLC list (see Dlcs). Read again every few seconds until the store is ready.</summary>
+        int _dlcsaveVersion;   // rises with every DlcsaveRead
+
         List<string> DlcsaveDlcs()
         {
             if (_dlcsaveList == null || (!_dlcsaveSettled && Time.realtimeSinceStartup - _dlcsaveReadAt >= DlcsaveRereadSeconds)) DlcsaveRead();
@@ -149,6 +151,7 @@ namespace KingmakerCoop
             list.Sort(StringComparer.Ordinal);
             _dlcsaveList = list;
             _dlcsaveSettled = ready;
+            _dlcsaveVersion++;   // #152: the only place that changes the list, the reasons or "settled"
             _dlcsaveReadAt = Time.realtimeSinceStartup;
             string said = "Co-op: DLC enabled here: " + (list.Count == 0 ? "none" : string.Join(", ", list.ToArray()))
                 + (_dlcsaveStore == "" ? "" : " [store " + _dlcsaveStore + "]") + (_dlcsaveWhy.Count == 0 ? "" : " - " + string.Join("; ", DlcsaveReasons().ToArray()));
@@ -160,13 +163,20 @@ namespace KingmakerCoop
         // answers with its own. Each side words the warning for the side that lacks something.
         const string DlcsaveTopic = "dlcsave.dlc";
         string _dlcsaveSentKey;
+        int _dlcsaveSentVersion = -1;
         List<string> _dlcsaveHostList;
 
         void DlcsaveTick(Session session)
         {
             if (session == null) return;
             if (session.Mode != SessionMode.Client || !session.Welcomed) { _dlcsaveSentKey = null; if (session.Mode == SessionMode.Offline) _dlcsaveHostList = null; return; }
+            // #152: this runs every frame on a joined client. The list is read again as DlcsaveDlcs does (every few
+            // seconds until the store is ready), but the key's strings (two joins, one text per DLC, about 3 KB a
+            // frame) are only built when a read happened since the last one sent.
+            if (_dlcsaveList == null || (!_dlcsaveSettled && Time.realtimeSinceStartup - _dlcsaveReadAt >= DlcsaveRereadSeconds)) DlcsaveRead();
+            if (_dlcsaveSentKey != null && _dlcsaveSentVersion == _dlcsaveVersion) return;
             List<string> mine = DlcsaveDlcs();
+            _dlcsaveSentVersion = _dlcsaveVersion;
             string key = string.Join(",", mine.ToArray()) + "|" + _dlcsaveSettled + "|" + string.Join("\n", DlcsaveReasons().ToArray());
             if (key == _dlcsaveSentKey) return;
             _dlcsaveSentKey = key;

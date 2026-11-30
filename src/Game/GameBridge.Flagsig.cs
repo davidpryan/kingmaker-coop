@@ -70,6 +70,74 @@ namespace KingmakerCoop
             try { return flag.name; } catch (Exception) { return flag.AssetGuid; }
         }
 
+        // ---- issue #155: the other once-a-second rebuilds, behind signatures in the same way
+        //
+        // Each value below is byte for byte what GetDigest/GetFlags built before; only the rebuilding is skipped
+        // while a signature of its inputs is unchanged, so two copies on different builds still agree.
+
+        int _flagsigApplies;
+
+        /// <summary>IGame: changes whenever GetFlags would return something else: the unlocked flags' signature, and a
+        /// count of ApplyFlags calls (the only place the client's missing-blueprint additions change). 0: not known.</summary>
+        public long FlagsSignature
+        {
+            get
+            {
+                try
+                {
+                    Dictionary<BlueprintUnlockableFlag, int> unlocked = Game.Instance.Player.UnlockableFlags.UnlockedFlags;
+                    if (unlocked == null) return 0;
+                    long sig = Flagsig.Of(unlocked) ^ (long)Flagsig.Mix((ulong)_flagsigApplies + 1);
+                    return sig == 0 ? 1 : sig;
+                }
+                catch (Exception) { return 0; }
+            }
+        }
+
+        long _quietItemsSig; string _quietItemsPrint;
+
+        /// <summary>The state check's "items.print" (the fingerprint of every "guid:count", sorted).</summary>
+        string QuietItemsPrint(Dictionary<string, int> items)
+        {
+            long sig = Flagsig.OfCounts(items);
+            if (_quietItemsPrint == null || sig != _quietItemsSig)
+            {
+                _quietItemsPrint = Fingerprint(items.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + ":" + kv.Value));
+                _quietItemsSig = sig;
+            }
+            return _quietItemsPrint;
+        }
+
+        long _quietQuestsSig; string _quietQuestsPrint;
+
+        /// <summary>The state check's "story.quests" (count and fingerprint of every quest's and objective's
+        /// "guid=state", sorted). The signature folds each one's blueprint (by identity: blueprints live as long as
+        /// the game runs) with its state as a number, and tells quests from objectives.</summary>
+        string QuietQuestsPrint(Kingmaker.AreaLogic.QuestSystem.QuestBook book)
+        {
+            var sum = new Sigsum();
+            foreach (var quest in book.Quests)
+            {
+                sum.Add(((ulong)(uint)System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(quest.Blueprint) << 1) | 1, (ulong)(uint)(int)quest.State);
+                foreach (var objective in quest.Objectives)
+                    sum.Add((ulong)(uint)System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(objective.Blueprint) << 1, (ulong)(uint)(int)objective.State);
+            }
+            long sig = sum.Value;
+            if (_quietQuestsPrint == null || sig != _quietQuestsSig)
+            {
+                var quests = new List<string>();
+                foreach (var quest in book.Quests)
+                {
+                    quests.Add(quest.Blueprint.AssetGuid + "=" + quest.State);
+                    foreach (var objective in quest.Objectives) quests.Add(objective.Blueprint.AssetGuid + "=" + objective.State);
+                }
+                quests.Sort(StringComparer.Ordinal);
+                _quietQuestsPrint = quests.Count + ":" + Fingerprint(quests);
+                _quietQuestsSig = sig;
+            }
+            return _quietQuestsPrint;
+        }
+
         FlagsigWatch _flagsigDigest;
         List<string> _flagsigSorted;   // "guid=value" of every unlocked flag, sorted (ordinal): valid while the signature holds
         string _flagsigPrint;          // count + ":" + Fingerprint of _flagsigSorted

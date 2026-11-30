@@ -31,6 +31,15 @@ namespace KingmakerCoop
     //       hp <n> = the host lowers the new unit to n hit points (clients get it through the usual copy)
     //   find-unit-bp <name part> [vendor]     up to 15 "name guid faction" entries; vendor: only vendor blueprints
     //   spawn-stock                           the goods of the unit last spawned, on this copy (fingerprint as vendor-stock)
+    //   spawn-check                           where the unit last spawned is on this copy and on the others (#179): "state
+    //                                         here|waiting|hidden|gone"; fails when it is missing on a copy (naming "one copy
+    //                                         only"), skips while every copy still waits to add it (the game is paused)
+    //
+    // #179: the game adds a new unit to the area only on a tick of the entity creator, which the pause mode does not
+    // run. A unit spawned while paused is "made" but not among the area's units until the game is unpaused. Each copy
+    // watches its last spawned unit once a second (BotspawnTick), logs one line when it enters, is hidden or goes, and
+    // tells the others (game message "botspawn.state": id, state), so spawn-check can name a unit that is on one copy only.
+    // `spawn vendor` now takes the plainest vendor blueprint (Spawnwatch.Unsuitable / Extras), not the first by name.
     //
     // Game message "botspawn" (host -> clients): id, bp, x, y, z, side, area. A client acts on it ONLY while its own
     // test bot is running a run (GameBridge.BotRunning, set by Main from the TestBot); a normal player's copy logs
@@ -65,6 +74,7 @@ namespace KingmakerCoop
         {
             if (w[0] == "find-unit-bp") return BotspawnLib.Find(w);
             if (w[0] == "spawn-stock") return BotspawnStock(session);
+            if (w[0] == "spawn-check") return BotspawnCheck(session);
             if (w[0] != "spawn") return null;
             if (w.Length < 2) return "fail: spawn <blueprint name|guid|enemy|vendor> [near <member>] [dist <m>] [enemy|neutral|asis] [hp <n>]";
             if (session.Mode == SessionMode.Client) return "fail: only the host spawns (clients make the host's unit under its id)";
@@ -101,6 +111,7 @@ namespace KingmakerCoop
             if (made == null) return "fail: the game made no unit for " + bp.name;
             if (hp > 0 && made.MaxHP > hp) made.Damage = made.MaxHP - hp;
             _botspawnLastId = made.UniqueId; _botspawnMade++;
+            BotspawnWatch(made, made.UniqueId);
 
             if (session.Mode == SessionMode.Host)
                 Session.SendGame("botspawn", new Dictionary<string, string>
@@ -112,7 +123,8 @@ namespace KingmakerCoop
             return "ok: spawned " + bp.name + " id " + made.UniqueId + " enemy=" + (made.IsPlayersEnemy ? "yes" : "no") + " hp " + made.HPLeft + "/" + made.MaxHP + " cr " + bp.CR
                 + " vendor-stock=" + BotspawnStockCount(made) + " loot=" + BotspawnLootCount(made) + " stack(s), "
                 + (member.Position - pos).magnitude.ToString("0.0", inv) + " m from " + member.CharacterName
-                + (session.Mode == SessionMode.Host ? "; clients were told" : "") + (ConfirmWaitingToEnter(made) ? " (the game adds it to the area on its next unpaused tick)" : "");
+                + (session.Mode == SessionMode.Host ? "; clients were told" : "") + (BotspawnLib.LastChoice != "" && w[1] == "vendor" ? "; " + BotspawnLib.LastChoice : "")
+                + (ConfirmWaitingToEnter(made) ? (ConfirmPaused ? " (NOT in the area yet: the game is paused, mode " + game.CurrentMode + "; it enters when unpaused)" : " (the game adds it to the area on its next unpaused tick)") : "");
         }
 
         /// <summary>The spawn itself, the same on the host and on a client: the cheat's call, then the side.</summary>
@@ -153,6 +165,30 @@ namespace KingmakerCoop
                 return false;
             }
 
+            /// <summary>What `spawn vendor` last said about its choice (for the answer of spawn).</summary>
+            internal static string LastChoice = "";
+
+            /// <summary>Class names of the components on the blueprint and on the facts it adds.</summary>
+            internal static List<string> ComponentNames(BlueprintUnit bp)
+            {
+                var names = new List<string>();
+                if (bp == null) return names;
+                if (bp.ComponentsArray != null) foreach (BlueprintComponent c in bp.ComponentsArray) if (c != null) names.Add(c.GetType().Name);
+                if (bp.AddFacts != null)
+                    foreach (var fact in bp.AddFacts)
+                        if (fact != null && fact.ComponentsArray != null) foreach (BlueprintComponent c in fact.ComponentsArray) if (c != null) names.Add(c.GetType().Name);
+                return names;
+            }
+
+            /// <summary>Why this blueprint is a poor test unit (a component that can remove or hide it, a brain that runs away, no model); null: nothing known against it.</summary>
+            internal static string Unsuitable(BlueprintUnit bp)
+            {
+                var brain = new List<string>();
+                if (bp.Brain != null && bp.Brain.Actions != null) foreach (var action in bp.Brain.Actions) if (action != null) brain.Add(action.GetType().Name);
+                bool body = bp.CustomizationPreset != null || (bp.Prefab != null && !string.IsNullOrEmpty(bp.Prefab.AssetId));
+                return Spawnwatch.Unsuitable(ComponentNames(bp), brain, body);
+            }
+
             /// <summary>The blueprint a word names: "enemy", "vendor", a guid, an exact name, or the only name containing it. Never a guess.</summary>
             internal static BlueprintUnit Blueprint(string word, out string why)
             {
@@ -181,8 +217,14 @@ namespace KingmakerCoop
                 exact.Sort(order); partial.Sort(order);
                 if (word == "vendor")
                 {
-                    if (exact.Count == 0) why = "skip: no unit blueprint carries AddVendorItems with a loot table";
-                    return exact.Count == 0 ? null : exact[0];   // the same on every run: first by name, then guid
+                    if (exact.Count == 0) { why = "skip: no unit blueprint carries AddVendorItems with a loot table"; return null; }
+                    // #179: the plainest one that nothing speaks against (the same on every run and every copy), not the first by name
+                    var rated = exact.Select(b => new KeyValuePair<BlueprintUnit, string>(b, Unsuitable(b))).ToList();
+                    rated.Sort((x, y) => Spawnwatch.Compare(x.Value == null, Spawnwatch.Extras(ComponentNames(x.Key)), x.Key.name, x.Key.AssetGuid, y.Value == null, Spawnwatch.Extras(ComponentNames(y.Key)), y.Key.name, y.Key.AssetGuid));
+                    int poor = rated.Count(r => r.Value != null);
+                    LastChoice = "chosen among " + rated.Count + " vendor blueprint(s) as the plainest (" + Spawnwatch.Extras(ComponentNames(rated[0].Key)) + " other component(s)); " + poor + " passed over"
+                        + (rated[0].Value != null ? "; none is free of doubt, this one: " + rated[0].Value : "");
+                    return rated[0].Key;
                 }
                 if (exact.Count == 1) return exact[0];
                 List<BlueprintUnit> many = exact.Count > 1 ? exact : partial;
@@ -207,9 +249,12 @@ namespace KingmakerCoop
                     found.Add(bp);
                 }
                 found.Sort((a, b) => { int c = string.CompareOrdinal(a.name, b.name); return c != 0 ? c : string.CompareOrdinal(a.AssetGuid, b.AssetGuid); });
+                if (vendorsOnly)   // #179: in the order `spawn vendor` chooses (plainest first)
+                    found.Sort((x, y) => Spawnwatch.Compare(Unsuitable(x) == null, Spawnwatch.Extras(ComponentNames(x)), x.name, x.AssetGuid, Unsuitable(y) == null, Spawnwatch.Extras(ComponentNames(y)), y.name, y.AssetGuid));
                 return "ok: " + found.Count + (vendorsOnly ? " vendor" : "") + " unit blueprint(s) named like '" + part + "'" + (found.Count == 0 ? "" : ": "
                     + string.Join("; ", found.Take(15).Select(b => b.name + " " + b.AssetGuid + " " + (b.Faction != null ? b.Faction.name : "no-faction") + " cr" + b.CR
-                        + (IsVendor(b, true) ? " own-stock" : IsVendor(b, false) ? " shared-stock" : "")).ToArray()) + (found.Count > 15 ? "; ..." : ""));
+                        + (IsVendor(b, true) ? " own-stock" : IsVendor(b, false) ? " shared-stock" : "")
+                        + (vendorsOnly ? " extras=" + Spawnwatch.Extras(ComponentNames(b)) + (Unsuitable(b) != null ? " (poor test unit: " + Unsuitable(b) + ")" : "") : "")).ToArray()) + (found.Count > 15 ? "; ..." : ""));
             }
         }
 
@@ -218,12 +263,110 @@ namespace KingmakerCoop
         {
             if (_botspawnLastId == "") return "fail: nothing was spawned on this copy";
             UnitEntityData unit = FindUnit(_botspawnLastId);
-            if (unit == null) return "fail: the spawned unit " + _botspawnLastId + " is not in this area";
+            if (unit == null || !unit.IsInGame || BotspawnStateNow() != Spawnwatch.Here)
+            {
+                // #179: say which of "never entered (paused)", "switched out of the game" and "destroyed" it is
+                string state = BotspawnStateNow();
+                if (state == Spawnwatch.Waiting) return "skip: " + BotspawnWhy(state) + " (spawned unit " + _botspawnLastId + ")";
+                if (state != Spawnwatch.Here && state != Spawnwatch.None) return "fail: " + BotspawnWhy(state) + " (spawned unit " + _botspawnLastId + ")";
+                if (unit == null) return "fail: the spawned unit " + _botspawnLastId + " is not in this area";
+            }
             if (VendorPart(unit) == null) return "skip: " + unit.CharacterName + " (" + unit.Blueprint.name + ") is not a vendor";
             Dictionary<string, int> counts = VendorCounts(unit, true);
             var shown = counts.OrderBy(kv => kv.Key, StringComparer.Ordinal).Take(12).Select(kv => kv.Value + " x " + VendorBlueprintName(kv.Key)).ToArray();
             return "ok: " + unit.CharacterName + " (" + unit.Blueprint.name + ") on the " + session.Mode.ToString().ToLowerInvariant() + ": " + counts.Count + " kind(s), " + counts.Values.Sum()
                 + " item(s), fingerprint " + VendorFingerprint(counts) + (shown.Length > 0 ? "; " + string.Join(", ", shown) + (counts.Count > shown.Length ? ", ..." : "") : "");
+        }
+
+        // ---------------------------------------------------------------- #179: where the spawned unit is, on every copy
+
+        UnitEntityData _botspawnUnit;          // the unit last spawned on this copy (kept as an object: it may not be in the area)
+        string _botspawnHostId = "", _botspawnArea = "", _botspawnState = "";
+        float _botspawnMadeAt, _botspawnNextLook;
+        readonly Dictionary<int, string> _botspawnPeers = new Dictionary<int, string>();   // player -> its last reported state for _botspawnHostId
+
+        void BotspawnWatch(UnitEntityData made, string hostId)
+        {
+            _botspawnUnit = made; _botspawnHostId = hostId ?? ""; _botspawnArea = AreaId; _botspawnState = "";
+            _botspawnMadeAt = Time.realtimeSinceStartup; _botspawnNextLook = 0f;
+            _botspawnPeers.Clear();
+            BotspawnLook(true);
+        }
+
+        /// <summary>This copy's state of its last spawned unit (Spawnwatch words).</summary>
+        string BotspawnStateNow()
+        {
+            UnitEntityData u = _botspawnUnit;
+            if (u == null || Game.Instance == null || AreaId != _botspawnArea) return Spawnwatch.None;
+            bool inArea = false;
+            foreach (UnitEntityData x in Game.Instance.State.Units) if (ReferenceEquals(x, u)) { inArea = true; break; }
+            return Spawnwatch.State(true, ConfirmWaitingToEnter(u), inArea, u.IsInGame, u.Destroyed || u.ShouldBeDestroyed || u.ShouldFadeOutViewAndDestroy);
+        }
+
+        string BotspawnWhy(string state)
+        {
+            UnitEntityData u = _botspawnUnit;
+            Game game = Game.Instance;
+            string name = u == null ? "the unit" : u.CharacterName + " (" + (u.Blueprint != null ? u.Blueprint.name : "?") + ")";
+            return Spawnwatch.Explain(state, name, ConfirmPaused, game != null ? game.CurrentMode.ToString() : "?", u != null && (u.Destroyed || u.ShouldBeDestroyed || u.ShouldFadeOutViewAndDestroy));
+        }
+
+        /// <summary>Looks at the spawned unit; on a change logs one line and tells the other copies.</summary>
+        void BotspawnLook(bool tell)
+        {
+            if (_botspawnUnit == null) return;
+            if (AreaId != _botspawnArea) { _botspawnUnit = null; _botspawnState = ""; _botspawnPeers.Clear(); return; }   // left the area: nothing to watch
+            string now = BotspawnStateNow();
+            bool changed = now != _botspawnState;
+            if (changed)
+            {
+                string line = Spawnwatch.Change(_botspawnState, now, _botspawnHostId, BotspawnWhy(now), Time.realtimeSinceStartup - _botspawnMadeAt);
+                if (line != null) Log("Co-op: test bot: " + line);
+                _botspawnState = now;
+            }
+            if ((changed || tell) && Session != null && Session.Mode != SessionMode.Offline && _botspawnHostId != "")
+                Session.SendGame("botspawn.state", new Dictionary<string, string> { { "id", _botspawnHostId }, { "state", now } });
+        }
+
+        /// <summary>Called from the game tick (one line there). Nothing to do unless this copy's bot spawned a unit.</summary>
+        void BotspawnTick()
+        {
+            if (_botspawnUnit == null) return;
+            float t = Time.realtimeSinceStartup;
+            if (t < _botspawnNextLook) return;
+            _botspawnNextLook = t + 1f;
+            BotspawnLook(false);
+        }
+
+        /// <summary>Another copy says where the unit is there. Kept only for the unit this copy watches.</summary>
+        void OnBotspawnState(Dictionary<string, string> v, int fromPlayer)
+        {
+            if (_botspawnUnit == null || Value(v, "id") != _botspawnHostId) return;
+            string state = Value(v, "state"), before;
+            _botspawnPeers.TryGetValue(fromPlayer, out before);
+            _botspawnPeers[fromPlayer] = state;
+            if (before == state || Session == null) return;
+            bool hereNow = _botspawnState == Spawnwatch.Here || _botspawnState == Spawnwatch.Waiting;
+            if ((state == Spawnwatch.Gone || state == Spawnwatch.Hidden) && hereNow)
+                Log("Co-op: test bot: the spawned unit " + _botspawnHostId + " is " + state + " on " + (fromPlayer == Session.HostId ? "the host" : "player " + fromPlayer) + "'s copy but " + _botspawnState + " on this one (on one copy only)");
+        }
+
+        /// <summary>spawn-check: where the unit last spawned is, here and on the other copies.</summary>
+        string BotspawnCheck(Session session)
+        {
+            if (_botspawnLastId == "" || _botspawnUnit == null) return "fail: state none: nothing was spawned on this copy in this area";
+            BotspawnLook(true);   // the others hear this copy's state now, for their own spawn-check
+            string me = session.Mode == SessionMode.Host ? "the host" : session.Mode == SessionMode.Client ? "this client" : "this copy";
+            var others = new List<KeyValuePair<string, string>>();
+            foreach (var kv in _botspawnPeers) others.Add(new KeyValuePair<string, string>(kv.Key == Session.HostId ? "the host" : "player " + kv.Key, kv.Value));
+            return Spawnwatch.Check(me, _botspawnState, BotspawnWhy(_botspawnState), others);
+        }
+
+        /// <summary>For the vendor search's "no vendor" answer: a spawned unit that is made but not in the game explains itself.</summary>
+        string BotspawnNote()
+        {
+            string state = BotspawnStateNow();
+            return state == Spawnwatch.None || state == Spawnwatch.Here ? "" : "; the bot's spawned unit: " + BotspawnWhy(state);
         }
 
         /// <summary>
@@ -278,8 +421,11 @@ namespace KingmakerCoop
             UnitEntityData made = MakeHostUnit(hostId, bp, new Vector3(x, y, z), Value(v, "side"), out why);
             if (made == null) { Log("Co-op: test bot: " + why); return; }
             _botspawnLastId = made.UniqueId; _botspawnMade++;
+            BotspawnWatch(made, hostId);
             Log("Co-op: test bot: made the host's test unit " + bp.name + " (host id " + hostId + ", here " + made.UniqueId + ", side " + Value(v, "side") + ")");
         }
+#else
+        void BotspawnTick() { }
 #endif
     }
 }

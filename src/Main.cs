@@ -138,6 +138,22 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// Spell preparation (issue #198, step 1 of #15, switch "spellprep"): what a joined player prepares goes to the host.
+        /// Checked signatures (2.1.7b, all public, not virtual, on Kingmaker.UnitLogic.Spellbook): bool Memorize(AbilityData data,
+        /// SpellSlot slot), void ForgetMemorized(SpellSlot spell), void SwapSlots(SpellSlot s1, SpellSlot s2),
+        /// void AddCustomSpell(AbilityData abilityData), void RemoveCustomSpell(AbilityData abilityData). Postfixes only.
+        /// </summary>
+        static void InstallSpellprepHooks(HarmonyInstance harmony)
+        {
+            Type book = typeof(Kingmaker.UnitLogic.Spellbook);
+            Hook(harmony, "spell preparation, memorize (a player's prepared spells would stay on their copy)", book, "Memorize", new[] { typeof(Kingmaker.UnitLogic.Abilities.AbilityData), typeof(Kingmaker.UnitLogic.SpellSlot) }, "NothingPrefix", false, "SpellprepMemorizePostfix");
+            Hook(harmony, "spell preparation, forget", book, "ForgetMemorized", new[] { typeof(Kingmaker.UnitLogic.SpellSlot) }, "NothingPrefix", false, "SpellprepForgetPostfix");
+            Hook(harmony, "spell preparation, move to another slot", book, "SwapSlots", new[] { typeof(Kingmaker.UnitLogic.SpellSlot), typeof(Kingmaker.UnitLogic.SpellSlot) }, "NothingPrefix", false, "SpellprepSwapPostfix");
+            Hook(harmony, "spell preparation, metamagic spell written", book, "AddCustomSpell", new[] { typeof(Kingmaker.UnitLogic.Abilities.AbilityData) }, "NothingPrefix", false, "SpellprepCustomAddPostfix");
+            Hook(harmony, "spell preparation, metamagic spell removed", book, "RemoveCustomSpell", new[] { typeof(Kingmaker.UnitLogic.Abilities.AbilityData) }, "NothingPrefix", false, "SpellprepCustomRemovePostfix");
+        }
+
+        /// <summary>
         /// Copying a scroll or recipe (issue #90, switch "copyitem"): a joined player's copy is done by the host's game.
         /// Checked signature: CopyItem.Copy(ItemEntity item, UnitEntityData unit), public, not virtual, returns bool
         /// (declared on the base only, so CopyScroll and CopyRecipe both pass through it).
@@ -385,6 +401,7 @@ namespace KingmakerCoop
             Safely("InstallSeenHooks", () => InstallSeenHooks(harmony));
             Safely("InstallTogglesHooks", () => InstallTogglesHooks(harmony));
             Safely("InstallCopyitemHooks", () => InstallCopyitemHooks(harmony));
+            Safely("InstallSpellprepHooks", () => InstallSpellprepHooks(harmony));
             Safely("InstallPartsHooks", () => InstallPartsHooks(harmony));
             Safely("InstallLanesHooks", () => InstallLanesHooks(harmony));
             Safely("InstallConfirmHooks", () => InstallConfirmHooks(harmony));
@@ -1835,6 +1852,19 @@ namespace KingmakerCoop
             }
             catch (Exception ex) { Main.Bridge.Log("Copy hook failed: " + ex.Message); return true; }
         }
+#endif
+
+#if !COOP_STUBS
+        // Thread "spellprep" (#198): the five ways the spellbook window changes what is prepared or written.
+        static void SpellprepChanged(Kingmaker.UnitLogic.Spellbook book)
+        {
+            try { Main.Bridge.OnSpellbookChanged(book); } catch (Exception ex) { Main.Bridge.Log("Spell preparation hook failed: " + ex.Message); }
+        }
+        static void SpellprepMemorizePostfix(Kingmaker.UnitLogic.Spellbook __instance, bool __result) { if (__result) SpellprepChanged(__instance); }
+        static void SpellprepForgetPostfix(Kingmaker.UnitLogic.Spellbook __instance) { SpellprepChanged(__instance); }
+        static void SpellprepSwapPostfix(Kingmaker.UnitLogic.Spellbook __instance) { SpellprepChanged(__instance); }
+        static void SpellprepCustomAddPostfix(Kingmaker.UnitLogic.Spellbook __instance) { SpellprepChanged(__instance); }
+        static void SpellprepCustomRemovePostfix(Kingmaker.UnitLogic.Spellbook __instance) { SpellprepChanged(__instance); }
 #endif
 
 #if !COOP_STUBS
