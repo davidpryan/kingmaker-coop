@@ -212,9 +212,33 @@ namespace KingmakerCoop.Net
 
         public static bool IsHostDecided(CommandKind kind) { return (byte)kind >= 20; }
 
+        /// <summary>Bytes a SaveChunk message adds to its piece: the type and the length.</summary>
+        public const int SaveChunkHeaderBytes = 5;
+
+        /// <summary>
+        /// #154: the same bytes as Encode of a SaveChunk holding the next count bytes of source, read straight into
+        /// the message (one array of the piece's size, no copies). Throws when source ends early.
+        /// </summary>
+        public static byte[] EncodeSaveChunk(Stream source, int count)
+        {
+            if (count < 0 || count > SaveChunkBytes) throw new ArgumentOutOfRangeException("count");
+            var data = new byte[SaveChunkHeaderBytes + count];
+            data[0] = (byte)MsgType.SaveChunk;
+            data[1] = (byte)count; data[2] = (byte)(count >> 8); data[3] = (byte)(count >> 16); data[4] = (byte)(count >> 24);
+            int at = SaveChunkHeaderBytes;
+            while (at < data.Length)
+            {
+                int n = source.Read(data, at, data.Length - at);
+                if (n <= 0) throw new EndOfStreamException("the file ended " + (data.Length - at) + " bytes early");
+                at += n;
+            }
+            return data;
+        }
+
         public static byte[] Encode(Message m)
         {
-            using (var ms = new MemoryStream())
+            // #154: a save piece gets its final size at once instead of doubling up to it
+            using (var ms = m.Type == MsgType.SaveChunk && m.Bytes != null ? new MemoryStream(m.Bytes.Length + 16) : new MemoryStream())
             using (var w = new BinaryWriter(ms, Encoding.UTF8))
             {
                 w.Write((byte)m.Type);

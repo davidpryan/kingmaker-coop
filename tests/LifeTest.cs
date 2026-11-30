@@ -259,6 +259,7 @@ static class LifeTest
             simulated += HostAtMenu();
             simulated += QuickReconnectTest.Run(Check);
             simulated += ReadySpacingTest.Run(Check);
+            simulated += SavestreamTest.Run(Check);
         }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine((failed == 0 ? "LIFE PASSED" : "LIFE: " + failed + " FAILED") + (known > 0 ? ", " + known + " KNOWN" : "")
@@ -932,5 +933,235 @@ static class ReadySpacingTest
             r.Stop(); simulated += r.T;
         }
         return simulated;
+    }
+}
+
+/// <summary>An in-memory link whose bulk lane carries only BulkPerPoll bytes per frame and reports what waits (#154),
+/// so the host's pacing against MaxBulkQueuedBytes is exercised. Payloads are handed over without a copy.</summary>
+class PacedLink : ITransport, ISendLanes
+{
+    public PacedLink Other; public int OtherConn; public bool Up = true; public long BulkPerPoll = 512 * 1024;
+    public readonly Queue<NetEvent> In = new Queue<NetEvent>();
+    readonly Queue<byte[]> _bulk = new Queue<byte[]>(); long _bulkBytes;
+    public int ConnectionCount { get { return Up ? 1 : 0; } }
+    public void Poll()
+    {
+        long budget = BulkPerPoll;
+        while (Up && _bulk.Count > 0 && budget > 0) { byte[] p = _bulk.Dequeue(); _bulkBytes -= p.Length; budget -= p.Length; Deliver(p); }
+    }
+    void Deliver(byte[] payload) { Other.In.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = OtherConn, Data = payload }); }
+    public bool TryDequeue(out NetEvent e) { if (In.Count > 0) { e = In.Dequeue(); return true; } e = null; return false; }
+    public void Send(int conn, byte[] payload) { if (Up) Deliver(payload); }
+    public void SendBulk(int conn, byte[] payload) { if (!Up) return; _bulk.Enqueue(payload); _bulkBytes += payload.Length; }
+    public long BulkBytesWaiting(int conn) { return _bulkBytes; }
+    public void Disconnect(int conn)
+    {
+        if (!Up) return;
+        Up = false; Other.Up = false; _bulk.Clear(); _bulkBytes = 0;
+        Other.In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = OtherConn });
+        In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = Other.OtherConn });
+    }
+    public void Dispose() { Disconnect(0); }
+    public static PacedLink[] Pair()
+    {
+        var h = new PacedLink(); var c = new PacedLink();
+        h.Other = c; c.Other = h; h.OtherConn = 0; c.OtherConn = 1;
+        h.In.Enqueue(new NetEvent { Kind = NetEventKind.Connected, ConnId = 1 });
+        c.In.Enqueue(new NetEvent { Kind = NetEventKind.Connected, ConnId = 0 });
+        return new[] { h, c };
+    }
+}
+
+/// <summary>Issue #154: the save handoff streams the file (the host reads a piece when the lane has room, the client
+/// writes each piece to the .part file) instead of holding the save several times in memory. No ports.</summary>
+static class SavestreamTest
+{
+    static Action<bool, string> Check;
+    static readonly System.Reflection.MethodInfo AllocatedBytes = typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread", Type.EmptyTypes);
+    static long Allocated() { return AllocatedBytes != null ? (long)AllocatedBytes.Invoke(null, null) : 0; }
+
+    class Rig
+    {
+        public FakeGame HG = new FakeGame("h"), CG = new FakeGame("c");
+        public Session H, C; public PacedLink[] Pair = PacedLink.Pair();
+        public long HostPeak, ClientPeak, HostTotal, ClientTotal; public double HostWorstMs, ClientWorstMs; public int Frames;
+        public Rig()
+        {
+            FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true);
+            H = new Session(HG) { AutoSendSaves = false }; C = new Session(CG);
+            H.StartHost(Pair[0], "H", "hosting"); C.Join(Pair[1], "Cleo", "joining");
+            Step(20, () => C.Welcomed); Step(2, null);
+        }
+        public void Step(double seconds, Func<bool> done)
+        {
+            var w = new System.Diagnostics.Stopwatch();
+            for (double t = 0; t < seconds && (done == null || !done()); t += 1 / 60.0)
+            {
+                long a = Allocated(); w.Restart(); H.Update(1 / 60f); double hms = w.Elapsed.TotalMilliseconds;
+                long b = Allocated(); w.Restart(); C.Update(1 / 60f); double cms = w.Elapsed.TotalMilliseconds;
+                long c = Allocated();
+                HostPeak = Math.Max(HostPeak, b - a); ClientPeak = Math.Max(ClientPeak, c - b); HostTotal += b - a; ClientTotal += c - b;
+                HostWorstMs = Math.Max(HostWorstMs, hms); ClientWorstMs = Math.Max(ClientWorstMs, cms); Frames++;
+            }
+        }
+        public void Measure() { HostPeak = ClientPeak = HostTotal = ClientTotal = 0; HostWorstMs = ClientWorstMs = 0; Frames = 0; }
+        public string Got { get { return Path.Combine(CG.SaveFolder, Session.ReceivedSaveFile); } }
+        public bool PartLeft { get { return Directory.GetFiles(CG.SaveFolder).Any(f => f.EndsWith(".part")); } }
+        public string WriteSave(string name, int bytes, int seed)
+        {
+            var data = new byte[bytes]; new Random(seed).NextBytes(data);
+            string path = Path.Combine(HG.SaveFolder, name); File.WriteAllBytes(path, data); return path;
+        }
+        public void Stop() { C.Stop(); H.Stop(); }
+    }
+
+    static string Sha(string path)
+    {
+        using (var sha = System.Security.Cryptography.SHA1.Create()) using (var f = File.OpenRead(path))
+            return BitConverter.ToString(sha.ComputeHash(f));
+    }
+
+    public static double Run(Action<bool, string> check)
+    {
+        Check = (ok, what) => check(ok, "savestream: " + what);
+        Wire(); Big(); HostGoes(); Replaced(); RecipientGoes(); FileChanges();
+        return 0;
+    }
+
+    static void Wire()
+    {
+        bool same = true;
+        foreach (int n in new[] { 0, 1, 1000, Protocol.SaveChunkBytes })
+        {
+            var data = new byte[n]; new Random(n).NextBytes(data);
+            byte[] a = Protocol.Encode(new Message { Type = MsgType.SaveChunk, Bytes = data });
+            byte[] b = Protocol.EncodeSaveChunk(new MemoryStream(data), n);
+            same &= a.SequenceEqual(b) && b.Length == n + Protocol.SaveChunkHeaderBytes && Protocol.Decode(b).Bytes.SequenceEqual(data);
+        }
+        Check(same, "a piece read straight from the file is byte for byte the SaveChunk message as before");
+        bool threw = false;
+        try { Protocol.EncodeSaveChunk(new MemoryStream(new byte[10]), 11); } catch (EndOfStreamException) { threw = true; }
+        Check(threw, "a file that ends early is an error, not a short piece");
+    }
+
+    /// <summary>A 20 MB save: intact on the client, and neither copy allocates more than a few pieces in any one frame.</summary>
+    static void Big()
+    {
+        const int size = 20 * 1024 * 1024 + 12345;
+        var r = new Rig();
+        try
+        {
+            r.C.AutoLoadSaves = false;   // the stand-in game's load reads the whole file into memory; the real load is the game's own
+            string path = r.WriteSave("Big.zks", size, 7);
+            File.WriteAllBytes(r.Got, new byte[] { 9 });   // a stale earlier transfer gets replaced
+            r.Step(1, null); r.Measure();
+            long gcBefore = GC.CollectionCount(2);
+            {   // the call that starts the handoff counts as a host frame (before #154 it read and encoded the whole save)
+                long a0 = Allocated(); var w0 = System.Diagnostics.Stopwatch.StartNew();
+                r.H.SendLatestSave();
+                r.HostWorstMs = w0.Elapsed.TotalMilliseconds; r.HostPeak = r.HostTotal = Allocated() - a0;
+            }
+            r.Step(60, () => r.C.SaveNotice.StartsWith("Received"));
+            r.Step(1, null);
+            Check(File.Exists(r.Got) && new FileInfo(r.Got).Length == size && Sha(r.Got) == Sha(path), "a 20 MB save arrives intact (" + r.C.SaveNotice + ")");
+            Check(!r.PartLeft && Directory.GetFiles(r.CG.SaveFolder).Length == 1, "no partial file is left on the client");
+            Check(r.H.SaveNotice.StartsWith("Sent") && !r.H.HandoffPending, "the host ends at 'Sent' and waits for nothing (" + r.H.SaveNotice + ")");
+            Console.WriteLine("info [savestream] 20 MB save over " + r.Frames + " frames: host allocated " + (r.HostTotal / 1048576.0).ToString("0.0") + " MB in all, at most " + (r.HostPeak / 1024) + " KB in one frame, longest frame " + r.HostWorstMs.ToString("0.0")
+                + " ms; client " + (r.ClientTotal / 1048576.0).ToString("0.0") + " MB in all, at most " + (r.ClientPeak / 1024) + " KB in one frame, longest frame " + r.ClientWorstMs.ToString("0.0") + " ms; gen-2 collections " + (GC.CollectionCount(2) - gcBefore));
+            if (AllocatedBytes != null)
+            {
+                // Before #154: about 80 MB on the host in the one frame the save was ready, and 20 MB or more in the client's last frame.
+                Check(r.HostPeak < 1024 * 1024, "the host allocates under 1 MB in any one frame (" + (r.HostPeak / 1024) + " KB; it was four times the save)");
+                Check(r.ClientPeak < 1024 * 1024, "the client allocates under 1 MB in any one frame (" + (r.ClientPeak / 1024) + " KB; its last frame held the whole save)");
+                Check(r.HostTotal < size * 3L / 2 && r.ClientTotal < size * 3L / 2, "in all, each copy allocates under 1.5 times the save (host " + (r.HostTotal / 1048576) + " MB, client " + (r.ClientTotal / 1048576) + " MB; it was 4 and 5 times)");
+            }
+            Check(r.HostWorstMs < 100 && r.ClientWorstMs < 100, "no frame of the handoff takes 100 ms in the session code (host " + r.HostWorstMs.ToString("0.0") + " ms, client " + r.ClientWorstMs.ToString("0.0") + " ms)");
+            // and with the automatic load, a small one
+            r.C.AutoLoadSaves = true;
+            string small = r.WriteSave("Small.zks", 700 * 1024, 8);
+            r.H.SendLatestSave(); r.Step(20, () => r.CG.Loads > 0); r.Step(1, null);
+            Check(r.CG.Loads == 1 && r.CG.LoadedBytes != null && r.CG.LoadedBytes.SequenceEqual(File.ReadAllBytes(small)), "a following save is stored over it and loaded");
+        }
+        finally { r.Stop(); }
+    }
+
+    static void HostGoes()
+    {
+        var r = new Rig();
+        try
+        {
+            r.Pair[0].BulkPerPoll = 300 * 1024;
+            r.WriteSave("Big.zks", 6 * 1024 * 1024, 9);
+            r.H.SendLatestSave();
+            r.Step(5, () => r.C.SaveNotice.Contains("%"));
+            bool partThere = r.PartLeft;
+            r.Pair[0].Disconnect(1);
+            r.Step(1, null);
+            Check(partThere && !r.PartLeft && !File.Exists(r.Got), "the connection ends mid-transfer: the client's partial file is removed (was there: " + partThere + ")");
+            Check(!r.H.HandoffPending, "the host forgets the save it was sending when its only recipient is gone");
+        }
+        finally { r.Stop(); }
+    }
+
+    static void Replaced()
+    {
+        var r = new Rig();
+        try
+        {
+            r.Pair[0].BulkPerPoll = 300 * 1024;
+            r.WriteSave("First.zks", 6 * 1024 * 1024, 10);
+            r.H.SendLatestSave();
+            r.Step(5, () => r.C.SaveNotice.Contains("%"));
+            string second = r.WriteSave("Second.zks", 3 * 1024 * 1024 + 5, 11);
+            File.SetLastWriteTimeUtc(second, DateTime.UtcNow.AddSeconds(5));
+            // every caller in the session waits for the save in transit; the method itself must still cope
+            typeof(Session).GetMethod("SendSaveFile", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(r.H, new object[] { new FileInfo(second), null });
+            r.Step(30, () => r.CG.Loads > 0); r.Step(1, null);
+            Check(r.CG.Loads == 1 && File.Exists(r.Got) && Sha(r.Got) == Sha(second), "a second save started before the first was sent: the client ends with the second, intact (" + r.C.SaveNotice + ")");
+            Check(!r.PartLeft, "and no partial file");
+        }
+        finally { r.Stop(); }
+    }
+
+    static void RecipientGoes()
+    {
+        var r = new Rig();
+        try
+        {
+            r.Pair[0].BulkPerPoll = 300 * 1024;
+            string path = r.WriteSave("Big.zks", 6 * 1024 * 1024, 12);
+            r.H.SendLatestSave();
+            r.Step(5, () => r.C.SaveNotice.Contains("%"));
+            r.C.Stop();
+            r.Step(2, null);
+            Check(!r.PartLeft, "the client stops mid-transfer: its partial file is removed");
+            bool free;
+            try { using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) free = true; } catch (IOException) { free = false; }
+            Check(free && !r.H.HandoffPending, "the host closes the save file once nobody is left to receive it");
+        }
+        finally { r.Stop(); }
+    }
+
+    static void FileChanges()
+    {
+        var r = new Rig();
+        try
+        {
+            r.Pair[0].BulkPerPoll = 300 * 1024;
+            r.C.AutoLoadSaves = false;
+            string path = r.WriteSave("Big.zks", 6 * 1024 * 1024, 13);
+            r.H.SendLatestSave();
+            r.Step(5, () => r.C.SaveNotice.Contains("%"));
+            bool writable = true;
+            try { File.WriteAllBytes(path, new byte[1000]); File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(30)); } catch (IOException) { writable = false; }
+            Check(writable, "the game can still write a save the mod is sending (the file is not locked)");
+            r.Step(10, () => r.C.SaveNotice.Contains("incomplete"));
+            Check(r.C.SaveNotice.Contains("incomplete") && !r.PartLeft && !File.Exists(r.Got), "a save written over while it is sent is rejected by the client's size check, nothing stored (" + r.C.SaveNotice + ")");
+            Check(r.HG.Logs.Count(l => l.StartsWith("Co-op: the save could not be read to the end while sending")) == 1 && r.H.SaveNotice.StartsWith("Could not send save"), "the host says so once (" + r.H.SaveNotice + ")");
+            r.Step(2, null);
+            r.H.SendLatestSave(); r.Step(10, () => r.C.SaveNotice.StartsWith("Received"));
+            Check(File.Exists(r.Got) && new FileInfo(r.Got).Length == 1000, "sending again afterwards works");
+        }
+        finally { r.Stop(); }
     }
 }

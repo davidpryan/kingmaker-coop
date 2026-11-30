@@ -328,11 +328,20 @@ namespace KingmakerCoop
         bool _lastPaused;
         bool _hostPaused;   // client: the latest pause state heard from the host, applied on arriving in the game
         bool _wasInGame;
-        MemoryStream _incomingSave;   // client only
+        FileStream _incomingSave;   // client only: the open .part file the pieces are written to (#154)
+        long _incomingBytes;          // client only: bytes written to it so far
+        int _incomingPercent;
         bool _incomingAuto;
         Message _latestSnapshot;      // client only
         long _incomingSize;
-        readonly Queue<byte[]> _saveQueue = new Queue<byte[]>();   // host only: paced so no transport is flooded
+        // Host only: what is left of the save being handed out, paced so no transport is flooded. #154: only the small
+        // SaveBegin and SaveEnd messages wait here; the pieces between them are read from _saveSource one at a time
+        // when the lane has room, so _saveQueue.Count > 0 still means "a save is being sent".
+        readonly Queue<byte[]> _saveQueue = new Queue<byte[]>();
+        FileStream _saveSource;       // host only: the save file being sent, open for reading
+        long _saveLeft;               // bytes of it not yet read
+        bool _saveBegun;              // SaveBegin has gone out
+        string _saveSourcePath; DateTime _saveSourceStamp;
         float _saveTimer;
         const float SaveChunkInterval = 0.05f;   // only for a transport without a bulk lane (ISendLanes)
         /// <summary>Host: save pieces are handed to the bulk lane only while it stays within this for every player.</summary>
@@ -571,8 +580,8 @@ namespace KingmakerCoop
             _handlerFailureTimes.Clear(); _handlerFailureLoggedAt.Clear(); _handlerFailureStackShown.Clear();
             _nextPlayerId = 1;
             _lastPartyKey = "";
-            _incomingSave = null;
-            _saveQueue.Clear(); _saveFor = null; _needSave.Clear();
+            DropIncomingSave();
+            DropOutgoingSave(); _saveFor = null; _needSave.Clear();
             _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; FlagsCopied = 0; _heldDigest = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
@@ -781,6 +790,7 @@ namespace KingmakerCoop
         {
             _saveTimer += dt;
             var lanes = _net as ISendLanes;
+            if (_saveQueue.Count > 0 && !AnySaveRecipient()) DropOutgoingSave();   // #154: everyone it was for has gone
             if (_saveQueue.Count > 0)
             {
                 if (lanes != null)
@@ -788,17 +798,90 @@ namespace KingmakerCoop
                     for (int n = 0; n < 8 && _saveQueue.Count > 0; n++)
                     {
                         long waiting = BulkQueued();
-                        if (waiting > 0 && waiting + _saveQueue.Peek().Length > MaxBulkQueuedBytes) break;
-                        ToSaveRecipients(_saveQueue.Dequeue(), true);
+                        if (waiting > 0 && waiting + NextSavePieceBytes() > MaxBulkQueuedBytes) break;
+                        ToSaveRecipients(NextSavePiece(), true);
                     }
                 }
                 else if (_saveTimer >= SaveChunkInterval)
                 {
                     _saveTimer = 0;
-                    ToSaveRecipients(_saveQueue.Dequeue(), false);
+                    ToSaveRecipients(NextSavePiece(), false);
                 }
             }
             if (_saveQueue.Count == 0 && SaveNotice.StartsWith("Sending") && BulkQueued() == 0) SaveNotice = SaveNotice.Replace("Sending", "Sent");
+        }
+
+        // ---------------------------------------------------------------- the save is streamed, not buffered (#154)
+        //
+        // The host used to read the whole save, cut it into pieces and encode every piece in the frame the save was
+        // ready (about four times the save's size at once), and the client collected the pieces in memory and wrote
+        // the file in one frame (about five times). Now the host keeps the file open and reads one piece when the
+        // lane has room for it, and the client writes each piece to the .part file as it arrives. The messages on the
+        // wire are the same.
+
+        bool AnySaveRecipient()
+        {
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
+                if (_saveFor == null || _saveFor.Contains(kv.Value.Id)) return true;
+            return false;
+        }
+
+        /// <summary>Host: the encoded size of the piece NextSavePiece would return (for the lane's budget), without reading it.</summary>
+        long NextSavePieceBytes()
+        {
+            if (_saveQueue.Count == 0) return 0;
+            if (!_saveBegun || _saveSource == null) return _saveQueue.Peek().Length;
+            return Math.Min(Protocol.SaveChunkBytes, _saveLeft) + Protocol.SaveChunkHeaderBytes;
+        }
+
+        /// <summary>Host: the next message of the save being sent: SaveBegin, then one piece read from the file per call, then SaveEnd.</summary>
+        byte[] NextSavePiece()
+        {
+            if (!_saveBegun || _saveSource == null) { _saveBegun = true; return _saveQueue.Dequeue(); }
+            try
+            {
+                // The file is not locked against the game (a lock could make the game's own save fail), so a save
+                // written over while it is being sent is noticed here instead.
+                if (File.GetLastWriteTimeUtc(_saveSourcePath) != _saveSourceStamp) throw new IOException("the file changed while it was being sent");
+                byte[] piece = Protocol.EncodeSaveChunk(_saveSource, (int)Math.Min(Protocol.SaveChunkBytes, _saveLeft));
+                _saveLeft -= piece.Length - Protocol.SaveChunkHeaderBytes;
+                if (_saveLeft <= 0) CloseSaveSource();
+                return piece;
+            }
+            catch (Exception ex)
+            {
+                // Nothing more of this save is read. SaveEnd still goes out: the client's size check then rejects
+                // the short file, removes its partial copy and says so, instead of waiting for pieces that never come.
+                CloseSaveSource();
+                SaveNotice = "Could not send save: " + HidePaths(ex.Message ?? ex.GetType().Name) + ". Send it again.";
+                _game.Log("Co-op: the save could not be read to the end while sending (" + HidePaths(ex.Message ?? ex.GetType().Name) + "); the players are told it is incomplete");
+                return _saveQueue.Dequeue();
+            }
+        }
+
+        void CloseSaveSource()
+        {
+            FileStream source = _saveSource;
+            _saveSource = null; _saveLeft = 0; _saveSourcePath = null;
+            if (source != null) { try { source.Dispose(); } catch { } }
+        }
+
+        /// <summary>Host: forget the save being sent (the session stopped, or nobody is left to receive it) and close its file.</summary>
+        void DropOutgoingSave()
+        {
+            CloseSaveSource();
+            _saveQueue.Clear(); _saveBegun = false;
+        }
+
+        /// <summary>Client: forget the save being received, close its partial file and remove it.</summary>
+        void DropIncomingSave()
+        {
+            FileStream incoming = _incomingSave;
+            _incomingSave = null; _incomingBytes = 0;
+            if (incoming == null) return;
+            string part = incoming.Name;
+            try { incoming.Dispose(); } catch { }
+            try { if (File.Exists(part)) File.Delete(part); } catch { }
         }
 
         void SyncPause()
@@ -1282,36 +1365,47 @@ namespace KingmakerCoop
                 case MsgType.SaveBegin:
                     if (!_welcomed) break;
                     _incomingAuto = m.AutoLoad;
-                    if (m.Size <= 0 || m.Size > Protocol.MaxSaveBytes) { _incomingSave = null; SaveNotice = "Host offered a save of an invalid size; ignored."; break; }
-                    _incomingSave = new MemoryStream();
-                    _incomingSize = m.Size;
+                    DropIncomingSave();   // a newer save replaces one still arriving
+                    if (m.Size <= 0 || m.Size > Protocol.MaxSaveBytes) { SaveNotice = "Host offered a save of an invalid size; ignored."; break; }
+                    try
+                    {
+                        // Always the same fixed file name inside the game's own save folder. #154: the pieces go
+                        // straight into the .part file instead of into memory.
+                        Directory.CreateDirectory(_game.SaveFolder);
+                        _incomingSave = new FileStream(Path.Combine(_game.SaveFolder, ReceivedSaveFile) + ".part", FileMode.Create, FileAccess.Write, FileShare.None, 4096);
+                    }
+                    catch (Exception ex) { SaveStoreFailed(ex); break; }
+                    _incomingSize = m.Size; _incomingBytes = 0; _incomingPercent = 0;
                     SaveNotice = "Receiving the host's save...";
                     break;
 
                 case MsgType.SaveChunk:
                     if (_incomingSave == null || m.Bytes == null) break;
-                    if (_incomingSave.Length + m.Bytes.Length > _incomingSize) { _incomingSave = null; SaveNotice = "Save transfer was corrupt; ask the host to send it again."; break; }
-                    _incomingSave.Write(m.Bytes, 0, m.Bytes.Length);
-                    SaveNotice = "Receiving the host's save... " + (_incomingSave.Length * 100 / _incomingSize) + "%";
+                    if (_incomingBytes + m.Bytes.Length > _incomingSize) { DropIncomingSave(); SaveNotice = "Save transfer was corrupt; ask the host to send it again."; break; }
+                    try { _incomingSave.Write(m.Bytes, 0, m.Bytes.Length); }
+                    catch (Exception ex) { SaveStoreFailed(ex); break; }
+                    _incomingBytes += m.Bytes.Length;
+                    int percent = (int)(_incomingBytes * 100 / _incomingSize);
+                    if (percent != _incomingPercent) { _incomingPercent = percent; SaveNotice = "Receiving the host's save... " + percent + "%"; }
                     break;
 
                 case MsgType.SaveEnd:
                     if (_incomingSave == null) break;
-                    var received = _incomingSave;
-                    _incomingSave = null;
-                    if (received.Length != _incomingSize) { SaveNotice = "Save transfer was incomplete; ask the host to send it again."; break; }
+                    if (_incomingBytes != _incomingSize) { DropIncomingSave(); SaveNotice = "Save transfer was incomplete; ask the host to send it again."; break; }
                     try
                     {
-                        // Always the same fixed file name inside the game's own save folder.
-                        Directory.CreateDirectory(_game.SaveFolder);
+                        long stored = _incomingBytes;
+                        string temp = _incomingSave.Name;
                         string target = Path.Combine(_game.SaveFolder, ReceivedSaveFile);
-                        string temp = target + ".part";
-                        File.WriteAllBytes(temp, received.ToArray());
+                        FileStream written = _incomingSave;
+                        _incomingSave = null; _incomingBytes = 0;
+                        try { written.Flush(); if (written.Length != stored) throw new IOException("the stored file has " + written.Length + " of " + stored + " bytes"); }
+                        finally { written.Dispose(); }
                         if (File.Exists(target)) File.Delete(target);
                         File.Move(temp, target);
                         SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false;   // #51: stored again, automatic asks may resume
                         _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
-                        _game.Log("Host's save received: " + received.Length + " bytes, automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
+                        _game.Log("Host's save received: " + stored + " bytes, automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
                         if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
                         {
                             SaveNotice = "Loading the host's save..."; SavesLoaded++;
@@ -1349,6 +1443,7 @@ namespace KingmakerCoop
         {
             string why = HidePaths(ex.Message ?? ex.GetType().Name);
             if (why.Length > 200) why = why.Substring(0, 200);
+            DropIncomingSave();   // #154: closes the partial file before removing it
             try { string part = Path.Combine(_game.SaveFolder, ReceivedSaveFile) + ".part"; if (File.Exists(part)) File.Delete(part); } catch { }
             SaveStoreProblem = why; _saveProblemIsLoad = false; _saveProblemSaid = false;
             SaveNotice = "Could not store the host's save (" + why + "). Free some disk space or check the save folder, then press 'Out of step?'.";
@@ -1502,23 +1597,33 @@ namespace KingmakerCoop
                 List<int> to = _connToPlayer.Values.Select(p => p.Id).Where(id => only == null || only.Contains(id)).ToList();
                 if (to.Count == 0) return;
                 if (newest.Length > Protocol.MaxSaveBytes) { SaveNotice = "Newest save is too large to send."; return; }
-                byte[] all = File.ReadAllBytes(newest.FullName);
-                _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = all.LongLength, AutoLoad = true }));
-                for (int offset = 0; offset < all.Length; offset += Protocol.SaveChunkBytes)
+                // #154: only SaveBegin and SaveEnd are queued now; PumpSave reads the pieces between them from the open
+                // file, one at a time, when the lane has room. Not locked against the game (see NextSavePiece).
+                if (_saveQueue.Count > 0)
                 {
-                    var chunk = new byte[Math.Min(Protocol.SaveChunkBytes, all.Length - offset)];
-                    Buffer.BlockCopy(all, offset, chunk, 0, chunk.Length);
-                    _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveChunk, Bytes = chunk }));
+                    // No caller starts a save while another is being sent, but if one ever does: the first one's
+                    // recipients get its SaveEnd now, so they drop their partial copy instead of waiting for the rest.
+                    if (_saveBegun) { while (_saveQueue.Count > 1) _saveQueue.Dequeue(); ToSaveRecipients(_saveQueue.Dequeue(), _net is ISendLanes); }
+                    _game.Log("Co-op: a newer save replaces the one still being sent");
+                    DropOutgoingSave();
                 }
+                var source = new FileStream(newest.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096);
+                long size;
+                try { size = source.Length; if (size > Protocol.MaxSaveBytes) { source.Dispose(); SaveNotice = "Newest save is too large to send."; return; } }
+                catch { source.Dispose(); throw; }
+                _saveSource = source; _saveLeft = size; _saveBegun = false;
+                _saveSourcePath = newest.FullName; _saveSourceStamp = File.GetLastWriteTimeUtc(newest.FullName);
+                if (size == 0) CloseSaveSource();
+                _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = size, AutoLoad = true }));
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveEnd }));
-                _game.Log("Sending save '" + newest.Name + "' (" + all.Length + " bytes) to " + to.Count + " player(s)" + (to.Count < _connToPlayer.Count ? " of " + _connToPlayer.Count : ""));
+                _game.Log("Sending save '" + newest.Name + "' (" + size + " bytes) to " + to.Count + " player(s)" + (to.Count < _connToPlayer.Count ? " of " + _connToPlayer.Count : ""));
                 _lastHandoffAt = _now;
                 _awaitingSince = _now;
                 _saveFor = to.Count < _connToPlayer.Count ? new HashSet<int>(to) : null;
                 // Everyone: nobody is still waiting for their first save. Some (#37): the others keep playing and are not waited for.
                 if (_saveFor == null) { _awaitingReady.Clear(); _joining.Clear(); _saveDelivered.Clear(); _needSave.Clear(); }
                 foreach (int id in to) { _awaitingReady.Add(id); _joining.Remove(id); _saveDelivered.Remove(id); _needSave.Remove(id); }
-                SaveNotice = "Sending '" + newest.Name + "' (" + (all.Length / 1024) + " KB, saved " + newest.LastWriteTime.ToString("HH:mm:ss") + ") to " + to.Count + " player(s).";
+                SaveNotice = "Sending '" + newest.Name + "' (" + (size / 1024) + " KB, saved " + newest.LastWriteTime.ToString("HH:mm:ss") + ") to " + to.Count + " player(s).";
             }
             catch (Exception ex) { SaveNotice = "Could not send save: " + ex.Message; }
         }
