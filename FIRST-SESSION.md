@@ -36,6 +36,11 @@ and what you are about to do. That is how we find the moment in the logs later.
 9. Leaving. The friend clicks an area exit. The host's party should walk there and both should load.
 10. Camping. The host makes camp. Afterwards both should load the same save.
 11. If someone can level up: the friend levels up their own character.
+12. Toggles (new in 0.8.0, not yet seen in the game): during a fight the friend switches Power Attack (or Rage) on
+    for their own character. Does the host's screen show it on that character too? Does it stay on?
+13. Windows (new in 0.8.0, not yet seen in the game): during a fight the host opens the inventory for a few seconds.
+    The friend's light and a line on screen should say so. Then the host presses Space: the friend should see a
+    line saying who paused.
 
 ## Please do not (yet)
 
@@ -72,6 +77,10 @@ If that does not help, both leave the session (mod window), the host saves, and 
   step. Red that stays: press **Out of step?** (it tries a quick catch-up first, then the host's save).
 - **If one feature misbehaves** (characters sliding oddly, loot windows waiting, etc.): open **Features** in the mod
   window and switch that one off, or press **Safe mode** to switch all the newer parts off at once. Tell me which.
+  Switches are per computer, and each one is marked (host), (client) or (both) for the computer it acts on. So
+  switch the same ones off on both computers (or press Safe mode on both); otherwise the other computer's parts
+  stay on. While anything is switched off on either computer, Check before playing lists it under things to fix
+  and does not say Ready. That is expected; **All on** on both computers brings Ready back.
 - **If something loops**, the mod pauses that one helper by itself for a few minutes and says so in the light and
   the mod window. Note the time.
 - At the end: **Save my logs** on both computers and send both zips.
