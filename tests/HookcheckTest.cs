@@ -43,9 +43,63 @@ static class HookcheckTest
     static readonly List<PrecheckFakeGame> Games = new List<PrecheckFakeGame>();
     static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { Clock += 0.25; foreach (var x in s) x.Update(0.25f); foreach (var g in Games) if (g.Check != null) g.Check.Tick(); Thread.Sleep(5); } }
 
+    // Issue #44: other mods' patches on the methods co-op hooks (report only).
+    static void Foreign()
+    {
+        Func<string, string, string, string, bool, ForeignPatch> P = (o, k, m, l, c) => new ForeignPatch { Owner = o, Kind = k, Method = m, Label = l, Core = c };
+        Check(ForeignRules.Serious(P("X", "transpiler", "A.B", "l", false)) && ForeignRules.Serious(P("X", "prefix", "A.B", "l", true)) && !ForeignRules.Serious(P("X", "prefix", "A.B", "l", false))
+            && !ForeignRules.Serious(P("X", "postfix", "A.B", "l", true)) && !ForeignRules.Serious(null), "foreign: a transpiler anywhere and a prefix on a core hook are serious; other prefixes and all postfixes are not");
+
+        var none = new Dictionary<string, string>();
+        Check(ForeignRules.LocalLines(none).Count == 0 && ForeignRules.CompareLines(none, "Bob").Count == 0, "foreign: no facts (an older copy, or Harmony not asked) -> no line");
+        ForeignRules.ToFacts(new List<ForeignPatch>(), none);
+        var lines = ForeignRules.LocalLines(none);
+        Check(none["foreignn"] == "0" && lines.Count == 1 && lines[0].Mark == PrecheckLine.Fine && lines[0].Text.StartsWith("No other mod changes") && ForeignRules.CompareLines(none, "Bob").Count == 0 && ForeignRules.LogLine(null) == "other mods on co-op hooks: none",
+            "foreign: nothing found is one OK line here and no line about the other copy");
+
+        var found = new List<ForeignPatch> { P("Tweaks", "postfix", "Game.PauseBind", "turns pause", false), P("BagOfTricks", "prefix", "UnitCommands.Run", "orders", true), P("BagOfTricks", "postfix", "UnitCommands.Run", "orders", true),
+            P("Rewriter", "transpiler", "RuleSkillCheck.OnTrigger", "skill|check", false), P("Tweaks", "prefix", "Game.PauseBind", "turns pause", false) };
+        var v = new Dictionary<string, string>();
+        ForeignRules.ToFacts(found, v);
+        var back = ForeignRules.FromFacts(v);
+        Check(v["foreignn"] == "5" && back.Count == 5 && back[0].Owner == "BagOfTricks" && back[0].Kind == "postfix" && back[1].Kind == "prefix" && back[1].Core && back[2].Owner == "Rewriter" && back[2].Label == "skill/check" && !back[4].Core,
+            "foreign: the facts carry owner, kind, method, label and core, in a stable order");
+        lines = ForeignRules.LocalLines(v);
+        Check(lines.Count == 3 && lines.Count(l => l.Mark == PrecheckLine.Fix) == 2 && lines.Count(l => l.Mark == PrecheckLine.Note) == 1, "foreign: one line per other mod (" + lines.Count + ")");
+        Check(lines.Any(l => l.Mark == PrecheckLine.Fix && l.Short == "other mod BagOfTricks changes co-op's game methods" && l.Text.StartsWith("BagOfTricks also changes 1 method the co-op mod relies on: postfix on UnitCommands.Run (orders), prefix on UnitCommands.Run (orders). Its prefix can skip the game's method")
+            && l.Text.EndsWith("this may break co-op on this copy: try without BagOfTricks")), "foreign: a prefix on a core hook is a line to fix that names the mod, the method and the co-op hook");
+        Check(lines.Any(l => l.Mark == PrecheckLine.Fix && l.Text.StartsWith("Rewriter also changes 1 method") && l.Text.Contains("transpiler on RuleSkillCheck.OnTrigger") && l.Text.Contains("which the game build check cannot see")), "foreign: a transpiler is a line to fix, core hook or not");
+        Check(lines.Any(l => l.Mark == PrecheckLine.Note && l.Text == "Tweaks also changes 1 method the co-op mod relies on: postfix on Game.PauseBind (turns pause), prefix on Game.PauseBind (turns pause)"), "foreign: a prefix or postfix on a non-core hook is information");
+        var cmp = ForeignRules.CompareLines(v, "Bob");
+        Check(cmp.Count == 3 && cmp.All(l => l.Mark == PrecheckLine.Note && l.Text.StartsWith("Bob's copy: ")) && cmp.Count(l => l.Text.EndsWith("(may break co-op on that copy)")) == 2, "foreign: the other copy's patches are shown as information (its lines to fix come with its own result)");
+        Check(ForeignRules.LogLine(found).StartsWith("other mods on co-op hooks: BagOfTricks: postfix on UnitCommands.Run (orders); BagOfTricks: prefix on UnitCommands.Run (orders); Rewriter: transpiler on"), "foreign: the log line lists them (" + ForeignRules.LogLine(found) + ")");
+
+        // the cap: the serious ones are kept, the rest is a number
+        var many = new List<ForeignPatch>();
+        for (int i = 0; i < 30; i++) many.Add(P("Big", "postfix", "T.M" + i.ToString("00"), "h" + i, false));
+        many.Add(P("Zed", "transpiler", "T.Z", "hz", false));
+        v = new Dictionary<string, string>(); ForeignRules.ToFacts(many, v);
+        lines = ForeignRules.LocalLines(v);
+        Check(v["foreignn"] == "31" && ForeignRules.FromFacts(v).Count == ForeignRules.Cap && lines.Any(l => l.Mark == PrecheckLine.Fix && l.Text.StartsWith("Zed also changes")) && lines.Any(l => l.Mark == PrecheckLine.Note && l.Text == "11 more patches of other mods on co-op's methods are not listed")
+            && ForeignRules.LogLine(many).EndsWith("; and 11 more"), "foreign: at most " + ForeignRules.Cap + " are sent, the serious ones first, and the rest is counted");
+
+        // through the precheck rules: local problem lines, and the other copy's lines in a comparison
+        HookReport good = RunFake(FakeManifest());
+        var mine = Facts(good, "3e9e31ac"); var theirs = Facts(good, "3e9e31ac");
+        ForeignRules.ToFacts(found, theirs); ForeignRules.ToFacts(new List<ForeignPatch>(), mine);
+        var local = PrecheckRules.Local(theirs, false);
+        string sum = PrecheckRules.Summary(local);
+        Check(sum.Contains("other mod BagOfTricks changes co-op's game methods") && sum.Contains("other mod Rewriter changes co-op's game methods") && PrecheckRules.Summary(PrecheckRules.Local(mine, false)) == "Ready", "foreign: Check before playing is not Ready on the copy with a serious patch (" + sum + ")");
+        theirs["fix"] = PrecheckRules.FixList(local);
+        var both = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(both.Any(l => l.Mark == PrecheckLine.Fix && l.Text == "Bob's copy: other mod BagOfTricks changes co-op's game methods") && both.Any(l => l.Mark == PrecheckLine.Note && l.Text.StartsWith("Bob's copy: Tweaks also changes 1 method")),
+            "foreign: the other player sees Bob's problem and Bob's list");
+        Check(!PrecheckRules.Compare(theirs, mine, "Ann").Any(l => l.Text.Contains("also changes")), "foreign: a clean other copy adds no line");
+    }
+
     public static int Run()
     {
-        try { Scan(); RepoSource(); Fingerprints(); Decisions(); Switches(); Precheck(); }
+        try { Scan(); RepoSource(); Fingerprints(); Decisions(); Switches(); Precheck(); Foreign(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         finally { FeatureSwitches.ClearBlocks(); FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); }
         Console.WriteLine(failed == 0 ? "HOOKCHECK PASSED" : "HOOKCHECK: " + failed + " FAILED");

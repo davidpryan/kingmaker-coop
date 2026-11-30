@@ -25,3 +25,14 @@ C hookcheck-expect same
 C feature-expect turns on
 wait 2
 expect-instep 30
+# Issue #44: another mod's patch on a method the co-op mod hooks is listed by Check before playing. "foreign-fake on"
+# adds a do-nothing postfix under the Harmony id coop-test-foreign on one hooked method of this copy (test copies only),
+# "foreign-fake off" removes it. A postfix is information, so the result stays ready-or-slow.
+H foreign-list
+H foreign-fake on
+H foreign-expect coop-test-foreign: postfix on
+H precheck
+wait 6
+H precheck-expect ready-or-slow
+H foreign-fake off
+H foreign-expect !coop-test-foreign

@@ -287,6 +287,34 @@ namespace KingmakerCoop
         static readonly List<string> _hookErrors = new List<string>();
         static int _hooksInstalled, _hooksWanted;
         static HarmonyInstance _harmony;
+
+#if !COOP_STUBS
+        // Issue #44: what Harmony has on one original, every owner included, as { kind, owner } pairs. The list is
+        // global (not per Harmony instance), so other mods' patches are in it, also those of mods loaded after this one.
+        static List<string[]> ForeignPatchInfo(MethodBase original)
+        {
+            if (_harmony == null || original == null) return null;
+            Patches info = _harmony.GetPatchInfo(original);
+            var list = new List<string[]>();
+            if (info == null) return list;
+            if (info.Prefixes != null) foreach (Patch p in info.Prefixes) list.Add(new[] { "prefix", p.owner });
+            if (info.Postfixes != null) foreach (Patch p in info.Postfixes) list.Add(new[] { "postfix", p.owner });
+            if (info.Transpilers != null) foreach (Patch p in info.Transpilers) list.Add(new[] { "transpiler", p.owner });
+            return list;
+        }
+
+        static void ForeignFakePostfix() { }
+
+        /// <summary>Test bot: add or remove a do-nothing postfix under another Harmony id. Returns a problem, or null.</summary>
+        static string ForeignFake(MethodBase original, bool on)
+        {
+            if (original == null) return "no method";
+            HarmonyInstance other = HarmonyInstance.Create(ForeignRules.FakeOwner);
+            if (on) other.Patch(original, postfix: new HarmonyMethod(typeof(Main).GetMethod("ForeignFakePostfix", BindingFlags.Static | BindingFlags.NonPublic)));
+            else other.Unpatch(original, HarmonyPatchType.Postfix, ForeignRules.FakeOwner);
+            return null;
+        }
+#endif
         static string _markerNote = "";
 
         static string _name = "Player";
@@ -494,6 +522,7 @@ namespace KingmakerCoop
                 if (skip != null) { _mod.Logger.Log("Co-op: hook not installed - " + label + ": " + skip); if (!quietIfMissing) _hookErrors.Add(label + ": not installed, " + skip); return false; }
                 harmony.Patch(original, prefix: new HarmonyMethod(patch), postfix: after == null ? null : new HarmonyMethod(after));
                 GameBridge.HookcheckInstalled(original, label);
+                GameBridge.ForeignNote(original, label, prefix, postfix);   // issue #44
                 if (quietIfMissing) _hooksWanted++;
                 _hooksInstalled++;
                 return true;
@@ -999,6 +1028,11 @@ namespace KingmakerCoop
         static void InstallPrecheckHooks(HarmonyInstance harmony)
         {
             GameBridge.PrecheckHooks = () => new[] { _hooksInstalled, _hooksWanted };
+#if !COOP_STUBS
+            GameBridge.ForeignOwnId = _harmony != null ? _harmony.Id : GameBridge.ModId;   // issue #44
+            GameBridge.ForeignPatchInfo = ForeignPatchInfo;
+            GameBridge.ForeignFake = ForeignFake;
+#endif
             GameBridge.PrecheckSteam = () => _steam == SteamState.Ready ? "ready" : _steam == SteamState.Waiting ? "waiting" : "unavailable: " + _steamProblem;
             GameBridge.PrecheckModFolder = _mod.Path;
         }

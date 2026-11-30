@@ -5767,6 +5767,7 @@ namespace KingmakerCoop
             if (Get(v, "os") == "mac" && Get(v, "joiner") == "1") lines.Add(PrecheckLine.Info(MacLocalNetworkHint));
 
             lines.AddRange(HookcheckRules.PrecheckLines(v));   // thread "hookcheck": the game build check
+            lines.AddRange(ForeignRules.LocalLines(v));   // issue #44: other mods' patches on co-op's hooked methods
             foreach (string e in Lines(Get(v, "extra"))) lines.Add(PrecheckLine.ToFix(e, e));
             return lines;
         }
@@ -5816,6 +5817,7 @@ namespace KingmakerCoop
 
             lines.AddRange(HookcheckRules.CompareLines(mine, theirs, who));   // thread "hookcheck"
             foreach (string f in Lines(Get(theirs, "fix"))) lines.Add(PrecheckLine.ToFix(who + ": " + f, who + "'s copy: " + f));
+            lines.AddRange(ForeignRules.CompareLines(theirs, who));   // issue #44
             return lines;
         }
 
@@ -5984,6 +5986,7 @@ namespace KingmakerCoop
             foreach (string k in new[] { "mod", "build", "protocol", "umm", "lang", "tb", "autoend", "dlc", "dlcwhy" }) v[k] = PrecheckRules.Get(_mine, k);
             foreach (string k in HookcheckRules.FactKeys) v[k] = PrecheckRules.Get(_mine, k);   // thread "hookcheck"
             v["fix"] = PrecheckRules.FixList(_local);
+            foreach (string k in ForeignRules.FactKeys) v[k] = PrecheckRules.Get(_mine, k);   // issue #44
             v["phase"] = _session.Phase.ToString();
             v["lag"] = PrecheckRules.Get(_mine, "lag") != "" ? "1" : "";
             v["bot"] = BotRun ? "1" : "";
