@@ -223,7 +223,6 @@ static class BotTest
         { "clock", "no bot action compares the game clocks" },
         { "settle", "part of every state check; no scenario switches it" },
         { "quietsample", "only how often the state summary is read; no bot action counts the readings" },
-        { "catchup", "recover-stats exists; no scenario makes a lasting difference to catch up on" },
         { "itemstate", "itemstate-* actions exist, no scenario uses them" },
         { "portraits", "the portraits action exists, no scenario uses it" },
         { "dlcitems", "needs two copies with different DLC" },

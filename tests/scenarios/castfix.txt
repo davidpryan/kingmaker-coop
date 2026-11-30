@@ -1,0 +1,29 @@
+# Scenario: castfix (issue #208, step 2 of #18) - with the opt-in switch "Take the host's spell slots and ability
+#   uses" on at the joined copy, an ability use that differs from the host's on that player's own character is set
+#   back to the host's figure.
+# features: castfix, castcheck
+# Needs: any save where party member 1 has an ability resource with a use left (channel energy, rage, lay on hands,
+#   bardic performance, ...); change the 1 in every line to such a member if not (without one drift-resource answers
+#   "skip: ..." and the rest of the scenario is SKIPped, not failed). Out of combat. "Compare spell slots and ability
+#   uses" on (default) on both copies. The scenario gives member 1 to the joined player and switches castfix on at
+#   the joined copy, and off again at the end.
+# Passing: every step PASS. After drift-resource (the joined copy spends one use on its own copy only) the state
+#   check lists the difference; about 10 s after the second check that saw it the joined copy asks the host and sets
+#   the use back, so the last two casting-print lines agree on "res" again. The joined copy's log has "Co-op: casting:
+#   <name> set to the host's figures: 1 ability use count(s), ..." and its castfix-stats line shows "set 1" or more;
+#   the host's shows "answered 1" or more. Without the switch (scenario castcheck) the difference stays.
+H assign 1 C
+wait 2
+C feature castfix on
+H casting-print 1
+C casting-print 1
+expect-same res 5
+C drift-resource 1
+wait 30
+H castfix-stats
+C castfix-stats
+H casting-print 1
+C casting-print 1
+expect-same res 5
+C feature castfix off
+expect-instep 20

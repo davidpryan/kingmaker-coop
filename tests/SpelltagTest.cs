@@ -12,7 +12,7 @@ static class SpelltagTest {
     const string Book = "aaaabbbbccccddddeeeeffff00001111";
 
     public static int Run() {
-        try { Refs(); CastTags(); Slots(); Tables(); Customs(); Bad(); Picks(); Prep(); }
+        try { Refs(); CastTags(); Slots(); Tables(); Customs(); Bad(); Picks(); Prep(); Plans(); Gate(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "SPELLTAG PASSED" : "SPELLTAG: " + failed + " FAILED");
         return failed;
@@ -232,6 +232,145 @@ static class SpelltagTest {
         Check(SpellConvert.Kind("cure1", SpellConvert.Ability, false, 0, variants, cures, out why) == -1 && why.Contains("not a variant of that ability"), "an ability has no conversions, whatever list is given (" + why + ")");
         Check(SpellConvert.Kind(B, SpellConvert.Ability, false, 0, none, null, out why) == -1 && why.Contains("no variants"), "an ability without variants is refused (" + why + ")");
         Check(SpellConvert.Kind("", SpellPick.Slot, false, 1, variants, cures, out why) == -1 && SpellConvert.Kind(null, SpellPick.Slot, false, 1, null, null, out why) == -1 && why != null, "bad input is refused, nothing throws");
+    }
+
+    // Thread "spellprep" (#199, step 2 of #15): the steps that make one prepared table match another, and the host's gate.
+    static Dictionary<SlotAddr, SpellRef> T(params object[] pairs)
+    {
+        var t = new Dictionary<SlotAddr, SpellRef>();
+        for (int i = 0; i + 1 < pairs.Length; i += 2) { SlotAddr a; SlotAddr.TryParse((string)pairs[i], out a); t[a] = (SpellRef)pairs[i + 1]; }
+        return t;
+    }
+    static string Steps(List<PrepStep> steps) { var l = new List<string>(); foreach (PrepStep s in steps) l.Add(s.ToString()); return string.Join("; ", l.ToArray()); }
+
+    static void Plans()
+    {
+        SpellRef a = new SpellRef(A), b = new SpellRef(B), am = new SpellRef(A, 1, 2, 0);
+        int oneSided;
+
+        // the two properties the switch's default rests on
+        var same1 = T("1.0.0", a, "1.0.1", null, "2.0.0", am, "1.3.0", b);
+        var same2 = PrepTable.Parse(PrepTable.Encode(same1));
+        Check(PrepPlan.Make(same1, same2, null, out oneSided).Count == 0 && oneSided == 0, "an identical table gives no step at all: nothing is memorized again, no ready slot is spent");
+        Check(PrepPlan.Make(same1, same1, null, out oneSided).Count == 0 && PrepPlan.Make(T(), T(), null, out oneSided).Count == 0, "the same table object, and two empty tables: no step");
+        Check(!PrepPlan.SenderOwns(1, 2) && !PrepPlan.SenderOwns(0, 2) && PrepPlan.SenderOwns(2, 2), "only the player who controls the character owns its table (the host's own characters are owner 0 or the host's id)");
+        bool anyAllowed = false;
+        for (int bits = 0; bits < 32; bits++)
+            if (PrepPlan.Refusal(1, 2, (bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0, (bits & 16) != 0) != "not your character") anyAllowed = true;
+        Check(!anyAllowed, "a table for a character the sender does not own is refused whatever else is true (32 combinations), and with that reason only");
+        Check(PrepPlan.Refusal(2, 2, true, true, true, false, false) == null, "the owner's table for a book that prepares spells, in a game, out of combat, switch on: may be applied");
+        Check(PrepPlan.Refusal(2, 2, false, true, true, false, false).Contains("switched off") && PrepPlan.Refusal(2, 2, true, false, true, false, false).Contains("saving or loading")
+            && PrepPlan.Refusal(2, 2, true, true, false, false, false).Contains("not there") && PrepPlan.Refusal(2, 2, true, true, true, true, false).Contains("does not prepare")
+            && PrepPlan.Refusal(2, 2, true, true, true, false, true).Contains("in combat"), "each other refusal names its reason (switch, saving, missing book, spontaneous book, combat)");
+
+        // memorize, forget, replace
+        var have = T("1.0.0", null, "1.0.1", a, "1.0.2", a);
+        var want = T("1.0.0", b, "1.0.1", null, "1.0.2", am);
+        List<PrepStep> steps = PrepPlan.Make(have, want, null, out oneSided);
+        Check(Steps(steps) == "forget 1.0.1; forget 1.0.2; memorize 1.0.0 " + B + "; memorize 1.0.2 " + A + "*1*2*0", "forgets come before memorizes, each sorted by slot; another metamagic in a slot is forget + memorize (" + Steps(steps) + ")");
+        Check(PrepTable.Diff(PrepPlan.After(have, steps), want).Count == 0, "after the steps the table is the wanted one");
+
+        // a spell dragged to another slot is a swap (the game's swap keeps the ready state with the spell)
+        have = T("1.0.0", a, "1.0.1", b, "1.0.2", null, "2.0.0", a, "1.3.0", b);
+        want = T("1.0.0", b, "1.0.1", a, "1.0.2", null, "2.0.0", a, "1.3.0", b);
+        steps = PrepPlan.Make(have, want, null, out oneSided);
+        Check(Steps(steps) == "swap 1.0.0 1.0.1", "two spells that changed places are one swap (" + Steps(steps) + ")");
+        steps = PrepPlan.Make(T("1.0.0", a, "1.0.3", null), T("1.0.0", null, "1.0.3", a), null, out oneSided);
+        Check(Steps(steps) == "swap 1.0.0 1.0.3", "a spell moved to an empty slot of its level is a swap too (" + Steps(steps) + ")");
+        steps = PrepPlan.Make(T("1.0.0", a, "2.0.0", null), T("1.0.0", null, "2.0.0", a), null, out oneSided);
+        Check(Steps(steps) == "forget 1.0.0; memorize 2.0.0 " + A, "never a swap across levels (" + Steps(steps) + ")");
+        steps = PrepPlan.Make(T("1.0.0", a, "1.3.0", null), T("1.0.0", null, "1.3.0", a), null, out oneSided);
+        Check(Steps(steps) == "forget 1.0.0; memorize 1.3.0 " + A, "never a swap across slot types (the game's SwapSlots refuses it) (" + Steps(steps) + ")");
+        have = T("1.0.0", a, "1.0.1", b, "1.0.2", a, "1.0.3", null);
+        want = T("1.0.0", b, "1.0.1", a, "1.0.2", null, "1.0.3", b);
+        steps = PrepPlan.Make(have, want, null, out oneSided);
+        Check(Steps(steps) == "swap 1.0.0 1.0.1; forget 1.0.2; memorize 1.0.3 " + B && PrepTable.Diff(PrepPlan.After(have, steps), want).Count == 0, "a swap and other changes together (" + Steps(steps) + ")");
+
+        // slots only one copy has are never touched; second slots of two-slot spells are left to the game
+        have = T("1.0.0", a, "1.0.1", null, "3.0.0", b);
+        want = T("1.0.0", a, "1.0.1", b, "2.0.0", a, "2.0.1", null);
+        steps = PrepPlan.Make(have, want, null, out oneSided);
+        Check(Steps(steps) == "memorize 1.0.1 " + B && oneSided == 3, "a slot only the player has cannot be filled, a slot only the host has is not emptied; both are counted (" + Steps(steps) + ", one-sided " + oneSided + ")");
+        have = T("1.0.0", null, "1.0.1", null, "1.0.2", a);
+        want = T("1.0.0", b, "1.0.1", b, "1.0.2", a);
+        steps = PrepPlan.Make(have, want, new HashSet<SlotAddr> { new SlotAddr(1, 0, 1) }, out oneSided);
+        Check(Steps(steps) == "memorize 1.0.0 " + B, "the second slot of a two-slot spell gets no step of its own (" + Steps(steps) + ")");
+        Check(PrepPlan.Make(null, want, null, out oneSided).Count == 0 && PrepPlan.Make(have, null, null, out oneSided).Count == 0, "no table: no step");
+
+        // any pair of tables over the same slots: the steps lead to the wanted table, and applying it twice changes nothing more
+        var rnd = new Random(15);
+        SpellRef[] pool = { null, a, b, am, new SpellRef(B, 4, 4, 0) };
+        bool reached = true, idempotent = true, inside = true;
+        for (int round = 0; round < 300; round++)
+        {
+            var h = new Dictionary<SlotAddr, SpellRef>(); var w = new Dictionary<SlotAddr, SpellRef>();
+            for (int level = 0; level < 3; level++)
+                for (int index = 0; index < 4; index++)
+                {
+                    var addr = new SlotAddr(level, index == 3 ? 3 : 0, index);
+                    h[addr] = pool[rnd.Next(pool.Length)]; w[addr] = pool[rnd.Next(pool.Length)];
+                }
+            steps = PrepPlan.Make(h, w, null, out oneSided);
+            Dictionary<SlotAddr, SpellRef> after = PrepPlan.After(h, steps);
+            if (PrepTable.Diff(after, w).Count != 0) reached = false;
+            if (PrepPlan.Make(after, w, null, out oneSided).Count != 0) idempotent = false;
+            foreach (PrepStep s in steps) if (!h.ContainsKey(s.A) || !h.ContainsKey(s.B)) inside = false;
+        }
+        Check(reached, "300 random pairs of tables: the steps always lead to the wanted table");
+        Check(idempotent, "and a second pass over the result has nothing left to do");
+        Check(inside, "and no step names a slot the copy does not have");
+    }
+
+    // #199: the game part is not run by these tests, so its source is read: the host's handler asks the game-free
+    // gate before the one method that changes a spellbook, and nothing else in the part changes one.
+    static string Body(string text, string head)
+    {
+        int at = text.IndexOf(head, StringComparison.Ordinal);
+        if (at < 0) return "";
+        int open = text.IndexOf('{', at), depth = 0;
+        for (int i = open; i >= 0 && i < text.Length; i++)
+        {
+            if (text[i] == '{') depth++;
+            else if (text[i] == '}' && --depth == 0) return text.Substring(open, i - open + 1);
+        }
+        return "";
+    }
+    static int Count(string text, string what) { int n = 0; for (int at = text.IndexOf(what, StringComparison.Ordinal); at >= 0; at = text.IndexOf(what, at + what.Length, StringComparison.Ordinal)) n++; return n; }
+
+    static void Gate()
+    {
+        string dir = System.IO.Directory.GetCurrentDirectory(), file = null;
+        for (int i = 0; i < 4 && dir != null; i++)
+        {
+            string f = System.IO.Path.Combine(dir, "src/Game/GameBridge.Spellprep.cs");
+            if (System.IO.File.Exists(f)) { file = f; break; }
+            dir = System.IO.Path.GetDirectoryName(dir);
+        }
+        if (file == null) { Console.WriteLine("(spelltag: src/Game/GameBridge.Spellprep.cs not found from " + System.IO.Directory.GetCurrentDirectory() + "; the gate checks are skipped)"); return; }
+        var code = new List<string>();
+        foreach (string line in System.IO.File.ReadAllLines(file)) if (!line.TrimStart().StartsWith("//", StringComparison.Ordinal)) code.Add(line);   // comment lines name the game's methods too
+        string text = string.Join("\n", code.ToArray());
+        string host = Body(text, "void SpellprepFromPlayer("), carry = Body(text, "int SpellprepCarryOut("), follow = Body(text, "void SpellprepResult("), bot = Body(text, "string SpellprepBotAction(");
+        int owns = host.IndexOf("if (!PrepPlan.SenderOwns(owner, fromPlayer))", StringComparison.Ordinal), ownsEnd = owns < 0 ? -1 : host.IndexOf('\n', owns);
+        int gate = host.IndexOf("string refusal = PrepPlan.Refusal(owner, fromPlayer,", StringComparison.Ordinal);
+        int stop = host.IndexOf("if (refusal != null) {", StringComparison.Ordinal), stopEnd = stop < 0 ? -1 : host.IndexOf('\n', stop);
+        int plan = host.IndexOf("PrepPlan.Make(", StringComparison.Ordinal), apply = host.IndexOf("SpellprepCarryOut(", StringComparison.Ordinal);
+        int read = host.IndexOf("FindUnit(", StringComparison.Ordinal);
+        Check(owns >= 0 && host.Substring(owns, ownsEnd - owns).Contains("return; }") && host.IndexOf("int owner = Session.OwnerOf(unitId);", StringComparison.Ordinal) >= 0 && owns < read,
+            "#199: the host's handler leaves at once for a table whose sender does not control the character, before it looks the character up");
+        Check(gate > owns && stop > gate && host.Substring(stop, stopEnd - stop).Contains("return; }") && plan > stopEnd && apply > plan,
+            "#199: the host plans and applies only after PrepPlan.Refusal answered null (owner, switch, in a game, book, combat)");
+        Check(Count(host, "SpellprepCarryOut(") == 1 && Count(follow, "SpellprepCarryOut(") == 1 && Count(text, "SpellprepCarryOut(") == 3,
+            "#199: the one method that changes a spellbook is called from the host's handler and from the joined copy's follow, nowhere else");
+        Check(host.IndexOf("if (steps.Count > 0)", StringComparison.Ordinal) > plan && host.IndexOf("if (steps.Count > 0)", StringComparison.Ordinal) < apply,
+            "#199: with no step (an identical table) the host does not call it at all");
+        int changes = Count(text, ".Memorize(") + Count(text, ".ForgetMemorized(") + Count(text, ".SwapSlots(");
+        int inside = Count(carry, ".Memorize(") + Count(carry, ".ForgetMemorized(") + Count(carry, ".SwapSlots(") + Count(bot, ".Memorize(") + Count(bot, ".ForgetMemorized(");
+        Check(changes == inside && Count(carry, ".Memorize(") == 1 && carry.Contains("ApplyingRemote = true;") && carry.Contains("finally { ApplyingRemote = was; }"),
+            "#199: Memorize, ForgetMemorized and SwapSlots are called only there (under ApplyingRemote, so the change is not sent back) and by the test bot's own actions (" + inside + " of " + changes + ")");
+        Check(Count(follow, "SenderOwns") == 0 && follow.Contains("Session.Mode") == false && text.Contains("if (topic == \"spellprep.result\") { if (Session.Mode == SessionMode.Client) SpellprepResult(v); return true; }")
+            && text.Contains("if (topic == \"spellprep.book\") { if (Session.Mode == SessionMode.Host) SpellprepFromPlayer(v, fromPlayer); return true; }"),
+            "#199: a table is taken from a player only on the host, and the host's result is followed only on a joined copy");
     }
 
     // Thread "spellcast" (step 2 of #16): the field a cast order carries, and which of the copy's spells it stands for.
