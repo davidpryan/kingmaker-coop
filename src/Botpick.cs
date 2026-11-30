@@ -54,6 +54,26 @@ namespace KingmakerCoop
             return -1;
         }
 
+        /// <summary>The game actions a "plain" conversation may hold: opening the trade window. Anything else (flags,
+        /// quests, items, fights, companions, cutscenes, ...) may change the story, so it is not plain.</summary>
+        public static readonly string[] PlainActions = { "StartTrade" };
+
+        /// <summary>
+        /// Whether a conversation is safe to run from a test script: its whole graph was read (<paramref name="complete"/>;
+        /// the game part stops at a node limit), no line shifts the alignment, and every action in it (start, finish,
+        /// on-show, on-stop, on-select; by type name) is one of PlainActions. <paramref name="summary"/>: what it holds,
+        /// "no actions", "StartTrade x1" or "GiveItem x2, StartTrade x1, UnlockFlag x1[, alignment shift][, not read to the end]".
+        /// </summary>
+        public static bool PlainConversation(IEnumerable<string> actionTypes, bool alignmentShift, bool complete, out string summary)
+        {
+            var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (string a in actionTypes ?? new string[0]) { if (string.IsNullOrEmpty(a)) continue; int n; counts.TryGetValue(a, out n); counts[a] = n + 1; }
+            bool plain = complete && !alignmentShift && counts.Keys.All(k => PlainActions.Contains(k));
+            summary = (counts.Count == 0 ? "no actions" : string.Join(", ", counts.Select(kv => kv.Key + " x" + kv.Value).ToArray()))
+                + (alignmentShift ? ", alignment shift" : "") + (complete ? "" : ", not read to the end");
+            return plain;
+        }
+
         /// <summary>Up to ListLimit names in ordinal order, "a, b, ... and N more": what a script's author picks the next alternatives from.</summary>
         public static string Describe(IList<string> names)
         {

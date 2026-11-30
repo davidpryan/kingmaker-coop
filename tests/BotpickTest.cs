@@ -34,6 +34,13 @@ static class BotpickTest {
         Check(Botpick.First(new List<string>(), "any", "", out used, out why) == -1 && Botpick.First(names, "any", "e|a|o", out used, out why) == -1, "an empty list, or one emptied by the exceptions, has no 'any'");
         Check(Botpick.First(new List<string> { "b", "a", "a" }, "a", "", out used, out why) == 1, "equal names: the earlier entry (the caller sorts equal names by guid)");
         Check(Botpick.Describe(names) == "Arms_Peddler, Book_Peddler, C2_Hassuf, Hassuf, Merchant_Travelling, OldMerchant, Zarcie_Vendor" && Botpick.Describe(new List<string>()) == "none", "the list shown is in ordinal order, without empty entries");
+        string holds;
+        Check(Botpick.PlainConversation(new string[0], false, true, out holds) && holds == "no actions" && Botpick.PlainConversation(null, false, true, out holds), "a conversation without any action is plain");
+        Check(Botpick.PlainConversation(new[] { "StartTrade", "StartTrade" }, false, true, out holds) && holds == "StartTrade x2", "opening the trade window is the one action a plain conversation may hold (" + holds + ")");
+        Check(!Botpick.PlainConversation(new[] { "StartTrade", "UnlockFlag", "GiveItem", "UnlockFlag" }, false, true, out holds) && holds == "GiveItem x1, StartTrade x1, UnlockFlag x2", "any other action makes it not plain, and all are named with counts (" + holds + ")");
+        Check(!Botpick.PlainConversation(new[] { "StartTradeAndFight" }, false, true, out holds) && !Botpick.PlainConversation(new[] { "unknown node BlueprintX" }, false, true, out holds), "action names are compared whole; a node kind the walk does not know is not plain");
+        Check(!Botpick.PlainConversation(new string[0], true, true, out holds) && holds == "no actions, alignment shift" && !Botpick.PlainConversation(new[] { "StartTrade" }, false, false, out holds) && holds == "StartTrade x1, not read to the end",
+            "an alignment shift, or a graph that was not read to the end, is not plain");
         var many = Enumerable.Range(0, 20).Select(n => "n" + n.ToString("00")).ToList();
         Check(Botpick.Describe(many).EndsWith("n11, ... and 8 more") && Botpick.Describe(many).StartsWith("n00, n01"), "a long list shows " + Botpick.ListLimit + " names and how many more");
     }
@@ -62,8 +69,8 @@ static class BotpickTest {
             {
                 string first = steps.FirstOrDefault(l => l.StartsWith("H spawn-first ")) ?? "";
                 string[] w = first.Split(' ');
-                Check(w.Length > 6 && w[2].EndsWith("|any") && w[2].Split('|').Length >= 4 && (w[3] == "vendor" || w[3] == "vendor-talker") && w[4] == "except" && w[5] == "Book" && first.EndsWith(" neutral"),
-                    name + ": names its merchant with a list of alternatives ending in 'any', leaves the book peddler of #179 out, and spawns it neutral");
+                Check(w.Length > 6 && w[2].EndsWith("|any") && w[2].Split('|').Length >= 4 && w[3] == (name == "spawn-trade" ? "vendor" : "vendor-plain-talker") && w[4] == "except" && w[5] == "Book" && first.EndsWith(" neutral"),
+                    name + ": names its merchant with a list of alternatives ending in 'any' (for the conversation: only a plain one), leaves the book peddler of #179 out, and spawns it neutral");
                 Check(!steps.Any(l => l.StartsWith("H spawn vendor")), name + ": does not depend on the rule-picked 'spawn vendor'");
             }
             if (name == "spawn-dialog")
