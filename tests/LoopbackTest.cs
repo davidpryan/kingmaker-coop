@@ -489,7 +489,7 @@ static class LoopbackTest {
             sh.StartHost(47835, "H"); sc.Join("127.0.0.1", 47835, "C"); Fast(6, sh, sc);
             Check(fc.Loads == 0 && fh.SavesStarted == 0, "host in a fight, newcomer at the menu: nothing is sent at first");
             Fast(30, sh, sc);
-            Check(fc.Loads == 1 && fh.SavesStarted == 0 && fh.Logs.Any(l => l.Contains("newest existing save")), "after ten seconds the newest existing save is sent instead (" + fc.Loads + " load)");
+            Check(fc.Loads == 1 && fh.SavesStarted == 0 && fh.Logs.Any(l => l.Contains("sending an existing save") ) && fh.Logs.Any(l => l.Contains("not known to be this campaign's") && l.Contains("older.zks")), "after ten seconds the newest existing save is sent instead, and the log says it is not known to be this campaign's (" + fc.Loads + " load)");
             Fast(60, sh, sc);
             Check(fc.Loads == 1, "and it is sent only once");
             sh.Stop(); sc.Stop();
@@ -1060,10 +1060,168 @@ class RecoverFakeGame : RepairFakeGame, IRecoverGame {
         return true;
     }
     public bool QuietForReadySave { get { return Quiet && CanSave && !StoryBusy; } }
+    public string LoadedSavePath { get; set; }
     public string LastCoopSavePath { get { return SavesStarted == 0 ? null : Path.Combine(SaveFolder, "Auto_" + SavesStarted + ".zks"); } }
     public string WriteDiffReport(string fileName, string text) { Directory.CreateDirectory(ReportFolder); string path = Path.Combine(ReportFolder, fileName); File.WriteAllText(path, text); Reports.Add(path); return path; }
     public List<string> RecentLog(int max) { return Logs.Skip(Math.Max(0, Logs.Count - max)).ToList(); }
     public bool Fighting; public bool BusyForAutoCatchUp { get { return Fighting; } }
+}
+
+/// <summary>Issues #22 and #37: an in-memory host transport with several players (no ports), each end driven by a Session.</summary>
+class PartyHub : ITransport
+{
+    public readonly Queue<NetEvent> In = new Queue<NetEvent>();
+    public readonly Dictionary<int, PartyHubEnd> Ends = new Dictionary<int, PartyHubEnd>();
+    int _next = 1;
+    public int ConnectionCount { get { return Ends.Values.Count(c => c.Up); } }
+    public void Poll() { }
+    public bool TryDequeue(out NetEvent e) { if (In.Count > 0) { e = In.Dequeue(); return true; } e = null; return false; }
+    public void Send(int conn, byte[] p) { PartyHubEnd c; if (Ends.TryGetValue(conn, out c) && c.Up) { c.Received.Add(p[0]); c.In.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = 0, Data = (byte[])p.Clone() }); } }
+    public void Disconnect(int conn) { PartyHubEnd c; if (Ends.TryGetValue(conn, out c) && c.Up) { c.Up = false; c.In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = 0 }); In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = conn }); } }
+    public void Dispose() { }
+    public PartyHubEnd Connect()
+    {
+        var c = new PartyHubEnd { Hub = this, Conn = _next++ };
+        Ends[c.Conn] = c;
+        In.Enqueue(new NetEvent { Kind = NetEventKind.Connected, ConnId = c.Conn });
+        c.In.Enqueue(new NetEvent { Kind = NetEventKind.Connected, ConnId = 0 });
+        return c;
+    }
+}
+
+class PartyHubEnd : ITransport
+{
+    public PartyHub Hub; public int Conn; public bool Up = true;
+    public readonly Queue<NetEvent> In = new Queue<NetEvent>();
+    public readonly List<byte> Received = new List<byte>();   // the type byte of every message the host sent this end
+    public int Got(MsgType t) { return Received.Count(b => b == (byte)t); }
+    public int ConnectionCount { get { return Up ? 1 : 0; } }
+    public void Poll() { }
+    public bool TryDequeue(out NetEvent e) { if (In.Count > 0) { e = In.Dequeue(); return true; } e = null; return false; }
+    public void Send(int conn, byte[] p) { if (Up) Hub.In.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = Conn, Data = (byte[])p.Clone() }); }
+    public void Disconnect(int conn) { if (!Up) return; Up = false; Hub.In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = Conn }); In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = 0 }); }
+    public void Dispose() { Disconnect(0); }
+}
+
+/// <summary>Issues #22 and #37: which save a newcomer or a stuck player is sent, and who else is sent it. No ports.</summary>
+static class JoinSaveTest
+{
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[joinsave] " + what); if (!ok) failed++; }
+
+    sealed class Rig
+    {
+        public readonly RecoverFakeGame HG = new RecoverFakeGame("js-host");
+        public readonly Session H;
+        public readonly PartyHub Hub = new PartyHub();
+        public readonly List<Session> All = new List<Session>();
+        public readonly Dictionary<Session, PartyHubEnd> End = new Dictionary<Session, PartyHubEnd>();
+        public readonly Dictionary<Session, RecoverFakeGame> Game = new Dictionary<Session, RecoverFakeGame>();
+        public Rig(double readyMinutes)
+        {
+            HG.Digest["area"] = "Oleg";
+            H = new Session(HG) { ReadySaveMinutes = readyMinutes };
+            H.StartHost(Hub, "H", "hosting"); All.Add(H);
+        }
+        public Session Client(string name, bool atMenu)
+        {
+            var g = new RecoverFakeGame("js-" + name);
+            g.Digest["area"] = "Oleg";
+            if (atMenu) { g.InGame = false; g.OnLoad = () => g.InGame = true; }
+            var s = new Session(g);
+            PartyHubEnd end = Hub.Connect();
+            s.Join(end, name, "joining");
+            All.Add(s); End[s] = end; Game[s] = g;
+            return s;
+        }
+        public void Step(double seconds) { for (double e = 0; e < seconds; e += 0.05) foreach (Session s in All) s.Update(0.05f); }
+        public bool Until(Func<bool> done, double seconds) { for (double e = 0; e < seconds && !done(); e += 0.25) Step(0.25); return done(); }
+        public void Stop() { foreach (Session s in All) s.Stop(); }
+    }
+
+    public static int Run()
+    {
+        failed = 0;
+        try { ReadyForNewcomer(); Fallback(true, true); Fallback(false, true); Fallback(false, false); StuckPlayer(); }
+        catch (Exception ex) { Check(false, "no exception: " + ex); }
+        Console.WriteLine(failed == 0 ? "JOINSAVE PASSED" : "JOINSAVE " + failed + " FAILED");
+        return failed;
+    }
+
+    /// <summary>#22 part 1: a current ready save answers a join from the menu; no fresh save, and only the newcomer loads (#37).</summary>
+    static void ReadyForNewcomer()
+    {
+        var r = new Rig(10);
+        Session a = r.Client("Ann", false), b = r.Client("Bo", false);
+        r.Until(() => a.Welcomed && b.Welcomed, 10); r.Step(3);
+        r.H.MakeReadySaveNow(); r.Until(() => r.H.ReadySaveAt >= 0, 10); r.Step(2);
+        int saves = r.HG.SavesStarted, loadsA = r.Game[a].Loads, loadsB = r.Game[b].Loads, beginsA = r.End[a].Got(MsgType.SaveBegin);
+        Session d = r.Client("Dee", true);
+        bool loaded = r.Until(() => r.Game[d].Loads > 0, 15); r.Step(3);
+        Check(saves == 1 && r.H.ReadySaveAt >= 0, "a save is kept ready with two players in step");
+        Check(loaded && r.HG.SavesStarted == saves && r.H.ReadySavesSent == 1 && r.HG.Logs.Any(l => l.Contains("Dee joined from the main menu; sending the one kept ready")),
+            "#22: a newcomer from the menu is sent the save kept ready, and the host makes no new save (" + r.HG.SavesStarted + " saves, loaded " + loaded + ")");
+        Check(loaded && r.Game[d].LoadedBytes.SequenceEqual(File.ReadAllBytes(r.HG.LastCoopSavePath)), "#22: the newcomer loads exactly that file");
+        Check(r.Game[a].Loads == loadsA && r.Game[b].Loads == loadsB && r.End[a].Got(MsgType.SaveBegin) == beginsA && r.End[b].Got(MsgType.SaveChunk) == 0,
+            "#37: the two players in step are sent nothing and load nothing (" + (r.Game[a].Loads - loadsA) + ", " + (r.Game[b].Loads - loadsB) + ")");
+        r.Step(10);
+        Check(!r.H.HandoffPending && d.Welcomed, "and the host is not left waiting for anyone (" + r.H.SaveNotice + ")");
+        r.Stop();
+    }
+
+    /// <summary>#22 part 2 and #37: the host cannot save (a fight). The newcomer gets a save of this session, never an
+    /// unrelated newer file while a better one is known, and the players in step get none.</summary>
+    static void Fallback(bool ready, bool loadedKnown)
+    {
+        string tag = "cannot save, " + (ready ? "a save kept ready" : loadedKnown ? "only the loaded save known" : "nothing known") + ": ";
+        var r = new Rig(ready ? 10 : 0);
+        Session a = r.Client("Ann", false), b = r.Client("Bo", false);
+        r.Until(() => a.Welcomed && b.Welcomed, 10); r.Step(3);
+        if (ready) { r.H.MakeReadySaveNow(); r.Until(() => r.H.ReadySaveAt >= 0, 10); r.Step(2); }
+        string loadedPath = Path.Combine(r.HG.SaveFolder, "Manual_campaign.zks");
+        File.WriteAllBytes(loadedPath, new byte[] { 5, 5, 5, 5 });
+        File.SetLastWriteTimeUtc(loadedPath, DateTime.UtcNow.AddHours(-2));
+        if (loadedKnown) r.HG.LoadedSavePath = loadedPath;
+        string other = Path.Combine(r.HG.SaveFolder, "Other_campaign.zks");
+        File.WriteAllBytes(other, new byte[] { 9, 9, 9, 9, 9 });
+        File.SetLastWriteTimeUtc(other, DateTime.UtcNow.AddMinutes(5));   // the newest file in the folder
+        r.HG.CanSave = false; r.HG.Quiet = false;
+        r.HG.Digest["units.dead"] = "wolf";   // a fight: the ready save no longer matches exactly
+        r.Game[a].Digest["units.dead"] = "wolf"; r.Game[b].Digest["units.dead"] = "wolf";
+        r.Step(3);
+        int saves = r.HG.SavesStarted, loadsA = r.Game[a].Loads, loadsB = r.Game[b].Loads, beginsA = r.End[a].Got(MsgType.SaveBegin), beginsB = r.End[b].Got(MsgType.SaveBegin);
+        Session d = r.Client("Dee", true);
+        r.Step(5);
+        bool early = r.Game[d].Loads > 0;
+        bool loaded = r.Until(() => r.Game[d].Loads > 0, 20); r.Step(3);
+        byte[] want = ready ? File.ReadAllBytes(r.HG.LastCoopSavePath) : loadedKnown ? new byte[] { 5, 5, 5, 5 } : new byte[] { 9, 9, 9, 9, 9 };
+        Check(!early && loaded && r.HG.SavesStarted == saves, tag + "the newcomer waits about 10 s for a quiet moment, then is sent an existing save (" + early + ", " + loaded + ")");
+        Check(loaded && r.Game[d].LoadedBytes.SequenceEqual(want), tag + "and it is " + (ready ? "the save kept ready, though a unit died since" : loadedKnown ? "the save the host loaded" : "the newest file, for want of a better one")
+            + (ready || loadedKnown ? ", not the newer unrelated file" : "") + " (" + (loaded ? r.Game[d].LoadedBytes.Length + " bytes" : "none") + ")");
+        string line = r.HG.Logs.LastOrDefault(l => l.StartsWith("Co-op: sending ")) ?? "";
+        Check(line.Contains(ready ? "the save kept ready" : loadedKnown ? "the save the host loaded" : "not known to be this campaign's") && line.Contains("only to Dee"), tag + "the log names the choice and the reason (" + line + ")");
+        Check(r.Game[a].Loads == loadsA && r.Game[b].Loads == loadsB && r.End[a].Got(MsgType.SaveBegin) == beginsA && r.End[b].Got(MsgType.SaveBegin) == beginsB,
+            "#37 " + tag + "the players in step mid-fight are sent nothing and load nothing (" + (r.Game[a].Loads - loadsA) + ", " + (r.Game[b].Loads - loadsB) + ")");
+        r.Stop();
+    }
+
+    /// <summary>#37, the other way in: one stuck player's urgent ask while the host cannot save reaches only that player.</summary>
+    static void StuckPlayer()
+    {
+        var r = new Rig(10);
+        Session a = r.Client("Ann", false), b = r.Client("Bo", false);
+        r.Until(() => a.Welcomed && b.Welcomed, 10); r.Step(3);
+        r.H.MakeReadySaveNow(); r.Until(() => r.H.ReadySaveAt >= 0, 10); r.Step(2);
+        r.HG.CanSave = false; r.HG.Quiet = false;
+        foreach (RecoverFakeGame g in new[] { r.HG, r.Game[a], r.Game[b] }) g.Digest["units.dead"] = "wolf";
+        r.Step(3);
+        int loadsA = r.Game[a].Loads, loadsB = r.Game[b].Loads, beginsB = r.End[b].Got(MsgType.SaveBegin);
+        a.SendResync(true, true);
+        bool loaded = r.Until(() => r.Game[a].Loads > loadsA, 25); r.Step(3);
+        Check(loaded && r.Game[a].LoadedBytes.SequenceEqual(File.ReadAllBytes(r.HG.LastCoopSavePath)), "#37 stuck player: their urgent ask is answered with the save kept ready once the wait is over (" + loaded + ")");
+        Check(r.Game[b].Loads == loadsB && r.End[b].Got(MsgType.SaveBegin) == beginsB, "#37 stuck player: the other player is sent nothing and loads nothing (" + (r.Game[b].Loads - loadsB) + ")");
+        r.Stop();
+    }
 }
 
 /// <summary>Thread "recover": sync light, catch-up before a reload, difference reports, the save kept ready. Ports 48160-48179.</summary>
@@ -1079,6 +1237,7 @@ static class RecoverTest {
         Flows(48160, 0, 0, 0, "");
         Flows(48164, 0.150, 0.050, 0.05, "[lag 150+-50 ms, 5% loss] ");
         ReadySave(48168);
+        failed += JoinSaveTest.Run();
         Console.WriteLine(failed == 0 ? "RECOVER ALL PASSED" : "RECOVER " + failed + " FAILED");
         return failed;
     }
@@ -1453,7 +1612,7 @@ static class PhaseTest {
 
         // The host cannot save; after ten seconds it sends the newest save there is. The bot must wait all along.
         bool steppable = UntilEver(() => c.Phase == SessionPhase.Settling || c.Phase == SessionPhase.InStep, () => !host.AnyPlayerBusyLoading && !host.HandoffPending && c.Phase != SessionPhase.Settling && c.Phase != SessionPhase.InStep, 60, host, c);
-        Check(c.Phase == SessionPhase.Settling && cg.Loads == 1 && hg.Logs.Any(l => l.Contains("sending the newest existing save so the newcomer need not wait")),
+        Check(c.Phase == SessionPhase.Settling && cg.Loads == 1 && hg.Logs.Any(l => l.Contains("sending an existing save so the newcomer need not wait")),
             "the newcomer got the newest existing save while the host could not save, loaded it and arrived (" + c.Phase + ", " + cg.Loads + " load)");
         Check(!steppable, "the host's view never let the bot step while the newcomer was without a save, being sent one or loading");
         int a = mine.IndexOf(SessionPhase.AtMenuWaitingForSave), r = mine.IndexOf(SessionPhase.ReceivingSave), l2 = mine.IndexOf(SessionPhase.LoadingHostSave), st = mine.IndexOf(SessionPhase.Settling);

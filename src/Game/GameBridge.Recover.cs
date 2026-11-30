@@ -204,6 +204,9 @@ namespace KingmakerCoop
             get { return QuietMoment && !StoryBusy && !_saving && !Game.Instance.SaveManager.CommitInProgress && !Game.Instance.Player.IsInCombat; }
         }
 
+        /// <summary>#22: the save this game was loaded from (see OnLoadGame), for the "cannot save now" fallback.</summary>
+        string IRecoverGame.LoadedSavePath { get { return LoadedSavePath; } }
+
         public string LastCoopSavePath
         {
             get
