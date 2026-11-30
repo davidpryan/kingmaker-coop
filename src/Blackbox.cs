@@ -78,6 +78,8 @@ namespace KingmakerCoop
         public static Func<double> TimeSource;
         /// <summary>The newest recorder still open (the game has one session); NoteLocal writes there.</summary>
         public static BlackboxRecorder Current;
+        /// <summary>Issue #56: the game-state track ("game" and "frames" notes). Tests switch it off to make a recording as older builds wrote it.</summary>
+        public static bool GameTrackOn = true;
 
         static bool _listening;
 
@@ -858,7 +860,9 @@ namespace KingmakerCoop
                     return Blackbox.Describe(Msg, maxValues) + (Elided ? " (elided)" : "");
                 case RecKind.Header: return "header " + (Msg != null ? Blackbox.Values(Msg.Values, 30) : "(unreadable)");
                 case RecKind.Local: return Msg != null ? "local " + Msg.Text + " " + Blackbox.Values(Msg.Values, maxValues) : "local (unreadable)";
-                case RecKind.Note: return Msg != null ? Msg.Text + ": " + Blackbox.Values(Msg.Values, maxValues) : "note (unreadable)";
+                case RecKind.Note:
+                    if (Msg != null && Msg.Text == GameTrack.Topic) return "game: " + GameState.From(Msg.Values, SessionTime).Describe();   // #56
+                    return Msg != null ? Msg.Text + ": " + Blackbox.Values(Msg.Values, maxValues) : "note (unreadable)";
                 case RecKind.Digest: return Msg != null ? "own state summary, " + Msg.Values.Count + (Msg.Values.ContainsKey(BlackboxRecorder.DigestFull) ? " values (all)" : " changed") : "digest (unreadable)";
                 case RecKind.Connected: return "connected " + Text;
                 case RecKind.Disconnected: return "disconnected " + Text;
@@ -1002,6 +1006,9 @@ namespace KingmakerCoop
             return list;
         }
 
+        /// <summary>Issue #56: what the game was doing around the messages (see GameTrack.Of).</summary>
+        public GameTrack GameTrack() { return KingmakerCoop.GameTrack.Of(this); }
+
         /// <summary>The recorded state-check reports, in order.</summary>
         public List<string> StateChecks()
         {
@@ -1013,6 +1020,162 @@ namespace KingmakerCoop
         {
             foreach (RecEntry e in Entries) if (e.Kind == RecKind.Recv && e.Type == MsgType.Welcome && e.Msg != null) return e.Msg.PlayerId;
             return -1;
+        }
+    }
+
+    // ==================================================================== issue #56: the game-state track
+
+    /// <summary>What the game was doing from SessionTime on, as the session saw it at the start of a frame.</summary>
+    public sealed class GameState
+    {
+        public double SessionTime;
+        public bool InGame = true, Saving, Story, Paused;
+        public string Area = "";
+        /// <summary>False for a state taken from a keep-alive (older recordings): only InGame is known.</summary>
+        public bool Full = true;
+
+        public Dictionary<string, string> ToValues()
+        {
+            return new Dictionary<string, string> { { "ingame", InGame ? "1" : "0" }, { "area", Area ?? "" }, { "saving", Saving ? "1" : "0" }, { "story", Story ? "1" : "0" }, { "paused", Paused ? "1" : "0" } };
+        }
+        public static GameState From(Dictionary<string, string> v, double sessionTime)
+        {
+            var g = new GameState { SessionTime = sessionTime };
+            if (v == null) return g;
+            string x;
+            g.InGame = !v.TryGetValue("ingame", out x) || x != "0";
+            g.Area = v.TryGetValue("area", out x) ? x : "";
+            g.Saving = v.TryGetValue("saving", out x) && x == "1";
+            g.Story = v.TryGetValue("story", out x) && x == "1";
+            g.Paused = v.TryGetValue("paused", out x) && x == "1";
+            return g;
+        }
+        public string Key { get { return (InGame ? "1" : "0") + "|" + Area + "|" + (Saving ? "1" : "0") + (Story ? "1" : "0") + (Paused ? "1" : "0"); } }
+        /// <summary>Why a message that came now did not find a game: "saving", "loading or at the menu", or "not known".</summary>
+        public string Cause { get { return InGame ? "" : !Full ? "cause not recorded" : Saving ? "saving" : "loading or at the menu"; } }
+        /// <summary>"in Camp", "in Camp (conversation or cutscene, paused)", "not in a game (saving)".</summary>
+        public string Describe()
+        {
+            var extra = new List<string>();
+            if (!InGame) { if (Full) extra.Add(Saving ? "saving" : "loading or at the menu"); }
+            else { if (Saving) extra.Add("saving"); if (Story) extra.Add("conversation or cutscene"); if (Paused) extra.Add("paused"); }
+            return (InGame ? "in " + (string.IsNullOrEmpty(Area) ? "a game" : Area) : "not in a game") + (extra.Count > 0 ? " (" + string.Join(", ", extra.ToArray()) + ")" : "");
+        }
+    }
+
+    /// <summary>
+    /// Issue #56: the states the recorded game went through, in order ("game" notes, written by the session when
+    /// in-a-game, area, saving, conversation or pause changed). For a recording made before these notes it falls back
+    /// to the copy's own keep-alives, which say only whether it was in a game. A replay moves Now; the replayed game
+    /// answers from Current.
+    /// </summary>
+    public sealed class GameTrack
+    {
+        public const string Topic = "game", FramesTopic = "frames";
+        public readonly List<GameState> States = new List<GameState>();
+        /// <summary>The states come from keep-alives (no "game" notes in the recording).</summary>
+        public bool FromAlive;
+        /// <summary>Replay: the session time being replayed.</summary>
+        public double Now = double.NegativeInfinity;
+
+        public static GameTrack Of(Recording rec)
+        {
+            var t = new GameTrack();
+            foreach (RecEntry e in rec.Entries)
+                if (e.Kind == RecKind.Note && e.Msg != null && e.Msg.Text == Topic) t.States.Add(GameState.From(e.Msg.Values, e.SessionTime));
+            if (t.States.Count > 0) return t;
+            GameState last = null;
+            foreach (RecEntry e in rec.Entries)
+            {
+                GameState g = FromAliveSend(e);
+                if (g == null || (last != null && last.InGame == g.InGame)) continue;
+                t.States.Add(g); last = g;
+            }
+            t.FromAlive = t.States.Count > 0;
+            return t;
+        }
+
+        /// <summary>An own keep-alive (a Send of leave.alive with "ingame") as a state, or null.</summary>
+        internal static GameState FromAliveSend(RecEntry e)
+        {
+            if (e.Kind != RecKind.Send || e.Type != MsgType.Game || e.Topic != Session.AliveTopic) return null;
+            Message m = e.Msg; string x;
+            if (m == null || m.Values == null || !m.Values.TryGetValue("ingame", out x)) return null;
+            return new GameState { SessionTime = e.SessionTime, InGame = x != "0", Full = false };
+        }
+
+        /// <summary>The state at that session time (the last one that began at or before it); null before the first.</summary>
+        public GameState At(double sessionTime)
+        {
+            GameState g = null;
+            foreach (GameState s in States) { if (s.SessionTime > sessionTime + 1e-4) break; g = s; }
+            return g;
+        }
+        public GameState Current { get { return At(Now); } }
+        public double NextChangeAfter(double sessionTime)
+        {
+            foreach (GameState s in States) if (s.SessionTime > sessionTime) return s.SessionTime;
+            return double.PositiveInfinity;
+        }
+
+        /// <summary>
+        /// Messages this copy received while its game was not in a game (issue #23's count): "kind (cause)" -> how many.
+        /// The periodic ones (snapshots, state summaries, keep-alives...) are left out. The state is the one in force
+        /// where the message stands in the recording.
+        /// </summary>
+        public static Dictionary<string, int> ReceivedOutOfGame(Recording rec)
+        {
+            var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            bool notes = rec.Entries.Any(e => e.Kind == RecKind.Note && e.Msg != null && e.Msg.Text == Topic);
+            GameState cur = null;
+            foreach (RecEntry e in rec.Entries)
+            {
+                if (notes) { if (e.Kind == RecKind.Note && e.Msg != null && e.Msg.Text == Topic) cur = GameState.From(e.Msg.Values, e.SessionTime); }
+                else { GameState g = FromAliveSend(e); if (g != null) cur = g; }
+                if (e.Kind != RecKind.Recv || cur == null || cur.InGame) continue;
+                string kind = e.Elided ? MsgType.SaveChunk.ToString() : BlackboxReplay.KindOf(e.Payload);
+                if (BlackboxReplay.IsPeriodic(kind)) continue;
+                string key = kind + " (" + cur.Cause + ")";
+                int n; counts.TryGetValue(key, out n); counts[key] = n + 1;
+            }
+            return counts;
+        }
+
+        /// <summary>The lines `replay info` and `compare` print: the count above, and the recorded frame times.</summary>
+        public static List<string> InfoLines(Recording rec)
+        {
+            var lines = new List<string>();
+            GameTrack t = Of(rec);
+            if (t.States.Count == 0) { lines.Add("game-state track: none (and no own keep-alives): messages received while not in a game cannot be counted"); return lines; }
+            lines.Add(t.FromAlive
+                ? "game-state track: none (an older build); 'in a game or not' taken from " + t.States.Count + " change(s) in the own keep-alives"
+                : "game-state track: " + t.States.Count + " state(s), not in a game " + t.States.Count(s => !s.InGame) + " time(s)");
+            var counts = ReceivedOutOfGame(rec);
+            if (counts.Count == 0) lines.Add("received while not in a game: nothing (periodic messages not counted)");
+            else
+            {
+                lines.Add("received while not in a game: " + counts.Values.Sum() + " message(s) (periodic ones not counted)");
+                // "Command 2 (saving)"
+                foreach (var kv in counts.OrderByDescending(k => k.Value).ThenBy(k => k.Key, StringComparer.Ordinal))
+                {
+                    int at = kv.Key.LastIndexOf(" (", StringComparison.Ordinal);
+                    lines.Add("  " + kv.Key.Substring(0, at) + " " + kv.Value + kv.Key.Substring(at));
+                }
+            }
+            int frames = 0, capped = 0; double sum = 0, max = 0;
+            var inv = CultureInfo.InvariantCulture;
+            foreach (RecEntry e in rec.Entries)
+            {
+                if (e.Kind != RecKind.Note || e.Msg == null || e.Msg.Text != FramesTopic) continue;
+                string x; int n; double d;
+                if (!e.Msg.Values.TryGetValue("n", out x) || !int.TryParse(x, NumberStyles.Integer, inv, out n) || n <= 0) continue;
+                frames += n;
+                if (e.Msg.Values.TryGetValue("mean", out x) && double.TryParse(x, NumberStyles.Float, inv, out d)) sum += d * n;
+                if (e.Msg.Values.TryGetValue("max", out x) && double.TryParse(x, NumberStyles.Float, inv, out d)) max = Math.Max(max, d);
+                if (e.Msg.Values.TryGetValue("capped", out x) && int.TryParse(x, NumberStyles.Integer, inv, out n)) capped += n;
+            }
+            if (frames > 0) lines.Add("frames: " + frames + " recorded, mean " + (sum / frames * 1000).ToString("0.#", inv) + " ms, longest " + (max * 1000).ToString("0", inv) + " ms, " + capped + " at the 1 s cap");
+            return lines;
         }
     }
 
@@ -1036,6 +1199,7 @@ namespace KingmakerCoop
         public static bool Noisy(RecEntry e)
         {
             if (e.Kind == RecKind.Digest) return true;
+            if (e.Kind == RecKind.Note && e.Msg != null && e.Msg.Text == GameTrack.FramesTopic) return true;   // #56: every 10 s ("game" notes are always shown)
             if (!e.IsMessage) return false;
             MsgType? t = e.Type;
             return t == MsgType.Snapshot || t == MsgType.SaveChunk || (t == MsgType.Game && NoisyTopics.Contains(e.Topic));
@@ -1196,7 +1360,7 @@ namespace KingmakerCoop
             try { return "Game " + Protocol.Decode(payload).Text; } catch (Exception) { return "Game ?"; }
         }
 
-        static bool IsPeriodic(string kind)
+        internal static bool IsPeriodic(string kind)
         {
             MsgType t;
             if (Enum.TryParse(kind, out t) && Periodic.Contains(t)) return true;
@@ -1206,15 +1370,17 @@ namespace KingmakerCoop
         /// <param name="role">"host" or "client"; null: the recording's own.</param>
         /// <param name="feed">Optional: the feed the game reads its state summaries from (Horizon is moved here).</param>
         /// <param name="setup">Optional: set up the fresh session before it starts (AutoSendSaves and such).</param>
-        public static ReplayResult Run(Recording rec, IGame game, string role = null, DigestFeed feed = null, Action<Session> setup = null, double maxStep = MaxStep)
+        /// <param name="track">Optional (#56): the recording's game-state track; its Now is moved here, the loop also
+        /// stops at its changes, and the caller's game answers InGame, AreaId, SaveInProgress and StoryBusy from it.</param>
+        public static ReplayResult Run(Recording rec, IGame game, string role = null, DigestFeed feed = null, Action<Session> setup = null, double maxStep = MaxStep, GameTrack track = null)
         {
             string folder = Blackbox.Folder;
             Blackbox.Folder = null;   // the replay itself is not recorded
-            try { return RunUnrecorded(rec, game, role, feed, setup, maxStep); }
+            try { return RunUnrecorded(rec, game, role, feed, setup, maxStep, track); }
             finally { Blackbox.Folder = folder; }
         }
 
-        static ReplayResult RunUnrecorded(Recording rec, IGame game, string role, DigestFeed feed, Action<Session> setup, double maxStep)
+        static ReplayResult RunUnrecorded(Recording rec, IGame game, string role, DigestFeed feed, Action<Session> setup, double maxStep, GameTrack track)
         {
             var res = new ReplayResult();
             role = string.IsNullOrEmpty(role) ? rec.Role : role;
@@ -1237,6 +1403,13 @@ namespace KingmakerCoop
             double now = 0;   // replayed session time since start, the way Session adds up its dt
             net.Horizon = t0;
             if (feed != null) feed.Horizon = t0;
+            if (track != null)
+            {
+                track.Now = t0;
+                if (track.States.Count == 0) res.Notes.Add("the recording has no game-state track: the replayed game is in a game, in one area, the whole time");
+                else if (track.FromAlive) res.Notes.Add("the recording has no game-state track (an older build): 'in a game or not' is taken from its own keep-alives; area, saving and conversations are not known");
+                else res.Notes.Add("game-state track: " + track.States.Count + " state(s) played back to the replayed game");
+            }
             if (host) s.StartHost(net, "Replay host", "replaying");
             else s.Join(net, "Replay client", "replaying");
             // Local inputs are given to the fresh session again at their times: what the game layer sent (SendGame,
@@ -1251,6 +1424,7 @@ namespace KingmakerCoop
             while (guard++ < 5000000)
             {
                 net.Horizon = t0 + now;
+                if (track != null) track.Now = t0 + now;
                 // An input recorded after an event of the same moment (an answer the game layer gave to it) waits for that event.
                 while (nextAction < actions.Count && actions[nextAction].SessionTime <= t0 + now + 1e-4
                     && !(net.NextIndex < actions[nextAction].Index && net.NextTime <= t0 + now + 1e-4))
@@ -1259,6 +1433,7 @@ namespace KingmakerCoop
                 if (double.IsPositiveInfinity(next) && now >= end - t0) break;
                 // Events up to now come out in this Update (before the session adds dt, as when recorded).
                 double target = Math.Min(next <= now + 1e-4 ? Math.Min(NextAfter(incoming, net.Delivered, t0 + now), nextAction < actions.Count ? actions[nextAction].SessionTime : double.PositiveInfinity) - t0 : next, end - t0);
+                if (track != null) target = Math.Min(target, track.NextChangeAfter(t0 + now + 1e-4) - t0);   // #56: land on each change of the game's state
                 double step = Math.Max(1e-3, Math.Min(maxStep, target - now));
                 float dt = (float)step;
                 if (feed != null) feed.Horizon = t0 + now + dt;

@@ -12,9 +12,9 @@ static class ReplayTool
     static int Usage()
     {
         Console.WriteLine("usage:");
-        Console.WriteLine("  mono replay.exe info <rec.bbx>                      header, problems, records by kind");
+        Console.WriteLine("  mono replay.exe info <rec.bbx>                      header, problems, records by kind, received while not in a game");
         Console.WriteLine("  mono replay.exe timeline <rec.bbx> [--topic T]... [--from S] [--to S] [--quiet] [--player N] [--kind send,recv,...]");
-        Console.WriteLine("  mono replay.exe replay <rec.bbx> [--role host|client] [--step S]");
+        Console.WriteLine("  mono replay.exe replay <rec.bbx> [--role host|client] [--step S] [--no-track]");
         Console.WriteLine("  mono replay.exe compare <host.bbx> <client.bbx> [--slow S]");
         Console.WriteLine("A file name stands for every segment of its recording (rec-X.s000.bbx, rec-X.s001.bbx, ...).");
         return 2;
@@ -33,7 +33,7 @@ static class ReplayTool
                 {
                     string k = args[i].Substring(2);
                     List<string> l; if (!opts.TryGetValue(k, out l)) opts[k] = l = new List<string>();
-                    if (k != "quiet") { if (i + 1 >= args.Length) return Usage(); l.Add(args[++i]); }
+                    if (k != "quiet" && k != "no-track") { if (i + 1 >= args.Length) return Usage(); l.Add(args[++i]); }
                 }
                 else files.Add(args[i]);
             }
@@ -49,6 +49,7 @@ static class ReplayTool
                     foreach (var g in rec.Entries.GroupBy(e => e.Kind)) Console.WriteLine("  " + g.Key + ": " + g.Count());
                     foreach (var g in rec.Entries.Where(e => e.IsMessage).GroupBy(e => e.Kind + " " + BlackboxReplay.KindOf(e.Payload)).OrderByDescending(g => g.Count()).Take(40))
                         Console.WriteLine("  " + g.Key + ": " + g.Count() + " (" + g.Sum(e => (long)e.FullLength) / 1024 + " KB)");
+                    foreach (string l in GameTrack.InfoLines(rec)) Console.WriteLine(l);   // #56
                     return 0;
                 case "timeline":
                     var f = new TimelineFilter { From = num("from", double.NegativeInfinity), To = num("to", double.PositiveInfinity), Quiet = opts.ContainsKey("quiet") };
@@ -60,7 +61,8 @@ static class ReplayTool
                 case "replay":
                     var game = new ReplayFakeGame("replay");
                     game.Feed = BlackboxReplay.FeedFor(rec);
-                    var res = BlackboxReplay.Run(rec, game, one("role"), game.Feed, s => s.AutoSendSaves = false, num("step", BlackboxReplay.MaxStep));
+                    if (!opts.ContainsKey("no-track")) game.Track = rec.GameTrack();   // #56: the game states the recording saw
+                    var res = BlackboxReplay.Run(rec, game, one("role"), game.Feed, s => s.AutoSendSaves = false, num("step", BlackboxReplay.MaxStep), game.Track);
                     Console.Write(res.Report());
                     if (res.ChecksMatching != res.ChecksCompared)
                         for (int i = 0; i < res.ChecksCompared; i++)
@@ -74,6 +76,8 @@ static class ReplayTool
                     Recording host = rec, client = other;
                     if (rec.Role == "client" && other.Role == "host") { host = other; client = rec; }
                     Console.Write(BlackboxCompare.Run(host, client, num("slow", 1.0)).Report());
+                    Console.WriteLine("Host:"); foreach (string l in GameTrack.InfoLines(host)) Console.WriteLine("  " + l);   // #56
+                    Console.WriteLine("Client:"); foreach (string l in GameTrack.InfoLines(client)) Console.WriteLine("  " + l);
                     return 0;
                 default: return Usage();
             }
