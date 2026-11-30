@@ -256,6 +256,66 @@ namespace KingmakerCoop
         }
     }
 
+    /// <summary>Thread "spellprep" (#198, step 1 of #15): a list of slot addresses, "addr,addr,..." sorted (the second slots of two-slot spells).</summary>
+    public static class SlotList
+    {
+        public static string Encode(IEnumerable<SlotAddr> addrs)
+        {
+            if (addrs == null) return "";
+            var list = new List<SlotAddr>(addrs);
+            list.Sort();
+            var sb = new StringBuilder();
+            foreach (SlotAddr a in list)
+            {
+                if (sb.Length > 0) sb.Append(',');
+                sb.Append(a.Encode());
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>Reads a list. "" or null is an empty list (an older copy sends none); a bad entry gives null.</summary>
+        public static HashSet<SlotAddr> Parse(string text)
+        {
+            var set = new HashSet<SlotAddr>();
+            if (string.IsNullOrEmpty(text)) return set;
+            foreach (string entry in text.Split(','))
+            {
+                SlotAddr a;
+                if (!SlotAddr.TryParse(entry, out a)) return null;
+                set.Add(a);
+            }
+            return set;
+        }
+    }
+
+    /// <summary>
+    /// Thread "spellprep" (#198, step 1 of #15): which spellbooks changed and have been quiet long enough to send.
+    /// A book is touched on every change; it is due once nothing touched it for QuietSeconds, so a burst of clicks
+    /// in the spellbook window gives one message with the final table. Game-free; the caller supplies the clock.
+    /// </summary>
+    public sealed class PrepDebounce
+    {
+        public const double QuietSeconds = 1.0;
+        readonly Dictionary<string, double> _touched = new Dictionary<string, double>(StringComparer.Ordinal);
+
+        public int Count { get { return _touched.Count; } }
+        public bool Pending(string key) { return key != null && _touched.ContainsKey(key); }
+        public void Touch(string key, double now) { if (!string.IsNullOrEmpty(key)) _touched[key] = now; }
+        public void Clear() { _touched.Clear(); }
+
+        /// <summary>The keys quiet for QuietSeconds (or touched "in the future": the clock was reset), sorted; they are forgotten.</summary>
+        public List<string> Due(double now)
+        {
+            var due = new List<string>();
+            if (_touched.Count == 0) return due;
+            foreach (KeyValuePair<string, double> kv in _touched)
+                if (now - kv.Value >= QuietSeconds || now < kv.Value) due.Add(kv.Key);
+            foreach (string key in due) _touched.Remove(key);
+            due.Sort(string.CompareOrdinal);
+            return due;
+        }
+    }
+
     /// <summary>Thread "copyitem" (#90): one spell a spellbook gained (a copied scroll): the book's guid, the spell level, the spell's guid.</summary>
     public sealed class LearnedSpell
     {
@@ -367,15 +427,18 @@ namespace KingmakerCoop
         public const int Slot = 0, Custom = 1, Known = 2;
 
         /// <summary>
-        /// The spellbook field of a cast order. With the switch off, without metamagic, or for a converted cast
-        /// (a variant or a spontaneous conversion: step 3 of #16) it is the bare book guid, exactly as before this
-        /// step; only a spellbook spell with metamagic gets the "spell:" tag.
+        /// The spellbook field of a cast order. With the switch off or for a plain cast it is the bare book guid
+        /// ("" without a book), exactly as before these steps. A spellbook spell with metamagic gets the "spell:" tag
+        /// (step 2 of #16). A cast made from another spell or ability (<paramref name="from"/>: a variant's parent,
+        /// the spell a spontaneous conversion spends; step 3 of #16) gets the tag with that source, with or without
+        /// a book.
         /// </summary>
-        public static string CastField(string bookGuid, int mask, int cost, int heighten, bool converted, bool switchOn)
+        public static string CastField(string bookGuid, int mask, int cost, int heighten, SpellRef from, bool switchOn)
         {
             string book = bookGuid ?? "";
-            if (!switchOn || converted || book.Length == 0) return book;
-            return Spelltag.EncodeCastTag(book, mask, cost, heighten, null);
+            if (!switchOn) return book;
+            if (from == null && book.Length == 0) return book;
+            return Spelltag.EncodeCastTag(book, mask, cost, heighten, from);
         }
 
         /// <summary>
@@ -420,6 +483,68 @@ namespace KingmakerCoop
             else if (want.HasMetamagic) why = "that metamagic version is not written in the spellbook on the host";
             else why = "that spell is not known on the host";
             return -1;
+        }
+    }
+
+    /// <summary>
+    /// Thread "spellcast" (step 3 of #16): a cast made from another spell or ability. The game builds all of them
+    /// the same way (the cast blueprint with ConvertedFrom naming the source, which is what is spent): a variant
+    /// (the cast blueprint is one of the source blueprint's variants) or a spontaneous conversion (the cast
+    /// blueprint is one of the spells the book offers in place of the source). Game-free: GameBridge.Spellcast.cs
+    /// finds the source on this copy and lists its variants and conversions; this says what the cast is, or why not.
+    /// </summary>
+    public static class SpellConvert
+    {
+        public const int Variant = 0, Conversion = 1;
+        /// <summary>The source is an ability of the unit, not a spellbook spell (for <c>source</c>).</summary>
+        public const int Ability = -1;
+
+        /// <summary>
+        /// Variant, Conversion, or -1 with the reason in <paramref name="why"/>.
+        /// <paramref name="source"/>: where this copy found the source spell (SpellPick.Slot, Custom or Known), or
+        /// Ability. A book that prepares its spells (<paramref name="spontaneous"/> false) spends the source's
+        /// prepared slot, so above level 0 the source must be a slot that is not spent; a known spell there means
+        /// it is not prepared or used up on this copy. <paramref name="variants"/>: the source blueprint's variants;
+        /// <paramref name="conversions"/>: what the book offers in place of the source (null without a book).
+        /// A variant wins over a conversion when a blueprint is in both lists (the same object is built).
+        /// </summary>
+        public static int Kind(string castGuid, int source, bool spontaneous, int sourceLevel, IList<string> variants, IList<string> conversions, out string why)
+        {
+            why = null;
+            if (string.IsNullOrEmpty(castGuid)) { why = "no spell named"; return -1; }
+            bool book = source != Ability;
+            if (book && !spontaneous && sourceLevel > 0 && source != SpellPick.Slot)
+            {
+                why = "the spell it is made from is not prepared on the host, or its slot is used up";
+                return -1;
+            }
+            if (Has(variants, castGuid)) return Variant;
+            if (book && Has(conversions, castGuid)) return Conversion;
+            bool anyVariant = variants != null && variants.Count > 0, anyConversion = book && conversions != null && conversions.Count > 0;
+            if (!book) why = anyVariant ? "it is not a variant of that ability on the host" : "that ability has no variants on the host";
+            else if (anyVariant && !anyConversion) why = "it is not a variant of that spell on the host";
+            else if (anyConversion && !anyVariant) why = "the host's spellbook does not offer that conversion for the spent spell";
+            else if (anyVariant) why = "it is neither a variant of that spell nor a conversion the host's spellbook offers for it";
+            else why = "the spell it is made from has no variants and no conversions on the host";
+            return -1;
+        }
+
+        static bool Has(IList<string> list, string guid)
+        {
+            if (list == null) return false;
+            for (int i = 0; i < list.Count; i++) if (string.Equals(list[i], guid, StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Sender: whether a cast with a source is tagged. Not an item's ability (the "item:" tag carries those), and
+        /// the cast and its source must agree on having a spellbook. Without a book the tag is only sent when the
+        /// cast blueprint is not itself an ability of the unit: if it is, the copies find it as before this step.
+        /// </summary>
+        public static bool Tagged(bool fromItem, bool castHasBook, bool sourceHasBook, bool castIsOwnAbility)
+        {
+            if (fromItem || castHasBook != sourceHasBook) return false;
+            return castHasBook || !castIsOwnAbility;
         }
     }
 }

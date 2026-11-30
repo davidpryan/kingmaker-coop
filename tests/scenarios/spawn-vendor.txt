@@ -4,19 +4,33 @@
 # Needs: any save where the party stands in an area in the normal mode, both copies' test bots running, and enough
 #   gold for the cheapest item. No vendor may stand nearer than the spawned one with goods (buy/sell take the
 #   nearest; the early save has none).
-#   "vendor" is the first unit blueprint, by name, that carries AddVendorItems with a loot table; which one that is
-#   is not known before the first run (`H find-unit-bp any vendor` lists them; the answer of H spawn names it). If
-#   it turns out unsuitable, replace "vendor" below by a name or guid from that list. With no such blueprint spawn
-#   answers "skip: ..." and the rest is SKIPped.
+#   "vendor" is the plainest unit blueprint that carries AddVendorItems with a loot table: none of the components
+#   known to remove, hide or replace a unit, no run-away brain, fewest other components, then by name (#179; the
+#   first by name, Book_Peddler, was not found in the host's area in the first game run). `H find-unit-bp any vendor`
+#   lists them in that order with their doubts; the answer of H spawn names the choice. If it turns out unsuitable,
+#   replace "vendor" below by a name or guid from that list. With no such blueprint spawn answers "skip: ..." and
+#   the rest is SKIPped.
+#   The game adds a new unit to the area only while it is not paused, so the scenario unpauses first; spawn-check
+#   says where the unit is on each copy ("state here|waiting|hidden|gone") and FAILs when it is on one copy only,
+#   SKIPs the rest while every copy still waits (still paused for another reason).
 # Passing: every step PASS. `C ids-expect-same 1`: the client made the unit under the host's id. The first pair of
 #   spawn-stock lines may differ (each copy rolled its own goods; shown, not compared). After each deal both copies
 #   show the same stock fingerprint (expect-same fingerprint) and gold and inventory are in step.
 H assign 0 C
 wait 2
 H find-unit-bp any vendor
+H unpause
+wait 2
 H spawn vendor near 0 dist 5
 wait 3
 C ids-expect-same 1
+H spawn-check
+C spawn-check
+expect-same state
+wait 6
+H spawn-check
+C spawn-check
+expect-same state
 H people
 H spawn-stock
 C spawn-stock
@@ -38,3 +52,6 @@ expect-instep 30
 H spawn-stock
 C spawn-stock
 expect-same fingerprint
+H spawn-check
+C spawn-check
+expect-same state
