@@ -672,7 +672,7 @@ static class LoopbackTest {
         int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
         return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run() + GuardTest.Run()
             + HookcheckTest.Run() + RngTest.Run() + StateHashTest.Run()
-            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run();
+            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + AreaOrdersTest.Run();
     }
 }
 
@@ -2077,6 +2077,54 @@ static class SaveOwnersTest {
             Check(a.OwnerOf("u-amiri") == Session.HostId && a.HostArea == "Oleg", "a real change of owner still reaches the player");
         } finally { a.Stop(); host.Stop(); }
         Console.WriteLine(failed == 0 ? "SAVEOWNERS PASSED" : "SAVEOWNERS: " + failed + " FAILED");
+        return failed;
+    }
+}
+
+/// <summary>#36: orders do not cross areas while the host and a player are in different ones.</summary>
+static class AreaOrdersTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[areaorders] " + what); if (!ok) failed++; }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); System.Threading.Thread.Sleep(4); } }
+    static CommandMsg Move(string unit, int x) { return new CommandMsg { UnitId = unit, Kind = CommandKind.Move, HasPoint = true, X = x }; }
+    public static int Run() {
+        const int port = 48895;
+        var hg = new FakeGame("host"); var ag = new FakeGame("a");
+        var host = new Session(hg); var a = new Session(ag);
+        host.AutoSendSaves = false;
+        try {
+            host.StartHost(port, "Hosty"); a.Join("127.0.0.1", port, "Alice"); Fast(3, host, a);
+            host.Assign("u-amiri", a.LocalId); Fast(2, host, a);
+            a.OnLocalCommand("u-amiri", Move("u-amiri", 1)); host.OnLocalCommand("u-main", Move("u-main", 2)); Fast(1, host, a);
+            Check(hg.Executed.Count(c => c.X == 1) == 1 && ag.Executed.Count(c => c.X == 2) == 1, "in the same area, orders run on both copies");
+
+            // the player's copy is in another area than the host's
+            ag.AreaId = "Tavern"; Fast(3, host, a);
+            Check(a.AreaMismatch, "the player's copy knows it is in another area than the host");
+            bool runs = a.OnLocalCommand("u-amiri", Move("u-amiri", 3));
+            host.OnLocalCommand("u-main", Move("u-main", 4)); Fast(2, host, a);
+            Check(runs && a.LastVerdict.StartsWith("run here only"), "the player's own order still runs on their copy (" + a.LastVerdict + ")");
+            Check(!hg.Executed.Any(c => c.X == 3), "but is not sent to the host's other area");
+            Check(!ag.Executed.Any(c => c.X == 4), "and the host's order is not run in the player's old area");
+            Check(ag.Logs.Count(l => l.StartsWith("Co-op: order not sent: you are in Tavern, the host is in Oleg")) == 1, "the player's log says why, once");
+
+            // the player comes back to the host's area: orders flow again at once
+            ag.AreaId = "Oleg"; Fast(0.25, a);
+            a.OnLocalCommand("u-amiri", Move("u-amiri", 5)); Fast(1, host, a);
+            Check(!a.AreaMismatch && hg.Executed.Count(c => c.X == 5) == 1, "back in the same area, the player's order runs on the host at once");
+            host.OnLocalCommand("u-main", Move("u-main", 6)); Fast(1, host, a);
+            Check(ag.Executed.Count(c => c.X == 6) == 1, "and the host's runs on the player's copy");
+
+            // the host's check: the host has just arrived elsewhere and the player has not heard yet
+            hg.AreaId = "Camp";
+            bool sent = a.OnLocalCommand("u-amiri", Move("u-amiri", 7)); Fast(2, host, a);
+            Check(sent && !hg.Executed.Any(c => c.X == 7), "an order from a player whose last reported area is not the host's is not run on the host");
+            Check(hg.Logs.Any(l => l.StartsWith("Co-op: order from Alice not run: they are in Oleg, the host is in Camp")) && a.LastRefusal.Contains("another area"), "the host logs it and tells the player (" + a.LastRefusal + ")");
+            ag.AreaId = "Camp"; Fast(0.25, a);
+            a.OnLocalCommand("u-amiri", Move("u-amiri", 8)); Fast(1, host, a);
+            Check(hg.Executed.Count(c => c.X == 8) == 1, "once the player is in the new area too, the first order runs (its area goes ahead of it)");
+        } finally { a.Stop(); host.Stop(); }
+        Console.WriteLine(failed == 0 ? "AREAORDERS PASSED" : "AREAORDERS: " + failed + " FAILED");
         return failed;
     }
 }
