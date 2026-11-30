@@ -7,11 +7,16 @@
 #   host's contents" after the host's take, and "made the host's loot bag <id> here" after the drop. In the host's
 #   log: no "found 0 in the host's loot" for the take from the bag, and "refused ... take of 1 x ..." after the
 #   phantom take (the last step; loot-stats counts that refusal as a short take, so it is not called after it).
+# The fill-container lines (#142) put the same items into the nearest container on both copies, so the
+#   container steps run on a save whose containers are already empty; "skip: ..." when no container is in reach.
 H assign 0 C
 wait 2
 H lootwin-stats reset
 C lootwin-stats reset
 H loot-stats reset
+H fill-container near 0
+C fill-container near 0
+expect-same id 1
 C loot-chest 0
 wait 6
 C lootwin-window

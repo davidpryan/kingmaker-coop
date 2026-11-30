@@ -1,23 +1,31 @@
 # Scenario: loot-chest - a container opened by the client's character, its contents decided by the host.
 # features: lootwait, lootlists
-# Needs: the Oleg's Trading Post save, and a container with something in it within 40 m of este and of Tartuccio.
-#   Once emptied, a container stays empty in later runs from the same save: then loot-chest answers "skip: no
-#   container with anything in it" and the rest of the scenario is SKIPped, not failed (reload the save the test
-#   copies start from to run it).
-# Passing: every step PASS: both copies count the same map objects (expect-same ok), the client's take-all is
-#   carried out by the host (no "found 0 in the host's loot" in the log), the party inventory and the shared
-#   stash are in step afterwards, and identified counts match (expect-same items).
+# Needs: the Oleg's Trading Post save and a container (also an empty, already looted one) within 40 m of the first
+#   party member. fill-container (#142) puts the same items into it on both copies first, modelled on the party
+#   inventory, so the scenario no longer depends on a container that still holds something. Without any container
+#   in reach (or with an empty party inventory) fill-container answers "skip: ..." and the rest is SKIPped, not
+#   failed. A container that the game destroys when emptied (a dropped bag) cannot be filled again.
+# Passing: every step PASS: both copies count the same map objects (expect-same ok), both filled the same container
+#   (expect-same id), the client's take-all is carried out by the host (no "found 0 in the host's loot" in the
+#   log), the party inventory and the shared stash are in step afterwards, and identified counts match
+#   (expect-same items).
 H assign 0 C
 wait 2
 H objects 30
 C objects 30
 expect-same ok 1
+H fill-container near 0
+C fill-container near 0
+expect-same id 1
 C loot-chest 0
 wait 6
 C stash
 C take-all
 wait 6
 expect-instep 30
+H fill-container near 2
+C fill-container near 2
+expect-same id 1
 H loot-chest 2
 wait 6
 H take-all

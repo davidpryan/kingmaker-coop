@@ -1,22 +1,34 @@
 # Scenario: stash-put - a client puts items into the shared stash and into an opened container.
 # features: stash
-# Needs: the Oleg's Trading Post save, a loose (not worn) item in the party inventory (after loot-chest there is
-#   one), and for the second half a container within 40 m of este. Without a loose item or a container the step
-#   answers "skip: ..." and the rest of the scenario is SKIPped, not failed.
+# Needs: the Oleg's Trading Post save and a container (also an empty one) within 40 m of the first party member.
+#   The scenario makes its own loose item: fill-container (#142) fills that container on both copies and the
+#   client loots it. Without a container in reach fill-container answers "skip: ..." and the rest of the scenario
+#   is SKIPped, not failed (so is the rest after a "skip: no loose item").
 # Passing: every step PASS: the shared stash is the same on both copies before and after each put (expect-same
-#   stash: kinds, items and fingerprint), the put is done by the host (stash line "puts ... done" on the client),
-#   and the state check is in step.
+#   stash: kinds, items and fingerprint), both copies filled the same container (expect-same id), the put is done
+#   by the host (stash line "puts ... done" on the client), and the state check is in step.
 H assign 0 C
 wait 2
 H stash
 C stash
 expect-same stash 5
+H fill-container near 0
+C fill-container near 0
+expect-same id 1
+C loot-chest 0
+wait 6
+C take-all
+wait 6
+expect-instep 30
 C stash-put any 1
 wait 5
 H stash
 C stash
 expect-same stash 5
 expect-instep 30
+H fill-container near 0
+C fill-container near 0
+expect-same id 1
 C loot-chest 0
 wait 6
 C stash-put any 1 opened

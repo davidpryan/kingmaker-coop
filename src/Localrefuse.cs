@@ -102,4 +102,77 @@ namespace KingmakerCoop
             return what + " is rolled on the host; the result follows";
         }
     }
+
+    /// <summary>
+    /// The one short line on screen (the game's warning line) that every part of the mod shares: refusals from the
+    /// host, lines about refusals made on this copy, who paused, the host's window notice. Game-free rule (issue #160):
+    /// one line every <see cref="GapSeconds"/>, the same text not again within <see cref="RepeatSeconds"/>, and a line
+    /// that finds the screen busy waits for it (up to <see cref="HoldSeconds"/>) instead of being lost. Of the lines
+    /// waiting, the one that matters most goes first: a host refusal before a line made on this copy.
+    /// </summary>
+    public sealed class ScreenLines
+    {
+        public const float GapSeconds = 1.5f, RepeatSeconds = 5f, HoldSeconds = 4f;
+        /// <summary>At most this many lines wait; one more pushes out the least important (the oldest of those).</summary>
+        public const int MaxHeld = 3;
+        /// <summary>Ranks: a line made on this copy, a notice from the host, a refusal from the host, a line before a loading screen.</summary>
+        public const int Local = 0, Notice = 1, HostRefusal = 2, Urgent = 3;
+
+        sealed class Held { public string Text; public double At; public int Rank; }
+        readonly List<Held> _held = new List<Held>();
+        double _shownAt = -100;
+        string _shownText = "";
+
+        /// <summary>Lines handed to the screen.</summary>
+        public int Shown { get; private set; }
+        /// <summary>Lines never shown: a repeat, waited too long, or pushed out by more important ones.</summary>
+        public int Dropped { get; private set; }
+        /// <summary>Lines waiting for the screen now.</summary>
+        public int Waiting { get { return _held.Count; } }
+
+        public bool Busy(double now) { return now - _shownAt < GapSeconds; }
+
+        /// <summary>A line wants the screen at <paramref name="now"/> (seconds). Returns it when it can be shown at once, else null (held for Tick, or a repeat).</summary>
+        public string Offer(string text, double now, int rank)
+        {
+            if (string.IsNullOrEmpty(text)) return null;
+            if (text == _shownText && now - _shownAt < RepeatSeconds) { Dropped++; return null; }
+            foreach (Held h in _held)
+                if (h.Text == text) { if (rank > h.Rank) h.Rank = rank; Dropped++; return null; }
+            Expire(now);
+            if (!Busy(now) && _held.Count == 0) return Show(text, now);
+            _held.Add(new Held { Text = text, At = now, Rank = rank });
+            if (_held.Count > MaxHeld)
+            {
+                Held least = _held[0];
+                foreach (Held h in _held) if (h.Rank < least.Rank) least = h;   // the first of the lowest rank is the oldest of them
+                _held.Remove(least);
+                Dropped++;
+            }
+            return null;
+        }
+
+        /// <summary>Every frame: the waiting line that is due now, or null.</summary>
+        public string Tick(double now)
+        {
+            if (_held.Count == 0) return null;
+            Expire(now);
+            if (_held.Count == 0 || Busy(now)) return null;
+            Held best = _held[0];
+            foreach (Held h in _held) if (h.Rank > best.Rank) best = h;   // the first of the highest rank is the oldest of them
+            _held.Remove(best);
+            return Show(best.Text, now);
+        }
+
+        /// <summary>A new session: nothing waits any more; the counters stay.</summary>
+        public void Forget() { _held.Clear(); }
+
+        string Show(string text, double now) { _shownAt = now; _shownText = text; Shown++; return text; }
+
+        void Expire(double now)
+        {
+            for (int i = _held.Count - 1; i >= 0; i--)
+                if (now - _held[i].At > HoldSeconds) { _held.RemoveAt(i); Dropped++; }
+        }
+    }
 }
