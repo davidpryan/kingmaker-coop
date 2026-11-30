@@ -1,0 +1,31 @@
+# Scenario: deaths-door (issue #220) - a fallen character's death's door mark is the same on every copy after the
+#   fight, although a joined copy stands the character up with the mod's own revive (which used to wipe the mark).
+# features: deathdoor
+# Needs: the early save; both copies joined and both bots running; the difficulty option "death's door" ON on both
+#   copies (`H precheck` shows "deathdoor on"; with it off no mark is ever made and the life lines say "death's
+#   door no" throughout, which proves nothing); "Death's door mark from the host" on (default) on the client.
+#   If the spawned enemy does not start a fight at that distance, use `dist 8` and `H protect 1`, `H protect 2`
+#   for the others (not for member 0).
+# Passing: every step PASS, and by eye in the two result files: after `down 0 dead` both life lines say dead and
+#   "death's door yes"; after the fight both say Conscious and "death's door yes" (the client's counters show
+#   "kept through a stand-up" or "set to the host's" above 0); after the rest both say "death's door no".
+#   expect-instep covers party.<who>.door.
+H assign 0 C
+H precheck
+wait 2
+H spawn enemy near 0 dist 15
+wait 3
+H down 0 dead
+wait 3
+H life 0
+C life 0
+H kill-enemy 2
+wait 6
+H life 0
+C life 0
+expect-instep 30
+H rest
+wait 5
+H life 0
+C life 0
+expect-instep 30

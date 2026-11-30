@@ -40,7 +40,7 @@ namespace KingmakerCoop
             Hook(harmony, "camp fire (a client could camp on its own)", typeof(RestInteraction), "OnInteract", new[] { typeof(UnitEntityData) }, "RestInteractPrefix");
             Hook(harmony, "camp start", rest, "Start", new[] { typeof(CampPlaceView) }, "RestStartPrefix", false, "RestStartPostfix");
             Hook(harmony, "camp end (no save is sent after the host camps)", rest, "Stop", new Type[0], "NothingPrefix", false, "RestStopPostfix");
-            Hook(harmony, "camp encounter", rest, "StartRandomEncounter", new[] { typeof(bool) }, "NothingPrefix", true, "CampEncounterPostfix");
+            Hook(harmony, "camp encounter", rest, "StartRandomEncounter", new[] { typeof(bool) }, "CampEncounterPrefix", true, "CampEncounterPostfix");
             var cutscene = typeof(CutscenePlayerData);
             Hook(harmony, "cutscene start", cutscene, "Start", new[] { typeof(bool) }, "NothingPrefix", true, "CutsceneStartPostfix");
             Hook(harmony, "cutscene finished", cutscene, "set_IsFinished", new[] { typeof(bool) }, "NothingPrefix", true, "CutsceneFinishedPostfix");
@@ -176,6 +176,17 @@ namespace KingmakerCoop
             Type togglesQuickBar = typeof(Kingmaker.UI.ActionBar.QuickBarButton).GetNestedType("<>c__DisplayClass20_0", BindingFlags.NonPublic | BindingFlags.Public);
             if (togglesQuickBar != null) Hook(harmony, "toggle abilities, quick bar", togglesQuickBar, "<InitActivableAbilityButton>b__0", new Type[0], "TogglesClickPrefix", true, "TogglesClickPostfix");
             Hook(harmony, "toggle abilities, switching (a player's toggle would not reach the host)", typeof(Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbility), "set_IsOn", new[] { typeof(bool) }, "TogglesSetPrefix");
+        }
+
+        /// <summary>
+        /// Thread "abil" (#219, switch "statdamage"): ability score damage and drain are the host's. Both public,
+        /// OnTrigger(RulebookEventContext context). The prefix skips the rule on a joined copy whose host sends the
+        /// numbers; the postfix only asks for an early look at the units.
+        /// </summary>
+        static void InstallAbilHooks(HarmonyInstance harmony)
+        {
+            GameBridge.AbilDealHooked = Hook(harmony, "ability damage and drain (each copy will roll its own)", typeof(Kingmaker.RuleSystem.Rules.RuleDealStatDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "AbilOutcomePrefix", false, "AbilOutcomePostfix");
+            GameBridge.AbilHealHooked = Hook(harmony, "ability damage healing (each copy will heal its own)", typeof(Kingmaker.RuleSystem.Rules.RuleHealStatDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "AbilOutcomePrefix", false, "AbilOutcomePostfix");
         }
 
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
@@ -400,6 +411,7 @@ namespace KingmakerCoop
             Safely("InstallTrapsHooks", () => InstallTrapsHooks(harmony));
             Safely("InstallSeenHooks", () => InstallSeenHooks(harmony));
             Safely("InstallTogglesHooks", () => InstallTogglesHooks(harmony));
+            Safely("InstallAbilHooks", () => InstallAbilHooks(harmony));
             Safely("InstallCopyitemHooks", () => InstallCopyitemHooks(harmony));
             Safely("InstallSpellprepHooks", () => InstallSpellprepHooks(harmony));
             Safely("InstallPartsHooks", () => InstallPartsHooks(harmony));
@@ -1363,6 +1375,12 @@ namespace KingmakerCoop
             try { Main.Bridge.AfterRestStop(); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); }
         }
 
+        /// <summary>Thread "campunits" (#211): notes the units that exist, so the postfix can tell which the encounter made. Never blocks.</summary>
+        static void CampEncounterPrefix()
+        {
+            try { Main.Bridge.BeforeCampEncounter(); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); }
+        }
+
         static void CampEncounterPostfix(bool __result)
         {
             try { Main.Bridge.AfterCampEncounter(__result); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); }
@@ -1658,7 +1676,11 @@ namespace KingmakerCoop
 
         static bool MapEncounterPrefix()
         {
-            try { return Main.Bridge.OnMapClick("encounter", null, null); } catch (Exception ex) { Main.Bridge.Log("World map hook failed: " + ex); return true; }
+            bool run;
+            try { run = Main.Bridge.OnMapClick("encounter", null, null); } catch (Exception ex) { Main.Bridge.Log("World map hook failed: " + ex); return true; }
+            // thread "encounter" (#210): the host's game goes on to enter; tell the others what was rolled first
+            if (run) try { Main.Bridge.EncounterOnEnter(); } catch (Exception ex) { Main.Bridge.Log("Co-op: sending the world-map encounter failed: " + ex.Message); }
+            return run;
         }
 
         static bool MapTeleportPrefix(Kingmaker.UI.GlobalMap.Teleport.TeleportModel __instance)
@@ -1882,6 +1904,19 @@ namespace KingmakerCoop
             GameBridge.OutcomesSkipped++;
             return false;
         }
+
+#if !COOP_STUBS
+        // Thread "abil" (#219). Keep in step with GameBridge.AbilLeftToHost: the autonomy prefix on the same OnTrigger asks it through OutcomeLeftToHost (#33).
+        static bool AbilOutcomePrefix(RulebookEvent __instance)
+        {
+            if (!GameBridge.AbilLeftToHost(__instance)) return true;
+            GameBridge.AbilSkipped++;
+            return false;
+        }
+
+        // Runs whether or not the rule ran (Harmony 2); it only sets a flag the host's next tick reads.
+        static void AbilOutcomePostfix() { GameBridge.AbilDirty = true; }
+#endif
 
 #if !COOP_STUBS
         // Real parameter names: private Game.LoadArea(BlueprintArea area, BlueprintAreaEnterPoint enterPoint,

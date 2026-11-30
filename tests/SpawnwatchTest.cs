@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using KingmakerCoop;
 
@@ -52,6 +53,18 @@ static class SpawnwatchTest {
         string d = Spawnwatch.Check("the host", "waiting", "paused", O("player 2", "waiting"));
         Check(d.StartsWith("skip: state waiting: the spawned unit has not entered the area on any copy") && d.Contains("paused"), "every copy still waits (paused): skip with the reason, not a fail (" + d + ")");
         Check(Spawnwatch.Check("the host", "here", "why", O("player 2", "waiting")).StartsWith("fail: state here: the spawned unit entered the area on one copy and still waits on another"), "in the area on one copy, waiting on the other: fail");
+        // #235: the wording no longer claims the copies' pause states differ (in the run both were paused)
+        Check(Spawnwatch.Check("the host", "here", "why", O("player 2", "waiting")).Contains("a pause reached the waiting copy before its game had added the unit"), "#235: 'here' on one copy and 'waiting' on another is explained by a pause that arrived with the spawn");
+        // #235, part "enternow": when a joined copy adds the units made for the host itself
+        Check(Spawnwatch.EnterNowDue(1, true, false, true), "#235: a unit made for the host waits and this copy is paused: add it now");
+        Check(!Spawnwatch.EnterNowDue(1, false, false, true), "#235: not paused: the game's own next tick adds it, nothing to do");
+        Check(!Spawnwatch.EnterNowDue(0, true, false, true) && !Spawnwatch.EnterNowDue(2, true, true, true) && !Spawnwatch.EnterNowDue(2, true, false, false), "#235: nothing waiting, a loading screen, or the switch off: left to the game");
+        Check(FeatureSwitches.All.Any(f => f.Name == FeatureSwitches.EnterNow && f.Side == "client" && !f.OptIn) && FeatureSwitches.On(FeatureSwitches.EnterNow), "#235: the switch 'enternow' exists, is a joined copy's, and is on by default");
+        string l1 = Spawnwatch.EnterNowLine(new List<string> { "FirstKobold" }, 0, "Pause");
+        Check(l1.StartsWith("the host's FirstKobold added to the area while this game is paused (mode Pause)"), "#235: the log line names the unit and the pause (" + l1 + ")");
+        Check(Spawnwatch.EnterNowLine(new List<string> { "a", "b", "c", "d", "e", "f" }, 0, "Pause").Contains("a, b, c, d and 2 more"), "#235: many units are named up to four");
+        Check(Spawnwatch.EnterNowLine(new List<string> { "a" }, 2, "Pause").Contains("2 other unit(s) made for the host still wait"), "#235: units left waiting are counted in the line");
+        Check(Spawnwatch.EnterNowLine(new List<string>(), 1, "Pause").StartsWith("1 unit(s) made for the host could not be added while this game is paused"), "#235: a failed attempt is said plainly, with what happens next");
         string e = Spawnwatch.Check("the host", "here", "x is here", null);
         Check(e.StartsWith("ok: state here") && Spawnwatch.Check("the host", "waiting", "paused", O()).Contains("no report from another copy yet"), "without a report from another copy the own state decides, and the answer says so");
         Check(Spawnwatch.Check("this client", "none", "nothing was spawned on this copy in this area", null).StartsWith("fail: state none"), "nothing spawned here: fail");

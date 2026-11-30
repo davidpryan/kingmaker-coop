@@ -110,6 +110,7 @@ namespace KingmakerCoop
             else
             {
                 int onlyHost = 0;
+                var oneSided = new List<OnesidedUnit>();   // #194
                 var matched = new HashSet<UnitEntityData>();
                 foreach (UnitSnapshot s in host)
                 {
@@ -122,13 +123,16 @@ namespace KingmakerCoop
                     else
                     {
                         onlyHost++;
+                        if (!s.Dead) oneSided.Add(OnesidedHostUnit(s));
                         if (s.Dead) dead++;
                         else if (s.InCombat) { combat++; damage += s.Damage; }
                     }
                 }
                 d["info.units.onlyHost"] = onlyHost.ToString(invariant);
                 d["info.units.onlyHere"] = (byId.Count - matched.Count).ToString(invariant);
+                OnesidedKeys(d, oneSided, byId, matched);
             }
+            if (host == null) OnesidedNoPicture(d);
             d["info.units.inGame"] = inGame.ToString(invariant);
             d["units.dead"] = dead.ToString(invariant);
             d["units.inCombat"] = combat.ToString(invariant);
@@ -162,6 +166,10 @@ namespace KingmakerCoop
                 d[key + "pos"] = dead ? "dead" : unit.Position.x.ToString("0.0", invariant) + "," + unit.Position.z.ToString("0.0", invariant);
                 d[key + "damage"] = dead ? "dead" : unit.Damage.ToString(invariant);
                 d["info." + key + "maxHp"] = unit.MaxHP.ToString(invariant);
+#if !COOP_STUBS
+                d[key + "door"] = DoorKey(unit);   // thread "door" (#220): the death's door mark; report-only while "deathdoor" is off
+                d[key + "abil"] = AbilKey(unit);   // thread "abil" (#219): the six abilities' damage/drain; report-only while "statdamage" is off
+#endif
                 if (dead) d[key + "buffs"] = "dead";
                 else if (!SyncBuffs) d[key + "buffs"] = "not copied";
                 else

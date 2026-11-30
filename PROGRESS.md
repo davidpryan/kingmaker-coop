@@ -2,6 +2,49 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-30 (14:30–16:50) — third solver round, more game runs, wrap-up (0.8.4)
+
+**Seen in the game** (two test copies on one machine, bot; builds of main `e237e02` and `1296f22`):
+- `spawn-trade` passed every step: a spawned merchant stayed on both copies (#179 fixed: it had been spawned while
+  paused), same stock fingerprint on both before and after each deal, client buy, host buy, client sell, prices
+  the same for 78 items.
+- `spawn-dialog`: two conversations started by the host showed the same cue on both; the client's answer moved the
+  host's conversation on; a conversation that opens a trade put both copies in the trade window. Three script steps
+  failed (the chosen answer opens the trade), and the client still showed the conversation 3.5 s after the host
+  ended it (the client waits 4 s on purpose; #235, PR #247 shortens it).
+- `spawn-fight` (second run): the spawned enemy was "here" on the host and "waiting" on the client, so the client's
+  attack found nothing (#235: a unit made on a copy that is paused right after does not enter until unpause).
+- `spawn-turns`: turn-based fight started with the same initiative order on both; then every bot step took about
+  four minutes (#233: the bot waited for a save the game refuses in a fight).
+- `castcheck` 15 of 15 and `spellcast` 8 of 8 passed. `copy-scroll` skipped itself (no scroll that character can
+  copy). `item-use-answers` failed two steps because party member 0 is the client's in this save (#245, script).
+- `field-cave`: the host travelled into a fight; the save made in the loading screen was sent on arrival, the
+  client loaded it, and both copies were in step with the fight running (#187 fixed by #202). The script's own
+  steps failed because the host's loading took about 2.5 minutes with its window in the background.
+
+**Merged since 0.8.3** (fake-game tests only unless listed above): batches 6 to 10, PRs #191–#193, #195, #197,
+#200–#205, #207, #209, #222, #227, #230, #232, #234, #236–#243, #246–#250. In short: travel save from the loading
+screen and follow (#187); spawn while paused (#179); bot loot accounting (#190); six performance items (quiet
+rebuilds, quiet-frame allocations and others, #152–#157); spell preparation by player 2 in three steps (#15: sent
+and compared, applied on the host, metamagic spells; the applying part `spellprepfix` is **opt-in** until a game
+run); variant and spontaneous casts (#16 step 3); `castfix` (opt-in); weather from the host; ability damage and
+drain from the host; death's door mark; game-over told at once; units only one copy has (`onesided`); world-map key
+in the state check (`mapcheck`); camp answers and notices; world-map travel shown; camp ambush units; world-map
+random encounter follow; item use, camp and object use held while the host saves; screen-line queue; bot step
+pacing in a refused save, `retry` directive, units entering a paused joined copy (`enternow`), quicker close of a
+host-ended conversation; the test suite removes its temp folders (#244: 26 GB had built up and filled the disk).
+
+**Not merged, handed over** (wip branches with a hand-over comment on the issue): #228 lobby version refusal,
+#229 castcheck `combat` placeholder, #226 Check before playing line lengths. Not started: #216 stealth, #217
+auto-pause per copy, #218 confusion.
+
+**New default-on switches that can load a save on a joined copy:** `onesided` (at most two saves a session) and
+`mapcheck`. If the first real session shows false alarms, switch them off in the mod window.
+
+Tests: full suite 2713 ok, 0 failed. Both builds pass; coretypes ok; hook list all same (108/47/46).
+Test copies: left in the outdoor area of the `field-cave` run with a fight running; load a co-op save to go on.
+See `HANDOFF.md` for the next round.
+
 ## 2026-11-30 (13:05–14:25) — research round, second solver round, bot content tools, more game runs (0.8.3)
 
 **Seen in the game** (two test copies on one machine, bot):

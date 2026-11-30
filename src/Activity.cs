@@ -14,6 +14,8 @@ namespace KingmakerCoop
     public static class Activity
     {
         public const string None = "", Away = "away", Esc = "esc", Window = "window";
+        /// <summary>#215: that copy shows the game's game-over screen. GameOver = the party was defeated; the others name another reason.</summary>
+        public const string GameOver = "gameover", GameOverMain = "gameover-main", GameOverKingdom = "gameover-kingdom", GameOverQuest = "gameover-quest", GameOverOther = "gameover-other";
 
         static readonly Dictionary<string, string> Words = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -22,6 +24,9 @@ namespace KingmakerCoop
             { "rest", "in the rest camp" }, { "vendor", "trading with a vendor" }, { "settings", "in the settings" }, { Esc, "in the Esc menu" },
             { Window, "in a full-screen window" }, { "credits", "watching the credits" }, { "tutorial", "reading a tutorial window" }, { "combatlog", "reading the combat log" },
             { Away, "not in the game's window (alt-tabbed)" },
+            { GameOver, "on the game-over screen (the party was defeated)" }, { GameOverMain, "on the game-over screen (a character the story needs has died)" },
+            { GameOverKingdom, "on the game-over screen (the kingdom has fallen)" }, { GameOverQuest, "on the game-over screen (a quest the story needs has failed)" },
+            { GameOverOther, "on the game's end screen" },
         };
 
         /// <summary>A code as sent: one of the known codes, else "" (unknown codes from newer builds are shown as a window).</summary>
@@ -40,6 +45,26 @@ namespace KingmakerCoop
             return code == None ? "" : Words.TryGetValue(code, out w) ? w : Words[Window];
         }
 
+        /// <summary>#215: true for the game-over codes. They are shown at once, not after the usual wait.</summary>
+        public static bool IsGameOver(string code)
+        {
+            code = Clean(code);
+            return code == GameOver || code.StartsWith(GameOver + "-", StringComparison.Ordinal);
+        }
+
+        /// <summary>The game's game-over reason (its enum name; null or "" when it gives none) as a code.</summary>
+        public static string FromGameOverReason(string reason)
+        {
+            switch (reason ?? "")
+            {
+                case "": case "PartyIsDefeated": return GameOver;
+                case "EssentialUnitIsDead": return GameOverMain;
+                case "KingdomIsDestroyed": return GameOverKingdom;
+                case "QuestFailed": return GameOverQuest;
+                default: return GameOverOther;
+            }
+        }
+
         /// <summary>True when that copy's world stands still (a window or the Esc menu; not merely out of focus).</summary>
         public static bool StopsWorld(string code)
         {
@@ -52,6 +77,7 @@ namespace KingmakerCoop
         {
             string d = Describe(code);
             if (d == "") return "";
+            if (IsGameOver(code)) return "the host is " + d + "; waiting for them to load a save";
             return "the host is " + d + (StopsWorld(code) ? " (its game is stopped)" : "");
         }
 
@@ -60,6 +86,7 @@ namespace KingmakerCoop
         {
             string d = Describe(code);
             if (d == "") return "";
+            if (IsGameOver(code)) return "The host is " + d + ". Your copy plays on by design: wait for the host to load a save (yours follows).";
             return StopsWorld(code) ? "The host is " + d + ": their game is stopped until they close it (nothing moves there meanwhile)."
                 : "The host is " + d + ".";
         }
@@ -68,7 +95,7 @@ namespace KingmakerCoop
         /// The bot's "expect-host-activity &lt;code|none|none-or-away&gt;": "ok: ..." or "fail: ...". "none" is the host in
         /// the game with its window focused. "none-or-away" also passes when the host's window merely lacks focus, as
         /// it always does for one of two copies on one machine; a window or the Esc menu (which stop the host's world)
-        /// still fail it, so it hides nothing the scenario is about.
+        /// still fail it, so it hides nothing the scenario is about. "gameover" passes for every game-over reason (#215).
         /// </summary>
         public static string ExpectHost(string want, string actual)
         {
@@ -80,6 +107,7 @@ namespace KingmakerCoop
                 if (actual == Away) return "ok: the host is in the game, its window not focused ('away' is accepted here)";
                 return "fail: the host's activity is '" + actual + "', not none or away";
             }
+            if (want == GameOver && actual != want && IsGameOver(actual)) return "ok: the host is " + Describe(actual) + " ('" + actual + "' counts as gameover)";
             return actual == want ? "ok: the host is " + (want == None ? "in the game" : Describe(want)) : "fail: the host's activity is '" + actual + "', not '" + want + "'";
         }
 
