@@ -4044,7 +4044,7 @@ namespace KingmakerCoop
             _keyStreak.Clear(); _lastDiffCount = -1; _lastPersistent = 0; _lastHostDigest = null; _lastMyDigest = null;
             _lastReportAt = -1000; _lastAutoReportAt = -1000; _catchUpAnsweredAt.Clear(); _reportWrittenAt.Clear(); _playerLight.Clear();
             _lightSent = ""; _lightSentAt = -1000; _bulkIn.Clear();
-            _readySaving = false; _readyAsked = false; _readySkipSaid = false; _readyDueAt = -1; _readyAt = -1; _readyPath = null; _readyStory = null; _savingStory = null;
+            _readySaving = false; _readyAsked = false; _readySkipSaid = false; _readyDueAt = -1; _readyAt = -1; _readyPath = null; _readyStory = null; _savingStory = null; _quietCasting.Clear();
             CatchUpsAsked = CatchUpsApplied = CatchUpsFixed = CatchUpFallbacks = ReadySavesMade = ReadySavesSent = DiffReportsWritten = 0;
         }
 
@@ -4485,7 +4485,7 @@ namespace KingmakerCoop
 
         Dictionary<string, string> SafeDigest()
         {
-            try { return _game.GetDigest(); } catch (Exception ex) { _game.Log("Co-op: could not read this copy's state summary: " + ex.Message); return null; }
+            try { Dictionary<string, string> d = _game.GetDigest(); NoteQuietCasting(d); return d; } catch (Exception ex) { _game.Log("Co-op: could not read this copy's state summary: " + ex.Message); return null; }
         }
 
         /// <summary>The values that differ between two state summaries, as "key: host=.. here=..", the way the state check counts them.</summary>
@@ -4583,6 +4583,7 @@ namespace KingmakerCoop
             {
                 Dictionary<string, string> story = null;
                 try { if (File.Exists(_readyPath)) story = StoryPart(SafeDigest()); } catch (Exception) { }
+                CastingAsBeforeFight(story, _quietCasting, _readyStory);   // #229
                 if (story != null && DigestDifferences(_readyStory, story).Count == 0)
                 {
                     ReadySavesSkipped++;
@@ -4638,6 +4639,42 @@ namespace KingmakerCoop
             return part;
         }
 
+        /// <summary>
+        /// #229: while the party fights, the casting check (GameBridge.Castcheck.cs) writes <see cref="Castprint.Combat"/>
+        /// into every one of its keys. In <paramref name="story"/> (a StoryPart) each such value is replaced by the
+        /// last one read outside a fight (<paramref name="quiet"/>, keyed as in the state summary), or, when none was
+        /// read since, by the kept save's own value (<paramref name="kept"/>): a fight alone does not make the kept
+        /// save out of date, a cast seen before the fight still does. Returns how many values were replaced. Casts
+        /// during the fight cannot be seen by this comparison.
+        /// </summary>
+        public static int CastingAsBeforeFight(Dictionary<string, string> story, Dictionary<string, string> quiet, Dictionary<string, string> kept)
+        {
+            if (story == null) return 0;
+            List<string> keys = null;
+            foreach (KeyValuePair<string, string> kv in story)
+                if (kv.Value == Castprint.Combat && kv.Key.StartsWith(ReadyCastingPrefix, StringComparison.Ordinal)) (keys ?? (keys = new List<string>())).Add(kv.Key);
+            if (keys == null) return 0;
+            int replaced = 0;
+            foreach (string key in keys)
+            {
+                string was;
+                if ((quiet != null && quiet.TryGetValue(ReportOnlyPrefix + key.Substring(ReadyCastingPrefix.Length), out was))
+                    || (kept != null && kept.TryGetValue(key, out was) && was != Castprint.Combat))
+                { story[key] = was; replaced++; }
+            }
+            return replaced;
+        }
+
+        /// <summary>Host (#229): the casting check's values as last read outside a fight, by their state summary keys.</summary>
+        readonly Dictionary<string, string> _quietCasting = new Dictionary<string, string>();
+
+        void NoteQuietCasting(Dictionary<string, string> digest)
+        {
+            if (Mode != SessionMode.Host || digest == null) return;
+            foreach (KeyValuePair<string, string> kv in digest)
+                if (kv.Value != Castprint.Combat && IsCastingKey(kv.Key)) _quietCasting[kv.Key] = kv.Value;
+        }
+
         /// <summary>The prefix StoryPart gives the casting check's keys ("info.party.x.res" becomes "casting.party.x.res").</summary>
         public const string ReadyCastingPrefix = "casting.";
 
@@ -4656,6 +4693,9 @@ namespace KingmakerCoop
             if (!File.Exists(_readyPath)) { _readyPath = null; return false; }
             Dictionary<string, string> now = StoryPart(SafeDigest());
             if (now == null) return false;
+            // #229: in a fight the casting check reports the word "combat" for every value; that is "not known now",
+            // not a change. Such a value is compared as it last was outside a fight.
+            int inFight = CastingAsBeforeFight(now, _quietCasting, _readyStory);
             var changed = DigestDifferences(_readyStory, now).Select(KeyOf).ToList();
             if (changed.Count > 0)
             {
@@ -4663,7 +4703,8 @@ namespace KingmakerCoop
                 // Kept all the same (#22): if the game will not save now, a save of this area beats any other existing file.
                 return false;
             }
-            _game.Log("Co-op: " + playerName + " " + what + "; sending the one kept ready (made " + Math.Round((_now - _readyAt) / 60, 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + " min ago, story unchanged since) instead of making a new one");
+            _game.Log("Co-op: " + playerName + " " + what + "; sending the one kept ready (made " + Math.Round((_now - _readyAt) / 60, 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + " min ago, story unchanged since"
+                + (inFight > 0 ? "; in a fight: spell slots and ability uses compared as they were before it" : "") + ") instead of making a new one");
             var only = new HashSet<int>(_joining) { playerId };
             SendSaveFile(new FileInfo(_readyPath), only);
             if (_saveQueue.Count == 0) return false;   // could not be read: make a fresh one as before
@@ -4847,6 +4888,7 @@ namespace KingmakerCoop
                 d = new Dictionary<string, string>(d);
             }
             Blackbox.Digest(_net, d);   // thread "blackbox"
+            NoteQuietCasting(d);        // #229
             bool moved = _lastSample == null;
             if (_lastSample != null)
             {
