@@ -139,6 +139,9 @@ def main(argv):
                 continue
             before = first(old["side"].get(side, []), key) if old else ""
             print("  " + row + ("\n    before: " + before if before and before != row else ""))
+        for row in rows:   # frame times under the last simulated network alone, and seconds spent loading
+            if row.startswith("frame_ms under ") or row.startswith("loading_s="):
+                print("  " + row)
     if r["notes"]:
         print("notes (%d): " % len(r["notes"]) + "; ".join(r["notes"][:8]) + (" ..." if len(r["notes"]) > 8 else ""))
     if r["exc"]:

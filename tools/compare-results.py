@@ -11,11 +11,13 @@ Prints regressions and exits 1 if there are any:
     --min-rate per minute. Neutral values (minutes, statecheck.done) are skipped; rtt_ms is reported but only as
     a note, since it depends on the network more than on the build.
 Improvements (failed before, pass now) are listed too.
+A step that is SKIP in either file (the save had nothing for it to act on) is reported as "not compared", with the
+reason, and never as a regression or an improvement.
 """
 import re
 import sys
 
-STEP = re.compile(r'^(PASS|FAIL) step \d+(?: \[([^\]]*?)(?::-?\d+)?\])?: (.*)$')
+STEP = re.compile(r'^(PASS|FAIL|SKIP) step \d+(?: \[([^\]]*?)(?::-?\d+)?\])?: (.*)$')
 NEUTRAL = {"minutes", "statecheck.done"}
 NOTE_ONLY = {"rtt_ms"}
 # Levels a soak's METRICS lines carry (memory, frame times, lag profile): reported as notes, never as regressions.
@@ -85,6 +87,10 @@ def main(argv):
         if now is None:
             if verdict == "PASS":
                 notes.append("step gone: " + name(key))
+        elif verdict == "SKIP" or now[0] == "SKIP":
+            if verdict != now[0]:
+                skipped = now[1] if now[0] == "SKIP" else text
+                notes.append("not compared (skipped in the %s run): %s\n      %s" % ("new" if now[0] == "SKIP" else "old", name(key), skipped))
         elif verdict == "PASS" and now[0] == "FAIL":
             regressions.append("now fails: " + name(key) + "\n      " + now[1])
         elif verdict == "FAIL" and now[0] == "PASS":

@@ -1,7 +1,8 @@
 # Scenario: loot-chest - a container opened by the client's character, its contents decided by the host.
 # Needs: the Oleg's Trading Post save, and a container with something in it within 40 m of este and of Tartuccio.
-#   Once emptied, a container stays empty in later runs from the same save: then loot-chest FAILs with "no
-#   container with anything in it" (reload the save the test copies start from).
+#   Once emptied, a container stays empty in later runs from the same save: then loot-chest answers "skip: no
+#   container with anything in it" and the rest of the scenario is SKIPped, not failed (reload the save the test
+#   copies start from to run it).
 # Passing: every step PASS: both copies count the same map objects (expect-same ok), the client's take-all is
 #   carried out by the host (no "found 0 in the host's loot" in the log), the party inventory and the shared
 #   stash are in step afterwards, and identified counts match (expect-same items).
