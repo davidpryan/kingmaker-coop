@@ -1021,8 +1021,9 @@ namespace KingmakerCoop
                 case MsgType.Lobby:
                     HostArea = m.Area;
                     Players = m.Players;
-                    Party = m.Party;
-                    _owners.Clear();
+                    // An empty party means the host is not in a game (saving, loading, menu): ownership has not changed,
+                    // so keep it. Clearing it made a player's own characters count as the host's for every save (#42).
+                    if (m.Party.Count > 0) { Party = m.Party; _owners.Clear(); }
                     foreach (var s in m.Party) _owners[s.UnitId] = s.OwnerId;
                     _game.Log("Party: " + string.Join(", ", m.Party.Select(s => s.Name + "=" + PlayerName(s.OwnerId)).ToArray()));
                     break;
@@ -1194,6 +1195,8 @@ namespace KingmakerCoop
 
         void RefreshParty()
         {
+            // While the host writes a save its game is briefly "not in a game"; the party and area have not changed (#42).
+            if (!_game.InGame && _game.SaveInProgress) return;
             var current = _game.InGame ? _game.GetParty() : new List<PartySlot>();
             string key = (_game.InGame ? _game.AreaId : "") + "|" + string.Join(",", current.Select(s => s.UnitId + ":" + s.Name).ToArray());
             if (key == _lastPartyKey) return;
@@ -1206,7 +1209,7 @@ namespace KingmakerCoop
         void BroadcastLobby()
         {
             _lobbyDirty = false;
-            HostArea = _game.InGame ? _game.AreaId : "";
+            if (_game.InGame) HostArea = _game.AreaId; else if (!_game.SaveInProgress) HostArea = "";   // saving: still in that area (#42)
             foreach (var s in Party) s.OwnerId = OwnerOf(s.UnitId);
             ToPlayers(Protocol.Encode(new Message { Type = MsgType.Lobby, Area = HostArea, Players = Players, Party = Party }));
         }

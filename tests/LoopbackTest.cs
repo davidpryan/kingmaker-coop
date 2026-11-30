@@ -672,7 +672,7 @@ static class LoopbackTest {
         int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
         return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run() + GuardTest.Run()
             + HookcheckTest.Run() + RngTest.Run() + StateHashTest.Run()
-            + BlackboxTest.Run() + SoakTest.Run();
+            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run();
     }
 }
 
@@ -2032,6 +2032,42 @@ static class GuardTest {
         }
 
         Console.WriteLine(failed == 0 ? "GUARD ALL PASSED" : "GUARD " + failed + " FAILED");
+        return failed;
+    }
+}
+
+/// <summary>#42: while the host writes a save (not in a game for a few seconds), a player keeps their characters.</summary>
+static class SaveOwnersTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[saveowners] " + what); if (!ok) failed++; }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); System.Threading.Thread.Sleep(4); } }
+    public static int Run() {
+        const int port = 48890;
+        var hg = new FakeGame("host"); var ag = new FakeGame("a");
+        var host = new Session(hg); var a = new Session(ag);
+        host.AutoSendSaves = false;
+        try {
+            host.StartHost(port, "Hosty"); a.Join("127.0.0.1", port, "Alice"); Fast(3, host, a);
+            host.Assign("u-amiri", a.LocalId); Fast(2, host, a);
+            Check(a.OwnerOf("u-amiri") == a.LocalId && a.Party.Count == 3, "the player owns Amiri before the save");
+            hg.SaveInProgress = true; hg.InGame = false;
+            bool lost = false, refused = false;
+            for (int i = 0; i < 16; i++) {
+                Fast(0.5, host, a);
+                lost |= a.OwnerOf("u-amiri") != a.LocalId;
+                refused |= !a.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = i });
+            }
+            Check(!lost, "while the host saves, Amiri stays the player's on their own copy");
+            Check(!refused, "while the host saves, the player's own orders are not cancelled on their copy");
+            Check(a.HostArea == "Oleg" && a.Party.Count == 3, "while the host saves, the host's area and party stay known (area '" + a.HostArea + "', party " + a.Party.Count + ")");
+            hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a);
+            Check(a.OwnerOf("u-amiri") == a.LocalId, "after the save, Amiri is still the player's");
+            hg.InGame = false; Fast(2, host, a);   // main menu or a loading screen: no save in progress
+            Check(a.HostArea == "" && a.OwnerOf("u-amiri") == a.LocalId, "at the host's menu the area is cleared but ownership is kept");
+            hg.InGame = true; host.Assign("u-amiri", Session.HostId); Fast(2, host, a);
+            Check(a.OwnerOf("u-amiri") == Session.HostId && a.HostArea == "Oleg", "a real change of owner still reaches the player");
+        } finally { a.Stop(); host.Stop(); }
+        Console.WriteLine(failed == 0 ? "SAVEOWNERS PASSED" : "SAVEOWNERS: " + failed + " FAILED");
         return failed;
     }
 }

@@ -88,9 +88,22 @@ namespace KingmakerCoop.Net
 
         public static int ConnectTimeoutSeconds = 12;
 
+        /// <summary>
+        /// Tests only: added to every TCP port this process listens on or connects to, from the environment variable
+        /// COOP_TEST_PORT_OFFSET (unset in the game: 0). Lets several copies of the test suite run at once without
+        /// sharing ports, so they no longer queue on one lock.
+        /// </summary>
+        public static readonly int TestPortOffset = ReadPortOffset();
+        static int ReadPortOffset()
+        {
+            int n;
+            try { return int.TryParse(Environment.GetEnvironmentVariable("COOP_TEST_PORT_OFFSET"), out n) && n > 0 && n < 20000 ? n : 0; }
+            catch (Exception) { return 0; }
+        }
+
         public void Listen(int port)
         {
-            _listener = new TcpListener(IPAddress.Any, port);
+            _listener = new TcpListener(IPAddress.Any, port + TestPortOffset);
             _listener.Start();
             StartThread("Coop accept", AcceptLoop);
         }
@@ -105,7 +118,7 @@ namespace KingmakerCoop.Net
                 {
                     client = new TcpClient();
                     // Without a limit an unanswered connection can hang for over a minute (a firewall that drops it).
-                    IAsyncResult pending = client.BeginConnect(host, port, null, null);
+                    IAsyncResult pending = client.BeginConnect(host, port + TestPortOffset, null, null);
                     if (!pending.AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(ConnectTimeoutSeconds)))
                     {
                         try { client.Close(); } catch { }
