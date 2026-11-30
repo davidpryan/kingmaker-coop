@@ -107,6 +107,8 @@ namespace KingmakerCoop
             public readonly AutoMode[] Modes = new AutoMode[32];
             public readonly Dictionary<Type, AutoStat> Actions = new Dictionary<Type, AutoStat>();
             public readonly Dictionary<Type, AutoStat> Rules = new Dictionary<Type, AutoStat>();
+            /// <summary>Rule and action types whose run the mod itself skips here (left to the host), by count (#33).</summary>
+            public readonly Dictionary<Type, int> LeftToHost = new Dictionary<Type, int>();
             public readonly Dictionary<Kingmaker.ElementsSystem.ActionList, AutoList> Lists = new Dictionary<Kingmaker.ElementsSystem.ActionList, AutoList>();
             public readonly int[] ListsOverCap = new int[4];
         }
@@ -279,6 +281,7 @@ namespace KingmakerCoop
                     var act = actions[i];
                     if ((object)act == null) continue;
                     Type type = act.GetType();
+                    if (ActionLeftToHost(act)) { AutoLeftToHost(a, type); continue; }   // #33: its run is skipped here
                     AutoStat s;
                     if (!a.Actions.TryGetValue(type, out s))
                     {
@@ -295,6 +298,13 @@ namespace KingmakerCoop
             finally { if (t0 != 0) { _autoSelfTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0; _autoSelfTimed++; } }
         }
 
+        static void AutoLeftToHost(AutoArea a, Type type)
+        {
+            int n;
+            a.LeftToHost.TryGetValue(type, out n);
+            a.LeftToHost[type] = n + 1;
+        }
+
         /// <summary>Hook, postfix on ActionList.Run().</summary>
         public static void AutonomyActionsDone() { if (_autoDepth > 0) _autoDepth--; }
 
@@ -307,6 +317,7 @@ namespace KingmakerCoop
             try
             {
                 AutoArea a = AutoCurrentArea();
+                if (OutcomeLeftToHost(rule)) { AutoLeftToHost(a, rule.GetType()); return; }   // #33: OutcomePrefix skips its OnTrigger here
                 int ctx = AutoContext();
                 int who = AutoWho(rule.Initiator);
                 Type type = rule.GetType();
@@ -367,7 +378,7 @@ namespace KingmakerCoop
             var inv = CultureInfo.InvariantCulture;
             var sb = new System.Text.StringBuilder();
             sb.AppendLine("== client-autonomy ==");
-            sb.AppendLine("What this joined client's copy ran on its own (log only; nothing was skipped). Mod " + ModVersionText + ", protocol " + Protocol.Version + ".");
+            sb.AppendLine("What this joined client's copy ran on its own (log only; the log skips nothing; what the mod already leaves to the host is listed apart under 'left to the host'). Mod " + ModVersionText + ", protocol " + Protocol.Version + ".");
             sb.AppendLine("Since " + _autoSince.ToString("yyyy-MM-dd HH:mm:ss", inv) + ", written " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", inv) + " (" + why + ").");
             sb.AppendLine("Hooks: controller loop " + (AutonomyModeHooked ? "yes" : "NO") + ", scripted actions " + (AutonomyActionsHooked ? "yes" : "NO") +
                 ", rule types " + AutonomyRulesHooked.Count + (AutonomyRulesSkipped.Count > 0 ? "; rule types not hooked: " + string.Join(", ", AutonomyRulesSkipped.ToArray()) : "; none skipped"));
@@ -412,6 +423,12 @@ namespace KingmakerCoop
                     sb.AppendLine("    " + g.Key + ": " + g.Count() + " list(s), runs " + runs[0] + "/" + runs[1] + "/" + runs[2] + "/" + runs[3] + ", first " + g.Min(l => l.First).ToString("HH:mm:ss", inv));
                     foreach (AutoList l in g.OrderByDescending(l => l.Runs.Sum()).Take(8))
                         sb.AppendLine("      " + l.Runs[0] + "/" + l.Runs[1] + "/" + l.Runs[2] + "/" + l.Runs[3] + "  [" + l.Actions + "]");
+                }
+                if (a.LeftToHost.Count > 0)
+                {
+                    sb.AppendLine("  left to the host (" + a.LeftToHost.Count + "): rule and action types the mod already skips here (damage/healing results, summons), not counted above or below: name: count");
+                    foreach (var kv in a.LeftToHost.OrderByDescending(x => x.Value).ThenBy(x => x.Key.Name))
+                        sb.AppendLine("    " + kv.Key.Name + ": " + kv.Value);
                 }
                 sb.AppendLine("  rule types resolved here (" + a.Rules.Count + "): name: total; per context and initiator (mine/other player's/non-party/none) where not zero; peak/min; first seen; first context; first caller");
                 foreach (var kv in a.Rules.OrderByDescending(x => x.Value.Total).ThenBy(x => x.Key.Name))

@@ -98,18 +98,18 @@ hook   | core        | Main.cs:446                   | Kingmaker.UI.Kingdom.King
 hook   | core        | Main.cs:785                   | Kingmaker.Game::LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo) | LeaveLoadGamePrefix                   | yes
 patch  | autonomy    | Main.cs:172                   | (manual Patch: own)                                             | -                                     | skipped: the autonomy loop (listed as A lines, one per rule type)
 patch  | core        | Main.cs:478                   | (manual Patch: original)                                        | -                                     | skipped: Hook()'s own Patch call (its hooks are listed one by one)
-lookup | autonomy    | GameBridge.Autonomy.cs:228    | Kingmaker.GameModes.GameMode::m_Controllers                     | _autoControllersField                 | yes
+lookup | autonomy    | GameBridge.Autonomy.cs:230    | Kingmaker.GameModes.GameMode::m_Controllers                     | _autoControllersField                 | yes
 lookup | dlcitems    | GameBridge.Dlcsave.cs:67      | DlcRoot.DlcData::m_Enabled                                      | DlcsaveEnabledField                   | yes
 lookup | core        | GameBridge.Dlcsave.cs:68      | SteamManager::s_instance                                        | DlcsaveSteamInstance                  | yes
 lookup | kingdom     | GameBridge.Kingdom.cs:48      | KingdomState::Unrest                                            | KingdomUnrestSetter                   | yes
-lookup | core        | GameBridge.Leave.cs:202       | UnityModManager+Logger::Logger                                  | logger                                | skipped: not a game type (UnityModManager+Logger is not in the game's Managed folder)
-lookup | core        | GameBridge.Leave.cs:203       | UnityModManager+Logger::filepath                                | field                                 | skipped: not a game type (UnityModManager+Logger is not in the game's Managed folder)
+lookup | core        | GameBridge.Leave.cs:203       | UnityModManager+Logger::Logger                                  | logger                                | skipped: not a game type (UnityModManager+Logger is not in the game's Managed folder)
+lookup | core        | GameBridge.Leave.cs:204       | UnityModManager+Logger::filepath                                | field                                 | skipped: not a game type (UnityModManager+Logger is not in the game's Managed folder)
 lookup | core        | GameBridge.Local.cs:94        | InteractionComponent::m_Restrictions                            | RestrictionsField                     | yes
 lookup | core        | GameBridge.Local.cs:95        | HiddenComponent::SetHidden(bool)                                | SetHiddenMethod                       | yes
-lookup | lootrefresh | GameBridge.Lootwin.cs:121     | Kingmaker.UI.Loot.LootWindowController::RefreshAllSlots()       | LootwinRefreshAllSlots                | yes
-lookup | lootrefresh | GameBridge.Lootwin.cs:123     | Kingmaker.UI.Loot.LootWindowController::m_Collector             | LootwinCollectorField                 | yes
-lookup | lootlists   | GameBridge.Lootwin.cs:315     | LootComponent.LootPersistentData::Unit                          | LootwinUnitField                      | yes
-lookup | core        | GameBridge.Players.cs:224     | Kingmaker.UI.ActionBar.StealthSwitchButton::SetStealthEnabled   | StealthSetter                         | yes
+lookup | lootrefresh | GameBridge.Lootwin.cs:125     | Kingmaker.UI.Loot.LootWindowController::RefreshAllSlots()       | LootwinRefreshAllSlots                | yes
+lookup | lootrefresh | GameBridge.Lootwin.cs:127     | Kingmaker.UI.Loot.LootWindowController::m_Collector             | LootwinCollectorField                 | yes
+lookup | lootlists   | GameBridge.Lootwin.cs:319     | LootComponent.LootPersistentData::Unit                          | LootwinUnitField                      | yes
+lookup | core        | GameBridge.Players.cs:236     | Kingmaker.UI.ActionBar.StealthSwitchButton::SetStealthEnabled   | StealthSetter                         | yes
 lookup | repair      | GameBridge.Repair.cs:72       | Kingmaker.AreaLogic.QuestSystem.Quest::m_State                  | QuestStateField                       | yes
 lookup | repair      | GameBridge.Repair.cs:73       | Kingmaker.AreaLogic.QuestSystem.Quest::m_NextObjectiveOrder     | QuestNextOrderField                   | yes
 lookup | repair      | GameBridge.Repair.cs:74       | Kingmaker.AreaLogic.QuestSystem.QuestObjective::m_State         | ObjectiveStateField                   | yes
@@ -136,15 +136,15 @@ lookup | turns       | GameBridge.Turns.cs:77        | TurnBased.Controllers.Com
 lookup | turns       | GameBridge.Turns.cs:78        | TurnBased.Controllers.CombatController+TBUnitInfo::InitiativeOverride | TbInfoOverride                        | yes
 lookup | turns       | GameBridge.Turns.cs:79        | TurnBased.Controllers.CombatController+TBUnitInfo::InitiativeSequence | TbInfoSequence                        | yes
 lookup | vendorstock | GameBridge.Vendor.cs:308      | Kingmaker.UI.Vendor.VendorUI::UpdatePlayerMoneyAndInventoryWeight | money                                 | yes
-lookup | core        | GameBridge.cs:1259            | UnitProgressionData::Experience                                 | ExperienceSetter                      | yes
-lookup | core        | GameBridge.cs:1863            | Kingmaker.Controllers.Dialog.DialogController::StartDialog      | StartDialogExact                      | yes
-lookup | core        | GameBridge.cs:1963            | LevelUpController::m_PlanChanged                                | PlanChangedField                      | yes
-lookup | core        | GameBridge.cs:2129            | =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Kingmaker.Dungeon.Units.UnitPartImportableCompanion | ImportableCompanionType               | yes
-lookup | core        | GameBridge.cs:2131            | UnitDescriptor::Get()                                           | ImportableCompanionGet                | yes
-lookup | core        | GameBridge.cs:2132            | =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Levels    | ImportableCompanionLevels             | yes
-lookup | core        | GameBridge.cs:2206            | SaveManager::m_SavePath                                         | SavePathField                         | yes
-lookup | core        | GameBridge.cs:2352            | Kingmaker.UI.GlobalMap.Teleport.TeleportModel::m_Destination    | TeleportDestination                   | yes
-lookup | core        | GameBridge.cs:3420            | Kingmaker.UnitLogic.Parts.UnitPartInteractions::m_Interactions  | InteractionsField                     | yes
+lookup | core        | GameBridge.cs:1260            | UnitProgressionData::Experience                                 | ExperienceSetter                      | yes
+lookup | core        | GameBridge.cs:1870            | Kingmaker.Controllers.Dialog.DialogController::StartDialog      | StartDialogExact                      | yes
+lookup | core        | GameBridge.cs:1971            | LevelUpController::m_PlanChanged                                | PlanChangedField                      | yes
+lookup | core        | GameBridge.cs:2137            | =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Kingmaker.Dungeon.Units.UnitPartImportableCompanion | ImportableCompanionType               | yes
+lookup | core        | GameBridge.cs:2139            | UnitDescriptor::Get()                                           | ImportableCompanionGet                | yes
+lookup | core        | GameBridge.cs:2140            | =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Levels    | ImportableCompanionLevels             | yes
+lookup | core        | GameBridge.cs:2214            | SaveManager::m_SavePath                                         | SavePathField                         | yes
+lookup | core        | GameBridge.cs:2360            | Kingmaker.UI.GlobalMap.Teleport.TeleportModel::m_Destination    | TeleportDestination                   | yes
+lookup | core        | GameBridge.cs:3428            | Kingmaker.UnitLogic.Parts.UnitPartInteractions::m_Interactions  | InteractionsField                     | yes
 lookup | core        | Main.cs:165                   | Hooks::AutonomyRulePrefix                                       | prefix                                | skipped: not a game type (Hooks is not in the game's Managed folder)
 lookup | core        | Main.cs:169                   | (dynamic)::OnTrigger(RulebookEventContext)                      | own                                   | skipped: the receiver is not a type the source names (dynamic)
 lookup | core        | Main.cs:308                   | (dynamic)::Reload                                               | reload                                | skipped: the receiver is not a type the source names (dynamic)

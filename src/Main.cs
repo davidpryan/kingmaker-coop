@@ -94,7 +94,7 @@ namespace KingmakerCoop
         /// <summary>Loads, the party screen, mercenaries, respec, stealth button, dropping items (thread "players").</summary>
         static void InstallPlayersHooks(HarmonyInstance harmony)
         {
-            Hook(harmony, "loading a save (a client's own load, F9 included, would put it out of step)", typeof(Kingmaker.Game), "LoadGame", new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "PlayersLoadPrefix");
+            GameBridge.PlayersLoadHooked = Hook(harmony, "loading a save (a client's own load, F9 included, would put it out of step)", typeof(Kingmaker.Game), "LoadGame", new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "PlayersLoadPrefix");
             var group = typeof(Kingmaker.UI.Group.GroupManager);
             Hook(harmony, "party screen confirm (a client's party choice would not reach the host)", group, "SetGroup", new[] { typeof(List<Kingmaker.EntitySystem.Entities.UnitReference>) }, "PlayersSetGroupPrefix");
             Hook(harmony, "party screen open or closed", group, "Show", new[] { typeof(bool) }, "NothingPrefix", true, "PlayersGroupShowPostfix");
@@ -382,8 +382,8 @@ namespace KingmakerCoop
             // also what starts queued orders. Hooking the inner one catches both; the outer one is the fallback.
             if (!Hook(harmony, "unit orders, inner", typeof(UnitCommands), "Run", new[] { typeof(UnitCommand), typeof(bool), typeof(bool) }, "RunPrefix", true))
                 Hook(harmony, "unit orders (co-op cannot work without this)", typeof(UnitCommands), "Run", new[] { typeof(UnitCommand) }, "RunPrefix");
-            Hook(harmony, "damage (clients will apply their own damage)", typeof(RuleDealDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "OutcomePrefix");
-            Hook(harmony, "healing (clients will apply their own healing)", typeof(RuleHealDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "OutcomePrefix");
+            GameBridge.OutcomeDamageHooked = Hook(harmony, "damage (clients will apply their own damage)", typeof(RuleDealDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "OutcomePrefix");
+            GameBridge.OutcomeHealHooked = Hook(harmony, "healing (clients will apply their own healing)", typeof(RuleHealDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "OutcomePrefix");
             var dialogs = typeof(Kingmaker.Controllers.Dialog.DialogController);
             Hook(harmony, "conversation start (conversations will not be shared)", dialogs, "StartDialog", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintDialog), typeof(UnitEntityData), typeof(UnitEntityData), typeof(Kingmaker.View.MapObjects.MapObjectView), typeof(Kingmaker.Localization.LocalizedString) }, "DialogStartPrefix");
             Hook(harmony, "game over (a client's own game would end on its own)", typeof(Kingmaker.Controllers.Combat.GameOverController), "Tick", new Type[0], "GameOverPrefix");
@@ -403,7 +403,7 @@ namespace KingmakerCoop
         {
             Hook(harmony, "rests (clients will keep used spells after the host rests)", typeof(Kingmaker.Controllers.Rest.RestController), "ApplyRest", new[] { typeof(Kingmaker.UnitLogic.UnitDescriptor) }, "NothingPrefix", false, "RestPostfix");
 #if !COOP_STUBS
-            Hook(harmony, "summons, clients (each copy would make its own summons, the enemy's not at all)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnMonster), "RunAction", new Type[0], "SpawnMonsterPrefix");
+            GameBridge.SpawnMonsterHooked = Hook(harmony, "summons, clients (each copy would make its own summons, the enemy's not at all)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnMonster), "RunAction", new Type[0], "SpawnMonsterPrefix");
             Hook(harmony, "summons, host (clients will not see the host's summons)", typeof(Kingmaker.RuleSystem.Rules.RuleSummonUnit), "OnTrigger", new[] { typeof(RulebookEventContext) }, "NothingPrefix", false, "SummonPostfix");
             // LevelUpController.Commit() is the level-up window's "done" (CharacterBuildController.Commit calls it).
             // Prefix: Commit's ApplyLevelup empties LevelUpActions, so the plan must be read before it runs.
@@ -1710,6 +1710,7 @@ namespace KingmakerCoop
 
         static bool OutcomePrefix()
         {
+            // Keep in step with GameBridge.OutcomeLeftToHost: the autonomy prefix on the same OnTrigger asks it (#33).
             if (!Main.HostDecidesOutcomes) return true;
             GameBridge.OutcomesSkipped++;
             return false;

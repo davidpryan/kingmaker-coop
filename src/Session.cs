@@ -543,6 +543,7 @@ namespace KingmakerCoop
             _welcomed = false;
             ResetRefusals();
             _playerArea.Clear(); _sentAliveArea = null; _orderNotSentLoggedAt = -1000; _otherAreaLoggedAt.Clear();
+            _handlerFailureTimes.Clear(); _handlerFailureLoggedAt.Clear(); _handlerFailureStackShown.Clear();
             _nextPlayerId = 1;
             _lastPartyKey = "";
             _incomingSave = null;
@@ -845,10 +846,62 @@ namespace KingmakerCoop
                 case NetEventKind.Data:
                     if (Mode == SessionMode.Host) _heardFrom[e.ConnId] = _now;
                     else _lastHeardHost = _now;
-                    var m = Protocol.Decode(e.Data);
-                    if (Mode == SessionMode.Host) HostReceive(e.ConnId, m);
-                    else ClientReceive(m);
+                    var m = Protocol.Decode(e.Data);   // malformed bytes still end the connection (the catch in Update)
+                    if (m.Type == MsgType.Hello) { if (Mode == SessionMode.Host) HostReceive(e.ConnId, m); else ClientReceive(m); break; }
+                    try
+                    {
+                        if (Mode == SessionMode.Host) HostReceive(e.ConnId, m);
+                        else ClientReceive(m);
+                    }
+                    catch (Exception ex) { NoteHandlerFailure(e.ConnId, m, ex); }
                     break;
+            }
+        }
+
+        // ---------------------------------------------------------------- a well-formed message the game failed on (#47)
+        //
+        // A message that decoded fine but that this copy failed to carry out (an order that throws inside the game's
+        // command code, a loot take, a pause) used to end the sender's connection like malformed bytes. Now it is
+        // logged (rate-limited per message type, the full stack the first time), counted, and on the host an order is
+        // refused back to its sender so their copy stops it too. Only a connection that keeps failing
+        // (HandlerFailureLimit in HandlerFailureWindowSeconds) is still closed.
+
+        public const int HandlerFailureLimit = 50;
+        public const double HandlerFailureWindowSeconds = 60;
+        public const double HandlerFailureLogSeconds = 10;
+        /// <summary>Messages that decoded but could not be carried out here, since the session started.</summary>
+        public int HandlerFailures { get; private set; }
+        readonly Dictionary<int, List<double>> _handlerFailureTimes = new Dictionary<int, List<double>>();
+        readonly Dictionary<MsgType, double> _handlerFailureLoggedAt = new Dictionary<MsgType, double>();
+        readonly HashSet<MsgType> _handlerFailureStackShown = new HashSet<MsgType>();
+
+        void NoteHandlerFailure(int conn, Message m, Exception ex)
+        {
+            HandlerFailures++;
+            PlayerInfo player = null;
+            bool host = Mode == SessionMode.Host;
+            if (host) _connToPlayer.TryGetValue(conn, out player);
+            string from = host ? (player != null ? player.Name : "connection " + conn) : "the host";
+            double at;
+            if (!_handlerFailureLoggedAt.TryGetValue(m.Type, out at) || _now - at >= HandlerFailureLogSeconds)
+            {
+                _handlerFailureLoggedAt[m.Type] = _now;
+                bool first = _handlerFailureStackShown.Add(m.Type);
+                _game.Log("Co-op: could not carry out " + m.Type + " from " + from + ": " + (first ? ex.ToString() : ex.GetType().Name + ": " + ex.Message)
+                    + " (the connection stays open; " + HandlerFailures + " such failure(s) so far)");
+            }
+            if (!host || _net == null) return;
+            if (player != null && m.Type == MsgType.Command && m.Command != null)
+                Refuse(player.Id, "the host could not carry out that order", new Dictionary<string, string> { { "unit", m.Command.UnitId ?? "" }, { "kind", m.Command.Kind.ToString() }, { "target", m.Command.TargetUnitId ?? "" } });
+            List<double> times;
+            if (!_handlerFailureTimes.TryGetValue(conn, out times)) _handlerFailureTimes[conn] = times = new List<double>();
+            times.RemoveAll(t => _now - t >= HandlerFailureWindowSeconds);
+            times.Add(_now);
+            if (times.Count > HandlerFailureLimit)
+            {
+                _game.Log("Co-op: closing the connection of " + from + ": " + times.Count + " of their messages could not be carried out in " + (int)HandlerFailureWindowSeconds + " s");
+                _handlerFailureTimes.Remove(conn);
+                _net.Disconnect(conn);
             }
         }
 
