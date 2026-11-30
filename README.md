@@ -3,12 +3,13 @@
 A Unity Mod Manager mod for **Pathfinder: Kingmaker** (Steam; Windows and macOS) that lets several people play one
 campaign together, each controlling the party members the host hands them.
 
-**Status (2026-11-29): played in the game, mostly with two copies on one Mac; two computers seen once.** The mod
+**Status (2026-11-30, version 0.8.0): played in the game, mostly with two copies on one Mac; two computers seen once.** The mod
 builds against the macOS Steam build recorded in `NOTES.md`. Most of what is listed below was seen with its test bot
 (and by the owner) running two copies of the game on one Mac, joined over 127.0.0.1. On 2026-11-29 the owner also
 played one session on two Macs (0.5.0, joined through Steam). It connected and played (joining, the save handoff,
 orders both ways); stairs between floors and chests showed problems. Later builds have changes for those, not yet
-tried on two computers. The owner also reports that two computers joined with the Steam join code. What has been
+tried on two computers. The owner also reports that two computers joined with the Steam join code. Nothing that
+0.7.0 and 0.8.0 added has run in the game yet. What has been
 seen, and what is built but not yet seen, is listed below and dated in `PROGRESS.md`. The networking, session rules
 and test bot are also tested on their own with a fake game (see "Tests"; the current count is in `PROGRESS.md`).
 `NOTES.md` lists what is confirmed, what is guessed and what is unknown.
@@ -16,10 +17,12 @@ and test bot are also tested on their own with a fake game (see "Tests"; the cur
 ## How it works
 
 - Every player owns the game and runs it. One player hosts; the host's game is the one that counts.
-- **Joining through Steam:** the host presses "Host through Steam", then invites friends from the Steam overlay, from the
-  friend list in the mod window, or by sending the lobby number. Friends accept the invite, use "Join Game" on the host,
-  or type the lobby number. Traffic goes through Steam's relay: no addresses, no port forwarding.
-  The lobby is friends-only and the host only talks to lobby members. Direct IP (port 7777) is there as a fallback.
+- **Joining through Steam:** the host presses "Host through Steam". The mod window then shows a join code such as
+  `K7Q-2M9X` to send to friends; the host can also invite them from the Steam overlay or from the friend list in
+  the mod window. Friends type the code and press "Join by code", accept the invite, or use "Join Game" on the host.
+  Traffic goes through Steam's relay: no addresses, no port forwarding.
+  The lobby is friends-only unless the host ticks "anyone with the join code may join" before hosting, and the host
+  only talks to lobby members. Direct IP (port 7777) is there as a fallback.
 - **The host's save is sent automatically** when someone joins (unless they are already in the host's area), when
   the party travels, and when a client's story state differs from the host's (the client asks for it by itself).
   Clients load it automatically. Both can be switched off; there is also a manual send button for the host and an
@@ -45,8 +48,11 @@ and test bot are also tested on their own with a fake game (see "Tests"; the cur
   existing save instead, and is brought into step from there.
 - Saves are also made on the world map, while the party stands still.
 - Summons are paired between machines. Pausing is shared.
-- The game keeps running when its window loses focus while you are in a session, so alt-tabbing does not stall the others.
-- When someone joins, the host compares game version and installed mods and shows a warning to both sides if they differ.
+- The game keeps running in the background while you are in a session. If the game's own option to pause when its
+  window loses focus applies (see the game's Options), alt-tabbing still pauses the game, and that pause reaches
+  everyone; the others are told who paused (built, not yet seen in the game).
+- When someone joins, the host compares the game version, installed mods and DLC. A different game release is
+  refused, with the reason shown to the joiner. Different mods or DLC only give a warning on both sides.
 
 ### Seen in the game, and not yet
 
@@ -70,7 +76,11 @@ with two copies on one Mac (bot runs, 2026-11-29): a non-host player putting ite
 container.
 
 Built, not yet seen in the game: custom portraits shared by content; what 0.7.0 added (whole-state check, session
-recording, soak mode; see `PROGRESS.md`).
+recording, soak mode); what 0.8.0 added: a client's toggles (Power Attack, Rage and the like) reach the host; orders
+and pick-ups that arrive while the host saves are held and carried out after the save; a line on screen says who
+paused; the light and a line tell the others when a copy's game stands in a full-screen window or the Esc menu, or
+is not in focus (report only); the client tries to reconnect for up to 15 minutes and gives up on a host that stays
+at the main menu for 10. See `PROGRESS.md`.
 
 Never tried: Steam invites from the overlay or the friend list, more than one session on two computers, the current
 build on two computers, a Mac player with a Windows player.
@@ -119,13 +129,14 @@ Neither has been tried: it has only run on macOS.
 ### macOS notes
 
 - The mod window opens with Ctrl+F10 (Fn+Ctrl+F10 on a laptop keyboard).
-- The Steam overlay often does not open in games on macOS. Use the friend list or the lobby number in the mod window.
+- The Steam overlay often does not open in games on macOS. Use the join code or the friend list in the mod window.
 - When hosting by direct IP, macOS asks once whether the game may accept incoming connections.
 
 ## Play
 
-1. The host loads their save, opens the mod window, presses **Host through Steam** and invites friends.
-2. Friends accept. The host's save arrives and loads by itself.
+1. The host loads their save, opens the mod window, presses **Host through Steam** and sends friends the join code
+   (or invites them).
+2. Friends type the code and press **Join by code** (or accept the invite). The host's save arrives and loads by itself.
 3. The host clicks the name next to each party member to hand it to the next player.
 
 ## Finding out what went wrong
@@ -145,7 +156,8 @@ a fake Steam that copies the rules the mod relies on (held packets until accepte
     mcs -out:test.exe src/Net/Protocol.cs src/Net/Transport.cs src/Net/P2PTransport.cs src/Session.cs src/TestBot.cs src/Hookcheck.cs src/Rng.cs src/StateHash.cs src/Blackbox.cs src/Soak.cs src/Flagsig.cs src/Framecost.cs src/Activity.cs tests/LoopbackTest.cs tests/P2PTest.cs tests/BotTest.cs tests/HookcheckTest.cs tests/RngTest.cs tests/StateHashTest.cs tests/BlackboxTest.cs tests/SoakTest.cs tests/WiringTest.cs tests/SizecheckTest.cs tests/LifeTest.cs tests/FlagsigTest.cs tests/FramecostTest.cs tests/ActivityTest.cs tests/WhopausedTest.cs && mono test.exe
 
 The tests use fixed localhost ports (478xx and 4795x), and the bot tests host on port 7777 as the test bot does, so
-only one copy of the tests can run at a time.
+without more only one copy of the tests can run at a time. Several copies can run at once if each sets its own
+`COOP_TEST_PORT_OFFSET` (for example 1000, 2000, ... up to 15000): it shifts every TCP port the tests use.
 
 `tests/GameApiStubs.cs` lists every game API the mod assumes, in one place.
 
