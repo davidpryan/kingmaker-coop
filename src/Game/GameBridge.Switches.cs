@@ -166,6 +166,12 @@ namespace KingmakerCoop
                 bool now = GUILayout.Toggle(shown, " " + f.Label + " [" + f.Name + ", " + f.SideText + "]: " + f.Description + (f.Blocked != null ? "  -- OFF FOR THIS RUN: " + f.Blocked : ""));
                 if (now != shown) _switchesNote = session.SetFeature(f.Name, now, "mod window");
             }
+            GUILayout.Label("Diagnostics (off unless switched on here; 'All on' leaves them, safe mode turns them off):");
+            foreach (FeatureInfo f in FeatureSwitches.OptIn)
+            {
+                bool now = GUILayout.Toggle(f.On, " " + f.Label + " [" + f.Name + ", " + f.SideText + "]: " + f.Description);
+                if (now != f.On) _switchesNote = session.SetFeature(f.Name, now, "mod window");
+            }
             if (FeatureSwitches.FileProblem != "") GUILayout.Label("Switches file: " + FeatureSwitches.FileProblem);
             if (_switchesNote != "") GUILayout.Label(_switchesNote);
         }

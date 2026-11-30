@@ -428,7 +428,7 @@ namespace KingmakerCoop
             { "IdsSpawnViewPrefix", "summonids" },
             { "StashTransferPrefix", "stash" }, { "StashTransferPostfix", "stash" },
             { "AutonomyModeTickPrefix", "autonomy" }, { "AutonomyModeTickPostfix", "autonomy" }, { "AutonomyActionsPrefix", "autonomy" }, { "AutonomyActionsPostfix", "autonomy" },
-            { "AutonomyRulePrefix", "autonomy" },
+            { "AutonomyRulePrefix", "autonomy" }, { "RngDicePrefix", "rng" },
         };
 
         /// <summary>Reflection lookups by the field they are kept in (or the member name when not kept), where the file's default is wrong.</summary>
@@ -443,7 +443,7 @@ namespace KingmakerCoop
         public static readonly Dictionary<string, string> FileDefaults = new Dictionary<string, string>
         {
             { "GameBridge.Turns.cs", "turns" }, { "GameBridge.Tbmore.cs", "turns" }, { "GameBridge.Repair.cs", "repair" }, { "GameBridge.Kingdom.cs", "kingdom" },
-            { "GameBridge.Autonomy.cs", "autonomy" }, { "GameBridge.Vendor.cs", "vendorstock" }, { "GameBridge.Traps.cs", "traps" }, { "GameBridge.Stash.cs", "stash" },
+            { "GameBridge.Autonomy.cs", "autonomy" }, { "GameBridge.Rng.cs", "rng" }, { "GameBridge.Vendor.cs", "vendorstock" }, { "GameBridge.Traps.cs", "traps" }, { "GameBridge.Stash.cs", "stash" },
             { "GameBridge.Portraits.cs", "portraits" }, { "GameBridge.Parts.cs", "floors" }, { "GameBridge.Ids.cs", "summonids" }, { "GameBridge.Itemstate.cs", "itemstate" },
             { "GameBridge.Vendorprice.cs", "vendorprice" }, { "GameBridge.Dlcsave.cs", "dlcitems" }, { "GameBridge.Lootwin.cs", "lootlists" }, { "GameBridge.Loot.cs", "lootwait" },
         };

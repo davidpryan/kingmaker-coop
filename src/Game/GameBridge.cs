@@ -269,6 +269,7 @@ namespace KingmakerCoop
             if (session.Mode != SessionMode.Client) { _dialogSteps.Clear(); _hostChecks.Clear(); }
             else try { DialogTick(dt); } catch (Exception ex) { Log("Conversation step failed: " + ex); _dialogSteps.Clear(); }
             try { TimeTick(session); } catch (Exception ex) { _clockSeenValid = false; TimeSay("clock-failed", "Co-op: game clock follow failed: " + ex.Message); }
+            try { RngTick(session); } catch (Exception ex) { Once("rng-tick", "Co-op: RNG diagnostics failed (report only, nothing changed): " + ex.Message); }
             if (_wasInGame != inGame)
             {
                 _wasInGame = inGame;
@@ -1688,6 +1689,7 @@ namespace KingmakerCoop
                 return;
             }
             if (PrecheckMessage(topic, v, fromPlayer)) return;
+            if (RngMessage(topic, v, fromPlayer)) return;
             if (FeedbackMessage(topic, v, fromPlayer)) return;
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
             if (topic.StartsWith("vendor.", StringComparison.Ordinal)) { OnVendorMessage(topic, v, fromPlayer); return; }
@@ -2610,6 +2612,7 @@ namespace KingmakerCoop
         public string BotAction(string[] w, Session session)
         {
             { string time = BotTime(w, session); if (time != null) return time; }
+            { string rng = RngBotAction(w, session); if (rng != null) return rng; }
             { string autonomy = AutonomyBotAction(w); if (autonomy != null) return autonomy; }
             { string precheck = BotPrecheck(w, session); if (precheck != null) return precheck; }
             { string guard = GuardBotAction(w, session); if (guard != null) return guard; }
