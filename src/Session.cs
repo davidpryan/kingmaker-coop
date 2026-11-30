@@ -2288,18 +2288,14 @@ namespace KingmakerCoop
         // replayed wherever the host is afterwards. A request that cannot be replayed in time is still handed to the
         // game layer, which answers it with its own refusal (so the asking copy undoes what it showed).
         static readonly Dictionary<string, bool> HeldGameTopics = new Dictionary<string, bool>
-            { { "toggles.set", false }, { "levelup", false }, { "trade", true }, { "exit", true }, { "stash.put", true }, { "item.copy", false }, { "spellprep.book", false } };
+            { { "toggles.set", false }, { "levelup", false }, { "trade", true }, { "exit", true }, { "stash.put", true }, { "item.copy", false }, { "spellprep.book", false },
+              // #224: an item use from the inventory window (the party inventory is the same in every area; the host
+              // checks the user again at replay), a camp request and the use of a door or lever (both name a place)
+              { "item.use", false }, { "camp.ask", true }, { "local.interact", true } };
         /// <summary>Of these held requests only the newest per player and per these values is kept (on, off, on = on; a prepared
         /// table of a spellbook is the whole table, #199).</summary>
         static readonly Dictionary<string, string[]> HeldLatest = new Dictionary<string, string[]>
             { { "toggles.set", new[] { "unit", "guid" } }, { "spellprep.book", new[] { "unit", "book" } } };
-            { { "toggles.set", false }, { "levelup", false }, { "trade", true }, { "exit", true }, { "stash.put", true }, { "item.copy", false },
-              // #224: an item use from the inventory window (the party inventory is the same in every area; the host
-              // checks the user again at replay), a camp request and the use of a door or lever (both name a place)
-              { "item.use", false }, { "camp.ask", true }, { "local.interact", true } };
-        /// <summary>Of these held requests only the newest per player and per these values is kept (on, off, on = on).</summary>
-        const string HeldLatestTopic = "toggles.set";
-        static readonly string[] HeldLatestKeys = { "unit", "guid" };
 
         static bool SameHeldRequest(Message a, Message b)
         {
@@ -2353,8 +2349,7 @@ namespace KingmakerCoop
         static string HeldRequestName(string topic)
         {
             return topic == "toggles.set" ? "toggle" : topic == "trade" ? "deal with the vendor" : topic == "exit" ? "exit"
-                : topic == "levelup" ? "level-up" : topic == "stash.put" ? "putting the item away" : topic == "item.copy" ? "copying the scroll" : topic == "spellprep.book" ? "spell preparation" : "request";
-                : topic == "levelup" ? "level-up" : topic == "stash.put" ? "putting the item away" : topic == "item.copy" ? "copying the scroll"
+                : topic == "levelup" ? "level-up" : topic == "stash.put" ? "putting the item away" : topic == "item.copy" ? "copying the scroll" : topic == "spellprep.book" ? "spell preparation"
                 : topic == "item.use" ? "item use" : topic == "camp.ask" ? "camping" : topic == "local.interact" ? "using that object" : "request";
         }
 
@@ -6345,7 +6340,6 @@ namespace KingmakerCoop
             F(Clog, "Host's combat log", "both", "the host's attack, damage, healing, saving-throw and skill-check results are written into the joined players' combat log, marked 'on the host' (display only); off: not sent and not written"),
             F(SpellCast, "Spell casts keep metamagic", "both", "a spell cast with metamagic (Empowered, Quickened, ...) is cast on the host with the same metamagic and spends the same prepared slot; off: the host casts the plain spell as before"),
             F(SpellPrep, "Spell preparation goes to the host", "both", "what you prepare for your own characters in the spellbook window (memorize, forget, move, metamagic spells written) is sent to the host, which compares it with its own copy and logs the difference; off: not sent and not compared (and never applied)"),
-            F(SpellPrepFix, "Host applies your spell preparation", "both", "the host prepares a joined player's own characters the way that player did (never another player's, never in combat, nothing when it is already the same), so the host casts from it and its saves keep it; joined copies follow the host's table; off: the host only reports the difference, and the preparation is replaced by the host's next save as before"),
             F(ItemAnswers, "Explain refused item use", "both", "an item use from the inventory window that the host does not carry out (not your character, no such item left, in combat, the game said no) is answered on the asker's screen, and a use for another player's character is explained at once and not sent; off: dropped with a log line on the host only"),
             F(GearOwner, "Say whose gear it is", "both", "when equipment you changed on another player's character is put back, one line on screen says that only its player can change it (display only; it is put back either way); off: only in the log"),
             F(Rescue, "Save this copy when the host is lost", "client", "when the host's game is lost without a goodbye (a crash, a dead connection) while your copy was in step, your copy makes one co-op save at the first quiet moment, so the newest state survives; off: no save is made"),
@@ -6374,6 +6368,7 @@ namespace KingmakerCoop
         {
             O(StateHash, "State hash (report only)", "both", "both copies hash the game's own save data, section by section, and differences are logged with their place (logs/statehash-*.txt); changes nothing in the game; costs a few ms per frame while a check runs; off by default"),
             O(CastFix, "Take the host's spell slots and ability uses", "client", "when your own character's ability uses or spell slots have differed from the host's for 10 seconds out of combat, your copy asks the host and sets them to the host's figures; off: differences are only listed (they stay until the next rest or load)"),
+            O(SpellPrepFix, "Host applies your spell preparation", "both", "the host prepares a joined player's own characters the way that player did (never another player's, never in combat, nothing when it is already the same), so the host casts from it and its saves keep it; joined copies follow the host's table; off: the host only reports the difference, and the preparation is replaced by the host's next save as before"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);

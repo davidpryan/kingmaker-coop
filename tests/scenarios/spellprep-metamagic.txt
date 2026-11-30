@@ -8,7 +8,7 @@
 #   does not ask either. Without a spellbook or such a spell, or when the member is not the joined player's,
 #   write-metamagic answers "skip: ..." and the rest is SKIPped, not failed. (No "# needs:" line: the bot's needs
 #   question knows no kind for "a caster"; write-metamagic answers that itself.)
-#   Switches "Spell preparation goes to the host" and "Host applies your spell preparation" on (default) on both.
+#   Switches "Spell preparation goes to the host" and "Host applies your spell preparation" (opt-in until seen in the game: switch it on on both copies first).
 # Passing: every step PASS: both copies print the same written spells before, after the write and after the
 #   removal, and the host's result says 0 written spells could not be matched. The host's log has "Co-op:
 #   spellprep: <name> <book>: metamagic spells written as player N has them: 1 change(s) made (1 to write, 0 to
