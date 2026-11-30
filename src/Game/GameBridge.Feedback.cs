@@ -218,6 +218,7 @@ namespace KingmakerCoop
 
         class Glide { public UnitEntityData Unit; public Vector3 HostPos; public float VX, VZ; public float ArrivedAt, EndsAt; }
         readonly Dictionary<string, Glide> _glides = new Dictionary<string, Glide>();
+        readonly List<string> _glideIds = new List<string>();   // FeedbackTick's reused list (#152)
         int _glidesStarted, _glidesFinished, _glidesDropped, _glidesTeleported;
         int _glidesStartedSaid, _glidesSaidAtCount;
 
@@ -338,9 +339,14 @@ namespace KingmakerCoop
                 return;
             }
             float now = Time.realtimeSinceStartup;
-            foreach (string id in _glides.Keys.ToList())
+            // #152: the ids go into a reused list (entries are removed while walking), not a new list every frame.
+            _glideIds.Clear();
+            foreach (KeyValuePair<string, Glide> kv in _glides) _glideIds.Add(kv.Key);
+            for (int gi = 0; gi < _glideIds.Count; gi++)
             {
-                Glide g = _glides[id];
+                string id = _glideIds[gi];
+                Glide g;
+                if (!_glides.TryGetValue(id, out g)) continue;
                 UnitEntityData unit = g.Unit;
                 if (unit == null || !unit.IsInGame || unit.View == null || unit.Descriptor.State.IsDead || Session.OwnerOf(id) == Session.LocalId)
                 { _glides.Remove(id); _glidesDropped++; continue; }

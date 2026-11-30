@@ -1165,3 +1165,54 @@ static class SavestreamTest
         finally { r.Stop(); }
     }
 }
+
+/// <summary>Issue #152: a quiet session (nobody orders anything, nothing changes) must not allocate on every frame.
+/// A host and a client on MemLink (no ports), 600 warm-up updates, then 600 quiet frames at 60 a second; the median
+/// allocation of one Session.Update must stay under the budget. The median, not the mean: the once-a-second and
+/// four-times-a-second work (keep-alive, snapshot, state check) is allowed to allocate.</summary>
+static class QuietAllocTest
+{
+    public const long HostBudget = 64, ClientBudget = 64;   // the issue asked 256 and 128; both medians are 0 since the fix
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[quietalloc] " + what); if (!ok) failed++; }
+
+    public static int Run()
+    {
+        try { Quiet(); }
+        catch (Exception ex) { Check(false, "unexpected exception " + ex); }
+        Console.WriteLine(failed == 0 ? "QUIETALLOC PASSED" : "QUIETALLOC: " + failed + " FAILED");
+        return failed;
+    }
+
+    static void Quiet()
+    {
+        var getBytes = typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread", Type.EmptyTypes);
+        if (getBytes == null) { Console.WriteLine("info [quietalloc] this runtime has no GC.GetAllocatedBytesForCurrentThread: allocation budget not checked"); return; }
+        var read = (Func<long>)Delegate.CreateDelegate(typeof(Func<long>), getBytes);
+        var hg = new LifeGame("quiet-h"); var cg = new LifeGame("quiet-c");
+        var H = new Session(hg) { AutoSendSaves = false, ReadySaveMinutes = 0 }; var C = new Session(cg);
+        MemLink[] pair = MemLink.Pair();
+        H.StartHost(pair[0], "H", "hosting"); C.Join(pair[1], "C", "joining");
+        const float dt = 1f / 60;
+        for (int i = 0; i < 600; i++) { LifeGame.Clock += dt; H.Update(dt); C.Update(dt); }
+        Check(C.Welcomed && H.PlayerCount == 2, "a host and a joined client after the warm-up (" + H.Status + " / " + C.Status + ")");
+        const int frames = 600;
+        var host = new long[frames]; var client = new long[frames];
+        for (int i = 0; i < frames; i++)
+        {
+            LifeGame.Clock += dt;
+            long a0 = read(); H.Update(dt);
+            long a1 = read(); C.Update(dt);
+            long a2 = read();
+            host[i] = a1 - a0; client[i] = a2 - a1;
+        }
+        if (host.All(x => x == 0) && client.All(x => x == 0)) { Console.WriteLine("info [quietalloc] the runtime's allocation counter stayed at 0: allocation budget not checked"); return; }
+        Array.Sort(host); Array.Sort(client);
+        string h = "min " + host[0] + ", median " + host[frames / 2] + ", p90 " + host[frames * 9 / 10] + ", max " + host[frames - 1];
+        string c = "min " + client[0] + ", median " + client[frames / 2] + ", p90 " + client[frames * 9 / 10] + ", max " + client[frames - 1];
+        Console.WriteLine("info [quietalloc] bytes allocated per Session.Update over " + frames + " quiet frames: host " + h + "; client " + c);
+        Check(host[frames / 2] <= HostBudget, "host: the median quiet frame allocates at most " + HostBudget + " bytes (" + h + ")");
+        Check(client[frames / 2] <= ClientBudget, "client: the median quiet frame allocates at most " + ClientBudget + " bytes (" + c + ")");
+        H.Stop(); C.Stop();
+    }
+}
