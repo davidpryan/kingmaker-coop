@@ -3317,6 +3317,15 @@ namespace KingmakerCoop
         const double CatchUpAnswerGapSeconds = 5;  // host: between two packages for the same player
         /// <summary>Host: minutes between two co-op saves kept ready for a quick resync (0 = off).</summary>
         public double ReadySaveMinutes = 10;
+        /// <summary>Host (issue #1): a save kept ready whose story part still matches the game is not replaced until it is
+        /// this many minutes old (0 = a fresh one every ReadySaveMinutes, as before). Saves made for other reasons count.</summary>
+        public double ReadySaveKeepMinutes = 20;
+        /// <summary>Host (issue #1): the next ready save comes no sooner than this many times what the last one took (a
+        /// 4 s save: 10 min), so a slow save costs no larger share of the play time; at most 3 x ReadySaveMinutes.</summary>
+        public double ReadySaveCostFactor = 150;
+        /// <summary>Tests: the wall clock in seconds that times a ready save (null: a stopwatch).</summary>
+        public Func<double> ReadySaveClock;
+        const double ReadySaveRecheckSeconds = 30;   // while the kept save is still current: look again this often
         /// <summary>Write difference reports into the logs folder.</summary>
         public bool WriteDiffReports = true;
         const double ReportGapSeconds = 20, ReportAutoGapSeconds = 180;
@@ -3330,6 +3339,10 @@ namespace KingmakerCoop
         public int CatchUpFallbacks { get; private set; }
         public int ReadySavesMade { get; private set; }
         public int ReadySavesSent { get; private set; }
+        /// <summary>Host: how many times a due ready save was not made because the one kept was still current.</summary>
+        public int ReadySavesSkipped { get; private set; }
+        /// <summary>Host: how long the last ready save took, in wall-clock seconds (-1 before the first).</summary>
+        public double LastReadySaveSeconds { get; private set; } = -1;
         public int DiffReportsWritten { get; private set; }
         /// <summary>Path of the newest difference report this copy wrote ("" before the first).</summary>
         public string LastDiffReport { get; private set; } = "";
@@ -3359,7 +3372,19 @@ namespace KingmakerCoop
         string _lightSent = ""; double _lightSentAt = -1000;
         readonly Bulk.Assembler _bulkIn = new Bulk.Assembler();
         // host: the save kept ready
-        bool _readySaving;
+        bool _readySaving, _readyAsked, _readySkipSaid;
+        double _readyStartedWall;
+        static readonly System.Diagnostics.Stopwatch _readyWatch = System.Diagnostics.Stopwatch.StartNew();
+        double ReadyWall() { Func<double> c = ReadySaveClock; try { if (c != null) return c(); } catch (Exception) { } return _readyWatch.Elapsed.TotalSeconds; }
+
+        /// <summary>Seconds until the next ready save after one that took `took` seconds: the interval, or longer after a
+        /// slow save (ReadySaveCostFactor), at most three intervals. Game-free (issue #1).</summary>
+        public static double ReadySaveGap(double intervalSeconds, double took, double costFactor)
+        {
+            if (intervalSeconds <= 0) return 0;
+            double byCost = took > 0 && costFactor > 0 ? took * costFactor : 0;
+            return Math.Min(Math.Max(intervalSeconds, byCost), 3 * intervalSeconds);
+        }
         double _readyDueAt = -1, _readyAt = -1;
         string _readyPath;
         Dictionary<string, string> _readyStory, _savingStory;
@@ -3370,7 +3395,7 @@ namespace KingmakerCoop
             _keyStreak.Clear(); _lastDiffCount = -1; _lastPersistent = 0; _lastHostDigest = null; _lastMyDigest = null;
             _lastReportAt = -1000; _lastAutoReportAt = -1000; _catchUpAnsweredAt.Clear(); _reportWrittenAt.Clear(); _playerLight.Clear();
             _lightSent = ""; _lightSentAt = -1000; _bulkIn.Clear();
-            _readySaving = false; _readyDueAt = -1; _readyAt = -1; _readyPath = null; _readyStory = null; _savingStory = null;
+            _readySaving = false; _readyAsked = false; _readySkipSaid = false; _readyDueAt = -1; _readyAt = -1; _readyPath = null; _readyStory = null; _savingStory = null;
             CatchUpsAsked = CatchUpsApplied = CatchUpsFixed = CatchUpFallbacks = ReadySavesMade = ReadySavesSent = DiffReportsWritten = 0;
         }
 
@@ -3869,6 +3894,7 @@ namespace KingmakerCoop
         {
             if (Mode != SessionMode.Host || !(_game is IRecoverGame) || !FeatureSwitches.On(FeatureSwitches.ReadySave)) return false;
             _readyDueAt = _now;
+            _readyAsked = true;   // asked for: made even when the one kept is still current
             return true;
         }
 
@@ -3879,8 +3905,14 @@ namespace KingmakerCoop
             {
                 if (_game.SaveInProgress) return;
                 _readySaving = false;
+                double took = Math.Max(0, ReadyWall() - _readyStartedWall);
+                LastReadySaveSeconds = took;
                 RecoverSaveFinished();
-                if (_readyPath != null) { ReadySavesMade++; _game.Log("Co-op: a co-op save is kept ready for a quick resync (" + Path.GetFileName(_readyPath) + ")"); }
+                double gap = ReadySaveGap(interval, took, ReadySaveCostFactor);
+                if (interval > 0) _readyDueAt = _now + gap;
+                string tookText = took.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s";
+                if (_readyPath != null) { ReadySavesMade++; _game.Log("Co-op: a co-op save is kept ready for a quick resync (" + Path.GetFileName(_readyPath) + "); saving took " + tookText + (gap > interval ? ", so the next one is due in " + Math.Round(gap / 60, 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + " min instead of " + ReadySaveMinutes : "")); }
+                else _game.Log("Co-op: the save to keep ready took " + tookText + " but its file was not found; none is kept");
                 return;
             }
             if (!FeatureSwitches.On(FeatureSwitches.ReadySave)) { _readyDueAt = -1; return; }   // switched off: none made (the next comes one interval after it is on again)
@@ -3890,11 +3922,27 @@ namespace KingmakerCoop
             if (_handoff != Handoff.Idle || _saveQueue.Count > 0 || _awaitingReady.Count > 0 || _connLoading.Values.Any(x => x) || !_game.InGame || _game.StoryBusy) return;
             var rg = _game as IRecoverGame;
             if (rg == null || !rg.QuietForReadySave) return;
+            // Issue #1: the save kept ready (whoever made it: a ready save, a travel or join save) is still good while the
+            // story part of the game is what it was then; a fresh one would only cost the hitch. It is replaced when the
+            // story moves on, or when it is ReadySaveKeepMinutes old.
+            if (!_readyAsked && ReadySaveKeepMinutes > 0 && _readyPath != null && _readyStory != null && _now - _readyAt < ReadySaveKeepMinutes * 60)
+            {
+                Dictionary<string, string> story = null;
+                try { if (File.Exists(_readyPath)) story = StoryPart(SafeDigest()); } catch (Exception) { }
+                if (story != null && DigestDifferences(_readyStory, story).Count == 0)
+                {
+                    ReadySavesSkipped++;
+                    _readyDueAt = _now + ReadySaveRecheckSeconds;
+                    if (!_readySkipSaid) { _readySkipSaid = true; _game.Log("Co-op: the save kept ready is still current (story unchanged since); no new one until the story moves on or it is " + ReadySaveKeepMinutes + " min old"); }
+                    return;
+                }
+            }
             bool started;
             try { started = _game.BeginSave(); }
             catch (Exception ex) { _game.Log("Co-op: could not make the save kept ready: " + ex.Message); _readyDueAt = _now + 60; return; }
             if (!started) { _readyDueAt = _now + 30; return; }
-            _readySaving = true;
+            _readySaving = true; _readyAsked = false;
+            _readyStartedWall = ReadyWall();
             RecoverSaveStarted();
             _game.Log("Co-op: making a co-op save to keep ready (a quiet moment; every " + ReadySaveMinutes + " min while someone is joined)");
         }
@@ -3916,7 +3964,7 @@ namespace KingmakerCoop
             string path = null;
             try { path = rg.LastCoopSavePath; } catch (Exception) { }
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
-            _readyPath = path; _readyStory = story; _readyAt = _now;
+            _readyPath = path; _readyStory = story; _readyAt = _now; _readySkipSaid = false;
         }
 
         /// <summary>The values a save kept ready must still share with the game for it to be sent: area, story, dead units.</summary>
