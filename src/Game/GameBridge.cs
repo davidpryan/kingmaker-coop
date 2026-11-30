@@ -1716,6 +1716,7 @@ namespace KingmakerCoop
             if (CastfixMessage(topic, v, fromPlayer)) return;   // thread "castfix" (#208)
             if (AbilMessage(topic, v, fromPlayer)) return;   // thread "abil" (#219)
             if (DoorMessage(topic, v, fromPlayer)) return;   // thread "door" (#220)
+            if (ConfuseMessage(topic, v, fromPlayer)) return;   // thread "confuse" (#218 step 2)
             if (CopyitemMessage(topic, v, fromPlayer)) return;   // thread "copyitem" (#90)
             if (WeatherMessage(topic, v, fromPlayer)) return;   // thread "weather" (#213)
             if (SpellprepMessage(topic, v, fromPlayer)) return;   // thread "spellprep" (#198)

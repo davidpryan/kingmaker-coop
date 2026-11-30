@@ -6274,6 +6274,8 @@ namespace KingmakerCoop
         public const string StatDamage = "statdamage";
         /// <summary>Thread "door" (#220): the death's door mark of a party member is the host's.</summary>
         public const string DeathDoor = "deathdoor";
+        /// <summary>Thread "confuse" (#218 step 2): a confused character's rounds are rolled by the host's game alone. An opt-in switch: off by default.</summary>
+        public const string ConfusionHost = "confusionhost";
         /// <summary>#24: the client makes one co-op save at the first quiet moment after losing the host without a goodbye.</summary>
         public const string Rescue = "rescue";
         /// <summary>Thread "dlgcross" (#148): crossed or repeated conversation clicks are not answered with a warning.</summary>
@@ -6369,6 +6371,7 @@ namespace KingmakerCoop
             O(StateHash, "State hash (report only)", "both", "both copies hash the game's own save data, section by section, and differences are logged with their place (logs/statehash-*.txt); changes nothing in the game; costs a few ms per frame while a check runs; off by default"),
             O(CastFix, "Take the host's spell slots and ability uses", "client", "when your own character's ability uses or spell slots have differed from the host's for 10 seconds out of combat, your copy asks the host and sets them to the host's figures; off: differences are only listed (they stay until the next rest or load)"),
             O(SpellPrepFix, "Host applies your spell preparation", "both", "the host prepares a joined player's own characters the way that player did (never another player's, never in combat, nothing when it is already the same), so the host casts from it and its saves keep it; joined copies follow the host's table; off: the host only reports the difference, and the preparation is replaced by the host's next save as before"),
+            O(ConfusionHost, "Host rolls confusion rounds", "both", "a confused character's round (act normally, do nothing, hurt itself, attack the nearest) is rolled by the host's game alone and sent; a joined copy rolls none of its own, so player 2 may give orders exactly in the host's act-normally rounds; needs it on on both copies; off: each copy rolls its own round (only the forced order itself is the host's)"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);

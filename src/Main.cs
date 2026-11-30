@@ -189,6 +189,16 @@ namespace KingmakerCoop
             GameBridge.AbilHealHooked = Hook(harmony, "ability damage healing (each copy will heal its own)", typeof(Kingmaker.RuleSystem.Rules.RuleHealStatDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "AbilOutcomePrefix", false, "AbilOutcomePostfix");
         }
 
+        /// <summary>
+        /// Thread "confuse" (#218 step 2, switch "confusionhost"): protected override void
+        /// UnitConfusionController.TickOnUnit(UnitEntityData unit), checked in 2.1.7b. The prefix skips it on a joined copy
+        /// for a confused unit; the postfix sends the host's new rounds. Both do nothing with the switch off.
+        /// </summary>
+        static void InstallConfuseHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "confusion rounds (each copy will roll its own)", typeof(Kingmaker.Controllers.Units.UnitConfusionController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "ConfuseTickPrefix", false, "ConfuseTickPostfix");
+        }
+
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
         static void InstallSeenHooks(HarmonyInstance harmony)
         {
@@ -412,6 +422,7 @@ namespace KingmakerCoop
             Safely("InstallSeenHooks", () => InstallSeenHooks(harmony));
             Safely("InstallTogglesHooks", () => InstallTogglesHooks(harmony));
             Safely("InstallAbilHooks", () => InstallAbilHooks(harmony));
+            Safely("InstallConfuseHooks", () => InstallConfuseHooks(harmony));
             Safely("InstallCopyitemHooks", () => InstallCopyitemHooks(harmony));
             Safely("InstallSpellprepHooks", () => InstallSpellprepHooks(harmony));
             Safely("InstallPartsHooks", () => InstallPartsHooks(harmony));
@@ -1916,6 +1927,19 @@ namespace KingmakerCoop
 
         // Runs whether or not the rule ran (Harmony 2); it only sets a flag the host's next tick reads.
         static void AbilOutcomePostfix() { GameBridge.AbilDirty = true; }
+
+        // Thread "confuse" (#218 step 2). Real parameter name: TickOnUnit(UnitEntityData unit).
+        static bool ConfuseTickPrefix(UnitEntityData unit)
+        {
+            return !GameBridge.ConfuseSkipTick(unit);
+        }
+
+        // Runs whether or not the original ran; only the host sends.
+        static void ConfuseTickPostfix(UnitEntityData unit)
+        {
+            GameBridge bridge = Main.Bridge;
+            if (bridge != null) bridge.ConfuseAfterTick(unit);
+        }
 #endif
 
 #if !COOP_STUBS
