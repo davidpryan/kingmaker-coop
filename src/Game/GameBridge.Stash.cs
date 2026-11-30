@@ -419,6 +419,7 @@ namespace KingmakerCoop
             }
             finally { StashApplying = false; }
             if (added + removed == 0) return;
+            if (id == "stash") ItemstateAfterMatch();   // itemstate part
             StashContentsApplied++;
             StashSay("match-" + id, StashName(id) + " matched to the host: " + added + " item(s) added, " + removed + " removed", false);
         }
