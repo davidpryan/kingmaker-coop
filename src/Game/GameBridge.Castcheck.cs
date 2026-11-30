@@ -140,6 +140,7 @@ namespace KingmakerCoop
         ///   casting-print &lt;member&gt;    ok: res &lt;hash&gt; slots &lt;hash&gt; known &lt;hash&gt; | the values   (for "expect-same res 5")
         ///   drift-resource &lt;member&gt;   client only: spends one use of the member's first ability resource on this
         ///                             copy alone, to prove that the state check then lists info.party.&lt;who&gt;.res
+        ///                             ("skip: ..." when the member has no resource with a use left)
         /// </summary>
         string CastcheckBotAction(string[] w, Session session)
         {
@@ -164,7 +165,7 @@ namespace KingmakerCoop
             if (resources != null)
                 foreach (BlueprintScriptableObject bp in resources)
                     if (bp != null && resources.GetResourceAmount(bp) > 0 && (pick == null || string.CompareOrdinal(bp.name, pick.name) < 0)) pick = bp;
-            if (pick == null) return "fail: " + AuditBlueprintName(unit) + " has no ability resource with a use left";
+            if (pick == null) return "skip: " + AuditBlueprintName(unit) + " has no ability resource with a use left";   // the save has nothing to act on: the rest of the scenario is skipped, not failed
             int before = resources.GetResourceAmount(pick);
             resources.Spend(pick, 1);
             int after = resources.GetResourceAmount(pick);
