@@ -171,6 +171,18 @@ namespace KingmakerCoop
                 new[] { typeof(Kingmaker.View.EntityViewBase), typeof(Kingmaker.EntitySystem.SceneEntitiesState) }, "IdsSpawnViewPrefix");
         }
 #endif
+#if !COOP_STUBS
+        /// <summary>Turn-based extras (thread "tbmore"): delays reach the other players; no AI planning on a turn a client holds for the host.</summary>
+        static void InstallTbmoreHooks(HarmonyInstance harmony)
+        {
+            // Real parameter names: CombatController.HandleDelayTurn(UnitEntityData unit, UnitEntityData targetUnit) (private);
+            // AiBrainController.TickBrain(UnitEntityData unit) (private static).
+            Hook(harmony, "turn-based: delay carried out (other players would not see a delay)", typeof(TurnBased.Controllers.CombatController), "HandleDelayTurn",
+                new[] { typeof(UnitEntityData), typeof(UnitEntityData) }, "NothingPrefix", false, "TbmoreDelayDonePostfix");
+            Hook(harmony, "turn-based: AI brain on a held turn (a client would plan the enemy's turn every frame)", typeof(Kingmaker.Controllers.Brain.AiBrainController), "TickBrain",
+                new[] { typeof(UnitEntityData) }, "TbmoreTickBrainPrefix", true);
+        }
+#endif
         public const string ModTag = "KingmakerCoop";
 
         #region lanes
@@ -299,6 +311,7 @@ namespace KingmakerCoop
             InstallVendorHooks(harmony);
             InstallRecoverHooks(harmony);
             InstallTurnsHooks(harmony);
+            InstallTbmoreHooks(harmony);
             InstallTrapsHooks(harmony);
             InstallSeenHooks(harmony);
             InstallPartsHooks(harmony);
@@ -1167,6 +1180,18 @@ namespace KingmakerCoop
         static bool TurnsDelayPrefix(TurnBased.Controllers.TurnController __instance, UnitEntityData delayTarget)
         {
             try { return Main.Bridge.TurnsAllowDelay(__instance, delayTarget); } catch (Exception ex) { Main.Bridge.Log("Co-op: turn-based delay hook failed: " + ex.Message); return true; }
+        }
+
+        // thread "tbmore"
+        static void TbmoreDelayDonePostfix(TurnBased.Controllers.CombatController __instance, UnitEntityData unit, UnitEntityData targetUnit)
+        {
+            try { Main.Bridge.TbmoreAfterDelay(__instance, unit, targetUnit); } catch (Exception ex) { Main.Bridge.Log("Co-op: turn-based delay-done hook failed: " + ex.Message); }
+        }
+
+        static bool TbmoreTickBrainPrefix(UnitEntityData unit)
+        {
+            var bridge = Main.Bridge;   // called for every AI unit's brain tick: keep it cheap
+            try { return bridge == null || bridge.TbmoreAllowBrain(unit); } catch (Exception) { return true; }
         }
         #endregion
         #region players

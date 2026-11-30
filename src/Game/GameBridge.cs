@@ -1704,6 +1704,7 @@ namespace KingmakerCoop
             if (OnPortraitsMessage(topic, v, fromPlayer)) return;
             if (OnStashMessage(topic, v, fromPlayer)) return;
             if (OnTurnsMessage(topic, v, fromPlayer)) return;
+            if (OnTbmoreMessage(topic, v, fromPlayer)) return;
             if (OnTrapsMessage(topic, v, fromPlayer)) return;
             if (OnPartsMessage(topic, v, fromPlayer)) return;
             if (OnDlcsaveMessage(topic, v, fromPlayer)) return;
@@ -2734,6 +2735,7 @@ namespace KingmakerCoop
             { string stash = BotStash(w); if (stash != null) return stash; }
             { string feedback = BotFeedback(w, session); if (feedback != null) return feedback; }
             { string turns = BotTurns(w, session); if (turns != null) return turns; }
+            { string tbmore = BotTbmore(w, session); if (tbmore != null) return tbmore; }
             { string traps = BotTraps(w, session); if (traps != null) return traps; }
             { string seen = BotSeen(w); if (seen != null) return seen; }
             { string parts = BotParts(w, session); if (parts != null) return parts; }
