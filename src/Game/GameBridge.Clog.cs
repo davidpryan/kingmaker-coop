@@ -1,0 +1,280 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Kingmaker;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.GameModes;
+using KingmakerCoop.Net;
+using UnityEngine;
+
+namespace KingmakerCoop
+{
+    // Part of GameBridge: the "clog" part (issue #91, step 1 of #41). Game-facing code lives in src/Game/ and src/Main.cs.
+    //
+    // A joined player's copy skips RuleDealDamage/RuleHealDamage.OnTrigger (the host decides outcomes), which also
+    // removes the game's damage lines; its attack lines come from its own dice, which the host ignores. Now the host
+    // sends its own results: one subscriber on the game's event bus (IGlobalRulebookHandler<T>.OnEventDidTrigger for
+    // RuleAttackRoll, RuleDealDamage, RuleHealDamage, RuleSavingThrow and RuleSkillCheck; no Harmony hook) queues a
+    // compact entry per finished rule while somebody is joined, and four times a second the waiting entries go out as
+    // one "clog.batch" message. A joined copy in the same area writes one line per entry into its combat log, through
+    // the same BattleLogView.AddLogEntry call as the trap line (GameBridge.Traps.cs). Display only: the host only
+    // reads finished rules, the client only adds log lines. The client's own attack lines stay for now (step 3 of #41
+    // removes them), which is why the host's lines end with "on the host". Switch "clog" (both sides, default on).
+    // The entry, the batch text, the cap and the wording are in src/Clog.cs. Nothing here has run in the game.
+    public partial class GameBridge
+    {
+        readonly ClogQueue _clogQueue = new ClogQueue();
+        bool _clogSubscribed;
+        /// <summary>Host: batches sent. Client: batches and entries received, lines written, entries the host dropped
+        /// (its own count, from the batches), entries left out here (another area, an unknown kind).</summary>
+        int _clogSent, _clogBatches, _clogEntries, _clogLines, _clogHostDrops, _clogLeftOut;
+        readonly Dictionary<string, int> _clogSkillCounts = new Dictionary<string, int>();
+        float _clogSkillSaidAt;
+
+        bool ClogHostActive
+        {
+            get
+            {
+                Session session = Session;
+                return session != null && session.Mode == SessionMode.Host && session.PlayerCount > 1 && FeatureSwitches.On(FeatureSwitches.Clog);
+            }
+        }
+
+#if !COOP_STUBS
+        sealed class ClogWatcher :
+            Kingmaker.PubSubSystem.IGlobalRulebookHandler<Kingmaker.RuleSystem.Rules.RuleAttackRoll>,
+            Kingmaker.PubSubSystem.IGlobalRulebookHandler<Kingmaker.RuleSystem.Rules.Damage.RuleDealDamage>,
+            Kingmaker.PubSubSystem.IGlobalRulebookHandler<Kingmaker.RuleSystem.Rules.Damage.RuleHealDamage>,
+            Kingmaker.PubSubSystem.IGlobalRulebookHandler<Kingmaker.RuleSystem.Rules.RuleSavingThrow>,
+            Kingmaker.PubSubSystem.IGlobalRulebookHandler<Kingmaker.RuleSystem.Rules.RuleSkillCheck>
+        {
+            public GameBridge Bridge;
+            public void OnEventAboutToTrigger(Kingmaker.RuleSystem.Rules.RuleAttackRoll evt) { }
+            public void OnEventAboutToTrigger(Kingmaker.RuleSystem.Rules.Damage.RuleDealDamage evt) { }
+            public void OnEventAboutToTrigger(Kingmaker.RuleSystem.Rules.Damage.RuleHealDamage evt) { }
+            public void OnEventAboutToTrigger(Kingmaker.RuleSystem.Rules.RuleSavingThrow evt) { }
+            public void OnEventAboutToTrigger(Kingmaker.RuleSystem.Rules.RuleSkillCheck evt) { }
+
+            public void OnEventDidTrigger(Kingmaker.RuleSystem.Rules.RuleAttackRoll evt)
+            {
+                try
+                {
+                    if (evt == null || !Bridge.ClogHostActive) return;
+                    string result;
+                    switch (evt.Result)
+                    {
+                        case Kingmaker.RuleSystem.Rules.AttackResult.Hit: result = "hit"; break;
+                        case Kingmaker.RuleSystem.Rules.AttackResult.CriticalHit: result = "crit"; break;
+                        case Kingmaker.RuleSystem.Rules.AttackResult.Concealment: result = "concealment"; break;
+                        case Kingmaker.RuleSystem.Rules.AttackResult.MirrorImage: result = "mirror"; break;
+                        case Kingmaker.RuleSystem.Rules.AttackResult.Parried: result = "parried"; break;
+                        default: result = "miss"; break;
+                    }
+                    Bridge.ClogAdd(new ClogEntry { Kind = Clog.Attack, From = Bridge.ClogId(evt.Initiator), To = Bridge.ClogId(evt.Target),
+                        Roll = evt.Roll, Bonus = evt.AttackBonus, Against = evt.TargetAC, Result = result });
+                }
+                catch (Exception ex) { Bridge.ClogFailed(ex); }
+            }
+
+            public void OnEventDidTrigger(Kingmaker.RuleSystem.Rules.Damage.RuleDealDamage evt)
+            {
+                try
+                {
+                    if (evt == null || evt.IsFake || !Bridge.ClogHostActive) return;
+                    Bridge.ClogAdd(new ClogEntry { Kind = Clog.Damage, From = Bridge.ClogId(evt.Initiator), To = Bridge.ClogId(evt.Target), Amount = evt.Damage });
+                }
+                catch (Exception ex) { Bridge.ClogFailed(ex); }
+            }
+
+            public void OnEventDidTrigger(Kingmaker.RuleSystem.Rules.Damage.RuleHealDamage evt)
+            {
+                try
+                {
+                    if (evt == null || evt.Value <= 0 || !Bridge.ClogHostActive) return;
+                    Bridge.ClogAdd(new ClogEntry { Kind = Clog.Heal, From = Bridge.ClogId(evt.Initiator), To = Bridge.ClogId(evt.Target), Amount = evt.Value });
+                }
+                catch (Exception ex) { Bridge.ClogFailed(ex); }
+            }
+
+            public void OnEventDidTrigger(Kingmaker.RuleSystem.Rules.RuleSavingThrow evt)
+            {
+                try
+                {
+                    if (evt == null || !Bridge.ClogHostActive) return;
+                    int d20 = evt.D20;
+                    Bridge.ClogAdd(new ClogEntry { Kind = Clog.Save, From = Bridge.ClogId(evt.Initiator), Roll = d20, Bonus = evt.RollResult - d20,
+                        Against = evt.DifficultyClass, Result = evt.IsPassed ? "pass" : "fail", Stat = evt.Type.ToString() });
+                }
+                catch (Exception ex) { Bridge.ClogFailed(ex); }
+            }
+
+            public void OnEventDidTrigger(Kingmaker.RuleSystem.Rules.RuleSkillCheck evt)
+            {
+                try
+                {
+                    if (evt == null || !Bridge.ClogHostActive) return;
+                    Bridge.ClogSkill(evt);
+                }
+                catch (Exception ex) { Bridge.ClogFailed(ex); }
+            }
+        }
+        ClogWatcher _clogWatcher;
+
+        string ClogId(UnitEntityData unit) { return unit == null ? "" : HostId(unit); }
+
+        void ClogAdd(ClogEntry e)
+        {
+            if (!InGame) return;
+            _clogQueue.Add(e);
+        }
+
+        void ClogFailed(Exception ex) { Once("clog-entry", "Co-op: clog: a result of the host could not be noted for the others' combat log: " + ex.Message); }
+
+        /// <summary>Host: a finished skill check. Only a party member's, only outside conversations (those go out as
+        /// "dialog.check"), and not Perception (it is rolled for every hidden thing passed; its volume is not known
+        /// yet, so each skill's count is logged once a minute to decide).</summary>
+        void ClogSkill(Kingmaker.RuleSystem.Rules.RuleSkillCheck evt)
+        {
+            Game game = Game.Instance;
+            if (game == null || !InGame) return;
+            string stat = evt.StatType.ToString();
+            bool party = evt.Initiator != null && game.Player.ControllableCharacters.Contains(evt.Initiator);
+            bool talking = game.CurrentMode == GameModeType.Dialog;
+            bool perception = evt.StatType == Kingmaker.EntitySystem.Stats.StatType.SkillPerception;
+            string bucket = stat + (party ? "" : " (not party)") + (talking ? " (conversation)" : "");
+            int n; _clogSkillCounts.TryGetValue(bucket, out n); _clogSkillCounts[bucket] = n + 1;
+            if (!party || talking || perception) return;
+            int d20 = evt.D20;
+            ClogAdd(new ClogEntry { Kind = Clog.Skill, From = ClogId(evt.Initiator), Roll = d20, Bonus = evt.RollResult - d20,
+                Against = evt.DC, Result = evt.IsPassed ? "pass" : "fail", Stat = stat });
+        }
+
+        void ClogSubscribe(bool want)
+        {
+            if (want == _clogSubscribed) return;
+            _clogSubscribed = want;
+            try
+            {
+                if (want)
+                {
+                    if (_clogWatcher == null) _clogWatcher = new ClogWatcher { Bridge = this };
+                    Kingmaker.PubSubSystem.EventBus.Subscribe(_clogWatcher);
+                    Log("Co-op: clog: the host's attack, damage, healing, save and skill-check results are sent to the joined players' combat log");
+                }
+                else if (_clogWatcher != null)
+                {
+                    Kingmaker.PubSubSystem.EventBus.Unsubscribe(_clogWatcher);
+                    _clogQueue.Clear();
+                    Log("Co-op: clog: nobody is joined (or the switch is off); the host's results are no longer noted");
+                }
+            }
+            catch (Exception ex) { Once("clog-subscribe", "Co-op: clog: cannot listen to the game's rules (" + ex.Message + "); the joined players' combat log stays as before"); }
+        }
+
+        static readonly Color32 ClogPlain = new Color32(205, 198, 180, 255), ClogHurt = new Color32(214, 120, 104, 255), ClogHealed = new Color32(120, 190, 120, 255);
+
+        /// <summary>Client: one line in the game's combat log (the same call as the trap line).</summary>
+        bool ClogWrite(string text, char kind)
+        {
+            Color32 color = kind == Clog.Damage ? ClogHurt : kind == Clog.Heal ? ClogHealed : ClogPlain;
+            var ui = Game.Instance.UI;
+            var log = ui == null || ui.BattleLogManager == null ? null : ui.BattleLogManager.LogView;
+            if (log == null) return false;
+            log.AddLogEntry(text, color, Kingmaker.UI.Log.LogChannel.Combat, null, Kingmaker.UI.Log.PrefixIcon.None);
+            return true;
+        }
+
+        string ClogName(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return "";
+            UnitEntityData unit = FindUnit(id);
+            return unit == null ? "" : unit.CharacterName;
+        }
+#else
+        void ClogSubscribe(bool want) { _clogSubscribed = want; }
+        bool ClogWrite(string text, char kind) { return false; }
+        string ClogName(string id) { return ""; }
+#endif
+
+        readonly Dictionary<string, float> _clogNotedAt = new Dictionary<string, float>();
+
+        /// <summary>One log line per key at most every 30 s.</summary>
+        void ClogNote(string key, string text)
+        {
+            float now = Time.realtimeSinceStartup, at;
+            if (_clogNotedAt.TryGetValue(key, out at) && now - at < 30f) return;
+            _clogNotedAt[key] = now;
+            Log(text);
+        }
+
+        /// <summary>Every frame. Host: listen while somebody is joined, and send the waiting entries four times a second.</summary>
+        void ClogTick(Session session)
+        {
+            bool host = ClogHostActive;
+            ClogSubscribe(host);
+            if (!host || !InGame) return;
+            List<ClogEntry> batch = _clogQueue.Take(Time.realtimeSinceStartup);
+            if (batch != null)
+            {
+                Session.SendGame("clog.batch", new Dictionary<string, string>
+                {
+                    { "e", Clog.Encode(batch) }, { "drops", _clogQueue.Drops.ToString() }, { "_area", AreaId }
+                });
+                _clogSent++;
+            }
+            if (_clogSkillCounts.Count > 0 && Time.realtimeSinceStartup - _clogSkillSaidAt > 60f)
+            {
+                _clogSkillSaidAt = Time.realtimeSinceStartup;
+                Log("Co-op: clog: skill checks rolled here since the last line - " + string.Join(", ", _clogSkillCounts.OrderBy(kv => kv.Key).Select(kv => kv.Key + " " + kv.Value).ToArray())
+                    + " (sent: party members', outside conversations, not Perception)");
+                _clogSkillCounts.Clear();
+            }
+        }
+
+        /// <summary>The game messages of this part. True when the topic was one of them.</summary>
+        bool OnClogMessage(string topic, Dictionary<string, string> v, int fromPlayer)
+        {
+            if (topic != "clog.batch") return false;
+            if (Session.Mode != SessionMode.Client) return true;
+            _clogBatches++;
+            int skipped;
+            List<ClogEntry> entries = Clog.Decode(Value(v, "e"), out skipped);
+            _clogEntries += entries.Count + skipped;
+            _clogLeftOut += skipped;
+            int drops;
+            if (int.TryParse(Value(v, "drops"), out drops) && drops > _clogHostDrops) _clogHostDrops = drops;
+            if (!FeatureSwitches.On(FeatureSwitches.Clog) || !InGame) { _clogLeftOut += entries.Count; return true; }
+            if (Value(v, "_area") != AreaId)
+            {
+                _clogLeftOut += entries.Count;
+                ClogNote("clog-area", "Co-op: clog: the host's results are from another area; not written into the combat log here");
+                return true;
+            }
+            try
+            {
+                foreach (ClogEntry e in entries)
+                {
+                    string line = Clog.Line(e, ClogName(e.From), ClogName(e.To));
+                    if (line == null) { _clogLeftOut++; continue; }
+                    if (!ClogWrite(line, e.Kind)) { _clogLeftOut++; ClogNote("clog-nolog", "Co-op: clog: the combat log is not there yet; the host's results were not written"); continue; }
+                    if (_clogLines++ == 0) Log("Co-op: clog: the host's results are written into the combat log (first: " + line + ")");
+                }
+            }
+            catch (Exception ex) { ClogNote("clog-write", "Co-op: clog: could not write the host's results into the combat log: " + ex.Message); }
+            return true;
+        }
+
+        /// <summary>Bot: "clog-count" -> "ok: entries n lines n drops n" (a joined copy: what came from the host and was
+        /// written; the host: what it noted and sent). "clog-count lines" fails when no line was written.</summary>
+        string ClogBotAction(string[] w, Session session)
+        {
+            if (w.Length == 0 || w[0] != "clog-count") return null;
+            if (session == null || session.Mode == SessionMode.Offline) return "fail: no session";
+            if (session.Mode == SessionMode.Host)
+                return "ok: entries " + _clogQueue.Added + " batches " + _clogSent + " drops " + _clogQueue.Drops + " waiting " + _clogQueue.Waiting + (_clogSubscribed ? "" : " (not listening)");
+            string said = "entries " + _clogEntries + " lines " + _clogLines + " drops " + _clogHostDrops + " batches " + _clogBatches + " left-out " + _clogLeftOut;
+            if (w.Length > 1 && w[1] == "lines" && _clogLines == 0) return "fail: no line written, " + said;
+            return "ok: " + said;
+        }
+    }
+}

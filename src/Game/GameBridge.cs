@@ -226,6 +226,7 @@ namespace KingmakerCoop
             try { ActivityTick(session); } catch (Exception ex) { Once("activity-tick", "Co-op: window and menu watcher failed: " + ex.Message); }   // thread "activity" (#55)
             try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
+            try { ClogTick(session); } catch (Exception ex) { Once("clog-tick", "Co-op: clog: the host's results are not sent to the others' combat log: " + ex.Message); }   // thread "clog" (#91)
             bool inGame = InGame;
             Framecost.Lap(FcOther, ref _fc);
             if (inGame) TraceFlags(); Framecost.Lap(FcTraceFlags, ref _fc);
@@ -1722,6 +1723,7 @@ namespace KingmakerCoop
             if (OnTurnsMessage(topic, v, fromPlayer)) return;
             if (OnTbmoreMessage(topic, v, fromPlayer)) return;
             if (OnTrapsMessage(topic, v, fromPlayer)) return;
+            if (OnClogMessage(topic, v, fromPlayer)) return;   // thread "clog" (#91)
             if (OnPartsMessage(topic, v, fromPlayer)) return;
             if (OnDlcsaveMessage(topic, v, fromPlayer)) return;
             if (OnLootMessage(topic, v, fromPlayer)) return;
@@ -2645,6 +2647,7 @@ namespace KingmakerCoop
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
             { string localrefuse = LocalRefuseBotAction(w, session); if (localrefuse != null) return localrefuse; }   // thread "localrefuse" (#38)
             { string castcheck = CastcheckBotAction(w, session); if (castcheck != null) return castcheck; }   // thread "castcheck" (#89)
+            { string clog = ClogBotAction(w, session); if (clog != null) return clog; }   // thread "clog" (#91)
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;

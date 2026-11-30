@@ -8,6 +8,9 @@
 #   corr.killed > 0 when the client had not seen it itself); the host refuses the client's attack on a dead enemy
 #   and the client sees the refusal (C refused); C hurt changes only the client's copy and the host's hit points
 #   put it back (corr.hp > 0, then in step); rest heals the party on every copy.
+#   After the client's attack, "C clog-count lines" must report lines > 0 and drops 0: the host's attack and damage
+#   results are in the client's combat log, each ending "- on the host" (#91). It FAILs with "no line written" when
+#   the attacker never reached the enemy within the wait; "H clog-count" then shows whether the host noted anything.
 #   Out of combat "H revive 1" may answer "is not down" because the game itself stood Linzi up at once: not a fault.
 H assign 0 C
 wait 2
@@ -15,6 +18,8 @@ H units
 C attack 0
 wait 8
 expect-instep 30
+H clog-count
+C clog-count lines
 H down 1 out
 wait 3
 expect-instep 20
