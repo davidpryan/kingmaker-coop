@@ -6603,6 +6603,8 @@ namespace KingmakerCoop
     public static class DifficultyRules
     {
         public const string ValuesKey = "diff", ModeKey = "diffmode", Custom = "custom", NamedPrefix = "named";
+        /// <summary>#226: at most this many differing options are named with their values, within this many characters.</summary>
+        public const int ListShown = 3, ListChars = 150, ListCharsNamed = 70;
         /// <summary>The option keys in the order shown, each with the words a player sees.</summary>
         static readonly string[][] Options = {
             new[] { "enemy", "Enemy difficulty" }, new[] { "stats", "Enemy stat adjustment" }, new[] { "damage", "Damage to party" },
@@ -6681,15 +6683,17 @@ namespace KingmakerCoop
                 lines.Add(PrecheckLine.Ok("Same difficulty options as " + who + (IsCustom(myMode) || IsCustom(theirMode) ? " (custom difficulty: the save does not carry them, keep them the same by hand)" : "")));
                 return lines;
             }
-            string list = string.Join("; ", differ.ToArray());
+            // #226: a few options with their values, the rest as a number (each copy's own line lists all its values)
+            bool bothNamed = IsNamed(myMode) && IsNamed(theirMode);
+            string list = PrecheckRules.Few(differ, ListShown, bothNamed ? ListCharsNamed : ListChars, "; ", "");
             if (IsNamed(myMode) && IsNamed(theirMode))
                 lines.Add(PrecheckLine.Info("Difficulty options differ now (" + list + "), but both campaigns use a named difficulty (" + ModeWords(myMode) + " here, " + ModeWords(theirMode) + " for " + who
                     + "): loading the host's save sets the joiner's options to the host's. Check again once everyone is in the host's game"));
             else
-                lines.Add(PrecheckLine.ToFix("difficulty options differ (" + string.Join(", ", names.ToArray()) + ")",
+                lines.Add(PrecheckLine.ToFix("difficulty options differ (" + string.Join(", ", names.Take(names.Count > ListShown ? ListShown - 1 : ListShown).ToArray()) + (names.Count > ListShown ? " +" + (names.Count - ListShown + 1) : "") + ")",
                     "Difficulty options differ: " + list + ". Set the same under Options > Difficulty on both computers ("
                     + (IsCustom(myMode) || IsCustom(theirMode) ? "with a custom difficulty the host's save does not carry them" : "the campaign's difficulty could not be read, so the save may not carry them")
-                    + "; enemies' statistics, walking speed under load, rests and death's door follow each computer's own values)"));
+                    + (differ.Count == 1 ? "; enemies' statistics, walking speed under load, rests and death's door follow each computer's own values" : "") + ")"));
             return lines;
         }
     }
@@ -6774,7 +6778,7 @@ namespace KingmakerCoop
             lines.AddRange(HookcheckRules.PrecheckLines(v));   // thread "hookcheck": the game build check
             lines.AddRange(ForeignRules.LocalLines(v));   // issue #44: other mods' patches on co-op's hooked methods
             foreach (string e in Lines(Get(v, "extra"))) lines.Add(PrecheckLine.ToFix(e, e));
-            return lines;
+            return Capped(lines);
         }
 
         /// <summary>The lines of Local that need fixing, as short words (what is sent to the other players as "fix").</summary>
@@ -6824,8 +6828,55 @@ namespace KingmakerCoop
             lines.AddRange(DifficultyRules.CompareLines(mine, theirs, who));   // issue #150
 
             lines.AddRange(HookcheckRules.CompareLines(mine, theirs, who));   // thread "hookcheck"
-            foreach (string f in Lines(Get(theirs, "fix"))) lines.Add(PrecheckLine.ToFix(who + ": " + f, who + "'s copy: " + f));
+            // #226: what this copy's own comparison (or its own list of other mods) already calls a problem is not listed
+            // again as the other copy's: one line per problem, so the summary's places hold different problems.
+            var said = new HashSet<string>(lines.Concat(ForeignRules.LocalLines(mine)).Where(l => l.Mark == PrecheckLine.Fix).Select(l => ProblemKey(l.Short == "" ? l.Text : l.Short)), StringComparer.Ordinal);
+            foreach (string f in Lines(Get(theirs, "fix")))
+                if (!said.Contains(ProblemKey(f))) lines.Add(PrecheckLine.ToFix(who + ": " + f, who + "'s copy: " + f));
             lines.AddRange(ForeignRules.CompareLines(theirs, who));   // issue #44
+            return Capped(lines);
+        }
+
+        /// <summary>#226: no line of the check is longer than this (the mod window and the log show one line each).</summary>
+        public const int MaxLine = 320, MaxSummary = 240;
+
+        /// <summary>
+        /// #226: what a short problem text is about, without the values in brackets: both copies name a shared problem
+        /// with the same words but their own order of values ("different mod versions (0.8.2 / 0.8.1)").
+        /// </summary>
+        public static string ProblemKey(string shortText)
+        {
+            string t = (shortText ?? "").Trim();
+            int open = t.IndexOf(" (", StringComparison.Ordinal);
+            return (open > 0 ? t.Substring(0, open) : t).ToLowerInvariant();
+        }
+
+        /// <summary>
+        /// #226: the first few of a list for one line: at most <paramref name="max"/> items and about
+        /// <paramref name="chars"/> characters (always at least one item, itself cut at that length, or 40), then "and N more".
+        /// </summary>
+        public static string Few(IEnumerable<string> items, int max, int chars, string separator, string moreNote)
+        {
+            var all = (items ?? new string[0]).Where(i => !string.IsNullOrEmpty(i)).ToList();
+            var sb = new System.Text.StringBuilder();
+            int shown = 0, cut = Math.Max(chars, 40);
+            foreach (string item in all)
+            {
+                string one = item.Length > cut ? item.Substring(0, cut - 3) + "..." : item;
+                if (shown >= max || (shown > 0 && sb.Length + separator.Length + one.Length > chars)) break;
+                if (shown > 0) sb.Append(separator);
+                sb.Append(one);
+                shown++;
+            }
+            if (all.Count > shown) sb.Append(separator.Trim() == ";" ? "; and " : " and ").Append(all.Count - shown).Append(" more").Append(moreNote ?? "");
+            return sb.ToString();
+        }
+
+        /// <summary>#226: the last safeguard: a line that is still too long (long names from another mod or copy) is cut.</summary>
+        static List<PrecheckLine> Capped(List<PrecheckLine> lines)
+        {
+            foreach (PrecheckLine l in lines)
+                if (l.Text != null && l.Text.Length > MaxLine) l.Text = l.Text.Substring(0, MaxLine - 3) + "...";
             return lines;
         }
 
@@ -6889,7 +6940,18 @@ namespace KingmakerCoop
         {
             var fix = lines.Where(l => l.Mark == PrecheckLine.Fix).OrderBy(l => l.Strong ? 0 : 1).Select(l => l.Short == "" ? l.Text : l.Short).Distinct().ToList();
             if (fix.Count == 0) return "Ready";
-            return "Fix: " + string.Join("; ", fix.Take(5).ToArray()) + (fix.Count > 5 ? "; and " + (fix.Count - 5) + " more" : "");
+            // #226: up to five problems, fewer when their words would not fit one readable line (always the first)
+            const int head = 5, tail = 14;   // "Fix: " and "; and 12 more"
+            int take = 0, length = head;
+            while (take < fix.Count && take < 5)
+            {
+                int with = length + (take > 0 ? 2 : 0) + fix[take].Length;
+                if (take > 0 && with + (take + 1 < fix.Count ? tail : 0) > MaxSummary) break;
+                length = with; take++;
+            }
+            int room = MaxSummary - head - (fix.Count > 1 ? tail : 0);
+            string first = take == 1 && fix[0].Length > room ? fix[0].Substring(0, room - 3) + "..." : null;
+            return "Fix: " + (first ?? string.Join("; ", fix.Take(take).ToArray())) + (fix.Count > take ? "; and " + (fix.Count - take) + " more" : "");
         }
     }
 
