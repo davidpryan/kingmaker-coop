@@ -2265,7 +2265,14 @@ namespace KingmakerCoop
 
         void ApplyExitRequest(Dictionary<string, string> v, int fromPlayer)
         {
-            if (!InGame || PlayersRefuseExit(fromPlayer)) return;
+            if (!InGame)   // #106: never dropped without a word
+            {
+                const string busy = "the host was saving or loading; click the exit again";
+                Log("Co-op: exit asked for by " + Session.PlayerName(fromPlayer) + " refused: " + busy);
+                Session.Refuse(fromPlayer, "exit not taken: " + busy, new Dictionary<string, string> { { "kind", "exit" } });
+                return;
+            }
+            if (PlayersRefuseExit(fromPlayer)) return;
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Vector3 at = new Vector3(float.Parse(Value(v, "x"), invariant), float.Parse(Value(v, "y"), invariant), float.Parse(Value(v, "z"), invariant));
             // The same object on both machines: same scene id, or failing that the same place and destination.
