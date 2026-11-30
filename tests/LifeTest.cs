@@ -44,6 +44,23 @@ class MemLink : ITransport, ISendLanes
     }
 }
 
+/// <summary>Issue #48: a host-side transport with many connections, driven by hand: events go into In, sends and closes are kept.</summary>
+class HubNet : ITransport
+{
+    public readonly Queue<NetEvent> In = new Queue<NetEvent>();
+    public readonly List<KeyValuePair<int, byte[]>> SentTo = new List<KeyValuePair<int, byte[]>>();
+    public readonly List<int> Closed = new List<int>();
+    public int ConnectionCount { get { return 1; } }
+    public void Poll() { }
+    public bool TryDequeue(out NetEvent e) { if (In.Count > 0) { e = In.Dequeue(); return true; } e = null; return false; }
+    public void Send(int conn, byte[] payload) { SentTo.Add(new KeyValuePair<int, byte[]>(conn, payload)); }
+    public void Disconnect(int conn) { if (!Closed.Contains(conn)) Closed.Add(conn); }
+    public void Dispose() { }
+    public void Connect(int conn) { In.Enqueue(new NetEvent { Kind = NetEventKind.Connected, ConnId = conn, Text = "10.0.0." + conn }); }
+    public void Data(int conn, byte[] data) { In.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = conn, Data = data }); }
+    public List<Message> To(int conn) { return SentTo.Where(kv => kv.Key == conn).Select(kv => Protocol.Decode(kv.Value)).ToList(); }
+}
+
 /// <summary>A fake game with the real game's lifecycle: a save is a loading process (not in a game, the file written at
 /// its end); a save load and an area change are a loading screen of LoadSeconds, the new area showing at the end.</summary>
 class LifeGame : RecoverFakeGame, IGame
@@ -196,6 +213,7 @@ static class LifeTest
             foreach (Profile p in Profiles) simulated += Travel(p);
             foreach (Profile p in Profiles) simulated += ClientLoads(p);
             simulated += LongPause();
+            simulated += Strangers();
             simulated += LeaveUnderLag(true);
             simulated += LeaveUnderLag(false);
             simulated += SlowRejoin(true);
@@ -327,6 +345,45 @@ static class LifeTest
         step(1, null);
         Check(hg.Logs.Any(l => l.Contains("Cleo left") && l.Contains("said goodbye")) && cg.Logs.Count(l => l.Contains("main menu")) == 1, tag + "the host is told with a goodbye; one line in the client's log");
         h.Stop(); c.Stop();
+        return t;
+    }
+
+    /// <summary>Issue #48: connections that never say Hello, say something else first or send a huge "Hello" are closed,
+    /// at most MaxStrangers wait at once, and a Hello past MaxPlayers is refused as "full".</summary>
+    static double Strangers()
+    {
+        string tag = "i strangers: ";
+        var hg = new LifeGame("h") { SaveSeconds = 0, LoadSeconds = 0 };
+        var h = new Session(hg) { AutoSendSaves = false };
+        var net = new HubNet();
+        h.StartHost(net, "H", "hosting");
+        double t = 0;
+        Action<double> step = secs => { for (double e = 0; e < secs; e += 0.05) { LifeGame.Clock += 0.05; t += 0.05; h.Update(0.05f); } };
+        for (int c = 1; c <= 10; c++) net.Connect(c);
+        step(1);
+        Check(net.Closed.Count == 2 && net.Closed.Contains(1) && net.Closed.Contains(2), tag + "at most " + h.MaxStrangers + " connections wait to be let in; the oldest go (" + string.Join(",", net.Closed.Select(c => c.ToString()).ToArray()) + ")");
+        net.Connect(20); net.Data(20, Protocol.Encode(new Message { Type = MsgType.Command, Command = new CommandMsg { Kind = CommandKind.Move, UnitId = "u-amiri" } }));
+        var big = new byte[20 * 1024]; big[0] = (byte)MsgType.Hello; net.Connect(21); net.Data(21, big);
+        step(0.5);
+        Check(net.Closed.Contains(20) && net.Closed.Contains(21) && !hg.Executed.Any(), tag + "a first message that is not a Hello, or a Hello of 20 KB, closes the connection without being decoded or run");
+        step(15);
+        Check(Enumerable.Range(3, 8).All(c => net.Closed.Contains(c)), tag + "connections that said nothing are closed after " + (int)h.HelloDeadlineSeconds + " s");
+        int before = net.Closed.Count;
+        for (int c = 30; c < 30 + h.MaxPlayers + 1; c++)
+        {
+            net.Connect(c);
+            net.Data(c, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = "P" + c, GameVersion = hg.GameVersion, Mods = hg.OtherMods, Area = "", ModVersion = hg.ModVersion ?? "", Dlcs = hg.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = "k" + c }));
+        }
+        step(1);
+        int welcomed = Enumerable.Range(30, h.MaxPlayers).Count(c => net.To(c).Any(m => m.Type == MsgType.Welcome));
+        var last = net.To(30 + h.MaxPlayers);
+        Check(welcomed == h.MaxPlayers && h.Players.Count == h.MaxPlayers + 1 && last.Any(m => m.Type == MsgType.Reject && m.Text.Contains("full")) && !last.Any(m => m.Type == MsgType.Welcome),
+            tag + h.MaxPlayers + " players are let in; the next Hello gets \"full\" (" + welcomed + " welcomed; " + string.Join(" ", last.Select(m => m.Type + ":" + m.Text).ToArray()) + ")");
+        step(20);
+        Check(net.Closed.Contains(30 + h.MaxPlayers) && Enumerable.Range(30, h.MaxPlayers).All(c => !net.Closed.Contains(c)) && h.Players.Count == h.MaxPlayers + 1, tag + "the refused one is closed after the deadline; the players stay (" + (net.Closed.Count - before) + " closed)");
+        int lines = hg.Logs.Count(l => l.StartsWith("Co-op: dropped connection") || l.StartsWith("Co-op: refused"));
+        Check(lines >= 3 && lines <= 8, tag + "refusals are logged, at most one line every 5 s (" + lines + " lines for 14 refusals)");
+        h.Stop();
         return t;
     }
 

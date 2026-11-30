@@ -529,7 +529,7 @@ namespace KingmakerCoop
             ReleaseLoadPause();
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
             _byeReason = "";
-            _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear();
+            _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _strangers.Clear(); _closedConns.Clear();
             _hostLoading = false; _hostAwaySince = -1; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
             ResetActivity();   // thread "activity"
             _net = null;
@@ -821,6 +821,7 @@ namespace KingmakerCoop
                     {
                         IncomingConnections++;
                         _game.Log("Incoming connection" + (string.IsNullOrEmpty(e.Text) ? "" : " from " + e.Text) + " (connection " + e.ConnId + ")");
+                        _closedConns.Remove(e.ConnId); NoteStranger(e.ConnId, e.Text);
                     }
                     if (Mode == SessionMode.Client)
                     {
@@ -841,10 +842,11 @@ namespace KingmakerCoop
                             NoteProblem("The host closed the connection before you were let in (it may be running another mod version, or hosting stopped).");
                         }
                     }
-                    else DropPlayer(e.ConnId, "the connection closed");
+                    else { _strangers.Remove(e.ConnId); DropPlayer(e.ConnId, "the connection closed"); }
                     break;
 
                 case NetEventKind.Data:
+                    if (Mode == SessionMode.Host && !_connToPlayer.ContainsKey(e.ConnId) && !StrangerMaySend(e)) break;   // #48: not decoded
                     if (Mode == SessionMode.Host) _heardFrom[e.ConnId] = _now;
                     else _lastHeardHost = _now;
                     var m = Protocol.Decode(e.Data);   // malformed bytes still end the connection (the catch in Update)
@@ -929,6 +931,14 @@ namespace KingmakerCoop
                 }
                 string identity = Identity(m.PlayerKey, m.Text);
                 DropStaleCopyOf(identity, conn);
+                if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers)
+                {
+                    string full = "The session is full (" + MaxPlayers + " players besides the host)";
+                    NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = full }));
+                    RefusalLog("refused " + Clean(m.Text) + " (connection " + conn + "): " + full);
+                    return;
+                }
+                _strangers.Remove(conn);
                 player = new PlayerInfo { Id = _nextPlayerId++, Name = Clean(m.Text) };
                 // Two players with the same name make the party list unreadable ("este=Player, Linzi=Player").
                 for (int n = 2; Players.Any(p => p.Name == player.Name); n++) player.Name = Clean(m.Text) + " " + n;
@@ -2540,12 +2550,70 @@ namespace KingmakerCoop
             RefreshPhase();
         }
 
+        // ---------------------------------------------------------------- #48: connections that have not said Hello
+        /// <summary>Host: at most this many players besides the host (the Steam lobby has the same cap). 0 = no cap.</summary>
+        public int MaxPlayers = 8;
+        /// <summary>Host: a connection that has not been let in (no Hello welcomed) is closed after this much session time.</summary>
+        public double HelloDeadlineSeconds = 15;
+        /// <summary>Host: at most this many such connections at once (the oldest goes), and the biggest first message taken from one.</summary>
+        public int MaxStrangers = 8, MaxHelloBytes = 16 * 1024;
+        readonly Dictionary<int, double> _strangers = new Dictionary<int, double>();   // connection -> when it came
+        readonly HashSet<int> _closedConns = new HashSet<int>();   // closed here: what still comes from them is dropped quietly
+        double _refusalLogAt = -1000; int _refusalsUnlogged;
+
+        void NoteStranger(int conn, string from)
+        {
+            if (_connToPlayer.ContainsKey(conn) || _strangers.ContainsKey(conn)) return;
+            _strangers[conn] = _now;
+            while (MaxStrangers > 0 && _strangers.Count > MaxStrangers)
+            {
+                int oldest = _strangers.OrderBy(kv => kv.Value).ThenBy(kv => kv.Key).First().Key;
+                DropStranger(oldest, "too many connections waiting to be let in");
+            }
+        }
+
+        /// <summary>Host: a message from a connection that is not a player yet. Only a Hello of a sensible size is decoded.</summary>
+        bool StrangerMaySend(NetEvent e)
+        {
+            if (_closedConns.Contains(e.ConnId)) return false;
+            if (!_strangers.ContainsKey(e.ConnId)) NoteStranger(e.ConnId, "");   // a transport without a Connected event
+            if (!_strangers.ContainsKey(e.ConnId)) return false;
+            if (e.Data == null || e.Data.Length == 0 || e.Data[0] != (byte)MsgType.Hello) { DropStranger(e.ConnId, "its first message was not a Hello"); return false; }
+            if (MaxHelloBytes > 0 && e.Data.Length > MaxHelloBytes) { DropStranger(e.ConnId, "its Hello was too big (" + e.Data.Length + " bytes)"); return false; }
+            return true;
+        }
+
+        void StrangersTick()
+        {
+            if (_strangers.Count == 0 || HelloDeadlineSeconds <= 0) return;
+            foreach (KeyValuePair<int, double> kv in _strangers.ToList())
+                if (_now - kv.Value > HelloDeadlineSeconds) DropStranger(kv.Key, "no Hello in " + (int)HelloDeadlineSeconds + " s");
+        }
+
+        void DropStranger(int conn, string why)
+        {
+            _strangers.Remove(conn);
+            _heardFrom.Remove(conn);
+            _closedConns.Add(conn);
+            RefusalLog("dropped connection " + conn + ": " + why);
+            try { _net.Disconnect(conn); } catch (Exception ex) { _game.Log("Co-op: could not close connection " + conn + ": " + ex.Message); }
+        }
+
+        /// <summary>One line per refusal, at most one every 5 s (the rest are counted into the next line).</summary>
+        void RefusalLog(string text)
+        {
+            if (_now - _refusalLogAt < 5) { _refusalsUnlogged++; return; }
+            _game.Log("Co-op: " + text + (_refusalsUnlogged > 0 ? " (and " + _refusalsUnlogged + " more refusals before this one)" : ""));
+            _refusalLogAt = _now; _refusalsUnlogged = 0;
+        }
+
         /// <summary>Host: a player is gone. Their characters come back to the host at once and are remembered for their return.</summary>
         void DropPlayer(int conn, string how)
         {
             PlayerInfo gone;
             if (!_connToPlayer.TryGetValue(conn, out gone)) return;
             _connToPlayer.Remove(conn);
+            _closedConns.Add(conn);
             _heardFrom.Remove(conn);
             _connLoading.Remove(conn);
             _peers.Remove(conn);
@@ -2617,6 +2685,7 @@ namespace KingmakerCoop
             {
                 if (inGame && _sentAliveInGame == false) _backInGameAt = _now;   // just out of a loading screen: count silence from here
                 if (_connToPlayer.Count > 0 && (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame || ActivityDue())) SendAlive(inGame);
+                StrangersTick();
                 foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
                 {
                     double heard;
