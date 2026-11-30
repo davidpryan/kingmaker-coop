@@ -120,8 +120,13 @@ sent at once.
 
 - The host leaving says goodbye: the others are told, get every character back under their own control and can
   save. **Rejoin** reconnects when the host is back.
-- A dropped connection is noticed within about 30 seconds; the game keeps trying to reconnect for 3 minutes.
-- When a player comes back, they get their characters back.
+- A dropped connection is noticed within about 30 seconds. Your game then tries to reconnect by itself: every
+  10 seconds for 3 minutes, then every 30 seconds for up to 15 minutes in all. Do not restart the game while it
+  tries; **Stop trying to reconnect** ends it. (The 15 minutes are built, not yet seen in the game.)
+- If the host's game sits at the main menu for 10 minutes, your game stops waiting and you play on alone
+  (built, not yet seen in the game).
+- When a player comes back, they get their characters back. Not after the host stopped hosting or restarted the
+  game: then the host hands the characters out again.
 
 ## Reporting problems
 
@@ -129,7 +134,7 @@ Press **Save my logs** in the mod window. It makes a zip in `Mods/KingmakerCoop/
 and this mod's logs; no saves). Send that file with the time and a few words on what happened.
 
 The mod also records each session (what was sent and received) into `Mods/KingmakerCoop/logs/recordings/`, up to
-50 MB a session; the five newest are kept and the three newest go into the Save my logs zip, so the zip can be large.
+50 MB a session; the five newest are kept, and the newest ones, up to 20 MB together, go into the Save my logs zip.
 You can switch this off with **Session recording** in the mod window's Features section.
 
 ## Known limits
@@ -141,7 +146,19 @@ You can switch this off with **Session recording** in the mod window's Features 
 - Travel on the world map is the host's. A client's exit click is passed on, but the host moves the party.
 - Someone a conversation turned hostile may not count as an enemy for a player who joined after it happened.
 - If the host leaves, the session ends (the others can rejoin when the host hosts again).
-- Not shared yet: the host's vendor purchases (shop one at a time).
-- Built but not yet seen in the game: custom portraits (sent to the others by their picture).
+- Shop one at a time. A vendor's goods are the host's list: the host sends it when a vendor is opened and after
+  each deal (built, not yet seen in the game with a real vendor).
+- Built, not yet seen in the game:
+  - custom portraits (sent to the others by their picture);
+  - toggles such as Power Attack or Rage that player 2 switches on their own character are switched on the host
+    too (Features: "Toggle abilities reach the host");
+  - orders and pick-ups that arrive while the host's game writes a save are carried out after the save, instead
+    of being lost (Features, on the host's computer: "Hold orders while the host saves");
+  - a line on screen says who paused or unpaused (Features: "Say who paused");
+  - the light and a line on screen tell you when another player's game stands in a full-screen window (the
+    inventory, for example) or the Esc menu, or its window is not in front. This only tells you; it pauses
+    nothing (Features: "Show the other copies' windows").
+- If the game's own option to pause when its window loses focus applies, switching to another program pauses the
+  game for everyone.
 - On non-host players' copies: traps go off on the host only (you get the damage, not the visual effect); locks,
   traps, perception and identification are rolled by the host.
