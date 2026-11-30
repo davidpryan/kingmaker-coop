@@ -1,0 +1,127 @@
+// Issue #21: who controls which character is remembered per campaign across host restarts. No ports (ManyHost, tests/LifeTest.cs).
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using KingmakerCoop;
+using KingmakerCoop.Net;
+
+static class PartyMemoryTest
+{
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[partymemory] " + what); if (!ok) failed++; }
+
+    sealed class Rig
+    {
+        public readonly RecoverFakeGame HG = new RecoverFakeGame("pm-host");
+        public Session H; public ManyHost Hub;
+        public readonly List<Session> All = new List<Session>();
+        public string Folder, Campaign = "camp-1";
+        public Rig(string folder) { Folder = folder; Host(); }
+        public void Host()
+        {
+            H = new Session(HG) { AutoSendSaves = false, ReadySaveMinutes = 0, PartyMemoryFolder = Folder, CampaignId = () => Campaign };
+            Hub = new ManyHost();
+            H.StartHost(Hub, "H", "hosting"); All.Add(H);
+        }
+        public Session Client(string name, string key)
+        {
+            var s = new Session(new RecoverFakeGame("pm-" + name)) { PlayerKey = key };
+            s.Join(Hub.Connect(), name, "joining");
+            All.Add(s);
+            return s;
+        }
+        public void Step(double seconds) { for (double e = 0; e < seconds; e += 0.05) foreach (Session s in All) s.Update(0.05f); }
+        public bool Until(Func<bool> done, double seconds) { for (double e = 0; e < seconds && !done(); e += 0.25) Step(0.25); return done(); }
+        public void StopAll() { foreach (Session s in All) s.Stop(); All.Clear(); }
+    }
+
+    public static int Run()
+    {
+        failed = 0;
+        try { Format(); Flow(); }
+        catch (Exception ex) { Check(false, "no exception: " + ex); }
+        Console.WriteLine(failed == 0 ? "PARTYMEMORY PASSED" : "PARTYMEMORY " + failed + " FAILED");
+        return failed;
+    }
+
+    static void Format()
+    {
+        var map = new Dictionary<string, List<string>> { { "765|Cleo", new List<string> { "u-b", "u-a", "u-a" } }, { "|Tab\there, 100%\nline", new List<string> { "u,1", "u%2" } }, { "|Nobody", new List<string>() } };
+        string text = PartyMemory.Format(map);
+        Dictionary<string, List<string>> back = PartyMemory.Parse(text);
+        Check(back.Count == 2 && back["765|Cleo"].SequenceEqual(new[] { "u-a", "u-b" }) && back["|Tab\there, 100%\nline"].SequenceEqual(new[] { "u%2", "u,1" }),
+            "format and parse round-trip, with tabs, commas, newlines and % in names; a player with no characters is not written (" + back.Count + ")");
+        Check(text.Split('\n').Length == 3 && PartyMemory.Format(back) == text, "one line per player, and the same content gives the same text");
+        var many = new Dictionary<string, List<string>>();
+        for (int i = 0; i < 50; i++) many["|P" + i.ToString("00")] = new List<string> { "u" + i };
+        Check(PartyMemory.Parse(PartyMemory.Format(many)).Count == PartyMemory.MaxIdentities, "at most " + PartyMemory.MaxIdentities + " players are kept");
+        Check(PartyMemory.Parse(null).Count == 0 && PartyMemory.Parse("rubbish\n\tx\nname\t\n\n").Count == 0, "an empty or damaged file reads as nothing");
+        Check(PartyMemory.FileName(null) == null && PartyMemory.FileName("") == null && PartyMemory.FileName("a/b\\..:c 1") == "party-a_b____c_1.txt" && PartyMemory.FileName(new string('x', 300)).Length == 6 + 64 + 4,
+            "the file name is made from the campaign id only (no path characters, bounded); no id, no file");
+    }
+
+    static void Flow()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "cooptest-" + Guid.NewGuid().ToString("N"), "pm-mod");
+        Directory.CreateDirectory(folder);
+        var r = new Rig(folder);
+        Session c = r.Client("Cleo", "steam-7");
+        r.Until(() => c.Welcomed, 10); r.Step(1);
+        r.H.Assign("u-amiri", c.LocalId); r.H.Assign("u-linzi", c.LocalId); r.Step(3);
+        string file = Path.Combine(folder, "party-camp-1.txt");
+        Check(File.Exists(file) && PartyMemory.Parse(File.ReadAllText(file)).Values.Single().SequenceEqual(new[] { "u-amiri", "u-linzi" }), "an assignment is written to the campaign's file within a few seconds");
+        r.H.Assign("u-linzi", Session.HostId); r.Step(3);
+        Check(PartyMemory.Parse(File.ReadAllText(file)).Values.Single().SequenceEqual(new[] { "u-amiri" }), "taking a character back is written too");
+
+        // the host stops hosting (or restarts its game) and hosts again; the player joins the new session
+        r.StopAll(); r.Host(); r.Step(3);
+        Check(r.HG.Logs.Any(l => l == "Co-op: remembered characters for 1 player(s) of this campaign"), "hosting again: the file is read and the log says for how many players");
+        c = r.Client("Cleo", "steam-7");
+        r.Until(() => c.Welcomed, 10); r.Step(2);
+        Check(r.H.OwnerOf("u-amiri") == c.LocalId && c.OwnerOf("u-amiri") == c.LocalId && r.H.OwnerOf("u-linzi") == Session.HostId, "the same player in the next session has Amiri again, and not Linzi (owner " + r.H.OwnerOf("u-amiri") + ")");
+        Session other = r.Client("Dana", "steam-8");
+        r.Until(() => other.Welcomed, 10); r.Step(2);
+        Check(r.H.Players.Count == 3 && !r.H.Party.Any(s => r.H.OwnerOf(s.UnitId) == other.LocalId), "another player gets nothing by it");
+
+        // a player who is in before the host's campaign is known (the host was still loading)
+        r.StopAll(); r.Campaign = null; r.Host();
+        c = r.Client("Cleo", "steam-7");
+        r.Until(() => c.Welcomed, 10); r.Step(3);
+        bool notYet = r.H.OwnerOf("u-amiri") == Session.HostId;
+        r.Campaign = "camp-1"; r.Step(3);
+        Check(notYet && r.H.OwnerOf("u-amiri") == c.LocalId, "a player let in before the campaign is known gets their character once it is (" + notYet + ", owner " + r.H.OwnerOf("u-amiri") + ")");
+
+        // another campaign: its own file, nothing carried over; no campaign id: nothing stored
+        r.StopAll(); r.Campaign = "camp-2"; r.Host();
+        c = r.Client("Cleo", "steam-7");
+        r.Until(() => c.Welcomed, 10); r.Step(3);
+        Check(r.H.OwnerOf("u-amiri") == Session.HostId && !File.Exists(Path.Combine(folder, "party-camp-2.txt")), "another campaign starts with nothing remembered, and writes no file while nothing is assigned");
+        r.H.Assign("u-linzi", c.LocalId); r.Step(3);
+        Check(File.Exists(Path.Combine(folder, "party-camp-2.txt")) && PartyMemory.Parse(File.ReadAllText(file)).Values.Single().SequenceEqual(new[] { "u-amiri" }), "its assignments go to its own file; the first campaign's file is untouched");
+
+        // a remembered character that is not in the party now is skipped and stays remembered
+        r.StopAll(); r.Campaign = "camp-1";
+        File.WriteAllText(file, PartyMemory.Format(new Dictionary<string, List<string>> { { "steam-7|Cleo", new List<string> { "u-amiri", "u-valerie" } } }));
+        r.Host();
+        c = r.Client("Cleo", "steam-7");
+        r.Until(() => c.Welcomed, 10); r.Step(3);
+        Check(r.H.OwnerOf("u-amiri") == c.LocalId && r.H.OwnerOf("u-valerie") == Session.HostId && PartyMemory.Parse(File.ReadAllText(file))["steam-7|Cleo"].SequenceEqual(new[] { "u-amiri", "u-valerie" }),
+            "a remembered character who is not in the party now is not handed out and stays in the file (" + File.ReadAllText(file).Trim() + ")");
+
+        // switched off: neither read nor written
+        r.StopAll();
+        FeatureSwitches.Set(FeatureSwitches.PartyMemory, false);
+        try
+        {
+            r.Host();
+            c = r.Client("Cleo", "steam-7");
+            r.Until(() => c.Welcomed, 10); r.Step(3);
+            string before = File.ReadAllText(file);
+            r.H.Assign("u-main", c.LocalId); r.Step(3);
+            Check(r.H.OwnerOf("u-amiri") == Session.HostId && File.ReadAllText(file) == before, "switched off: nothing is given back and the file is left alone");
+        }
+        finally { FeatureSwitches.Set(FeatureSwitches.PartyMemory, true); }
+        r.StopAll();
+    }
+}
