@@ -77,6 +77,7 @@ namespace KingmakerCoop
         public void Log(string text)
         {
             _log(text);
+            SoakLog.Note(text);   // thread "soak": counts problem lines while a soak runs
             WriteOwnLog(text);
             RecoverRemember(text);
         }
@@ -2610,6 +2611,7 @@ namespace KingmakerCoop
         public string BotAction(string[] w, Session session)
         {
             { string time = BotTime(w, session); if (time != null) return time; }
+            { string soak = BotSoak(w, session); if (soak != null) return soak; }   // thread "soak" (some work outside a game)
             { string autonomy = AutonomyBotAction(w); if (autonomy != null) return autonomy; }
             { string precheck = BotPrecheck(w, session); if (precheck != null) return precheck; }
             { string guard = GuardBotAction(w, session); if (guard != null) return guard; }

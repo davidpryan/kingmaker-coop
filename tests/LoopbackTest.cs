@@ -670,7 +670,7 @@ static class LoopbackTest {
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
         int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
-        return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run() + GuardTest.Run();
+        return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run() + GuardTest.Run() + SoakTest.Run();
     }
 }
 

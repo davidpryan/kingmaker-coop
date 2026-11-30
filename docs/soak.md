@@ -1,0 +1,112 @@
+# Soak runs (long unattended stress tests)
+
+For the agent driving the two test copies. A soak is a test-bot run that does random **safe** actions for a set
+time and writes what happened. Code: `src/Soak.cs` (game-free, tests in `tests/SoakTest.cs`),
+`src/Game/GameBridge.Soak.cs` (bot actions), the hook-in lines in `src/TestBot.cs`.
+
+## Rules it keeps
+
+- Nothing happens unless `Mods/KingmakerCoop/autotest/enable.txt` exists **and** `autotest/run.txt` was written less
+  than 30 minutes before a copy sees it (the same rule as scenario runs). The run id is `soak-<file time>`, so
+  writing run.txt again starts a new soak.
+- The host starts from a safe save only (`soak-load`, then `soak-safe`): the newest save whose file name has
+  `Coop_soak` (made by hand with a name starting "Coop soak") if this copy has a test save folder (`savefolder.txt`) or
+  is at the main menu; otherwise it stays on a game that was loaded from a "Coop soak…" or "Coop sync…" save; otherwise
+  the newest co-op save (`Coop_sync`) from the test folder or the menu. A game from any other save is refused:
+  the result says why and nothing runs.
+- It stops by itself, and writes why, when the game-over screen is up, a conversation stays open (4 s), the party is
+  in combat for 5 minutes, the guard trips (on either copy), the client leaves for good, or the host is out of the
+  game for a minute.
+- Actions (weights in brackets; change with `kind=weight` in the soak line, 0 = never): walks to a random point
+  within `radius` m of where each character stood at the start (walk.host 20, walk.client 20), a state check (check 8),
+  pause/unpause (pause.host 4, pause.client 4), open the nearest chest with items and take all (loot.host 3,
+  loot.client 5), one plain item (not notable, removable, not gold) into the shared stash and back (stash.host 3,
+  stash.client 5), the host's ready save (save 2), a full handoff save (handoff 1), the host's instant rest (rest 2),
+  the client leaving and rejoining (rejoin 1), and with `parts` a same-area move to another enter point (parts 3).
+  Every fifth action is followed by a state check. Never: conversation answers, buying or selling, area changes,
+  deleting saves, anything without an existing bot action.
+- Chaos (optional): `lag-every <min>` switches the simulated network on both copies through `profiles`
+  (latency/jitter/loss, default `0/0/0,80/20/1,150/50/5,300/100/10`), first at once; `disconnect-every <min>` closes
+  the client's connection without a goodbye, and the session reconnects by itself. The same options may go in
+  `autotest/lag.txt` after a `#`, e.g. `0 0 0  # soak: lag-every 20 disconnect-every 45` (the soak line wins).
+  With lag-every the soak puts its own simulated network under the sessions it starts; lag.txt is not needed.
+- `seed <n>` (default 1): the same seed, the same start save and the same build give the same sequence of picks.
+  The game's answers (an empty chest, a refused rest) still differ from run to run, so the steps that follow are the
+  same choices, not necessarily the same results.
+
+## Start an 8-hour run on the two test copies
+
+1. Both copies built with this mod version, both at the main menu or in the test save, both with
+   `autotest/enable.txt`. Optional, for repeatable nights: in one copy, load the co-op save and save it by hand
+   as "Coop soak Oleg" (the file name then contains `Coop_soak`; GUESS: the game names files after the save).
+2. Delete any `autotest/lag.txt` you do not want (it slows every later session too).
+3. Write `autotest/run.txt` (one line is enough; lines after it run first, as a normal script):
+
+       soak: 480 seed 1 lag-every 30 disconnect-every 60
+
+4. Leave both copies in the foreground if possible (a background copy runs slowly; it still works, but frame times
+   and round trips then measure the background, not the mod).
+
+The copy that hosted last time hosts again. Each copy logs `BOT SOAK minute N of 480: ...` once a minute; the host
+appends samples to `autotest/soak-progress-<id>.txt`. While it runs:
+
+    python3 tools/soak-report.py --progress autotest/soak-progress-<id>.txt
+
+To stop early: write a new run.txt (any new id), or delete enable.txt and quit the games (the next start of either
+copy then writes the result from the progress file, marked recovered).
+
+## What to read in the morning
+
+    python3 tools/soak-report.py autotest/result-<id>.txt [earlier-result.txt]
+
+It prints the plan, how it ended, steps ok/skipped/failed per kind (skipped = nothing to do there, e.g. no chest left),
+per copy: state checks and mismatch rate per half, repairs, resyncs, saves loaded, catch-ups, refusals, glides and
+glide teleports, guard trips, problem lines in the Co-op log and Unity exceptions (those from the mod apart), round
+trip max/avg, memory (GC, Mono heap, Unity) first/last/max/slope per hour, frame time first/last/worst, then the
+problem lines, failed steps and **RED FLAGS**. Exit code 1 when there is a flag. Flags: stopped early, any guard trip,
+any exception from the mod, memory up more than 25 % and 100 MB after 30 minutes, mismatch rate in the second half
+above 5 % and twice the first half's, frames 1.5 times slower at the end, more than 10 % of steps failed.
+Then look at both copies' logs around the times the flags name (`BOT SOAK minute` lines give the clock).
+
+## First check in the game (10 minutes, before any long run)
+
+A. The new bot actions, as a normal script (run.txt):
+
+    soak-check-1
+    H soak-safe
+    H soak-begin
+    C soak-begin
+    H assign 0 C
+    wait 3
+    expect-instep 30
+    C soak-walk 0 3 0
+    wait 5
+    expect-instep 30
+    H soak-walk 1 -3 2
+    wait 5
+    expect-instep 30
+    C soak-stash-put
+    wait 3
+    expect-instep 30
+    C soak-stash-take
+    wait 3
+    expect-instep 30
+    H soak-stash-put
+    wait 3
+    H soak-stash-take
+    wait 3
+    expect-instep 30
+    H soak-end
+    C soak-end
+
+   Pass: every step passes. `H soak-safe` names the save the game came from (if it fails with "no load seen", the
+   load hook did not catch the load: report it). `H soak-walk 1` needs a second party member.
+
+B. Then the soak itself, 10 minutes with both kinds of chaos:
+
+       soak: 10 seed 1 lag-every 3 disconnect-every 6
+
+   Pass: `result-soak-<time>.txt` says `SOAK end time is up (10 minutes)`, `chaos.lag` and `chaos.drop` have ok > 0
+   and failed 0, both copies have samples (host about 11, client about 9), `RED FLAGS (0)` from soak-report.py,
+   and `mem.mono_mb` / `mem.unity_mb` lines are there (if `mem.unity_mb` is missing or 0, the game's build does
+   not report it; GC and Mono still do).

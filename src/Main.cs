@@ -46,6 +46,13 @@ namespace KingmakerCoop
             Hook(harmony, "cutscene finished", cutscene, "set_IsFinished", new[] { typeof(bool) }, "NothingPrefix", true, "CutsceneFinishedPostfix");
             Hook(harmony, "cutscene stopped", cutscene, "Stop", new Type[0], "NothingPrefix", true, "CutsceneStopPostfix");
         }
+        /// <summary>Thread "soak": which save the game in progress came from, so a soak runs only on a soak or co-op save.</summary>
+        static void InstallSoakHooks(HarmonyInstance harmony)
+        {
+            // Real parameter name: Game.LoadGame(SaveInfo saveInfo) (public); every load goes through it (menu, load window, the mod's own).
+            Hook(harmony, "game load (a soak could not tell which save it runs on)", typeof(Kingmaker.Game), "LoadGame",
+                new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "SoakLoadPrefix", true);
+        }
         /// <summary>Turn-based combat (thread "turns"): clients follow the host's turns; end-turn and delay only for the owner.</summary>
         static void InstallTurnsHooks(HarmonyInstance harmony)
         {
@@ -334,6 +341,7 @@ namespace KingmakerCoop
             InstallStashHooks(harmony);
             InstallIdsHooks(harmony);
             InstallLootwinHooks(harmony);
+            InstallSoakHooks(harmony);
 #endif
             InstallNetHooks(harmony);
             InstallLeaveHooks(harmony);
@@ -1500,6 +1508,13 @@ namespace KingmakerCoop
 #endif
 
         static void NothingPrefix() { }
+#if !COOP_STUBS
+        // Thread "soak". Real parameter name: Game.LoadGame(SaveInfo saveInfo). Never skips the load.
+        static void SoakLoadPrefix(Kingmaker.EntitySystem.Persistence.SaveInfo saveInfo)
+        {
+            try { GameBridge.SoakSawLoad(saveInfo); } catch (Exception) { }
+        }
+#endif
 
         // Real parameter names: SelectAnswer(BlueprintAnswer answer, UnitEntityData manualUnitSelection).
         static void DialogAnsweredPostfix(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer answer)

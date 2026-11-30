@@ -48,7 +48,7 @@ namespace KingmakerCoop
         Dictionary<string, double> Metrics();
     }
 
-    public class TestBot
+    public partial class TestBot
     {
         const string DefaultScript =
             "H assign 0 C\nwait 3\nexpect-instep 30\n" +
@@ -120,7 +120,7 @@ namespace KingmakerCoop
             _dll = Path.Combine(modFolder, "KingmakerCoop.dll");
             try { _dllStamp = File.GetLastWriteTimeUtc(_dll); } catch (Exception) { }
             Status = "";
-            session.BotMessage = (from, text) => _inbox.Enqueue(new KeyValuePair<int, string>(from, text));
+            session.BotMessage = (from, text) => { if (!SoakInbox(text)) _inbox.Enqueue(new KeyValuePair<int, string>(from, text)); };   // thread "soak"
             session.StateChecked = report =>
             {
                 _lastReport = report;
@@ -133,6 +133,7 @@ namespace KingmakerCoop
         public void Tick(float dt)
         {
             _clock += dt;
+            SoakFrame(dt);   // thread "soak"
             _poll += dt;
             if (_poll >= 2f)
             {
@@ -142,6 +143,7 @@ namespace KingmakerCoop
                     Enabled = File.Exists(Path.Combine(_folder, "enable.txt"));
                     if (!Enabled) return;
                     if (ReloadIfDllChanged()) return;
+                    SoakRecoverOnce();   // thread "soak": results of soaks that never ended
                     if (_runId != null && NewRunWaiting())
                     {
                         // A newer run was asked for: drop this one, leave the session, and start afresh.
@@ -197,12 +199,21 @@ namespace KingmakerCoop
             }
 
             _runId = id;
-            string[] body = IsScenarioList(lines[0]) ? lines : lines.Skip(1).ToArray();
-            ExpandScript(body.Length > 0 ? body : DefaultScript.Split('\n'));
+            bool soak = SoakPlan.IsSoakLine(lines[0]);   // thread "soak"
+            if (soak && !SoakSetup(id, lines)) { _runId = null; return; }
+            if (!soak) SoakClear();
+            string[] body = IsScenarioList(lines[0]) || soak ? lines.Skip(soak ? 1 : 0).ToArray() : lines.Skip(1).ToArray();
+            ExpandScript(body.Length > 0 || soak ? body : DefaultScript.Split('\n'));
+            if (soak) SoakAppend(SoakGenerator.Preamble());
             _scenarioOrder.Clear(); _scenarioCounts.Clear(); _marks.Clear(); _markScenario = null; _finishing = false; _lastH = null; _lastC = null;
             _step = 0; _passed = 0; _failed = 0; _results.Clear(); _waitingReply = false; _loadAsked = false; _clientAnnounced = false; _checkStep = -1;
 
-            if (_session.Mode == SessionMode.Host) _role = Role.Host;
+            if (_session.Mode == SessionMode.Host)
+            {
+                _role = Role.Host;
+                // Take the lock too, so a copy that has just left a session cannot claim this run as a second host.
+                try { using (new FileStream(Path.Combine(_folder, id + ".hostlock"), FileMode.CreateNew)) { } } catch (IOException) { }
+            }
             else if (_session.Mode == SessionMode.Client && _session.Welcomed) _role = Role.Client;
             else
             {
@@ -219,6 +230,7 @@ namespace KingmakerCoop
                 catch (IOException) { _role = Role.Client; }
                 if (_role == Role.Host) { try { File.WriteAllText(Path.Combine(_folder, "host.txt"), _pid.ToString()); } catch (Exception) { } }
             }
+            if (_soakPlan != null && _role == Role.Host && !SoakClaim()) { _runId = null; _role = Role.None; SoakClear(); return; }   // thread "soak"
             Enter("boot");
             Say("run " + id + " started as " + _role + " (" + _script.Count + " script lines)");
         }
@@ -238,6 +250,7 @@ namespace KingmakerCoop
             switch (_phase)
             {
                 case "boot":
+                    if (_soakPlan != null && !SoakBootReady(inPhase)) break;   // thread "soak": a safe save first
                     if (_game.InGame && !_game.Stuck) { Enter("host"); break; }
                     if (!_loadAsked && inPhase > 5 && (_game.AtMainMenu || _game.Stuck))
                     {
@@ -267,6 +280,7 @@ namespace KingmakerCoop
         void HostSteps()
         {
             if (_markScenario != null) { PollMark(); return; }
+            if (_soakPlan != null && !SoakHostTick()) return;   // thread "soak": samples, stop checks
             if (_waitingReply)
             {
                 while (_inbox.Count > 0)
@@ -300,7 +314,7 @@ namespace KingmakerCoop
             if ((_session.HandoffPending || _session.AnyPlayerBusyLoading) && _clock - _busySince < 240) { _quietSince = _clock; return; }
             if (_clock - _quietSince < 3) return;
             _busySince = _clock;
-            if (_step >= _script.Count) { _finishing = true; BeginMark(null); return; }
+            if (_step >= _script.Count && !SoakRefill()) { _finishing = true; BeginMark(null); return; }
             if (_session.PlayerCount < 2) { Record(false, "the client left before step " + _step); Finish(false); return; }
 
             string line = _script[_step];
@@ -345,7 +359,7 @@ namespace KingmakerCoop
             else if (w[0] == "C" && w.Length > 1)
             {
                 _session.SendBot("do|" + _step + "|" + string.Join(" ", w.Skip(1).ToArray()));
-                _waitingReply = true; _replyDeadline = _clock + (w[1] == "rejoin" ? 360 : 30);
+                _waitingReply = true; _replyDeadline = _clock + (w[1] == "rejoin" || w[1] == "soak-drop" ? 360 : 30);
             }
             else if (w[0] == "H" && w.Length > 1)
             {
@@ -370,7 +384,7 @@ namespace KingmakerCoop
                 return "ok: " + slot.Name + " now belongs to " + _session.PlayerName(owner);
             }
             if (w[0] == "handoff") { _session.RequestHandoff("the test asked for it"); return "ok: save requested"; }
-            return PhaseAction(w, _session) ?? _game.BotAction(w, _session);
+            return PhaseAction(w, _session) ?? SoakAction(w) ?? _game.BotAction(w, _session);
         }
 
         Net.PartySlot SlotFor(string unit)
@@ -394,6 +408,7 @@ namespace KingmakerCoop
             if (!_scenarioCounts.TryGetValue(scenario, out counts)) { counts = new int[2]; _scenarioCounts[scenario] = counts; _scenarioOrder.Add(scenario); }
             counts[ok ? 0 : 1]++;
             string line = (ok ? "PASS " : "FAIL ") + "step " + _step + " [" + scenario + ":" + (_step < _lineIndex.Count ? _lineIndex[_step] : -1) + "]: " + text;
+            if (_soakPlan != null) { SoakRecord(ok, scenario, text, line); Say(line); return; }   // thread "soak": counted, not listed
             _results.Add(line);
             Say(line);
         }
@@ -415,10 +430,12 @@ namespace KingmakerCoop
                 return;
             }
 
+            if (_soakPlan != null) SoakClientTick();   // thread "soak": samples and stop checks for the host
             if (_rejoinStep != null)
             {
                 if (_clock < _rejoinAt) return;
-                if (_session.Mode == SessionMode.Offline && _clock >= _nextAt) { _nextAt = _clock + 8; _session.Join("127.0.0.1", Port, "Client bot"); }
+                // (a dropped connection reconnects by itself: Rejoining; joining anew then would cut that short)
+                if (_session.Mode == SessionMode.Offline && !_session.Rejoining && _clock >= _nextAt) { _nextAt = _clock + 8; _session.Join("127.0.0.1", Port, "Client bot"); }
                 if (_session.Mode == SessionMode.Client && _session.Welcomed && _game.InGame && !_session.AreaMismatch)
                 {
                     _session.SendBot("done|" + _rejoinStep + "|ok: left and rejoined");
@@ -444,6 +461,14 @@ namespace KingmakerCoop
                 if (p.Length < 3) continue;
                 _clientAnnounced = true;
                 if (p[0] == "metrics") { _session.SendBot("metrics|" + p[1] + "|" + EncodeMetrics(Counters())); continue; }
+                if (p[0] == "do" && p[2].StartsWith("soak-drop"))
+                {
+                    // thread "soak": the connection closes as a network failure would; the session reconnects by itself
+                    bool dropped = _session.DropConnectionForTest();
+                    Say("step " + p[1] + ": dropping the connection (" + (dropped ? "closed" : "nothing to close") + "); waiting to be back");
+                    _rejoinStep = p[1]; _rejoinAt = _clock + 1; _phaseSince = _clock + 61; _nextAt = _clock + 30;
+                    return;
+                }
                 if (p[0] == "do" && p[2].StartsWith("rejoin"))
                 {
                     // Leave and come back: the answer is sent once this copy is joined and in the game again.
@@ -456,7 +481,7 @@ namespace KingmakerCoop
                 if (p[0] == "do")
                 {
                     string result;
-                    try { string[] words = p[2].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); result = PhaseAction(words, _session) ?? _game.BotAction(words, _session); }
+                    try { string[] words = p[2].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); result = PhaseAction(words, _session) ?? SoakAction(words) ?? _game.BotAction(words, _session); }
                     catch (Exception ex) { result = "fail: " + ex.Message; }
                     Say("step " + p[1] + ": " + p[2] + " -> " + result);
                     _session.SendBot("done|" + p[1] + "|" + result);
@@ -526,6 +551,7 @@ namespace KingmakerCoop
         void Finish(bool completed)
         {
             string summary = "run " + _runId + (completed ? " finished" : " stopped early") + ": " + _passed + " passed, " + _failed + " failed";
+            bool soakRun = _soakPlan != null;   // thread "soak": its own result file
             if (_role == Role.Host)
             {
                 _session.SendBot("end|0|" + summary);
@@ -537,13 +563,16 @@ namespace KingmakerCoop
                 try
                 {
                     Directory.CreateDirectory(_folder);
-                    File.WriteAllLines(Path.Combine(_folder, "result-" + _runId + ".txt"), new[] { summary }.Concat(heads).Concat(_results).Concat(metrics).ToArray());
+                    if (soakRun) SoakWriteResult(completed, summary, metrics);
+                    else File.WriteAllLines(Path.Combine(_folder, "result-" + _runId + ".txt"), new[] { summary }.Concat(heads).Concat(_results).Concat(metrics).ToArray());
                 }
                 catch (Exception ex) { _game.Log("BOT could not write the result file: " + ex.Message); }
             }
+            if (soakRun) SoakEnd();
             Say(summary);
             try { File.WriteAllText(Path.Combine(_folder, "done-" + _runId + "-" + _pid + ".txt"), summary); } catch (Exception) { }
             _runId = null; _role = Role.None; _phase = ""; _markScenario = null; _finishing = false;
+            if (soakRun) SoakClear();
         }
 
         // ---------------------------------------------------------------- scenarios
@@ -554,6 +583,7 @@ namespace KingmakerCoop
         static string RunIdOf(string[] lines, DateTime written)
         {
             if (lines.Length == 0) return null;
+            if (SoakPlan.IsSoakLine(lines[0])) return "soak-" + written.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);   // thread "soak"
             return IsScenarioList(lines[0]) ? "scenarios-" + written.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) : lines[0];
         }
 
@@ -718,7 +748,7 @@ namespace KingmakerCoop
                 seconds += _marks[i + 1].Clock - _marks[i].Clock;
                 foreach (var kv in b)
                 {
-                    if (kv.Key.EndsWith("_ms")) { level[kv.Key] = kv.Value; continue; }
+                    if (kv.Key.EndsWith("_ms") || SoakReport.IsLevel(kv.Key)) { level[kv.Key] = kv.Value; continue; }
                     double before;
                     if (!a.TryGetValue(kv.Key, out before) || kv.Value < before) before = 0;
                     double total;

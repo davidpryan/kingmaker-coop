@@ -18,6 +18,9 @@ import sys
 STEP = re.compile(r'^(PASS|FAIL) step \d+(?: \[([^\]]*?)(?::-?\d+)?\])?: (.*)$')
 NEUTRAL = {"minutes", "statecheck.done"}
 NOTE_ONLY = {"rtt_ms"}
+# Levels a soak's METRICS lines carry (memory, frame times, lag profile): reported as notes, never as regressions.
+# A soak result is better read with tools/soak-report.py.
+NOTE_PREFIXES = ("mem.", "frame.", "lag.", "soak.")
 
 
 def parse(path):
@@ -104,7 +107,7 @@ def main(argv):
                 continue
             text = "metric up: %s %s %s %.2f -> %.2f%s" % (scope[0], scope[1], k, before, after,
                                                           " (+%.0f%%)" % ((after / before - 1) * 100) if before > 0 else "")
-            (notes if k in NOTE_ONLY else regressions).append(text)
+            (notes if k in NOTE_ONLY or k.startswith(NOTE_PREFIXES) else regressions).append(text)
     missing = sorted(set(old_metrics) - set(new_metrics))
     if missing:
         notes.append("metrics lines gone: " + ", ".join(" ".join(s) for s in missing))
