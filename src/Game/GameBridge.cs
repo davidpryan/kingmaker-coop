@@ -160,12 +160,15 @@ namespace KingmakerCoop
             foreach (UnitEntityData member in Game.Instance.Player.ControllableCharacters)
                 if (ReferenceEquals(member, unit)) { isParty = true; break; }
 
-            if (CampnoteHoldOrder(session, HostId(unit), isParty)) return false;   // thread "campnote" (#212): the host is camping
+            // thread "confuse" (#218): the confusion controller's own forced order is the host's call, like any
+            // order the rules force on a unit; the session sees it as a non-party order. Logs and records still name it a party order.
+            bool forcedByConfusion = ConfuseHostDecides(unit, cmd, isParty);
+            if (!forcedByConfusion && CampnoteHoldOrder(session, HostId(unit), isParty)) return false;   // thread "campnote" (#212): the host is camping
             CommandMsg described = Describe(unit, cmd);
-            bool allowed = session.OnLocalCommand(HostId(unit), described, isParty);
+            bool allowed = session.OnLocalCommand(HostId(unit), described, isParty && !forcedByConfusion);
             TraceOrder(unit, cmd.GetType().Name, session.LastVerdict, isParty, allowed, described != null);
             BlackboxOrder(HostId(unit), cmd.GetType().Name, session.LastVerdict, isParty, allowed);   // thread "blackbox"
-            if (!allowed) LocalRefuseOrder(HostId(unit), unit.CharacterName, unit, isParty, session.LastVerdict);   // thread "localrefuse" (#38)
+            if (!allowed) LocalRefuseOrder(HostId(unit), unit.CharacterName, unit, isParty && !forcedByConfusion, session.LastVerdict);   // thread "localrefuse" (#38): silent for a forced order
             return allowed;
         }
 
