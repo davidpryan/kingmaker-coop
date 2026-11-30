@@ -578,8 +578,7 @@ namespace KingmakerCoop
                 "LocalTriggerTrapPrefix and TrapsTriggerPrefix/Postfix: checked in #19/#30, host-only or harmless when the trap is blocked" },
         };
 
-        /// <summary>Manual harmony.Patch calls the check knows about (first argument): Hook's own, and the autonomy rules loop.</summary>
-        public static readonly string[] KnownManualPatches = { "original", "own" };
+        public static readonly string[] KnownManualPatches = { "original", "own", "original" };   // Hook(), the autonomy rules loop, the bot's foreign-fake (#44)
 
         public static string HookOwner(string prefix, string postfix)
         {

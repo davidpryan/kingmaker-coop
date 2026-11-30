@@ -200,6 +200,7 @@ R	core	Kingmaker.UnitLogic.Parts.UnitPartInteractions::m_Interactions	type=Kingm
 R	core	Kingmaker.Dungeon.Units.UnitPartImportableCompanion	type=Kingmaker.Dungeon.Units.UnitPartImportableCompanion	asm=Assembly-CSharp	member=Kingmaker.Dungeon.Units.UnitPartImportableCompanion	mk=type	params=*	sig=exists	over=-1	il=-	len=-1	src=lookup type =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Kingmaker.Dungeon.Units.UnitPartImportableCompanion	label=ImportableCompanionType
 S	lookup method Hooks::AutonomyRulePrefix	not a game type (Hooks is not in the game's Managed folder)
 S	lookup method ::OnTrigger(RulebookEventContext)	the receiver is not a type the source names (dynamic)
+S	lookup method Main::ForeignFakePostfix	not a game type (Main is not in the game's Managed folder)
 S	lookup method ::Reload	the receiver is not a type the source names (dynamic)
 S	patch Main.cs own	the autonomy loop (listed as A lines, one per rule type)
 S	patch Main.cs original	Hook()'s own Patch call (its hooks are listed one by one)
