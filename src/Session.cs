@@ -1618,15 +1618,13 @@ namespace KingmakerCoop
                 if (dlcOnlyJoin.Count > 0) notes.Add("DLC only " + playerName + " has: " + string.Join(", ", dlcOnlyJoin.ToArray()) + " (on the host's copy: " + DlcRules.Differs(dlcOnlyJoin) + ")");
             }
 
-            var hostMods = new HashSet<string>(_game.OtherMods ?? new List<string>());
-            var joinMods = new HashSet<string>(theirMods ?? new List<string>());
-            var onlyHost = hostMods.Where(x => !joinMods.Contains(x)).OrderBy(x => x).ToList();
-            var onlyJoin = joinMods.Where(x => !hostMods.Contains(x)).OrderBy(x => x).ToList();
-            if (onlyHost.Count > 0) notes.Add("only the host has: " + string.Join(", ", onlyHost.Take(8).ToArray()) + (onlyHost.Count > 8 ? "..." : ""));
-            if (onlyJoin.Count > 0) notes.Add("only " + playerName + " has: " + string.Join(", ", onlyJoin.Take(8).ToArray()) + (onlyJoin.Count > 8 ? "..." : ""));
+            // Issue #43: other mods are matched by id, so one mod at two versions is one note, not two.
+            List<string> modNotes = ContentRules.JoinNotes(_game.OtherMods, theirMods, playerName);
+            notes.AddRange(modNotes);
 
             if (notes.Count == 0) return "";
-            string text = playerName + " differs from the host - " + string.Join("; ", notes.ToArray()) + ". Expect things to drift apart until these match.";
+            string text = playerName + " differs from the host - " + string.Join("; ", notes.ToArray()) + ". Expect things to drift apart until these match."
+                + (modNotes.Count > 0 ? " 'Check before playing' says whether the two games' content differs." : "");
             if (Warnings.Count < 20) Warnings.Add(text);
             _game.Log("Co-op: " + text);
             return text;
@@ -5928,6 +5926,155 @@ namespace KingmakerCoop
     /// problems from the game layer, newline-separated, for example switched-off features or guard trips).
     /// </summary>
     /// <summary>
+    /// Issue #43: other Unity Mod Manager mods and the game's content, compared between two copies. Game-free. The
+    /// game layer sends "mods" (one "id version" per line), "modsn" (how many; "" when the list was not read, which
+    /// is also what an older build sends) and "bp" ("count:fingerprint" of the blueprint library's ids, "" when not
+    /// read). Report only: nothing is blocked. A different fingerprint is the strong signal (a content mod on one
+    /// computer only, or at another version); a different mod list on its own is information, because an
+    /// interface-only mod on one computer is fine.
+    /// </summary>
+    public static class ContentRules
+    {
+        public static readonly string[] FactKeys = { "mods", "modsn", "bp" };
+        /// <summary>Most names a join warning lists for each kind of difference.</summary>
+        public const int JoinCap = 8;
+        /// <summary>Most mod lines a check shows; the rest is counted in one line.</summary>
+        public const int LineCap = 30;
+
+        /// <summary>
+        /// What is known about a mod id ("" for none). Empty on purpose: an id goes in only after it was checked
+        /// against that mod's published Info.json (see issue #43).
+        /// </summary>
+        static readonly Dictionary<string, string> Kinds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        public static string KindOf(string id) { string k; return id != null && Kinds.TryGetValue(id, out k) ? k : ""; }
+
+        /// <summary>64-bit FNV-1a over the ids in ordinal order (each followed by a newline), as "count:16 hex digits".</summary>
+        public static string Fingerprint(IEnumerable<string> ids)
+        {
+            var sorted = (ids ?? new string[0]).Where(i => i != null).ToList();
+            sorted.Sort(StringComparer.Ordinal);
+            ulong h = 14695981039346656037UL;
+            unchecked
+            {
+                foreach (string id in sorted)
+                {
+                    for (int i = 0; i < id.Length; i++) { char c = id[i]; h = (h ^ (byte)c) * 1099511628211UL; h = (h ^ (byte)(c >> 8)) * 1099511628211UL; }
+                    h = (h ^ 10) * 1099511628211UL;
+                }
+            }
+            return sorted.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + h.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>The count in a "count:fingerprint" fact, -1 when it is not one.</summary>
+        public static int CountOf(string bp)
+        {
+            int colon = (bp ?? "").IndexOf(':'); int n;
+            return colon > 0 && int.TryParse(bp.Substring(0, colon), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out n) ? n : -1;
+        }
+
+        /// <summary>The test bot's "precheck-bp-fake n": the same fact with n more blueprints and another fingerprint.</summary>
+        public static string Faked(string bp, int extra)
+        {
+            int n = CountOf(bp);
+            if (n < 0 || extra == 0) return bp ?? "";
+            return (n + extra).ToString(System.Globalization.CultureInfo.InvariantCulture) + ":fake" + extra.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>"id version" entries as id -> version; the version is the last word (ids may hold spaces). Later duplicates are ignored.</summary>
+        public static SortedDictionary<string, string> ById(IEnumerable<string> mods)
+        {
+            var d = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (string raw in mods ?? new string[0])
+            {
+                string m = (raw ?? "").Trim();
+                if (m == "") continue;
+                int sp = m.LastIndexOf(' ');
+                string id = sp > 0 ? m.Substring(0, sp).Trim() : m, ver = sp > 0 ? m.Substring(sp + 1).Trim() : "";
+                if (!d.ContainsKey(id)) d[id] = ver;
+            }
+            return d;
+        }
+
+        /// <summary>One entry per mod id that differs: { id, my version or null, their version or null }.</summary>
+        public static List<string[]> Diff(IEnumerable<string> mine, IEnumerable<string> theirs)
+        {
+            var a = ById(mine); var b = ById(theirs);
+            var res = new List<string[]>();
+            foreach (string id in a.Keys.Concat(b.Keys.Where(k => !a.ContainsKey(k))).OrderBy(k => k, StringComparer.Ordinal))
+            {
+                string x, y; bool hx = a.TryGetValue(id, out x), hy = b.TryGetValue(id, out y);
+                if (hx && hy && x == y) continue;
+                res.Add(new[] { id, hx ? x : null, hy ? y : null });
+            }
+            return res;
+        }
+
+        static string Named(string id, string version) { return string.IsNullOrEmpty(version) ? id : id + " " + version; }
+        static string Capped(List<string> names) { return string.Join(", ", names.Take(JoinCap).ToArray()) + (names.Count > JoinCap ? "..." : ""); }
+
+        /// <summary>The host's join warning: at most three notes (other version, only the host, only the joiner), by mod id.</summary>
+        public static List<string> JoinNotes(IEnumerable<string> hostMods, IEnumerable<string> joinMods, string playerName)
+        {
+            var versions = new List<string>(); var onlyHost = new List<string>(); var onlyJoin = new List<string>();
+            foreach (string[] d in Diff(hostMods, joinMods))
+            {
+                if (d[1] != null && d[2] != null) versions.Add(d[0] + " (host " + (d[1] == "" ? "?" : d[1]) + ", " + playerName + " " + (d[2] == "" ? "?" : d[2]) + ")");
+                else if (d[1] != null) onlyHost.Add(Named(d[0], d[1]));
+                else onlyJoin.Add(Named(d[0], d[2]));
+            }
+            var notes = new List<string>();
+            if (versions.Count > 0) notes.Add("other mods at another version: " + Capped(versions));
+            if (onlyHost.Count > 0) notes.Add("only the host has: " + Capped(onlyHost));
+            if (onlyJoin.Count > 0) notes.Add("only " + playerName + " has: " + Capped(onlyJoin));
+            return notes;
+        }
+
+        static string[] ModLines(IDictionary<string, string> v) { return PrecheckRules.Get(v, "mods").Split('\n').Select(l => l.Trim()).Where(l => l != "").ToArray(); }
+
+        /// <summary>This copy's own lines: its other mods and its content fingerprint. Never problems on their own.</summary>
+        public static List<PrecheckLine> LocalLines(IDictionary<string, string> v)
+        {
+            var lines = new List<PrecheckLine>();
+            string[] mods = ModLines(v);
+            if (PrecheckRules.Get(v, "modsn") == "") lines.Add(PrecheckLine.Info("Other mods: not read"));
+            else if (mods.Length == 0) lines.Add(PrecheckLine.Ok("Other mods: none"));
+            else lines.Add(PrecheckLine.Info("Other mods (" + mods.Length + "): " + string.Join(", ", mods.Take(LineCap).ToArray()) + (mods.Length > LineCap ? ", and " + (mods.Length - LineCap) + " more" : "")));
+            string bp = PrecheckRules.Get(v, "bp"); int n = CountOf(bp);
+            lines.Add(n < 0 ? PrecheckLine.Info("Game content: not read yet (the game's library is not loaded)")
+                : PrecheckLine.Ok("Game content: " + n + " blueprints, fingerprint " + bp.Substring(bp.IndexOf(':') + 1)));
+            return lines;
+        }
+
+        /// <summary>This copy's content and other mods beside another copy's.</summary>
+        public static List<PrecheckLine> CompareLines(IDictionary<string, string> mine, IDictionary<string, string> theirs, string who)
+        {
+            var lines = new List<PrecheckLine>();
+            string myBp = PrecheckRules.Get(mine, "bp"), theirBp = PrecheckRules.Get(theirs, "bp");
+            int myN = CountOf(myBp), theirN = CountOf(theirBp);
+            if (myN < 0 && theirN < 0) { }   // two older builds, or neither library loaded: nothing to say
+            else if (myN < 0 || theirN < 0) lines.Add(PrecheckLine.Info("Game content could not be compared with " + who + " (not read " + (myN < 0 ? "here" : "there") + ")"));
+            else if (myBp == theirBp) lines.Add(PrecheckLine.Ok("Same game content as " + who + " (" + myN + " blueprints)"));
+            else lines.Add(PrecheckLine.ToFix("game content differs (" + myN + " / " + theirN + " blueprints)",
+                "IMPORTANT: game content differs (" + myN + " blueprints here, " + theirN + " for " + who + "): a content mod is on one computer only or at another version"
+                + (myN == theirN ? " (same number, other ids)" : "") + ". The host's save may not load on the other computer, and level-ups and items from it will not carry over. Use the same mods, same versions, on both.", true));
+
+            if (PrecheckRules.Get(mine, "modsn") == "" || PrecheckRules.Get(theirs, "modsn") == "") return lines;   // not read, or an older build
+            List<string[]> diff = Diff(ModLines(mine), ModLines(theirs));
+            if (diff.Count == 0) { lines.Add(PrecheckLine.Ok("Same other mods as " + who + (ModLines(mine).Length == 0 ? " (none)" : " (" + ModLines(mine).Length + ")"))); return lines; }
+            foreach (string[] d in diff.Take(LineCap))
+            {
+                string kind = KindOf(d[0]);
+                string what = d[1] != null && d[2] != null ? d[0] + ": " + (d[1] == "" ? "(no version)" : d[1]) + " here, " + (d[2] == "" ? "(no version)" : d[2]) + " for " + who
+                    : d[1] != null ? Named(d[0], d[1]) + ": here only" : Named(d[0], d[2]) + ": " + who + " only";
+                lines.Add(PrecheckLine.Info("Other mod " + what + (kind == "" ? "" : " (" + kind + ")")));
+            }
+            if (diff.Count > LineCap) lines.Add(PrecheckLine.Info("Other mods: " + (diff.Count - LineCap) + " more differences not listed"));
+            lines.Add(PrecheckLine.Info("Other mods differ in " + diff.Count + " place" + (diff.Count == 1 ? "" : "s") + ": fine for interface-only mods; a mod that adds content or changes rules should be the same on both computers (the game content line above is the test)"));
+            return lines;
+        }
+    }
+
+    /// <summary>
     /// Issue #150: the game's difficulty options beside another copy's. The game reads them from each computer's own
     /// settings; loading a save sets them only when that campaign's difficulty is a named one, not "Custom". Game-free:
     /// the game layer sends "diff" ("key=value;key=value" from Format) and "diffmode" ("custom", "named <name>", or
@@ -6080,6 +6227,7 @@ namespace KingmakerCoop
                 lines.Add(on.Contains(name) ? PrecheckLine.Ok("DLC " + w) : PrecheckLine.Info("DLC " + w));
             }
 
+            lines.AddRange(ContentRules.LocalLines(v));   // issue #43: other mods and the game content fingerprint
             lines.Add(Get(v, "lang") == "" ? PrecheckLine.Info("Game language: not read") : PrecheckLine.Ok("Game language: " + Get(v, "lang")));
             lines.Add(PrecheckLine.Ok("Turn-based mode: " + Shown(Get(v, "tb")) + "; auto end turn: " + Shown(Get(v, "autoend"))));
             lines.Add(DifficultyRules.LocalLine(v));   // issue #150
@@ -6143,6 +6291,8 @@ namespace KingmakerCoop
                     + ". DLC items, campaigns and character options can differ: make both the same"));
             }
             if (differ.Count == 0) lines.Add(PrecheckLine.Ok("Same DLC as " + who + (myDlc.Count == 0 ? " (none)" : "")));
+
+            lines.AddRange(ContentRules.CompareLines(mine, theirs, who));   // issue #43
 
             string myLang = Get(mine, "lang"), theirLang = Get(theirs, "lang");
             if (myLang != "" && theirLang != "" && myLang != theirLang)
@@ -6323,6 +6473,7 @@ namespace KingmakerCoop
             var v = new Dictionary<string, string>();
             foreach (string k in new[] { "mod", "build", "protocol", "umm", "lang", "tb", "autoend", "dlc", "dlcwhy", DifficultyRules.ValuesKey, DifficultyRules.ModeKey }) v[k] = PrecheckRules.Get(_mine, k);
             foreach (string k in HookcheckRules.FactKeys) v[k] = PrecheckRules.Get(_mine, k);   // thread "hookcheck"
+            foreach (string k in ContentRules.FactKeys) v[k] = PrecheckRules.Get(_mine, k);   // issue #43
             v["fix"] = PrecheckRules.FixList(_local);
             foreach (string k in ForeignRules.FactKeys) v[k] = PrecheckRules.Get(_mine, k);   // issue #44
             v["phase"] = _session.Phase.ToString();

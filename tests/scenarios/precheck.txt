@@ -16,3 +16,14 @@ C precheck-expect ready-or-slow
 H precheck-expect ready-or-slow
 H precheck-result
 C precheck-result
+# Issue #43: one copy reports other game content (as a content mod on one computer only would); both say so.
+# "precheck-bp-fake" changes only what this copy reports, nothing in the game.
+C precheck-bp-fake 16
+H precheck
+wait 6
+H precheck-expect game content differs
+C precheck-expect game content differs
+C precheck-bp-fake 0
+H precheck
+wait 6
+H precheck-expect ready-or-slow
