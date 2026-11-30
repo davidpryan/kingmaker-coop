@@ -4441,7 +4441,8 @@ namespace KingmakerCoop
         public const string Glide = "glide", Refusals = "refusals", Clock = "clock", Settle = "settle", CatchUp = "catchup", ReadySave = "readysave",
             PauseLoad = "pauseload", LootWait = "lootwait", LootLists = "lootlists", LootRefresh = "lootrefresh", ItemState = "itemstate",
             Stash = "stash", Portraits = "portraits", Traps = "traps", Floors = "floors", Turns = "turns", VendorStock = "vendorstock",
-            VendorPrice = "vendorprice", DlcItems = "dlcitems", Repair = "repair", Kingdom = "kingdom", Autonomy = "autonomy", SummonIds = "summonids", Recording = "recording";
+            VendorPrice = "vendorprice", DlcItems = "dlcitems", Repair = "repair", Kingdom = "kingdom", Autonomy = "autonomy", SummonIds = "summonids", Recording = "recording",
+            Toggles = "toggles";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -4470,6 +4471,7 @@ namespace KingmakerCoop
             F(Kingdom, "Kingdom repair in place", "client", "plain kingdom values are corrected without a reload; off: a kingdom difference loads the host's save"),
             F(Autonomy, "Log what this copy runs by itself", "client", "writes logs/autonomy-*.txt (changes nothing in the game); off: no log"),
             F(SummonIds, "Host's ids for summons", "client", "the host's summons get the host's id here; off: they get their own id and an alias as before"),
+            F(Toggles, "Toggle abilities reach the host", "both", "Power Attack, Rage, performances and other toggles a player switches are switched on the host too; off: they stay on your copy only (the host's buffs take them off again)"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>
