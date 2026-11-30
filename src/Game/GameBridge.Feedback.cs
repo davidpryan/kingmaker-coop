@@ -124,8 +124,7 @@ namespace KingmakerCoop
         }
 
         readonly Dictionary<string, float> _feedbackSaidAt = new Dictionary<string, float>();
-        float _feedbackShownAt = -100f;
-        string _feedbackShownText = "";
+        readonly ScreenLines _feedbackLines = new ScreenLines();
         int _feedbackShown, _feedbackCancelled;
 
         /// <summary>One log line per key at most every ten seconds.</summary>
@@ -142,26 +141,38 @@ namespace KingmakerCoop
         {
             string reason = Value(v, "reason");
             if (reason == "" || !FeatureSwitches.On(FeatureSwitches.Refusals)) return;   // switches: off = only in the mod window
-            FeedbackShow("Co-op: not done on the host - " + reason);
+            FeedbackShow("Co-op: not done on the host - " + reason, ScreenLines.HostRefusal);
             if (Value(v, "cancel") == "1") FeedbackCancel(Value(v, "unit"), Value(v, "kind"), Value(v, "target"));
         }
 
         /// <summary>
-        /// Client: a short line on screen and in the combat log, the game's own way. At most one every 1.5 s, and the same
-        /// text not again within 5 s (the mod window keeps the newest either way).
+        /// A short line on screen and in the combat log, the game's own way. At most one every 1.5 s, and the same text
+        /// not again within 5 s; a line that finds the screen busy waits for it up to 4 s, the most important first
+        /// (#160; the rule is ScreenLines in src/Localrefuse.cs). The mod window keeps the newest refusal either way.
         /// </summary>
-        void FeedbackShow(string text)
+        void FeedbackShow(string text, int rank = ScreenLines.Notice)
         {
-            float now = Time.realtimeSinceStartup;
-            if (now - _feedbackShownAt < 1.5f || (text == _feedbackShownText && now - _feedbackShownAt < 5f)) return;
-            _feedbackShownAt = now; _feedbackShownText = text;
+            string show = _feedbackLines.Offer(text, Time.realtimeSinceStartup, rank);
+            if (show != null) FeedbackPut(show);
+        }
+
+        /// <summary>Every frame: a line that waited for the screen's warning line to be free.</summary>
+        void FeedbackLinesTick()
+        {
+            if (_feedbackLines.Waiting == 0) return;
+            string show = _feedbackLines.Tick(Time.realtimeSinceStartup);
+            if (show != null) FeedbackPut(show);
+        }
+
+        void FeedbackPut(string text)
+        {
 #if !COOP_STUBS
             try
             {
                 Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IWarningNotificationUIHandler>(h => h.HandleWarning(text, true));
-                if (_feedbackShown++ == 0) Log("Co-op: refusals from the host are shown on screen and in the combat log (first: " + text + ")");
+                if (_feedbackShown++ == 0) Log("Co-op: the mod's short lines (refusals, notices) are shown on screen and in the combat log (first: " + text + ")");
             }
-            catch (Exception ex) { FeedbackSay("show", "Co-op: could not show a refusal on screen (" + ex.Message + "); it is in the mod window"); }
+            catch (Exception ex) { FeedbackSay("show", "Co-op: could not show a line on screen (" + ex.Message + "); refusals are in the mod window"); }
 #endif
         }
 

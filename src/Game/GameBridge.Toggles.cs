@@ -187,7 +187,7 @@ namespace KingmakerCoop
             finally { ApplyingRemote = false; }
             string why = Value(v, "why");
             FeedbackSay("toggle-" + id, "Co-op: " + toggle.Owner.Unit.CharacterName + ": " + toggle.Blueprint.name + " is " + (hostOn ? "on" : "off") + " on the host" + (why != "" ? " (" + why + ")" : "") + "; switched " + (hostOn ? "on" : "off") + " here too");
-            if (Value(v, "follow") == "1") FeedbackShow("Co-op: not done on the host - " + toggle.Blueprint.name + ": " + why);
+            if (Value(v, "follow") == "1") FeedbackShow("Co-op: not done on the host - " + toggle.Blueprint.name + ": " + why, ScreenLines.HostRefusal);
         }
 
         /// <summary>Bot: "toggle &lt;member&gt; &lt;name part&gt; on|off" (as a click would) and "toggle-is &lt;member&gt; &lt;name part&gt; on|off".</summary>

@@ -365,7 +365,15 @@ namespace KingmakerCoop.Net
         public double RetransmitSeconds;
         /// <summary>Upload speed of each connection in bytes per second; 0 (the default) = unlimited.</summary>
         public double BytesPerSecond;
-        public int Sent, Resent, Dropped;
+        /// <summary>
+        /// Issue #29: the size of one packet on the wire. 0 (the default) = each message is lost or not as a whole,
+        /// whatever its size, as before (seeded tests keep their results). When set (Steam: 1200), a message is
+        /// ceil((length + 4) / PacketBytes) packets and each is lost by itself: a reliable message waits for its
+        /// worst packet (lost pieces are sent again side by side), an unreliable one is gone when any packet is lost.
+        /// </summary>
+        public int PacketBytes;
+        /// <summary>Resent counts lost packets (with PacketBytes 0: lost messages). Delayed counts reliable messages held up by at least one loss.</summary>
+        public int Sent, Resent, Dropped, Delayed;
 
         class Pending { public double Due; public long Order; public int Conn; public byte[] Data; public bool Bulk; }
         class Link
@@ -418,7 +426,18 @@ namespace KingmakerCoop.Net
         /// <summary>The same, with an optional fourth number: upload speed in KB/s (0 or missing = unlimited).</summary>
         public static bool TryParseSettings(string text, out double latencyMs, out double jitterMs, out double lossPercent, out double uploadKBps)
         {
-            latencyMs = jitterMs = lossPercent = uploadKBps = 0;
+            double packet;
+            return TryParseSettings(text, out latencyMs, out jitterMs, out lossPercent, out uploadKBps, out packet);
+        }
+
+        /// <summary>The packet size the in-game lag file uses when it gives none: Steam's (issue #29).</summary>
+        public const int SteamPacketBytes = 1200;
+
+        /// <summary>The same, with an optional fifth number: the packet size in bytes for the loss (0 = whole messages are
+        /// lost, as before #29); -1 when the text gives none.</summary>
+        public static bool TryParseSettings(string text, out double latencyMs, out double jitterMs, out double lossPercent, out double uploadKBps, out double packetBytes)
+        {
+            latencyMs = jitterMs = lossPercent = uploadKBps = 0; packetBytes = -1;
             if (text == null) return false;
             text = text.Replace("﻿", "");   // a byte-order mark left by some editors
             string[] parts = text.Split(new[] { ' ', '\t', '\r', '\n', ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
@@ -429,13 +448,14 @@ namespace KingmakerCoop.Net
                 double v;
                 if (!double.TryParse(part, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) || v < 0 || double.IsNaN(v) || double.IsInfinity(v)) return false;
                 numbers.Add(v);
-                if (numbers.Count == 4) break;
+                if (numbers.Count == 5) break;
             }
             if (numbers.Count == 0) return false;
             latencyMs = numbers[0];
             if (numbers.Count > 1) jitterMs = numbers[1];
             if (numbers.Count > 2) lossPercent = numbers[2];
             if (numbers.Count > 3) uploadKBps = numbers[3];
+            if (numbers.Count > 4) packetBytes = Math.Min(numbers[4], 1 << 20);
             return true;
         }
 
@@ -444,6 +464,7 @@ namespace KingmakerCoop.Net
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             return (LatencySeconds * 1000).ToString("0", inv) + " ms +/- " + (JitterSeconds * 1000).ToString("0", inv) + " ms one way, " +
                    (LossFraction * 100).ToString("0.#", inv) + "% of packets lost and sent again after " + (RetransmitSeconds * 1000).ToString("0", inv) + " ms" +
+                   (PacketBytes > 0 ? " (loss per " + PacketBytes + "-byte packet)" : "") +
                    (BytesPerSecond > 0 ? ", upload " + (BytesPerSecond / 1024).ToString("0", inv) + " KB/s" : "");
         }
 
@@ -518,12 +539,20 @@ namespace KingmakerCoop.Net
         {
             double delay = LatencySeconds + (_random.NextDouble() * 2 - 1) * JitterSeconds;
             bool unreliable = Unreliable != null && Unreliable(payload);
-            for (int tries = 0; tries < 10 && LossFraction > 0 && _random.NextDouble() < LossFraction; tries++)
+            // One roll per packet and try. With PacketBytes 0 a message is one packet: the same rolls as before #29.
+            int packets = PacketBytes > 0 ? Math.Max(1, (payload.Length + 4 + PacketBytes - 1) / PacketBytes) : 1;
+            int worst = 0;
+            for (int i = 0; i < packets; i++)
             {
-                if (unreliable) { Dropped++; return; }
-                delay += RetransmitSeconds;
-                Resent++;
+                int tries = 0;
+                for (; tries < 10 && LossFraction > 0 && _random.NextDouble() < LossFraction; tries++)
+                {
+                    if (unreliable) { Dropped++; return; }
+                    Resent++;
+                }
+                if (tries > worst) worst = tries;
             }
+            if (worst > 0) { delay += worst * RetransmitSeconds; Delayed++; }
             double due = sentAt + Math.Max(0, delay);
             if (!unreliable)
             {

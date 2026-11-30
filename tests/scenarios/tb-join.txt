@@ -1,10 +1,14 @@
 # Scenario: tb-join - a player who comes back in the middle of a turn-based fight gets the host's initiative order (#40).
-# Needs: turn-based mode on in both copies' settings, a save where a turn-based fight is under way (or start one with
-#   "H start-dialog <fight opener> <speaker>"), and nobody dying or delaying during the 20 s after the rejoin (so the
-#   order does not change on its own and the resend is what is tested).
+# Needs: a save where a fight is under way or starts by itself within the first 10 s (or start one with
+#   "H start-dialog <fight opener> <speaker>"; with the field trips of #140: scenarios: field-cave-go, tb-join,
+#   field-home), and nobody dying or delaying during the 20 s after the rejoin (so the order does not change on its
+#   own and the resend is what is tested). Turn-based mode is switched on by the scenario on both copies (tb-set,
+#   #143) and put back at the end.
 # Passing: every step PASS. After the rejoin, the client's "order" (name:initiative,...) is the host's (expect-same
 #   order; a name with a space splits the list into more words: raise the count after "order" then), and the host log
 #   has "Co-op: turn-based: the host's initiative order sent in full".
+H tb-set on
+C tb-set on
 H assign 0 C
 wait 10
 H tb-state
@@ -15,3 +19,5 @@ wait 20
 H tb-state
 C tb-state
 expect-same order 3
+H tb-set restore
+C tb-set restore
