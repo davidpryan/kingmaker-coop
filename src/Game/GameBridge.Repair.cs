@@ -262,7 +262,7 @@ namespace KingmakerCoop
             foreach (var q in toClear)
                 foreach (var o in q.Objectives)
                     if (o.State != Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState.None) objectives.Add(new ObjectiveWant { Objective = o, State = 0, Visible = !o.Blueprint.IsAddendum, Order = o.Order });
-            changes += objectives.Count(w => (int)w.Objective.State != w.State);
+            changes += objectives.Count(new Func<ObjectiveWant, bool>(CtObjectiveChanged));
             if (changes > RepairMaxQuestChanges) return changes + " quest and objective states apart (more than " + RepairMaxQuestChanges + ")";
 
             var names = new List<string>();
@@ -286,7 +286,7 @@ namespace KingmakerCoop
                 var q = existing[kv.Key.AssetGuid];
                 var to = (Kingmaker.AreaLogic.QuestSystem.QuestState)kv.Value;
                 if (q.State != to) { names.Add(q.Blueprint.name + " " + q.State + "->" + to); QuestStateField.SetValue(q, to); }
-                int next = q.Objectives.Select(o => o.Order).DefaultIfEmpty(0).Max() + 1;
+                int next = q.Objectives.Select(new Func<Kingmaker.AreaLogic.QuestSystem.QuestObjective, int>(CtObjectiveOrder)).DefaultIfEmpty(0).Max() + 1;
                 if (next > (int)QuestNextOrderField.GetValue(q)) QuestNextOrderField.SetValue(q, next);
             }
             foreach (var q in toClear) { names.Add(q.Blueprint.name + " " + q.State + "->None"); QuestStateField.SetValue(q, Kingmaker.AreaLogic.QuestSystem.QuestState.None); }

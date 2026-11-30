@@ -161,7 +161,8 @@ namespace KingmakerCoop
 
         // ---- host: what clients follow
         int _tbSeq;
-        TurnBased.Controllers.TurnController _tbHostTurn;
+        object _tbHostTurnBox;  // typed object: a feature-only game type stays out of GameBridge's own fields (issue #5, tools/coretypes)
+        TurnBased.Controllers.TurnController _tbHostTurn { get { return _tbHostTurnBox as TurnBased.Controllers.TurnController; } set { _tbHostTurnBox = value; } }
         float _tbBeatAt, _tbInitAt;
         string _tbInitSent;
         bool _tbHostWasOn;
@@ -242,7 +243,8 @@ namespace KingmakerCoop
         bool _tbHostOn;
         float _tbHostHeardAt = -1000f, _tbApplyInitAt;
         int _tbStartedSeq = -1;
-        TurnBased.Controllers.TurnController _tbStartedTurn;
+        object _tbStartedTurnBox;  // typed object: a feature-only game type stays out of GameBridge's own fields (issue #5, tools/coretypes)
+        TurnBased.Controllers.TurnController _tbStartedTurn { get { return _tbStartedTurnBox as TurnBased.Controllers.TurnController; } set { _tbStartedTurnBox = value; } }
         bool _tbEndSent, _tbForcing, _tbWasFollowing;
         string _tbHostInit, _tbHostInitApplied;
         public int TurnsCorrections;

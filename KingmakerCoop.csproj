@@ -23,6 +23,7 @@
   <ItemGroup>
     <Compile Remove="tests/**" />
     <Compile Remove="tools/hook-inventory/**" />
+    <Compile Remove="tools/coretypes/**" />
     <!-- The game build check's hook list (made by tools/hook-inventory); read at load by GameBridge.HookcheckStart. -->
     <EmbeddedResource Include="hooks/hooks-*.txt" LogicalName="KingmakerCoop.hooks.txt" />
     <!-- Steam invites use the game's own copy of Steamworks.NET. It is expected inside

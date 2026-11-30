@@ -186,7 +186,7 @@ namespace KingmakerCoop
             {
                 if (k.UIView != null) k.UIView.Update(true);   // UpdateTimeline does the same; the event it raises reaches UI handlers only
                 // IKingdomTimeChanged: implemented by kingdom UI classes only (toolbar, navigation, leaders, event window)
-                if (screen) Kingmaker.PubSubSystem.EventBus.RaiseEvent<IKingdomTimeChanged>(h => h.OnTimeChanged(true));
+                if (screen) Kingmaker.PubSubSystem.EventBus.RaiseEvent<IKingdomTimeChanged>(new Action<IKingdomTimeChanged>(CtKingdomTimeChanged));
             }
             catch (Exception ex) { Log("Co-op: the kingdom screen could not be refreshed after the correction (" + ex.Message + "); reopen it to see the host's values"); }
             return screen;

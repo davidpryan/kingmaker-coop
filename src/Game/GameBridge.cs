@@ -381,7 +381,7 @@ namespace KingmakerCoop
             }
             quests.Sort(StringComparer.Ordinal);
             d["story.quests"] = quests.Count + ":" + Fingerprint(quests);
-            var flags = player.UnlockableFlags.UnlockedFlags.Select(kv => kv.Key.AssetGuid + "=" + kv.Value).OrderBy(x => x, StringComparer.Ordinal).ToList();
+            var flags = player.UnlockableFlags.UnlockedFlags.Select(new Func<KeyValuePair<BlueprintUnlockableFlag, int>, string>(CtFlagPrint)).OrderBy(x => x, StringComparer.Ordinal).ToList();
             DlcsaveDigestFlags(flags);
             d["story.flags"] = flags.Count + ":" + Fingerprint(flags);
 #if !COOP_STUBS
@@ -1956,7 +1956,8 @@ namespace KingmakerCoop
         }
 
 #if !COOP_STUBS
-        Kingmaker.UnitLogic.LevelPlanData _commitPlan;
+        object _commitPlanBox;  // typed object: a feature-only game type stays out of GameBridge's own fields (issue #5, tools/coretypes)
+        Kingmaker.UnitLogic.LevelPlanData _commitPlan { get { return _commitPlanBox as Kingmaker.UnitLogic.LevelPlanData; } set { _commitPlanBox = value; } }
         int _commitLevelBefore;
         bool _commitDropsPlans;
 
@@ -2527,7 +2528,7 @@ namespace KingmakerCoop
             {
                 string s = GuidOf(r.Blueprint) + ":" + (r.IsClaimed ? "c" : "") + (r.IsUpgraded ? "u" : "");
                 if (r.Settlement != null)
-                    s += ":" + r.Settlement.Level + ":" + Fingerprint(r.Settlement.Buildings.Select(b => GuidOf(b.Blueprint) + (b.IsFinished ? "" : "*")).OrderBy(x => x, StringComparer.Ordinal));
+                    s += ":" + r.Settlement.Level + ":" + Fingerprint(r.Settlement.Buildings.Select(new Func<Kingmaker.Kingdom.Settlements.SettlementBuilding, string>(CtBuildingPrint)).OrderBy(x => x, StringComparer.Ordinal));
                 regions.Add(s);
             }
             regions.Sort(StringComparer.Ordinal);
@@ -2834,7 +2835,7 @@ namespace KingmakerCoop
                 var state = Kingmaker.Globalmap.GlobalMapRules.State;
                 var options = state.Locations.Values.Where(l => l != null && l.IsRevealed && l.Blueprint != null && l.Blueprint != state.PartyLocation).ToList();
                 var pick = w.Length > 1 ? options.FirstOrDefault(l => l.Blueprint.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0) : options.FirstOrDefault();
-                if (pick == null) return "fail: no revealed location" + (w.Length > 1 ? " named like '" + w[1] + "'" : "") + " (" + string.Join(", ", options.Select(l => l.Blueprint.name).Take(12).ToArray()) + ")";
+                if (pick == null) return "fail: no revealed location" + (w.Length > 1 ? " named like '" + w[1] + "'" : "") + " (" + string.Join(", ", options.Select(new Func<Kingmaker.Globalmap.State.LocationData, string>(CtLocationName)).Take(12).ToArray()) + ")";
                 var target = rules.GetLocationObject(pick.Blueprint);
                 if (target == null) return "fail: no map object for " + pick.Blueprint.name;
                 rules.GoToLocationRevealed(target);
@@ -2847,7 +2848,7 @@ namespace KingmakerCoop
                 if (rules == null) return "fail: not on the world map";
                 var state = Kingmaker.Globalmap.GlobalMapRules.State;
                 var data = state.Locations.Values.FirstOrDefault(l => l != null && l.Blueprint != null && l.Blueprint.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0);
-                if (data == null) return "fail: no location named like '" + w[1] + "' (" + string.Join(", ", state.Locations.Keys.Where(k => k != null).Select(k => k.name).Take(15).ToArray()) + ")";
+                if (data == null) return "fail: no location named like '" + w[1] + "' (" + string.Join(", ", state.Locations.Keys.Where(new Func<Kingmaker.Globalmap.Blueprints.BlueprintLocation, bool>(CtLocationNotNull)).Select(new Func<Kingmaker.Globalmap.Blueprints.BlueprintLocation, string>(CtLocationBpName)).Take(15).ToArray()) + ")";
                 var target = rules.GetLocationObject(data.Blueprint);
                 if (target == null) return "fail: no map object for " + data.Blueprint.name;
                 rules.RevealLocation(target, false);
@@ -3305,7 +3306,7 @@ namespace KingmakerCoop
 
                     int after = progression.CharacterLevel;
                     if (after == before) return "fail: " + unit.CharacterName + " is still level " + before + " after the level-up calls";
-                    int open = levelUp.State.Selections.Count(s => !s.Selected);
+                    int open = levelUp.State.Selections.Count(new Func<Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState, bool>(CtSelectionOpen));
                     Log("Bot: " + unit.CharacterName + " level " + before + " -> " + after + " (" + characterClass.name + (fromPlan ? ", from a stored plan" : "") + "), experience " + xpBefore + " -> " + progression.Experience + ", choices left open " + open);
                     return "ok: " + unit.CharacterName + " is now level " + after + " (" + characterClass.name + " " + progression.GetClassLevel(characterClass) + "), experience " + progression.Experience +
                            ", party level sum " + PartyLevelSum + (open > 0 ? ", " + open + " choice(s) left open" : "");

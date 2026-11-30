@@ -383,7 +383,7 @@ namespace KingmakerCoop
                 }
                 if (save.DLC != null)
                 {
-                    var missing = save.DLC.Where(d => { var x = root.Get(d); return x != null && x != DlcRoot.DlcData.None && !x.Enabled; }).Select(d => d.ToString()).ToList();
+                    var missing = save.DLC.Where(d => { var x = root.Get(d); return x != null && x != DlcRoot.DlcData.None && !x.Enabled; }).Select(new Func<DlcType, string>(CtDlcName)).ToList();
                     if (missing.Count > 0) DlcsaveSay("lists-" + string.Join(",", missing.ToArray()), "Co-op: the host's save lists DLC this copy does not have (" + string.Join(", ", missing.ToArray()) + "); it is a " + (campaign == DlcType.None ? "main-campaign" : campaign.ToString()) + " save, loading it");
                 }
             }

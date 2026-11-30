@@ -340,12 +340,12 @@ namespace KingmakerCoop
             {
                 var parts = new List<string> { area.name };
                 var list = area.GetParts();
-                if (list != null) parts.AddRange(list.Where(p => p != null).Select(p => p.name));
+                if (list != null) parts.AddRange(list.Where(new Func<Kingmaker.Blueprints.Area.BlueprintAreaPart, bool>(CtPartNotNull)).Select(new Func<Kingmaker.Blueprints.Area.BlueprintAreaPart, string>(CtPartName)));
                 UnitEntityData main = game.Player.MainCharacter.Value;
                 string party = main == null ? "" : PartName(game.Player.FindAreaPartFromPoint(main.Position));
                 PartFollow f = _partFollow;
                 return "ok: area " + area.name + ", part " + _partLit + " (lights), camera part " + CameraPartName() + ", party part " + party
-                    + ", parts [" + string.Join(", ", parts.ToArray()) + "], enter points [" + string.Join(", ", points.Select(p => p.Blueprint.name + "(" + PartName(PartAt(p.transform.position)) + ")").ToArray()) + "]"
+                    + ", parts [" + string.Join(", ", parts.ToArray()) + "], enter points [" + string.Join(", ", points.Select(new Func<Kingmaker.View.AreaEnterPoint, string>(CtEnterPointPrint)).ToArray()) + "]"
                     + ", last enter " + (_partEnterGuid == "" ? "(none)" : _partEnterGuid)
                     + ", following " + (f == null ? "no" : f.Name + " -> " + f.Part + (f.Started ? " (running)" : " (waiting)"))
                     + ", sent=" + _partSent + " follows=" + _partFollows + " done=" + _partFollowsDone + " failed=" + _partFollowFails + " saves asked=" + _partResyncs;

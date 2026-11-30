@@ -234,7 +234,7 @@ namespace KingmakerCoop
                 foreach (ItemEntity item in kv.Value)
                 {
                     var extra = item.Enchantments.Where(e => e != null && e.Blueprint != null && !item.Blueprint.Enchantments.Contains(e.Blueprint))
-                        .Select(e => e.Blueprint.AssetGuid).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                        .Select(new Func<Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantment, string>(CtEnchantGuid)).OrderBy(x => x, StringComparer.Ordinal).ToArray();
                     if (extra.Length > 0) enchants.Add(kv.Key + "=" + string.Join("+", extra));
                 }
             enchants.Sort(StringComparer.Ordinal);
