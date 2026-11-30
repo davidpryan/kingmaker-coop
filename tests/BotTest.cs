@@ -125,7 +125,7 @@ static class BotTest
     /// <summary>#235: "retry <seconds> H|C <action>" repeats an action until it answers ok or the time is over.</summary>
     static void RetrySteps()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "cooptest-bot235-" + Guid.NewGuid().ToString("N"));
+        string folder = TestTemp.New("bot235");
         string auto = Path.Combine(folder, "autotest");
         Directory.CreateDirectory(auto);
         File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
@@ -165,7 +165,7 @@ static class BotTest
     /// </summary>
     static void StepsDuringARefusedSave()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "cooptest-bot233-" + Guid.NewGuid().ToString("N"));
+        string folder = TestTemp.New("bot233");
         string auto = Path.Combine(folder, "autotest");
         Directory.CreateDirectory(auto);
         File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
