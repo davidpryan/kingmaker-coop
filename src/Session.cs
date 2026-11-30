@@ -2100,6 +2100,7 @@ namespace KingmakerCoop
         static bool CloseEnough(string key, string a, string b)
         {
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            if (key == Mapkey.Key) return Mapkey.Same(a, b);   // #214: off the map or travelling is not comparable
             if (key.EndsWith(".hours"))
             {
                 // Each machine runs its own clock; within an hour is the same time of day.
@@ -6302,6 +6303,8 @@ namespace KingmakerCoop
         public const string EncounterFollow = "encounterfollow";
         /// <summary>Thread "weather" (#213): a joined copy's weather is the host's.</summary>
         public const string Weather = "weather";
+        /// <summary>Thread "mapkey" (#214): the world map (party position, revealed locations) is part of the state check.</summary>
+        public const string MapCheck = "mapcheck";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -6359,6 +6362,7 @@ namespace KingmakerCoop
             F(EncounterFollow, "Follow into world-map encounters", "client", "when the host enters a random fight on the world map, your copy is sent what the host's game rolled and enters the same encounter with the same enemies by itself (the game cannot save during an encounter); off: you stay on the map, or follow into an arena without the enemies, until the host's save comes"),
             F(DeathDoor, "Death's door mark from the host", "client", "a character's death's door mark (the cracked portrait: their next death before a rest is final) is the host's, also after your copy stood them up to match the host; off: your copy's own mark (wiped by that stand-up, not compared)"),
             F(Weather, "Weather from the host", "client", "your copy's weather (and with it the Perception bonus and the party's rain and snow buffs) is the host's, and your copy no longer rolls its own; off: each copy rolls its own weather as before"),
+            F(MapCheck, "Compare the world map", "client", "on the world map the state check also compares where the party stands and which locations are revealed, and a difference loads the host's save (not while the party travels); off: shown as a note only, as before only the game clock tells"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>
@@ -6547,6 +6551,7 @@ namespace KingmakerCoop
             if (key == Session.OneSidedKey) return !On(Onesided);   // #194
             if (key.StartsWith("party.", StringComparison.Ordinal) && key.EndsWith(".abil", StringComparison.Ordinal)) return !On(StatDamage);   // thread "abil" (#219)
             if (key.StartsWith("party.", StringComparison.Ordinal) && key.EndsWith(".door", StringComparison.Ordinal)) return !On(DeathDoor);   // thread "door" (#220)
+            if (key == Mapkey.Key) return !On(MapCheck);   // #214
             return false;
         }
     }
