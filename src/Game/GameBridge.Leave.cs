@@ -215,11 +215,11 @@ namespace KingmakerCoop
             RecoverAddDiffReports(logs, add);
             AutonomyAddReports(logs, add);
             PrecheckAddReports(logs, add);
-            BlackboxAddReports(logs, add);
+            string recordingNotes = BlackboxAddReports(logs, add);
 
             string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
             string target = Path.Combine(logs, "coop-logs-" + stamp + ".zip");
-            about = (about ?? "") + Guard.Book.ReportText();
+            about = (about ?? "") + Guard.Book.ReportText() + recordingNotes;
             _logBundleBusy = true;
             Log("Co-op: saving logs (" + sources.Count + " files) to " + target);
             System.Threading.ThreadPool.QueueUserWorkItem(_ =>
@@ -228,6 +228,13 @@ namespace KingmakerCoop
                 catch (Exception ex) { _logBundle = "Could not save the logs: " + ex.Message; }
                 finally { _logBundleBusy = false; }
             });
+        }
+
+        /// <summary>"3.4 MB", "820 KB": the zip's size for the mod window (issue #3).</summary>
+        static string SizeText(long bytes)
+        {
+            if (bytes >= 1024L * 1024) return (bytes / (1024.0 * 1024)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB";
+            return Math.Max(1L, (bytes + 1023) / 1024) + " KB";
         }
 
         /// <summary>Worker thread: no game or Unity calls here.</summary>
@@ -258,7 +265,9 @@ namespace KingmakerCoop
             try
             {
                 StoredZip.Write(target, entries);
-                return target;
+                long zipBytes = 0;
+                try { zipBytes = new FileInfo(target).Length; } catch (Exception) { }
+                return target + " (" + SizeText(zipBytes) + ")";
             }
             catch (Exception zipFailed)
             {

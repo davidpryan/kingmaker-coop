@@ -58,6 +58,7 @@ static class BlackboxTest
             Session_recorded_under_lag();
             Damaged_files();
             Cap_rotation_and_failures();
+            Logs_zip_budget();
             Cost();
         }
         catch (Exception ex) { Check(false, "no exception escapes the blackbox tests (" + ex + ")"); }
@@ -197,6 +198,57 @@ static class BlackboxTest
     }
 
     // ---------------------------------------------------------------- size cap, rotation, odd payloads, failures, switch
+    // ---------------------------------------------------------------- issue #3: the recordings part of "Save my logs" is capped
+    static List<KeyValuePair<string, long>> Segs(string key, params long[] mb)
+    {
+        var l = new List<KeyValuePair<string, long>>();
+        for (int i = 0; i < mb.Length; i++) l.Add(new KeyValuePair<string, long>("/r/" + key + ".s" + i.ToString("000") + ".bbx", mb[i] * 1024 * 1024));
+        return l;
+    }
+
+    static void Logs_zip_budget()
+    {
+        const long MB = 1024 * 1024;
+        Check(Blackbox.LogsRecordingBytes == 20 * MB, "the recordings in a logs zip are capped at 20 MB by default");
+        // three full recordings of 5 x 10 MB (the worst case before: 150 MB)
+        var full = new List<List<KeyValuePair<string, long>>> { Segs("rec-c", 10, 10, 10, 10, 10), Segs("rec-b", 10, 10, 10, 10, 10), Segs("rec-a", 10, 10, 10, 10, 10) };
+        var outs = new List<string>();
+        var pick = Blackbox.PickForLogs(full, 3, 20 * MB, outs);
+        Check(pick.Count == 2 && pick[0].EndsWith("rec-c.s000.bbx") && pick[1].EndsWith("rec-c.s004.bbx"), "three full recordings: the newest one's join and newest segment, nothing else (" + string.Join(",", pick.ToArray()) + ")");
+        Check(outs.Count == 13 && outs.All(o => o.Contains("left out")), "every segment left out is named for about.txt (" + outs.Count + ")");
+        // the middle is cut first, and the tail stays contiguous
+        pick = Blackbox.PickForLogs(new List<List<KeyValuePair<string, long>>> { Segs("rec-x", 4, 4, 4, 4, 4, 2) }, 3, 13 * MB, null);
+        Check(string.Join(",", pick.Select(p => p.Substring(p.Length - 8)).ToArray()) == "s000.bbx,s004.bbx,s005.bbx", "one long recording: the join, then the newest segments back to the budget (" + string.Join(",", pick.ToArray()) + ")");
+        // small recordings all fit; the budget then serves older ones
+        pick = Blackbox.PickForLogs(new List<List<KeyValuePair<string, long>>> { Segs("rec-3", 1, 2), Segs("rec-2", 3), Segs("rec-1", 4, 4) }, 3, 20 * MB, null);
+        Check(pick.Count == 5, "small recordings under the budget are all taken (" + pick.Count + ")");
+        pick = Blackbox.PickForLogs(new List<List<KeyValuePair<string, long>>> { Segs("rec-3", 1), Segs("rec-2", 1), Segs("rec-1", 1), Segs("rec-0", 1) }, 3, 20 * MB, null);
+        Check(pick.Count == 3 && !pick.Any(p => p.Contains("rec-0")), "only the newest three recordings are offered");
+        // a join segment larger than what is left: the newest segment is still taken
+        pick = Blackbox.PickForLogs(new List<List<KeyValuePair<string, long>>> { Segs("rec-y", 12, 3, 6) }, 3, 10 * MB, null);
+        Check(string.Join(",", pick.Select(p => p.Substring(p.Length - 8)).ToArray()) == "s001.bbx,s002.bbx", "a join bigger than the budget is left out, the newest segments still go in (" + string.Join(",", pick.ToArray()) + ")");
+        Check(Blackbox.PickForLogs(new List<List<KeyValuePair<string, long>>>(), 3, 20 * MB, null).Count == 0 && Blackbox.PickForLogs(new List<List<KeyValuePair<string, long>>> { null, Segs("rec-z") }, 3, 20 * MB, null).Count == 0, "no recordings: nothing, no exception");
+
+        // on disk: real files of known sizes, an old recording past the date filter
+        string folder = NewFolder("zipcap");
+        Action<string, long, DateTime> make = (name, bytes, when) =>
+        {
+            string f = Path.Combine(folder, name);
+            using (var fs = new FileStream(f, FileMode.Create)) fs.SetLength(bytes);
+            File.SetLastWriteTimeUtc(f, when);
+        };
+        DateTime now = DateTime.UtcNow;
+        make("rec-new.s000.bbx", 3 * MB, now.AddMinutes(-30)); make("rec-new.s001.bbx", 3 * MB, now.AddMinutes(-20)); make("rec-new.s002.bbx", 3 * MB, now.AddMinutes(-10));
+        make("rec-mid.s000.bbx", 2 * MB, now.AddHours(-2));
+        make("rec-old.s000.bbx", 1 * MB, now.AddDays(-5));
+        var diskOut = new List<string>();
+        var onDisk = Blackbox.FilesForLogs(folder, 3, 8 * MB, now.AddDays(-3), diskOut).Select(Path.GetFileName).ToList();
+        Check(string.Join(",", onDisk.ToArray()) == "rec-new.s000.bbx,rec-new.s002.bbx,rec-mid.s000.bbx", "on disk: newest first, middle segment cut, an old recording skipped by date (" + string.Join(",", onDisk.ToArray()) + ")");
+        Check(diskOut.Count == 1 && diskOut[0].StartsWith("rec-new.s001.bbx"), "on disk: the cut segment is named (" + string.Join("; ", diskOut.ToArray()) + ")");
+        Check(Blackbox.FilesForLogs(folder, 3).Count == 5, "the old two-argument call still takes everything of the newest three");
+        Check(Blackbox.FilesForLogs(Path.Combine(folder, "missing"), 3, 8 * MB, now, null).Count == 0, "a missing folder: nothing");
+    }
+
     static void Cap_rotation_and_failures()
     {
         string folder = NewFolder("cap");

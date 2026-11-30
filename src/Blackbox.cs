@@ -152,16 +152,66 @@ namespace KingmakerCoop
         /// <summary>"Save my logs": the newest recording files, newest first (flushes the open one first).</summary>
         public static List<string> FilesForLogs(string folder, int sessions)
         {
+            return FilesForLogs(folder, sessions, long.MaxValue, DateTime.MinValue, null);
+        }
+
+        /// <summary>Most bytes of recordings that "Save my logs" puts into one zip (issue #3).</summary>
+        public static long LogsRecordingBytes = 20L * 1024 * 1024;
+
+        /// <summary>
+        /// "Save my logs" with a size budget: the newest `sessions` recordings last written since `sinceUtc`, newest
+        /// first, at most `maxBytes` in all (see PickForLogs). Files left out are added to `leftOut` with the reason.
+        /// </summary>
+        public static List<string> FilesForLogs(string folder, int sessions, long maxBytes, DateTime sinceUtc, List<string> leftOut)
+        {
             var list = new List<string>();
             try
             {
                 BlackboxRecorder c = Current;
                 if (c != null) c.Flush();
                 if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return list;
-                foreach (var g in Sessions(folder).Take(sessions)) list.AddRange(g.Value);
+                var sized = new List<List<KeyValuePair<string, long>>>();
+                foreach (var g in Sessions(folder))
+                {
+                    var files = g.Value.Select(f => new FileInfo(f)).ToList();
+                    if (files.Count == 0 || files.Max(f => f.LastWriteTimeUtc) < sinceUtc) continue;
+                    sized.Add(files.Select(f => new KeyValuePair<string, long>(f.FullName, f.Length)).ToList());
+                }
+                list = PickForLogs(sized, sessions, maxBytes, leftOut);
             }
             catch (Exception) { }
             return list;
+        }
+
+        /// <summary>
+        /// Game-free choice of recording segments for the logs zip. `sessions`: newest first, each its segments in order
+        /// (path, bytes). The newest session is served first. In each session the first segment (the join) comes first,
+        /// then the newest segments going back in time; the first one that does not fit ends that session, so the
+        /// segments cut are the middle ones. Nothing is split. Takes at most `maxSessions` sessions.
+        /// </summary>
+        public static List<string> PickForLogs(List<List<KeyValuePair<string, long>>> sessions, int maxSessions, long maxBytes, List<string> leftOut)
+        {
+            var picked = new List<string>();
+            long left = maxBytes;
+            int n = 0;
+            foreach (var segs in sessions)
+            {
+                if (segs == null || segs.Count == 0) continue;
+                if (n++ >= maxSessions) continue;   // older recordings are simply not offered (as before)
+                var take = new bool[segs.Count];
+                if (segs[0].Value <= left) { take[0] = true; left -= segs[0].Value; }
+                for (int i = segs.Count - 1; i >= 1; i--)
+                {
+                    if (segs[i].Value > left) break;
+                    take[i] = true; left -= segs[i].Value;
+                }
+                for (int i = 0; i < segs.Count; i++)
+                {
+                    if (take[i]) picked.Add(segs[i].Key);
+                    else if (leftOut != null) leftOut.Add(Path.GetFileName(segs[i].Key) + " (" + segs[i].Value + " bytes): left out, recordings in the zip are capped at " + (maxBytes / (1024 * 1024)) + " MB");
+                }
+            }
+            return picked;
         }
 
         /// <summary>Recordings in a folder, newest first: session key -> its segment files in order.</summary>
