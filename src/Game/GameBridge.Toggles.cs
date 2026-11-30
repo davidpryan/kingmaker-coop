@@ -129,7 +129,7 @@ namespace KingmakerCoop
             string id = Value(v, "unit"), guid = Value(v, "guid");
             bool on = Value(v, "on") == "1";
             if (!TogglesOn) { TogglesAnswer(id, guid, null, "the host has toggle abilities switched off"); return; }
-            if (!InGame) return;
+            if (!InGame) { TogglesNotInGame(id, guid, on, fromPlayer); return; }
             if (Session.OwnerOf(id) != fromPlayer) { _togglesRefused++; Once("toggles-owner-" + id, "Co-op: a toggle for " + id + " from player " + fromPlayer + " refused: not that player's character"); return; }
             UnitEntityData unit = FindUnit(id);
             var toggle = TogglesFind(unit, guid);
@@ -151,19 +151,43 @@ namespace KingmakerCoop
             Session.SendGame("toggles.state", new Dictionary<string, string> { { "unit", id }, { "guid", guid }, { "on", toggle != null && toggle.IsOn ? "1" : "0" }, { "why", why ?? "" } });
         }
 
-        /// <summary>Owner: the host has the toggle off while this copy has it on (refused there): switch it off here too.</summary>
+        /// <summary>
+        /// Host, not in a game (saving past the hold time, loading, or the save hold switched off): the request is not
+        /// dropped without a word (#106, #110). The answer carries the state the host's toggle is in (as far as it can
+        /// be read now; otherwise the opposite of what was asked, which is what the host had before the click), so the
+        /// asking copy goes back to it, an "off" that did not arrive included.
+        /// </summary>
+        void TogglesNotInGame(string id, string guid, bool asked, int fromPlayer)
+        {
+            _togglesRefused++;
+            if (Session.OwnerOf(id) != fromPlayer) return;
+            bool hostOn = !asked;
+            try { var toggle = TogglesFind(FindUnit(id), guid); if (toggle != null) hostOn = toggle.IsOn; }
+            catch (Exception) { }
+            const string why = "the host was saving or loading; switch it again";
+            Once("toggles-refused-" + id + guid, "Co-op: toggle " + guid + " for " + id + " not switched on the host: " + why);
+            Session.SendGame("toggles.state", new Dictionary<string, string> { { "unit", id }, { "guid", guid }, { "on", hostOn ? "1" : "0" }, { "why", why }, { "follow", "1" } });
+        }
+
+        /// <summary>
+        /// Owner: the host has the toggle off while this copy has it on (refused there): switch it off here too. With
+        /// "follow" (the host could not take the click at all, #110) this copy takes the host's state in both
+        /// directions, so a lost "off" does not leave the toggle on at the host only.
+        /// </summary>
         void TogglesState(Dictionary<string, string> v)
         {
             string id = Value(v, "unit");
-            if (!InGame || Session.OwnerOf(id) != Session.LocalId || Value(v, "on") == "1") return;
+            bool hostOn = Value(v, "on") == "1";
+            if (!InGame || Session.OwnerOf(id) != Session.LocalId || (hostOn && Value(v, "follow") != "1")) return;
             var toggle = TogglesFind(FindUnit(id), Value(v, "guid"));
-            if (toggle == null || !toggle.IsOn) return;
+            if (toggle == null || toggle.IsOn == hostOn) return;
             ApplyingRemote = true;
-            try { toggle.IsOn = false; }
+            try { toggle.IsOn = hostOn; }
             catch (Exception) { }
             finally { ApplyingRemote = false; }
             string why = Value(v, "why");
-            FeedbackSay("toggle-" + id, "Co-op: " + toggle.Owner.Unit.CharacterName + ": " + toggle.Blueprint.name + " is off on the host" + (why != "" ? " (" + why + ")" : "") + "; switched off here too");
+            FeedbackSay("toggle-" + id, "Co-op: " + toggle.Owner.Unit.CharacterName + ": " + toggle.Blueprint.name + " is " + (hostOn ? "on" : "off") + " on the host" + (why != "" ? " (" + why + ")" : "") + "; switched " + (hostOn ? "on" : "off") + " here too");
+            if (Value(v, "follow") == "1") FeedbackShow("Co-op: not done on the host - " + toggle.Blueprint.name + ": " + why);
         }
 
         /// <summary>Bot: "toggle &lt;member&gt; &lt;name part&gt; on|off" (as a click would) and "toggle-is &lt;member&gt; &lt;name part&gt; on|off".</summary>
