@@ -1,0 +1,22 @@
+# Scenario: spellcast-variant (issue #196, step 3 of #16) - a variant player 2 casts (a spell that opens a list of
+#   choices, such as a protection spell with one entry per energy type, or a class ability with variants) is cast
+#   on the host as the same variant and spends the same slot or resource.
+# features: spellcast
+# Needs: a save where party member 1 is controlled by the joined player and has a ready spell or a class ability
+#   with variants. Change the 1 to that member and "a" to a part of the VARIANT's blueprint name (it must be
+#   castable on oneself or, with an enemy near, on an enemy). Switch "Spell casts keep metamagic" on (default) on
+#   both copies. Without such a spell or ability cast-variant answers "skip: ..." and the rest is SKIPped.
+# Passing: every step PASS. For a spellbook variant the spell-slots lines agree before and after the cast (both
+#   copies spent the same slot); for a class ability they only show that nothing else moved, and the castcheck
+#   keys (scenario castcheck) show the ability's uses. Before this step the host refused the cast ("could not find
+#   ability"). The host's log has "Co-op: a relayed variant was rebuilt from this copy's own spell or ability"
+#   once. A line "Co-op: spell cast: ... was not done on this copy: <reason>" in the host's log is a failure.
+H spell-slots 1
+C spell-slots 1
+expect-same slots
+C cast-variant 1 a
+wait 6
+H spell-slots 1
+C spell-slots 1
+expect-same slots
+expect-instep 20
