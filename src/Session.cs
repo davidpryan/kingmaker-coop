@@ -530,7 +530,7 @@ namespace KingmakerCoop
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
             _byeReason = "";
             _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear();
-            _hostLoading = false; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
+            _hostLoading = false; _hostAwaySince = -1; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
             _net = null;
             Warnings.Clear(); _lastResync.Clear();
             Mode = SessionMode.Offline;
@@ -1140,7 +1140,7 @@ namespace KingmakerCoop
                     if (m.Text == RepairDataTopic) { if (_welcomed) OnRepairData(m.Values); break; }
                     if (m.Text == RepairAskTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { if (_welcomed) OnRecoverMessage(m.Text, m.Values, HostId, _hostConn); break; }
-                    if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(_hostPeer, m.Values); break; }
+                    if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteAlive(_hostPeer, m.Values); break; }
                     if (m.Text == RefusedTopic) { if (!_welcomed || !NoteRefusal(m.Values)) break; }
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
@@ -2260,6 +2260,13 @@ namespace KingmakerCoop
         public double PlayerLostSeconds = 45, PlayerLostLoadingSeconds = 300;
         /// <summary>Client, after losing the host: first try after, time between tries, for how long, and how long one try may take.</summary>
         public double RejoinFirstSeconds = 2, RejoinEverySeconds = 10, RejoinForSeconds = 180, RejoinAttemptSeconds = 40;
+        /// <summary>Client (#31): after RejoinForSeconds, keep trying every RejoinSlowEverySeconds until RejoinSlowForSeconds
+        /// after the first try (a host restarting its game and loading a save takes longer than 3 minutes). 0 = no slow tries.</summary>
+        public double RejoinSlowEverySeconds = 30, RejoinSlowForSeconds = 900;
+        /// <summary>Client (#71): a host whose keep-alives have said "not in a game" (main menu, or a load) for this long
+        /// counts as gone: this copy plays on alone (Rejoin stays offered). 0 = never.</summary>
+        public double HostAwaySeconds = 600;
+        double _hostAwaySince = -1, _rejoinSlowUntil;
         /// <summary>Host: a known player's old connection that has been quiet this long is replaced by their new one.</summary>
         const double StaleCopySeconds = 6;
         const int MaxRemembered = 32;
@@ -2278,6 +2285,8 @@ namespace KingmakerCoop
 
         Func<ITransport> _rejoinFactory;
         double _nextRejoinAt, _rejoinUntil, _attemptStartedAt, _lastHeardHost;
+        /// <summary>Client: reconnecting is past its first RejoinForSeconds and tries at the slower rate now (#31).</summary>
+        public bool RejoiningSlowly { get { return Rejoining && _now >= _rejoinUntil; } }
         double _backInGameAt;   // when this copy last came out of a loading screen (host or client)
         bool _hostLoading, _quietShown;
         bool? _sentAliveInGame;
@@ -2305,7 +2314,7 @@ namespace KingmakerCoop
             if (!CanRejoin) return;
             Rejoining = true;
             RejoinAttempts = 0;
-            _rejoinUntil = _now + RejoinForSeconds;
+            _rejoinUntil = _now + RejoinForSeconds; _rejoinSlowUntil = _now + Math.Max(RejoinForSeconds, RejoinSlowForSeconds);
             _nextRejoinAt = _now;
             LeaveNotice = "Rejoining " + RejoinTarget + "...";
             RejoinTick();
@@ -2341,13 +2350,28 @@ namespace KingmakerCoop
             catch (Exception ex) { _game.Log("Co-op: could not say goodbye: " + ex.Message); }
         }
 
+        /// <summary>Client (#71): the host has said "not in a game" (main menu, or loading) for HostAwaySeconds. It is still
+        /// there, so this is not a lost connection: say goodbye and play on alone, no automatic reconnecting (it would join a
+        /// host at the menu again); Rejoin stays offered.</summary>
+        void HostAway()
+        {
+            int secs = (int)(_now - _hostAwaySince);
+            string span = secs >= 120 ? (secs / 60) + " min" : secs + " s";
+            LoseHost(true, "", "the host was out of the game for " + span);
+            LeaveNotice = "The host has been at the main menu (or loading) for " + span + ", so you play on alone. Your characters are under your control again; you can keep playing or save."
+                + (_rejoinFactory != null ? " Press Rejoin when the host is back in the game." : "");
+            Status = "The host is at the main menu";
+            LastProblem = LeaveNotice;
+            _game.Log("Co-op: " + LeaveNotice);
+        }
+
         /// <summary>Client: the host is gone. Play on alone at once; after a lost (not closed) connection, try to get back.</summary>
-        void LoseHost(bool clean, string why)
+        void LoseHost(bool clean, string why, string bye = null)
         {
             if (Mode != SessionMode.Client) return;
             bool retry = !clean && _rejoinFactory != null;
             if (clean) CancelRejoin();   // a host that says goodbye is not chased; Rejoin stays offered
-            _byeReason = clean ? "" : "lost the connection";
+            _byeReason = bye ?? (clean ? "" : "lost the connection");
             StopFor(clean ? "the host left the session" : "lost the host: " + why);   // no more corrections; every order runs here again; the goodbye tells a host that is still there
             LeaveNotice = (clean
                     ? "The host left the session" + (string.IsNullOrEmpty(why) ? "" : " (" + why + ")")
@@ -2355,12 +2379,12 @@ namespace KingmakerCoop
                 + ". Your characters are under your control again; you can keep playing or save."
                 + (clean && _rejoinFactory != null ? " Press Rejoin when the host is back." : "");
             Status = clean ? "The host left the session" : "Lost connection to the host";
-            _game.Log("Co-op: " + LeaveNotice);
+            if (bye == null) _game.Log("Co-op: " + LeaveNotice);   // a caller with its own goodbye logs its own line
             LastProblem = LeaveNotice;
             if (!retry) return;
             Rejoining = true;
             RejoinAttempts = 0;
-            _rejoinUntil = _now + RejoinForSeconds;
+            _rejoinUntil = _now + RejoinForSeconds; _rejoinSlowUntil = _now + Math.Max(RejoinForSeconds, RejoinSlowForSeconds);
             _nextRejoinAt = _now + RejoinFirstSeconds;
             RefreshPhase();
         }
@@ -2472,6 +2496,7 @@ namespace KingmakerCoop
             double silent = _now - Math.Max(_lastHeardHost, _backInGameAt);
             double lost = _hostLoading || !inGame ? HostLostLoadingSeconds : HostLostSeconds;
             if (silent > lost) { LoseHost(false, "no word from the host for " + (int)silent + " s"); return; }
+            if (HostAwaySeconds > 0 && _hostAwaySince >= 0 && _now - _hostAwaySince > HostAwaySeconds) { HostAway(); return; }
             if (silent > HostQuietSeconds)
             {
                 _quietShown = true;
@@ -2495,7 +2520,8 @@ namespace KingmakerCoop
         void RejoinTick()
         {
             if (!Rejoining || _rejoinFactory == null) return;
-            if (_now >= _rejoinUntil)
+            bool slow = _now >= _rejoinUntil;
+            if (slow && (RejoinSlowEverySeconds <= 0 || _now >= _rejoinSlowUntil))
             {
                 Rejoining = false;
                 LeaveNotice = "Could not reach the host again (" + RejoinAttempts + " attempt" + (RejoinAttempts == 1 ? "" : "s") + "). You are playing on your own; press Rejoin to try again.";
@@ -2503,12 +2529,14 @@ namespace KingmakerCoop
                 return;
             }
             if (_now < _nextRejoinAt) return;
-            _nextRejoinAt = _now + RejoinEverySeconds;
+            _nextRejoinAt = _now + (slow ? RejoinSlowEverySeconds : RejoinEverySeconds);
             RejoinAttempts++;
             _game.Log("Co-op: reconnecting to " + RejoinTarget + " (attempt " + RejoinAttempts + ")");
             ITransport attempt = _rejoinFactory();
             BeginJoin(attempt, _localName, "Reconnecting to the host (attempt " + RejoinAttempts + ")...");
-            LeaveNotice = "Lost connection to the host — trying to reconnect (attempt " + RejoinAttempts + "). Meanwhile your characters are yours to control.";
+            LeaveNotice = slow
+                ? "Waiting for the host to come back: trying every " + (int)RejoinSlowEverySeconds + " s for up to " + (int)Math.Ceiling((_rejoinSlowUntil - _now) / 60) + " more min (attempt " + RejoinAttempts + "). Meanwhile your characters are yours to control; \"Stop trying to reconnect\" ends it."
+                : "Lost connection to the host — trying to reconnect (attempt " + RejoinAttempts + "). Meanwhile your characters are yours to control.";
         }
 
         static string Clean(string name)
