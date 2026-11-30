@@ -216,6 +216,7 @@ namespace KingmakerCoop
             try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
             try { TravelsaveTick(session); } catch (Exception ex) { Once("travelsave-tick", "Co-op: travel-save line failed: " + ex.Message); }   // thread "travelsave" (#187)
             try { AbilTick(session); } catch (Exception ex) { Once("abil-tick", "Co-op: ability damage is not sent or set: " + ex.Message); }   // thread "abil" (#219)
+            try { MaptravelTick(session); } catch (Exception ex) { Once("maptravel-tick", "Co-op: world-map travel notices failed: " + ex.Message); }   // thread "maptravel" (#149)
             try { CampnoteTick(session); } catch (Exception ex) { Once("campnote-tick", "Co-op: camp notices failed: " + ex.Message); }   // thread "campnote" (#212)
             try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
@@ -1709,7 +1710,8 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             if (topic == "exit") { if (Session.Mode == SessionMode.Host) ApplyExitRequest(v, fromPlayer); return; }
             if (topic == "map.travel") { if (Session.Mode == SessionMode.Host) ApplyMapRequest(v, fromPlayer); return; }
-            if (topic == "map.answer") { if (Session.Mode == SessionMode.Client) Log("World map " + Value(v, "kind") + ", the host answered: " + Value(v, "result")); return; }
+            if (topic == "map.state") { if (Session.Mode == SessionMode.Client) MaptravelHeard(v); return; }   // thread "maptravel" (#149)
+            if (topic == "map.answer") { if (Session.Mode == SessionMode.Client) MaptravelAnswer(v); if (Session.Mode == SessionMode.Client) Log("World map " + Value(v, "kind") + ", the host answered: " + Value(v, "result")); return; }
 
             if (topic == "exit.answer")
             {
@@ -2400,6 +2402,7 @@ namespace KingmakerCoop
             string key = string.Join("|", v.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + "=" + kv.Value).ToArray());
             if (key == _lastMapAskKey && Time.realtimeSinceStartup - _lastMapAsk < 1f) return;
             _lastMapAsk = Time.realtimeSinceStartup; _lastMapAskKey = key;
+            if (MaptravelRefuseClick(v, what)) return;   // thread "maptravel" (#149): the host's party is already travelling
             Log("World map: " + what + " clicked here; the host leads travel, asking the host");
             Session.SendGame("map.travel", v);
         }
@@ -2424,10 +2427,11 @@ namespace KingmakerCoop
             var rules = Kingmaker.Globalmap.GlobalMapRules.Instance;
             string kind = Value(v, "kind");
             string result = MapBusy(rules, kind == "encounter");
+            if (result == null) result = MaptravelHostRefusal(rules, kind);   // thread "maptravel" (#149): no turning round a travelling party
             if (result == null) result = DoMapRequest(rules, kind, v);
             Log("World map " + kind + " asked for by " + Session.PlayerName(fromPlayer) + ": " + result);
             FeedbackAnswerFailed(fromPlayer, "world map", result);
-            Session.SendGame("map.answer", new Dictionary<string, string> { { "kind", kind }, { "result", result } });
+            Session.SendGame("map.answer", new Dictionary<string, string> { { "kind", kind }, { "result", result }, { "by", fromPlayer.ToString(System.Globalization.CultureInfo.InvariantCulture) } });
         }
 
         /// <summary>Host: the same calls the host's own clicks end in (GlobalMapMessageBox.Accept, the marker, the compass, the buttons).</summary>
@@ -2667,6 +2671,7 @@ namespace KingmakerCoop
             { string dlgcross = DlgcrossBotAction(w, session); if (dlgcross != null) return dlgcross; }   // thread "dlgcross" (#148)
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
             { string travelsave = TravelsaveBotAction(w, session); if (travelsave != null) return travelsave; }   // thread "travelsave" (#187)
+            { string maptravel = MaptravelBotAction(w, session); if (maptravel != null) return maptravel; }   // thread "maptravel" (#149)
             { string campnote = CampnoteBotAction(w, session); if (campnote != null) return campnote; }   // thread "campnote" (#212)
             { string localrefuse = LocalRefuseBotAction(w, session); if (localrefuse != null) return localrefuse; }   // thread "localrefuse" (#38)
             { string copyitem = CopyitemBotAction(w, session); if (copyitem != null) return copyitem; }   // thread "copyitem" (#90)
