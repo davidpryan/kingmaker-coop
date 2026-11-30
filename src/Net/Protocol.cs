@@ -202,7 +202,7 @@ namespace KingmakerCoop.Net
         public static string ProtocolRefusalText(string hostVersion, int hostProtocol, string joinerVersion, int joinerProtocol)
         {
             return "the host runs co-op mod " + (string.IsNullOrEmpty(hostVersion) ? "" : hostVersion + " ") + "(protocol " + hostProtocol + "), your copy "
-                + (string.IsNullOrEmpty(joinerVersion) ? "" : "is " + joinerVersion + " ") + "(protocol " + joinerProtocol + "), an " + (joinerProtocol < hostProtocol ? "older" : "newer")
+                + (string.IsNullOrEmpty(joinerVersion) ? "" : "is " + joinerVersion + " ") + "(protocol " + joinerProtocol + "), " + (joinerProtocol < hostProtocol ? "an older" : "a newer")
                 + " build that cannot talk to it: install the same zip on both computers, then join again.";
         }
         public const int DefaultPort = 7777;

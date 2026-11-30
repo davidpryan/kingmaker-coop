@@ -221,6 +221,7 @@ namespace KingmakerCoop.Net
             double now = Now;
 
             if (_waitingForLobby) { CheckLobby(now); if (_waitingForLobby || _disposed) return; }
+            if (!_isHost && _host == 0) return;   // a joiner refused at the lobby (issue #121): nothing is read, accepted or sent
 
             ulong from;
             byte[] packet;
