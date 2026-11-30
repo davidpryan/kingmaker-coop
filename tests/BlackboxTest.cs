@@ -61,6 +61,7 @@ static class BlackboxTest
             Logs_zip_budget();
             Names_hidden();
             Cost();
+            Reconnect_attempts_keep_the_dropped_session();
         }
         catch (Exception ex) { Check(false, "no exception escapes the blackbox tests (" + ex + ")"); }
         finally
@@ -77,6 +78,44 @@ static class BlackboxTest
     }
 
     static string _hostFile, _clientFile;
+
+    // ---------------------------------------------------------------- issue #64: reconnect attempts must not prune the session that dropped
+    // In-memory link and simulated clock (no ports). The host leaves; the client presses Rejoin and tries for 60 s
+    // against a host that is gone (every attempt's link reports the connection lost at once).
+    static void Reconnect_attempts_keep_the_dropped_session()
+    {
+        string folder = NewFolder("rejoin");
+        Blackbox.Folder = folder; Blackbox.KeepSessions = 5; Blackbox.SegmentBytes = 10L * 1024 * 1024; Blackbox.SessionBytes = 50L * 1024 * 1024;
+        FeatureSwitches.Set(FeatureSwitches.Recording, true);
+        var hg = new FakeGame("bb-rj-h"); var cg = new FakeGame("bb-rj-c");
+        var host = new Session(hg) { AutoSendSaves = false }; var c = new Session(cg);
+        MemLink[] pair = MemLink.Pair();
+        int attempts = 0;
+        Func<ITransport> dead = () =>
+        {
+            attempts++;
+            var l = new MemLink { Up = false }; l.Other = new MemLink(); l.OtherConn = 1;
+            l.In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = 0, Text = "refused" });
+            return l;
+        };
+        host.StartHost(pair[0], "Hosty", "hosting");
+        c.Join(pair[1], "Cleo", "joining", dead, "mem");
+        for (int i = 0; i < 200 && !c.Welcomed; i++) { host.Update(Dt); c.Update(Dt); }
+        Check(c.Welcomed, "rejoin: the client is welcomed over the in-memory link");
+        for (int i = 0; i < 40; i++) { host.Update(Dt); c.Update(Dt); }
+        string sessionRec = c.Recorder != null ? c.Recorder.SessionKeyName : "";
+        Check(sessionRec != "", "rejoin: the client's session is recorded");
+        host.Stop();
+        for (int i = 0; i < 20; i++) c.Update(Dt);
+        if (!c.Rejoining) c.Rejoin();
+        for (double t = 0; t < 60; t += 0.5) c.Update(0.5f);
+        Check(attempts >= 5, "rejoin: the client tried to reconnect at least 5 times (" + attempts + ")");
+        var keys = Blackbox.Sessions(folder).Select(kv => kv.Key).ToList();
+        Check(keys.Contains(sessionRec), "rejoin: the recording of the session that dropped is still there after " + attempts + " attempts (" + keys.Count + " recordings in the folder)");
+        int contactless = keys.Count(k => k.Contains("-client-") && k != sessionRec);
+        Check(contactless >= 1 && contactless <= 2, "rejoin: of the failed attempts only the newest recording (and the one open now) stay (" + contactless + ")");
+        c.Stop();
+    }
 
     // ---------------------------------------------------------------- a real session over TCP with simulated lag
     static void Session_recorded_under_lag()

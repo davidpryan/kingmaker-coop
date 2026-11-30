@@ -319,6 +319,7 @@ namespace KingmakerCoop
         public RecordingNames Names { get { return _names; } }
         Dictionary<string, string> _lastDigest;
         int _digestsSinceFull;
+        bool _contact;   // something came in from the other side (a Recv record): a session, not only an attempt
 
         public bool Active { get; private set; }
         public string Problem { get; private set; }
@@ -463,6 +464,7 @@ namespace KingmakerCoop
             _fs.Write(h, 0, h.Length);
             if (stored > 0) _fs.Write(payload, 0, stored);
             _fs.Write(_tail, 0, 4);
+            if (kind == RecKind.Recv) _contact = true;
             if (stored == full && full > 0 && message) _lastPayload = original;
             _segBytes += need; BytesWritten += need; Records++;
             int last = _segments.Count - 1;
@@ -527,6 +529,27 @@ namespace KingmakerCoop
                 _fs = null;
             }
             if (ReferenceEquals(Blackbox.Current, this)) Blackbox.Current = null;
+            if (!_contact && Role == "client") KeepOnlyThisAttempt();
+        }
+
+        // Issue #64: every reconnect attempt opens a recording, and opening prunes the folder to KeepSessions. Attempts
+        // that never heard from the other side would push the recording of the session that dropped out of the folder.
+        // So of the client recordings with no contact that this copy closed, only the newest stays (one failed attempt still
+        // shows how it failed); the older one is deleted when the next one closes.
+        static readonly object _attemptLock = new object();
+        static List<string> _lastAttemptFiles;
+
+        void KeepOnlyThisAttempt()
+        {
+            try
+            {
+                List<string> older;
+                lock (_attemptLock) { older = _lastAttemptFiles; _lastAttemptFiles = _segments.Select(s => s.Key).ToList(); }
+                if (older == null) return;
+                foreach (string f in older)
+                    if (!_segments.Any(s => s.Key == f) && string.Equals(Path.GetDirectoryName(f), Path.GetDirectoryName(Path.Combine(_folder, "x")), StringComparison.Ordinal)) try { File.Delete(f); } catch (Exception) { }
+            }
+            catch (Exception) { }
         }
 
         void Fail(Exception ex)
