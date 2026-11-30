@@ -1855,6 +1855,65 @@ static class PrecheckTest {
 
     static bool Has(List<PrecheckLine> lines, int mark, string text) { return lines.Any(l => l.Mark == mark && l.Text.Contains(text)); }
 
+    // Issue #43: other mods by id, and the fingerprint of the game's content (blueprint ids).
+    static void RunContent()
+    {
+        string fp = ContentRules.Fingerprint(new[] { "b2", "a1", "c3" });
+        Check(fp.StartsWith("3:") && fp.Length == 18 && fp == ContentRules.Fingerprint(new List<string> { "c3", "b2", "a1" }) && fp != ContentRules.Fingerprint(new[] { "a1", "b2", "c4" }) && fp != ContentRules.Fingerprint(new[] { "a1", "b2", "c3", "d4" })
+            && ContentRules.Fingerprint(new[] { "ab", "c" }) != ContentRules.Fingerprint(new[] { "a", "bc" }) && ContentRules.Fingerprint(null) == "0:cbf29ce484222325" && ContentRules.CountOf(fp) == 3 && ContentRules.CountOf("") == -1 && ContentRules.CountOf("x:1") == -1,
+            "content: the fingerprint is count:hash, independent of order, and changes with any id (" + fp + ")");
+        var many = new List<string>(); for (int i = 0; i < 100000; i++) many.Add(i.ToString("x32"));
+        var sw = System.Diagnostics.Stopwatch.StartNew(); string big = ContentRules.Fingerprint(many); sw.Stop();
+        Check(big.StartsWith("100000:") && sw.ElapsedMilliseconds < 5000, "content: 100000 ids are fingerprinted in " + sw.ElapsedMilliseconds + " ms");
+        Check(ContentRules.Faked(fp, 0) == fp && ContentRules.Faked(fp, 5) == "8:fake5" && ContentRules.Faked("", 5) == "", "content: the bot's fake changes count and fingerprint, and nothing when there is no fact");
+
+        // mods by id
+        var diff = ContentRules.Diff(new[] { "TurnBased 1.0.9", "BagOfTricks 1.14", "Same 1.0", "My Mod 2" }, new[] { "BagOfTricks 1.15", "Same 1.0", "Extra 0.1" });
+        Check(diff.Count == 4 && diff[0][0] == "BagOfTricks" && diff[0][1] == "1.14" && diff[0][2] == "1.15" && diff[1][0] == "Extra" && diff[1][1] == null && diff[1][2] == "0.1" && diff[2][0] == "My Mod" && diff[2][1] == "2" && diff[2][2] == null && diff[3][0] == "TurnBased",
+            "content: mods are matched by id (the version is the last word); a mod at two versions is one entry");
+        var notes = ContentRules.JoinNotes(new[] { "TurnBased 1.0.9", "BagOfTricks 1.14" }, new[] { "BagOfTricks 1.15", "Extra 0.1" }, "Bob");
+        Check(notes.Count == 3 && notes[0] == "other mods at another version: BagOfTricks (host 1.14, Bob 1.15)" && notes[1] == "only the host has: TurnBased 1.0.9" && notes[2] == "only Bob has: Extra 0.1", "content: the join warning names a version difference once (" + string.Join(" | ", notes.ToArray()) + ")");
+        Check(ContentRules.JoinNotes(new[] { "A 1" }, new[] { "A 1" }, "Bob").Count == 0 && ContentRules.JoinNotes(null, null, "Bob").Count == 0, "content: equal lists (or none) give no join note");
+        var lots = new List<string>(); for (int i = 0; i < 12; i++) lots.Add("Mod" + i.ToString("00") + " 1");
+        notes = ContentRules.JoinNotes(lots, null, "Bob");
+        Check(notes.Count == 1 && notes[0].EndsWith("Mod07 1...") && !notes[0].Contains("Mod08"), "content: a join note lists at most " + ContentRules.JoinCap + " names");
+        Check(ContentRules.KindOf("BagOfTricks") == "" && ContentRules.KindOf(null) == "", "content: the table of known mods is empty, so no mod gets a kind");
+
+        // local lines
+        var f = Facts();
+        var local = PrecheckRules.Local(f, false);
+        Check(Has(local, PrecheckLine.Note, "Other mods: not read") && Has(local, PrecheckLine.Note, "Game content: not read yet") && PrecheckRules.Summary(local) == "Ready", "content: facts not read are information");
+        f["mods"] = "BagOfTricks 1.14\nTurnBased 1.0.9"; f["modsn"] = "2"; f["bp"] = "41234:00ff00ff00ff00ff";
+        local = PrecheckRules.Local(f, false);
+        Check(Has(local, PrecheckLine.Note, "Other mods (2): BagOfTricks 1.14, TurnBased 1.0.9") && Has(local, PrecheckLine.Fine, "Game content: 41234 blueprints, fingerprint 00ff00ff00ff00ff") && PrecheckRules.Summary(local) == "Ready", "content: the local lines list the other mods and the fingerprint; other mods are not a problem by themselves");
+        f["mods"] = ""; f["modsn"] = "0";
+        Check(Has(PrecheckRules.Local(f, false), PrecheckLine.Fine, "Other mods: none"), "content: no other mods is an OK line");
+
+        // comparison
+        var mine = Facts(); var theirs = Facts();
+        var cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(!cmp.Any(l => l.Text.Contains("ontent") || l.Text.Contains("ther mod")), "content: two copies that send nothing (older builds) get no line");
+        mine["bp"] = "41234:00ff00ff00ff00ff"; mine["mods"] = "BagOfTricks 1.14\nTurnBased 1.0.9"; mine["modsn"] = "2";
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(Has(cmp, PrecheckLine.Note, "Game content could not be compared with Bob (not read there)") && !cmp.Any(l => l.Text.Contains("ther mod")) && PrecheckRules.Summary(cmp) == "Ready", "content: an older build on the other side is information; its missing mod list is not read as 'no mods'");
+        theirs["bp"] = mine["bp"]; theirs["mods"] = mine["mods"]; theirs["modsn"] = "2";
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(Has(cmp, PrecheckLine.Fine, "Same game content as Bob (41234 blueprints)") && Has(cmp, PrecheckLine.Fine, "Same other mods as Bob (2)") && PrecheckRules.Summary(cmp) == "Ready", "content: the same fingerprint and mods are two OK lines");
+        theirs["bp"] = "41250:1111111111111111";
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(cmp.Count(l => l.Mark == PrecheckLine.Fix) == 1 && cmp.Any(l => l.Strong && l.Text.StartsWith("IMPORTANT: game content differs (41234 blueprints here, 41250 for Bob)") && l.Text.Contains("Use the same mods, same versions, on both"))
+            && PrecheckRules.Summary(cmp) == "Fix: game content differs (41234 / 41250 blueprints)", "content: another fingerprint is one strong problem (" + PrecheckRules.Summary(cmp) + ")");
+        theirs["bp"] = "41234:1111111111111111";
+        Check(PrecheckRules.Compare(mine, theirs, "Bob").Any(l => l.Strong && l.Text.Contains("same number, other ids")), "content: the same count with other ids is still a difference");
+        theirs["bp"] = mine["bp"]; theirs["mods"] = "BagOfTricks 1.15\nExtra 0.1"; theirs["modsn"] = "2";
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(Has(cmp, PrecheckLine.Note, "Other mod BagOfTricks: 1.14 here, 1.15 for Bob") && Has(cmp, PrecheckLine.Note, "Other mod Extra 0.1: Bob only") && Has(cmp, PrecheckLine.Note, "Other mod TurnBased 1.0.9: here only") && Has(cmp, PrecheckLine.Note, "Other mods differ in 3 places")
+            && cmp.Count(l => l.Text.Contains("BagOfTricks")) == 1 && !cmp.Any(l => l.Text.Contains("adds content") || l.Text.Contains("cheat")) && PrecheckRules.Summary(cmp) == "Ready",
+            "content: one line per mod id that differs, without kind words, as information while the content is the same");
+        theirs["mods"] = ""; theirs["modsn"] = "0"; mine["mods"] = ""; mine["modsn"] = "0";
+        Check(Has(PrecheckRules.Compare(mine, theirs, "Bob"), PrecheckLine.Fine, "Same other mods as Bob (none)"), "content: no other mods on both copies is an OK line");
+    }
+
     public static int Run() {
         // ---- local rules
         var f = Facts();
@@ -1910,6 +1969,7 @@ static class PrecheckTest {
         Check(PrecheckRules.Phase("x", "InStep", false).Mark == PrecheckLine.Fine && PrecheckRules.Phase("x", "Settling", false).Mark == PrecheckLine.Fix && PrecheckRules.Phase("h", "Hosting", true).Mark == PrecheckLine.Fine,
             "a player must be InStep, the host Hosting");
 
+        RunContent();   // issue #43
         // ---- offline: local only, at once
         var lone = new PrecheckExchange(new Session(new FakeGame("pl")), () => Clock) { LocalFacts = () => Facts() };
         Check(lone.Start(false) && !lone.Running && lone.Summary == "Ready" && lone.Runs == 1, "before joining the check is local and ends at once (" + lone.Summary + ")");
@@ -1960,6 +2020,15 @@ static class PrecheckTest {
             hg.Check.Start(lag); cg.Check.Start(lag);
             Fast(4, sh, sc);
             Check(!hg.Check.Running && !cg.Check.Running && hg.Check.Runs == 3 && cg.Check.Runs == 3 && hg.Check.Summary == "Ready" && cg.Check.Summary == "Ready", tag + "both pressing at once ends once on each copy, well within the time limit (" + hg.Check.Summary + " | " + cg.Check.Summary + ")");
+
+            // issue #43: the client's game has other content (a content mod on one computer only)
+            hostFacts["bp"] = "41234:00ff00ff00ff00ff"; hostFacts["modsn"] = "0"; clientFacts["bp"] = ContentRules.Faked(hostFacts["bp"], 16); clientFacts["modsn"] = "1"; clientFacts["mods"] = "SomeContent 1.2";
+            Check(hg.Check.Start(lag), tag + "the host starts a check with other content on the client");
+            Fast(4, sh, sc);
+            Check(hg.Check.Summary.StartsWith("Fix: game content differs (41234 / 41250 blueprints)") && cg.Check.Summary.StartsWith("Fix: game content differs (41250 / 41234 blueprints)")
+                && Has(hg.Check.Lines, PrecheckLine.Note, "Other mod SomeContent 1.2: C only") && Has(cg.Check.Lines, PrecheckLine.Note, "Other mod SomeContent 1.2: here only"),
+                tag + "both copies report the different game content first and name the mod (host: " + hg.Check.Summary + " | client: " + cg.Check.Summary + ")");
+            foreach (var d in new[] { hostFacts, clientFacts }) { d.Remove("bp"); d.Remove("modsn"); d.Remove("mods"); }
 
             // an older client that does not answer
             cg.Check = null;

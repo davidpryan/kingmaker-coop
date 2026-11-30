@@ -136,6 +136,7 @@ namespace KingmakerCoop
             v["autoend"] = autoend == null ? "" : autoend.Value ? "on" : "off";
             try { v["dlc"] = string.Join(",", DlcsaveDlcs().ToArray()); v["dlcwhy"] = string.Join("\n", DlcsaveReasons().ToArray()); }
             catch (Exception) { v["dlc"] = ""; v["dlcwhy"] = ""; }
+            PrecheckContent(v);   // issue #43
             try
             {
                 int[] hooks = PrecheckHooks != null ? PrecheckHooks() : null;
@@ -201,6 +202,49 @@ namespace KingmakerCoop
             _precheckBuild = hash;
             return hash;
         }
+
+        string _precheckBp = "";
+        int _precheckBpCount = -1;
+        int _precheckBpFake;
+
+        /// <summary>
+        /// Issue #43: this copy's other mods and a fingerprint of the game's blueprint library (the ids in
+        /// ResourcesLibrary.LibraryObject.BlueprintsByAssetId). Computed again only when the number of blueprints
+        /// changes; the time it took is logged. Report only.
+        /// </summary>
+        void PrecheckContent(Dictionary<string, string> v)
+        {
+            v["mods"] = ""; v["modsn"] = ""; v["bp"] = "";
+            try { List<string> mods = OtherMods; v["mods"] = string.Join("\n", mods.ToArray()); v["modsn"] = mods.Count.ToString(System.Globalization.CultureInfo.InvariantCulture); }
+            catch (Exception ex) { Once("precheck-mods", "Co-op: could not list the other mods for the check: " + ex.Message); }
+            try
+            {
+                ICollection<string> ids = PrecheckBlueprintIds();
+                if (ids != null && ids.Count > 0)
+                {
+                    if (ids.Count != _precheckBpCount)
+                    {
+                        var sw = System.Diagnostics.Stopwatch.StartNew();
+                        _precheckBp = ContentRules.Fingerprint(ids);
+                        _precheckBpCount = ids.Count;
+                        Log("Co-op: game content fingerprint " + _precheckBp + " (" + sw.ElapsedMilliseconds + " ms)");
+                    }
+                    v["bp"] = ContentRules.Faked(_precheckBp, _precheckBpFake);
+                }
+            }
+            catch (Exception ex) { Once("precheck-bp", "Co-op: could not fingerprint the game's content for the check: " + ex.Message); }
+        }
+
+#if !COOP_STUBS
+        static ICollection<string> PrecheckBlueprintIds()
+        {
+            LibraryScriptableObject library = ResourcesLibrary.LibraryObject;
+            Dictionary<string, BlueprintScriptableObject> all = library != null ? library.BlueprintsByAssetId : null;
+            return all != null ? all.Keys : null;
+        }
+#else
+        static ICollection<string> PrecheckBlueprintIds() { return null; }
+#endif
 
         static string PrecheckSavePath()
         {
@@ -283,6 +327,7 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// "precheck-bp-fake n" makes this copy report other game content (issue #43; "precheck-bp-fake 0" undoes it).
         /// Bot actions, on either copy and outside a game too: "precheck" starts a check (on both copies once joined)
         /// and returns the summary when it ends at once; "precheck-result" gives the newest summary; "precheck-expect
         /// ready" passes when the newest finished result is Ready, "precheck-expect ready-or-slow" also when its only
@@ -292,6 +337,15 @@ namespace KingmakerCoop
         string BotPrecheck(string[] w, Session session)
         {
             if (w == null || w.Length == 0 || !w[0].StartsWith("precheck", StringComparison.Ordinal)) return null;
+            if (w[0] == "precheck-bp-fake")
+            {
+                // Issue #43, test bot only: this copy reports n more blueprints and another fingerprint from the next
+                // check on (0 or nothing: the real one again). Nothing in the game changes.
+                int n = 0;
+                if (w.Length > 1 && !int.TryParse(w[1], out n)) return "fail: precheck-bp-fake <number>";
+                _precheckBpFake = n;
+                return "ok: this copy's reported game content is " + (n == 0 ? "the real one" : "faked (" + n + " more blueprints) until 'precheck-bp-fake 0'");
+            }
             PrecheckExchange x = PrecheckNow;
             if (x == null) return "fail: no session object";
             if (w[0] == "precheck")
