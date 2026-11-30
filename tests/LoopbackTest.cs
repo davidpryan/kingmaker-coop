@@ -726,7 +726,8 @@ static class LeaveTest {
             Fast(9, host, c);
             Check(c.Welcomed && c.LeaveNotice.StartsWith("No word from the host"), "after a few quiet seconds the window says so, and nothing else changes yet (" + c.LeaveNotice + ")");
             Fast(22.5, host, c);
-            Check(c.Mode == SessionMode.Offline && c.Rejoining && c.LeaveNotice.StartsWith("Lost connection to the host — trying to reconnect"), "about 30 s of silence: the client counts the host as gone and says it is reconnecting (" + c.Mode + ", " + c.LeaveNotice + ")");
+            // The reconnect attempt may already have connected (not yet welcomed) by now, more so on a busy machine: accept both.
+            Check((c.Mode == SessionMode.Offline || !c.Welcomed) && c.Rejoining && c.LeaveNotice.StartsWith("Lost connection to the host — trying to reconnect"), "about 30 s of silence: the client counts the host as gone and says it is reconnecting (" + c.Mode + ", " + c.LeaveNotice + ")");
             Check(!c.HostDecidesOutcomes && c.OnLocalCommand("u-main", Move("u-main")) && c.OnLocalCommand("u-amiri", Move("u-amiri")), "meanwhile no host corrections, and every character obeys this player again");
             Check(host.Players.Count == 1 && host.OwnerOf("u-amiri") == Session.HostId && host.LeaveNotice.Contains("Cleo left the session") && host.LeaveNotice.Contains("Amiri"), "the host takes Amiri back and says so (" + host.LeaveNotice + ")");
             Until(() => c.Welcomed, 20, host, c); Fast(1.5, host, c);
