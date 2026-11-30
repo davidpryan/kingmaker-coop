@@ -506,6 +506,7 @@ namespace KingmakerCoop
             Status = status;
             LastProblem = "";
             _attemptStartedAt = _now;
+            _hostAskedUntil = 0;   // #49
             RefreshPhase();
         }
 
@@ -562,6 +563,7 @@ namespace KingmakerCoop
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
             _byeReason = "";
             _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _memoryCampaign = null; _memoryText = null; _memoryCheckAt = 0; _helloAt.Clear(); _strangers.Clear(); _closedConns.Clear();
+            ResetJoinAsks();   // #49
             _hostLoading = false; _hostAwaySince = -1; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
             ResetActivity();   // thread "activity"
             _unknownTopics.Clear(); MixedVersions = false; HostModVersion = "";   // issue #50
@@ -995,6 +997,7 @@ namespace KingmakerCoop
                         IncomingConnections++;
                         _game.Log("Incoming connection" + (string.IsNullOrEmpty(e.Text) ? "" : " from " + e.Text) + " (connection " + e.ConnId + ")");
                         _closedConns.Remove(e.ConnId); NoteStranger(e.ConnId, e.Text);
+                        if (!string.IsNullOrEmpty(e.PeerKey)) _connPeerKey[e.ConnId] = e.PeerKey; else _connPeerKey.Remove(e.ConnId);   // #49
                     }
                     if (Mode == SessionMode.Client)
                     {
@@ -1015,10 +1018,11 @@ namespace KingmakerCoop
                             NoteProblem("The host closed the connection before you were let in (it may be running another mod version, or hosting stopped).");
                         }
                     }
-                    else { _strangers.Remove(e.ConnId); DropPlayer(e.ConnId, "the connection closed"); }
+                    else { _strangers.Remove(e.ConnId); AskerLeft(e.ConnId); DropPlayer(e.ConnId, "the connection closed"); _connPeerKey.Remove(e.ConnId); }
                     break;
 
                 case NetEventKind.Data:
+                    if (Mode == SessionMode.Host && _asking.ContainsKey(e.ConnId)) break;   // #49: waiting for the host's answer: nothing it sends is read
                     if (Mode == SessionMode.Host && !_connToPlayer.ContainsKey(e.ConnId) && !StrangerMaySend(e)) break;   // #48: not decoded
                     if (Mode == SessionMode.Host) _heardFrom[e.ConnId] = _now;
                     else _lastHeardHost = _now;
@@ -1117,7 +1121,8 @@ namespace KingmakerCoop
                     RefusalLog("refused " + Clean(m.Text) + " (connection " + conn + "): " + modRefusal);
                     return;
                 }
-                string identity = Identity(m.PlayerKey, m.Text);
+                string identity = IdentityOf(conn, m);
+                if (MustAskHost(identity)) { AskHost(conn, m, identity); return; }   // #49: a public lobby: the host decides first
                 bool keptLiveCopy = DropStaleCopyOf(identity, conn, m.RejoinOf);
                 if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers)
                 {
@@ -1133,6 +1138,7 @@ namespace KingmakerCoop
                 _connToPlayer[conn] = player;
                 Players.Add(player);
                 _playerKeys[player.Id] = identity;
+                _letInIdentities.Add(identity);   // #49: comes back without asking again this session
                 if (!string.IsNullOrEmpty(m.Area)) _playerArea[player.Id] = m.Area; else _playerArea.Remove(player.Id);   // #36
                 _heardFrom[conn] = _now;
                 if (keptLiveCopy) _helloAt[player.Id] = _now;   // #107: may yet turn out to be that copy reconnecting
@@ -1370,6 +1376,7 @@ namespace KingmakerCoop
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
                     if (m.Text == TravelTopic) { OnTravelNote(m.Values); break; }   // #187
                     if (m.Text == MixedVersionsTopic) { OnMixedVersions(m.Values); break; }
+                    if (m.Text == JoinAskTopic) { OnJoinAsked(m.Values); break; }   // #49
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
                     break;
 
@@ -3667,6 +3674,181 @@ namespace KingmakerCoop
             _refusalLogAt = _now; _refusalsUnlogged = 0;
         }
 
+        // ---------------------------------------------------------------- #49: the host lets each joiner of a public lobby in
+        //
+        // A public Steam lobby ("anyone with the join code") is returned by any Steam lobby search for the game, so the
+        // code is no secret. With AskBeforeLettingIn on (the mod window sets it for a public lobby only), a valid Hello
+        // from someone the host has not let in yet is parked: the host's window names them (the name they gave) with
+        // "Let in" and "Refuse"; the joiner is told it waits. Nothing a parked connection sends is read (no pause, no
+        // resync, no answers), exactly like before its Hello. A refusal, or no answer in JoinAskSeconds, is a Reject:
+        // the joined copy's Reject path ends its automatic reconnect (no loop) and keeps the reason on screen.
+        // Not asked again: a player let in during this session, one the host remembers from this campaign (party
+        // memory, #21/#158), and a copy of a player who is still connected. In a Steam lobby the identity is built from
+        // the Steam account the transport reports (NetEvent.PeerKey), not from the key the joiner claims.
+        // The log names connections, never the joiner's name (#79).
+
+        /// <summary>Host: ask before letting a new player in (set by the mod window for a public Steam lobby).</summary>
+        public bool AskBeforeLettingIn;
+        /// <summary>Host: a joiner nobody answered is refused after this long.</summary>
+        public double JoinAskSeconds = 120;
+        /// <summary>Host: a player the host refused is refused again without asking for this long (an asker cannot pester the host).</summary>
+        public double JoinRefusedRememberSeconds = 600;
+        public const string JoinAskTopic = "session.joinask";
+        public const string JoinRefusedText = "The host did not let you in.";
+
+        public class JoinAsk
+        {
+            public int Conn;
+            public string Name;
+            public string Identity;
+            public double Since;
+            public Message Hello;
+        }
+
+        readonly Dictionary<int, JoinAsk> _asking = new Dictionary<int, JoinAsk>();
+        readonly HashSet<string> _letInIdentities = new HashSet<string>();
+        readonly Dictionary<string, double> _joinRefused = new Dictionary<string, double>();
+        readonly Dictionary<int, string> _connPeerKey = new Dictionary<int, string>();
+        double _hostAskedUntil;   // client: the host is asking its player about us until then; the reconnect attempt waits
+
+        /// <summary>Host: the newest line about someone asking to join ("" when none), and a counter the game layer shows each new one by.</summary>
+        public string JoinAskNotice { get; private set; } = "";
+        public int JoinAskSerial { get; private set; }
+        /// <summary>Host: how many joiners were let in by the host, refused by the host, and refused for no answer this session.</summary>
+        public int JoinsLetIn { get; private set; }
+        public int JoinsRefused { get; private set; }
+        public int JoinsUnanswered { get; private set; }
+
+        /// <summary>Host: who waits for an answer now, oldest first (a copy: the window may act on it).</summary>
+        public List<JoinAsk> JoinAsks { get { return _asking.Values.OrderBy(a => a.Since).ThenBy(a => a.Conn).ToList(); } }
+
+        /// <summary>Host: seconds left before an asker is refused for want of an answer.</summary>
+        public int JoinAskSecondsLeft(JoinAsk a) { return a == null ? 0 : Math.Max(0, (int)Math.Ceiling(a.Since + JoinAskSeconds - _now)); }
+
+        string IdentityOf(int conn, Message m)
+        {
+            string verified;
+            if (!_connPeerKey.TryGetValue(conn, out verified) || string.IsNullOrEmpty(verified)) return Identity(m.PlayerKey, m.Text);
+            if (!string.IsNullOrEmpty(m.PlayerKey) && m.PlayerKey.Trim() != verified)
+                _game.Log("Co-op: connection " + conn + " claims another player key than the Steam account it comes from; the account counts");
+            return Identity(verified, m.Text);
+        }
+
+        bool MustAskHost(string identity)
+        {
+            if (!AskBeforeLettingIn) return false;
+            if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers) return false;   // refused as full, nothing to ask
+            return !_letInIdentities.Contains(identity) && !_departed.ContainsKey(identity) && !_playerKeys.ContainsValue(identity);
+        }
+
+        void AskHost(int conn, Message m, string identity)
+        {
+            double refusedAt;
+            if (_joinRefused.TryGetValue(identity, out refusedAt) && _now - refusedAt < JoinRefusedRememberSeconds)
+            {
+                RejectAsker(conn, JoinRefusedText);
+                RefusalLog("refused connection " + conn + " without asking again: the host refused that player " + (int)(_now - refusedAt) + " s ago");
+                return;
+            }
+            foreach (JoinAsk older in _asking.Values.Where(a => a.Identity == identity && a.Conn != conn).ToList())
+            {
+                _asking.Remove(older.Conn);   // the same player asking again on a new connection: the newer one waits instead
+                _strangers[older.Conn] = _now;   // closed after HelloDeadlineSeconds if it does not go by itself
+            }
+            JoinAsk ask;
+            if (!_asking.TryGetValue(conn, out ask))
+            {
+                if (MaxStrangers > 0 && _asking.Count >= MaxStrangers)
+                {
+                    RejectAsker(conn, "Too many players are waiting for the host's answer; try again later.");
+                    RefusalLog("refused connection " + conn + ": " + _asking.Count + " players already wait for the host's answer");
+                    return;
+                }
+                ask = new JoinAsk { Conn = conn, Since = _now };
+                _asking[conn] = ask;
+            }
+            ask.Name = Clean(m.Text); ask.Identity = identity; ask.Hello = m;
+            _strangers.Remove(conn);   // no Hello deadline while the host is asked; JoinAskSeconds instead
+            NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Game, Text = JoinAskTopic, Values = new Dictionary<string, string> { { "seconds", ((int)JoinAskSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture) } } }));
+            JoinAskNotice = ask.Name + " asks to join. Open the co-op mod window to let them in or refuse (" + (int)JoinAskSeconds + " s).";
+            JoinAskSerial++;
+            _game.Log("Co-op: connection " + conn + " asks to join; waiting up to " + (int)JoinAskSeconds + " s for the host's answer");
+        }
+
+        /// <summary>Host: let a waiting joiner in (the mod window's "Let in"). False when they are no longer waiting.</summary>
+        public bool LetIn(int conn)
+        {
+            JoinAsk ask;
+            if (Mode != SessionMode.Host || !_asking.TryGetValue(conn, out ask)) return false;
+            _asking.Remove(conn);
+            _letInIdentities.Add(ask.Identity);
+            _joinRefused.Remove(ask.Identity);
+            JoinsLetIn++;
+            JoinAskNotice = "";
+            _game.Log("Co-op: the host let connection " + conn + " in");
+            HostReceive(conn, ask.Hello);   // the same Hello again; this time it is welcomed (or refused as full)
+            return true;
+        }
+
+        /// <summary>Host: refuse a waiting joiner (the mod window's "Refuse"). False when they are no longer waiting.</summary>
+        public bool RefuseJoin(int conn)
+        {
+            JoinAsk ask;
+            if (Mode != SessionMode.Host || !_asking.TryGetValue(conn, out ask)) return false;
+            _asking.Remove(conn);
+            _joinRefused[ask.Identity] = _now;
+            JoinsRefused++;
+            JoinAskNotice = "";
+            RejectAsker(conn, JoinRefusedText);
+            _game.Log("Co-op: the host refused connection " + conn);
+            return true;
+        }
+
+        void RejectAsker(int conn, string text)
+        {
+            NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = text }));
+            _strangers[conn] = _now;   // the refused copy leaves by itself; if not, it is closed after HelloDeadlineSeconds
+        }
+
+        void AskerLeft(int conn)
+        {
+            if (!_asking.Remove(conn)) return;
+            _game.Log("Co-op: connection " + conn + " went away while the host was being asked");
+            if (_asking.Count == 0) JoinAskNotice = "";
+        }
+
+        void JoinAskTick()
+        {
+            if (_asking.Count == 0) return;
+            foreach (JoinAsk ask in _asking.Values.Where(a => _now - a.Since >= JoinAskSeconds).ToList())
+            {
+                _asking.Remove(ask.Conn);
+                JoinsUnanswered++;
+                RejectAsker(ask.Conn, "The host did not answer your request to join within " + (int)JoinAskSeconds + " s. Ask them to open the co-op mod window, then join again.");
+                _game.Log("Co-op: connection " + ask.Conn + " was refused: the host did not answer in " + (int)JoinAskSeconds + " s");
+                if (_asking.Count == 0) JoinAskNotice = "";
+            }
+        }
+
+        void ResetJoinAsks()
+        {
+            _asking.Clear(); _letInIdentities.Clear(); _joinRefused.Clear(); _connPeerKey.Clear();
+            _hostAskedUntil = 0;
+            JoinAskNotice = ""; JoinAskSerial = 0;
+            JoinsLetIn = JoinsRefused = JoinsUnanswered = 0;
+        }
+
+        /// <summary>Client: the host is being asked to let this player in.</summary>
+        void OnJoinAsked(Dictionary<string, string> values)
+        {
+            if (_welcomed) return;
+            string text; int seconds;
+            if (values == null || !values.TryGetValue("seconds", out text) || !int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out seconds) || seconds <= 0 || seconds > 3600) seconds = 120;
+            _hostAskedUntil = _now + seconds + 20;   // the host's own deadline ends it with a Reject; this is only for a host that went silent
+            Status = "The host is asked to let you in; waiting for their answer (up to " + seconds + " s)...";
+            _game.Log("Co-op: the host is asked to let this player in (up to " + seconds + " s)");
+        }
+
         /// <summary>Host: a player is gone. Their characters come back to the host at once and are remembered for their return.</summary>
         void DropPlayer(int conn, string how)
         {
@@ -3888,6 +4070,7 @@ namespace KingmakerCoop
                 if (inGame && _sentAliveInGame == false) _backInGameAt = _now;   // just out of a loading screen: count silence from here
                 if (_connToPlayer.Count > 0 && (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame || ActivityDue())) SendAlive(inGame);
                 StrangersTick();
+                JoinAskTick();   // #49
                 // No copy of the table per frame (#152): the silent ones (rare) are collected in a reused list and
                 // dropped after the loop, because dropping changes the table.
                 _leaveSilent.Clear();
@@ -3916,7 +4099,7 @@ namespace KingmakerCoop
             if (Mode != SessionMode.Client) return;
             if (!_welcomed)
             {
-                if (Rejoining && _now - _attemptStartedAt > RejoinAttemptSeconds)
+                if (Rejoining && _now - _attemptStartedAt > RejoinAttemptSeconds && _now > _hostAskedUntil)   // #49: not while the host is being asked
                 {
                     StopFor("reconnect attempt " + RejoinAttempts + " got no answer");
                     Status = "Reconnect attempt " + RejoinAttempts + " got no answer";

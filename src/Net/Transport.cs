@@ -21,6 +21,11 @@ namespace KingmakerCoop.Net
         /// Steam lobby). The session treats it like the host's own refusal: the automatic reconnect ends.
         /// </summary>
         public bool Final;
+        /// Connected only: who is at the other end as the network itself knows it (issue #49: the Steam account id of a
+        /// lobby member), not what the joiner claims in its Hello. Null when the transport cannot tell (TCP).
+        /// Not for the log: it names an account.
+        /// </summary>
+        public string PeerKey;
     }
 
     /// <summary>How messages get between players. Implemented over TCP (Transport) and over Steam (SteamTransport).</summary>
