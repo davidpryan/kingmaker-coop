@@ -1,0 +1,63 @@
+# Scenario: spawn-turns - a turn-based fight on the early save: both copies switch the game's turn-based mode on,
+#   the host's bot spawns one weak enemy, the client's character attacks it, turns are ended on both copies, the
+#   client attacks again on its turn, the enemy is killed and both copies get their old setting back.
+# features: turns, summonids
+# Needs: any save where the party stands in an area in the normal mode (the Oleg's Trading Post save does), outside
+#   combat, and both copies' test bots running. No enemy is needed: "enemy" is the game's own test enemy (as in
+#   spawn-fight, where it stayed on both copies in the game), lowered to 30 hit points so that it lives through the
+#   rounds this scenario plays but cannot outlast the party. If the game's data names no test enemy, spawn answers
+#   "skip: ..." and the rest is SKIPped (both copies then keep "on" until the next "tb-set restore": run
+#   `H tb-set restore` / `C tb-set restore` by hand, or any scenario that ends with them).
+# Passing: both "tb-set on" answer "... -> on" (or "on -> on"); `C ids-expect-same 1`; after the client's attack
+#   both tb-state lines say "setting on, turn-based combat yes" with the same order (expect-same order; a name with
+#   a space splits the list into more words: raise the count then). Each pair of tb-end-mine: the copy whose
+#   member's turn it is answers "ended ...'s turn", the other (or both, during the enemy's turn) "nothing to end
+#   here": neither is a failure. The second `C attack 0` is given when it may or may not be the client's turn: the
+#   host carries it out or refuses it by its turn rules (a refusal is a line in the client's log; not pass/fail). In step
+#   after the rounds and after the kill; both "tb-set restore" answer "(as before the run)".
+#   If the party kills the enemy before `H kill-enemy 2`, that step FAILs with "no living enemy": that is the
+#   script (raise "hp 30"), not the mod.
+H assign 0 C
+wait 2
+H tb-set on
+C tb-set on
+wait 3
+H tb-state
+C tb-state
+H spawn enemy near 0 dist 8 hp 30
+wait 3
+C ids-expect-same 1
+H units
+C attack 0
+wait 8
+H tb-state
+C tb-state
+expect-same order 3
+H tbm-state
+C tbm-state
+H tb-end-mine
+C tb-end-mine
+wait 4
+H tb-end-mine
+C tb-end-mine
+wait 4
+C attack 0
+wait 6
+H tb-end-mine
+C tb-end-mine
+wait 4
+H tb-state
+C tb-state
+expect-same order 3
+expect-instep 30
+H kill-enemy 2
+wait 5
+H tb-state
+C tb-state
+expect-instep 30
+H tb-set restore
+C tb-set restore
+wait 2
+H rest
+wait 4
+expect-instep 30

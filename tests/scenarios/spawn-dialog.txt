@@ -1,0 +1,68 @@
+# Scenario: spawn-dialog - a conversation on the early save without a story character: the host's bot spawns a
+#   unit whose blueprint offers a conversation on a click (a merchant by preference: their conversations are
+#   greeting, "show me your goods" and goodbye), the host starts it, the client sees the same cue and answers, the
+#   host ends it; then the crossed clicks of #148 (dialog-crossed) in a second round with the same unit.
+# features: dlgcross, summonids
+# Needs: any save where the party stands in an area in the normal mode, outside combat; both copies' test bots
+#   running; "Quiet crossed conversation clicks" on (default) on both copies.
+#   WHICH UNIT: blueprint names cannot be read outside a running game, so the spawn-first line names several
+#   alternatives among the blueprints that carry a click conversation ("talker") and their own goods ("vendor"):
+#   name parts first, then "any" (the first such blueprint by name). They are guesses until a run has printed the
+#   list: the answer of the first step names the blueprint taken, its conversation, and up to 12 others. The book
+#   peddler is left out (it did not stay on the host in the game, #179). AFTER THE FIRST RUN put one exact name
+#   there. If no blueprint is found, or the unit does not stay or offers nothing ("need talker"), the steps answer
+#   "skip: ..." and the rest is SKIPped, not failed.
+#   WHAT IT SAYS is the game's content and not known beforehand: an answer may open the trade window on the host
+#   (a merchant's first answer usually does; "H end-dialog" and the next conversation close nothing there: close
+#   it by hand if it stays open) or end the conversation, after which later answers FAIL with "no conversation is
+#   open here" and expect-same cue with "(no 'cue')": that is the content, as in dialog-check. A conversation with
+#   story effects is not expected from a merchant, but run this on a test copy only.
+# Passing: every step PASS: `C ids-expect-same 1`; the same cue on both copies after the start and after each
+#   answer; the client's answer is carried out by the host; in the second round the client's click right after
+#   the host's is dropped quietly or noted ("dlgcross-quiet" reports 0 refusals other than "the host had already
+#   answered this line"), the client's double click sends one request ("repeated clicks held here 1"); in step
+#   after each round.
+H assign 0 C
+wait 2
+H spawn-first Merchant|Trader|Vendor|Hassuf|Zarcie|Verdel|Peddler|any vendor-talker except Book near 0 dist 5 neutral
+wait 4
+C ids-expect-same 1
+H need talker 1
+H people
+H talk 1 now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C answer last
+wait 4
+H dialog-state
+C dialog-state
+H end-dialog
+wait 3
+C dialog-state
+expect-instep 20
+H need talker 1
+H talk 1 now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C dlgcross-mark
+H answer 0
+C answer 0
+wait 4
+C dlgcross-quiet
+H dlgcross-quiet
+H dialog-state
+C dialog-state
+C answer 0
+C answer 0
+wait 4
+C dlgcross-quiet
+H dialog-state
+C dialog-state
+H end-dialog
+wait 3
+C dialog-state
+expect-instep 20
