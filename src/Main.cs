@@ -662,7 +662,7 @@ namespace KingmakerCoop
             else
             {
                 _session.AutoLoadSaves = GUILayout.Toggle(_session.AutoLoadSaves, " Load the host's saves automatically");
-                if (GUILayout.Button("Out of step? Ask the host for a fresh save", GUILayout.Width(300))) _session.RequestResync();
+                if (GUILayout.Button("Out of step? Ask the host for a fresh save", GUILayout.Width(300))) _session.RequestResync(false, true);   // by hand (#112)
             }
             if (!string.IsNullOrEmpty(_session.SaveNotice)) GUILayout.Label(_session.SaveNotice);
             if (_bridge != null && _bridge.StashStatusLine != "") GUILayout.Label(_bridge.StashStatusLine);

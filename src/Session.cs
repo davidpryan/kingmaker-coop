@@ -1218,7 +1218,7 @@ namespace KingmakerCoop
                         File.WriteAllBytes(temp, received.ToArray());
                         if (File.Exists(target)) File.Delete(target);
                         File.Move(temp, target);
-                        SaveStoreProblem = null;   // #51: stored again, automatic asks may resume
+                        SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false;   // #51: stored again, automatic asks may resume
                         _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
                         _game.Log("Host's save received: " + received.Length + " bytes, automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
                         if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
@@ -1231,6 +1231,7 @@ namespace KingmakerCoop
                             SaveNotice = "Received the host's save. Open Load Game and load the newest save (file '" + ReceivedSaveFile + "').";
                             // Not loading it now, so the host must not wait for this player before the next save.
                             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
+                            if (_incomingAuto && AutoLoadSaves) SaveLoadFailed();   // #105: the game refused to load it
                         }
                     }
                     catch (Exception ex) { SaveStoreFailed(ex); }
@@ -1258,11 +1259,41 @@ namespace KingmakerCoop
             string why = HidePaths(ex.Message ?? ex.GetType().Name);
             if (why.Length > 200) why = why.Substring(0, 200);
             try { string part = Path.Combine(_game.SaveFolder, ReceivedSaveFile) + ".part"; if (File.Exists(part)) File.Delete(part); } catch { }
-            SaveStoreProblem = why;
+            SaveStoreProblem = why; _saveProblemIsLoad = false; _saveProblemSaid = false;
             SaveNotice = "Could not store the host's save (" + why + "). Free some disk space or check the save folder, then press 'Out of step?'.";
             _game.Log("Co-op: could not store the host's save: " + why + "; not asking for it again automatically");
             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));   // not loading it: the host must not wait for this player
             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveFailedTopic, Values = new Dictionary<string, string> { { "why", why } } }));
+        }
+
+        // #105: the save was stored but this copy's game would not load it by itself (unreadable, or a campaign this copy
+        // does not have). Asking again would only make the host save and everyone else reload for nothing, so this is
+        // handled like a save that could not be stored: the host is told, and the automatic asks stop until a save
+        // loads, the player presses the button, or this copy is in step again (a save loaded by hand).
+        bool _saveProblemIsLoad, _saveProblemSaid;
+
+        void SaveLoadFailed()
+        {
+            const string why = "the save could not be loaded on this copy (see the log)";
+            SaveStoreProblem = why; _saveProblemIsLoad = true; _saveProblemSaid = false;
+            _game.Log("Co-op: the host's save was stored but could not be loaded here; not asking for it again automatically. Open Load Game and load '" + ReceivedSaveFile + "', or press 'Out of step?' to try again.");
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveFailedTopic, Values = new Dictionary<string, string> { { "why", why }, { "what", "load" } } }));
+        }
+
+        /// <summary>
+        /// Client (#112): true when a request for the host's save must not go out because the last one could not be
+        /// stored or loaded here and the player did not ask by hand. Says so once per problem.
+        /// </summary>
+        bool SaveAskStopped(bool byHand)
+        {
+            if (byHand) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; return false; }   // #51: asked by hand, automatic asks may resume
+            if (SaveStoreProblem == null) return false;
+            if (!_saveProblemSaid)
+            {
+                _saveProblemSaid = true;
+                _game.Log("Co-op: not asking for the host's save: it could not be " + (_saveProblemIsLoad ? "loaded" : "stored") + " here last time (" + SaveStoreProblem + "); press 'Out of step?' to try again");
+            }
+            return true;
         }
 
         /// <summary>An exception text without folder names (they can hold the player's user name): only the last part of each path.</summary>
@@ -1277,14 +1308,15 @@ namespace KingmakerCoop
         /// <summary>Host: a player said it could not store the save.</summary>
         void NoteSaveFailed(PlayerInfo player, Dictionary<string, string> v)
         {
-            string why;
+            string why, what;
             if (v == null || !v.TryGetValue("why", out why) || string.IsNullOrEmpty(why)) why = "no reason given";
             if (why.Length > 200) why = why.Substring(0, 200);
+            string verb = v != null && v.TryGetValue("what", out what) && what == "load" ? "load" : "store";   // #105
             double at;
             if (_saveFailedSaidAt.TryGetValue(player.Id, out at) && _now - at < SaveFailedRepeatSeconds) return;
             _saveFailedSaidAt[player.Id] = _now;
-            _game.Log("Co-op: " + player.Name + " could not store the save: " + why);
-            if (Warnings.Count < 20) Warnings.Add(player.Name + " could not store the host's save: " + why);
+            _game.Log("Co-op: " + player.Name + " could not " + verb + " the save: " + why);
+            if (Warnings.Count < 20) Warnings.Add(player.Name + " could not " + verb + " the host's save: " + why);
         }
 
         /// <summary>Host only: send the most recently written save file to every joined player.</summary>
@@ -1489,7 +1521,7 @@ namespace KingmakerCoop
             // piece, so a difference there is settled by loading the host's save - but only when it is real, has
             // lasted (unless the host says something just happened), and this game is not fresh from a loading screen.
             _storyDiffStreak = storyDiffers ? _storyDiffStreak + 1 : 0;
-            if (!storyDiffers) { _fruitlessReloads = 0; ResetRepair(); }
+            if (!storyDiffers) { _fruitlessReloads = 0; ResetRepair(); if (_saveProblemIsLoad) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; } }   // #105: in step again (loaded by hand)
             if (storyDiffers && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettle && _incomingSave == null && _now >= _resyncAnswerDue && SaveStoreProblem == null
                 && !TryRepair(storyKeys) && Guards.Allow("save.ask"))
             {
@@ -1742,23 +1774,25 @@ namespace KingmakerCoop
         /// <summary>Client: ask the host for a fresh save because this game has drifted.</summary>
         /// <param name="stuck">This copy cannot play on at all (for example its own game-over screen): the host may send
         /// the newest existing save if it cannot make a fresh one now.</param>
-        public void RequestResync(bool stuck = false)
+        /// <param name="byHand">The player pressed the button (#112). Only then is a request sent after the last save could
+        /// not be stored or loaded here; the game layer's own requests (game over, level-up, cutscene) are not.</param>
+        public void RequestResync(bool stuck = false, bool byHand = false)
         {
             if (Mode != SessionMode.Client || !_welcomed) return;
-            SaveStoreProblem = null;   // #51: asked by hand: automatic asks may resume
+            if (SaveAskStopped(byHand)) return;
             RecoverReport(stuck ? "a save was asked for: this copy cannot play on" : "the player asked to resync", null, null);
             // Catch up from the host's live state first; the save only if that does not put this copy in step.
             if (!stuck && _catchUp == CatchUpPhase.Idle && StartCatchUp("asked by the player", true)) return;
-            SendResync(stuck);
+            SendResync(stuck, byHand);
         }
 
         /// <summary>Client: ask the host for its save now, without trying a catch-up first.</summary>
-        public void SendResync(bool stuck = false)
+        public void SendResync(bool stuck = false, bool byHand = false)
         {
             if (Mode != SessionMode.Client || !_welcomed) return;
+            if (SaveAskStopped(byHand)) return;
             if (!stuck && !Guards.Allow("save.ask")) { SaveNotice = "Not asking for the host's save again yet: it was asked for too often (guard)."; return; }
             if (_catchUp != CatchUpPhase.Idle) { _catchUp = CatchUpPhase.Idle; _game.Log("Co-op: catch-up abandoned; asking for the host's save instead"); }
-            SaveStoreProblem = null;   // #51: the player asked by hand (after freeing space): try again
             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync, Urgent = stuck }));
             SaveNotice = "Asked the host for a fresh save...";
             // Fix (thread "phases"): the automatic story check did not know about this request and could ask for a
