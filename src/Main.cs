@@ -40,7 +40,7 @@ namespace KingmakerCoop
             Hook(harmony, "camp fire (a client could camp on its own)", typeof(RestInteraction), "OnInteract", new[] { typeof(UnitEntityData) }, "RestInteractPrefix");
             Hook(harmony, "camp start", rest, "Start", new[] { typeof(CampPlaceView) }, "RestStartPrefix", false, "RestStartPostfix");
             Hook(harmony, "camp end (no save is sent after the host camps)", rest, "Stop", new Type[0], "NothingPrefix", false, "RestStopPostfix");
-            Hook(harmony, "camp encounter", rest, "StartRandomEncounter", new[] { typeof(bool) }, "NothingPrefix", true, "CampEncounterPostfix");
+            Hook(harmony, "camp encounter", rest, "StartRandomEncounter", new[] { typeof(bool) }, "CampEncounterPrefix", true, "CampEncounterPostfix");
             var cutscene = typeof(CutscenePlayerData);
             Hook(harmony, "cutscene start", cutscene, "Start", new[] { typeof(bool) }, "NothingPrefix", true, "CutsceneStartPostfix");
             Hook(harmony, "cutscene finished", cutscene, "set_IsFinished", new[] { typeof(bool) }, "NothingPrefix", true, "CutsceneFinishedPostfix");
@@ -1375,6 +1375,12 @@ namespace KingmakerCoop
             try { Main.Bridge.AfterRestStop(); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); }
         }
 
+        /// <summary>Thread "campunits" (#211): notes the units that exist, so the postfix can tell which the encounter made. Never blocks.</summary>
+        static void CampEncounterPrefix()
+        {
+            try { Main.Bridge.BeforeCampEncounter(); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); }
+        }
+
         static void CampEncounterPostfix(bool __result)
         {
             try { Main.Bridge.AfterCampEncounter(__result); } catch (Exception ex) { Main.Bridge.Log("Camp hook failed: " + ex); }
@@ -1670,7 +1676,11 @@ namespace KingmakerCoop
 
         static bool MapEncounterPrefix()
         {
-            try { return Main.Bridge.OnMapClick("encounter", null, null); } catch (Exception ex) { Main.Bridge.Log("World map hook failed: " + ex); return true; }
+            bool run;
+            try { run = Main.Bridge.OnMapClick("encounter", null, null); } catch (Exception ex) { Main.Bridge.Log("World map hook failed: " + ex); return true; }
+            // thread "encounter" (#210): the host's game goes on to enter; tell the others what was rolled first
+            if (run) try { Main.Bridge.EncounterOnEnter(); } catch (Exception ex) { Main.Bridge.Log("Co-op: sending the world-map encounter failed: " + ex.Message); }
+            return run;
         }
 
         static bool MapTeleportPrefix(Kingmaker.UI.GlobalMap.Teleport.TeleportModel __instance)

@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace KingmakerCoop
 {
-    // Part of GameBridge: the "spellprep" part (issues #198 and #199, steps 1 and 2 of #15; switches "spellprep" and
+    // Part of GameBridge: the "spellprep" part (issues #198, #199 and #223, steps 1 to 3 of #15; switches "spellprep" and
     // "spellprepfix"). Game-facing code lives in src/Game/ and src/Main.cs; the table text (PrepTable, SlotAddr,
     // CustomList, SlotList), the quiet-period timer (PrepDebounce), the steps that make one table match another and
     // the host's gate (PrepPlan) are in the game-free src/Spelltag.cs.
@@ -44,6 +44,16 @@ namespace KingmakerCoop
     //   the table only when it has not changed the book again since (the newer table's answer is followed then).
     //   A refusal or a slot the host could not fill is said on that player's screen. After a refusal for combat or
     //   a save the same book is sent again every 10 s (5 minutes at most), so the fight's end brings it over.
+    // Step 3 (same switch and the same gate as step 2; books that do not prepare, sorcerer and bard, included):
+    // - Before the slots, the host makes the metamagic spells written in its book match the "custom" list the
+    //   player sent (CustomPlan): RemoveCustomSpell for extras, AddCustomSpell for missing ones, built from a spell
+    //   the HOST's book knows with a new MetamagicData (Add per mask bit, SpellLevelCost, HeightenLevel), and only
+    //   when the host works out the same spell level. The result carries the host's list ("custom", "customdone",
+    //   "customleft"); joined copies follow it when the result has one. The window's decoration of a written spell
+    //   (colour, border) is not carried.
+    //   Members (2.1.7b): MetamagicData() public ctor, Add(Metamagic) (ors the mask only), SpellLevelCost and
+    //   HeightenLevel public setters; Spellbook.GetSpellLevel(AbilityData) = known level + SpellLevelCost;
+    //   MetamagicHelper.DefaultCost(Metamagic) (the bot's write-metamagic).
     // - "spellprep.book" is in Session.HeldGameTopics (newest per unit and book), so a table sent while the host
     //   saves is applied when the save is done. The save the host sends after a camp then carries the preparation.
     //
@@ -115,7 +125,8 @@ namespace KingmakerCoop
             return table;
         }
 
-        static string SpellprepCustom(Spellbook book)
+        /// <summary>The metamagic spells written in the book as (level, spell); <paramref name="objects"/> (may be null) gets the game's objects in the same order.</summary>
+        static List<KeyValuePair<int, SpellRef>> SpellprepCustomList(Spellbook book, List<AbilityData> objects)
         {
             var list = new List<KeyValuePair<int, SpellRef>>();
             for (int level = 0; level < SpellcastLevels; level++)
@@ -124,9 +135,72 @@ namespace KingmakerCoop
                 try { customs = book.GetCustomSpells(level); } catch (Exception) { }
                 if (customs == null) continue;
                 foreach (AbilityData custom in customs)
-                    if (custom != null && custom.Blueprint != null) list.Add(new KeyValuePair<int, SpellRef>(level, SpellcastRef(custom)));
+                    if (custom != null && custom.Blueprint != null) { list.Add(new KeyValuePair<int, SpellRef>(level, SpellcastRef(custom))); if (objects != null) objects.Add(custom); }
             }
-            return CustomList.Encode(list);
+            return list;
+        }
+
+        static string SpellprepCustom(Spellbook book) { return CustomList.Encode(SpellprepCustomList(book, null)); }
+
+        /// <summary>A new spell of this book with the metamagic numbers of <paramref name="r"/>, from a spell the book has (<paramref name="plain"/>).</summary>
+        static AbilityData SpellprepMetamagic(Spellbook book, AbilityData plain, SpellRef r)
+        {
+            var meta = new MetamagicData();
+            for (int bit = 0; bit < 16; bit++)
+                if ((r.Mask & (1 << bit)) != 0) meta.Add((Metamagic)(1 << bit));
+            meta.SpellLevelCost = r.Cost;
+            meta.HeightenLevel = r.Heighten;
+            return new AbilityData(plain.Blueprint, book) { MetamagicData = meta };
+        }
+
+        /// <summary>
+        /// Makes the book's written metamagic spells match: removes and adds with the game's own methods, under
+        /// ApplyingRemote. Returns the changes made. Only called for the host after PrepPlan.Refusal answered null,
+        /// and on a joined copy for the host's result.
+        /// </summary>
+        int SpellprepWriteCustom(Spellbook book, List<KeyValuePair<int, SpellRef>> add, List<KeyValuePair<int, SpellRef>> remove, out int skipped, out string why)
+        {
+            skipped = 0; why = "";
+            int done = 0;
+            bool was = ApplyingRemote;
+            ApplyingRemote = true;
+            try
+            {
+                foreach (KeyValuePair<int, SpellRef> kv in remove)
+                {
+                    string stepWhy = null;
+                    try
+                    {
+                        var objects = new List<AbilityData>();
+                        List<KeyValuePair<int, SpellRef>> have = SpellprepCustomList(book, objects);
+                        int at = have.FindIndex(x => x.Key == kv.Key && x.Value.Equals(kv.Value));
+                        if (at < 0) stepWhy = "the written spell to remove is not in the book here";
+                        else { book.RemoveCustomSpell(objects[at]); done++; }
+                    }
+                    catch (Exception ex) { stepWhy = "the game failed to remove a written spell: " + ex.Message; }
+                    if (stepWhy != null) { skipped++; if (why == "") why = stepWhy; }
+                }
+                foreach (KeyValuePair<int, SpellRef> kv in add)
+                {
+                    string stepWhy = null;
+                    try
+                    {
+                        AbilityData plain = CustomPlan.Sane(kv.Key, kv.Value) ? SpellprepSpell(book, new SpellRef(kv.Value.Guid), out stepWhy) : null;
+                        if (plain == null) stepWhy = stepWhy ?? "a written spell's numbers are out of range";
+                        else
+                        {
+                            AbilityData data = SpellprepMetamagic(book, plain, kv.Value);
+                            int level = book.GetSpellLevel(data);
+                            if (level != kv.Key) stepWhy = plain.Blueprint.name + " with that metamagic is level " + level + " here, not " + kv.Key;
+                            else { book.AddCustomSpell(data); stepWhy = null; done++; }
+                        }
+                    }
+                    catch (Exception ex) { stepWhy = "the game failed to write a metamagic spell: " + ex.Message; }
+                    if (stepWhy != null) { skipped++; if (why == "") why = stepWhy; }
+                }
+            }
+            finally { ApplyingRemote = was; }
+            return done;
         }
 
         /// <summary>Every frame: sends the tables of the books that have been quiet for a second.</summary>
@@ -214,8 +288,20 @@ namespace KingmakerCoop
             // A book that does not prepare (sorcerer, bard) sends an empty table when a metamagic spell is written in it:
             // nothing to do and nothing to refuse (step 3 of #15 carries the written spells). Only slots sent for it are refused.
             bool notPreparing = book.Blueprint.Spontaneous && theirs.Count > 0;
-            string refusal = PrepPlan.Refusal(owner, fromPlayer, fix, inGame, found, notPreparing, inCombat && differ.Count > 0);
+            // step 3 (#223): the metamagic spells written in the book. An unreadable or absurdly long list is left alone.
+            var customAdd = new List<KeyValuePair<int, SpellRef>>(); var customRemove = new List<KeyValuePair<int, SpellRef>>();
+            List<KeyValuePair<int, SpellRef>> theirCustom = v.ContainsKey("custom") ? CustomList.Parse(Value(v, "custom")) : null;
+            if (theirCustom != null && theirCustom.Count <= CustomPlan.MaxEntries) CustomPlan.Make(SpellprepCustomList(book, null), theirCustom, customAdd, customRemove);
+            int customPlanned = customAdd.Count + customRemove.Count;
+            string refusal = PrepPlan.Refusal(owner, fromPlayer, fix, inGame, found, notPreparing, inCombat && (differ.Count > 0 || customPlanned > 0));
             if (refusal != null) { SpellprepRefuse(fromPlayer, v, refusal, inCombat && !notPreparing); return; }   // in combat: sent again later
+            int customDone = 0, customSkipped = 0; string customWhy = "";
+            if (customPlanned > 0)   // before the slots: a slot prepared with a metamagic spell needs it written here
+            {
+                customDone = SpellprepWriteCustom(book, customAdd, customRemove, out customSkipped, out customWhy);
+                Log("Co-op: spellprep: " + unit.CharacterName + " " + book.Blueprint.name + ": metamagic spells written as player " + fromPlayer + " has them: " + customDone + " change(s) made (" + customAdd.Count + " to write, " + customRemove.Count + " to remove), "
+                    + customSkipped + " not possible" + (customWhy != "" ? " (" + customWhy + ")" : ""));
+            }
             int oneSided, done = 0, skipped = 0; string why = "";
             List<PrepStep> steps = PrepPlan.Make(mine, theirs, theirLinked, out oneSided);
             if (steps.Count > 0)   // an identical table: no step, the host's book is not touched
@@ -232,8 +318,9 @@ namespace KingmakerCoop
                     + ", " + left + " slot(s) still differ" + (oneSided > 0 ? " (" + oneSided + " slot(s) only one copy has)" : "") + " (" + _spellprepApplied + " tables applied so far)");
             }
             var result = new Dictionary<string, string> { { "player", fromPlayer.ToString(inv) }, { "unit", unitId }, { "book", bookGuid }, { "prep", PrepTable.Encode(mine) }, { "linked", SlotList.Encode(hostLinked) },
-                { "differ", differ.Count.ToString(inv) }, { "applied", done.ToString(inv) }, { "left", left.ToString(inv) }, { "why", why }, { "refused", "" }, { "seq", Value(v, "seq") } };
-            if (steps.Count > 0) Session.SendGame("spellprep.result", result);   // every joined copy follows
+                { "differ", differ.Count.ToString(inv) }, { "applied", done.ToString(inv) }, { "left", left.ToString(inv) }, { "why", why != "" ? why : customWhy }, { "refused", "" }, { "seq", Value(v, "seq") },
+                { "custom", SpellprepCustom(book) }, { "customdone", customDone.ToString(inv) }, { "customleft", customSkipped.ToString(inv) } };
+            if (steps.Count > 0 || customDone > 0) Session.SendGame("spellprep.result", result);   // every joined copy follows
             else Session.SendGameTo(fromPlayer, "spellprep.result", result);    // nothing changed: only the asker needs the answer
         }
 
@@ -344,7 +431,15 @@ namespace KingmakerCoop
             {
                 _spellprepSeen++; _spellprepRefusalShown = null; _spellprepRetries.Remove(key);
                 _spellprepLastDiffer = differ; _spellprepLastLeft = left;
-                _spellprepLastAnswer = differ + " slot(s) differed on the host, " + Value(v, "applied") + " change(s) made there, " + left + " still differ" + (Value(v, "why") != "" ? " (" + Value(v, "why") + ")" : "");
+                int customLeft; int.TryParse(Value(v, "customleft"), System.Globalization.NumberStyles.Integer, inv, out customLeft);
+                _spellprepLastCustomLeft = v.ContainsKey("customleft") ? customLeft : -1;
+                _spellprepLastAnswer = differ + " slot(s) differed on the host, " + Value(v, "applied") + " change(s) made there, " + left + " still differ" + (Value(v, "why") != "" ? " (" + Value(v, "why") + ")" : "")
+                    + (v.ContainsKey("customdone") ? "; written metamagic spells: " + Value(v, "customdone") + " change(s), " + customLeft + " not possible" : "");
+                if (left == 0 && customLeft > 0)
+                {
+                    SpellprepSay("spellprep-customleft-" + unitId, 5f, "Co-op: spellprep: the host could not write every metamagic spell as you have it: " + _spellprepLastAnswer);
+                    if (Value(v, "why") != "") FeedbackShow("Co-op: the host could not write " + customLeft + " metamagic spell(s) as you did - " + Value(v, "why"));
+                }
                 if (left > 0)
                 {
                     SpellprepSay("spellprep-left-" + unitId, 5f, "Co-op: spellprep: the host could not prepare everything as you have it: " + _spellprepLastAnswer);
@@ -363,8 +458,21 @@ namespace KingmakerCoop
             Spellbook book = SpellprepBook(unit, bookGuid);
             Dictionary<SlotAddr, SpellRef> hosts = PrepTable.Parse(Value(v, "prep"));
             HashSet<SlotAddr> hostLinked = SlotList.Parse(Value(v, "linked"));
-            if (book == null || hosts == null || hostLinked == null || book.Blueprint.Spontaneous) return;
+            if (book == null) return;
             int oneSided, skipped; string why;
+            // step 3 (#223): the written metamagic spells first (only a result that has the list: an older host sends none)
+            List<KeyValuePair<int, SpellRef>> hostCustom = v.ContainsKey("custom") ? CustomList.Parse(Value(v, "custom")) : null;
+            if (hostCustom != null && hostCustom.Count <= CustomPlan.MaxEntries)
+            {
+                var add = new List<KeyValuePair<int, SpellRef>>(); var remove = new List<KeyValuePair<int, SpellRef>>();
+                CustomPlan.Make(SpellprepCustomList(book, null), hostCustom, add, remove);
+                if (add.Count + remove.Count > 0)
+                {
+                    int wrote = SpellprepWriteCustom(book, add, remove, out skipped, out why);
+                    SpellprepSay("spellprep-follow-custom-" + unitId, 5f, "Co-op: spellprep: " + unit.CharacterName + " " + book.Blueprint.name + " now has the metamagic spells the host's book has: " + wrote + " change(s) here, " + skipped + " not possible" + (why != "" ? " (" + why + ")" : ""));
+                }
+            }
+            if (hosts == null || hostLinked == null || book.Blueprint.Spontaneous) return;
             List<PrepStep> steps = PrepPlan.Make(SpellprepTable(book, null, null), hosts, hostLinked, out oneSided);
             if (steps.Count == 0) return;   // the usual case: this copy already has what the host now has
             int done = SpellprepCarryOut(book, steps, out skipped, out why);
@@ -373,6 +481,7 @@ namespace KingmakerCoop
                 + " (" + _spellprepFollowed + " time(s) so far)");
         }
         string _spellprepRefusalShown;
+        int _spellprepLastCustomLeft = -1;    // joined copy: written spells the host could not match in its newest result (-1: none yet)
         const int SpellprepMaxRetries = 30; const float SpellprepRetrySeconds = 10f;
         readonly Dictionary<string, int> _spellprepRetries = new Dictionary<string, int>();
         readonly Dictionary<string, float> _spellprepRetryAt = new Dictionary<string, float>();
@@ -424,10 +533,17 @@ namespace KingmakerCoop
         ///   prep-diff &lt;n&gt;                      joined copy: ok when the host's newest answer said n slots differ (before it applied anything)
         ///   prep-left &lt;n&gt;                      joined copy: ok when the host's newest result said n slots still differ after it applied the table
         ///   expect-prepared &lt;member&gt; &lt;name part&gt; [0]   ok when a slot holds such a spell (with 0: when none does)
+        ///   write-metamagic &lt;member&gt; &lt;name part&gt; &lt;mask&gt;   writes a known spell with that metamagic (1 Empower, 2 Maximize,
+        ///                                      4 Quicken, 8 Extend, 32 Reach; the game's default costs) into the book with
+        ///                                      AddCustomSpell, as the metamagic window does (the bot does not ask for the feat)
+        ///   remove-metamagic &lt;member&gt; &lt;name part&gt;   removes the first written spell with such a name (RemoveCustomSpell)
+        ///   custom-print &lt;member&gt;              ok: custom &lt;hash&gt; | per book, the written spells (for "expect-same custom")
+        ///   custom-left &lt;n&gt;                    joined copy: ok when the host's newest result said n written spells could not be matched
         /// </summary>
         string SpellprepBotAction(string[] w, Session session)
         {
-            if (w.Length == 0 || (w[0] != "prep-need" && w[0] != "memorize" && w[0] != "forget" && w[0] != "prep-print" && w[0] != "prep-diff" && w[0] != "prep-left" && w[0] != "expect-prepared")) return null;
+            if (w.Length == 0 || (w[0] != "prep-need" && w[0] != "memorize" && w[0] != "forget" && w[0] != "prep-print" && w[0] != "prep-diff" && w[0] != "prep-left" && w[0] != "expect-prepared"
+                && w[0] != "write-metamagic" && w[0] != "remove-metamagic" && w[0] != "custom-print" && w[0] != "custom-left")) return null;
             if (!InGame) return "fail: not in a game";
             if (w[0] == "prep-diff")
             {
@@ -444,12 +560,67 @@ namespace KingmakerCoop
                 if (_spellprepLastLeft < 0) return (FeatureSwitches.On(FeatureSwitches.SpellPrepFix) ? "fail" : "skip") + ": the host has not applied a prepared table yet (" + _spellprepSent + " sent, " + _spellprepSeen + " answered; 'Host applies your spell preparation' must be on on the host)";
                 return (_spellprepLastLeft == want ? "ok: " : "fail: expected " + want + " left, but ") + _spellprepLastAnswer;
             }
+            if (w[0] == "custom-left")
+            {
+                int want;
+                if (w.Length < 2 || !int.TryParse(w[1], out want)) return "fail: custom-left needs the number of written spells expected not to match";
+                if (_spellprepLastAnswer.StartsWith("refused", StringComparison.Ordinal)) return "fail: the host " + _spellprepLastAnswer;
+                if (_spellprepLastCustomLeft < 0) return (FeatureSwitches.On(FeatureSwitches.SpellPrepFix) ? "fail" : "skip") + ": the host has not answered with its written spells yet (" + _spellprepSent + " sent, " + _spellprepSeen + " answered; 'Host applies your spell preparation' must be on on the host)";
+                return (_spellprepLastCustomLeft == want ? "ok: " : "fail: expected " + want + ", but ") + _spellprepLastAnswer;
+            }
             if (w.Length < 2) return "fail: " + w[0] + " needs a party member";
             UnitEntityData unit = BotUnit(w[1]);
             if (unit == null) return "fail: no party member " + w[1];
             var books = new List<Spellbook>();
             foreach (Spellbook b in unit.Descriptor.Spellbooks)
                 if (b != null && b.Blueprint != null && !b.Blueprint.Spontaneous) books.Add(b);
+            if (w[0] == "write-metamagic" || w[0] == "remove-metamagic" || w[0] == "custom-print")
+            {
+                string like = w.Length > 2 ? w[2] : "";
+                var all = new List<Spellbook>();
+                foreach (Spellbook b in unit.Descriptor.Spellbooks) if (b != null && b.Blueprint != null) all.Add(b);
+                if (w[0] == "custom-print")
+                {
+                    var lists = new List<string>();
+                    foreach (Spellbook b in all) lists.Add(b.Blueprint.name + ":" + SpellprepCustom(b));
+                    lists.Sort(string.CompareOrdinal);
+                    return "ok: custom " + Castprint.Hash(lists) + " | " + unit.CharacterName + ": " + (lists.Count > 0 ? string.Join("; ", lists.ToArray()) : "no spellbook");
+                }
+                if (all.Count == 0) return "skip: " + unit.CharacterName + " has no spellbook";
+                bool own = session == null || session.Mode != SessionMode.Client || session.OwnerOf(HostId(unit)) == session.LocalId;
+                if (!own) return "skip: " + unit.CharacterName + " is not controlled by this player (only a player's own characters are sent)";
+                if (w[0] == "remove-metamagic")
+                {
+                    foreach (Spellbook b in all)
+                    {
+                        var objects = new List<AbilityData>();
+                        SpellprepCustomList(b, objects);
+                        foreach (AbilityData custom in objects)
+                        {
+                            if (custom.Blueprint.name.IndexOf(like, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                            string text = custom.Blueprint.name + " " + SpellcastRef(custom).Encode();
+                            b.RemoveCustomSpell(custom);
+                            return "ok: " + unit.CharacterName + " no longer has " + text + " written in " + b.Blueprint.name;
+                        }
+                    }
+                    return "skip: " + unit.CharacterName + " has no written metamagic spell with a name like '" + like + "'";
+                }
+                int mask;
+                if (w.Length < 4 || !int.TryParse(w[3], out mask) || mask <= 0 || mask >= 64 || (mask & 16) != 0) return "fail: write-metamagic needs a member, a name part and a mask (1 Empower, 2 Maximize, 4 Quicken, 8 Extend, 32 Reach; sums allowed, not 16 Heighten)";
+                int cost = 0;
+                for (int bit = 0; bit < 6; bit++) if ((mask & (1 << bit)) != 0) cost += MetamagicHelper.DefaultCost((Metamagic)(1 << bit));
+                foreach (Spellbook b in all)
+                    for (int level = 1; level + cost < SpellcastLevels; level++)
+                        foreach (AbilityData known in b.GetKnownSpells(level))
+                        {
+                            if (known == null || known.Blueprint == null || known.Blueprint.name.IndexOf(like, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                            var r = new SpellRef(known.Blueprint.AssetGuid, mask, cost, 0);
+                            AbilityData data = SpellprepMetamagic(b, known, r);
+                            b.AddCustomSpell(data);
+                            return "ok: " + unit.CharacterName + " wrote " + known.Blueprint.name + " " + r.Encode() + " into " + b.Blueprint.name + " at level " + b.GetSpellLevel(data);
+                        }
+                return "skip: " + unit.CharacterName + " knows no spell of level 1 or higher with a name like '" + like + "' that stays within level 9 with that metamagic (+" + cost + ")";
+            }
             if (w[0] == "prep-print")
             {
                 var texts = new List<string>();

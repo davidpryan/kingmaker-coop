@@ -1,0 +1,32 @@
+# Scenario: spellprep-metamagic (issue #223, step 3 of #15) - a metamagic spell the joined player writes into the
+#   spellbook of an own character is written on the host too, and removed there when the player removes it.
+# features: spellprepfix
+# Needs: a save where party member 1 is controlled by the joined player and has a spellbook with a known spell of
+#   level 1 or higher with "a" in its blueprint name; out of combat. Any caster will do, the early save's bard
+#   (Linzi) included: change the 1 to her place in the party, or run "H assign <n> C" first. The bot writes the
+#   Extend version (mask 8) without asking whether the character has the feat, as the game's own AddCustomSpell
+#   does not ask either. Without a spellbook or such a spell, or when the member is not the joined player's,
+#   write-metamagic answers "skip: ..." and the rest is SKIPped, not failed. (No "# needs:" line: the bot's needs
+#   question knows no kind for "a caster"; write-metamagic answers that itself.)
+#   Switches "Spell preparation goes to the host" and "Host applies your spell preparation" on (default) on both.
+# Passing: every step PASS: both copies print the same written spells before, after the write and after the
+#   removal, and the host's result says 0 written spells could not be matched. The host's log has "Co-op:
+#   spellprep: <name> <book>: metamagic spells written as player N has them: 1 change(s) made (1 to write, 0 to
+#   remove), 0 not possible" and later "(0 to write, 1 to remove)".
+# The written spell is removed again at the end; nothing is left changed.
+H custom-print 1
+C custom-print 1
+expect-same custom
+C write-metamagic 1 a 8
+wait 3
+C custom-left 0
+H custom-print 1
+C custom-print 1
+expect-same custom
+C remove-metamagic 1 a
+wait 3
+C custom-left 0
+H custom-print 1
+C custom-print 1
+expect-same custom
+expect-instep 20

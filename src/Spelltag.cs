@@ -415,6 +415,50 @@ namespace KingmakerCoop
         }
     }
 
+    /// <summary>
+    /// Thread "spellprep" (#223, step 3 of #15): which written (metamagic) spells a copy adds and removes so that its
+    /// list matches another copy's. The same spell may be written twice, so the lists are compared as bags.
+    /// </summary>
+    public static class CustomPlan
+    {
+        /// <summary>More written spells than this in one list: not applied (a real book has a few dozen at most).</summary>
+        public const int MaxEntries = 300;
+
+        /// <summary>A written spell a copy may be asked to add: metamagic of some kind, level 0-9, cost and heighten 0-9.</summary>
+        public static bool Sane(int level, SpellRef r)
+        {
+            return r != null && r.HasMetamagic && level >= 0 && level <= 9 && r.Cost >= 0 && r.Cost <= 9 && r.Heighten >= 0 && r.Heighten <= 9 && r.Mask >= 0 && r.Mask < 0x10000;
+        }
+
+        /// <summary>Fills <paramref name="add"/> and <paramref name="remove"/> (both sorted like CustomList); equal lists leave both empty. A null list counts as empty.</summary>
+        public static void Make(IEnumerable<KeyValuePair<int, SpellRef>> have, IEnumerable<KeyValuePair<int, SpellRef>> want, List<KeyValuePair<int, SpellRef>> add, List<KeyValuePair<int, SpellRef>> remove)
+        {
+            var count = new Dictionary<string, int>(StringComparer.Ordinal);
+            var byKey = new Dictionary<string, KeyValuePair<int, SpellRef>>(StringComparer.Ordinal);
+            if (want != null)
+                foreach (KeyValuePair<int, SpellRef> kv in want)
+                {
+                    if (kv.Value == null) continue;
+                    string key = Key(kv); int n; count.TryGetValue(key, out n); count[key] = n + 1; byKey[key] = kv;
+                }
+            if (have != null)
+                foreach (KeyValuePair<int, SpellRef> kv in have)
+                {
+                    if (kv.Value == null) continue;
+                    string key = Key(kv); int n; count.TryGetValue(key, out n); count[key] = n - 1; byKey[key] = kv;
+                }
+            var keys = new List<string>(count.Keys);
+            keys.Sort((x, y) => byKey[x].Key != byKey[y].Key ? byKey[x].Key.CompareTo(byKey[y].Key) : string.CompareOrdinal(x, y));
+            foreach (string key in keys)
+            {
+                for (int i = count[key]; i > 0; i--) add.Add(byKey[key]);
+                for (int i = count[key]; i < 0; i++) remove.Add(byKey[key]);
+            }
+        }
+
+        static string Key(KeyValuePair<int, SpellRef> kv) { return kv.Key.ToString(CultureInfo.InvariantCulture) + "=" + kv.Value.Encode(); }
+    }
+
     /// <summary>Thread "copyitem" (#90): one spell a spellbook gained (a copied scroll): the book's guid, the spell level, the spell's guid.</summary>
     public sealed class LearnedSpell
     {

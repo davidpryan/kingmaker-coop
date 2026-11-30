@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+
+namespace KingmakerCoop
+{
+    /// <summary>
+    /// Thread "maptravel" (issue #149): travel on the world map is the host's, and a joined player saw nothing of it.
+    /// This class is the game-free part: when the host sends "map.state" (travelling or not, where to, where its
+    /// marker is), what a joined copy knows from it, the lines for the screen and the light, and which map clicks are
+    /// refused while the host's party is already travelling. Display and refusals only: who travels does not change.
+    /// </summary>
+    public sealed class MapTravelNotes
+    {
+        public const string Topic = "map.state";
+        /// <summary>Host: while travelling, the marker's place is sent this often.</summary>
+        public const float MovingSeconds = 0.5f;
+        /// <summary>Client: with no word of the journey for this long it is taken as over.</summary>
+        public const float StaleSeconds = 10f;
+        public const string StaleLine = "no word of the host's journey for a while; taking it as over";
+
+        /// <summary>The asker's line and the host's answer for a click that would turn a travelling party round.</summary>
+        public static string AlreadyTravelling(string to)
+        {
+            return "the party is already travelling" + (string.IsNullOrEmpty(to) ? "" : " to " + to) + "; stop the journey first";
+        }
+
+        /// <summary>True for the requests that start a journey (a location, a direction, a road marker, a point); stopping,
+        /// resuming, entering and the rest are never refused for "already travelling".</summary>
+        public static bool StartsJourney(string kind)
+        {
+            return kind == "location" || kind == "direction" || kind == "marker" || kind == "position";
+        }
+
+        /// <summary>Host: the refusal ("fail: ...") for a request from a joined player, or null to carry it out.</summary>
+        public static string HostRefusal(bool switchedOn, string kind, bool partyInTravel, string to)
+        {
+            if (!switchedOn || !partyInTravel || !StartsJourney(kind)) return null;
+            return "fail: " + AlreadyTravelling(to);
+        }
+
+        /// <summary>The asker's screen line for an answer of the host that nothing else puts on screen, or "": failures
+        /// are shown as refusals already, and "travelling to" is said by the journey's own line.</summary>
+        public static string AnswerLine(string result, bool mine, bool journeyKnown)
+        {
+            if (!mine || string.IsNullOrEmpty(result) || result.StartsWith("fail", StringComparison.Ordinal)) return "";
+            if (journeyKnown && result.StartsWith("travelling", StringComparison.Ordinal)) return "";
+            return "world map - the host answered: " + result;
+        }
+
+        // ---------------------------------------------------------------- host: when to send
+
+        bool _sentTravel; string _sentTo = ""; double _sentAt = -1000; bool _sentAny;
+
+        /// <summary>
+        /// Host, every frame on the world map: true when "map.state" is due - the journey started, stopped or changed
+        /// its destination (at once), or the party is travelling and MovingSeconds passed. Standing still sends nothing more.
+        /// </summary>
+        public bool SendDue(bool travel, string to, double now)
+        {
+            to = to ?? "";
+            bool changed = !_sentAny ? travel : travel != _sentTravel || (travel && to != _sentTo);
+            if (!changed && !(travel && now - _sentAt >= MovingSeconds)) return false;
+            _sentAny = true; _sentTravel = travel; _sentTo = to; _sentAt = now;
+            return true;
+        }
+
+        /// <summary>Host: left the world map (or the session) while travelling was announced: true once, to say "stopped".</summary>
+        public bool LeftMap()
+        {
+            bool was = _sentAny && _sentTravel;
+            _sentAny = false; _sentTravel = false; _sentTo = ""; _sentAt = -1000;
+            return was;
+        }
+
+        // ---------------------------------------------------------------- client: what is known of the host's journey
+
+        double _heardAt = -1000;
+        /// <summary>The host's party is travelling, as far as this copy was told.</summary>
+        public bool Travelling { get; private set; }
+        /// <summary>Where to, in this copy's words ("" unknown: a point on a road).</summary>
+        public string To { get; private set; }
+        /// <summary>The newest line this class made for the screen ("" none).</summary>
+        public string Last { get; private set; }
+        /// <summary>"map.state" messages taken, and own map clicks refused here.</summary>
+        public int Heard { get; private set; }
+        public int ClicksRefused { get; private set; }
+
+        public MapTravelNotes() { To = ""; Last = ""; }
+
+        string Say(string line) { Last = line; return line; }
+
+        /// <summary>"map.state" came. Returns the screen line when it is news (started, another destination, stopped), else null.</summary>
+        public string OnState(bool travel, string to, bool markerFollows, double now)
+        {
+            to = to ?? "";
+            Heard++;
+            bool was = Travelling; string old = To;
+            _heardAt = now; Travelling = travel; To = travel ? to : "";
+            if (travel && (!was || to != old))
+                return Say("The host is travelling" + (to == "" ? "" : " to " + to) + ": "
+                    + (markerFollows ? "your marker follows the host's" : "your map does not move") + ", the host's save follows on arrival");
+            if (!travel && was) return Say("The host's party stopped on the world map");
+            return null;
+        }
+
+        /// <summary>Every frame on a joined copy: true once when a journey not heard of for StaleSeconds is given up.</summary>
+        public bool Tick(double now)
+        {
+            if (!Travelling || now - _heardAt <= StaleSeconds) return false;
+            Travelling = false; To = "";
+            return true;
+        }
+
+        public void Forget() { Travelling = false; To = ""; _heardAt = -1000; }
+
+        /// <summary>The words for the light while the host travels, else "".</summary>
+        public string LightNote { get { return !Travelling ? "" : "the host is travelling" + (To == "" ? "" : " to " + To); } }
+
+        /// <summary>A map click on this copy: the refusal line when it would turn the travelling host round, else null (send it).</summary>
+        public string RefuseClick(bool switchedOn, string kind)
+        {
+            if (!switchedOn || !Travelling || !StartsJourney(kind)) return null;
+            ClicksRefused++;
+            return AlreadyTravelling(To);
+        }
+    }
+}

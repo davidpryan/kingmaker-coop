@@ -1,0 +1,27 @@
+# Scenario: map-encounter - a random fight on the world map: the client is sent what the host's game rolled, rebuilds
+#   the encounter and enters it by itself with the same enemies (#210; the plain follow of #187 has none).
+# features: encounterfollow
+# Needs: a save where the party stands on the world map (not travelling, no window open) with both copies in step.
+#   Anywhere else "H map-encounter" answers "skip: the host is not on the world map" and the rest is SKIPped.
+#   "map-encounter" picks the first randomized combat encounter of the game's data by name (or the one named:
+#   `H map-encounter <name part|guid> cr <n>`), lets the game's own selector roll its units at the encounter's
+#   lowest challenge rating, makes it the current encounter and calls the game's EnterEncounter.
+# Passing: every step PASS. "C encounter-check": the client is in the host's area, rebuilt 1 encounter and has
+#   living enemies. Both copies are in step during the fight (the enemies are paired by kind and distance:
+#   "C ids-stats" shows the pairs) and after the host has killed one. The game refuses to save for the whole stay,
+#   so no save is expected before the party is back on the map.
+H assign 0 C
+wait 2
+H map-encounter
+wait 25
+H encounter-stats
+C encounter-stats
+C expect-with-host
+C encounter-check
+C ids-stats
+expect-instep 60
+C attack 0
+wait 6
+H kill-enemy 1
+wait 4
+expect-instep 30

@@ -4125,7 +4125,23 @@ namespace KingmakerCoop
         /// <summary>What the corner light shows: Level 0 = nothing to show, 1 green, 2 yellow, 3 red.</summary>
         public struct SyncLightInfo { public int Level; public string Text; }
 
-        public SyncLightInfo SyncLight { get { return GuardTint(ActivityTint(SyncLightCore)); } }
+        public SyncLightInfo SyncLight { get { return GuardTint(HostDoingTint(ActivityTint(SyncLightCore))); } }
+
+        readonly SortedDictionary<string, string> _hostDoing = new SortedDictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>Client: something the host is doing that this copy does not show (its camp), for the light; "" takes it off.</summary>
+        public void SetHostDoing(string key, string text)
+        {
+            if (string.IsNullOrEmpty(text)) { if (_hostDoing.Count > 0) _hostDoing.Remove(key); }
+            else _hostDoing[key] = text;
+        }
+
+        /// <summary>Client: what the host is doing turns a green light yellow and is named on it.</summary>
+        SyncLightInfo HostDoingTint(SyncLightInfo light)
+        {
+            if (light.Level == 0 || Mode != SessionMode.Client || _hostDoing.Count == 0 || _hostLoading || !PhaseRules.IsJoined(_phase.Current)) return light;
+            return Light(Math.Max(2, light.Level), light.Text + " | " + string.Join(" | ", _hostDoing.Values));
+        }
 
         /// <summary>Thread "guard": a paused automatic action turns a green light yellow and is named on it.</summary>
         SyncLightInfo GuardTint(SyncLightInfo light)
@@ -6237,6 +6253,16 @@ namespace KingmakerCoop
         public const string TravelFollow = "travelfollow";
         /// <summary>Thread "onesided" (#194): a living unit that only one copy has counts in the state check once it has lasted.</summary>
         public const string Onesided = "onesided";
+        /// <summary>Thread "campnote" (#212): camp requests are answered, the host's camp is said on screen, orders wait meanwhile.</summary>
+        public const string CampNote = "campnote";
+        /// <summary>Thread "maptravel" (#149): the host's world-map journey is said on the joined copies; a click that would turn it round is refused.</summary>
+        public const string MapTravel = "maptravel";
+        /// <summary>Thread "maptravel" (#149): a joined copy's world-map marker is put where the host's is while the host travels (display only).</summary>
+        public const string MapPawn = "mappawn";
+        /// <summary>Thread "campunits" (#211): the attackers of a night ambush at the host's camp are made on a joined player's copy under the host's ids.</summary>
+        public const string CampUnits = "campunits";
+        /// <summary>Thread "encounter" (#210): a joined player's copy rebuilds the host's world-map random encounter and enters it by itself.</summary>
+        public const string EncounterFollow = "encounterfollow";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -6286,6 +6312,11 @@ namespace KingmakerCoop
             F(TravelFollow, "Follow the host when it cannot save", "client", "when the host arrived in another area and its game has refused to save for 8 s, your copy changes area by itself and is corrected live until the host's save comes; off: you stay in the old area until the save comes"),
             F(Onesided, "Count units only one copy has", "client", "a living unit that only the host or only your copy has counts as a difference in the state check once it has lasted about 10 s of running game: a catch-up from the host's state is tried first, and only when that leaves it the host's save is loaded (twice a session at most); off: it is shown as a note and nothing is done"),
             F(StatDamage, "Ability damage from the host", "client", "ability score damage and drain (poison, a shadow's touch, restoration) are the host's: your copy rolls none of its own and sets the host's numbers; off: your copy rolls its own as before (not compared)"),
+            F(CampNote, "Camp answers and notices", "both", "a camp request is answered on screen, the host's camp (setting up, sleeping, over) is said on the joined copies and on their light, and orders for your characters wait while the host camps; off: only in the log as before, and orders are sent"),
+            F(MapTravel, "World-map travel notices", "both", "the host's journey on the world map (where to, stopped) is said on the joined copies and on their light, and a map click that would turn the travelling party round is refused with a line; off: nothing is said and such a click redirects the host as before"),
+            F(MapPawn, "World-map marker follows the host", "client", "while the host travels on the world map your marker is put where the host's is (display only; needs 'World-map travel notices' on the host); off: your marker stays where it was until the host's save loads"),
+            F(CampUnits, "Camp attackers from the host", "client", "when the host's camp inside an area is attacked at night, the attackers are made on your copy too, under the host's ids, so you can see and fight them; off: they are not on your copy until the host's save after the fight"),
+            F(EncounterFollow, "Follow into world-map encounters", "client", "when the host enters a random fight on the world map, your copy is sent what the host's game rolled and enters the same encounter with the same enemies by itself (the game cannot save during an encounter); off: you stay on the map, or follow into an arena without the enemies, until the host's save comes"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>
