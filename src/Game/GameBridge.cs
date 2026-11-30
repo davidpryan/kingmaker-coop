@@ -1679,6 +1679,7 @@ namespace KingmakerCoop
             if (FeedbackMessage(topic, v, fromPlayer)) return;
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
             if (topic.StartsWith("vendor.", StringComparison.Ordinal)) { OnVendorMessage(topic, v, fromPlayer); return; }
+            if (topic.StartsWith("vendorprice.", StringComparison.Ordinal)) { VendorpriceMessage(topic, v, fromPlayer); return; }
 #if !COOP_STUBS
             if (topic == "exit") { if (Session.Mode == SessionMode.Host) ApplyExitRequest(v, fromPlayer); return; }
             if (topic == "map.travel") { if (Session.Mode == SessionMode.Host) ApplyMapRequest(v, fromPlayer); return; }
@@ -2730,6 +2731,7 @@ namespace KingmakerCoop
             if (w[0] == "regen") return BotRegen(w);
             { string local = BotLocal(w, session); if (local != null) return local; }
             { string vendorStock = BotVendor(w, session); if (vendorStock != null) return vendorStock; }
+            { string vendorPrice = BotVendorprice(w); if (vendorPrice != null) return vendorPrice; }
             { string portraits = BotPortraits(w); if (portraits != null) return portraits; }
             { string stash = BotStash(w); if (stash != null) return stash; }
             { string feedback = BotFeedback(w, session); if (feedback != null) return feedback; }

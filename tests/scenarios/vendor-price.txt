@@ -1,0 +1,19 @@
+# Scenario: vendor-price - the host works out the price of player 2's deal itself and uses its own figure.
+# Needs: the Oleg's Trading Post save and a vendor with goods here (Oleg; `H people` lists vendors as stock=N).
+#   If the vendor's name differs, change "Oleg" below. Enough gold for the cheapest item.
+# Passing: both "vendor-price Oleg" steps say the mod's prices match the game's; the first client purchase logs
+#   "Price of ...'s deal ...: (same)" on the host; after "C vendor-price set 2 Oleg" the client's purchase is made
+#   at the host's price (host log "the deal is made at the host's price", client log "the host made the deal with
+#   ... at its own price"), and gold is in step again afterwards (expect-instep, after the trade hold).
+H assign 0 C
+wait 2
+H vendor-price Oleg
+C vendor-price Oleg
+C buy
+wait 5
+expect-instep 30
+C vendor-price set 2 Oleg
+C buy
+wait 5
+expect-instep 30
+C vendor-price set 1 Oleg

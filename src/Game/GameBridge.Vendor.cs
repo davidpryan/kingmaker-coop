@@ -374,6 +374,7 @@ namespace KingmakerCoop
                 int have; carried.TryGetValue(kv.Key, out have);
                 if (have < kv.Value) { VendorRefuse(fromPlayer, vendorUnit, "the party no longer has " + kv.Value + " x " + VendorItemName(kv.Key) + " to sell (" + have + ")"); return; }
             }
+            if (!VendorpriceCheck(vendorUnit, stock, buys, sells, fromPlayer, ref money)) return;   // the host's price (GameBridge.Vendorprice.cs)
             // 3. Gold, the way VendorLogic.IsDealPossible counts it: what is owned plus the deal's price must not be below zero.
             if (player.Money + money < 0) { VendorRefuse(fromPlayer, vendorUnit, "not enough gold (the deal costs " + (-money) + ", the party has " + player.Money + ")"); return; }
             if (money < 0 && !player.SpendMoney(-money)) { VendorRefuse(fromPlayer, vendorUnit, "not enough gold (the deal costs " + (-money) + ")"); return; }
