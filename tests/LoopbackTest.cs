@@ -1908,7 +1908,7 @@ static class PrecheckTest {
         theirs["bp"] = mine["bp"]; theirs["mods"] = "BagOfTricks 1.15\nExtra 0.1"; theirs["modsn"] = "2";
         cmp = PrecheckRules.Compare(mine, theirs, "Bob");
         Check(Has(cmp, PrecheckLine.Note, "Other mod BagOfTricks: 1.14 here, 1.15 for Bob") && Has(cmp, PrecheckLine.Note, "Other mod Extra 0.1: Bob only") && Has(cmp, PrecheckLine.Note, "Other mod TurnBased 1.0.9: here only") && Has(cmp, PrecheckLine.Note, "Other mods differ in 3 places")
-            && cmp.Count(l => l.Text.Contains("BagOfTricks")) == 1 && !cmp.Any(l => l.Text.Contains("adds content") || l.Text.Contains("cheat")) && PrecheckRules.Summary(cmp) == "Ready",
+            && cmp.Count(l => l.Text.Contains("BagOfTricks")) == 1 && !cmp.Any(l => l.Text.StartsWith("Other mod ") && l.Text.Contains("(")) && PrecheckRules.Summary(cmp) == "Ready",
             "content: one line per mod id that differs, without kind words, as information while the content is the same");
         theirs["mods"] = ""; theirs["modsn"] = "0"; mine["mods"] = ""; mine["modsn"] = "0";
         Check(Has(PrecheckRules.Compare(mine, theirs, "Bob"), PrecheckLine.Fine, "Same other mods as Bob (none)"), "content: no other mods on both copies is an OK line");
