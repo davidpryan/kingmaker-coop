@@ -198,6 +198,8 @@ namespace KingmakerCoop
             float factor = 1f;
             if (set && (w.Length < 3 || !float.TryParse(w[2], NumberStyles.Float, CultureInfo.InvariantCulture, out factor) || factor <= 0f)) return "fail: vendor-price set <factor> [name]";
             string name = string.Join(" ", w.Skip(set ? 3 : 1).ToArray());
+            bool nearest = name == "nearest";   // #140: any merchant with goods; "skip:" when the area has none
+            if (nearest) name = "";
             UnitEntityData me = game.Player.MainCharacter.Value;
             var partyNow = new HashSet<UnitEntityData>(game.Player.ControllableCharacters);
             UnitEntityData vendor = null;
@@ -206,7 +208,7 @@ namespace KingmakerCoop
                 vendor = game.State.Units.Where(u => u != null && !partyNow.Contains(u) && !u.Descriptor.State.IsDead && VendorPart(u) != null && u.VendorInventory != null && u.VendorInventory.Any()
                         && (name == "" || (u.CharacterName != null && u.CharacterName.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0)))
                     .OrderBy(u => me != null ? (u.Position - me.Position).sqrMagnitude : 0f).FirstOrDefault();
-            if (vendor == null) return "fail: no vendor" + (name != "" ? " named '" + name + "'" : " with goods") + " here";
+            if (vendor == null) return (nearest ? "skip: " : "fail: ") + "no vendor" + (name != "" ? " named '" + name + "'" : " with goods") + " here";
             var part = VendorPart(vendor);
             if (set)
             {
