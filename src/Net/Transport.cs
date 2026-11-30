@@ -16,6 +16,11 @@ namespace KingmakerCoop.Net
         public int ConnId;
         public byte[] Data;
         public string Text;
+        /// <summary>
+        /// An Error that trying again cannot cure until a person acts (issue #228: another mod version read from the
+        /// Steam lobby). The session treats it like the host's own refusal: the automatic reconnect ends.
+        /// </summary>
+        public bool Final;
     }
 
     /// <summary>How messages get between players. Implemented over TCP (Transport) and over Steam (SteamTransport).</summary>

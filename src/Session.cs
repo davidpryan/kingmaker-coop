@@ -969,7 +969,19 @@ namespace KingmakerCoop
             {
                 case NetEventKind.Error:
                     _game.Log(e.Text);
-                    if (Mode == SessionMode.Client && PhaseRules.IsJoining(_phase.Current)) { StopFor("network error before being let in"); Status = e.Text; NoteProblem(e.Text); }
+                    if (Mode == SessionMode.Client && e.Final && !_welcomed)
+                    {
+                        // #228: a refusal read from the lobby (another mod version) is the host's refusal said earlier:
+                        // trying again cannot change it, so the automatic reconnect ends and the reason stays on screen.
+                        bool wasRejoining = Rejoining;
+                        CancelRejoin();
+                        StopFor("refused at the lobby");
+                        Status = e.Text;
+                        NoteProblem(e.Text);
+                        Warnings.Add(Status);
+                        if (wasRejoining) { LeaveNotice = "Stopped trying to reconnect: " + e.Text; _game.Log("Co-op: the automatic reconnect ends here: trying again cannot change that refusal"); }
+                    }
+                    else if (Mode == SessionMode.Client && PhaseRules.IsJoining(_phase.Current)) { StopFor("network error before being let in"); Status = e.Text; NoteProblem(e.Text); }
                     else if (Mode == SessionMode.Host && _net.ConnectionCount == 0 && _connToPlayer.Count == 0 && e.Text.StartsWith("Steam could not")) { StopFor("Steam error while hosting"); Status = e.Text; }
                     break;
 

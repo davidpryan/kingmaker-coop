@@ -308,7 +308,7 @@ namespace KingmakerCoop.Net
                 if (refusal != null)
                 {
                     _gaveUp = true;
-                    _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, Text = "Not joined: " + refusal });
+                    _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, Text = "Not joined: " + refusal, Final = true });   // #228: as final as the host's Reject
                     return;
                 }
                 _host = _steam.LobbyOwner(_lobby);

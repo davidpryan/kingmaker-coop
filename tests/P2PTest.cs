@@ -192,6 +192,23 @@ static class P2PTest
             Check(vhs.GetLobbyData(vht.LobbyId, "othermods") == "0", "lobby: unticking is written too");
             v2.Stop(); Pump(vhost);
 
+            // #121 (PR #180) with the automatic reconnect: a refusal read from the lobby is as final as the host's own Reject (#228)
+            vhost.AllowOtherModVersions = true; vht.SetAllowOtherVersions(true);
+            var v2b = new Session(vg1);
+            Func<ITransport> again = () => P2PTransport.Join(new FakeSteam(hub2, 3), vht.LobbyId, "TestMod", vg1.ModVersion);
+            v2b.Join(again(), "Val", "Joining...", again, "the host"); Pump(vhost, v2b);
+            v2b.Leave(""); Pump(vhost);
+            vhost.AllowOtherModVersions = false; vht.SetAllowOtherVersions(false);   // e.g. the host restarted its game: the tick box starts off
+            v2b.Rejoin(); Pump(vhost, v2b); Pump(vhost, v2b); Pump(vhost, v2b);
+            Check(!v2b.Rejoining && v2b.RejoinAttempts == 1 && v2b.Status.Contains("install the same version"), "lobby: a reconnect refused at the lobby for its version stops trying and keeps the reason on screen (rejoining " + v2b.Rejoining + ", attempts " + v2b.RejoinAttempts + ", status '" + v2b.Status + "')");
+            Check(v2b.Mode == SessionMode.Offline && v2b.LeaveNotice.Contains("Stopped trying to reconnect") && v2b.LeaveNotice.Contains("install the same version") && v2b.Warnings.Any(w => w.Contains("install the same version")), "lobby: the leave notice says the reconnecting ended and why (" + v2b.LeaveNotice + ")");
+            Check(v2b.CanRejoin, "lobby: Rejoin can still be pressed once a person has changed something");
+            vhost.AllowOtherModVersions = true; vht.SetAllowOtherVersions(true);
+            v2b.Rejoin(); Pump(vhost, v2b);
+            Check(v2b.Status == "Joined" && !v2b.Rejoining && vhost.Players.Count == 2, "lobby: after the host ticks the box again, Rejoin gets the player in (" + v2b.Status + ")");
+            v2b.StopRejoining(); v2b.Stop(); Pump(vhost);
+            vhost.AllowOtherModVersions = false; vht.SetAllowOtherVersions(false);
+
             // an older host: its lobby has no version data; the joiner goes on and the host's own check answers
             hub2.Data[vht.LobbyId].Remove("modversion"); hub2.Data[vht.LobbyId].Remove("othermods"); hub2.Data[vht.LobbyId].Remove("protocol");
             vhost.AllowOtherModVersions = false;
