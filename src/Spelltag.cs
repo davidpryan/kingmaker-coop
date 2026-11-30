@@ -256,6 +256,59 @@ namespace KingmakerCoop
         }
     }
 
+    /// <summary>Thread "copyitem" (#90): one spell a spellbook gained (a copied scroll): the book's guid, the spell level, the spell's guid.</summary>
+    public sealed class LearnedSpell
+    {
+        public readonly string Book, Spell;
+        public readonly int Level;
+        public LearnedSpell(string book, int level, string spell) { Book = book ?? ""; Level = level; Spell = spell ?? ""; }
+        public string Encode() { return Book + "@" + Level.ToString(CultureInfo.InvariantCulture) + "@" + Spell; }
+    }
+
+    /// <summary>The spells a copied scroll taught: "&lt;book guid&gt;@&lt;level&gt;@&lt;spell guid&gt;,...".</summary>
+    public static class LearnedList
+    {
+        /// <summary>The entries in the order given; "" for none or null. Null entries are left out.</summary>
+        public static string Encode(IEnumerable<LearnedSpell> spells)
+        {
+            var sb = new StringBuilder();
+            if (spells != null)
+                foreach (LearnedSpell l in spells)
+                {
+                    if (l == null) continue;
+                    if (sb.Length > 0) sb.Append(',');
+                    sb.Append(l.Encode());
+                }
+            return sb.ToString();
+        }
+
+        /// <summary>Reads a list. "" is an empty list; null or a bad entry gives null. Unknown trailing fields of an entry are ignored.</summary>
+        public static List<LearnedSpell> Parse(string text)
+        {
+            if (text == null) return null;
+            var list = new List<LearnedSpell>();
+            if (text.Length == 0) return list;
+            foreach (string entry in text.Split(','))
+            {
+                string[] f = entry.Split('@');
+                int level;
+                if (f.Length < 3 || !Spelltag.IsName(f[0]) || !Spelltag.Number(f[1], out level) || !Spelltag.IsName(f[2])) return null;
+                list.Add(new LearnedSpell(f[0], level, f[2]));
+            }
+            return list;
+        }
+
+        /// <summary>The entries of <paramref name="after"/> that are not in <paramref name="before"/> (same book, level and spell), in after's order, each once.</summary>
+        public static List<LearnedSpell> Added(IEnumerable<LearnedSpell> before, IEnumerable<LearnedSpell> after)
+        {
+            var had = new HashSet<string>(StringComparer.Ordinal);
+            if (before != null) foreach (LearnedSpell l in before) if (l != null) had.Add(l.Encode());
+            var added = new List<LearnedSpell>();
+            if (after != null) foreach (LearnedSpell l in after) if (l != null && had.Add(l.Encode())) added.Add(l);
+            return added;
+        }
+    }
+
     /// <summary>The custom (metamagic) spells written in one spellbook: (spell level, spell) pairs.</summary>
     public static class CustomList
     {
