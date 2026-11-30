@@ -20,7 +20,9 @@ namespace KingmakerCoop
         /// <summary>Lines about refusals made on this copy that went to the screen (bot: "refusals-shown").</summary>
         public int LocalRefusalsShown { get { return _localRefusals.Shown; } }
 
-        bool LocalRefuseScreenBusy { get { return Time.realtimeSinceStartup - _feedbackShownAt < 1.5f; } }   // FeedbackShow's own limit
+        // #160: the wait for a free screen is FeedbackShow's now (ScreenLines), shared with the host's lines; this
+        // part only keeps "once per kind in some seconds" and never holds a line itself.
+        const bool LocalRefuseScreenBusy = false;
 
         /// <summary>
         /// A joined player's own input was refused on this copy: say why on screen ("Co-op: " + text), at most once
@@ -34,7 +36,7 @@ namespace KingmakerCoop
                 if (session == null || session.Mode != SessionMode.Client || !session.Welcomed) return;
                 if (!FeatureSwitches.On(FeatureSwitches.Refusals)) return;   // off: only in the log, as before
                 string show = _localRefusals.Offer(key, "Co-op: " + text, Time.realtimeSinceStartup, seconds, LocalRefuseScreenBusy, urgent);
-                if (show != null) FeedbackShow(show);
+                if (show != null) FeedbackShow(show, urgent ? ScreenLines.Urgent : ScreenLines.Local);
             }
             catch (Exception ex) { Once("localrefuse-show", "Co-op: could not show a refusal made here on screen: " + ex.Message); }
         }
@@ -43,10 +45,10 @@ namespace KingmakerCoop
         void LocalRefuseTick(Session session)
         {
             bool joined = session != null && session.Mode == SessionMode.Client && session.Welcomed;
-            if (joined != _localRefuseInSession) { _localRefuseInSession = joined; _localRefusals.Forget(); }
+            if (joined != _localRefuseInSession) { _localRefuseInSession = joined; _localRefusals.Forget(); _feedbackLines.Forget(); }
             if (!joined) return;
             string show = _localRefusals.Tick(Time.realtimeSinceStartup, LocalRefuseScreenBusy);
-            if (show != null) FeedbackShow(show);
+            if (show != null) FeedbackShow(show, ScreenLines.Local);
         }
 
         /// <summary>From OnInteract: this player's own character used something whose roll is left to the host.</summary>
@@ -88,7 +90,8 @@ namespace KingmakerCoop
             {
                 int least = 0;
                 if (w.Length > 1 && !int.TryParse(w[1], out least)) return "fail: refusals-shown [at-least]";
-                string said = "shown " + _localRefusals.Shown + " skipped " + _localRefusals.Skipped + (_localRefusals.Last != "" ? " last '" + _localRefusals.Last + "'" : "");
+                string said = "shown " + _localRefusals.Shown + " skipped " + _localRefusals.Skipped + (_localRefusals.Last != "" ? " last '" + _localRefusals.Last + "'" : "")
+                    + "; all lines on screen " + _feedbackLines.Shown + " waiting " + _feedbackLines.Waiting + " dropped " + _feedbackLines.Dropped;
                 return (_localRefusals.Shown >= least ? "ok: " : "fail: wanted at least " + least + ", ") + said;
             }
             if (w[0] == "refuse-here")

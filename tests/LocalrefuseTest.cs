@@ -7,7 +7,7 @@ static class LocalrefuseTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[localrefuse] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Rate(); Hold(); Wording(); }
+        try { Rate(); Hold(); Screen(); Wording(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "LOCALREFUSE PASSED" : "LOCALREFUSE: " + failed + " FAILED");
         return failed;
@@ -45,6 +45,41 @@ static class LocalrefuseTest {
         r.Offer("a", "Co-op: a", 310, 20f, true);
         r.Offer("b", "Co-op: b", 310.1, 20f, true);
         Check(r.Tick(311.7, false) == "Co-op: b", "otherwise the newest held line wins");
+    }
+
+    // #160: the screen's one line is shared; a host refusal that comes right after a line made here is not lost.
+    static void Screen()
+    {
+        var s = new ScreenLines();
+        string roll = "Co-op: Lockpicking is rolled on the host; the result follows", host = "Co-op: not done on the host - the lock is jammed";
+        Check(s.Offer(roll, 50, ScreenLines.Local) == roll && s.Shown == 1, "a line made on this copy goes to a free screen at once");
+        string early = s.Offer(host, 50.3, ScreenLines.HostRefusal);
+        string before = s.Tick(51.0), after = s.Tick(51.55);
+        Check(early == null && before == null && after == host && s.Shown == 2 && s.Dropped == 0, "the host's refusal 0.3 s later waits and comes out once the 1.5 s are over (" + (after ?? "lost") + ")");
+        Check(s.Tick(51.6) == null && s.Waiting == 0, "and only once");
+        Check(s.Offer(host, 54, ScreenLines.HostRefusal) == null && s.Dropped == 1 && s.Offer(host, 56.6, ScreenLines.HostRefusal) == host, "the same text within 5 s is not repeated; after that it is");
+
+        s = new ScreenLines();
+        s.Offer("Co-op: a", 100, ScreenLines.Notice);
+        s.Offer("Co-op: here", 100.1, ScreenLines.Local);
+        s.Offer("Co-op: not done on the host - x", 100.2, ScreenLines.HostRefusal);
+        Check(s.Offer("Co-op: here", 100.3, ScreenLines.Local) == null && s.Waiting == 2, "a text that already waits is not queued twice");
+        string first = s.Tick(101.5), none = s.Tick(102.0), second = s.Tick(103.0);
+        Check(first == "Co-op: not done on the host - x" && none == null && second == "Co-op: here", "of two waiting lines the host's refusal goes first, the local one 1.5 s later (" + first + " / " + second + ")");
+
+        s = new ScreenLines();
+        s.Offer("Co-op: a", 200, ScreenLines.Notice);
+        s.Offer("Co-op: old news", 200.1, ScreenLines.Local);
+        Check(s.Tick(200.1 + ScreenLines.HoldSeconds + 0.1) == null && s.Waiting == 0 && s.Dropped == 1, "a line that waited more than " + ScreenLines.HoldSeconds + " s is dropped");
+
+        s = new ScreenLines();
+        s.Offer("Co-op: a", 300, ScreenLines.Notice);
+        s.Offer("Co-op: l1", 300.1, ScreenLines.Local); s.Offer("Co-op: h1", 300.2, ScreenLines.HostRefusal); s.Offer("Co-op: l2", 300.3, ScreenLines.Local);
+        s.Offer("Co-op: load", 300.4, ScreenLines.Urgent);
+        Check(s.Waiting == ScreenLines.MaxHeld && s.Dropped == 1 && s.Tick(301.5) == "Co-op: load" && s.Tick(303.0) == "Co-op: h1", "at most " + ScreenLines.MaxHeld + " wait: the oldest least important one gives way; a line before a loading screen goes first");
+        Check(s.Offer("Co-op: next", 303.2, ScreenLines.Notice) == null && s.Tick(304.5) == "Co-op: next" && s.Dropped == 2 && s.Waiting == 0, "a line that waited over " + ScreenLines.HoldSeconds + " s behind more important ones is dropped, the newer one is shown");
+        s.Forget();
+        Check(s.Offer("", 400, 0) == null && s.Offer(null, 400, 0) == null && s.Shown == 4, "no text: nothing");
     }
 
     static void Wording()
