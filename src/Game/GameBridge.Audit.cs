@@ -166,6 +166,9 @@ namespace KingmakerCoop
                 d[key + "pos"] = dead ? "dead" : unit.Position.x.ToString("0.0", invariant) + "," + unit.Position.z.ToString("0.0", invariant);
                 d[key + "damage"] = dead ? "dead" : unit.Damage.ToString(invariant);
                 d["info." + key + "maxHp"] = unit.MaxHP.ToString(invariant);
+#if !COOP_STUBS
+                d[key + "abil"] = AbilKey(unit);   // thread "abil" (#219): the six abilities' damage/drain; report-only while "statdamage" is off
+#endif
                 if (dead) d[key + "buffs"] = "dead";
                 else if (!SyncBuffs) d[key + "buffs"] = "not copied";
                 else
