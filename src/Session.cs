@@ -2759,12 +2759,24 @@ namespace KingmakerCoop
         const float NewcomerWaitSeconds = 10f;
         float HandoffRetryStep(float dt) { return Math.Max(dt, 0.01f); }
 
+        /// <summary>
+        /// Host (#233): for how many seconds of real time a save for the others has been due while the game refuses to
+        /// save (a fight, a conversation, a cutscene); 0 when no save is due, one is being made, sent or loaded. Such a
+        /// wait can last a whole fight: nothing is on its way to anyone, so the test bot must not hold its steps for it.
+        /// </summary>
+        public double HandoffRefusedSeconds
+        {
+            get { return _handoff == Handoff.Settling && _handoffRefusedSince >= 0 && _saveQueue.Count == 0 && _awaitingReady.Count == 0 ? _now - _handoffRefusedSince : 0; }
+        }
+        double _handoffRefusedSince = -1;
+
         public void RequestHandoff(string reason)
         {
             _blockLogged = false;
             if (Mode != SessionMode.Host || !AutoSendSaves || _connToPlayer.Count == 0) return;
             _handoffReason = reason;
             if (_handoff == Handoff.Saving) return;
+            if (_handoff == Handoff.Idle) _handoffRefusedSince = -1;   // #233: a fresh request, not yet refused
             _handoff = Handoff.Settling;
             _handoffTimer = 0;
         }
@@ -2811,6 +2823,7 @@ namespace KingmakerCoop
                     _handoff = Handoff.Saving;
                     _handoffTimer = 0;
                     _blockedFor = 0; _newcomerWaiting = false;
+                    _handoffRefusedSince = -1;
                     SaveNotice = "Saving for the others (" + _handoffReason + ")...";
                     TravelOver();
                 }
@@ -2825,6 +2838,7 @@ namespace KingmakerCoop
                     // save their state check will ask for a fresh one once saving is possible. Once per newcomer.
                     _newcomerWaiting = false; _blockedFor = 0;
                     _handoff = Handoff.Idle;
+                    _handoffRefusedSince = -1;
                     _game.Log("Cannot save now (" + _handoffReason + "); sending an existing save so the newcomer need not wait");
                     SendFallbackSave();
                     if (_travelDue) { _handoff = Handoff.Settling; _handoffTimer = 0; }   // #187: the travel save is still owed to the others
@@ -2832,6 +2846,7 @@ namespace KingmakerCoop
                 }
                 else
                 {
+                    if (_handoffRefusedSince < 0) _handoffRefusedSince = _now;   // #233
                     if (!_blockLogged) { _blockLogged = true; _game.Log("A save for the others is due (" + _handoffReason + ") but the game will not save now (combat, conversation or cutscene); waiting"); }
                     // Not a quiet moment (combat, dialogue, cutscene, loading). Keep waiting for as long as it takes:
                     // a save taken now may not load to the same state on the other machines.

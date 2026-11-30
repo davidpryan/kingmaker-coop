@@ -70,6 +70,7 @@ namespace KingmakerCoop
             List<string> entered = asked.Where(kv => !_enterPending.Any(p => ReferenceEquals(p.Key, kv.Key))).Select(kv => kv.Value).ToList();
             _enterNowUnits += entered.Count;
             Log("Co-op: " + Spawnwatch.EnterNowLine(entered, _enterPending.Count, game.CurrentMode.ToString()));
+            if (entered.Count == 0) _enterNextTry = now + 30f;   // it did not help: not again (and no log line) for a while
             if (entered.Count > 0) BotspawnLook(true);   // the bot's spawn-check on the other copies hears it at once
         }
 
