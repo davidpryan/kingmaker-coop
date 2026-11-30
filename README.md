@@ -3,12 +3,15 @@
 A Unity Mod Manager mod for **Pathfinder: Kingmaker** (Steam; Windows and macOS) that lets several people play one
 campaign together, each controlling the party members the host hands them.
 
-**Status: run in the game with two copies on one Mac; never on two computers, never between two Steam accounts.**
-The mod builds against the macOS Steam build recorded in `NOTES.md` and has been played by its test bot (and by the
-owner) with two copies of the game on one Mac, both joined over 127.0.0.1. What has been seen there, and what is
-built but not yet seen, is listed below and dated in `PROGRESS.md`. The networking, session rules and test bot are
-also tested on their own with a fake game (134 checks, see "Tests"). `NOTES.md` lists what is confirmed, what is
-guessed and what is unknown.
+**Status (2026-11-29): played in the game, mostly with two copies on one Mac; two computers seen once.** The mod
+builds against the macOS Steam build recorded in `NOTES.md`. Most of what is listed below was seen with its test bot
+(and by the owner) running two copies of the game on one Mac, joined over 127.0.0.1. On 2026-11-29 the owner also
+played one session on two Macs (0.5.0, joined through Steam). It connected and played (joining, the save handoff,
+orders both ways); stairs between floors and chests showed problems. Later builds have changes for those, not yet
+tried on two computers. The owner also reports that two computers joined with the Steam join code. What has been
+seen, and what is built but not yet seen, is listed below and dated in `PROGRESS.md`. The networking, session rules
+and test bot are also tested on their own with a fake game (see "Tests"; the current count is in `PROGRESS.md`).
+`NOTES.md` lists what is confirmed, what is guessed and what is unknown.
 
 ## How it works
 
@@ -60,7 +63,17 @@ Built, not yet seen: a regenerating enemy killed on the host; conversations star
 area by the mod; the fix for a client's gold flickering back after a vendor deal (tested against the fake game only);
 a vendor window opened by a conversation.
 
-Never tried: Steam lobbies and invites, two computers, a Mac player with a Windows player.
+Seen once on two computers (two Macs, 0.5.0, joined through Steam, 2026-11-29): joining, the save handoff, orders
+both ways. Stairs between floors ran only on the host, and chests could be looted twice by the second computer
+(changed since, not yet seen on two computers). Two computers joining with the Steam join code (owner's report). Seen
+with two copies on one Mac (bot runs, 2026-11-29): a non-host player putting items into the shared stash and into a
+container.
+
+Built, not yet seen in the game: custom portraits shared by content; what 0.7.0 added (whole-state check, session
+recording, soak mode; see `PROGRESS.md`).
+
+Never tried: Steam invites from the overlay or the friend list, more than one session on two computers, the current
+build on two computers, a Mac player with a Windows player.
 
 ## What it still does not do
 

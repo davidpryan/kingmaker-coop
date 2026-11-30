@@ -1,8 +1,8 @@
 # First two-player session: a checklist
 
-For the owner (the host) and one friend (the guest). Plan about an hour. Nobody has played this
-with two people on two computers yet, so expect things to go wrong. That is the point: each
-problem you write down is one we can fix.
+For the owner (the host) and one friend (the guest). Plan about an hour. Only one session on two
+computers has been played so far (2026-11-29, an older version), so expect things to go wrong.
+That is the point: each problem you write down is one we can fix.
 
 ## Before you start
 
