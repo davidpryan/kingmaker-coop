@@ -2652,6 +2652,7 @@ namespace KingmakerCoop
             { string precheck = BotPrecheck(w, session); if (precheck != null) return precheck; }
             { string guard = GuardBotAction(w, session); if (guard != null) return guard; }
             { string hookcheck = HookcheckBotAction(w); if (hookcheck != null) return hookcheck; }
+            { string foreign = BotForeign(w); if (foreign != null) return foreign; }   // issue #44
             { string blackbox = BlackboxBotAction(w, session); if (blackbox != null) return blackbox; }
             { string perf = FramecostBotAction(w); if (perf != null) return perf; }   // thread "framecost"
             { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)

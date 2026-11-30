@@ -167,6 +167,7 @@ namespace KingmakerCoop
             try { os = (SystemInfo.operatingSystem ?? "").ToLowerInvariant(); } catch (Exception) { }
             v["os"] = os.Contains("mac") ? "mac" : os.Contains("windows") ? "windows" : os == "" ? "" : "linux";
             HookcheckFacts(v);   // thread "hookcheck"
+            ForeignFacts(v);   // issue #44
             try { v["extra"] = string.Join("\n", PrecheckSwitchAndGuardProblems().Where(p => !string.IsNullOrEmpty(p)).ToArray()); } catch (Exception) { v["extra"] = ""; }
             return v;
         }

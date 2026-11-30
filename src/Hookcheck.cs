@@ -394,6 +394,116 @@ namespace KingmakerCoop
     }
 
     /// <summary>Which feature switch owns each hook and lookup ("core" when it has none). Kept next to the scan so a new hook without an owner fails the tests.</summary>
+    /// <summary>Issue #44: one patch of another mod on a game method the co-op mod hooks.</summary>
+    public sealed class ForeignPatch
+    {
+        /// <summary>The other mod's Harmony id (usually its Unity Mod Manager id).</summary>
+        public string Owner = "";
+        /// <summary>"prefix", "postfix" or "transpiler".</summary>
+        public string Kind = "";
+        /// <summary>"Type.Method" of the game method.</summary>
+        public string Method = "";
+        /// <summary>The co-op hook's label on that method.</summary>
+        public string Label = "";
+        /// <summary>A core co-op hook sits on that method.</summary>
+        public bool Core;
+    }
+
+    /// <summary>
+    /// Issue #44: wording and grading of other mods' patches on co-op's hooked methods, for "Check before playing".
+    /// Under the Harmony that Unity Mod Manager 0.33.3 ships, another mod's prefix that returns false skips the game's
+    /// method while co-op's prefix and postfix still run; a transpiler changes the method without changing the IL the
+    /// game build check hashes. So: a transpiler anywhere, or a prefix on a method with a core hook, is a line to fix
+    /// ("may break co-op on this copy: try without it"); anything else is information. Report only.
+    /// </summary>
+    public static class ForeignRules
+    {
+        /// <summary>Most patches sent and shown; the rest is a number.</summary>
+        public const int Cap = 20;
+        /// <summary>The Harmony id of the test bot's do-nothing patch.</summary>
+        public const string FakeOwner = "coop-test-foreign";
+        /// <summary>"foreignn": how many patches in all ("" when Harmony was not asked); "foreign": one per line, capped.</summary>
+        public static readonly string[] FactKeys = { "foreign", "foreignn" };
+
+        static string Clean(string s) { return (s ?? "").Replace('|', '/').Replace('\n', ' ').Replace('\r', ' ').Trim(); }
+
+        /// <summary>A stable order: by owner, then method, then kind.</summary>
+        public static List<ForeignPatch> Sorted(IEnumerable<ForeignPatch> found)
+        {
+            return (found ?? new ForeignPatch[0]).Where(p => p != null).OrderBy(p => p.Owner, StringComparer.Ordinal).ThenBy(p => p.Method, StringComparer.Ordinal).ThenBy(p => p.Kind, StringComparer.Ordinal).ToList();
+        }
+
+        public static void ToFacts(IEnumerable<ForeignPatch> found, IDictionary<string, string> v)
+        {
+            List<ForeignPatch> all = Sorted(found);
+            // The ones that grade as problems go first, so the cap never hides them.
+            var kept = all.Where(Serious).Concat(all.Where(p => !Serious(p))).Take(Cap);
+            v["foreign"] = string.Join("\n", kept.Select(p => Clean(p.Owner) + "|" + Clean(p.Kind) + "|" + Clean(p.Method) + "|" + Clean(p.Label) + "|" + (p.Core ? "1" : "0")).ToArray());
+            v["foreignn"] = all.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        public static List<ForeignPatch> FromFacts(IDictionary<string, string> v)
+        {
+            var list = new List<ForeignPatch>();
+            foreach (string line in PrecheckRules.Get(v, "foreign").Split('\n'))
+            {
+                string[] f = line.Split('|');
+                if (f.Length < 5 || f[0].Trim() == "") continue;
+                list.Add(new ForeignPatch { Owner = f[0].Trim(), Kind = f[1].Trim(), Method = f[2].Trim(), Label = f[3].Trim(), Core = f[4].Trim() == "1" });
+            }
+            return Sorted(list);
+        }
+
+        /// <summary>A transpiler, or a prefix where a core co-op hook sits.</summary>
+        public static bool Serious(ForeignPatch p) { return p != null && (p.Kind == "transpiler" || (p.Kind == "prefix" && p.Core)); }
+
+        static string Describe(ForeignPatch p) { return p.Kind + " on " + p.Method + (p.Label == "" ? "" : " (" + p.Label + ")"); }
+        static int Total(IDictionary<string, string> v, int shown)
+        {
+            int n; return int.TryParse(PrecheckRules.Get(v, "foreignn"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out n) && n > shown ? n : shown;
+        }
+
+        /// <summary>One line for the log: "other mods on co-op hooks: A: prefix on X.Y (label); ..." or "... none".</summary>
+        public static string LogLine(IEnumerable<ForeignPatch> found)
+        {
+            List<ForeignPatch> all = Sorted(found);
+            if (all.Count == 0) return "other mods on co-op hooks: none";
+            return "other mods on co-op hooks: " + string.Join("; ", all.Take(Cap).Select(p => p.Owner + ": " + Describe(p)).ToArray()) + (all.Count > Cap ? "; and " + (all.Count - Cap) + " more" : "");
+        }
+
+        /// <summary>One line per other mod (owner), graded; an OK line when there is none; nothing when Harmony was not asked.</summary>
+        static List<PrecheckLine> OwnerLines(IDictionary<string, string> v, string prefix, bool grade)
+        {
+            var lines = new List<PrecheckLine>();
+            if (PrecheckRules.Get(v, "foreignn") == "") return lines;
+            List<ForeignPatch> all = FromFacts(v);
+            if (all.Count == 0)
+            {
+                if (grade) lines.Add(PrecheckLine.Ok("No other mod changes the game methods the co-op mod relies on"));
+                return lines;
+            }
+            foreach (var g in all.GroupBy(p => p.Owner).OrderBy(g => g.Key, StringComparer.Ordinal))
+            {
+                int methods = g.Select(p => p.Method).Distinct().Count();
+                string text = prefix + g.Key + " also changes " + methods + " method" + (methods == 1 ? "" : "s") + " the co-op mod relies on: " + string.Join(", ", g.Select(Describe).ToArray());
+                var serious = g.Where(Serious).ToList();
+                if (serious.Count == 0 || !grade) lines.Add(PrecheckLine.Info(text + (serious.Count > 0 ? " (may break co-op on that copy)" : "")));
+                else lines.Add(PrecheckLine.ToFix("other mod " + g.Key + " changes co-op's game methods",
+                    text + ". " + (serious.Any(p => p.Kind == "transpiler") ? "A transpiler rewrites the game's method, which the game build check cannot see" : "Its prefix can skip the game's method while the co-op mod still acts as if it ran")
+                    + ": this may break co-op on this copy: try without " + g.Key));
+            }
+            int total = Total(v, all.Count);
+            if (total > all.Count) lines.Add(PrecheckLine.Info(prefix + (total - all.Count) + " more patches of other mods on co-op's methods are not listed"));
+            return lines;
+        }
+
+        /// <summary>This copy's lines.</summary>
+        public static List<PrecheckLine> LocalLines(IDictionary<string, string> v) { return OwnerLines(v, "", true); }
+
+        /// <summary>The other copy's patches, as information (its own lines to fix arrive with its "fix" list).</summary>
+        public static List<PrecheckLine> CompareLines(IDictionary<string, string> theirs, string who) { return OwnerLines(theirs, who + "'s copy: ", false); }
+    }
+
     public static class HookOwners
     {
         public const string Core = "core";
