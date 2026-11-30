@@ -257,6 +257,7 @@ namespace KingmakerCoop
             try { PartsTick(session); } catch (Exception ex) { PartsSay("tick-failed", "Co-op: area part watcher failed: " + ex.Message); } Framecost.Lap(FcParts, ref _fc);
             try { DlcsaveTick(session); } catch (Exception ex) { Once("dlcsave-tick", "Co-op: DLC comparison failed: " + ex.Message); } Framecost.Lap(FcDlcsave, ref _fc);
             try { AutonomyTick(); } catch (Exception ex) { Once("autonomy-tick", "Co-op: client-autonomy log failed: " + ex.Message); } Framecost.Lap(FcAutonomy, ref _fc);
+            try { EnterTick(); } catch (Exception) { }   // #235: a unit made for the host enters the area while paused too
             try { BotspawnTick(); } catch (Exception) { }   // test bot only (#179): nothing unless the bot spawned a unit
             try { LootTick(dt); } catch (Exception ex) { LootSay("tick", "loot list watcher failed: " + ex.Message); } Framecost.Lap(FcLoot, ref _fc);
             try { LootwinTick(dt); } catch (Exception ex) { LootwinSay("tick", "loot bag and loot window watcher failed: " + ex.Message); } Framecost.Lap(FcLootwin, ref _fc);
@@ -1873,6 +1874,7 @@ namespace KingmakerCoop
                 if (WaitForAnswered(step)) return;
                 _dialogSteps.RemoveAt(0);
                 TakeHostChecks();   // checks this answer leads to
+                _dialogAnswerPlayedAt = _dialogClock;   // #235: an end that follows waits for this answer to close the conversation itself
                 ApplyingRemote = true;
                 try { dialogs.SelectAnswer(answer, step.Values.ContainsKey("unit") ? FindUnit(step.Values["unit"]) : null); }
                 catch (Exception ex) { Log("Could not choose '" + answer.name + "' here: " + ex.Message); }
@@ -1883,9 +1885,11 @@ namespace KingmakerCoop
             if (step.Kind == "dialog.end")
             {
                 // The exit answer normally ends it here too; only step in if this copy is still talking.
-                if (dialogs.Dialog != null && _dialogClock - step.Since < 4f) return;
+                // #235: when no answer was played here just before (the host ended it without one: its bot's end-dialog,
+                // a script, a trade window closing), nothing here is about to close it: do not sit in it for 4 s.
+                if (dialogs.Dialog != null && _dialogClock < DialogCross.EndCloseAt(step.Since, _dialogAnswerPlayedAt)) return;
                 _dialogSteps.RemoveAt(0);
-                if (dialogs.Dialog != null) { Log("The host's conversation is over; ending it here"); StopLocalDialog(); }
+                if (dialogs.Dialog != null) { Log("The host's conversation is over; ending it here (" + (_dialogClock - step.Since).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s after its end arrived)"); StopLocalDialog(); }
                 _hostChecks.Clear();
                 return;
             }
@@ -1894,6 +1898,16 @@ namespace KingmakerCoop
 
         static readonly System.Reflection.MethodInfo StartDialogExact = HookcheckTry(() => typeof(Kingmaker.Controllers.Dialog.DialogController).GetMethod("StartDialog",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public));   // by name: throws if a game update adds an overload
+
+        float _dialogAnswerPlayedAt = -1000f;   // client: the dialog clock when the host's last answer was played here
+
+        /// <summary>Bot (dialog-state): the host's conversation steps this copy has not played yet, oldest first.</summary>
+        string DialogStepsWaiting()
+        {
+            if (_dialogSteps.Count == 0) return "";
+            DialogStep first = _dialogSteps[0];
+            return ", " + _dialogSteps.Count + " host step(s) not played here yet (first " + first.Kind + (first.Since >= 0 ? ", waiting " + (_dialogClock - first.Since).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s" : "") + ")";
+        }
 
         void StopLocalDialog()
         {
@@ -2677,6 +2691,7 @@ namespace KingmakerCoop
             { string door = DoorBotAction(w, session); if (door != null) return door; }   // thread "door" (#220)
             { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
+            { string enter = EnterBotAction(w); if (enter != null) return enter; }   // thread "enternow" (#235)
             { string onesided = OnesidedBotAction(w, session); if (onesided != null) return onesided; }   // thread "onesided" (#194)
             { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
             { string dlgcross = DlgcrossBotAction(w, session); if (dlgcross != null) return dlgcross; }   // thread "dlgcross" (#148)
@@ -3032,12 +3047,14 @@ namespace KingmakerCoop
             if (w[0] == "dialog-state")
             {
                 var d = Dialogs;
-                if (d.Dialog == null) return "ok: no conversation (mode " + game.CurrentMode + ", mirrored " + DialogsMirrored + ", out of step " + DialogsOutOfStep + ", checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + ")";
-                return "ok: in '" + d.Dialog.name + "' at cue " + (d.CurrentCue != null ? d.CurrentCue.name : "(none)") + " with " + d.Answers.Count() + " answer(s), checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading;
+                if (d.Dialog == null) return "ok: no conversation (mode " + game.CurrentMode + ", mirrored " + DialogsMirrored + ", out of step " + DialogsOutOfStep + ", checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + DialogStepsWaiting() + ")";
+                return "ok: in '" + d.Dialog.name + "' at cue " + (d.CurrentCue != null ? d.CurrentCue.name : "(none)") + " with " + d.Answers.Count() + " answer(s), checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + DialogStepsWaiting();
             }
             if (w[0] == "answer")
             {
                 var d = Dialogs;
+                // #235: "answer <n> if-open" for scripts whose conversation is not known beforehand: an earlier answer may have ended it
+                if (d.Dialog == null && w.Length > 2 && w[w.Length - 1] == "if-open") return "skip: no conversation is open here (an earlier answer ended it or opened the trade window)";
                 if (d.Dialog == null) return "fail: no conversation is open here";
                 List<Kingmaker.DialogSystem.Blueprints.BlueprintAnswer> answers = d.Answers.ToList();
                 int pick = 0;

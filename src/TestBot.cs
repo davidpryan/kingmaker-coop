@@ -18,7 +18,7 @@ namespace KingmakerCoop
     /// a step starts with C, and after each "expect-instep" asks the client whether its state matches.
     /// Everything is written to each copy's log with the prefix BOT, and a summary to autotest/result-<id>.txt.
     ///
-    /// Script lines:  H|C <action> [args]   |   wait <seconds>   |   expect-instep <seconds>
+    /// Script lines:  H|C <action> [args]   |   wait <seconds>   |   expect-instep <seconds>   |   retry <seconds> H|C <action> [args]
     ///                ({host} and {client} in a line become the two players' names as the session knows them)
     /// An action that answers "skip: <reason>" (the save has nothing for it to act on) is listed as SKIP, counted
     /// apart from passed and failed, and the rest of its scenario is skipped with that reason.
@@ -290,6 +290,25 @@ namespace KingmakerCoop
             }
         }
 
+        // #235: "retry <seconds> H|C <action>": the action is repeated every RetryEverySeconds until it answers "ok" or
+        // the seconds are over; only the last answer is recorded (and kept for expect-same). For a state that needs a
+        // moment to agree on both copies (spawn-check after a spawn) instead of a fixed wait that is sometimes too short.
+        public const float RetryEverySeconds = 2f;
+        int _retryStep = -1, _retryTries;
+        float _retryUntil, _retryFor;
+
+        /// <summary>True: this answer of a "retry" step is not the last word; the step runs again shortly.</summary>
+        bool RetryAgain(bool retry, string result)
+        {
+            if (!retry) return false;
+            if (_retryStep != _step) { _retryStep = _step; _retryTries = 0; _retryUntil = _clock + _retryFor; }
+            _retryTries++;
+            if ((result != null && result.StartsWith("ok")) || _clock + RetryEverySeconds > _retryUntil) { _retryStep = -1; return false; }
+            _nextAt = _clock + RetryEverySeconds;
+            return true;
+        }
+
+        string RetryNote(bool retry) { return retry && _retryTries > 1 ? " (try " + _retryTries + ")" : ""; }
         /// <summary>#233: how long a refused save for the others holds the steps before they go on (real seconds).</summary>
         public const float SaveRefusedGraceSeconds = 15f;
         bool _saidRefused; float _saidHeldAt = -1000;
@@ -305,10 +324,13 @@ namespace KingmakerCoop
                     string[] p = _inbox.Dequeue().Value.Split(new[] { '|' }, 4);
                     if (p.Length >= 3 && (p[0] == "done" || p[0] == "state") && p[1] == _step.ToString())
                     {
+                        bool retryC = _script[_step].StartsWith("retry ");
+                        if (retryC) _retryFor = Number(_script[_step].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), 1, 20);
+                        if (p[0] == "done" && RetryAgain(retryC, p[2])) { _waitingReply = false; return; }
                         bool ok = p[0] == "done" ? p[2].StartsWith("ok") : p[2] == "ok";
                         if (p[0] == "done") _lastC = string.Join(" ", p.Skip(2).ToArray());
                         if (p[0] == "done" && IsSkip(p[2])) RecordSkip(_script[_step] + " -> " + string.Join(" ", p.Skip(2).ToArray()), SkipReason(p[2]));
-                        else Record(ok, _script[_step] + " -> " + string.Join(" ", p.Skip(2).ToArray()));
+                        else Record(ok, _script[_step] + " -> " + string.Join(" ", p.Skip(2).ToArray()) + RetryNote(retryC));
                         _waitingReply = false; _step++; _nextAt = _clock + 0.5f;
                         return;
                     }
@@ -350,6 +372,12 @@ namespace KingmakerCoop
                 _session.Players.Where(p => p.Id != Session.HostId).Select(p => p.Name).FirstOrDefault());
             string[] w = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             string skipWhy;
+            bool retry = w[0] == "retry" && w.Length > 3 && (w[2] == "H" || w[2] == "C");
+            if (retry)
+            {
+                _retryFor = Number(w, 1, 20);
+                w = w.Skip(2).ToArray();
+            }
             if (w[0] == "fresh-counters")
             {
                 // #190: before a scenario named in run.txt, every copy starts its bot counters anew ("fresh-counters"),
@@ -431,9 +459,10 @@ namespace KingmakerCoop
                     _step++; _nextAt = _clock;
                     return;
                 }
+                if (RetryAgain(retry, result)) return;
                 _lastH = result;
                 if (IsSkip(result)) RecordSkip(line + " -> " + result, SkipReason(result));
-                else Record(result.StartsWith("ok"), line + " -> " + result);
+                else Record(result.StartsWith("ok"), line + " -> " + result + RetryNote(retry));
                 _step++; _nextAt = _clock + 0.5f;
             }
             else { Record(false, "cannot read script line: " + line); _step++; }

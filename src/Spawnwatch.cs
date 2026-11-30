@@ -47,6 +47,25 @@ namespace KingmakerCoop
             }
         }
 
+        /// <summary>
+        /// Part "enternow" (#235): whether a joined copy should add the units it made for the host to its area itself,
+        /// now. Only while paused (an unpaused game adds them on its next tick anyway), never during a loading
+        /// screen, and only with the switch on.
+        /// </summary>
+        public static bool EnterNowDue(int waiting, bool paused, bool loading, bool switchOn)
+        {
+            return waiting > 0 && paused && !loading && switchOn;
+        }
+
+        /// <summary>The log line after such an attempt. entered: names now in the area; left: how many still wait.</summary>
+        public static string EnterNowLine(IList<string> entered, int left, string mode)
+        {
+            string who = entered == null || entered.Count == 0 ? "" : string.Join(", ", entered.Take(4).ToArray()) + (entered.Count > 4 ? " and " + (entered.Count - 4) + " more" : "");
+            if (who != "" && left == 0) return "the host's " + who + " added to the area while this game is paused (mode " + mode + "); the game itself adds new units only when unpaused";
+            if (who != "") return "the host's " + who + " added to the area while this game is paused (mode " + mode + "); " + left + " other unit(s) made for the host still wait and enter when unpaused";
+            return left + " unit(s) made for the host could not be added while this game is paused (mode " + mode + "); they enter when it is unpaused";
+        }
+
         static bool Present(string state) { return state == Here || state == Waiting; }
         static bool Missing(string state) { return state == Gone || state == Hidden; }
 
@@ -68,7 +87,7 @@ namespace KingmakerCoop
             if (anyMissing && anyPresent) return "fail: " + head + "the spawned unit is on one copy only (" + list + ")" + tail;
             if (anyMissing) return "fail: " + head + "the spawned unit is gone on every copy (" + list + ")" + tail;
             bool anyWaiting = all.Any(kv => kv.Value == Waiting), anyHere = all.Any(kv => kv.Value == Here);
-            if (anyWaiting && anyHere) return "fail: " + head + "the spawned unit entered the area on one copy and still waits on another (" + list + "): one copy is paused and the other is not" + tail;
+            if (anyWaiting && anyHere) return "fail: " + head + "the spawned unit entered the area on one copy and still waits on another (" + list + "): a pause reached the waiting copy before its game had added the unit (the copies may both be paused now)" + tail;
             if (anyWaiting) return "skip: " + head + "the spawned unit has not entered the area on any copy (" + list + ")" + tail;
             return "ok: " + head + list;
         }
