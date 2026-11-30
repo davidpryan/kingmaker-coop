@@ -2287,7 +2287,10 @@ namespace KingmakerCoop
         // replayed wherever the host is afterwards. A request that cannot be replayed in time is still handed to the
         // game layer, which answers it with its own refusal (so the asking copy undoes what it showed).
         static readonly Dictionary<string, bool> HeldGameTopics = new Dictionary<string, bool>
-            { { "toggles.set", false }, { "levelup", false }, { "trade", true }, { "exit", true }, { "stash.put", true }, { "item.copy", false } };
+            { { "toggles.set", false }, { "levelup", false }, { "trade", true }, { "exit", true }, { "stash.put", true }, { "item.copy", false },
+              // #224: an item use from the inventory window (the party inventory is the same in every area; the host
+              // checks the user again at replay), a camp request and the use of a door or lever (both name a place)
+              { "item.use", false }, { "camp.ask", true }, { "local.interact", true } };
         /// <summary>Of these held requests only the newest per player and per these values is kept (on, off, on = on).</summary>
         const string HeldLatestTopic = "toggles.set";
         static readonly string[] HeldLatestKeys = { "unit", "guid" };
@@ -2343,7 +2346,17 @@ namespace KingmakerCoop
         static string HeldRequestName(string topic)
         {
             return topic == "toggles.set" ? "toggle" : topic == "trade" ? "deal with the vendor" : topic == "exit" ? "exit"
-                : topic == "levelup" ? "level-up" : topic == "stash.put" ? "putting the item away" : topic == "item.copy" ? "copying the scroll" : "request";
+                : topic == "levelup" ? "level-up" : topic == "stash.put" ? "putting the item away" : topic == "item.copy" ? "copying the scroll"
+                : topic == "item.use" ? "item use" : topic == "camp.ask" ? "camping" : topic == "local.interact" ? "using that object" : "request";
+        }
+
+        /// <summary>
+        /// #224: what the host's game layer answers when a held request reaches it while the host is not in a game
+        /// (the hold ran out, or the switch savehold is off), so no request is dropped without a word.
+        /// </summary>
+        public static string NotInGameAnswer(string topic)
+        {
+            return HeldRequestName(topic) + " not done: the host was saving or loading; try again";
         }
 
         void HeldWhileSavingTick()
