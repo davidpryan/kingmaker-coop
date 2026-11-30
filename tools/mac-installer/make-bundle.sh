@@ -2,8 +2,18 @@
 # Builds the Mac bundle: tools/mac-installer/make-bundle.sh <UnityModManagerInstaller folder> <out.zip>
 # Takes the mod from bin/mcs/ and Info.json; the manager's files from its official download (MIT licence).
 set -e
-UMM="$1"; OUT="$2"
+[ $# -eq 2 ] || { echo "usage: $0 <UnityModManagerInstaller folder> <out.zip>" >&2; exit 2; }
+UMM="$1"
+# the zip is written after a cd into a temporary folder, so make the output path absolute first
+OUTDIR="$(dirname "$2")"
+[ -d "$OUTDIR" ] || { echo "make-bundle: the folder $OUTDIR does not exist" >&2; exit 1; }
+OUT="$(cd "$OUTDIR" && pwd)/$(basename "$2")"
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+DLL="$REPO/bin/mcs/KingmakerCoop.dll"
+[ -f "$DLL" ] || { echo "make-bundle: $DLL is missing; build the mod first (tools/build-mcs.sh)" >&2; exit 1; }
+NEWER="$(find "$REPO/src" "$REPO/Info.json" -newer "$DLL" -type f | head -n 1)"
+[ -z "$NEWER" ] || { echo "make-bundle: $DLL is older than $NEWER; build the mod again first" >&2; exit 1; }
+VERSION="$(sed -n 's/.*"Version": *"\([^"]*\)".*/\1/p' "$REPO/Info.json")"
 SRC="$REPO/tools/mac-installer"
 WORK="$(mktemp -d)"; B="$WORK/Kingmaker Co-op"
 mkdir -p "$B/payload/UnityModManager" "$B/payload/loader" "$B/payload/KingmakerCoop"
@@ -20,4 +30,6 @@ cp "$SRC/LICENSE-UnityModManager.txt" "$SRC/LICENSE-UnityDoorstop-LGPL-2.1.txt" 
 cp "$REPO/bin/mcs/KingmakerCoop.dll" "$REPO/Info.json" "$B/payload/KingmakerCoop/"
 chmod +x "$B"/*.command "$B/payload/loader/run.sh" "$B/payload/loader/Kingmaker-starter"
 rm -f "$OUT"; (cd "$WORK" && zip -qry "$OUT" "Kingmaker Co-op")
-rm -rf "$WORK"; echo "wrote $OUT"
+rm -rf "$WORK"
+[ -s "$OUT" ] || { echo "make-bundle: $OUT was not written" >&2; exit 1; }
+echo "wrote $OUT (Kingmaker Co-op $VERSION)"
