@@ -874,6 +874,7 @@ namespace KingmakerCoop
         {
             Session.SyncLightInfo light = _session.SyncLight;
             if (light.Level > 0) GUILayout.Label("Sync light: " + LightColourName(light.Level) + " - " + light.Text);
+            if (_session.Mode != SessionMode.Offline || _session.Rejoining) GUILayout.Label("Phase: " + _session.PhaseSummary());   // thread "phases"
             GameBridge.ShowSyncLight = GUILayout.Toggle(GameBridge.ShowSyncLight, " Show the sync light in the top-left corner of the screen");
             if (_session.Mode == SessionMode.Client)
             {
