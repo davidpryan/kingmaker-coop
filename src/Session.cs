@@ -4538,7 +4538,7 @@ namespace KingmakerCoop
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
         static FeatureInfo O(string name, string label, string side, string description) { var f = F(name, label, side, description); f.On = false; f.OptIn = true; return f; }
         public static IList<FeatureInfo> OptIn { get { return _optIn.AsReadOnly(); } }
-        public static List<string> OptInOnNames() { return _optIn.Where(f => f.On).Select(f => f.Name).ToList(); }
+        public static List<string> OptInOnNames() { return _optIn.Where(f => f.On && f.Blocked == null).Select(f => f.Name).ToList(); }   // a blocked one is off for this run (#66)
 
         static FeatureInfo F(string name, string label, string side, string description) { return new FeatureInfo { Name = name, Label = label, Side = side, Description = description }; }
 
@@ -4571,14 +4571,14 @@ namespace KingmakerCoop
         /// <summary>Lifts every block (a reload of the mod, tests). Raises Changed for each part that comes back on.</summary>
         public static void ClearBlocks()
         {
-            foreach (FeatureInfo f in _all)
+            foreach (FeatureInfo f in _all.Concat(_optIn))   // opt-in switches can be blocked too (#66)
             {
                 if (f.Blocked == null) continue;
                 f.Blocked = null;
                 if (f.On) { Action<string, bool> h = Changed; if (h != null) h(f.Name, true); }
             }
         }
-        public static List<string> BlockedNames() { return _all.Where(f => f.Blocked != null).Select(f => f.Name).ToList(); }
+        public static List<string> BlockedNames() { return _all.Concat(_optIn).Where(f => f.Blocked != null).Select(f => f.Name).ToList(); }
         /// <summary>The parts the player switched off (not the blocked ones).</summary>
         public static List<string> UserOffNames() { return _all.Where(f => !f.On).Select(f => f.Name).ToList(); }
 
