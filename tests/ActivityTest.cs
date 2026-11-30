@@ -25,6 +25,21 @@ static class ActivityTest {
         Check(Activity.StopsWorld("esc") && Activity.StopsWorld("vendor") && !Activity.StopsWorld("away") && !Activity.StopsWorld(""), "a window or the Esc menu stops that world; out of focus does not by itself");
         Check(Activity.Clean("x-from-a-newer-build") == "window" && Activity.Clean(new string('z', 100)) == "" && Activity.Clean(null) == "", "unknown codes: a short one is 'a window', a long one is ignored");
         Check(Activity.HostNotice("levelup").StartsWith("The host is in level-up: their game is stopped"), "the on-screen line: " + Activity.HostNotice("levelup"));
+        // #215: the host's game-over screen
+        Check(Activity.FromGameOverReason("PartyIsDefeated") == "gameover" && Activity.FromGameOverReason("") == "gameover" && Activity.FromGameOverReason(null) == "gameover"
+            && Activity.FromGameOverReason("EssentialUnitIsDead") == "gameover-main" && Activity.FromGameOverReason("KingdomIsDestroyed") == "gameover-kingdom"
+            && Activity.FromGameOverReason("QuestFailed") == "gameover-quest" && Activity.FromGameOverReason("Won") == "gameover-other" && Activity.FromGameOverReason("SomethingNew") == "gameover-other",
+            "#215: the game's game-over reasons become codes (no reason: the party was defeated; unknown: 'the game's end screen')");
+        foreach (string over in new[] { "gameover", "gameover-main", "gameover-kingdom", "gameover-quest", "gameover-other" })
+            Check(Activity.Clean(over) == over && Activity.IsGameOver(over) && Activity.StopsWorld(over) && Activity.Describe(over).StartsWith("on the game"), "#215: '" + over + "' is a known code, a game over, and stops that world: " + Activity.Describe(over));
+        Check(!Activity.IsGameOver("") && !Activity.IsGameOver("inventory") && !Activity.IsGameOver("away") && !Activity.IsGameOver("gameoverx") && !Activity.IsGameOver(null), "#215: nothing else is a game over");
+        Check(Activity.HostLine("gameover") == "the host is on the game-over screen (the party was defeated); waiting for them to load a save", "#215: light words: " + Activity.HostLine("gameover"));
+        Check(Activity.HostNotice("gameover").StartsWith("The host is on the game-over screen (the party was defeated).") && Activity.HostNotice("gameover").Contains("wait for the host to load a save")
+            && Activity.HostNotice("gameover-main").Contains("a character the story needs has died"), "#215: the on-screen line: " + Activity.HostNotice("gameover"));
+        Check(Activity.Clean("gameover-newer") == "window" && !Activity.IsGameOver("gameover-newer"), "#215: a game-over code this build does not know is shown as a window (as an older build shows ours)");
+        Check(Activity.ExpectHost("gameover", "gameover").StartsWith("ok") && Activity.ExpectHost("gameover", "gameover-main").StartsWith("ok") && Activity.ExpectHost("gameover", "").StartsWith("fail")
+            && Activity.ExpectHost("gameover", "inventory").StartsWith("fail") && Activity.ExpectHost("gameover-main", "gameover").StartsWith("fail") && Activity.ExpectHost("none-or-away", "gameover").StartsWith("fail"),
+            "#215: expect-host-activity gameover passes for every game-over reason, and only for those");
     }
 
     static void Expect()

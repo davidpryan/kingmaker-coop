@@ -3194,20 +3194,24 @@ namespace KingmakerCoop
                 }
                 case "down":
                 {
-                    // usage: down <party member> [out|dead|final]
+                    // usage: down <party member> [out|dead|final] [last-ok]
+                    //   last-ok (#215, host only) also downs the last one standing: the game then shows its game-over
+                    //         screen on this copy; a save must be loaded by hand afterwards (the scenario ends the run)
                     //   out   (default) damage up to exactly the hit point total: unconscious if the unit has the
                     //         AllowDyingCondition flag, otherwise dead by the normal rules
                     //   dead  State.MarkedForDeath: dead by the normal rules (what death effects do); for a party
                     //         member that is final only on "true death" difficulty settings
                     //   final GameHelper.KillUnit: ForceKill, always IsFinallyDead
-                    string how = w.Length > 2 ? w[2] : "out";
+                    bool lastOk = w.Length > 2 && w[w.Length - 1] == "last-ok";
+                    string how = w.Length > 2 && w[2] != "last-ok" ? w[2] : "out";
+                    if (lastOk && session.Mode == SessionMode.Client) return "fail: last-ok is for the host (a joined copy's own game-over check is switched off)";
                     UnitState state = unit.Descriptor.State;
                     if (state.IsDead) return "fail: " + unit.CharacterName + " is already dead (finally dead: " + state.IsFinallyDead + ")";
                     // GameOverController: game over when no controllable character is conscious.
                     bool someoneElseStands = false;
                     foreach (UnitEntityData other in game.Player.ControllableCharacters)
                         if (other != unit && other.Descriptor.State.IsConscious) someoneElseStands = true;
-                    if (!someoneElseStands) return "fail: " + unit.CharacterName + " is the last one standing; downing them ends the game";
+                    if (!someoneElseStands && !lastOk) return "fail: " + unit.CharacterName + " is the last one standing; downing them ends the game";
                     bool lasts = game.Player.IsInCombat || how == "final";
                     string note = (lasts ? "" : "; not in combat, so the game will stand them up again at once") + (game.IsPaused ? "; game is paused, nothing happens until it is unpaused" : "");
                     if (how == "final")
