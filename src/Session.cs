@@ -1209,6 +1209,8 @@ namespace KingmakerCoop
                     if (m.Text == RepairDataTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { OnRecoverMessage(m.Text, m.Values, player.Id, conn); break; }
                     if (m.Text == SaveFailedTopic) { NoteSaveFailed(player, m.Values); break; }
+                    if (m.Text == MarkTopic) { OnMarkMessage(m.Values, player.Id, conn); break; }   // #260
+                    if (m.Text == ClockTopic) { OnClockMessage(m.Values, player.Id, conn); break; }
                     if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
                     if (HeldGameTopics.ContainsKey(m.Text) && HoldWhileSaving(conn, player, m)) break;   // #106: a request, replayed once the save is written
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
@@ -1268,6 +1270,7 @@ namespace KingmakerCoop
                     }
                     Status = "Joined";
                     _game.Log("Joined as player " + LocalId + (string.IsNullOrEmpty(m.Text) ? "" : " - " + m.Text));
+                    SendClockAsk();   // #260: both logs get the difference between the two UTC clocks
                     break;
 
                 case MsgType.Reject:
@@ -1358,6 +1361,8 @@ namespace KingmakerCoop
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
                     if (m.Text == TravelTopic) { OnTravelNote(m.Values); break; }   // #187
                     if (m.Text == MixedVersionsTopic) { OnMixedVersions(m.Values); break; }
+                    if (m.Text == MarkTopic) { if (_welcomed) OnMarkMessage(m.Values, HostId, _hostConn); break; }   // #260
+                    if (m.Text == ClockTopic) { if (_welcomed) OnClockMessage(m.Values, HostId, _hostConn); break; }
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
                     break;
 
@@ -2141,14 +2146,130 @@ namespace KingmakerCoop
         /// <summary>#156: entries in all of this session's own tables (the soak's mod.table_entries).</summary>
         public int TableEntries() { return ModTables.Entries(this); }
 
-        /// <summary>Write a numbered marker to the log, so the person testing can say "after marker 3 I looted the chest".</summary>
+        // ---------------------------------------------------------------- markers and clocks across copies (#260)
+        //
+        // Two computers' logs must line up after a session. A marker pressed on any copy is written into every copy's
+        // log under one name, "<player id>-<number>" (the presser's id; the host is 0), with the presser's UTC time and
+        // this copy's, so the same moment can be found in both logs and the clock difference read off. Offline, or
+        // before this copy is let in, the marker is the plain number and stays here. After joining, the client and the
+        // host swap one clock reading each (log.clock) and log the difference between their UTC clocks. The text log
+        // itself says its UTC offset at the top of each part (Logfile.ZoneLine). No player names (#79): ids only.
+
+        public const string MarkTopic = "log.mark", ClockTopic = "log.clock";
+        /// <summary>Tests: the UTC wall clock for markers and the clock exchange (null: DateTime.UtcNow).</summary>
+        public Func<DateTime> UtcClock;
+        /// <summary>The name of the marker written last here (pressed here or on another copy), e.g. "2-3"; null before any.</summary>
+        public string LastMarker { get; private set; }
+        int _markers;
+        static readonly long EpochTicks = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
+
+        long UtcMs()
+        {
+            DateTime now;
+            Func<DateTime> c = UtcClock;
+            try { now = c != null ? c() : DateTime.UtcNow; } catch (Exception) { now = DateTime.UtcNow; }
+            return (now.ToUniversalTime().Ticks - EpochTicks) / TimeSpan.TicksPerMillisecond;
+        }
+
+        /// <summary>"23:40:12.345Z" for milliseconds since 1970 (UTC).</summary>
+        public static string UtcText(long ms)
+        {
+            try { return new DateTime(EpochTicks + ms * TimeSpan.TicksPerMillisecond, DateTimeKind.Utc).ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + "Z"; }
+            catch (ArgumentOutOfRangeException) { return "?"; }
+        }
+
+        /// <summary>A marker's name in every log: "<player id>-<number>", or the plain number for one that stays on this copy.</summary>
+        public static string MarkerName(int playerId, int number)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            return playerId < 0 ? number.ToString(inv) : playerId.ToString(inv) + "-" + number.ToString(inv);
+        }
+
+        /// <summary>"+0.123 s" / "-1.500 s": signed seconds, the same on every machine.</summary>
+        public static string SignedSecs(double seconds) { return seconds.ToString("+0.000;-0.000;0.000", System.Globalization.CultureInfo.InvariantCulture) + " s"; }
+
+        static long ValueLong(Dictionary<string, string> v, string key, long fallback)
+        {
+            string text; long n;
+            if (v == null || !v.TryGetValue(key, out text) || !long.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n)) return fallback;
+            return n;
+        }
+
+        /// <summary>Write a marker to the log, so the person testing can say "after marker 2-3 I looted the chest". In a
+        /// session it is sent to the other copies too and lands in every log with the same name (#260).</summary>
         public int AddMarker()
         {
             _markers++;
-            _game.Log("=== MARKER " + _markers + " === (" + Mode + ", " + Status + ")");
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            bool shared = _net != null && (Mode == SessionMode.Host || (Mode == SessionMode.Client && _welcomed && LocalId >= 0));
+            int by = shared ? LocalId : -1;
+            long ms = UtcMs();
+            LastMarker = MarkerName(by, _markers);
+            _game.Log("=== MARKER " + LastMarker + " === (pressed here at " + UtcText(ms) + "; " + Mode + ", " + Status + ")");
+            if (shared)
+            {
+                var v = new Dictionary<string, string> { { "by", by.ToString(inv) }, { "n", _markers.ToString(inv) }, { "utc", ms.ToString(inv) } };
+                byte[] data = Protocol.Encode(new Message { Type = MsgType.Game, Text = MarkTopic, Values = v });
+                if (Mode == SessionMode.Host) ToPlayers(data);
+                else NetSend(_hostConn, data);
+            }
             return _markers;
         }
-        int _markers;
+
+        /// <summary>A marker pressed on another copy. Host: from a player (named by the connection, not by what it says),
+        /// written here and passed on to the other players. Client: from the host, for the host or another player.</summary>
+        void OnMarkMessage(Dictionary<string, string> v, int fromPlayer, int fromConn)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            int by = Mode == SessionMode.Host ? fromPlayer : (int)Math.Max(-1, Math.Min(int.MaxValue, ValueLong(v, "by", -1)));
+            long n = ValueLong(v, "n", -1), at = ValueLong(v, "utc", long.MinValue);
+            if (by < 0 || n < 1 || n > int.MaxValue) return;
+            long here = UtcMs();
+            LastMarker = MarkerName(by, (int)n);
+            _game.Log("=== MARKER " + LastMarker + " === (pressed by player " + by.ToString(inv) + (at == long.MinValue ? "" : " at " + UtcText(at) + " on its clock") + ", " + UtcText(here) + " here"
+                + (RoundTripSeconds >= 0 ? "; round trip " + Math.Round(RoundTripSeconds * 1000).ToString(inv) + " ms" : "") + ")");
+            if (Mode == SessionMode.Host)
+            {
+                var relay = new Dictionary<string, string> { { "by", by.ToString(inv) }, { "n", n.ToString(inv) } };
+                if (at != long.MinValue) relay["utc"] = at.ToString(inv);
+                ToPlayers(Protocol.Encode(new Message { Type = MsgType.Game, Text = MarkTopic, Values = relay }), fromConn);
+            }
+        }
+
+        /// <summary>Client, once let in: ask for the host's clock reading.</summary>
+        void SendClockAsk()
+        {
+            var v = new Dictionary<string, string> { { "t0", UtcMs().ToString(System.Globalization.CultureInfo.InvariantCulture) } };
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = ClockTopic, Values = v }));
+        }
+
+        /// <summary>Host: a player's clock reading; answered with the host's. Logged with the one-way difference
+        /// (which includes the delay on the way). Client: the answer; the offset is worked out as NTP does it.</summary>
+        void OnClockMessage(Dictionary<string, string> v, int fromPlayer, int fromConn)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            long t0 = ValueLong(v, "t0", long.MinValue), t1 = ValueLong(v, "t1", long.MinValue), now = UtcMs();
+            if (t0 == long.MinValue) return;
+            if (Mode == SessionMode.Host)
+            {
+                _game.Log("Co-op: clocks: player " + fromPlayer.ToString(inv) + "'s UTC clock read " + UtcText(t0) + " when it asked, " + UtcText(now) + " here on arrival (" + SignedSecs((now - t0) / 1000.0) + ", the delay on the way included)");
+                var answer = new Dictionary<string, string> { { "t0", t0.ToString(inv) }, { "t1", now.ToString(inv) } };
+                NetSend(fromConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = ClockTopic, Values = answer }));
+                return;
+            }
+            if (t1 == long.MinValue) return;
+            double offset, rtt;
+            ClockOffset(t0, t1, now, out offset, out rtt);
+            _game.Log("Co-op: clocks: the host's UTC clock is " + SignedSecs(offset) + " from this copy's (measured over a " + Math.Round(rtt * 1000).ToString(inv) + " ms round trip); host log time = this log's time " + SignedSecs(offset) + " + the difference in UTC offsets");
+        }
+
+        /// <summary>NTP's rule for one exchange: asked at t0 (here), answered at t1 (there), answer back at t2 (here), all in
+        /// ms. Offset in seconds is "there minus here"; the round trip is t2 - t0 (seconds, never negative).</summary>
+        public static void ClockOffset(long t0, long t1, long t2, out double offset, out double roundTrip)
+        {
+            offset = (t1 - (t0 + t2) / 2.0) / 1000.0;
+            roundTrip = Math.Max(0, t2 - t0) / 1000.0;
+        }
 
         /// <summary>Client: ask the host for a fresh save because this game has drifted.</summary>
         /// <param name="stuck">This copy cannot play on at all (for example its own game-over screen): the host may send

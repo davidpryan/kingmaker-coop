@@ -176,6 +176,51 @@ static class TestTemp {
 static class LoopbackTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
+    /// <summary>#260: a marker pressed on any copy lands in every copy's log under one name; the clocks are compared after joining.</summary>
+    static void MarkersAcrossCopies()
+    {
+        var hg = new FakeGame("mark-h"); var ag = new FakeGame("mark-a"); var bg = new FakeGame("mark-b");
+        var host = new Session(hg); var a = new Session(ag); var b = new Session(bg);
+        host.AutoSendSaves = false;
+        DateTime t = new DateTime(2026, 11, 30, 23, 40, 12, 345, DateTimeKind.Utc);
+        host.UtcClock = () => t; a.UtcClock = () => t; b.UtcClock = () => t.AddSeconds(-5);   // b's clock is 5 s behind
+        var offline = new Session(new FakeGame("mark-o"));
+        offline.AddMarker();
+        Check(offline.LastMarker == "1" && offline.Net == null, "#260: offline a marker is the plain number and stays on this copy (" + offline.LastMarker + ")");
+        host.StartHost(47971, "Hanna"); a.Join("127.0.0.1", 47971, "Arlo"); Fast(4, host, a); b.Join("127.0.0.1", 47971, "Beth"); Fast(4, host, a, b);
+        Check(a.Status == "Joined" && b.Status == "Joined", "#260: two clients joined (" + a.Status + ", " + b.Status + ")");
+        string bClock = bg.Logs.LastOrDefault(l => l.StartsWith("Co-op: clocks: the host's UTC clock is "));
+        string hClock = hg.Logs.LastOrDefault(l => l.StartsWith("Co-op: clocks: player " + b.LocalId + "'s UTC clock read 23:40:07.345Z when it asked, 23:40:12.345Z here"));
+        Check(bClock != null && bClock.Contains("+5.000 s from this copy's") && hClock != null, "#260: after joining both logs have the difference between the two UTC clocks (" + bClock + " | " + hClock + ")");
+        Check(ag.Logs.Any(l => l.StartsWith("Co-op: clocks: the host's UTC clock is 0.000 s")), "#260: and a client whose clock agrees reads 0");
+
+        Func<FakeGame, string, string> markerLine = (g, which) => g.Logs.LastOrDefault(l => l.StartsWith("=== MARKER " + which + " === "));
+        a.AddMarker(); a.AddMarker(); Fast(2, host, a, b);
+        string name = a.LocalId + "-2";
+        Check(a.LastMarker == name && markerLine(ag, name) != null && markerLine(ag, name).Contains("pressed here at 23:40:12.345Z"), "#260: the presser logs the marker under its id and number (" + markerLine(ag, name) + ")");
+        Check(markerLine(hg, name) != null && markerLine(hg, name).Contains("pressed by player " + a.LocalId + " at 23:40:12.345Z on its clock, 23:40:12.345Z here") && host.LastMarker == name,
+            "#260: a client's marker lands in the host's log with the same name (" + markerLine(hg, name) + ")");
+        Check(markerLine(bg, name) != null && markerLine(bg, name).Contains("23:40:07.345Z here"), "#260: and, passed on by the host, in the other client's log with the same name and that copy's clock (" + markerLine(bg, name) + ")");
+        Check(hg.Logs.Count(l => l.StartsWith("=== MARKER " + name + " ")) == 1 && ag.Logs.Count(l => l.StartsWith("=== MARKER " + name + " ")) == 1, "#260: once in each log; the presser does not get its own marker back");
+
+        host.AddMarker(); Fast(2, host, a, b);
+        Check(markerLine(ag, "0-1") != null && markerLine(bg, "0-1") != null && markerLine(hg, "0-1").Contains("pressed here"), "#260: the host's marker lands in every log as 0-1");
+        b.AddMarker(); Fast(2, host, a, b);
+        string bName = b.LocalId + "-1";
+        Check(markerLine(hg, bName) != null && markerLine(ag, bName) != null && markerLine(hg, bName).Contains("at 23:40:07.345Z on its clock, 23:40:12.345Z here"), "#260: a marker from the client with the slow clock shows both clock readings in the host's log (" + markerLine(hg, bName) + ")");
+        foreach (FakeGame g in new[] { hg, ag, bg })
+            Check(!g.Logs.Any(l => (l.StartsWith("=== MARKER") || l.StartsWith("Co-op: clocks")) && (l.Contains("Hanna") || l.Contains("Arlo") || l.Contains("Beth"))), "#260: marker and clock lines name players by id only (#79) [" + g.Name + "]");
+
+        // A client may not speak for another player: the host names the presser by the connection.
+        a.SendGame(Session.MarkTopic, new Dictionary<string, string> { { "by", "99" }, { "n", "7" }, { "utc", "0" } }); Fast(2, host, a, b);
+        Check(markerLine(hg, a.LocalId + "-7") != null && markerLine(hg, "99-7") == null && markerLine(bg, a.LocalId + "-7") != null, "#260: the host names a client's marker by its connection, not by what the message says");
+        double off, rtt;
+        Session.ClockOffset(1000, 6050, 1100, out off, out rtt);
+        Check(Math.Abs(off - 5.0) < 1e-9 && Math.Abs(rtt - 0.1) < 1e-9, "#260: the clock offset is worked out as NTP does (" + off + " s, round trip " + rtt + " s)");
+        Check(Session.MarkerName(-1, 4) == "4" && Session.MarkerName(0, 4) == "0-4" && Session.UtcText(0) == "00:00:00.000Z" && Session.SignedSecs(-1.5) == "-1.500 s", "#260: marker names and times are written the same on every machine");
+        host.Stop(); a.Stop(); b.Stop();
+    }
+
     static void Pump(params Session[] s) { for (int i = 0; i < 40; i++) { foreach (var x in s) x.Update(0.05f); Thread.Sleep(10); } }
     /// <summary>Let simulated time pass quickly (half a second per step) while messages still get through.</summary>
     static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); Thread.Sleep(6); } }
@@ -397,7 +442,8 @@ static class LoopbackTest {
             for (int i = 0; i < 3; i++) Pump(host, a, b);
             Check(a.LastStateNotes == "", "no notes once the values agree again (" + a.LastStateNotes + ")");
         }
-        Check(host.AddMarker() == 1 && host.AddMarker() == 2 && hg.Logs.Any(l => l.Contains("=== MARKER 2 ===")), "markers are numbered and written to the log");
+        Check(host.AddMarker() == 1 && host.AddMarker() == 2 && hg.Logs.Any(l => l.Contains("=== MARKER 0-2 ===")) && host.LastMarker == "0-2", "markers are numbered and written to the log under the presser's id (" + host.LastMarker + ")");
+        MarkersAcrossCopies();
 
         // ---- stale corrections: only the newest is applied after a stall
         Thread.Sleep(900); for (int i = 0; i < 20; i++) { host.Update(0.3f); Thread.Sleep(5); }

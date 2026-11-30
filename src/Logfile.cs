@@ -44,6 +44,8 @@ namespace KingmakerCoop
         public volatile bool Eager;
         /// <summary>Test hooks: the wall clock for the line's time, the seconds counter for the flush rule, and how a part is opened.</summary>
         public Func<DateTime> Clock = () => DateTime.Now;
+        /// <summary>#260: the time with its UTC offset, for the line at the top of each part (a test sets it).</summary>
+        public Func<DateTimeOffset> ZoneClock = () => DateTimeOffset.Now;
         public Func<double> Seconds;
         public Func<string, Stream> Open = path => new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, 4096);
 
@@ -66,6 +68,37 @@ namespace KingmakerCoop
         public static string PartPath(string folder, string name, int part) { return System.IO.Path.Combine(folder, name + (part <= 1 ? "" : "-" + part) + ".log"); }
         /// <summary>The part being written.</summary>
         public string Path { get { return PartPath(_folder, _name, Part); } }
+
+        /// <summary>#260: "log part 2 opened 2026-11-30T23:40:12.345Z, local time UTC-06:00 (line times are local)". Written
+        /// at the top of each new part (not again when an existing file is reopened), so two machines' logs can be put
+        /// on one time line. No date or zone was in the log before.</summary>
+        public static string ZoneLine(DateTimeOffset now, int part)
+        {
+            return "log part " + part.ToString(System.Globalization.CultureInfo.InvariantCulture) + " opened " + ZoneText(now) + " (line times are local)";
+        }
+
+        /// <summary>#260: "2026-11-30T23:40:12.345Z, local time UTC-06:00", for any header that gives a time.</summary>
+        public static string ZoneText(DateTimeOffset now)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            TimeSpan off = now.Offset;
+            string zone = "UTC" + (off < TimeSpan.Zero ? "-" : "+") + Math.Abs(off.Hours).ToString("00", inv) + ":" + Math.Abs(off.Minutes).ToString("00", inv);
+            return now.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff", inv) + "Z, local time " + zone;
+        }
+
+        /// <summary>Reads a ZoneLine back (with or without the time stamp in front): the UTC moment and the offset. False for any other line.</summary>
+        public static bool TryParseZoneLine(string line, out DateTime utc, out TimeSpan offset)
+        {
+            utc = default(DateTime); offset = TimeSpan.Zero;
+            if (line == null) return false;
+            var m = System.Text.RegularExpressions.Regex.Match(line, @"log part \d+ opened (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3})Z, local time UTC([+-])(\d\d):(\d\d) ");
+            if (!m.Success) return false;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (!DateTime.TryParseExact(m.Groups[1].Value, "yyyy-MM-dd'T'HH:mm:ss.fff", inv, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out utc)) return false;
+            offset = new TimeSpan(int.Parse(m.Groups[3].Value, inv), int.Parse(m.Groups[4].Value, inv), 0);
+            if (m.Groups[2].Value == "-") offset = -offset;
+            return true;
+        }
 
         /// <summary>A line that must not wait in the buffer: anything that reads like a warning, an error or a failure.</summary>
         public static bool Urgent(string line)
@@ -191,6 +224,15 @@ namespace KingmakerCoop
             try { _bytes = stream.CanSeek ? stream.Length : 0; } catch (Exception) { _bytes = 0; }
             _writer = new StreamWriter(stream, Utf8, BufferChars);
             _lastFlush = Seconds();
+            // #260: where this part sits in UTC, at the top of a new part. Stamped like any line; not counted in Lines.
+            if (_bytes > 0) return;
+            DateTimeOffset zoned;
+            try { zoned = ZoneClock(); } catch (Exception) { zoned = DateTimeOffset.Now; }
+            string head = ZoneLine(zoned, Part);
+            _writer.Write(_stamp, 0, _stamp.Length);
+            _writer.Write(head);
+            _writer.Write(Environment.NewLine);
+            _bytes += _stamp.Length + head.Length + Environment.NewLine.Length;
         }
 
         void FlushOpen(double t)

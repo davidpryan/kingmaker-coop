@@ -326,7 +326,7 @@ namespace KingmakerCoop
         void PrecheckFinished(PrecheckExchange x)
         {
             string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
-            string header = "Check before playing, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " - " + (Session == null ? "" : Session.Mode.ToString())
+            string header = "Check before playing, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " (" + Logfile.ZoneText(DateTimeOffset.Now) + ")" + " - " + (Session == null ? "" : Session.Mode.ToString())
                 + (x.BotRun ? " (asked by the test bot)" : "") + Environment.NewLine + "OK = fine, -- = for information, !! = to fix";
             string text = x.Text(header);
             string where = "";
