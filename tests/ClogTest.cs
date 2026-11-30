@@ -1,0 +1,129 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using KingmakerCoop;
+
+/// <summary>Thread "clog" (issue #91, step 1 of #41): the host's combat results for a joined player's combat log. Game-free part; LifeRig, no ports.</summary>
+static class ClogTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[clog] " + what); if (!ok) failed++; }
+
+    public static int Run() {
+        try { RoundTrip(); Queue(); Wording(); Message(); }
+        catch (Exception ex) { Check(false, "unexpected exception " + ex); }
+        finally { FeatureSwitches.Set(FeatureSwitches.Clog, true); }
+        Console.WriteLine(failed == 0 ? "CLOG PASSED" : "CLOG: " + failed + " FAILED");
+        return failed;
+    }
+
+    static List<ClogEntry> Sample()
+    {
+        return new List<ClogEntry>
+        {
+            new ClogEntry { Kind = Clog.Attack, From = "amiri-id", To = "bandit-id", Roll = 17, Bonus = 6, Against = 15, Result = "hit" },
+            new ClogEntry { Kind = Clog.Damage, From = "amiri-id", To = "bandit-id", Amount = 9 },
+            new ClogEntry { Kind = Clog.Heal, From = "tristian-id", To = "amiri-id", Amount = 7 },
+            new ClogEntry { Kind = Clog.Save, From = "bandit-id", Roll = 12, Bonus = 4, Against = 17, Result = "fail", Stat = "Reflex" },
+            new ClogEntry { Kind = Clog.Skill, From = "valerie-id", Roll = 12, Bonus = 8, Against = 25, Result = "fail", Stat = "SkillThievery" },
+            new ClogEntry { Kind = Clog.Attack, From = "bandit-id", To = "valerie-id", Roll = 5, Bonus = -2, Against = 24, Result = "miss" },
+        };
+    }
+
+    static string Flat(ClogEntry e) { return e.Kind + "/" + e.From + "/" + e.To + "/" + e.Roll + "/" + e.Bonus + "/" + e.Against + "/" + e.Result + "/" + e.Amount + "/" + e.Stat; }
+
+    static void RoundTrip()
+    {
+        List<ClogEntry> sent = Sample();
+        string text = Clog.Encode(sent);
+        int skipped;
+        List<ClogEntry> got = Clog.Decode(text, out skipped);
+        Check(skipped == 0 && got.Count == sent.Count && got.Select(Flat).SequenceEqual(sent.Select(Flat)), "a batch survives encode and decode, every field (" + text.Length + " characters for " + sent.Count + " entries)");
+        Check(text.IndexOf("amiri-id", StringComparison.Ordinal) == text.LastIndexOf("amiri-id", StringComparison.Ordinal), "each unit id is in the batch once");
+
+        var full = new List<ClogEntry>();
+        for (int i = 0; i < Clog.Cap; i++) full.Add(new ClogEntry { Kind = Clog.Attack, From = "3f2a9c1e-7b4d-4e7a-9c55-0a1b2c3d4e5" + (i % 6), To = "9d8c7b6a-1f2e-4d3c-8b7a-6f5e4d3c2b1" + (i % 8), Roll = 20, Bonus = 25, Against = 38, Result = "concealment" });
+        string big = Clog.Encode(full);
+        Check(big.Length < 2000, "a full batch of " + Clog.Cap + " entries stays small (" + big.Length + " characters; four a second at most)");
+        Check(Clog.Decode(big, out skipped).Count == Clog.Cap && skipped == 0, "and is read back whole");
+
+        Check(Clog.Decode("", out skipped).Count == 0 && skipped == 0 && Clog.Decode(null, out skipped).Count == 0 && Clog.Decode("|", out skipped).Count == 0 && skipped == 0, "an empty batch is empty");
+        got = Clog.Decode("a,b|A,0,1,17,6,15,hit,0,;Z,0,1,1,1,1,x,0,;D,0,1,0,0,0,,9,;A,0,7,1,1,1,hit,0,;D,0,x,0,0,0,,9,;short", out skipped);
+        Check(got.Count == 2 && skipped == 4 && got[0].Kind == Clog.Attack && got[1].Kind == Clog.Damage && got[1].Amount == 9,
+            "an entry of an unknown kind (a newer host), with a unit number outside the list or unreadable is skipped and counted; the rest is kept (" + got.Count + " kept, " + skipped + " skipped)");
+        Check(Clog.Decode("no bar here", out skipped).Count == 0 && skipped == 1, "text that is not a batch gives nothing");
+        got = Clog.Decode(Clog.Encode(new List<ClogEntry> { new ClogEntry { Kind = Clog.Skill, From = "a,b;c|d", Stat = "Skill,Lore;Nature|", Result = "pa,ss" } }), out skipped);
+        Check(got.Count == 1 && skipped == 0 && got[0].From == "abcd" && got[0].Stat == "SkillLoreNature" && got[0].Result == "pass", "separators inside a value cannot break the batch");
+        got = Clog.Decode(Clog.Encode(new List<ClogEntry> { new ClogEntry { Kind = Clog.Damage, To = "x", Amount = 3 } }), out skipped);
+        Check(got.Count == 1 && got[0].From == "" && got[0].To == "x", "an entry without an initiator keeps it empty");
+    }
+
+    static void Queue()
+    {
+        var q = new ClogQueue();
+        Check(q.Take(0) == null, "nothing waits: no batch");
+        q.Add(new ClogEntry { Kind = Clog.Damage, To = "a", Amount = 1 });
+        List<ClogEntry> b = q.Take(10.0);
+        Check(b != null && b.Count == 1 && q.Waiting == 0 && q.Batches == 1, "one entry: one batch");
+        q.Add(new ClogEntry { Kind = Clog.Damage, To = "a", Amount = 2 });
+        Check(q.Take(10.1) == null && q.Waiting == 1, "the next batch waits until " + Clog.FlushSeconds + " s after the last");
+        b = q.Take(10.0 + Clog.FlushSeconds);
+        Check(b != null && b.Count == 1 && b[0].Amount == 2, "then it goes");
+
+        for (int i = 1; i <= Clog.Cap + 15; i++) q.Add(new ClogEntry { Kind = Clog.Damage, To = "a", Amount = i });
+        Check(q.Waiting == Clog.Cap && q.Drops == 15, "more than " + Clog.Cap + " waiting: the oldest are dropped and counted (" + q.Drops + ")");
+        b = q.Take(20);
+        Check(b != null && b.Count == Clog.Cap && b[0].Amount == 16 && b[Clog.Cap - 1].Amount == Clog.Cap + 15, "the batch holds the newest " + Clog.Cap + ", in order");
+        Check(q.Added == Clog.Cap + 17 && q.Drops == 15, "the counts are for the whole run (added " + q.Added + ", dropped " + q.Drops + ")");
+
+        q.Add(new ClogEntry { Kind = 'Z' }); q.Add(null);
+        Check(q.Waiting == 0, "an entry of an unknown kind is not queued");
+        q.Add(new ClogEntry { Kind = Clog.Heal, To = "a", Amount = 1 });
+        q.Clear();
+        Check(q.Waiting == 0 && q.Drops == 15 && q.Take(30) == null, "nobody joined any more: nothing waits, and that is not a drop");
+    }
+
+    static void Wording()
+    {
+        List<ClogEntry> s = Sample();
+        Check(Clog.Line(s[0], "Amiri", "Bandit") == "Amiri hits Bandit (17+6=23 vs AC 15) - on the host", "attack, hit: " + Clog.Line(s[0], "Amiri", "Bandit"));
+        Check(Clog.Line(s[1], "Amiri", "Bandit") == "Bandit takes 9 damage from Amiri - on the host", "damage: " + Clog.Line(s[1], "Amiri", "Bandit"));
+        Check(Clog.Line(new ClogEntry { Kind = Clog.Damage, To = "b", Amount = 9 }, "", "Bandit") == "Bandit takes 9 damage - on the host", "damage without an initiator");
+        Check(Clog.Line(s[2], "Tristian", "Amiri") == "Amiri is healed for 7 by Tristian - on the host", "healing: " + Clog.Line(s[2], "Tristian", "Amiri"));
+        Check(Clog.Line(new ClogEntry { Kind = Clog.Heal, From = "a", To = "a", Amount = 4 }, "Amiri", "Amiri") == "Amiri is healed for 4 - on the host", "healing oneself");
+        Check(Clog.Line(s[3], "Bandit", "") == "Bandit: Reflex save 12+4=16 vs DC 17, failed - on the host", "saving throw: " + Clog.Line(s[3], "Bandit", ""));
+        Check(Clog.Line(s[4], "Valerie", "") == "Valerie: Thievery 12+8=20 vs DC 25, failed - on the host", "skill check: " + Clog.Line(s[4], "Valerie", ""));
+        Check(Clog.Line(s[5], "Bandit", "Valerie") == "Bandit misses Valerie (5-2=3 vs AC 24) - on the host", "attack, miss with a penalty: " + Clog.Line(s[5], "Bandit", "Valerie"));
+        Check(Clog.Line(new ClogEntry { Kind = Clog.Attack, Roll = 20, Bonus = 9, Against = 21, Result = "crit" }, "Amiri", "Bandit") == "Amiri critically hits Bandit (20+9=29 vs AC 21) - on the host", "attack, critical hit");
+        Check(Clog.Line(new ClogEntry { Kind = Clog.Attack, Roll = 15, Bonus = 9, Against = 21, Result = "concealment" }, "Amiri", "Bandit") == "Amiri misses Bandit (15+9=24 vs AC 21, concealment) - on the host"
+            && Clog.Line(new ClogEntry { Kind = Clog.Attack, Roll = 15, Bonus = 9, Against = 21, Result = "mirror" }, "Amiri", "Bandit").Contains(", a mirror image)")
+            && Clog.Line(new ClogEntry { Kind = Clog.Attack, Roll = 15, Bonus = 9, Against = 21, Result = "parried" }, "Amiri", "Bandit").Contains(", parried)"), "a miss that is not the roll's says why");
+        Check(Clog.Line(new ClogEntry { Kind = Clog.Attack, From = "x", To = "y", Roll = 3, Bonus = 1, Against = 12, Result = "miss" }, "", null) == "Someone misses someone (3+1=4 vs AC 12) - on the host", "a unit this copy does not know is 'someone'");
+        Check(Clog.Line(new ClogEntry { Kind = Clog.Skill, Roll = 9, Bonus = 11, Against = 18, Result = "pass", Stat = "SkillLoreNature" }, "Linzi", "") == "Linzi: Lore Nature 9+11=20 vs DC 18, passed - on the host", "a passed check, a two-word skill");
+        Check(Clog.StatName("SkillUseMagicDevice") == "Use Magic Device" && Clog.StatName("Fortitude") == "Fortitude" && Clog.StatName("SaveWill") == "Will" && Clog.StatName("") == "Check" && Clog.StatName("Skill") == "Skill", "skill and save names are made readable");
+        Check(Clog.Line(new ClogEntry { Kind = 'Z' }, "a", "b") == null && Clog.Line(null, "a", "b") == null, "an unknown kind has no line");
+        Check(s.All(e => Clog.Line(e, "A", "B").EndsWith(Clog.Suffix, StringComparison.Ordinal)), "every line says it is the host's");
+    }
+
+    /// <summary>The batch as a game message over a session with lag: host to client, whole and in order.</summary>
+    static void Message()
+    {
+        var r = new LifeRig();
+        r.H.ReadySaveMinutes = 0;
+        bool joined = r.Until(() => r.C.Welcomed && r.C.Phase == SessionPhase.InStep, 20);
+        Check(joined, "the client joined (" + r.C.Phase + ")");
+        Check(FeatureSwitches.On(FeatureSwitches.Clog) && FeatureSwitches.All.Any(f => f.Name == FeatureSwitches.Clog && f.Side == "both" && !f.OptIn), "the switch 'clog' exists, for both sides, on by default");
+        int before = r.CG.GameMessages.Count(m => m.Contains(":" + Clog.Topic + ":"));
+        var q = new ClogQueue();
+        foreach (ClogEntry e in Sample()) q.Add(e);
+        r.H.SendGame(Clog.Topic, new Dictionary<string, string> { { "e", Clog.Encode(q.Take(1)) }, { "drops", q.Drops.ToString() }, { "_area", "Oleg" } });
+        r.Step(1);
+        string[] got = r.CG.GameMessages.Where(m => m.Contains(":" + Clog.Topic + ":")).ToArray();
+        Check(got.Length == before + 1, "one batch sent by the host reaches the client's game once (" + (got.Length - before) + ")");
+        if (got.Length == 0) return;
+        string last = got[got.Length - 1];
+        int at = last.IndexOf("e=", StringComparison.Ordinal), end = last.IndexOf(",drops=", StringComparison.Ordinal);
+        int skipped = -1;
+        List<ClogEntry> read = at >= 0 && end > at ? Clog.Decode(last.Substring(at + 2, end - at - 2), out skipped) : new List<ClogEntry>();
+        Check(read.Count == Sample().Count && skipped == 0 && read.Select(Flat).SequenceEqual(Sample().Select(Flat)), "and its entries are read back as sent (" + read.Count + ")");
+    }
+}

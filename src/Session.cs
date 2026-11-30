@@ -5155,6 +5155,8 @@ namespace KingmakerCoop
         public const string HostWindows = "hostwindows";
         /// <summary>Thread "whopaused" (#35): name who paused or unpaused, on screen.</summary>
         public const string WhoPaused = "whopaused";
+        /// <summary>Thread "clog" (#91): the host's attack, damage, healing, save and skill-check results in the joined players' combat log.</summary>
+        public const string Clog = "clog";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -5188,6 +5190,7 @@ namespace KingmakerCoop
             F(FrameCost, "Frame cost meter", "both", "times the mod's own work each frame and counts bytes per message type; one log line every 5 minutes, the table in 'Save my logs' (changes nothing in the game; about 1-2 us a frame); off: not measured"),
             F(HostWindows, "Show the other copies' windows", "both", "each copy tells the others when its game stands still in a full-screen window or the Esc menu, or is not in focus; shown on the light and once on screen (report only, nothing is paused); off: not sent and not shown"),
             F(WhoPaused, "Say who paused", "both", "when another player's pause or unpause reaches your game, one line on screen says who (report only); off: only the pause itself"),
+            F(Clog, "Host's combat log", "both", "the host's attack, damage, healing, saving-throw and skill-check results are written into the joined players' combat log, marked 'on the host' (display only); off: not sent and not written"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>
