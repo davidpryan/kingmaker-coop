@@ -1,0 +1,52 @@
+# Scenario: spawn-trade - a merchant on the early save, named by the scenario instead of picked by a rule: stock,
+#   buying from the client and the host, an item waiting on the client's sell table and then sold, and prices.
+# features: vendorstock, vendorprice, summonids
+# Needs: any save where the party stands in an area in the normal mode, outside combat; both copies' test bots
+#   running; gold for the cheapest item and a loose sellable item in the party inventory (sell-put answers
+#   "skip: ..." without one). No vendor may stand nearer to the main character than the spawned one (buy, sell-put
+#   and "vendor-stock nearest" take the nearest; the early save has none).
+#   WHICH MERCHANT: blueprint names cannot be read outside a running game, so the spawn-first line names several
+#   alternatives among the blueprints with their own goods ("vendor": AddVendorItems with a loot table), tried in
+#   order: name parts first, then "any" (the first by name). They are guesses until a run has printed the list
+#   (the answer names the blueprint taken and up to 12 others; `H find-unit-bp any vendor` lists 15 with guids).
+#   The book peddler is left out (it did not stay on the host, #179). AFTER THE FIRST RUN put one exact name
+#   there. Nothing found: "skip: ..." and the rest is SKIPped. If the unit does not stay on the host, the first
+#   "H vendor-stock nearest" answers "skip: no vendor ..." with what it looked at.
+# Passing: every step PASS. `C ids-expect-same 1`: the client made the unit under the host's id. The first pair of
+#   vendor-stock lines may differ (each copy rolled its own goods when it made the unit; shown, not compared).
+#   The client's buy opens the trade there, which asks the host for its list ("vendor.ask" -> "vendor.stock"):
+#   from then on both copies show the same stock fingerprint after each deal (expect-same fingerprint), gold and
+#   inventory are in step, the copies stay in step while an item lies on the client's sell table, and both
+#   vendor-price lines say the mod's prices match the game's.
+H assign 0 C
+wait 2
+H find-unit-bp any vendor
+H spawn-first Merchant|Trader|Vendor|Hassuf|Zarcie|Verdel|Bokken|Oleg|Peddler|any vendor except Book near 0 dist 5 neutral
+wait 4
+C ids-expect-same 1
+H people
+H vendor-stock nearest
+C vendor-stock nearest
+C buy
+wait 5
+expect-instep 30
+H vendor-stock nearest
+C vendor-stock nearest
+expect-same fingerprint
+H buy
+wait 5
+expect-instep 30
+H vendor-stock nearest
+C vendor-stock nearest
+expect-same fingerprint
+C sell-put
+wait 5
+expect-instep 10
+C sell-end deal
+wait 3
+expect-instep 30
+H vendor-stock nearest
+C vendor-stock nearest
+expect-same fingerprint
+H vendor-price nearest
+C vendor-price nearest

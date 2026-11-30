@@ -2674,6 +2674,9 @@ namespace KingmakerCoop
             string lanes = LanesBotAction(w, session); if (lanes != null) return lanes;
             { string ids = IdsBotAction(w); if (ids != null) return ids; }
 #if !COOP_STUBS
+            { string botpick = BotpickAction(w, session); if (botpick != null) return botpick; }   // thread "botpick" (spawn-first)
+#endif
+#if !COOP_STUBS
             { string botspawn = BotspawnAction(w, session); if (botspawn != null) return botspawn; }   // thread "botspawn" (#141)
 #endif
             { string kingdom = KingdomBotAction(w); if (kingdom != null) return kingdom; }
