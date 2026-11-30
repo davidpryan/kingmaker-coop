@@ -207,6 +207,17 @@ namespace KingmakerCoop
         /// <summary>#22: the save this game was loaded from (see OnLoadGame), for the "cannot save now" fallback.</summary>
         string IRecoverGame.LoadedSavePath { get { return LoadedSavePath; } }
 
+        /// <summary>#21: the game's id for the campaign in play (Player.GameId), or null while not in a game.</summary>
+        public static string CampaignIdOrNull()
+        {
+#if !COOP_STUBS
+            try { return Game.Instance != null && Game.Instance.Player != null ? Game.Instance.Player.GameId : null; }
+            catch (Exception) { return null; }
+#else
+            return null;
+#endif
+        }
+
         public string LastCoopSavePath
         {
             get

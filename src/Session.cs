@@ -532,7 +532,7 @@ namespace KingmakerCoop
             ReleaseLoadPause();
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
             _byeReason = "";
-            _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _helloAt.Clear(); _strangers.Clear(); _closedConns.Clear();
+            _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _memoryCampaign = null; _memoryText = null; _memoryCheckAt = 0; _helloAt.Clear(); _strangers.Clear(); _closedConns.Clear();
             _hostLoading = false; _hostAwaySince = -1; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
             ResetActivity();   // thread "activity"
             _unknownTopics.Clear(); MixedVersions = false; HostModVersion = "";   // issue #50
@@ -3039,6 +3039,8 @@ namespace KingmakerCoop
             if (_playerKeys.TryGetValue(gone.Id, out identity))
             {
                 _playerKeys.Remove(gone.Id);
+                List<string> before;
+                if (_departed.TryGetValue(identity, out before)) units = units.Union(before).ToList();   // #21: those remembered but not in the party now
                 if (_departed.ContainsKey(identity) || _departed.Count < MaxRemembered) _departed[identity] = units;
             }
             PlayerInfo heir = identity != null && everHeard ? SameCopyBackAlready(identity, lastHeard) : null;
@@ -3112,12 +3114,80 @@ namespace KingmakerCoop
             List<string> units;
             if (!_departed.TryGetValue(identity, out units)) return;
             _departed.Remove(identity);
-            List<string> back = units.Where(u => OwnerOf(u) == HostId).ToList();
+            // #21: a character that is not in the party now (a companion left at the capital) is not handed out; it
+            // stays remembered for this player. With no party known yet (the host is loading) nothing is held back.
+            List<string> away = Party.Count == 0 ? new List<string>() : units.Where(u => Party.All(s => s.UnitId != u)).ToList();
+            if (away.Count > 0)
+            {
+                _departed[identity] = away;
+                _game.Log("Co-op: " + away.Count + " character(s) " + player.Name + " had before are not in the party now; still remembered for them");
+            }
+            List<string> back = units.Where(u => !away.Contains(u) && OwnerOf(u) == HostId).ToList();
             foreach (string u in back) { _owners[u] = player.Id; _sentEquip.Remove(u); }
             if (back.Count == 0) return;
             _lobbyDirty = true;
             LeaveNotice = player.Name + " is back: " + UnitNames(back) + (back.Count == 1 ? " is" : " are") + " theirs again.";
             _game.Log("Co-op: " + LeaveNotice);
+        }
+
+        // ---------------------------------------------------------------- #21: who controls whom, remembered per campaign
+        /// <summary>Host: the folder for party-&lt;campaign&gt;.txt (the mod's own folder), or null: nothing is remembered across sessions.</summary>
+        public string PartyMemoryFolder;
+        /// <summary>Host: the id of the campaign being played (the game's own, the same in every save of one playthrough), or null while not in a game.</summary>
+        public Func<string> CampaignId;
+        string _memoryCampaign, _memoryText;
+        double _memoryCheckAt;
+        const double PartyMemorySeconds = 2;
+
+        /// <summary>Host: reads the campaign's file once per session and campaign (remembered players get their characters
+        /// back the way a rejoining player does), then writes it whenever who-controls-whom has changed, at most every 2 s.</summary>
+        void PartyMemoryTick()
+        {
+            if (PartyMemoryFolder == null || CampaignId == null || _now < _memoryCheckAt) return;
+            _memoryCheckAt = _now + PartyMemorySeconds;
+            if (!FeatureSwitches.On(FeatureSwitches.PartyMemory)) { _memoryCampaign = null; return; }
+            try
+            {
+                if (!_game.InGame || Party.Count == 0) return;   // a load or a save under way: neither read nor written
+                string id = CampaignId();
+                string name = PartyMemory.FileName(id);
+                if (name == null) return;
+                string path = Path.Combine(PartyMemoryFolder, name);
+                if (id != _memoryCampaign)
+                {
+                    _memoryCampaign = id;
+                    _memoryText = File.Exists(path) ? File.ReadAllText(path) : "";
+                    Dictionary<string, List<string>> stored = PartyMemory.Parse(_memoryText);
+                    foreach (KeyValuePair<string, List<string>> kv in stored)
+                        if (!_departed.ContainsKey(kv.Key) && _departed.Count < MaxRemembered) _departed[kv.Key] = kv.Value;
+                    if (stored.Count > 0) _game.Log("Co-op: remembered characters for " + stored.Count + " player(s) of this campaign");
+                    // Players who were let in before the campaign was known (the host loaded its save afterwards).
+                    foreach (PlayerInfo p in Players.ToList())
+                    {
+                        string identity;
+                        if (p.Id != HostId && _playerKeys.TryGetValue(p.Id, out identity) && stored.ContainsKey(identity) && !_owners.Values.Contains(p.Id)) GiveBackCharacters(p, identity);
+                    }
+                }
+                var map = new Dictionary<string, List<string>>();
+                foreach (KeyValuePair<int, string> kv in _playerKeys)
+                {
+                    List<string> units = _owners.Where(o => o.Value == kv.Key).Select(o => o.Key).ToList();
+                    List<string> away;
+                    if (_departed.TryGetValue(kv.Value, out away)) units = units.Union(away).ToList();
+                    if (units.Count > 0) map[kv.Value] = units;
+                }
+                foreach (KeyValuePair<string, List<string>> kv in _departed)
+                    if (!map.ContainsKey(kv.Key) && kv.Value.Count > 0) map[kv.Key] = kv.Value;
+                string text = PartyMemory.Format(map);
+                if (text == _memoryText) return;
+                File.WriteAllText(path, text);
+                _memoryText = text;
+            }
+            catch (Exception ex)
+            {
+                _memoryCheckAt = _now + 60;
+                _game.Log("Co-op: could not read or write who controls whom for this campaign: " + ex.Message);
+            }
         }
 
         static string Identity(string key, string name) { return (key ?? "").Trim() + "|" + Clean(name); }
@@ -3466,7 +3536,7 @@ namespace KingmakerCoop
 
         void RecoverTick()
         {
-            if (Mode == SessionMode.Host) { HostReadySaveTick(); return; }
+            if (Mode == SessionMode.Host) { HostReadySaveTick(); PartyMemoryTick(); return; }
             if (Mode != SessionMode.Client || !_welcomed) return;
             if (!_game.InGame)
             {
@@ -5313,6 +5383,8 @@ namespace KingmakerCoop
         public const string HostWindows = "hostwindows";
         /// <summary>Thread "whopaused" (#35): name who paused or unpaused, on screen.</summary>
         public const string WhoPaused = "whopaused";
+        /// <summary>Thread "partymemory" (#21): who controls which character is remembered per campaign across host restarts.</summary>
+        public const string PartyMemory = "partymemory";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -5346,6 +5418,7 @@ namespace KingmakerCoop
             F(FrameCost, "Frame cost meter", "both", "times the mod's own work each frame and counts bytes per message type; one log line every 5 minutes, the table in 'Save my logs' (changes nothing in the game; about 1-2 us a frame); off: not measured"),
             F(HostWindows, "Show the other copies' windows", "both", "each copy tells the others when its game stands still in a full-screen window or the Esc menu, or is not in focus; shown on the light and once on screen (report only, nothing is paused); off: not sent and not shown"),
             F(WhoPaused, "Say who paused", "both", "when another player's pause or unpause reaches your game, one line on screen says who (report only); off: only the pause itself"),
+            F(PartyMemory, "Remember who controls whom", "host", "the host keeps a small file per campaign of which player had which characters, and gives them back when that player joins a later session; off: forgotten when hosting stops"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>
