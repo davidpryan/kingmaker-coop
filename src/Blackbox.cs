@@ -616,7 +616,7 @@ namespace KingmakerCoop
                         foreach (var kv in d) { string old; if (!_lastDigest.TryGetValue(kv.Key, out old) || old != kv.Value) delta[kv.Key] = kv.Value; }
                         foreach (var kv in _lastDigest) if (!d.ContainsKey(kv.Key)) delta[DigestRemoved + kv.Key] = "";
                     }
-                    _lastDigest = new Dictionary<string, string>(d);
+                    _lastDigest = d;   // #155: the caller hands over a dictionary nobody changes afterwards (Session.SampleDigest)
                 }
                 Write(RecKind.Digest, -1, -1, Blackbox.EncodeValues("digest", delta), false);
             }

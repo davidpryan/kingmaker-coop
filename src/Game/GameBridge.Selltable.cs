@@ -195,7 +195,7 @@ namespace KingmakerCoop
                 names.Add(u.CharacterName + " (" + (goods(u) ? "goods" : "no goods") + (part ? "" : ", no vendor part") + (tooFar ? ", over 300 m away" : "") + ")");
             }
             why = "skip: no vendor " + (needGoods ? "with goods " : "") + "in this area (" + inGame + " other living unit(s) in the game here; with a vendor part " + withPart
-                + ", vendor by blueprint " + byBp + ", too far " + far + ", not in the game " + hidden + (names.Count > 0 ? ": " + string.Join(", ", names.Take(6).ToArray()) : "") + ")";
+                + ", vendor by blueprint " + byBp + ", too far " + far + ", not in the game " + hidden + (names.Count > 0 ? ": " + string.Join(", ", names.Take(6).ToArray()) : "") + ")" + BotspawnNote();
             return null;
         }
 #else
