@@ -140,7 +140,6 @@ namespace KingmakerCoop
             foreach (Held h in _held)
                 if (h.Text == text) { if (rank > h.Rank) h.Rank = rank; Dropped++; return null; }
             Expire(now);
-            if (Busy(now)) { Dropped++; return null; }   // the rule as it was in FeedbackShow
             if (!Busy(now) && _held.Count == 0) return Show(text, now);
             _held.Add(new Held { Text = text, At = now, Rank = rank });
             if (_held.Count > MaxHeld)
