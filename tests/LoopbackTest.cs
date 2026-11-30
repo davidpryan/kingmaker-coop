@@ -1286,7 +1286,7 @@ static class JoinSaveTest
     public static int Run()
     {
         failed = 0;
-        try { ReadyForNewcomer(); Fallback(true, true); Fallback(false, true); Fallback(false, false); StuckPlayer(); }
+        try { ReadyForNewcomer(); CastingSince(); Fallback(true, true); Fallback(false, true); Fallback(false, false); StuckPlayer(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "JOINSAVE PASSED" : "JOINSAVE " + failed + " FAILED");
         return failed;
@@ -1310,6 +1310,44 @@ static class JoinSaveTest
             "#37: the two players in step are sent nothing and load nothing (" + (r.Game[a].Loads - loadsA) + ", " + (r.Game[b].Loads - loadsB) + ")");
         r.Step(10);
         Check(!r.H.HandoffPending && d.Welcomed, "and the host is not left waiting for anyone (" + r.H.SaveNotice + ")");
+        r.Stop();
+    }
+
+    /// <summary>#161: the save kept ready is not "still current" once spell slots or ability uses have changed since it was made.</summary>
+    static void CastingSince()
+    {
+        var part = Session.StoryPart(new Dictionary<string, string> { { "area", "Oleg" }, { "story.flags", "9" }, { "gold", "5" }, { "info.stash", "1:1:x" }, { "info.party.Amiri.maxHp", "30" },
+            { "info.party.Amiri.res", "2:7:ab" }, { "info.party.Linzi.slots.BardSpellbook", "3,2" }, { "info.party.Linzi.known.BardSpellbook", "6:cd" } });
+        Check(part.Count == 5 && part["casting.party.Amiri.res"] == "2:7:ab" && part.ContainsKey("casting.party.Linzi.slots.BardSpellbook") && part.ContainsKey("casting.party.Linzi.known.BardSpellbook")
+            && !part.Keys.Any(k => Session.IsReportOnly(k)), "the kept save's 'still current' values include ability uses, spell slots and known spells, under keys that count (" + string.Join(", ", part.Keys.OrderBy(k => k).ToArray()) + ")");
+
+        var r = new Rig(10);
+        r.HG.Digest["info.party.Linzi.slots.BardSpellbook"] = "3,2"; r.HG.Digest["info.party.Amiri.res"] = "2:7:ab"; r.HG.Digest["info.stash"] = "1:1:x";
+        Session a = r.Client("Ann", false);
+        r.Until(() => a.Welcomed, 10); r.Step(3);
+        r.H.MakeReadySaveNow(); r.Until(() => r.H.ReadySaveAt >= 0, 10); r.Step(2);
+        int saves = r.HG.SavesStarted;
+        r.HG.Digest["info.stash"] = "2:5:y";   // another report-only value: corrected live, not the save's business
+        Session d = r.Client("Dee", true);
+        bool loaded = r.Until(() => r.Game[d].Loads > 0, 15); r.Step(3);
+        Check(loaded && r.HG.SavesStarted == saves && r.H.ReadySavesSent == 1, "slots and uses as they were: a newcomer from the menu still gets the save kept ready (" + (r.HG.SavesStarted - saves) + " new saves)");
+
+        r.HG.Digest["info.party.Linzi.slots.BardSpellbook"] = "3,1";   // the host's bard cast a spell
+        Session e = r.Client("Eve", true);
+        loaded = r.Until(() => r.Game[e].Loads > 0, 20); r.Step(3);
+        Check(loaded && r.HG.SavesStarted == saves + 1 && r.H.ReadySavesSent == 1 && r.HG.Logs.Any(l => l.Contains("the save kept ready is out of date (casting.party.Linzi.slots.BardSpellbook changed since)")),
+            "#161: a spell slot was spent since the kept save was made: the next newcomer gets a fresh save, and the log says what changed (" + (r.HG.SavesStarted - saves) + " new saves, " + r.H.ReadySavesSent + " kept ones sent)");
+
+        saves = r.HG.SavesStarted;
+        r.HG.Digest["info.party.Amiri.res"] = "2:6:ef";   // a round of rage used
+        Session f = r.Client("Fay", true);
+        loaded = r.Until(() => r.Game[f].Loads > 0, 20); r.Step(3);
+        Check(loaded && r.HG.SavesStarted == saves + 1 && r.HG.Logs.Any(l => l.Contains("out of date (casting.party.Amiri.res changed since)")), "the same for an ability use (" + (r.HG.SavesStarted - saves) + " new saves)");
+
+        saves = r.HG.SavesStarted;
+        Session g = r.Client("Gil", true);
+        loaded = r.Until(() => r.Game[g].Loads > 0, 20); r.Step(3);
+        Check(loaded && r.HG.SavesStarted == saves && r.H.ReadySavesSent == 2, "the fresh save is the one kept ready afterwards: nothing changed since, so the next newcomer gets it (" + (r.HG.SavesStarted - saves) + " new saves)");
         r.Stop();
     }
 

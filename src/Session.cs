@@ -4084,7 +4084,7 @@ namespace KingmakerCoop
                 {
                     ReadySavesSkipped++;
                     _readyDueAt = _now + ReadySaveRecheckSeconds;
-                    if (!_readySkipSaid) { _readySkipSaid = true; _game.Log("Co-op: the save kept ready is still current (story unchanged since); no new one until the story moves on or it is " + ReadySaveKeepMinutes + " min old"); }
+                    if (!_readySkipSaid) { _readySkipSaid = true; _game.Log("Co-op: the save kept ready is still current (story, spell slots and ability uses unchanged since); no new one until one of them changes or it is " + ReadySaveKeepMinutes + " min old"); }
                     return;
                 }
             }
@@ -4118,11 +4118,31 @@ namespace KingmakerCoop
             _readyPath = path; _readyStory = story; _readyAt = _now; _readySkipSaid = false;
         }
 
-        /// <summary>The values a save kept ready must still share with the game for it to be sent: area, story, dead units.</summary>
-        static Dictionary<string, string> StoryPart(Dictionary<string, string> digest)
+        /// <summary>The values a save kept ready must still share with the game for it to be sent: area, story, dead units,
+        /// and (#161) each party member's ability uses, spell slots and known spells as the casting check reports them.</summary>
+        /// Nothing corrects those live, so a save from before a cast would hand a joining player slots the host has spent.
+        /// They are "info." keys in the state check (notes, never differences); here they are kept under "casting." so
+        /// that a change counts. With the casting check switched off there are no such keys and the rule is as before.
+        public static Dictionary<string, string> StoryPart(Dictionary<string, string> digest)
         {
             if (digest == null) return null;
-            return digest.Where(kv => kv.Key == "area" || kv.Key == "units.dead" || kv.Key.StartsWith(StoryPrefix, StringComparison.Ordinal)).ToDictionary(kv => kv.Key, kv => kv.Value);
+            var part = new Dictionary<string, string>();
+            foreach (KeyValuePair<string, string> kv in digest)
+            {
+                if (kv.Key == "area" || kv.Key == "units.dead" || kv.Key.StartsWith(StoryPrefix, StringComparison.Ordinal)) part[kv.Key] = kv.Value;
+                else if (IsCastingKey(kv.Key)) part[ReadyCastingPrefix + kv.Key.Substring(ReportOnlyPrefix.Length)] = kv.Value;
+            }
+            return part;
+        }
+
+        /// <summary>The prefix StoryPart gives the casting check's keys ("info.party.x.res" becomes "casting.party.x.res").</summary>
+        public const string ReadyCastingPrefix = "casting.";
+
+        /// <summary>A key of the casting check (GameBridge.Castcheck.cs): info.party.&lt;who&gt;.res, .slots.&lt;book&gt; or .known.&lt;book&gt;.</summary>
+        public static bool IsCastingKey(string key)
+        {
+            if (key == null || !key.StartsWith(ReportOnlyPrefix + "party.", StringComparison.Ordinal)) return false;
+            return key.EndsWith(".res", StringComparison.Ordinal) || key.IndexOf(".slots.", StringComparison.Ordinal) > 0 || key.IndexOf(".known.", StringComparison.Ordinal) > 0;
         }
 
         /// <summary>Host, when a player asks for a save: send the one kept ready at once if nothing in the story has changed since.</summary>
