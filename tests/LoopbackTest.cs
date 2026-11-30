@@ -2186,13 +2186,51 @@ static class SaveStoreTest {
             Check(host.Warnings.Any(w => w.StartsWith("Ann could not store the host's save")) && hg.Logs.Count(l => l.StartsWith("Co-op: Ann could not store the save")) >= 1, "the host's window and log name Ann and the reason");
             Check(!host.HandoffPending, "the host does not keep waiting for Ann to load (" + host.HandoffPending + ")");
             ag.SaveFolder = Path.Combine(Path.GetTempPath(), "cooptest-" + Guid.NewGuid().ToString("N"), "ann2"); Directory.CreateDirectory(ag.SaveFolder);
+            // #112: the game layer's own asks (game over once a minute, level-up, cutscene, area part) are not the button
+            string freed = ag.SaveFolder; ag.SaveFolder = blocked;
+            benLoads = bg.Loads; saves = hg.SavesStarted;
+            for (int min = 0; min < 10; min++) { a.RequestResync(true); if (min == 3) a.RequestResync(); if (min == 5) a.SendResync(false); Fast(60, host, a, b); }
+            Check(bg.Loads == benLoads && hg.SavesStarted == saves, "Ben is not made to reload once a minute by Ann's automatic asks (" + (bg.Loads - benLoads) + " loads, " + (hg.SavesStarted - saves) + " host saves)");
+            Check(a.SaveStoreProblem != null, "the store problem stays until the button is pressed");
+            Check(ag.Logs.Count(l => l.StartsWith("Co-op: not asking for the host's save: it could not be stored here last time")) == 1, "Ann's log says once why nothing was asked");
+            ag.SaveFolder = freed;
             int annLoads = ag.Loads;
-            a.RequestResync(); Fast(60, host, a, b);
+            a.RequestResync(false, true); Fast(60, host, a, b);
             Check(a.SaveStoreProblem == null && ag.Loads == annLoads + 1 && ag.StoryFlag == hg.StoryFlag, "after freeing space, the button asks again and the save is stored and loaded");
             Check(!Directory.GetFiles(ag.SaveFolder).Any(f => f.EndsWith(".part")), "no partial file is left behind");
         } finally { b.Stop(); a.Stop(); host.Stop(); try { File.Delete(blocked); } catch { } }
+        LoadFail();
         Console.WriteLine(failed == 0 ? "SAVESTORE PASSED" : "SAVESTORE: " + failed + " FAILED");
         return failed;
+    }
+
+    /// <summary>#105: the save is stored but the automatic load fails on one copy.</summary>
+    static void LoadFail() {
+        const int port = 48896;
+        FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true);
+        var hg = new FakeGame("host"); var ag = new FakeGame("ann"); var bg = new FakeGame("ben");
+        var host = new Session(hg); var a = new Session(ag); var b = new Session(bg);
+        Action<FakeGame> copyHost = g => { g.PartyLevelSum = hg.PartyLevelSum; g.GameHours = hg.GameHours; g.StoryFlag = hg.StoryFlag; g.AreaId = hg.AreaId; };
+        ag.OnLoad = () => copyHost(ag); bg.OnLoad = () => copyHost(bg);
+        try {
+            host.StartHost(port, "Hosty"); a.Join("127.0.0.1", port, "Ann"); b.Join("127.0.0.1", port, "Ben"); Fast(20, host, a, b);
+            host.AutoSendSaves = true;
+            Fast(30, host, a, b);
+            int saves = hg.SavesStarted, benLoads = bg.Loads, annAsks = a.StoryResyncs;
+            ag.LoadWorks = false; ag.StoryFlag = "only on Ann's copy";   // e.g. a campaign Ann's copy lacks, or an unreadable save
+            Fast(900, host, a, b);
+            Check(bg.Loads - benLoads <= 1 && hg.SavesStarted - saves <= 2, "Ben does not reload again and again because Ann's copy cannot load the save (Ben's loads " + (bg.Loads - benLoads) + ", host saves " + (hg.SavesStarted - saves) + ")");
+            Check(a.StoryResyncs - annAsks == 1, "Ann asks once, not again after the load failed (" + (a.StoryResyncs - annAsks) + " asks)");
+            Check(a.SaveStoreProblem != null && a.SaveNotice.Contains("Open Load Game"), "Ann is told to load it by hand (" + a.SaveNotice + ")");
+            Check(host.Warnings.Any(w => w.StartsWith("Ann could not load the host's save")) && hg.Logs.Any(l => l.StartsWith("Co-op: Ann could not load the save")), "the host's window and log name Ann and say 'load'");
+            Check(!host.HandoffPending, "the host does not keep waiting for Ann to load");
+            // Ann loads the stored save by hand: in step again, and the automatic asks work again
+            copyHost(ag); Fast(30, host, a, b);
+            Check(a.SaveStoreProblem == null, "once Ann's copy is in step again (loaded by hand) the stop is lifted");
+            ag.LoadWorks = true; int annLoads = ag.Loads;
+            ag.StoryFlag = "differs again"; Fast(120, host, a, b);
+            Check(ag.Loads == annLoads + 1 && ag.StoryFlag == hg.StoryFlag, "a later difference is settled by an automatic load as before (" + (ag.Loads - annLoads) + " loads)");
+        } finally { b.Stop(); a.Stop(); host.Stop(); }
     }
 }
 

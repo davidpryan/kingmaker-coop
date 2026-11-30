@@ -249,11 +249,11 @@ namespace KingmakerCoop
                     return session.CatchUpNow() ? "ok: asked the host for its full state" : "fail: a catch-up cannot start now (" + session.CatchUpState + ")";
                 case "recover-button":   // what the window's "Out of step?" button does
                     if (session.Mode != SessionMode.Client) return "fail: only a client has the button";
-                    session.RequestResync();
+                    session.RequestResync(false, true);
                     return "ok: pressed 'Out of step?' (" + session.CatchUpState + ")";
                 case "recover-ask-save":
                     if (session.Mode != SessionMode.Client) return "fail: only a client asks for a save";
-                    session.SendResync();
+                    session.SendResync(false, true);
                     return "ok: asked the host for its save directly";
                 case "recover-light":
                 {
