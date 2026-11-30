@@ -1,0 +1,20 @@
+# Scenario: kingdom - a host kingdom change in plain values (build points) is copied to the client in place.
+# Needs: a save in which the kingdom is founded (chapter 2 or later), loaded by both copies. Not part of "all":
+#   the Oleg's save has no kingdom yet. kingdom-bp changes the host's build points (test copies only).
+# Passing: every step PASS; the client's kingdom-patch line reports at least one correction in place and the
+#   client's METRICS show no new resync for it (story.repairs.applied goes up, the client does not load a save).
+#   A refusal names the part that differed in the client's log ("story.kingdom not corrected in place: ...").
+H kingdom-print
+C kingdom-print
+expect-same print
+H kingdom-bp 5
+wait 15
+expect-instep 30
+H kingdom-print
+C kingdom-print
+expect-same print
+C kingdom-patch
+H kingdom-bp -5
+wait 15
+expect-instep 30
+C kingdom-patch

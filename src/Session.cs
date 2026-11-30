@@ -89,6 +89,84 @@ namespace KingmakerCoop
     }
 
     /// <summary>
+    /// Thread "kingdom": which parts of the story.kingdom fingerprint ("founded=..;turn=..;bp=..;unrest=..;name#..;
+    /// resources=..;finished=..;events=n:h;regions=n:h;leaders=n:h") a client may copy from the host in place.
+    /// Game-free, so the rules can be tested without the game. Plain values (turn, build points, unrest, name) may be
+    /// copied; the finished-events history only when the host's list is this copy's with entries removed (the host
+    /// trims it each day; new entries come from resolving events, which this copy does not do); everything else
+    /// (founding, claimed resources, events and projects, regions and buildings, advisors) only with the host's save.
+    /// </summary>
+    public static class KingdomPatch
+    {
+        public static readonly string[] PlainParts = { "turn", "bp", "unrest", "name" };
+        public const string FinishedPart = "finished";
+
+        /// <summary>The fingerprint's parts by name ("bp", "events", ...). The name part is "name#hash".</summary>
+        public static Dictionary<string, string> Parts(string print)
+        {
+            var d = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (string.IsNullOrEmpty(print)) return d;
+            foreach (string p in print.Split(';'))
+            {
+                if (p.Length == 0) continue;
+                int cut = p.IndexOfAny(new[] { '=', '#' });
+                string name = cut < 0 ? p : p.Substring(0, cut);
+                d[name] = cut < 0 ? "" : p.Substring(cut + 1);
+            }
+            return d;
+        }
+
+        /// <summary>Names of the parts that differ, in the host's order, then parts only this copy has.</summary>
+        public static List<string> Differing(string hostPrint, string herePrint)
+        {
+            var host = Parts(hostPrint); var here = Parts(herePrint);
+            var names = new List<string>();
+            foreach (var kv in host) { string h; if (!here.TryGetValue(kv.Key, out h) || h != kv.Value) names.Add(kv.Key); }
+            foreach (var kv in here) if (!host.ContainsKey(kv.Key)) names.Add(kv.Key);
+            return names;
+        }
+
+        /// <summary>
+        /// The places in <paramref name="here"/> to remove so that it equals <paramref name="host"/> (both in order),
+        /// highest first; null when the host's list is not this copy's with entries removed.
+        /// </summary>
+        public static List<int> RemovalsToMatch(IList<string> here, IList<string> host)
+        {
+            if (here == null || host == null || host.Count > here.Count) return null;
+            var keep = new List<int>();
+            int j = 0;
+            for (int i = 0; i < here.Count && j < host.Count; i++) if (here[i] == host[j]) { keep.Add(i); j++; }
+            if (j < host.Count) return null;
+            var remove = new List<int>();
+            int at = keep.Count - 1;
+            for (int i = here.Count - 1; i >= 0; i--) { if (at >= 0 && keep[at] == i) { at--; continue; } remove.Add(i); }
+            return remove;
+        }
+
+        /// <summary>
+        /// Decide whether this copy's kingdom can be brought to the host's by copying values. Null when it can (then
+        /// <paramref name="removeFinished"/> lists the finished-history entries to drop, highest first), else why not.
+        /// The host's finished list may be null (not sent), which is fine only when that part already matches.
+        /// </summary>
+        public static string Plan(string hostPrint, string herePrint, IList<string> hostFinished, IList<string> hereFinished, out List<int> removeFinished)
+        {
+            removeFinished = new List<int>();
+            if (string.IsNullOrEmpty(hostPrint) || string.IsNullOrEmpty(herePrint)) return "no kingdom fingerprint";
+            if (hostPrint == "none" || herePrint == "none") return hostPrint == herePrint ? null : "the kingdom exists on only one copy";
+            List<string> differ = Differing(hostPrint, herePrint);
+            var unsafeParts = differ.Where(p => Array.IndexOf(PlainParts, p) < 0 && p != FinishedPart).ToList();
+            if (unsafeParts.Count > 0) return "differs in " + string.Join(", ", unsafeParts.ToArray()) + " (only the host's save carries those)";
+            if (differ.Contains(FinishedPart))
+            {
+                if (hostFinished == null || hereFinished == null) return "the finished-events history differs and the host did not send it";
+                removeFinished = RemovalsToMatch(hereFinished, hostFinished);
+                if (removeFinished == null) { removeFinished = new List<int>(); return "the host's finished-events history has entries this copy lacks (an event was resolved there)"; }
+            }
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Optional, next to IGame (thread "recover"): catching up from the host's live state without loading a save,
     /// difference reports, and a co-op save kept ready on the host. Implemented by GameBridge; a game without it keeps
     /// the old behaviour (the button asks for a save at once, no reports, no save kept ready).
