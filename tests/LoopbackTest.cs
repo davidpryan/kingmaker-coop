@@ -2240,9 +2240,59 @@ static class SaveHoldTest {
             Check(hg.Executed.Count(c => c.X == 53) == 1, "with nothing held, an order runs in the frame it arrives (no extra delay)");
             Fast(1, host, a, b);
 
+            // 3d. #106, #110: game-layer requests (toggle, vendor deal, exit) are held too, in order with the orders;
+            //     of one toggle switched several times only the newest state is kept
+            Func<string, int> got = topic => hg.GameMessages.Count(g => g.StartsWith(a.LocalId + ":" + topic + ":"));
+            Func<string, string, string, Dictionary<string, string>> toggle = (unit, guid, on) => new Dictionary<string, string> { { "unit", unit }, { "guid", guid }, { "on", on } };
+            int heldBefore = host.HeldReplayed;
+            hg.GameMessages.Clear(); hg.Executed.Clear();
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            a.SendGame("toggles.set", toggle("u-amiri", "power", "1")); Fast(0.25, host, a, b);
+            a.SendGame("trade", new Dictionary<string, string> { { "vendor", "u-oleg" }, { "money", "-5" } }); Fast(0.25, host, a, b);
+            a.OnLocalCommand("u-amiri", Move(47)); Fast(0.25, host, a, b);
+            a.SendGame("toggles.set", toggle("u-amiri", "power", "0")); Fast(0.25, host, a, b);
+            a.SendGame("toggles.set", toggle("u-amiri", "rage", "1")); Fast(0.25, host, a, b);
+            a.SendGame("exit", new Dictionary<string, string> { { "id", "door" } });
+            a.SendGame("chat.note", new Dictionary<string, string> { { "t", "not a request" } });
+            Fast(1, host, a, b);
+            Check(got("toggles.set") == 0 && got("trade") == 0 && got("exit") == 0 && host.HeldWhileSavingCount == 5, "while the host saves, toggle, deal and exit requests are held, not handed to a game that is not in a game (held " + host.HeldWhileSavingCount + ", game got " + string.Join(" | ", hg.GameMessages.ToArray()) + ")");
+            Check(got("chat.note") == 1, "a game message that is not a request is not held");
+            hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a, b);
+            Check(got("trade") == 1 && got("exit") == 1 && hg.Executed.Count(c => c.X == 47) == 1, "after the save the deal, the exit and the order are carried out once");
+            var toggles = hg.GameMessages.Where(g => g.Contains(":toggles.set:")).ToList();
+            Check(toggles.Count == 2 && toggles.Any(g => g.Contains("guid=power") && g.Contains("on=0")) && toggles.Any(g => g.Contains("guid=rage") && g.Contains("on=1")), "of a toggle switched on and off during the save only the newest state reaches the game; another toggle is kept (" + string.Join(" | ", toggles.ToArray()) + ")");
+            int iTrade = hg.GameMessages.FindIndex(g => g.Contains(":trade:")), iPower = hg.GameMessages.FindIndex(g => g.Contains("guid=power")), iExit = hg.GameMessages.FindIndex(g => g.Contains(":exit:"));
+            Check(iTrade >= 0 && iTrade < iPower && iPower < iExit, "the requests are replayed in the order they were made (deal " + iTrade + ", toggle " + iPower + ", exit " + iExit + ")");
+            Check(host.HeldReplayed == heldBefore + 5 && host.HeldWhileSavingCount == 0, "five held messages replayed, nothing stays held (" + (host.HeldReplayed - heldBefore) + ")");
+
+            // 3e. the host changes area while saving: a deal is refused by name, a toggle is still carried out
+            hg.GameMessages.Clear();
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            a.SendGame("trade", new Dictionary<string, string> { { "vendor", "u-oleg" }, { "money", "-6" } });
+            a.SendGame("toggles.set", toggle("u-amiri", "power", "1")); Fast(1, host, a, b);
+            hg.AreaId = "Tavern"; hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a, b);
+            Check(got("trade") == 0 && a.LastRefusal.Contains("deal with the vendor not done") && a.LastRefusal.Contains("changed area"), "a deal held while the host moved to another area is not made, and the player is told which request (" + a.LastRefusal + ")");
+            Check(got("toggles.set") == 1, "a toggle held while the host moved to another area is still switched");
+            hg.AreaId = "Oleg"; ag.AreaId = "Oleg"; bg.AreaId = "Oleg"; Fast(2, host, a, b);
+
+            // 3f. a save that never ends: after the limit the requests go to the game layer, whose handlers refuse them
+            hg.GameMessages.Clear();
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            a.SendGame("toggles.set", toggle("u-amiri", "power", "0"));
+            a.SendGame("trade", new Dictionary<string, string> { { "vendor", "u-oleg" }, { "money", "-7" } });
+            Fast(Session.HoldWhileSavingSeconds - 3, host, a, b);
+            Check(got("toggles.set") == 0 && got("trade") == 0 && host.HeldWhileSavingCount == 2, "requests stay held up to the limit");
+            Fast(5, host, a, b);
+            Check(got("toggles.set") == 1 && got("trade") == 1 && host.HeldWhileSavingCount == 0 && !hg.InGame, "past the limit the requests are handed to the game layer once, to be refused there (toggle " + got("toggles.set") + ", deal " + got("trade") + ")");
+            hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a, b);
+            Check(got("toggles.set") == 1 && got("trade") == 1, "and are not carried out again later");
+
             // 4. switch off: as before (not held, not run on the host, relayed at once)
             FeatureSwitches.Set(FeatureSwitches.SaveHold, false);
             hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            hg.GameMessages.Clear();
+            a.SendGame("toggles.set", toggle("u-amiri", "power", "1")); Fast(0.5, host, a, b);
+            Check(got("toggles.set") == 1 && host.HeldWhileSavingCount == 0, "switch off: a request goes straight to the game layer (which now answers it with a refusal)");
             a.OnLocalCommand("u-amiri", Move(44)); Fast(1, host, a, b);
             Check(host.HeldWhileSavingCount == 0 && bg.Executed.Any(c => c.X == 44), "switch off: nothing is held, the order is relayed at once as before");
             hg.SaveInProgress = false; hg.InGame = true; Fast(1, host, a, b);

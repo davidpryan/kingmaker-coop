@@ -338,7 +338,7 @@ namespace KingmakerCoop
         /// <summary>Host: a client's deal. Everything is checked before anything moves; gold moves first.</summary>
         void VendorApplyTrade(Dictionary<string, string> v, int fromPlayer)
         {
-            if (!InGame) return;
+            if (!InGame) { VendorRefuse(fromPlayer, null, "the host was saving or loading; make the deal again"); return; }   // #106: never dropped without a word
             var inv = CultureInfo.InvariantCulture;
             Player player = Game.Instance.Player;
             string who = Session.PlayerName(fromPlayer);
