@@ -434,6 +434,7 @@ namespace KingmakerCoop
         {
             if (Session == null || Session.Mode == SessionMode.Offline || ApplyingRemote) return true;
             if (Session.Mode == SessionMode.Client && !Session.Welcomed) return true;
+            if (Session.Mode == SessionMode.Client && !FollowHostTurns) return true;   // switches: not following the host's turns: the old behaviour
             if (Session.Mode == SessionMode.Client) return TbmoreClientDelay(turn, delayTarget);   // asks the host (GameBridge.Tbmore.cs)
             if (turn != null && turn.Unit != null && Session.OwnerOf(HostId(turn.Unit)) != Session.HostId) { TurnsNote("delay", "Co-op: only " + Session.PlayerName(Session.OwnerOf(HostId(turn.Unit))) + " can delay " + turn.Unit.CharacterName + "'s turn", 3f); return false; }
             return true;

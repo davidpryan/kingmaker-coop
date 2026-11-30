@@ -276,9 +276,9 @@ namespace KingmakerCoop
                 else if (now - _itemstateSentAt >= ItemstateResend) ItemstateSend("repeat");
                 return;
             }
-            if (Session.Mode != SessionMode.Client || !Session.Welcomed || !InGame)
+            if (Session.Mode != SessionMode.Client || !Session.Welcomed || !InGame || !FeatureSwitches.On(FeatureSwitches.ItemState))
             {
-                // Loading (or not joined): the host's list may be for items this copy no longer has; ask again after.
+                // Loading (or not joined), or switched off (switches: nothing applied; asked again when it is on): the host's list may be for items this copy no longer has; ask again after.
                 _itemstateHost = null; _itemstateHold.Clear(); _itemstateAskedAt = -100f;
                 return;
             }
@@ -429,7 +429,7 @@ namespace KingmakerCoop
                 if (Session.Mode == SessionMode.Host && InGame) ItemstateSend("asked by player " + fromPlayer);
                 return true;
             }
-            if (topic == "itemstate.list" && Session.Mode == SessionMode.Client)
+            if (topic == "itemstate.list" && Session.Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.ItemState))
             {
                 var lists = new Dictionary<string, List<string>>(StringComparer.Ordinal);
                 foreach (var kv in v)

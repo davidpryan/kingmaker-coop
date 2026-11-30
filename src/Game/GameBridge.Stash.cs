@@ -159,7 +159,7 @@ namespace KingmakerCoop
         public object StashBeforeTransfer(ItemsCollection from, ItemEntity item, int count, ItemsCollection to)
         {
             if (StashApplying || Session == null || item == null || item.Blueprint == null || from == to) return null;
-            if (Session.Mode == SessionMode.Host ? Session.PlayerCount <= 1 : Session.Mode != SessionMode.Client || !Session.Welcomed || ApplyingRemote) return null;
+            if (Session.Mode == SessionMode.Host ? Session.PlayerCount <= 1 : Session.Mode != SessionMode.Client || !Session.Welcomed || ApplyingRemote || !FeatureSwitches.On(FeatureSwitches.Stash)) return null;
             if (!InGame) return null;
             return new StashState { From = from, To = to, Guid = item.Blueprint.AssetGuid, Count = Math.Min(count, item.Count) };
         }
@@ -361,7 +361,7 @@ namespace KingmakerCoop
         {
             if (_stashLatest.Count == 0) return;
             bool open = StashLootWindowOpen();
-            if (open && !LootwinMayApplyOpen()) return;   // lootwin: applied to an open window too, which is refreshed below
+            if (open && (!FeatureSwitches.On(FeatureSwitches.LootRefresh) || !LootwinMayApplyOpen())) return;   // switches: off = applied once the window is closed, as before   // lootwin: applied to an open window too, which is refreshed below
             int appliedBefore = StashContentsApplied;
             float now = Time.realtimeSinceStartup;
             foreach (string id in _stashLatest.Keys.ToList())
@@ -461,7 +461,7 @@ namespace KingmakerCoop
                     if (Session.Mode == SessionMode.Client && InGame) StashOnAnswer(v);
                     return true;
                 case "stash.contents":
-                    if (Session.Mode == SessionMode.Client && Session.Welcomed && InGame) StashOnContents(v);
+                    if (Session.Mode == SessionMode.Client && Session.Welcomed && InGame && FeatureSwitches.On(FeatureSwitches.Stash)) StashOnContents(v);
                     return true;
             }
             return false;

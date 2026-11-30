@@ -650,6 +650,12 @@ static class LanesTest
         Check(hg.Paused && host.LoadPauseActive, "in combat (option on) the game is paused");
         host.PauseForLoadingInCombat = false; Fast(1.5, host, a, b);
         Check(!hg.Paused && !host.LoadPauseActive, "turning the option off lets the mod's own pause go");
+        host.PauseForLoadingInCombat = true; Fast(1.5, host, a, b);
+        Check(hg.Paused && host.LoadPauseActive, "the option on again: paused again while the player still loads");
+        FeatureSwitches.Set("pauseload", false); Fast(1.5, host, a, b);
+        Check(!hg.Paused && !host.LoadPauseActive && host.PauseForLoadingInCombat, "switches: pauseload off lets the mod's own pause go (the options stay as they were)");
+        FeatureSwitches.Set("pauseload", true); Fast(1.5, host, a, b);
+        Check(hg.Paused && host.LoadPauseActive, "switches: pauseload on again pauses again while the player still loads");
         ag.InGame = true; combat = false; host.PauseForLoadingInCombat = true; host.PauseForLoadingOutOfCombat = true; Fast(1.5, host, a, b);
 
         // not started during a conversation; given up after the time limit

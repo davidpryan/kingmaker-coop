@@ -182,7 +182,7 @@ namespace KingmakerCoop
             }
             if (topic == "parts.enter")
             {
-                if (Session.Mode != SessionMode.Client) return true;
+                if (Session.Mode != SessionMode.Client || !FeatureSwitches.On(FeatureSwitches.Floors)) return true;
                 if (InGame && Value(v, "area") != AreaId) { PartsSay("other-area", "Co-op: the host changed area part in '" + Value(v, "area") + "' while this copy is in '" + AreaId + "'; left to the area change", 10f); return true; }
                 if (_partFollow != null && _partFollow.Started) { PartsSay("busy", "Co-op: the host changed area part again while this copy is still following; will check afterwards", 5f); }
                 _partFollow = new PartFollow { Area = Value(v, "area"), Enter = Value(v, "enter"), Name = Value(v, "name"), Part = Value(v, "part"), Why = Value(v, "asked") == "1" ? "asked" : "moved" };
@@ -206,6 +206,7 @@ namespace KingmakerCoop
             _partWasInGame = inGame;
             if (session.Mode != SessionMode.Client) { _partFollow = null; _partFollowing = false; return; }
             if (!inGame) return;
+            if (!FeatureSwitches.On(FeatureSwitches.Floors)) { if (!_partFollowing) _partFollow = null; _partDiffSince = -1f; _partAskedAt = -1f; return; }   // switches: off = not followed
             PartsWatchDigest(session);
             PartsRunFollow(session);
         }

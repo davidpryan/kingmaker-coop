@@ -169,7 +169,7 @@ namespace KingmakerCoop
         {
             if (!Mirroring || !InGame || trade == null || !trade.IsTrading || vendor == null) return;
             if (Session.Mode == SessionMode.Host) { SendVendorStock(vendor, "trading opened on the host", false); return; }
-            if (Session.Mode != SessionMode.Client || !Session.Welcomed) return;
+            if (Session.Mode != SessionMode.Client || !Session.Welcomed || !FeatureSwitches.On(FeatureSwitches.VendorStock)) return;
             Session.SendGame("vendor.ask", new Dictionary<string, string> { { "vendor", HostId(vendor) } });
             Log("Trading with " + vendor.CharacterName + " opened here; asking the host for its goods");
         }
@@ -192,7 +192,7 @@ namespace KingmakerCoop
                 SendVendorStock(unit, "asked by " + Session.PlayerName(fromPlayer), true);
                 return;
             }
-            if (topic == "vendor.stock") { if (Session.Mode == SessionMode.Client) OnVendorStock(v); return; }
+            if (topic == "vendor.stock") { if (Session.Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.VendorStock)) OnVendorStock(v); return; }
             if (topic == "vendor.refused")
             {
                 if (Session.Mode != SessionMode.Client || Value(v, "player") != Session.LocalId.ToString(CultureInfo.InvariantCulture)) return;
@@ -318,7 +318,7 @@ namespace KingmakerCoop
         /// <summary>Every frame: a client's waiting lists are applied once its buy table is empty or trading ended.</summary>
         void VendorTick()
         {
-            if (Session == null || Session.Mode != SessionMode.Client) { _vendorPending.Clear(); _vendorIncoming.Clear(); return; }
+            if (Session == null || Session.Mode != SessionMode.Client || !FeatureSwitches.On(FeatureSwitches.VendorStock)) { _vendorPending.Clear(); _vendorIncoming.Clear(); return; }
             if (_vendorPending.Count == 0 || !InGame) return;
             float now = Time.realtimeSinceStartup;
             if (now < _vendorTickAt) return;

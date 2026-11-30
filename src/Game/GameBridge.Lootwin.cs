@@ -255,7 +255,7 @@ namespace KingmakerCoop
         {
             if (Session == null || Session.Mode == SessionMode.Offline) return true;
             if (Session.Mode == SessionMode.Host) { _lootwinDropUnit = unit; return true; }
-            if (!IsWelcomedClient || !InGame) return true;
+            if (!IsWelcomedClient || !InGame || !FeatureSwitches.On(FeatureSwitches.LootLists)) return true;   // switches: off = this copy makes its own bag, as before
             LootwinDropsBlocked++;
             LootwinSay("drop-blocked", "a loot bag for " + (unit != null ? unit.CharacterName : "a unit") + " was not made on this copy; the host's bag is copied here under the host's id");
             return false;
@@ -563,13 +563,13 @@ namespace KingmakerCoop
                 return;
             }
             _lootwinHostArea = ""; _lootwinHints.Clear(); _lootwinHostBags.Clear();
-            if (Session.Mode == SessionMode.Client && Session.Welcomed) LootwinClientTick(dt);
+            if (Session.Mode == SessionMode.Client && Session.Welcomed && FeatureSwitches.On(FeatureSwitches.LootLists)) LootwinClientTick(dt);
         }
 
         bool OnLootwinMessage(string topic, Dictionary<string, string> v, int fromPlayer)
         {
             if (!topic.StartsWith("lootwin.", StringComparison.Ordinal)) return false;
-            bool client = Session.Mode == SessionMode.Client && Session.Welcomed && InGame;
+            bool client = Session.Mode == SessionMode.Client && Session.Welcomed && InGame && FeatureSwitches.On(FeatureSwitches.LootLists);
             switch (topic)
             {
                 case "lootwin.ask":

@@ -334,7 +334,7 @@ namespace KingmakerCoop
         void DlcsaveAdd(ItemsCollection collection, BlueprintItem blueprint, int count)
         {
 #if !COOP_STUBS
-            if (Session != null && Session.Mode == SessionMode.Client && DlcsaveEnabledField != null)
+            if (Session != null && Session.Mode == SessionMode.Client && DlcsaveEnabledField != null && FeatureSwitches.On(FeatureSwitches.DlcItems))
             {
                 ItemDlcRestriction restriction = null;
                 try { restriction = blueprint.GetComponent<ItemDlcRestriction>(); } catch (Exception) { }

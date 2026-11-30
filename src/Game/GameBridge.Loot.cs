@@ -164,7 +164,7 @@ namespace KingmakerCoop
         /// </summary>
         public bool LootWindowWait(UnitEntityData unit, ItemsCollection loot, string name, Kingmaker.View.EntityViewBase[] objects, LootContainerType type, Action close, bool withObjects)
         {
-            if (_lootReleasing) return true;
+            if (_lootReleasing || !FeatureSwitches.On(FeatureSwitches.LootWait)) return true;   // switches: off = the window opens at once
             if (Session == null || Session.Mode != SessionMode.Client || !Session.Welcomed || !InGame || Session.AreaMismatch) return true;
             if (StashLootWindowOpen()) return true;   // the game hides the open window first and calls again
             List<string> ids;
@@ -474,7 +474,7 @@ namespace KingmakerCoop
 
             string area = AreaId;
             if (area != _lootAllArea) { _lootAllArea = area; _lootAllTimer = 0; _lootAllAsks = 0; _lootAllDone = false; _lootAllHeld = null; _lootHostPrint.Clear(); _lootMatchedPrint.Clear(); }
-            if (_lootAllDone || _lootAllAsks >= 2 || Session.AreaMismatch) return;
+            if (_lootAllDone || _lootAllAsks >= 2 || Session.AreaMismatch || !FeatureSwitches.On(FeatureSwitches.LootLists)) return;
             _lootAllTimer += dt;
             if (_lootAllTimer < (_lootAllAsks == 0 ? LootAllAskAfter : LootAllAskAgain)) return;
             _lootAllTimer = 0; _lootAllAsks++;
@@ -492,7 +492,7 @@ namespace KingmakerCoop
                     if (Session.Mode == SessionMode.Client && Session.Welcomed && InGame) LootOnContents(v);
                     return true;
                 case "loot.all":
-                    if (Session.Mode == SessionMode.Client && Session.Welcomed && InGame) LootOnAll(v);
+                    if (Session.Mode == SessionMode.Client && Session.Welcomed && InGame && FeatureSwitches.On(FeatureSwitches.LootLists)) LootOnAll(v);
                     return true;
             }
             return false;

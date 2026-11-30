@@ -283,6 +283,7 @@ namespace KingmakerCoop
             _bridge = new GameBridge(text => modEntry.Logger.Log(text));
             _session = new Session(_bridge);
             _bridge.Session = _session;
+            _bridge.SwitchesStart(System.IO.Path.Combine(modEntry.Path, "switches.txt"));   // thread "switches": read before any hook can run
             _saveFolderDone = false; GameBridge.SaveFolderOverride = null;
             _bot = new TestBot(modEntry.Path, () =>
             {
@@ -560,6 +561,7 @@ namespace KingmakerCoop
             GUILayout.Label(_markerNote);
             GUILayout.EndHorizontal();
             LeaveGUI();
+            GameBridge.SwitchesGUI(_session);   // thread "switches": the Features section, also before joining
 
             if (_session.Mode == SessionMode.Offline) { OfflineGUI(modEntry); return; }
 
@@ -595,7 +597,7 @@ namespace KingmakerCoop
             // ---- what is shared live
             _session.SyncBelongings = GUILayout.Toggle(_session.SyncBelongings, " Share inventory, gold, experience and equipment live (same setting on every machine)");
             GameBridge.SyncBuffs = GUILayout.Toggle(GameBridge.SyncBuffs, " Copy the host's buffs and conditions (same setting on every machine)");
-            GameBridge.AutonomyLog = GUILayout.Toggle(GameBridge.AutonomyLog, " Joined player: log what this copy still runs on its own (logs/autonomy-*.txt; changes nothing)");
+            { bool autonomy = GUILayout.Toggle(GameBridge.AutonomyLog, " Joined player: log what this copy still runs on its own (logs/autonomy-*.txt; changes nothing)"); if (autonomy != GameBridge.AutonomyLog) _session.SetFeature(FeatureSwitches.Autonomy, autonomy, "mod window"); }   // the "autonomy" switch
 
             GUILayout.Label("Players:");
             foreach (PlayerInfo p in _session.Players)
@@ -769,7 +771,8 @@ namespace KingmakerCoop
                     + "Mod " + _mod.Info.Version + ", Unity " + Application.unityVersion + ", " + SystemInfo.operatingSystem + Environment.NewLine
                     + "Session: " + _session.Mode + " - " + _session.Status + Environment.NewLine
                     + "Notice: " + _session.LeaveNotice + Environment.NewLine
-                    + "Hooks " + _hooksInstalled + "/" + _hooksWanted + (_hookErrors.Count > 0 ? "; failed: " + string.Join("; ", _hookErrors.ToArray()) : "") + Environment.NewLine;
+                    + "Hooks " + _hooksInstalled + "/" + _hooksWanted + (_hookErrors.Count > 0 ? "; failed: " + string.Join("; ", _hookErrors.ToArray()) : "") + Environment.NewLine
+                    + "Feature switches: " + FeatureSwitches.Summary() + Environment.NewLine + "  " + FeatureSwitches.List() + Environment.NewLine;
                 _bridge.SaveLogs(about);
             }
             string saved = _bridge.LogBundleResult;

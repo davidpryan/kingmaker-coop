@@ -1336,7 +1336,7 @@ namespace KingmakerCoop
         /// <summary>Client: the report-only values that differed in the latest state check ("" when none).</summary>
         public string LastStateNotes { get; private set; } = "";
 
-        public static bool IsReportOnly(string key) { return key.StartsWith(ReportOnlyPrefix, StringComparison.Ordinal); }
+        public static bool IsReportOnly(string key) { return key.StartsWith(ReportOnlyPrefix, StringComparison.Ordinal) || FeatureSwitches.KeyOff(key); }   // switches: keys of a part switched off
 
         /// <summary>
         /// Logs each report-only difference once it has been the same in two checks in a row (a value caught in
@@ -1377,7 +1377,7 @@ namespace KingmakerCoop
         bool TryRepair(List<string> keys)
         {
             var repair = _game as IStoryRepair;
-            if (!RepairInPlace || repair == null || keys.Count == 0 || Mode != SessionMode.Client || !_welcomed) return false;
+            if (!RepairInPlace || !FeatureSwitches.On(FeatureSwitches.Repair) || repair == null || keys.Count == 0 || Mode != SessionMode.Client || !_welcomed) return false;
             ICollection<string> patchable;
             try { patchable = repair.PatchableStoryKeys; } catch (Exception ex) { _game.Log("Co-op: story repair unavailable: " + ex.Message); return false; }
             keys.Sort(StringComparer.Ordinal);
@@ -2028,7 +2028,7 @@ namespace KingmakerCoop
             List<string> loading = LoadingPlayers();
             bool combat = false;
             if (InCombat != null) { try { combat = InCombat(); } catch (Exception) { combat = false; } }
-            bool wanted = combat ? PauseForLoadingInCombat : PauseForLoadingOutOfCombat;
+            bool wanted = FeatureSwitches.On(FeatureSwitches.PauseLoad) && (combat ? PauseForLoadingInCombat : PauseForLoadingOutOfCombat);
             if (loading.Count == 0 || !wanted)
             {
                 if (_loadEpisodeStart >= 0)
@@ -2717,7 +2717,7 @@ namespace KingmakerCoop
                 RecoverReport("a state check failed twice in a row (" + string.Join(", ", nonStory.Where(k => _keyStreak[k] >= 2).Take(8).ToArray()) + ")", host, mine);
             }
 
-            if (AutoCatchUp && _catchUp == CatchUpPhase.Idle && !_game.StoryBusy && _incomingSave == null && _now >= _resyncAnswerDue && !AutoCatchUpBusy()
+            if (AutoCatchUp && FeatureSwitches.On(FeatureSwitches.CatchUp) && _catchUp == CatchUpPhase.Idle && !_game.StoryBusy && _incomingSave == null && _now >= _resyncAnswerDue && !AutoCatchUpBusy()
                 && _now - _arrivedAt >= ClientSettleSeconds && _now - _lastAutoCatchUp >= AutoCatchUpGapSeconds)
             {
                 var lasting = nonStory.Where(k => _keyStreak[k] >= AutoCatchUpChecks).ToList();
@@ -2858,7 +2858,8 @@ namespace KingmakerCoop
             t.Append("Written ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)).Append(" by ").Append(by).Append(nl);
             t.Append("Reason: ").Append(reason).Append(nl);
             t.Append("Round trip: ").Append(roundTripSeconds >= 0 ? Math.Round(roundTripSeconds * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture) + " ms" : "not measured").Append(nl);
-            t.Append("Last state check here: ").Append(string.IsNullOrEmpty(lastCheck) ? "(none)" : lastCheck).Append(nl).Append(nl);
+            t.Append("Last state check here: ").Append(string.IsNullOrEmpty(lastCheck) ? "(none)" : lastCheck).Append(nl);
+            t.Append("Feature switches here: ").Append(FeatureSwitches.Summary()).Append(nl).Append(nl);
             if (host != null && other != null)
             {
                 List<string> diffs = DigestDifferences(host, other);
@@ -2888,7 +2889,7 @@ namespace KingmakerCoop
         /// <summary>Host (test bot, window): make the save kept ready at the next quiet moment.</summary>
         public bool MakeReadySaveNow()
         {
-            if (Mode != SessionMode.Host || !(_game is IRecoverGame)) return false;
+            if (Mode != SessionMode.Host || !(_game is IRecoverGame) || !FeatureSwitches.On(FeatureSwitches.ReadySave)) return false;
             _readyDueAt = _now;
             return true;
         }
@@ -2904,6 +2905,7 @@ namespace KingmakerCoop
                 if (_readyPath != null) { ReadySavesMade++; _game.Log("Co-op: a co-op save is kept ready for a quick resync (" + Path.GetFileName(_readyPath) + ")"); }
                 return;
             }
+            if (!FeatureSwitches.On(FeatureSwitches.ReadySave)) { _readyDueAt = -1; return; }   // switched off: none made (the next comes one interval after it is on again)
             if (_readyDueAt < 0 && interval > 0) _readyDueAt = _now + interval;
             if (_connToPlayer.Count == 0) { if (interval > 0) _readyDueAt = Math.Max(_readyDueAt, _now + interval); return; }
             if (_readyDueAt < 0 || _now < _readyDueAt) return;
@@ -2949,7 +2951,7 @@ namespace KingmakerCoop
         /// <summary>Host, when a player asks for a save: send the one kept ready at once if nothing in the story has changed since.</summary>
         bool TrySendReadySave(string playerName)
         {
-            if (_readyPath == null || ReadySaveMinutes <= 0 || _handoff != Handoff.Idle || _saveQueue.Count > 0 || _readySaving || !_game.InGame || _game.StoryBusy) return false;
+            if (_readyPath == null || ReadySaveMinutes <= 0 || !FeatureSwitches.On(FeatureSwitches.ReadySave) || _handoff != Handoff.Idle || _saveQueue.Count > 0 || _readySaving || !_game.InGame || _game.StoryBusy) return false;
             if (!File.Exists(_readyPath)) { _readyPath = null; return false; }
             Dictionary<string, string> now = StoryPart(SafeDigest());
             if (now == null) return false;
@@ -2983,6 +2985,7 @@ namespace KingmakerCoop
         public double SettleMarginSeconds = 1;
         /// <summary>Skip values that changed too recently on either side in the state check. Off = the old behaviour.</summary>
         public bool SettleChecks = true;
+        bool SettleOn { get { return SettleChecks && FeatureSwitches.On(FeatureSwitches.Settle); } }
         const int MaxUnsettledChecks = 3;          // a value that never settles is judged anyway every fourth check
         const double MaxSettleSeconds = 6, MaxAgeSent = 30;
 
@@ -3149,7 +3152,7 @@ namespace KingmakerCoop
         /// <summary>Once a second while connected: read the state summary, to know when each value last changed.</summary>
         void SampleTick()
         {
-            if (!SettleChecks || !_game.InGame || _game.StoryBusy) return;
+            if (!SettleOn || !_game.InGame || _game.StoryBusy) return;
             if (Mode == SessionMode.Host ? _connToPlayer.Count > 0 : Mode == SessionMode.Client && _welcomed && !AreaMismatch) SampleDigest();
         }
 
@@ -3157,7 +3160,7 @@ namespace KingmakerCoop
         Dictionary<string, float> RecentAges()
         {
             var ages = new Dictionary<string, float>();
-            if (!SettleChecks) return ages;
+            if (!SettleOn) return ages;
             foreach (var kv in _keyChangedAt)
             {
                 double age = _now - kv.Value;
@@ -3174,7 +3177,7 @@ namespace KingmakerCoop
         {
             var set = new HashSet<string>();
             LastUnsettledSkipped = 0;
-            if (!SettleChecks) return set;
+            if (!SettleOn) return set;
             double window = SettleWindow;
             foreach (string key in host.Keys.Concat(mine.Keys).Distinct().ToList())
             {
@@ -3195,6 +3198,34 @@ namespace KingmakerCoop
             LastUnsettledSkipped = set.Count;
             UnsettledSkippedTotal += set.Count;
             return set;
+        }
+
+        // ---------------------------------------------------------------- feature switches (thread "switches")
+
+        /// <summary>
+        /// Switch one feature on or off on this copy (mod window, bot). Logs "Co-op: feature X switched off/on", writes
+        /// switches.txt. Returns "ok: ..." or "fail: ...".
+        /// </summary>
+        public string SetFeature(string name, bool on, string why)
+        {
+            FeatureInfo f = FeatureSwitches.Find(name);
+            if (f == null) return "fail: no feature '" + name + "' (" + string.Join(", ", FeatureSwitches.All.Select(x => x.Name).ToArray()) + ")";
+            if (f.On == on) return "ok: feature " + f.Name + " was already " + (on ? "on" : "off");
+            FeatureSwitches.Set(f.Name, on);
+            _game.Log("Co-op: feature " + f.Name + " (" + f.Label + ") switched " + (on ? "on" : "off") + (string.IsNullOrEmpty(why) ? "" : " (" + why + ")")
+                + (f.Side == "client" && Mode == SessionMode.Host ? "; it only acts on a joined player's copy" : f.Side == "host" && Mode == SessionMode.Client ? "; it only acts on the host" : ""));
+            if (FeatureSwitches.FileProblem != "") _game.Log("Co-op: feature switches: " + FeatureSwitches.FileProblem);
+            return "ok: feature " + f.Name + " switched " + (on ? "on" : "off");
+        }
+
+        /// <summary>Safe mode (all off) or all on, with one log line.</summary>
+        public string SetAllFeatures(bool on, string why)
+        {
+            List<string> changed = FeatureSwitches.SetAll(on);
+            string text = on ? "all features switched on" : "safe mode: all newer features switched off (orders, corrections, inventory, flags, conversations, saves, rejoin and leave stay)";
+            _game.Log("Co-op: " + text + (string.IsNullOrEmpty(why) ? "" : " (" + why + ")") + ": " + (changed.Count == 0 ? "nothing changed" : changed.Count + " changed: " + string.Join(", ", changed.ToArray())));
+            if (FeatureSwitches.FileProblem != "") _game.Log("Co-op: feature switches: " + FeatureSwitches.FileProblem);
+            return "ok: " + text + " (" + changed.Count + " changed)";
         }
 
         // ---------------------------------------------------------------- phases (thread "phases")
@@ -4289,6 +4320,191 @@ namespace KingmakerCoop
             if (_gate.Allow(Who + "|" + from + "|" + to, now, out held) && _log != null)
                 _log("Co-op: " + line + (held > 0 ? " [" + held + " more phase lines not shown]" : ""));
             return true;
+        }
+    }
+
+    // ================================================================ switches: an on/off switch per newer system (thread "switches")
+    //
+    // Each newer part of the mod can be switched off in the mod window while playing, without a new build, and each
+    // part falls back to what the mod did before that part existed. The switches are this copy's own (the host and
+    // each player keep theirs); some only do anything on a joined player's copy, some only on the host. They are kept
+    // in Mods/KingmakerCoop/switches.txt as "name=on" / "name=off" lines, read at start and written on every change.
+    // Game-free: the game layer reads FeatureSwitches.On(name) at each part's entry points and listens to Changed.
+
+    /// <summary>One switch: its name in switches.txt and the bot action, the mod window's text, and which copy it acts on.</summary>
+    public sealed class FeatureInfo
+    {
+        public string Name, Label, Description;
+        /// <summary>"client" (only a joined player's copy uses it), "host" (only the host's) or "both".</summary>
+        public string Side;
+        public bool On = true;
+        public string SideText { get { return Side == "client" ? "joined player's copy only" : Side == "host" ? "host only" : "host and players"; } }
+    }
+
+    public static class FeatureSwitches
+    {
+        public const string Glide = "glide", Refusals = "refusals", Clock = "clock", Settle = "settle", CatchUp = "catchup", ReadySave = "readysave",
+            PauseLoad = "pauseload", LootWait = "lootwait", LootLists = "lootlists", LootRefresh = "lootrefresh", ItemState = "itemstate",
+            Stash = "stash", Portraits = "portraits", Traps = "traps", Floors = "floors", Turns = "turns", VendorStock = "vendorstock",
+            VendorPrice = "vendorprice", DlcItems = "dlcitems", Repair = "repair", Kingdom = "kingdom", Autonomy = "autonomy", SummonIds = "summonids";
+
+        static readonly List<FeatureInfo> _all = new List<FeatureInfo>
+        {
+            F(Glide, "Glide small corrections", "client", "small position differences glide over half a second; off: they jump (teleport) as before"),
+            F(Refusals, "Show refusals on screen", "client", "the host's 'not done' reasons appear on screen and stop your own refused order; off: only in this window"),
+            F(Clock, "Game clock follows the host", "client", "your game clock eases towards the host's; off: left alone (the state check still compares it)"),
+            F(Settle, "Skip values still settling", "both", "the state check skips values that changed in the last second or two; off: every value is judged at once"),
+            F(CatchUp, "Automatic catch-up", "client", "a value that keeps differing is fetched from the host's state by itself; off: only the button does it"),
+            F(ReadySave, "Keep a co-op save ready", "host", "the host makes a save at quiet moments to answer a resync at once; off: a fresh save each time"),
+            F(PauseLoad, "Pause while someone loads", "host", "the host pauses while a player loads a save (the options above say when); off: no pause"),
+            F(LootWait, "Loot window waits for the host", "client", "a loot window opens after the host's list of the contents came (1 s at most); off: opens at once with your copy's"),
+            F(LootLists, "Area loot lists and bags", "client", "on arrival, every container, body and dropped bag of the area is matched to the host's; off: your copy's own"),
+            F(LootRefresh, "Open loot window follows the host", "client", "an open loot window is refreshed when the host takes from it; off: updated after you close it"),
+            F(ItemState, "Item charges and identification", "client", "charges, identified and non-removable are copied per item; off: not copied (and not compared)"),
+            F(Stash, "Shared stash and container puts", "client", "items you put into the stash or a chest are repeated on the host; off: not relayed (the item may come back)"),
+            F(Portraits, "Custom portraits", "both", "custom portrait pictures are copied between computers; off: each copy shows its own"),
+            F(Traps, "Trap effects", "client", "the host's traps going off are shown and heard here; off: nothing shown (damage still comes from the host)"),
+            F(Floors, "Follow stairs between floors", "client", "when the host takes stairs inside an area, your copy follows; off: not followed (and not compared)"),
+            F(Turns, "Follow the host's turns", "client", "in turn-based combat your copy runs the host's turn order; off: each copy runs its own turns"),
+            F(VendorStock, "Vendor goods from the host", "client", "a vendor's goods are the host's list when you trade; off: your copy's own goods"),
+            F(VendorPrice, "Host checks deal prices", "host", "the host works out a player's deal price itself; off: the player's price is used"),
+            F(DlcItems, "Keep host's DLC items", "client", "a DLC item you lack is kept as the host's item; off: the game makes its stand-in"),
+            F(Repair, "Story repair in place", "client", "small story differences (flags, quests, chapter, hours) are corrected without a reload; off: the host's save is loaded"),
+            F(Kingdom, "Kingdom repair in place", "client", "plain kingdom values are corrected without a reload; off: a kingdom difference loads the host's save"),
+            F(Autonomy, "Log what this copy runs by itself", "client", "writes logs/autonomy-*.txt (changes nothing in the game); off: no log"),
+            F(SummonIds, "Host's ids for summons", "client", "the host's summons get the host's id here; off: they get their own id and an alias as before"),
+        };
+        static readonly Dictionary<string, FeatureInfo> _byName = _all.ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
+
+        static FeatureInfo F(string name, string label, string side, string description) { return new FeatureInfo { Name = name, Label = label, Side = side, Description = description }; }
+
+        /// <summary>Raised after a switch changed (name, now on). The game layer drops or re-asks what that part holds.</summary>
+        public static event Action<string, bool> Changed;
+        /// <summary>switches.txt; null: nothing is written (tests).</summary>
+        public static string FilePath;
+        /// <summary>The last problem writing or reading the file ("" when none).</summary>
+        public static string FileProblem = "";
+
+        public static IList<FeatureInfo> All { get { return _all.AsReadOnly(); } }
+        public static FeatureInfo Find(string name) { FeatureInfo f; return name != null && _byName.TryGetValue(name, out f) ? f : null; }
+        /// <summary>True when the switch is on (an unknown name counts as on).</summary>
+        public static bool On(string name) { FeatureInfo f; return name == null || !_byName.TryGetValue(name, out f) || f.On; }
+        public static int OffCount { get { return _all.Count(f => !f.On); } }
+
+        /// <summary>Set one switch. True when it changed. Writes the file and raises Changed when it did.</summary>
+        public static bool Set(string name, bool on)
+        {
+            FeatureInfo f = Find(name);
+            if (f == null || f.On == on) return false;
+            f.On = on;
+            Save();
+            Action<string, bool> h = Changed;
+            if (h != null) h(f.Name, on);
+            return true;
+        }
+
+        /// <summary>Safe mode: every switch off (the core of the mod stays). Returns the names that changed.</summary>
+        public static List<string> SetAll(bool on)
+        {
+            var changed = new List<string>();
+            foreach (FeatureInfo f in _all) if (f.On != on) { f.On = on; changed.Add(f.Name); }
+            if (changed.Count == 0) return changed;
+            Save();
+            Action<string, bool> h = Changed;
+            if (h != null) foreach (string n in changed) h(n, on);
+            return changed;
+        }
+
+        static bool? ParseValue(string v)
+        {
+            switch ((v ?? "").Trim().ToLowerInvariant())
+            {
+                case "on": case "1": case "true": case "yes": return true;
+                case "off": case "0": case "false": case "no": return false;
+                default: return null;
+            }
+        }
+
+        /// <summary>
+        /// Read "name=on|off" lines (# comments and blank lines allowed). Names not in the text stay as they are (on
+        /// by default). Returns problems (unknown names, unreadable values); those lines are ignored. Does not write
+        /// the file and does not raise Changed.
+        /// </summary>
+        public static List<string> Parse(string text)
+        {
+            var problems = new List<string>();
+            if (text == null) return problems;
+            int lineNo = 0;
+            foreach (string raw in text.Split('\n'))
+            {
+                lineNo++;
+                string line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("#")) continue;
+                int eq = line.IndexOf('=');
+                if (eq <= 0) { problems.Add("line " + lineNo + ": not name=on|off: '" + line + "'"); continue; }
+                string name = line.Substring(0, eq).Trim(), rest = line.Substring(eq + 1);
+                int hash = rest.IndexOf('#');
+                if (hash >= 0) rest = rest.Substring(0, hash);   // a trailing comment, as Format writes
+                bool? value = ParseValue(rest);
+                FeatureInfo f = Find(name);
+                if (f == null) { problems.Add("line " + lineNo + ": unknown switch '" + name + "'"); continue; }
+                if (value == null) { problems.Add("line " + lineNo + ": '" + rest.Trim() + "' is not on or off (" + name + " left " + (f.On ? "on" : "off") + ")"); continue; }
+                f.On = value.Value;
+            }
+            return problems;
+        }
+
+        /// <summary>The file's text: a comment, then every switch, one per line.</summary>
+        public static string Format()
+        {
+            var t = new System.Text.StringBuilder();
+            t.Append("# Kingmaker Co-op feature switches (on/off), this computer only. Written by the mod on every change.\n");
+            t.Append("# Off falls back to what the mod did before that part existed. Delete this file to have everything on.\n");
+            foreach (FeatureInfo f in _all) t.Append(f.Name).Append('=').Append(f.On ? "on" : "off").Append("   # ").Append(f.Label).Append(" (").Append(f.SideText).Append(")\n");
+            return t.ToString();
+        }
+
+        public static void Save()
+        {
+            if (string.IsNullOrEmpty(FilePath)) return;
+            try { File.WriteAllText(FilePath, Format()); FileProblem = ""; }
+            catch (Exception ex) { FileProblem = "could not write " + FilePath + ": " + ex.Message; }
+        }
+
+        /// <summary>Every switch on, then the file's values. Returns a line for the log.</summary>
+        public static string Load(string path)
+        {
+            FilePath = path;
+            foreach (FeatureInfo f in _all) f.On = true;
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return "Co-op: feature switches: all on (no " + (string.IsNullOrEmpty(path) ? "switches.txt" : Path.GetFileName(path)) + " yet)";
+            List<string> problems;
+            try { problems = Parse(File.ReadAllText(path)); }
+            catch (Exception ex) { FileProblem = "could not read " + path + ": " + ex.Message; return "Co-op: feature switches: all on (" + FileProblem + ")"; }
+            FileProblem = problems.Count > 0 ? string.Join("; ", problems.ToArray()) : "";
+            return "Co-op: feature switches read from " + Path.GetFileName(path) + ": " + (OffCount == 0 ? "all on" : "off: " + string.Join(", ", OffNames().ToArray()))
+                + (problems.Count > 0 ? " (ignored: " + FileProblem + ")" : "");
+        }
+
+        public static List<string> OffNames() { return _all.Where(f => !f.On).Select(f => f.Name).ToList(); }
+
+        /// <summary>One line for difference reports, about.txt and the bot: "all on", or the ones that are off.</summary>
+        public static string Summary()
+        {
+            return OffCount == 0 ? "all " + _all.Count + " on" : OffCount + " of " + _all.Count + " off: " + string.Join(", ", OffNames().ToArray());
+        }
+
+        /// <summary>Every switch as name=on|off, for the bot's "features".</summary>
+        public static string List() { return string.Join(" ", _all.Select(f => f.Name + "=" + (f.On ? "on" : "off")).ToArray()); }
+
+        /// <summary>
+        /// State-check keys of a part that is switched off: they become report-only (shown, never a difference),
+        /// as if the part did not exist (it would otherwise make the check call for a catch-up or save it cannot mend).
+        /// </summary>
+        public static bool KeyOff(string key)
+        {
+            if (key == "items.state") return !On(ItemState);
+            if (key == "areapart") return !On(Floors);
+            return false;
         }
     }
 }
