@@ -1019,12 +1019,15 @@ namespace KingmakerCoop
                 _hostInventory = null;   // resend belongings to the newcomer
                 _sentFlags = null;
                 _sentEquip.Clear();
-                if (_game.InGame && !string.IsNullOrEmpty(m.Area) && m.Area == _game.AreaId)
+                // #162: while the host writes a save its game is briefly "not in a game", but it is still in the area it
+                // was in (#42); a player who rejoins from that area in that moment needs no save either.
+                bool hostSaving = !_game.InGame && _game.SaveInProgress;
+                if (!string.IsNullOrEmpty(m.Area) && (_game.InGame ? m.Area == _game.AreaId : hostSaving && m.Area == _lastInGameArea))
                 {
                     // Already in the same place (a rejoin, or both loaded the same save): no save, no loading screen.
                     // The state check that follows makes the newcomer ask for one if its story differs after all.
                     _digestUrgent = true;
-                    _game.Log(player.Name + " joined, already in this area: comparing state instead of sending a save");
+                    _game.Log(player.Name + " joined, already in this area" + (hostSaving ? " (the host is writing a save)" : "") + ": comparing state instead of sending a save");
                 }
                 else if (TrySendReadySave(player.Name, player.Id, "joined from " + (string.IsNullOrEmpty(m.Area) ? "the main menu" : "another area")))
                 {
@@ -1524,6 +1527,9 @@ namespace KingmakerCoop
         // joiner whose mod version is not its own, unless the host allowed it (AllowOtherModVersions). When it is
         // allowed, the host tells that joiner (MixedVersionsTopic, a game-layer message: an older build ignores it),
         // and the joiner's state check then treats values known to one side only as report-only.
+        // The option is read at each Hello only (#162): un-ticking it during a session leaves a mixed-version player in,
+        // and refuses them at their next join or reconnect. The mod window sets it while it is drawn (Main.cs); it is
+        // not stored, so it starts unticked with each start of the game.
 
         /// <summary>Host: let a joiner with another version of this mod in (off: refused with both versions named).</summary>
         public bool AllowOtherModVersions;
