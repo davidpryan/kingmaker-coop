@@ -1,6 +1,7 @@
 # Scenario: castcheck (issue #89, step 1 of #18) - spell slots, ability uses and known spells are compared, report only.
 # Needs: any save where party member 0 has an ability resource with a use left (channel energy, rage, lay on hands,
-#   bardic performance, ...); change the 0 in every line to such a member if not. Out of combat. Switch "Compare spell
+#   bardic performance, ...); change the 0 in every line to such a member if not (without one drift-resource answers
+#   "skip: ..." and the rest of the scenario is SKIPped, not failed). Out of combat. Switch "Compare spell
 #   slots and ability uses" on (default) on both copies.
 # Passing: every step PASS. The first three lines show both copies agree. After drift-resource (the client spends one
 #   use on its own copy only) the slots and known hashes still agree, the state check is still "in step" (the keys are
