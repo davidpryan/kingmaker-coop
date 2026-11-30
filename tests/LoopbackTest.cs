@@ -815,7 +815,7 @@ static class LeaveTest {
         {
             const int port = 47966;
             var host = new Session(new FakeGame("lv6-host")); host.AutoSendSaves = false; host.StartHost(port, "Hosty");
-            var c = new Session(new FakeGame("lv6-c")); c.RejoinForSeconds = 30;
+            var c = new Session(new FakeGame("lv6-c")); c.RejoinForSeconds = 30; c.RejoinSlowEverySeconds = 0;   // the fast tries only (slow tries: LifeTest g)
             c.Join("127.0.0.1", port, "Gus"); Until(() => c.Welcomed, 10, host, c);
             host.Net.Dispose(); host = null;   // a crash: the socket closes, nobody says goodbye
             Fast(2, c);
@@ -1533,7 +1533,7 @@ static class PhaseTest {
         host.StartHost(port, "Hosty");
         MuteNet current = null;
         Func<ITransport> connect = () => { var t = new Transport(); t.Connect("127.0.0.1", port); current = new MuteNet(t); return current; };
-        var c = new Session(cg) { HostLostSeconds = 6, RejoinFirstSeconds = 1, RejoinEverySeconds = 3, RejoinForSeconds = 15, RejoinAttemptSeconds = 4, WrapTransport = Lag(lat, jit, loss, port + 1) };
+        var c = new Session(cg) { HostLostSeconds = 6, RejoinFirstSeconds = 1, RejoinEverySeconds = 3, RejoinForSeconds = 15, RejoinSlowEverySeconds = 0, RejoinAttemptSeconds = 4, WrapTransport = Lag(lat, jit, loss, port + 1) };
         c.Join(connect(), "Finn", "Connecting...", connect, "127.0.0.1:" + port);
         Until(() => c.Phase == SessionPhase.InStep, 20, host, c);
         Check(c.Phase == SessionPhase.InStep && host.PlayerPhase(c.LocalId) == SessionPhase.InStep, "already in the host's area: straight to InStep, no save (" + c.PhaseSummary() + ")");
