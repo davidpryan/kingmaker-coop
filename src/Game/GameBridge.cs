@@ -225,6 +225,7 @@ namespace KingmakerCoop
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
             try { ActivityTick(session); } catch (Exception ex) { Once("activity-tick", "Co-op: window and menu watcher failed: " + ex.Message); }   // thread "activity" (#55)
             try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
+            try { TravelsaveTick(session); } catch (Exception ex) { Once("travelsave-tick", "Co-op: travel-save line failed: " + ex.Message); }   // thread "travelsave" (#187)
             try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
             try { FeedbackLinesTick(); } catch (Exception ex) { Once("feedback-lines-tick", "Co-op: a line waiting for the screen was not shown: " + ex.Message); }   // #160
@@ -1439,21 +1440,24 @@ namespace KingmakerCoop
             _savingSince = Time.realtimeSinceStartup;
             try
             {
-                Game.Instance.SaveGame(_syncSave, () =>
-                {
-                    _saving = false;
-                    // In real play the newest few are kept instead (AfterCoopSaveDone); this keeps one in a test folder.
-                    if (previous != null && SaveFolderOverride != null)
-                    {
-                        try { Game.Instance.SaveManager.DeleteSave(previous); }
-                        catch (Exception ex) { Log("Could not remove the previous co-op save: " + ex.Message); }
-                    }
-                    TidyCoopSaves(1);   // ones left behind by earlier sessions
-                    LeaveCoopSaveFinished(made);
-                });
+                Game.Instance.SaveGame(_syncSave, () => CoopSaveDone(previous, made));
             }
             catch { _saving = false; _syncSave = null; throw; }
             return true;
+        }
+
+        /// <summary>The game has finished the save routine of a co-op save (BeginSave's, or the one made in the loading screen of an area change, #187).</summary>
+        void CoopSaveDone(SaveInfo previous, SaveInfo made)
+        {
+            _saving = false;
+            // In real play the newest few are kept instead (AfterCoopSaveDone); this keeps one in a test folder.
+            if (previous != null && SaveFolderOverride != null)
+            {
+                try { Game.Instance.SaveManager.DeleteSave(previous); }
+                catch (Exception ex) { Log("Could not remove the previous co-op save: " + ex.Message); }
+            }
+            TidyCoopSaves(1);   // ones left behind by earlier sessions
+            LeaveCoopSaveFinished(made);
         }
 
         public bool SaveInProgress
@@ -2660,6 +2664,7 @@ namespace KingmakerCoop
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
             { string dlgcross = DlgcrossBotAction(w, session); if (dlgcross != null) return dlgcross; }   // thread "dlgcross" (#148)
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
+            { string travelsave = TravelsaveBotAction(w, session); if (travelsave != null) return travelsave; }   // thread "travelsave" (#187)
             { string localrefuse = LocalRefuseBotAction(w, session); if (localrefuse != null) return localrefuse; }   // thread "localrefuse" (#38)
             { string copyitem = CopyitemBotAction(w, session); if (copyitem != null) return copyitem; }   // thread "copyitem" (#90)
             { string castcheck = CastcheckBotAction(w, session); if (castcheck != null) return castcheck; }   // thread "castcheck" (#89)

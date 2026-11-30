@@ -253,6 +253,7 @@ namespace KingmakerCoop
                 _session.PauseForLoadingOutOfCombat = GUILayout.Toggle(_session.PauseForLoadingOutOfCombat, " ... and out of combat (anyone can unpause; that wins until they are back)");
             }
             if (!string.IsNullOrEmpty(_session.LoadPauseNotice)) GUILayout.Label(_session.LoadPauseNotice);
+            if (!string.IsNullOrEmpty(_session.TravelNotice)) GUILayout.Label(_session.TravelNotice);   // #187
         }
         #endregion
 
@@ -396,6 +397,7 @@ namespace KingmakerCoop
 #endif
             Safely("InstallNetHooks", () => InstallNetHooks(harmony));
             Safely("InstallLeaveHooks", () => InstallLeaveHooks(harmony));
+            Safely("InstallTravelsaveHooks", () => InstallTravelsaveHooks(harmony));
             Safely("InstallPrecheckHooks", () => InstallPrecheckHooks(harmony));
             Safely("InstallCoreLateHooks", () => InstallCoreLateHooks(harmony));
 
@@ -847,6 +849,17 @@ namespace KingmakerCoop
         /// that says goodbye, the mod folder for the log bundle and the list of co-op saves the mod made, and the
         /// number of co-op saves to keep (Mods/KingmakerCoop/keep-coop-saves.txt, default 5).
         /// </summary>
+        /// <summary>Thread "travelsave" (#187): the host's save for the others is made in the loading screen of an area change.</summary>
+        static void InstallTravelsaveHooks(HarmonyInstance harmony)
+        {
+#if !COOP_STUBS
+            Hook(harmony, "area change begins (travel save in the loading screen)", typeof(Kingmaker.Game), "LoadArea",
+                new[] { typeof(Kingmaker.Blueprints.Area.BlueprintArea), typeof(Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint), typeof(Kingmaker.EntitySystem.Persistence.AutoSaveMode), typeof(bool), typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) },
+                "TravelsaveLoadAreaPrefix");
+            Hook(harmony, "area change, last step (travel save in the loading screen)", typeof(Kingmaker.Game), "AreaLoadingComplete", new Type[0], "TravelsaveAreaCompletePrefix");
+#endif
+        }
+
         static void InstallLeaveHooks(HarmonyInstance harmony)
         {
             Hook(harmony, "loaded save (old co-op saves are not tidied without it)", typeof(Kingmaker.Game), "LoadGame", new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "LeaveLoadGamePrefix");
@@ -1830,6 +1843,21 @@ namespace KingmakerCoop
             GameBridge.OutcomesSkipped++;
             return false;
         }
+
+#if !COOP_STUBS
+        // Real parameter names: private Game.LoadArea(BlueprintArea area, BlueprintAreaEnterPoint enterPoint,
+        // AutoSaveMode autoSaveMode, bool forceUnload, SaveInfo saveInfo). Never blocks the call.
+        static void TravelsaveLoadAreaPrefix(Kingmaker.Blueprints.Area.BlueprintArea area, Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint enterPoint, Kingmaker.EntitySystem.Persistence.SaveInfo saveInfo)
+        {
+            try { Main.Bridge.TravelsaveOnLoadArea(area, enterPoint, saveInfo, Main.Bridge.Session); } catch (Exception ex) { Main.Bridge.Log("Co-op: travel-save hook failed (area change begins): " + ex.Message); }
+        }
+
+        // Game.AreaLoadingComplete() (private, no parameters; returns the last step of the loading process). Never blocks the call.
+        static void TravelsaveAreaCompletePrefix()
+        {
+            try { Main.Bridge.TravelsaveOnAreaComplete(); } catch (Exception ex) { Main.Bridge.Log("Co-op: travel-save hook failed (last step): " + ex.Message); }
+        }
+#endif
 
         // Real parameter name: Game.LoadGame(SaveInfo saveInfo).
         static void LeaveLoadGamePrefix(Kingmaker.EntitySystem.Persistence.SaveInfo saveInfo)

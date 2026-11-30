@@ -63,8 +63,25 @@ class HubNet : ITransport
 
 /// <summary>A fake game with the real game's lifecycle: a save is a loading process (not in a game, the file written at
 /// its end); a save load and an area change are a loading screen of LoadSeconds, the new area showing at the end.</summary>
-class LifeGame : RecoverFakeGame, IGame
+class LifeGame : RecoverFakeGame, IGame, ITravelGame
 {
+    // #187: what the game layer does for travel. ArrivalSaves: a save is written in the loading screen of an area change.
+    public bool ArrivalSaves, PointKnown = true;
+    public int ArrivalSavesMade, Follows;
+    string _arrivalPath, _arrivalSaveArea, _arrivalArea;
+    bool _travelling;
+    public string ArrivalSavePath { get { Finish(); return _arrivalPath != null && _arrivalSaveArea == base.AreaId ? _arrivalPath : null; } }
+    public string ArrivalPoint { get { Finish(); return PointKnown && _arrivalArea != null && _arrivalArea == base.AreaId ? "enter-" + _arrivalArea : null; } }
+    public bool FollowHost(string point, out string why)
+    {
+        why = "";
+        if (point == null || !point.StartsWith("enter-")) { why = "no such point"; return false; }
+        if (Saving || Loading) { why = "loading"; return false; }
+        Follows++;
+        ChangeArea(point.Substring(6));
+        return true;
+    }
+
     public static double Clock;
     public double SaveSeconds = 4, LoadSeconds = 10;
     double _saveEnds = -1, _loadEnds = -1;
@@ -83,7 +100,24 @@ class LifeGame : RecoverFakeGame, IGame
             _saveEnds = -1;
             File.WriteAllBytes(Path.Combine(SaveFolder, "Auto_" + SavesStarted + ".zks"), System.Text.Encoding.UTF8.GetBytes("area:" + base.AreaId));
         }
-        if (_loadEnds >= 0 && Clock >= _loadEnds) { _loadEnds = -1; if (_pendingArea != null) base.AreaId = _pendingArea; _pendingArea = null; }
+        if (_loadEnds >= 0 && Clock >= _loadEnds)
+        {
+            _loadEnds = -1;
+            if (_pendingArea != null) base.AreaId = _pendingArea;
+            if (_travelling && _pendingArea != null)
+            {
+                _arrivalArea = _pendingArea; _arrivalPath = null;
+                if (ArrivalSaves)
+                {
+                    // as the game layer does it: written in the loading screen, of the new area, whatever CanSave says afterwards
+                    ArrivalSavesMade++;
+                    _arrivalPath = Path.Combine(SaveFolder, "Arrival_" + ArrivalSavesMade + ".zks"); _arrivalSaveArea = _pendingArea;
+                    File.WriteAllBytes(_arrivalPath, System.Text.Encoding.UTF8.GetBytes("area:" + _pendingArea));
+                }
+            }
+            else if (_pendingArea != null) { _arrivalArea = null; _arrivalPath = null; }   // a loaded save: no point to follow by
+            _travelling = false; _pendingArea = null;
+        }
     }
     void Note(string call) { if (!InGame) { int n; CallsOut.TryGetValue(call, out n); CallsOut[call] = n + 1; } }
     public int Out(params string[] calls) { int n = 0; foreach (string c in calls) { int k; if (CallsOut.TryGetValue(c, out k)) n += k; } return n; }
@@ -104,12 +138,12 @@ class LifeGame : RecoverFakeGame, IGame
     {
         if (!base.LoadSave(path)) return false;
         string text = System.Text.Encoding.UTF8.GetString(LoadedBytes ?? new byte[0]);
-        _pendingArea = text.StartsWith("area:") ? text.Substring(5) : null;
+        _pendingArea = text.StartsWith("area:") ? text.Substring(5) : null; _travelling = false;
         _loadEnds = Clock + LoadSeconds;
         return true;
     }
     /// <summary>The player goes through an exit: a loading screen, then the new area.</summary>
-    public void ChangeArea(string area) { _pendingArea = area; _loadEnds = Clock + LoadSeconds; }
+    public void ChangeArea(string area) { _pendingArea = area; _travelling = true; _loadEnds = Clock + LoadSeconds; }
     /// <summary>A loading screen of its own, same area (a client reloading, a slow area load).</summary>
     public void LoadFor(double seconds) { _pendingArea = null; _loadEnds = Clock + seconds; }
 
@@ -211,6 +245,10 @@ static class LifeTest
             foreach (Profile p in Profiles) simulated += SaveWhileOrdering(p, 4);
             simulated += SaveWhileOrdering(Profiles[0], 0);
             foreach (Profile p in Profiles) simulated += Travel(p);
+            foreach (Profile p in Profiles) simulated += TravelIntoFight(p, false);
+            simulated += TravelIntoFight(Profiles[0], true);
+            simulated += TravelIntoFight(Profiles[3], true);
+            simulated += TravelIntoFightNoWay();
             foreach (Profile p in Profiles) simulated += ClientLoads(p);
             simulated += LongPause();
             simulated += Strangers();
@@ -463,6 +501,107 @@ static class LifeTest
         Check(settled == 1, tag + "settling ends once for the one arrival (" + settled + ")");
         Check(r.HG.PausesOn - pausesOn == 1 && r.HG.PausesOff - pausesOff == 1 && !r.HG.Paused, tag + "the host pauses once while the client loads and unpauses once (" + (r.HG.PausesOn - pausesOn) + " on, " + (r.HG.PausesOff - pausesOff) + " off)");
         Check(r.LostLines == 0 && r.H.PlayerCount == 2, tag + "nobody counted as lost (" + r.LostLines + " lines, " + r.H.PlayerCount + " players)");
+        r.Stop();
+        return r.T;
+    }
+
+    /// <summary>
+    /// Issue #187: the host travels into a fight; its game refuses to save for 60 s after arriving. With a save made in
+    /// the loading screen (arrivalSave) the client loads that; without, it is told to follow after TravelWaitSeconds and
+    /// changes area by itself, and the real save comes when the game allows it. Either way it arrives within a bound.
+    /// </summary>
+    static double TravelIntoFight(Profile p, bool arrivalSave)
+    {
+        string tag = "#187 " + (arrivalSave ? "save in the loading screen" : "no save possible") + " " + p.Name + ": ";
+        LifeRig r = Rig(p);
+        r.H.ReadySaveMinutes = 0;
+        r.HG.ArrivalSaves = arrivalSave;
+        bool joined = r.Until(() => r.C.Welcomed && r.C.Phase == SessionPhase.InStep, 15);
+        r.Step(25);   // past the gap after the join's save
+        int savesBefore = r.HG.SavesStarted, loadsBefore = r.CG.Loads;
+        double hostArrived = -1, clientArrived = -1, next = 0;
+        int enemyOrders = 0, enemyRunElsewhere = 0, enemyRunTogether = 0, executedSeen = r.CG.Executed.Count;
+        string hostLineWhileWaiting = "", clientLineWhileWaiting = "";
+        bool savedTooEarly = false;
+        r.HG.ChangeArea("Camp");
+        r.HG.CanSave = false;   // the party arrives in a fight
+        r.EachTick = () =>
+        {
+            if (hostArrived < 0 && r.HG.InGame && r.HG.AreaId == "Camp") hostArrived = r.T;
+            if (clientArrived < 0 && r.CG.InGame && r.CG.AreaId == "Camp") clientArrived = r.T;
+            if (hostArrived >= 0 && r.T - hostArrived < 60 && r.HG.SavesStarted != savesBefore) savedTooEarly = true;
+            if (hostArrived >= 0 && r.T - hostArrived >= 60) r.HG.CanSave = true;   // the fight is over
+            if (hostArrived >= 0 && clientArrived < 0)
+            {
+                if (r.H.TravelNotice != "" && !hostLineWhileWaiting.Contains(r.H.TravelNotice)) hostLineWhileWaiting += (hostLineWhileWaiting == "" ? "" : " / ") + r.H.TravelNotice;
+                if (r.C.TravelNotice != "" && !clientLineWhileWaiting.Contains(r.C.TravelNotice)) clientLineWhileWaiting += (clientLineWhileWaiting == "" ? "" : " / ") + r.C.TravelNotice;
+            }
+            for (int i = executedSeen; i < r.CG.Executed.Count; i++)
+                if (r.CG.Executed[i].UnitId == "enemy-1") { if (r.CG.AreaId == r.HG.AreaId) enemyRunTogether++; else enemyRunElsewhere++; }
+            executedSeen = r.CG.Executed.Count;
+            if (r.T < next || hostArrived < 0) return;
+            next = r.T + 0.25;
+            enemyOrders++;
+            r.H.OnLocalCommand("enemy-1", new CommandMsg { UnitId = "enemy-1", Kind = CommandKind.Move, HasPoint = true, X = 5 }, false);   // the fight: the host's enemies act
+        };
+        r.Step(130);
+        r.EachTick = null;
+        double took = clientArrived < 0 || hostArrived < 0 ? -1 : clientArrived - hostArrived;
+        double bound = arrivalSave ? 3 + r.CG.LoadSeconds + 4 + p.HitchSeconds : r.H.TravelWaitSeconds + 3 + r.CG.LoadSeconds + 4 + 2 * p.HitchSeconds;
+        Check(joined && took >= 0 && took <= bound, tag + "the client is in the host's area " + took.ToString("0.0") + " s after the host arrived (bound " + bound.ToString("0") + " s), while the game refuses to save for 60 s");
+        Check(!savedTooEarly, tag + "the fake game made no save while it refused to");
+        if (arrivalSave)
+        {
+            Check(r.H.ArrivalSavesSent == 1 && r.HG.ArrivalSavesMade == 1 && r.HG.SavesStarted == savesBefore && r.CG.Loads - loadsBefore == 1 && r.CG.Follows == 0 && r.H.TravelFollowsAsked == 0,
+                tag + "the save made in the loading screen is sent, no second save is made and the client loads once (" + r.H.ArrivalSavesSent + " sent, " + (r.HG.SavesStarted - savesBefore) + " made after, " + (r.CG.Loads - loadsBefore) + " load, " + r.CG.Follows + " follows)");
+            Check(r.HG.Logs.Any(l => l.Contains("sending the save made in the loading screen on arrival")), tag + "the host's log says which save was sent");
+        }
+        else
+        {
+            Check(r.H.TravelFollowsAsked == 1 && r.C.TravelFollowsDone == 1 && r.CG.Follows == 1, tag + "the client is told to follow once and changes area by itself once (" + r.H.TravelFollowsAsked + " asked, " + r.C.TravelFollowsDone + " done)");
+            Check(hostLineWhileWaiting.Contains("C is still in the previous area") && hostLineWhileWaiting.Contains("C follows into Camp") && clientLineWhileWaiting.Contains("you stay here for a moment") && clientLineWhileWaiting.Contains("Following the host into Camp"),
+                tag + "both sides had a line while waiting (host: '" + hostLineWhileWaiting + "'; client: '" + clientLineWhileWaiting + "')");
+            Check(r.H.TravelSerial >= 2 && r.C.TravelSerial >= 2, tag + "the lines count up for the screen (waiting, then following): host " + r.H.TravelSerial + ", client " + r.C.TravelSerial);
+            Check(r.HG.SavesStarted == savesBefore + 1 && r.CG.Loads - loadsBefore == 1, tag + "the real save is made once the game allows it and the client loads it (" + (r.HG.SavesStarted - savesBefore) + " save, " + (r.CG.Loads - loadsBefore) + " load)");
+        }
+        Check(r.C.Phase == SessionPhase.InStep && r.CG.AreaId == "Camp" && r.H.TravelNotice == "" && r.C.TravelNotice == "", tag + "in the end the client is in step in the host's area and no line is left (" + r.C.Phase + ", " + r.CG.AreaId + ", '" + r.H.TravelNotice + "', '" + r.C.TravelNotice + "')");
+        Check(enemyOrders > 20 && enemyRunElsewhere == 0 && r.H.OrdersKeptFromOtherArea > 0 && enemyRunTogether > 0,
+            tag + "the host's enemy orders are not sent to the client while it is elsewhere and are sent again once it is there (" + enemyOrders + " given, " + r.H.OrdersKeptFromOtherArea + " kept back, " + enemyRunElsewhere + " run elsewhere, " + enemyRunTogether + " run together)");
+        int keptLines = r.HG.Logs.Count(l => l.Contains("are not sent to players in another area"));
+        Check(keptLines >= 1 && keptLines <= 4 && !r.CG.Logs.Any(l => l.Contains("unknown unit")), tag + "one log line per 10 s about it on the host, none per order (" + keptLines + ")");
+        Check(r.LostLines == 0 && r.H.PlayerCount == 2, tag + "nobody counted as lost (" + r.LostLines + " lines)");
+        r.Stop();
+        return r.T;
+    }
+
+    /// <summary>#187: no save in the loading screen and no known point (the host loaded... or an older game layer): as before, with a line on both sides.</summary>
+    static double TravelIntoFightNoWay()
+    {
+        string tag = "#187 neither save nor point: ";
+        LifeRig r = Rig(Profiles[0]);
+        r.H.ReadySaveMinutes = 0;
+        r.HG.PointKnown = false;
+        r.Until(() => r.C.Welcomed && r.C.Phase == SessionPhase.InStep, 15);
+        r.Step(25);
+        int loads = r.CG.Loads;
+        r.HG.ChangeArea("Camp"); r.HG.CanSave = false;
+        r.Step(40);
+        Check(r.CG.AreaId == "Oleg" && r.CG.Follows == 0 && r.H.TravelFollowsAsked == 0 && r.H.TravelNotice.Contains("stays in the previous area until the game lets the host save") && r.C.TravelNotice.Contains("You stay in this area"),
+            tag + "the client stays, and both sides say why (host: '" + r.H.TravelNotice + "'; client: '" + r.C.TravelNotice + "')");
+        r.HG.CanSave = true;
+        r.Step(40);
+        Check(r.CG.AreaId == "Camp" && r.CG.Loads == loads + 1 && r.C.Phase == SessionPhase.InStep && r.H.TravelNotice == "" && r.C.TravelNotice == "", tag + "the save comes when the game allows it, and the lines go (" + r.CG.AreaId + ", " + r.C.Phase + ")");
+        // The follow switched off on the client: told, not done.
+        FeatureSwitches.Set(FeatureSwitches.TravelFollow, false);
+        try
+        {
+            r.HG.PointKnown = true;
+            r.Step(25);
+            r.HG.ChangeArea("Cave"); r.HG.CanSave = false;
+            r.Step(40);
+            Check(r.H.TravelFollowsAsked == 1 && r.CG.Follows == 0 && r.CG.AreaId == "Camp" && r.C.TravelNotice.Contains("switched off"), tag + "with 'follow the host' switched off the client stays and says so ('" + r.C.TravelNotice + "')");
+        }
+        finally { FeatureSwitches.Set(FeatureSwitches.TravelFollow, true); }
         r.Stop();
         return r.T;
     }
