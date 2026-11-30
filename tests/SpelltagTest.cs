@@ -12,7 +12,7 @@ static class SpelltagTest {
     const string Book = "aaaabbbbccccddddeeeeffff00001111";
 
     public static int Run() {
-        try { Refs(); CastTags(); Slots(); Tables(); Customs(); Bad(); Picks(); }
+        try { Refs(); CastTags(); Slots(); Tables(); Customs(); Bad(); Picks(); Prep(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "SPELLTAG PASSED" : "SPELLTAG: " + failed + " FAILED");
         return failed;
@@ -156,6 +156,35 @@ static class SpelltagTest {
         var extra = CustomList.Parse("3=" + A + "*1*2*0*x=later");
         Check(extra != null && extra.Count == 1 && extra[0].Key == 3 && extra[0].Value.Equals(new SpellRef(A, 1, 2, 0)), "unknown trailing fields of a custom entry are ignored");
         Learned();
+    }
+
+    // Thread "spellprep" (#198, step 1 of #15): the list of second slots and the quiet period before a table is sent.
+    static void Prep()
+    {
+        var l = new List<SlotAddr> { new SlotAddr(2, 0, 3), new SlotAddr(1, 2, 0), new SlotAddr(1, 0, 4) };
+        string text = SlotList.Encode(l);
+        Check(text == "1.0.4,1.2.0,2.0.3", "a slot list is sorted by address (" + text + ")");
+        HashSet<SlotAddr> back = SlotList.Parse(text);
+        Check(back != null && back.Count == 3 && back.Contains(new SlotAddr(1, 2, 0)) && SlotList.Encode(back) == text, "a slot list round-trips");
+        Check(SlotList.Encode(null) == "" && SlotList.Parse("") != null && SlotList.Parse("").Count == 0 && SlotList.Parse(null).Count == 0, "no list (an older copy) is an empty list");
+        Check(SlotList.Parse("1.0.4,x") == null && SlotList.Parse("1.0") == null, "a bad slot list is refused");
+
+        var d = new PrepDebounce();
+        Check(d.Count == 0 && d.Due(100).Count == 0, "nothing touched: nothing due");
+        d.Touch("u1|b", 10.0); d.Touch("u2|b", 10.2);
+        Check(d.Pending("u1|b") && d.Due(10.9).Count == 0 && d.Count == 2, "a book is not due before it was quiet for " + PrepDebounce.QuietSeconds + " s");
+        d.Touch("u1|b", 10.9);
+        List<string> due = d.Due(11.25);
+        Check(due.Count == 1 && due[0] == "u2|b" && d.Pending("u1|b") && !d.Pending("u2|b"), "a book touched again waits again; the quiet one is due once");
+        Check(d.Due(11.5).Count == 0, "a due book is not due twice");
+        due = d.Due(11.95);
+        Check(due.Count == 1 && due[0] == "u1|b" && d.Count == 0, "ten clicks in a row give one table, a second after the last");
+        d.Touch("u1|b", 500.0);
+        Check(d.Due(3.0).Count == 1, "a clock that went back does not hold a book for ever");
+        d.Touch(null, 1); d.Touch("", 1);
+        Check(d.Count == 0 && !d.Pending(null), "no key: nothing kept");
+        d.Touch("a|b", 1); d.Clear();
+        Check(d.Count == 0, "Clear forgets everything");
     }
 
     // Thread "spellcast" (step 2 of #16): the field a cast order carries, and which of the copy's spells it stands for.

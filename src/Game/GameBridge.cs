@@ -228,6 +228,7 @@ namespace KingmakerCoop
             try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
             try { FeedbackLinesTick(); } catch (Exception ex) { Once("feedback-lines-tick", "Co-op: a line waiting for the screen was not shown: " + ex.Message); }   // #160
+            try { SpellprepTick(session); } catch (Exception ex) { Once("spellprep-tick", "Co-op: spellprep: your prepared spells are not sent to the host: " + ex.Message); }   // thread "spellprep" (#198)
             try { ClogTick(session); } catch (Exception ex) { Once("clog-tick", "Co-op: clog: the host's results are not sent to the others' combat log: " + ex.Message); }   // thread "clog" (#91)
             bool inGame = InGame;
             Framecost.Lap(FcOther, ref _fc);
@@ -1700,6 +1701,7 @@ namespace KingmakerCoop
             if (FeedbackMessage(topic, v, fromPlayer)) return;
             if (TogglesMessage(topic, v, fromPlayer)) return;
             if (CopyitemMessage(topic, v, fromPlayer)) return;   // thread "copyitem" (#90)
+            if (SpellprepMessage(topic, v, fromPlayer)) return;   // thread "spellprep" (#198)
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
             if (topic.StartsWith("vendor.", StringComparison.Ordinal)) { OnVendorMessage(topic, v, fromPlayer); return; }
             if (topic.StartsWith("vendorprice.", StringComparison.Ordinal)) { VendorpriceMessage(topic, v, fromPlayer); return; }
@@ -2665,6 +2667,7 @@ namespace KingmakerCoop
             { string castcheck = CastcheckBotAction(w, session); if (castcheck != null) return castcheck; }   // thread "castcheck" (#89)
             { string clog = ClogBotAction(w, session); if (clog != null) return clog; }   // thread "clog" (#91)
             { string spellcast = SpellcastBotAction(w, session); if (spellcast != null) return spellcast; }   // thread "spellcast" (#163)
+            { string spellprep = SpellprepBotAction(w, session); if (spellprep != null) return spellprep; }   // thread "spellprep" (#198)
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;

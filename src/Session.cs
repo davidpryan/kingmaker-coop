@@ -5693,6 +5693,8 @@ namespace KingmakerCoop
         public const string Clog = "clog";
         /// <summary>Thread "spellcast" (#163, step 2 of #16): relayed spell casts name their metamagic, and the replaying copy casts its own matching spell.</summary>
         public const string SpellCast = "spellcast";
+        /// <summary>Thread "spellprep" (#198, step 1 of #15): a joined player's prepared spells are sent to the host and compared there (report only).</summary>
+        public const string SpellPrep = "spellprep";
         /// <summary>Thread "itemuse" (#146): a refused item use from the inventory window is answered and explained.</summary>
         public const string ItemAnswers = "itemanswers";
         /// <summary>Thread "gearowner" (#147): say whose character it is when gear put on it here is taken off again.</summary>
@@ -5739,6 +5741,7 @@ namespace KingmakerCoop
             F(CastCheck, "Compare spell slots and ability uses", "both", "the state check also lists, per party member, ability uses left, spell slots and known spells that differ from the host's (report only: nothing is corrected or reloaded); off: not compared"),
             F(Clog, "Host's combat log", "both", "the host's attack, damage, healing, saving-throw and skill-check results are written into the joined players' combat log, marked 'on the host' (display only); off: not sent and not written"),
             F(SpellCast, "Spell casts keep metamagic", "both", "a spell cast with metamagic (Empowered, Quickened, ...) is cast on the host with the same metamagic and spends the same prepared slot; off: the host casts the plain spell as before"),
+            F(SpellPrep, "Spell preparation goes to the host", "both", "what you prepare for your own characters in the spellbook window (memorize, forget, move, metamagic spells written) is sent to the host, which compares it with its own copy and logs the difference (report only in this step); off: not sent and not compared"),
             F(ItemAnswers, "Explain refused item use", "both", "an item use from the inventory window that the host does not carry out (not your character, no such item left, in combat, the game said no) is answered on the asker's screen, and a use for another player's character is explained at once and not sent; off: dropped with a log line on the host only"),
             F(GearOwner, "Say whose gear it is", "both", "when equipment you changed on another player's character is put back, one line on screen says that only its player can change it (display only; it is put back either way); off: only in the log"),
             F(Rescue, "Save this copy when the host is lost", "client", "when the host's game is lost without a goodbye (a crash, a dead connection) while your copy was in step, your copy makes one co-op save at the first quiet moment, so the newest state survives; off: no save is made"),
