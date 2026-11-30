@@ -112,6 +112,8 @@ namespace KingmakerCoop
 
         public string Status { get; private set; }
         public bool Enabled { get; private set; }
+        /// <summary>True while this bot is in a run (as the host or as a client).</summary>
+        public bool Running { get { return Enabled && _runId != null; } }
 
         /// <param name="modFolder">The mod's own folder (holds the DLL and the autotest folder).</param>
         /// <param name="reload">Asks the mod manager to reload this mod; null if that is not possible.</param>

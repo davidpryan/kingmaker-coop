@@ -1,0 +1,40 @@
+# Scenario: spawn-fight - the host's bot spawns one enemy next to the party; a client's attack order, the host's
+#   combat log on the client, a kill on the host, the body looted (#141). Runs on the early save: no enemy needed.
+# Needs: any save where the party stands in an area in the normal mode (the Oleg's Trading Post save does), and both
+#   copies' test bots running (a client makes the host's test unit only while its own bot runs).
+#   "enemy" is the game's own test enemy (BlueprintRoot.Cheats.Enemy, what its spawn-enemy cheat uses). If the
+#   game's data names none, spawn answers "skip: ..." and the rest is SKIPped, not failed. Its strength is not
+#   known before the first run (the answer of H spawn shows hp and cr). If it is too strong for the party, name a
+#   weaker blueprint instead (`H find-unit-bp goblin` lists names and guids; `H spawn <name|guid> near 0 enemy`),
+#   or add `hp 8` to the spawn line (the host lowers it to 8 hit points; kill-enemy then FAILs with "no living
+#   enemy" if the party kills it first: that is the script, not the mod).
+# Passing: every step PASS. `C ids-expect-same 1`: the client made the unit under the host's id (no alias).
+#   After the client's attack "C clog-count lines" reports lines > 0 and drops 0 (#91); after kill-enemy the
+#   client shows the enemy dead (state check in step); the host refuses the client's attack on the dead enemy
+#   (C refused); the body's loot, rolled separately on each copy when the unit was made, is the host's list on the
+#   client (take-all carried out by the host, in step afterwards; "loot-body" answers skip when the body is empty).
+H assign 0 C
+wait 2
+H spawn enemy near 0 dist 8
+wait 3
+H units
+C ids-expect-same 1
+C ids-stats
+C attack 0
+wait 6
+H clog-count
+C clog-count lines
+H kill-enemy 2
+wait 4
+expect-instep 30
+C attack-dead 0
+wait 3
+C refused
+C loot-body 0
+wait 6
+C take-all
+wait 6
+expect-instep 30
+H rest
+wait 4
+expect-instep 30

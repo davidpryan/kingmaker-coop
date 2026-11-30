@@ -325,6 +325,7 @@ namespace KingmakerCoop
                 if (reload != null) reload.Invoke(modEntry, null);
                 else modEntry.Logger.Log("Cannot reload: the mod manager has no Reload method");
             }, _session, _bridge);
+            GameBridge.BotRunning = () => _bot != null && _bot.Running;   // thread "botspawn" (#141): a client makes the host bot's test units only then
             _enabled = true;
 
             // Each hook is installed on its own, so one wrong name does not take the others down,
