@@ -526,6 +526,8 @@ namespace KingmakerCoop
             { "LocalKingdomDayPrefix", Core }, { "LocalKingdomDayPostfix", Core }, { "LeaveLoadGamePrefix", Core }, { "DialogAnsweredPostfix", Core },
             // the confirm thread's postfix has its own fallback (the deal is sent from the prefix when it is missing)
             { "DealPostfix", Core },
+            // #217: the auto-pause on damage reads the damage OutcomePrefix skips on a joined copy
+            { "AutopauseDamagePrefix", Core },
             // the loot window hooks also carry the core fix "another player's chest opened the window on every copy"
             { "LootWindowItemsPrefix", Core }, { "LootWindowObjectsPrefix", Core },
             // features

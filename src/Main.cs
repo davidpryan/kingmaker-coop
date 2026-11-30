@@ -189,6 +189,17 @@ namespace KingmakerCoop
             GameBridge.AbilHealHooked = Hook(harmony, "ability damage healing (each copy will heal its own)", typeof(Kingmaker.RuleSystem.Rules.RuleHealStatDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "AbilOutcomePrefix", false, "AbilOutcomePostfix");
         }
 
+        /// <summary>
+        /// #217 step 1: the game's auto-pause reads RuleDealDamage.Damage after the rule ran (public void
+        /// AutoPauseController.OnEventDidTrigger(RuleDealDamage evt): "low health", then "weapon is ineffective" when
+        /// Damage is 0 or less). On a joined copy OutcomePrefix skips RuleDealDamage.OnTrigger, the only setter of Damage,
+        /// so every hit there reads 0 and "pause when weapon is ineffective" paused everyone on every hit.
+        /// </summary>
+        static void InstallAutopauseHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "auto-pause on damage (a joined player's 'weapon is ineffective' pause would stop everyone on every hit)", typeof(Kingmaker.Controllers.AutoPauseController), "OnEventDidTrigger", new[] { typeof(RuleDealDamage) }, "AutopauseDamagePrefix");
+        }
+
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
         static void InstallSeenHooks(HarmonyInstance harmony)
         {
@@ -423,6 +434,7 @@ namespace KingmakerCoop
             Safely("InstallIdsHooks", () => InstallIdsHooks(harmony));
             Safely("InstallLootwinHooks", () => InstallLootwinHooks(harmony));
             Safely("InstallSoakHooks", () => InstallSoakHooks(harmony));
+            Safely("InstallAutopauseHooks", () => InstallAutopauseHooks(harmony));
 #endif
             Safely("InstallNetHooks", () => InstallNetHooks(harmony));
             Safely("InstallLeaveHooks", () => InstallLeaveHooks(harmony));
@@ -1900,8 +1912,19 @@ namespace KingmakerCoop
         static bool OutcomePrefix()
         {
             // Keep in step with GameBridge.OutcomeLeftToHost: the autonomy prefix on the same OnTrigger asks it (#33).
+            // Keep in step with AutopauseDamagePrefix too (#217): it skips the auto-pause that reads the damage skipped here.
             if (!Main.HostDecidesOutcomes) return true;
             GameBridge.OutcomesSkipped++;
+            return false;
+        }
+
+        // #217 step 1. Same condition as OutcomePrefix (tests/WiringTest.cs checks it): where RuleDealDamage.OnTrigger is
+        // skipped, Damage stays 0, so the game's "low health" and "weapon is ineffective" auto-pauses would read a hit that
+        // did nothing. The host's copy dealt the real damage and runs its own auto-pause on it.
+        static bool AutopauseDamagePrefix()
+        {
+            if (!Main.HostDecidesOutcomes) return true;
+            GameBridge.AutopauseSkipped++; GameBridge.AutopauseSkippedTotal++;
             return false;
         }
 

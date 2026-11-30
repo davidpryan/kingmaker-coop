@@ -175,6 +175,8 @@ namespace KingmakerCoop
         int _npcRun, _npcCancelled, _remoteOrders, _remoteFailed, _snapPos, _snapHp, _snapDeaths, _snapRevives, _buffAdds, _buffRemoves, _paired;
         /// <summary>Damage and healing results skipped on this machine because the host decides them. Counted by the hook.</summary>
         public static int OutcomesSkipped;
+        /// <summary>#217: the game's auto-pause on damage skipped with them (it would read the skipped damage as 0). Counted by the hook.</summary>
+        public static int AutopauseSkipped;
         float _statsTimer;
         // TraceFlags: src/Game/GameBridge.Flagsig.cs (issue #20).
 
@@ -281,9 +283,10 @@ namespace KingmakerCoop
             if (_statsTimer < 5f) return;
             _statsTimer = 0;
             int skipped = OutcomesSkipped; OutcomesSkipped = 0;
-            if (session.Mode != SessionMode.Offline && _npcRun + _npcCancelled + _remoteOrders + _remoteFailed + skipped + _snapPos + _snapHp + _snapDeaths + _snapRevives + _buffAdds + _buffRemoves + _paired + _sideChanges + _combatJoins + _combatLeaves > 0)
+            int autoSkipped = AutopauseSkipped; AutopauseSkipped = 0;
+            if (session.Mode != SessionMode.Offline && _npcRun + _npcCancelled + _remoteOrders + _remoteFailed + skipped + autoSkipped + _snapPos + _snapHp + _snapDeaths + _snapRevives + _buffAdds + _buffRemoves + _paired + _sideChanges + _combatJoins + _combatLeaves > 0)
                 Log("Last 5s: non-party orders run=" + _npcRun + " cancelled=" + _npcCancelled + "; orders from others run=" + _remoteOrders + " failed=" + _remoteFailed +
-                    "; damage/heal results left to host=" + skipped + "; corrections from host: moved=" + _snapPos + " hp=" + _snapHp + " killed=" + _snapDeaths +
+                    "; damage/heal results left to host=" + skipped + " (auto-pause checks on them=" + autoSkipped + "); corrections from host: moved=" + _snapPos + " hp=" + _snapHp + " killed=" + _snapDeaths +
                     " revived=" + _snapRevives + " buffs +" + _buffAdds + "/-" + _buffRemoves + " sides=" + _sideChanges + " into combat=" + _combatJoins + " out of combat=" + _combatLeaves + "; summons paired=" + _paired);
             ScenariosAccumulate();   // totals for the test bot's metrics (scenarios part)
             _sideChanges = _combatJoins = _combatLeaves = 0;
@@ -2699,6 +2702,7 @@ namespace KingmakerCoop
             { string mapkey = MapkeyBotAction(w, session); if (mapkey != null) return mapkey; }   // thread "mapkey" (#214)
             { string dlgcross = DlgcrossBotAction(w, session); if (dlgcross != null) return dlgcross; }   // thread "dlgcross" (#148)
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
+            { string autopause = AutopauseBotAction(w, session); if (autopause != null) return autopause; }   // part "autopause" (#217)
             { string travelsave = TravelsaveBotAction(w, session); if (travelsave != null) return travelsave; }   // thread "travelsave" (#187)
             { string maptravel = MaptravelBotAction(w, session); if (maptravel != null) return maptravel; }   // thread "maptravel" (#149)
             { string campnote = CampnoteBotAction(w, session); if (campnote != null) return campnote; }   // thread "campnote" (#212)
