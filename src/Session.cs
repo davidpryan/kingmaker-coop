@@ -3155,6 +3155,8 @@ namespace KingmakerCoop
                 string path = Path.Combine(PartyMemoryFolder, name);
                 if (id != _memoryCampaign)
                 {
+                    bool switched = _memoryCampaign != null;   // #158: the host loaded a save of another campaign without stopping hosting
+                    if (switched) ForgetOtherCampaign();
                     _memoryCampaign = id;
                     _memoryText = File.Exists(path) ? File.ReadAllText(path) : "";
                     Dictionary<string, List<string>> stored = PartyMemory.Parse(_memoryText);
@@ -3165,7 +3167,14 @@ namespace KingmakerCoop
                     foreach (PlayerInfo p in Players.ToList())
                     {
                         string identity;
-                        if (p.Id != HostId && _playerKeys.TryGetValue(p.Id, out identity) && stored.ContainsKey(identity) && !_owners.Values.Contains(p.Id)) GiveBackCharacters(p, identity);
+                        if (p.Id == HostId || !_playerKeys.TryGetValue(p.Id, out identity) || !stored.ContainsKey(identity)) continue;
+                        if (switched)
+                        {
+                            // #158: what this campaign's file says comes before what the player held in the other campaign.
+                            foreach (string u in _owners.Where(o => o.Value == p.Id).Select(o => o.Key).ToList()) { _owners[u] = HostId; _sentEquip.Remove(u); _wantedEquip.Remove(u); }
+                            _lobbyDirty = true;
+                        }
+                        if (!_owners.Values.Contains(p.Id)) GiveBackCharacters(p, identity);
                     }
                 }
                 var map = new Dictionary<string, List<string>>();
@@ -3188,6 +3197,24 @@ namespace KingmakerCoop
                 _memoryCheckAt = _now + 60;
                 _game.Log("Co-op: could not read or write who controls whom for this campaign: " + ex.Message);
             }
+        }
+
+        /// <summary>Host (#158): the campaign changed inside one hosting session. What was remembered belongs to the other
+        /// campaign's file (which already holds it) and must not reach this one's: players who left are forgotten here, and
+        /// a joined player keeps only characters that are in the party now.</summary>
+        void ForgetOtherCampaign()
+        {
+            int forgotten = _departed.Count;
+            _departed.Clear();
+            _memoryText = null;
+            int returned = 0;
+            foreach (string u in _owners.Where(o => o.Value != HostId && Party.All(s => s.UnitId != o.Key)).Select(o => o.Key).ToList())
+            {
+                _owners.Remove(u); _sentEquip.Remove(u); _wantedEquip.Remove(u);
+                returned++;
+            }
+            if (returned > 0) _lobbyDirty = true;
+            _game.Log("Co-op: another campaign was loaded; who controlled whom in the previous one stays in its own file (" + forgotten + " remembered player(s) and " + returned + " assignment(s) set aside)");
         }
 
         static string Identity(string key, string name) { return (key ?? "").Trim() + "|" + Clean(name); }
