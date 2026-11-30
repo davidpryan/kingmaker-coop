@@ -79,9 +79,9 @@ namespace KingmakerCoop
         /// <summary>Every frame: a joined client's game clock eases towards the host's (see above).</summary>
         void TimeTick(Session session)
         {
-            if (session == null || session.Mode != SessionMode.Client || !session.Welcomed || !InGame)
+            if (session == null || session.Mode != SessionMode.Client || !session.Welcomed || !InGame || !FeatureSwitches.On(FeatureSwitches.Clock))
             {
-                _clockSeenValid = false; _clockFollowing = false; _clockState = "idle";
+                _clockSeenValid = false; _clockFollowing = false; _clockState = FeatureSwitches.On(FeatureSwitches.Clock) ? "idle" : "switched off";
                 return;
             }
 #if !COOP_STUBS

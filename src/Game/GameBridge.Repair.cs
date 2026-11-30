@@ -78,7 +78,7 @@ namespace KingmakerCoop
         static readonly string[] RepairPatchable = new string[0];
 #endif
 
-        public ICollection<string> PatchableStoryKeys { get { return RepairPatchable; } }
+        public ICollection<string> PatchableStoryKeys { get { return FeatureSwitches.On(FeatureSwitches.Kingdom) ? RepairPatchable : RepairPatchable.Where(k => k != "story.kingdom").ToArray(); } }   // switches
 
         public Dictionary<string, string> GetStoryDetail(ICollection<string> keys)
         {
@@ -134,7 +134,7 @@ namespace KingmakerCoop
                         case "story.hours": why = RepairHours(v); break;
                         case "story.flags": why = RepairFlags(v); break;
                         case "story.quests": why = RepairQuests(v); break;
-                        case "story.kingdom": why = RepairKingdom(v); break;   // GameBridge.Kingdom.cs
+                        case "story.kingdom": why = FeatureSwitches.On(FeatureSwitches.Kingdom) ? RepairKingdom(v) : "kingdom repair switched off"; break;   // GameBridge.Kingdom.cs
                         default: why = "not correctable in place"; break;
                     }
                 }

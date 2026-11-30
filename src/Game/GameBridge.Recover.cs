@@ -266,7 +266,7 @@ namespace KingmakerCoop
                     return path == "" ? "fail: no report written (not in a session, or the limit was reached)" : "ok: " + path;
                 }
                 case "recover-ready-save":
-                    return session.MakeReadySaveNow() ? "ok: the host makes a save to keep ready at the next quiet moment" : "fail: only a host keeps a save ready";
+                    return session.MakeReadySaveNow() ? "ok: the host makes a save to keep ready at the next quiet moment" : "fail: only a host keeps a save ready (and only while the readysave switch is on)";
                 case "recover-stats":
                     return "ok: catch-ups asked=" + session.CatchUpsAsked + " applied=" + session.CatchUpsApplied + " fixed=" + session.CatchUpsFixed + " fell back to a save=" + session.CatchUpFallbacks
                         + "; ready saves made=" + session.ReadySavesMade + " sent=" + session.ReadySavesSent + "; reports=" + session.DiffReportsWritten + "; state=" + session.CatchUpState + "; last: " + session.LastCatchUp;

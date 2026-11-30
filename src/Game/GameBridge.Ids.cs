@@ -147,7 +147,7 @@ namespace KingmakerCoop
         /// <summary>Prefix on EntityCreationController.SpawnEntityWithView(EntityViewBase view, SceneEntitiesState state).</summary>
         public static void IdsBeforeSpawnView(Kingmaker.View.EntityViewBase view)
         {
-            if (_idsSpawnId == null || !GameBridge.SpawningForHost) return;
+            if (_idsSpawnId == null || !GameBridge.SpawningForHost || !FeatureSwitches.On(FeatureSwitches.SummonIds)) return;   // switches: off = own id and an alias, as before
             var unitView = view as Kingmaker.View.UnitEntityView;
             if (unitView == null || unitView.Blueprint == null || unitView.Blueprint.AssetGuid != _idsSpawnBlueprint) return;
             view.UniqueId = _idsSpawnId;

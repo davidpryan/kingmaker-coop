@@ -141,7 +141,7 @@ namespace KingmakerCoop
         void FeedbackOnRefused(Dictionary<string, string> v)
         {
             string reason = Value(v, "reason");
-            if (reason == "") return;
+            if (reason == "" || !FeatureSwitches.On(FeatureSwitches.Refusals)) return;   // switches: off = only in the mod window
             FeedbackShow("Co-op: not done on the host - " + reason);
             if (Value(v, "cancel") == "1") FeedbackCancel(Value(v, "unit"), Value(v, "kind"), Value(v, "target"));
         }
@@ -254,7 +254,7 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             try
             {
-                if (Session == null || Session.Mode != SessionMode.Client || Paused || unit.View == null || Session.OwnerOf(s.UnitId) == Session.LocalId)
+                if (!FeatureSwitches.On(FeatureSwitches.Glide) || Session == null || Session.Mode != SessionMode.Client || Paused || unit.View == null || Session.OwnerOf(s.UnitId) == Session.LocalId)   // switches: off = teleport as before
                 {
                     if (_glides.Remove(s.UnitId)) _glidesDropped++;
                     return false;
@@ -318,7 +318,7 @@ namespace KingmakerCoop
         {
             if (_glides.Count == 0) return;
 #if !COOP_STUBS
-            if (session.Mode != SessionMode.Client || !InGame || Paused || dt <= 0f)
+            if (session.Mode != SessionMode.Client || !InGame || Paused || dt <= 0f || !FeatureSwitches.On(FeatureSwitches.Glide))
             {
                 _glidesDropped += _glides.Count; _glides.Clear();
                 return;

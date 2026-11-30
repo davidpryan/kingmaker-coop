@@ -1,0 +1,36 @@
+# Scenario: switches - safe mode and "all on" in the middle of a session, on both copies; the copies stay in step
+#   with every newer part switched off, and again after switching them back on.
+# Needs: the Oleg's Trading Post save and a container with something in it within 40 m of este (as loot-chest).
+#   Leaves every switch on at the end (switches.txt is written on each change).
+# Passing: every step PASS. With safe mode on, the client's loot window opens at once (no "asked the host what"
+#   line for that open in the client's log) and position differences jump instead of gliding; after "all on" the
+#   client asks the host for the area's loot lists and item states again (log lines "area loot lists on again").
+H assign 0 C
+wait 2
+expect-instep 15
+H features
+C features
+C feature safe on
+H feature safe on
+C feature-expect glide off
+C feature-expect lootwait off
+H feature-expect readysave off
+wait 5
+expect-instep 30
+C loot-chest 0
+wait 4
+C take-all
+wait 6
+expect-instep 30
+C feature all on
+H feature all on
+C feature-expect lootlists on
+H feature-expect pauseload on
+wait 25
+expect-instep 30
+C feature glide off
+C feature-expect glide off
+C feature glide on
+C features
+H features
+expect-instep 30

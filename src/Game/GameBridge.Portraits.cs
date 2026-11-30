@@ -213,6 +213,7 @@ namespace KingmakerCoop
                 _portraitsMode = session == null ? SessionMode.Offline : session.Mode;
                 if (_portraitsMode == SessionMode.Offline) return;
             }
+            if (!FeatureSwitches.On(FeatureSwitches.Portraits)) { if (_portraitWants.Count > 0 || _portraitOutbox.Count > 0 || _portraitsLastHave != null) PortraitsReset(); return; }   // switches
             for (int i = 0; i < PortraitsBulkPerFrame && _portraitOutbox.Count > 0; i++)
             {
                 var m = _portraitOutbox.Dequeue();
@@ -271,7 +272,7 @@ namespace KingmakerCoop
         bool OnPortraitsMessage(string topic, Dictionary<string, string> v, int fromPlayer)
         {
             if (!topic.StartsWith("portraits.", StringComparison.Ordinal)) return false;
-            if (!InGame || !Mirroring || !PortraitsUsable()) return true;
+            if (!InGame || !Mirroring || !FeatureSwitches.On(FeatureSwitches.Portraits) || !PortraitsUsable()) return true;
             try
             {
                 switch (topic)

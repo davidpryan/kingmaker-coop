@@ -670,7 +670,7 @@ static class LoopbackTest {
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
         int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
-        return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run();
+        return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run();
     }
 }
 
@@ -1785,5 +1785,135 @@ static class PrecheckTest {
         }
         Console.WriteLine(failed == 0 ? "PRECHECK PASSED" : "PRECHECK: " + failed + " FAILED");
         return failed;
+    }
+}
+
+/// <summary>Thread "switches": the switches file, safe mode, the bot actions, and switched-off parts in a session. Ports 48450-48459.</summary>
+static class SwitchesTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+
+    public static int Run() {
+        string saved = FeatureSwitches.FilePath;
+        try { Rules(); CatchUpAndReadySave(48450); Repair(48452); }
+        finally { FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); FeatureSwitches.FilePath = saved; }
+        Console.WriteLine(failed == 0 ? "SWITCHES PASSED" : "SWITCHES: " + failed + " FAILED");
+        return failed;
+    }
+
+    static void Rules()
+    {
+        FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true);
+        int n = FeatureSwitches.All.Count;
+        Check(n >= 20 && FeatureSwitches.OffCount == 0 && FeatureSwitches.Summary() == "all " + n + " on", "every switch is on by default (" + FeatureSwitches.Summary() + ")");
+        Check(FeatureSwitches.All.All(f => f.Side == "client" || f.Side == "host" || f.Side == "both") && FeatureSwitches.All.Select(f => f.Name).Distinct().Count() == n, "each switch has a unique name and says which copy it acts on");
+        Check(FeatureSwitches.On("no-such-switch"), "an unknown name counts as on (a guard never switches a part off by mistake)");
+
+        var problems = FeatureSwitches.Parse("# comment\n\nglide=off\nnope=on\nclock=maybe\n STASH = OFF   # trailing comment\nbroken line\n");
+        Check(!FeatureSwitches.On("glide") && !FeatureSwitches.On("stash") && FeatureSwitches.On("clock") && FeatureSwitches.OffCount == 2, "the file is read: name=on|off, any case, comments and blanks allowed (" + FeatureSwitches.Summary() + ")");
+        Check(problems.Count == 3 && problems.Any(x => x.Contains("unknown switch 'nope'")) && problems.Any(x => x.Contains("'maybe' is not on or off")) && problems.Any(x => x.Contains("not name=on|off")), "unknown names, unreadable values and broken lines are reported and ignored (" + string.Join("; ", problems.ToArray()) + ")");
+        string text = FeatureSwitches.Format();
+        FeatureSwitches.SetAll(true);
+        Check(FeatureSwitches.Parse(text).Count == 0 && FeatureSwitches.OffNames().SequenceEqual(new[] { "glide", "stash" }), "what the mod writes reads back the same");
+
+        string folder = Path.Combine(Path.GetTempPath(), "cooptest-switches-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        string file = Path.Combine(folder, "switches.txt");
+        string line = FeatureSwitches.Load(file);
+        Check(FeatureSwitches.OffCount == 0 && line.Contains("all on") && !File.Exists(file), "no file: everything on, nothing written yet (" + line + ")");
+        var seen = new List<string>();
+        Action<string, bool> listen = (name, on) => seen.Add(name + "=" + (on ? "on" : "off"));
+        FeatureSwitches.Changed += listen;
+        Check(FeatureSwitches.Set("portraits", false) && !FeatureSwitches.Set("portraits", false) && seen.SequenceEqual(new[] { "portraits=off" }), "a change is announced once (Changed), a repeat is not");
+        Check(File.Exists(file) && File.ReadAllText(file).Contains("portraits=off") && File.ReadAllText(file).Contains("glide=on"), "the file is written on every change, with every switch");
+        FeatureSwitches.Set("portraits", true); FeatureSwitches.Set("traps", false);
+        line = FeatureSwitches.Load(file);
+        Check(!FeatureSwitches.On("traps") && FeatureSwitches.On("portraits") && line.Contains("off: traps"), "read again at start: the switches as last left (" + line + ")");
+        seen.Clear();
+        List<string> changed = FeatureSwitches.SetAll(false);
+        Check(FeatureSwitches.OffCount == n && changed.Count == n - 1 && seen.Count == n - 1 && File.ReadAllText(file).Split('\n').Count(l => l.Contains("=off")) == n, "safe mode: every switch off, each change announced, written");
+        FeatureSwitches.SetAll(true);
+        FeatureSwitches.Changed -= listen;
+        FeatureSwitches.FilePath = null;
+        try { Directory.Delete(folder, true); } catch (Exception) { }
+
+        // state-check keys of a part switched off are report-only
+        var host = new Dictionary<string, string> { { "gold", "1" }, { "items.state", "a" }, { "areapart", "up" } };
+        var here = new Dictionary<string, string> { { "gold", "1" }, { "items.state", "b" }, { "areapart", "down" } };
+        Check(Session.DigestDifferences(host, here).Count == 2, "with every part on, items.state and areapart are compared");
+        FeatureSwitches.Set("itemstate", false); FeatureSwitches.Set("floors", false);
+        Check(Session.DigestDifferences(host, here).Count == 0 && Session.IsReportOnly("items.state") && Session.IsReportOnly("areapart") && !Session.IsReportOnly("gold"), "item states off: items.state is report-only; floors off: areapart too (no catch-up or save for a part that is off)");
+        string report = Session.DiffReportText("t", "r", host, here, "host", "here", 0, "", new string[0], "");
+        Check(report.Contains("Feature switches here: 2 of " + n + " off: itemstate, floors"), "difference reports name the switches that are off");
+        FeatureSwitches.SetAll(true);
+
+        // bot actions
+        var g = new FakeGame("sw-bot"); var s = new Session(g);
+        Func<string, string> act = words => TestBot.PhaseAction(words.Split(' '), s);
+        string list = act("features");
+        Check(list.StartsWith("ok: all " + n + " on") && list.Contains("glide=on") && list.Contains("summonids=on"), "bot: features lists every switch (" + list.Substring(0, Math.Min(60, list.Length)) + "...)");
+        string r1 = act("feature glide off");
+        Check(r1.StartsWith("ok") && !FeatureSwitches.On("glide") && g.Logs.Any(l => l.StartsWith("Co-op: feature glide (") && l.Contains("switched off") && l.Contains("test bot")), "bot: feature glide off switches it off, with a log line (" + r1 + ")");
+        Check(act("feature-expect glide off").StartsWith("ok") && act("feature-expect glide on").StartsWith("fail"), "bot: feature-expect passes and fails as the switch is");
+        Check(act("feature glide off").Contains("already off") && act("feature nope on").StartsWith("fail: no feature") && act("feature glide maybe").StartsWith("fail"), "bot: a repeat, an unknown name and a bad value are answered plainly");
+        Check(act("feature safe on").StartsWith("ok") && FeatureSwitches.OffCount == n && g.Logs.Any(l => l.StartsWith("Co-op: safe mode: all newer features switched off")), "bot: feature safe on is safe mode");
+        Check(act("feature all on").StartsWith("ok") && FeatureSwitches.OffCount == 0 && act("feature glide on").Contains("already on"), "bot: feature all on switches everything back on");
+        Check(act("phase").StartsWith("ok") && act("something-else") == null, "bot: other actions pass through as before");
+    }
+
+    static void CatchUpAndReadySave(int port)
+    {
+        var hg = new RecoverFakeGame("sw-host"); var cg = new RecoverFakeGame("sw-c");
+        var host = new Session(hg); var c = new Session(cg);
+        host.ReadySaveMinutes = 0.5; c.AutoCatchUpGapSeconds = 0;
+        FeatureSwitches.Set("readysave", false);
+        host.StartHost(port, "Hosty"); c.Join("127.0.0.1", port, "Cleo");
+        Until(() => c.Welcomed, 20, host, c);
+        Fast(45, host, c);
+        Check(hg.SavesStarted == 0 && !host.MakeReadySaveNow() && host.ReadySaveAt < 0, "readysave off: no save kept ready, and none can be asked for");
+        FeatureSwitches.Set("readysave", true);
+        Until(() => host.ReadySavesMade == 1, 60, host, c);
+        Check(hg.SavesStarted == 1 && host.ReadySavesMade == 1, "readysave on again mid-session: made one interval later, as when hosting starts (" + host.ReadySavesMade + ")");
+
+        FeatureSwitches.Set("catchup", false);
+        hg.Digest["units.dead"] = "3"; cg.Digest["units.dead"] = "5";
+        Fast(25, host, c);
+        Check(c.CatchUpsAsked == 0 && cg.Digest["units.dead"] == "5", "catchup off: a value that keeps differing is not fetched by itself");
+        FeatureSwitches.Set("catchup", true);
+        Until(() => c.CatchUpsFixed == 1, 40, host, c);
+        Check(c.CatchUpsAsked == 1 && cg.Digest["units.dead"] == "3", "catchup on again mid-session: the same difference is caught up (" + c.LastCatchUp + ")");
+
+        FeatureSwitches.Set("settle", false);
+        cg.Digest["gold.extra"] = "1"; Fast(3, host, c);
+        Check(c.LastUnsettledSkipped == 0, "settle off: no value is left out of the state check as still settling");
+        cg.Digest.Remove("gold.extra"); FeatureSwitches.Set("settle", true);
+        Fast(10, host, c);
+        host.Stop(); c.Stop();
+    }
+
+    static void Repair(int port)
+    {
+        var hg = new RecoverFakeGame("sw-rhost"); var cg = new RecoverFakeGame("sw-rc");
+        var host = new Session(hg); var c = new Session(cg);
+        host.ReadySaveMinutes = 0;
+        host.StartHost(port, "Hosty"); c.Join("127.0.0.1", port, "Cleo");
+        Until(() => c.Welcomed, 20, host, c);
+        Fast(12, host, c);
+        FeatureSwitches.Set("repair", false);
+        int asked = c.StoryRepairsAsked, resyncs = host.StoryResyncs;
+        cg.StoryFlag = "behind";
+        Until(() => host.StoryResyncs > resyncs, 40, host, c);
+        Check(c.StoryRepairsAsked == asked && host.StoryResyncs == resyncs + 1, "repair off: a story difference asks for the host's save, no repair in place (" + (host.StoryResyncs - resyncs) + " save asked)");
+        Fast(40, host, c);
+        cg.StoryFlag = hg.StoryFlag;
+        FeatureSwitches.Set("repair", true);
+        Fast(15, host, c);
+        asked = c.StoryRepairsAsked; resyncs = host.StoryResyncs;
+        cg.StoryFlag = "behind again";
+        Until(() => c.StoryRepairsApplied > 0 && cg.StoryFlag == hg.StoryFlag, 40, host, c);
+        Check(c.StoryRepairsAsked > asked && cg.StoryFlag == hg.StoryFlag, "repair on again mid-session: corrected in place (" + (c.StoryRepairsAsked - asked) + " repair asked, " + (host.StoryResyncs - resyncs) + " saves)");
+        host.Stop(); c.Stop();
     }
 }

@@ -105,8 +105,17 @@ namespace KingmakerCoop
         /// </summary>
         List<string> PrecheckSwitchAndGuardProblems()
         {
-            return new List<string>();
+            var problems = new List<string>();
+            // Switched-off parts are not an error, but both players should know (and normally have the same set).
+            var off = FeatureSwitches.OffNames();
+            if (off.Count > 0) problems.Add("features switched off here: " + string.Join(", ", off.ToArray()) + " (Features section; 'All on' to restore)");
+            foreach (string trip in PrecheckGuardTrips()) problems.Add(trip);
+            return problems;
         }
+
+        /// <summary>Filled by the guard part once merged: currently paused kinds of automatic action.</summary>
+        partial void PrecheckGuardTripsInto(List<string> into);
+        List<string> PrecheckGuardTrips() { var l = new List<string>(); PrecheckGuardTripsInto(l); return l; }
 
         Dictionary<string, string> PrecheckFacts()
         {

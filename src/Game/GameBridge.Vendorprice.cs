@@ -110,6 +110,7 @@ namespace KingmakerCoop
         /// price cannot be worked out, money stays the client's figure (as before).</summary>
         bool VendorpriceCheck(UnitEntityData vendorUnit, ItemsCollection stock, Dictionary<string, int> buys, Dictionary<string, int> sells, int fromPlayer, ref long money)
         {
+            if (!FeatureSwitches.On(FeatureSwitches.VendorPrice)) return true;   // switches: off = the client's figure, as before
             string who = Session.PlayerName(fromPlayer);
             long clientMoney = money, hostMoney = 0;
             int lines = 0;

@@ -480,6 +480,7 @@ namespace KingmakerCoop
         /// </summary>
         public static string PhaseAction(string[] w, Session session)
         {
+            { string feature = FeatureAction(w, session); if (feature != null) return feature; }   // thread "switches"
             if (w == null || w.Length == 0 || w[0] != "phase") return null;
             string summary = session.PhaseSummary();
             if (w.Length < 2) return "ok: " + summary;
@@ -493,6 +494,31 @@ namespace KingmakerCoop
             }
             else ok = session.Phase == want;
             return (ok ? "ok: " : "fail: expected " + want + "; ") + summary;
+        }
+
+        /// <summary>
+        /// Bot actions of thread "switches", on either copy, in or out of a game:
+        ///   features                         every switch as name=on|off
+        ///   feature &lt;name|all|safe&gt; on|off   switch one (or all; "feature safe on" is safe mode) on this copy
+        ///   feature-expect &lt;name&gt; on|off      fails unless the switch is so
+        /// Null for any other action.
+        /// </summary>
+        public static string FeatureAction(string[] w, Session session)
+        {
+            if (w == null || w.Length == 0) return null;
+            if (w[0] == "features") return "ok: " + FeatureSwitches.Summary() + "; " + FeatureSwitches.List();
+            if (w[0] != "feature" && w[0] != "feature-expect") return null;
+            if (w.Length < 3 || (w[2] != "on" && w[2] != "off")) return "fail: " + w[0] + " <name> on|off (names: " + string.Join(", ", FeatureSwitches.All.Select(f => f.Name).ToArray()) + ")";
+            bool on = w[2] == "on";
+            if (w[0] == "feature-expect")
+            {
+                FeatureInfo f = FeatureSwitches.Find(w[1]);
+                if (f == null) return "fail: no feature '" + w[1] + "'";
+                return (f.On == on ? "ok: " : "fail: ") + "feature " + f.Name + " is " + (f.On ? "on" : "off");
+            }
+            if (w[1] == "all") return session.SetAllFeatures(on, "test bot");
+            if (w[1] == "safe") return session.SetAllFeatures(!on, "test bot, safe mode " + w[2]);
+            return session.SetFeature(w[1], on, "test bot");
         }
 
         // ---------------------------------------------------------------- end
