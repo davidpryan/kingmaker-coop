@@ -16,6 +16,8 @@ Everything below has only been tried with two copies of the game on one Mac, joi
 **On a Mac, the easy way:** unzip `KingmakerCoop-<version>-Mac.zip`, quit the game, and double-click
 `Install Kingmaker Co-op.command`. It installs Unity Mod Manager and the mod into the Steam copy of the game; see
 `READ ME FIRST.txt` in that folder (including what to do if macOS blocks it). Then skip to "Hosting and joining".
+After a Steam update of the game or a Steam "Verify integrity of game files", the game starts without mods
+(the Ctrl+F10 window does not open): run `Install Kingmaker Co-op.command` again.
 
 Otherwise, by hand:
 

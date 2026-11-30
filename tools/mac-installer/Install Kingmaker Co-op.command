@@ -78,8 +78,16 @@ else
     if grep -q "$MARK" "$EXE" 2>/dev/null; then
         say "The starter is already in place."
     else
-        [ -f "$EXE-original" ] && fail "found an old $EXE-original; run the uninstaller first."
-        mv "$EXE" "$EXE-original" || fail "could not rename the game's program file"
+        # A Steam update or "Verify integrity" puts the game's program back in place of the starter and leaves the
+        # old copy kept here. The program now in place is the current one: it replaces the old copy.
+        if [ -f "$EXE-original" ]; then
+            if cmp -s "$EXE" "$EXE-original"; then
+                say "The starter had been undone (a Steam update or Verify integrity); the old copy of the game's program is the same as the one in place."
+            else
+                say "The game's program was replaced by Steam (an update or Verify integrity); using the new one."
+            fi
+        fi
+        mv -f "$EXE" "$EXE-original" || fail "could not rename the game's program file"
         cp -f "$PAYLOAD/loader/Kingmaker-starter" "$EXE" || { mv "$EXE-original" "$EXE"; fail "could not place the starter"; }
         chmod +x "$EXE" "$EXE-original"
     fi
