@@ -221,6 +221,7 @@ namespace KingmakerCoop
             LeaveTick();
             PrecheckTick();
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); }
+            try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
             bool inGame = InGame;
             if (inGame) TraceFlags();
             try { DlgmenuTick(session, inGame); } catch (Exception ex) { Once("dlgmenu-tick", "Co-op: conversation end watcher failed: " + ex.Message); }
@@ -2613,6 +2614,7 @@ namespace KingmakerCoop
             { string guard = GuardBotAction(w, session); if (guard != null) return guard; }
             { string hookcheck = HookcheckBotAction(w); if (hookcheck != null) return hookcheck; }
             { string blackbox = BlackboxBotAction(w, session); if (blackbox != null) return blackbox; }
+            { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;

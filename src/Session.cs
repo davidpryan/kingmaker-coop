@@ -555,6 +555,7 @@ namespace KingmakerCoop
             _pauseEchoes = 0;
             ResetRecover();
             ResetLoadPause();
+            PauseByNotice = ""; _pauseByAt = -1000;   // thread "whopaused"
             ResetTime();
             HostArea = "";
             Status = "Offline";
@@ -975,6 +976,7 @@ namespace KingmakerCoop
                 case MsgType.Pause:
                     // A player's own pause: from now on it is theirs, and the end of a loading pause leaves it alone.
                     if (m.Paused && _loadPauseOwned) { _loadPauseOwned = false; LoadPauseSay("Co-op: " + player.Name + " paused during the loading pause; the game stays paused until someone unpauses it"); }
+                    NotePauseBy(player.Id, m.Paused);   // thread "whopaused" (#35): before ApplyPause, which changes the game
                     ApplyPause(m.Paused);
                     m.PlayerId = player.Id;
                     ToPlayers(Protocol.Encode(m));   // the sender too: its echo tells it the host's order of events (see _pauseEchoes)
@@ -1097,6 +1099,7 @@ namespace KingmakerCoop
                             break;
                         }
                     }
+                    if (m.PlayerId != LocalId) NotePauseBy(m.PlayerId, m.Paused);   // thread "whopaused" (#35)
                     ApplyPause(m.Paused);
                     break;
 
@@ -1326,6 +1329,40 @@ namespace KingmakerCoop
             while (n < version.Length && (char.IsLetterOrDigit(version[n]) || version[n] == '.')) n++;
             return version.Substring(0, n).TrimEnd('.');
         }
+
+        // ---- who paused (thread "whopaused", issue #35, the naming part)
+        //
+        // Any copy's pause pauses every copy. When a pause change made by another player arrives and changes this
+        // copy's game, PauseByNotice says who ("Paused by Host", "Unpaused by P2") and PauseBySerial counts up, so the
+        // game layer shows it once on screen. Not said for the host's own loading pause or its end (its note, sent just
+        // before, already says why), nor while this copy is out of the game. Why the other copy paused (a key, the game's
+        // auto-pause, focus loss) is not known here: the Pause message has no room for it.
+
+        /// <summary>"Paused by Host" / "Unpaused by P2" ("" until a pause change by someone else arrived).</summary>
+        public string PauseByNotice { get; private set; } = "";
+        /// <summary>Counts each new PauseByNotice (the game layer shows each once).</summary>
+        public int PauseBySerial { get; private set; }
+        double _pauseByAt = -1000, _loadNoteAt = -1000;
+
+        void NotePauseBy(int playerId, bool paused)
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.WhoPaused) || !_game.InGame || _game.Paused == paused) return;
+            if (_now - _loadNoteAt < 3 && !string.IsNullOrEmpty(LoadPauseNotice)) return;   // the host's loading pause or its end: its note says why
+            string who = playerId == HostId && Mode == SessionMode.Client ? HostName() : PlayerName(playerId);
+            PauseByNotice = (paused ? "Paused by " : "Unpaused by ") + who;
+            PauseBySerial++;
+            _pauseByAt = _now;
+            _game.Log("Co-op: " + PauseByNotice);
+        }
+
+        string HostName()
+        {
+            var p = Players == null ? null : Players.FirstOrDefault(x => x.Id == HostId);
+            return p != null && !string.IsNullOrEmpty(p.Name) ? p.Name : "the host";
+        }
+
+        /// <summary>Seconds since the last PauseByNotice (large when none).</summary>
+        public double PauseBySeconds { get { return _now - _pauseByAt; } }
 
         double _pauseNoteAt = -1000;
         void PauseNote(string text)
@@ -2234,6 +2271,7 @@ namespace KingmakerCoop
             text = text ?? "";
             if (text.Length > 200) text = text.Substring(0, 200);
             LoadPauseNotice = text;
+            _loadNoteAt = _now;   // thread "whopaused": the pause that follows is the host's loading pause, already explained
             if (text != "") _game.Log("Co-op (host): " + text);
         }
 
@@ -4498,6 +4536,8 @@ namespace KingmakerCoop
             Stash = "stash", Portraits = "portraits", Traps = "traps", Floors = "floors", Turns = "turns", VendorStock = "vendorstock",
             VendorPrice = "vendorprice", DlcItems = "dlcitems", Repair = "repair", Kingdom = "kingdom", Autonomy = "autonomy", SummonIds = "summonids", Recording = "recording",
             Toggles = "toggles";
+        /// <summary>Thread "whopaused" (#35): name who paused or unpaused, on screen.</summary>
+        public const string WhoPaused = "whopaused";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -4527,6 +4567,7 @@ namespace KingmakerCoop
             F(Autonomy, "Log what this copy runs by itself", "client", "writes logs/autonomy-*.txt (changes nothing in the game); off: no log"),
             F(SummonIds, "Host's ids for summons", "client", "the host's summons get the host's id here; off: they get their own id and an alias as before"),
             F(Toggles, "Toggle abilities reach the host", "both", "Power Attack, Rage, performances and other toggles a player switches are switched on the host too; off: they stay on your copy only (the host's buffs take them off again)"),
+            F(WhoPaused, "Say who paused", "both", "when another player's pause or unpause reaches your game, one line on screen says who (report only); off: only the pause itself"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>
