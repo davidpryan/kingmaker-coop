@@ -110,25 +110,59 @@ namespace KingmakerCoop.Net
         /// <summary>For tests: seconds on this transport's clock.</summary>
         double Now { get { return _clock.Elapsed.TotalSeconds; } }
 
-        P2PTransport(IP2PBackend steam, bool isHost, string modTag)
+        // Issue #121: the lobby carries the host's mod version and whether other versions are let in, so a joiner
+        // with another version is told before it contacts the host. Plain strings: this file stays free of game types.
+        readonly string _modVersion;
+        bool _allowOtherVersions;
+        public const string LobbyVersionKey = "modversion", LobbyOtherVersionsKey = "othermods", LobbyProtocolKey = "protocol";
+
+        /// <summary>
+        /// Host: other versions of the mod are let in (the host's tick box, which can change while hosting). Written
+        /// to the lobby now when it exists and the value changed, otherwise when the lobby is created.
+        /// </summary>
+        public void SetAllowOtherVersions(bool allow)
+        {
+            if (_allowOtherVersions == allow) return;
+            _allowOtherVersions = allow;
+            if (_isHost && _lobby != 0 && !_disposed) _steam.SetLobbyData(_lobby, LobbyOtherVersionsKey, allow ? "1" : "0");
+        }
+
+        /// <summary>
+        /// Joiner: why this lobby should not be joined, or null. Read from the lobby's data before anything is sent
+        /// to the host. Empty data (a host too old to write it, or data Steam has not delivered) refuses nobody:
+        /// the host's own check at Hello still applies.
+        /// </summary>
+        public static string LobbyRefusal(string myVersion, int myProtocol, string lobbyVersion, string lobbyProtocol, string lobbyOtherVersions)
+        {
+            string mine = (myVersion ?? "").Trim(), host = (lobbyVersion ?? "").Trim(), proto = (lobbyProtocol ?? "").Trim();
+            int p;
+            if (proto != "" && int.TryParse(proto, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out p) && p != myProtocol)
+                return Protocol.ProtocolRefusalText(host, p, mine, myProtocol);
+            if (host == "" || mine == "" || host == mine || lobbyOtherVersions == "1") return null;
+            return Protocol.ModVersionRefusalText(host, mine);
+        }
+
+        P2PTransport(IP2PBackend steam, bool isHost, string modTag, string modVersion = "", bool allowOtherVersions = false)
         {
             _steam = steam;
             _isHost = isHost;
             _modTag = modTag;
+            _modVersion = (modVersion ?? "").Trim();
+            _allowOtherVersions = allowOtherVersions;
             _myRun = (uint)new Random(Guid.NewGuid().GetHashCode()).Next(1, int.MaxValue);
             _startedAt = Now;
         }
 
-        public static P2PTransport Host(IP2PBackend steam, string modTag)
+        public static P2PTransport Host(IP2PBackend steam, string modTag, string modVersion = "", bool allowOtherVersions = false)
         {
-            var t = new P2PTransport(steam, true, modTag);
+            var t = new P2PTransport(steam, true, modTag, modVersion, allowOtherVersions);
             steam.CreateLobby(MaxPlayers);
             return t;
         }
 
-        public static P2PTransport Join(IP2PBackend steam, ulong lobby, string modTag)
+        public static P2PTransport Join(IP2PBackend steam, ulong lobby, string modTag, string modVersion = "")
         {
-            var t = new P2PTransport(steam, false, modTag);
+            var t = new P2PTransport(steam, false, modTag, modVersion);
             steam.JoinLobby(lobby);
             return t;
         }
@@ -254,7 +288,9 @@ namespace KingmakerCoop.Net
             if (_isHost)
             {
                 _steam.SetLobbyData(_lobby, "mod", _modTag);
-                _steam.SetLobbyData(_lobby, "protocol", Protocol.Version.ToString());
+                _steam.SetLobbyData(_lobby, LobbyProtocolKey, Protocol.Version.ToString());
+                if (_modVersion != "") _steam.SetLobbyData(_lobby, LobbyVersionKey, _modVersion);
+                _steam.SetLobbyData(_lobby, LobbyOtherVersionsKey, _allowOtherVersions ? "1" : "0");
                 _steam.SetJoinable(_lobby);
                 _events.Enqueue(new NetEvent { Kind = NetEventKind.Info, Text = "Hosting through Steam - invite friends below" });
             }
@@ -264,6 +300,14 @@ namespace KingmakerCoop.Net
                 {
                     _gaveUp = true;
                     _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, Text = "Could not connect: that Steam lobby is not a game of this mod" });
+                    return;
+                }
+                // Issue #121: another mod version (or protocol) is said here, before anything goes to the host.
+                string refusal = LobbyRefusal(_modVersion, Protocol.Version, _steam.GetLobbyData(_lobby, LobbyVersionKey), _steam.GetLobbyData(_lobby, LobbyProtocolKey), _steam.GetLobbyData(_lobby, LobbyOtherVersionsKey));
+                if (refusal != null)
+                {
+                    _gaveUp = true;
+                    _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, Text = "Not joined: " + refusal });
                     return;
                 }
                 _host = _steam.LobbyOwner(_lobby);

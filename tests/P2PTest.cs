@@ -155,6 +155,60 @@ static class P2PTest
         Check(c.Mode == SessionMode.Offline && c.Status.Contains("not a game of this mod"), "a lobby from another mod is refused (" + c.Status + ")");
         var d = new Session(new FakeGame("p2p-d")); d.Join(P2PTransport.Join(new FakeSteam(hub, 5), 424242, "TestMod"), "Dan", "Joining..."); Pump(d);
         Check(d.Mode == SessionMode.Offline && d.Status.Contains("refused the lobby"), "a closed lobby is reported (" + d.Status + ")");
+        // issue #121: the lobby carries the host's mod version; a joiner with another one is told before contacting the host
+        {
+            Check(P2PTransport.LobbyRefusal("0.8.2", 17, "0.8.2", "17", "0") == null && P2PTransport.LobbyRefusal("0.8.1", 17, "", "", "") == null && P2PTransport.LobbyRefusal("0.8.1", 17, "", "17", "") == null
+                && P2PTransport.LobbyRefusal("", 17, "0.8.2", "17", "0") == null && P2PTransport.LobbyRefusal("0.8.1", 17, "0.8.2", "17", "1") == null && P2PTransport.LobbyRefusal("0.8.1", 17, "0.8.2", "nonsense", "1") == null,
+                "lobby: the same version, an older host without the data, an unknown own version and an allowing host refuse nobody");
+            string r1 = P2PTransport.LobbyRefusal("0.8.1", 17, "0.8.2", "17", "0"), r2 = P2PTransport.LobbyRefusal("0.5.0", 16, "0.8.2", "17", "1"), r3 = P2PTransport.LobbyRefusal("0.9.0", 18, "", "17", "");
+            Check(r1 == Protocol.ModVersionRefusalText("0.8.2", "0.8.1") && r1.StartsWith("the host runs co-op mod 0.8.2, you run 0.8.1: install the same version"), "lobby: another version is refused in the host's own words (" + r1 + ")");
+            Check(r2 != null && r2.Contains("co-op mod 0.8.2 (protocol 17)") && r2.Contains("is 0.5.0 (protocol 16), an older build") && r2.Contains("install the same zip") && r3 != null && r3.Contains("a newer build") && r3.StartsWith("the host runs co-op mod (protocol 17)"),
+                "lobby: another protocol is refused even when the host lets other versions in (" + r2 + ")");
+
+            var hub2 = new FakeSteamHub();
+            var vhs = new FakeSteam(hub2, 1);
+            var vhg = new FakeGame("p2p-vh") { ModVersion = "0.8.2" };
+            var vhost = new Session(vhg) { AutoSendSaves = false };
+            var vht = P2PTransport.Host(vhs, "TestMod", vhg.ModVersion, vhost.AllowOtherModVersions);
+            vhost.StartHost(vht, "Hosty", "Opening..."); Pump(vhost);
+            Check(vhs.GetLobbyData(vht.LobbyId, "modversion") == "0.8.2" && vhs.GetLobbyData(vht.LobbyId, "othermods") == "0" && vhs.GetLobbyData(vht.LobbyId, "protocol") == Protocol.Version.ToString(), "lobby: the host writes its mod version, protocol and 'other versions not allowed'");
+
+            var vg1 = new FakeGame("p2p-v1") { ModVersion = "0.8.1" };
+            var v1 = new Session(vg1);
+            int sendsBefore = hub2.Sends, heldBefore = vhs.Held.Count + vhs.Inbox.Count;
+            v1.Join(P2PTransport.Join(new FakeSteam(hub2, 2), vht.LobbyId, "TestMod", vg1.ModVersion), "Val", "Joining..."); Pump(v1);
+            Check(v1.Mode == SessionMode.Offline && v1.Status.Contains("Not joined: the host runs co-op mod 0.8.2, you run 0.8.1") && v1.Status.Contains("install the same version"), "lobby: a joiner with another version is told at the lobby (" + v1.Status + ")");
+            Check(hub2.Sends == sendsBefore && vhs.Held.Count + vhs.Inbox.Count == heldBefore, "lobby: and nothing was sent to the host (" + (hub2.Sends - sendsBefore) + " packets)");
+            Pump(vhost);
+            Check(vhost.Players.Count == 1 && vhost.Warnings.Count == 0 && !hub2.Lobbies[vht.LobbyId].Contains(2UL), "lobby: the host never hears of that joiner, and the joiner left the lobby");
+
+            // the host ticks "let another version join" while hosting: the lobby data follows, and the same joiner gets in
+            vhost.AllowOtherModVersions = true; vht.SetAllowOtherVersions(true);
+            Check(vhs.GetLobbyData(vht.LobbyId, "othermods") == "1", "lobby: the tick box reaches the lobby data while hosting");
+            var v2 = new Session(vg1);
+            v2.Join(P2PTransport.Join(new FakeSteam(hub2, 3), vht.LobbyId, "TestMod", vg1.ModVersion), "Val", "Joining..."); Pump(vhost, v2);
+            Check(v2.Status == "Joined" && vhost.Players.Count == 2 && v2.MixedVersions, "lobby: with other versions allowed the joiner gets in and is told the versions differ (" + v2.Status + ")");
+            vht.SetAllowOtherVersions(false);
+            Check(vhs.GetLobbyData(vht.LobbyId, "othermods") == "0", "lobby: unticking is written too");
+            v2.Stop(); Pump(vhost);
+
+            // an older host: its lobby has no version data; the joiner goes on and the host's own check answers
+            hub2.Data[vht.LobbyId].Remove("modversion"); hub2.Data[vht.LobbyId].Remove("othermods"); hub2.Data[vht.LobbyId].Remove("protocol");
+            vhost.AllowOtherModVersions = false;
+            var v3 = new Session(vg1);
+            v3.Join(P2PTransport.Join(new FakeSteam(hub2, 4), vht.LobbyId, "TestMod", vg1.ModVersion), "Val", "Joining..."); Pump(vhost, v3);
+            Check(v3.Mode == SessionMode.Offline && v3.Status.Contains("the host runs co-op mod 0.8.2, you run 0.8.1") && !v3.Status.Contains("Not joined:"), "lobby: without lobby data the joiner contacts the host, which refuses as before (" + v3.Status + ")");
+            var vg4 = new FakeGame("p2p-v4") { ModVersion = "0.8.2" };
+            var v4 = new Session(vg4);
+            v4.Join(P2PTransport.Join(new FakeSteam(hub2, 5), vht.LobbyId, "TestMod", vg4.ModVersion), "Sam", "Joining..."); Pump(vhost, v4);
+            Check(v4.Status == "Joined", "lobby: an older host's lobby without the data is joined as before (" + v4.Status + ")");
+            // a lobby whose protocol differs
+            hub2.Data[vht.LobbyId]["protocol"] = (Protocol.Version + 1).ToString(); hub2.Data[vht.LobbyId]["modversion"] = "0.9.9";
+            var v5 = new Session(vg4);
+            v5.Join(P2PTransport.Join(new FakeSteam(hub2, 6), vht.LobbyId, "TestMod", vg4.ModVersion), "Pat", "Joining..."); Pump(v5);
+            Check(v5.Mode == SessionMode.Offline && v5.Status.Contains("Not joined: the host runs co-op mod 0.9.9 (protocol " + (Protocol.Version + 1) + ")") && v5.Status.Contains("an older build"), "lobby: another protocol in the lobby data is said at the lobby (" + v5.Status + ")");
+            v4.Stop(); vhost.Stop();
+        }
         hub.FailCreate = true;
         var e = new Session(new FakeGame("p2p-e")); e.StartHost(P2PTransport.Host(new FakeSteam(hub, 6), "TestMod"), "Eve", "Opening..."); Pump(e);
         Check(e.Mode == SessionMode.Offline && e.Status.Contains("could not create"), "failing to create a lobby is reported (" + e.Status + ")");

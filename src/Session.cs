@@ -972,7 +972,13 @@ namespace KingmakerCoop
                 if (known) return;
                 if (m.ProtocolVersion != Protocol.Version)
                 {
-                    NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = "Mod version mismatch (host uses protocol " + Protocol.Version + ")" }));
+                    // Issue #121: an old client cannot be changed, so the words it shows come from here; and the host
+                    // is told too (before, nobody arrived and nothing said why).
+                    string protoRefusal = Protocol.ProtocolRefusalText((_game.ModVersion ?? "").Trim(), Protocol.Version, "", m.ProtocolVersion);
+                    NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = protoRefusal }));
+                    string protoLine = "Refused a player: " + protoRefusal.Replace("your copy", "their copy");
+                    if (Warnings.Count < 20 && !Warnings.Contains(protoLine)) Warnings.Add(protoLine);   // once, however often that copy retries
+                    RefusalLog("refused connection " + conn + ": " + protoRefusal.Replace("your copy", "their copy"));
                     return;
                 }
                 string refusal = GameVersionRefusal(Clean(m.Text), m.GameVersion);
@@ -1544,7 +1550,7 @@ namespace KingmakerCoop
         {
             string mine = (_game.ModVersion ?? "").Trim(), theirs = ModVersionOf(hello);
             if (mine == "" || theirs == mine || AllowOtherModVersions) return null;
-            return "the host runs co-op mod " + mine + ", you run " + ShownVersion(theirs) + ": install the same version on both computers, then join again. (The host can let other versions in: \"Let a player with another version of this mod join\" in the host's mod window. Things will then go out of step in places.)";
+            return Protocol.ModVersionRefusalText(mine, theirs);   // the same words a Steam joiner reads from the lobby (issue #121)
         }
 
         void TellMixedVersions(int conn, PlayerInfo player, Message hello)
