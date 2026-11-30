@@ -669,7 +669,8 @@ static class LoopbackTest {
         }
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
-        return failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
+        int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
+        return rest + PhaseTest.Run();
     }
 }
 
@@ -1321,5 +1322,217 @@ static class FeedbackTest {
         Check(a.LastRefusal == "" && !a.RefusalRecent, "leaving clears the refusal");
         host.Stop(); b.Stop();
         _tag = "";
+    }
+}
+
+/// <summary>Session phases (thread "phases"): the transition table, the past phase bugs as checks, plain and under lag. Ports 48380-48399.</summary>
+static class PhaseTest {
+    static int failed;
+    static string _tag = "";
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[phases] " + _tag + what); if (!ok) failed++; }
+    static double Clock;
+    const float Dt = 0.05f;
+    static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); } }
+    /// <summary>Like Until, and says whether bad() was ever true on the way.</summary>
+    static bool UntilEver(Func<bool> done, Func<bool> bad, double seconds, params Session[] s) { bool seen = false; for (double t = 0; t < seconds && !done(); t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); seen |= bad(); } return seen; }
+    static CommandMsg Move(string unit) { return new CommandMsg { UnitId = unit, Kind = CommandKind.Move, HasPoint = true, X = 1 }; }
+    static Func<ITransport, ITransport> Lag(double lat, double jit, double loss, int seed) { if (lat <= 0) return null; return t => new LagTransport(t, lat, jit, loss, () => Clock, seed); }
+    static string Seq(List<SessionPhase> l) { return string.Join(" > ", l.Select(p => p.ToString()).ToArray()); }
+
+    public static int Run() {
+        // Every flow of the suites before this one ran through the phase table: none of them made an impossible change.
+        Check(PhaseMachine.TotalImpossible == 0 && PhaseMachine.TotalWarnings == 0,
+            "the flows of all earlier suites made no impossible phase change and broke no phase rule (" + PhaseMachine.TotalImpossible + " impossible, " + PhaseMachine.TotalWarnings + " warnings" + (PhaseMachine.FirstProblems.Count > 0 ? ": " + string.Join(" | ", PhaseMachine.FirstProblems.ToArray()) : "") + ")");
+        Console.WriteLine("phase changes seen in the earlier suites: " + string.Join("; ", PhaseMachine.SeenChanges.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + " x" + kv.Value).ToArray()));
+        int impossibleBefore = PhaseMachine.TotalImpossible, warningsBefore = PhaseMachine.TotalWarnings;
+        Table();
+        int deliberate = PhaseMachine.TotalImpossible - impossibleBefore;
+        impossibleBefore = PhaseMachine.TotalImpossible;
+        Joining(48380, 0, 0, 0, "");
+        Joining(48384, 0.2, 0.08, 0.10, "[200+-80 ms, 10% loss] ");
+        NotLetInYet(48388);
+        Reconnecting(48390, 0, 0, 0, "");
+        Reconnecting(48392, 0.2, 0.08, 0.10, "[200+-80 ms, 10% loss] ");
+        _tag = "";
+        Check(PhaseMachine.TotalImpossible == impossibleBefore && PhaseMachine.TotalWarnings == warningsBefore,
+            "the phase flows made no impossible change and broke no phase rule (" + (PhaseMachine.TotalImpossible - impossibleBefore) + " impossible, " + (PhaseMachine.TotalWarnings - warningsBefore) + " warnings; " + deliberate + " made on purpose by the table checks" + (PhaseMachine.FirstProblems.Count > 0 ? ": " + string.Join(" | ", PhaseMachine.FirstProblems.ToArray()) : "") + ")");
+        Console.WriteLine(failed == 0 ? "PHASES ALL PASSED" : "PHASES " + failed + " FAILED");
+        return failed;
+    }
+
+    static void Table() {
+        Func<SessionPhase, SessionPhase, bool> c = (a, b) => PhaseRules.Allowed(a, b, false);
+        Func<SessionPhase, SessionPhase, bool> h = (a, b) => PhaseRules.Allowed(a, b, true);
+        Check(c(SessionPhase.Offline, SessionPhase.Connecting) && c(SessionPhase.Connecting, SessionPhase.AwaitingWelcome) && c(SessionPhase.AwaitingWelcome, SessionPhase.AtMenuWaitingForSave)
+            && c(SessionPhase.AtMenuWaitingForSave, SessionPhase.ReceivingSave) && c(SessionPhase.ReceivingSave, SessionPhase.LoadingHostSave) && c(SessionPhase.LoadingHostSave, SessionPhase.Settling)
+            && c(SessionPhase.Settling, SessionPhase.InStep) && c(SessionPhase.InStep, SessionPhase.StoryBusy) && c(SessionPhase.InStep, SessionPhase.Leaving) && c(SessionPhase.Leaving, SessionPhase.Offline),
+            "table: the usual way in (connect, let in, save, load, settle, play) and out (leave) is allowed");
+        // a message sent before the welcome was lost: nothing may be received or asked for before the host lets the player in
+        Check(!c(SessionPhase.AwaitingWelcome, SessionPhase.ReceivingSave) && !c(SessionPhase.AwaitingWelcome, SessionPhase.Resyncing) && !c(SessionPhase.Connecting, SessionPhase.InStep) && !c(SessionPhase.Offline, SessionPhase.InStep),
+            "table: before the welcome nothing is received or asked for, and nobody plays along without being let in");
+        Check(PhaseRules.IsJoining(SessionPhase.AwaitingWelcome) && PhaseRules.IsJoining(SessionPhase.Connecting) && PhaseRules.IsJoining(SessionPhase.Reconnecting) && !PhaseRules.IsJoined(SessionPhase.AwaitingWelcome),
+            "table: connecting, waiting for the welcome and reconnecting count as still joining (orders run locally then, nothing is sent)");
+        // a stale save run or a reset of the settle clock would show as these
+        Check(!c(SessionPhase.InStep, SessionPhase.LoadingHostSave) && !c(SessionPhase.AtMenuWaitingForSave, SessionPhase.LoadingHostSave) && !c(SessionPhase.InStep, SessionPhase.Settling) && !c(SessionPhase.AtMenuWaitingForSave, SessionPhase.InStep),
+            "table: a load only follows a received save; settling only follows coming into the game; arriving always settles first");
+        Check(!c(SessionPhase.InStep, SessionPhase.Offline) && !c(SessionPhase.InStep, SessionPhase.AwaitingWelcome) && c(SessionPhase.Leaving, SessionPhase.Reconnecting) && c(SessionPhase.Reconnecting, SessionPhase.Offline) && !c(SessionPhase.Leaving, SessionPhase.InStep),
+            "table: a session ends only through Leaving; reconnecting ends in Offline or in the game");
+        Check(h(SessionPhase.Offline, SessionPhase.Joining) && h(SessionPhase.Joining, SessionPhase.SendingSave) && h(SessionPhase.SendingSave, SessionPhase.PlayerLoading) && h(SessionPhase.PlayerLoading, SessionPhase.Settling)
+            && !h(SessionPhase.InStep, SessionPhase.Joining) && !h(SessionPhase.Joining, SessionPhase.PlayerLoading) && !h(SessionPhase.Leaving, SessionPhase.InStep) && !h(SessionPhase.InStep, SessionPhase.Offline),
+            "table, host's view: join, save sent, loading, back; joining happens once, and a player who left is gone");
+        Check(PhaseRules.IsPlayerBusyLoading(SessionPhase.Joining) && PhaseRules.IsPlayerBusyLoading(SessionPhase.SendingSave) && PhaseRules.IsPlayerBusyLoading(SessionPhase.PlayerLoading) && !PhaseRules.IsPlayerBusyLoading(SessionPhase.InStep) && !PhaseRules.IsPlayerBusyLoading(SessionPhase.StoryBusy),
+            "table: the test bot waits while a player joins, is sent a save or loads, not while they play");
+        SessionPhase parsed;
+        Check(PhaseRules.TryParse("instep", out parsed) && parsed == SessionPhase.InStep && !PhaseRules.TryParse("dancing", out parsed) && !PhaseRules.TryParse("", out parsed), "table: phase names are read in any letter case; unknown ones are refused");
+
+        // one change method: logs, counts, keeps the impossible ones, rate-limits
+        var lines = new List<string>();
+        var gate = new PhaseLogGate();
+        var m = new PhaseMachine("", false, lines.Add, gate, 0);
+        m.Move(SessionPhase.Connecting, "test", 0); m.Move(SessionPhase.AwaitingWelcome, "test", 0.1); m.Move(SessionPhase.InStep, "let in", 0.2);
+        Check(lines.Count == 3 && lines[2] == "Co-op: phase: AwaitingWelcome -> InStep (let in)" && m.Changes == 3 && m.Impossible == 0 && !m.Move(SessionPhase.InStep, "again", 0.3),
+            "machine: each change is one line 'phase: A -> B (why)'; staying in a phase is no change (" + (lines.Count > 2 ? lines[2] : "") + ")");
+        m.Move(SessionPhase.LoadingHostSave, "a load without a save", 0.4);
+        Check(m.Impossible == 1 && m.Current == SessionPhase.LoadingHostSave && lines.Last().StartsWith("Co-op: phase warning: impossible change, phase: InStep -> LoadingHostSave") && m.History.Last().StartsWith("!"),
+            "machine: an impossible change is made anyway, counted, logged as a warning and marked in the history (" + lines.Last() + ")");
+        lines.Clear();
+        for (int i = 0; i < 200; i++) m.Move(i % 2 == 0 ? SessionPhase.StoryBusy : SessionPhase.InStep, "flapping", 1 + i * 0.01);
+        Check(lines.Count <= 3 && m.Changes == 204, "machine: 200 changes back and forth within two seconds write at most one line per kind of change (" + lines.Count + " lines for 3 kinds)");
+        m.Move(SessionPhase.StoryBusy, "after a while", 20); m.Move(SessionPhase.InStep, "after a while", 20.1);
+        Check(lines.Count >= 3 && lines.Any(l => l.Contains("more phase lines not shown")), "machine: the next line after a quiet spell says how many were not shown (" + lines.Last() + ")");
+        var other = new PhaseMachine("Ann", true, lines.Add, new PhaseLogGate(), 0);
+        other.Move(SessionPhase.Joining, "joined", 0);
+        Check(lines.Last() == "Co-op: phase of Ann: Offline -> Joining (joined)", "machine: the host's view of a player names the player (" + lines.Last() + ")");
+    }
+
+    /// <summary>
+    /// A newcomer at the menu while the host cannot save, through to playing; then a resync asked for with the button
+    /// while the story moves on; then a long loading screen. Past bugs: a host loading into combat while its client sat
+    /// at the menu with nothing in the log; a newcomer waiting while the host could not save; the bot stepping during a
+    /// loading screen; a pause race on arrival; one save asked for twice.
+    /// </summary>
+    static void Joining(int port, double lat, double jit, double loss, string tag) {
+        _tag = tag;
+        var hg = new FakeGame("ph-host" + port); var cg = new FakeGame("ph-c" + port);
+        File.WriteAllBytes(Path.Combine(hg.SaveFolder, "Manual_1.zks"), new byte[] { 1, 2, 3, 4, 5 });
+        hg.CanSave = false;            // a fight: the game refuses to save
+        hg.Paused = true;              // and the host has paused it
+        cg.InGame = false;             // the newcomer is at the main menu
+        cg.OnLoad = () => { cg.InGame = true; cg.AreaId = hg.AreaId; cg.StoryFlag = hg.StoryFlag; };
+        var host = new Session(hg) { WrapTransport = Lag(lat, jit, loss, port) };
+        var c = new Session(cg) { WrapTransport = Lag(lat, jit, loss, port + 1) };
+        var mine = new List<SessionPhase>(); var view = new List<SessionPhase>();
+        c.PhaseChanged = (who, from, to, why) => { if (who == -1) mine.Add(to); };
+        host.PhaseChanged = (who, from, to, why) => { if (who > 0) view.Add(to); };
+        host.StartHost(port, "Hosty");
+        Check(host.Phase == SessionPhase.Hosting && host.PlayerPhases.Count == 0, "the host's own phase is Hosting (" + host.PhaseSummary() + ")");
+        c.Join("127.0.0.1", port, "Cleo");
+        Check(c.Phase == SessionPhase.Connecting, "joining starts in Connecting");
+        Until(() => c.Welcomed, 15, host, c); Run(2, host, c);
+        Check(c.Phase == SessionPhase.AtMenuWaitingForSave && host.PlayerPhase(c.LocalId) == SessionPhase.Joining && host.AnyPlayerBusyLoading,
+            "a newcomer at the menu: AtMenuWaitingForSave here, Joining in the host's view (" + c.Phase + ", " + host.PhaseSummary() + ")");
+        Check(cg.Logs.Any(l => l == "Co-op: phase: AwaitingWelcome -> AtMenuWaitingForSave (not in a game (main menu or loading screen); waiting for the host's save)")
+            && hg.Logs.Any(l => l.StartsWith("Co-op: phase of Cleo: Offline -> Joining")),
+            "both logs say so (it used to sit at the menu with nothing in the log)");
+        Check(host.SyncLight.Level == 2 && host.SyncLight.Text.Contains("Cleo loading") && TestBot.PhaseAction(new[] { "phase", "InStep" }, host).StartsWith("fail"),
+            "the host's light shows the newcomer as loading; the bot's 'phase InStep' fails (" + host.SyncLight.Text + ")");
+
+        // The host cannot save; after ten seconds it sends the newest save there is. The bot must wait all along.
+        bool steppable = UntilEver(() => c.Phase == SessionPhase.Settling || c.Phase == SessionPhase.InStep, () => !host.AnyPlayerBusyLoading && !host.HandoffPending && c.Phase != SessionPhase.Settling && c.Phase != SessionPhase.InStep, 60, host, c);
+        Check(c.Phase == SessionPhase.Settling && cg.Loads == 1 && hg.Logs.Any(l => l.Contains("sending the newest existing save so the newcomer need not wait")),
+            "the newcomer got the newest existing save while the host could not save, loaded it and arrived (" + c.Phase + ", " + cg.Loads + " load)");
+        Check(!steppable, "the host's view never let the bot step while the newcomer was without a save, being sent one or loading");
+        int a = mine.IndexOf(SessionPhase.AtMenuWaitingForSave), r = mine.IndexOf(SessionPhase.ReceivingSave), l2 = mine.IndexOf(SessionPhase.LoadingHostSave), st = mine.IndexOf(SessionPhase.Settling);
+        Check(mine.Take(2).SequenceEqual(new[] { SessionPhase.Connecting, SessionPhase.AwaitingWelcome }) && a >= 0 && a < r && r < l2 && l2 < st,
+            "the client passed Connecting > AwaitingWelcome > AtMenuWaitingForSave > ReceivingSave > LoadingHostSave > Settling (" + Seq(mine) + ")");
+        Check(view.First() == SessionPhase.Joining && view.Contains(SessionPhase.SendingSave) || view.Contains(SessionPhase.PlayerLoading),
+            "the host's view passed Joining, then a save on its way or loading (" + Seq(view) + ")");
+        Check(cg.Paused && hg.Paused, "on arrival the newcomer takes the host's pause and does not push its own (both paused)");
+        Until(() => c.Phase == SessionPhase.InStep && host.PlayerPhase(c.LocalId) == SessionPhase.InStep, 40, host, c);
+        Check(c.Phase == SessionPhase.InStep && host.PlayerPhase(c.LocalId) == SessionPhase.InStep && !host.AnyPlayerBusyLoading && TestBot.PhaseAction(new[] { "phase", "InStep" }, host).StartsWith("ok") && TestBot.PhaseAction(new[] { "phase", "instep" }, c).StartsWith("ok"),
+            "after settling both sides say InStep, and the bot's 'phase InStep' passes on both (" + host.PhaseSummary() + " | " + c.PhaseSummary() + ")");
+        Check(c.PlayerPhase(Session.HostId) == SessionPhase.Hosting && c.PlayerPhase(c.LocalId) == SessionPhase.InStep && host.PlayerPhase(Session.HostId) == SessionPhase.Hosting, "each side can ask for the other's phase");
+        hg.Paused = false; cg.Paused = false; Run(2, host, c);
+
+        // One save asked for twice: the player asks with the button; the story moves on while the host cannot save.
+        int asked = hg.Logs.Count(x => x.EndsWith("asked for a fresh save"));
+        Func<int> autoAsks = () => cg.Logs.Count(x => x.StartsWith("Story state differs from the host's; asking for its save"));
+        int autoBefore = autoAsks();
+        c.SendResync();
+        Check(c.Phase == SessionPhase.Resyncing && c.SyncLight.Text.EndsWith("waiting for the host's save"), "a resync asked for with the button: Resyncing (" + c.SyncLight.Text + ")");
+        hg.StoryFlag = "moved on";
+        Run(35, host, c);
+        Check(autoAsks() == autoBefore && hg.Logs.Count(x => x.EndsWith("asked for a fresh save")) == asked + 1 && c.Phase == SessionPhase.Resyncing,
+            "while it waits, the story difference does not ask for the same save again (fixed: it asked a second time) (" + (autoAsks() - autoBefore) + " more asked by the client, " + (hg.Logs.Count(x => x.EndsWith("asked for a fresh save")) - asked) + " heard by the host)");
+        hg.CanSave = true;
+        Until(() => cg.Loads == 2 && c.Phase == SessionPhase.InStep, 90, host, c);
+        Check(cg.Loads == 2 && cg.StoryFlag == "moved on" && c.Phase == SessionPhase.InStep && hg.Logs.Count(x => x.EndsWith("asked for a fresh save")) == asked + 1,
+            "the one save came, was loaded once, and the client is in step again (" + cg.Loads + " loads, " + c.Phase + ")");
+
+        // A long loading screen that the host is not waiting for (no save due): the keep-alive still says so.
+        cg.InGame = false;
+        Until(() => host.PlayerPhase(c.LocalId) == SessionPhase.PlayerLoading, 10, host, c);
+        Check(host.PlayerPhase(c.LocalId) == SessionPhase.PlayerLoading && host.AnyPlayerBusyLoading && !host.HandoffPending,
+            "a player in a loading screen the host did not cause: PlayerLoading, and the bot waits although no save is pending (" + host.PhaseSummary() + ")");
+        cg.InGame = true;
+        Until(() => host.PlayerPhase(c.LocalId) == SessionPhase.InStep, 40, host, c);
+        Check(host.PlayerPhase(c.LocalId) == SessionPhase.InStep && mine.Last() == SessionPhase.InStep, "back from it, through Settling, to InStep (" + Seq(mine.Skip(Math.Max(0, mine.Count - 3)).ToList()) + ")");
+        Check(c.ImpossiblePhaseChanges == 0 && host.ImpossiblePhaseChanges == 0 && c.PhaseWarnings == 0 && host.PhaseWarnings == 0 && c.PhaseChanges > 8,
+            "no impossible change and no broken phase rule on either side (" + c.PhaseSummary() + ")");
+
+        // Stopping from the middle of things ends in Offline on both sides (camping flags were once left set).
+        int id = c.LocalId;
+        c.Stop();
+        Check(c.Phase == SessionPhase.Offline && mine[mine.Count - 2] == SessionPhase.Leaving && !c.HostDecidesOutcomes && c.SyncLight.Level == 0, "the client stops through Leaving to Offline");
+        Until(() => host.PlayerPhases.Count == 0, 10, host);
+        Check(host.PlayerPhases.Count == 0 && view.Last() == SessionPhase.Leaving && host.PlayerPhase(id) == SessionPhase.Offline, "the host's view of the player ends in Leaving and is dropped (" + Seq(view) + ")");
+        host.Stop();
+        Check(host.Phase == SessionPhase.Offline && host.ImpossiblePhaseChanges == 0, "the host stops to Offline");
+    }
+
+    /// <summary>A host that never lets the player in. Past bug: a still-joining client was blocked from talking, potions, exits.</summary>
+    static void NotLetInYet(int port) {
+        _tag = "";
+        var silent = new Transport(); silent.Listen(port);
+        var cg = new FakeGame("ph-quiet"); var c = new Session(cg);
+        c.Join("127.0.0.1", port, "Dana");
+        Until(() => c.Phase == SessionPhase.AwaitingWelcome, 5, c);
+        int seen = 0; NetEvent e;
+        for (int i = 0; i < 50; i++) { silent.Poll(); while (silent.TryDequeue(out e)) if (e.Kind == NetEventKind.Data) seen++; c.Update(Dt); Thread.Sleep(2); }
+        Check(c.Phase == SessionPhase.AwaitingWelcome && seen == 1, "connected but not let in: AwaitingWelcome, and only the hello went out (" + seen + " messages)");
+        Check(c.OnLocalCommand("u-amiri", Move("u-amiri")) && c.OnLocalCommand("u-amiri", null) && !c.HostDecidesOutcomes,
+            "a still-joining client is not blocked: its orders and actions run here, and its own game decides outcomes");
+        c.SendGame("dialog.answer", new Dictionary<string, string> { { "x", "1" } }); c.SendBot("hello");
+        for (int i = 0; i < 50; i++) { silent.Poll(); while (silent.TryDequeue(out e)) if (e.Kind == NetEventKind.Data) seen++; c.Update(Dt); Thread.Sleep(2); }
+        Check(seen == 1 && c.SyncLight.Text == "Co-op: joining..." && TestBot.PhaseAction(new[] { "phase", "AwaitingWelcome" }, c).StartsWith("ok"),
+            "nothing is sent to a host that has not let the player in (a message then used to be lost); the light says joining (" + seen + ")");
+        c.Stop(); silent.Dispose();
+        Check(c.Phase == SessionPhase.Offline && c.ImpossiblePhaseChanges == 0 && c.PhaseWarnings == 0 && c.PhaseHistory.Count == 4,
+            "stopping: AwaitingWelcome > Leaving > Offline (" + string.Join(" | ", c.PhaseHistory.ToArray()) + ")");
+    }
+
+    /// <summary>A host that vanishes. Past bug: a stale run file kept a copy trying to join for 15 minutes.</summary>
+    static void Reconnecting(int port, double lat, double jit, double loss, string tag) {
+        _tag = tag;
+        var hg = new FakeGame("ph-rh" + port); var cg = new FakeGame("ph-rc" + port);
+        var host = new Session(hg) { AutoSendSaves = false, WrapTransport = Lag(lat, jit, loss, port) };
+        host.StartHost(port, "Hosty");
+        MuteNet current = null;
+        Func<ITransport> connect = () => { var t = new Transport(); t.Connect("127.0.0.1", port); current = new MuteNet(t); return current; };
+        var c = new Session(cg) { HostLostSeconds = 6, RejoinFirstSeconds = 1, RejoinEverySeconds = 3, RejoinForSeconds = 15, RejoinAttemptSeconds = 4, WrapTransport = Lag(lat, jit, loss, port + 1) };
+        c.Join(connect(), "Finn", "Connecting...", connect, "127.0.0.1:" + port);
+        Until(() => c.Phase == SessionPhase.InStep, 20, host, c);
+        Check(c.Phase == SessionPhase.InStep && host.PlayerPhase(c.LocalId) == SessionPhase.InStep, "already in the host's area: straight to InStep, no save (" + c.PhaseSummary() + ")");
+        current.Muted = true; host.Stop();   // the host is gone and its goodbye never arrives
+        Until(() => c.Phase == SessionPhase.Reconnecting, 20, c);
+        Check(c.Phase == SessionPhase.Reconnecting && c.SyncLight.Level == 3 && !c.HostDecidesOutcomes, "silence: Reconnecting, red light, and this copy plays on its own (" + c.SyncLight.Text + ")");
+        bool left = UntilEver(() => c.Phase == SessionPhase.Offline, () => c.Phase != SessionPhase.Reconnecting && c.Phase != SessionPhase.Offline, 40, c);
+        Check(c.Phase == SessionPhase.Offline && !c.Rejoining && !left && c.RejoinAttempts >= 2,
+            "reconnecting is given up after its time limit and ends in Offline, never anything else on the way (" + c.RejoinAttempts + " attempts)");
+        Run(10, c);
+        Check(c.Phase == SessionPhase.Offline && c.Mode == SessionMode.Offline && c.ImpossiblePhaseChanges == 0 && c.PhaseWarnings == 0,
+            "and stays Offline: no endless joining (" + c.PhaseSummary() + ")");
+        c.Stop();
     }
 }

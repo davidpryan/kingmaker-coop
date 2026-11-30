@@ -27,6 +27,8 @@ namespace KingmakerCoop
     /// Every run ends with METRICS lines (per minute of run time, host and client, whole run and per scenario).
     /// Actions: move <unit> <dx> <dz>, attack <unit>, loot-body <unit>, loot-chest <unit>, take-all,
     ///          unequip <unit>, reequip, pause, unpause, and for the host only: assign <unit> C|H, handoff.
+    ///          phase [expected]: the session's phases (thread "phases"); with a phase name it fails unless this copy
+    ///          (a client) or every player as the host sees them (the host; Hosting/HostLoading: the host itself) is in it.
     /// <unit> is a party member's name or its number in the party list (0 = first).
     /// </summary>
     /// <summary>What the bot needs from the running game. Implemented by GameBridge; faked in the tests.</summary>
@@ -293,7 +295,9 @@ namespace KingmakerCoop
             else if (_clock - _lastInGame > 60) { Record(false, "the host has been out of the game for a minute before step " + _step); Finish(false); return; }
             if (_clock < _nextAt) return;
             // Never act while a save is on its way to the client or being loaded there: the step would hit a loading screen.
-            if (_session.HandoffPending && _clock - _busySince < 240) { _quietSince = _clock; return; }
+            // The players' phases also cover a player still loading after the host stopped waiting for their Ready
+            // (a 150 s loading screen was seen) and one loading for another reason (thread "phases").
+            if ((_session.HandoffPending || _session.AnyPlayerBusyLoading) && _clock - _busySince < 240) { _quietSince = _clock; return; }
             if (_clock - _quietSince < 3) return;
             _busySince = _clock;
             if (_step >= _script.Count) { _finishing = true; BeginMark(null); return; }
@@ -366,7 +370,7 @@ namespace KingmakerCoop
                 return "ok: " + slot.Name + " now belongs to " + _session.PlayerName(owner);
             }
             if (w[0] == "handoff") { _session.RequestHandoff("the test asked for it"); return "ok: save requested"; }
-            return _game.BotAction(w, _session);
+            return PhaseAction(w, _session) ?? _game.BotAction(w, _session);
         }
 
         Net.PartySlot SlotFor(string unit)
@@ -452,7 +456,7 @@ namespace KingmakerCoop
                 if (p[0] == "do")
                 {
                     string result;
-                    try { result = _game.BotAction(p[2].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), _session); }
+                    try { string[] words = p[2].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); result = PhaseAction(words, _session) ?? _game.BotAction(words, _session); }
                     catch (Exception ex) { result = "fail: " + ex.Message; }
                     Say("step " + p[1] + ": " + p[2] + " -> " + result);
                     _session.SendBot("done|" + p[1] + "|" + result);
@@ -467,6 +471,28 @@ namespace KingmakerCoop
                 else if (p[0] == "end") { Say("the host finished the run: " + p[2]); Finish(true); }
             }
             if (_session.Mode == SessionMode.Offline && inPhase > 5) { Say("the session ended"); Finish(false); }
+        }
+
+        /// <summary>
+        /// Bot action "phase [expected]" (thread "phases"), on either copy. Without a name: "ok:" and the phases. With one:
+        /// a client passes when its own phase is that; the host when every player as it sees them is (Hosting and
+        /// HostLoading are checked against the host itself). Null for any other action.
+        /// </summary>
+        public static string PhaseAction(string[] w, Session session)
+        {
+            if (w == null || w.Length == 0 || w[0] != "phase") return null;
+            string summary = session.PhaseSummary();
+            if (w.Length < 2) return "ok: " + summary;
+            SessionPhase want;
+            if (!PhaseRules.TryParse(w[1], out want)) return "fail: unknown phase '" + w[1] + "'";
+            bool ok;
+            if (session.Mode == SessionMode.Host && want != SessionPhase.Hosting && want != SessionPhase.HostLoading)
+            {
+                var players = session.PlayerPhases;
+                ok = players.Count > 0 && players.Values.All(p => p == want);
+            }
+            else ok = session.Phase == want;
+            return (ok ? "ok: " : "fail: expected " + want + "; ") + summary;
         }
 
         // ---------------------------------------------------------------- end

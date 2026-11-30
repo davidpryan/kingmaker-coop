@@ -216,7 +216,7 @@ namespace KingmakerCoop
         /// True on a joined client: the host decides damage, healing and what non-party units do,
         /// so this machine must not apply its own results.
         /// </summary>
-        public bool HostDecidesOutcomes { get { return Mode == SessionMode.Client && _welcomed; } }
+        public bool HostDecidesOutcomes { get { return Mode == SessionMode.Client && PhaseRules.IsJoined(_phase.Current); } }
 
         string _localName = "Player";
         readonly Dictionary<string, int> _owners = new Dictionary<string, int>();
@@ -272,9 +272,21 @@ namespace KingmakerCoop
         double _watchHours = -1;
         bool _watchStoryBusy;
 
+        // ---- phases (thread "phases"): see the "phases" part near the end of this class
+        readonly PhaseLogGate _phaseGate = new PhaseLogGate();
+        PhaseMachine _phase;
+        readonly Dictionary<int, PhaseMachine> _playerPhases = new Dictionary<int, PhaseMachine>();   // host: player id -> the host's view
+        readonly Dictionary<int, SessionPhase> _reportedPhase = new Dictionary<int, SessionPhase>();  // host: player id -> what they last reported
+        readonly HashSet<int> _joining = new HashSet<int>();   // host: players who joined from elsewhere and have not been sent a save yet
+        readonly HashSet<int> _saveDelivered = new HashSet<int>();   // host: players the last save has been handed over to in full
+        bool _loadingHostSave, _loadSeenOut;                    // client: the host's save was handed to the game to load
+        double _loadStartedAt;
+        string _phaseSent = "";
+
         public Session(IGame game)
         {
             _game = game;
+            _phase = new PhaseMachine("", false, PhaseLog, _phaseGate, 0);
             Players = new List<PlayerInfo>();
             Party = new List<PartySlot>();
             Warnings = new List<string>();
@@ -328,6 +340,8 @@ namespace KingmakerCoop
             _lobbyDirty = true;
             Status = status;
             _game.Log("Hosting as " + _localName + " (" + status + ")");
+            _wasInGame = _game.InGame;   // the host's phase (Hosting or HostLoading) from the start; only clients use it to notice arriving
+            RefreshPhase();
         }
 
         /// <summary>Why the last attempt to join (or the last session) ended, kept after the window falls back to "Offline".</summary>
@@ -368,7 +382,7 @@ namespace KingmakerCoop
 
         void BeginJoin(ITransport connecting, string name, string status)
         {
-            Stop();
+            StopFor("joining again");
             _localName = Clean(name);
             _net = Wrapped(connecting);
             _game.KeepRunningInBackground(true);
@@ -377,6 +391,7 @@ namespace KingmakerCoop
             Status = status;
             LastProblem = "";
             _attemptStartedAt = _now;
+            RefreshPhase();
         }
 
         /// <summary>
@@ -395,8 +410,15 @@ namespace KingmakerCoop
         /// <summary>The transport in use, so the mod window can offer transport-specific buttons.</summary>
         public ITransport Net { get { return _net; } }
 
-        public void Stop()
+        public void Stop() { StopFor("stopped"); }
+
+        /// <summary>Stop the session; why goes into the phase log ("phase: InStep -> Leaving (why)").</summary>
+        void StopFor(string why)
         {
+            if (Mode != SessionMode.Offline) MoveOwnPhase(SessionPhase.Leaving, why);
+            foreach (KeyValuePair<int, PhaseMachine> kv in _playerPhases.ToList()) MovePlayerPhase(kv.Key, kv.Value, SessionPhase.Leaving, "the session stopped");
+            _playerPhases.Clear(); _reportedPhase.Clear(); _joining.Clear(); _saveDelivered.Clear();
+            _loadingHostSave = false; _phaseSent = "";
             ReleaseLoadPause();
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
             _byeReason = "";
@@ -428,6 +450,7 @@ namespace KingmakerCoop
             ResetTime();
             HostArea = "";
             Status = "Offline";
+            RefreshPhase();
         }
 
         // ---------------------------------------------------------------- ownership
@@ -468,7 +491,7 @@ namespace KingmakerCoop
         {
             LastVerdict = "no session";
             if (Mode == SessionMode.Offline) return true;
-            if (Mode == SessionMode.Client && !_welcomed) return true;
+            if (Mode == SessionMode.Client && PhaseRules.IsJoining(_phase.Current)) return true;   // still joining: nothing to relay to yet
             // Enemies and NPCs, and anything the rules force on a unit (attacks of opportunity, fleeing...),
             // are decided by the host alone, whoever owns the unit.
             if (!isPartyMember || (cmd != null && cmd.HostDecided))
@@ -500,9 +523,11 @@ namespace KingmakerCoop
             if (Mode == SessionMode.Offline || _net == null)
             {
                 if (Mode == SessionMode.Offline) { _now += dt; try { RejoinTick(); } catch (Exception ex) { _game.Log("Co-op: rejoin attempt failed: " + ex.Message); } }
+                RefreshPhase();
                 return;
             }
 
+            RefreshPhase();   // what changed between frames (a resync asked for by the game layer, a Stop)
             _net.Poll();
 
             // After a stall (loading screen, alt-tab) many corrections can be waiting. Only the newest matters.
@@ -517,6 +542,7 @@ namespace KingmakerCoop
                     _game.Log("Bad network event from connection " + e.ConnId + ": " + ex);
                     if (Mode == SessionMode.Host) _net.Disconnect(e.ConnId);
                 }
+                RefreshPhase();   // after every message, so a save that starts, ends and loads in one frame still passes each phase
             }
             if (Mode == SessionMode.Offline || _net == null) return;
 
@@ -585,6 +611,8 @@ namespace KingmakerCoop
                         ToPlayers(Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = _game.Snapshot(), HasClock = true, HostTime = _now, HostGameHours = SafeGameHours() }));
                 }
             }
+            if (Mode == SessionMode.Offline || _net == null) return;
+            PhaseFrameEnd();
         }
 
         /// <summary>
@@ -621,11 +649,11 @@ namespace KingmakerCoop
             bool inGame = _game.InGame;
             bool arrived = inGame && !_wasInGame;
             _wasInGame = inGame;
-            if (!inGame) return;
+            if (!inGame) { if (_loadingHostSave) _loadSeenOut = true; return; }
             if (Mode == SessionMode.Client && !_welcomed) return;
             if (arrived && Mode == SessionMode.Client)
             {
-                _arrivedAt = _now; _resyncAnswerDue = 0;
+                _arrivedAt = _now; _resyncAnswerDue = 0; _loadingHostSave = false;
                 _storyDiffStreak = 0;
                 _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
                 // Just finished loading: take the host's pause state instead of pushing this game's own onto everyone.
@@ -666,8 +694,8 @@ namespace KingmakerCoop
             {
                 case NetEventKind.Error:
                     _game.Log(e.Text);
-                    if (Mode == SessionMode.Client && !_welcomed) { Stop(); Status = e.Text; NoteProblem(e.Text); }
-                    else if (Mode == SessionMode.Host && _net.ConnectionCount == 0 && _connToPlayer.Count == 0 && e.Text.StartsWith("Steam could not")) { Stop(); Status = e.Text; }
+                    if (Mode == SessionMode.Client && PhaseRules.IsJoining(_phase.Current)) { StopFor("network error before being let in"); Status = e.Text; NoteProblem(e.Text); }
+                    else if (Mode == SessionMode.Host && _net.ConnectionCount == 0 && _connToPlayer.Count == 0 && e.Text.StartsWith("Steam could not")) { StopFor("Steam error while hosting"); Status = e.Text; }
                     break;
 
                 case NetEventKind.Info:
@@ -694,7 +722,7 @@ namespace KingmakerCoop
                         if (_welcomed) LoseHost(false, "the connection closed");
                         else
                         {
-                            Stop();
+                            StopFor("the host closed the connection before letting this player in");
                             Status = "Disconnected from host";
                             NoteProblem("The host closed the connection before you were let in (it may be running another mod version, or hosting stopped).");
                         }
@@ -761,6 +789,7 @@ namespace KingmakerCoop
                 {
                     RequestHandoff(player.Name + " joined");
                     _newcomerWaiting = true;
+                    _joining.Add(player.Id);
                     _game.Log(player.Name + " joined");
                 }
                 return;
@@ -810,7 +839,7 @@ namespace KingmakerCoop
                     if (m.Text == RepairAskTopic) { AnswerRepair(conn, player, m.Values); break; }
                     if (m.Text == RepairDataTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { OnRecoverMessage(m.Text, m.Values, player.Id, conn); break; }
-                    if (m.Text == AliveTopic) { string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); break; }
+                    if (m.Text == AliveTopic) { string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); break; }
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
                     break;
 
@@ -870,7 +899,7 @@ namespace KingmakerCoop
                 case MsgType.Reject:
                     _game.Log("Co-op: the host refused this player: " + m.Text);
                     CancelRejoin();
-                    Stop();
+                    StopFor("the host refused this player");
                     Status = "Host refused: " + m.Text;
                     NoteProblem("The host refused: " + m.Text);
                     Warnings.Add(Status);
@@ -991,7 +1020,10 @@ namespace KingmakerCoop
                         _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
                         _game.Log("Host's save received: " + received.Length + " bytes, automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
                         if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
-                        { SaveNotice = "Loading the host's save..."; SavesLoaded++; }
+                        {
+                            SaveNotice = "Loading the host's save..."; SavesLoaded++;
+                            _loadingHostSave = true; _loadSeenOut = false; _loadStartedAt = _now;
+                        }
                         else
                         {
                             SaveNotice = "Received the host's save. Open Load Game and load the newest save (file '" + ReceivedSaveFile + "').";
@@ -1042,6 +1074,8 @@ namespace KingmakerCoop
                 _awaitingSince = _now;
                 _awaitingReady.Clear();
                 foreach (PlayerInfo p in _connToPlayer.Values) _awaitingReady.Add(p.Id);
+                _joining.Clear();   // every player is sent this save: nobody is still waiting for their first
+                _saveDelivered.Clear();
                 SaveNotice = "Sending '" + newest.Name + "' (" + (all.Length / 1024) + " KB, saved " + newest.LastWriteTime.ToString("HH:mm:ss") + ") to " + _connToPlayer.Count + " player(s).";
             }
             catch (Exception ex) { SaveNotice = "Could not send save: " + ex.Message; }
@@ -1433,6 +1467,10 @@ namespace KingmakerCoop
             if (_catchUp != CatchUpPhase.Idle) { _catchUp = CatchUpPhase.Idle; _game.Log("Co-op: catch-up abandoned; asking for the host's save instead"); }
             _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync, Urgent = stuck }));
             SaveNotice = "Asked the host for a fresh save...";
+            // Fix (thread "phases"): the automatic story check did not know about this request and could ask for a
+            // second save while the first was still being made ("one save asked for twice"). Now both wait the same.
+            _resyncAnswerDue = _now + ResyncAnswerSeconds;
+            RefreshPhase();
         }
 
         // ---------------------------------------------------------------- belongings
@@ -2051,7 +2089,7 @@ namespace KingmakerCoop
             SessionMode was = Mode;
             CancelRejoin();
             _byeReason = reason ?? "";
-            Stop();
+            StopFor("left on purpose" + (string.IsNullOrEmpty(reason) ? "" : ": " + reason));
             if (was == SessionMode.Host) LeaveNotice = "You stopped hosting; the others were told.";
             else if (was == SessionMode.Client) LeaveNotice = "You left the session." + (CanRejoin ? " Press Rejoin to go back." : "");
         }
@@ -2066,6 +2104,7 @@ namespace KingmakerCoop
             _nextRejoinAt = _now;
             LeaveNotice = "Rejoining " + RejoinTarget + "...";
             RejoinTick();
+            RefreshPhase();
         }
 
         /// <summary>Client: give up the automatic reconnecting (and an attempt still under way).</summary>
@@ -2073,7 +2112,8 @@ namespace KingmakerCoop
         {
             if (!Rejoining) return;
             CancelRejoin();
-            if (Mode == SessionMode.Client && !_welcomed) Stop();
+            if (Mode == SessionMode.Client && !_welcomed) StopFor("stopped trying to reconnect");
+            RefreshPhase();
             LeaveNotice = "Stopped trying to reconnect. Press Rejoin to try again.";
         }
 
@@ -2101,7 +2141,7 @@ namespace KingmakerCoop
             bool retry = !clean && _rejoinFactory != null;
             if (clean) CancelRejoin();   // a host that says goodbye is not chased; Rejoin stays offered
             _byeReason = clean ? "" : "lost the connection";
-            Stop();   // no more corrections; every order runs here again; the goodbye tells a host that is still there
+            StopFor(clean ? "the host left the session" : "lost the host: " + why);   // no more corrections; every order runs here again; the goodbye tells a host that is still there
             LeaveNotice = (clean
                     ? "The host left the session" + (string.IsNullOrEmpty(why) ? "" : " (" + why + ")")
                     : "Lost connection to the host — " + (retry ? "trying to reconnect" : "cannot reconnect automatically") + " (" + why + ")")
@@ -2115,6 +2155,7 @@ namespace KingmakerCoop
             RejoinAttempts = 0;
             _rejoinUntil = _now + RejoinForSeconds;
             _nextRejoinAt = _now + RejoinFirstSeconds;
+            RefreshPhase();
         }
 
         /// <summary>Host: a player is gone. Their characters come back to the host at once and are remembered for their return.</summary>
@@ -2140,6 +2181,9 @@ namespace KingmakerCoop
                 if (_departed.ContainsKey(identity) || _departed.Count < MaxRemembered) _departed[identity] = units;
             }
             _awaitingReady.Remove(gone.Id);   // do not hold the next save for someone who is not there
+            _joining.Remove(gone.Id); _reportedPhase.Remove(gone.Id); _saveDelivered.Remove(gone.Id);
+            PhaseMachine gonePhase;
+            if (_playerPhases.TryGetValue(gone.Id, out gonePhase)) { MovePlayerPhase(gone.Id, gonePhase, SessionPhase.Leaving, "left: " + how); _playerPhases.Remove(gone.Id); }
             _lastResync.Remove(gone.Id);
             _lobbyDirty = true;
             LeaveNotice = gone.Name + " left the session (" + how + "). "
@@ -2210,7 +2254,7 @@ namespace KingmakerCoop
             {
                 if (Rejoining && _now - _attemptStartedAt > RejoinAttemptSeconds)
                 {
-                    Stop();
+                    StopFor("reconnect attempt " + RejoinAttempts + " got no answer");
                     Status = "Reconnect attempt " + RejoinAttempts + " got no answer";
                     _game.Log("Co-op: " + Status);
                 }
@@ -2368,15 +2412,16 @@ namespace KingmakerCoop
                 string delay = RoundTripSeconds >= 0 ? " | " + Math.Round(RoundTripSeconds * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture) + " ms" : "";
                 if (Mode == SessionMode.Client)
                 {
-                    if (!_welcomed) return Light(2, "Co-op: joining...");
+                    SessionPhase phase = _phase.Current;   // thread "phases": the light reads this copy's phase
+                    if (!PhaseRules.IsJoined(phase)) return Light(2, "Co-op: joining...");
                     string head = "Co-op client" + delay + " | ";
                     if (_hostLoading) return Light(2, head + "the host is loading");
                     if (_now - _lastHeardHost > HostQuietSeconds) return Light(3, head + "no word from the host");
-                    if (!_game.InGame || _incomingSave != null) return Light(2, head + "loading");
-                    if (AreaMismatch) return Light(3, head + "the host is in another area");
-                    if (_catchUp != CatchUpPhase.Idle) return Light(2, head + "catching up");
-                    if (_repairAskDue > _now) return Light(2, head + "correcting the story");
-                    if (_resyncAnswerDue > _now || SaveNotice.StartsWith("Asked the host for a fresh save")) return Light(2, head + "waiting for the host's save");
+                    if (PhaseRules.IsLoading(phase)) return Light(2, head + "loading");
+                    if (phase == SessionPhase.OtherArea) return Light(3, head + "the host is in another area");
+                    if (phase == SessionPhase.CatchingUp) return Light(2, head + "catching up");
+                    if (phase == SessionPhase.Repairing) return Light(2, head + "correcting the story");
+                    if (phase == SessionPhase.Resyncing || SaveNotice.StartsWith("Asked the host for a fresh save")) return Light(2, head + "waiting for the host's save");
                     if (_lastDiffCount < 0) return Light(2, head + "no state check yet");
                     if (_lastDiffCount == 0) return Light(1, head + "in step");
                     string n = _lastDiffCount + (_lastDiffCount == 1 ? " difference" : " differences");
@@ -2388,9 +2433,8 @@ namespace KingmakerCoop
                 var said = new List<string>();
                 foreach (var kv in _connToPlayer)
                 {
-                    bool loading; _connLoading.TryGetValue(kv.Key, out loading);
                     string code;
-                    if (loading || _awaitingReady.Contains(kv.Value.Id)) code = "load";
+                    if (PhaseRules.IsPlayerBusyLoading(PlayerPhase(kv.Value.Id))) code = "load";   // joining, a save on its way, loading
                     else if (!_playerLight.TryGetValue(kv.Value.Id, out code)) code = "none";
                     int l; string words = LightWords(code, out l);
                     if (l > 1) said.Add(kv.Value.Name + " " + words);
@@ -2424,8 +2468,9 @@ namespace KingmakerCoop
         /// <summary>Client: this copy's light in a few letters, for the host's light.</summary>
         string LightCode()
         {
-            if (!_game.InGame || _incomingSave != null) return "load";
-            if (_catchUp != CatchUpPhase.Idle || _repairAskDue > _now || _resyncAnswerDue > _now) return "fix";
+            SessionPhase phase = _phase.Current;
+            if (PhaseRules.IsLoading(phase)) return "load";
+            if (phase == SessionPhase.CatchingUp || phase == SessionPhase.Repairing || phase == SessionPhase.Resyncing) return "fix";
             if (_lastDiffCount < 0) return "none";
             if (_lastDiffCount == 0) return "ok";
             return (_lastPersistent > 0 ? "red:" : "diff:") + _lastDiffCount;
@@ -2450,10 +2495,12 @@ namespace KingmakerCoop
             else if (_catchUp == CatchUpPhase.Verifying && _now - _checkAskedAt > 6) AskCheck();
 
             string light = LightCode();
-            if (light != _lightSent && _now - _lightSentAt >= 2)
+            string phaseName = _phase.Current.ToString();
+            if ((light != _lightSent || phaseName != _phaseSent) && _now - _lightSentAt >= 2)
             {
-                _lightSent = light; _lightSentAt = _now;
-                _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = LightTopic, Values = new Dictionary<string, string> { { "state", light } } }));
+                _lightSent = light; _lightSentAt = _now; _phaseSent = phaseName;
+                // "phase" (thread "phases") lets the host show where this player stands; older hosts ignore it.
+                _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = LightTopic, Values = new Dictionary<string, string> { { "state", light }, { "phase", phaseName } } }));
             }
         }
 
@@ -2478,7 +2525,7 @@ namespace KingmakerCoop
                     case CatchUpAskTopic: AnswerCatchUp(conn, player, v); break;
                     case CatchUpCheckTopic: if (_now - _checkAnsweredAt >= 1) { _checkAnsweredAt = _now; _digestUrgent = true; } break;
                     case ReportTopic: WritePlayerReport(player, v); break;
-                    case LightTopic: { string s; if (v.TryGetValue("state", out s) && s.Length <= 16) _playerLight[player.Id] = s; break; }
+                    case LightTopic: { string s; if (v.TryGetValue("state", out s) && s.Length <= 16) _playerLight[player.Id] = s; NoteReportedPhase(player.Id, v, "phase"); break; }
                 }
             }
             else if (topic == CatchUpPackTopic) OnCatchUpPack(v);
@@ -2897,6 +2944,7 @@ namespace KingmakerCoop
         Dictionary<string, string> AliveStamp(bool inGame, Peer peer)
         {
             var v = new Dictionary<string, string> { { "ingame", inGame ? "1" : "0" }, { "t", Num(_now) } };
+            if (Mode == SessionMode.Client) v["ph"] = _phase.Current.ToString();   // thread "phases": this player's phase for the host
             if (!double.IsNaN(peer.TheirT)) { v["et"] = Num(peer.TheirT); v["eh"] = Num(_now - peer.GotAt); peer.TheirT = double.NaN; }   // each echoed once
             return v;
         }
@@ -3069,6 +3117,232 @@ namespace KingmakerCoop
             LastUnsettledSkipped = set.Count;
             UnsettledSkippedTotal += set.Count;
             return set;
+        }
+
+        // ---------------------------------------------------------------- phases (thread "phases")
+        //
+        // Where this copy stands, and on the host where each player stands, as one explicit phase each (SessionPhase).
+        // The phase is worked out in one place (DeriveOwnPhase, DerivePlayerPhase) from the session's own state, and is
+        // refreshed at the start of every frame, after every network message, at the end of every frame and whenever
+        // the session starts or stops. Every change goes through PhaseMachine.Move: one log line "phase: A -> B (why)"
+        // (rate-limited), a short history, and a warning plus a count for a change the table (PhaseRules.Allowed)
+        // calls impossible. Each frame also checks that the fields behind the phase agree with each other
+        // (CheckPhaseInvariants): a disagreement is logged as a phase warning and counted. The sync light, the test
+        // bot and the mod window read the phases; the older fields stay where removing them would be risky.
+
+        /// <summary>This copy's phase.</summary>
+        public SessionPhase Phase { get { return _phase.Current; } }
+        /// <summary>Seconds this copy has been in its phase.</summary>
+        public double PhaseSeconds { get { return _now - _phase.Since; } }
+        /// <summary>Why this copy entered its phase.</summary>
+        public string PhaseWhy { get { return _phase.Why; } }
+        /// <summary>This copy's newest phase changes, oldest first ("!" marks an impossible one).</summary>
+        public List<string> PhaseHistory { get { return new List<string>(_phase.History); } }
+        /// <summary>Phase changes, impossible changes (this copy and the host's view of its players) and phase warnings in this session.</summary>
+        public int PhaseChanges { get; private set; }
+        public int ImpossiblePhaseChanges { get; private set; }
+        public int PhaseWarnings { get; private set; }
+        /// <summary>Called on every change: player id (-1 for this copy), from, to, why.</summary>
+        public Action<int, SessionPhase, SessionPhase, string> PhaseChanged;
+
+        /// <summary>
+        /// A player's phase. Host: the host's view of a player (HostId: the host's own phase). Client: its own id gives its
+        /// own phase, HostId the host's as last heard (Hosting or HostLoading). Offline for anyone unknown.
+        /// </summary>
+        public SessionPhase PlayerPhase(int playerId)
+        {
+            if (Mode == SessionMode.Host)
+            {
+                if (playerId == HostId) return _phase.Current;
+                PhaseMachine pm;
+                return _playerPhases.TryGetValue(playerId, out pm) ? pm.Current : SessionPhase.Offline;
+            }
+            if (Mode == SessionMode.Client && PhaseRules.IsJoined(_phase.Current))
+            {
+                if (playerId == LocalId) return _phase.Current;
+                if (playerId == HostId) return _hostLoading ? SessionPhase.HostLoading : SessionPhase.Hosting;
+            }
+            return SessionPhase.Offline;
+        }
+
+        /// <summary>Host: every joined player's phase as the host sees it, by player id.</summary>
+        public Dictionary<int, SessionPhase> PlayerPhases
+        {
+            get { var d = new Dictionary<int, SessionPhase>(); foreach (var kv in _playerPhases) d[kv.Key] = kv.Value.Current; return d; }
+        }
+
+        /// <summary>Host: some player has no save yet, has one on its way, or is loading (the test bot waits then).</summary>
+        public bool AnyPlayerBusyLoading { get { return Mode == SessionMode.Host && _playerPhases.Values.Any(pm => PhaseRules.IsPlayerBusyLoading(pm.Current)); } }
+
+        /// <summary>One line for the bot, the log and the window: this copy's phase and, on the host, each player's.</summary>
+        public string PhaseSummary()
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string text = "phase=" + _phase.Current + " for " + ((int)PhaseSeconds).ToString(inv) + " s";
+            if (Mode == SessionMode.Host)
+                text += "; players: " + (_connToPlayer.Count == 0 ? "none" : string.Join(", ", _connToPlayer.Values.OrderBy(p => p.Id).Select(p =>
+                {
+                    PhaseMachine pm;
+                    return _playerPhases.TryGetValue(p.Id, out pm) ? p.Name + "=" + pm.Current + " (" + ((int)(_now - pm.Since)).ToString(inv) + " s)" : p.Name + "=?";
+                }).ToArray()));
+            else if (Mode == SessionMode.Client && PhaseRules.IsJoined(_phase.Current)) text += "; host=" + PlayerPhase(HostId);
+            return text + "; changes=" + PhaseChanges + " impossible=" + ImpossiblePhaseChanges + " warnings=" + PhaseWarnings;
+        }
+
+        void PhaseLog(string line) { _game.Log(line); }
+
+        void MoveOwnPhase(SessionPhase to, string why)
+        {
+            SessionPhase from = _phase.Current;
+            int before = _phase.Impossible;
+            if (!_phase.Move(to, why, _now)) return;
+            PhaseChanges++;
+            if (_phase.Impossible != before) ImpossiblePhaseChanges++;
+            if (PhaseChanged != null) { try { PhaseChanged(-1, from, to, why); } catch (Exception ex) { _game.Log("Co-op: phase listener failed: " + ex.Message); } }
+        }
+
+        void MovePlayerPhase(int playerId, PhaseMachine pm, SessionPhase to, string why)
+        {
+            SessionPhase from = pm.Current;
+            int before = pm.Impossible;
+            if (!pm.Move(to, why, _now)) return;
+            PhaseChanges++;
+            if (pm.Impossible != before) ImpossiblePhaseChanges++;
+            if (PhaseChanged != null) { try { PhaseChanged(playerId, from, to, why); } catch (Exception ex) { _game.Log("Co-op: phase listener failed: " + ex.Message); } }
+        }
+
+        /// <summary>Bring this copy's phase, and on the host each player's, up to date with the session's state.</summary>
+        void RefreshPhase()
+        {
+            string why;
+            SessionPhase to = DeriveOwnPhase(out why);
+            if (to != _phase.Current) MoveOwnPhase(to, why);
+            if (Mode != SessionMode.Host) return;
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
+            {
+                PhaseMachine pm;
+                if (!_playerPhases.TryGetValue(kv.Value.Id, out pm)) _playerPhases[kv.Value.Id] = pm = new PhaseMachine(kv.Value.Name, true, PhaseLog, _phaseGate, _now);
+                SessionPhase theirs = DerivePlayerPhase(kv.Key, kv.Value, out why);
+                if (theirs != pm.Current) MovePlayerPhase(kv.Value.Id, pm, theirs, why);
+            }
+        }
+
+        /// <summary>
+        /// This copy's phase from the session's state. "In a game" is the value the pause sync read this frame
+        /// (_wasInGame), so working out the phase never asks the game itself more often than before.
+        /// </summary>
+        SessionPhase DeriveOwnPhase(out string why)
+        {
+            if (Mode == SessionMode.Offline)
+            {
+                if (Rejoining) { why = "trying to reconnect to " + (RejoinTarget == "" ? "the host" : RejoinTarget); return SessionPhase.Reconnecting; }
+                why = "no session"; return SessionPhase.Offline;
+            }
+            if (Mode == SessionMode.Host)
+            {
+                if (_wasInGame) { why = "hosting, in the game"; return SessionPhase.Hosting; }
+                why = "hosting, not in a game (menu or loading screen)"; return SessionPhase.HostLoading;
+            }
+            if (!_welcomed)
+            {
+                if (Rejoining) { why = "reconnect attempt " + RejoinAttempts + " under way"; return SessionPhase.Reconnecting; }
+                if (_hostConn < 0) { why = "connecting"; return SessionPhase.Connecting; }
+                why = "connected; the host has not let this player in yet"; return SessionPhase.AwaitingWelcome;
+            }
+            if (_incomingSave != null) { why = "the host's save is arriving"; return SessionPhase.ReceivingSave; }
+            if (_loadingHostSave) { why = "the host's save was handed to the game to load"; return SessionPhase.LoadingHostSave; }
+            if (!_wasInGame) { why = "not in a game (main menu or loading screen); waiting for the host's save"; return SessionPhase.AtMenuWaitingForSave; }
+            if (HostArea != "")
+            {
+                string area = "";
+                try { area = _game.AreaId ?? ""; } catch (Exception) { }
+                if (HostArea != area) { why = "in " + (area == "" ? "an unknown area" : area) + ", the host is in " + HostArea; return SessionPhase.OtherArea; }
+            }
+            if (_catchUp != CatchUpPhase.Idle) { why = _catchUp == CatchUpPhase.Asked ? "asked the host for its full current state" : "checking whether the catch-up was enough"; return SessionPhase.CatchingUp; }
+            if (_repairAskDue > _now) { why = "asked the host for story detail to correct in place"; return SessionPhase.Repairing; }
+            if (_resyncAnswerDue > _now) { why = "asked the host for a fresh save; waiting for it"; return SessionPhase.Resyncing; }
+            bool storyBusy = false;
+            try { storyBusy = _game.StoryBusy; } catch (Exception) { }
+            if (storyBusy) { why = "a conversation or cutscene is running"; return SessionPhase.StoryBusy; }
+            if (_now - _arrivedAt < ClientSettle) { why = "just arrived in the game; settling"; return SessionPhase.Settling; }
+            why = "in the game with the host";
+            return SessionPhase.InStep;
+        }
+
+        /// <summary>Host: a player's phase as the host sees it: its own part first (a save due, sent, being loaded), then what the player reported.</summary>
+        SessionPhase DerivePlayerPhase(int conn, PlayerInfo player, out string why)
+        {
+            if (_joining.Contains(player.Id)) { why = "joined from the menu or another area; a save is due for them"; return SessionPhase.Joining; }
+            if (_awaitingReady.Contains(player.Id))
+            {
+                var lanes = _net as ISendLanes;
+                // Once handed over in full it stays sent (a lagging transport's count of waiting bytes can go up and down).
+                if (!_saveDelivered.Contains(player.Id) && (_saveQueue.Count > 0 || (lanes != null && lanes.BulkBytesWaiting(conn) > 0))) { why = "the save is on its way to them"; return SessionPhase.SendingSave; }
+                _saveDelivered.Add(player.Id);
+                why = "the save was sent; waiting for them to load it"; return SessionPhase.PlayerLoading;
+            }
+            bool loading;
+            if (_connLoading.TryGetValue(conn, out loading) && loading) { why = "their keep-alive says they are loading"; return SessionPhase.PlayerLoading; }
+            SessionPhase reported;
+            if (_reportedPhase.TryGetValue(player.Id, out reported))
+            {
+                if (PhaseRules.IsLoading(reported)) { why = "they report " + reported; return SessionPhase.PlayerLoading; }
+                why = "they report " + reported; return reported;
+            }
+            why = "in the game (they have not reported a phase)";
+            return SessionPhase.InStep;
+        }
+
+        /// <summary>Host: a player's own phase, from their light message or keep-alive. Only a client's phase is taken.</summary>
+        void NoteReportedPhase(int playerId, Dictionary<string, string> v, string key)
+        {
+            string text; SessionPhase p;
+            if (v == null || !v.TryGetValue(key, out text) || !PhaseRules.TryParse(text, out p) || !PhaseRules.IsJoined(p)) return;
+            _reportedPhase[playerId] = p;
+            // Playing in the host's area already (they loaded the same save themselves): not waiting for a first save.
+            if (PhaseRules.IsPlaying(p) && _joining.Remove(playerId)) _game.Log("Co-op: " + PlayerName(playerId) + " is playing in the host's area; no longer counted as joining");
+        }
+
+        /// <summary>End of every frame: a load that never started, the consistency checks, and the phases.</summary>
+        void PhaseFrameEnd()
+        {
+            if (_loadingHostSave && ((!_loadSeenOut && _now - _loadStartedAt > 30) || _now - _loadStartedAt > 600))
+            {
+                _loadingHostSave = false;
+                _game.Log("Co-op: the host's save was handed to the game " + (int)(_now - _loadStartedAt) + " s ago and this copy is not back in a game from it" + (_loadSeenOut ? "" : " (no loading screen was seen)") + "; no longer counted as loading it");
+            }
+            CheckPhaseInvariants();
+            RefreshPhase();
+        }
+
+        /// <summary>The fields behind the phases must agree with each other; a disagreement is a phase warning.</summary>
+        void CheckPhaseInvariants()
+        {
+            if (Mode == SessionMode.Client)
+            {
+                if (_connToPlayer.Count > 0 || _saveQueue.Count > 0 || _awaitingReady.Count > 0 || _joining.Count > 0 || _handoff != Handoff.Idle || _loadPauseOwned)
+                    PhaseWarn("client-host", "a client holds host-only state (players " + _connToPlayer.Count + ", save pieces " + _saveQueue.Count + ", awaited " + _awaitingReady.Count + ", handoff " + _handoff + ")");
+                if (!_welcomed && (_incomingSave != null || _catchUp != CatchUpPhase.Idle || _loadingHostSave || _repairAskDue != 0 || _resyncAnswerDue != 0))
+                    PhaseWarn("unwelcomed", "a client that has not been let in is receiving, loading, catching up, repairing or waiting for a save");
+                if (_welcomed && _hostConn < 0) PhaseWarn("noconn", "a client was let in without a connection to the host");
+            }
+            else if (Mode == SessionMode.Host)
+            {
+                if (_welcomed || _incomingSave != null || _catchUp != CatchUpPhase.Idle || _loadingHostSave || _hostConn >= 0)
+                    PhaseWarn("host-client", "the host holds client-only state");
+                var ids = new HashSet<int>(_connToPlayer.Values.Select(p => p.Id));
+                if (_awaitingReady.Any(id => !ids.Contains(id)) || _joining.Any(id => !ids.Contains(id)) || _playerPhases.Keys.Any(id => !ids.Contains(id)))
+                    PhaseWarn("strangers", "the host waits for, or tracks, a player who is not joined");
+                if (_joining.Any(id => _awaitingReady.Contains(id))) PhaseWarn("joining-awaited", "a player counts as joining and as loading the last save at once");
+            }
+        }
+
+        void PhaseWarn(string key, string text)
+        {
+            PhaseWarnings++; PhaseMachine.TotalWarnings++;
+            PhaseMachine.NoteProblem("warning " + text);
+            int held;
+            if (_phaseGate.Allow("warn|" + key, _now, out held)) _game.Log("Co-op: phase warning: " + text + " (phase " + _phase.Current + ")");
         }
 
         /// <summary>One line for the test bot and the log: round trip, jitter, game clock offset, values left out as settling.</summary>
@@ -3703,6 +3977,240 @@ namespace KingmakerCoop
                 }
                 return merged;
             }
+        }
+    }
+}
+
+namespace KingmakerCoop
+{
+    /// <summary>
+    /// Where one peer of a session stands (thread "phases"). A client has one phase for itself; the host has its own
+    /// (Hosting, HostLoading) and one for each player as the host sees them (Joining, SendingSave, PlayerLoading, or
+    /// what the player last reported). Game-free.
+    /// </summary>
+    public enum SessionPhase
+    {
+        /// <summary>No session.</summary>
+        Offline,
+        /// <summary>Client: the connection is being made.</summary>
+        Connecting,
+        /// <summary>Client: connected, the host has not let this player in yet (orders still run here; nothing is sent).</summary>
+        AwaitingWelcome,
+        /// <summary>Client: let in, but not in a game (the main menu or a loading screen): waiting for the host's save.</summary>
+        AtMenuWaitingForSave,
+        /// <summary>Client: the host's save is arriving.</summary>
+        ReceivingSave,
+        /// <summary>Client: the host's save was handed to the game to load; not back in the game yet.</summary>
+        LoadingHostSave,
+        /// <summary>Client: in a game, but not in the host's area: corrections wait for the host's save.</summary>
+        OtherArea,
+        /// <summary>Client: just arrived in the game; no story request for a few seconds.</summary>
+        Settling,
+        /// <summary>Client: playing along with the host (whether every value matches is the state check's business).</summary>
+        InStep,
+        /// <summary>Client: a conversation or cutscene is running; the host drives it.</summary>
+        StoryBusy,
+        /// <summary>Client: asked the host for the detail to correct a story difference in place.</summary>
+        Repairing,
+        /// <summary>Client: asked the host for its full current state (catch-up) or is checking whether that was enough.</summary>
+        CatchingUp,
+        /// <summary>Client: asked the host for a fresh save; waiting for it.</summary>
+        Resyncing,
+        /// <summary>Client: lost the host and trying to get back (between attempts, or an attempt not answered yet).</summary>
+        Reconnecting,
+        /// <summary>The session is being stopped (passes into Offline or Reconnecting at once).</summary>
+        Leaving,
+        /// <summary>Host: hosting, in the game.</summary>
+        Hosting,
+        /// <summary>Host: hosting, not in a game (main menu or a loading screen).</summary>
+        HostLoading,
+        /// <summary>Host's view of a player: joined from the menu or another area; a save is due for them.</summary>
+        Joining,
+        /// <summary>Host's view of a player: a save is on its way to them.</summary>
+        SendingSave,
+        /// <summary>Host's view of a player: loading (the save sent, or their keep-alive says so), or at the menu.</summary>
+        PlayerLoading
+    }
+
+    /// <summary>The transition table and the groups of phases the session and the bot ask about (thread "phases").</summary>
+    public static class PhaseRules
+    {
+        /// <summary>Client phases after the host let the player in.</summary>
+        public static bool IsJoined(SessionPhase p)
+        {
+            switch (p)
+            {
+                case SessionPhase.AtMenuWaitingForSave: case SessionPhase.ReceivingSave: case SessionPhase.LoadingHostSave: case SessionPhase.OtherArea:
+                case SessionPhase.Settling: case SessionPhase.InStep: case SessionPhase.StoryBusy: case SessionPhase.Repairing:
+                case SessionPhase.CatchingUp: case SessionPhase.Resyncing:
+                    return true;
+                default: return false;
+            }
+        }
+
+        /// <summary>Client phases before the host let the player in: orders run here, nothing goes to the host.</summary>
+        public static bool IsJoining(SessionPhase p) { return p == SessionPhase.Connecting || p == SessionPhase.AwaitingWelcome || p == SessionPhase.Reconnecting; }
+
+        /// <summary>Client phases that wait for the host's save to load (the light says "loading").</summary>
+        public static bool IsLoading(SessionPhase p) { return p == SessionPhase.ReceivingSave || p == SessionPhase.LoadingHostSave || p == SessionPhase.AtMenuWaitingForSave; }
+
+        /// <summary>Client phases inside a game in the host's area.</summary>
+        public static bool IsPlaying(SessionPhase p)
+        {
+            return p == SessionPhase.Settling || p == SessionPhase.InStep || p == SessionPhase.StoryBusy || p == SessionPhase.Repairing || p == SessionPhase.CatchingUp || p == SessionPhase.Resyncing;
+        }
+
+        /// <summary>Host's view of a player who cannot take part in a test step now (no save yet, a save on its way, loading).</summary>
+        public static bool IsPlayerBusyLoading(SessionPhase p) { return p == SessionPhase.Joining || p == SessionPhase.SendingSave || p == SessionPhase.PlayerLoading; }
+
+        /// <summary>
+        /// Whether a change of phase can happen when the session works as designed. hostView: the host's view of a player.
+        /// An impossible change is logged as a warning and counted; the phase still follows what the session does.
+        /// </summary>
+        public static bool Allowed(SessionPhase from, SessionPhase to, bool hostView)
+        {
+            if (from == to) return true;
+            if (hostView)
+            {
+                if (from == SessionPhase.Leaving) return false;                      // a player who left is gone
+                if (to == SessionPhase.Joining) return from == SessionPhase.Offline;  // joining only happens once per connection
+                if (to == SessionPhase.Offline) return false;                         // players go through Leaving
+                if (from == SessionPhase.Joining)                                     // joining ends with a save, or with the player playing in the host's area
+                    return to == SessionPhase.SendingSave || to == SessionPhase.Leaving || IsPlaying(to);
+                return to == SessionPhase.Leaving || to == SessionPhase.SendingSave || to == SessionPhase.PlayerLoading || to == SessionPhase.OtherArea || IsPlaying(to);
+            }
+            switch (from)
+            {
+                case SessionPhase.Offline:
+                    return to == SessionPhase.Connecting || to == SessionPhase.Reconnecting || to == SessionPhase.Hosting || to == SessionPhase.HostLoading;
+                case SessionPhase.Connecting:
+                    return to == SessionPhase.AwaitingWelcome || to == SessionPhase.Leaving;
+                case SessionPhase.AwaitingWelcome:   // let in: wherever this copy is; nothing is asked or received before
+                    return to == SessionPhase.Leaving || to == SessionPhase.AtMenuWaitingForSave || to == SessionPhase.OtherArea || to == SessionPhase.InStep || to == SessionPhase.StoryBusy;
+                case SessionPhase.Reconnecting:
+                    return to == SessionPhase.Offline || to == SessionPhase.Connecting || to == SessionPhase.Leaving || to == SessionPhase.Hosting || to == SessionPhase.HostLoading
+                        || to == SessionPhase.AtMenuWaitingForSave || to == SessionPhase.OtherArea || to == SessionPhase.InStep || to == SessionPhase.StoryBusy;
+                case SessionPhase.Leaving:
+                    return to == SessionPhase.Offline || to == SessionPhase.Reconnecting;
+                case SessionPhase.Hosting:
+                case SessionPhase.HostLoading:
+                    return to == SessionPhase.Hosting || to == SessionPhase.HostLoading || to == SessionPhase.Leaving;
+            }
+            if (!IsJoined(from)) return false;                  // Joining, SendingSave, PlayerLoading are the host's view only
+            if (to == SessionPhase.Leaving) return true;
+            if (!IsJoined(to)) return false;                    // back to joining only through Leaving
+            if (to == SessionPhase.LoadingHostSave) return from == SessionPhase.ReceivingSave;   // a load always follows a received save
+            if (to == SessionPhase.Settling) return from != SessionPhase.InStep;                // settling only after coming into the game
+            if (to == SessionPhase.InStep) return from != SessionPhase.AtMenuWaitingForSave;    // arriving always settles first
+            return true;
+        }
+
+        /// <summary>A phase by name, any letter case. False for an unknown name.</summary>
+        public static bool TryParse(string name, out SessionPhase phase)
+        {
+            phase = SessionPhase.Offline;
+            if (string.IsNullOrEmpty(name)) return false;
+            foreach (SessionPhase p in Enum.GetValues(typeof(SessionPhase)))
+                if (string.Equals(p.ToString(), name.Trim(), StringComparison.OrdinalIgnoreCase)) { phase = p; return true; }
+            return false;
+        }
+    }
+
+    /// <summary>Keeps the phase log readable: each kind of line at most once per GapSeconds, at most Budget lines per GapSeconds in all.</summary>
+    public class PhaseLogGate
+    {
+        public double GapSeconds = 10;
+        public int Budget = 20;
+        readonly Dictionary<string, double> _last = new Dictionary<string, double>();
+        readonly Dictionary<string, int> _held = new Dictionary<string, int>();
+        readonly List<double> _recent = new List<double>();
+        int _heldAll;
+
+        /// <summary>True if a line of this kind may be written now; held says how many like it were not written since the last one.</summary>
+        public bool Allow(string key, double now, out int held)
+        {
+            held = 0;
+            double at;
+            _recent.RemoveAll(t => now - t >= GapSeconds || t > now);
+            bool kindOk = !_last.TryGetValue(key, out at) || now - at >= GapSeconds || now < at;
+            if (!kindOk || _recent.Count >= Budget)
+            {
+                int n; _held.TryGetValue(key, out n); _held[key] = n + 1;
+                if (kindOk) _heldAll++;
+                return false;
+            }
+            _last[key] = now; _recent.Add(now);
+            _held.TryGetValue(key, out held); _held.Remove(key);
+            held += _heldAll; _heldAll = 0;
+            if (_last.Count > 400) _last.Clear();
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// One peer's phase (thread "phases"). Every change goes through Move, which logs "phase: A -> B (why)"
+    /// (rate-limited through a PhaseLogGate), keeps a short history, and logs and counts a change the transition
+    /// table calls impossible. Game-free.
+    /// </summary>
+    public class PhaseMachine
+    {
+        /// <summary>Impossible changes and phase warnings in this process, over all sessions (for the tests).</summary>
+        public static int TotalImpossible, TotalWarnings;
+        public static readonly List<string> FirstProblems = new List<string>();
+        /// <summary>How often each change ("host view: " for a player) happened in this process (bounded by the number of phase pairs).</summary>
+        public static readonly Dictionary<string, int> SeenChanges = new Dictionary<string, int>();
+        public const int HistoryLength = 30;
+
+        public readonly string Who;        // "" for this copy; a player's name for the host's view of them
+        public readonly bool HostView;
+        public SessionPhase Current { get; private set; }
+        public double Since { get; private set; }
+        public string Why { get; private set; }
+        public int Changes { get; private set; }
+        public int Impossible { get; private set; }
+        /// <summary>The newest changes, oldest first: "12.5 InStep -> StoryBusy (why)", with "!" in front of an impossible one.</summary>
+        public readonly List<string> History = new List<string>();
+
+        readonly Action<string> _log;
+        readonly PhaseLogGate _gate;
+
+        public PhaseMachine(string who, bool hostView, Action<string> log, PhaseLogGate gate, double now)
+        {
+            Who = who ?? ""; HostView = hostView; _log = log; _gate = gate ?? new PhaseLogGate();
+            Current = SessionPhase.Offline; Since = now; Why = "";
+        }
+
+        public static void NoteProblem(string line)
+        {
+            if (FirstProblems.Count < 20) FirstProblems.Add(line);
+        }
+
+        /// <summary>Change to this phase. False when it already was the phase. Impossible changes are made too, and counted.</summary>
+        public bool Move(SessionPhase to, string why, double now)
+        {
+            if (to == Current) return false;
+            SessionPhase from = Current;
+            bool ok = PhaseRules.Allowed(from, to, HostView);
+            why = string.IsNullOrEmpty(why) ? "no reason given" : why;
+            Current = to; Since = now; Why = why; Changes++;
+            string pair = (HostView ? "host view: " : "") + from + " -> " + to;
+            int seen; SeenChanges.TryGetValue(pair, out seen); SeenChanges[pair] = seen + 1;
+            string name = Who == "" ? "phase" : "phase of " + Who;
+            string line = name + ": " + from + " -> " + to + " (" + why + ")";
+            History.Add((ok ? "" : "!") + now.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " " + from + " -> " + to + " (" + why + ")");
+            while (History.Count > HistoryLength) History.RemoveAt(0);
+            int held;
+            if (!ok)
+            {
+                Impossible++; TotalImpossible++;
+                NoteProblem("impossible " + line);
+                if (_gate.Allow("!" + Who + "|" + from + "|" + to, now, out held) && _log != null)
+                    _log("Co-op: phase warning: impossible change, " + line + (held > 0 ? " [" + held + " more phase lines not shown]" : ""));
+                return true;
+            }
+            if (_gate.Allow(Who + "|" + from + "|" + to, now, out held) && _log != null)
+                _log("Co-op: " + line + (held > 0 ? " [" + held + " more phase lines not shown]" : ""));
+            return true;
         }
     }
 }
