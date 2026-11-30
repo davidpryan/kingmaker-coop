@@ -1,0 +1,29 @@
+# Scenario: field-traps-go2 - the way out of a trap hunt: the host loads the Old Sycamore (the caves under it are trapped, as remembered), protects the party, both
+#   copies report the area's traps, and the host puts the party 10 m short of the nearest armed one.
+# features: traps
+# Needs: a save outside combat. Traps cannot be spawned (they are scene objects with a script zone), and which
+#   areas hold them cannot be read outside a running game: this area is a candidate from memory of the game, not a
+#   verified one. The area's internal name is a guess too, as in field-camp-go: the "goto-area list" step prints
+#   the enter points that match, and goto-area tries the alternatives in order ("first": the area with the
+#   shortest name; "try": nothing matched answers "skip: ..."). AFTER THE FIRST RUN put the exact enter point name
+#   in. With no armed trap in the area "find-traps go" answers "skip: no armed trap in <area> ..." and the trap
+#   steps that follow (field-traps: "need trap") are SKIPped too; field-home still brings the party back.
+# Passing: goto-area PASS, the client in step after loading the host's save, "protect all" reports every member
+#   protected; "H find-traps" and "C find-traps" name the same number of traps (read the two lines; a report);
+#   after "find-traps go" the copies are in step (the host's corrections move the party on the client).
+#   Run it as:  scenarios: field-traps-go2, field-traps, field-home   (or the three candidates in turn: field-trap-hunt)
+H where
+H goto-area list Sycamore|Kobold|Mite
+H goto-area OldSycamore|Sycamore first try
+wait 25
+expect-instep 60
+H where
+H need trip
+H protect all
+wait 3
+expect-instep 30
+H find-traps
+C find-traps
+H find-traps go 10
+wait 4
+expect-instep 30

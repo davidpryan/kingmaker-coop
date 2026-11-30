@@ -1,11 +1,14 @@
 # Scenario: item-use-answers (issue #146) - an item use from the inventory window that is not carried out is explained.
 # features: itemanswers, refusals
-# Needs: a save out of combat with a usable potion in the shared inventory; both copies joined; party member 0 is the
+# Needs: a save out of combat; the first step puts two of the cheapest potion of the game's data into the shared
+#   inventory on the host (give, #144; the client gets them with the belongings copy); both copies joined; party member 0 is the
 #   host's and the client has at least one character of its own (put its index for 1 below if it differs);
 #   "Explain refused item use" and "Show refusals on screen" on (default).
 # Passing: every step PASS; the client shows "Co-op: <name> is <host>'s character: only they can use an item for
 #   them ..." once, then "Co-op: not done on the host - the host's party has no usable the bot's test item left";
 #   inventory and gold stay in step (expect-instep); the potion count drops by one on both copies only after the last step.
+H give cheapest potion Potion 2
+wait 4
 expect-instep 30
 C drink 0
 wait 2
