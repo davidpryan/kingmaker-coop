@@ -213,6 +213,7 @@ namespace KingmakerCoop
                     Log("Co-op: " + roll + " on '" + what + "' by " + user.CharacterName + " sent to the host, which rolls");
                 }
                 else LocalNote("roll-" + roll, "Co-op: " + roll + " on '" + what + "' not rolled here; the host rolls and its result follows");
+                if (mine) LocalRefuseRoll(roll);   // #38: this player's own click
                 return false;
             }
             if (c is StandardDoor || c is StandardDevice)
