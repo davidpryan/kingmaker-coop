@@ -6,24 +6,26 @@
 #   bardic performance, ...); change the 1 in every line to such a member if not (without one drift-resource answers
 #   "skip: ..." and the rest of the scenario is SKIPped, not failed). Out of combat. "Compare spell slots and ability
 #   uses" on (default) on both copies. The scenario gives member 1 to the joined player and switches castfix on at
-#   the joined copy, and off again at the end.
+#   the joined copy, and off again and member 1 back to its owner at the end (#253, also when a step skips the rest).
 # Passing: every step PASS. After drift-resource (the joined copy spends one use on its own copy only) the state
 #   check lists the difference; about 10 s after the second check that saw it the joined copy asks the host and sets
 #   the use back, so the last two casting-print lines agree on "res" again. The joined copy's log has "Co-op: casting:
 #   <name> set to the host's figures: 1 ability use count(s), ..." and its castfix-stats line shows "set 1" or more;
 #   the host's shows "answered 1" or more. Without the switch (scenario castcheck) the difference stays.
-H assign 1 C
+H pick member 1
+H assign {member} C
 wait 2
 C feature castfix on
-H casting-print 1
-C casting-print 1
+H casting-print {member}
+C casting-print {member}
 expect-same res 5
-C drift-resource 1
+C drift-resource {member}
 wait 30
 H castfix-stats
 C castfix-stats
-H casting-print 1
-C casting-print 1
+H casting-print {member}
+C casting-print {member}
 expect-same res 5
-C feature castfix off
+always C feature castfix off
 expect-instep 20
+always H assign {member} {member.owner}

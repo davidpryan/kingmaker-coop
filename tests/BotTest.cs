@@ -67,6 +67,7 @@ static class BotTest
         RolesAndNewerRuns();
         RetrySteps();
         StepsDuringARefusedSave();
+        PickByNameAndOwner();
         ScenariosAndMetrics();
         ScenarioHeaders();
         Console.WriteLine(failed == 0 ? "BOT ALL PASSED" : "BOT " + failed + " FAILED");
@@ -202,6 +203,48 @@ static class BotTest
         g1.CanSave = true;
         runUntil(30, () => g1.SavesStarted > 0);
         Check(g1.SavesStarted == 1 && s1.HandoffRefusedSeconds == 0, "#233: once the game saves again the due save is made, and nothing counts as refused (" + g1.SavesStarted + ", " + s1.HandoffRefusedSeconds + ")");
+        s1.Stop(); s2.Stop();
+    }
+
+    /// <summary>
+    /// #253/#245: "pick" chooses a party member by name or by who controls it, {name} and {name.owner} fill later lines of
+    /// the same scenario only, and an "always" line (the give-back) runs even when a step skipped the rest.
+    /// </summary>
+    static void PickByNameAndOwner()
+    {
+        string folder = TestTemp.New("bot253");
+        string auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(Path.Combine(auto, "scenarios"));
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        File.WriteAllText(Path.Combine(auto, "scenarios", "p1.txt"), "H pick caster Linzi|1\nH assign {caster} C\nwait 1\nC spellmark {caster}\nC nothing\nH pause\nalways H assign {caster} {caster.owner}\n");
+        File.WriteAllText(Path.Combine(auto, "scenarios", "p2.txt"), "H pick hosts Nobody owned H\nC drink {hosts}\nalways H assign {hosts} {hosts.owner}\n");
+        File.WriteAllText(Path.Combine(auto, "scenarios", "p3.txt"), "C spellmark {caster}\n");
+        File.WriteAllText(Path.Combine(auto, "scenarios", "p4.txt"), "H assign 0 C\nwait 1\nH pick mine any owned C\nH pick hosts any owned H\nC drink {hosts}\nC drink {mine}\n");
+        var g1 = new FakeGame("bot253-1"); var g2 = new FakeGame("bot253-2");
+        var s1 = new Session(g1); var s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        var b1 = new TestBot(folder, null, s1, g1, 101);
+        var b2 = new TestBot(folder, null, s2, g2, 202);
+        Func<bool> done = () => Directory.GetFiles(auto, "result-scenarios-*.txt").Length > 0;
+        float keep = TestBot.ScenarioSettleSeconds; TestBot.ScenarioSettleSeconds = 1;
+        try
+        {
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "scenarios: p1, p2, p3, p4\n");
+            for (double t = 0; t < 200 && !done(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); Thread.Sleep(2); }
+        }
+        finally { TestBot.ScenarioSettleSeconds = keep; }
+        string[] r = done() ? File.ReadAllLines(Directory.GetFiles(auto, "result-scenarios-*.txt")[0]).Where(l => !l.StartsWith("METRICS")).ToArray() : new string[0];
+        string all = string.Join(" | ", r);
+        Check(s1.Mode == SessionMode.Host && r.Length > 0, "#253: the run with picks finished (" + (r.Length > 0 ? r[0] : "no result; " + b1.Status) + ")");
+        Check(r.Any(l => l.StartsWith("PASS") && l.Contains("pick caster Linzi|1 -> ok: {caster} = 2 (Linzi")) && r.Any(l => l.StartsWith("PASS") && l.Contains("assign 2 C")),
+            "#253: pick finds a member by name and the next line gets its index (" + all + ")");
+        Check(g2.BotDid.Contains("spellmark 2") && g2.BotDid.Contains("nothing") && !g1.BotDid.Contains("pause"), "#253: client lines are filled before they are sent; a skip skips the rest (" + string.Join(", ", g2.BotDid.ToArray()) + ")");
+        Check(r.Any(l => l.StartsWith("PASS") && l.Contains("assign 2 H")) && s1.OwnerOf("u-linzi") == Session.HostId, "#253: the always line gives the member back to its owner after the skip");
+        Check(r.Any(l => l.Contains("pick hosts Nobody owned H -> skip: no party member like 'Nobody' controlled by the host")) && !g2.BotDid.Any(d => d.StartsWith("drink {")) && !r.Any(l => l.StartsWith("FAIL")),
+            "#253: a pick that finds nobody skips its scenario, and an always line with nothing picked is left out, not failed");
+        Check(g2.BotDid.Contains("spellmark {caster}"), "#253: a picked name holds only in its own scenario");
+        Check(g2.BotDid.Contains("drink 1") && g2.BotDid.Contains("drink 0"), "#245: pick ... owned H|C chooses by who controls the member, not by index (" + string.Join(", ", g2.BotDid.ToArray()) + ")");
         s1.Stop(); s2.Stop();
     }
 
