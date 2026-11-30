@@ -5,7 +5,7 @@ srcs=glob.glob(repo+'/src/Game/*.cs')+[repo+'/src/TestBot.cs',repo+'/src/Session
 known=set()
 for f in srcs:
     t=open(f).read()
-    for m in re.finditer(r'w\[0\]\s*==\s*"([^"]+)"',t): known.add(m.group(1))
+    for m in re.finditer(r'w\[0\]\s*[!=]=\s*"([^"]+)"',t): known.add(m.group(1))
     for m in re.finditer(r'\b(?:verb|cmd|action|word|first|w0|name)\s*==\s*"([^"]+)"',t): known.add(m.group(1))
     for m in re.finditer(r'case\s+"([a-z][a-z0-9\-]*)"\s*:',t): known.add(m.group(1))
 used={}
@@ -14,6 +14,7 @@ for f in glob.glob(repo+'/tests/scenarios/*.txt'):
         l=l.split('#')[0].strip()
         if not l: continue
         w=l.split()
+        if w[0] in ('include','scenarios:'): continue  # TestBot keywords
         if w[0] in ('H','C','B','both') and len(w)>1: a=w[1]
         else: a=w[0]
         used.setdefault(a,[]).append('%s:%d'%(f.split('/')[-1],i))
