@@ -215,6 +215,19 @@ static class LoopbackTest {
         cheat.Send(ev.ConnId, Protocol.Encode(new Message { Type = MsgType.Command, Command = new CommandMsg { UnitId = "u-linzi", Kind = CommandKind.SelfHarm } }));
         Pump(host, a, b);
         Check(hg.Executed.Count == before, "a client cannot send a host-decided order, even for a character it could own");
+        // issue #121: a Hello with another protocol (a friend who did not reinstall) gets words that say what to do, and the host is told
+        {
+            var oldCopy = new Transport(); oldCopy.Connect("127.0.0.1", port); NetEvent oev = null; for (int i = 0; i < 100 && !oldCopy.TryDequeue(out oev); i++) Thread.Sleep(10);
+            int warnedBefore = host.Warnings.Count;
+            for (int round = 0; round < 2; round++) { oldCopy.Send(oev.ConnId, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version - 1, Text = "Old" })); Pump(host, a, b); }
+            string reject = "";
+            NetEvent rev; while (oldCopy.TryDequeue(out rev)) if (rev.Kind == NetEventKind.Data) { var rej = Protocol.Decode(rev.Data); if (rej.Type == MsgType.Reject) reject = rej.Text; }
+            Check(reject.Contains("install the same zip on both computers") && reject.Contains("(protocol " + Protocol.Version + ")") && reject.Contains("(protocol " + (Protocol.Version - 1) + "), an older build") && reject.Contains("co-op mod " + hg.ModVersion),
+                "a Hello with another protocol is refused with both protocols, the host's version and what to do (" + reject + ")");
+            Check(host.Warnings.Count == warnedBefore + 1 && host.Warnings.Last().StartsWith("Refused a player: ") && host.Warnings.Last().Contains("their copy") && host.Players.Count == 3,
+                "the host gets one warning line for it, however often that copy retries (" + (host.Warnings.Count - warnedBefore) + ")");
+            oldCopy.Dispose(); Pump(host, a, b);
+        }
         cheat.Send(ev.ConnId, new byte[] { 200, 1, 2 }); Pump(host, a, b);
         Check(host.Players.Count == 3, "sender of a corrupt message is dropped (" + host.Players.Count + " players)");
         cheat.Dispose();

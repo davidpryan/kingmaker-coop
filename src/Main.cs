@@ -674,6 +674,7 @@ namespace KingmakerCoop
                 // Issue #50: off, a joiner with another version of this mod is refused, with both versions named.
                 _allowOtherMods = GUILayout.Toggle(_allowOtherMods, " Let a player with another version of this mod join (not advised: things go out of step in places)");
                 _session.AllowOtherModVersions = _allowOtherMods;
+                SteamGlue.AllowOtherVersions(_allowOtherMods);   // issue #121: the Steam lobby says so to joiners
                 if (GUILayout.Button("Send my newest save to everyone now", GUILayout.Width(300))) _session.SendLatestSave();
             }
             else
@@ -1174,6 +1175,7 @@ namespace KingmakerCoop
         public static void Install() { throw new NotSupportedException("built without Steam support"); }
         public static string Name() { return "Player"; }
         public static void Host(Session session, string name, bool openToCode) { }
+        public static void AllowOtherVersions(bool allow) { }
         public static void Join(Session session, string name, ulong lobby) { }
         public static void JoinIfInvited(Session session, string name) { }
         public static string MyKey() { return ""; }
@@ -1188,7 +1190,17 @@ namespace KingmakerCoop
         public static void Host(Session session, string name, bool openToCode)
         {
             SteamBackend.OpenToAnyoneWithCode = openToCode;
-            session.StartHost(P2PTransport.Host(new SteamBackend(), Main.ModTag), name, "Opening a Steam lobby...");
+            _hostLast = P2PTransport.Host(new SteamBackend(), Main.ModTag, GameBridge.ModVersionText ?? "", session.AllowOtherModVersions);
+            session.StartHost(_hostLast, name, "Opening a Steam lobby...");
+        }
+
+        // Issue #121: the lobby this copy hosts, so the "other versions" tick box reaches its data when it changes.
+        static P2PTransport _hostLast;
+
+        /// <summary>Host: the tick box's state for the Steam lobby (called every window frame; only a change is written).</summary>
+        public static void AllowOtherVersions(bool allow)
+        {
+            try { if (_hostLast != null) _hostLast.SetAllowOtherVersions(allow); } catch (Exception) { }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1203,7 +1215,7 @@ namespace KingmakerCoop
         public static void Join(Session session, string name, ulong lobby)
         {
             _rejoinLobby = lobby; _rejoinHost = 0;
-            _rejoinLast = P2PTransport.Join(new SteamBackend(), lobby, Main.ModTag);
+            _rejoinLast = P2PTransport.Join(new SteamBackend(), lobby, Main.ModTag, GameBridge.ModVersionText ?? "");
             try { session.PlayerKey = SteamBackend.MyKey(); } catch (Exception) { }
             session.Join(_rejoinLast, name, "Joining through Steam...", Reconnect, "the Steam lobby " + lobby);
         }
@@ -1216,7 +1228,7 @@ namespace KingmakerCoop
             if (_rejoinHost != 0) { try { lobby = SteamBackend.FriendLobby(_rejoinHost); } catch (Exception) { } }
             if (lobby != 0 && lobby != _rejoinLobby) Main.Bridge.Log("Co-op: the host is in another Steam lobby now (" + lobby + "); joining that one");
             if (lobby != 0) _rejoinLobby = lobby;
-            _rejoinLast = P2PTransport.Join(new SteamBackend(), _rejoinLobby, Main.ModTag);
+            _rejoinLast = P2PTransport.Join(new SteamBackend(), _rejoinLobby, Main.ModTag, GameBridge.ModVersionText ?? "");
             return _rejoinLast;
         }
 

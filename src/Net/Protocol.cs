@@ -184,6 +184,27 @@ namespace KingmakerCoop.Net
     public static class Protocol
     {
         public const int Version = 17;
+
+        // Issue #50 / #121: the words for a refused join, shared by the host's answer to a Hello (Session) and the
+        // joiner's own reading of the Steam lobby (P2PTransport), so both say the same thing.
+        public static string ShownVersion(string v) { return string.IsNullOrEmpty(v) ? "(unknown)" : v; }
+
+        /// <summary>The joiner runs another version of the mod than the host (same protocol).</summary>
+        public static string ModVersionRefusalText(string hostVersion, string joinerVersion)
+        {
+            return "the host runs co-op mod " + hostVersion + ", you run " + ShownVersion(joinerVersion) + ": install the same version on both computers, then join again. (The host can let other versions in: \"Let a player with another version of this mod join\" in the host's mod window. Things will then go out of step in places.)";
+        }
+
+        /// <summary>
+        /// The joiner's network protocol is not the host's: the two builds cannot talk at all, whatever the host
+        /// allows. Versions may be "" (an older build sends none); the protocol numbers are always known.
+        /// </summary>
+        public static string ProtocolRefusalText(string hostVersion, int hostProtocol, string joinerVersion, int joinerProtocol)
+        {
+            return "the host runs co-op mod " + (string.IsNullOrEmpty(hostVersion) ? "" : hostVersion + " ") + "(protocol " + hostProtocol + "), your copy "
+                + (string.IsNullOrEmpty(joinerVersion) ? "" : "is " + joinerVersion + " ") + "(protocol " + joinerProtocol + "), " + (joinerProtocol < hostProtocol ? "an older" : "a newer")
+                + " build that cannot talk to it: install the same zip on both computers, then join again.";
+        }
         public const int DefaultPort = 7777;
         public const int MaxMessageBytes = 1 << 20;
         public const int SaveChunkBytes = 256 * 1024;
