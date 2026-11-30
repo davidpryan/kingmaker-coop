@@ -41,7 +41,7 @@ auto-pause per copy, #218 confusion.
 **New default-on switches that can load a save on a joined copy:** `onesided` (at most two saves a session) and
 `mapcheck`. If the first real session shows false alarms, switch them off in the mod window.
 
-Tests: full suite 2711 ok, 0 failed. Both builds pass; coretypes ok; hook list all same (108/47/46).
+Tests: full suite 2713 ok, 0 failed. Both builds pass; coretypes ok; hook list all same (108/47/46).
 Test copies: left in the outdoor area of the `field-cave` run with a fight running; load a co-op save to go on.
 See `HANDOFF.md` for the next round.
 

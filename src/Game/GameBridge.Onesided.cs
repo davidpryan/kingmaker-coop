@@ -16,7 +16,7 @@ namespace KingmakerCoop
     // (acting on the host, invisible here). Here the client's state check gets one counted key, units.oneSided:
     // "0" on the host and on a client without such a unit, else the number with up to three names. The rule when
     // a unit counts is game-free (src/Onesided.cs): one-sided for 10 s of running game and two looks. The clock
-    // stands still while this copy is paused (a unit made while paused enters the area on the next unpaused tick),
+    // stands still for any stretch in which this copy was seen paused (a unit made while paused enters the area on the next unpaused tick),
     // dead units are left out (units.dead covers them), and party members are left out (story.party covers them).
     // What follows a difference is the session's usual path for a value that is not story: three checks in a row,
     // then a catch-up from the host's full state (its snapshot now names every unit's blueprint, so PairSummons can
@@ -32,6 +32,10 @@ namespace KingmakerCoop
     public partial class GameBridge
     {
         readonly Onesided _onesided = new Onesided();
+        float _onesidedPausedAt = -100f, _onesidedLookAt = -50f;
+
+        /// <summary>Every frame: remember when this copy was last seen paused.</summary>
+        void OnesidedTick() { if (ConfirmPaused) _onesidedPausedAt = Time.realtimeSinceStartup; }
 
         OnesidedUnit OnesidedHostUnit(UnitSnapshot s)
         {
@@ -56,7 +60,12 @@ namespace KingmakerCoop
                 oneSided.Add(new OnesidedUnit { Id = unit.UniqueId, Name = AuditBlueprintName(unit), HostOnly = false });
             }
             int before = _onesided.Count;
-            _onesided.Observe(Time.realtimeSinceStartup, !ConfirmPaused, oneSided);
+            // Not running when this copy is paused now or was seen paused since the last look (the summary may be
+            // read only once per state check, #155): that stretch does not count towards the settle time.
+            float now = Time.realtimeSinceStartup;
+            bool running = !ConfirmPaused && _onesidedPausedAt < _onesidedLookAt;
+            _onesidedLookAt = now;
+            _onesided.Observe(now, running, oneSided);
             d[Session.OneSidedKey] = _onesided.Value;
             if (_onesided.Note != "") d["info.units.oneSidedNote"] = _onesided.Note;
             if (_onesided.Count > 0 && _onesided.Count != before)

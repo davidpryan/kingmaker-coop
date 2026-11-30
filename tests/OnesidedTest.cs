@@ -47,10 +47,18 @@ static class OnesidedTest {
         o.Observe(70, true, L(U("s1", false, "Wolf")));
         Check(o.Count == 1 && o.Value == "1 (here only: Wolf)", "10 s of running game after unpausing: it counts (" + o.Value + ")");
 
-        o = new Onesided();
+        o = new Onesided { SettleSeconds = 40 };
         o.Observe(0, true, L(U("a", true)));
         o.Observe(500, true, L(U("a", true)));
         Check(o.Count == 0, "one long gap between two looks (a loading screen) adds " + o.MaxStep + " s at most, not the whole gap");
+        o = new Onesided();
+        o.Observe(0, true, L(U("a", true)));
+        o.Observe(12, true, L(U("a", true)));
+        Check(o.Count == 1, "two looks one state check apart (the summary read once per check while nothing changes) are enough");
+        o = new Onesided();
+        o.Observe(0, true, L(U("a", true)));
+        o.Observe(12, false, L(U("a", true)));
+        Check(o.Count == 0, "but not when the copy was paused in between");
 
         o = new Onesided { MinSightings = 3 };
         o.Observe(0, true, L(U("a", true)));
