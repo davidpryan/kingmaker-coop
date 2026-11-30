@@ -221,6 +221,7 @@ namespace KingmakerCoop
             try { CampnoteTick(session); } catch (Exception ex) { Once("campnote-tick", "Co-op: camp notices failed: " + ex.Message); }   // thread "campnote" (#212)
             try { CampunitsTick(); } catch (Exception ex) { Once("campunits-tick", "Co-op: making the host's camp attackers failed: " + ex.Message); }   // thread "campunits" (#211)
             try { EncounterTick(); } catch (Exception ex) { Once("encounter-tick", "Co-op: following the host into a world-map encounter failed: " + ex.Message); }   // thread "encounter" (#210)
+            try { WeatherTick(session); } catch (Exception ex) { Once("weather-tick", "Co-op: weather is not copied from the host: " + ex.Message); }   // thread "weather" (#213)
             try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
             try { FeedbackLinesTick(); } catch (Exception ex) { Once("feedback-lines-tick", "Co-op: a line waiting for the screen was not shown: " + ex.Message); }   // #160
@@ -366,6 +367,7 @@ namespace KingmakerCoop
             d["items.print"] = QuietItemsPrint(inv.Items);   // #155: sorted and joined again only when the items changed
 
             AuditItemKeys(d);
+            WeatherDigest(d);   // info.weather (#213)
             AuditUnitKeys(d);   // units.dead, units.inCombat, units.combatDamage, info.units.*
 
             // Story state: what cannot be patched piece by piece. A client that differs here asks for the host's save.
@@ -1709,6 +1711,7 @@ namespace KingmakerCoop
             if (AbilMessage(topic, v, fromPlayer)) return;   // thread "abil" (#219)
             if (DoorMessage(topic, v, fromPlayer)) return;   // thread "door" (#220)
             if (CopyitemMessage(topic, v, fromPlayer)) return;   // thread "copyitem" (#90)
+            if (WeatherMessage(topic, v, fromPlayer)) return;   // thread "weather" (#213)
             if (SpellprepMessage(topic, v, fromPlayer)) return;   // thread "spellprep" (#198)
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
             if (topic.StartsWith("vendor.", StringComparison.Ordinal)) { OnVendorMessage(topic, v, fromPlayer); return; }
@@ -2675,6 +2678,7 @@ namespace KingmakerCoop
             { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
             { string onesided = OnesidedBotAction(w, session); if (onesided != null) return onesided; }   // thread "onesided" (#194)
+            { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
             { string dlgcross = DlgcrossBotAction(w, session); if (dlgcross != null) return dlgcross; }   // thread "dlgcross" (#148)
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
             { string travelsave = TravelsaveBotAction(w, session); if (travelsave != null) return travelsave; }   // thread "travelsave" (#187)
