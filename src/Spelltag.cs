@@ -1,0 +1,295 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+
+namespace KingmakerCoop
+{
+    // Thread "spelltag" (issue #88, step 1 of #16): the one shared text format for spells (game-free).
+    //
+    // Used by the cast relay (#16), spell preparation (#15), scroll copying (#17) and the slot checks (#18), so that
+    // they do not each invent a format. Nothing here sends or changes anything; it only writes and reads strings.
+    //
+    //   SpellRef    <blueprint guid>                         a plain spell
+    //               <guid>*<mask>*<cost>*<heighten>          the same with metamagic (decimal; only when one is not 0)
+    //                 mask     = the game's Metamagic flags (Empower=1, Maximize=2, Quicken=4, Extend=8, Heighten=16, Reach=32)
+    //                 cost     = MetamagicData.SpellLevelCost
+    //                 heighten = MetamagicData.HeightenLevel
+    //                 (the game compares all three when it looks for the prepared slot, so all three travel)
+    //   cast tag    spell:<book guid>:<mask>*<cost>*<heighten>:<SpellRef of ConvertedFrom, or ->
+    //                 carried in CommandMsg.SpellbookGuid, like the "item:" tag. The book may be empty (an ability
+    //                 that is in no spellbook). A plain cast (no metamagic, no ConvertedFrom) is never tagged: it
+    //                 keeps the bare book guid, so the common case and older copies are unchanged.
+    //   SlotAddr    <SpellLevel>.<(int)SpellSlotType>.<Index>      one prepared slot
+    //   PrepTable   <addr>=<SpellRef or ->,...                     sorted by addr; "-" is an empty slot
+    //   CustomList  <level>=<SpellRef>,...                         the metamagic spells written in a book
+    //
+    // Every parser ignores unknown trailing fields (a later step can add one without breaking older copies) and
+    // answers false or null on bad input; nothing here throws. No game, Unity or Steam types.
+
+    /// <summary>A spell: its blueprint guid and, if any, its metamagic numbers.</summary>
+    public sealed class SpellRef : IEquatable<SpellRef>
+    {
+        public readonly string Guid;
+        public readonly int Mask, Cost, Heighten;
+
+        public SpellRef(string guid, int mask = 0, int cost = 0, int heighten = 0)
+        {
+            Guid = guid ?? ""; Mask = mask; Cost = cost; Heighten = heighten;
+        }
+
+        public bool HasMetamagic { get { return Mask != 0 || Cost != 0 || Heighten != 0; } }
+
+        /// <summary>"guid" or "guid*mask*cost*heighten".</summary>
+        public string Encode()
+        {
+            return HasMetamagic ? Guid + "*" + Spelltag.Meta(Mask, Cost, Heighten) : Guid;
+        }
+
+        /// <summary>The text for a spell that may be missing: "-" for null.</summary>
+        public static string EncodeOrNone(SpellRef r) { return r == null ? Spelltag.None : r.Encode(); }
+
+        public static bool TryParse(string text, out SpellRef result)
+        {
+            result = null;
+            if (string.IsNullOrEmpty(text)) return false;
+            string[] f = text.Split('*');
+            if (!Spelltag.IsName(f[0])) return false;
+            if (f.Length == 1) { result = new SpellRef(f[0]); return true; }
+            int mask, cost, heighten;
+            if (f.Length < 4 || !Spelltag.Number(f[1], out mask) || !Spelltag.Number(f[2], out cost) || !Spelltag.Number(f[3], out heighten)) return false;
+            result = new SpellRef(f[0], mask, cost, heighten);
+            return true;
+        }
+
+        /// <summary>Like TryParse, but "-" is a valid answer meaning "no spell" (result null).</summary>
+        public static bool TryParseOrNone(string text, out SpellRef result)
+        {
+            result = null;
+            return text == Spelltag.None || TryParse(text, out result);
+        }
+
+        public bool Equals(SpellRef o)
+        {
+            return (object)o != null && string.Equals(Guid, o.Guid, StringComparison.Ordinal) && Mask == o.Mask && Cost == o.Cost && Heighten == o.Heighten;
+        }
+        public override bool Equals(object o) { return Equals(o as SpellRef); }
+        public override int GetHashCode() { return StringComparer.Ordinal.GetHashCode(Guid) ^ (Mask * 31 + Cost * 961 + Heighten * 29791); }
+        public override string ToString() { return Encode(); }
+
+        /// <summary>Equality that takes null on either side (two empty slots are the same).</summary>
+        public static bool Same(SpellRef a, SpellRef b) { return (object)a == null ? (object)b == null : a.Equals(b); }
+    }
+
+    /// <summary>What a tagged cast order says beyond the cast blueprint.</summary>
+    public sealed class CastTag
+    {
+        /// <summary>The spellbook's blueprint guid; "" for an ability that is in no spellbook.</summary>
+        public string Book = "";
+        public int Mask, Cost, Heighten;
+        /// <summary>The spell the cast was converted from (a variant's parent, a spontaneous conversion's slot); null if none.</summary>
+        public SpellRef From;
+    }
+
+    /// <summary>One prepared slot: spell level, slot type (the game's SpellSlotType as a number) and index.</summary>
+    public struct SlotAddr : IEquatable<SlotAddr>, IComparable<SlotAddr>
+    {
+        public readonly int Level, Type, Index;
+        public SlotAddr(int level, int type, int index) { Level = level; Type = type; Index = index; }
+
+        public string Encode()
+        {
+            return Level.ToString(CultureInfo.InvariantCulture) + "." + Type.ToString(CultureInfo.InvariantCulture) + "." + Index.ToString(CultureInfo.InvariantCulture);
+        }
+
+        public static bool TryParse(string text, out SlotAddr result)
+        {
+            result = default(SlotAddr);
+            if (string.IsNullOrEmpty(text)) return false;
+            string[] f = text.Split('.');
+            int level, type, index;
+            if (f.Length < 3 || !Spelltag.Number(f[0], out level) || !Spelltag.Number(f[1], out type) || !Spelltag.Number(f[2], out index)) return false;
+            result = new SlotAddr(level, type, index);
+            return true;
+        }
+
+        public bool Equals(SlotAddr o) { return Level == o.Level && Type == o.Type && Index == o.Index; }
+        public override bool Equals(object o) { return o is SlotAddr && Equals((SlotAddr)o); }
+        public override int GetHashCode() { return Level * 1000003 + Type * 1009 + Index; }
+        public int CompareTo(SlotAddr o)
+        {
+            if (Level != o.Level) return Level.CompareTo(o.Level);
+            if (Type != o.Type) return Type.CompareTo(o.Type);
+            return Index.CompareTo(o.Index);
+        }
+        public override string ToString() { return Encode(); }
+    }
+
+    /// <summary>The cast tag and the helpers the formats share.</summary>
+    public static class Spelltag
+    {
+        public const string CastPrefix = "spell:";
+        /// <summary>The text for "no spell" (an empty slot, no ConvertedFrom).</summary>
+        public const string None = "-";
+
+        /// <summary>True for a "spell:" tag; false for a bare book guid, an "item:" tag, "" or null.</summary>
+        public static bool IsSpellTag(string spellbookField)
+        {
+            return spellbookField != null && spellbookField.StartsWith(CastPrefix, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// What to put in CommandMsg.SpellbookGuid. A plain cast (no metamagic, no source spell) gives the bare book
+        /// guid ("" without a book), exactly what was sent before this format existed; anything else gives the tag.
+        /// </summary>
+        public static string EncodeCastTag(string bookGuid, int mask, int cost, int heighten, SpellRef from)
+        {
+            string book = bookGuid ?? "";
+            if (mask == 0 && cost == 0 && heighten == 0 && from == null) return book;
+            return CastPrefix + book + ":" + Meta(mask, cost, heighten) + ":" + SpellRef.EncodeOrNone(from);
+        }
+
+        /// <summary>Reads a "spell:" tag. False (and null) for anything else, including a bare book guid.</summary>
+        public static bool TryParseCastTag(string spellbookField, out CastTag tag)
+        {
+            tag = null;
+            if (!IsSpellTag(spellbookField)) return false;
+            string[] f = spellbookField.Split(':');
+            if (f.Length < 4) return false;
+            if (f[1].Length > 0 && !IsName(f[1])) return false;
+            string[] m = f[2].Split('*');
+            int mask, cost, heighten;
+            if (m.Length < 3 || !Number(m[0], out mask) || !Number(m[1], out cost) || !Number(m[2], out heighten)) return false;
+            SpellRef from;
+            if (!SpellRef.TryParseOrNone(f[3], out from)) return false;
+            tag = new CastTag { Book = f[1], Mask = mask, Cost = cost, Heighten = heighten, From = from };
+            return true;
+        }
+
+        internal static string Meta(int mask, int cost, int heighten)
+        {
+            return mask.ToString(CultureInfo.InvariantCulture) + "*" + cost.ToString(CultureInfo.InvariantCulture) + "*" + heighten.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>A non-negative decimal number, digits only.</summary>
+        internal static bool Number(string text, out int value)
+        {
+            value = 0;
+            if (string.IsNullOrEmpty(text) || text.Length > 9) return false;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c < '0' || c > '9') { value = 0; return false; }
+                value = value * 10 + (c - '0');
+            }
+            return true;
+        }
+
+        /// <summary>A guid-like name: not empty, not "-", only letters, digits, '-' and '_' (so no separator of any format).</summary>
+        internal static bool IsName(string text)
+        {
+            if (string.IsNullOrEmpty(text) || text == None) return false;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                bool ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-' || c == '_';
+                if (!ok) return false;
+            }
+            return true;
+        }
+    }
+
+    /// <summary>The prepared slots of one spellbook: slot address -> spell (null for an empty slot).</summary>
+    public static class PrepTable
+    {
+        /// <summary>"addr=ref,addr=-,..." sorted by address; "" for an empty or null table.</summary>
+        public static string Encode(IDictionary<SlotAddr, SpellRef> table)
+        {
+            if (table == null || table.Count == 0) return "";
+            var addrs = new List<SlotAddr>(table.Keys);
+            addrs.Sort();
+            var sb = new StringBuilder();
+            foreach (SlotAddr a in addrs)
+            {
+                if (sb.Length > 0) sb.Append(',');
+                sb.Append(a.Encode()).Append('=').Append(SpellRef.EncodeOrNone(table[a]));
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>Reads a table. "" is an empty table; null, a bad entry or the same address twice gives null.</summary>
+        public static Dictionary<SlotAddr, SpellRef> Parse(string text)
+        {
+            if (text == null) return null;
+            var table = new Dictionary<SlotAddr, SpellRef>();
+            if (text.Length == 0) return table;
+            foreach (string entry in text.Split(','))
+            {
+                string[] f = entry.Split('=');
+                SlotAddr addr; SpellRef spell;
+                if (f.Length < 2 || !SlotAddr.TryParse(f[0], out addr) || !SpellRef.TryParseOrNone(f[1], out spell)) return null;
+                if (table.ContainsKey(addr)) return null;
+                table[addr] = spell;
+            }
+            return table;
+        }
+
+        /// <summary>
+        /// The addresses where the two tables differ, sorted: another spell (or metamagic) in the slot, a slot only
+        /// in a, a slot only in b. A slot that is empty in one table and missing in the other also differs. A null
+        /// table counts as empty.
+        /// </summary>
+        public static List<SlotAddr> Diff(IDictionary<SlotAddr, SpellRef> a, IDictionary<SlotAddr, SpellRef> b)
+        {
+            var differing = new List<SlotAddr>();
+            if (a != null)
+                foreach (KeyValuePair<SlotAddr, SpellRef> kv in a)
+                {
+                    SpellRef other;
+                    if (b == null || !b.TryGetValue(kv.Key, out other) || !SpellRef.Same(kv.Value, other)) differing.Add(kv.Key);
+                }
+            if (b != null)
+                foreach (KeyValuePair<SlotAddr, SpellRef> kv in b)
+                    if (a == null || !a.ContainsKey(kv.Key)) differing.Add(kv.Key);
+            differing.Sort();
+            return differing;
+        }
+    }
+
+    /// <summary>The custom (metamagic) spells written in one spellbook: (spell level, spell) pairs.</summary>
+    public static class CustomList
+    {
+        /// <summary>"level=ref,..." sorted by level, then by the spell's text; "" for none. Null spells are left out.</summary>
+        public static string Encode(IEnumerable<KeyValuePair<int, SpellRef>> spells)
+        {
+            if (spells == null) return "";
+            var entries = new List<KeyValuePair<int, string>>();
+            foreach (KeyValuePair<int, SpellRef> kv in spells)
+                if (kv.Value != null) entries.Add(new KeyValuePair<int, string>(kv.Key, kv.Value.Encode()));
+            entries.Sort((x, y) => x.Key != y.Key ? x.Key.CompareTo(y.Key) : string.CompareOrdinal(x.Value, y.Value));
+            var sb = new StringBuilder();
+            foreach (KeyValuePair<int, string> e in entries)
+            {
+                if (sb.Length > 0) sb.Append(',');
+                sb.Append(e.Key.ToString(CultureInfo.InvariantCulture)).Append('=').Append(e.Value);
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>Reads a list (the same spell may be there twice). "" is an empty list; null or a bad entry gives null.</summary>
+        public static List<KeyValuePair<int, SpellRef>> Parse(string text)
+        {
+            if (text == null) return null;
+            var list = new List<KeyValuePair<int, SpellRef>>();
+            if (text.Length == 0) return list;
+            foreach (string entry in text.Split(','))
+            {
+                string[] f = entry.Split('=');
+                int level; SpellRef spell;
+                if (f.Length < 2 || !Spelltag.Number(f[0], out level) || !SpellRef.TryParse(f[1], out spell)) return null;
+                list.Add(new KeyValuePair<int, SpellRef>(level, spell));
+            }
+            return list;
+        }
+    }
+}
