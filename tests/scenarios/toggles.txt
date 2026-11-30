@@ -1,4 +1,5 @@
 # Scenario: toggles - a client switches a toggle ability of its own character; the host switches it too (#14).
+# features: toggles
 # Needs: any save; party member 0 has a toggle whose blueprint name contains "FightDefensively" (change the name part
 #   in the four toggle lines to one the member has, e.g. PowerAttack or Rage, if not). Switch "toggles" on both copies.
 # Passing: every step PASS: after the client's "toggle ... on" the host's copy has the toggle on (toggle-is on), after

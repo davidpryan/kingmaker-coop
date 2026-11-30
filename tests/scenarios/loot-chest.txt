@@ -1,4 +1,5 @@
 # Scenario: loot-chest - a container opened by the client's character, its contents decided by the host.
+# features: lootwait, lootlists
 # Needs: the Oleg's Trading Post save, and a container with something in it within 40 m of este and of Tartuccio.
 #   Once emptied, a container stays empty in later runs from the same save: then loot-chest answers "skip: no
 #   container with anything in it" and the rest of the scenario is SKIPped, not failed (reload the save the test

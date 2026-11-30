@@ -1,4 +1,5 @@
 # Scenario: host-windows (issue #55 step 1) - the host's full-screen window and Esc menu are shown to player 2.
+# features: hostwindows
 # Needs: any save; both copies joined; the "Show the other copies' windows" switch on (default).
 # Passing: every step PASS. The client's "activity" line names the host's window and its light says
 #   "the host is in the inventory (its game is stopped)"; on screen, player 2 sees one line after about 2 s.

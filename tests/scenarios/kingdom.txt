@@ -1,4 +1,5 @@
 # Scenario: kingdom - a host kingdom change in plain values (build points) is copied to the client in place.
+# features: kingdom
 # Needs: a save in which the kingdom is founded (chapter 2 or later), loaded by both copies. Not part of "all":
 #   the Oleg's save has no kingdom yet. kingdom-bp changes the host's build points (test copies only).
 # Passing: every step PASS; the client's kingdom-patch line reports at least one correction in place and the

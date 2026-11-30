@@ -1,5 +1,6 @@
 # Scenario: save-stress - player 2 gives an order, switches a toggle and pauses in the seconds the host writes a save
 #   (the save holds of #23, and the requests that were lost there: toggles #110/#106, pause #109).
+# features: savehold, readysave, toggles
 # Needs: any save, no fight going on; party member 0 has a toggle whose blueprint name contains "FightDefensively"
 #   (change the name part if not, as in "toggles"); switches "readysave", "savehold" and "toggles" on (default).
 # Each round: the host is asked for a ready save, and at once the client moves, switches the toggle (on in rounds 1

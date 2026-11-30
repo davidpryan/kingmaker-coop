@@ -1,5 +1,6 @@
 # Scenario: lootwin - player 2's open loot window follows the host, a dropped bag has the host's id on both copies,
 #   a stale take is refused.
+# features: lootrefresh, lootlists
 # Needs: the Oleg's Trading Post save, a container with at least two stacks in it within 40 m of member 0, and two
 #   loose items in the party inventory (the host drops one). Once emptied a container stays empty in later runs.
 # Passing: every step PASS. In the client's log: "the host changed what the open loot window shows; it now shows the

@@ -1,4 +1,5 @@
 # Scenario: tb-join - a player who comes back in the middle of a turn-based fight gets the host's initiative order (#40).
+# features: turns
 # Needs: turn-based mode on in both copies' settings, a save where a turn-based fight is under way (or start one with
 #   "H start-dialog <fight opener> <speaker>"), and nobody dying or delaying during the 20 s after the rejoin (so the
 #   order does not change on its own and the resend is what is tested).

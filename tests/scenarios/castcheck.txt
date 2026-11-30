@@ -1,4 +1,5 @@
 # Scenario: castcheck (issue #89, step 1 of #18) - spell slots, ability uses and known spells are compared, report only.
+# features: castcheck
 # Needs: any save where party member 0 has an ability resource with a use left (channel energy, rage, lay on hands,
 #   bardic performance, ...); change the 0 in every line to such a member if not (without one drift-resource answers
 #   "skip: ..." and the rest of the scenario is SKIPped, not failed). Out of combat. Switch "Compare spell

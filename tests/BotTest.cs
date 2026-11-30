@@ -65,6 +65,7 @@ static class BotTest
         s1.Stop(); s2.Stop();
         RolesAndNewerRuns();
         ScenariosAndMetrics();
+        ScenarioHeaders();
         Console.WriteLine(failed == 0 ? "BOT ALL PASSED" : "BOT " + failed + " FAILED");
         return failed;
     }
@@ -120,6 +121,69 @@ static class BotTest
         foreach (string part in line.Split(' '))
             if (part.StartsWith(key + "=")) { double v; if (double.TryParse(part.Substring(key.Length + 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)) return v; }
         return double.NaN;
+    }
+
+    /// <summary>
+    /// Issue #54: feature switches that no scenario in tests/scenarios exercises yet, each with why. A switch must be
+    /// named in some scenario's "# features:" line or stand here; a name here that a scenario now covers must go.
+    /// (A name that is not a switch in this build is ignored: a switch from a branch not merged yet.)
+    /// </summary>
+    static readonly Dictionary<string, string> NoScenarioYet = new Dictionary<string, string>
+    {
+        { "glide", "no bot action looks at how a correction moved" },
+        { "clock", "no bot action compares the game clocks" },
+        { "settle", "part of every state check; no scenario switches it" },
+        { "catchup", "recover-stats exists; no scenario makes a lasting difference to catch up on" },
+        { "itemstate", "itemstate-* actions exist, no scenario uses them" },
+        { "portraits", "the portraits action exists, no scenario uses it" },
+        { "floors", "part-go and part-state exist, no scenario uses them (needs stairs in the save)" },
+        { "dlcitems", "needs two copies with different DLC" },
+        { "repair", "no scenario changes a story flag on one copy" },
+        { "autonomy", "the autonomy action exists, no scenario uses it" },
+        { "summonids", "ids-* actions exist, no scenario uses them (needs a summon)" },
+        { "framecost", "report only; no scenario reads the meter" },
+        { "partymemory", "needs the host to stop hosting and host again" },
+        { "rescue", "#24: needs the host to be lost without a goodbye" },
+    };
+
+    /// <summary>Issue #54: the "# needs:" and "# features:" lines of the real scenario files, and which switches no scenario covers.</summary>
+    static void ScenarioHeaders()
+    {
+        string dir = Directory.GetCurrentDirectory(), repo = null;
+        for (int i = 0; i < 4 && dir != null; i++) { if (Directory.Exists(Path.Combine(dir, "tests/scenarios")) && File.Exists(Path.Combine(dir, "src/TestBot.cs"))) { repo = dir; break; } dir = Path.GetDirectoryName(dir); }
+        if (repo == null) { Check(false, "#54: tests/scenarios was not found from " + Directory.GetCurrentDirectory() + " (run the tests from the repository)"); return; }
+        var badNeeds = new List<string>(); var badFeatures = new List<string>();
+        var coveredBy = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        int needLines = 0, files = 0;
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+        {
+            files++;
+            string name = Path.GetFileNameWithoutExtension(f);
+            foreach (string line in File.ReadAllLines(f))
+            {
+                foreach (string need in TestBot.HeaderList(line, "needs") ?? new List<string>())
+                {
+                    needLines++;
+                    string[] w = need.Split(' '); float r;
+                    if (w.Length != 2 || !TestBot.NeedKinds.Contains(w[0]) || !float.TryParse(w[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out r) || r <= 0) badNeeds.Add(name + ": '" + need + "'");
+                }
+                foreach (string feature in TestBot.HeaderList(line, "features") ?? new List<string>())
+                {
+                    FeatureInfo info = FeatureSwitches.Find(feature);
+                    if (info == null || info.Name != feature) { badFeatures.Add(name + ": '" + feature + "'"); continue; }
+                    List<string> l; if (!coveredBy.TryGetValue(feature, out l)) coveredBy[feature] = l = new List<string>();
+                    l.Add(name);
+                }
+            }
+        }
+        Check(files >= 20 && needLines >= 5 && badNeeds.Count == 0, "#54: every '# needs:' item in tests/scenarios is '<kind> <radius>' with a kind the bot knows (" + string.Join(", ", TestBot.NeedKinds) + "); " + needLines + " in " + files + " files" + (badNeeds.Count > 0 ? "; wrong: " + string.Join(", ", badNeeds.ToArray()) : ""));
+        Check(coveredBy.Count >= 15 && badFeatures.Count == 0, "#54: every '# features:' name in tests/scenarios is a feature switch, spelled as the switch is (" + coveredBy.Count + " switches named)" + (badFeatures.Count > 0 ? "; wrong: " + string.Join(", ", badFeatures.ToArray()) : ""));
+        var gaps = FeatureSwitches.All.Where(s => !s.OptIn && !coveredBy.ContainsKey(s.Name) && !NoScenarioYet.ContainsKey(s.Name)).Select(s => s.Name).ToList();
+        Check(gaps.Count == 0, "#54: every feature switch (the opt-in diagnostics aside) is named by a scenario's '# features:' line or listed in BotTest.NoScenarioYet with the reason" + (gaps.Count > 0 ? "; neither: " + string.Join(", ", gaps.ToArray()) : ""));
+        var stale = NoScenarioYet.Keys.Where(k => coveredBy.ContainsKey(k)).ToList();
+        Check(stale.Count == 0, "#54: nothing in NoScenarioYet is covered by a scenario by now" + (stale.Count > 0 ? "; take out: " + string.Join(", ", stale.ToArray()) : ""));
+        var open = NoScenarioYet.Where(kv => FeatureSwitches.Find(kv.Key) != null).ToList();
+        Console.WriteLine("      #54: " + open.Count + " of " + FeatureSwitches.All.Count(s => !s.OptIn) + " feature switches have no scenario yet: " + string.Join("; ", open.Select(kv => kv.Key + " (" + kv.Value + ")").ToArray()));
     }
 
     /// <summary>run.txt "scenarios: a,b,c" and "include x": scenario files one after another, a combined result, metrics per scenario.</summary>
@@ -186,7 +250,33 @@ static class BotTest
             Check(rk.Any(l => l.StartsWith("SKIP") && l.Contains("[empty:1]") && l.Contains("C nothing 0 -> skip: nothing here to act on")) && rk.Any(l => l.StartsWith("SKIP") && l.Contains("[empty:3]") && l.Contains("C take-all -> not run: nothing here to act on"))
                 && rk.Any(l => l.StartsWith("SKIP") && l.Contains("expect-instep 10 -> not run")) && rk.Any(l => l.StartsWith("SKIP") && l.Contains("H unpause -> not run")) && !rk.Any(l => l.StartsWith("FAIL")),
                 "the skipped step and each step not run after it are listed as SKIP with the reason (" + string.Join(" | ", rk.Where(l => l.StartsWith("SKIP")).Select(l => l.Substring(0, Math.Min(60, l.Length))).ToArray()) + ")");
-            Check(g1.BotDid.Count + g2.BotDid.Count - didBefore == 2 + 2 + 2 + 1 + 1 && !didNow.Contains("take-all") && !didNow.Contains("unpause"), "steps after a skip in a scenario are not sent to the game; in the run's own lines only that step is skipped (" + (g1.BotDid.Count + g2.BotDid.Count - didBefore) + " actions)");
+            // (+1 since #54: alpha's "# needs: anything" line is asked of the host's game)
+            Check(g1.BotDid.Count + g2.BotDid.Count - didBefore == 2 + 2 + 2 + 1 + 1 + 1 && didNow.Count(x => x == "needs anything") >= 1 && !didNow.Contains("take-all") && !didNow.Contains("unpause"), "steps after a skip in a scenario are not sent to the game; in the run's own lines only that step is skipped (" + (g1.BotDid.Count + g2.BotDid.Count - didBefore) + " actions)");
+
+            // (a3) issue #54: "# needs:" header lines; a scenario whose need the save does not meet is skipped whole
+            Check(string.Join("|", TestBot.HeaderList("# needs: vendor 40; talker  40 ;enemy 120", "needs").ToArray()) == "vendor 40|talker 40|enemy 120" && string.Join("|", TestBot.HeaderList("#features: vendorstock, vendorprice", "features").ToArray()) == "vendorstock|vendorprice"
+                && TestBot.HeaderList("# Needs: the Oleg's save, a vendor", "needs") == null && TestBot.HeaderList("H needs vendor 40", "needs") == null && TestBot.HeaderList("# needs:", "needs").Count == 0 && TestBot.HeaderList("# needsmore: x", "needs") == null,
+                "#54: '# needs: a 1; b 2' and '# features: x, y' are read as lists; the prose '# Needs: ...' lines and steps are not");
+            Check(TestBot.NeedMet("ok: 2 found") && TestBot.NeedMet("fail: unknown action 'needs'") && !TestBot.NeedMet("fail: no vendor within 40 m") && !TestBot.NeedMet("skip: no trap within 40 m"),
+                "#54: a need is met when the game says ok, or does not know the question (an older build); not when it names what is missing");
+            File.WriteAllText(Path.Combine(scen, "shop.txt"), "# Scenario: shop\n# needs: vendor 40; talker 40\n# features: vendorstock\nH sell 0\nwait 500\nC sell 0\nexpect-instep 10\n");
+            File.WriteAllText(Path.Combine(scen, "brawl.txt"), "# needs: enemy 120\nH hit 0\nC hit 0\n");
+            File.WriteAllText(Path.Combine(scen, "walk.txt"), "# needs: stairs 60; container 40\nH climb 0\n");
+            g1.BotAnswer = w => w[0] != "needs" ? null : w[1] == "vendor" ? "fail: no vendor within 40 m" : w[1] == "enemy" ? "fail: unknown action 'needs'" : "ok: 2 found";
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "needs1\n# needs: trap 40\nH pause\ninclude shop\ninclude brawl\ninclude walk\nH unpause\n");
+            int before54 = g1.BotDid.Count + g2.BotDid.Count;
+            runUntil(200, () => resultOf("needs1") != null);
+            g1.BotAnswer = null;
+            string[] rn = resultOf("needs1") != null ? File.ReadAllLines(resultOf("needs1")) : new string[0];
+            var did54 = g1.BotDid.Concat(g2.BotDid).Skip(before54).ToList();
+            Check(rn.Length > 0 && rn[0].Contains("finished: 5 passed, 0 failed, 4 skipped"), "#54: the result counts the skipped scenario apart: 5 passed, 0 failed, 4 skipped (" + (rn.Length > 0 ? rn[0] : "no result; " + b1.Status + " / " + b2.Status) + ")");
+            Check(rn.Any(l => l.StartsWith("SKIP") && l.Contains("[shop:-1]: scenario shop: fail: no vendor within 40 m (needs vendor 40)")), "#54: the unmet need is one SKIP line naming the scenario and the game's reason (" + string.Join(" | ", rn.Where(l => l.StartsWith("SKIP")).Select(l => l.Substring(0, Math.Min(90, l.Length))).ToArray()) + ")");
+            Check(rn.Contains("SCENARIO shop: 0 passed, 0 failed, 4 skipped (no vendor within 40 m)") && !did54.Contains("sell 0") && !did54.Contains("needs talker 40") && !rn.Any(l => l.Contains("needs talker")),
+                "#54: none of that scenario's steps reach the game, and its other needs are not asked (" + string.Join(" | ", rn.Where(l => l.StartsWith("SCENARIO")).ToArray()) + ")");
+            Check(rn.Contains("SCENARIO brawl: 2 passed, 0 failed") && did54.Count(x => x == "hit 0") == 2 && did54.Contains("needs enemy 120"), "#54: a game that does not know 'needs' (unknown action): the scenario runs as before");
+            Check(rn.Contains("SCENARIO walk: 1 passed, 0 failed") && did54.Contains("needs stairs 60") && did54.Contains("needs container 40") && did54.Contains("climb 0") && !rn.Any(l => l.Contains("needs stairs") || l.Contains("needs container")),
+                "#54: needs that are met are asked of the host's game and counted as nothing: the scenario's own steps are its whole count");
+            Check(rn.Contains("SCENARIO main: 2 passed, 0 failed") && !did54.Contains("needs trap 40") && !g2.BotDid.Any(x => x.StartsWith("needs")), "#54: a needs line in run.txt itself asks nothing, and the client's game is never asked");
 
             // (b) include lines inside run.txt and inside a scenario file
             File.WriteAllText(Path.Combine(auto, "run.txt"), "inc1\nH pause\ninclude outer\nC move 0 1 0\n");

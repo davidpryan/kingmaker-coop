@@ -1,4 +1,5 @@
 # Scenario: pause-load - pausing from either side, and the host pausing while the client loads a save.
+# features: pauseload
 # Needs: the Oleg's Trading Post save, no fight going on, "pause while players load" on in the mod's options.
 # Passing: every step PASS: a pause or unpause on one copy reaches the other (lanes-expect-paused), the host
 #   pauses while the client loads its save after a handoff and after the client's own ask, and unpauses after.

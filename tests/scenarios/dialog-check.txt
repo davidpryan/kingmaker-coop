@@ -1,5 +1,6 @@
 # Scenario: dialog-check - a conversation run by the host, mirrored on the client, with a skill check and a
 #   client's answer.
+# needs: talker 300
 # Needs: the Oleg's Trading Post save, and someone here with a conversation to offer (`H people` lists them;
 #   Oleg and Svetlana normally do). The conversation picked is the nearest one; if it has no skill check, "answer
 #   seek check" just picks the answer nearest to one. If the conversation ends early, later answers FAIL with

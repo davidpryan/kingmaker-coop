@@ -1,4 +1,6 @@
 # Scenario: vendor-price - the host works out the price of player 2's deal itself and uses its own figure.
+# needs: vendor 300
+# features: vendorprice
 # Needs: the Oleg's Trading Post save and a vendor with goods here (Oleg; `H people` lists vendors as stock=N).
 #   If the vendor's name differs, change "Oleg" below. Enough gold for the cheapest item.
 # Passing: both "vendor-price Oleg" steps say the mod's prices match the game's; the first client purchase logs

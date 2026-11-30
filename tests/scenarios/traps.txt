@@ -1,4 +1,6 @@
 # Scenario: traps - a trap's look shown on the client, and a trap set off by the host.
+# needs: trap 40
+# features: traps
 # Needs: a trap within 40 m of a party member. Oleg's Trading Post has none that we know of: there trap-show and
 #   trap-fire FAIL with "no trap within 40 m" (that is the save). Use a save next to a trapped spot.
 #   trap-fire runs the trap's real effect on Tartuccio.

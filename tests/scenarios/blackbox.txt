@@ -1,5 +1,6 @@
 # Scenario: blackbox - both copies record the session ("Session recording" switch, on by default) to
 #   Mods/KingmakerCoop/logs/recordings/rec-<time>-<host|client>-<pid>-<id>.s000.bbx, with markers from the bot.
+# features: recording
 # Needs: any save; both copies joined (the recording starts when hosting or joining, so it begins before this).
 # Passing: every step PASS ("ok: recording: N records, ..." with N growing between the two checks). Afterwards,
 #   on a computer with mono: tools/replay/build.sh, then for each copy's file
