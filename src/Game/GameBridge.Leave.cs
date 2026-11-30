@@ -90,6 +90,7 @@ namespace KingmakerCoop
         public static void OnLoadGame(SaveInfo saveInfo)
         {
             if (saveInfo == null || string.IsNullOrEmpty(saveInfo.FolderName)) return;
+            if (LoadBlockedHere(saveInfo)) { BlockedLoadNotRecorded("save in play"); return; }   // #19: the load does not happen
             try { LoadedSavePath = Path.GetFullPath(saveInfo.FolderName); } catch (Exception) { LoadedSavePath = null; }
         }
 

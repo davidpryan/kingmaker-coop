@@ -967,7 +967,7 @@ namespace KingmakerCoop
         /// <summary>Prefix on ContextActionSpawnMonster.RunAction: false on a joined client.</summary>
         public bool AllowSpawnMonster()
         {
-            if (SpawningForHost || Session == null || !Session.HostDecidesOutcomes) return true;
+            if (SpawningForHost || Session == null || !Session.HostDecidesOutcomes) return true;   // keep in step with SpawnLeftToHost (#33)
             _summonsSuppressed++;
             Once("summon-skip", "A summon effect ran here; skipped, the host's summons are copied instead (first time)");
             return false;
