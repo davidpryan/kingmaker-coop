@@ -24,3 +24,8 @@ for f in hooks/hooks-*.txt; do [ -f "$f" ] && HOOKLIST="$f"; done
 [ -n "${HOOKLIST:-}" ] && ARGS+=("-resource:$HOOKLIST,KingmakerCoop.hooks.txt")
 mcs "${ARGS[@]}" src/Net/*.cs src/*.cs src/Game/*.cs
 echo "Built $OUT/KingmakerCoop.dll"
+# Issue #5/#93: the build fails if GameBridge, Main or Hooks name a feature-only game type at class level (a game
+# build without that type would then stop the whole mod at load). COOP_SKIP_CORETYPES=1 skips the check.
+if [ "${COOP_SKIP_CORETYPES:-}" != "1" ]; then
+  tools/coretypes/run.sh "$MANAGED" "$HARMONY" "$UMM" "$OUT/KingmakerCoop.dll"
+fi

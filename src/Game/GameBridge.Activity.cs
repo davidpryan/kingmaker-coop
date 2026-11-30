@@ -90,7 +90,12 @@ namespace KingmakerCoop
             }
             return null;
         }
-        Kingmaker.UI.FullScreenUITypes.FullScreenUIType? _botFullScreen;
+        object _botFullScreenBox;   // typed object (a boxed FullScreenUIType or null): a feature-only game type stays out of GameBridge's own fields (#5, #93, tools/coretypes)
+        Kingmaker.UI.FullScreenUITypes.FullScreenUIType? _botFullScreen
+        {
+            get { return _botFullScreenBox as Kingmaker.UI.FullScreenUITypes.FullScreenUIType?; }
+            set { _botFullScreenBox = value.HasValue ? (object)value.Value : null; }
+        }
 #else
         string ActivityNow() { return Activity.None; }
         string ActivityBotAction(string[] w, Session session) { return null; }
