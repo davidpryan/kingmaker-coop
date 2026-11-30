@@ -58,7 +58,12 @@ namespace KingmakerCoop
     {
 #if !COOP_STUBS
         static bool _togglesInClick;   // a flag, not a depth: an original that throws skips the postfix, the next click starts afresh
-        static Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbility _togglesClicked;
+        static object _togglesClickedBox;   // typed object: a feature-only game type stays out of GameBridge's own fields (#5, #93, tools/coretypes)
+        static Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbility _togglesClicked
+        {
+            get { return _togglesClickedBox as Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbility; }
+            set { _togglesClickedBox = value; }
+        }
         static bool _togglesWasOn;
         int _togglesSent, _togglesApplied, _togglesRefused;
 

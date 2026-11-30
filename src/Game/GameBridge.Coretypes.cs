@@ -48,6 +48,7 @@ namespace KingmakerCoop
     // it, when it runs, inside its feature's try/catch. tools/coretypes/run.sh lists what is left (core types only).
     public partial class GameBridge
     {
+        static bool CtFlagNotNull(KeyValuePair<BlueprintUnlockableFlag, int> kv) { return kv.Key != null; }                        // state check (also in the stand-in build)
         static string CtFlagPrint(KeyValuePair<BlueprintUnlockableFlag, int> kv) { return kv.Key.AssetGuid + "=" + kv.Value; }   // state check (core; also in the stand-in build)
 #if !COOP_STUBS
         static string CtDlcName(DlcType d) { return d.ToString(); }                                                  // Dlcsave

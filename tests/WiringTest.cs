@@ -9,6 +9,8 @@
 //  2. multi: an original hooked on more than one line is listed in HookOwners.MultiHooked (Harmony 2 runs every prefix).
 //  3. actions: every bot action in tests/scenarios/*.txt and in the soak generator is handled in src/.
 //  4. topics: every game-message topic sent from src/Game or src/Main.cs has a handler.
+//  6. fields (#93): no field or auto-property of GameBridge, Main or Hooks names a feature-only game type (a source-level
+//     stand-in for tools/coretypes/run.sh, which needs the game's assemblies and also sees lambdas' delegate caches).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -31,7 +33,7 @@ sealed class WiringFile
     public string At(int index) { return Name + ":" + LineOf(index); }
 }
 
-/// <summary>The four checks. Each returns its problems (empty = passed); each problem names a file and line and the fix.</summary>
+/// <summary>The checks. Each returns its problems (empty = passed); each problem names a file and line and the fix.</summary>
 static class WiringChecks
 {
     // ------------------------------------------------------------------ 1. patch methods against the hook list
@@ -397,12 +399,260 @@ static class WiringChecks
         count = sent.Select(s => s.Topic).Distinct().Count();
         return problems;
     }
+
+    // ------------------------------------------------------------------ 6. class-level game types (#5, #93)
+    // A source-level approximation of tools/coretypes/run.sh, which needs the built mod and the game's assemblies:
+    // the fields and auto-properties of GameBridge, Main and Hooks (and of the mod's structs they hold) may name only
+    // types known not to be feature-only game types. It cannot see the delegate caches the compiler adds for lambdas
+    // (the tool can), and it goes by simple names, so tools/coretypes/run.sh stays the real check before a PR.
+
+    public static readonly string[] FieldRoots = { "GameBridge", "Main", "Hooks" };
+
+    /// <summary>Unity, UMM and Harmony types (not game types to tools/coretypes: only Assembly-CSharp and its firstpass are).</summary>
+    static readonly HashSet<string> NotGame = new HashSet<string>
+    {
+        "Vector2", "Vector3", "Vector4", "Quaternion", "Color", "Color32", "Rect", "RectOffset", "Texture", "Texture2D", "Sprite", "GameObject", "Transform", "RectTransform",
+        "MonoBehaviour", "Component", "KeyCode", "GUIStyle", "GUIContent", "GUILayoutOption", "Font", "Camera", "Bounds", "Coroutine", "AudioClip", "Material", "Mesh",
+        "UnityModManager", "ModEntry", "ModSettings", "ModLogger", "HarmonyInstance", "HarmonyMethod",
+    };
+    static readonly string[] NotGamePrefixes = { "System.", "UnityEngine.", "UnityModManagerNet.", "Harmony12.", "KingmakerCoop." };
+    static readonly HashSet<string> Keywords = new HashSet<string>
+    {
+        "bool", "byte", "sbyte", "short", "ushort", "int", "uint", "long", "ulong", "float", "double", "decimal", "char", "string", "object", "void", "dynamic",
+    };
+    static readonly HashSet<string> Modifiers = new HashSet<string> { "public", "private", "protected", "internal", "static", "readonly", "volatile", "const", "new", "event", "unsafe" };
+    static HashSet<string> _bcl;
+    static bool Bcl(string name)
+    {
+        if (_bcl == null)
+        {
+            var set = new HashSet<string>();
+            foreach (var asm in new[] { typeof(object).Assembly, typeof(Uri).Assembly, typeof(Enumerable).Assembly })
+                foreach (Type t in asm.GetTypes()) { if (!t.IsPublic && !t.IsNestedPublic) continue; string n = t.Name; int tick = n.IndexOf('`'); set.Add(tick < 0 ? n : n.Substring(0, tick)); }
+            _bcl = set;
+        }
+        return _bcl.Contains(name);
+    }
+
+    /// <summary>The text with comments, literals and the preprocessor branches the real build leaves out blanked (same offsets).
+    /// COOP_STUBS and NO_STEAM count as not defined.</summary>
+    public static string RealBuildText(string text)
+    {
+        var b = new System.Text.StringBuilder(HookSourceScan.Clean(text));
+        string[] lines = (text ?? "").Split('\n');
+        var live = new Stack<bool>(); bool on = true; int at = 0;
+        foreach (string line in lines)
+        {
+            string l = line.Trim();
+            Match m = Regex.Match(l, @"^#\s*(if|elif|else|endif)\b\s*(!?)\s*(\w*)");
+            if (m.Success)
+            {
+                string d = m.Groups[1].Value; bool cond = m.Groups[2].Value == "!";   // every symbol is undefined: "#if X" is off, "#if !X" is on
+                if (d == "if") { live.Push(on); on = on && cond; }
+                else if (d == "else" && live.Count > 0) on = live.Peek() && !on;
+                else if (d == "elif" && live.Count > 0) on = live.Peek() && !on && cond;
+                else if (d == "endif" && live.Count > 0) on = live.Pop();
+            }
+            else if (!on) for (int i = at; i < at + line.Length; i++) if (b[i] != '\r') b[i] = ' ';
+            at += line.Length + 1;
+        }
+        string s = b.ToString();
+        for (int i = 0; i < s.Length; i++)
+        {
+            int lit = HookSourceScan.SkipLiteral(s, i);
+            if (lit > i) { for (int k = i; k < lit; k++) if (b[k] != '\n') b[k] = ' '; i = lit - 1; }
+        }
+        return b.ToString();
+    }
+
+    public sealed class FieldDecl { public string Owner, Type, Name, Where; }
+
+    static int PlainAssign(string s)
+    {
+        for (int i = 0; i < s.Length; i++)
+        {
+            if (s[i] == '(' || s[i] == '[' || s[i] == '{') { int close = HookSourceScan.Matching(s, i); if (close < 0) return -1; i = close; continue; }   // a default value in a parameter list is no assignment
+            if (s[i] != '=') continue;
+            char prev = i > 0 ? s[i - 1] : ' ', next = i + 1 < s.Length ? s[i + 1] : ' ';
+            if (next == '=') { i++; continue; }
+            if (next == '>') return -2 - i;                         // "=>" first: an expression-bodied member, not a field
+            if (prev == '!' || prev == '<' || prev == '>') continue;
+            return i;
+        }
+        return -1;
+    }
+
+    static void AddField(List<FieldDecl> into, WiringFile f, string owner, string s, int from, int to)
+    {
+        string head = s.Substring(from, to - from);
+        int lead = head.Length - head.TrimStart().Length;
+        string h = head.Trim();
+        while (h.StartsWith("[")) { int close = HookSourceScan.Matching(h, 0); if (close < 0) return; h = h.Substring(close + 1).TrimStart(); }
+        while (true)
+        {
+            Match m = Regex.Match(h, @"^([a-z]+)\s+");
+            if (!m.Success || !Modifiers.Contains(m.Groups[1].Value)) break;
+            h = h.Substring(m.Length);
+        }
+        if (h.Length == 0 || h.StartsWith("using ") || h.StartsWith("delegate ") || h.StartsWith("return ") || h.IndexOf('(') >= 0) return;
+        // The type ends at the first space outside <...> and [...] that is followed by a name and not part of a dotted name.
+        int depth = 0, cut = -1;
+        for (int i = 0; i < h.Length && cut < 0; i++)
+        {
+            char c = h[i];
+            if (c == '<' || c == '[') depth++;
+            else if (c == '>' || c == ']') depth--;
+            else if (char.IsWhiteSpace(c) && depth == 0)
+            {
+                int j = i; while (j < h.Length && char.IsWhiteSpace(h[j])) j++;
+                int k = i - 1; while (k >= 0 && char.IsWhiteSpace(h[k])) k--;
+                if (j < h.Length && (char.IsLetter(h[j]) || h[j] == '_' || h[j] == '@') && k >= 0 && h[k] != '.' && h[k] != ',') cut = i;
+            }
+        }
+        if (cut < 0) return;
+        into.Add(new FieldDecl { Owner = owner, Type = Regex.Replace(h.Substring(0, cut), @"\s+", ""), Name = Regex.Replace(h.Substring(cut).Trim(), @"\s+", " "), Where = f.At(from + lead) });
+    }
+
+    static readonly Regex TypeHead = new Regex(@"\b(class|struct|interface|enum)\s+([A-Za-z_]\w*)", RegexOptions.Compiled);
+    static readonly Regex AutoBody = new Regex(@"^(\s*(\[[^\]]*\]\s*)?((public|private|protected|internal)\s+)*(get|set)\s*;)+\s*$", RegexOptions.Compiled);
+
+    /// <summary>Every field and auto-property (its backing field) declared in the classes and structs of a file, in the real build.</summary>
+    public static List<FieldDecl> Fields(WiringFile f, HashSet<string> structs)
+    {
+        var list = new List<FieldDecl>();
+        string s = RealBuildText(f.Text);
+        var owners = new Stack<string>();   // null: a namespace
+        int start = 0;
+        for (int i = 0; i < s.Length; i++)
+        {
+            char c = s[i];
+            if (c == '(' || c == '[') { int close = HookSourceScan.Matching(s, i); if (close < 0) break; i = close; continue; }
+            if (c == '}') { if (owners.Count > 0) owners.Pop(); start = i + 1; continue; }
+            if (c == ';')
+            {
+                if (owners.Count > 0 && owners.Peek() != null)
+                {
+                    int eq = PlainAssign(s.Substring(start, i - start));
+                    if (eq > -2) AddField(list, f, owners.Peek(), s, start, eq >= 0 ? start + eq : i);
+                }
+                start = i + 1; continue;
+            }
+            if (c != '{') continue;
+            string head = s.Substring(start, i - start);
+            int end = HookSourceScan.Matching(s, i);
+            if (end < 0) break;
+            int assign = PlainAssign(head);
+            Match th = TypeHead.Match(head);
+            if (Regex.IsMatch(head, @"^\s*namespace\b")) { owners.Push(null); start = i + 1; continue; }
+            if (th.Success && assign == -1 && head.IndexOf('(') < 0)
+            {
+                if (th.Groups[1].Value == "enum" || th.Groups[1].Value == "interface") { i = end; start = i + 1; continue; }
+                if (th.Groups[1].Value == "struct" && structs != null) structs.Add(th.Groups[2].Value);
+                owners.Push(th.Groups[2].Value); start = i + 1; continue;
+            }
+            if (owners.Count == 0 || owners.Peek() == null) { i = end; start = i + 1; continue; }
+            if (assign >= 0)
+            {
+                // A field with a braced initializer: the declaration ends at the next ';' outside brackets.
+                AddField(list, f, owners.Peek(), s, start, start + assign);
+                int j = end + 1;
+                while (j < s.Length && s[j] != ';') { if (s[j] == '(' || s[j] == '[' || s[j] == '{') { int close = HookSourceScan.Matching(s, j); if (close < 0) break; j = close; } j++; }
+                i = j; start = i + 1; continue;
+            }
+            if (assign == -1 && head.IndexOf('(') < 0 && AutoBody.IsMatch(s.Substring(i + 1, end - i - 1)))
+            {
+                AddField(list, f, owners.Peek(), s, start, i);
+                int j = end + 1; while (j < s.Length && char.IsWhiteSpace(s[j])) j++;
+                if (j < s.Length && s[j] == '=') { while (j < s.Length && s[j] != ';') { if (s[j] == '(' || s[j] == '[' || s[j] == '{') { int close = HookSourceScan.Matching(s, j); if (close < 0) break; j = close; } j++; } end = j; }
+            }
+            i = end; start = i + 1;   // a method, a property with code, an indexer: no field
+        }
+        return list;
+    }
+
+    /// <summary>"using Name = Some.Type;" lines of a file.</summary>
+    static Dictionary<string, string> UsingAliases(WiringFile f)
+    {
+        var d = new Dictionary<string, string>();
+        foreach (Match m in Regex.Matches(f.Clean, @"\busing\s+([A-Za-z_]\w*)\s*=\s*([\w\.]+)\s*;")) d[m.Groups[1].Value] = m.Groups[2].Value;
+        return d;
+    }
+
+    /// <summary>The type names of the mod's own classes, structs, enums, interfaces and delegates in these files.</summary>
+    public static HashSet<string> DeclaredTypes(IEnumerable<WiringFile> files)
+    {
+        var set = new HashSet<string>();
+        foreach (WiringFile f in files)
+        {
+            foreach (Match m in TypeHead.Matches(f.Clean)) set.Add(m.Groups[2].Value);
+            foreach (Match m in Regex.Matches(f.Clean, @"\bdelegate\s+[^;(]*?\b([A-Za-z_]\w*)\s*\(")) set.Add(m.Groups[1].Value);
+        }
+        return set;
+    }
+
+    /// <summary>The Core list of tools/coretypes/CoreTypes.cs (full names).</summary>
+    public static HashSet<string> CoreList(string coreTypesSource)
+    {
+        var set = new HashSet<string>();
+        Match m = Regex.Match(coreTypesSource ?? "", @"\bstring\[\]\s+Core\s*=\s*\{(.*?)\}\s*;", RegexOptions.Singleline);
+        if (m.Success) foreach (Match q in Regex.Matches(HookSourceScan.Clean(m.Groups[1].Value), "\"([^\"]+)\"")) set.Add(q.Groups[1].Value);
+        return set;
+    }
+
+    /// <summary>Check 6. <paramref name="count"/> is the number of root-class fields looked at.</summary>
+    public static List<string> ClassFields(IEnumerable<WiringFile> game, HashSet<string> modTypes, HashSet<string> core, out int count)
+    {
+        var problems = new List<string>();
+        var coreShort = new HashSet<string>(core.Select(c => c.Substring(c.LastIndexOf('.') + 1)));
+        var structs = new HashSet<string>();
+        var byOwner = new Dictionary<string, List<KeyValuePair<FieldDecl, Dictionary<string, string>>>>();
+        foreach (WiringFile f in game)
+        {
+            var aliases = UsingAliases(f);
+            foreach (FieldDecl d in Fields(f, structs))
+            {
+                List<KeyValuePair<FieldDecl, Dictionary<string, string>>> l;
+                if (!byOwner.TryGetValue(d.Owner, out l)) byOwner[d.Owner] = l = new List<KeyValuePair<FieldDecl, Dictionary<string, string>>>();
+                l.Add(new KeyValuePair<FieldDecl, Dictionary<string, string>>(d, aliases));
+            }
+        }
+        count = 0;
+        var todo = new Queue<string>(FieldRoots); var done = new HashSet<string>(FieldRoots);
+        while (todo.Count > 0)
+        {
+            string owner = todo.Dequeue();
+            List<KeyValuePair<FieldDecl, Dictionary<string, string>>> l;
+            if (!byOwner.TryGetValue(owner, out l)) continue;
+            foreach (var pair in l)
+            {
+                FieldDecl d = pair.Key; count++;
+                foreach (Match m in Regex.Matches(d.Type, @"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*"))
+                {
+                    string name = m.Value;
+                    if (name.StartsWith("global::")) name = name.Substring(8);
+                    string alias;
+                    if (name.IndexOf('.') < 0 && pair.Value.TryGetValue(name, out alias)) name = alias;
+                    string last = name.Substring(name.LastIndexOf('.') + 1);
+                    bool ok;
+                    if (name.IndexOf('.') >= 0) ok = core.Contains(name) || NotGamePrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal)) || modTypes.Contains(name.Substring(0, name.IndexOf('.'))) || NotGame.Contains(name.Substring(0, name.IndexOf('.')));
+                    else ok = Keywords.Contains(name) || name == "global" || coreShort.Contains(name) || modTypes.Contains(name) || NotGame.Contains(name) || Bcl(name);
+                    if (name.IndexOf('.') < 0 && structs.Contains(name) && done.Add(name)) todo.Enqueue(name);   // a struct field needs the struct's layout
+                    if (!ok)
+                        problems.Add(d.Where + ": " + owner + " field '" + d.Name + "' names " + m.Value + ", which is not a core game type: if that type is missing in a game build the whole class fails to load. "
+                            + "Type the field object and read it through a private property of the real type (see _tbHostTurnBox in GameBridge.Turns.cs), then run tools/coretypes/run.sh. "
+                            + "(If " + last + " is not a game type, add it to NotGame in tests/WiringTest.cs; if no part of the mod can run without it, to Core in tools/coretypes/CoreTypes.cs.)");
+                }
+            }
+        }
+        return problems;
+    }
 }
 
 static class WiringTest
 {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[wiring] " + what); if (!ok) failed++; }
+    static int Fields;   // check 6: the root-class fields the last RunAll looked at
 
     static string Repo()
     {
@@ -417,6 +667,7 @@ static class WiringTest
         public WiringFile TestBot, Soak, Session;
         public List<WiringFile> Scenarios = new List<WiringFile>();
         public HookManifest Manifest;
+        public HashSet<string> ModTypes = new HashSet<string>(), Core = new HashSet<string>();   // check 6
         public IEnumerable<WiringFile> ActionHandlers { get { return Game.Concat(new[] { TestBot, Soak }).Where(f => f != null); } }
         public IEnumerable<WiringFile> TopicHandlers { get { return Game.Concat(new[] { Session }).Where(f => f != null); } }
         public IEnumerable<WiringFile> All { get { return Game.Concat(new[] { TestBot, Soak, Session }).Where(f => f != null); } }
@@ -450,10 +701,13 @@ static class WiringTest
         foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(f => f, StringComparer.Ordinal)) t.Scenarios.Add(new WiringFile(Path.GetFileName(f), File.ReadAllText(f)));
         string[] lists = Directory.GetFiles(Path.Combine(repo, "hooks"), "hooks-*.txt");
         t.Manifest = lists.Length == 1 ? HookManifest.Parse(File.ReadAllText(lists[0])) : null;
+        t.ModTypes = WiringChecks.DeclaredTypes(Directory.GetFiles(Path.Combine(repo, "src"), "*.cs", SearchOption.AllDirectories).Select(f => new WiringFile(Path.GetFileName(f), File.ReadAllText(f))));
+        string core = Path.Combine(repo, "tools/coretypes/CoreTypes.cs");
+        t.Core = WiringChecks.CoreList(File.Exists(core) ? File.ReadAllText(core) : "");
         return t;
     }
 
-    /// <summary>The four checks' problems, by check name.</summary>
+    /// <summary>The checks' problems, by check name.</summary>
     static Dictionary<string, List<string>> RunAll(Tree t, out List<string> unused, out int actions, out int topics)
     {
         var r = new Dictionary<string, List<string>>();
@@ -461,6 +715,7 @@ static class WiringTest
         r["multi"] = WiringChecks.Multi(t.Manifest, HookOwners.MultiHooked);
         r["actions"] = WiringChecks.Actions(t.ActionHandlers, t.Scenarios, t.Soak, out actions);
         r["topics"] = WiringChecks.Topics(t.Game, t.TopicHandlers, t.All, out topics);
+        r["fields"] = WiringChecks.ClassFields(t.Game, t.ModTypes, t.Core, out Fields);
         return r;
     }
 
@@ -508,6 +763,10 @@ static class WiringTest
         var asks = BlockedAsks(t);
         Check(asks.Count == 0, "5. the patches that share an original with a blocking prefix ask whether this call was blocked (#19, #33): " + string.Join(" | ", asks.ToArray()));
 
+        // #93: the source-level stand-in for tools/coretypes/run.sh (which needs the game's assemblies).
+        Check(r["fields"].Count == 0 && Fields >= 300 && t.Core.Count >= 10, "6. no field or auto-property of GameBridge, Main or Hooks names a feature-only game type (" + Fields + " fields, " + t.Core.Count
+            + " core types; lambdas' delegate caches are only seen by tools/coretypes/run.sh): " + string.Join(" | ", r["fields"].ToArray()));
+
         // The mutations of the issue: each must make exactly its own check fail, naming a file and line.
         Mutation(t, "a renamed patch parameter", "patches", s => s.Contains("'owner'") && s.Contains("Main.cs:"),
             tree => RenameParam(tree, "UseFromInventoryPrefix", "user", "owner"));
@@ -519,6 +778,15 @@ static class WiringTest
             tree => FirstThatWorks(tree, "loot-chest.txt", new[] { "C loot-chest 0", "C loot-chest" }, "C loot-chst"));
         Mutation(t, "a renamed topic", "topics", s => s.Contains("traps.fird") && s.Contains("GameBridge.Traps.cs:"),
             tree => tree.With("GameBridge.Traps.cs", "SendGame(\"traps.fired\"", "SendGame(\"traps.fird\""));
+        // #93: the three fields that got past the merges, written back as they were, and an auto-property.
+        Mutation(t, "a feature-only game type in an instance field", "fields", x => x.Contains("BlueprintUnlockableFlag") && x.Contains("_flagsSeenOld") && x.Contains("GameBridge.Flagsig.cs:"),
+            tree => tree.With("GameBridge.Flagsig.cs", "object _flagsSeenBox;", "readonly Dictionary<BlueprintUnlockableFlag, int> _flagsSeenOld = new Dictionary<BlueprintUnlockableFlag, int>(); object _flagsSeenBox;"));
+        Mutation(t, "a feature-only game type in a static field inside #if !COOP_STUBS", "fields", x => x.Contains("ActivatableAbility") && x.Contains("GameBridge.Toggles.cs:"),
+            tree => tree.With("GameBridge.Toggles.cs", "static object _togglesClickedBox;", "static Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbility _togglesClickedBox;"));
+        Mutation(t, "a nullable feature-only game enum in a field", "fields", x => x.Contains("FullScreenUIType") && x.Contains("GameBridge.Activity.cs:"),
+            tree => tree.With("GameBridge.Activity.cs", "object _botFullScreenBox;", "Kingmaker.UI.FullScreenUITypes.FullScreenUIType? _botFullScreenBox;"));
+        Mutation(t, "a feature-only game type in an auto-property", "fields", x => x.Contains("TurnController") && x.Contains("LastTurn") && x.Contains("GameBridge.Turns.cs:"),
+            tree => tree.With("GameBridge.Turns.cs", "object _tbHostTurnBox;", "public TurnBased.Controllers.TurnController LastTurn { get; private set; } object _tbHostTurnBox;"));
     }
 
     /// <summary>Each (file, method, text it must contain): the blocking prefix notes or tests, the others ask (#19, #33).</summary>

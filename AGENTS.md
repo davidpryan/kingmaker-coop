@@ -31,6 +31,11 @@ Read these before doing anything, in this order:
   `mcs -out:test.exe src/Net/Protocol.cs src/Net/Transport.cs src/Net/P2PTransport.cs src/Session.cs src/TestBot.cs src/Hookcheck.cs src/Rng.cs src/StateHash.cs src/Blackbox.cs src/Soak.cs src/Flagsig.cs src/Framecost.cs src/Activity.cs tests/LoopbackTest.cs tests/P2PTest.cs tests/BotTest.cs tests/HookcheckTest.cs tests/RngTest.cs tests/StateHashTest.cs tests/BlackboxTest.cs tests/SoakTest.cs tests/WiringTest.cs tests/SizecheckTest.cs tests/LifeTest.cs tests/FlagsigTest.cs tests/FramecostTest.cs tests/ActivityTest.cs tests/WhopausedTest.cs && mono test.exe`
 - Several copies of the suite can run at once if each sets its own `COOP_TEST_PORT_OFFSET` (e.g. 1000, 2000, ... up
   to 15000; it shifts every TCP port the tests use). Without it, only one copy may run at a time.
+- Before a pull request, run `tools/coretypes/run.sh "<Managed>" "<0Harmony12.dll>" "<UnityModManager.dll>"` on a fresh
+  `tools/build-mcs.sh` build (the build script now runs it itself and fails with it): it must end with `coretypes: ok`.
+  No field, auto-property or uncaptured lambda of `GameBridge`, `Main` or `Hooks` may name a feature-only game type;
+  the rule and the two ways to write such code are at the top of `tools/coretypes/CoreTypes.cs`. The suite's wiring
+  check 6 catches the field cases without the game; only the tool sees the lambda cases.
 - When the compiler or the game confirms or refutes a guess, move it in `NOTES.md` and update `tests/GameApiStubs.cs`
   to match the real signature.
 - Never write "works" without a run that showed it. Tests against the fake game and fake Steam are not a run in the game.

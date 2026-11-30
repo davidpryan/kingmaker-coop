@@ -57,6 +57,20 @@ namespace KingmakerCoop.Net
         public int Xp;
         public Dictionary<string, int> Items = new Dictionary<string, int>();
 
+        /// <summary>
+        /// A client has `here` copies of an item and the host `host` (fewer). Of the copies here, `loose` lie in the
+        /// inventory and `onTable` on this player's sell table (#111); the rest are worn. Says how many loose copies to
+        /// remove now, how many of the surplus are on the table (left alone: the deal or the cancel settles them) and how
+        /// many are worn beyond that (the only ones the worn-surplus rule may take off a character).
+        /// </summary>
+        public static void SplitSurplus(int here, int host, int loose, int onTable, out int remove, out int table, out int worn)
+        {
+            int surplus = Math.Max(0, here - Math.Max(0, host));
+            remove = Math.Min(Math.Max(0, loose), surplus);
+            table = Math.Min(Math.Max(0, onTable), surplus - remove);
+            worn = surplus - remove - table;
+        }
+
         public bool SameAs(InventoryState other)
         {
             if (other == null || Gold != other.Gold || Xp != other.Xp || Items.Count != other.Items.Count) return false;
@@ -124,6 +138,9 @@ namespace KingmakerCoop.Net
         public List<string> Dlcs = new List<string>();
         /// <summary>Hello: who this player is across reconnects (Steam id, or ""), so a returning player gets their characters back.</summary>
         public string PlayerKey = "";
+        /// <summary>Hello, optional and last (#107): the player id this copy had in the session it is reconnecting to, or 0
+        /// on a first join. The host then replaces that player's old connection at once. Older builds neither send nor read it.</summary>
+        public int RejoinOf;
 
         // Lobby / Snapshot
         public string Area = "";
@@ -189,13 +206,14 @@ namespace KingmakerCoop.Net
                         w.Write(m.Mods.Count);
                         foreach (string mod in m.Mods) w.Write(mod ?? "");
                         w.Write(m.Area ?? "");   // where the joiner already is, or "" at the menu
-                        if (m.HasFingerprint || !string.IsNullOrEmpty(m.PlayerKey))   // the player key comes after it, so it is written when that is
+                        if (m.HasFingerprint || !string.IsNullOrEmpty(m.PlayerKey) || m.RejoinOf > 0)   // the player key comes after it, so it is written when that is
                         {
                             w.Write(m.ModVersion ?? "");
                             var dlcs = (m.Dlcs ?? new List<string>()).Select(x => x ?? "").Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
                             w.Write(dlcs.Count);
                             foreach (string dlc in dlcs) w.Write(dlc);
                             w.Write(m.PlayerKey ?? "");   // optional: older builds stop before it
+                            if (m.RejoinOf > 0) w.Write(m.RejoinOf);   // optional and last (#107): only a reconnect writes it
                         }
                         break;
                     case MsgType.Bye:
@@ -347,6 +365,7 @@ namespace KingmakerCoop.Net
                                 for (int i = 0; i < dlcs; i++) m.Dlcs.Add(r.ReadString());
                             }
                             if (r.BaseStream.Position < r.BaseStream.Length) m.PlayerKey = r.ReadString();
+                            if (r.BaseStream.Length - r.BaseStream.Position >= 4) m.RejoinOf = r.ReadInt32();
                         }
                         break;
                     case MsgType.Welcome:
