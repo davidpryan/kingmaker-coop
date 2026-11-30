@@ -9,7 +9,8 @@ their own computer (Mac or Windows; the two are meant to be able to play togethe
 the **host**. The host's game is the truth: when the copies disagree, everyone else's copy is corrected to match
 the host's.
 
-Everything below has only been tried with two copies of the game on one Mac, joined directly. See "Known limits".
+Most of what is below has been tried with two copies of the game on one Mac. One session on two Macs, joined with a
+Steam join code, has been played (2026-11-29, an older build). See "Known limits".
 
 ## What each player needs
 
@@ -80,6 +81,7 @@ characters go back to the host.
 - Skill checks inside conversations: the host rolls, everyone gets the host's result.
 - Story flags: a change on the host reaches the others within a few seconds, without a loading screen.
 - Vendor deals: a deal made by any player is made on the host too.
+- The shared stash and containers: what any player puts in is put in on the host too.
 - Rests.
 - Level-ups: a level-up you make on your own character, in the level-up window, is sent to the host and made there.
 - Area exits: when you click an exit, the host's game leads the party there. If the host's game asks something
@@ -126,15 +128,20 @@ sent at once.
 Press **Save my logs** in the mod window. It makes a zip in `Mods/KingmakerCoop/logs/` (game log, mod manager log
 and this mod's logs; no saves). Send that file with the time and a few words on what happened.
 
+The mod also records each session (what was sent and received) into `Mods/KingmakerCoop/logs/recordings/`, up to
+50 MB a session; the five newest are kept and the three newest go into the Save my logs zip, so the zip can be large.
+You can switch this off with **Session recording** in the mod window's Features section.
+
 ## Known limits
 
-- **Not yet tested:** Steam invites and lobbies, playing on two different computers, and a Mac player with a
-  Windows player. So far only two copies on one Mac, joined directly, have been run.
+- **Tried only a little:** two different computers. One session on two Macs, joined with a Steam join code, has
+  been played (2026-11-29, version 0.5.0); newer versions have not been tried on two computers yet. Steam invites
+  from the overlay or the friend list, and a Mac player with a Windows player, have not been tried.
 - Not yet seen: a vendor window opened by a conversation.
 - Travel on the world map is the host's. A client's exit click is passed on, but the host moves the party.
 - Someone a conversation turned hostile may not count as an enemy for a player who joined after it happened.
 - If the host leaves, the session ends (the others can rejoin when the host hosts again).
-- Not shared yet: the host's vendor purchases (shop one at a time), items put into the shared stash by a non-host
-  player, custom portraits.
+- Not shared yet: the host's vendor purchases (shop one at a time).
+- Built but not yet seen in the game: custom portraits (sent to the others by their picture).
 - On non-host players' copies: traps go off on the host only (you get the damage, not the visual effect); locks,
   traps, perception and identification are rolled by the host.
