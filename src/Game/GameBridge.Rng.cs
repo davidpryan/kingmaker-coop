@@ -134,8 +134,8 @@ namespace KingmakerCoop
         static System.Reflection.FieldInfo[] RngFindStateFields()
         {
             var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-            Type t = typeof(UnityEngine.Random.State);
-            var f = new[] { t.GetField("s0", flags), t.GetField("s1", flags), t.GetField("s2", flags), t.GetField("s3", flags) };
+            Type rngStateType = typeof(UnityEngine.Random.State);
+            var f = new[] { rngStateType.GetField("s0", flags), rngStateType.GetField("s1", flags), rngStateType.GetField("s2", flags), rngStateType.GetField("s3", flags) };
             return f.Any(x => x == null || x.FieldType != typeof(int)) ? null : f;
         }
 

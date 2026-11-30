@@ -10,6 +10,6 @@ MANAGED="$1"; VERSION="$2"
 cd "$(dirname "$0")/../.."
 OUT=bin/hook-inventory; mkdir -p "$OUT"
 mcs -langversion:6 -nowarn:618 -out:"$OUT/hook-inventory.exe" tools/hook-inventory/HookInventory.cs src/Hookcheck.cs \
-    src/Session.cs src/Net/Protocol.cs src/Net/Transport.cs src/Net/P2PTransport.cs src/TestBot.cs
+    src/Session.cs src/Blackbox.cs src/Net/Protocol.cs src/Net/Transport.cs src/Net/P2PTransport.cs src/TestBot.cs
 rm -f hooks/hooks-*.txt
 mono "$OUT/hook-inventory.exe" . "$MANAGED" "$VERSION"
