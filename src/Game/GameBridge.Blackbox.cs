@@ -77,16 +77,23 @@ namespace KingmakerCoop
             catch (Exception) { }
         }
 
-        /// <summary>From SaveLogs: the newest three recordings (all their segments) go into the zip.</summary>
-        static void BlackboxAddReports(string logs, Action<string, string> add)
+        /// <summary>
+        /// From SaveLogs: the newest three recordings of the last three days go into the zip, at most
+        /// Blackbox.LogsRecordingBytes in all (middle segments are cut first; issue #3). Returns lines for about.txt
+        /// naming what was left out ("" when nothing was).
+        /// </summary>
+        string BlackboxAddReports(string logs, Action<string, string> add)
         {
             try
             {
                 string folder = Blackbox.Folder ?? Path.Combine(logs, "recordings");
-                foreach (string f in Blackbox.FilesForLogs(folder, 3))
-                    if (new FileInfo(f).LastWriteTime > DateTime.Now.AddDays(-3)) add("recordings", f);
+                var leftOut = new List<string>();
+                foreach (string f in Blackbox.FilesForLogs(folder, 3, Blackbox.LogsRecordingBytes, DateTime.UtcNow.AddDays(-3), leftOut)) add("recordings", f);
+                if (leftOut.Count == 0) return "";
+                Log("Co-op: Save my logs: " + leftOut.Count + " recording segment(s) left out to keep the zip small");
+                return Environment.NewLine + "Recording segments left out:" + Environment.NewLine + "  " + string.Join(Environment.NewLine + "  ", leftOut.ToArray()) + Environment.NewLine;
             }
-            catch (Exception) { }
+            catch (Exception) { return ""; }
         }
 
         /// <summary>Bot actions, outside a game too: "blackbox" (the recorder's state), "blackbox-mark &lt;words&gt;". Null for others.</summary>
