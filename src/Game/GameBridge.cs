@@ -160,6 +160,7 @@ namespace KingmakerCoop
             foreach (UnitEntityData member in Game.Instance.Player.ControllableCharacters)
                 if (ReferenceEquals(member, unit)) { isParty = true; break; }
 
+            if (CampnoteHoldOrder(session, HostId(unit), isParty)) return false;   // thread "campnote" (#212): the host is camping
             CommandMsg described = Describe(unit, cmd);
             bool allowed = session.OnLocalCommand(HostId(unit), described, isParty);
             TraceOrder(unit, cmd.GetType().Name, session.LastVerdict, isParty, allowed, described != null);
@@ -215,6 +216,7 @@ namespace KingmakerCoop
             try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
             try { TravelsaveTick(session); } catch (Exception ex) { Once("travelsave-tick", "Co-op: travel-save line failed: " + ex.Message); }   // thread "travelsave" (#187)
             try { AbilTick(session); } catch (Exception ex) { Once("abil-tick", "Co-op: ability damage is not sent or set: " + ex.Message); }   // thread "abil" (#219)
+            try { CampnoteTick(session); } catch (Exception ex) { Once("campnote-tick", "Co-op: camp notices failed: " + ex.Message); }   // thread "campnote" (#212)
             try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
             try { FeedbackLinesTick(); } catch (Exception ex) { Once("feedback-lines-tick", "Co-op: a line waiting for the screen was not shown: " + ex.Message); }   // #160
@@ -2665,6 +2667,7 @@ namespace KingmakerCoop
             { string dlgcross = DlgcrossBotAction(w, session); if (dlgcross != null) return dlgcross; }   // thread "dlgcross" (#148)
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
             { string travelsave = TravelsaveBotAction(w, session); if (travelsave != null) return travelsave; }   // thread "travelsave" (#187)
+            { string campnote = CampnoteBotAction(w, session); if (campnote != null) return campnote; }   // thread "campnote" (#212)
             { string localrefuse = LocalRefuseBotAction(w, session); if (localrefuse != null) return localrefuse; }   // thread "localrefuse" (#38)
             { string copyitem = CopyitemBotAction(w, session); if (copyitem != null) return copyitem; }   // thread "copyitem" (#90)
             { string castfix = CastfixBotAction(w, session); if (castfix != null) return castfix; }   // thread "castfix" (#208)
@@ -3857,22 +3860,29 @@ namespace KingmakerCoop
         void ApplyCampAsk(Dictionary<string, string> v, int fromPlayer)
         {
             Game game = Game.Instance;
-            if (game.CurrentMode == GameModeType.Rest) return;
+            // thread "campnote" (#212): every outcome is answered to the asker ("camp.answer"); the rules are in src/Campnote.cs
+            var ask = new CampNotes.Ask { Camping = game.CurrentMode == GameModeType.Rest, HasSpot = v.ContainsKey("x") };
+            if (ask.Camping) { CampnoteAnswer(fromPlayer, CampNotes.Refusal(ask)); return; }
             if (!ConfirmCampAskDue(fromPlayer)) return;
-            if (!v.ContainsKey("x"))
+            if (!ask.HasSpot)
             {
                 Log("Player " + fromPlayer + " asks to camp (on the world map): use the camp button here");
+                CampnoteAnswer(fromPlayer, CampNotes.Refusal(ask));
                 return;
             }
             var inv = CultureInfo.InvariantCulture;
             var p = new Vector3(float.Parse(v["x"], inv), float.Parse(v["y"], inv), float.Parse(v["z"], inv));
-            if (game.Player.IsInCombat) { Log("Player " + fromPlayer + " asks to camp, but the party is in combat"); return; }
+            ask.InCombat = game.Player.IsInCombat;
+            if (ask.InCombat) { Log("Player " + fromPlayer + " asks to camp, but the party is in combat"); CampnoteAnswer(fromPlayer, CampNotes.Refusal(ask)); return; }
+            ask.BlockingMode = CampnoteBlockingMode(game);
+            if (ask.BlockingMode != "") { Log("Co-op: player " + fromPlayer + " asks to camp, but the host's game is in " + ask.BlockingMode + "; no camp fire placed"); CampnoteAnswer(fromPlayer, CampNotes.Refusal(ask)); return; }
             Log("Player " + fromPlayer + " asks to camp at (" + p.x.ToString("0.0") + ", " + p.y.ToString("0.0") + ", " + p.z.ToString("0.0") + ")");
             ApplyingRemote = true;
             try { RestController.SpawnCampPlace(p); }
             finally { ApplyingRemote = false; }
             ConfirmCampPlacedNote();
-            if (!AutoCampOnRequest) return;
+            bool forbids = CampnoteAreaForbids(game);
+            if (!AutoCampOnRequest) { CampnoteAnswer(fromPlayer, CampNotes.Placed(false, true, forbids)); return; }
 
             // The camp fire just placed (the nearest RestInteraction); the party leader walks to it like after a click.
             RestInteraction best = null;
@@ -3884,10 +3894,11 @@ namespace KingmakerCoop
                 if (d < bestDistance) { best = fire; bestDistance = d; }
             }
             UnitEntityData leader = game.Player.MainCharacter.Value;
-            if (best == null || leader == null) { Log("No camp fire appeared at the asked spot (camping not allowed here?)"); return; }
+            if (best == null || leader == null) { Log("No camp fire appeared at the asked spot (camping not allowed here?)"); CampnoteAnswer(fromPlayer, CampNotes.Placed(true, false, forbids)); return; }
             ApplyingRemote = true;
             try { leader.Commands.Run(new UnitInteractWithObject(best)); }
             finally { ApplyingRemote = false; }
+            CampnoteAnswer(fromPlayer, CampNotes.Placed(true, true, forbids));
         }
 
         // ================================================================ C. cutscenes
@@ -3972,13 +3983,17 @@ namespace KingmakerCoop
                     if (Session.Mode == SessionMode.Host && InGame) ApplyCampAsk(v, fromPlayer);
                     return true;
                 case "camp.start":
-                    if (Session.Mode == SessionMode.Client) { HostCamping = true; Log("The host is camping; a save follows when the camp is over"); }
+                    if (Session.Mode == SessionMode.Client) { HostCamping = true; CampnoteHeard(topic, v); Log("The host is camping; a save follows when the camp is over"); }
                     return true;
                 case "camp.end":
-                    if (Session.Mode == SessionMode.Client) { HostCamping = false; Log("The host's camp is over"); }
+                    if (Session.Mode == SessionMode.Client) { HostCamping = false; CampnoteHeard(topic, v); Log("The host's camp is over"); }
                     return true;
                 case "camp.encounter":
-                    if (Session.Mode == SessionMode.Client) Log("The host's camp was attacked; those enemies are not on this copy until the save after the fight");
+                    if (Session.Mode == SessionMode.Client) { CampnoteHeard(topic, v); Log("The host's camp was attacked; those enemies are not on this copy until the save after the fight"); }
+                    return true;
+                case "camp.answer":
+                case "camp.phase":   // thread "campnote" (#212)
+                    if (Session.Mode == SessionMode.Client) CampnoteHeard(topic, v);
                     return true;
                 case "cutscene.start":
                     if (Session.Mode == SessionMode.Client)
