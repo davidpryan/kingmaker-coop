@@ -1,0 +1,27 @@
+# Scenario: map-travel (issue #149) - the host travels on the world map: the joined copy says so (screen line,
+#   light), its marker follows the host's, and a map click of the joined player meanwhile is refused with a line
+#   instead of turning the host's party round.
+# features: maptravel, mappawn
+# Needs: a save ON THE WORLD MAP with the party standing at a location and at least one other revealed location
+#   some way off (the journey must last longer than the steps below, about 15 s); both copies joined on that save;
+#   "World-map travel notices" and "World-map marker follows the host" on (default).
+# Not part of "all": it needs a world-map save, and the journey moves the host's clock (and may roll an encounter).
+# Passing: every step PASS, and in the result the second "C map-note" shows "marker moved" above 0 and
+#   "clicks refused here 1". Watch on the client: "Co-op: The host is travelling to <place>: your marker follows
+#   the host's, ...", the marker moving along the road, the light "| the host is travelling to <place>", and after
+#   "C map-go" the line "Co-op: the party is already travelling to <place>; stop the journey first" while the
+#   host's "H map-state" still names the same journey. After arrival the host's save loads on the client.
+expect-instep 30
+H map-state
+C map-note
+H map-go
+wait 3
+H map-state
+C map-note expect host travelling yes
+C map-go
+wait 2
+C map-note expect clicks refused here 1
+H map-state
+wait 60
+C map-note expect host travelling no
+expect-instep 120

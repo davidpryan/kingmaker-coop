@@ -250,7 +250,7 @@ static class SoakTest
 
     static void Recovery()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "cooptest-soakrec-" + Guid.NewGuid().ToString("N"));
+        string folder = TestTemp.New("soakrec");
         Directory.CreateDirectory(folder);
         string old = SoakFiles.ProgressFile(folder, "soak-old"), fresh = SoakFiles.ProgressFile(folder, "soak-fresh"), ended = SoakFiles.ProgressFile(folder, "soak-ended");
         File.WriteAllLines(old, new[] { "SOAK-START id=soak-old pid=9 started=x plan=minutes=480", Min("host", 0, 0, "statecheck.done=0"), Min("host", 1, 60, "statecheck.done=6") });
@@ -325,7 +325,7 @@ static class SoakTest
     /// <summary>A short soak of the bot itself on two fake games: hosting, random steps, lag changes, a forced disconnect, samples, the result.</summary>
     static void BotSoak()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "cooptest-soakbot-" + Guid.NewGuid().ToString("N"));
+        string folder = TestTemp.New("soakbot");
         string auto = Path.Combine(folder, "autotest");
         Directory.CreateDirectory(auto);
         File.WriteAllText(Path.Combine(auto, "enable.txt"), "");

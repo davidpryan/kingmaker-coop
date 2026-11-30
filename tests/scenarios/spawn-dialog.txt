@@ -22,6 +22,12 @@
 #   first answer usually does; "H end-dialog" and the next conversation close nothing there: close it by hand if
 #   it stays open) or end the conversation, after which later answers FAIL with "no conversation is open here"
 #   and expect-same cue with "(no 'cue')": that is the content, as in dialog-check.
+#   SEEN IN THE GAME (#235): the merchant's first answer opened the trade, so the conversation was over after the
+#   crossed pair. The crossed pair still tests #148 (the client's click is refused as "the conversation is over on
+#   the host", which dlgcross-quiet accepts as a crossing); the double click needs an open conversation, so those
+#   two steps are "answer 0 if-open" and are SKIPped when the conversation has ended. After "H end-dialog" the
+#   client closes its copy about a second later (it used to sit in it for 4 s; "C dialog-state" then also names
+#   any host step it has not played yet).
 # Passing: every step PASS: `C ids-expect-same 1`; the same cue on both copies after the start and after each
 #   answer; the client's answer is carried out by the host; in the second round the client's click right after
 #   the host's is dropped quietly or noted ("dlgcross-quiet" reports 0 refusals other than "the host had already
@@ -61,8 +67,8 @@ C dlgcross-quiet
 H dlgcross-quiet
 H dialog-state
 C dialog-state
-C answer 0
-C answer 0
+C answer 0 if-open
+C answer 0 if-open
 wait 4
 C dlgcross-quiet
 H dialog-state

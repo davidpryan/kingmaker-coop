@@ -1,0 +1,26 @@
+# Scenario: camp-ambush - a night ambush at a camp inside an area: the attackers the host's game makes are made on
+#   the client too, under the host's ids, so player 2 can see and fight them (#211).
+# features: campunits
+# Needs: a save where the party stands outside combat in a wilderness area whose data has camp encounters
+#   (BlueprintArea.RandomEncounterSettings.Tags). In an area without them (a town, the trading post) the host's
+#   "camp-ambush" answers "skip: the game picked no camp attackers ..." and the rest is SKIPped, not failed.
+#   "camp-ambush" calls what the game's own rest code calls when a camp is attacked (SpawnCampRandomEncounter,
+#   PlaceUnitsOutsideOfCamp near the first party member, StartCombat); the strength is the area's own.
+# Passing: every step PASS. "C camp-check" says every announced unit is here "under the host's id" (0 missing;
+#   "under an own id" is tolerated: the alias carries it). The client's attack order is carried out by the host,
+#   and both copies are in step while the fight goes on and after the host has killed an attacker.
+H assign 0 C
+wait 2
+H camp-ambush near 0
+wait 3
+H camp-check
+C camp-check
+C camp-stats
+C ids-stats
+C attack 0
+wait 6
+expect-instep 60
+H kill-enemy 1
+wait 4
+expect-instep 30
+H camp-stats

@@ -102,6 +102,7 @@ namespace KingmakerCoop
         public static bool OutcomeLeftToHost(Kingmaker.RuleSystem.RulebookEvent rule)
         {
             if (rule == null || !Main.HostDecidesOutcomes) return false;
+            if (AbilLeftToHost(rule)) return true;   // thread "abil" (#219): AbilOutcomePrefix skips ability damage and its healing
             if (rule is Kingmaker.RuleSystem.Rules.Damage.RuleDealDamage) return OutcomeDamageHooked;
             if (rule is Kingmaker.RuleSystem.Rules.Damage.RuleHealDamage) return OutcomeHealHooked;
             return false;

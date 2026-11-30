@@ -160,6 +160,7 @@ namespace KingmakerCoop
             foreach (UnitEntityData member in Game.Instance.Player.ControllableCharacters)
                 if (ReferenceEquals(member, unit)) { isParty = true; break; }
 
+            if (CampnoteHoldOrder(session, HostId(unit), isParty)) return false;   // thread "campnote" (#212): the host is camping
             CommandMsg described = Describe(unit, cmd);
             bool allowed = session.OnLocalCommand(HostId(unit), described, isParty);
             TraceOrder(unit, cmd.GetType().Name, session.LastVerdict, isParty, allowed, described != null);
@@ -214,10 +215,19 @@ namespace KingmakerCoop
             try { ActivityTick(session); } catch (Exception ex) { Once("activity-tick", "Co-op: window and menu watcher failed: " + ex.Message); }   // thread "activity" (#55)
             try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
             try { TravelsaveTick(session); } catch (Exception ex) { Once("travelsave-tick", "Co-op: travel-save line failed: " + ex.Message); }   // thread "travelsave" (#187)
+            try { DoorTick(session); } catch (Exception ex) { Once("door-tick", "Co-op: the death's door mark is not sent or set: " + ex.Message); }   // thread "door" (#220)
+            try { AbilTick(session); } catch (Exception ex) { Once("abil-tick", "Co-op: ability damage is not sent or set: " + ex.Message); }   // thread "abil" (#219)
+            try { MaptravelTick(session); } catch (Exception ex) { Once("maptravel-tick", "Co-op: world-map travel notices failed: " + ex.Message); }   // thread "maptravel" (#149)
+            try { CampnoteTick(session); } catch (Exception ex) { Once("campnote-tick", "Co-op: camp notices failed: " + ex.Message); }   // thread "campnote" (#212)
+            try { CampunitsTick(); } catch (Exception ex) { Once("campunits-tick", "Co-op: making the host's camp attackers failed: " + ex.Message); }   // thread "campunits" (#211)
+            try { EncounterTick(); } catch (Exception ex) { Once("encounter-tick", "Co-op: following the host into a world-map encounter failed: " + ex.Message); }   // thread "encounter" (#210)
+            try { WeatherTick(session); } catch (Exception ex) { Once("weather-tick", "Co-op: weather is not copied from the host: " + ex.Message); }   // thread "weather" (#213)
+            OnesidedTick();   // thread "onesided" (#194)
             try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
             try { FeedbackLinesTick(); } catch (Exception ex) { Once("feedback-lines-tick", "Co-op: a line waiting for the screen was not shown: " + ex.Message); }   // #160
             try { SpellprepTick(session); } catch (Exception ex) { Once("spellprep-tick", "Co-op: spellprep: your prepared spells are not sent to the host: " + ex.Message); }   // thread "spellprep" (#198)
+            try { CastfixTick(session); } catch (Exception ex) { Once("castfix-tick", "Co-op: casting: the watcher for the host's ability uses and spell slots failed: " + ex.Message); }   // thread "castfix" (#208)
             try { ClogTick(session); } catch (Exception ex) { Once("clog-tick", "Co-op: clog: the host's results are not sent to the others' combat log: " + ex.Message); }   // thread "clog" (#91)
             Framecost.Lap(FcNotices, ref _fc);   // #156: the notice lines have their own slot
             bool inGame = InGame;
@@ -248,6 +258,7 @@ namespace KingmakerCoop
             try { PartsTick(session); } catch (Exception ex) { PartsSay("tick-failed", "Co-op: area part watcher failed: " + ex.Message); } Framecost.Lap(FcParts, ref _fc);
             try { DlcsaveTick(session); } catch (Exception ex) { Once("dlcsave-tick", "Co-op: DLC comparison failed: " + ex.Message); } Framecost.Lap(FcDlcsave, ref _fc);
             try { AutonomyTick(); } catch (Exception ex) { Once("autonomy-tick", "Co-op: client-autonomy log failed: " + ex.Message); } Framecost.Lap(FcAutonomy, ref _fc);
+            try { EnterTick(); } catch (Exception) { }   // #235: a unit made for the host enters the area while paused too
             try { BotspawnTick(); } catch (Exception) { }   // test bot only (#179): nothing unless the bot spawned a unit
             try { LootTick(dt); } catch (Exception ex) { LootSay("tick", "loot list watcher failed: " + ex.Message); } Framecost.Lap(FcLoot, ref _fc);
             try { LootwinTick(dt); } catch (Exception ex) { LootwinSay("tick", "loot bag and loot window watcher failed: " + ex.Message); } Framecost.Lap(FcLootwin, ref _fc);
@@ -358,6 +369,7 @@ namespace KingmakerCoop
             d["items.print"] = QuietItemsPrint(inv.Items);   // #155: sorted and joined again only when the items changed
 
             AuditItemKeys(d);
+            WeatherDigest(d);   // info.weather (#213)
             AuditUnitKeys(d);   // units.dead, units.inCombat, units.combatDamage, info.units.*
 
             // Story state: what cannot be patched piece by piece. A client that differs here asks for the host's save.
@@ -372,6 +384,7 @@ namespace KingmakerCoop
             d["story.flags"] = FlagsigDigest(player.UnlockableFlags.UnlockedFlags);   // rebuilt only when the flags changed (issue #20)
 #if !COOP_STUBS
             d["story.kingdom"] = KingdomPrint();
+            MapkeyDigest(d);   // story.map (#214)
             var kingdom = Kingmaker.Kingdom.KingdomState.Instance;
             d["info.kingdom.day"] = kingdom == null ? "" : kingdom.CurrentDay.ToString();   // shown in the report, never forces a load
             StashDigestKeys(d);
@@ -671,7 +684,7 @@ namespace KingmakerCoop
                     Dead = unit.Descriptor.State.IsDead,
                     FinallyDead = unit.Descriptor.State.IsDead && unit.Descriptor.State.IsFinallyDead
                 };
-                if (unit.IsInCombat || unit.IsPlayerFaction) snap.BlueprintGuid = unit.Blueprint.AssetGuid;
+                if (unit.IsInCombat || unit.IsPlayerFaction || _recoverFull) snap.BlueprintGuid = unit.Blueprint.AssetGuid;
                 // Who is fighting, and on which side, is often decided by a conversation or script that only ran on
                 // the host. Send it, so the others see the same fight.
                 snap.InCombat = unit.IsInCombat;
@@ -742,6 +755,7 @@ namespace KingmakerCoop
                     string key = s.UnitId + "|revive";
                     if (!_pendingBuffChanges.Contains(key)) { stillPending.Add(key); continue; }
                     if (!LifeChangeDue(s.UnitId)) continue;
+                    bool doorBefore = DoorBeforeRevive(unit);   // thread "door" (#220): Resurrect wipes the death's door mark
                     try
                     {
                         unit.Descriptor.Resurrect(0f, false);
@@ -767,6 +781,7 @@ namespace KingmakerCoop
                         }
                         catch (Exception ex2) { Log("Could not revive " + unit.CharacterName + ": " + ex.Message + " / " + ex2.Message); }
                     }
+                    DoorAfterRevive(unit, s.UnitId, doorBefore);   // thread "door" (#220): after either path (Resurrect can throw after the wipe)
                     continue;
                 }
 
@@ -1695,7 +1710,11 @@ namespace KingmakerCoop
             if (RngMessage(topic, v, fromPlayer)) return;
             if (FeedbackMessage(topic, v, fromPlayer)) return;
             if (TogglesMessage(topic, v, fromPlayer)) return;
+            if (CastfixMessage(topic, v, fromPlayer)) return;   // thread "castfix" (#208)
+            if (AbilMessage(topic, v, fromPlayer)) return;   // thread "abil" (#219)
+            if (DoorMessage(topic, v, fromPlayer)) return;   // thread "door" (#220)
             if (CopyitemMessage(topic, v, fromPlayer)) return;   // thread "copyitem" (#90)
+            if (WeatherMessage(topic, v, fromPlayer)) return;   // thread "weather" (#213)
             if (SpellprepMessage(topic, v, fromPlayer)) return;   // thread "spellprep" (#198)
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
             if (topic.StartsWith("vendor.", StringComparison.Ordinal)) { OnVendorMessage(topic, v, fromPlayer); return; }
@@ -1703,7 +1722,8 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             if (topic == "exit") { if (Session.Mode == SessionMode.Host) ApplyExitRequest(v, fromPlayer); return; }
             if (topic == "map.travel") { if (Session.Mode == SessionMode.Host) ApplyMapRequest(v, fromPlayer); return; }
-            if (topic == "map.answer") { if (Session.Mode == SessionMode.Client) Log("World map " + Value(v, "kind") + ", the host answered: " + Value(v, "result")); return; }
+            if (topic == "map.state") { if (Session.Mode == SessionMode.Client) MaptravelHeard(v); return; }   // thread "maptravel" (#149)
+            if (topic == "map.answer") { if (Session.Mode == SessionMode.Client) MaptravelAnswer(v); if (Session.Mode == SessionMode.Client) Log("World map " + Value(v, "kind") + ", the host answered: " + Value(v, "result")); return; }
 
             if (topic == "exit.answer")
             {
@@ -1856,6 +1876,7 @@ namespace KingmakerCoop
                 if (WaitForAnswered(step)) return;
                 _dialogSteps.RemoveAt(0);
                 TakeHostChecks();   // checks this answer leads to
+                _dialogAnswerPlayedAt = _dialogClock;   // #235: an end that follows waits for this answer to close the conversation itself
                 ApplyingRemote = true;
                 try { dialogs.SelectAnswer(answer, step.Values.ContainsKey("unit") ? FindUnit(step.Values["unit"]) : null); }
                 catch (Exception ex) { Log("Could not choose '" + answer.name + "' here: " + ex.Message); }
@@ -1866,9 +1887,11 @@ namespace KingmakerCoop
             if (step.Kind == "dialog.end")
             {
                 // The exit answer normally ends it here too; only step in if this copy is still talking.
-                if (dialogs.Dialog != null && _dialogClock - step.Since < 4f) return;
+                // #235: when no answer was played here just before (the host ended it without one: its bot's end-dialog,
+                // a script, a trade window closing), nothing here is about to close it: do not sit in it for 4 s.
+                if (dialogs.Dialog != null && _dialogClock < DialogCross.EndCloseAt(step.Since, _dialogAnswerPlayedAt)) return;
                 _dialogSteps.RemoveAt(0);
-                if (dialogs.Dialog != null) { Log("The host's conversation is over; ending it here"); StopLocalDialog(); }
+                if (dialogs.Dialog != null) { Log("The host's conversation is over; ending it here (" + (_dialogClock - step.Since).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s after its end arrived)"); StopLocalDialog(); }
                 _hostChecks.Clear();
                 return;
             }
@@ -1877,6 +1900,16 @@ namespace KingmakerCoop
 
         static readonly System.Reflection.MethodInfo StartDialogExact = HookcheckTry(() => typeof(Kingmaker.Controllers.Dialog.DialogController).GetMethod("StartDialog",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public));   // by name: throws if a game update adds an overload
+
+        float _dialogAnswerPlayedAt = -1000f;   // client: the dialog clock when the host's last answer was played here
+
+        /// <summary>Bot (dialog-state): the host's conversation steps this copy has not played yet, oldest first.</summary>
+        string DialogStepsWaiting()
+        {
+            if (_dialogSteps.Count == 0) return "";
+            DialogStep first = _dialogSteps[0];
+            return ", " + _dialogSteps.Count + " host step(s) not played here yet (first " + first.Kind + (first.Since >= 0 ? ", waiting " + (_dialogClock - first.Since).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s" : "") + ")";
+        }
 
         void StopLocalDialog()
         {
@@ -2394,6 +2427,7 @@ namespace KingmakerCoop
             string key = string.Join("|", v.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + "=" + kv.Value).ToArray());
             if (key == _lastMapAskKey && Time.realtimeSinceStartup - _lastMapAsk < 1f) return;
             _lastMapAsk = Time.realtimeSinceStartup; _lastMapAskKey = key;
+            if (MaptravelRefuseClick(v, what)) return;   // thread "maptravel" (#149): the host's party is already travelling
             Log("World map: " + what + " clicked here; the host leads travel, asking the host");
             Session.SendGame("map.travel", v);
         }
@@ -2418,10 +2452,11 @@ namespace KingmakerCoop
             var rules = Kingmaker.Globalmap.GlobalMapRules.Instance;
             string kind = Value(v, "kind");
             string result = MapBusy(rules, kind == "encounter");
+            if (result == null) result = MaptravelHostRefusal(rules, kind);   // thread "maptravel" (#149): no turning round a travelling party
             if (result == null) result = DoMapRequest(rules, kind, v);
             Log("World map " + kind + " asked for by " + Session.PlayerName(fromPlayer) + ": " + result);
             FeedbackAnswerFailed(fromPlayer, "world map", result);
-            Session.SendGame("map.answer", new Dictionary<string, string> { { "kind", kind }, { "result", result } });
+            Session.SendGame("map.answer", new Dictionary<string, string> { { "kind", kind }, { "result", result }, { "by", fromPlayer.ToString(System.Globalization.CultureInfo.InvariantCulture) } });
         }
 
         /// <summary>Host: the same calls the host's own clicks end in (GlobalMapMessageBox.Accept, the marker, the compass, the buttons).</summary>
@@ -2655,12 +2690,22 @@ namespace KingmakerCoop
             { string perf = FramecostBotAction(w, session); if (perf != null) return perf; }   // thread "framecost"
             { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
             { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
+            { string door = DoorBotAction(w, session); if (door != null) return door; }   // thread "door" (#220)
+            { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
+            { string enter = EnterBotAction(w); if (enter != null) return enter; }   // thread "enternow" (#235)
+            { string onesided = OnesidedBotAction(w, session); if (onesided != null) return onesided; }   // thread "onesided" (#194)
+            { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
+            { string mapkey = MapkeyBotAction(w, session); if (mapkey != null) return mapkey; }   // thread "mapkey" (#214)
             { string dlgcross = DlgcrossBotAction(w, session); if (dlgcross != null) return dlgcross; }   // thread "dlgcross" (#148)
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
             { string travelsave = TravelsaveBotAction(w, session); if (travelsave != null) return travelsave; }   // thread "travelsave" (#187)
+            { string maptravel = MaptravelBotAction(w, session); if (maptravel != null) return maptravel; }   // thread "maptravel" (#149)
+            { string campnote = CampnoteBotAction(w, session); if (campnote != null) return campnote; }   // thread "campnote" (#212)
+            { string encounter = EncounterBotAction(w, session); if (encounter != null) return encounter; }   // thread "encounter" (#210)
             { string localrefuse = LocalRefuseBotAction(w, session); if (localrefuse != null) return localrefuse; }   // thread "localrefuse" (#38)
             { string copyitem = CopyitemBotAction(w, session); if (copyitem != null) return copyitem; }   // thread "copyitem" (#90)
+            { string castfix = CastfixBotAction(w, session); if (castfix != null) return castfix; }   // thread "castfix" (#208)
             { string castcheck = CastcheckBotAction(w, session); if (castcheck != null) return castcheck; }   // thread "castcheck" (#89)
             { string clog = ClogBotAction(w, session); if (clog != null) return clog; }   // thread "clog" (#91)
             { string logfile = LogfileBotAction(w); if (logfile != null) return logfile; }   // thread "logfile" (#153)
@@ -2680,6 +2725,7 @@ namespace KingmakerCoop
 #endif
 #if !COOP_STUBS
             { string botspawn = BotspawnAction(w, session); if (botspawn != null) return botspawn; }   // thread "botspawn" (#141)
+            { string campunits = CampunitsBotAction(w, session); if (campunits != null) return campunits; }   // thread "campunits" (#211)
 #endif
             { string kingdom = KingdomBotAction(w); if (kingdom != null) return kingdom; }
             { string toggles = TogglesBotAction(w); if (toggles != null) return toggles; }
@@ -3004,12 +3050,14 @@ namespace KingmakerCoop
             if (w[0] == "dialog-state")
             {
                 var d = Dialogs;
-                if (d.Dialog == null) return "ok: no conversation (mode " + game.CurrentMode + ", mirrored " + DialogsMirrored + ", out of step " + DialogsOutOfStep + ", checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + ")";
-                return "ok: in '" + d.Dialog.name + "' at cue " + (d.CurrentCue != null ? d.CurrentCue.name : "(none)") + " with " + d.Answers.Count() + " answer(s), checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading;
+                if (d.Dialog == null) return "ok: no conversation (mode " + game.CurrentMode + ", mirrored " + DialogsMirrored + ", out of step " + DialogsOutOfStep + ", checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + DialogStepsWaiting() + ")";
+                return "ok: in '" + d.Dialog.name + "' at cue " + (d.CurrentCue != null ? d.CurrentCue.name : "(none)") + " with " + d.Answers.Count() + " answer(s), checks sent " + ChecksSent + " forced " + ChecksForced + ", in combat " + game.Player.IsInCombat + ", trading " + game.Vendor.IsTrading + DialogStepsWaiting();
             }
             if (w[0] == "answer")
             {
                 var d = Dialogs;
+                // #235: "answer <n> if-open" for scripts whose conversation is not known beforehand: an earlier answer may have ended it
+                if (d.Dialog == null && w.Length > 2 && w[w.Length - 1] == "if-open") return "skip: no conversation is open here (an earlier answer ended it or opened the trade window)";
                 if (d.Dialog == null) return "fail: no conversation is open here";
                 List<Kingmaker.DialogSystem.Blueprints.BlueprintAnswer> answers = d.Answers.ToList();
                 int pick = 0;
@@ -3194,20 +3242,24 @@ namespace KingmakerCoop
                 }
                 case "down":
                 {
-                    // usage: down <party member> [out|dead|final]
+                    // usage: down <party member> [out|dead|final] [last-ok]
+                    //   last-ok (#215, host only) also downs the last one standing: the game then shows its game-over
+                    //         screen on this copy; a save must be loaded by hand afterwards (the scenario ends the run)
                     //   out   (default) damage up to exactly the hit point total: unconscious if the unit has the
                     //         AllowDyingCondition flag, otherwise dead by the normal rules
                     //   dead  State.MarkedForDeath: dead by the normal rules (what death effects do); for a party
                     //         member that is final only on "true death" difficulty settings
                     //   final GameHelper.KillUnit: ForceKill, always IsFinallyDead
-                    string how = w.Length > 2 ? w[2] : "out";
+                    bool lastOk = w.Length > 2 && w[w.Length - 1] == "last-ok";
+                    string how = w.Length > 2 && w[2] != "last-ok" ? w[2] : "out";
+                    if (lastOk && session.Mode == SessionMode.Client) return "fail: last-ok is for the host (a joined copy's own game-over check is switched off)";
                     UnitState state = unit.Descriptor.State;
                     if (state.IsDead) return "fail: " + unit.CharacterName + " is already dead (finally dead: " + state.IsFinallyDead + ")";
                     // GameOverController: game over when no controllable character is conscious.
                     bool someoneElseStands = false;
                     foreach (UnitEntityData other in game.Player.ControllableCharacters)
                         if (other != unit && other.Descriptor.State.IsConscious) someoneElseStands = true;
-                    if (!someoneElseStands) return "fail: " + unit.CharacterName + " is the last one standing; downing them ends the game";
+                    if (!someoneElseStands && !lastOk) return "fail: " + unit.CharacterName + " is the last one standing; downing them ends the game";
                     bool lasts = game.Player.IsInCombat || how == "final";
                     string note = (lasts ? "" : "; not in combat, so the game will stand them up again at once") + (game.IsPaused ? "; game is paused, nothing happens until it is unpaused" : "");
                     if (how == "final")
@@ -3845,27 +3897,35 @@ namespace KingmakerCoop
             if (!Mirroring || Session.Mode != SessionMode.Host || !started) return;
             Log("A camp encounter started on the host; its enemies exist only here until the save after the fight");
             Session.SendGame("camp.encounter", new Dictionary<string, string>());
+            CampunitsAfterEncounter();   // thread "campunits" (#211): the attackers, for the joined players to make
         }
 
         void ApplyCampAsk(Dictionary<string, string> v, int fromPlayer)
         {
             Game game = Game.Instance;
-            if (game.CurrentMode == GameModeType.Rest) return;
+            // thread "campnote" (#212): every outcome is answered to the asker ("camp.answer"); the rules are in src/Campnote.cs
+            var ask = new CampNotes.Ask { Camping = game.CurrentMode == GameModeType.Rest, HasSpot = v.ContainsKey("x") };
+            if (ask.Camping) { CampnoteAnswer(fromPlayer, CampNotes.Refusal(ask)); return; }
             if (!ConfirmCampAskDue(fromPlayer)) return;
-            if (!v.ContainsKey("x"))
+            if (!ask.HasSpot)
             {
                 Log("Player " + fromPlayer + " asks to camp (on the world map): use the camp button here");
+                CampnoteAnswer(fromPlayer, CampNotes.Refusal(ask));
                 return;
             }
             var inv = CultureInfo.InvariantCulture;
             var p = new Vector3(float.Parse(v["x"], inv), float.Parse(v["y"], inv), float.Parse(v["z"], inv));
-            if (game.Player.IsInCombat) { Log("Player " + fromPlayer + " asks to camp, but the party is in combat"); return; }
+            ask.InCombat = game.Player.IsInCombat;
+            if (ask.InCombat) { Log("Player " + fromPlayer + " asks to camp, but the party is in combat"); CampnoteAnswer(fromPlayer, CampNotes.Refusal(ask)); return; }
+            ask.BlockingMode = CampnoteBlockingMode(game);
+            if (ask.BlockingMode != "") { Log("Co-op: player " + fromPlayer + " asks to camp, but the host's game is in " + ask.BlockingMode + "; no camp fire placed"); CampnoteAnswer(fromPlayer, CampNotes.Refusal(ask)); return; }
             Log("Player " + fromPlayer + " asks to camp at (" + p.x.ToString("0.0") + ", " + p.y.ToString("0.0") + ", " + p.z.ToString("0.0") + ")");
             ApplyingRemote = true;
             try { RestController.SpawnCampPlace(p); }
             finally { ApplyingRemote = false; }
             ConfirmCampPlacedNote();
-            if (!AutoCampOnRequest) return;
+            bool forbids = CampnoteAreaForbids(game);
+            if (!AutoCampOnRequest) { CampnoteAnswer(fromPlayer, CampNotes.Placed(false, true, forbids)); return; }
 
             // The camp fire just placed (the nearest RestInteraction); the party leader walks to it like after a click.
             RestInteraction best = null;
@@ -3877,10 +3937,11 @@ namespace KingmakerCoop
                 if (d < bestDistance) { best = fire; bestDistance = d; }
             }
             UnitEntityData leader = game.Player.MainCharacter.Value;
-            if (best == null || leader == null) { Log("No camp fire appeared at the asked spot (camping not allowed here?)"); return; }
+            if (best == null || leader == null) { Log("No camp fire appeared at the asked spot (camping not allowed here?)"); CampnoteAnswer(fromPlayer, CampNotes.Placed(true, false, forbids)); return; }
             ApplyingRemote = true;
             try { leader.Commands.Run(new UnitInteractWithObject(best)); }
             finally { ApplyingRemote = false; }
+            CampnoteAnswer(fromPlayer, CampNotes.Placed(true, true, forbids));
         }
 
         // ================================================================ C. cutscenes
@@ -3960,18 +4021,30 @@ namespace KingmakerCoop
             {
                 case "item.use":
                     if (Session.Mode == SessionMode.Host && InGame) ApplyItemUse(v, fromPlayer);
+                    else if (Session.Mode == SessionMode.Host) ItemuseAnswer(fromPlayer, Session.NotInGameAnswer(topic));   // #224: never dropped without a word
                     return true;
                 case "camp.ask":
                     if (Session.Mode == SessionMode.Host && InGame) ApplyCampAsk(v, fromPlayer);
+                    else if (Session.Mode == SessionMode.Host) Session.Refuse(fromPlayer, Session.NotInGameAnswer(topic), new Dictionary<string, string> { { "kind", topic } });   // #224
                     return true;
                 case "camp.start":
-                    if (Session.Mode == SessionMode.Client) { HostCamping = true; Log("The host is camping; a save follows when the camp is over"); }
+                    if (Session.Mode == SessionMode.Client) { HostCamping = true; CampnoteHeard(topic, v); Log("The host is camping; a save follows when the camp is over"); }
                     return true;
                 case "camp.end":
-                    if (Session.Mode == SessionMode.Client) { HostCamping = false; Log("The host's camp is over"); }
+                    if (Session.Mode == SessionMode.Client) { HostCamping = false; CampnoteHeard(topic, v); Log("The host's camp is over"); }
                     return true;
                 case "camp.encounter":
-                    if (Session.Mode == SessionMode.Client) Log("The host's camp was attacked; those enemies are not on this copy until the save after the fight");
+                    if (Session.Mode == SessionMode.Client) { CampnoteHeard(topic, v); Log("The host's camp was attacked; those enemies are not on this copy until the save after the fight"); }
+                    return true;
+                case "camp.answer":
+                case "camp.phase":   // thread "campnote" (#212)
+                    if (Session.Mode == SessionMode.Client) CampnoteHeard(topic, v);
+                    return true;
+                case "camp.units":
+                    CampunitsOnMessage(v);   // thread "campunits" (#211)
+                    return true;
+                case "map.encounter":
+                    EncounterOnMessage(v);   // thread "encounter" (#210)
                     return true;
                 case "cutscene.start":
                     if (Session.Mode == SessionMode.Client)

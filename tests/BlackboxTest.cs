@@ -59,7 +59,7 @@ static class BlackboxTest
     const float Dt = 0.05f;
     static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); } }
     static readonly List<string> _folders = new List<string>();
-    static string NewFolder(string tag) { string d = Path.Combine(Path.GetTempPath(), "coop-bb-" + tag + "-" + Guid.NewGuid().ToString("N").Substring(0, 8)); Directory.CreateDirectory(d); _folders.Add(d); return d; }
+    static string NewFolder(string tag) { string d = TestTemp.New("bb-" + tag); Directory.CreateDirectory(d); _folders.Add(d); return d; }
 
     public static int Run()
     {

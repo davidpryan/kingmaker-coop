@@ -257,6 +257,28 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Wider position allowance for a client's own walking character logged once; no snapping seen.
 - DLC list read: "Endless, Tieflings, Varnhold" on both copies.
 
+## Observed in the game on 2026-11-30 afternoon (bot runs on builds of e237e02 and 1296f22; two copies on one Mac)
+
+- A unit spawned by the bot while the game was paused did not stay (#179); spawned unpaused it stayed on both copies
+  and a merchant's stock and prices matched (78 items). Read in the code, fits what was seen:
+  `EntityCreationController.SpawnUnit` only queues the unit and the queue is worked on a tick of an unpaused mode.
+- A unit announced by the host and made on a joined copy that is paused in the same moment showed as "waiting"
+  there while the host had it (#235). Not yet seen with the fix (`enternow`, calls `Game.EntityCreator.Tick()`).
+- Travel into a fight: `SaveManager.IsSaveAllowed()` refuses in combat, so the host could not make the arrival save
+  (#187). With the save taken in the loading screen (`Game.SaveGame` runs through `LoadingProcess`) the client
+  received it 2 s after the host arrived and was in step with the fight running.
+- A host loading screen took about 2.5 minutes while the host's window was in the background on the shared Mac.
+- Turn-based mode: same initiative order on both copies at the start of a fight. Bot steps then took 4 minutes each;
+  read from the code (not confirmed in the game): the bot held each step for a save the game refuses in a fight.
+- Conversations: same cue on both, the client's answer advanced the host's conversation, and a conversation that
+  opens a trade window opened it on both. The joined copy keeps an ended conversation open for 4 s by design.
+- `castcheck` and `spellcast` scenarios passed (15 and 8 steps).
+- Guessed, not seen: everything merged in batches 8 to 10 (spell preparation applied on the host, castfix, weather,
+  ability damage, death's door, game over, one-sided units, map key, camp notices and ambush units, map travel
+  shown, map encounter follow, held item use, screen-line queue, enternow).
+- Unknown: whether real summons hang on a paused joined copy the way the bot's spawn did; whether `onesided` and
+  `mapcheck` give false alarms in real play; whether weather written on the joined copy eases cleanly.
+
 ## Learned from the game's code on 2026-11-29 night (round 7 helpers; read, not run)
 
 - Observed in IL: every rules die goes through private static `RulebookEvent.Dice.D(int rolls, DiceType dice)`, one

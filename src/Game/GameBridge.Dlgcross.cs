@@ -52,6 +52,9 @@ namespace KingmakerCoop
             int since = session.RefusalsReceived - _dlgcrossMark;
             string said = since + " refusal(s) since the mark, crossed clicks dropped quietly on this copy as host " + _dlgcrossQuiet + ", repeated clicks held here " + _dlgcrossGate.Held + " of " + (_dlgcrossGate.Held + _dlgcrossGate.Sent);
             if (since == 0) return "ok: " + said;
+            // #235: the host's answer may have ended the conversation (a merchant's first answer opens the trade): the
+            // joined player's crossed answer is then refused as "over on the host", which is the same crossing.
+            if (session.LastRefusal == DialogCross.OverReason) return "ok: " + said + "; the newest is the note '" + session.LastRefusal + "' (a real answer crossed with the host's answer that ended the conversation)";
             if (session.LastRefusal == DialogCross.AlreadyAnsweredReason) return "ok: " + said + "; the newest is the note '" + session.LastRefusal + "' (a real answer crossed)";
             return "fail: " + said + "; newest '" + session.LastRefusal + "'";
         }

@@ -369,6 +369,33 @@ namespace KingmakerCoop
             return state == Spawnwatch.None || state == Spawnwatch.Here ? "" : "; the bot's spawned unit: " + BotspawnWhy(state);
         }
 
+        /// <summary>
+        /// Client: make a unit the host made by itself (the bot's test unit, #141; a camp attacker, #211) here under
+        /// the host's id: the summon-id path of the "ids" part (IdsSpawnAs + the SpawnEntityWithView prefix), the
+        /// same SpawnUnit call the game's cheat and its camp encounter use, then the pair in the alias tables and the
+        /// "added when unpaused" note. Null with the reason when the game made none. The caller has checked that the
+        /// unit is not here yet and that this copy is in the host's area and not loading.
+        /// </summary>
+        UnitEntityData MakeHostUnit(string hostId, BlueprintUnit bp, Vector3 pos, string side, out string why)
+        {
+            why = "";
+            UnitEntityData made;
+            SpawningForHost = true;
+            IdsSpawnAs(hostId, bp.AssetGuid);   // the unit gets the host's id here too (part "ids")
+            try { made = BotspawnMake(bp, pos, side); }
+            catch (Exception ex) { why = "could not make the host's unit " + bp.name + ": " + ex.Message; return null; }
+            finally { SpawningForHost = false; IdsSpawnDone(); }
+            if (made == null) { why = "the game made no unit for the host's unit " + bp.name; return null; }
+
+            if (AreaId != _aliasArea) { _aliasToLocal.Clear(); _aliasToHost.Clear(); _aliasArea = AreaId; }
+            IdsMadeWithHostId(made, hostId, bp.name);   // counts "made with the host's id" (ids-expect-same) or notes the alias
+            _aliasToLocal[hostId] = made;
+            _aliasToHost[made.UniqueId] = hostId;
+            _summonsMade++;
+            ConfirmSummonMade(made, bp.name);
+            return made;
+        }
+
         /// <summary>Client: the host's bot spawned a unit; make it here under the host's id. Only while this copy's bot runs.</summary>
         void OnBotspawn(Dictionary<string, string> v)
         {
@@ -390,22 +417,11 @@ namespace KingmakerCoop
             if (!float.TryParse(Value(v, "x"), NumberStyles.Float, inv, out x) | !float.TryParse(Value(v, "y"), NumberStyles.Float, inv, out y) | !float.TryParse(Value(v, "z"), NumberStyles.Float, inv, out z))
             { Log("Co-op: test bot: the host's spawn of " + bp.name + " came without a position; not made here"); return; }
 
-            UnitEntityData made;
-            SpawningForHost = true;
-            IdsSpawnAs(hostId, bp.AssetGuid);   // the unit gets the host's id here too (part "ids")
-            try { made = BotspawnMake(bp, new Vector3(x, y, z), Value(v, "side")); }
-            catch (Exception ex) { Log("Co-op: test bot: could not make the host's test unit " + bp.name + ": " + ex.Message); return; }
-            finally { SpawningForHost = false; IdsSpawnDone(); }
-            if (made == null) { Log("Co-op: test bot: the game made no unit for the host's test unit " + bp.name); return; }
-
-            if (AreaId != _aliasArea) { _aliasToLocal.Clear(); _aliasToHost.Clear(); _aliasArea = AreaId; }
-            IdsMadeWithHostId(made, hostId, bp.name);   // counts "made with the host's id" (ids-expect-same) or notes the alias
-            _aliasToLocal[hostId] = made;
-            _aliasToHost[made.UniqueId] = hostId;
-            _summonsMade++;
+            string why;
+            UnitEntityData made = MakeHostUnit(hostId, bp, new Vector3(x, y, z), Value(v, "side"), out why);
+            if (made == null) { Log("Co-op: test bot: " + why); return; }
             _botspawnLastId = made.UniqueId; _botspawnMade++;
             BotspawnWatch(made, hostId);
-            ConfirmSummonMade(made, bp.name);
             Log("Co-op: test bot: made the host's test unit " + bp.name + " (host id " + hostId + ", here " + made.UniqueId + ", side " + Value(v, "side") + ")");
         }
 #else

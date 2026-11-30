@@ -48,6 +48,13 @@ namespace KingmakerCoop
             }
             Game game = Game.Instance;
             if (game == null || !InGame) return Activity.None;
+            // #215: the game-over screen (Player.GameOver starts this mode). The other copies' own game-over check is
+            // switched off (AllowGameOverCheck), so this is the only word they get.
+            if (game.CurrentMode == GameModeType.GameOver)
+            {
+                Kingmaker.Player.GameOverReasonType? why = game.Player.GameOverReason;
+                return Activity.FromGameOverReason(why.HasValue ? why.Value.ToString() : "");
+            }
             if (game.IsModeActive(GameModeType.EscMode)) return Activity.Esc;
             if (game.IsModeActive(GameModeType.FullScreenUi)) return _actWindow != "" ? _actWindow : Activity.Window;
             if (!Application.isFocused) return Activity.Away;
@@ -61,12 +68,28 @@ namespace KingmakerCoop
         {
             if (w.Length == 0) return null;
             if (w[0] == "activity")
-                return session == null ? "fail: no session" : "ok: here=" + (ActivityNow() == "" ? "none" : ActivityNow()) + " host=" + (session.HostActivity == "" ? "none" : session.HostActivity)
+                return session == null ? "fail: no session" : "ok: mode=" + (Game.Instance != null ? Game.Instance.CurrentMode.ToString() : "none") + " here=" + (ActivityNow() == "" ? "none" : ActivityNow()) + " host=" + (session.HostActivity == "" ? "none" : session.HostActivity)
                     + " for " + session.HostActivitySeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s; light: " + session.SyncLight.Text;
             if (w[0] == "expect-host-activity")
             {
                 if (session == null || session.Mode != SessionMode.Client) return "fail: not a joined client";
                 return Activity.ExpectHost(w.Length > 1 ? w[1] : "none", session.HostActivity);
+            }
+            if (w[0] == "party-wipe")
+            {
+                // #215, host only: every party member that still stands is marked for death (what death effects do), so the
+                // game's own GameOverController ends the game on this copy. Needs the word "confirm": a save must be
+                // loaded by hand afterwards.
+                if (!InGame) return "fail: not in a game";
+                if (session == null || session.Mode != SessionMode.Host) return "fail: party-wipe is for the host (a joined copy's own game-over check is switched off)";
+                if (w.Length < 2 || w[1] != "confirm") return "fail: party-wipe confirm (it ends the host's game: load a save by hand afterwards)";
+                int marked = 0;
+                foreach (Kingmaker.EntitySystem.Entities.UnitEntityData unit in Game.Instance.Player.ControllableCharacters)
+                {
+                    if (unit == null || unit.Descriptor == null || unit.Descriptor.State.IsDead) continue;
+                    unit.Descriptor.State.MarkedForDeath = true; marked++;
+                }
+                return "ok: " + marked + " party member(s) marked for death on the next tick; the game-over screen should follow here" + (Game.Instance.IsPaused ? " (the game is paused: nothing happens until it is unpaused)" : "");
             }
             if (w[0] == "fullscreen")
             {
@@ -108,9 +131,11 @@ namespace KingmakerCoop
             if (session.Mode != SessionMode.Client) return;
             string host = session.HostActivity;
             if (host == "" || !Activity.StopsWorld(host)) { if (host == "") _actNoticed = ""; return; }
-            if (session.HostActivitySeconds < ActivityNoticeAfter || host == _actNoticed) return;
+            bool over = Activity.IsGameOver(host);   // #215: said at once, and never held back by an earlier window's line
+            if ((!over && session.HostActivitySeconds < ActivityNoticeAfter) || host == _actNoticed) return;
             float now = Time.realtimeSinceStartup;
-            if (now - _actNoticedAt < ActivityNoticeAgain && _actNoticed != "") return;   // a host flicking between windows: one line per 30 s
+            if (!over && now - _actNoticedAt < ActivityNoticeAgain && _actNoticed != "") return;   // a host flicking between windows: one line per 30 s
+            if (over) Log("Co-op: the host is " + Activity.Describe(host) + "; this copy plays on until the host loads a save");
             _actNoticed = host; _actNoticedAt = now;
             FeedbackShow(Activity.HostNotice(host));
         }

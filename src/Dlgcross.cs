@@ -25,6 +25,25 @@ namespace KingmakerCoop
         public const string AlreadyAnsweredReason = "the host had already answered this line";
         public const string NotOfferedReason = "that answer is not offered on the host at this line";
 
+        /// <summary>How long a joined copy lets the host's last answer close the conversation by itself before it steps in.</summary>
+        public const double EndAfterAnswerSeconds = 4;
+        /// <summary>The same when no answer was played just before: the host ended it some other way (#235).</summary>
+        public const double EndAloneSeconds = 0.5;
+
+        /// <summary>
+        /// Joined copy (#235): the time (on the same clock as the arguments) from which a conversation still open here
+        /// is closed after the host's end. <paramref name="endSince"/>: when the end's turn came; <paramref name="answerPlayedAt"/>:
+        /// when the host's last answer was played here. An exit answer normally closes it here too, so an end that
+        /// follows an answer waits EndAfterAnswerSeconds from that answer; an end with no answer shortly before it
+        /// (the host's StopDialog without an answer) waits only EndAloneSeconds. Never later than before #235.
+        /// </summary>
+        public static double EndCloseAt(double endSince, double answerPlayedAt)
+        {
+            double alone = endSince + EndAloneSeconds;
+            if (answerPlayedAt > endSince || endSince - answerPlayedAt >= EndAfterAnswerSeconds) return alone;
+            return Math.Min(endSince + EndAfterAnswerSeconds, Math.Max(alone, answerPlayedAt + EndAfterAnswerSeconds));
+        }
+
         /// <summary>
         /// Host: what to do with a joined player's request. <paramref name="quietCrossing"/> is the feature switch: off
         /// gives the behaviour before #148 (every request that cannot be run is refused with the old wording).

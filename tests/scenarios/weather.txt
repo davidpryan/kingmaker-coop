@@ -1,0 +1,25 @@
+# Scenario: weather - the host's weather is the joined copy's weather (#213).
+# features: weather
+# Needs: any save in an outdoor area whose part allows more than clear weather (weather-set answers "skip: ..."
+#   where the area part's cap is Clear, and the weather steps are then SKIPped, not failed).
+# Passing: every step PASS or SKIP. After each `H weather-set`, `C weather expect-host` must pass within 3 s: the
+#   client's stored weather is the host's (never above the cap where the client's camera is) and the client's
+#   "next change" lies after the host's. To look at by hand: the sky on both copies after `H weather-set max`
+#   (the picture eases over some seconds), and that the client's log has one line "Co-op: weather set to the
+#   host's: A -> B" per change and no weather buff flickering on the party.
+H weather
+C weather
+H weather-set max
+wait 3
+C weather expect-host
+H weather
+C weather
+wait 20
+C weather expect-host
+H weather-set 0
+wait 3
+C weather expect-host
+H weather-set next
+wait 3
+C weather expect-host
+expect-instep 30
