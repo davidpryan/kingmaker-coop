@@ -6,7 +6,8 @@
 # Passing: every step PASS. In the client's log: "the host changed what the open loot window shows; it now shows the
 #   host's contents" after the host's take, and "made the host's loot bag <id> here" after the drop. In the host's
 #   log: no "found 0 in the host's loot" for the take from the bag, and "refused ... take of 1 x ..." after the
-#   phantom take (the last step; loot-stats counts that refusal as a short take, so it is not called after it).
+#   phantom take. The refusal is what this scenario asks for: once "H lootwin-expect-refused 1" has passed, the
+#   "H loot-stats" after it counts that take as asked for and passes (#190); any other short take still fails it.
 # The fill-container lines (#142) put the same items into the nearest container on both copies, so the
 #   container steps run on a save whose containers are already empty; "skip: ..." when no container is in reach.
 H assign 0 C
@@ -38,6 +39,7 @@ expect-instep 30
 C lootwin-phantom-take opened any
 wait 6
 H lootwin-expect-refused 1
+H loot-stats
 C lootwin-stats
 H lootwin-stats
 expect-instep 30

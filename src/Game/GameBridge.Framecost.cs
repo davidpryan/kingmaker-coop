@@ -1,6 +1,7 @@
 using System;
 using KingmakerCoop.Net;
 using UnityEngine;
+using Kingmaker.EntitySystem.Persistence;
 
 namespace KingmakerCoop
 {
@@ -37,6 +38,14 @@ namespace KingmakerCoop
         static readonly int FcRng = Framecost.Register("bridge.rng");
         static readonly int FcDialog = Framecost.Register("bridge.dialog");
         static readonly int FcOther = Framecost.Register("bridge.other");   // the untimed lines between parts
+        static readonly int FcNotices = Framecost.Register("bridge.notices");   // #156: activity, who-paused, whose-gear, local refusals, waiting lines, clog
+        // #156: the busiest hook entry points, timed apart from the mod's frame (the game calls them inside its own).
+        public static readonly int FcHookOrder = Framecost.RegisterHook("hooks.order");
+        public static readonly int FcHookBrain = Framecost.RegisterHook("hooks.brain");
+        public static readonly int FcHookPerception = Framecost.RegisterHook("hooks.perception");
+        float _fcLastNotPlay = -1f;
+        /// <summary>Seconds after a loading screen (or the menu) in which a frame still counts as "around a load".</summary>
+        const float FramecostLoadSeconds = 3f;
         long _fc;   // Tick's current Begin (one field, so every timed line in Tick stays one line)
 
         float _fcWindowStart = -1f;
@@ -54,7 +63,15 @@ namespace KingmakerCoop
 
         void FramecostFrameEndCore(Session session)
         {
-            Framecost.FrameEnd();
+            // #156: in play = in a game, no loading screen now or in the last 3 s. GUESS: GC.CollectionCount(0) counts
+            // the game's collector's runs (the member exists in the game's profile; its values are unverified there).
+            float nowPlay = Time.realtimeSinceStartup;
+            bool playing = false;
+            try { playing = InGame && !LoadingProcess.Instance.IsLoadingInProcess; } catch (Exception) { }
+            if (!playing || _fcLastNotPlay < 0f || nowPlay < _fcLastNotPlay) _fcLastNotPlay = nowPlay;
+            int collections = -1;
+            try { collections = GC.CollectionCount(0); } catch (Exception) { }
+            Framecost.FrameEnd(playing && nowPlay - _fcLastNotPlay >= FramecostLoadSeconds, collections);
             Framecost.Enabled = FeatureSwitches.On(FeatureSwitches.FrameCost);
             if (!Framecost.Enabled) return;
             float now = Time.realtimeSinceStartup;
@@ -77,13 +94,14 @@ namespace KingmakerCoop
         }
 
         /// <summary>Bot: "perf" (one line; "perf full" also logs the table), "perf-reset" (clears the counts).</summary>
-        string FramecostBotAction(string[] w)
+        string FramecostBotAction(string[] w, Session session)
         {
             if (w.Length == 0) return null;
             if (w[0] == "perf-reset") { Framecost.Reset(); _fcWindowStart = Time.realtimeSinceStartup; return "ok: frame cost counts cleared"; }
             if (w[0] != "perf") return null;
             if (!Framecost.Enabled) return "fail: the frame cost meter is switched off";
             if (w.Length > 1 && w[1] == "full") Log("Co-op: " + Framecost.Report());
+            if (w.Length > 1 && w[1] == "tables") return "ok: " + TablesBrief(session);
             return (Framecost.Frames > 0 ? "ok: " : "fail: ") + Framecost.Brief();
         }
     }

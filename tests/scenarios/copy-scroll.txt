@@ -11,6 +11,15 @@
 #   client then and still gone after 12 s, and the copies are in step. The client's log has "Co-op: copy: asked the
 #   host to copy ...", the host's "Co-op: copy: copied ... 1 spell(s) learned".
 # The copy stays (the save now knows the spell); do not run this in a game you want to keep.
+#   Material (#144): the first steps list the scrolls the game's data has and put the cheapest one into the party
+#   inventory on the host (the client gets it with the belongings copy), so the early save needs no scroll of its
+#   own. Whether member 1 can copy THAT scroll depends on its class: if not, copy-scroll answers "skip: ..."; pick
+#   a scroll from the list for a class in the party then (`H give <name from the list>`, or
+#   `H give cheapest scroll <part of the spell's name>`).
+H give list scroll
+H give cheapest scroll
+wait 4
+expect-instep 30
 C copy-scroll 1 Scroll
 wait 3
 H expect-known 1 Spell

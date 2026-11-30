@@ -5,12 +5,21 @@
 #   shortest name ("first"). When nothing matches it answers "skip: no area enter point named like ..." ("try")
 #   and the rest of the trip is skipped. AFTER THE FIRST RUN replace the alternatives with the exact enter point
 #   name from the list, e.g.  H goto-area <ExactEnterPointName>
+# features: travelsave, travelfollow
+# Travel into a fight (#187): the arrival point is next to hostile animals, so the host is in combat within a second
+#   and the game refuses to save. The save for the others is made in the loading screen ("expect-travel-save" PASSes
+#   with "arrival saves sent 1"); when the game refused even there it PASSes with "follows asked 1" and the client's
+#   travel-stats shows "follows made here 1". Either way "C expect-with-host" must PASS within the first minute.
 # Passing: goto-area PASS, the client in step after loading the host's save, "need trip" PASS (the party is in the
 #   area asked for), "protect all" reports every party member protected, on both copies after the state check.
 H where
 H goto-area list Sycamore|Kobold|Mite
 H goto-area OldSycamore|Sycamore first try
 wait 25
+C expect-with-host
+H expect-travel-save
+H travel-stats
+C travel-stats
 expect-instep 60
 H where
 H need trip

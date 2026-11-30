@@ -92,22 +92,8 @@ namespace KingmakerCoop
         /// (two copies on one machine share Unity Mod Manager's log, which makes one of them unreadable).
         /// </summary>
         public static string LogFolder;
-        string _logFile;
 
-        void WriteOwnLog(string text)
-        {
-            if (string.IsNullOrEmpty(LogFolder)) return;
-            try
-            {
-                if (_logFile == null)
-                {
-                    Directory.CreateDirectory(LogFolder);
-                    _logFile = Path.Combine(LogFolder, "coop-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + System.Diagnostics.Process.GetCurrentProcess().Id + ".log");
-                }
-                File.AppendAllText(_logFile, DateTime.Now.ToString("HH:mm:ss.fff") + " " + text + Environment.NewLine);
-            }
-            catch (Exception) { LogFolder = null; }   // never let logging break the game
-        }
+        // WriteOwnLog: src/Game/GameBridge.Logfile.cs (thread "logfile", #153: one writer kept open).
 
         public bool InGame
         {
@@ -220,17 +206,22 @@ namespace KingmakerCoop
         public void Tick(float dt, Session session)
         {
             _fc = Framecost.Begin();   // thread "framecost": each part's time is one lap (src/Game/GameBridge.Framecost.cs)
+            LogfileTick();   // thread "logfile" (#153): buffered log lines reach the disk within a second
             LeaveTick(); Framecost.Lap(FcLeave, ref _fc);
             PrecheckTick(); Framecost.Lap(FcPrecheck, ref _fc);
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
+            Framecost.Lap(FcOther, ref _fc);
             try { ActivityTick(session); } catch (Exception ex) { Once("activity-tick", "Co-op: window and menu watcher failed: " + ex.Message); }   // thread "activity" (#55)
             try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
+            try { TravelsaveTick(session); } catch (Exception ex) { Once("travelsave-tick", "Co-op: travel-save line failed: " + ex.Message); }   // thread "travelsave" (#187)
             try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
             try { FeedbackLinesTick(); } catch (Exception ex) { Once("feedback-lines-tick", "Co-op: a line waiting for the screen was not shown: " + ex.Message); }   // #160
             try { SpellprepTick(session); } catch (Exception ex) { Once("spellprep-tick", "Co-op: spellprep: your prepared spells are not sent to the host: " + ex.Message); }   // thread "spellprep" (#198)
             try { ClogTick(session); } catch (Exception ex) { Once("clog-tick", "Co-op: clog: the host's results are not sent to the others' combat log: " + ex.Message); }   // thread "clog" (#91)
+            Framecost.Lap(FcNotices, ref _fc);   // #156: the notice lines have their own slot
             bool inGame = InGame;
+            try { TablesTick(); } catch (Exception ex) { Once("tables-tick", "Co-op: trimming the mod's own tables failed: " + ex.Message); }   // #156
             Framecost.Lap(FcOther, ref _fc);
             if (inGame) TraceFlags(); Framecost.Lap(FcTraceFlags, ref _fc);
             try { DlgmenuTick(session, inGame); } catch (Exception ex) { Once("dlgmenu-tick", "Co-op: conversation end watcher failed: " + ex.Message); } Framecost.Lap(FcDlgmenu, ref _fc);
@@ -257,6 +248,7 @@ namespace KingmakerCoop
             try { PartsTick(session); } catch (Exception ex) { PartsSay("tick-failed", "Co-op: area part watcher failed: " + ex.Message); } Framecost.Lap(FcParts, ref _fc);
             try { DlcsaveTick(session); } catch (Exception ex) { Once("dlcsave-tick", "Co-op: DLC comparison failed: " + ex.Message); } Framecost.Lap(FcDlcsave, ref _fc);
             try { AutonomyTick(); } catch (Exception ex) { Once("autonomy-tick", "Co-op: client-autonomy log failed: " + ex.Message); } Framecost.Lap(FcAutonomy, ref _fc);
+            try { BotspawnTick(); } catch (Exception) { }   // test bot only (#179): nothing unless the bot spawned a unit
             try { LootTick(dt); } catch (Exception ex) { LootSay("tick", "loot list watcher failed: " + ex.Message); } Framecost.Lap(FcLoot, ref _fc);
             try { LootwinTick(dt); } catch (Exception ex) { LootwinSay("tick", "loot bag and loot window watcher failed: " + ex.Message); } Framecost.Lap(FcLootwin, ref _fc);
             try { ItemstateTick(dt); } catch (Exception ex) { Once("itemstate-tick", "Co-op: item state watcher failed: " + ex.Message); } Framecost.Lap(FcItemstate, ref _fc);
@@ -317,6 +309,8 @@ namespace KingmakerCoop
         {
             var manager = Game.Instance.Player.UnlockableFlags;
             int changed = 0;
+            List<string> copied = null, cleared = null;
+            _flagsigApplies++;   // #155: what GetFlags adds for missing blueprints may change here
             DlcsaveBeginFlags();
             // Set what the host has...
             foreach (var kv in wanted)
@@ -329,7 +323,7 @@ namespace KingmakerCoop
                 if (unlocked && have == value) continue;
                 if (!unlocked) manager.Unlock(flag);
                 if (manager.GetFlagValue(flag) != value) manager.SetFlagValue(flag, value);
-                Log("Story flag copied from host: " + flag.name + "=" + value + (unlocked ? " (was " + have + ")" : " (was not set)"));
+                (copied ?? (copied = new List<string>())).Add(flag.name + "=" + value + (unlocked ? " (was " + have + ")" : " (was not set)"));
                 changed++;
             }
             // ...and clear what only this copy has.
@@ -337,9 +331,14 @@ namespace KingmakerCoop
             {
                 if (flag == null || wanted.ContainsKey(flag.AssetGuid)) continue;
                 manager.Lock(flag);
-                Log("Story flag cleared to match host: " + flag.name);
+                (cleared ?? (cleared = new List<string>())).Add(flag.name);
                 changed++;
             }
+            // One line per batch (#153): a join or a load with many differences logged one line per flag in one frame.
+            string line = LogBatch.Line("Story flags copied from host", copied);
+            if (line != null) Log(line);
+            line = LogBatch.Line("Story flags cleared to match host", cleared);
+            if (line != null) Log(line);
             return changed;
         }
 
@@ -356,7 +355,7 @@ namespace KingmakerCoop
             d["xp"] = inv.Xp.ToString();
             d["items.kinds"] = inv.Items.Count.ToString();
             d["items.total"] = inv.Items.Values.Sum().ToString();
-            d["items.print"] = Fingerprint(inv.Items.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + ":" + kv.Value));
+            d["items.print"] = QuietItemsPrint(inv.Items);   // #155: sorted and joined again only when the items changed
 
             AuditItemKeys(d);
             AuditUnitKeys(d);   // units.dead, units.inCombat, units.combatDamage, info.units.*
@@ -369,14 +368,7 @@ namespace KingmakerCoop
             d["story.levels"] = (PartyLevelSum - LevelUpsAwaitingHost()).ToString();
             d["story.party"] = Fingerprint(player.ControllableCharacters.Select(u => u.UniqueId).OrderBy(x => x, StringComparer.Ordinal));
             d["story.roster"] = Fingerprint(player.AllCharacters.Select(u => u.UniqueId).OrderBy(x => x, StringComparer.Ordinal));
-            var quests = new List<string>();
-            foreach (var quest in player.QuestBook.Quests)
-            {
-                quests.Add(quest.Blueprint.AssetGuid + "=" + quest.State);
-                foreach (var objective in quest.Objectives) quests.Add(objective.Blueprint.AssetGuid + "=" + objective.State);
-            }
-            quests.Sort(StringComparer.Ordinal);
-            d["story.quests"] = quests.Count + ":" + Fingerprint(quests);
+            d["story.quests"] = QuietQuestsPrint(player.QuestBook);   // #155: listed and sorted again only when a quest or objective changed
             d["story.flags"] = FlagsigDigest(player.UnlockableFlags.UnlockedFlags);   // rebuilt only when the flags changed (issue #20)
 #if !COOP_STUBS
             d["story.kingdom"] = KingdomPrint();
@@ -1440,21 +1432,24 @@ namespace KingmakerCoop
             _savingSince = Time.realtimeSinceStartup;
             try
             {
-                Game.Instance.SaveGame(_syncSave, () =>
-                {
-                    _saving = false;
-                    // In real play the newest few are kept instead (AfterCoopSaveDone); this keeps one in a test folder.
-                    if (previous != null && SaveFolderOverride != null)
-                    {
-                        try { Game.Instance.SaveManager.DeleteSave(previous); }
-                        catch (Exception ex) { Log("Could not remove the previous co-op save: " + ex.Message); }
-                    }
-                    TidyCoopSaves(1);   // ones left behind by earlier sessions
-                    LeaveCoopSaveFinished(made);
-                });
+                Game.Instance.SaveGame(_syncSave, () => CoopSaveDone(previous, made));
             }
             catch { _saving = false; _syncSave = null; throw; }
             return true;
+        }
+
+        /// <summary>The game has finished the save routine of a co-op save (BeginSave's, or the one made in the loading screen of an area change, #187).</summary>
+        void CoopSaveDone(SaveInfo previous, SaveInfo made)
+        {
+            _saving = false;
+            // In real play the newest few are kept instead (AfterCoopSaveDone); this keeps one in a test folder.
+            if (previous != null && SaveFolderOverride != null)
+            {
+                try { Game.Instance.SaveManager.DeleteSave(previous); }
+                catch (Exception ex) { Log("Could not remove the previous co-op save: " + ex.Message); }
+            }
+            TidyCoopSaves(1);   // ones left behind by earlier sessions
+            LeaveCoopSaveFinished(made);
         }
 
         public bool SaveInProgress
@@ -1723,6 +1718,7 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             if (topic == "summon") { OnHostSummon(v); return; }
             if (topic == "botspawn") { OnBotspawn(v); return; }   // test bot only (#141)
+            if (topic == "botspawn.state") { OnBotspawnState(v, fromPlayer); return; }   // test bot only (#179)
 #endif
 #if !COOP_STUBS
             if (OnGapMessage(topic, v, fromPlayer)) return;
@@ -2656,16 +2652,18 @@ namespace KingmakerCoop
             { string hookcheck = HookcheckBotAction(w); if (hookcheck != null) return hookcheck; }
             { string foreign = BotForeign(w); if (foreign != null) return foreign; }   // issue #44
             { string blackbox = BlackboxBotAction(w, session); if (blackbox != null) return blackbox; }
-            { string perf = FramecostBotAction(w); if (perf != null) return perf; }   // thread "framecost"
+            { string perf = FramecostBotAction(w, session); if (perf != null) return perf; }   // thread "framecost"
             { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
             { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
             { string dlgcross = DlgcrossBotAction(w, session); if (dlgcross != null) return dlgcross; }   // thread "dlgcross" (#148)
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
+            { string travelsave = TravelsaveBotAction(w, session); if (travelsave != null) return travelsave; }   // thread "travelsave" (#187)
             { string localrefuse = LocalRefuseBotAction(w, session); if (localrefuse != null) return localrefuse; }   // thread "localrefuse" (#38)
             { string copyitem = CopyitemBotAction(w, session); if (copyitem != null) return copyitem; }   // thread "copyitem" (#90)
             { string castcheck = CastcheckBotAction(w, session); if (castcheck != null) return castcheck; }   // thread "castcheck" (#89)
             { string clog = ClogBotAction(w, session); if (clog != null) return clog; }   // thread "clog" (#91)
+            { string logfile = LogfileBotAction(w); if (logfile != null) return logfile; }   // thread "logfile" (#153)
             { string spellcast = SpellcastBotAction(w, session); if (spellcast != null) return spellcast; }   // thread "spellcast" (#163)
             { string spellprep = SpellprepBotAction(w, session); if (spellprep != null) return spellprep; }   // thread "spellprep" (#198)
             if (!InGame) return "fail: not in a game";
@@ -2677,6 +2675,9 @@ namespace KingmakerCoop
             { string recover = BotRecover(w, session); if (recover != null) return recover; }
             string lanes = LanesBotAction(w, session); if (lanes != null) return lanes;
             { string ids = IdsBotAction(w); if (ids != null) return ids; }
+#if !COOP_STUBS
+            { string botpick = BotpickAction(w, session); if (botpick != null) return botpick; }   // thread "botpick" (spawn-first)
+#endif
 #if !COOP_STUBS
             { string botspawn = BotspawnAction(w, session); if (botspawn != null) return botspawn; }   // thread "botspawn" (#141)
 #endif
@@ -2780,7 +2781,7 @@ namespace KingmakerCoop
                     lines.Add(u.CharacterName + " " + (u.Position - me.Position).magnitude.ToString("0", invariant) + "m" + (click != null ? " " + click.GetType().Name : "") + (stock > 0 ? " stock=" + stock : "") + (me.IsEnemy(u) ? " ENEMY" : ""));
                     if (lines.Count >= 14) break;
                 }
-                return "ok: " + (lines.Count == 0 ? "nobody here offers a conversation or goods" : string.Join("; ", lines.ToArray()));
+                return "ok: " + (lines.Count == 0 ? "nobody here offers a conversation or goods" : string.Join("; ", lines.ToArray())) + BotspawnNote();   // #179: a spawned unit that is made but not in the game says so
             }
             if (w[0] == "regen") return BotRegen(w);
             { string local = BotLocal(w, session); if (local != null) return local; }
@@ -2798,6 +2799,7 @@ namespace KingmakerCoop
             { string parts = BotParts(w, session); if (parts != null) return parts; }
             { string lootBot = BotLoot(w); if (lootBot != null) return lootBot; }
             { string botfill = BotfillAction(w, session); if (botfill != null) return botfill; }   // thread "botfill" (#142)
+            { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string lootwin = BotLootwin(w); if (lootwin != null) return lootwin; }
             { string itemstate = BotItemstate(w); if (itemstate != null) return itemstate; }
             { string statehash = BotStatehash(w, session); if (statehash != null) return statehash; }

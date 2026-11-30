@@ -1,0 +1,241 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+
+namespace KingmakerCoop
+{
+    /// <summary>
+    /// Thread "logfile" (issue #153): the mod's own log through one writer that stays open, instead of opening and
+    /// closing the file for every line. Game-free (tests/LogfileTest.cs).
+    ///
+    /// Rules:
+    /// - a line that reads like a problem (<see cref="Urgent"/>), the first <see cref="EagerLines"/> lines of the
+    ///   process and every line while <see cref="Eager"/> is set (the game is closing) reach the disk at once;
+    /// - any other line reaches it within <see cref="FlushSeconds"/>: at once when the last flush is older than that,
+    ///   else with the next line or the next <see cref="Tick"/> after that time. A crash loses at most that second;
+    /// - past <see cref="CapBytes"/> the file is closed and "...-2.log", "...-3.log" follow; the first part and the
+    ///   two newest are kept (<see cref="KeepParts"/> files per process), older middle parts are deleted;
+    /// - any failure of the open writer: close it and write line by line the old way (open, append, close) from then
+    ///   on; when that fails too the log is <see cref="Dead"/> and Write returns false. Nothing here throws.
+    /// </summary>
+    public sealed class Logfile
+    {
+        public const long DefaultCapBytes = 20L * 1024 * 1024;
+        public const int KeepParts = 3;
+        public const int EagerLines = 200;
+        public const double FlushSeconds = 1.0;
+        const int BufferChars = 16 * 1024;
+
+        readonly object _lock = new object();
+        readonly string _folder, _name;
+        readonly char[] _stamp = new char[13];   // "HH:mm:ss.fff "
+        static readonly Encoding Utf8 = new UTF8Encoding(false);
+        readonly System.Diagnostics.Stopwatch _watch = System.Diagnostics.Stopwatch.StartNew();
+
+        StreamWriter _writer;
+        long _bytes;
+        double _lastFlush;
+        bool _dirty;
+
+        /// <summary>Part size limit; a test sets it small.</summary>
+        public long CapBytes = DefaultCapBytes;
+        /// <summary>Every line is flushed at once (set when the game is closing: no tick may follow).</summary>
+        public volatile bool Eager;
+        /// <summary>Test hooks: the wall clock for the line's time, the seconds counter for the flush rule, and how a part is opened.</summary>
+        public Func<DateTime> Clock = () => DateTime.Now;
+        public Func<double> Seconds;
+        public Func<string, Stream> Open = path => new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, 4096);
+
+        /// <summary>Counters for tests and the bot's "logfile" line.</summary>
+        public int Lines, Flushes, Part = 1, PartsDeleted;
+        /// <summary>The open writer failed once: lines are appended one by one, as before #153.</summary>
+        public bool Plain;
+        /// <summary>Appending failed too: nothing is written any more.</summary>
+        public bool Dead;
+        public string LastError = "";
+
+        /// <param name="folder">Created when missing.</param>
+        /// <param name="name">File name without ".log"; later parts add "-2", "-3", ...</param>
+        public Logfile(string folder, string name)
+        {
+            _folder = folder; _name = name;
+            Seconds = () => _watch.Elapsed.TotalSeconds;
+        }
+
+        public static string PartPath(string folder, string name, int part) { return System.IO.Path.Combine(folder, name + (part <= 1 ? "" : "-" + part) + ".log"); }
+        /// <summary>The part being written.</summary>
+        public string Path { get { return PartPath(_folder, _name, Part); } }
+
+        /// <summary>A line that must not wait in the buffer: anything that reads like a warning, an error or a failure.</summary>
+        public static bool Urgent(string line)
+        {
+            if (line == null) return false;
+            // One pass, no allocation (five case-blind IndexOf calls cost more than the write itself).
+            for (int i = 0, n = line.Length - 3; i < n; i++)
+            {
+                switch (line[i] | 0x20)
+                {
+                    case 'f': if (At(line, i, "fail")) return true; break;
+                    case 'e': if (At(line, i, "error") || At(line, i, "exception")) return true; break;
+                    case 'w': if (At(line, i, "warn")) return true; break;
+                    case 'c': if (At(line, i, "could not")) return true; break;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>True when the lower-case ASCII word stands at this place, in any letter case.</summary>
+        static bool At(string line, int at, string word)
+        {
+            if (at + word.Length > line.Length) return false;
+            for (int k = 1; k < word.Length; k++) { char c = line[at + k]; if (c != word[k] && (c | 0x20) != word[k]) return false; }
+            return true;
+        }
+
+        /// <summary>Writes "HH:mm:ss.fff text" and a line end. False when the log is dead (the caller stops logging to a file).</summary>
+        public bool Write(string text)
+        {
+            lock (_lock)
+            {
+                if (Dead) return false;
+                if (text == null) text = "";
+                DateTime now;
+                try { now = Clock(); } catch (Exception) { now = DateTime.Now; }
+                Stamp(now);
+                if (!Plain)
+                {
+                    try
+                    {
+                        if (_writer != null && _bytes >= CapBytes) NextPart();
+                        if (_writer == null) OpenPart();
+                        _writer.Write(_stamp, 0, _stamp.Length);
+                        _writer.Write(text);
+                        _writer.Write(Environment.NewLine);
+                        _bytes += _stamp.Length + Utf8.GetByteCount(text) + Environment.NewLine.Length;
+                        _dirty = true;
+                        Lines++;
+                        double t = Seconds();
+                        if (Eager || Lines <= EagerLines || t - _lastFlush >= FlushSeconds || Urgent(text)) FlushOpen(t);
+                        return true;
+                    }
+                    catch (Exception ex) { GoPlain(ex); }
+                }
+                try
+                {
+                    Directory.CreateDirectory(_folder);
+                    File.AppendAllText(Path, new string(_stamp) + text + Environment.NewLine);
+                    Lines++;
+                    return true;
+                }
+                catch (Exception ex) { Dead = true; LastError = ex.GetType().Name + ": " + ex.Message; return false; }
+            }
+        }
+
+        /// <summary>Once a frame is fine: flushes when something waits and the last flush is a second old. Costs a lock and a compare otherwise.</summary>
+        public void Tick()
+        {
+            if (!_dirty) return;
+            lock (_lock)
+            {
+                if (!_dirty || _writer == null) return;
+                double t = Seconds();
+                if (t - _lastFlush < FlushSeconds) return;
+                try { FlushOpen(t); } catch (Exception ex) { GoPlain(ex); }
+            }
+        }
+
+        /// <summary>Everything written so far is in the file when this returns (quit, unload, "Save my logs").</summary>
+        public void Flush()
+        {
+            lock (_lock)
+            {
+                if (_writer == null || !_dirty) return;
+                try { FlushOpen(Seconds()); } catch (Exception ex) { GoPlain(ex); }
+            }
+        }
+
+        /// <summary>Flushes and closes; the next line opens the same part again and appends.</summary>
+        public void Close()
+        {
+            lock (_lock)
+            {
+                if (_writer == null) return;
+                try { _writer.Flush(); Flushes++; } catch (Exception) { }
+                try { _writer.Dispose(); } catch (Exception) { }
+                _writer = null; _dirty = false;
+            }
+        }
+
+        public string Describe()
+        {
+            lock (_lock)
+                return (Dead ? "dead (" + LastError + ")" : Plain ? "line by line after a failure (" + LastError + ")" : "open writer") + ", part " + Part + ", " + Lines + " line(s), " + Flushes + " flush(es), "
+                    + _bytes + " bytes in this part" + (PartsDeleted > 0 ? ", " + PartsDeleted + " middle part(s) deleted" : "");
+        }
+
+        void Stamp(DateTime now)
+        {
+            int h = now.Hour, m = now.Minute, s = now.Second, ms = now.Millisecond;
+            _stamp[0] = (char)('0' + h / 10); _stamp[1] = (char)('0' + h % 10); _stamp[2] = ':';
+            _stamp[3] = (char)('0' + m / 10); _stamp[4] = (char)('0' + m % 10); _stamp[5] = ':';
+            _stamp[6] = (char)('0' + s / 10); _stamp[7] = (char)('0' + s % 10); _stamp[8] = '.';
+            _stamp[9] = (char)('0' + ms / 100); _stamp[10] = (char)('0' + ms / 10 % 10); _stamp[11] = (char)('0' + ms % 10);
+            _stamp[12] = ' ';
+        }
+
+        void OpenPart()
+        {
+            Directory.CreateDirectory(_folder);
+            Stream stream = Open(Path);
+            try { _bytes = stream.CanSeek ? stream.Length : 0; } catch (Exception) { _bytes = 0; }
+            _writer = new StreamWriter(stream, Utf8, BufferChars);
+            _lastFlush = Seconds();
+        }
+
+        void FlushOpen(double t)
+        {
+            _writer.Flush();
+            _dirty = false; _lastFlush = t; Flushes++;
+        }
+
+        /// <summary>The part is full: close it, start the next, and delete the part that is neither the first nor one of the two newest.</summary>
+        void NextPart()
+        {
+            _writer.Flush(); Flushes++;
+            _writer.Dispose();
+            _writer = null; _dirty = false;
+            Part++;
+            int drop = Part - (KeepParts - 1);
+            if (drop >= 2)
+            {
+                try { string old = PartPath(_folder, _name, drop); if (File.Exists(old)) { File.Delete(old); PartsDeleted++; } }
+                catch (Exception) { }   // a part that cannot be deleted stays; the log goes on
+            }
+        }
+
+        void GoPlain(Exception ex)
+        {
+            Plain = true; LastError = ex.GetType().Name + ": " + ex.Message;
+            try { if (_writer != null) _writer.Dispose(); } catch (Exception) { }
+            _writer = null; _dirty = false;
+        }
+    }
+
+    /// <summary>Issue #153, point 4: one log line for a batch of copied story flags instead of one line each.</summary>
+    public static class LogBatch
+    {
+        public const int NamedMax = 8;
+
+        /// <summary>"Story flags copied from host: 37 (first: A=1 (was 0), B=2 (was not set), ...)"; null for an empty batch.</summary>
+        public static string Line(string what, List<string> items)
+        {
+            if (items == null || items.Count == 0) return null;
+            var sb = new StringBuilder(what.Length + 32 + 40 * Math.Min(items.Count, NamedMax));
+            sb.Append(what).Append(": ").Append(items.Count).Append(items.Count > NamedMax ? " (first: " : " (");
+            for (int i = 0; i < items.Count && i < NamedMax; i++) { if (i > 0) sb.Append(", "); sb.Append(items[i]); }
+            if (items.Count > NamedMax) sb.Append(", ...");
+            return sb.Append(')').ToString();
+        }
+    }
+}

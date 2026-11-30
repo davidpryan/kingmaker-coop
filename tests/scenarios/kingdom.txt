@@ -1,10 +1,32 @@
-# Scenario: kingdom - a host kingdom change in plain values (build points) is copied to the client in place.
+# Scenario: kingdom - a host kingdom change in plain values (build points) is copied to the client in place. On a
+#   save without a kingdom the host's bot first founds a bare one with the game's own founding call (#145).
 # features: kingdom
-# Needs: a save in which the kingdom is founded (chapter 2 or later), loaded by both copies. Not part of "all":
-#   the Oleg's save has no kingdom yet. kingdom-bp changes the host's build points (test copies only).
-# Passing: every step PASS; the client's kingdom-patch line reports at least one correction in place and the
+# Needs: any save outside combat, in an area in the normal mode, loaded by both copies. Not part of "all".
+#   IT CHANGES THE STORY STATE FOR GOOD on a save without a kingdom (the early Oleg's save): run it as the LAST
+#   scenario of a run, on test copies only. The first step makes a named save on the host, "Coop backup
+#   beforekingdom" (kingdom-found refuses to act without it). TO GO BACK afterwards: a run.txt with these lines (the
+#   first is the run's id)
+#     goback1
+#     H backup-load beforekingdom
+#     wait 40
+#     expect-instep 90
+#   while both copies are still in the session (the client follows with the host's next co-op save), or load
+#   "Coop backup beforekingdom" from the game's own load list on the host and host again, or restore the test
+#   copies' save folder as after a field trip.
+#   On a save with a kingdom (chapter 2 or later) kingdom-found answers "ok: a kingdom is founded already" and
+#   changes nothing. A bare kingdom has values to compare (build points, regions, events), not a capital, advisors
+#   or the chapter's story state: the kingdom screen may show errors on it. If the game's call throws, the step
+#   FAILs with the exception's name and the kingdom-bp steps FAIL with "no kingdom founded": then this needs a
+#   later save, and the backup should be loaded. kingdom-bp changes the host's build points.
+# Passing: every step PASS; kingdom-found answers "founded=True regions claimed=1 ..."; the client is in step after
+#   loading the host's save once (expect-instep 90); the client's kingdom-patch line reports at least one correction in place and the
 #   client's METRICS show no new resync for it (story.repairs.applied goes up, the client does not load a save).
 #   A refusal names the part that differed in the client's log ("story.kingdom not corrected in place: ...").
+H backup-save beforekingdom
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
 H kingdom-print
 C kingdom-print
 expect-same print

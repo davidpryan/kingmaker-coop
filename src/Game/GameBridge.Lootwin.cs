@@ -213,6 +213,7 @@ namespace KingmakerCoop
         /// </summary>
         int LootwinTakeNamed(string itemGuid, int count, ref int taken)
         {
+            LootwinRefusedInTake = 0;
             if (Session == null || Session.Mode != SessionMode.Host) return 0;
             List<LootwinHint> list;
             if (!_lootwinHints.TryGetValue(itemGuid, out list)) return 0;
@@ -240,7 +241,7 @@ namespace KingmakerCoop
                 LootwinStrictTakes++;
                 if (got >= want) continue;
                 int refused = want - got;
-                LootwinRefusedTakes++; LootwinRefusedItems += refused;
+                LootwinRefusedTakes++; LootwinRefusedItems += refused; LootwinRefusedInTake += refused;
                 if (c != null) _stashDirty.Add(c);   // its contents go out again on the next stash tick
                 string what = refused + " x " + LootwinItemName(itemGuid);
                 LootwinSay("refused-" + hint.Player + "-" + hint.Id, "refused " + Session.PlayerName(hint.Player) + "'s take of " + what + " from " + StashName(hint.Id) + " (" + hint.Id + "): "
@@ -616,6 +617,15 @@ namespace KingmakerCoop
         ///   lootwin-expect-refused N                  host: fails unless at least N items of client takes were refused
         ///   lootwin-expect-refreshed N                fails unless the open loot window was refreshed N times and never closed
         /// </summary>
+        /// <summary>Host: items the named-container rule refused in the take being carried out (read by LootNoteTake, #190).</summary>
+        int LootwinRefusedInTake;
+
+        void LootwinResetCounters()
+        {
+            LootwinRefreshed = LootwinClosed = LootwinDragWaits = LootwinRefusedTakes = LootwinRefusedItems = LootwinStrictTakes = 0;
+            LootwinBagsAnnounced = LootwinBagsGone = LootwinBagsMade = LootwinBagsById = LootwinBagsEmptied = LootwinDropsBlocked = LootwinMakeFailed = 0;
+        }
+
         string BotLootwin(string[] w)
         {
             if (w.Length == 0 || !w[0].StartsWith("lootwin-", StringComparison.Ordinal)) return null;
@@ -629,8 +639,9 @@ namespace KingmakerCoop
                     + ", emptied " + LootwinBagsEmptied + ", local drops blocked " + LootwinDropsBlocked + ", failed " + LootwinMakeFailed;
                 if (w.Length > 1 && w[1] == "reset")
                 {
-                    LootwinRefreshed = LootwinClosed = LootwinDragWaits = LootwinRefusedTakes = LootwinRefusedItems = LootwinStrictTakes = 0;
-                    LootwinBagsAnnounced = LootwinBagsGone = LootwinBagsMade = LootwinBagsById = LootwinBagsEmptied = LootwinDropsBlocked = LootwinMakeFailed = 0;
+                    // #190: a reset never fails for what was counted before it
+                    LootwinResetCounters();
+                    return "ok: counters reset; before: " + line;
                 }
                 return (LootwinMakeFailed > 0 ? "fail: " : "ok: ") + line;
             }
@@ -645,7 +656,10 @@ namespace KingmakerCoop
                 int want;
                 if (w.Length < 2 || !int.TryParse(w[1], out want)) return "fail: lootwin-expect-refused <items>";
                 if (Session == null || Session.Mode != SessionMode.Host) return "fail: only on the host";
-                return (LootwinRefusedItems >= want ? "ok: " : "fail: ") + LootwinRefusedItems + " item(s) of client takes refused (wanted at least " + want + ")";
+                if (LootwinRefusedItems < want) return "fail: " + LootwinRefusedItems + " item(s) of client takes refused (wanted at least " + want + ")";
+                // #190: the scenario asked for these refusals, so loot-stats does not count them as faults
+                int accepted = LootBook.AcceptRefusals();
+                return "ok: " + LootwinRefusedItems + " item(s) of client takes refused (wanted at least " + want + "); " + accepted + " short take(s) now count as asked for in loot-stats";
             }
             if (w[0] == "lootwin-bags")
             {
