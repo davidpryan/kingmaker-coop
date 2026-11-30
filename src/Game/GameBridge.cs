@@ -672,7 +672,7 @@ namespace KingmakerCoop
                     Dead = unit.Descriptor.State.IsDead,
                     FinallyDead = unit.Descriptor.State.IsDead && unit.Descriptor.State.IsFinallyDead
                 };
-                if (unit.IsInCombat || unit.IsPlayerFaction) snap.BlueprintGuid = unit.Blueprint.AssetGuid;
+                if (unit.IsInCombat || unit.IsPlayerFaction || _recoverFull) snap.BlueprintGuid = unit.Blueprint.AssetGuid;
                 // Who is fighting, and on which side, is often decided by a conversation or script that only ran on
                 // the host. Send it, so the others see the same fight.
                 snap.InCombat = unit.IsInCombat;
@@ -2658,6 +2658,7 @@ namespace KingmakerCoop
             { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
             { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
+            { string onesided = OnesidedBotAction(w, session); if (onesided != null) return onesided; }   // thread "onesided" (#194)
             { string dlgcross = DlgcrossBotAction(w, session); if (dlgcross != null) return dlgcross; }   // thread "dlgcross" (#148)
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
             { string travelsave = TravelsaveBotAction(w, session); if (travelsave != null) return travelsave; }   // thread "travelsave" (#187)
