@@ -124,6 +124,9 @@ namespace KingmakerCoop.Net
         public List<string> Dlcs = new List<string>();
         /// <summary>Hello: who this player is across reconnects (Steam id, or ""), so a returning player gets their characters back.</summary>
         public string PlayerKey = "";
+        /// <summary>Hello, optional and last (#107): the player id this copy had in the session it is reconnecting to, or 0
+        /// on a first join. The host then replaces that player's old connection at once. Older builds neither send nor read it.</summary>
+        public int RejoinOf;
 
         // Lobby / Snapshot
         public string Area = "";
@@ -189,13 +192,14 @@ namespace KingmakerCoop.Net
                         w.Write(m.Mods.Count);
                         foreach (string mod in m.Mods) w.Write(mod ?? "");
                         w.Write(m.Area ?? "");   // where the joiner already is, or "" at the menu
-                        if (m.HasFingerprint || !string.IsNullOrEmpty(m.PlayerKey))   // the player key comes after it, so it is written when that is
+                        if (m.HasFingerprint || !string.IsNullOrEmpty(m.PlayerKey) || m.RejoinOf > 0)   // the player key comes after it, so it is written when that is
                         {
                             w.Write(m.ModVersion ?? "");
                             var dlcs = (m.Dlcs ?? new List<string>()).Select(x => x ?? "").Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
                             w.Write(dlcs.Count);
                             foreach (string dlc in dlcs) w.Write(dlc);
                             w.Write(m.PlayerKey ?? "");   // optional: older builds stop before it
+                            if (m.RejoinOf > 0) w.Write(m.RejoinOf);   // optional and last (#107): only a reconnect writes it
                         }
                         break;
                     case MsgType.Bye:
@@ -347,6 +351,7 @@ namespace KingmakerCoop.Net
                                 for (int i = 0; i < dlcs; i++) m.Dlcs.Add(r.ReadString());
                             }
                             if (r.BaseStream.Position < r.BaseStream.Length) m.PlayerKey = r.ReadString();
+                            if (r.BaseStream.Length - r.BaseStream.Position >= 4) m.RejoinOf = r.ReadInt32();
                         }
                         break;
                     case MsgType.Welcome:
