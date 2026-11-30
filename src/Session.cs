@@ -65,6 +65,9 @@ namespace KingmakerCoop
         Dictionary<string, string> GetDigest();
         /// <summary>Story flags that are set, by blueprint id, with their values.</summary>
         Dictionary<string, string> GetFlags();
+        /// <summary>#155: a value that changes whenever GetFlags would return something else, cheap and without
+        /// allocation; 0 when not known (the session then reads the flags every time, as before).</summary>
+        long FlagsSignature { get; }
         /// <summary>Make the local story flags equal to the given set. Returns how many were changed.</summary>
         int ApplyFlags(Dictionary<string, string> flags);
         /// <summary>A message from the game layer on another machine (conversations, trades). fromPlayer is 0 for the host.</summary>
@@ -556,7 +559,7 @@ namespace KingmakerCoop
             _incomingSave = null;
             _saveQueue.Clear(); _saveFor = null; _needSave.Clear();
             _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
-            _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; FlagsCopied = 0; _heldDigest = null;
+            _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; _flagsSig = 0; _flagsSigFor = null; FlagsCopied = 0; _heldDigest = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
@@ -2480,20 +2483,37 @@ namespace KingmakerCoop
         void SyncFlags()
         {
             if (!SyncBelongings || !_game.InGame) return;
+            // #155: the game's flags are read in full only when their signature changed since the last compare (or
+            // what they are compared with did): once a second this used to build a dictionary of every flag on both copies.
             if (Mode == SessionMode.Host)
             {
                 if (_connToPlayer.Count == 0 || _game.StoryBusy) return;
+                long sig = FlagsSignatureNow();
+                if (sig != 0 && sig == _flagsSig && _sentFlags != null && ReferenceEquals(_flagsSigFor, _sentFlags)) { FlagReadsSkipped++; return; }
                 Dictionary<string, string> flags = _game.GetFlags();
-                if (_sentFlags != null && SameValues(flags, _sentFlags)) return;
-                _sentFlags = flags;
+                if (_sentFlags != null && SameValues(flags, _sentFlags)) { _flagsSig = sig; _flagsSigFor = _sentFlags; return; }
+                _sentFlags = flags; _flagsSig = sig; _flagsSigFor = flags;
                 ToPlayers(Protocol.Encode(new Message { Type = MsgType.Flags, Values = flags }));
             }
             else if (Mode == SessionMode.Client && _welcomed && !AreaMismatch && _hostFlags != null && _incomingSave == null)
             {
-                if (SameValues(_game.GetFlags(), _hostFlags)) return;
+                long sig = FlagsSignatureNow();
+                if (sig != 0 && sig == _flagsSig && ReferenceEquals(_flagsSigFor, _hostFlags)) { FlagReadsSkipped++; return; }
+                if (SameValues(_game.GetFlags(), _hostFlags)) { _flagsSig = sig; _flagsSigFor = _hostFlags; return; }
+                _flagsSig = 0; _flagsSigFor = null;   // compared in full again after the copy
                 int changed = _game.ApplyFlags(_hostFlags);
                 FlagsCopied += changed;
             }
+        }
+
+        long _flagsSig;                              // the game's flag signature at the last full compare that found nothing to do
+        Dictionary<string, string> _flagsSigFor;     // what that compare was against (host: the set last sent; client: the host's set)
+        /// <summary>#155: flag syncs that needed no read of the game's flags because nothing had changed.</summary>
+        public int FlagReadsSkipped { get; private set; }
+
+        long FlagsSignatureNow()
+        {
+            try { return _game.FlagsSignature; } catch (Exception) { return 0; }
         }
 
         static bool SameValues(Dictionary<string, string> a, Dictionary<string, string> b)
@@ -4275,6 +4295,7 @@ namespace KingmakerCoop
         readonly GameClockEstimator _clock = new GameClockEstimator();
         double _lastSnapshotHostTime = double.MinValue;
         Dictionary<string, string> _lastSample;
+        bool _sampleCopies;
         readonly Dictionary<string, double> _keyChangedAt = new Dictionary<string, double>();
         readonly Dictionary<string, int> _unsettledStreak = new Dictionary<string, int>();
         readonly Dictionary<string, double> _timeSaid = new Dictionary<string, double>();
@@ -4289,7 +4310,7 @@ namespace KingmakerCoop
         void ResetTime()
         {
             _peers.Clear(); _hostPeer = new Peer(); _clock.Reset(); _lastSnapshotHostTime = double.MinValue;
-            _lastSample = null; _keyChangedAt.Clear(); _unsettledStreak.Clear();
+            _lastSample = null; _sampledAt = -1000; _sampleMovedAt = -1000; _keyChangedAt.Clear(); _unsettledStreak.Clear();
             LastUnsettledSkipped = 0; UnsettledSkippedTotal = 0; SnapshotsOutOfOrder = 0; _rttLogged = -1;
         }
 
@@ -4416,19 +4437,29 @@ namespace KingmakerCoop
         Dictionary<string, string> SampleDigest()
         {
             Dictionary<string, string> d = _game.GetDigest();
+            // #155: the game hands out a new dictionary each time and nobody changes it afterwards, so the recorder and
+            // _lastSample keep that same one instead of a copy each. A game that hands out the same one twice is copied.
+            if (_sampleCopies || ReferenceEquals(d, _lastSample))
+            {
+                if (!_sampleCopies) { _sampleCopies = true; _game.Log("Co-op: the state summary came back as the same object twice; copying it from now on"); }
+                d = new Dictionary<string, string>(d);
+            }
             Blackbox.Digest(_net, d);   // thread "blackbox"
+            bool moved = _lastSample == null;
             if (_lastSample != null)
             {
                 foreach (var kv in d)
                 {
                     string old;
-                    if (!_lastSample.TryGetValue(kv.Key, out old) || old != kv.Value) _keyChangedAt[kv.Key] = _now;
+                    if (!_lastSample.TryGetValue(kv.Key, out old) || old != kv.Value) { _keyChangedAt[kv.Key] = _now; moved = true; }
                 }
-                foreach (string key in _lastSample.Keys) if (!d.ContainsKey(key)) _keyChangedAt[key] = _now;
+                foreach (string key in _lastSample.Keys) if (!d.ContainsKey(key)) { _keyChangedAt[key] = _now; moved = true; }
                 if (_keyChangedAt.Count > 2000)
                     foreach (string old in _keyChangedAt.Where(kv => _now - kv.Value > 120).Select(kv => kv.Key).ToList()) _keyChangedAt.Remove(old);
             }
-            _lastSample = new Dictionary<string, string>(d);
+            _lastSample = d;
+            if (moved) _sampleMovedAt = _now;
+            _sampledAt = _now;
             return d;
         }
 
@@ -4436,7 +4467,27 @@ namespace KingmakerCoop
         void SampleTick()
         {
             if (!SettleOn || !_game.InGame || _game.StoryBusy) return;
-            if (Mode == SessionMode.Host ? _connToPlayer.Count > 0 : Mode == SessionMode.Client && _welcomed && !AreaMismatch) SampleDigest();
+            if (!(Mode == SessionMode.Host ? _connToPlayer.Count > 0 : Mode == SessionMode.Client && _welcomed && !AreaMismatch)) return;
+            // #155: the once-a-second reading only dates changes. While the last reading found none and no check,
+            // repair or catch-up is under way, one reading per DigestInterval is enough (the host's send and the
+            // client's compare read anyway); the first change found brings the one-second rate back until no
+            // reading has shown a change for SampleBusySeconds. A change after a quiet stretch is then dated up to DigestInterval
+            // late, i.e. as newer than it is: a real difference in it is judged one check later, never earlier.
+            if (QuietSampling && FeatureSwitches.On(FeatureSwitches.QuietSample) && !SamplingBusy() && _now - _sampledAt < DigestInterval - BelongingsInterval / 2) { SamplesSkipped++; return; }
+            SampleDigest();
+        }
+
+        /// <summary>#155: read the state summary less often while nothing in it changes (see SampleTick). Off: every second, as before.</summary>
+        public bool QuietSampling = true;
+        /// <summary>#155: once-a-second readings of the state summary left out because the last one showed no change.</summary>
+        public int SamplesSkipped { get; private set; }
+        double _sampledAt = -1000, _sampleMovedAt = -1000;
+        /// <summary>#155: after a reading that showed a change, the one-second rate is kept for this long.</summary>
+        const double SampleBusySeconds = 2.5;
+
+        bool SamplingBusy()
+        {
+            return _now - _sampleMovedAt < SampleBusySeconds || _digestUrgent || _heldDigest != null || _unsettledStreak.Count > 0 || _catchUp != CatchUpPhase.Idle || _repairAskDue != 0 || _resyncAnswerDue != 0;
         }
 
         /// <summary>Host: keys (not story, not report-only) that changed within MaxAgeSent, with how long ago.</summary>
@@ -5672,6 +5723,7 @@ namespace KingmakerCoop
 
     public static class FeatureSwitches
     {
+        public const string QuietSample = "quietsample";   // #155
         public const string Glide = "glide", Refusals = "refusals", Clock = "clock", Settle = "settle", CatchUp = "catchup", ReadySave = "readysave",
             PauseLoad = "pauseload", LootWait = "lootwait", LootLists = "lootlists", LootRefresh = "lootrefresh", ItemState = "itemstate",
             Stash = "stash", Portraits = "portraits", Traps = "traps", Floors = "floors", Turns = "turns", VendorStock = "vendorstock",
@@ -5710,6 +5762,7 @@ namespace KingmakerCoop
             F(Refusals, "Show refusals on screen", "client", "the host's 'not done' reasons appear on screen and stop your own refused order; off: only in this window"),
             F(Clock, "Game clock follows the host", "client", "your game clock eases towards the host's; off: left alone (the state check still compares it)"),
             F(Settle, "Skip values still settling", "both", "the state check skips values that changed in the last second or two; off: every value is judged at once"),
+            F(QuietSample, "Read the state summary less often while nothing changes", "both", "the once-a-second reading that dates changes drops to once per check while the last one showed no change; off: every second (a difference that appears after a quiet stretch is then judged one check sooner)"),
             F(CatchUp, "Automatic catch-up", "client", "a value that keeps differing is fetched from the host's state by itself; off: only the button does it"),
             F(ReadySave, "Keep a co-op save ready", "host", "the host makes a save at quiet moments to answer a resync at once; off: a fresh save each time"),
             F(PauseLoad, "Pause while someone loads", "host", "the host pauses while a player loads a save (the options above say when); off: no pause"),
