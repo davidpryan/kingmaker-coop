@@ -44,6 +44,23 @@ class MemLink : ITransport, ISendLanes
     }
 }
 
+/// <summary>Issue #48: a host-side transport with many connections, driven by hand: events go into In, sends and closes are kept.</summary>
+class HubNet : ITransport
+{
+    public readonly Queue<NetEvent> In = new Queue<NetEvent>();
+    public readonly List<KeyValuePair<int, byte[]>> SentTo = new List<KeyValuePair<int, byte[]>>();
+    public readonly List<int> Closed = new List<int>();
+    public int ConnectionCount { get { return 1; } }
+    public void Poll() { }
+    public bool TryDequeue(out NetEvent e) { if (In.Count > 0) { e = In.Dequeue(); return true; } e = null; return false; }
+    public void Send(int conn, byte[] payload) { SentTo.Add(new KeyValuePair<int, byte[]>(conn, payload)); }
+    public void Disconnect(int conn) { if (!Closed.Contains(conn)) Closed.Add(conn); }
+    public void Dispose() { }
+    public void Connect(int conn) { In.Enqueue(new NetEvent { Kind = NetEventKind.Connected, ConnId = conn, Text = "10.0.0." + conn }); }
+    public void Data(int conn, byte[] data) { In.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = conn, Data = data }); }
+    public List<Message> To(int conn) { return SentTo.Where(kv => kv.Key == conn).Select(kv => Protocol.Decode(kv.Value)).ToList(); }
+}
+
 /// <summary>A fake game with the real game's lifecycle: a save is a loading process (not in a game, the file written at
 /// its end); a save load and an area change are a loading screen of LoadSeconds, the new area showing at the end.</summary>
 class LifeGame : RecoverFakeGame, IGame
@@ -196,6 +213,12 @@ static class LifeTest
             foreach (Profile p in Profiles) simulated += Travel(p);
             foreach (Profile p in Profiles) simulated += ClientLoads(p);
             simulated += LongPause();
+            simulated += Strangers();
+            simulated += LeaveUnderLag(true);
+            simulated += LeaveUnderLag(false);
+            simulated += SlowRejoin(true);
+            simulated += SlowRejoin(false);
+            simulated += HostAtMenu();
         }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine((failed == 0 ? "LIFE PASSED" : "LIFE: " + failed + " FAILED") + (known > 0 ? ", " + known + " KNOWN" : "")
@@ -215,6 +238,153 @@ static class LifeTest
         bool gone = p[1].TryDequeue(out e) && e.Kind == NetEventKind.Disconnected && p[1].ConnectionCount == 0;
         Check(hc && cc && data && gone, "the in-memory link: Connected on both ends, data to the other end, Disconnect reaches the other end");
         return 0;
+    }
+
+    /// <summary>Issue #65: a goodbye under simulated lag (LagTransport over the in-memory link) reaches the other side;
+    /// a host that left is not chased. hostLeaves false: the client leaves.</summary>
+    static double LeaveUnderLag(bool hostLeaves)
+    {
+        string tag = "f leave under 150 ms lag (" + (hostLeaves ? "host" : "client") + " leaves): ";
+        var hg = new LifeGame("h") { SaveSeconds = 0, LoadSeconds = 0 }; var cg = new LifeGame("c") { SaveSeconds = 0, LoadSeconds = 0 };
+        var h = new Session(hg) { AutoSendSaves = false }; var c = new Session(cg);
+        MemLink[] pair = MemLink.Pair();
+        Func<ITransport> dead = () => { var l = new MemLink { Up = false }; l.Other = new MemLink(); l.In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = 0 }); return l; };
+        h.StartHost(new LagTransport(pair[0], 0.15, 0, 0, () => LifeGame.Clock, 7), "H", "hosting");
+        c.Join(new LagTransport(pair[1], 0.15, 0, 0, () => LifeGame.Clock, 8), "Cleo", "joining", dead, "mem");
+        double t = 0;
+        Action<double, Func<bool>> step = (secs, done) => { for (double e = 0; e < secs && (done == null || !done()); e += 0.05) { LifeGame.Clock += 0.05; t += 0.05; h.Update(0.05f); c.Update(0.05f); } };
+        step(15, () => c.Welcomed); step(2, null);
+        Check(c.Welcomed, tag + "joined");
+        if (hostLeaves)
+        {
+            h.Leave("done for tonight");
+            step(5, () => c.Mode == SessionMode.Offline);
+            Check((c.LeaveNotice ?? "").StartsWith("The host left the session"), tag + "the client got the host's goodbye (" + c.LeaveNotice + ")");
+            Check(!c.Rejoining, tag + "the client does not chase a host that said goodbye");
+        }
+        else
+        {
+            c.Leave("bedtime");
+            step(5, () => h.Players.Count == 1);
+            Check(hg.Logs.Any(l => l.Contains("Cleo left") && l.Contains("said goodbye")), tag + "the host got the client's goodbye (" + (hg.Logs.LastOrDefault(l => l.Contains("Cleo left")) ?? "no line") + ")");
+        }
+        h.Stop(); c.Stop();
+        return t;
+    }
+
+    /// <summary>Issue #31: the host's game is gone (no goodbye) and a restarted host is back after 6 minutes: the client,
+    /// still trying at the slower rate, gets back in without input. comesBack false: it gives up after RejoinSlowForSeconds.</summary>
+    static double SlowRejoin(bool comesBack)
+    {
+        string tag = "g host back after 6 min (" + (comesBack ? "comes back" : "never comes back") + "): ";
+        var hg = new LifeGame("h") { SaveSeconds = 0, LoadSeconds = 0 }; var cg = new LifeGame("c") { SaveSeconds = 0, LoadSeconds = 0 };
+        var h = new Session(hg) { AutoSendSaves = false }; var c = new Session(cg);
+        var sessions = new List<Session> { h, c };
+        Session h2 = null; double t = 0; int attempts = 0;
+        MemLink[] pair = MemLink.Pair();
+        Func<ITransport> reconnect = () =>
+        {
+            attempts++;
+            if (comesBack && t >= 360)
+            {
+                MemLink[] p2 = MemLink.Pair();
+                if (h2 == null) { h2 = new Session(new LifeGame("h2") { SaveSeconds = 0, LoadSeconds = 0 }) { AutoSendSaves = false }; h2.StartHost(p2[0], "H", "hosting again"); sessions.Add(h2); }
+                return p2[1];
+            }
+            var l = new MemLink { Up = false }; l.Other = new MemLink(); l.In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = 0 }); return l;
+        };
+        h.StartHost(pair[0], "H", "hosting");
+        c.Join(pair[1], "Cleo", "joining", reconnect, "mem");
+        Action<double, Func<bool>> step = (secs, done) => { for (double e = 0; e < secs && (done == null || !done()); e += 0.05) { LifeGame.Clock += 0.05; t += 0.05; foreach (Session x in sessions.ToList()) x.Update(0.05f); } };
+        step(10, () => c.Welcomed); step(1, null);
+        Check(c.Welcomed, tag + "joined");
+        sessions.Remove(h); pair[0].Up = false; pair[0].Other.Up = false; pair[1].In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = 0 });   // the host's game crashed
+        step(1, null);
+        Check(c.Rejoining, tag + "the client tries to get back");
+        step(240 - t, null);
+        Check(c.Rejoining && c.RejoiningSlowly && (c.LeaveNotice ?? "").StartsWith("Waiting for the host to come back"), tag + "past 3 min it still tries, at the slower rate, and says so (" + c.LeaveNotice + ")");
+        if (comesBack)
+        {
+            step(420 - t, () => c.Welcomed);
+            Check(c.Welcomed && h2 != null && h2.Players.Count == 2, tag + "the client is back in without input (" + (int)t + " s, " + attempts + " attempts)");
+        }
+        else
+        {
+            step(1000 - t, () => !c.Rejoining);
+            Check(!c.Rejoining && t <= 905 && t >= 895 && (c.LeaveNotice ?? "").StartsWith("Could not reach the host again"), tag + "it gives up after 15 min (" + (int)t + " s, " + attempts + " attempts: " + c.LeaveNotice + ")");
+            Check(attempts <= 18 + 25 + 2, tag + "the slow tries are every 30 s (" + attempts + " attempts in all)");
+        }
+        foreach (Session x in sessions) x.Stop();
+        return t;
+    }
+
+    /// <summary>Issue #71: a host that goes to the main menu and stays there (keep-alives with ingame=0) lets the client play on
+    /// alone after HostAwaySeconds; a shorter spell at the menu (a save being picked) changes nothing.</summary>
+    static double HostAtMenu()
+    {
+        string tag = "h host at the main menu: ";
+        var hg = new LifeGame("h") { SaveSeconds = 0, LoadSeconds = 0 }; var cg = new LifeGame("c") { SaveSeconds = 0, LoadSeconds = 0 };
+        var h = new Session(hg) { AutoSendSaves = false }; var c = new Session(cg);
+        MemLink[] pair = MemLink.Pair();
+        Func<ITransport> reconnect = () => { var l = new MemLink { Up = false }; l.Other = new MemLink(); l.In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = 0 }); return l; };
+        h.StartHost(pair[0], "H", "hosting");
+        c.Join(pair[1], "Cleo", "joining", reconnect, "mem");
+        double t = 0;
+        Action<double, Func<bool>> step = (secs, done) => { for (double e = 0; e < secs && (done == null || !done()); e += 0.05) { LifeGame.Clock += 0.05; t += 0.05; h.Update(0.05f); c.Update(0.05f); } };
+        step(10, () => c.Welcomed); step(1, null);
+        Check(c.Welcomed, tag + "joined");
+        ((FakeGame)hg).InGame = false; step(120, null); ((FakeGame)hg).InGame = true; step(5, null);
+        Check(c.Mode == SessionMode.Client && c.Welcomed, tag + "two minutes at the menu, then back: the client stays in the session");
+        ((FakeGame)hg).InGame = false;
+        double from = t;
+        step(590, null);
+        Check(c.Mode == SessionMode.Client && c.HostDecidesOutcomes, tag + "before the limit the client stays tied to the host");
+        step(30, () => c.Mode == SessionMode.Offline);
+        Check(c.Mode == SessionMode.Offline && !c.HostDecidesOutcomes && !c.Rejoining && (c.LeaveNotice ?? "").Contains("main menu"),
+            tag + "past " + (int)c.HostAwaySeconds + " s the client plays on alone and does not chase the host (" + (int)(t - from) + " s; " + c.LeaveNotice + ")");
+        step(1, null);
+        Check(hg.Logs.Any(l => l.Contains("Cleo left") && l.Contains("said goodbye")) && cg.Logs.Count(l => l.Contains("main menu")) == 1, tag + "the host is told with a goodbye; one line in the client's log");
+        h.Stop(); c.Stop();
+        return t;
+    }
+
+    /// <summary>Issue #48: connections that never say Hello, say something else first or send a huge "Hello" are closed,
+    /// at most MaxStrangers wait at once, and a Hello past MaxPlayers is refused as "full".</summary>
+    static double Strangers()
+    {
+        string tag = "i strangers: ";
+        var hg = new LifeGame("h") { SaveSeconds = 0, LoadSeconds = 0 };
+        var h = new Session(hg) { AutoSendSaves = false };
+        var net = new HubNet();
+        h.StartHost(net, "H", "hosting");
+        double t = 0;
+        Action<double> step = secs => { for (double e = 0; e < secs; e += 0.05) { LifeGame.Clock += 0.05; t += 0.05; h.Update(0.05f); } };
+        for (int c = 1; c <= 10; c++) net.Connect(c);
+        step(1);
+        Check(net.Closed.Count == 2 && net.Closed.Contains(1) && net.Closed.Contains(2), tag + "at most " + h.MaxStrangers + " connections wait to be let in; the oldest go (" + string.Join(",", net.Closed.Select(c => c.ToString()).ToArray()) + ")");
+        net.Connect(20); net.Data(20, Protocol.Encode(new Message { Type = MsgType.Command, Command = new CommandMsg { Kind = CommandKind.Move, UnitId = "u-amiri" } }));
+        var big = new byte[20 * 1024]; big[0] = (byte)MsgType.Hello; net.Connect(21); net.Data(21, big);
+        step(0.5);
+        Check(net.Closed.Contains(20) && net.Closed.Contains(21) && !hg.Executed.Any(), tag + "a first message that is not a Hello, or a Hello of 20 KB, closes the connection without being decoded or run");
+        step(15);
+        Check(Enumerable.Range(3, 8).All(c => net.Closed.Contains(c)), tag + "connections that said nothing are closed after " + (int)h.HelloDeadlineSeconds + " s");
+        int before = net.Closed.Count;
+        for (int c = 30; c < 30 + h.MaxPlayers + 1; c++)
+        {
+            net.Connect(c);
+            net.Data(c, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = "P" + c, GameVersion = hg.GameVersion, Mods = hg.OtherMods, Area = "", ModVersion = hg.ModVersion ?? "", Dlcs = hg.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = "k" + c }));
+        }
+        step(1);
+        int welcomed = Enumerable.Range(30, h.MaxPlayers).Count(c => net.To(c).Any(m => m.Type == MsgType.Welcome));
+        var last = net.To(30 + h.MaxPlayers);
+        Check(welcomed == h.MaxPlayers && h.Players.Count == h.MaxPlayers + 1 && last.Any(m => m.Type == MsgType.Reject && m.Text.Contains("full")) && !last.Any(m => m.Type == MsgType.Welcome),
+            tag + h.MaxPlayers + " players are let in; the next Hello gets \"full\" (" + welcomed + " welcomed; " + string.Join(" ", last.Select(m => m.Type + ":" + m.Text).ToArray()) + ")");
+        step(20);
+        Check(net.Closed.Contains(30 + h.MaxPlayers) && Enumerable.Range(30, h.MaxPlayers).All(c => !net.Closed.Contains(c)) && h.Players.Count == h.MaxPlayers + 1, tag + "the refused one is closed after the deadline; the players stay (" + (net.Closed.Count - before) + " closed)");
+        int lines = hg.Logs.Count(l => l.StartsWith("Co-op: dropped connection") || l.StartsWith("Co-op: refused"));
+        Check(lines >= 3 && lines <= 8, tag + "refusals are logged, at most one line every 5 s (" + lines + " lines for 14 refusals)");
+        h.Stop();
+        return t;
     }
 
     /// <summary>Flow a (and d): a ready save every 30 s while the client orders its character every 0.5 s.</summary>
@@ -243,7 +413,7 @@ static class LifeTest
         Check(welcomed && r.HG.SavesStarted >= (saveSeconds > 0 ? 3 : 3), tag + "joined, and the host made its ready saves (" + r.HG.SavesStarted + ")");
         Check(cancelled == 0, tag + "none of the client's orders cancelled on the client during the host's saves (#42): " + cancelled + " of " + sent + (firstCancel != null ? ", first " + firstCancel : ""));
         Check(notMine == 0, tag + "the client owns its character throughout (#42): " + (notMine * LifeRig.Tick).ToString("0.0") + " s not");
-        if (saveSeconds > 0) Known("#23", dropped == 0, tag + "no order dropped on the host while it saves: " + dropped + " of " + sent + " dropped");
+        if (saveSeconds > 0) Check(dropped == 0, tag + "no order dropped on the host while it saves (#23): " + dropped + " of " + sent + " dropped");
         else Check(dropped == 0, tag + "with saves that take no time, no order is dropped (" + dropped + " of " + sent + "): the #23 count depends on the save window");
         Check(r.C.Phase == SessionPhase.InStep && r.LostLines == 0, tag + "in step at the end, and nobody counted as lost (" + r.C.Phase + ", " + r.LostLines + " lost lines)");
         r.Stop();

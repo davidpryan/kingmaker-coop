@@ -1,0 +1,90 @@
+using System;
+using System.Collections.Generic;
+
+namespace KingmakerCoop
+{
+    // Thread "activity" (issue #55, step 1): what a player's game is doing that the other copies cannot see.
+    //
+    // A full-screen window (inventory, character sheet, level-up, vendor, rest camp, save/load, ...) or the Esc menu
+    // stops that copy's world (the game's FullScreenUi and EscMode modes run neither the game clock nor unit
+    // movement) without counting as a pause, so the other copies keep running and see nothing happen there. Each copy
+    // now puts a short code for it on its keep-alive ("act"), at once when it changes; the others show it on the
+    // light and once on screen. Report only: nothing is paused or changed. Older builds ignore the value.
+    // No game, Unity or Steam types here (the game layer turns the game's own window kinds into these codes).
+    public static class Activity
+    {
+        public const string None = "", Away = "away", Esc = "esc", Window = "window";
+
+        static readonly Dictionary<string, string> Words = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "inventory", "in the inventory" }, { "character", "in the character sheet" }, { "spellbook", "in the spellbook" },
+            { "journal", "in the journal" }, { "map", "on the local map" }, { "levelup", "in level-up" }, { "saveload", "in the save/load screen" },
+            { "rest", "in the rest camp" }, { "vendor", "trading with a vendor" }, { "settings", "in the settings" }, { Esc, "in the Esc menu" },
+            { Window, "in a full-screen window" }, { "credits", "watching the credits" }, { "tutorial", "reading a tutorial window" }, { "combatlog", "reading the combat log" },
+            { Away, "not in the game's window (alt-tabbed)" },
+        };
+
+        /// <summary>A code as sent: one of the known codes, else "" (unknown codes from newer builds are shown as a window).</summary>
+        public static string Clean(string code)
+        {
+            if (string.IsNullOrEmpty(code)) return None;
+            if (Words.ContainsKey(code)) return code;
+            return code.Length <= 24 ? Window : None;
+        }
+
+        /// <summary>"in the inventory" ("" for none).</summary>
+        public static string Describe(string code)
+        {
+            string w;
+            code = Clean(code);
+            return code == None ? "" : Words.TryGetValue(code, out w) ? w : Words[Window];
+        }
+
+        /// <summary>True when that copy's world stands still (a window or the Esc menu; not merely out of focus).</summary>
+        public static bool StopsWorld(string code)
+        {
+            code = Clean(code);
+            return code != None && code != Away;
+        }
+
+        /// <summary>The client's light text after "the host is ...": "the host is in the inventory (its game is stopped)".</summary>
+        public static string HostLine(string code)
+        {
+            string d = Describe(code);
+            if (d == "") return "";
+            return "the host is " + d + (StopsWorld(code) ? " (its game is stopped)" : "");
+        }
+
+        /// <summary>The on-screen line for player 2.</summary>
+        public static string HostNotice(string code)
+        {
+            string d = Describe(code);
+            if (d == "") return "";
+            return StopsWorld(code) ? "The host is " + d + ": their game is stopped until they close it (nothing moves there meanwhile)."
+                : "The host is " + d + ".";
+        }
+
+        /// <summary>The game's full-screen window kind (its enum name) as a code.</summary>
+        public static string FromWindowKind(string kind)
+        {
+            switch (kind ?? "")
+            {
+                case "EscapeMenu": return Esc;
+                case "SaveLoad": return "saveload";
+                case "LevelUp": return "levelup";
+                case "RestCamp": return "rest";
+                case "Inventory": return "inventory";
+                case "ChracterScreen": case "CharacterScreen": return "character";
+                case "SpellBook": return "spellbook";
+                case "Journal": return "journal";
+                case "LocalMap": return "map";
+                case "Vendor": return "vendor";
+                case "Settings": return "settings";
+                case "Credits": return "credits";
+                case "Tutorial": return "tutorial";
+                case "CombatLogDescription": return "combatlog";
+                default: return Window;
+            }
+        }
+    }
+}

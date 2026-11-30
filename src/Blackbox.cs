@@ -319,6 +319,7 @@ namespace KingmakerCoop
         public RecordingNames Names { get { return _names; } }
         Dictionary<string, string> _lastDigest;
         int _digestsSinceFull;
+        bool _contact;   // something came in from the other side (a Recv record): a session, not only an attempt
 
         public bool Active { get; private set; }
         public string Problem { get; private set; }
@@ -463,6 +464,7 @@ namespace KingmakerCoop
             _fs.Write(h, 0, h.Length);
             if (stored > 0) _fs.Write(payload, 0, stored);
             _fs.Write(_tail, 0, 4);
+            if (kind == RecKind.Recv) _contact = true;
             if (stored == full && full > 0 && message) _lastPayload = original;
             _segBytes += need; BytesWritten += need; Records++;
             int last = _segments.Count - 1;
@@ -527,6 +529,27 @@ namespace KingmakerCoop
                 _fs = null;
             }
             if (ReferenceEquals(Blackbox.Current, this)) Blackbox.Current = null;
+            if (!_contact && Role == "client") KeepOnlyThisAttempt();
+        }
+
+        // Issue #64: every reconnect attempt opens a recording, and opening prunes the folder to KeepSessions. Attempts
+        // that never heard from the other side would push the recording of the session that dropped out of the folder.
+        // So of the client recordings with no contact that this copy closed, only the newest stays (one failed attempt still
+        // shows how it failed); the older one is deleted when the next one closes.
+        static readonly object _attemptLock = new object();
+        static List<string> _lastAttemptFiles;
+
+        void KeepOnlyThisAttempt()
+        {
+            try
+            {
+                List<string> older;
+                lock (_attemptLock) { older = _lastAttemptFiles; _lastAttemptFiles = _segments.Select(s => s.Key).ToList(); }
+                if (older == null) return;
+                foreach (string f in older)
+                    if (!_segments.Any(s => s.Key == f) && string.Equals(Path.GetDirectoryName(f), Path.GetDirectoryName(Path.Combine(_folder, "x")), StringComparison.Ordinal)) try { File.Delete(f); } catch (Exception) { }
+            }
+            catch (Exception) { }
         }
 
         void Fail(Exception ex)
@@ -1202,6 +1225,14 @@ namespace KingmakerCoop
     public static class BlackboxCompare
     {
         /// <summary>Align a host's recording with one client's: which messages each side sent that the other never got, delays, state checks.</summary>
+        static List<KeyValuePair<RecEntry, RecEntry>> Steady(List<KeyValuePair<RecEntry, RecEntry>> pairs, Recording sender)
+        {
+            if (pairs.Count == 0 || sender.Entries.Count == 0) return pairs;
+            double end = sender.Entries.Max(e => e.Seconds) - 1.0;
+            var kept = pairs.Where(p => p.Key.Seconds < end).ToList();
+            return kept.Count > 0 ? kept : pairs;
+        }
+
         public static CompareResult Run(Recording host, Recording client, double slowSeconds = 1.0)
         {
             var res = new CompareResult();
@@ -1227,8 +1258,11 @@ namespace KingmakerCoop
             res.MatchedDown = down.Count; res.MatchedUp = up.Count;
 
             // Offset: the fastest message each way bounds it (NTP style); without both, the wall clocks are trusted.
-            double minDown = down.Count > 0 ? down.Min(p => p.Value.Seconds + shift - p.Key.Seconds) : double.NaN;   // delay + error
-            double minUp = up.Count > 0 ? up.Min(p => p.Value.Seconds - (p.Key.Seconds + shift)) : double.NaN;      // delay - error
+            // Messages sent in the sender's last second are left out of it: a leave hands them over at once (a simulated
+            // lag flushes its queue with the goodbye, #65), so they are faster than the network ever was.
+            var downAlign = Steady(down, host); var upAlign = Steady(up, client);
+            double minDown = downAlign.Count > 0 ? downAlign.Min(p => p.Value.Seconds + shift - p.Key.Seconds) : double.NaN;   // delay + error
+            double minUp = upAlign.Count > 0 ? upAlign.Min(p => p.Value.Seconds - (p.Key.Seconds + shift)) : double.NaN;      // delay - error
             double err = !double.IsNaN(minDown) && !double.IsNaN(minUp) ? (minDown - minUp) / 2 : 0;
             double offset = shift - err;
             res.ClockOffset = offset;

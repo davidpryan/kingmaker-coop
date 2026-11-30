@@ -273,6 +273,17 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Guessed: Unity's Mono gives the same normalized IL hashes as desktop Mono (if not, the same-build rule logs it as
   the check's own fault and switches nothing off).
 
+## Learned on 2026-11-30 night (agents; offline tests, not in the game)
+
+- Observed (a test against UMM 0.33.3's own files, run here): its `0Harmony12.dll` is a wrapper over Harmony 2.0.1
+  (it does not load without `0Harmony.dll`). When one prefix returns false the original is skipped, but every other
+  prefix and every postfix still run. Earlier notes that say "Harmony 1.2" describe the API the mod compiles against,
+  not this behaviour.
+- Observed (IL): `Game.SaveGame` runs through `LoadingProcess`, so the mod's `InGame` is false for the length of a
+  save (about 4 s seen in an earlier game run); this caused #42 and #23.
+- Observed (Mono 6.8, offline): a missing type in a class-level field or an mcs lambda cache field makes the whole
+  class fail to load; guessed that Unity 2018.4's Mono behaves the same.
+
 ## Guesses still open (behaviour, not names)
 
 - A vendor's stock is the same on two copies after the same save, so a client's purchase is found in the host's stock.

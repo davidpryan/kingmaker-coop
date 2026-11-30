@@ -137,6 +137,21 @@ namespace KingmakerCoop
                 new[] { typeof(Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint) }, "NothingPrefix", false, "PartsTeleportPostfix");
         }
 
+        /// <summary>
+        /// Toggle abilities (issue #14, switch "toggles"): a player's click on a toggle reaches the host. Checked signatures:
+        /// MechanicActionBarSlotActivableAbility.OnClick() and MechanicActionBarSlotItem.OnClick() (public, no parameters),
+        /// QuickBarButton+&lt;&gt;c__DisplayClass20_0.&lt;InitActivableAbilityButton&gt;b__0() (the quick-bar lambda, internal, no
+        /// parameters), ActivatableAbility.set_IsOn(bool value) (public). The UI prefixes and postfixes only mark the click.
+        /// </summary>
+        static void InstallTogglesHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "toggle abilities, action bar (a player's Power Attack, Rage or performance would not reach the host)", typeof(Kingmaker.UI.UnitSettings.MechanicActionBarSlotActivableAbility), "OnClick", new Type[0], "TogglesClickPrefix", false, "TogglesClickPostfix");
+            Hook(harmony, "toggle abilities, item slot", typeof(Kingmaker.UI.UnitSettings.MechanicActionBarSlotItem), "OnClick", new Type[0], "TogglesClickPrefix", true, "TogglesClickPostfix");
+            Type togglesQuickBar = typeof(Kingmaker.UI.ActionBar.QuickBarButton).GetNestedType("<>c__DisplayClass20_0", BindingFlags.NonPublic | BindingFlags.Public);
+            if (togglesQuickBar != null) Hook(harmony, "toggle abilities, quick bar", togglesQuickBar, "<InitActivableAbilityButton>b__0", new Type[0], "TogglesClickPrefix", true, "TogglesClickPostfix");
+            Hook(harmony, "toggle abilities, switching (a player's toggle would not reach the host)", typeof(Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbility), "set_IsOn", new[] { typeof(bool) }, "TogglesSetPrefix");
+        }
+
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
         static void InstallSeenHooks(HarmonyInstance harmony)
         {
@@ -326,6 +341,7 @@ namespace KingmakerCoop
             Safely("InstallTbmoreHooks", () => InstallTbmoreHooks(harmony));
             Safely("InstallTrapsHooks", () => InstallTrapsHooks(harmony));
             Safely("InstallSeenHooks", () => InstallSeenHooks(harmony));
+            Safely("InstallTogglesHooks", () => InstallTogglesHooks(harmony));
             Safely("InstallPartsHooks", () => InstallPartsHooks(harmony));
             Safely("InstallLanesHooks", () => InstallLanesHooks(harmony));
             Safely("InstallConfirmHooks", () => InstallConfirmHooks(harmony));
@@ -546,10 +562,14 @@ namespace KingmakerCoop
                 catch (Exception ex) { SteamFailed(ex.GetType().Name); modEntry.Logger.Log("Steam invite handling failed: " + ex); }
             }
 
+            long fc = Framecost.Begin();   // thread "framecost": the two top slots of the mod's frame
             try { _session.Update(dt); }
             catch (Exception ex) { _bridge.Log("Update failed: " + ex); }
+            Framecost.End(Framecost.Session, fc); fc = Framecost.Begin();
             try { _bridge.Tick(dt, _session); }
             catch (Exception ex) { modEntry.Logger.Log("Diagnostics failed: " + ex.Message); }
+            Framecost.End(Framecost.Bridge, fc);
+            _bridge.FramecostFrameEnd(_session);
             if (!_saveFolderDone && Kingmaker.Game.Instance != null && Kingmaker.Game.Instance.SaveManager != null)
             {
                 // Mods/KingmakerCoop/savefolder.txt names a folder for this copy's saves (relative to the game's folder,
@@ -827,7 +847,8 @@ namespace KingmakerCoop
                     + "Session: " + _session.Mode + " - " + _session.Status + Environment.NewLine
                     + "Notice: " + _session.LeaveNotice + Environment.NewLine
                     + "Hooks " + _hooksInstalled + "/" + _hooksWanted + (_hookErrors.Count > 0 ? "; failed: " + string.Join("; ", _hookErrors.ToArray()) : "") + Environment.NewLine
-                    + "Feature switches: " + FeatureSwitches.Summary() + Environment.NewLine + "  " + FeatureSwitches.List() + Environment.NewLine;
+                    + "Feature switches: " + FeatureSwitches.Summary() + Environment.NewLine + "  " + FeatureSwitches.List() + Environment.NewLine
+                    + GameBridge.FramecostReport();
                 _bridge.SaveLogs(about);
             }
             string saved = _bridge.LogBundleResult;
@@ -1705,6 +1726,20 @@ namespace KingmakerCoop
         static void LocalKingdomDayPostfix()
         {
             try { Main.Bridge.AfterKingdomTimeline(); } catch (Exception ex) { Main.Bridge.Log("Kingdom day hook failed: " + ex); }
+        }
+#endif
+
+#if !COOP_STUBS
+        static void TogglesClickPrefix() { GameBridge.TogglesClickStart(); }
+
+        static void TogglesClickPostfix()
+        {
+            try { Main.Bridge.TogglesClickEnd(); } catch (Exception ex) { Main.Bridge.Log("Toggle hook failed: " + ex.Message); }
+        }
+
+        static void TogglesSetPrefix(Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbility __instance)
+        {
+            try { GameBridge.TogglesBeforeSet(__instance); } catch (Exception) { }
         }
 #endif
 

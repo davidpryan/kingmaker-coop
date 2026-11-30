@@ -529,8 +529,9 @@ namespace KingmakerCoop
             ReleaseLoadPause();
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
             _byeReason = "";
-            _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear();
-            _hostLoading = false; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
+            _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _strangers.Clear(); _closedConns.Clear();
+            _hostLoading = false; _hostAwaySince = -1; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
+            ResetActivity();   // thread "activity"
             _net = null;
             Warnings.Clear(); _lastResync.Clear();
             Mode = SessionMode.Offline;
@@ -543,6 +544,8 @@ namespace KingmakerCoop
             _welcomed = false;
             ResetRefusals();
             _playerArea.Clear(); _sentAliveArea = null; _orderNotSentLoggedAt = -1000; _otherAreaLoggedAt.Clear();
+            _heldWhileSaving.Clear(); _heldEpisode.Clear();
+            SaveStoreProblem = null; _saveFailedSaidAt.Clear();
             _handlerFailureTimes.Clear(); _handlerFailureLoggedAt.Clear(); _handlerFailureStackShown.Clear();
             _nextPlayerId = 1;
             _lastPartyKey = "";
@@ -556,6 +559,7 @@ namespace KingmakerCoop
             _pauseEchoes = 0;
             ResetRecover();
             ResetLoadPause();
+            PauseByNotice = ""; _pauseByAt = -1000;   // thread "whopaused"
             ResetTime();
             HostArea = "";
             Status = "Offline";
@@ -647,6 +651,7 @@ namespace KingmakerCoop
             _latestSnapshot = null;
 
             NetEvent e;
+            long fcMessages = Framecost.Begin();   // thread "framecost"
             while (_net != null && _net.TryDequeue(out e))
             {
                 try { Handle(e); }
@@ -657,11 +662,15 @@ namespace KingmakerCoop
                 }
                 RefreshPhase();   // after every message, so a save that starts, ends and loads in one frame still passes each phase
             }
+            Framecost.End(Framecost.Handle, fcMessages);
             if (Mode == SessionMode.Offline || _net == null) return;
+            try { HeldWhileSavingTick(); } catch (Exception ex) { _game.Log("Co-op: replaying orders held during a save failed: " + ex.Message); _heldWhileSaving.Clear(); }
 
             if (_latestSnapshot != null && _welcomed && _game.InGame && _latestSnapshot.Area == _game.AreaId)
             {
+                long fc = Framecost.Begin();
                 _game.ApplySnapshot(_latestSnapshot.Units);
+                Framecost.End(Framecost.Apply, fc);
                 _latestSnapshot = null;
             }
 
@@ -676,10 +685,12 @@ namespace KingmakerCoop
             if (_belongingsTimer >= BelongingsInterval)
             {
                 _belongingsTimer = 0;
+                long fcBelongings = Framecost.Begin();
                 try { SyncBelongingsTick(); }
                 catch (Exception ex) { _game.Log("Belongings sync failed: " + ex); }
                 try { SyncFlags(); }
                 catch (Exception ex) { _game.Log("Story flag sync failed: " + ex); }
+                Framecost.End(Framecost.Belongings, fcBelongings);
                 if (_heldDigest != null && Mode == SessionMode.Client && _game.InGame && !_game.StoryBusy && _incomingSave == null && ++_heldQuiet >= 3)
                 {
                     Message held = _heldDigest; _heldDigest = null;
@@ -688,6 +699,7 @@ namespace KingmakerCoop
 
                 _digestTimer += BelongingsInterval;
                 Dictionary<string, string> sample = null;
+                long fcDigest = Framecost.Begin();
                 if (_digestTimer >= DigestInterval || _digestUrgent)
                 {
                     _digestTimer = 0;
@@ -703,6 +715,7 @@ namespace KingmakerCoop
                     catch (Exception ex) { _game.Log("Digest failed: " + ex); }
                 }
                 if (sample == null) try { SampleTick(); } catch (Exception ex) { TimeSay("sample", "Co-op: state sampling failed: " + ex.Message); }
+                Framecost.End(Framecost.Digest, fcDigest);
             }
 
             if (Mode == SessionMode.Host)
@@ -721,7 +734,11 @@ namespace KingmakerCoop
                 {
                     _snapshotTimer = 0;
                     if (_connToPlayer.Count > 0 && _game.InGame)
+                    {
+                        long fc = Framecost.Begin();
                         ToPlayers(Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = _game.Snapshot(), HasClock = true, HostTime = _now, HostGameHours = SafeGameHours() }));
+                        Framecost.End(Framecost.Snapshot, fc);
+                    }
                 }
             }
             if (Mode == SessionMode.Offline || _net == null) return;
@@ -820,6 +837,7 @@ namespace KingmakerCoop
                     {
                         IncomingConnections++;
                         _game.Log("Incoming connection" + (string.IsNullOrEmpty(e.Text) ? "" : " from " + e.Text) + " (connection " + e.ConnId + ")");
+                        _closedConns.Remove(e.ConnId); NoteStranger(e.ConnId, e.Text);
                     }
                     if (Mode == SessionMode.Client)
                     {
@@ -840,12 +858,14 @@ namespace KingmakerCoop
                             NoteProblem("The host closed the connection before you were let in (it may be running another mod version, or hosting stopped).");
                         }
                     }
-                    else DropPlayer(e.ConnId, "the connection closed");
+                    else { _strangers.Remove(e.ConnId); DropPlayer(e.ConnId, "the connection closed"); }
                     break;
 
                 case NetEventKind.Data:
+                    if (Mode == SessionMode.Host && !_connToPlayer.ContainsKey(e.ConnId) && !StrangerMaySend(e)) break;   // #48: not decoded
                     if (Mode == SessionMode.Host) _heardFrom[e.ConnId] = _now;
                     else _lastHeardHost = _now;
+                    Framecost.Received(e.Data);   // thread "framecost": bytes per message type
                     var m = Protocol.Decode(e.Data);   // malformed bytes still end the connection (the catch in Update)
                     if (m.Type == MsgType.Hello) { if (Mode == SessionMode.Host) HostReceive(e.ConnId, m); else ClientReceive(m); break; }
                     try
@@ -928,6 +948,14 @@ namespace KingmakerCoop
                 }
                 string identity = Identity(m.PlayerKey, m.Text);
                 DropStaleCopyOf(identity, conn);
+                if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers)
+                {
+                    string full = "The session is full (" + MaxPlayers + " players besides the host)";
+                    NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = full }));
+                    RefusalLog("refused " + Clean(m.Text) + " (connection " + conn + "): " + full);
+                    return;
+                }
+                _strangers.Remove(conn);
                 player = new PlayerInfo { Id = _nextPlayerId++, Name = Clean(m.Text) };
                 // Two players with the same name make the party list unreadable ("este=Player, Linzi=Player").
                 for (int n = 2; Players.Any(p => p.Name == player.Name); n++) player.Name = Clean(m.Text) + " " + n;
@@ -973,6 +1001,7 @@ namespace KingmakerCoop
                         return;
                     }
                     if (OrderFromOtherArea(player)) return;   // #36: neither run nor relayed
+                    if (HoldWhileSaving(conn, player, m)) return;   // #23: replayed (and relayed) once the save is written
                     if (_game.InGame) _game.Execute(m.Command);
                     ToPlayers(Protocol.Encode(m), conn);
                     break;
@@ -980,6 +1009,7 @@ namespace KingmakerCoop
                 case MsgType.Pause:
                     // A player's own pause: from now on it is theirs, and the end of a loading pause leaves it alone.
                     if (m.Paused && _loadPauseOwned) { _loadPauseOwned = false; LoadPauseSay("Co-op: " + player.Name + " paused during the loading pause; the game stays paused until someone unpauses it"); }
+                    NotePauseBy(player.Id, m.Paused);   // thread "whopaused" (#35): before ApplyPause, which changes the game
                     ApplyPause(m.Paused);
                     m.PlayerId = player.Id;
                     ToPlayers(Protocol.Encode(m));   // the sender too: its echo tells it the host's order of events (see _pauseEchoes)
@@ -988,6 +1018,7 @@ namespace KingmakerCoop
                 case MsgType.LootTake:
                     // A client picked something up. The host takes the same things out of its own copy of
                     // the loot, so nothing is created from thin air; the next inventory message confirms it.
+                    if (SyncBelongings && m.Inventory != null && HoldWhileSaving(conn, player, m)) break;   // #23
                     if (!SyncBelongings || !_game.InGame || m.Inventory == null) break;
                     foreach (var kv in m.Inventory.Items)
                         if (kv.Value > 0 && kv.Value <= 10000)
@@ -1006,7 +1037,8 @@ namespace KingmakerCoop
                     if (m.Text == RepairAskTopic) { AnswerRepair(conn, player, m.Values); break; }
                     if (m.Text == RepairDataTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { OnRecoverMessage(m.Text, m.Values, player.Id, conn); break; }
-                    if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); break; }
+                    if (m.Text == SaveFailedTopic) { NoteSaveFailed(player, m.Values); break; }
+                    if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
                     break;
 
@@ -1102,6 +1134,7 @@ namespace KingmakerCoop
                             break;
                         }
                     }
+                    if (m.PlayerId != LocalId) NotePauseBy(m.PlayerId, m.Paused);   // thread "whopaused" (#35)
                     ApplyPause(m.Paused);
                     break;
 
@@ -1145,7 +1178,7 @@ namespace KingmakerCoop
                     if (m.Text == RepairDataTopic) { if (_welcomed) OnRepairData(m.Values); break; }
                     if (m.Text == RepairAskTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { if (_welcomed) OnRecoverMessage(m.Text, m.Values, HostId, _hostConn); break; }
-                    if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(_hostPeer, m.Values); break; }
+                    if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteAlive(_hostPeer, m.Values); NoteHostActivity(m.Values); break; }
                     if (m.Text == RefusedTopic) { if (!_welcomed || !NoteRefusal(m.Values)) break; }
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
@@ -1185,6 +1218,7 @@ namespace KingmakerCoop
                         File.WriteAllBytes(temp, received.ToArray());
                         if (File.Exists(target)) File.Delete(target);
                         File.Move(temp, target);
+                        SaveStoreProblem = null;   // #51: stored again, automatic asks may resume
                         _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
                         _game.Log("Host's save received: " + received.Length + " bytes, automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
                         if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
@@ -1199,9 +1233,58 @@ namespace KingmakerCoop
                             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
                         }
                     }
-                    catch (Exception ex) { SaveNotice = "Could not store the host's save: " + ex.Message; }
+                    catch (Exception ex) { SaveStoreFailed(ex); }
                     break;
             }
+        }
+
+        // ---------------------------------------------------------------- a client that cannot store the host's save (#51)
+        //
+        // A full disk, a read-only or missing save folder, or a file a cloud-sync tool holds open used to leave only a
+        // short notice here. The host kept waiting for this player, the story difference stayed, and the automatic check
+        // asked for a save again - which the host sends to everyone, so the whole party reloaded up to three times for
+        // nothing. Now this copy removes its partial file, tells the host it is not loading (Ready) and why
+        // (save.failed), and stops asking automatically until a save is stored or the player asks by hand.
+
+        public const string SaveFailedTopic = "save.failed";
+        /// <summary>Host: the same player's failure is logged and listed at most once in this many seconds.</summary>
+        public const double SaveFailedRepeatSeconds = 60;
+        /// <summary>Client: why the host's last save could not be stored here; null when the last one was stored.</summary>
+        public string SaveStoreProblem { get; private set; }
+        readonly Dictionary<int, double> _saveFailedSaidAt = new Dictionary<int, double>();
+
+        void SaveStoreFailed(Exception ex)
+        {
+            string why = HidePaths(ex.Message ?? ex.GetType().Name);
+            if (why.Length > 200) why = why.Substring(0, 200);
+            try { string part = Path.Combine(_game.SaveFolder, ReceivedSaveFile) + ".part"; if (File.Exists(part)) File.Delete(part); } catch { }
+            SaveStoreProblem = why;
+            SaveNotice = "Could not store the host's save (" + why + "). Free some disk space or check the save folder, then press 'Out of step?'.";
+            _game.Log("Co-op: could not store the host's save: " + why + "; not asking for it again automatically");
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));   // not loading it: the host must not wait for this player
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveFailedTopic, Values = new Dictionary<string, string> { { "why", why } } }));
+        }
+
+        /// <summary>An exception text without folder names (they can hold the player's user name): only the last part of each path.</summary>
+        public static string HidePaths(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text ?? "";
+            // quoted paths first (the usual form in .NET messages; they may hold spaces), then bare ones
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"(['""])[^'""]*[\\/]([^'""\\/]*)\1", "$1$2$1");
+            return System.Text.RegularExpressions.Regex.Replace(text, @"(?:[A-Za-z]:)?[\\/][^'""\s]*[\\/]([^\\/'""\s]*)", "$1");
+        }
+
+        /// <summary>Host: a player said it could not store the save.</summary>
+        void NoteSaveFailed(PlayerInfo player, Dictionary<string, string> v)
+        {
+            string why;
+            if (v == null || !v.TryGetValue("why", out why) || string.IsNullOrEmpty(why)) why = "no reason given";
+            if (why.Length > 200) why = why.Substring(0, 200);
+            double at;
+            if (_saveFailedSaidAt.TryGetValue(player.Id, out at) && _now - at < SaveFailedRepeatSeconds) return;
+            _saveFailedSaidAt[player.Id] = _now;
+            _game.Log("Co-op: " + player.Name + " could not store the save: " + why);
+            if (Warnings.Count < 20) Warnings.Add(player.Name + " could not store the host's save: " + why);
         }
 
         /// <summary>Host only: send the most recently written save file to every joined player.</summary>
@@ -1332,6 +1415,40 @@ namespace KingmakerCoop
             return version.Substring(0, n).TrimEnd('.');
         }
 
+        // ---- who paused (thread "whopaused", issue #35, the naming part)
+        //
+        // Any copy's pause pauses every copy. When a pause change made by another player arrives and changes this
+        // copy's game, PauseByNotice says who ("Paused by Host", "Unpaused by P2") and PauseBySerial counts up, so the
+        // game layer shows it once on screen. Not said for the host's own loading pause or its end (its note, sent just
+        // before, already says why), nor while this copy is out of the game. Why the other copy paused (a key, the game's
+        // auto-pause, focus loss) is not known here: the Pause message has no room for it.
+
+        /// <summary>"Paused by Host" / "Unpaused by P2" ("" until a pause change by someone else arrived).</summary>
+        public string PauseByNotice { get; private set; } = "";
+        /// <summary>Counts each new PauseByNotice (the game layer shows each once).</summary>
+        public int PauseBySerial { get; private set; }
+        double _pauseByAt = -1000, _loadNoteAt = -1000;
+
+        void NotePauseBy(int playerId, bool paused)
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.WhoPaused) || !_game.InGame || _game.Paused == paused) return;
+            if (_now - _loadNoteAt < 3 && !string.IsNullOrEmpty(LoadPauseNotice)) return;   // the host's loading pause or its end: its note says why
+            string who = playerId == HostId && Mode == SessionMode.Client ? HostName() : PlayerName(playerId);
+            PauseByNotice = (paused ? "Paused by " : "Unpaused by ") + who;
+            PauseBySerial++;
+            _pauseByAt = _now;
+            _game.Log("Co-op: " + PauseByNotice);
+        }
+
+        string HostName()
+        {
+            var p = Players == null ? null : Players.FirstOrDefault(x => x.Id == HostId);
+            return p != null && !string.IsNullOrEmpty(p.Name) ? p.Name : "the host";
+        }
+
+        /// <summary>Seconds since the last PauseByNotice (large when none).</summary>
+        public double PauseBySeconds { get { return _now - _pauseByAt; } }
+
         double _pauseNoteAt = -1000;
         void PauseNote(string text)
         {
@@ -1373,7 +1490,7 @@ namespace KingmakerCoop
             // lasted (unless the host says something just happened), and this game is not fresh from a loading screen.
             _storyDiffStreak = storyDiffers ? _storyDiffStreak + 1 : 0;
             if (!storyDiffers) { _fruitlessReloads = 0; ResetRepair(); }
-            if (storyDiffers && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettle && _incomingSave == null && _now >= _resyncAnswerDue
+            if (storyDiffers && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettle && _incomingSave == null && _now >= _resyncAnswerDue && SaveStoreProblem == null
                 && !TryRepair(storyKeys) && Guards.Allow("save.ask"))
             {
                 _storyDiffStreak = 0;
@@ -1628,6 +1745,7 @@ namespace KingmakerCoop
         public void RequestResync(bool stuck = false)
         {
             if (Mode != SessionMode.Client || !_welcomed) return;
+            SaveStoreProblem = null;   // #51: asked by hand: automatic asks may resume
             RecoverReport(stuck ? "a save was asked for: this copy cannot play on" : "the player asked to resync", null, null);
             // Catch up from the host's live state first; the save only if that does not put this copy in step.
             if (!stuck && _catchUp == CatchUpPhase.Idle && StartCatchUp("asked by the player", true)) return;
@@ -1640,6 +1758,7 @@ namespace KingmakerCoop
             if (Mode != SessionMode.Client || !_welcomed) return;
             if (!stuck && !Guards.Allow("save.ask")) { SaveNotice = "Not asking for the host's save again yet: it was asked for too often (guard)."; return; }
             if (_catchUp != CatchUpPhase.Idle) { _catchUp = CatchUpPhase.Idle; _game.Log("Co-op: catch-up abandoned; asking for the host's save instead"); }
+            SaveStoreProblem = null;   // #51: the player asked by hand (after freeing space): try again
             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync, Urgent = stuck }));
             SaveNotice = "Asked the host for a fresh save...";
             // Fix (thread "phases"): the automatic story check did not know about this request and could ask for a
@@ -1698,6 +1817,9 @@ namespace KingmakerCoop
             if (_sentAliveArea != null && area != _sentAliveArea) SendAlive(_game.InGame);
         }
 
+        /// <summary>Host: the area this player last reported (Hello, then each keep-alive), or null if none yet.</summary>
+        public string PlayerArea(int playerId) { string area; return _playerArea.TryGetValue(playerId, out area) ? area : null; }
+
         void NotePlayerArea(int playerId, Dictionary<string, string> v)
         {
             string area;
@@ -1718,6 +1840,98 @@ namespace KingmakerCoop
             }
             Refuse(player.Id, "not done on the host: you are still in another area than the host");   // no unit: their own copy keeps it
             return true;
+        }
+
+        // ---------------------------------------------------------------- orders that arrive while the host saves (#23)
+        //
+        // While the host writes a save its game is "not in a game" for a few seconds. Orders and loot takes that a
+        // player sent in that time used to be dropped on the host (the order was relayed to the others but not run;
+        // the loot stayed in the host's chest), while the player's own copy had already done them. The host now holds
+        // them and replays them through the normal path once it is back in the game, in the same area, within
+        // HoldWhileSavingSeconds; the relay to the other players happens at replay time, so every copy sees one order
+        // of events. Otherwise they are dropped and the player is told.
+
+        /// <summary>Host: a held order older than this is dropped (and the player told) instead of replayed.</summary>
+        public const double HoldWhileSavingSeconds = 15;
+        /// <summary>Host: at most this many held messages; more are dropped (and the player told).</summary>
+        public const int HoldWhileSavingMax = 32;
+
+        sealed class HeldWhileSaving { public int Conn; public int PlayerId; public Message Msg; public double At; public string Area; }
+        readonly List<HeldWhileSaving> _heldWhileSaving = new List<HeldWhileSaving>();
+        // per player in the current hold episode: [held, replayed, dropped]
+        readonly Dictionary<int, int[]> _heldEpisode = new Dictionary<int, int[]>();
+        string _lastInGameArea = "";
+        bool _replayingHeld;
+        /// <summary>Host: messages held right now while the host saves.</summary>
+        public int HeldWhileSavingCount { get { return _heldWhileSaving.Count; } }
+        /// <summary>Host: held messages replayed / dropped since the session started (for tests and the mod window).</summary>
+        public int HeldReplayed { get; private set; }
+        public int HeldDropped { get; private set; }
+
+        /// <summary>Host: true if this Command or LootTake was held (or dropped with a refusal) because the host is saving.</summary>
+        bool HoldWhileSaving(int conn, PlayerInfo player, Message m)
+        {
+            if (_replayingHeld || _game.InGame || !_game.SaveInProgress || !FeatureSwitches.On(FeatureSwitches.SaveHold)) return false;
+            int[] ep;
+            if (!_heldEpisode.TryGetValue(player.Id, out ep)) _heldEpisode[player.Id] = ep = new int[3];
+            if (_heldWhileSaving.Count >= HoldWhileSavingMax)
+            {
+                ep[2]++; HeldDropped++;
+                RefuseHeld(player.Id, m, "too many orders while the host was saving");
+                return true;
+            }
+            ep[0]++;
+            _heldWhileSaving.Add(new HeldWhileSaving { Conn = conn, PlayerId = player.Id, Msg = m, At = _now, Area = _lastInGameArea });
+            return true;
+        }
+
+        void RefuseHeld(int playerId, Message m, string why)
+        {
+            if (m.Type == MsgType.Command && m.Command != null)
+                Refuse(playerId, "order not done: " + why, new Dictionary<string, string> { { "unit", m.Command.UnitId ?? "" }, { "kind", m.Command.Kind.ToString() }, { "target", m.Command.TargetUnitId ?? "" } });
+            else
+                Refuse(playerId, "pick-up not done: " + why);
+        }
+
+        void HeldWhileSavingTick()
+        {
+            if (Mode != SessionMode.Host) { _heldWhileSaving.Clear(); return; }
+            if (_game.InGame) _lastInGameArea = _game.AreaId ?? "";
+            if (_heldWhileSaving.Count > 0)
+            {
+                bool back = _game.InGame;
+                var keep = new List<HeldWhileSaving>();
+                var list = _heldWhileSaving.ToList();
+                _heldWhileSaving.Clear();
+                foreach (var h in list)
+                {
+                    PlayerInfo p;
+                    bool still = _connToPlayer.TryGetValue(h.Conn, out p) && p.Id == h.PlayerId;
+                    int[] ep;
+                    if (!_heldEpisode.TryGetValue(h.PlayerId, out ep)) _heldEpisode[h.PlayerId] = ep = new int[3];
+                    if (!still) { ep[2]++; HeldDropped++; continue; }   // the player left: nobody to replay for
+                    bool stale = _now - h.At > HoldWhileSavingSeconds;
+                    if (!back && !stale) { keep.Add(h); continue; }
+                    if (stale || h.Area == "" || h.Area != (_game.AreaId ?? ""))
+                    {
+                        ep[2]++; HeldDropped++;
+                        RefuseHeld(h.PlayerId, h.Msg, stale ? "the host was saving for too long" : "the host changed area while saving");
+                        continue;
+                    }
+                    _replayingHeld = true;
+                    try { HostReceive(h.Conn, h.Msg); ep[1]++; HeldReplayed++; }
+                    catch (Exception ex) { ep[2]++; HeldDropped++; NoteHandlerFailure(h.Conn, h.Msg, ex); }   // #47: like a live message, the player stays
+                    finally { _replayingHeld = false; }
+                }
+                _heldWhileSaving.AddRange(keep);
+            }
+            if (_heldWhileSaving.Count == 0 && _heldEpisode.Count > 0)
+            {
+                foreach (var kv in _heldEpisode)
+                    _game.Log("Co-op: held " + kv.Value[0] + " order(s) from " + PlayerName(kv.Key) + " while the host saved; replayed " + kv.Value[1]
+                        + (kv.Value[2] > 0 ? ", dropped " + kv.Value[2] : ""));
+                _heldEpisode.Clear();
+            }
         }
 
         // ---------------------------------------------------------------- feedback: refusals back to the asking player
@@ -1857,6 +2071,7 @@ namespace KingmakerCoop
         {
             var lanes = _net as ISendLanes;
             if (!FitsOnWire(data, "bulk")) return;
+            Framecost.Sent(data);   // thread "framecost"
             if (lanes != null) lanes.SendBulk(conn, data);
             else _net.Send(conn, data);
         }
@@ -2146,7 +2361,7 @@ namespace KingmakerCoop
 
         void NetSend(int conn, byte[] data)
         {
-            if (FitsOnWire(data, "priority")) _net.Send(conn, data);
+            if (FitsOnWire(data, "priority")) { Framecost.Sent(data); _net.Send(conn, data); }
         }
 
         /// <summary>Host only: send to every connection that has completed the join handshake.</summary>
@@ -2297,6 +2512,7 @@ namespace KingmakerCoop
             text = text ?? "";
             if (text.Length > 200) text = text.Substring(0, 200);
             LoadPauseNotice = text;
+            _loadNoteAt = _now;   // thread "whopaused": the pause that follows is the host's loading pause, already explained
             if (text != "") _game.Log("Co-op (host): " + text);
         }
 
@@ -2323,6 +2539,13 @@ namespace KingmakerCoop
         public double PlayerLostSeconds = 45, PlayerLostLoadingSeconds = 300;
         /// <summary>Client, after losing the host: first try after, time between tries, for how long, and how long one try may take.</summary>
         public double RejoinFirstSeconds = 2, RejoinEverySeconds = 10, RejoinForSeconds = 180, RejoinAttemptSeconds = 40;
+        /// <summary>Client (#31): after RejoinForSeconds, keep trying every RejoinSlowEverySeconds until RejoinSlowForSeconds
+        /// after the first try (a host restarting its game and loading a save takes longer than 3 minutes). 0 = no slow tries.</summary>
+        public double RejoinSlowEverySeconds = 30, RejoinSlowForSeconds = 900;
+        /// <summary>Client (#71): a host whose keep-alives have said "not in a game" (main menu, or a load) for this long
+        /// counts as gone: this copy plays on alone (Rejoin stays offered). 0 = never.</summary>
+        public double HostAwaySeconds = 600;
+        double _hostAwaySince = -1, _rejoinSlowUntil;
         /// <summary>Host: a known player's old connection that has been quiet this long is replaced by their new one.</summary>
         const double StaleCopySeconds = 6;
         const int MaxRemembered = 32;
@@ -2341,6 +2564,8 @@ namespace KingmakerCoop
 
         Func<ITransport> _rejoinFactory;
         double _nextRejoinAt, _rejoinUntil, _attemptStartedAt, _lastHeardHost;
+        /// <summary>Client: reconnecting is past its first RejoinForSeconds and tries at the slower rate now (#31).</summary>
+        public bool RejoiningSlowly { get { return Rejoining && _now >= _rejoinUntil; } }
         double _backInGameAt;   // when this copy last came out of a loading screen (host or client)
         bool _hostLoading, _quietShown;
         bool? _sentAliveInGame;
@@ -2368,7 +2593,7 @@ namespace KingmakerCoop
             if (!CanRejoin) return;
             Rejoining = true;
             RejoinAttempts = 0;
-            _rejoinUntil = _now + RejoinForSeconds;
+            _rejoinUntil = _now + RejoinForSeconds; _rejoinSlowUntil = _now + Math.Max(RejoinForSeconds, RejoinSlowForSeconds);
             _nextRejoinAt = _now;
             LeaveNotice = "Rejoining " + RejoinTarget + "...";
             RejoinTick();
@@ -2395,20 +2620,37 @@ namespace KingmakerCoop
                 if (Mode == SessionMode.Host && _connToPlayer.Count > 0) ToPlayers(data);
                 else if (Mode == SessionMode.Client && _welcomed && _hostConn >= 0) NetSend(_hostConn, data);
                 else return;
+                ITransport under = Blackbox.Inner(_net);
+                for (var lag = under as LagTransport; lag != null; lag = under as LagTransport) { lag.FlushAll(); under = lag.Inner; }   // simulated lag would hold the goodbye past Dispose (#65)
                 _net.Poll();   // a Steam transport hands its queue to Steam here, before its own goodbye
-                var tcp = Blackbox.Inner(_net) as Transport;
+                var tcp = under as Transport;
                 if (tcp != null) tcp.Flush(300);
             }
             catch (Exception ex) { _game.Log("Co-op: could not say goodbye: " + ex.Message); }
         }
 
+        /// <summary>Client (#71): the host has said "not in a game" (main menu, or loading) for HostAwaySeconds. It is still
+        /// there, so this is not a lost connection: say goodbye and play on alone, no automatic reconnecting (it would join a
+        /// host at the menu again); Rejoin stays offered.</summary>
+        void HostAway()
+        {
+            int secs = (int)(_now - _hostAwaySince);
+            string span = secs >= 120 ? (secs / 60) + " min" : secs + " s";
+            LoseHost(true, "", "the host was out of the game for " + span);
+            LeaveNotice = "The host has been at the main menu (or loading) for " + span + ", so you play on alone. Your characters are under your control again; you can keep playing or save."
+                + (_rejoinFactory != null ? " Press Rejoin when the host is back in the game." : "");
+            Status = "The host is at the main menu";
+            LastProblem = LeaveNotice;
+            _game.Log("Co-op: " + LeaveNotice);
+        }
+
         /// <summary>Client: the host is gone. Play on alone at once; after a lost (not closed) connection, try to get back.</summary>
-        void LoseHost(bool clean, string why)
+        void LoseHost(bool clean, string why, string bye = null)
         {
             if (Mode != SessionMode.Client) return;
             bool retry = !clean && _rejoinFactory != null;
             if (clean) CancelRejoin();   // a host that says goodbye is not chased; Rejoin stays offered
-            _byeReason = clean ? "" : "lost the connection";
+            _byeReason = bye ?? (clean ? "" : "lost the connection");
             StopFor(clean ? "the host left the session" : "lost the host: " + why);   // no more corrections; every order runs here again; the goodbye tells a host that is still there
             LeaveNotice = (clean
                     ? "The host left the session" + (string.IsNullOrEmpty(why) ? "" : " (" + why + ")")
@@ -2416,14 +2658,71 @@ namespace KingmakerCoop
                 + ". Your characters are under your control again; you can keep playing or save."
                 + (clean && _rejoinFactory != null ? " Press Rejoin when the host is back." : "");
             Status = clean ? "The host left the session" : "Lost connection to the host";
-            _game.Log("Co-op: " + LeaveNotice);
+            if (bye == null) _game.Log("Co-op: " + LeaveNotice);   // a caller with its own goodbye logs its own line
             LastProblem = LeaveNotice;
             if (!retry) return;
             Rejoining = true;
             RejoinAttempts = 0;
-            _rejoinUntil = _now + RejoinForSeconds;
+            _rejoinUntil = _now + RejoinForSeconds; _rejoinSlowUntil = _now + Math.Max(RejoinForSeconds, RejoinSlowForSeconds);
             _nextRejoinAt = _now + RejoinFirstSeconds;
             RefreshPhase();
+        }
+
+        // ---------------------------------------------------------------- #48: connections that have not said Hello
+        /// <summary>Host: at most this many players besides the host (the Steam lobby has the same cap). 0 = no cap.</summary>
+        public int MaxPlayers = 8;
+        /// <summary>Host: a connection that has not been let in (no Hello welcomed) is closed after this much session time.</summary>
+        public double HelloDeadlineSeconds = 15;
+        /// <summary>Host: at most this many such connections at once (the oldest goes), and the biggest first message taken from one.</summary>
+        public int MaxStrangers = 8, MaxHelloBytes = 16 * 1024;
+        readonly Dictionary<int, double> _strangers = new Dictionary<int, double>();   // connection -> when it came
+        readonly HashSet<int> _closedConns = new HashSet<int>();   // closed here: what still comes from them is dropped quietly
+        double _refusalLogAt = -1000; int _refusalsUnlogged;
+
+        void NoteStranger(int conn, string from)
+        {
+            if (_connToPlayer.ContainsKey(conn) || _strangers.ContainsKey(conn)) return;
+            _strangers[conn] = _now;
+            while (MaxStrangers > 0 && _strangers.Count > MaxStrangers)
+            {
+                int oldest = _strangers.OrderBy(kv => kv.Value).ThenBy(kv => kv.Key).First().Key;
+                DropStranger(oldest, "too many connections waiting to be let in");
+            }
+        }
+
+        /// <summary>Host: a message from a connection that is not a player yet. Only a Hello of a sensible size is decoded.</summary>
+        bool StrangerMaySend(NetEvent e)
+        {
+            if (_closedConns.Contains(e.ConnId)) return false;
+            if (!_strangers.ContainsKey(e.ConnId)) NoteStranger(e.ConnId, "");   // a transport without a Connected event
+            if (!_strangers.ContainsKey(e.ConnId)) return false;
+            if (e.Data == null || e.Data.Length == 0 || e.Data[0] != (byte)MsgType.Hello) { DropStranger(e.ConnId, "its first message was not a Hello"); return false; }
+            if (MaxHelloBytes > 0 && e.Data.Length > MaxHelloBytes) { DropStranger(e.ConnId, "its Hello was too big (" + e.Data.Length + " bytes)"); return false; }
+            return true;
+        }
+
+        void StrangersTick()
+        {
+            if (_strangers.Count == 0 || HelloDeadlineSeconds <= 0) return;
+            foreach (KeyValuePair<int, double> kv in _strangers.ToList())
+                if (_now - kv.Value > HelloDeadlineSeconds) DropStranger(kv.Key, "no Hello in " + (int)HelloDeadlineSeconds + " s");
+        }
+
+        void DropStranger(int conn, string why)
+        {
+            _strangers.Remove(conn);
+            _heardFrom.Remove(conn);
+            _closedConns.Add(conn);
+            RefusalLog("dropped connection " + conn + ": " + why);
+            try { _net.Disconnect(conn); } catch (Exception ex) { _game.Log("Co-op: could not close connection " + conn + ": " + ex.Message); }
+        }
+
+        /// <summary>One line per refusal, at most one every 5 s (the rest are counted into the next line).</summary>
+        void RefusalLog(string text)
+        {
+            if (_now - _refusalLogAt < 5) { _refusalsUnlogged++; return; }
+            _game.Log("Co-op: " + text + (_refusalsUnlogged > 0 ? " (and " + _refusalsUnlogged + " more refusals before this one)" : ""));
+            _refusalLogAt = _now; _refusalsUnlogged = 0;
         }
 
         /// <summary>Host: a player is gone. Their characters come back to the host at once and are remembered for their return.</summary>
@@ -2432,6 +2731,7 @@ namespace KingmakerCoop
             PlayerInfo gone;
             if (!_connToPlayer.TryGetValue(conn, out gone)) return;
             _connToPlayer.Remove(conn);
+            _closedConns.Add(conn);
             _heardFrom.Remove(conn);
             _connLoading.Remove(conn);
             _peers.Remove(conn);
@@ -2502,7 +2802,8 @@ namespace KingmakerCoop
             if (Mode == SessionMode.Host)
             {
                 if (inGame && _sentAliveInGame == false) _backInGameAt = _now;   // just out of a loading screen: count silence from here
-                if (_connToPlayer.Count > 0 && (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame)) SendAlive(inGame);
+                if (_connToPlayer.Count > 0 && (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame || ActivityDue())) SendAlive(inGame);
+                StrangersTick();
                 foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
                 {
                     double heard;
@@ -2529,10 +2830,11 @@ namespace KingmakerCoop
                 return;
             }
             if (inGame && _sentAliveInGame == false) _backInGameAt = _now;   // this copy just finished loading: count from here
-            if (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame) SendAlive(inGame);
+            if (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame || ActivityDue()) SendAlive(inGame);
             double silent = _now - Math.Max(_lastHeardHost, _backInGameAt);
             double lost = _hostLoading || !inGame ? HostLostLoadingSeconds : HostLostSeconds;
             if (silent > lost) { LoseHost(false, "no word from the host for " + (int)silent + " s"); return; }
+            if (HostAwaySeconds > 0 && _hostAwaySince >= 0 && _now - _hostAwaySince > HostAwaySeconds) { HostAway(); return; }
             if (silent > HostQuietSeconds)
             {
                 _quietShown = true;
@@ -2556,7 +2858,8 @@ namespace KingmakerCoop
         void RejoinTick()
         {
             if (!Rejoining || _rejoinFactory == null) return;
-            if (_now >= _rejoinUntil)
+            bool slow = _now >= _rejoinUntil;
+            if (slow && (RejoinSlowEverySeconds <= 0 || _now >= _rejoinSlowUntil))
             {
                 Rejoining = false;
                 LeaveNotice = "Could not reach the host again (" + RejoinAttempts + " attempt" + (RejoinAttempts == 1 ? "" : "s") + "). You are playing on your own; press Rejoin to try again.";
@@ -2564,12 +2867,14 @@ namespace KingmakerCoop
                 return;
             }
             if (_now < _nextRejoinAt) return;
-            _nextRejoinAt = _now + RejoinEverySeconds;
+            _nextRejoinAt = _now + (slow ? RejoinSlowEverySeconds : RejoinEverySeconds);
             RejoinAttempts++;
             _game.Log("Co-op: reconnecting to " + RejoinTarget + " (attempt " + RejoinAttempts + ")");
             ITransport attempt = _rejoinFactory();
             BeginJoin(attempt, _localName, "Reconnecting to the host (attempt " + RejoinAttempts + ")...");
-            LeaveNotice = "Lost connection to the host — trying to reconnect (attempt " + RejoinAttempts + "). Meanwhile your characters are yours to control.";
+            LeaveNotice = slow
+                ? "Waiting for the host to come back: trying every " + (int)RejoinSlowEverySeconds + " s for up to " + (int)Math.Ceiling((_rejoinSlowUntil - _now) / 60) + " more min (attempt " + RejoinAttempts + "). Meanwhile your characters are yours to control; \"Stop trying to reconnect\" ends it."
+                : "Lost connection to the host — trying to reconnect (attempt " + RejoinAttempts + "). Meanwhile your characters are yours to control.";
         }
 
         static string Clean(string name)
@@ -2666,12 +2971,81 @@ namespace KingmakerCoop
             CatchUpsAsked = CatchUpsApplied = CatchUpsFixed = CatchUpFallbacks = ReadySavesMade = ReadySavesSent = DiffReportsWritten = 0;
         }
 
+        // ---- what the other copies are doing (thread "activity", issue #55 step 1)
+        //
+        // The game layer sets LocalActivity every frame (an Activity code: a full-screen window, the Esc menu, "away"
+        // for out of focus, "" for none). A change goes out on the next frame's keep-alive (at most every
+        // ActivityMinGap s; the regular keep-alive always carries the newest), as "act". Report only.
+
+        const double ActivityMinGap = 0.5;
+        string _localAct = "", _sentAct = "", _hostAct = "";
+        double _actSentAt = -1000, _hostActSince = -1000;
+        readonly Dictionary<int, string> _playerAct = new Dictionary<int, string>();
+
+        /// <summary>This copy's activity code (set by the game layer every frame; "" when none).</summary>
+        public string LocalActivity
+        {
+            get { return _localAct; }
+            set { _localAct = FeatureSwitches.On(FeatureSwitches.HostWindows) ? Activity.Clean(value) : ""; }
+        }
+
+        /// <summary>Client: the host's activity code ("" none or unknown); HostActivitySeconds: for how long.</summary>
+        public string HostActivity { get { return Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.HostWindows) ? _hostAct : ""; } }
+        public double HostActivitySeconds { get { return HostActivity == "" ? 0 : _now - _hostActSince; } }
+
+        /// <summary>Host: a player's activity code ("" none).</summary>
+        public string PlayerActivity(int playerId)
+        {
+            string a;
+            return Mode == SessionMode.Host && FeatureSwitches.On(FeatureSwitches.HostWindows) && _playerAct.TryGetValue(playerId, out a) ? a : "";
+        }
+
+        bool ActivityDue() { return _localAct != _sentAct && _now - _actSentAt >= ActivityMinGap; }
+
+        void StampActivity(Dictionary<string, string> v)
+        {
+            if (_localAct != _sentAct) _actSentAt = _now;
+            _sentAct = _localAct;
+            if (_localAct != "") v["act"] = _localAct;   // absent: nothing (what older builds send, too)
+        }
+
+        void NoteHostActivity(Dictionary<string, string> v)
+        {
+            string a;
+            string now = v.TryGetValue("act", out a) ? Activity.Clean(a) : "";
+            if (now == _hostAct) return;
+            if (now != "" || _hostAct != "") _game.Log("Co-op: the host " + (now == "" ? "is back in the game (was " + Activity.Describe(_hostAct) + ")" : "is " + Activity.Describe(now)));
+            _hostAct = now;
+            _hostActSince = _now;
+        }
+
+        void NotePlayerActivity(PlayerInfo player, Dictionary<string, string> v)
+        {
+            string a, old;
+            string now = v.TryGetValue("act", out a) ? Activity.Clean(a) : "";
+            if (!_playerAct.TryGetValue(player.Id, out old)) old = "";
+            if (now == old) return;
+            _game.Log("Co-op: " + player.Name + (now == "" ? " is back in the game (was " + Activity.Describe(old) + ")" : " is " + Activity.Describe(now)));
+            if (now == "") _playerAct.Remove(player.Id); else _playerAct[player.Id] = now;
+        }
+
+        void ResetActivity() { _sentAct = ""; _hostAct = ""; _actSentAt = -1000; _hostActSince = -1000; _playerAct.Clear(); }
+
+        /// <summary>Client: the host's window on the light (at least yellow while its world is stopped).</summary>
+        SyncLightInfo ActivityTint(SyncLightInfo light)
+        {
+            if (light.Level == 0 || Mode != SessionMode.Client) return light;
+            string act = HostActivity;
+            if (act == "" || _hostLoading || !PhaseRules.IsJoined(_phase.Current)) return light;
+            return Light(Activity.StopsWorld(act) ? Math.Max(2, light.Level) : light.Level, light.Text + " | " + Activity.HostLine(act));
+        }
+
         // ---- the sync light
 
         /// <summary>What the corner light shows: Level 0 = nothing to show, 1 green, 2 yellow, 3 red.</summary>
         public struct SyncLightInfo { public int Level; public string Text; }
 
-        public SyncLightInfo SyncLight { get { return GuardTint(SyncLightCore); } }
+        public SyncLightInfo SyncLight { get { return GuardTint(ActivityTint(SyncLightCore)); } }
 
         /// <summary>Thread "guard": a paused automatic action turns a green light yellow and is named on it.</summary>
         SyncLightInfo GuardTint(SyncLightInfo light)
@@ -2715,6 +3089,8 @@ namespace KingmakerCoop
                     else if (!_playerLight.TryGetValue(kv.Value.Id, out code)) code = "none";
                     int l; string words = LightWords(code, out l);
                     if (l > 1) said.Add(kv.Value.Name + " " + words);
+                    string act = PlayerActivity(kv.Value.Id);   // thread "activity": shown, the colour is unchanged
+                    if (act != "") said.Add(kv.Value.Name + " " + Activity.Describe(act));
                     level = Math.Max(level, l);
                 }
                 if (HandoffPending) { level = Math.Max(level, 2); said.Insert(0, "sending a save"); }
@@ -3226,6 +3602,7 @@ namespace KingmakerCoop
             var v = new Dictionary<string, string> { { "ingame", inGame ? "1" : "0" }, { "t", Num(_now) } };
             if (Mode == SessionMode.Client) v["ph"] = _phase.Current.ToString();   // thread "phases": this player's phase for the host
             if (Mode == SessionMode.Client) { _sentAliveArea = _game.InGame ? (_game.AreaId ?? "") : ""; v["ar"] = _sentAliveArea; }   // #36: this copy's area
+            StampActivity(v);   // thread "activity": "act", this copy's window or menu
             if (!double.IsNaN(peer.TheirT)) { v["et"] = Num(peer.TheirT); v["eh"] = Num(_now - peer.GotAt); peer.TheirT = double.NaN; }   // each echoed once
             return v;
         }
@@ -4558,7 +4935,14 @@ namespace KingmakerCoop
         public const string Glide = "glide", Refusals = "refusals", Clock = "clock", Settle = "settle", CatchUp = "catchup", ReadySave = "readysave",
             PauseLoad = "pauseload", LootWait = "lootwait", LootLists = "lootlists", LootRefresh = "lootrefresh", ItemState = "itemstate",
             Stash = "stash", Portraits = "portraits", Traps = "traps", Floors = "floors", Turns = "turns", VendorStock = "vendorstock",
-            VendorPrice = "vendorprice", DlcItems = "dlcitems", Repair = "repair", Kingdom = "kingdom", Autonomy = "autonomy", SummonIds = "summonids", Recording = "recording";
+            VendorPrice = "vendorprice", DlcItems = "dlcitems", Repair = "repair", Kingdom = "kingdom", Autonomy = "autonomy", SummonIds = "summonids", Recording = "recording",
+            Toggles = "toggles", SaveHold = "savehold";
+        /// <summary>Thread "framecost" (#28): the frame-cost meter.</summary>
+        public const string FrameCost = "framecost";
+        /// <summary>Thread "activity" (#55): tell the other copies about this copy's windows and menus.</summary>
+        public const string HostWindows = "hostwindows";
+        /// <summary>Thread "whopaused" (#35): name who paused or unpaused, on screen.</summary>
+        public const string WhoPaused = "whopaused";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -4587,6 +4971,11 @@ namespace KingmakerCoop
             F(Kingdom, "Kingdom repair in place", "client", "plain kingdom values are corrected without a reload; off: a kingdom difference loads the host's save"),
             F(Autonomy, "Log what this copy runs by itself", "client", "writes logs/autonomy-*.txt (changes nothing in the game); off: no log"),
             F(SummonIds, "Host's ids for summons", "client", "the host's summons get the host's id here; off: they get their own id and an alias as before"),
+            F(Toggles, "Toggle abilities reach the host", "both", "Power Attack, Rage, performances and other toggles a player switches are switched on the host too; off: they stay on your copy only (the host's buffs take them off again)"),
+            F(SaveHold, "Hold orders while the host saves", "host", "orders and pick-ups that arrive while the host writes a save are carried out once it is back (same area, 15 s at most); off: they are dropped as before"),
+            F(FrameCost, "Frame cost meter", "both", "times the mod's own work each frame and counts bytes per message type; one log line every 5 minutes, the table in 'Save my logs' (changes nothing in the game; about 1-2 us a frame); off: not measured"),
+            F(HostWindows, "Show the other copies' windows", "both", "each copy tells the others when its game stands still in a full-screen window or the Esc menu, or is not in focus; shown on the light and once on screen (report only, nothing is paused); off: not sent and not shown"),
+            F(WhoPaused, "Say who paused", "both", "when another player's pause or unpause reaches your game, one line on screen says who (report only); off: only the pause itself"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>
@@ -4602,7 +4991,7 @@ namespace KingmakerCoop
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
         static FeatureInfo O(string name, string label, string side, string description) { var f = F(name, label, side, description); f.On = false; f.OptIn = true; return f; }
         public static IList<FeatureInfo> OptIn { get { return _optIn.AsReadOnly(); } }
-        public static List<string> OptInOnNames() { return _optIn.Where(f => f.On).Select(f => f.Name).ToList(); }
+        public static List<string> OptInOnNames() { return _optIn.Where(f => f.On && f.Blocked == null).Select(f => f.Name).ToList(); }   // a blocked one is off for this run (#66)
 
         static FeatureInfo F(string name, string label, string side, string description) { return new FeatureInfo { Name = name, Label = label, Side = side, Description = description }; }
 
@@ -4635,14 +5024,14 @@ namespace KingmakerCoop
         /// <summary>Lifts every block (a reload of the mod, tests). Raises Changed for each part that comes back on.</summary>
         public static void ClearBlocks()
         {
-            foreach (FeatureInfo f in _all)
+            foreach (FeatureInfo f in _all.Concat(_optIn))   // opt-in switches can be blocked too (#66)
             {
                 if (f.Blocked == null) continue;
                 f.Blocked = null;
                 if (f.On) { Action<string, bool> h = Changed; if (h != null) h(f.Name, true); }
             }
         }
-        public static List<string> BlockedNames() { return _all.Where(f => f.Blocked != null).Select(f => f.Name).ToList(); }
+        public static List<string> BlockedNames() { return _all.Concat(_optIn).Where(f => f.Blocked != null).Select(f => f.Name).ToList(); }
         /// <summary>The parts the player switched off (not the blocked ones).</summary>
         public static List<string> UserOffNames() { return _all.Where(f => !f.On).Select(f => f.Name).ToList(); }
 

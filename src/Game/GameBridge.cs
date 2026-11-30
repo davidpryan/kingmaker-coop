@@ -218,12 +218,16 @@ namespace KingmakerCoop
         /// <summary>Called every frame: writes the environment once, area changes, and a summary line every five seconds when anything happened.</summary>
         public void Tick(float dt, Session session)
         {
-            LeaveTick();
-            PrecheckTick();
-            try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); }
+            _fc = Framecost.Begin();   // thread "framecost": each part's time is one lap (src/Game/GameBridge.Framecost.cs)
+            LeaveTick(); Framecost.Lap(FcLeave, ref _fc);
+            PrecheckTick(); Framecost.Lap(FcPrecheck, ref _fc);
+            try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
+            try { ActivityTick(session); } catch (Exception ex) { Once("activity-tick", "Co-op: window and menu watcher failed: " + ex.Message); }   // thread "activity" (#55)
+            try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
             bool inGame = InGame;
-            if (inGame) TraceFlags();
-            try { DlgmenuTick(session, inGame); } catch (Exception ex) { Once("dlgmenu-tick", "Co-op: conversation end watcher failed: " + ex.Message); }
+            Framecost.Lap(FcOther, ref _fc);
+            if (inGame) TraceFlags(); Framecost.Lap(FcTraceFlags, ref _fc);
+            try { DlgmenuTick(session, inGame); } catch (Exception ex) { Once("dlgmenu-tick", "Co-op: conversation end watcher failed: " + ex.Message); } Framecost.Lap(FcDlgmenu, ref _fc);
             // A client that reached the game-over screen before the hook existed (or by a path it does not cover) cannot
             // play on from there: ask for the host's save, at most once a minute.
             if (inGame && session.Mode == SessionMode.Client && session.Welcomed && Game.Instance.CurrentMode == GameModeType.GameOver && Time.realtimeSinceStartup - _lastGameOverAsk > 60f)
@@ -232,30 +236,33 @@ namespace KingmakerCoop
                 Log("This copy is on the game-over screen while the host plays on; asking for the host's save");
                 session.RequestResync(true);
             }
+            Framecost.Lap(FcOther, ref _fc);
 #if !COOP_STUBS
-            try { GapsTick(); } catch (Exception ex) { Log("Gap watchers failed: " + ex.Message); }
-            try { PlayersTick(session); } catch (Exception ex) { PlayersSay("tick-failed", "player-action watchers failed: " + ex.Message); }
-            try { LocalTick(dt); } catch (Exception ex) { LocalNote("local-tick", "Co-op: map-object and item watchers failed: " + ex.Message, 10f); }
-            try { VendorTick(); } catch (Exception ex) { VendorSay("tick-failed", "vendor stock watcher failed: " + ex.Message); }
-            try { PortraitsTick(session); } catch (Exception ex) { PortraitsSay("tick-failed", "portrait watchers failed: " + ex.Message); }
-            try { StashTick(dt); } catch (Exception ex) { StashSay("tick", "stash and container watcher failed: " + ex.Message, false); }
-            try { TurnsTick(); } catch (Exception ex) { TurnsNote("tick-failed", "Co-op: turn-based watchers failed: " + ex.Message); }
-            try { TrapsTick(dt); } catch (Exception ex) { LocalNote("traps-tick", "Co-op: trap effect watchers failed: " + ex.Message, 10f); }
+            try { GapsTick(); } catch (Exception ex) { Log("Gap watchers failed: " + ex.Message); } Framecost.Lap(FcGaps, ref _fc);
+            try { PlayersTick(session); } catch (Exception ex) { PlayersSay("tick-failed", "player-action watchers failed: " + ex.Message); } Framecost.Lap(FcPlayers, ref _fc);
+            try { LocalTick(dt); } catch (Exception ex) { LocalNote("local-tick", "Co-op: map-object and item watchers failed: " + ex.Message, 10f); } Framecost.Lap(FcLocal, ref _fc);
+            try { VendorTick(); } catch (Exception ex) { VendorSay("tick-failed", "vendor stock watcher failed: " + ex.Message); } Framecost.Lap(FcVendor, ref _fc);
+            try { PortraitsTick(session); } catch (Exception ex) { PortraitsSay("tick-failed", "portrait watchers failed: " + ex.Message); } Framecost.Lap(FcPortraits, ref _fc);
+            try { StashTick(dt); } catch (Exception ex) { StashSay("tick", "stash and container watcher failed: " + ex.Message, false); } Framecost.Lap(FcStash, ref _fc);
+            try { TurnsTick(); } catch (Exception ex) { TurnsNote("tick-failed", "Co-op: turn-based watchers failed: " + ex.Message); } Framecost.Lap(FcTurns, ref _fc);
+            try { TrapsTick(dt); } catch (Exception ex) { LocalNote("traps-tick", "Co-op: trap effect watchers failed: " + ex.Message, 10f); } Framecost.Lap(FcTraps, ref _fc);
             try { SeenAfterSnapshot(); } catch (Exception) { }
-            try { PartsTick(session); } catch (Exception ex) { PartsSay("tick-failed", "Co-op: area part watcher failed: " + ex.Message); }
-            try { DlcsaveTick(session); } catch (Exception ex) { Once("dlcsave-tick", "Co-op: DLC comparison failed: " + ex.Message); }
-            try { AutonomyTick(); } catch (Exception ex) { Once("autonomy-tick", "Co-op: client-autonomy log failed: " + ex.Message); }
-            try { LootTick(dt); } catch (Exception ex) { LootSay("tick", "loot list watcher failed: " + ex.Message); }
-            try { LootwinTick(dt); } catch (Exception ex) { LootwinSay("tick", "loot bag and loot window watcher failed: " + ex.Message); }
-            try { ItemstateTick(dt); } catch (Exception ex) { Once("itemstate-tick", "Co-op: item state watcher failed: " + ex.Message); }
-            try { StatehashTick(dt, session); } catch (Exception ex) { Once("statehash-tick", "Co-op: state hash failed (report only, nothing changed): " + ex.Message); }
+            Framecost.Lap(FcOther, ref _fc);
+            try { PartsTick(session); } catch (Exception ex) { PartsSay("tick-failed", "Co-op: area part watcher failed: " + ex.Message); } Framecost.Lap(FcParts, ref _fc);
+            try { DlcsaveTick(session); } catch (Exception ex) { Once("dlcsave-tick", "Co-op: DLC comparison failed: " + ex.Message); } Framecost.Lap(FcDlcsave, ref _fc);
+            try { AutonomyTick(); } catch (Exception ex) { Once("autonomy-tick", "Co-op: client-autonomy log failed: " + ex.Message); } Framecost.Lap(FcAutonomy, ref _fc);
+            try { LootTick(dt); } catch (Exception ex) { LootSay("tick", "loot list watcher failed: " + ex.Message); } Framecost.Lap(FcLoot, ref _fc);
+            try { LootwinTick(dt); } catch (Exception ex) { LootwinSay("tick", "loot bag and loot window watcher failed: " + ex.Message); } Framecost.Lap(FcLootwin, ref _fc);
+            try { ItemstateTick(dt); } catch (Exception ex) { Once("itemstate-tick", "Co-op: item state watcher failed: " + ex.Message); } Framecost.Lap(FcItemstate, ref _fc);
+            try { StatehashTick(dt, session); } catch (Exception ex) { Once("statehash-tick", "Co-op: state hash failed (report only, nothing changed): " + ex.Message); } Framecost.Lap(FcStatehash, ref _fc);
 #endif
-            try { FeedbackTick(dt, session); } catch (Exception ex) { FeedbackSay("tick", "Co-op: position smoothing failed: " + ex.Message); }
+            try { FeedbackTick(dt, session); } catch (Exception ex) { FeedbackSay("tick", "Co-op: position smoothing failed: " + ex.Message); } Framecost.Lap(FcFeedback, ref _fc);
             // Steps the host sent are only for a joined client: after Stop (or as host) they must not touch the game.
             if (session.Mode != SessionMode.Client) { _dialogSteps.Clear(); _hostChecks.Clear(); }
             else try { DialogTick(dt); } catch (Exception ex) { Log("Conversation step failed: " + ex); _dialogSteps.Clear(); }
-            try { TimeTick(session); } catch (Exception ex) { _clockSeenValid = false; TimeSay("clock-failed", "Co-op: game clock follow failed: " + ex.Message); }
-            try { RngTick(session); } catch (Exception ex) { Once("rng-tick", "Co-op: RNG diagnostics failed (report only, nothing changed): " + ex.Message); }
+            Framecost.Lap(FcDialog, ref _fc);
+            try { TimeTick(session); } catch (Exception ex) { _clockSeenValid = false; TimeSay("clock-failed", "Co-op: game clock follow failed: " + ex.Message); } Framecost.Lap(FcTime, ref _fc);
+            try { RngTick(session); } catch (Exception ex) { Once("rng-tick", "Co-op: RNG diagnostics failed (report only, nothing changed): " + ex.Message); } Framecost.Lap(FcRng, ref _fc);
             if (_wasInGame != inGame)
             {
                 _wasInGame = inGame;
@@ -536,6 +543,7 @@ namespace KingmakerCoop
                     if (target != null) cmd = new UnitInteractWithUnit(target);
                     break;
                 case CommandKind.ActivateAbility:
+                    if (TogglesSkipOrder(unit)) return;   // #14: the player's "toggles.set" switches it here
                     foreach (var toggle in unit.Descriptor.ActivatableAbilities.Enumerable)
                         if (toggle.Blueprint.AssetGuid == msg.AbilityGuid) { cmd = new UnitActivateAbility(toggle); break; }
                     if (cmd == null) Log(unit.CharacterName + ": could not find toggle " + msg.AbilityGuid);
@@ -1179,6 +1187,7 @@ namespace KingmakerCoop
                 state.Items.TryGetValue(guid, out n);
                 state.Items[guid] = n + item.Count;
             }
+            SelltableCountInto(state.Items);   // #39: the sell table is still the party's until the deal
             return state;
         }
 
@@ -1675,6 +1684,7 @@ namespace KingmakerCoop
             if (PrecheckMessage(topic, v, fromPlayer)) return;
             if (RngMessage(topic, v, fromPlayer)) return;
             if (FeedbackMessage(topic, v, fromPlayer)) return;
+            if (TogglesMessage(topic, v, fromPlayer)) return;
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
             if (topic.StartsWith("vendor.", StringComparison.Ordinal)) { OnVendorMessage(topic, v, fromPlayer); return; }
             if (topic.StartsWith("vendorprice.", StringComparison.Ordinal)) { VendorpriceMessage(topic, v, fromPlayer); return; }
@@ -2611,6 +2621,9 @@ namespace KingmakerCoop
             { string guard = GuardBotAction(w, session); if (guard != null) return guard; }
             { string hookcheck = HookcheckBotAction(w); if (hookcheck != null) return hookcheck; }
             { string blackbox = BlackboxBotAction(w, session); if (blackbox != null) return blackbox; }
+            { string perf = FramecostBotAction(w); if (perf != null) return perf; }   // thread "framecost"
+            { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
+            { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;
@@ -2621,6 +2634,8 @@ namespace KingmakerCoop
             string lanes = LanesBotAction(w, session); if (lanes != null) return lanes;
             { string ids = IdsBotAction(w); if (ids != null) return ids; }
             { string kingdom = KingdomBotAction(w); if (kingdom != null) return kingdom; }
+            { string toggles = TogglesBotAction(w); if (toggles != null) return toggles; }
+            { string selltable = SelltableBotAction(w); if (selltable != null) return selltable; }
 
             if (w[0] == "take-all")
             {
