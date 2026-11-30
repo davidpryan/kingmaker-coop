@@ -81,7 +81,9 @@ class FakeGame : IGame, IBotGame {
     public Dictionary<string, string> Flags = new Dictionary<string, string> { { "f-intro", "1" } };
     public List<string> GameMessages = new List<string>();
     public void OnGameMessage(string topic, Dictionary<string, string> v, int from) { GameMessages.Add(from + ":" + topic + ":" + string.Join(",", v.Select(k => k.Key + "=" + k.Value).ToArray())); }
-    public Dictionary<string, string> GetFlags() { return new Dictionary<string, string>(Flags); }
+    public int FlagReads;
+    public Dictionary<string, string> GetFlags() { FlagReads++; return new Dictionary<string, string>(Flags); }
+    public long FlagsSignature { get { return Flagsig.OfText(Flags); } }
     public int ApplyFlags(Dictionary<string, string> f) { Flags = new Dictionary<string, string>(f); return 1; }
     public virtual Dictionary<string, string> GetDigest()
     {

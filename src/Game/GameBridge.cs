@@ -308,6 +308,7 @@ namespace KingmakerCoop
             var manager = Game.Instance.Player.UnlockableFlags;
             int changed = 0;
             List<string> copied = null, cleared = null;
+            _flagsigApplies++;   // #155: what GetFlags adds for missing blueprints may change here
             DlcsaveBeginFlags();
             // Set what the host has...
             foreach (var kv in wanted)
@@ -352,7 +353,7 @@ namespace KingmakerCoop
             d["xp"] = inv.Xp.ToString();
             d["items.kinds"] = inv.Items.Count.ToString();
             d["items.total"] = inv.Items.Values.Sum().ToString();
-            d["items.print"] = Fingerprint(inv.Items.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + ":" + kv.Value));
+            d["items.print"] = QuietItemsPrint(inv.Items);   // #155: sorted and joined again only when the items changed
 
             AuditItemKeys(d);
             AuditUnitKeys(d);   // units.dead, units.inCombat, units.combatDamage, info.units.*
@@ -365,14 +366,7 @@ namespace KingmakerCoop
             d["story.levels"] = (PartyLevelSum - LevelUpsAwaitingHost()).ToString();
             d["story.party"] = Fingerprint(player.ControllableCharacters.Select(u => u.UniqueId).OrderBy(x => x, StringComparer.Ordinal));
             d["story.roster"] = Fingerprint(player.AllCharacters.Select(u => u.UniqueId).OrderBy(x => x, StringComparer.Ordinal));
-            var quests = new List<string>();
-            foreach (var quest in player.QuestBook.Quests)
-            {
-                quests.Add(quest.Blueprint.AssetGuid + "=" + quest.State);
-                foreach (var objective in quest.Objectives) quests.Add(objective.Blueprint.AssetGuid + "=" + objective.State);
-            }
-            quests.Sort(StringComparer.Ordinal);
-            d["story.quests"] = quests.Count + ":" + Fingerprint(quests);
+            d["story.quests"] = QuietQuestsPrint(player.QuestBook);   // #155: listed and sorted again only when a quest or objective changed
             d["story.flags"] = FlagsigDigest(player.UnlockableFlags.UnlockedFlags);   // rebuilt only when the flags changed (issue #20)
 #if !COOP_STUBS
             d["story.kingdom"] = KingdomPrint();
