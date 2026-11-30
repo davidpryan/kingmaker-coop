@@ -4004,6 +4004,7 @@ namespace KingmakerCoop
             _lightSent = ""; _lightSentAt = -1000; _bulkIn.Clear();
             _readySaving = false; _readyAsked = false; _readySkipSaid = false; _readyDueAt = -1; _readyAt = -1; _readyPath = null; _readyStory = null; _savingStory = null;
             CatchUpsAsked = CatchUpsApplied = CatchUpsFixed = CatchUpFallbacks = ReadySavesMade = ReadySavesSent = DiffReportsWritten = 0;
+            OneSidedSaves = 0; _oneSidedSaveAt = -100000; _oneSidedStopSaid = false;   // #194
         }
 
         // ---- what the other copies are doing (thread "activity", issue #55 step 1)
@@ -4288,6 +4289,7 @@ namespace KingmakerCoop
                 _game.Log("Co-op: catching up did not put this copy in step (" + why + "); asking for the host's save");
                 SendResync(false);
             }
+            else if (OneSidedLastResort(why)) { }
             else
             {
                 _game.Log("Co-op: catching up did not put this copy in step (" + why + "); not reloading by itself - press 'Out of step?' if it matters");
@@ -4319,7 +4321,12 @@ namespace KingmakerCoop
                     SaveNotice = "Caught up with the host without a reload.";
                 }
                 else if (_catchUpFirstDiffs == null) { _catchUpFirstDiffs = new HashSet<string>(keys); AskCheck(); }
-                else CatchUpFailed(still.Count + " value(s) still differ: " + string.Join(", ", still.Take(8).ToArray()));
+                else
+                {
+                    _catchUpStill = still;
+                    try { CatchUpFailed(still.Count + " value(s) still differ: " + string.Join(", ", still.Take(8).ToArray())); }
+                    finally { _catchUpStill = null; }
+                }
             }
 
             if (nonStory.Any(k => _keyStreak[k] >= 2) && _now - _lastAutoReportAt >= ReportAutoGapSeconds)
@@ -4338,6 +4345,45 @@ namespace KingmakerCoop
                     StartCatchUp(lasting.Count + " value(s) differed in " + AutoCatchUpChecks + " checks in a row: " + string.Join(", ", lasting.Take(6).ToArray()), false);
                 }
             }
+        }
+
+        // ---- thread "onesided" (#194): the last resort for a unit only one copy has
+        /// <summary>The state check's counted key for living units that only one copy has (value: Onesided.Value).</summary>
+        public const string OneSidedKey = "units.oneSided";
+        /// <summary>Client: at most this many saves a session are asked for because of one-sided units.</summary>
+        public int MaxOneSidedSaves = 2;
+        /// <summary>Client: and at least this far apart.</summary>
+        public double OneSidedSaveGapSeconds = 600;
+        /// <summary>Client: saves asked for because a catch-up left a one-sided unit.</summary>
+        public int OneSidedSaves { get; private set; }
+        double _oneSidedSaveAt = -100000;
+        bool _oneSidedStopSaid;
+        List<string> _catchUpStill;
+
+        /// <summary>
+        /// Client, when an automatic catch-up was applied and two checks later values still differ: if a unit that
+        /// only one copy has is among them, nothing live can mend it (the catch-up has just tried to pair it), so
+        /// the host's save is asked for - the one case where the automatic path reloads. Capped, and never with
+        /// the switch off or automatic save loading off.
+        /// </summary>
+        bool OneSidedLastResort(string why)
+        {
+            if (_catchUpStill == null || !_catchUpStill.Contains(OneSidedKey) || !FeatureSwitches.On(FeatureSwitches.Onesided) || !AutoLoadSaves) return false;
+            if (!Onesided.MaySave(OneSidedSaves, MaxOneSidedSaves, _now, _oneSidedSaveAt, OneSidedSaveGapSeconds) || SaveStoreProblem != null || _incomingSave != null)
+            {
+                if (!_oneSidedStopSaid && OneSidedSaves >= MaxOneSidedSaves)
+                {
+                    _oneSidedStopSaid = true;
+                    _game.Log("Co-op: a unit only one copy has is still there after " + OneSidedSaves + " loads of the host's save for it; not loading again by itself for this (press 'Out of step?' if it matters)");
+                }
+                return false;
+            }
+            OneSidedSaves++; _oneSidedSaveAt = _now;
+            string value; if (_lastMyDigest == null || !_lastMyDigest.TryGetValue(OneSidedKey, out value)) value = "?";
+            _game.Log("Co-op: a unit that only one copy has is still there after catching up (" + value + "); asking for the host's save (" + OneSidedSaves + " of " + MaxOneSidedSaves + " for this reason)");
+            RecoverReport("a save was asked for: a unit only one copy has outlasted a catch-up (" + value + ")", _lastHostDigest, _lastMyDigest);
+            SendResync(false);
+            return true;
         }
 
         bool AutoCatchUpBusy()
@@ -6081,6 +6127,8 @@ namespace KingmakerCoop
         public const string TravelSave = "travelsave";
         /// <summary>Thread "travelsave" (#187): a player left behind follows the host by an area change of its own when the host's game cannot save.</summary>
         public const string TravelFollow = "travelfollow";
+        /// <summary>Thread "onesided" (#194): a living unit that only one copy has counts in the state check once it has lasted.</summary>
+        public const string Onesided = "onesided";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -6125,6 +6173,7 @@ namespace KingmakerCoop
             F(DlgCross, "Quiet crossed conversation clicks", "both", "a 'continue' a joined player clicks for a line the host has already left is dropped without a warning, a real answer that came too late is refused as 'the host had already answered this line', and a second click at the same line within 2 s is not sent; off: each is refused with a warning as before"),
             F(TravelSave, "Travel save in the loading screen", "host", "when the party changes area, the host makes the save for the others in the loading screen, where the game makes its own autosave, so it exists even when the party arrives in a fight or a cutscene; off: the save is made after arriving, once the game allows it"),
             F(TravelFollow, "Follow the host when it cannot save", "client", "when the host arrived in another area and its game has refused to save for 8 s, your copy changes area by itself and is corrected live until the host's save comes; off: you stay in the old area until the save comes"),
+            F(Onesided, "Count units only one copy has", "client", "a living unit that only the host or only your copy has counts as a difference in the state check once it has lasted about 10 s of running game: a catch-up from the host's state is tried first, and only when that leaves it the host's save is loaded (twice a session at most); off: it is shown as a note and nothing is done"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>
@@ -6309,6 +6358,7 @@ namespace KingmakerCoop
         {
             if (key == "items.state") return !On(ItemState);
             if (key == "areapart") return !On(Floors);
+            if (key == Session.OneSidedKey) return !On(Onesided);   // #194
             return false;
         }
     }

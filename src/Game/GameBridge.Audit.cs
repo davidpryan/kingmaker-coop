@@ -110,6 +110,7 @@ namespace KingmakerCoop
             else
             {
                 int onlyHost = 0;
+                var oneSided = new List<OnesidedUnit>();   // #194
                 var matched = new HashSet<UnitEntityData>();
                 foreach (UnitSnapshot s in host)
                 {
@@ -122,13 +123,16 @@ namespace KingmakerCoop
                     else
                     {
                         onlyHost++;
+                        if (!s.Dead) oneSided.Add(OnesidedHostUnit(s));
                         if (s.Dead) dead++;
                         else if (s.InCombat) { combat++; damage += s.Damage; }
                     }
                 }
                 d["info.units.onlyHost"] = onlyHost.ToString(invariant);
                 d["info.units.onlyHere"] = (byId.Count - matched.Count).ToString(invariant);
+                OnesidedKeys(d, oneSided, byId, matched);
             }
+            if (host == null) OnesidedNoPicture(d);
             d["info.units.inGame"] = inGame.ToString(invariant);
             d["units.dead"] = dead.ToString(invariant);
             d["units.inCombat"] = combat.ToString(invariant);
