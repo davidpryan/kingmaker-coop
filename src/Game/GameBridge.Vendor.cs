@@ -432,7 +432,8 @@ namespace KingmakerCoop
             if (vendorUnit != null) SendVendorStock(vendorUnit, "after refusing " + who + "'s deal", true);
         }
 
-        /// <summary>Bot: "vendor-stock [name]" lists a vendor's goods on this copy (the one traded with if no name).</summary>
+        /// <summary>Bot: "vendor-stock [name|nearest]" lists a vendor's goods on this copy (the one traded with if no name;
+        /// "nearest": the vendor the bot's buy and sell use, "skip:" when the area has none).</summary>
         string BotVendor(string[] w, Session session)
         {
             if (w[0] != "vendor-stock") return null;
@@ -440,6 +441,13 @@ namespace KingmakerCoop
             string name = w.Length > 1 ? string.Join(" ", w.Skip(1).ToArray()) : "";
             UnitEntityData unit = null;
             if (name == "") { if (game.Vendor.IsTrading) unit = game.Vendor.VendorUnit; }
+            else if (name == "nearest")
+            {
+                // #140: whoever "buy", "sell" and "sell-put" would trade with here, so a script needs no merchant's name.
+                string noVendor;
+                unit = BotFindVendor(game.Player.MainCharacter.Value, false, out noVendor);
+                if (unit == null) return noVendor;
+            }
             else
             {
                 UnitEntityData me = game.Player.MainCharacter.Value;

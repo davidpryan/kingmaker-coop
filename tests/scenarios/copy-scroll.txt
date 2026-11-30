@@ -1,0 +1,21 @@
+# Scenario: copy-scroll (issue #90, step 1 of #17) - a scroll the joined player copies into a spellbook is copied by
+#   the host's game; the spell is known on both copies and the scroll is used up once.
+# Needs: a save with a scroll in the party's inventory that party member 1, controlled by the joined player, can
+#   copy (a wizard, magus or alchemist who does not know the spell yet). Change the 1 to that member, "Scroll" to a
+#   part of the scroll's blueprint name, and "Spell" to a part of the spell's blueprint name. Switch
+#   "Copy scrolls and recipes on the host" on (default) on both copies. Without such a scroll copy-scroll answers
+#   "skip: ..." and the rest is SKIPped, not failed. Run "H expect-count Scroll <n>" by hand first to learn n, and
+#   put n-1 in the two expect-count lines if the party holds more than one of that scroll.
+# Passing: every step PASS: the spell is known on the host and on the client within 3 s, the scroll is gone on the
+#   client then and still gone after 12 s, and the copies are in step. The client's log has "Co-op: copy: asked the
+#   host to copy ...", the host's "Co-op: copy: copied ... 1 spell(s) learned".
+# The copy stays (the save now knows the spell); do not run this in a game you want to keep.
+C copy-scroll 1 Scroll
+wait 3
+H expect-known 1 Spell
+C expect-known 1 Spell
+C expect-count Scroll 0
+wait 12
+C expect-count Scroll 0
+H expect-count Scroll 0
+expect-instep 20

@@ -14,7 +14,7 @@ class FakeGame : IGame, IBotGame {
     public string LoadLatestCoopSave() { return "loading"; }
     public List<string> BotDid = new List<string>();
     public Func<string[], string> BotAnswer;   // #54: a test's own answer to an action (null: the usual one)
-    public string BotAction(string[] w, Session session) { BotDid.Add(string.Join(" ", w)); string own = BotAnswer != null ? BotAnswer(w) : null; if (own != null) return own; if (w[0] == "bump") Counters["corr.moved"] += 10; if (w[0] == "nothing") return "skip: nothing here to act on"; return w[0] == "bogus" ? "fail: unknown action 'bogus'" : "ok: did " + string.Join(" ", w); }
+    public string BotAction(string[] w, Session session) { BotDid.Add(string.Join(" ", w)); string own = BotAnswer != null ? BotAnswer(w) : null; if (own != null) return own; if (w[0] == "bump") Counters["corr.moved"] += 10; if (w[0] == "nothing") return "skip: nothing here to act on"; if (w[0] == "fightnow") return "fail: the party is in combat"; return w[0] == "bogus" ? "fail: unknown action 'bogus'" : "ok: did " + string.Join(" ", w); }
     public Dictionary<string, double> Counters = new Dictionary<string, double> { { "corr.moved", 0 }, { "dialog.outofstep", 0 } };
     public Dictionary<string, double> Metrics() { return new Dictionary<string, double>(Counters); }
     public string Name; public string AreaId { get; set; } public bool Paused { get; set; }
@@ -681,10 +681,10 @@ static class LoopbackTest {
         }
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
-        int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
+        int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + RescueTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
         return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run() + GuardTest.Run()
             + HookcheckTest.Run() + RngTest.Run() + StateHashTest.Run()
-            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + FlagsigTest.Run() + AreaOrdersTest.Run() + SaveHoldTest.Run() + HandlerFailureTest.Run() + SaveStoreTest.Run() + FramecostTest.Run() + ActivityTest.Run() + WhopausedTest.Run() + PartyMemoryTest.Run() + LocalrefuseTest.Run() + SpelltagTest.Run() + CastprintTest.Run() + ClogTest.Run() + AutosampleTest.Run();
+            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + FlagsigTest.Run() + AreaOrdersTest.Run() + SaveHoldTest.Run() + HandlerFailureTest.Run() + SaveStoreTest.Run() + FramecostTest.Run() + ActivityTest.Run() + WhopausedTest.Run() + PartyMemoryTest.Run() + LocalrefuseTest.Run() + SpelltagTest.Run() + CastprintTest.Run() + ClogTest.Run() + AutosampleTest.Run() + ItemuseTest.Run() + GearownerTest.Run() + FieldtripTest.Run();
     }
 }
 
@@ -698,6 +698,127 @@ class MuteNet : ITransport {
     public void Send(int conn, byte[] data) { if (!Muted) Inner.Send(conn, data); }
     public void Disconnect(int conn) { Inner.Disconnect(conn); }
     public void Dispose() { Inner.Dispose(); }
+}
+
+/// <summary>Issue #24: after losing the host without a goodbye, the client saves its in-step state once. Ports 48910-48917.</summary>
+static class RescueTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+
+    class Pair { public RecoverFakeGame HG, CG; public Session Host, C; public MuteNet HostNet; }
+    static Pair Joined(int port, string tag, bool wrap = true)
+    {
+        var r = new Pair { HG = new RecoverFakeGame("rs-host" + port), CG = new RecoverFakeGame("rs-c" + port) };
+        r.Host = new Session(r.HG); r.C = new Session(r.CG);
+        r.Host.ReadySaveMinutes = 0; r.Host.AutoSendSaves = false; r.C.AutoCatchUp = false; r.C.AutoLoadSaves = false;
+        if (wrap) r.Host.WrapTransport = t => r.HostNet = new MuteNet(t);   // (a wrapped transport is not flushed for the goodbye)
+        r.Host.StartHost(port, "Hosty"); r.C.Join("127.0.0.1", port, "Cleo");
+        Until(() => r.C.Welcomed, 20, r.Host, r.C);
+        Until(() => r.C.SyncLight.Text.EndsWith("in step"), 30, r.Host, r.C);
+        Check(r.C.Welcomed && r.C.SyncLight.Text.EndsWith("in step") && r.C.HostLostAt < 0 && !r.C.HostLostInStep && !r.C.RescueBusy, tag + "joined and in step; nothing lost yet (" + r.C.SyncLight.Text + ")");
+        return r;
+    }
+    /// <summary>The host's game dies: its connection closes with no goodbye.</summary>
+    static void Crash(Pair r) { r.HostNet.Muted = true; r.Host.Stop(); Until(() => r.C.Mode == SessionMode.Offline, 10, r.C); }
+
+    public static int Run() {
+        bool was = FeatureSwitches.On(FeatureSwitches.Rescue);
+        FeatureSwitches.Set(FeatureSwitches.Rescue, true);
+        FeatureInfo info = FeatureSwitches.Find("rescue");
+        Check(info != null && info.Side == "client" && info.On && !info.OptIn, "the switch 'rescue' exists, acts on the client and is on by default");
+
+        // 1. in step, the host crashes at a quiet moment: one save, at once, and only one
+        {
+            var r = Joined(48910, "1: ");
+            Crash(r);
+            Check(r.C.Mode == SessionMode.Offline && r.C.HostLostAt >= 0 && r.C.HostLostInStep, "1: the host's connection closes without a goodbye: the client notes the loss and that it was in step (" + r.C.LeaveNotice + ")");
+            Fast(1, r.C);
+            Check(r.CG.SavesStarted == 1 && r.C.RescueSavesMade == 1 && r.C.RescueSaveFile == "Auto_1.zks" && !r.C.RescueBusy, "1: at the first quiet moment it makes one co-op save (" + r.CG.SavesStarted + " saves, file " + r.C.RescueSaveFile + ")");
+            Check(r.CG.Logs.Count(l => l.StartsWith("Co-op: the host's game was lost; this copy saved its in-step state as Auto_1.zks (made ")) == 1, "1: and logs where it is and how long after the loss");
+            Check(r.C.RescueNotice.Contains("saved its in-step state as Auto_1.zks") && r.C.RescueNotice.Contains("host from this save"), "1: the window line says what to do with it (" + r.C.RescueNotice + ")");
+            Fast(150, r.C);
+            Check(r.CG.SavesStarted == 1 && r.C.RescueSavesMade == 1, "1: no second save, however long it plays on alone");
+            Check(r.HG.SavesStarted == 0 && r.Host.RescueSavesMade == 0 && r.Host.HostLostAt < 0, "1: the host never makes one");
+        }
+
+        // 2. the loss comes in a fight: the save waits for the first quiet moment; a slow save is reported when it is written
+        {
+            var r = Joined(48911, "2: ");
+            r.CG.Quiet = false;
+            Crash(r);
+            Fast(20, r.C);
+            Check(r.C.HostLostInStep && r.C.RescueBusy && r.CG.SavesStarted == 0, "2: lost in a fight: nothing is saved while it lasts");
+            r.CG.StoryBusy = true; r.CG.Quiet = true; Fast(3, r.C);
+            Check(r.CG.SavesStarted == 0, "2: nor in a conversation");
+            r.CG.StoryBusy = false; r.C.Update(0.25f); r.CG.SaveInProgress = true; Fast(3, r.C);
+            Check(r.CG.SavesStarted == 1 && r.C.RescueSavesMade == 0 && r.C.RescueBusy && r.C.RescueNotice == "", "2: at the first quiet moment the save starts; nothing is claimed while it is being written");
+            r.CG.SaveInProgress = false; Fast(1, r.C);
+            string line = r.CG.Logs.LastOrDefault(l => l.Contains("saved its in-step state")) ?? "";
+            Check(r.C.RescueSavesMade == 1 && line.Contains("(made 23 s after the loss)") , "2: once written it is reported, with the delay (" + line + ")");
+        }
+
+        // 3. no quiet moment for two minutes: given up, with a line
+        {
+            var r = Joined(48912, "3: ");
+            r.CG.Quiet = false;
+            Crash(r);
+            Fast(125, r.C);
+            r.CG.Quiet = true; Fast(5, r.C);
+            Check(r.CG.SavesStarted == 0 && !r.C.RescueBusy && r.CG.Logs.Count(l => l.StartsWith("Co-op: no quiet moment within 120 s of losing the host")) == 1, "3: no quiet moment within 120 s: no save (the copy has moved on by itself), said once");
+        }
+
+        // 4. out of step in two checks in a row: no save
+        {
+            var r = Joined(48913, "4: ");
+            r.CG.Digest["gold"] = "5";
+            Until(() => r.C.SyncLight.Level == 3, 60, r.Host, r.C);
+            Check(r.C.SyncLight.Level == 3, "4: a value differs in two checks in a row (" + r.C.SyncLight.Text + ")");
+            Crash(r);
+            Fast(5, r.C);
+            Check(r.C.HostLostAt >= 0 && !r.C.HostLostInStep && r.CG.SavesStarted == 0 && !r.C.RescueBusy && r.CG.Logs.Any(l => l.Contains("not known to be in step; no rescue save")), "4: lost while out of step: noted, not saved, and the log says why");
+        }
+
+        // 5. a difference seen in one check only still counts as in step (values come and go)
+        {
+            var r = Joined(48914, "5: ");
+            r.CG.Digest["gold"] = "5";
+            Until(() => r.C.SyncLight.Level == 2 && r.C.SyncLight.Text.Contains("difference"), 60, r.Host, r.C);
+            bool once = r.C.SyncLight.Level == 2;
+            Crash(r); Fast(1, r.C);
+            Check(once && r.C.HostLostInStep && r.CG.SavesStarted == 1, "5: a value that differed in the newest check only: still in step, saved (" + once + ")");
+        }
+
+        // 6. a goodbye is not a crash
+        {
+            var r = Joined(48915, "6: ", false);
+            r.Host.Stop(); Until(() => r.C.Mode == SessionMode.Offline, 10, r.C); Fast(5, r.C);
+            Check(r.C.Mode == SessionMode.Offline && r.C.HostLostAt < 0 && !r.C.HostLostInStep && r.CG.SavesStarted == 0 && r.C.RescueNotice == "", "6: the host says goodbye: nothing is noted and nothing saved (" + r.C.LeaveNotice + ")");
+        }
+
+        // 7. switched off: the loss is noted, no save
+        {
+            var r = Joined(48916, "7: ");
+            FeatureSwitches.Set(FeatureSwitches.Rescue, false);
+            Crash(r); Fast(5, r.C);
+            Check(r.C.HostLostInStep && r.CG.SavesStarted == 0 && !r.C.RescueBusy, "7: switch off: in step is still noted, no save is made");
+            FeatureSwitches.Set(FeatureSwitches.Rescue, true);
+        }
+
+        // 8. the state check is too old to trust (the host went silent for long): no save
+        {
+            var r = Joined(48917, "8: ");
+            r.C.RescueCheckMaxAgeSeconds = 5;
+            r.HostNet.Muted = true;
+            Until(() => r.C.HostLostAt >= 0, 60, r.Host, r.C); Fast(3, r.C);
+            Check(r.C.HostLostAt >= 0 && !r.C.HostLostInStep && r.CG.SavesStarted == 0, "8: lost after a long silence, the last check older than allowed: not counted as in step, no save");
+            r.Host.Stop(); r.C.Stop();
+        }
+        FeatureSwitches.Set(FeatureSwitches.Rescue, was);
+        Console.WriteLine(failed == 0 ? "RESCUE ALL PASSED" : "RESCUE " + failed + " FAILED");
+        return failed;
+    }
 }
 
 /// <summary>Leaving, losing the connection and rejoining (thread "leave"). Ports 47961-47969.</summary>
@@ -1854,6 +1975,47 @@ static class PrecheckTest {
             { "hooks.installed", "88" }, { "hooks.wanted", "88" }, { "steamok", "1" }, { "steam", "signed in" }, { "botfile", "" }, { "lag", "" }, { "savefolder", "" }, { "diskmb", "50000" }, { "os", "windows" } };
     }
 
+
+    // Issue #150: difficulty options are each computer's own; a custom difficulty is not carried by the host's save.
+    static void RunDifficulty()
+    {
+        string normal = DifficultyRules.Format("enemy", "Normal", "stats", "None", "damage", "1", "crits", "Normal", "deathdoor", "on", "truedeath", "off", "restheal", "on", "encumbrance", "on", "autolevel", "Off");
+        string weak = normal.Replace("enemy=Normal", "enemy=Weak");
+        Check(normal.StartsWith("enemy=Normal;stats=None;damage=1;") && DifficultyRules.Parse(normal).Count == 9 && DifficultyRules.Parse(DifficultyRules.Format("a", "x;y=z"))["a"] == "x y z" && DifficultyRules.Parse("").Count == 0 && DifficultyRules.Parse(null).Count == 0,
+            "difficulty: the fact is key=value pairs and survives separators in a value");
+        var mine = Facts(); var theirs = Facts();
+        var cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(!cmp.Any(l => l.Text.Contains("ifficulty")), "difficulty: two copies that send nothing (older builds) get no line");
+        mine["diff"] = normal; mine["diffmode"] = "custom";
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(Has(cmp, PrecheckLine.Note, "Difficulty options could not be compared with Bob (not read there)") && PrecheckRules.Summary(cmp) == "Ready", "difficulty: one copy without the fact is information, not a problem");
+        var local = PrecheckRules.Local(mine, false);
+        Check(Has(local, PrecheckLine.Fine, "Difficulty options (custom): Enemy difficulty Normal, Enemy stat adjustment None, Damage to party 1,") && Has(local, PrecheckLine.Fine, "Auto level up Off") && Has(PrecheckRules.Local(Facts(), false), PrecheckLine.Note, "Difficulty options: not read"),
+            "difficulty: the local line lists this copy's options, or says they were not read");
+        theirs["diff"] = normal; theirs["diffmode"] = "custom";
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(Has(cmp, PrecheckLine.Fine, "Same difficulty options as Bob (custom difficulty") && PrecheckRules.Summary(cmp) == "Ready", "difficulty: equal options -> no problem line");
+        theirs["diff"] = weak;
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        var back = PrecheckRules.Compare(theirs, mine, "Ann");
+        Check(cmp.Count(l => l.Mark == PrecheckLine.Fix) == 1 && Has(cmp, PrecheckLine.Fix, "Enemy difficulty: Normal here, Weak for Bob. Set the same under Options > Difficulty") && PrecheckRules.Summary(cmp) == "Fix: difficulty options differ (enemy difficulty)",
+            "difficulty: one option differs under a custom difficulty -> one problem line naming it and both values (" + PrecheckRules.Summary(cmp) + ")");
+        Check(back.Count(l => l.Mark == PrecheckLine.Fix) == 1 && Has(back, PrecheckLine.Fix, "Enemy difficulty: Weak here, Normal for Ann"), "difficulty: the other copy gets the same line the other way round");
+        theirs["diffmode"] = "named Normal"; mine["diffmode"] = "custom";
+        Check(PrecheckRules.Compare(mine, theirs, "Bob").Count(l => l.Mark == PrecheckLine.Fix) == 1, "difficulty: custom on one copy only is still a problem");
+        mine["diffmode"] = "named Normal"; theirs["diffmode"] = "named Easy";
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(PrecheckRules.Summary(cmp) == "Ready" && Has(cmp, PrecheckLine.Note, "both campaigns use a named difficulty (named difficulty Normal here, named difficulty Easy for Bob)") && Has(cmp, PrecheckLine.Note, "Enemy difficulty: Normal here, Weak for Bob"),
+            "difficulty: with a named difficulty on both copies a difference is information (the host's save sets it)");
+        theirs["diff"] = normal;
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(Has(cmp, PrecheckLine.Fine, "Same difficulty options as Bob") && !cmp.Any(l => l.Text.Contains("custom")), "difficulty: named and equal -> a plain OK line");
+        mine["diffmode"] = ""; theirs["diffmode"] = ""; theirs["diff"] = weak.Replace("deathdoor=on", "deathdoor=off") + ";newoption=1";
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(cmp.Count(l => l.Mark == PrecheckLine.Fix) == 1 && Has(cmp, PrecheckLine.Fix, "Enemy difficulty: Normal here, Weak for Bob; Death's door: on here, off for Bob.") && Has(cmp, PrecheckLine.Fix, "could not be read") && !cmp.Any(l => l.Text.Contains("newoption")),
+            "difficulty: an unread campaign difficulty is treated as custom; several options share one line; an option only one build knows is skipped");
+    }
+
     static bool Has(List<PrecheckLine> lines, int mark, string text) { return lines.Any(l => l.Mark == mark && l.Text.Contains(text)); }
 
     public static int Run() {
@@ -1910,6 +2072,8 @@ static class PrecheckTest {
             && PrecheckRules.Delay("Round trip", 300, 40, true).Mark == PrecheckLine.Note && PrecheckRules.Delay("Round trip", 0, 0, false).Mark == PrecheckLine.Note, "round trips above 250 ms are a problem (information under the bot's simulated lag)");
         Check(PrecheckRules.Phase("x", "InStep", false).Mark == PrecheckLine.Fine && PrecheckRules.Phase("x", "Settling", false).Mark == PrecheckLine.Fix && PrecheckRules.Phase("h", "Hosting", true).Mark == PrecheckLine.Fine,
             "a player must be InStep, the host Hosting");
+
+        RunDifficulty();   // issue #150
 
         // ---- offline: local only, at once
         var lone = new PrecheckExchange(new Session(new FakeGame("pl")), () => Clock) { LocalFacts = () => Facts() };

@@ -256,6 +256,59 @@ namespace KingmakerCoop
         }
     }
 
+    /// <summary>Thread "copyitem" (#90): one spell a spellbook gained (a copied scroll): the book's guid, the spell level, the spell's guid.</summary>
+    public sealed class LearnedSpell
+    {
+        public readonly string Book, Spell;
+        public readonly int Level;
+        public LearnedSpell(string book, int level, string spell) { Book = book ?? ""; Level = level; Spell = spell ?? ""; }
+        public string Encode() { return Book + "@" + Level.ToString(CultureInfo.InvariantCulture) + "@" + Spell; }
+    }
+
+    /// <summary>The spells a copied scroll taught: "&lt;book guid&gt;@&lt;level&gt;@&lt;spell guid&gt;,...".</summary>
+    public static class LearnedList
+    {
+        /// <summary>The entries in the order given; "" for none or null. Null entries are left out.</summary>
+        public static string Encode(IEnumerable<LearnedSpell> spells)
+        {
+            var sb = new StringBuilder();
+            if (spells != null)
+                foreach (LearnedSpell l in spells)
+                {
+                    if (l == null) continue;
+                    if (sb.Length > 0) sb.Append(',');
+                    sb.Append(l.Encode());
+                }
+            return sb.ToString();
+        }
+
+        /// <summary>Reads a list. "" is an empty list; null or a bad entry gives null. Unknown trailing fields of an entry are ignored.</summary>
+        public static List<LearnedSpell> Parse(string text)
+        {
+            if (text == null) return null;
+            var list = new List<LearnedSpell>();
+            if (text.Length == 0) return list;
+            foreach (string entry in text.Split(','))
+            {
+                string[] f = entry.Split('@');
+                int level;
+                if (f.Length < 3 || !Spelltag.IsName(f[0]) || !Spelltag.Number(f[1], out level) || !Spelltag.IsName(f[2])) return null;
+                list.Add(new LearnedSpell(f[0], level, f[2]));
+            }
+            return list;
+        }
+
+        /// <summary>The entries of <paramref name="after"/> that are not in <paramref name="before"/> (same book, level and spell), in after's order, each once.</summary>
+        public static List<LearnedSpell> Added(IEnumerable<LearnedSpell> before, IEnumerable<LearnedSpell> after)
+        {
+            var had = new HashSet<string>(StringComparer.Ordinal);
+            if (before != null) foreach (LearnedSpell l in before) if (l != null) had.Add(l.Encode());
+            var added = new List<LearnedSpell>();
+            if (after != null) foreach (LearnedSpell l in after) if (l != null && had.Add(l.Encode())) added.Add(l);
+            return added;
+        }
+    }
+
     /// <summary>The custom (metamagic) spells written in one spellbook: (spell level, spell) pairs.</summary>
     public static class CustomList
     {
@@ -290,6 +343,83 @@ namespace KingmakerCoop
                 list.Add(new KeyValuePair<int, SpellRef>(level, spell));
             }
             return list;
+        }
+    }
+
+    /// <summary>One spell a copy's spellbook could cast: a prepared slot's spell, a custom (metamagic) spell or a known spell.</summary>
+    public sealed class SpellCandidate
+    {
+        public SpellRef Spell;
+        /// <summary>SpellPick.Slot, Custom or Known.</summary>
+        public int Source;
+        /// <summary>A prepared slot that is not spent (SpellSlot.Available). Custom and known spells: unused.</summary>
+        public bool Available;
+        public SpellCandidate(SpellRef spell, int source, bool available = true) { Spell = spell; Source = source; Available = available; }
+    }
+
+    /// <summary>
+    /// Thread "spellcast" (step 2 of #16): what a cast order's spellbook field says, and which of a copy's own spells
+    /// a wanted spell stands for. Game-free, so the choice is tested without the game; GameBridge.Spellcast.cs
+    /// builds the candidates from the real spellbook and turns the index back into the game's own object.
+    /// </summary>
+    public static class SpellPick
+    {
+        public const int Slot = 0, Custom = 1, Known = 2;
+
+        /// <summary>
+        /// The spellbook field of a cast order. With the switch off, without metamagic, or for a converted cast
+        /// (a variant or a spontaneous conversion: step 3 of #16) it is the bare book guid, exactly as before this
+        /// step; only a spellbook spell with metamagic gets the "spell:" tag.
+        /// </summary>
+        public static string CastField(string bookGuid, int mask, int cost, int heighten, bool converted, bool switchOn)
+        {
+            string book = bookGuid ?? "";
+            if (!switchOn || converted || book.Length == 0) return book;
+            return Spelltag.EncodeCastTag(book, mask, cost, heighten, null);
+        }
+
+        /// <summary>
+        /// The index of the candidate that stands for <paramref name="want"/>, or -1 with the reason in <paramref name="why"/>.
+        /// Order: a prepared slot that is not spent with the same spell and the same metamagic numbers (the game
+        /// spends exactly that slot); then a custom spell with the same numbers; then, only for a spell without
+        /// metamagic, the known spell. A cast (<paramref name="forCast"/>) from a book that prepares its spells
+        /// (not <paramref name="spontaneous"/>) with metamagic needs the slot: the custom spell there is only what
+        /// could be prepared, the game would find no slot to spend.
+        /// </summary>
+        public static int Choose(IList<SpellCandidate> candidates, SpellRef want, bool forCast, bool spontaneous, out string why)
+        {
+            why = null;
+            if (want == null || candidates == null) { why = "no spell named"; return -1; }
+            bool spentSlot = false, otherMeta = false;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                SpellCandidate c = candidates[i];
+                if (c == null || c.Spell == null || c.Source != Slot) continue;
+                if (!string.Equals(c.Spell.Guid, want.Guid, StringComparison.Ordinal)) continue;
+                if (!c.Spell.Equals(want)) { otherMeta = true; continue; }
+                if (c.Available) return i;
+                spentSlot = true;
+            }
+            bool needsSlot = forCast && !spontaneous && want.HasMetamagic;
+            if (!needsSlot)
+            {
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    SpellCandidate c = candidates[i];
+                    if (c != null && c.Spell != null && c.Source == Custom && c.Spell.Equals(want)) return i;
+                }
+                if (!want.HasMetamagic)
+                    for (int i = 0; i < candidates.Count; i++)
+                    {
+                        SpellCandidate c = candidates[i];
+                        if (c != null && c.Spell != null && c.Source == Known && string.Equals(c.Spell.Guid, want.Guid, StringComparison.Ordinal)) return i;
+                    }
+            }
+            if (spentSlot) why = "the slot prepared with that metamagic is used up on the host";
+            else if (needsSlot) why = otherMeta ? "it is prepared on the host, but not with that metamagic" : "it is not prepared with that metamagic on the host";
+            else if (want.HasMetamagic) why = "that metamagic version is not written in the spellbook on the host";
+            else why = "that spell is not known on the host";
+            return -1;
         }
     }
 }

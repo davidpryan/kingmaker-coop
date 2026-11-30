@@ -117,6 +117,8 @@ namespace KingmakerCoop
 
         public string Status { get; private set; }
         public bool Enabled { get; private set; }
+        /// <summary>True while this bot is in a run (as the host or as a client).</summary>
+        public bool Running { get { return Enabled && _runId != null; } }
 
         /// <param name="modFolder">The mod's own folder (holds the DLL and the autotest folder).</param>
         /// <param name="reload">Asks the mod manager to reload this mod; null if that is not possible.</param>
@@ -440,6 +442,9 @@ namespace KingmakerCoop
         /// <param name="verdict">0 passed, 1 failed, 2 skipped (nothing to act on in this save).</param>
         void Record(int verdict, string text)
         {
+            // #159: in a soak one rule decides what a harmless answer is ("nothing to do here now", also when the action
+            // says it with "fail:"), so the run line and the soak section count the same steps the same way.
+            if (verdict == 1 && _soakPlan != null && SoakStats.IsBenign(text)) verdict = 2;
             bool ok = verdict == 0;
             if (ok) _passed++; else if (verdict == 1) _failed++; else _skipped++;
             string scenario = ScenarioOf(_step);

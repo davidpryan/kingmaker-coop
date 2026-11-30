@@ -1,0 +1,21 @@
+# Scenario: field-traps - part of a field trip: which part (floor) of the area each copy is in, then the steps of
+#   "traps" with the nearest trap.
+# Needs: to be on a field trip ("need trip" skips it otherwise). The part-state steps run in any area. The trap
+#   steps need a trap within 40 m of the main character ("need trap" answers "skip: no trap within 40 m ..."
+#   otherwise); trap-fire runs the trap's real effect on party member 2 (protected by the trip's buff).
+# Passing: "H part-state" and "C part-state" name the same area and part (read the two lines; they are a report);
+#   with a trap: as "traps" (the client is told when the host sets one off; in step afterwards).
+H need trip
+H assign 0 C
+wait 2
+H part-state
+C part-state
+H need trap
+H trap-stats
+C trap-show 0
+wait 3
+H trap-fire 2
+wait 5
+H trap-stats
+C trap-stats
+expect-instep 30
