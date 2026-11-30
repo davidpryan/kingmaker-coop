@@ -515,7 +515,7 @@ namespace KingmakerCoop
             { "RunPrefix", Core }, { "OutcomePrefix", Core }, { "DialogStartPrefix", Core }, { "GameOverPrefix", Core }, { "DialogBeganPostfix", Core },
             { "DialogAnswerPrefix", Core }, { "DialogStopPrefix", Core }, { "SkillCheckPrefix", Core }, { "SkillCheckPostfix", Core }, { "DealPrefix", Core },
             { "SaveListFix", Core }, { "NewSaveFix", Core }, { "SpendChargesPostfix", Core }, { "UseFromInventoryPrefix", Core }, { "SpawnCampPlacePrefix", Core },
-            { "RestInteractPrefix", Core }, { "RestStartPrefix", Core }, { "RestStartPostfix", Core }, { "RestStopPostfix", Core }, { "CampEncounterPostfix", Core },
+            { "RestInteractPrefix", Core }, { "RestStartPrefix", Core }, { "RestStartPostfix", Core }, { "RestStopPostfix", Core }, { "CampEncounterPostfix", Core }, { "CampEncounterPrefix", Core },
             { "CutsceneStartPostfix", Core }, { "CutsceneFinishedPostfix", Core }, { "CutsceneStopPostfix", Core }, { "RestPostfix", Core }, { "SpawnMonsterPrefix", Core },
             { "SummonPostfix", Core }, { "LevelUpCommitPrefix", Core }, { "LevelUpCommitPostfix", Core }, { "MapGoToLocationPrefix", Core }, { "MapGoToMarkerPrefix", Core },
             { "MapDirectionPrefix", Core }, { "MapPositionPrefix", Core }, { "MapBreakPrefix", Core }, { "MapStopPrefix", Core }, { "MapEnterPrefix", Core },

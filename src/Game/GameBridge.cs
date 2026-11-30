@@ -218,6 +218,7 @@ namespace KingmakerCoop
             try { AbilTick(session); } catch (Exception ex) { Once("abil-tick", "Co-op: ability damage is not sent or set: " + ex.Message); }   // thread "abil" (#219)
             try { MaptravelTick(session); } catch (Exception ex) { Once("maptravel-tick", "Co-op: world-map travel notices failed: " + ex.Message); }   // thread "maptravel" (#149)
             try { CampnoteTick(session); } catch (Exception ex) { Once("campnote-tick", "Co-op: camp notices failed: " + ex.Message); }   // thread "campnote" (#212)
+            try { CampunitsTick(); } catch (Exception ex) { Once("campunits-tick", "Co-op: making the host's camp attackers failed: " + ex.Message); }   // thread "campunits" (#211)
             try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
             try { FeedbackLinesTick(); } catch (Exception ex) { Once("feedback-lines-tick", "Co-op: a line waiting for the screen was not shown: " + ex.Message); }   // #160
@@ -2695,6 +2696,7 @@ namespace KingmakerCoop
 #endif
 #if !COOP_STUBS
             { string botspawn = BotspawnAction(w, session); if (botspawn != null) return botspawn; }   // thread "botspawn" (#141)
+            { string campunits = CampunitsBotAction(w, session); if (campunits != null) return campunits; }   // thread "campunits" (#211)
 #endif
             { string kingdom = KingdomBotAction(w); if (kingdom != null) return kingdom; }
             { string toggles = TogglesBotAction(w); if (toggles != null) return toggles; }
@@ -3860,6 +3862,7 @@ namespace KingmakerCoop
             if (!Mirroring || Session.Mode != SessionMode.Host || !started) return;
             Log("A camp encounter started on the host; its enemies exist only here until the save after the fight");
             Session.SendGame("camp.encounter", new Dictionary<string, string>());
+            CampunitsAfterEncounter();   // thread "campunits" (#211): the attackers, for the joined players to make
         }
 
         void ApplyCampAsk(Dictionary<string, string> v, int fromPlayer)
@@ -3999,6 +4002,9 @@ namespace KingmakerCoop
                 case "camp.answer":
                 case "camp.phase":   // thread "campnote" (#212)
                     if (Session.Mode == SessionMode.Client) CampnoteHeard(topic, v);
+                    return true;
+                case "camp.units":
+                    CampunitsOnMessage(v);   // thread "campunits" (#211)
                     return true;
                 case "cutscene.start":
                     if (Session.Mode == SessionMode.Client)
