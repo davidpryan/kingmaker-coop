@@ -39,7 +39,7 @@ static class PartyMemoryTest
     public static int Run()
     {
         failed = 0;
-        try { Format(); Flow(); }
+        try { Format(); Flow(); CampaignSwitch(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "PARTYMEMORY PASSED" : "PARTYMEMORY " + failed + " FAILED");
         return failed;
@@ -122,6 +122,43 @@ static class PartyMemoryTest
             Check(r.H.OwnerOf("u-amiri") == Session.HostId && File.ReadAllText(file) == before, "switched off: nothing is given back and the file is left alone");
         }
         finally { FeatureSwitches.Set(FeatureSwitches.PartyMemory, true); }
+        r.StopAll();
+    }
+
+    // #158: the host loads a save of another campaign without stopping hosting.
+    static void CampaignSwitch()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "cooptest-" + Guid.NewGuid().ToString("N"), "pm-switch");
+        Directory.CreateDirectory(folder);
+        string one = Path.Combine(folder, "party-sw-1.txt"), two = Path.Combine(folder, "party-sw-2.txt");
+        string firstText = PartyMemory.Format(new Dictionary<string, List<string>> { { "k-p|Pat", new List<string> { "u-amiri" } }, { "k-q|Quin", new List<string> { "u-valerie" } } });
+        string secondText = PartyMemory.Format(new Dictionary<string, List<string>> { { "k-p|Pat", new List<string> { "u-linzi" } } });
+        File.WriteAllText(one, firstText); File.WriteAllText(two, secondText);
+        var r = new Rig(folder) { Campaign = "sw-1" };
+        r.Step(4);
+        r.Campaign = "sw-2"; r.Step(4);
+        Check(File.ReadAllText(two) == secondText, "another campaign loaded in the same hosting session: its file keeps its own entries only (" + File.ReadAllText(two).Trim().Replace("\n", " / ").Replace("\t", " -> ") + ")");
+        Check(File.ReadAllText(one) == firstText, "the first campaign's file is untouched by the switch");
+        Check(r.HG.Logs.Any(l => l.StartsWith("Co-op: another campaign was loaded")), "the log says that the other campaign's memory was set aside");
+        Session p = r.Client("Pat", "k-p");
+        r.Until(() => p.Welcomed, 10); r.Step(3);
+        Check(r.H.OwnerOf("u-linzi") == p.LocalId && r.H.OwnerOf("u-amiri") == Session.HostId, "a player known in both campaigns gets the second campaign's character (linzi " + r.H.OwnerOf("u-linzi") + ", amiri " + r.H.OwnerOf("u-amiri") + ")");
+
+        // back to the first campaign with the player in: that file's entry comes before what they hold from the other campaign
+        r.Campaign = "sw-1"; r.Step(4);
+        Check(r.H.OwnerOf("u-amiri") == p.LocalId && r.H.OwnerOf("u-linzi") == Session.HostId, "a joined player gets what the newly loaded campaign's file says, not what they held in the other one (amiri " + r.H.OwnerOf("u-amiri") + ", linzi " + r.H.OwnerOf("u-linzi") + ")");
+        Check(File.ReadAllText(one) == firstText && File.ReadAllText(two) == secondText, "and neither file has changed by switching back");
+
+        // a player who left during the first campaign is not written into the second one's file
+        Session d = r.Client("Dana", "k-d");
+        r.Until(() => d.Welcomed, 10); r.Step(1);
+        r.H.Assign("u-main", d.LocalId); r.Step(3);
+        d.Stop(); r.All.Remove(d);
+        r.Until(() => r.H.Players.Count == 2, 30); r.Step(3);
+        bool kept = PartyMemory.Parse(File.ReadAllText(one)).ContainsKey("k-d|Dana");
+        r.Campaign = "sw-2"; r.Step(4);
+        Check(kept && !PartyMemory.Parse(File.ReadAllText(two)).ContainsKey("k-d|Dana") && PartyMemory.Parse(File.ReadAllText(one)).ContainsKey("k-d|Dana"),
+            "a player who left in one campaign stays in that campaign's file and is not carried into the other (" + kept + ")");
         r.StopAll();
     }
 }
