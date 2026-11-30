@@ -2,6 +2,26 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-29 (night) — known gaps closed in code (0.6.1)
+
+Five helpers, merged:
+- **vendorprice:** prices in Kingmaker depend only on item cost (with charges), the vendor's price component and two
+  modifiers set by story actions; the host now works out player 2's deal itself, uses its own figure and tells
+  player 2 when it differs (refuses if they can't pay it).
+- **kingdom:** `story.kingdom` is corrected in place when only plain values differ (turn, build points, unrest,
+  name, day, stats, trimmed finished events). Events, projects, buildings, regions, resources and advisors still
+  load the host's save (their changes run actions or facts).
+- **tbmore:** player 2's delay relayed to the host; surprise-round flags copied and round 0 followed; auto-end-turn
+  setting compared at join; no AI planning on a turn player 2's copy holds for the host.
+- **lootwin:** player 2's open loot window refreshed in place with the game's own RefreshAllSlots (closed with a
+  message if that fails); takes from a stale slot refused cleanly; dropped-loot bags made on the host only and
+  copied to player 2 under the host's id.
+- **itemstate:** charges, identified and non-removable copied per item (inventory, worn, shared stash), new non-story
+  state-check key `items.state`; player 2's own charge use held until the host's figure arrives.
+
+Tests: 644 checks; ALL, P2P, BOT, LAG, LEAVE, PORTRAITS, RECOVER, FEEDBACK, LANES, TIME, PHASES and KINGDOM suites
+passed. Both builds pass. Nothing from rounds 3–5 has run in the game yet.
+
 ## 2026-11-29 (late evening) — round 4 merged: bugs from the first session, structural changes 2, 1A, 5, 6
 
 Seven helpers, merged into 0.6.0 (protocol 17):
