@@ -436,6 +436,7 @@ namespace KingmakerCoop
                 return;
             }
             float now = Time.realtimeSinceStartup;
+            if (_stashPuts.Count > 0)   // #152: no query over an empty table every frame
             foreach (var kv in _stashPuts.Where(p => now - p.Value.At > StashPutHold).ToList())
             {
                 _stashPuts.Remove(kv.Key);

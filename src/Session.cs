@@ -2784,6 +2784,14 @@ namespace KingmakerCoop
             return names;
         }
 
+        static readonly List<string> NobodyLoading = new List<string>();
+
+        bool AnyoneLoading()
+        {
+            foreach (KeyValuePair<int, bool> kv in _connLoading) if (kv.Value) return true;
+            return false;
+        }
+
         void LoadPauseTick()
         {
             if (Mode != SessionMode.Host) return;
@@ -2796,7 +2804,8 @@ namespace KingmakerCoop
                 _loadLastPaused = paused;
                 if (_loadPauseOwned && !paused) _loadPauseOwned = false;
             }
-            List<string> loading = LoadingPlayers();
+            // Nobody loading (the usual frame): no list, no sort (#152). NobodyLoading is only ever read.
+            List<string> loading = AnyoneLoading() ? LoadingPlayers() : NobodyLoading;
             bool combat = false;
             if (InCombat != null) { try { combat = InCombat(); } catch (Exception) { combat = false; } }
             bool wanted = FeatureSwitches.On(FeatureSwitches.PauseLoad) && (combat ? PauseForLoadingInCombat : PauseForLoadingOutOfCombat);
@@ -3429,6 +3438,8 @@ namespace KingmakerCoop
         }
 
         /// <summary>Every frame while connected: keep-alives, and noticing silence.</summary>
+        readonly List<int> _leaveSilent = new List<int>(), _leaveUnheard = new List<int>();   // LeaveTick's reused lists (#152)
+
         void LeaveTick(float dt)
         {
             _aliveTimer += dt;
@@ -3438,18 +3449,29 @@ namespace KingmakerCoop
                 if (inGame && _sentAliveInGame == false) _backInGameAt = _now;   // just out of a loading screen: count silence from here
                 if (_connToPlayer.Count > 0 && (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame || ActivityDue())) SendAlive(inGame);
                 StrangersTick();
-                foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
+                // No copy of the table per frame (#152): the silent ones (rare) are collected in a reused list and
+                // dropped after the loop, because dropping changes the table.
+                _leaveSilent.Clear();
+                foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
                 {
                     double heard;
-                    if (!_heardFrom.TryGetValue(kv.Key, out heard)) { _heardFrom[kv.Key] = _now; continue; }
+                    if (!_heardFrom.TryGetValue(kv.Key, out heard)) { _leaveUnheard.Add(kv.Key); continue; }
                     bool loading;
                     _connLoading.TryGetValue(kv.Key, out loading);
                     // While the host itself is loading, the others usually are too (an area change, a save handed out).
                     double limit = loading || !inGame || _awaitingReady.Contains(kv.Value.Id) ? PlayerLostLoadingSeconds : PlayerLostSeconds;
                     if (_now - Math.Max(heard, _backInGameAt) <= limit) continue;
-                    DropPlayer(kv.Key, "no word from them for " + (int)(_now - heard) + " s");
-                    _net.Disconnect(kv.Key);
+                    _leaveSilent.Add(kv.Key);
                 }
+                if (_leaveUnheard.Count > 0) { foreach (int conn in _leaveUnheard) _heardFrom[conn] = _now; _leaveUnheard.Clear(); }
+                foreach (int conn in _leaveSilent)
+                {
+                    double heard;
+                    if (!_connToPlayer.ContainsKey(conn) || !_heardFrom.TryGetValue(conn, out heard)) continue;   // went with an earlier drop
+                    DropPlayer(conn, "no word from them for " + (int)(_now - heard) + " s");
+                    _net.Disconnect(conn);
+                }
+                _leaveSilent.Clear();
                 return;
             }
             if (Mode != SessionMode.Client) return;
@@ -3790,6 +3812,8 @@ namespace KingmakerCoop
 
         // ---- every frame
 
+        SessionPhase _phaseNameOf; string _phaseName;
+
         void RecoverTick()
         {
             if (Mode == SessionMode.Host) { HostReadySaveTick(); PartyMemoryTick(); return; }
@@ -3807,7 +3831,9 @@ namespace KingmakerCoop
             else if (_catchUp == CatchUpPhase.Verifying && _now - _checkAskedAt > 6) AskCheck();
 
             string light = LightCode();
-            string phaseName = _phase.Current.ToString();
+            // The phase's name is made when the phase changes, not every frame (#152).
+            if (_phaseNameOf != _phase.Current || _phaseName == null) { _phaseNameOf = _phase.Current; _phaseName = _phaseNameOf.ToString(); }
+            string phaseName = _phaseName;
             if ((light != _lightSent || phaseName != _phaseSent) && _now - _lightSentAt >= 2)
             {
                 _lightSent = light; _lightSentAt = _now; _phaseSent = phaseName;
@@ -4668,6 +4694,14 @@ namespace KingmakerCoop
             return SessionPhase.InStep;
         }
 
+        static readonly string[] _theyReport = new string[64];
+        static string TheyReport(SessionPhase reported)
+        {
+            int i = (int)reported;
+            if (i < 0 || i >= _theyReport.Length) return "they report " + reported;
+            return _theyReport[i] ?? (_theyReport[i] = "they report " + reported);
+        }
+
         /// <summary>Host: a player's phase as the host sees it: its own part first (a save due, sent, being loaded), then what the player reported.</summary>
         SessionPhase DerivePlayerPhase(int conn, PlayerInfo player, out string why)
         {
@@ -4685,8 +4719,9 @@ namespace KingmakerCoop
             SessionPhase reported;
             if (_reportedPhase.TryGetValue(player.Id, out reported))
             {
-                if (PhaseRules.IsLoading(reported)) { why = "they report " + reported; return SessionPhase.PlayerLoading; }
-                why = "they report " + reported; return reported;
+                // The text is the same every time for a phase: made once (#152; this runs twice a frame per player).
+                why = TheyReport(reported);
+                return PhaseRules.IsLoading(reported) ? SessionPhase.PlayerLoading : reported;
             }
             why = "in the game (they have not reported a phase)";
             return SessionPhase.InStep;
@@ -4729,11 +4764,22 @@ namespace KingmakerCoop
             {
                 if (_welcomed || _incomingSave != null || _catchUp != CatchUpPhase.Idle || _loadingHostSave || _hostConn >= 0)
                     PhaseWarn("host-client", "the host holds client-only state");
-                var ids = new HashSet<int>(_connToPlayer.Values.Select(p => p.Id));
-                if (_awaitingReady.Any(id => !ids.Contains(id)) || _joining.Any(id => !ids.Contains(id)) || _playerPhases.Keys.Any(id => !ids.Contains(id)))
-                    PhaseWarn("strangers", "the host waits for, or tracks, a player who is not joined");
-                if (_joining.Any(id => _awaitingReady.Contains(id))) PhaseWarn("joining-awaited", "a player counts as joining and as loading the last save at once");
+                // Plain loops (#152): this runs every frame, and a set plus three closures a frame was most of the
+                // host's quiet-frame garbage. At most eight players, so the nested loop is cheaper than a set.
+                bool strangers = false, both = false;
+                foreach (int id in _awaitingReady) if (!IsJoinedId(id)) { strangers = true; break; }
+                if (!strangers) foreach (int id in _joining) if (!IsJoinedId(id)) { strangers = true; break; }
+                if (!strangers) foreach (KeyValuePair<int, PhaseMachine> kv in _playerPhases) if (!IsJoinedId(kv.Key)) { strangers = true; break; }
+                if (strangers) PhaseWarn("strangers", "the host waits for, or tracks, a player who is not joined");
+                foreach (int id in _joining) if (_awaitingReady.Contains(id)) { both = true; break; }
+                if (both) PhaseWarn("joining-awaited", "a player counts as joining and as loading the last save at once");
             }
+        }
+
+        bool IsJoinedId(int id)
+        {
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer) if (kv.Value.Id == id) return true;
+            return false;
         }
 
         void PhaseWarn(string key, string text)
