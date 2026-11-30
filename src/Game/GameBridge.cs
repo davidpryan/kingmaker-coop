@@ -430,6 +430,7 @@ namespace KingmakerCoop
                 msg.AbilityGuid = use.Spell.Blueprint.AssetGuid;
                 msg.SpellbookGuid = use.Spell.Spellbook != null ? use.Spell.Spellbook.Blueprint.AssetGuid : "";
 #if !COOP_STUBS
+                msg.SpellbookGuid = SpellcastField(use.Spell, msg.SpellbookGuid);   // thread "spellcast" (#163): metamagic travels in a "spell:" tag; a plain cast is unchanged
                 if (msg.SpellbookGuid == "") msg.SpellbookGuid = ItemTag(unit, use.Spell);
 #endif
                 if (cmd.Target != null && cmd.Target.Unit != null) msg.TargetUnitId = HostId(cmd.Target.Unit);
@@ -533,7 +534,7 @@ namespace KingmakerCoop
 
                 case CommandKind.Ability:
                     AbilityData ability = FindAbility(unit, msg.AbilityGuid, msg.SpellbookGuid);
-                    if (ability == null) { Log(unit.CharacterName + ": could not find ability " + msg.AbilityGuid); FeedbackRefuse(msg, unit.CharacterName + " cannot do that on the host (that spell or ability is not there, or used up)", true); return; }
+                    if (ability == null) { Log(unit.CharacterName + ": could not find ability " + msg.AbilityGuid); FeedbackRefuse(msg, SpellcastRefusal(unit, msg.AbilityGuid) ?? unit.CharacterName + " cannot do that on the host (that spell or ability is not there, or used up)", true); return; }
                     if (target != null) cmd = new UnitUseAbility(ability, new TargetWrapper(target));
                     else if (msg.HasPoint) cmd = new UnitUseAbility(ability, new TargetWrapper(point, unit.Orientation));
                     break;
@@ -621,6 +622,7 @@ namespace KingmakerCoop
         {
 #if !COOP_STUBS
             if (IsItemTag(spellbookGuid)) return FindItemAbility(unit, abilityGuid, spellbookGuid);
+            { AbilityData tagged; if (SpellcastFind(unit, abilityGuid, ref spellbookGuid, out tagged)) return tagged; }   // thread "spellcast" (#163)
 #endif
             if (string.IsNullOrEmpty(spellbookGuid))
             {
@@ -2649,6 +2651,7 @@ namespace KingmakerCoop
             { string localrefuse = LocalRefuseBotAction(w, session); if (localrefuse != null) return localrefuse; }   // thread "localrefuse" (#38)
             { string castcheck = CastcheckBotAction(w, session); if (castcheck != null) return castcheck; }   // thread "castcheck" (#89)
             { string clog = ClogBotAction(w, session); if (clog != null) return clog; }   // thread "clog" (#91)
+            { string spellcast = SpellcastBotAction(w, session); if (spellcast != null) return spellcast; }   // thread "spellcast" (#163)
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;
