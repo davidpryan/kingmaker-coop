@@ -1181,6 +1181,7 @@ namespace KingmakerCoop
                 state.Items.TryGetValue(guid, out n);
                 state.Items[guid] = n + item.Count;
             }
+            SelltableCountInto(state.Items);   // #39: the sell table is still the party's until the deal
             return state;
         }
 
@@ -2626,6 +2627,7 @@ namespace KingmakerCoop
             { string ids = IdsBotAction(w); if (ids != null) return ids; }
             { string kingdom = KingdomBotAction(w); if (kingdom != null) return kingdom; }
             { string toggles = TogglesBotAction(w); if (toggles != null) return toggles; }
+            { string selltable = SelltableBotAction(w); if (selltable != null) return selltable; }
 
             if (w[0] == "take-all")
             {

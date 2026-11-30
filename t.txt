@@ -42,8 +42,8 @@ ok   host runs enemy orders
 ok   client's own enemy AI order is cancelled
 ok   host's enemy order is replayed on clients
 ok   unsynced enemy order kinds still only run on host
-ok   sending with no saves is reported (No save files found in /tmp/cooptest-cdac71b25f0c4abeb9bf903fab099f54/host)
-ok   host picks its newest save and finishes sending (Sent 'Quick.zks' (524 KB, saved 01:25:59) to 2 player(s).)
+ok   sending with no saves is reported (No save files found in /tmp/cooptest-3e7288851966455d857fb4281d9c8162/host)
+ok   host picks its newest save and finishes sending (Sent 'Quick.zks' (524 KB, saved 01:45:24) to 2 player(s).)
 ok   save arrives intact on both clients
 ok   client loads it straight away, no leftovers
 ok   corrections skipped and warning raised when areas differ
@@ -68,7 +68,7 @@ ok   but is after a minute, still without a reload
 ok   no notes once the values agree again ()
 ok   markers are numbered and written to the log
 ok   after a stall the newest correction is applied in one step
-ok   travel: host saves at once, clients load automatically (Sent 'Auto_1.zks' (0 KB, saved 01:26:26) to 2 player(s).)
+ok   travel: host saves at once, clients load automatically (Sent 'Auto_1.zks' (0 KB, saved 01:45:51) to 2 player(s).)
 ok   ordinary play, with clocks half an hour apart, causes no reload
 ok   a conversation that changes nothing costs no reload
 ok   nothing is sent while the conversation is still running
@@ -170,7 +170,7 @@ ok   and hosts the next run too, after both left the session (Host/Client)
 ok   a long run is under way (the client is in the game; starting the script)
 ok   the stale run is abandoned when a newer one is waiting (run r3 stopped early: 0 passed, 0 failed)
 ok   and the newer run starts and finishes, with the same host (run r4 finished: 1 passed, 0 failed)
-ok   'scenarios: a,b,c' runs the scenario files one after another, with an id from the file's time (run scenarios-20261130-072746 finished: 9 passed, 2 failed)
+ok   'scenarios: a,b,c' runs the scenario files one after another, with an id from the file's time (run scenarios-20261130-074712 finished: 9 passed, 2 failed)
 ok   the combined result names each scenario's count (SCENARIO alpha: 3 passed, 0 failed | SCENARIO beta: 6 passed, 1 failed | SCENARIO nosuch: 0 passed, 1 failed)
 ok   expect-same compares the host's and the client's newest results
 ok   a missing scenario file is a failed step
@@ -206,7 +206,7 @@ ok   [150+-50 ms, 5% loss] loot the host cannot find still disappears after the 
 ok   [150+-50 ms, 5% loss] a story flag set with an urgent state check is copied, without asking for a save
 ok   [150+-50 ms, 5% loss] a joiner with another game release is refused, and both sides say why (Host refused: game version differs (Carl has 2.1.5, the host has 2.1.7). Saves of one version do not load the same in another: update both games to the same version, then join again.)
 ok   [150+-50 ms, 5% loss] clients notice the host leaving
-ok   [150+-50 ms, 5% loss] travel: one save, every client loads it (Sent 'Auto_1.zks' (0 KB, saved 01:27:51) to 2 player(s).)
+ok   [150+-50 ms, 5% loss] travel: one save, every client loads it (Sent 'Auto_1.zks' (0 KB, saved 01:47:16) to 2 player(s).)
 ok   [150+-50 ms, 5% loss] ordinary play costs no reload
 ok   [150+-50 ms, 5% loss] a conversation that changes the story: one save (1)
 ok   [150+-50 ms, 5% loss] a level-up: one save
@@ -220,9 +220,9 @@ ok   [150+-50 ms, 5% loss] the newest existing save is sent after the wait (1)
 ok   [150+-50 ms, 5% loss] and only once
 ok   [150+-50 ms, 5% loss] a stuck client gets the newest existing save during the fight (2)
 ok   [150+-50 ms, 5% loss] a client's deal does not flicker back while the host's figures catch up (early False, later False)
-ok   [150+-50 ms, 5% loss] a 5 MB save arrives intact over TCP (0.9 s)
+ok   [150+-50 ms, 5% loss] a 5 MB save arrives intact over TCP (0.8 s)
 ok   [150+-50 ms, 5% loss] joined through the (fake) Steam lobby with the delay (Joined)
-ok   [150+-50 ms, 5% loss] a 5 MB save arrives intact over Steam pieces with refused sends (7.4 s)
+ok   [150+-50 ms, 5% loss] a 5 MB save arrives intact over Steam pieces with refused sends (7.3 s)
 ok   [300+-100 ms, 10% loss] both clients join (Joined / Joined)
 ok   [300+-100 ms, 10% loss] different DLC, mod version and build suffix: joined, with a warning on both sides (Bob differs from the host - game version 2.1.7 (other build) vs host 2.1.7; co-op mod 0.9.1 vs host 0.9.0; DLC only the host has: Varnhold (on Bob's copy: Varnhold's Lot campaign saves are not loaded; that DLC's spells, portraits, camp roles and kingdom buildings are locked there, and DLC items the host has are copied as they are). Expect things to drift apart until these match.)
 ok   [300+-100 ms, 10% loss] the DLC warning says what differs on the copy without it (Bob differs from the host - game version 2.1.7 (other build) vs host 2.1.7; co-op mod 0.9.1 vs host 0.9.0; DLC only the host has: Varnhold (on Bob's copy: Varnhold's Lot campaign saves are not loaded; that DLC's spells, portraits, camp roles and kingdom buildings are locked there, and DLC items the host has are copied as they are). Expect things to drift apart until these match.)
@@ -239,7 +239,7 @@ ok   [300+-100 ms, 10% loss] loot the host cannot find still disappears after th
 ok   [300+-100 ms, 10% loss] a story flag set with an urgent state check is copied, without asking for a save
 ok   [300+-100 ms, 10% loss] a joiner with another game release is refused, and both sides say why (Host refused: game version differs (Carl has 2.1.5, the host has 2.1.7). Saves of one version do not load the same in another: update both games to the same version, then join again.)
 ok   [300+-100 ms, 10% loss] clients notice the host leaving
-ok   [300+-100 ms, 10% loss] travel: one save, every client loads it (Sent 'Auto_1.zks' (0 KB, saved 01:28:16) to 2 player(s).)
+ok   [300+-100 ms, 10% loss] travel: one save, every client loads it (Sent 'Auto_1.zks' (0 KB, saved 01:47:41) to 2 player(s).)
 ok   [300+-100 ms, 10% loss] ordinary play costs no reload
 ok   [300+-100 ms, 10% loss] a conversation that changes the story: one save (1)
 ok   [300+-100 ms, 10% loss] a level-up: one save
@@ -253,9 +253,9 @@ ok   [300+-100 ms, 10% loss] the newest existing save is sent after the wait (1)
 ok   [300+-100 ms, 10% loss] and only once
 ok   [300+-100 ms, 10% loss] a stuck client gets the newest existing save during the fight (2)
 ok   [300+-100 ms, 10% loss] a client's deal does not flicker back while the host's figures catch up (early False, later False)
-ok   [300+-100 ms, 10% loss] a 5 MB save arrives intact over TCP (1.2 s)
+ok   [300+-100 ms, 10% loss] a 5 MB save arrives intact over TCP (1.0 s)
 ok   [300+-100 ms, 10% loss] joined through the (fake) Steam lobby with the delay (Joined)
-ok   [300+-100 ms, 10% loss] a 5 MB save arrives intact over Steam pieces with refused sends (8.0 s)
+ok   [300+-100 ms, 10% loss] a 5 MB save arrives intact over Steam pieces with refused sends (7.5 s)
 LAG ALL PASSED
 ok   goodbye message survives encode/decode as type 20
 ok   a goodbye with no reason decodes
@@ -263,14 +263,14 @@ ok   the player key travels in Hello
 ok   a Hello without the key (older build) still decodes
 ok   joined; Amiri is the client's, the Baron is not
 ok   keep-alives never reach the game layer
-ok   after a few quiet seconds the window says so, and nothing else changes yet (No word from the host for 10 s; waiting up to 30 s before playing on alone.)
-ok   about 30 s of silence: the client counts the host as gone and says it is reconnecting (Client, Lost connection to the host ? trying to reconnect (attempt 1). Meanwhile your characters are yours to control.)
+ok   after a few quiet seconds the window says so, and nothing else changes yet (No word from the host for 9 s; waiting up to 30 s before playing on alone.)
+ok   about 30 s of silence: the client counts the host as gone and says it is reconnecting (Offline, Lost connection to the host ? trying to reconnect (no word from the host for 30 s). Your characters are under your control again; you can keep playing or save.)
 ok   meanwhile no host corrections, and every character obeys this player again
 ok   the host takes Amiri back and says so (Cleo left the session (the connection closed). Amiri is under your control again; if Cleo rejoins, they get it back.)
 ok   it reconnects by itself (1 attempt(s); Back in the session (reconnected after 1 attempt). Your characters are handed over again as before.)
 ok   the returning player gets Amiri back (Cleo is back: Amiri is theirs again.)
 ok   and is listed once, under the same name
-ok   a host that said it is loading may be silent for a minute (No word from the host for 61 s (it said it is loading); waiting up to 240 s before playing on alone.)
+ok   a host that said it is loading may be silent for a minute (No word from the host for 60 s (it said it is loading); waiting up to 240 s before playing on alone.)
 ok   when it speaks again the notice goes away
 ok   a client quiet for 40 s is still in (2)
 ok   quiet for 45 s: the host drops them and takes Linzi back (Dana left the session (no word from them for 45 s). Linzi is under your control again; if Dana rejoins, they get it back.)
@@ -379,8 +379,8 @@ ok   a catch-up can be asked for directly
 ok   with belongings not shared, inventory, equipment and flags are left out of the catch-up
 ok   a 'stuck' request skips the catch-up
 ok   [lag 150+-50 ms, 5% loss] light: yellow until the first state check, then green (Co-op client | 0 ms | no state check yet)
-ok   [lag 150+-50 ms, 5% loss] light: green and 'in step' on the client (Co-op client | 763 ms | in step)
-ok   [lag 150+-50 ms, 5% loss] light: green on the host, with the number of players (Co-op host | 998 ms | 1 joined | in step)
+ok   [lag 150+-50 ms, 5% loss] light: green and 'in step' on the client (Co-op client | 937 ms | in step)
+ok   [lag 150+-50 ms, 5% loss] light: green on the host, with the number of players (Co-op host | 1068 ms | 1 joined | in step)
 ok   [lag 150+-50 ms, 5% loss] light: nothing to show offline
 ok   [lag 150+-50 ms, 5% loss] no automatic catch-up while the party is fighting
 ok   [lag 150+-50 ms, 5% loss] a value that differs in 3 checks in a row is caught up from the host's state package (applied 6011 values)
@@ -389,8 +389,8 @@ ok   [lag 150+-50 ms, 5% loss] and no save was made or loaded (State check: in s
 ok   [lag 150+-50 ms, 5% loss] after two failed checks in a row both copies wrote a difference report (1/1)
 ok   [lag 150+-50 ms, 5% loss] the client says it is in step again without a reload
 ok   [lag 150+-50 ms, 5% loss] a catch-up that does not help is reported, and the automatic path never loads a save
-ok   [lag 150+-50 ms, 5% loss] light: red while the same value keeps differing (Co-op client | 363 ms | 1 difference)
-ok   [lag 150+-50 ms, 5% loss] light: the host sees it too (Co-op host | 380 ms | 1 joined | Cleo 1 differ)
+ok   [lag 150+-50 ms, 5% loss] light: red while the same value keeps differing (Co-op client | 534 ms | 1 difference)
+ok   [lag 150+-50 ms, 5% loss] light: the host sees it too (Co-op host | 538 ms | 1 joined | Cleo 1 differ)
 ok   [lag 150+-50 ms, 5% loss] the button asks for the host's state first (Catching up with the host's current state (its save only if that is not enough)...)
 ok   [lag 150+-50 ms, 5% loss] and loads the host's save when that was not enough (1 fallback, 1 load)
 ok   [lag 150+-50 ms, 5% loss] the button settles a difference without a save when the catch-up mends it (Caught up with the host without a reload.)
@@ -460,12 +460,12 @@ ok   two clients joined over a 1 MB/s link (Joined, Joined)
 ok   the 5 MB save arrives intact at both (5.3 s)
 ok   and the link's speed really held it back (5.3 s for 5120 KB at 1024 KB/s)
 ok   a host pause sent 1 s into the save reaches both clients within one slice + latency (0.25 s, bound 0.38 s)
-ok   a client's order relayed by the host during the save reaches the other client without waiting for it (0.35 s)
-ok   a conversation step sent during the save arrives within one slice + latency, long before the save ends (0.15 s)
+ok   a client's order relayed by the host during the save reaches the other client without waiting for it (0.40 s)
+ok   a conversation step sent during the save arrives within one slice + latency, long before the save ends (0.20 s)
 ok   the save is paced: at most 448 KB queued in the bulk lanes at any time (limit 512 KB, plus a piece still on its way through the inner transport)
 ok   the host's summaries that overtake the save are not judged before it is loaded: no difference reported, no repair or resync asked
 ok   after loading, the client is in step (State check: in step with the host (6 values))
-ok   the host says the save was sent once the lane is empty (Sent 'Big.zks' (5120 KB, saved 01:29:02) to 2 player(s).)
+ok   the host says the save was sent once the lane is empty (Sent 'Big.zks' (5120 KB, saved 01:48:27) to 2 player(s).)
 ok   a bulk game message to one player is accepted
 ok   bulk game messages reach the right players, in order, and a small one sent after them overtakes them (A: lanes.small#3 lanes.test#2; B: lanes.small#3 lanes.test#1 lanes.test#2)
 ok   a client's bulk game message reaches the host
@@ -538,14 +538,14 @@ ok   [no lag] and in step again once it is gone (State check: in step with the h
 ok   [no lag] a value that never settles is still reported every few checks
 ok   [no lag] a story key that just changed is judged at once, not left out
 ok   [150+-50 ms] the client joins (Joined)
-ok   [150+-50 ms] the client measures the round trip to the host (377 ms, network 300 ms)
-ok   [150+-50 ms] the host measures it per player, and its worst is that (346 ms)
+ok   [150+-50 ms] the client measures the round trip to the host (382 ms, network 300 ms)
+ok   [150+-50 ms] the host measures it per player, and its worst is that (357 ms)
 ok   [150+-50 ms] allowances grow with the round trip, within bounds
 ok   [150+-50 ms] the client knows its game clock is 3 s ahead (3.01)
 ok   [150+-50 ms] keep-alives with clocks still never reach the game layer
-ok   [150+-50 ms] net stats line (rtt=377ms jitter=77ms settle-window=1.5s clock-offset=+3.01s unsettled-last=0 unsettled-total=0 snapshots-out-of-order=0)
+ok   [150+-50 ms] net stats line (rtt=382ms jitter=75ms settle-window=1.5s clock-offset=+3.01s unsettled-last=0 unsettled-total=0 snapshots-out-of-order=0)
 ok   [150+-50 ms] following, the client's clock comes within 0.3 s of the host's in 40 s and never goes back (0.07 s)
-ok   [150+-50 ms] a client clock running 5% slow is kept within 0.6 s (-0.32 s)
+ok   [150+-50 ms] a client clock running 5% slow is kept within 0.6 s (-0.29 s)
 ok   [150+-50 ms] five minutes behind is not eased (-300.0 s)
 ok   [150+-50 ms] starts in step (State check: in step with the host (6 values))
 ok   [150+-50 ms] a value that changed on the host just before its check, and here a moment later, is never reported (4 left out as settling)
@@ -561,7 +561,7 @@ ok   [300+-100 ms] allowances grow with the round trip, within bounds
 ok   [300+-100 ms] the client knows its game clock is 3 s ahead (2.98)
 ok   [300+-100 ms] keep-alives with clocks still never reach the game layer
 ok   [300+-100 ms] net stats line (rtt=645ms jitter=121ms settle-window=1.9s clock-offset=+2.98s unsettled-last=0 unsettled-total=0 snapshots-out-of-order=0)
-ok   [300+-100 ms] following, the client's clock comes within 0.3 s of the host's in 40 s and never goes back (0.03 s)
+ok   [300+-100 ms] following, the client's clock comes within 0.3 s of the host's in 40 s and never goes back (0.02 s)
 ok   [300+-100 ms] a client clock running 5% slow is kept within 0.6 s (-0.43 s)
 ok   [300+-100 ms] five minutes behind is not eased (-300.0 s)
 ok   [300+-100 ms] starts in step (State check: in step with the host (6 values))
@@ -573,7 +573,7 @@ ok   [300+-100 ms] a value that never settles is still reported every few checks
 ok   [300+-100 ms] a story key that just changed is judged at once, not left out
 TIME ALL PASSED
 ok   [phases] the flows of all earlier suites made no impossible phase change and broke no phase rule (0 impossible, 0 warnings)
-phase changes seen in the earlier suites: AtMenuWaitingForSave -> Leaving x1; AtMenuWaitingForSave -> ReceivingSave x4; AtMenuWaitingForSave -> Settling x9; AwaitingWelcome -> AtMenuWaitingForSave x4; AwaitingWelcome -> InStep x65; AwaitingWelcome -> Leaving x2; CatchingUp -> InStep x10; CatchingUp -> Resyncing x4; Connecting -> AwaitingWelcome x71; Connecting -> Leaving x5; HostLoading -> Hosting x2; Hosting -> HostLoading x2; Hosting -> Leaving x54; InStep -> AtMenuWaitingForSave x3; InStep -> CatchingUp x14; InStep -> Leaving x59; InStep -> OtherArea x7; InStep -> ReceivingSave x23; InStep -> Repairing x10; InStep -> Resyncing x81; InStep -> StoryBusy x3; Leaving -> Offline x133; Leaving -> Reconnecting x4; LoadingHostSave -> Leaving x6; LoadingHostSave -> OtherArea x2; LoadingHostSave -> Settling x94; Offline -> Connecting x76; Offline -> Hosting x55; Offline -> Reconnecting x6; OtherArea -> Leaving x1; OtherArea -> ReceivingSave x8; OtherArea -> Settling x1; ReceivingSave -> InStep x1; ReceivingSave -> LoadingHostSave x102; Reconnecting -> InStep x4; Reconnecting -> Leaving x4; Reconnecting -> Offline x2; Repairing -> InStep x9; Repairing -> Resyncing x1; Resyncing -> InStep x18; Resyncing -> Leaving x2; Resyncing -> ReceivingSave x66; Settling -> AtMenuWaitingForSave x7; Settling -> InStep x91; Settling -> Leaving x3; Settling -> OtherArea x1; Settling -> ReceivingSave x2; StoryBusy -> InStep x3; host view: CatchingUp -> InStep x10; host view: CatchingUp -> Resyncing x4; host view: InStep -> CatchingUp x14; host view: InStep -> Leaving x59; host view: InStep -> OtherArea x6; host view: InStep -> PlayerLoading x3; host view: InStep -> Repairing x10; host view: InStep -> Resyncing x70; host view: InStep -> SendingSave x24; host view: InStep -> StoryBusy x3; host view: Joining -> Leaving x1; host view: Joining -> SendingSave x5; host view: Offline -> InStep x68; host view: Offline -> Joining x6; host view: OtherArea -> Leaving x1; host view: OtherArea -> SendingSave x7; host view: OtherArea -> Settling x1; host view: PlayerLoading -> InStep x1; host view: PlayerLoading -> Leaving x7; host view: PlayerLoading -> OtherArea x3; host view: PlayerLoading -> Settling x102; host view: Repairing -> InStep x9; host view: Repairing -> Resyncing x1; host view: Resyncing -> InStep x10; host view: Resyncing -> Leaving x2; host view: Resyncing -> SendingSave x65; host view: SendingSave -> PlayerLoading x103; host view: Settling -> InStep x89; host view: Settling -> Leaving x3; host view: Settling -> PlayerLoading x7; host view: Settling -> Resyncing x2; host view: Settling -> SendingSave x2; host view: StoryBusy -> InStep x3
+phase changes seen in the earlier suites: AtMenuWaitingForSave -> Leaving x1; AtMenuWaitingForSave -> ReceivingSave x4; AtMenuWaitingForSave -> Settling x9; AwaitingWelcome -> AtMenuWaitingForSave x4; AwaitingWelcome -> InStep x65; AwaitingWelcome -> Leaving x2; CatchingUp -> InStep x10; CatchingUp -> Resyncing x4; Connecting -> AwaitingWelcome x71; Connecting -> Leaving x5; HostLoading -> Hosting x2; Hosting -> HostLoading x2; Hosting -> Leaving x54; InStep -> AtMenuWaitingForSave x3; InStep -> CatchingUp x14; InStep -> Leaving x59; InStep -> OtherArea x7; InStep -> ReceivingSave x23; InStep -> Repairing x10; InStep -> Resyncing x81; InStep -> StoryBusy x3; Leaving -> Offline x133; Leaving -> Reconnecting x4; LoadingHostSave -> Leaving x6; LoadingHostSave -> OtherArea x2; LoadingHostSave -> Settling x94; Offline -> Connecting x76; Offline -> Hosting x55; Offline -> Reconnecting x6; OtherArea -> Leaving x1; OtherArea -> ReceivingSave x8; OtherArea -> Settling x1; ReceivingSave -> InStep x1; ReceivingSave -> LoadingHostSave x102; Reconnecting -> InStep x4; Reconnecting -> Leaving x4; Reconnecting -> Offline x2; Repairing -> InStep x9; Repairing -> Resyncing x1; Resyncing -> InStep x18; Resyncing -> Leaving x2; Resyncing -> ReceivingSave x66; Settling -> AtMenuWaitingForSave x7; Settling -> InStep x91; Settling -> Leaving x3; Settling -> OtherArea x1; Settling -> ReceivingSave x2; StoryBusy -> InStep x3; host view: CatchingUp -> InStep x10; host view: CatchingUp -> Resyncing x3; host view: InStep -> CatchingUp x13; host view: InStep -> Leaving x59; host view: InStep -> OtherArea x6; host view: InStep -> PlayerLoading x3; host view: InStep -> Repairing x10; host view: InStep -> Resyncing x68; host view: InStep -> SendingSave x24; host view: InStep -> StoryBusy x3; host view: Joining -> Leaving x1; host view: Joining -> SendingSave x5; host view: Offline -> InStep x68; host view: Offline -> Joining x6; host view: OtherArea -> Leaving x1; host view: OtherArea -> SendingSave x7; host view: OtherArea -> Settling x1; host view: PlayerLoading -> InStep x1; host view: PlayerLoading -> Leaving x7; host view: PlayerLoading -> OtherArea x3; host view: PlayerLoading -> Settling x102; host view: Repairing -> InStep x9; host view: Repairing -> Resyncing x1; host view: Resyncing -> InStep x7; host view: Resyncing -> Leaving x2; host view: Resyncing -> SendingSave x65; host view: SendingSave -> PlayerLoading x103; host view: Settling -> InStep x89; host view: Settling -> Leaving x3; host view: Settling -> PlayerLoading x7; host view: Settling -> Resyncing x2; host view: Settling -> SendingSave x2; host view: StoryBusy -> InStep x3
 ok   [phases] table: the usual way in (connect, let in, save, load, settle, play) and out (leave) is allowed
 ok   [phases] table: before the welcome nothing is received or asked for, and nobody plays along without being let in
 ok   [phases] table: connecting, waiting for the welcome and reconnecting count as still joining (orders run locally then, nothing is sent)
@@ -722,10 +722,10 @@ ok   [precheck] (lag) both pressing at once ends once on each copy, well within 
 ok   [precheck] (lag) a copy that does not answer is waited for
 ok   [precheck] (lag) then the check ends with 'no answer' (Fix: no answer from C)
 PRECHECK PASSED
-ok   every switch is on by default (all 25 on)
+ok   every switch is on by default (all 26 on)
 ok   each switch has a unique name and says which copy it acts on
 ok   an unknown name counts as on (a guard never switches a part off by mistake)
-ok   the file is read: name=on|off, any case, comments and blanks allowed (2 of 25 off: glide, stash)
+ok   the file is read: name=on|off, any case, comments and blanks allowed (2 of 26 off: glide, stash)
 ok   unknown names, unreadable values and broken lines are reported and ignored (line 4: unknown switch 'nope'; line 5: 'maybe' is not on or off (clock left on); line 7: not name=on|off: 'broken line')
 ok   what the mod writes reads back the same
 ok   no file: everything on, nothing written yet (Co-op: feature switches: all on (no switches.txt yet))
@@ -733,8 +733,8 @@ ok   a change is announced once (Changed), a repeat is not
 ok   the file is written on every change, with every switch
 ok   read again at start: the switches as last left (Co-op: feature switches read from switches.txt: off: traps)
 ok   safe mode: every switch off, each change announced, written
-ok   statehash: opt-in, off by default and not counted as switched off (all 25 on)
-ok   statehash: switched on, named in the summary and written (all 25 on; diagnostics on: statehash)
+ok   statehash: opt-in, off by default and not counted as switched off (all 26 on)
+ok   statehash: switched on, named in the summary and written (all 26 on; diagnostics on: statehash)
 ok   statehash: 'All on' leaves an opt-in switch as it is
 ok   statehash: read back on from the file (Co-op: feature switches read from switches.txt: all on; diagnostics on: statehash)
 ok   statehash: safe mode switches it off too
@@ -743,7 +743,7 @@ ok   statehash: no file: off again (the default)
 ok   with every part on, items.state and areapart are compared
 ok   item states off: items.state is report-only; floors off: areapart too (no catch-up or save for a part that is off)
 ok   difference reports name the switches that are off
-ok   bot: features lists every switch (ok: all 25 on; glide=on refusals=on clock=on settle=on catch...)
+ok   bot: features lists every switch (ok: all 26 on; glide=on refusals=on clock=on settle=on catch...)
 ok   bot: feature glide off switches it off, with a log line (ok: feature glide switched off)
 ok   bot: feature-expect passes and fails as the switch is
 ok   bot: a repeat, an unknown name and a bad value are answered plainly
@@ -844,7 +844,7 @@ ok   [hookcheck] an install failure on a matching game is worded as such (Game b
 ok   [hookcheck] a block switches the part off for this run, says so once (Changed), and writes nothing
 ok   [hookcheck] a second block changes nothing
 ok   [hookcheck] the player's own choice is kept (on); counted as off; not among the player's own off switches
-ok   [hookcheck] summary and list name it (1 of 25 off: turns (off for this run because the game changed: turns))
+ok   [hookcheck] summary and list name it (1 of 26 off: turns (off for this run because the game changed: turns))
 ok   [hookcheck] switching it on is refused for this run
 ok   [hookcheck] the window's and the bot's switch say why
 ok   [hookcheck] bot: feature-expect goes by what the mod does (a blocked part is off)
@@ -910,7 +910,7 @@ ok   rng: a mapped copy renames keys (a client's ids to the host's) and leaves t
 ok   rng: clearing empties the log and counts as a change
 ok   rng: the rng switch exists and is off by default (Co-op: feature switches: all on (no switches.txt yet))
 ok   rng: it is an opt-in: not among the newer features, so 'all on' still says all on
-ok   rng: switched on: the summary and the list say so (all 25 on; diagnostics on: rng)
+ok   rng: switched on: the summary and the list say so (all 26 on; diagnostics on: rng)
 ok   rng: switches.txt lists it while on
 ok   rng: 'All on' leaves it as it is
 ok   rng: safe mode turns it off too
@@ -967,8 +967,8 @@ ok   a long text is cut into parts of at most the given size
 ok   parts in any order (and repeated) wait for the rest
 ok   the last part gives the whole text back
 ok   parts that do not fit are ignored; half-sent texts expire
-info statehash: normalize+hash of 2005 KB of JSON took 357 ms here (canonical 1132 KB)
-ok   a section of 2005 KB is normalized and hashed (357 ms on this machine)
+info statehash: normalize+hash of 2005 KB of JSON took 268 ms here (canonical 1132 KB)
+ok   a section of 2005 KB is normalized and hashed (268 ms on this machine)
 STATEHASH PASSED
 ok   [blackbox] both sides of a lagged session are recorded (Joined)
 ok   [blackbox] Session.Net still shows the transport under the recorder (the lag here)
@@ -977,7 +977,7 @@ ok   [blackbox] both recorders closed when their sessions stopped
 ok   [blackbox] two recordings in the folder (2)
 ok   [blackbox] both read back without problems and end cleanly ()
 ok   [blackbox] every record is read back (host 318/318, client 348/348)
-ok   [blackbox] the header has protocol, mod, game, DLC, role, build fingerprint, start time and switches (format=1 protocol=17 role=client started=2026-11-30T07:29:51.6476560Z startedTicks=639316205916476560 sessionStart=0 lanes=1 pid=2965 mod=0.9.0 game=2.1.7 dlcs=Tieflings,Varnhold mods=TurnBased 1.0.9 switches=all 25 on build=testbuild segment=0)
+ok   [blackbox] the header has protocol, mod, game, DLC, role, build fingerprint, start time and switches (format=1 protocol=17 role=client started=2026-11-30T07:49:17.2368510Z startedTicks=639316217572368510 sessionStart=0 lanes=1 pid=13084 mod=0.9.0 game=2.1.7 dlcs=Tieflings,Varnhold mods=TurnBased 1.0.9 switches=all 26 on build=testbuild segment=0)
 ok   [blackbox] host records carry the player once known (orders from player 1; the Hello before the player had a number)
 ok   [blackbox] no player name is in the recording files ()
 ok   [blackbox] the joiner's Hello carries the same alias in both recordings (P2cdd8587)
@@ -986,7 +986,7 @@ ok   [blackbox] the timeline shows the join, orders, game messages both ways, pa
 ok   [blackbox] filter by topic (     7.550s  [s 7.50]  RECV  <- p0 c1   Game dialog.start dialog=d1  (28 B))
 ok   [blackbox] quiet leaves out snapshots; a time filter cuts the start (76, 174 of 348)
       sample timeline (quiet):
-           0.000s  [s 0.00]  HEADER           header format=1 protocol=17 role=client started=2026-11-30T07:29:51.6476560Z startedTicks=639316205916476560 sessionStart=0 lanes=1 pid=2965 mod=0.9.0 game=2.1.7 dlcs=Tieflings,Varnhold mods=TurnBased 1.0.9 switches=all 25 on build=testbuild segment=0
+           0.000s  [s 0.00]  HEADER           header format=1 protocol=17 role=client started=2026-11-30T07:49:17.2368510Z startedTicks=639316217572368510 sessionStart=0 lanes=1 pid=13084 mod=0.9.0 game=2.1.7 dlcs=Tieflings,Varnhold mods=TurnBased 1.0.9 switches=all 26 on build=testbuild segment=0
            0.050s  [s 0.00]  NET   ** c1      connected 127.0.0.1:61620
            0.050s  [s 0.00]  SEND  -> p0 c1   Hello protocol 17 mod 0.9.0 game 2.1.7 area Oleg  (76 B)
            0.800s  [s 0.75]  RECV  <- p0 c1   Welcome player 1  (6 B)
@@ -1018,16 +1018,16 @@ ok   [blackbox] replayed host: the 10 orders run again in order, after the assig
 ok   [blackbox] replayed host sends the same non-periodic messages in the same order ()
       Host -> player 1: 228 of 228 messages arrived; player -> host: 41 of 43
       One-way delay (clocks aligned by the fastest messages, offset 0.025 s): median 275 ms, 95% 525 ms, max 1175 ms
-      First divergence: client 26.250s: State check: 1 of 6 values differ - gold: host=100 here=99
+      First divergence: client 26.300s: State check: 1 of 6 values differ - gold: host=100 here=99
       Slow messages (1):
         host->client 1175 ms at host 9.000s: Snapshot Oleg 3 units t=9
       State checks that found differences (client time, host time) (2):
-        client 26.250s, host 26.275s: State check: 1 of 6 values differ - gold: host=100 here=99
+        client 26.300s, host 26.325s: State check: 1 of 6 values differ - gold: host=100 here=99
         client 31.500s, host 31.525s: State check: 1 of 6 values differ - gold: host=100 here=99
       
 ok   [blackbox] comparison: every message matched both ways but the last ones sent as the session closed (228/228 down, 41/43 up)
 ok   [blackbox] comparison: delays as simulated (median 275 ms, max 1175 ms for 150+-50 ms and 5% loss)
-ok   [blackbox] comparison: the differing state check is the first divergence (client 26.250s: State check: 1 of 6 values differ - gold: host=100 here=99)
+ok   [blackbox] comparison: the differing state check is the first divergence (client 26.300s: State check: 1 of 6 values differ - gold: host=100 here=99)
 ok   [blackbox] comparison: a message one side sent and the other never got is named first (host 7.000s: the client never got Game dialog.start dialog=d1)
 ok   [blackbox] a cut-off file: every whole record read, the cut one reported (data: cut off at byte 45170 (the last record is incomplete))
 ok   [blackbox] 40 damaged bytes in the middle: the records around them lost, reading resumes after (347 of 348)
@@ -1036,11 +1036,11 @@ ok   [blackbox] replay, timeline and comparison of damaged recordings do not thr
 ok   [blackbox] a transport with a bulk lane keeps it under the recorder
 ok   [blackbox] every message still reaches the transport
 ok   [blackbox] only the newest 3 recordings are kept (3)
-ok   [blackbox] within one recording: the first segment kept, older middle ones deleted at the cap (4 files, 24089 bytes, 7 deleted)
+ok   [blackbox] within one recording: the first segment kept, older middle ones deleted at the cap (4 files, 24092 bytes, 7 deleted)
 ok   [blackbox] the host's same message to two players is stored once and read back twice (201 bytes for 2 x 123)
 ok   [blackbox] a save piece is kept as its length only, a payload over the limit is cut (535 bytes for these 4)
-ok   [blackbox] reading a capped recording reports the gap; the bulk lane is marked (rec-20261130-012952-host-2965-2985b1.s008.bbx: segments before 8 were deleted to keep the size cap (a gap in time); rec-20261130-012952-host-2965-2985b1.s009.bbx: segments before 9 were deleted to keep the size cap (a gap in time); rec-20261130-012952-host-2965-2985b1.s010.bbx: segments before 10 were deleted to keep the size cap (a gap in time))
-ok   [blackbox] a write failure (folder deleted) stops the recorder with one log line; nothing is thrown, every message still sent (Co-op: session recording on (client): /tmp/coop-bb-gone-911d03a7/rec-20261130-012952-client-2965-a530e4.s000.bbx | Co-op: session recording stopped (DirectoryNotFoundException: Could not find a part of the path "/tmp/coop-bb-gone-911d03a7/rec-20261130-012952-client-2965-a530e4.s001.bbx".); the session carries on without it)
+ok   [blackbox] reading a capped recording reports the gap; the bulk lane is marked (rec-20261130-014918-host-13084-1b72b1.s008.bbx: segments before 8 were deleted to keep the size cap (a gap in time); rec-20261130-014918-host-13084-1b72b1.s009.bbx: segments before 9 were deleted to keep the size cap (a gap in time); rec-20261130-014918-host-13084-1b72b1.s010.bbx: segments before 10 were deleted to keep the size cap (a gap in time))
+ok   [blackbox] a write failure (folder deleted) stops the recorder with one log line; nothing is thrown, every message still sent (Co-op: session recording on (client): /tmp/coop-bb-gone-35418eec/rec-20261130-014918-client-13084-02eb9c.s000.bbx | Co-op: session recording stopped (DirectoryNotFoundException: Could not find a part of the path "/tmp/coop-bb-gone-35418eec/rec-20261130-014918-client-13084-02eb9c.s001.bbx".); the session carries on without it)
 ok   [blackbox] a folder that cannot be made: the transport is used as it is, one log line
 ok   [blackbox] switched off: nothing is recorded
 ok   [blackbox] switched off during a session: the recording ends at once, messages still go out
@@ -1067,8 +1067,8 @@ ok   [blackbox] a name under four bytes is only replaced in Hello and Lobby (no 
 ok   [blackbox] protocol words and hex-only names are not replaced outside Hello and Lobby
 ok   [blackbox] nothing known yet: the same array, no copy
 ok   [blackbox] switched off: names are kept
-      cost per message recorded: 0.44 us for a 30-byte order, 2.89 us for a 1420-byte snapshot (84008 records, 63400 KB written)
-ok   [blackbox] recording costs little per message (0.44 us small, 2.89 us for 1420 bytes)
+      cost per message recorded: 0.42 us for a 30-byte order, 2.84 us for a 1420-byte snapshot (84008 records, 63400 KB written)
+ok   [blackbox] recording costs little per message (0.42 us small, 2.84 us for 1420 bytes)
 ok   [blackbox] rejoin: the client is welcomed over the in-memory link
 ok   [blackbox] rejoin: the client's session is recorded
 ok   [blackbox] rejoin: the client tried to reconnect at least 5 times (6)
@@ -1126,7 +1126,7 @@ ok   a soak save is told apart from a co-op save
 ok   before: 50 ms
 ok   a new profile applies its limits as the constructor does (500 ms +/- 500 ms one way, 20% of packets lost and sent again after 1000 ms)
 ok   messages sent after the change get the new delay
-(soak: game-free parts took 0.2 s)
+(soak: game-free parts took 0.1 s)
 ok   joined
 ok   an offline session has nothing to drop
 ok   the client closes its connection without a goodbye
@@ -1134,10 +1134,10 @@ ok   the client counts the host as lost and reconnects by itself (rejoining True
 ok   and is back in the session (1 attempt(s), host sees 2 players)
 ok   the host can drop its players too
 ok   and then has none left
-(soak: drop test done at 0.4 s)
+(soak: drop test done at 0.3 s)
 (soak (a) took 4 s)
-ok   a soak runs for its minutes and ends with a result (run soak-20261130-072953 finished: 48 passed, 0 failed)
-ok   the host loads and checks the save first, the lines after the soak line run, both copies begin and end (soak-load,soak-safe,pause,unpause,soak-begin,soak-walk 2 -1.1 3.9 ... soak-stash-take,soak-walk 1 -3.0 -5.0,soak-end / client ... loot-chest 0,take-all,soak-end; run soak-20261130-072953 finished: 48 passed, 0 failed / run soak-20261130-072953 finished: 0 passed, 0 failed)
+ok   a soak runs for its minutes and ends with a result (run soak-20261130-074919 finished: 48 passed, 0 failed)
+ok   the host loads and checks the save first, the lines after the soak line run, both copies begin and end (soak-load,soak-safe,pause,unpause,soak-begin,soak-walk 2 -1.1 3.9 ... soak-stash-take,soak-walk 1 -3.0 -5.0,soak-end / client ... loot-chest 0,take-all,soak-end; run soak-20261130-074919 finished: 48 passed, 0 failed / run soak-20261130-074919 finished: 0 passed, 0 failed)
 ok   random walks run on the copy that owns each character
 ok   both copies send a sample every interval (20 host, 19 client)
 ok   lag changes and the forced disconnect are noted
@@ -1147,9 +1147,9 @@ ok   the result has round trips, memory, frames and the usual metrics
 ok   no red flags on fake games, not even many failed steps ()
 ok   the session's network wrapper is put back afterwards
 (soak bot (b) at 4 s)
-ok   a conversation on the client stops the soak and says why (run soak-20261130-073002 stopped early: 3 passed, 0 failed (client: a conversation is open (the soak does not choose answers)))
+ok   a conversation on the client stops the soak and says why (run soak-20261130-074927 stopped early: 3 passed, 0 failed (client: a conversation is open (the soak does not choose answers)))
 (soak bot (c) at 4 s)
-ok   a bad soak line is refused and nothing runs (run soak-20261130-073007 refused: soak line not understood: unknown soak option 'colour' (seed, lag-every, profiles, disconnect-every, radius, parts, <kind>=<weight>))
+ok   a bad soak line is refused and nothing runs (run soak-20261130-074933 refused: soak line not understood: unknown soak option 'colour' (seed, lag-every, profiles, disconnect-every, radius, parts, <kind>=<weight>))
 (soak bot (d) at 4 s)
 ok   a soak line older than 30 minutes is skipped, as scenarios are
 (soak bot (e) at 4 s)
@@ -1178,7 +1178,7 @@ ok   [wiring] mutation 'a postfix moved out of class Hooks' fails check 'patches
 ok   [wiring] mutation 'a second hook on one original' fails check 'multi' alone, once, naming the place (multi: hooks list: Kingmaker.Controllers.Rest.RestController::Start(Kingmaker.View.MapObjects.CampPlaceView) is hooked 2 times (RestStartPrefix/RestStartPostfix; RestStartPrefix/RestStartPostfix-copy). Harmony 2 runs every prefix and postfix even after one returns false (#19): check each one, then add it to HookOwners.MultiHooked in src/Hookcheck.cs with a reason)
 ok   [wiring] mutation 'a misspelt scenario action' fails check 'actions' alone, once, naming the place (actions: loot-chest.txt:13: the bot action 'loot-chst' is handled nowhere (no w[0] == "loot-chst" or case "loot-chst": in src/Game, src/TestBot.cs, src/Soak.cs, src/Main.cs): fix the spelling or add the action to a BotAction part)
 ok   [wiring] mutation 'a renamed topic' fails check 'topics' alone, once, naming the place (topics: GameBridge.Traps.cs:108: the topic 'traps.fird' is sent but nothing handles it (no topic == / case / Kind == for it): the other copy drops it without a word. Fix the name or add a handler)
-WIRING PASSED (5905 ms)
+WIRING PASSED (4648 ms)
 ok   joined
 ok   host to player: one oversized game message does not end the session (client Client, host players 2)
 ok   the host names the topic in its log and counts it (1)
@@ -1192,22 +1192,22 @@ ok   [life] the in-memory link: Connected on both ends, data to the other end, D
 ok   [life] a 60/60: joined, and the host made its ready saves (3)
 ok   [life] a 60/60: none of the client's orders cancelled on the client during the host's saves (#42): 0 of 240
 ok   [life] a 60/60: the client owns its character throughout (#42): 0.0 s not
-KNOWN [life] #23: a 60/60: no order dropped on the host while it saves: 24 of 240 dropped
+ok   [life] a 60/60: no order dropped on the host while it saves (#23): 0 of 240 dropped
 ok   [life] a 60/60: in step at the end, and nobody counted as lost (InStep, 0 lost lines)
 ok   [life] a 60/5: joined, and the host made its ready saves (3)
 ok   [life] a 60/5: none of the client's orders cancelled on the client during the host's saves (#42): 0 of 240
 ok   [life] a 60/5: the client owns its character throughout (#42): 0.0 s not
-KNOWN [life] #23: a 60/5: no order dropped on the host while it saves: 24 of 240 dropped
+ok   [life] a 60/5: no order dropped on the host while it saves (#23): 0 of 240 dropped
 ok   [life] a 60/5: in step at the end, and nobody counted as lost (InStep, 0 lost lines)
 ok   [life] a 5/5: joined, and the host made its ready saves (3)
 ok   [life] a 5/5: none of the client's orders cancelled on the client during the host's saves (#42): 0 of 240
 ok   [life] a 5/5: the client owns its character throughout (#42): 0.0 s not
-KNOWN [life] #23: a 5/5: no order dropped on the host while it saves: 24 of 240 dropped
+ok   [life] a 5/5: no order dropped on the host while it saves (#23): 0 of 240 dropped
 ok   [life] a 5/5: in step at the end, and nobody counted as lost (InStep, 0 lost lines)
 ok   [life] a 60/60 hitch 3s/20s: joined, and the host made its ready saves (3)
 ok   [life] a 60/60 hitch 3s/20s: none of the client's orders cancelled on the client during the host's saves (#42): 0 of 240
 ok   [life] a 60/60 hitch 3s/20s: the client owns its character throughout (#42): 0.0 s not
-KNOWN [life] #23: a 60/60 hitch 3s/20s: no order dropped on the host while it saves: 24 of 240 dropped
+ok   [life] a 60/60 hitch 3s/20s: no order dropped on the host while it saves (#23): 0 of 240 dropped
 ok   [life] a 60/60 hitch 3s/20s: in step at the end, and nobody counted as lost (InStep, 0 lost lines)
 ok   [life] a 60/60 instant saves: joined, and the host made its ready saves (4)
 ok   [life] a 60/60 instant saves: none of the client's orders cancelled on the client during the host's saves (#42): 0 of 240
@@ -1217,28 +1217,28 @@ ok   [life] a 60/60 instant saves: in step at the end, and nobody counted as los
 ok   [life] b 60/60: the client goes OtherArea -> ReceivingSave/LoadingHostSave -> Settling -> InStep and loads once (InStep -> OtherArea -> LoadingHostSave -> Settling -> InStep; 1 load, area Camp)
 ok   [life] b 60/60: never in step between leaving the area and settling in the new one (#42's second symptom)
 ok   [life] b 60/60: never InStep while the areas differ for longer than a report takes (2 s): longest 0.07 s
-KNOWN [life] #36: b 60/60: no order the client gave in the old area runs on the host in the new one: 7 of 15 ran
+KNOWN [life] #36: b 60/60: no order the client gave in the old area runs on the host in the new one: 15 of 15 ran
 ok   [life] b 60/60: settling ends once for the one arrival (1)
 ok   [life] b 60/60: the host pauses once while the client loads and unpauses once (1 on, 1 off)
 ok   [life] b 60/60: nobody counted as lost (0 lines, 2 players)
 ok   [life] b 60/5: the client goes OtherArea -> ReceivingSave/LoadingHostSave -> Settling -> InStep and loads once (InStep -> OtherArea -> LoadingHostSave -> Settling -> InStep; 1 load, area Camp)
 ok   [life] b 60/5: never in step between leaving the area and settling in the new one (#42's second symptom)
 ok   [life] b 60/5: never InStep while the areas differ for longer than a report takes (2 s): longest 0.94 s
-KNOWN [life] #36: b 60/5: no order the client gave in the old area runs on the host in the new one: 7 of 15 ran
+KNOWN [life] #36: b 60/5: no order the client gave in the old area runs on the host in the new one: 15 of 15 ran
 ok   [life] b 60/5: settling ends once for the one arrival (1)
 ok   [life] b 60/5: the host pauses once while the client loads and unpauses once (1 on, 1 off)
 ok   [life] b 60/5: nobody counted as lost (0 lines, 2 players)
 ok   [life] b 5/5: the client goes OtherArea -> ReceivingSave/LoadingHostSave -> Settling -> InStep and loads once (InStep -> OtherArea -> LoadingHostSave -> Settling -> InStep; 1 load, area Camp)
 ok   [life] b 5/5: never in step between leaving the area and settling in the new one (#42's second symptom)
 ok   [life] b 5/5: never InStep while the areas differ for longer than a report takes (2 s): longest 0.73 s
-KNOWN [life] #36: b 5/5: no order the client gave in the old area runs on the host in the new one: 7 of 15 ran
+KNOWN [life] #36: b 5/5: no order the client gave in the old area runs on the host in the new one: 15 of 15 ran
 ok   [life] b 5/5: settling ends once for the one arrival (1)
 ok   [life] b 5/5: the host pauses once while the client loads and unpauses once (1 on, 1 off)
 ok   [life] b 5/5: nobody counted as lost (0 lines, 2 players)
 ok   [life] b 60/60 hitch 3s/20s: the client goes OtherArea -> ReceivingSave/LoadingHostSave -> Settling -> InStep and loads once (InStep -> OtherArea -> LoadingHostSave -> Settling -> InStep; 1 load, area Camp)
 ok   [life] b 60/60 hitch 3s/20s: never in step between leaving the area and settling in the new one (#42's second symptom)
 ok   [life] b 60/60 hitch 3s/20s: never InStep while the areas differ for longer than a report takes (2 s): longest 0.18 s
-KNOWN [life] #36: b 60/60 hitch 3s/20s: no order the client gave in the old area runs on the host in the new one: 11 of 19 ran
+KNOWN [life] #36: b 60/60 hitch 3s/20s: no order the client gave in the old area runs on the host in the new one: 19 of 19 ran
 ok   [life] b 60/60 hitch 3s/20s: settling ends once for the one arrival (1)
 ok   [life] b 60/60 hitch 3s/20s: the host pauses once while the client loads and unpauses once (1 on, 1 off)
 ok   [life] b 60/60 hitch 3s/20s: nobody counted as lost (0 lines, 2 players)
@@ -1256,7 +1256,7 @@ ok   [life] f leave under 150 ms lag (host leaves): the client got the host's go
 ok   [life] f leave under 150 ms lag (host leaves): the client does not chase a host that said goodbye
 ok   [life] f leave under 150 ms lag (client leaves): joined
 ok   [life] f leave under 150 ms lag (client leaves): the host got the client's goodbye (Cleo left - Cleo left the session (said goodbye: bedtime). They had no characters.)
-LIFE PASSED, 8 KNOWN (1358 simulated s in 1026 ms, no ports)
+LIFE PASSED, 4 KNOWN (1358 simulated s in 908 ms, no ports)
 ok   [flagsig] same flags and values in another order: same signature
 ok   [flagsig] same dictionary twice: same signature
 ok   [flagsig] one value changed: signature changes
@@ -1273,7 +1273,46 @@ ok   [flagsig] watch: same value is no change
 ok   [flagsig] watch: a new value is a change once
 ok   [flagsig] watch: after Reset the next value is a change
 ok   [flagsig] watch: a first signature of 0 still counts as a change
-info [flagsig] 2000 flags: 70.8 us per signature, 96 bytes allocated over 1000 calls (0)
+info [flagsig] 2000 flags: 75.3 us per signature, 96 bytes allocated over 1000 calls (1)
 ok   [flagsig] no allocation per signature (96 bytes over 1000 calls, the counter's own boxing included)
-ok   [flagsig] 2000 flags in under 2 ms per signature on any machine (70.8 us)
+ok   [flagsig] 2000 flags in under 2 ms per signature on any machine (75.3 us)
 FLAGSIG PASSED
+ok   [savehold] Alice owns Amiri before the save
+ok   [savehold] while the host saves, the order and the pick-up are held, not run or relayed (held 2)
+ok   [savehold] after the save the host carries out the held order once
+ok   [savehold] after the save the order reaches the other player once
+ok   [savehold] the sender gets no echo of its own order
+ok   [savehold] after the save the host takes the picked-up gem from its chest
+ok   [savehold] the gem stays in the player's inventory
+ok   [savehold] one host log line says what was held and replayed
+ok   [savehold] nothing stays held
+ok   [savehold] an order held while the host moved to another area is not carried out anywhere
+ok   [savehold] the player is told why (order not done: the host changed area while saving)
+ok   [savehold] an order held longer than the limit is dropped and the player told (order not done: the host was saving for too long)
+ok   [savehold] the dropped order is not carried out later
+ok   [savehold] a held order that fails when replayed is counted, the player stays joined and is told (Joined, the host could not carry out that order)
+ok   [savehold] the next held order is still replayed and relayed
+ok   [savehold] switch off: nothing is held, the order is relayed at once as before
+ok   [savehold] switch off: the host does not run it (the old behaviour)
+SAVEHOLD PASSED
+ok   [handlerfail] Alice owns Amiri
+ok   [handlerfail] after one order that throws on the host, the player is still joined (Client, Joined, players 2)
+ok   [handlerfail] the host logs one 'could not carry out' line and counts it
+ok   [handlerfail] it is not called a bad network event
+ok   [handlerfail] the player is told the order was not carried out (the host could not carry out that order)
+ok   [handlerfail] the next order runs on the host
+ok   [handlerfail] more failures in a short time: counted, the log line is rate-limited, still joined
+ok   [handlerfail] a connection that keeps failing is still closed, with a reason (failures 61)
+ok   [handlerfail] garbage bytes from a joined player still end that connection (joined first: True)
+HANDLERFAIL PASSED
+ok   [savestore] a quoted path with spaces keeps only the file name
+ok   [savestore] a bare path keeps only the file name; plain text is unchanged
+ok   [savestore] both players joined (Joined, Joined)
+ok   [savestore] Ann asks for the host's save once, not again after storing it failed (1 asks)
+ok   [savestore] Ben does not reload again and again for Ann's problem (host saves 1, Ben's loads 1)
+ok   [savestore] Ann is told what to do (Could not store the host's save (The file 'cooptest-c7284cf0e3f64989907c23236fb6ca5f-notafolder' already exists.). Free some disk space or check the save folder, then press 'Out of step?'.)
+ok   [savestore] the host's window and log name Ann and the reason
+ok   [savestore] the host does not keep waiting for Ann to load (False)
+ok   [savestore] after freeing space, the button asks again and the save is stored and loaded
+ok   [savestore] no partial file is left behind
+SAVESTORE PASSED

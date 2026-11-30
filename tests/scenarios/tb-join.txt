@@ -1,0 +1,17 @@
+# Scenario: tb-join - a player who comes back in the middle of a turn-based fight gets the host's initiative order (#40).
+# Needs: turn-based mode on in both copies' settings, a save where a turn-based fight is under way (or start one with
+#   "H start-dialog <fight opener> <speaker>"), and nobody dying or delaying during the 20 s after the rejoin (so the
+#   order does not change on its own and the resend is what is tested).
+# Passing: every step PASS. After the rejoin, the client's "order" (name:initiative,...) is the host's (expect-same
+#   order; a name with a space splits the list into more words: raise the count after "order" then), and the host log
+#   has "Co-op: turn-based: the host's initiative order sent in full".
+H assign 0 C
+wait 10
+H tb-state
+C tb-state
+expect-same order 3
+C rejoin 5
+wait 20
+H tb-state
+C tb-state
+expect-same order 3
