@@ -746,6 +746,14 @@ static class WiringTest
     static void Repo(string repo)
     {
         if (repo == null) { Console.WriteLine("(wiring: src/ not found from " + Directory.GetCurrentDirectory() + "; the checks are skipped)"); return; }
+        // #244: a test that builds its own path in the temp directory would be left behind; TestTemp hands out paths under the run's folder
+        var strays = new List<string>();
+        foreach (string tf in Directory.GetFiles(Path.Combine(repo, "tests"), "*.cs")) {
+            string[] ls = File.ReadAllLines(tf);
+            for (int i = 0; i < ls.Length; i++) if (ls[i].Contains("GetTemp" + "Path") && ls[i].Contains("Combine(") && !ls[i].Contains("Prefix")) strays.Add(Path.GetFileName(tf) + ":" + (i + 1));
+            for (int i = 0; i < ls.Length; i++) if (ls[i].Contains("GetTemp" + "FileName")) strays.Add(Path.GetFileName(tf) + ":" + (i + 1));
+        }
+        Check(strays.Count == 0, "no test makes its own temp folder; all go through TestTemp (#244)" + (strays.Count == 0 ? "" : ": " + string.Join(", ", strays.ToArray())));
         Tree t = Load(repo);
         Check(t.Manifest != null && t.Manifest.Entries.Count > 100, "one hook list in hooks/ read");
         if (t.Manifest == null) return;

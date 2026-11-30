@@ -147,13 +147,27 @@ namespace KingmakerCoop
 
         /// <summary>
         /// A short line on screen and in the combat log, the game's own way. At most one every 1.5 s, and the same text
-        /// not again within 5 s; a line that finds the screen busy waits for it up to 4 s, the most important first
+        /// not again within 5 s; a line that finds the screen busy waits for it, the most important first; notices and
+        /// host refusals are not dropped for waiting (#225)
         /// (#160; the rule is ScreenLines in src/Localrefuse.cs). The mod window keeps the newest refusal either way.
         /// </summary>
-        void FeedbackShow(string text, int rank = ScreenLines.Notice)
+        void FeedbackShow(string text, int rank = ScreenLines.Notice, string slot = null)
         {
-            string show = _feedbackLines.Offer(text, Time.realtimeSinceStartup, rank);
+            string show = _feedbackLines.Offer(text, Time.realtimeSinceStartup, rank, slot);
             if (show != null) FeedbackPut(show);
+            FeedbackDropped();
+        }
+
+        /// <summary>#225: a line the queue dropped was never on screen: a refusal made here may be said again at the next click.</summary>
+        void FeedbackDropped()
+        {
+            List<string> dropped = _feedbackLines.TakeDropped();
+            if (dropped == null) return;
+            foreach (string text in dropped)
+            {
+                bool local = _localRefusals.NotShown(text);
+                FeedbackSay("dropped", "Co-op: a line could not be shown on screen (too many at once): " + text + (local ? " (it is said again at the next try)" : ""));
+            }
         }
 
         /// <summary>Every frame: a line that waited for the screen's warning line to be free.</summary>
@@ -162,6 +176,7 @@ namespace KingmakerCoop
             if (_feedbackLines.Waiting == 0) return;
             string show = _feedbackLines.Tick(Time.realtimeSinceStartup);
             if (show != null) FeedbackPut(show);
+            FeedbackDropped();
         }
 
         void FeedbackPut(string text)

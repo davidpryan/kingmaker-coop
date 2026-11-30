@@ -77,9 +77,79 @@ static class LocalrefuseTest {
         s.Offer("Co-op: l1", 300.1, ScreenLines.Local); s.Offer("Co-op: h1", 300.2, ScreenLines.HostRefusal); s.Offer("Co-op: l2", 300.3, ScreenLines.Local);
         s.Offer("Co-op: load", 300.4, ScreenLines.Urgent);
         Check(s.Waiting == ScreenLines.MaxHeld && s.Dropped == 1 && s.Tick(301.5) == "Co-op: load" && s.Tick(303.0) == "Co-op: h1", "at most " + ScreenLines.MaxHeld + " wait: the oldest least important one gives way; a line before a loading screen goes first");
-        Check(s.Offer("Co-op: next", 303.2, ScreenLines.Notice) == null && s.Tick(304.5) == "Co-op: next" && s.Dropped == 2 && s.Waiting == 0, "a line that waited over " + ScreenLines.HoldSeconds + " s behind more important ones is dropped, the newer one is shown");
+        Check(s.Offer("Co-op: next", 303.2, ScreenLines.Notice) == null && s.Tick(304.5) == "Co-op: next" && s.Dropped == 1 && s.Waiting == 1, "a newer notice goes before a line made here, which keeps its place while more important lines are shown (#225)");
+        Check(s.Tick(306.0) == "Co-op: l2" && s.Waiting == 0 && s.TakeDropped().Count == 1, "and is shown when its turn comes; the one pushed out earlier is reported as dropped");
         s.Forget();
-        Check(s.Offer("", 400, 0) == null && s.Offer(null, 400, 0) == null && s.Shown == 4, "no text: nothing");
+        Check(s.Offer("", 400, 0) == null && s.Offer(null, 400, 0) == null && s.Shown == 5, "no text: nothing");
+
+        // #225: who paused behind two host refusals
+        s = new ScreenLines(); string got = "";
+        s.Offer("Co-op: a line", 0, ScreenLines.Local);
+        s.Offer("Co-op: not done on the host - Amiri cannot do that", 0.1, ScreenLines.HostRefusal);
+        s.Offer("Co-op: not done on the host - Linzi cannot do that", 0.2, ScreenLines.HostRefusal);
+        s.Offer("Co-op: Paused by Bob", 0.3, ScreenLines.Notice);
+        for (double t = 0.35; t < 12; t += 0.05) { string l = s.Tick(t); if (l != null) got += "[" + t.ToString("0.0") + " " + l + "]"; }
+        Check(got.Contains("Paused by Bob"), "who paused is shown although two host refusals were waiting before it (shown: " + got + "; dropped " + s.Dropped + ")");
+
+        // #225: a refusal made here behind host lines (the issue's check, queue and key timer not connected)
+        var r = new LocalRefusals(); s = new ScreenLines(); int shown = 0;
+        s.Offer("Co-op: a line", 100, ScreenLines.Notice);
+        s.Offer("Co-op: not done on the host - x", 100.1, ScreenLines.HostRefusal);
+        s.Offer("Co-op: not done on the host - y", 100.2, ScreenLines.HostRefusal);
+        Func<double, bool> click = t => { string l = r.Offer("drop", "Co-op: only the host can drop items", t, LocalRefusals.DefaultSeconds, false); if (l != null && s.Offer(l, t, ScreenLines.Local) != null) shown++; return l != null; };
+        click(100.3);
+        for (double t = 100.35; t < 106; t += 0.05) { string l = s.Tick(t); if (l != null && l.Contains("drop items")) shown++; }
+        bool again = click(106);
+        for (double t = 106.05; t < 110; t += 0.05) { string l = s.Tick(t); if (l != null && l.Contains("drop items")) shown++; }
+        Check(shown > 0, "a refusal made here that never reached the screen is shown at the next click (offered again: " + again + ", shown " + shown + ", local 'Shown' counter " + r.Shown + ")");
+
+        // #225: a line the queue does drop (three host refusals wait: no room for a line made here) is reported, and
+        // the key's timer and the 'Shown' counter are taken back, the way GameBridge.FeedbackDropped does it
+        r = new LocalRefusals(); s = new ScreenLines(); shown = 0;
+        s.Offer("Co-op: a line", 500, ScreenLines.Notice);
+        s.Offer("Co-op: h1", 500.1, ScreenLines.HostRefusal); s.Offer("Co-op: h2", 500.2, ScreenLines.HostRefusal); s.Offer("Co-op: h3", 500.3, ScreenLines.HostRefusal);
+        Func<double, bool> wired = t =>
+        {
+            string l = r.Offer("drop", "Co-op: only the host can drop items", t, LocalRefusals.DefaultSeconds, false);
+            if (l != null && s.Offer(l, t, ScreenLines.Local) != null) shown++;
+            var gone = s.TakeDropped();
+            if (gone != null) foreach (string g in gone) r.NotShown(g);
+            return l != null;
+        };
+        bool firstClick = wired(500.4);
+        Check(firstClick && s.Waiting == 3 && s.Dropped == 1 && r.Shown == 0 && r.Skipped == 1 && r.Last == "", "a line made here that finds three host refusals waiting is dropped and does not count as shown (waiting " + s.Waiting + ", local shown " + r.Shown + ")");
+        string order = "";
+        for (double t = 500.45; t < 506; t += 0.05) { string l = s.Tick(t); if (l != null) order += l.Substring(7) + " "; }
+        Check(order == "h1 h2 h3 ", "the three host refusals are all shown, in order (" + order + ")");
+        Check(wired(506.5) && shown == 1 && r.Shown == 1, "and the next click, 6 s later and inside the 20 s, shows the refusal made here (shown " + shown + ")");
+        Check(!wired(508) && r.Shown == 1 && !r.NotShown("Co-op: some other text") && r.Shown == 1, "a line that was shown keeps its 20 s; an unknown text takes nothing back");
+
+        // #225: notices and host refusals are not dropped for waiting; past MaxImportant the oldest least important gives way
+        s = new ScreenLines(); order = "";
+        s.Offer("Co-op: a line", 600, ScreenLines.Notice);
+        for (int i = 1; i <= 5; i++) s.Offer("Co-op: h" + i, 600 + i * 0.01, ScreenLines.HostRefusal);
+        s.Offer("Co-op: n1", 600.1, ScreenLines.Notice);
+        for (double t = 600.2; t < 612; t += 0.05) { string l = s.Tick(t); if (l != null) order += l.Substring(7) + " "; }
+        Check(order == "h1 h2 h3 h4 h5 n1 " && s.Dropped == 0, "five host refusals and a notice all reach the screen, 1.5 s apart (" + order + ", dropped " + s.Dropped + ")");
+        s = new ScreenLines();
+        s.Offer("Co-op: a line", 700, ScreenLines.Notice);
+        s.Offer("Co-op: n0", 700.01, ScreenLines.Notice);
+        for (int i = 1; i <= ScreenLines.MaxImportant; i++) s.Offer("Co-op: h" + i, 700.02 + i * 0.01, ScreenLines.HostRefusal);
+        var over = s.TakeDropped();
+        Check(s.Waiting == ScreenLines.MaxImportant && over != null && over.Count == 1 && over[0] == "Co-op: n0" && s.TakeDropped() == null, "the queue is bounded: one line more than " + ScreenLines.MaxImportant + " pushes out the oldest least important one, reported once");
+
+        // #225: a line that states what is true now ("Paused by") is replaced in place by a newer one of its slot
+        s = new ScreenLines(); order = "";
+        s.Offer("Co-op: a line", 800, ScreenLines.Local);
+        s.Offer("Co-op: Paused by Bob", 800.1, ScreenLines.Notice, "pause");
+        s.Offer("Co-op: the host is in the inventory", 800.2, ScreenLines.Notice);
+        s.Offer("Co-op: Unpaused by Bob", 800.3, ScreenLines.Notice, "pause");
+        Check(s.Waiting == 2 && s.TakeDropped() == null, "a newer pause line takes the waiting one's place (waiting " + s.Waiting + ")");
+        for (double t = 800.35; t < 806; t += 0.05) { string l = s.Tick(t); if (l != null) order += l.Substring(7) + " | "; }
+        Check(order == "Unpaused by Bob | the host is in the inventory | ", "only the newest pause line is shown, in the older one's turn (" + order + ")");
+        s.Offer("Co-op: Paused by Bob", 810, ScreenLines.Notice, "pause");
+        s.Offer("Co-op: Unpaused by Bob", 810.2, ScreenLines.Notice, "pause");
+        Check(s.Offer("Co-op: Paused by Bob", 810.4, ScreenLines.Notice, "pause") == null && s.Waiting == 0, "paused, unpaused, paused within a moment: the line on screen is already right, nothing stale waits");
     }
 
     static void Wording()

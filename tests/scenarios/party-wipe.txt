@@ -1,0 +1,18 @@
+# Scenario: party-wipe (issue #215) - the whole party dies: the host's game shows its game-over screen, and the
+#   joined copy (whose own game-over check is switched off) is told so at once.
+# features: hostwindows
+# Needs: any save where the party stands in an area; both copies joined; "host windows" on (default).
+#   THIS SCENARIO ENDS THE HOST'S GAME: run it alone or as the LAST scenario of a run, and load a save on the host
+#   by hand afterwards (there is no bot action for loading a save). Not part of `include all`.
+# Passing: every step PASS. `H activity` prints "mode=GameOver here=gameover" (or another gameover-* code);
+#   `C expect-host-activity gameover` passes; the client's `activity` light text ends with "the host is on the
+#   game-over screen (...); waiting for them to load a save", and the client's log has one line
+#   "Co-op: the host is on the game-over screen ...". By eye: the same line is on the client's screen.
+#   If `H activity` shows another mode (the game went to the main menu instead), the scenario fails there: that
+#   path was not traced (#215, guessed part) and the host-left notice of #71 covers it.
+C expect-host-activity none-or-away
+H party-wipe confirm
+wait 6
+H activity
+C expect-host-activity gameover
+C activity

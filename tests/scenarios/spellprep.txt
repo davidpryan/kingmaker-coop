@@ -1,28 +1,44 @@
-# Scenario: spellprep (issue #198, step 1 of #15) - what the joined player prepares for an own character is sent to
-#   the host as the spellbook's whole prepared table, and the host reports how many slots differ (report only).
-# features: spellprep
+# Scenario: spellprep (issues #198 and #199, steps 1 and 2 of #15) - what the joined player prepares for an own
+#   character is sent to the host as the spellbook's whole prepared table; the host prepares its copy the same way,
+#   and the preparation is still there after a rest and the save the host sends after it.
+# features: spellprep, spellprepfix
 # Needs: a save where party member 1 is controlled by the joined player and PREPARES spells (wizard, cleric, druid,
 #   ranger, paladin, magus, alchemist), knows a spell with "a" in its blueprint name and has a free slot of that
-#   spell's level. Change the 1 to that member and "a" to a part of the spell's blueprint name. The early save's
-#   only caster is Linzi, a bard, who casts without preparing: there prep-need answers "skip: ..." and the rest is
-#   SKIPped, not failed. (No "# needs:" line: the bot's needs question knows no kind for "a character who prepares
-#   spells"; prep-need is that question, asked of the client's game because it also checks who controls the member.)
-#   Switch "Spell preparation goes to the host" on (default) on both copies.
-# Passing: every step PASS. After the memorize the host says 1 slot differs (its copy has that slot empty); after
-#   the forget 0 differ. The client's log has "Co-op: spellprep: what you prepare for your own characters is sent to
-#   the host", the host's "Co-op: spellprep: <name> <book>: 1 slot(s) differ (first: ...)" and later "0 slot(s) differ".
-#   If the two copies already differed before the run, the numbers are higher by that many: see prep-print.
-# The memorize is undone by the forget; nothing is left changed.
+#   spell's level; out of combat. Change the 1 to that member and "a" to a part of the spell's blueprint name. The
+#   early save's only caster is Linzi, a bard, who casts without preparing: there prep-need answers "skip: ..." and
+#   the rest is SKIPped, not failed. (No "# needs:" line: the bot's needs question knows no kind for "a character
+#   who prepares spells"; prep-need is that question, asked of the client's game because it also checks who controls
+#   the member.) Switches "Spell preparation goes to the host" and "Host applies your spell preparation" on
+#   (default) on both copies. With the second one off on the host, prep-left answers "skip: ..." (only the report
+#   of step 1 runs: "C prep-diff 1" would pass there).
+# Passing: every step PASS. Both copies print the same table before the memorize, after it (the host prepared the
+#   spell in the same slot), after the rest (the save sent after it did not undo it: expect-prepared on both copies)
+#   and after the forget. The client's log has "Co-op: spellprep: what you prepare for your own characters is sent
+#   to the host", the host's "Co-op: spellprep: <name> <book>: 1 slot(s) differ (first: ...)" and "... prepared as
+#   player N has it: 1 change(s) made, 0 not possible, 0 slot(s) still differ".
+# The rest moves the game's clock (and the host sends a save); the memorize is undone by the forget at the end.
 C prep-need 1
 H prep-print 1
 C prep-print 1
 expect-same prep
 C memorize 1 a
 wait 3
-C prep-diff 1
-C forget 1 a
-wait 3
-C prep-diff 0
+C prep-left 0
+H expect-prepared 1 a
 H prep-print 1
 C prep-print 1
 expect-same prep
+H rest
+wait 20
+H expect-prepared 1 a
+C expect-prepared 1 a
+H prep-print 1
+C prep-print 1
+expect-same prep
+C forget 1 a
+wait 3
+C prep-left 0
+H prep-print 1
+C prep-print 1
+expect-same prep
+expect-instep 20

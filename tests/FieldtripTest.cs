@@ -149,7 +149,7 @@ static class FieldtripTest {
     {
         string repo = Repo();
         if (repo == null) return;
-        string folder = Path.Combine(Path.GetTempPath(), "cooptest-trip-" + Guid.NewGuid().ToString("N"));
+        string folder = TestTemp.New("trip");
         string auto = Path.Combine(folder, "autotest");
         Directory.CreateDirectory(Path.Combine(auto, "scenarios"));
         foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "field-*.txt")) File.Copy(f, Path.Combine(auto, "scenarios", Path.GetFileName(f)));

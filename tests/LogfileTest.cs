@@ -10,7 +10,7 @@ static class LogfileTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[logfile] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        string folder = Path.Combine(Path.GetTempPath(), "cooptest-logfile-" + Guid.NewGuid().ToString("N"));
+        string folder = TestTemp.New("logfile");
         try { Lines(folder); FlushRules(folder); Parts(folder); Failures(folder); Batch(); Cost(folder); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { try { Directory.Delete(folder, true); } catch (Exception) { } }

@@ -8,7 +8,7 @@ static class DlgcrossTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[dlgcross] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Host(); Gate(); }
+        try { Host(); Gate(); EndRule(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "DLGCROSS PASSED" : "DLGCROSS: " + failed + " FAILED");
         return failed;
@@ -48,6 +48,19 @@ static class DlgcrossTest {
         }
         Check(never, "all 64 cases: a refusal always has a reason, and what is run does not depend on the switch");
         Check(FeatureSwitches.All.Any(f => f.Name == FeatureSwitches.DlgCross && f.Side == "both" && !f.OptIn) && FeatureSwitches.On(FeatureSwitches.DlgCross), "the switch 'dlgcross' exists and is on by default");
+    }
+
+    /// <summary>#235: after the host's end, a joined copy still in the conversation closes it soon unless an answer was just played.</summary>
+    static void EndRule()
+    {
+        Check(DialogCross.EndCloseAt(100, -1000) == 100.5, "#235: the host ended the conversation without an answer (its end-dialog): closed here half a second after the end's turn, not 4 s");
+        Check(DialogCross.EndCloseAt(100, 90) == 100.5, "#235: an answer played long before the end does not hold it either");
+        Check(Math.Abs(DialogCross.EndCloseAt(100, 99.9) - 103.9) < 1e-9, "#235: an exit answer played just before the end gets its 4 s to close the conversation here by itself");
+        Check(DialogCross.EndCloseAt(100, 97) == 101, "#235: an answer played 3 s before: one more second");
+        Check(DialogCross.EndCloseAt(100, 96.2) == 100.5, "#235: never sooner than half a second after the end's turn");
+        bool within = true;
+        for (double played = 80; played <= 101; played += 0.25) if (DialogCross.EndCloseAt(100, played) > 104 || DialogCross.EndCloseAt(100, played) < 100.5) within = false;
+        Check(within, "#235: whatever the timing, between 0.5 s and the 4 s it was before");
     }
 
     static void Gate()

@@ -642,6 +642,7 @@ namespace KingmakerCoop
                     return true;
                 case "local.interact":
                     if (Session.Mode == SessionMode.Host && InGame) ApplyInteractRequest(v, fromPlayer);
+                    else if (Session.Mode == SessionMode.Host) Session.Refuse(fromPlayer, Session.NotInGameAnswer(topic), new Dictionary<string, string> { { "kind", topic } });   // #224
                     return true;
             }
             return false;

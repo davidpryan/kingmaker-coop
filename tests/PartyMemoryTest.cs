@@ -63,7 +63,7 @@ static class PartyMemoryTest
 
     static void Flow()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "cooptest-" + Guid.NewGuid().ToString("N"), "pm-mod");
+        string folder = Path.Combine(TestTemp.New("game"), "pm-mod");
         Directory.CreateDirectory(folder);
         var r = new Rig(folder);
         Session c = r.Client("Cleo", "steam-7");
@@ -128,7 +128,7 @@ static class PartyMemoryTest
     // #158: the host loads a save of another campaign without stopping hosting.
     static void CampaignSwitch()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "cooptest-" + Guid.NewGuid().ToString("N"), "pm-switch");
+        string folder = Path.Combine(TestTemp.New("game"), "pm-switch");
         Directory.CreateDirectory(folder);
         string one = Path.Combine(folder, "party-sw-1.txt"), two = Path.Combine(folder, "party-sw-2.txt");
         string firstText = PartyMemory.Format(new Dictionary<string, List<string>> { { "k-p|Pat", new List<string> { "u-amiri" } }, { "k-q|Quin", new List<string> { "u-valerie" } } });

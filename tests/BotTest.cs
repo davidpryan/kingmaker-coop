@@ -15,7 +15,7 @@ static class BotTest
 
     public static int Run()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "cooptest-bot-" + Guid.NewGuid().ToString("N"));
+        string folder = TestTemp.New("bot");
         string auto = Path.Combine(folder, "autotest");
         Directory.CreateDirectory(auto);
         File.WriteAllText(Path.Combine(folder, "KingmakerCoop.dll"), "v1");
@@ -65,6 +65,8 @@ static class BotTest
 
         s1.Stop(); s2.Stop();
         RolesAndNewerRuns();
+        RetrySteps();
+        StepsDuringARefusedSave();
         ScenariosAndMetrics();
         ScenarioHeaders();
         Console.WriteLine(failed == 0 ? "BOT ALL PASSED" : "BOT " + failed + " FAILED");
@@ -77,7 +79,7 @@ static class BotTest
     /// </summary>
     static void RolesAndNewerRuns()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "cooptest-bot2-" + Guid.NewGuid().ToString("N"));
+        string folder = TestTemp.New("bot2");
         string auto = Path.Combine(folder, "autotest");
         Directory.CreateDirectory(auto);
         File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
@@ -120,6 +122,89 @@ static class BotTest
         s1.Stop(); s2.Stop();
     }
 
+    /// <summary>#235: "retry <seconds> H|C <action>" repeats an action until it answers ok or the time is over.</summary>
+    static void RetrySteps()
+    {
+        string folder = TestTemp.New("bot235");
+        string auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(auto);
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        var g1 = new FakeGame("bot235-1"); var g2 = new FakeGame("bot235-2");
+        var s1 = new Session(g1); var s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        var b1 = new TestBot(folder, null, s1, g1, 101);
+        var b2 = new TestBot(folder, null, s2, g2, 202);
+        Func<string, bool> done = id => File.Exists(Path.Combine(auto, "result-" + id + ".txt"));
+        Action<double, Func<bool>> runUntil = (seconds, stop) =>
+        {
+            for (double t = 0; t < seconds && !stop(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); Thread.Sleep(8); }
+        };
+        // spawn-check stands for an action whose answer needs a moment: "waiting" twice on each copy, then "here"
+        int hostAsked = 0, clientAsked = 0;
+        g1.BotAnswer = w => w[0] == "spawn-check" ? (++hostAsked < 3 ? "fail: state here: still waits on another" : "ok: state here: all") : w[0] == "never" ? "skip: state waiting: not yet" : null;
+        g2.BotAnswer = w => w[0] == "spawn-check" ? (++clientAsked < 3 ? "skip: state waiting: paused" : "ok: state here: all") : w[0] == "never" ? "fail: state waiting: not yet" : null;
+        File.WriteAllText(Path.Combine(auto, "run.txt"), "y1\nretry 20 C spawn-check\nretry 20 H spawn-check\nexpect-same state\nretry 5 H never\nretry 5 C never\nretry 20 H pause\nH spawn-check\n");
+        runUntil(150, () => done("y1"));
+        string[] r = done("y1") ? File.ReadAllLines(Path.Combine(auto, "result-y1.txt")).Where(l => !l.StartsWith("METRICS")).ToArray() : new string[0];
+        Check(r.Length > 0 && r[0].Contains("finished: 5 passed, 1 failed, 1 skipped"), "#235: a retry step is one step in the result, whatever the number of tries (" + (r.Length > 0 ? r[0] : "no result; " + b1.Status) + ")");
+        Check(clientAsked == 3 && hostAsked == 4, "#235: an action is repeated until it answers ok, on the client and on the host (" + clientAsked + ", " + hostAsked + ")");
+        Check(r.Any(l => l.StartsWith("PASS") && l.Contains("retry 20 C spawn-check -> ok: state here: all (try 3)")) && r.Any(l => l.StartsWith("PASS") && l.Contains("retry 20 H spawn-check -> ok: state here: all (try 3)")), "#235: only the last answer is recorded, with the number of tries (" + string.Join(" | ", r.Skip(1).Take(2).ToArray()) + ")");
+        Check(r.Any(l => l.StartsWith("PASS") && l.Contains("expect-same state") && l.Contains("host 'here', client 'here'")), "#235: expect-same after two retry steps compares their last answers");
+        Check(r.Any(l => l.StartsWith("SKIP") && l.Contains("retry 5 H never")) && r.Any(l => l.StartsWith("FAIL") && l.Contains("retry 5 C never -> fail: state waiting: not yet (try ")), "#235: when the time is over the last answer stands, a skip as a skip and a failure as a failure (" + string.Join(" | ", r.Where(l => l.Contains("never")).ToArray()) + ")");
+        int hn = g1.BotDid.Count(d => d == "never"), cn = g2.BotDid.Count(d => d == "never");
+        Check(hn >= 2 && hn <= 3 && cn >= 2 && cn <= 3, "#235: 5 s of retries every " + TestBot.RetryEverySeconds + " s are two or three tries (" + hn + ", " + cn + ")");
+        Check(g1.BotDid.Count(d => d == "pause") == 1 && r.Any(l => l.Contains("retry 20 H pause -> ok: did pause") && !l.Contains("(try")), "#235: an action that answers ok at once runs once");
+        s1.Stop(); s2.Stop();
+    }
+
+    /// <summary>
+    /// Issue #233: in a turn-based fight (the game clock stands still and the game refuses to save) a save for the
+    /// others was due the whole time, and the bot held every step 240 s for it. The bot's clock is the real time it
+    /// is ticked with; the fake game's clock never moves here.
+    /// </summary>
+    static void StepsDuringARefusedSave()
+    {
+        string folder = TestTemp.New("bot233");
+        string auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(auto);
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        var g1 = new FakeGame("bot233-1"); var g2 = new FakeGame("bot233-2");
+        var s1 = new Session(g1); var s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        var b1 = new TestBot(folder, null, s1, g1, 101);
+        var b2 = new TestBot(folder, null, s2, g2, 202);
+        double clock = 0, hours = g1.GameHours;
+        Func<string, bool> done = id => File.Exists(Path.Combine(auto, "result-" + id + ".txt"));
+        Action<double, Func<bool>> runUntil = (seconds, stop) =>
+        {
+            for (double t = 0; t < seconds && !stop(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); clock += 0.25; Thread.Sleep(8); }
+        };
+        File.WriteAllText(Path.Combine(auto, "run.txt"), "f1\nH pause\nwait 2\nH unpause\nC move 0 1 0\nwait 1\nH pause\nexpect-instep 15\nH unpause\n");
+        runUntil(90, () => g1.BotDid.Count >= 1);
+        Check(s1.Mode == SessionMode.Host && g1.BotDid.Count == 1 && s1.HandoffRefusedSeconds == 0, "#233: a run is under way and no save is due (" + s1.Mode + ", " + g1.BotDid.Count + ")");
+
+        // the fight: the game will not save, its clock stands still, and a save for the others becomes due
+        g1.CanSave = false; s1.AutoSendSaves = true; s1.RequestHandoff("test: a fight began");
+        double began = clock;
+        runUntil(10, () => false);
+        Check(s1.HandoffPending && s1.HandoffRefusedSeconds > 0 && s1.HandoffRefusedSeconds < TestBot.SaveRefusedGraceSeconds && g1.BotDid.Count == 1, "#233: a refused save holds the steps for a short grace first (refused " + s1.HandoffRefusedSeconds.ToString("0.0") + " s, host steps " + g1.BotDid.Count + ")");
+        runUntil(120, () => done("f1"));
+        double took = clock - began;
+        string[] r = done("f1") ? File.ReadAllLines(Path.Combine(auto, "result-f1.txt")) : new string[0];
+        Check(r.Length > 0 && r[0].Contains("finished: 6 passed, 0 failed"), "#233: with a save due and refused for the whole run, every step still runs (" + (r.Length > 0 ? r[0] : "no result after " + took + " s; " + b1.Status) + ")");
+        Check(took < 60, "#233: and the steps keep their usual pace instead of 240 s each (" + took.ToString("0.0") + " s for 5 steps and 3 s of waits)");
+        Check(g1.SavesStarted == 0 && g1.GameHours == hours, "#233: all of it with the game clock stopped and no save made (" + g1.SavesStarted + ")");
+        Check(g1.Logs.Count(l => l.StartsWith("BOT a save for the others is due but the host's game will not save now")) == 1, "#233: the bot says once that it goes on without the save (" + g1.Logs.Count(l => l.Contains("will not save now (fight")) + ")");
+
+        // the fight ends: the save is made and sent, and that is the wait the bot still honours
+        g1.CanSave = true;
+        runUntil(30, () => g1.SavesStarted > 0);
+        Check(g1.SavesStarted == 1 && s1.HandoffRefusedSeconds == 0, "#233: once the game saves again the due save is made, and nothing counts as refused (" + g1.SavesStarted + ", " + s1.HandoffRefusedSeconds + ")");
+        s1.Stop(); s2.Stop();
+    }
+
     static double MetricValue(string line, string key)
     {
         foreach (string part in line.Split(' '))
@@ -138,7 +223,6 @@ static class BotTest
         { "clock", "no bot action compares the game clocks" },
         { "settle", "part of every state check; no scenario switches it" },
         { "quietsample", "only how often the state summary is read; no bot action counts the readings" },
-        { "catchup", "recover-stats exists; no scenario makes a lasting difference to catch up on" },
         { "itemstate", "itemstate-* actions exist, no scenario uses them" },
         { "portraits", "the portraits action exists, no scenario uses it" },
         { "dlcitems", "needs two copies with different DLC" },
@@ -192,7 +276,7 @@ static class BotTest
     /// <summary>run.txt "scenarios: a,b,c" and "include x": scenario files one after another, a combined result, metrics per scenario.</summary>
     static void ScenariosAndMetrics()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "cooptest-bot3-" + Guid.NewGuid().ToString("N"));
+        string folder = TestTemp.New("bot3");
         string auto = Path.Combine(folder, "autotest");
         string scen = Path.Combine(folder, "scenarios");   // the mod's own scenarios folder
         Directory.CreateDirectory(Path.Combine(auto, "scenarios")); Directory.CreateDirectory(scen);

@@ -316,6 +316,149 @@ namespace KingmakerCoop
         }
     }
 
+    /// <summary>Thread "spellprep" (#199, step 2 of #15): one change to a spellbook's prepared slots.</summary>
+    public sealed class PrepStep
+    {
+        public const int Swap = 0, Forget = 1, Memorize = 2;
+        public readonly int Kind;
+        public readonly SlotAddr A, B;      // B: the other slot of a swap
+        public readonly SpellRef Spell;     // the spell to memorize
+        public PrepStep(int kind, SlotAddr a, SlotAddr b, SpellRef spell) { Kind = kind; A = a; B = b; Spell = spell; }
+        public override string ToString()
+        {
+            return Kind == Swap ? "swap " + A.Encode() + " " + B.Encode() : Kind == Forget ? "forget " + A.Encode() : "memorize " + A.Encode() + " " + SpellRef.EncodeOrNone(Spell);
+        }
+    }
+
+    /// <summary>
+    /// Thread "spellprep" (#199, step 2 of #15): how a copy makes its prepared table match another copy's, and when
+    /// the host may do so for a player. Game-free, so both rules are tested without the game:
+    /// an identical table gives no step (memorizing again would spend a ready slot), and a table from a player who
+    /// does not own the character is refused before anything is planned.
+    /// </summary>
+    public static class PrepPlan
+    {
+        /// <summary>True when the sender is the player who controls the character.</summary>
+        public static bool SenderOwns(int owner, int fromPlayer) { return owner == fromPlayer; }
+
+        /// <summary>
+        /// Host: why a player's table is not applied, or null when it may be. The owner is asked first: no other
+        /// answer is given for a character the sender does not control.
+        /// </summary>
+        public static string Refusal(int owner, int fromPlayer, bool switchOn, bool inGame, bool bookFound, bool spontaneous, bool inCombat)
+        {
+            if (!SenderOwns(owner, fromPlayer)) return "not your character";
+            if (!switchOn) return "the host has 'Host applies your spell preparation' switched off";
+            if (!inGame) return "the host was saving or loading; change a slot again to resend";
+            if (!bookFound) return "that character or spellbook is not there on the host";
+            if (spontaneous) return "that spellbook does not prepare spells";
+            if (inCombat) return "the host's game is in combat; prepare again after the fight";
+            return null;
+        }
+
+        /// <summary>
+        /// The steps that turn <paramref name="have"/> into <paramref name="want"/>: swaps first (a spell moved to
+        /// another slot of the same level and type keeps its ready state), then every forget, then every memorize,
+        /// each group sorted by address. Only slots BOTH tables have are touched; <paramref name="oneSided"/> counts
+        /// the differing slots only one table has. The slots in <paramref name="linked"/> (the wanting copy's second
+        /// slots of two-slot spells; may be null) are left to the game, which fills them with the first slot.
+        /// Equal tables give an empty list.
+        /// </summary>
+        public static List<PrepStep> Make(IDictionary<SlotAddr, SpellRef> have, IDictionary<SlotAddr, SpellRef> want, ICollection<SlotAddr> linked, out int oneSided)
+        {
+            var steps = new List<PrepStep>();
+            oneSided = 0;
+            if (have == null || want == null) return steps;
+            var todo = new List<SlotAddr>();
+            foreach (SlotAddr a in PrepTable.Diff(have, want))
+            {
+                if (!have.ContainsKey(a) || !want.ContainsKey(a)) { oneSided++; continue; }
+                if (linked != null && linked.Contains(a)) continue;
+                todo.Add(a);
+            }
+            var swapped = new HashSet<SlotAddr>();
+            for (int i = 0; i < todo.Count; i++)
+            {
+                SlotAddr a = todo[i];
+                if (swapped.Contains(a)) continue;
+                for (int j = i + 1; j < todo.Count; j++)
+                {
+                    SlotAddr b = todo[j];
+                    if (swapped.Contains(b) || a.Level != b.Level || a.Type != b.Type) continue;
+                    if (!SpellRef.Same(have[a], want[b]) || !SpellRef.Same(have[b], want[a])) continue;
+                    steps.Add(new PrepStep(PrepStep.Swap, a, b, null));
+                    swapped.Add(a); swapped.Add(b);
+                    break;
+                }
+            }
+            foreach (SlotAddr a in todo)
+                if (!swapped.Contains(a) && have[a] != null) steps.Add(new PrepStep(PrepStep.Forget, a, a, null));
+            foreach (SlotAddr a in todo)
+                if (!swapped.Contains(a) && want[a] != null) steps.Add(new PrepStep(PrepStep.Memorize, a, a, want[a]));
+            return steps;
+        }
+
+        /// <summary>The table after the steps (one-slot spells; for the tests and for logging what is expected).</summary>
+        public static Dictionary<SlotAddr, SpellRef> After(IDictionary<SlotAddr, SpellRef> have, IEnumerable<PrepStep> steps)
+        {
+            var t = new Dictionary<SlotAddr, SpellRef>();
+            if (have != null) foreach (KeyValuePair<SlotAddr, SpellRef> kv in have) t[kv.Key] = kv.Value;
+            if (steps != null)
+                foreach (PrepStep s in steps)
+                {
+                    if (s == null || !t.ContainsKey(s.A)) continue;
+                    if (s.Kind == PrepStep.Swap) { if (!t.ContainsKey(s.B)) continue; SpellRef x = t[s.A]; t[s.A] = t[s.B]; t[s.B] = x; }
+                    else if (s.Kind == PrepStep.Forget) t[s.A] = null;
+                    else if (s.Kind == PrepStep.Memorize) t[s.A] = s.Spell;
+                }
+            return t;
+        }
+    }
+
+    /// <summary>
+    /// Thread "spellprep" (#223, step 3 of #15): which written (metamagic) spells a copy adds and removes so that its
+    /// list matches another copy's. The same spell may be written twice, so the lists are compared as bags.
+    /// </summary>
+    public static class CustomPlan
+    {
+        /// <summary>More written spells than this in one list: not applied (a real book has a few dozen at most).</summary>
+        public const int MaxEntries = 300;
+
+        /// <summary>A written spell a copy may be asked to add: metamagic of some kind, level 0-9, cost and heighten 0-9.</summary>
+        public static bool Sane(int level, SpellRef r)
+        {
+            return r != null && r.HasMetamagic && level >= 0 && level <= 9 && r.Cost >= 0 && r.Cost <= 9 && r.Heighten >= 0 && r.Heighten <= 9 && r.Mask >= 0 && r.Mask < 0x10000;
+        }
+
+        /// <summary>Fills <paramref name="add"/> and <paramref name="remove"/> (both sorted like CustomList); equal lists leave both empty. A null list counts as empty.</summary>
+        public static void Make(IEnumerable<KeyValuePair<int, SpellRef>> have, IEnumerable<KeyValuePair<int, SpellRef>> want, List<KeyValuePair<int, SpellRef>> add, List<KeyValuePair<int, SpellRef>> remove)
+        {
+            var count = new Dictionary<string, int>(StringComparer.Ordinal);
+            var byKey = new Dictionary<string, KeyValuePair<int, SpellRef>>(StringComparer.Ordinal);
+            if (want != null)
+                foreach (KeyValuePair<int, SpellRef> kv in want)
+                {
+                    if (kv.Value == null) continue;
+                    string key = Key(kv); int n; count.TryGetValue(key, out n); count[key] = n + 1; byKey[key] = kv;
+                }
+            if (have != null)
+                foreach (KeyValuePair<int, SpellRef> kv in have)
+                {
+                    if (kv.Value == null) continue;
+                    string key = Key(kv); int n; count.TryGetValue(key, out n); count[key] = n - 1; byKey[key] = kv;
+                }
+            var keys = new List<string>(count.Keys);
+            keys.Sort((x, y) => byKey[x].Key != byKey[y].Key ? byKey[x].Key.CompareTo(byKey[y].Key) : string.CompareOrdinal(x, y));
+            foreach (string key in keys)
+            {
+                for (int i = count[key]; i > 0; i--) add.Add(byKey[key]);
+                for (int i = count[key]; i < 0; i++) remove.Add(byKey[key]);
+            }
+        }
+
+        static string Key(KeyValuePair<int, SpellRef> kv) { return kv.Key.ToString(CultureInfo.InvariantCulture) + "=" + kv.Value.Encode(); }
+    }
+
     /// <summary>Thread "copyitem" (#90): one spell a spellbook gained (a copied scroll): the book's guid, the spell level, the spell's guid.</summary>
     public sealed class LearnedSpell
     {
