@@ -4370,7 +4370,7 @@ namespace KingmakerCoop
             Stash = "stash", Portraits = "portraits", Traps = "traps", Floors = "floors", Turns = "turns", VendorStock = "vendorstock",
             VendorPrice = "vendorprice", DlcItems = "dlcitems", Repair = "repair", Kingdom = "kingdom", Autonomy = "autonomy", SummonIds = "summonids";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
-        public const string Rng = "rng";
+        public const string Rng = "rng", StateHash = "statehash";
 
         static readonly List<FeatureInfo> _all = new List<FeatureInfo>
         {
@@ -4405,6 +4405,7 @@ namespace KingmakerCoop
         /// </summary>
         static readonly List<FeatureInfo> _optIn = new List<FeatureInfo>
         {
+            O(StateHash, "State hash (report only)", "both", "both copies hash the game's own save data, section by section, and differences are logged with their place (logs/statehash-*.txt); changes nothing in the game; costs a few ms per frame while a check runs; off by default"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
@@ -4467,7 +4468,10 @@ namespace KingmakerCoop
             return true;
         }
 
-        /// <summary>Safe mode: every switch off (the core of the mod stays). Returns the names that changed.</summary>
+        /// <summary>
+        /// Safe mode (false): every switch off, opt-in ones too (the core of the mod stays). All on (true): every switch
+        /// that is on by default; opt-in switches are left as they are. Returns the names that changed.
+        /// </summary>
         public static List<string> SetAll(bool on)
         {
             var changed = new List<string>();
@@ -4491,8 +4495,8 @@ namespace KingmakerCoop
         }
 
         /// <summary>
-        /// Read "name=on|off" lines (# comments and blank lines allowed). Names not in the text stay as they are (on
-        /// by default). Returns problems (unknown names, unreadable values); those lines are ignored. Does not write
+        /// Read "name=on|off" lines (# comments and blank lines allowed). Names not in the text stay as they are (their
+        /// default after Load). Returns problems (unknown names, unreadable values); those lines are ignored. Does not write
         /// the file and does not raise Changed.
         /// </summary>
         public static List<string> Parse(string text)
@@ -4524,7 +4528,7 @@ namespace KingmakerCoop
         {
             var t = new System.Text.StringBuilder();
             t.Append("# Kingmaker Co-op feature switches (on/off), this computer only. Written by the mod on every change.\n");
-            t.Append("# Off falls back to what the mod did before that part existed. Delete this file to have everything on.\n");
+            t.Append("# Off falls back to what the mod did before that part existed. Delete this file to have the defaults (all on but opt-in diagnostics).\n");
             foreach (FeatureInfo f in _all) t.Append(f.Name).Append('=').Append(f.On ? "on" : "off").Append("   # ").Append(f.Label).Append(" (").Append(f.SideText).Append(")\n");
             foreach (FeatureInfo f in _optIn) if (f.On) t.Append(f.Name).Append("=on   # ").Append(f.Label).Append(" (").Append(f.SideText).Append(", off unless listed)\n");
             return t.ToString();
@@ -4537,7 +4541,7 @@ namespace KingmakerCoop
             catch (Exception ex) { FileProblem = "could not write " + FilePath + ": " + ex.Message; }
         }
 
-        /// <summary>Every switch on, then the file's values. Returns a line for the log.</summary>
+        /// <summary>Every switch at its default (on, opt-in ones off), then the file's values. Returns a line for the log.</summary>
         public static string Load(string path)
         {
             FilePath = path;
