@@ -12,6 +12,10 @@
 #   copies spent the same slot. Before this step the host cast the plain spell and spent another slot or none.
 #   The host's log has "Co-op: a relayed cast with metamagic was matched to this copy's own spell" once, the
 #   client's "Co-op: spell casts with metamagic name their metamagic to the other copies" once.
+# Step 3 of #16 (issue #196): casts made from another spell (a cleric's spontaneous cure, a spell or class ability
+#   with variants) have their own scenarios, spellcast-converted and spellcast-variant, so that a save without a
+#   metamagic spell does not skip them (a "skip:" answer skips the rest of its scenario). Run all three with
+#   "scenarios: spellcast, spellcast-converted, spellcast-variant".
 H spell-slots 1
 C spell-slots 1
 expect-same slots

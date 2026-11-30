@@ -1,0 +1,25 @@
+# Scenario: field-trap-hunt - a field trip for traps: three candidate areas in turn; in each the host goes to the
+#   nearest armed trap (field-traps-go*), the trap steps of "field-traps" run there (a trap's look shown on the
+#   client only, a trap set off by the host at a protected party member, the client told), then home again.
+#   Run it with a run.txt of one line:
+#     scenarios: field-trap-hunt
+#   Not part of "all".
+# features: traps, floors
+# Needs: the early save outside combat. Which areas hold traps is not known before a run (see field-traps-go):
+#   an area that is not found, or has no armed trap, SKIPs its trap steps with the reason and the hunt goes on to
+#   the next. The second candidate's arrival point is next to hostile animals: until #187 is fixed the client
+#   stays behind there and its steps FAIL "not in step"; take the middle three lines out then.
+# Changes the test copy: as field-camp (co-op saves on the way and back at the start; a trap set off).
+# Passing: no FAIL. At least one of the three "field-traps" parts PASSes its trap steps: "C trap-show 0" plays
+#   there only, after "H trap-fire 2" the host says "clients told=True" and the client's trap-stats shows
+#   received > 0, shown > 0, failed 0, in step afterwards. Each field-home ends back where the run started.
+#   Afterwards keep the candidate that had traps (put it first, or run only that one).
+include field-traps-go
+include field-traps
+include field-home
+include field-traps-go2
+include field-traps
+include field-home
+include field-traps-go3
+include field-traps
+include field-home

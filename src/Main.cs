@@ -269,6 +269,7 @@ namespace KingmakerCoop
                 _session.PauseForLoadingOutOfCombat = GUILayout.Toggle(_session.PauseForLoadingOutOfCombat, " ... and out of combat (anyone can unpause; that wins until they are back)");
             }
             if (!string.IsNullOrEmpty(_session.LoadPauseNotice)) GUILayout.Label(_session.LoadPauseNotice);
+            if (!string.IsNullOrEmpty(_session.TravelNotice)) GUILayout.Label(_session.TravelNotice);   // #187
         }
         #endregion
 
@@ -413,6 +414,7 @@ namespace KingmakerCoop
 #endif
             Safely("InstallNetHooks", () => InstallNetHooks(harmony));
             Safely("InstallLeaveHooks", () => InstallLeaveHooks(harmony));
+            Safely("InstallTravelsaveHooks", () => InstallTravelsaveHooks(harmony));
             Safely("InstallPrecheckHooks", () => InstallPrecheckHooks(harmony));
             Safely("InstallCoreLateHooks", () => InstallCoreLateHooks(harmony));
 
@@ -444,6 +446,7 @@ namespace KingmakerCoop
                 if (_harmony != null) _harmony.UnpatchAll(modEntry.Info.Id);
             }
             catch (Exception ex) { modEntry.Logger.Log("Unload failed: " + ex); }
+            GameBridge.LogfileClosing(true);   // #153: the buffered log is written out and the file released
             _enabled = false;
             return true;
         }
@@ -622,13 +625,14 @@ namespace KingmakerCoop
                 catch (Exception ex) { SteamFailed(ex.GetType().Name); modEntry.Logger.Log("Steam invite handling failed: " + ex); }
             }
 
+            Framecost.AllocBegin();   // #156: heap growth and collections while each top slot runs
             long fc = Framecost.Begin();   // thread "framecost": the two top slots of the mod's frame
             try { _session.Update(dt); }
             catch (Exception ex) { _bridge.Log("Update failed: " + ex); }
-            Framecost.End(Framecost.Session, fc); fc = Framecost.Begin();
+            Framecost.End(Framecost.Session, fc); Framecost.AllocEnd(Framecost.Session); Framecost.AllocBegin(); fc = Framecost.Begin();
             try { _bridge.Tick(dt, _session); }
             catch (Exception ex) { modEntry.Logger.Log("Diagnostics failed: " + ex.Message); }
-            Framecost.End(Framecost.Bridge, fc);
+            Framecost.End(Framecost.Bridge, fc); Framecost.AllocEnd(Framecost.Bridge);
             _bridge.FramecostFrameEnd(_session);
             if (!_saveFolderDone && Kingmaker.Game.Instance != null && Kingmaker.Game.Instance.SaveManager != null)
             {
@@ -864,6 +868,17 @@ namespace KingmakerCoop
         /// that says goodbye, the mod folder for the log bundle and the list of co-op saves the mod made, and the
         /// number of co-op saves to keep (Mods/KingmakerCoop/keep-coop-saves.txt, default 5).
         /// </summary>
+        /// <summary>Thread "travelsave" (#187): the host's save for the others is made in the loading screen of an area change.</summary>
+        static void InstallTravelsaveHooks(HarmonyInstance harmony)
+        {
+#if !COOP_STUBS
+            Hook(harmony, "area change begins (travel save in the loading screen)", typeof(Kingmaker.Game), "LoadArea",
+                new[] { typeof(Kingmaker.Blueprints.Area.BlueprintArea), typeof(Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint), typeof(Kingmaker.EntitySystem.Persistence.AutoSaveMode), typeof(bool), typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) },
+                "TravelsaveLoadAreaPrefix");
+            Hook(harmony, "area change, last step (travel save in the loading screen)", typeof(Kingmaker.Game), "AreaLoadingComplete", new Type[0], "TravelsaveAreaCompletePrefix");
+#endif
+        }
+
         static void InstallLeaveHooks(HarmonyInstance harmony)
         {
             Hook(harmony, "loaded save (old co-op saves are not tidied without it)", typeof(Kingmaker.Game), "LoadGame", new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "LeaveLoadGamePrefix");
@@ -884,6 +899,7 @@ namespace KingmakerCoop
         /// <summary>The game is closing: tell the others, so the host or the players see "left" instead of waiting for silence.</summary>
         static void OnQuitting()
         {
+            GameBridge.LogfileClosing(false);   // #153: no frame may follow; flush now and every later line at once
             try
             {
                 if (_session == null || _session.Mode == SessionMode.Offline) return;
@@ -1408,7 +1424,9 @@ namespace KingmakerCoop
         static bool TbmoreTickBrainPrefix(UnitEntityData unit)
         {
             var bridge = Main.Bridge;   // called for every AI unit's brain tick: keep it cheap
+            long fc = Framecost.Begin();   // #156
             try { return bridge == null || bridge.TbmoreAllowBrain(unit); } catch (Exception) { return true; }
+            finally { Framecost.End(GameBridge.FcHookBrain, fc); }
         }
         #endregion
         #region players
@@ -1537,7 +1555,9 @@ namespace KingmakerCoop
         /// </summary>
         static bool RunPrefix(UnitCommands __instance, UnitCommand cmd)
         {
-            return Main.AllowLocalRun(__instance, cmd);
+            long fc = Framecost.Begin();   // #156
+            try { return Main.AllowLocalRun(__instance, cmd); }
+            finally { Framecost.End(GameBridge.FcHookOrder, fc); }
         }
 
         /// <summary>
@@ -1786,7 +1806,9 @@ namespace KingmakerCoop
 
         static bool LocalPerceptionPrefix()
         {
+            long fc = Framecost.Begin();   // #156
             try { return Main.Bridge.AllowPerceptionRoll(); } catch (Exception ex) { Main.Bridge.Log("Perception hook failed: " + ex); return true; }
+            finally { Framecost.End(GameBridge.FcHookPerception, fc); }
         }
 
         static bool LocalIdentifyPrefix(ItemEntity __instance)
@@ -1860,6 +1882,21 @@ namespace KingmakerCoop
             GameBridge.OutcomesSkipped++;
             return false;
         }
+
+#if !COOP_STUBS
+        // Real parameter names: private Game.LoadArea(BlueprintArea area, BlueprintAreaEnterPoint enterPoint,
+        // AutoSaveMode autoSaveMode, bool forceUnload, SaveInfo saveInfo). Never blocks the call.
+        static void TravelsaveLoadAreaPrefix(Kingmaker.Blueprints.Area.BlueprintArea area, Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint enterPoint, Kingmaker.EntitySystem.Persistence.SaveInfo saveInfo)
+        {
+            try { Main.Bridge.TravelsaveOnLoadArea(area, enterPoint, saveInfo, Main.Bridge.Session); } catch (Exception ex) { Main.Bridge.Log("Co-op: travel-save hook failed (area change begins): " + ex.Message); }
+        }
+
+        // Game.AreaLoadingComplete() (private, no parameters; returns the last step of the loading process). Never blocks the call.
+        static void TravelsaveAreaCompletePrefix()
+        {
+            try { Main.Bridge.TravelsaveOnAreaComplete(); } catch (Exception ex) { Main.Bridge.Log("Co-op: travel-save hook failed (last step): " + ex.Message); }
+        }
+#endif
 
         // Real parameter name: Game.LoadGame(SaveInfo saveInfo).
         static void LeaveLoadGamePrefix(Kingmaker.EntitySystem.Persistence.SaveInfo saveInfo)

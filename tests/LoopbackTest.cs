@@ -13,8 +13,10 @@ class FakeGame : IGame, IBotGame {
     public bool Stuck { get { return false; } }
     public string LoadLatestCoopSave() { return "loading"; }
     public List<string> BotDid = new List<string>();
+    public string FreshAnswer;
     public Func<string[], string> BotAnswer;   // #54: a test's own answer to an action (null: the usual one)
-    public string BotAction(string[] w, Session session) { BotDid.Add(string.Join(" ", w)); string own = BotAnswer != null ? BotAnswer(w) : null; if (own != null) return own; if (w[0] == "bump") Counters["corr.moved"] += 10; if (w[0] == "nothing") return "skip: nothing here to act on"; if (w[0] == "fightnow") return "fail: the party is in combat"; return w[0] == "bogus" ? "fail: unknown action 'bogus'" : "ok: did " + string.Join(" ", w); }
+    public List<string> BotFresh = new List<string>();   // #190: "fresh-counters <scenario>" calls (not steps, kept out of BotDid)
+    public string BotAction(string[] w, Session session) { if (w[0] == "fresh-counters") { BotFresh.Add(w.Length > 1 ? w[1] : "?"); return FreshAnswer ?? "ok: fresh counters"; } BotDid.Add(string.Join(" ", w)); string own = BotAnswer != null ? BotAnswer(w) : null; if (own != null) return own; if (w[0] == "bump") Counters["corr.moved"] += 10; if (w[0] == "nothing") return "skip: nothing here to act on"; if (w[0] == "fightnow") return "fail: the party is in combat"; return w[0] == "bogus" ? "fail: unknown action 'bogus'" : "ok: did " + string.Join(" ", w); }
     public Dictionary<string, double> Counters = new Dictionary<string, double> { { "corr.moved", 0 }, { "dialog.outofstep", 0 } };
     public Dictionary<string, double> Metrics() { return new Dictionary<string, double>(Counters); }
     public string Name; public string AreaId { get; set; } public bool Paused { get; set; }
@@ -79,7 +81,9 @@ class FakeGame : IGame, IBotGame {
     public Dictionary<string, string> Flags = new Dictionary<string, string> { { "f-intro", "1" } };
     public List<string> GameMessages = new List<string>();
     public void OnGameMessage(string topic, Dictionary<string, string> v, int from) { GameMessages.Add(from + ":" + topic + ":" + string.Join(",", v.Select(k => k.Key + "=" + k.Value).ToArray())); }
-    public Dictionary<string, string> GetFlags() { return new Dictionary<string, string>(Flags); }
+    public int FlagReads;
+    public Dictionary<string, string> GetFlags() { FlagReads++; return new Dictionary<string, string>(Flags); }
+    public long FlagsSignature { get { return Flagsig.OfText(Flags); } }
     public int ApplyFlags(Dictionary<string, string> f) { Flags = new Dictionary<string, string>(f); return 1; }
     public virtual Dictionary<string, string> GetDigest()
     {
@@ -697,7 +701,7 @@ static class LoopbackTest {
         int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + RescueTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
         return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run() + GuardTest.Run()
             + HookcheckTest.Run() + RngTest.Run() + StateHashTest.Run()
-            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + FlagsigTest.Run() + AreaOrdersTest.Run() + SaveHoldTest.Run() + HandlerFailureTest.Run() + SaveStoreTest.Run() + FramecostTest.Run() + ActivityTest.Run() + WhopausedTest.Run() + PartyMemoryTest.Run() + LocalrefuseTest.Run() + SpelltagTest.Run() + CastprintTest.Run() + ClogTest.Run() + AutosampleTest.Run() + ItemuseTest.Run() + GearownerTest.Run() + FieldtripTest.Run() + DlgcrossTest.Run();
+            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + FlagsigTest.Run() + AreaOrdersTest.Run() + SaveHoldTest.Run() + HandlerFailureTest.Run() + SaveStoreTest.Run() + FramecostTest.Run() + ActivityTest.Run() + WhopausedTest.Run() + PartyMemoryTest.Run() + LocalrefuseTest.Run() + SpelltagTest.Run() + CastprintTest.Run() + ClogTest.Run() + AutosampleTest.Run() + ItemuseTest.Run() + GearownerTest.Run() + FieldtripTest.Run() + DlgcrossTest.Run() + LogfileTest.Run() + PortraitHashTest.Run() + LootbookTest.Run() + BotpickTest.Run() + QuietAllocTest.Run() + SpawnwatchTest.Run();
     }
 }
 

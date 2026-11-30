@@ -223,6 +223,7 @@ namespace KingmakerCoop
             about = (about ?? "") + Guard.Book.ReportText() + recordingNotes;
             _logBundleBusy = true;
             Log("Co-op: saving logs (" + sources.Count + " files) to " + target);
+            LogfileFlush();   // #153: the log is buffered now; the zip must get every line written so far
             System.Threading.ThreadPool.QueueUserWorkItem(_ =>
             {
                 try { _logBundle = WriteLogBundle(logs, target, stamp, sources, about); }

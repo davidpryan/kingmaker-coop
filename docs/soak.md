@@ -72,6 +72,16 @@ Frame times count only frames inside a game; seconds on loading screens are give
 the frame flag compares the last samples with the first ones taken under the same simulated network (`frame_ms under
 ...`); when the start and the end of the soak ran under different networks and too few samples share the last one,
 the difference is a note, not a flag: run without lag-every to judge frame times over time.
+Since #156 each copy also reports (all from the mod's frame-cost meter and the runtime; none of it has been seen in
+the game yet): `mem.gc_floor_mb`, the lowest of the heap readings taken every second in a minute: the collector's
+saw-tooth leaves it flat, a leak lifts it, so the slope and the growth flag for the managed heap use it (from 10
+minutes of samples on; shorter soaks say "too short to tell"; flag: floor up more than 15 % and 50 MB);
+`mod_ms`, the mod's own cost per frame with the worst frame **in play** (its largest part, and whether the collector
+ran while the mod did) apart from the worst frame around loads (a loading screen now or in the last 3 s, or no game);
+`collections` (the runtime's count, total and per minute first/last); `alloc_kb` (heap growth while the mod ran, in
+frames without a collection); `traffic` (KB sent and received, KB of session recording, log lines); `tables` (entries
+in the mod's own tables). More flags: mod average above 2 ms a frame, a worst in-play mod frame above 100 ms,
+collections per minute at the end more than twice the start, tables more than doubled after minute 10.
 A soak the bot refused to start (for example a soak line it could not read) shows its `run <id> refused: <why>`
 line and one red flag with the reason, exit code 1. Exit code 2 means the file is not a soak result at all.
 Then look at both copies' logs around the times the flags name (`BOT SOAK minute` lines give the clock).

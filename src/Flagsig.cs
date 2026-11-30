@@ -34,6 +34,37 @@ namespace KingmakerCoop
             return (long)(Mix(sum + (ulong)counted) ^ xor);
         }
 
+        // Issue #155: the same kind of signature for the other once-a-second rebuilds (the flag sync, the item print,
+        // the quest list). Text is hashed by content, so nothing depends on object identity; a collision would need
+        // two different states with the same 64-bit value.
+
+        /// <summary>FNV-1a over the characters, 64 bits. No allocation.</summary>
+        public static ulong Text(string s)
+        {
+            ulong h = 14695981039346656037UL;
+            if (s == null) return h;
+            for (int i = 0; i < s.Length; i++) { h ^= s[i]; h *= 1099511628211UL; }
+            return h;
+        }
+
+        /// <summary>Signature of a name -> text dictionary by content, in any order (0 for null, never 0 otherwise).</summary>
+        public static long OfText(Dictionary<string, string> values)
+        {
+            if (values == null) return 0;
+            var sum = new Sigsum();
+            foreach (KeyValuePair<string, string> kv in values) sum.Add(Text(kv.Key), Text(kv.Value));
+            return sum.Value;
+        }
+
+        /// <summary>Signature of a name -> count dictionary by content, in any order (0 for null, never 0 otherwise).</summary>
+        public static long OfCounts(Dictionary<string, int> values)
+        {
+            if (values == null) return 0;
+            var sum = new Sigsum();
+            foreach (KeyValuePair<string, int> kv in values) sum.Add(Text(kv.Key), (uint)kv.Value);
+            return sum.Value;
+        }
+
         /// <summary>SplitMix64's finaliser: every input bit moves about half of the output bits.</summary>
         public static ulong Mix(ulong z)
         {
@@ -41,6 +72,24 @@ namespace KingmakerCoop
             z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
             return z ^ (z >> 31);
         }
+    }
+
+    /// <summary>Issue #155: folds (what, value) pairs into one signature that does not depend on their order. Changing
+    /// one pair's value always changes the sums; Value is never 0, so 0 can mean "not known".</summary>
+    public struct Sigsum
+    {
+        ulong _sum, _xor;
+        int _count;
+
+        public void Add(ulong what, ulong value)
+        {
+            ulong m = Flagsig.Mix(Flagsig.Mix(what) + value * 0x9E3779B97F4A7C15UL);
+            _sum += m;
+            _xor ^= Flagsig.Mix(m ^ 0x9E3779B97F4A7C15UL);
+            _count++;
+        }
+
+        public long Value { get { long v = (long)(Flagsig.Mix(_sum + (ulong)_count) ^ _xor); return v == 0 ? 1 : v; } }
     }
 
     /// <summary>Remembers the last signature seen; Changed is true the first time and whenever it differs.</summary>

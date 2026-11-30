@@ -8,7 +8,12 @@
 #   use on its own copy only) the slots and known hashes still agree, the state check is still "in step" (the keys are
 #   report only: no correction, no reload), and the client's log lists
 #   "info.party.<member>.res: host=... here=..." with the two amounts once two checks in a row saw it.
-# The difference stays until the next rest or load; do not run this in a game you want to keep.
+#   The scenario starts by filling every ability resource of member 0 on both copies (uses ... restore, #144; per
+#   copy: nothing carries uses between copies) and ends by filling the client's again, after which the "res" words
+#   of both copies agree once more: the difference no longer outlasts the run.
+H uses 0 all restore
+C uses 0 all restore
+wait 2
 H casting-print 0
 C casting-print 0
 expect-same res 5
@@ -17,4 +22,10 @@ wait 5
 H casting-print 0
 C casting-print 0
 expect-same slots 3
+expect-instep 20
+C uses 0 all restore
+wait 5
+H casting-print 0
+C casting-print 0
+expect-same res 5
 expect-instep 20

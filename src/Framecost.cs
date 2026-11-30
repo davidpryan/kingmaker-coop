@@ -26,6 +26,7 @@ namespace KingmakerCoop
 
         static readonly string[] _names = new string[MaxSlots];
         static readonly bool[] _top = new bool[MaxSlots];
+        static readonly bool[] _outside = new bool[MaxSlots];   // #156: hook entry points, timed outside the mod's own frame
         static int _used;
 
         // Since start or Reset ("perf-reset").
@@ -42,6 +43,21 @@ namespace KingmakerCoop
         static long _wFrames, _wFrameTicks, _wWorstFrame;
         static int _wWorstFramePart = -1;
 
+        // #156: the worst frame in play and the worst around a load (or outside a game), each with its largest part and
+        // whether the collector ran while the mod did. Index 0 = in play, 1 = around loads. Three spans: since start or
+        // Reset, since the last WindowLine, since the last TakeMinute (the soak's sample).
+        static readonly long[] _worst2 = new long[2], _wWorst2 = new long[2], _mWorst2 = new long[2];
+        static readonly int[] _worst2Part = { -1, -1 }, _wWorst2Part = { -1, -1 }, _mWorst2Part = { -1, -1 };
+        static readonly bool[] _worst2Gc = new bool[2], _wWorst2Gc = new bool[2], _mWorst2Gc = new bool[2];
+        static long _gcFrames, _gcFrameTicks, _wGcFrames, _wGcFrameTicks, _mGcFrames;
+        static long _mFrames, _mFrameTicks;
+        static int _lastCollections = -1;
+        // Heap growth while a top slot ran (AllocBegin/AllocEnd), summed when no collection happened in between.
+        static readonly long[] _allocBytes = new long[MaxSlots];
+        static long _mAllocBytes, _aHeap = -1;
+        static int _aCollections;
+        static bool _fCollected, _fAllocUsed;
+
         static readonly long[] _sentBytes = new long[256], _sentMsgs = new long[256], _recvBytes = new long[256], _recvMsgs = new long[256];
         static readonly long[] _wSentBytes = new long[256], _wRecvBytes = new long[256];
 
@@ -54,6 +70,11 @@ namespace KingmakerCoop
         public static long TicksPerSecond = Stopwatch.Frequency;
         /// <summary>What one Begin/End pair costs on this machine, in ticks (Calibrate); for the report's "meter" line.</summary>
         public static double PairTicks;
+        /// <summary>Tests: the managed heap in use (null: GC.GetTotalMemory(false)) and the collections so far (null: GC.CollectionCount(0)).</summary>
+        public static Func<long> Heap;
+        public static Func<int> Collections;
+        /// <summary>Off: AllocBegin/AllocEnd read nothing (the "alloc" figures stay 0 and a collector frame is told from FrameEnd's count alone).</summary>
+        public static bool MeasureAlloc = true;
 
         // The session's own slots (Session.cs is game-free, like this file). The game layer registers its parts.
         public static readonly int Session = Register("session", true);
@@ -66,13 +87,44 @@ namespace KingmakerCoop
 
         /// <summary>A slot's number for a name (the same number for the same name). Top slots are the ones a frame's
         /// total is made of; the others are parts inside them. Call once (a static field), not per frame.</summary>
-        public static int Register(string name, bool top = false)
+        public static int Register(string name, bool top = false, bool outside = false)
         {
             for (int i = 0; i < _used; i++) if (_names[i] == name) return i;
             if (_used >= MaxSlots) return MaxSlots - 1;   // the last slot takes the overflow
             _names[_used] = name;
             _top[_used] = top;
+            _outside[_used] = outside && !top;
             return _used++;
+        }
+
+        /// <summary>A slot for a hook's entry point (#156): timed and listed, but not part of the mod's frame (the game
+        /// calls hooks inside its own frame), so it is neither in a frame's total nor its "largest part".</summary>
+        public static int RegisterHook(string name) { return Register(name, false, true); }
+
+        static long HeapNow() { return Heap != null ? Heap() : GC.GetTotalMemory(false); }
+        static int CollectionsNow() { return Collections != null ? Collections() : GC.CollectionCount(0); }
+
+        /// <summary>Before a top slot's work (session, bridge): notes the heap in use and the collection count.</summary>
+        public static void AllocBegin()
+        {
+            if (!Enabled || !MeasureAlloc) { _aHeap = -1; return; }
+            _aCollections = CollectionsNow();
+            _aHeap = HeapNow();
+        }
+
+        /// <summary>After the top slot's work: the heap's growth is added to the slot when no collection ran in
+        /// between; when one did, the frame is marked "collector ran".</summary>
+        public static void AllocEnd(int topSlot)
+        {
+            if (_aHeap < 0 || !Enabled || topSlot < 0 || topSlot >= MaxSlots) { _aHeap = -1; return; }
+            _fAllocUsed = true;
+            if (CollectionsNow() != _aCollections) _fCollected = true;
+            else
+            {
+                long grown = HeapNow() - _aHeap;
+                if (grown > 0) { _allocBytes[topSlot] += grown; _mAllocBytes += grown; }
+            }
+            _aHeap = -1;
         }
 
         static long Now() { return Clock != null ? Clock() : Stopwatch.GetTimestamp(); }
@@ -107,10 +159,16 @@ namespace KingmakerCoop
             _fPairs++;
         }
 
-        /// <summary>Once per frame, after the mod's own update: closes the frame.</summary>
-        public static void FrameEnd()
+        /// <summary>Once per frame, after the mod's own update: closes the frame (counted as a frame in play, collector unknown).</summary>
+        public static void FrameEnd() { FrameEnd(true, -1); }
+
+        /// <summary>Once per frame, after the mod's own update: closes the frame. inPlay: in a game and no loading
+        /// screen in the last few seconds (the caller decides); collections: the runtime's collection count now
+        /// (-1: unknown). A frame counts as "collector ran" when a collection happened inside a top slot
+        /// (AllocBegin/AllocEnd), or, where those are not used, when the count rose since the last frame.</summary>
+        public static void FrameEnd(bool inPlay, int collections)
         {
-            if (!Enabled) return;
+            if (!Enabled) { _fCollected = _fAllocUsed = false; return; }
             long total = 0, biggest = -1;
             int part = -1;
             for (int i = 0; i < _used; i++)
@@ -118,9 +176,22 @@ namespace KingmakerCoop
                 long t = _fTicks[i];
                 if (t == 0) continue;
                 if (_top[i]) total += t;
-                else if (t > biggest) { biggest = t; part = i; }
+                else if (!_outside[i] && t > biggest) { biggest = t; part = i; }
                 _fTicks[i] = 0;
             }
+            bool collected = _fCollected;
+            if (collections >= 0)
+            {
+                if (!_fAllocUsed && _lastCollections >= 0 && collections > _lastCollections) collected = true;
+                _lastCollections = collections;
+            }
+            _fCollected = _fAllocUsed = false;
+            if (collected) { _gcFrames++; _gcFrameTicks += total; _wGcFrames++; _wGcFrameTicks += total; _mGcFrames++; }
+            _mFrames++; _mFrameTicks += total;
+            int w = inPlay ? 0 : 1;
+            if (total > _worst2[w]) { _worst2[w] = total; _worst2Part[w] = part; _worst2Gc[w] = collected; }
+            if (total > _wWorst2[w]) { _wWorst2[w] = total; _wWorst2Part[w] = part; _wWorst2Gc[w] = collected; }
+            if (total > _mWorst2[w]) { _mWorst2[w] = total; _mWorst2Part[w] = part; _mWorst2Gc[w] = collected; }
             _frames++; _frameTicks += total; _pairs += _fPairs;
             _wFrames++; _wFrameTicks += total;
             _fPairs = 0;
@@ -154,6 +225,10 @@ namespace KingmakerCoop
             Array.Clear(_fTicks, 0, MaxSlots);
             _frames = _frameTicks = _worstFrame = _framesOver1 = _framesOver4 = _framesOver16 = _pairs = 0;
             _worstFramePart = -1; _fPairs = 0;
+            for (int w = 0; w < 2; w++) { _worst2[w] = _mWorst2[w] = 0; _worst2Part[w] = _mWorst2Part[w] = -1; _worst2Gc[w] = _mWorst2Gc[w] = false; }
+            _gcFrames = _gcFrameTicks = _mGcFrames = _mFrames = _mFrameTicks = _mAllocBytes = 0;
+            _lastCollections = -1; _aHeap = -1; _fCollected = _fAllocUsed = false;
+            Array.Clear(_allocBytes, 0, MaxSlots);
             Array.Clear(_sentBytes, 0, 256); Array.Clear(_sentMsgs, 0, 256); Array.Clear(_recvBytes, 0, 256); Array.Clear(_recvMsgs, 0, 256);
             ResetWindow();
         }
@@ -162,6 +237,8 @@ namespace KingmakerCoop
         {
             Array.Clear(_wCalls, 0, MaxSlots); Array.Clear(_wTicks, 0, MaxSlots); Array.Clear(_wMax, 0, MaxSlots);
             _wFrames = _wFrameTicks = _wWorstFrame = 0; _wWorstFramePart = -1;
+            for (int w = 0; w < 2; w++) { _wWorst2[w] = 0; _wWorst2Part[w] = -1; _wWorst2Gc[w] = false; }
+            _wGcFrames = _wGcFrameTicks = 0;
             Array.Clear(_wSentBytes, 0, 256); Array.Clear(_wRecvBytes, 0, 256);
         }
 
@@ -193,6 +270,45 @@ namespace KingmakerCoop
         static string TypeName(int t) { return Enum.IsDefined(typeof(MsgType), (byte)t) ? ((MsgType)t).ToString() : "type" + t; }
         static string Kb(long bytes) { return (bytes / 1024.0).ToString("0.0", Inv); }
 
+        /// <summary>"worst in play 38.000 ms (session.digest, collector ran), worst around loads 610.000 ms (session.messages)".</summary>
+        static string Worst2(long[] worst, int[] part, bool[] gc)
+        {
+            var sb = new StringBuilder();
+            for (int w = 0; w < 2; w++)
+            {
+                sb.Append(w == 0 ? "worst in play " : ", worst around loads ");
+                if (worst[w] <= 0) { sb.Append('-'); continue; }
+                sb.Append(Ms(worst[w])).Append(" ms");
+                string why = (part[w] >= 0 ? Name(part[w]) : "") + (gc[w] ? (part[w] >= 0 ? ", " : "") + "collector ran" : "");
+                if (why != "") sb.Append(" (").Append(why).Append(')');
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>The soak's sample (#156): the mod's frame cost since the last call, as levels
+        /// (mod.avg_ms, mod.worst_play_ms, mod.worst_play_gc, mod.worst_load_ms, mod.frames, mod.gc_frames,
+        /// mod.alloc_kb; the worst in-play frame's largest part as the key "mod.worst_play_part.&lt;name&gt;" = 1), and
+        /// the bytes sent and received so far as counters (net.sent_kb, net.recv_kb). Then starts a new span.
+        /// Nothing is added while the meter is switched off.</summary>
+        public static void TakeMinute(Dictionary<string, double> sample)
+        {
+            if (sample == null || !Enabled) return;
+            sample["mod.frames"] = _mFrames;
+            sample["mod.avg_ms"] = _mFrames > 0 ? Math.Round(_mFrameTicks * 1000.0 / TicksPerSecond / _mFrames, 4) : 0;
+            sample["mod.worst_play_ms"] = Math.Round(_mWorst2[0] * 1000.0 / TicksPerSecond, 2);
+            sample["mod.worst_play_gc"] = _mWorst2Gc[0] ? 1 : 0;
+            if (_mWorst2[0] > 0 && _mWorst2Part[0] >= 0) sample["mod.worst_play_part." + Name(_mWorst2Part[0])] = 1;
+            sample["mod.worst_load_ms"] = Math.Round(_mWorst2[1] * 1000.0 / TicksPerSecond, 2);
+            sample["mod.gc_frames"] = _mGcFrames;
+            sample["mod.alloc_kb"] = Math.Round(_mAllocBytes / 1024.0, 1);
+            long sent = 0, recv = 0;
+            for (int t = 0; t < 256; t++) { sent += _sentBytes[t]; recv += _recvBytes[t]; }
+            sample["net.sent_kb"] = Math.Round(sent / 1024.0, 1);
+            sample["net.recv_kb"] = Math.Round(recv / 1024.0, 1);
+            for (int w = 0; w < 2; w++) { _mWorst2[w] = 0; _mWorst2Part[w] = -1; _mWorst2Gc[w] = false; }
+            _mFrames = _mFrameTicks = _mGcFrames = _mAllocBytes = 0;
+        }
+
         /// <summary>Frames counted since the last WindowLine (0: nothing to say).</summary>
         public static long WindowFrames { get { return _wFrames; } }
 
@@ -206,10 +322,11 @@ namespace KingmakerCoop
             if (_wFrames == 0) sb.Append("no frames counted");
             else
             {
-                sb.Append("avg ").Append(Ms((double)_wFrameTicks / _wFrames)).Append(" ms, worst ").Append(Ms(_wWorstFrame)).Append(" ms");
-                if (_wWorstFramePart >= 0) sb.Append(" (largest part ").Append(Name(_wWorstFramePart)).Append(')');
-                sb.Append(", ").Append(_wFrames).Append(" frames; top:");
-                var parts = Enumerable.Range(0, _used).Where(i => !_top[i] && _wTicks[i] > 0).OrderByDescending(i => _wTicks[i]).Take(5).ToList();
+                sb.Append("avg ").Append(Ms((double)_wFrameTicks / _wFrames)).Append(" ms, ").Append(Worst2(_wWorst2, _wWorst2Part, _wWorst2Gc));
+                sb.Append(", ").Append(_wFrames).Append(" frames");
+                if (_wGcFrames > 0) sb.Append(", collector ran in ").Append(_wGcFrames).Append(" (").Append(Ms(_wGcFrameTicks)).Append(" ms of mod time in them)");
+                sb.Append("; top:");
+                var parts = Enumerable.Range(0, _used).Where(i => !_top[i] && !_outside[i] && _wTicks[i] > 0).OrderByDescending(i => _wTicks[i]).Take(5).ToList();
                 if (parts.Count == 0) sb.Append(" -");
                 for (int k = 0; k < parts.Count; k++)
                     sb.Append(k == 0 ? " " : ", ").Append(Name(parts[k])).Append(' ').Append(Ms((double)_wTicks[parts[k]] / _wFrames));
@@ -233,10 +350,22 @@ namespace KingmakerCoop
             string nl = Environment.NewLine;
             sb.Append("Mod frame cost (").Append(Enabled ? "on" : "off").Append("): ").Append(_frames).Append(" frames");
             if (_frames > 0)
-                sb.Append(", avg ").Append(Ms((double)_frameTicks / _frames)).Append(" ms, worst ").Append(Ms(_worstFrame)).Append(" ms")
-                    .Append(_worstFramePart >= 0 ? " (largest part " + Name(_worstFramePart) + ")" : "")
+                sb.Append(", avg ").Append(Ms((double)_frameTicks / _frames)).Append(" ms, ").Append(Worst2(_worst2, _worst2Part, _worst2Gc))
                     .Append(", frames over 1/4/16 ms: ").Append(_framesOver1).Append('/').Append(_framesOver4).Append('/').Append(_framesOver16);
             sb.Append(nl);
+            if (_frames > 0)
+            {
+                sb.Append("  collector ran while the mod did in ").Append(_gcFrames).Append(" frame(s), ").Append(Ms(_gcFrameTicks)).Append(" ms of mod time in them (a pause is charged to whichever part allocated last)").Append(nl);
+                long sa = _allocBytes[Session], ba = _allocBytes[Bridge];
+                if (sa + ba > 0)
+                    sb.Append("  heap growth while the mod ran (frames without a collection): session ").Append((sa / _frames).ToString(Inv)).Append(" bytes/frame, bridge ")
+                        .Append((ba / _frames).ToString(Inv)).Append(" bytes/frame").Append(nl);
+                long hc = 0, ht = 0;
+                for (int i = 0; i < _used; i++) if (_outside[i]) { hc += _calls[i]; ht += _ticks[i]; }
+                if (hc > 0)
+                    sb.Append("  timed hooks (inside the game's frame, not in the mod's frame total): ").Append(((double)hc / _frames).ToString("0.0", Inv)).Append(" calls/frame, ")
+                        .Append(Ms((double)ht / _frames)).Append(" ms/frame").Append(nl);
+            }
             if (_frames > 0 && PairTicks > 0)
                 sb.Append("  meter itself: at most ~").Append(Us(PairTicks * _pairs / _frames)).Append(" us/frame (")
                     .Append(((double)_pairs / _frames).ToString("0.0", Inv)).Append(" timings, a Begin/End pair ~").Append(Us(PairTicks * 1000)).Append(" ns, a lap about half)").Append(nl);
@@ -263,6 +392,7 @@ namespace KingmakerCoop
         {
             if (_frames == 0) return "no frames counted" + (Enabled ? "" : " (switched off)");
             return "frames=" + _frames + " avg=" + Ms((double)_frameTicks / _frames) + "ms worst=" + Ms(_worstFrame) + "ms (" + Name(_worstFramePart) + ")"
+                + " worst-in-play=" + Ms(_worst2[0]) + "ms" + (_worst2Gc[0] ? "(gc)" : "") + " worst-around-loads=" + Ms(_worst2[1]) + "ms gc-frames=" + _gcFrames
                 + " over1ms=" + _framesOver1 + " over4ms=" + _framesOver4 + " over16ms=" + _framesOver16
                 + (PairTicks > 0 ? " meter=" + Us(PairTicks * _pairs / _frames) + "us/frame" : "");
         }
@@ -276,7 +406,104 @@ namespace KingmakerCoop
         public static long Over(int slot, int ms) { return slot < 0 || slot >= MaxSlots ? 0 : ms >= 16 ? _over16[slot] : ms >= 4 ? _over4[slot] : _over1[slot]; }
         public static long WorstFrameTicks { get { return _worstFrame; } }
         public static string WorstFramePart { get { return Name(_worstFramePart); } }
+        /// <summary>#156: the worst frame in play (true) or around loads (false) since start or Reset, its largest part, and whether the collector ran in it.</summary>
+        public static long WorstTicks(bool inPlay) { return _worst2[inPlay ? 0 : 1]; }
+        public static string WorstPart(bool inPlay) { return Name(_worst2Part[inPlay ? 0 : 1]); }
+        public static bool WorstCollected(bool inPlay) { return _worst2Gc[inPlay ? 0 : 1]; }
+        public static long CollectorFrames { get { return _gcFrames; } }
+        public static long AllocBytes(int topSlot) { return topSlot >= 0 && topSlot < MaxSlots ? _allocBytes[topSlot] : 0; }
         public static long SentBytes(MsgType t) { return _sentBytes[(int)t]; }
         public static long ReceivedBytes(MsgType t) { return _recvBytes[(int)t]; }
+    }
+
+    /// <summary>
+    /// #156: how big an object's own tables are, and a bound for the rate-limit tables that were never trimmed.
+    /// Entries: the sum of Count over every collection field (lists, dictionaries, sets, queues; not arrays) of the
+    /// object's class, instance and static, read by reflection (once a minute in a soak, on demand for the bot).
+    /// Trim: drops what is older than keepSeconds, measured from the table's own newest entry (the tables use
+    /// different clocks), once the table has more than `over` entries. Game-free.
+    /// </summary>
+    public static class ModTables
+    {
+        sealed class Counted { public System.Reflection.FieldInfo Field; public System.Reflection.PropertyInfo Count; }
+        static readonly Dictionary<Type, List<Counted>> _byType = new Dictionary<Type, List<Counted>>();
+
+        static List<Counted> Fields(Type type)
+        {
+            List<Counted> list;
+            if (_byType.TryGetValue(type, out list)) return list;
+            list = new List<Counted>();
+            const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+            foreach (System.Reflection.FieldInfo f in type.GetFields(all))
+            {
+                Type ft = f.FieldType;
+                if (ft.IsArray || ft == typeof(string) || !typeof(System.Collections.IEnumerable).IsAssignableFrom(ft)) continue;
+                System.Reflection.PropertyInfo count = ft.GetProperty("Count", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
+                if (count == null || count.PropertyType != typeof(int) || count.GetIndexParameters().Length != 0) continue;
+                list.Add(new Counted { Field = f, Count = count });
+            }
+            _byType[type] = list;
+            return list;
+        }
+
+        /// <summary>Sum of Count over the owner's collection fields; `largest` names the biggest ("_name=123").</summary>
+        public static int Entries(object owner, out string largest)
+        {
+            largest = "";
+            if (owner == null) return 0;
+            int total = 0, best = -1;
+            foreach (Counted c in Fields(owner.GetType()))
+            {
+                int n;
+                try
+                {
+                    object table = c.Field.GetValue(c.Field.IsStatic ? null : owner);
+                    if (table == null) continue;
+                    n = (int)c.Count.GetValue(table, null);
+                }
+                catch (Exception) { continue; }
+                total += n;
+                if (n > best) { best = n; largest = c.Field.Name + "=" + n; }
+            }
+            return total;
+        }
+
+        public static int Entries(object owner) { string largest; return Entries(owner, out largest); }
+
+        /// <summary>The default bound: a "said at" table is trimmed once it passes this many entries.</summary>
+        public const int Over = 512;
+
+        /// <summary>Drops the entries older than keepSeconds before the table's newest one, once the table has more
+        /// than `over` entries. Returns how many went.</summary>
+        public static int Trim<TKey>(Dictionary<TKey, float> table, float keepSeconds, int over = Over)
+        {
+            if (table == null || table.Count <= over) return 0;
+            float newest = float.MinValue;
+            foreach (var kv in table) if (kv.Value > newest) newest = kv.Value;
+            List<TKey> old = null;
+            foreach (var kv in table) if (kv.Value < newest - keepSeconds) (old ?? (old = new List<TKey>())).Add(kv.Key);
+            if (old == null) return 0;
+            foreach (TKey k in old) table.Remove(k);
+            return old.Count;
+        }
+
+        /// <summary>Trims (as Trim) every Dictionary&lt;string, float&gt; and Dictionary&lt;int, float&gt; field of the owner whose
+        /// name ends with one of `endings` ("SaidAt", "NoteAt", ...). Returns how many entries went.</summary>
+        public static int TrimNamed(object owner, string[] endings, float keepSeconds, int over = Over)
+        {
+            if (owner == null || endings == null) return 0;
+            int gone = 0;
+            foreach (Counted c in Fields(owner.GetType()))
+            {
+                if (c.Field.IsStatic || !endings.Any(e => c.Field.Name.EndsWith(e, StringComparison.Ordinal))) continue;
+                object table;
+                try { table = c.Field.GetValue(owner); } catch (Exception) { continue; }
+                var byText = table as Dictionary<string, float>;
+                var byNumber = table as Dictionary<int, float>;
+                if (byText != null) gone += Trim(byText, keepSeconds, over);
+                else if (byNumber != null) gone += Trim(byNumber, keepSeconds, over);
+            }
+            return gone;
+        }
     }
 }

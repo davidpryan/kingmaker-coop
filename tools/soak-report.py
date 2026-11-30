@@ -82,7 +82,7 @@ def progress(path):
         if not s:
             print("%-6s no sample yet" % name)
             continue
-        keys = ("m", "statecheck.done", "statecheck.differing", "rtt_ms", "mem.gc_mb", "mem.mono_mb", "frame.avg_ms", "guard.trips", "log.exceptions")
+        keys = ("m", "statecheck.done", "statecheck.differing", "rtt_ms", "mem.gc_mb", "mem.gc_floor_mb", "mem.mono_mb", "frame.avg_ms", "mod.avg_ms", "mod.worst_play_ms", "gc.count", "mod.table_entries", "guard.trips", "log.exceptions")
         print("%-6s " % name + "  ".join("%s=%s" % (k, s[k]) for k in keys if k in s))
     print("failed steps so far: %d, distinct problem log lines: %d" % (fails, exc))
     return 0
@@ -133,7 +133,7 @@ def main(argv):
         if not rows:
             continue
         print(side + ":")
-        for key in ("statechecks", "repairs", "catchups", "glides", "guard", "log", "rtt_ms", "mem.gc_mb", "mem.mono_mb", "mem.unity_mb", "frame_ms"):
+        for key in ("statechecks", "repairs", "catchups", "glides", "guard", "log", "rtt_ms", "mem.gc_mb", "mem.gc_floor_mb", "mem.mono_mb", "mem.unity_mb", "frame_ms", "mod_ms", "collections", "alloc_kb", "traffic", "tables"):
             row = first(rows, key)
             if not row:
                 continue
