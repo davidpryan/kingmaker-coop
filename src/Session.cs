@@ -543,6 +543,7 @@ namespace KingmakerCoop
             _hostConn = -1;
             _welcomed = false;
             ResetRefusals();
+            _playerArea.Clear(); _sentAliveArea = null; _orderNotSentLoggedAt = -1000; _otherAreaLoggedAt.Clear();
             _heldWhileSaving.Clear(); _heldEpisode.Clear();
             SaveStoreProblem = null; _saveFailedSaidAt.Clear();
             _handlerFailureTimes.Clear(); _handlerFailureLoggedAt.Clear(); _handlerFailureStackShown.Clear();
@@ -622,6 +623,8 @@ namespace KingmakerCoop
                 return Mode == SessionMode.Host;
             }
             if (OwnerOf(unitId) != LocalId) { LastVerdict = "cancelled here: belongs to " + PlayerName(OwnerOf(unitId)); return false; }
+            if (Mode == SessionMode.Client && AreaMismatch) { NoteOrderNotSent(); return true; }   // #36: not into the host's other area
+            if (Mode == SessionMode.Client) SendAreaIfChanged();   // #36: the host learns this copy's area before its order
             LastVerdict = "run and sent";
             var data = Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd });
             Blackbox.Input(_net, data);   // thread "blackbox"
@@ -959,6 +962,7 @@ namespace KingmakerCoop
                 _connToPlayer[conn] = player;
                 Players.Add(player);
                 _playerKeys[player.Id] = identity;
+                if (!string.IsNullOrEmpty(m.Area)) _playerArea[player.Id] = m.Area; else _playerArea.Remove(player.Id);   // #36
                 _heardFrom[conn] = _now;
                 GiveBackCharacters(player, identity);
                 string differences = Compare(player.Name, m);
@@ -996,6 +1000,7 @@ namespace KingmakerCoop
                         if (m.Command != null) RefuseNotYours(player.Id, m.Command);
                         return;
                     }
+                    if (OrderFromOtherArea(player)) return;   // #36: neither run nor relayed
                     if (HoldWhileSaving(conn, player, m)) return;   // #23: replayed (and relayed) once the save is written
                     if (_game.InGame) _game.Execute(m.Command);
                     ToPlayers(Protocol.Encode(m), conn);
@@ -1033,7 +1038,7 @@ namespace KingmakerCoop
                     if (m.Text == RepairDataTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { OnRecoverMessage(m.Text, m.Values, player.Id, conn); break; }
                     if (m.Text == SaveFailedTopic) { NoteSaveFailed(player, m.Values); break; }
-                    if (m.Text == AliveTopic) { string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
+                    if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
                     break;
 
@@ -1114,7 +1119,7 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Command:
-                    if (_welcomed && _game.InGame && m.Command != null) _game.Execute(m.Command);
+                    if (_welcomed && _game.InGame && m.Command != null && !AreaMismatch) _game.Execute(m.Command);   // #36: not in another area
                     break;
 
                 case MsgType.Pause:
@@ -1774,6 +1779,67 @@ namespace KingmakerCoop
             Blackbox.Input(_net, data);   // thread "blackbox": a local input, replayed as such
             if (Mode == SessionMode.Host) ToPlayers(data);
             else if (Mode == SessionMode.Client && _welcomed) NetSend(_hostConn, data);
+        }
+
+        // ---------------------------------------------------------------- orders across areas (#36)
+        //
+        // Orders carry no area. While the host is in one area and a player's copy is still in another (the host has
+        // travelled and the save has not reached the player yet), each side used to run the other's orders on the
+        // wrong map: a move to a point of the old area, a cast at it, with the host's characters in the new one.
+        // Now: the client does not send its orders while it knows the host is elsewhere (they still run on its own
+        // copy, which will load the host's save anyway) and does not run the host's; the host does not run or relay
+        // an order from a player whose last reported area (Hello, then each keep-alive, sent at once when it changes
+        // and before an order) is not the host's. A player that never reported an area (an older build) is not checked.
+
+        /// <summary>Client and host: one log line for these per this many seconds.</summary>
+        public const double OtherAreaLogSeconds = 10;
+        readonly Dictionary<int, string> _playerArea = new Dictionary<int, string>();   // host: player id -> the area they last reported
+        readonly Dictionary<int, double> _otherAreaLoggedAt = new Dictionary<int, double>();
+        string _sentAliveArea;
+        double _orderNotSentLoggedAt = -1000;
+        /// <summary>Client: orders kept on this copy because the host was in another area. Host: orders from another area refused.</summary>
+        public int OrdersAcrossAreas { get; private set; }
+
+        void NoteOrderNotSent()
+        {
+            OrdersAcrossAreas++;
+            LastVerdict = "run here only: the host is in another area";
+            if (_now - _orderNotSentLoggedAt < OtherAreaLogSeconds) return;
+            _orderNotSentLoggedAt = _now;
+            _game.Log("Co-op: order not sent: you are in " + _game.AreaId + ", the host is in " + HostArea + " (it runs here only until the host's save arrives)");
+        }
+
+        /// <summary>Client: a keep-alive now if this copy's area changed since the last one, so it reaches the host before the next order.</summary>
+        void SendAreaIfChanged()
+        {
+            if (!_welcomed || _net == null) return;
+            string area = _game.InGame ? (_game.AreaId ?? "") : "";
+            if (_sentAliveArea != null && area != _sentAliveArea) SendAlive(_game.InGame);
+        }
+
+        /// <summary>Host: the area this player last reported (Hello, then each keep-alive), or null if none yet.</summary>
+        public string PlayerArea(int playerId) { string area; return _playerArea.TryGetValue(playerId, out area) ? area : null; }
+
+        void NotePlayerArea(int playerId, Dictionary<string, string> v)
+        {
+            string area;
+            if (v != null && v.TryGetValue("ar", out area) && !string.IsNullOrEmpty(area) && area.Length <= 200) _playerArea[playerId] = area;
+        }
+
+        /// <summary>Host: true (and the player told) if this player's last reported area is not the host's.</summary>
+        bool OrderFromOtherArea(PlayerInfo player)
+        {
+            string theirs;
+            if (!_game.InGame || !_playerArea.TryGetValue(player.Id, out theirs) || theirs == (_game.AreaId ?? "")) return false;
+            OrdersAcrossAreas++;
+            double at;
+            if (!_otherAreaLoggedAt.TryGetValue(player.Id, out at) || _now - at >= OtherAreaLogSeconds)
+            {
+                _otherAreaLoggedAt[player.Id] = _now;
+                _game.Log("Co-op: order from " + player.Name + " not run: they are in " + theirs + ", the host is in " + _game.AreaId);
+            }
+            Refuse(player.Id, "not done on the host: you are still in another area than the host");   // no unit: their own copy keeps it
+            return true;
         }
 
         // ---------------------------------------------------------------- orders that arrive while the host saves (#23)
@@ -2683,7 +2749,7 @@ namespace KingmakerCoop
                 if (_departed.ContainsKey(identity) || _departed.Count < MaxRemembered) _departed[identity] = units;
             }
             _awaitingReady.Remove(gone.Id);   // do not hold the next save for someone who is not there
-            _joining.Remove(gone.Id); _reportedPhase.Remove(gone.Id); _saveDelivered.Remove(gone.Id);
+            _joining.Remove(gone.Id); _reportedPhase.Remove(gone.Id); _playerArea.Remove(gone.Id); _saveDelivered.Remove(gone.Id);
             PhaseMachine gonePhase;
             if (_playerPhases.TryGetValue(gone.Id, out gonePhase)) { MovePlayerPhase(gone.Id, gonePhase, SessionPhase.Leaving, "left: " + how); _playerPhases.Remove(gone.Id); }
             _lastResync.Remove(gone.Id);
@@ -3535,6 +3601,7 @@ namespace KingmakerCoop
         {
             var v = new Dictionary<string, string> { { "ingame", inGame ? "1" : "0" }, { "t", Num(_now) } };
             if (Mode == SessionMode.Client) v["ph"] = _phase.Current.ToString();   // thread "phases": this player's phase for the host
+            if (Mode == SessionMode.Client) { _sentAliveArea = _game.InGame ? (_game.AreaId ?? "") : ""; v["ar"] = _sentAliveArea; }   // #36: this copy's area
             StampActivity(v);   // thread "activity": "act", this copy's window or menu
             if (!double.IsNaN(peer.TheirT)) { v["et"] = Num(peer.TheirT); v["eh"] = Num(_now - peer.GotAt); peer.TheirT = double.NaN; }   // each echoed once
             return v;
