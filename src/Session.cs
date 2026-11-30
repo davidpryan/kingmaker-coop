@@ -4161,15 +4161,27 @@ namespace KingmakerCoop
         /// <summary>Client: something the host is doing that this copy does not show (its camp), for the light; "" takes it off.</summary>
         public void SetHostDoing(string key, string text)
         {
-            if (string.IsNullOrEmpty(text)) { if (_hostDoing.Count > 0) _hostDoing.Remove(key); }
-            else _hostDoing[key] = text;
+            if (string.IsNullOrEmpty(text)) { if (_hostDoing.Count > 0 && _hostDoing.Remove(key)) _hostDoingVersion++; return; }
+            string old;
+            if (_hostDoing.TryGetValue(key, out old) && string.Equals(old, text)) return;   // #264: called every frame with the same words
+            _hostDoing[key] = text;
+            _hostDoingVersion++;
         }
 
-        /// <summary>Client: what the host is doing turns a green light yellow and is named on it.</summary>
+        int _hostDoingVersion, _tintVersion = -1;
+        string _tintIn, _tintOut;
+
+        /// <summary>Client: what the host is doing turns a green light yellow and is named on it. The light is read every
+        /// frame; its words are joined again only when they or the host's doings changed (#264).</summary>
         SyncLightInfo HostDoingTint(SyncLightInfo light)
         {
             if (light.Level == 0 || Mode != SessionMode.Client || _hostDoing.Count == 0 || _hostLoading || !PhaseRules.IsJoined(_phase.Current)) return light;
-            return Light(Math.Max(2, light.Level), light.Text + " | " + string.Join(" | ", _hostDoing.Values));
+            if (_tintVersion != _hostDoingVersion || !string.Equals(_tintIn, light.Text))
+            {
+                _tintVersion = _hostDoingVersion; _tintIn = light.Text;
+                _tintOut = light.Text + " | " + string.Join(" | ", _hostDoing.Values);
+            }
+            return Light(Math.Max(2, light.Level), _tintOut);
         }
 
         /// <summary>Thread "guard": a paused automatic action turns a green light yellow and is named on it.</summary>

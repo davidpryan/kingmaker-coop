@@ -9,7 +9,7 @@ static class MaptravelTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[maptravel] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Rules(); Host(); Client(); Light(); }
+        try { Rules(); Host(); Client(); Light(); NoteCache(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "MAPTRAVEL PASSED" : "MAPTRAVEL: " + failed + " FAILED");
         return failed;
@@ -82,5 +82,62 @@ static class MaptravelTest {
         r.H.SendGame(MapTravelNotes.Topic, new Dictionary<string, string> { { "travel", "1" }, { "to", "guid" }, { "toName", "X" }, { "edge", "e" }, { "edgePos", "0.25" } });
         r.Until(() => r.CG.GameMessages.Any(m => m.Contains(":" + MapTravelNotes.Topic + ":")), 3);
         Check(r.CG.GameMessages.Any(m => m.Contains(":map.state:") && m.Contains("travel=1") && m.Contains("edgePos=0.25")), "map.state from the host reaches the joined copy's game");
+        LightAllocations(r);
+    }
+
+    // #264: the light's words are read every frame on a joined copy for the whole journey or camp.
+    static void NoteCache()
+    {
+        var n = new MapTravelNotes();
+        string idle = n.LightNote;
+        Check(idle == "" && ReferenceEquals(idle, n.LightNote), "no journey: the light note is \"\" (" + idle + ")");
+        n.OnState(true, "Oleg's", true, 1);
+        string a = n.LightNote;
+        Check(a == "the host is travelling to Oleg's" && ReferenceEquals(a, n.LightNote), "#264: two reads without a change give the same string instance (" + a + ")");
+        n.OnState(true, new string("Oleg's".ToCharArray()), true, 1.5);
+        Check(ReferenceEquals(a, n.LightNote), "#264: the twice-a-second map.state with the same destination (a new string of the same text) keeps the instance");
+        n.OnState(true, "Thorn Ford", true, 2);
+        string b = n.LightNote;
+        Check(b == "the host is travelling to Thorn Ford" && !ReferenceEquals(a, b) && ReferenceEquals(b, n.LightNote), "#264: another destination makes a new note, kept again (" + b + ")");
+        n.OnState(true, "", true, 3);
+        Check(n.LightNote == "the host is travelling", "a point on a road: no destination named");
+        n.OnState(false, "", true, 4);
+        Check(n.LightNote == "", "stopped: no note");
+        n.OnState(true, "Oleg's", true, 5); n.Tick(5 + MapTravelNotes.StaleSeconds + 1);
+        Check(n.LightNote == "", "a journey given up as stale: no note");
+        n.OnState(true, "Oleg's", true, 20); n.Forget();
+        Check(n.LightNote == "", "forgotten: no note");
+    }
+
+    /// <summary>#264: what the bridge does every frame on a joined copy while the host travels and camps: no bytes from the notes
+    /// and SetHostDoing, and the light's tint adds none to a read of the light.</summary>
+    static void LightAllocations(LifeRig r)
+    {
+        var getBytes = typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread", Type.EmptyTypes);
+        if (getBytes == null) { Console.WriteLine("info [maptravel] this runtime has no GC.GetAllocatedBytesForCurrentThread: #264 allocations not checked"); return; }
+        var read = (Func<long>)Delegate.CreateDelegate(typeof(Func<long>), getBytes);
+        var map = new MapTravelNotes(); var camp = new CampNotes();
+        map.OnState(true, "Oleg's", true, 1); camp.OnPhase("Sleep", 1);
+        const int frames = 200;
+        var notes = new long[frames]; var plain = new long[frames]; var tinted = new long[frames];
+        r.C.SetHostDoing("map", ""); r.C.SetHostDoing("camp", "");
+        for (int i = 0; i < frames; i++) { long a0 = read(); var l = r.C.SyncLight; plain[i] = read() - a0; if (l.Level < 0) Console.WriteLine(); }
+        for (int i = 0; i < frames; i++)
+        {
+            long a0 = read();
+            r.C.SetHostDoing("map", map.LightNote); r.C.SetHostDoing("camp", camp.LightNote);
+            long a1 = read();
+            var l = r.C.SyncLight;
+            long a2 = read();
+            notes[i] = a1 - a0; tinted[i] = a2 - a1;
+            if (l.Level < 0) Console.WriteLine();
+        }
+        if (notes.All(x => x == 0) && tinted.All(x => x == 0) && plain.All(x => x == 0) && read() == read()) Console.WriteLine("info [maptravel] allocation counter may be inert here");
+        Array.Sort(notes); Array.Sort(plain); Array.Sort(tinted);
+        string text = r.C.SyncLight.Text;
+        Check(text.EndsWith(" | the host is camping (sleeping) | the host is travelling to Oleg's"), "the light names both (" + text + ")");
+        Check(notes[frames / 2] == 0 && notes[frames - 2] == 0, "#264: the light notes and SetHostDoing allocate nothing per frame without a change (median " + notes[frames / 2] + ", max " + notes[frames - 1] + " bytes)");
+        Check(tinted[frames / 2] <= plain[frames / 2], "#264: reading the light with the host's doings costs no more than without them (median " + tinted[frames / 2] + " vs " + plain[frames / 2] + " bytes)");
+        r.C.SetHostDoing("map", ""); r.C.SetHostDoing("camp", "");
     }
 }
