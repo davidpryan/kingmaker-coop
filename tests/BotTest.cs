@@ -167,12 +167,33 @@ static class BotTest
                 "metrics per minute, per scenario and side: the client's corrections land in the scenario that caused them (" + ca + " || " + cb + ")");
             Check(r.Any(l => l.StartsWith("METRICS run host minutes=")), "the host's metrics line is there too");
 
+            // (a2) names, and steps with nothing to act on in this save
+            Check(TestBot.FillNames("C expect-paused-by {host}", "Host bot", "Client bot") == "C expect-paused-by Host bot" && TestBot.FillNames("H say {client} {host} {other}", "A", "B") == "H say B A {other}"
+                && TestBot.FillNames("H x {client}", "A", null) == "H x {client}" && TestBot.FillNames("wait 3", "A", "B") == "wait 3", "{host} and {client} become the players' names; an unknown name or token stays");
+            Check(TestBot.IsSkip("skip: no vendor") && !TestBot.IsSkip("ok: skip") && !TestBot.IsSkip("fail: skip: x") && !TestBot.IsSkip(null), "only an answer that starts with skip is a skip");
+            File.WriteAllText(Path.Combine(scen, "names.txt"), "C says {host}\nH says {client}\n");
+            File.WriteAllText(Path.Combine(scen, "empty.txt"), "H pause\nC nothing 0\nwait 500\nC take-all\nexpect-instep 10\nH unpause\n");
+            File.WriteAllText(Path.Combine(scen, "hostempty.txt"), "H nothing\nwait 500\nC take-all\n");
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "skip1\nH nothing\nH pause\ninclude names\ninclude empty\ninclude hostempty\ninclude alpha\n");
+            int didBefore = g1.BotDid.Count + g2.BotDid.Count;
+            runUntil(200, () => resultOf("skip1") != null);
+            string[] rk = resultOf("skip1") != null ? File.ReadAllLines(resultOf("skip1")) : new string[0];
+            var didNow = g1.BotDid.Concat(g2.BotDid).ToList();
+            Check(didNow.Contains("says Host bot") && didNow.Contains("says Client bot"), "a scenario's {host} and {client} reach the game as the names the two copies joined with (" + string.Join(" | ", rk.Where(l => l.Contains("[names:")).ToArray()) + ")");
+            Check(rk.Length > 0 && rk[0].Contains("finished: 7 passed, 0 failed, 7 skipped"), "skipped steps are counted apart from passed and failed (" + (rk.Length > 0 ? rk[0] : "no result; " + b1.Status + " / " + b2.Status) + ")");
+            Check(rk.Contains("SCENARIO empty: 1 passed, 0 failed, 4 skipped (nothing here to act on)") && rk.Contains("SCENARIO hostempty: 0 passed, 0 failed, 2 skipped (nothing here to act on)") && rk.Contains("SCENARIO main: 1 passed, 0 failed, 1 skipped") && rk.Contains("SCENARIO alpha: 3 passed, 0 failed"),
+                "a scenario whose step found nothing to act on is skipped from there with the reason, on a client step and on a host step; the next scenario runs (" + string.Join(" | ", rk.Where(l => l.StartsWith("SCENARIO")).ToArray()) + ")");
+            Check(rk.Any(l => l.StartsWith("SKIP") && l.Contains("[empty:1]") && l.Contains("C nothing 0 -> skip: nothing here to act on")) && rk.Any(l => l.StartsWith("SKIP") && l.Contains("[empty:3]") && l.Contains("C take-all -> not run: nothing here to act on"))
+                && rk.Any(l => l.StartsWith("SKIP") && l.Contains("expect-instep 10 -> not run")) && rk.Any(l => l.StartsWith("SKIP") && l.Contains("H unpause -> not run")) && !rk.Any(l => l.StartsWith("FAIL")),
+                "the skipped step and each step not run after it are listed as SKIP with the reason (" + string.Join(" | ", rk.Where(l => l.StartsWith("SKIP")).Select(l => l.Substring(0, Math.Min(60, l.Length))).ToArray()) + ")");
+            Check(g1.BotDid.Count + g2.BotDid.Count - didBefore == 2 + 2 + 2 + 1 + 1 && !didNow.Contains("take-all") && !didNow.Contains("unpause"), "steps after a skip in a scenario are not sent to the game; in the run's own lines only that step is skipped (" + (g1.BotDid.Count + g2.BotDid.Count - didBefore) + " actions)");
+
             // (b) include lines inside run.txt and inside a scenario file
             File.WriteAllText(Path.Combine(auto, "run.txt"), "inc1\nH pause\ninclude outer\nC move 0 1 0\n");
             runUntil(150, () => resultOf("inc1") != null);
             string[] ri = resultOf("inc1") != null ? File.ReadAllLines(resultOf("inc1")) : new string[0];
             Check(ri.Length > 0 && ri[0].Contains("finished: 7 passed, 0 failed") && ri.Contains("SCENARIO main: 2 passed, 0 failed") && ri.Contains("SCENARIO outer: 2 passed, 0 failed") && ri.Contains("SCENARIO alpha: 3 passed, 0 failed"),
-                "include works in run.txt and in scenario files, and the lines after it count for the outer scenario again (" + string.Join(" | ", ri.Where(l => !l.StartsWith("METRICS")).Take(5).ToArray()) + ")");
+                "include works in run.txt and in scenario files, and the lines after it count for the outer scenario again (" + string.Join(" | ", ri.Where(l => !l.StartsWith("METRICS")).Take(5).ToArray()) + (ri.Length == 0 ? "no result; " + b1.Status + " / " + b2.Status : "") + ")");
             Check(ri.Count(l => l.StartsWith("METRICS scenario:")) == 6, "per-scenario metrics for main, outer and alpha");
         }
         finally

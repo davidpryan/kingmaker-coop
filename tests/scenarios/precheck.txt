@@ -3,14 +3,16 @@
 #   turn-based settings. The bot's own files (autotest/enable.txt, lag.txt) count as information in a bot run.
 # Passing: every step PASS. The result is written to logs/precheck-<time>.txt on each copy (Save my logs takes it).
 #   Under lag-heavy a round trip above 250 ms is information only when lag.txt is there.
+#   "ready-or-slow" also passes when the only problems are "slow connection (N ms)" lines: with both copies on one
+#   machine the one in the background answers slowly. Anything else (little disk space, versions, ...) still fails.
 expect-instep 30
 H precheck
 wait 6
-H precheck-expect ready
-C precheck-expect ready
+H precheck-expect ready-or-slow
+C precheck-expect ready-or-slow
 C precheck
 wait 6
-C precheck-expect ready
-H precheck-expect ready
+C precheck-expect ready-or-slow
+H precheck-expect ready-or-slow
 H precheck-result
 C precheck-result
