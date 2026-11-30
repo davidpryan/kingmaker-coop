@@ -6075,6 +6075,8 @@ namespace KingmakerCoop
         public const string GearOwner = "gearowner";
         /// <summary>Thread "abil" (#219): ability score damage and drain are the host's (a joined copy rolls none of its own).</summary>
         public const string StatDamage = "statdamage";
+        /// <summary>Thread "door" (#220): the death's door mark of a party member is the host's.</summary>
+        public const string DeathDoor = "deathdoor";
         /// <summary>#24: the client makes one co-op save at the first quiet moment after losing the host without a goodbye.</summary>
         public const string Rescue = "rescue";
         /// <summary>Thread "dlgcross" (#148): crossed or repeated conversation clicks are not answered with a warning.</summary>
@@ -6128,6 +6130,7 @@ namespace KingmakerCoop
             F(TravelSave, "Travel save in the loading screen", "host", "when the party changes area, the host makes the save for the others in the loading screen, where the game makes its own autosave, so it exists even when the party arrives in a fight or a cutscene; off: the save is made after arriving, once the game allows it"),
             F(TravelFollow, "Follow the host when it cannot save", "client", "when the host arrived in another area and its game has refused to save for 8 s, your copy changes area by itself and is corrected live until the host's save comes; off: you stay in the old area until the save comes"),
             F(StatDamage, "Ability damage from the host", "client", "ability score damage and drain (poison, a shadow's touch, restoration) are the host's: your copy rolls none of its own and sets the host's numbers; off: your copy rolls its own as before (not compared)"),
+            F(DeathDoor, "Death's door mark from the host", "client", "a character's death's door mark (the cracked portrait: their next death before a rest is final) is the host's, also after your copy stood them up to match the host; off: your copy's own mark (wiped by that stand-up, not compared)"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>
@@ -6313,6 +6316,7 @@ namespace KingmakerCoop
             if (key == "items.state") return !On(ItemState);
             if (key == "areapart") return !On(Floors);
             if (key.StartsWith("party.", StringComparison.Ordinal) && key.EndsWith(".abil", StringComparison.Ordinal)) return !On(StatDamage);   // thread "abil" (#219)
+            if (key.StartsWith("party.", StringComparison.Ordinal) && key.EndsWith(".door", StringComparison.Ordinal)) return !On(DeathDoor);   // thread "door" (#220)
             return false;
         }
     }

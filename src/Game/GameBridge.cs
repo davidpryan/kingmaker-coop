@@ -214,6 +214,7 @@ namespace KingmakerCoop
             try { ActivityTick(session); } catch (Exception ex) { Once("activity-tick", "Co-op: window and menu watcher failed: " + ex.Message); }   // thread "activity" (#55)
             try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
             try { TravelsaveTick(session); } catch (Exception ex) { Once("travelsave-tick", "Co-op: travel-save line failed: " + ex.Message); }   // thread "travelsave" (#187)
+            try { DoorTick(session); } catch (Exception ex) { Once("door-tick", "Co-op: the death's door mark is not sent or set: " + ex.Message); }   // thread "door" (#220)
             try { AbilTick(session); } catch (Exception ex) { Once("abil-tick", "Co-op: ability damage is not sent or set: " + ex.Message); }   // thread "abil" (#219)
             try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
@@ -747,6 +748,7 @@ namespace KingmakerCoop
                     string key = s.UnitId + "|revive";
                     if (!_pendingBuffChanges.Contains(key)) { stillPending.Add(key); continue; }
                     if (!LifeChangeDue(s.UnitId)) continue;
+                    bool doorBefore = DoorBeforeRevive(unit);   // thread "door" (#220): Resurrect wipes the death's door mark
                     try
                     {
                         unit.Descriptor.Resurrect(0f, false);
@@ -772,6 +774,7 @@ namespace KingmakerCoop
                         }
                         catch (Exception ex2) { Log("Could not revive " + unit.CharacterName + ": " + ex.Message + " / " + ex2.Message); }
                     }
+                    DoorAfterRevive(unit, s.UnitId, doorBefore);   // thread "door" (#220): after either path (Resurrect can throw after the wipe)
                     continue;
                 }
 
@@ -1701,6 +1704,7 @@ namespace KingmakerCoop
             if (FeedbackMessage(topic, v, fromPlayer)) return;
             if (TogglesMessage(topic, v, fromPlayer)) return;
             if (AbilMessage(topic, v, fromPlayer)) return;   // thread "abil" (#219)
+            if (DoorMessage(topic, v, fromPlayer)) return;   // thread "door" (#220)
             if (CopyitemMessage(topic, v, fromPlayer)) return;   // thread "copyitem" (#90)
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
             if (topic.StartsWith("vendor.", StringComparison.Ordinal)) { OnVendorMessage(topic, v, fromPlayer); return; }
@@ -2659,6 +2663,7 @@ namespace KingmakerCoop
             { string perf = FramecostBotAction(w, session); if (perf != null) return perf; }   // thread "framecost"
             { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
             { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
+            { string door = DoorBotAction(w, session); if (door != null) return door; }   // thread "door" (#220)
             { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
             { string dlgcross = DlgcrossBotAction(w, session); if (dlgcross != null) return dlgcross; }   // thread "dlgcross" (#148)

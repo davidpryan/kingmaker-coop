@@ -163,6 +163,7 @@ namespace KingmakerCoop
                 d[key + "damage"] = dead ? "dead" : unit.Damage.ToString(invariant);
                 d["info." + key + "maxHp"] = unit.MaxHP.ToString(invariant);
 #if !COOP_STUBS
+                d[key + "door"] = DoorKey(unit);   // thread "door" (#220): the death's door mark; report-only while "deathdoor" is off
                 d[key + "abil"] = AbilKey(unit);   // thread "abil" (#219): the six abilities' damage/drain; report-only while "statdamage" is off
 #endif
                 if (dead) d[key + "buffs"] = "dead";
