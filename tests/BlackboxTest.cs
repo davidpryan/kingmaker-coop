@@ -58,6 +58,7 @@ static class BlackboxTest
             Session_recorded_under_lag();
             Damaged_files();
             Cap_rotation_and_failures();
+            Names_hidden();
             Cost();
         }
         catch (Exception ex) { Check(false, "no exception escapes the blackbox tests (" + ex + ")"); }
@@ -121,6 +122,19 @@ static class BlackboxTest
         Check(hr.Entries.Any(e => e.Kind == RecKind.Recv && e.Player == me && e.Type == MsgType.Command) && hr.Entries.Any(e => e.Kind == RecKind.Recv && e.Type == MsgType.Hello && e.Player == -1),
             "host records carry the player once known (orders from player " + me + "; the Hello before the player had a number)");
 
+        // issue #4: no player name in any recording file; the aliases are the same on both copies
+        var nameHits = new List<string>();
+        foreach (var g in sessions) foreach (string f in g.Value)
+        {
+            byte[] bytes = File.ReadAllBytes(f);
+            foreach (string name in new[] { "Hosty", "Alice" }) if (IndexOf(bytes, System.Text.Encoding.UTF8.GetBytes(name)) >= 0) nameHits.Add(Path.GetFileName(f) + ": " + name);
+        }
+        Check(nameHits.Count == 0, "no player name is in the recording files (" + string.Join(", ", nameHits.ToArray()) + ")");
+        string aliasA = RecordingNames.AliasOf("Alice"), aliasH = RecordingNames.AliasOf("Hosty");
+        Check(hr.Entries.Any(e => e.Type == MsgType.Hello && e.Msg != null && e.Msg.Text == aliasA) && cr.Entries.Any(e => e.Type == MsgType.Hello && e.Msg != null && e.Msg.Text == aliasA),
+            "the joiner's Hello carries the same alias in both recordings (" + aliasA + ")");
+        Check(cr.Entries.Any(e => e.Type == MsgType.Lobby && e.Msg != null && e.Msg.Players.Any(p => p.Name == aliasH && p.Id == 0) && e.Msg.Players.Any(p => p.Name == aliasA && p.Id == me)),
+            "the lobby list keeps the player ids, with aliases for the names");
         var lines = BlackboxTimeline.Lines(cr);
         Func<string, bool> has = s => lines.Any(l => l.Contains(s));
         foreach (string want in new[] { "RECV  <- p0", "Welcome player " + me, "Command Move u-amiri", "Game bb.test n=1", "Game dialog.start", "statecheck", "local mark text=half way", "Pause on", "own state summary", "INPUT" })
@@ -197,6 +211,50 @@ static class BlackboxTest
     }
 
     // ---------------------------------------------------------------- size cap, rotation, odd payloads, failures, switch
+    static int IndexOf(byte[] hay, byte[] needle)
+    {
+        for (int i = 0; i + needle.Length <= hay.Length; i++)
+        {
+            int j = 0;
+            while (j < needle.Length && hay[i + j] == needle[j]) j++;
+            if (j == needle.Length) return i;
+        }
+        return -1;
+    }
+
+    // ---------------------------------------------------------------- issue #4: player names are replaced at write time
+    static void Names_hidden()
+    {
+        var n = new RecordingNames();
+        byte[] hello = Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = "Bo", GameVersion = "2.1.7", ModVersion = "0.9.0", HasFingerprint = true, PlayerKey = "7656" });
+        byte[] keep = (byte[])hello.Clone();
+        Message h = Protocol.Decode(n.Clean(hello, true));
+        Check(h.Text == RecordingNames.AliasOf("Bo") && h.PlayerKey == "7656" && h.GameVersion == "2.1.7" && h.ModVersion == "0.9.0", "Hello: a short name is replaced by its alias, the rest kept (" + h.Text + ")");
+        Check(hello.SequenceEqual(keep), "the sender's array is never changed");
+        var lobby = new Message { Type = MsgType.Lobby, Area = "a" };
+        lobby.Players.Add(new PlayerInfo { Id = 0, Name = "Ærin Høst" }); lobby.Players.Add(new PlayerInfo { Id = 3, Name = "Alice" });
+        lobby.Party.Add(new PartySlot { UnitId = "u-amiri", Name = "Amiri", OwnerId = 3 });
+        Message l = Protocol.Decode(n.Clean(Protocol.Encode(lobby), true));
+        Check(l.Players.Count == 2 && l.Players[0].Id == 0 && l.Players[1].Id == 3 && l.Players.All(p => p.Name.StartsWith("P")) && l.Party[0].Name == "Amiri" && l.Party[0].OwnerId == 3,
+            "Lobby: player names become aliases, ids and character names stay (" + string.Join(",", l.Players.Select(p => p.Name).ToArray()) + ")");
+        var game = new Message { Type = MsgType.Game, Text = "leave.notice", Values = new Dictionary<string, string> { { "text", "Alice left; Ærin Høst is hosting" }, { "n", "1" } } };
+        byte[] g0 = Protocol.Encode(game), g1 = n.Clean(g0, true);
+        Message g = Protocol.Decode(g1);
+        Check(g1.Length == g0.Length && g.Values["text"] == RecordingNames.Fitted(RecordingNames.AliasOf("Alice"), 5) + " left; " + RecordingNames.Fitted(RecordingNames.AliasOf("Ærin Høst"), System.Text.Encoding.UTF8.GetByteCount("Ærin Høst")) + " is hosting" && g.Values["n"] == "1",
+            "other messages: every known name (also non-ASCII) is replaced at the same length and the message still decodes (" + g.Values["text"] + ")");
+        byte[] note = Blackbox.EncodeValues("leave", new Dictionary<string, string> { { "text", "Alice came back" } });
+        Check(IndexOf(n.Clean(note, false), System.Text.Encoding.UTF8.GetBytes("Alice")) < 0, "notes are cleaned too");
+        byte[] bo = Protocol.Encode(new Message { Type = MsgType.Game, Text = "x", Values = new Dictionary<string, string> { { "Bo", "Bob" } } });
+        Check(n.Clean(bo, true) == bo, "a name under four bytes is only replaced in Hello and Lobby (no stray replacements elsewhere)");
+        var hn = new RecordingNames(); hn.Learn("host"); hn.Learn("beef");
+        byte[] role = Blackbox.EncodeValues("h", new Dictionary<string, string> { { "role", "host" }, { "id", "beefcafe" } });
+        Check(hn.Clean(role, false) == role, "protocol words and hex-only names are not replaced outside Hello and Lobby");
+        Check(new RecordingNames().Clean(g0, true) == g0, "nothing known yet: the same array, no copy");
+        RecordingNames.Enabled = false;
+        try { Check(Protocol.Decode(n.Clean(Protocol.Encode(lobby), true)).Players[1].Name == "Alice", "switched off: names are kept"); }
+        finally { RecordingNames.Enabled = true; }
+    }
+
     static void Cap_rotation_and_failures()
     {
         string folder = NewFolder("cap");
