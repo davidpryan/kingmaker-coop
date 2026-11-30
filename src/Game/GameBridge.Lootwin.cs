@@ -106,7 +106,11 @@ namespace KingmakerCoop
         string _lootwinHostArea = "";
         float _lootwinScanTimer;
 
-        readonly Dictionary<string, DroppedLoot> _lootwinMade = new Dictionary<string, DroppedLoot>();   // client: bags made here for the host
+        object _lootwinMadeBox;  // typed object: a feature-only game type stays out of GameBridge's own fields (issue #5, tools/coretypes)
+        Dictionary<string, DroppedLoot> _lootwinMade   // client: bags made here for the host
+        {
+            get { var d = _lootwinMadeBox as Dictionary<string, DroppedLoot>; if (d == null) _lootwinMadeBox = d = new Dictionary<string, DroppedLoot>(); return d; }
+        }
         readonly HashSet<string> _lootwinGoneHere = new HashSet<string>();     // client: host bag ids that vanished (a late list must not make them again)
         readonly Dictionary<string, string> _lootwinBagPrint = new Dictionary<string, string>();   // client: bag id -> host's contents at its last announcement
         string _lootwinArea = "";
@@ -648,7 +652,7 @@ namespace KingmakerCoop
                 var bags = LootwinBagsHere();
                 var parts = new List<string>();
                 var bad = new List<string>();
-                foreach (var kv in bags.OrderBy(b => b.Key, StringComparer.Ordinal))
+                foreach (var kv in bags.OrderBy(new Func<KeyValuePair<string, DroppedLoot>, string>(CtBagKey), StringComparer.Ordinal))
                 {
                     string print = LootPrint(StashCounts(LootwinItemsOf(kv.Value)));
                     string host;

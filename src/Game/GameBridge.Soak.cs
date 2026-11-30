@@ -199,7 +199,7 @@ namespace KingmakerCoop
                 if (game.Player.IsInCombat) return "fail: the party is in combat";
                 var area = game.CurrentlyLoadedArea;
                 var points = Kingmaker.View.AreaEnterPoint.Instances.Where(p => p != null && p.Blueprint != null && p.Blueprint.Area == area)
-                    .OrderBy(p => p.Blueprint.AssetGuid, StringComparer.Ordinal).ToList();
+                    .OrderBy(new Func<Kingmaker.View.AreaEnterPoint, string>(CtEnterPointGuid), StringComparer.Ordinal).ToList();
                 if (points.Count < 2) return "fail: no other enter point in " + area.name;
                 int n;
                 int.TryParse(w.Length > 1 ? w[1] : "0", out n);

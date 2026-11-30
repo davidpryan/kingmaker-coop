@@ -387,7 +387,7 @@ namespace KingmakerCoop
             for (int i = _trapPending.Count - 1; i >= 0; i--)
             {
                 TrapPendingApply p = _trapPending[i];
-                bool landed = p.Projectiles.All(x => x == null || x.IsHit || x.Destroyed);
+                bool landed = p.Projectiles.All(new Func<Kingmaker.Controllers.Projectiles.Projectile, bool>(CtProjectileDone));
                 if (!landed && now - p.Started < TrapProjectileWait) continue;
                 _trapPending.RemoveAt(i);
                 p.Apply();
