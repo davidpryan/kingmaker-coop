@@ -31,6 +31,7 @@ static class BotTest
         File.WriteAllText(Path.Combine(auto, "run.txt"), "t1\nH assign 0 C\nwait 1\nexpect-instep 15\nC move 0 1 0\nC bogus\nH pause\nexpect-instep 15\n");
         run(8);
         Check(!b1.Enabled && s1.Mode == SessionMode.Offline && s2.Mode == SessionMode.Offline, "without enable.txt the bot does nothing");
+        Check(!b1.Running && !b2.Running, "and neither bot says it is running (#141: a client makes the host bot's test units only while its own bot runs)");
 
         File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
         run(90);
@@ -105,12 +106,15 @@ static class BotTest
         File.WriteAllText(Path.Combine(auto, "run.txt"), "r3\nwait 600\nH pause\n");
         runUntil(40, () => false);
         Check(!done("r3") && b1.Status.Contains("starting the script"), "a long run is under way (" + b1.Status + ")");
+        Check(b1.Running && b2.Running && s2.Mode == SessionMode.Client, "during a run both bots say Running, the host's and the client's (#141) (" + b1.Running + "/" + b2.Running + ", " + s2.Mode + ")");
         File.WriteAllText(Path.Combine(auto, "run.txt"), "r4\nH pause\n");
         runUntil(120, () => done("r4"));
         string[] r3 = done("r3") ? File.ReadAllLines(Path.Combine(auto, "result-r3.txt")) : new string[0];
         string[] r4 = done("r4") ? File.ReadAllLines(Path.Combine(auto, "result-r4.txt")) : new string[0];
         Check(r3.Length > 0 && r3[0].Contains("stopped early"), "the stale run is abandoned when a newer one is waiting (" + (r3.Length > 0 ? r3[0] : "no result") + ")");
         Check(r4.Length > 0 && r4[0].Contains("finished: 1 passed, 0 failed") && s1.Mode == SessionMode.Host, "and the newer run starts and finishes, with the same host (" + (r4.Length > 0 ? r4[0] : "no result; " + b1.Status + " / " + b2.Status) + ")");
+        runUntil(20, () => !b1.Running && !b2.Running);
+        Check(!b1.Running && !b2.Running, "after the run ended neither bot says Running (" + b1.Running + "/" + b2.Running + ")");
 
         s1.Stop(); s2.Stop();
     }

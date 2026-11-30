@@ -1713,6 +1713,7 @@ namespace KingmakerCoop
 #endif
 #if !COOP_STUBS
             if (topic == "summon") { OnHostSummon(v); return; }
+            if (topic == "botspawn") { OnBotspawn(v); return; }   // test bot only (#141)
 #endif
 #if !COOP_STUBS
             if (OnGapMessage(topic, v, fromPlayer)) return;
@@ -2657,6 +2658,9 @@ namespace KingmakerCoop
             { string recover = BotRecover(w, session); if (recover != null) return recover; }
             string lanes = LanesBotAction(w, session); if (lanes != null) return lanes;
             { string ids = IdsBotAction(w); if (ids != null) return ids; }
+#if !COOP_STUBS
+            { string botspawn = BotspawnAction(w, session); if (botspawn != null) return botspawn; }   // thread "botspawn" (#141)
+#endif
             { string kingdom = KingdomBotAction(w); if (kingdom != null) return kingdom; }
             { string toggles = TogglesBotAction(w); if (toggles != null) return toggles; }
             { string selltable = SelltableBotAction(w); if (selltable != null) return selltable; }
