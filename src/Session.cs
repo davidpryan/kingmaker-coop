@@ -5437,6 +5437,8 @@ namespace KingmakerCoop
         public const string CastCheck = "castcheck";
         /// <summary>Thread "clog" (#91): the host's attack, damage, healing, save and skill-check results in the joined players' combat log.</summary>
         public const string Clog = "clog";
+        /// <summary>Thread "itemuse" (#146): a refused item use from the inventory window is answered and explained.</summary>
+        public const string ItemAnswers = "itemanswers";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -5473,6 +5475,7 @@ namespace KingmakerCoop
             F(PartyMemory, "Remember who controls whom", "host", "the host keeps a small file per campaign of which player had which characters, and gives them back when that player joins a later session; off: forgotten when hosting stops"),
             F(CastCheck, "Compare spell slots and ability uses", "both", "the state check also lists, per party member, ability uses left, spell slots and known spells that differ from the host's (report only: nothing is corrected or reloaded); off: not compared"),
             F(Clog, "Host's combat log", "both", "the host's attack, damage, healing, saving-throw and skill-check results are written into the joined players' combat log, marked 'on the host' (display only); off: not sent and not written"),
+            F(ItemAnswers, "Explain refused item use", "both", "an item use from the inventory window that the host does not carry out (not your character, no such item left, in combat, the game said no) is answered on the asker's screen, and a use for another player's character is explained at once and not sent; off: dropped with a log line on the host only"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>
