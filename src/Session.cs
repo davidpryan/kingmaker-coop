@@ -6073,6 +6073,8 @@ namespace KingmakerCoop
         public const string ItemAnswers = "itemanswers";
         /// <summary>Thread "gearowner" (#147): say whose character it is when gear put on it here is taken off again.</summary>
         public const string GearOwner = "gearowner";
+        /// <summary>Thread "abil" (#219): ability score damage and drain are the host's (a joined copy rolls none of its own).</summary>
+        public const string StatDamage = "statdamage";
         /// <summary>#24: the client makes one co-op save at the first quiet moment after losing the host without a goodbye.</summary>
         public const string Rescue = "rescue";
         /// <summary>Thread "dlgcross" (#148): crossed or repeated conversation clicks are not answered with a warning.</summary>
@@ -6125,6 +6127,7 @@ namespace KingmakerCoop
             F(DlgCross, "Quiet crossed conversation clicks", "both", "a 'continue' a joined player clicks for a line the host has already left is dropped without a warning, a real answer that came too late is refused as 'the host had already answered this line', and a second click at the same line within 2 s is not sent; off: each is refused with a warning as before"),
             F(TravelSave, "Travel save in the loading screen", "host", "when the party changes area, the host makes the save for the others in the loading screen, where the game makes its own autosave, so it exists even when the party arrives in a fight or a cutscene; off: the save is made after arriving, once the game allows it"),
             F(TravelFollow, "Follow the host when it cannot save", "client", "when the host arrived in another area and its game has refused to save for 8 s, your copy changes area by itself and is corrected live until the host's save comes; off: you stay in the old area until the save comes"),
+            F(StatDamage, "Ability damage from the host", "client", "ability score damage and drain (poison, a shadow's touch, restoration) are the host's: your copy rolls none of its own and sets the host's numbers; off: your copy rolls its own as before (not compared)"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>
@@ -6309,6 +6312,7 @@ namespace KingmakerCoop
         {
             if (key == "items.state") return !On(ItemState);
             if (key == "areapart") return !On(Floors);
+            if (key.StartsWith("party.", StringComparison.Ordinal) && key.EndsWith(".abil", StringComparison.Ordinal)) return !On(StatDamage);   // thread "abil" (#219)
             return false;
         }
     }

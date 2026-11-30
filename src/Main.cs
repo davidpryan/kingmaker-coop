@@ -162,6 +162,17 @@ namespace KingmakerCoop
             Hook(harmony, "toggle abilities, switching (a player's toggle would not reach the host)", typeof(Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbility), "set_IsOn", new[] { typeof(bool) }, "TogglesSetPrefix");
         }
 
+        /// <summary>
+        /// Thread "abil" (#219, switch "statdamage"): ability score damage and drain are the host's. Both public,
+        /// OnTrigger(RulebookEventContext context). The prefix skips the rule on a joined copy whose host sends the
+        /// numbers; the postfix only asks for an early look at the units.
+        /// </summary>
+        static void InstallAbilHooks(HarmonyInstance harmony)
+        {
+            GameBridge.AbilDealHooked = Hook(harmony, "ability damage and drain (each copy will roll its own)", typeof(Kingmaker.RuleSystem.Rules.RuleDealStatDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "AbilOutcomePrefix", false, "AbilOutcomePostfix");
+            GameBridge.AbilHealHooked = Hook(harmony, "ability damage healing (each copy will heal its own)", typeof(Kingmaker.RuleSystem.Rules.RuleHealStatDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "AbilOutcomePrefix", false, "AbilOutcomePostfix");
+        }
+
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
         static void InstallSeenHooks(HarmonyInstance harmony)
         {
@@ -384,6 +395,7 @@ namespace KingmakerCoop
             Safely("InstallTrapsHooks", () => InstallTrapsHooks(harmony));
             Safely("InstallSeenHooks", () => InstallSeenHooks(harmony));
             Safely("InstallTogglesHooks", () => InstallTogglesHooks(harmony));
+            Safely("InstallAbilHooks", () => InstallAbilHooks(harmony));
             Safely("InstallCopyitemHooks", () => InstallCopyitemHooks(harmony));
             Safely("InstallPartsHooks", () => InstallPartsHooks(harmony));
             Safely("InstallLanesHooks", () => InstallLanesHooks(harmony));
@@ -1852,6 +1864,19 @@ namespace KingmakerCoop
             GameBridge.OutcomesSkipped++;
             return false;
         }
+
+#if !COOP_STUBS
+        // Thread "abil" (#219). Keep in step with GameBridge.AbilLeftToHost: the autonomy prefix on the same OnTrigger asks it through OutcomeLeftToHost (#33).
+        static bool AbilOutcomePrefix(RulebookEvent __instance)
+        {
+            if (!GameBridge.AbilLeftToHost(__instance)) return true;
+            GameBridge.AbilSkipped++;
+            return false;
+        }
+
+        // Runs whether or not the rule ran (Harmony 2); it only sets a flag the host's next tick reads.
+        static void AbilOutcomePostfix() { GameBridge.AbilDirty = true; }
+#endif
 
 #if !COOP_STUBS
         // Real parameter names: private Game.LoadArea(BlueprintArea area, BlueprintAreaEnterPoint enterPoint,

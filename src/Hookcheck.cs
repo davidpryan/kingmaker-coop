@@ -537,6 +537,7 @@ namespace KingmakerCoop
             { "LootwinDropLootPrefix", "lootlists" }, { "LootwinDropLootPostfix", "lootlists" }, { "LootwinSpawnViewPrefix", "lootlists" },
             { "IdsSpawnViewPrefix", "summonids" },
             { "CopyitemCopyPrefix", "copyitem" }, { "TogglesClickPrefix", "toggles" }, { "TogglesClickPostfix", "toggles" }, { "TogglesSetPrefix", "toggles" },
+            { "AbilOutcomePrefix", "statdamage" }, { "AbilOutcomePostfix", "statdamage" },
             { "TravelsaveLoadAreaPrefix", "travelsave" }, { "TravelsaveAreaCompletePrefix", "travelsave" },
             { "StashTransferPrefix", "stash" }, { "StashTransferPostfix", "stash" },
             { "AutonomyModeTickPrefix", "autonomy" }, { "AutonomyModeTickPostfix", "autonomy" }, { "AutonomyActionsPrefix", "autonomy" }, { "AutonomyActionsPostfix", "autonomy" },
