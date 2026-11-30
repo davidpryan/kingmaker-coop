@@ -107,7 +107,7 @@ namespace KingmakerCoop
         float _lootAllTimer;
         int _lootAllAsks;
         bool _lootAllDone;
-        Dictionary<string, string> _lootAllHeld;
+        readonly HeldParts _lootAllHeld = new HeldParts();   // #34: every part that came while a loot window was open, not only the last
         string _botLootId;
         public int LootAsks, LootAnswered, LootTimeouts, LootLate, LootMatched, LootMissing, LootAllApplied;
         public int LootAnswersSent, LootTakes, LootTakesShort, LootItemsAsked, LootItemsFound;
@@ -305,7 +305,13 @@ namespace KingmakerCoop
         {
             if (Value(v, "for") != Session.LocalId.ToString(System.Globalization.CultureInfo.InvariantCulture)) return;
             if (Value(v, "area") != AreaId) return;
-            if (StashLootWindowOpen() || _lootOpen != null) { _lootAllHeld = v; return; }
+            if (StashLootWindowOpen() || _lootOpen != null)
+            {
+                // #34: each part is kept (one field used to hold only the last one; the others were never applied or asked for again).
+                if (_lootAllHeld.Hold(v)) LootSay("all-held", "the host's list of this area's loot (part " + Value(v, "part") + " of " + Value(v, "parts") + ") is kept until the loot window is closed");
+                else LootSay("all-held-full", "too many parts of the host's list of this area's loot are waiting for the loot window to close; one was dropped (each container is still matched when it is opened)");
+                return;
+            }
             _lootAllDone = true;
             int n, changed = 0, notHere = 0, busy = 0;
             int.TryParse(Value(v, "n"), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n);
@@ -460,7 +466,7 @@ namespace KingmakerCoop
             if (Session == null || Session.Mode != SessionMode.Client || !Session.Welcomed || !InGame)
             {
                 if (_lootOpen != null) LootRelease(null);
-                _lootLate.Clear(); _lootAllArea = ""; _lootAllHeld = null;
+                _lootLate.Clear(); _lootAllArea = ""; _lootAllHeld.Clear();
                 return;
             }
             float now = Time.realtimeSinceStartup;
@@ -470,10 +476,11 @@ namespace KingmakerCoop
                 LootRelease("with this copy's contents: the host's list did not come within " + LootWaitSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s");
             }
             foreach (string old in _lootLate.Where(kv => now - kv.Value > 30f).Select(kv => kv.Key).ToList()) _lootLate.Remove(old);
-            if (_lootAllHeld != null && !StashLootWindowOpen() && _lootOpen == null) { var held = _lootAllHeld; _lootAllHeld = null; LootOnAll(held); }
+            if (_lootAllHeld.Count > 0 && !StashLootWindowOpen() && _lootOpen == null)
+                foreach (var held in _lootAllHeld.Release()) LootOnAll(held);   // in part order; a window opened meanwhile keeps the rest again
 
             string area = AreaId;
-            if (area != _lootAllArea) { _lootAllArea = area; _lootAllTimer = 0; _lootAllAsks = 0; _lootAllDone = false; _lootAllHeld = null; _lootHostPrint.Clear(); _lootMatchedPrint.Clear(); }
+            if (area != _lootAllArea) { _lootAllArea = area; _lootAllTimer = 0; _lootAllAsks = 0; _lootAllDone = false; _lootAllHeld.Clear(); _lootHostPrint.Clear(); _lootMatchedPrint.Clear(); }
             if (_lootAllDone || _lootAllAsks >= 2 || Session.AreaMismatch || !FeatureSwitches.On(FeatureSwitches.LootLists)) return;
             _lootAllTimer += dt;
             if (_lootAllTimer < (_lootAllAsks == 0 ? LootAllAskAfter : LootAllAskAgain)) return;
