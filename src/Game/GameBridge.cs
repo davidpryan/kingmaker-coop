@@ -210,6 +210,7 @@ namespace KingmakerCoop
             LeaveTick(); Framecost.Lap(FcLeave, ref _fc);
             PrecheckTick(); Framecost.Lap(FcPrecheck, ref _fc);
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
+            Framecost.Lap(FcOther, ref _fc);
             try { ActivityTick(session); } catch (Exception ex) { Once("activity-tick", "Co-op: window and menu watcher failed: " + ex.Message); }   // thread "activity" (#55)
             try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
             try { TravelsaveTick(session); } catch (Exception ex) { Once("travelsave-tick", "Co-op: travel-save line failed: " + ex.Message); }   // thread "travelsave" (#187)
@@ -217,7 +218,9 @@ namespace KingmakerCoop
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
             try { FeedbackLinesTick(); } catch (Exception ex) { Once("feedback-lines-tick", "Co-op: a line waiting for the screen was not shown: " + ex.Message); }   // #160
             try { ClogTick(session); } catch (Exception ex) { Once("clog-tick", "Co-op: clog: the host's results are not sent to the others' combat log: " + ex.Message); }   // thread "clog" (#91)
+            Framecost.Lap(FcNotices, ref _fc);   // #156: the notice lines have their own slot
             bool inGame = InGame;
+            try { TablesTick(); } catch (Exception ex) { Once("tables-tick", "Co-op: trimming the mod's own tables failed: " + ex.Message); }   // #156
             Framecost.Lap(FcOther, ref _fc);
             if (inGame) TraceFlags(); Framecost.Lap(FcTraceFlags, ref _fc);
             try { DlgmenuTick(session, inGame); } catch (Exception ex) { Once("dlgmenu-tick", "Co-op: conversation end watcher failed: " + ex.Message); } Framecost.Lap(FcDlgmenu, ref _fc);
@@ -2651,7 +2654,7 @@ namespace KingmakerCoop
             { string hookcheck = HookcheckBotAction(w); if (hookcheck != null) return hookcheck; }
             { string foreign = BotForeign(w); if (foreign != null) return foreign; }   // issue #44
             { string blackbox = BlackboxBotAction(w, session); if (blackbox != null) return blackbox; }
-            { string perf = FramecostBotAction(w); if (perf != null) return perf; }   // thread "framecost"
+            { string perf = FramecostBotAction(w, session); if (perf != null) return perf; }   // thread "framecost"
             { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
             { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)

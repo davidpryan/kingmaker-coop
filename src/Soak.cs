@@ -449,12 +449,14 @@ namespace KingmakerCoop
         static readonly object Lock = new object();
         public static bool Active;
         public static int Exceptions, Failures;
+        /// <summary>Every line this copy's Co-op log got while the soak ran (#156: log.lines).</summary>
+        public static int Lines;
         public const int KeepDistinct = 40;
         static readonly Dictionary<string, int> _seen = new Dictionary<string, int>(StringComparer.Ordinal);
         static readonly List<string> _order = new List<string>();
         static readonly Queue<string> _fresh = new Queue<string>();
 
-        public static void Start() { lock (Lock) { Active = true; Exceptions = 0; Failures = 0; _seen.Clear(); _order.Clear(); _fresh.Clear(); } }
+        public static void Start() { lock (Lock) { Active = true; Exceptions = 0; Failures = 0; Lines = 0; _seen.Clear(); _order.Clear(); _fresh.Clear(); } }
         public static void Stop() { lock (Lock) Active = false; }
 
         public static bool IsException(string line) { return line != null && line.IndexOf("Exception", StringComparison.Ordinal) >= 0; }
@@ -463,6 +465,7 @@ namespace KingmakerCoop
         public static void Note(string line)
         {
             if (!Active || line == null) return;
+            Lines++;
             // The bot's own step lines quote results ("fail: ..."); its "run failed:" and "poll failed:" still count.
             if (line.StartsWith("BOT PASS", StringComparison.Ordinal) || line.StartsWith("BOT FAIL", StringComparison.Ordinal) || line.StartsWith("BOT SKIP", StringComparison.Ordinal) || line.StartsWith("BOT step", StringComparison.Ordinal)) return;
             bool ex = IsException(line), fail = !ex && IsFailure(line);
@@ -636,6 +639,7 @@ namespace KingmakerCoop
         public static bool IsLevel(string key)
         {
             return key.StartsWith("mem.", StringComparison.Ordinal) || key.StartsWith("frame.", StringComparison.Ordinal) || key.EndsWith("_ms", StringComparison.Ordinal)
+                || key.StartsWith("mod.", StringComparison.Ordinal)
                 || key.StartsWith("soak.", StringComparison.Ordinal) || key.StartsWith("lag.", StringComparison.Ordinal) || key == "players";
         }
 
@@ -693,6 +697,73 @@ namespace KingmakerCoop
             if (v.Count == 0) return 0;
             int n = Math.Max(1, v.Count / 10);
             return (first ? v.Take(n) : v.Skip(v.Count - n)).Average();
+        }
+
+        /// <summary>Minutes of samples the heap floor's slope and growth flag need (#156).</summary>
+        public const double FloorMinutes = 10;
+
+        /// <summary>#156: the mod's own frame cost (the frame-cost meter's per-minute keys), collections, heap growth
+        /// while the mod ran, traffic, and the size of the mod's tables; with their flags.</summary>
+        static void ModLines(string side, List<Sample> s, List<string> outp, List<string> flags)
+        {
+            List<double> t, avg = Levels(s, "mod.avg_ms", out t);
+            if (avg.Count > 0)
+            {
+                double frames = 0, cost = 0, worstPlay = 0, worstLoad = 0;
+                Sample worstAt = null;
+                foreach (Sample x in s)
+                {
+                    double a, n, w;
+                    if (x.V.TryGetValue("mod.avg_ms", out a) && x.V.TryGetValue("mod.frames", out n)) { frames += n; cost += a * n; }
+                    if (x.V.TryGetValue("mod.worst_play_ms", out w) && w > worstPlay) { worstPlay = w; worstAt = x; }
+                    if (x.V.TryGetValue("mod.worst_load_ms", out w) && w > worstLoad) worstLoad = w;
+                }
+                double overall = frames > 0 ? cost / frames : avg.Average();
+                string why = "";
+                if (worstAt != null)
+                {
+                    string part = worstAt.V.Keys.Where(k => k.StartsWith("mod.worst_play_part.", StringComparison.Ordinal)).Select(k => k.Substring(20)).FirstOrDefault();
+                    double gc;
+                    bool collected = worstAt.V.TryGetValue("mod.worst_play_gc", out gc) && gc > 0;
+                    why = " (" + (part ?? "no part timed") + (collected ? ", collector ran" : "") + ", at " + F(worstAt.T / 60.0, "0") + " min)";
+                }
+                outp.Add("SOAK " + side + " mod_ms avg=" + F(overall, "0.###") + " first=" + F(AvgOfTail(avg, true), "0.###") + " last=" + F(AvgOfTail(avg, false), "0.###")
+                    + " worst_in_play=" + F(worstPlay, "0.#") + why + " worst_around_loads=" + F(worstLoad, "0.#"));
+                if (overall > 2) flags.Add(side + ": mod avg above 2 ms/frame (" + F(overall, "0.##") + " ms)");
+                if (worstPlay > 100) flags.Add(side + ": worst in-play mod frame above 100 ms: " + F(worstPlay, "0") + " ms" + why);
+            }
+            // Collections per minute, from the rises of the runtime's count between samples.
+            var perMin = new List<double>();
+            Sample prev = null;
+            foreach (Sample x in s)
+            {
+                double v, pv;
+                if (!x.V.TryGetValue("gc.count", out v)) continue;
+                if (prev != null && prev.V.TryGetValue("gc.count", out pv) && x.T > prev.T && v >= pv) perMin.Add((v - pv) * 60.0 / (x.T - prev.T));
+                prev = x;
+            }
+            if (perMin.Count > 0)
+            {
+                double c1 = AvgOfTail(perMin, true), c2 = AvgOfTail(perMin, false);
+                outp.Add("SOAK " + side + " collections total=" + F(Rise(s, "gc.count"), "0") + " per_min first=" + F(c1, "0.#") + " last=" + F(c2, "0.#"));
+                double gcSpan = (s[s.Count - 1].T - s[0].T) / 60.0;   // a rate over seconds says nothing: ten minutes of samples at least
+                if (perMin.Count >= 10 && gcSpan >= FloorMinutes && c2 >= 2 && c2 > 2 * c1) flags.Add(side + ": collections per minute at the end more than twice the start (" + F(c1, "0.#") + " -> " + F(c2, "0.#") + ")");
+            }
+            List<double> at, alloc = Levels(s, "mod.alloc_kb", out at);
+            if (alloc.Count > 0 && alloc.Any(v => v > 0))
+                outp.Add("SOAK " + side + " alloc_kb per sample first=" + F(AvgOfTail(alloc, true), "0") + " last=" + F(AvgOfTail(alloc, false), "0") + " total=" + F(alloc.Sum(), "0") + " (heap growth while the mod ran, frames without a collection)");
+            if (s.Any(x => x.V.ContainsKey("net.sent_kb") || x.V.ContainsKey("log.lines")))
+                outp.Add("SOAK " + side + " traffic sent_kb=" + F(Rise(s, "net.sent_kb"), "0") + " recv_kb=" + F(Rise(s, "net.recv_kb"), "0") + " recording_kb=" + F(Rise(s, "rec.kb"), "0") + " log_lines=" + F(Rise(s, "log.lines"), "0"));
+            List<double> tt, tables = Levels(s, "mod.table_entries", out tt);
+            if (tables.Count > 0)
+            {
+                outp.Add("SOAK " + side + " tables entries first=" + F(tables[0], "0") + " last=" + F(tables[tables.Count - 1], "0") + " max=" + F(tables.Max(), "0"));
+                int ten = -1;
+                for (int i = 0; i < tt.Count; i++) if (tt[i] - tt[0] >= FloorMinutes * 60) { ten = i; break; }
+                double lastT = tables[tables.Count - 1];
+                if (ten >= 0 && ten < tables.Count - 1 && lastT >= 500 && lastT > 2 * tables[ten])
+                    flags.Add(side + ": the mod's tables more than doubled after minute " + F(FloorMinutes, "0") + " (" + F(tables[ten], "0") + " -> " + F(lastT, "0") + " entries)");
+            }
         }
 
         public static List<string> Build(IEnumerable<string> progress)
@@ -772,15 +843,28 @@ namespace KingmakerCoop
                 var rttUsed = rtt.Where(v => v > 0).ToList();
                 outp.Add("SOAK " + side + " rtt_ms max=" + F(rttUsed.Count > 0 ? rttUsed.Max() : 0, "0") + " avg=" + F(rttUsed.Count > 0 ? rttUsed.Average() : 0, "0"));
 
-                foreach (string mem in new[] { "mem.gc_mb", "mem.mono_mb", "mem.unity_mb" })
+                bool hasFloor = s.Any(x => x.V.ContainsKey("mem.gc_floor_mb"));
+                foreach (string mem in new[] { "mem.gc_mb", "mem.gc_floor_mb", "mem.mono_mb", "mem.unity_mb" })
                 {
                     List<double> mt, mv = Levels(s, mem, out mt);
                     if (mv.Count == 0 || mv.All(v => v <= 0)) continue;
                     double first = AvgOfTail(mv, true), lastV = AvgOfTail(mv, false), slope = SlopePerHour(mt, mv);
-                    outp.Add("SOAK " + side + " " + mem + " first=" + F(first, "0") + " last=" + F(lastV, "0") + " max=" + F(mv.Max(), "0") + " slope_per_hour=" + F(slope, "0.#"));
                     double span = mt.Count > 1 ? (mt[mt.Count - 1] - mt[0]) / 60.0 : 0;
+                    string head = "SOAK " + side + " " + mem + " first=" + F(first, "0") + " last=" + F(lastV, "0") + " max=" + F(mv.Max(), "0");
+                    if (mem == "mem.gc_floor_mb")
+                    {
+                        // #156: the lowest heap reading of each minute (read every second). A collector's saw-tooth
+                        // leaves the floor flat; a leak lifts it. Under ten minutes a slope says nothing.
+                        if (span < FloorMinutes) { outp.Add(head + " too short to tell (" + F(span, "0.#") + " min of samples; the floor's slope needs " + F(FloorMinutes, "0") + ")"); continue; }
+                        outp.Add(head + " slope_per_hour=" + F(slope, "0.#"));
+                        if (lastV - first > Math.Max(50, 0.15 * first)) flags.Add(side + ": the heap's floor grew " + F(first, "0") + " -> " + F(lastV, "0") + " MB (" + F(slope, "0") + " MB/hour; lowest reading of each minute)");
+                        continue;
+                    }
+                    if (mem == "mem.gc_mb" && hasFloor) { outp.Add(head + " (one reading a minute, saw-tooth: growth is judged on mem.gc_floor_mb)"); continue; }
+                    outp.Add(head + " slope_per_hour=" + F(slope, "0.#"));
                     if (span >= 30 && lastV - first > Math.Max(100, 0.25 * first)) flags.Add(side + ": " + mem + " grew " + F(first, "0") + " -> " + F(lastV, "0") + " MB (" + F(slope, "0") + " MB/hour)");
                 }
+                ModLines(side, s, outp, flags);
                 // Frame times, each with the simulated network it was taken under ("" without one).
                 var frames = new List<KeyValuePair<string, double>>();
                 foreach (Sample x in s)
@@ -862,7 +946,23 @@ namespace KingmakerCoop
 
         bool SoakHost { get { return _soakPlan != null && _role == Role.Host; } }
 
-        void SoakFrame(float dt) { if (_soakPlan != null && _soakStartedAt >= 0) _soakFrames.Add(dt, _game.InGame); }
+        void SoakFrame(float dt)
+        {
+            if (_soakPlan == null || _soakStartedAt < 0) return;
+            _soakFrames.Add(dt, _game.InGame);
+            // #156: the heap once a second; the minute's lowest reading is its floor (what is left after a collection).
+            _soakHeapTimer += dt;
+            if (_soakHeapTimer < SoakHeapSeconds) return;
+            _soakHeapTimer = 0;
+            double mb = (SoakHeap != null ? SoakHeap() : GC.GetTotalMemory(false)) / 1048576.0;
+            if (_soakHeapFloor < 0 || mb < _soakHeapFloor) _soakHeapFloor = mb;
+        }
+        float _soakHeapTimer;
+        double _soakHeapFloor = -1;
+        /// <summary>Seconds between heap readings for the floor (tests make it shorter).</summary>
+        public static float SoakHeapSeconds = 1f;
+        /// <summary>Tests: the managed heap in bytes (null: GC.GetTotalMemory(false)).</summary>
+        public static Func<long> SoakHeap;
 
         /// <summary>
         /// A soak with lag changes, started while this copy is already hosting or joined (the copies stay in their
@@ -1047,6 +1147,7 @@ namespace KingmakerCoop
             _soakTripsAt = Guard.Book.TripsTotal;
             SoakLog.Start(); _soakBegun = true;
             _soakFrames.TakeInto(new Dictionary<string, double>());   // forget the frames before the start
+            Framecost.TakeMinute(new Dictionary<string, double>()); _soakHeapFloor = -1; _soakHeapTimer = 0;
             Say("soak " + _runId + " under way: " + _soakPlan.Describe());
         }
 
@@ -1054,7 +1155,23 @@ namespace KingmakerCoop
         Dictionary<string, double> SoakSample()
         {
             Dictionary<string, double> d = Counters();
-            d["mem.gc_mb"] = Math.Round(GC.GetTotalMemory(false) / 1048576.0, 1);
+            double heapNow = (SoakHeap != null ? SoakHeap() : GC.GetTotalMemory(false)) / 1048576.0;
+            d["mem.gc_mb"] = Math.Round(heapNow, 1);
+            d["mem.gc_floor_mb"] = Math.Round(_soakHeapFloor >= 0 && _soakHeapFloor < heapNow ? _soakHeapFloor : heapNow, 1);
+            _soakHeapFloor = -1;
+            // #156: the mod's own cost (frame-cost meter), collections, traffic, recording, log lines, table sizes.
+            try
+            {
+                Framecost.TakeMinute(d);
+                d["gc.count"] = GC.CollectionCount(0);
+                BlackboxRecorder rec = _session.Recorder;
+                if (rec != null) d["rec.kb"] = Math.Round(rec.BytesWritten / 1024.0, 1);
+                d["log.lines"] = SoakLog.Lines;
+                double bridgeTables;
+                d.TryGetValue("mod.table_entries.bridge", out bridgeTables);
+                d["mod.table_entries"] = _session.TableEntries() + bridgeTables;
+            }
+            catch (Exception) { }
             _soakFrames.TakeInto(d);
             d["guard.trips"] = Guard.Book.TripsTotal;
             d["log.exceptions"] = SoakLog.Exceptions;

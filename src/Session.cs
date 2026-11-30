@@ -2134,6 +2134,8 @@ namespace KingmakerCoop
 
         public bool Welcomed { get { return _welcomed; } }
         public int PlayerCount { get { return Players.Count; } }
+        /// <summary>#156: entries in all of this session's own tables (the soak's mod.table_entries).</summary>
+        public int TableEntries() { return ModTables.Entries(this); }
 
         /// <summary>Write a numbered marker to the log, so the person testing can say "after marker 3 I looted the chest".</summary>
         public int AddMarker()

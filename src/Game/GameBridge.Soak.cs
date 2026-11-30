@@ -85,6 +85,7 @@ namespace KingmakerCoop
             m["mem.mono_mb"] = Math.Round(UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() / 1048576.0, 1);
             m["mem.unity_mb"] = Math.Round(UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576.0, 1);   // GUESS: may read 0 outside development builds
             m["mem.unity_reserved_mb"] = Math.Round(UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong() / 1048576.0, 1);
+            m["mod.table_entries.bridge"] = TableEntries();   // #156
             m["glides.started"] = _glidesStarted;
             m["glides.teleported"] = _glidesTeleported;
             m["unity.exceptions"] = _soakUnityExceptions;
