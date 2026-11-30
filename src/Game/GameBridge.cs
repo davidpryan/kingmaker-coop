@@ -537,6 +537,7 @@ namespace KingmakerCoop
                     if (target != null) cmd = new UnitInteractWithUnit(target);
                     break;
                 case CommandKind.ActivateAbility:
+                    if (TogglesSkipOrder(unit)) return;   // #14: the player's "toggles.set" switches it here
                     foreach (var toggle in unit.Descriptor.ActivatableAbilities.Enumerable)
                         if (toggle.Blueprint.AssetGuid == msg.AbilityGuid) { cmd = new UnitActivateAbility(toggle); break; }
                     if (cmd == null) Log(unit.CharacterName + ": could not find toggle " + msg.AbilityGuid);
@@ -1180,6 +1181,7 @@ namespace KingmakerCoop
                 state.Items.TryGetValue(guid, out n);
                 state.Items[guid] = n + item.Count;
             }
+            SelltableCountInto(state.Items);   // #39: the sell table is still the party's until the deal
             return state;
         }
 
@@ -1676,6 +1678,7 @@ namespace KingmakerCoop
             if (PrecheckMessage(topic, v, fromPlayer)) return;
             if (RngMessage(topic, v, fromPlayer)) return;
             if (FeedbackMessage(topic, v, fromPlayer)) return;
+            if (TogglesMessage(topic, v, fromPlayer)) return;
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
             if (topic.StartsWith("vendor.", StringComparison.Ordinal)) { OnVendorMessage(topic, v, fromPlayer); return; }
             if (topic.StartsWith("vendorprice.", StringComparison.Ordinal)) { VendorpriceMessage(topic, v, fromPlayer); return; }
@@ -2623,6 +2626,8 @@ namespace KingmakerCoop
             string lanes = LanesBotAction(w, session); if (lanes != null) return lanes;
             { string ids = IdsBotAction(w); if (ids != null) return ids; }
             { string kingdom = KingdomBotAction(w); if (kingdom != null) return kingdom; }
+            { string toggles = TogglesBotAction(w); if (toggles != null) return toggles; }
+            { string selltable = SelltableBotAction(w); if (selltable != null) return selltable; }
 
             if (w[0] == "take-all")
             {

@@ -1,0 +1,17 @@
+# Scenario: toggles - a client switches a toggle ability of its own character; the host switches it too (#14).
+# Needs: any save; party member 0 has a toggle whose blueprint name contains "FightDefensively" (change the name part
+#   in the four toggle lines to one the member has, e.g. PowerAttack or Rage, if not). Switch "toggles" on both copies.
+# Passing: every step PASS: after the client's "toggle ... on" the host's copy has the toggle on (toggle-is on), after
+#   "off" it is off on the host, and the state check is in step afterwards (the toggle's buff is not removed again).
+H assign 0 C
+wait 2
+C toggle 0 FightDefensively on
+wait 3
+H toggle-is 0 FightDefensively on
+C toggle-is 0 FightDefensively on
+expect-instep 20
+C toggle 0 FightDefensively off
+wait 3
+H toggle-is 0 FightDefensively off
+C toggle-is 0 FightDefensively off
+expect-instep 20
