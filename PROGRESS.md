@@ -2,6 +2,32 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-30 (13:05–14:25) — research round, second solver round, bot content tools, more game runs (0.8.3)
+
+**Seen in the game** (two test copies on one machine, bot):
+- `spawn-fight` passed every step: an enemy spawned by the bot got the host's id on the client; the client's attack,
+  the host's combat-log lines on the client (2 lines), the refusal for a dead target, body loot and rest; in step after.
+- `spawn-vendor`: the spawned vendor was gone from the host's area seconds later while the client kept it (#179).
+- `field-camp`: `goto-area` to the bandit camp and home again, both copies in step, `protect` buff on 3 of 3; a container
+  looted there by the client and items identified the same on both. The camp's enemies and people are already dead
+  in this save, so vendor, sell, dialog and fight parts skipped.
+- `field-cave`: the host arrived next to hostile animals, could not save in combat, and the client stayed behind in
+  the old area for the whole time (#187, a real gap for any travel that ends in a fight).
+- `loot-chest`, `stash-put`, `lootwin` with `fill-container` on both copies: 81 steps passed; one counter showed a
+  client take that found fewer items on the host than it took (#190).
+
+**Merged** (fake-game tests only unless listed above): field trips, spawn, fill-container, tb-set and a turns scenario,
+scenario `# needs:` headers (#140–#143, #54); item-use answers, gear line, crossed dialog clicks (#146–#148);
+metamagic casts and scroll copy by the host (#163, #90); difficulty, other mods, other mods' patches, lobby version in
+Check before playing (#150, #43, #44, #121); rescue save after a lost host (#24); game-state track in recordings
+(#56); packet-level lag (#29); party memory per campaign, soak run line, refusal hold, ready save vs casting, held
+orders across a reconnect (#158–#162).
+
+**Research filed, not built:** performance (#152–#157), kingdom and items for the bot (#144, #145), world map and
+checklist for the next two-computer session (#149, #151).
+
+Tests: full suite 1976 ok, 0 failed. Both builds pass; coretypes ok; hook list all same (99/47/46).
+
 ## 2026-11-30 (10:30–13:15) — finding pass, solver round and the first game runs of 0.8.x (0.8.2)
 
 **Seen in the game** (the owner's two test copies on one machine, bot runs, save without enemies, vendors or full chests):
