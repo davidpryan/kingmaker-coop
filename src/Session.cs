@@ -6353,12 +6353,12 @@ namespace KingmakerCoop
         public const string FrameCost = "framecost";
         /// <summary>Thread "activity" (#55): tell the other copies about this copy's windows and menus.</summary>
         public const string HostWindows = "hostwindows";
-        /// <summary>#268: the host's kingdom and settlement screens are not followed; kingdom-only differences wait until it is back.</summary>
-        public const string KingdomHold = "kingdomhold";
         /// <summary>Thread "copyitem" (#90, step 1 of #17): a scroll or recipe a joined player copies is copied by the host's game.</summary>
         public const string CopyItem = "copyitem";
         /// <summary>Thread "whopaused" (#35): name who paused or unpaused, on screen.</summary>
         public const string WhoPaused = "whopaused";
+        /// <summary>#268: the host's kingdom and settlement screens are not followed; kingdom-only differences wait until it is back.</summary>
+        public const string KingdomHold = "kingdomhold";
         /// <summary>Thread "partymemory" (#21): who controls which character is remembered per campaign across host restarts.</summary>
         public const string PartyMemory = "partymemory";
         /// <summary>Thread "castcheck" (#89, step 1 of #18): compare spell slots, ability uses and known spells (report only).</summary>
