@@ -46,6 +46,13 @@ namespace KingmakerCoop
             Hook(harmony, "cutscene finished", cutscene, "set_IsFinished", new[] { typeof(bool) }, "NothingPrefix", true, "CutsceneFinishedPostfix");
             Hook(harmony, "cutscene stopped", cutscene, "Stop", new Type[0], "NothingPrefix", true, "CutsceneStopPostfix");
         }
+        /// <summary>RNG diagnostics (thread "rng"): counts the rules' dice; report only, never skips the original.</summary>
+        static void InstallRngHooks(HarmonyInstance harmony)
+        {
+            // Private static RulebookEvent.Dice.D(int rolls, DiceType dice): every rules die is drawn here (checked in the IL).
+            // A prefix, because the method counts its own 'rolls' argument down. Quiet: the mod plays the same without it.
+            Hook(harmony, "rng diagnostics: dice (report only)", typeof(RulebookEvent.Dice), "D", new[] { typeof(int), typeof(DiceType) }, "RngDicePrefix", true);
+        }
         /// <summary>Turn-based combat (thread "turns"): clients follow the host's turns; end-turn and delay only for the owner.</summary>
         static void InstallTurnsHooks(HarmonyInstance harmony)
         {
@@ -319,6 +326,7 @@ namespace KingmakerCoop
             Hook(harmony, "save folder, new saves", saves, "PrepareSave", new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "NothingPrefix", true, "NewSaveFix");
 #if !COOP_STUBS
             InstallGapHooks(harmony);
+            InstallRngHooks(harmony);
             InstallAutonomyHooks(harmony);
             InstallVendorHooks(harmony);
             InstallRecoverHooks(harmony);
@@ -1580,6 +1588,12 @@ namespace KingmakerCoop
         static bool LootWindowObjectsPrefix(UnitEntityData unit, Kingmaker.View.EntityViewBase[] objects, Kingmaker.View.MapObjects.LootContainerType containerType, Action closeCallback)
         {
             try { return Main.Bridge.LootWindowAllowed(unit, closeCallback) && Main.Bridge.LootWindowWait(unit, null, null, objects, containerType, closeCallback, true); } catch (Exception) { return true; }
+        }
+
+        // Real parameter names: RulebookEvent.Dice.D(int rolls, DiceType dice). Never skips the original.
+        static void RngDicePrefix(int rolls)
+        {
+            GameBridge.RngNoteDice(rolls);
         }
 
         static bool LocalPerceptionPrefix()
