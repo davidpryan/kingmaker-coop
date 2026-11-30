@@ -25,7 +25,8 @@ class FakeGame : IGame, IBotGame {
     public string SaveFolder { get; set; }
     public FakeGame(string n) { Name = n; InGame = true; AreaId = "Oleg"; SaveFolder = Path.Combine(Path.GetTempPath(), "cooptest-" + Guid.NewGuid().ToString("N"), n); Directory.CreateDirectory(SaveFolder); GameVersion = "2.1.7"; OtherMods = new List<string> { "TurnBased 1.0.9" }; PartyLevelSum = 12; GameHours = 100; }
     public List<PartySlot> GetParty() { return new List<PartySlot> { new PartySlot { UnitId = "u-main", Name = "Baron" }, new PartySlot { UnitId = "u-amiri", Name = "Amiri" }, new PartySlot { UnitId = "u-linzi", Name = "Linzi" } }; }
-    public void Execute(CommandMsg c) { Executed.Add(c); }
+    public int ThrowOnExecute;   // #47: the next N orders throw inside the 'game'
+    public void Execute(CommandMsg c) { if (ThrowOnExecute > 0) { ThrowOnExecute--; throw new InvalidOperationException("fake game failure"); } Executed.Add(c); }
     public List<UnitSnapshot> Snapshot() { return new List<UnitSnapshot> { new UnitSnapshot { UnitId = "u-amiri", X = 1, Y = 2, Z = 3, Damage = 7, HasBuffs = true, Buffs = new List<BuffSnapshot> { new BuffSnapshot { Guid = "stunned", SecondsLeft = 5.5f }, new BuffSnapshot { Guid = "aura", SecondsLeft = -1 } } }, new UnitSnapshot { UnitId = "wolf", Damage = 30, Dead = true, BlueprintGuid = "wolf-bp" }, new UnitSnapshot { UnitId = "u-gone", Dead = true, FinallyDead = true } }; }
     public void ApplySnapshot(List<UnitSnapshot> u) { Applied = u; }
     public void Log(string t) { Logs.Add(t); }
@@ -2078,6 +2079,59 @@ static class SaveOwnersTest {
             Check(a.OwnerOf("u-amiri") == Session.HostId && a.HostArea == "Oleg", "a real change of owner still reaches the player");
         } finally { a.Stop(); host.Stop(); }
         Console.WriteLine(failed == 0 ? "SAVEOWNERS PASSED" : "SAVEOWNERS: " + failed + " FAILED");
+        return failed;
+    }
+}
+
+/// <summary>#47: a well-formed message the game fails to carry out does not end the sender's connection.</summary>
+static class HandlerFailureTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[handlerfail] " + what); if (!ok) failed++; }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); System.Threading.Thread.Sleep(4); } }
+    static CommandMsg Move(int x) { return new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = x }; }
+    public static int Run() {
+        const int port = 48893;
+        FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true);
+        var hg = new FakeGame("host"); var ag = new FakeGame("a");
+        var host = new Session(hg); var a = new Session(ag);
+        host.AutoSendSaves = false;
+        Transport raw = null;
+        try {
+            host.StartHost(port, "Hosty"); a.Join("127.0.0.1", port, "Alice"); Fast(3, host, a);
+            host.Assign("u-amiri", a.LocalId); Fast(2, host, a);
+            Check(a.OwnerOf("u-amiri") == a.LocalId, "Alice owns Amiri");
+
+            hg.ThrowOnExecute = 1;
+            a.OnLocalCommand("u-amiri", Move(51)); Fast(2, host, a);
+            Check(a.Mode == SessionMode.Client && a.Status == "Joined" && host.Players.Count == 2, "after one order that throws on the host, the player is still joined (" + a.Mode + ", " + a.Status + ", players " + host.Players.Count + ")");
+            Check(host.HandlerFailures == 1 && hg.Logs.Count(l => l.StartsWith("Co-op: could not carry out Command from Alice")) == 1, "the host logs one 'could not carry out' line and counts it");
+            Check(!hg.Logs.Any(l => l.StartsWith("Bad network event")), "it is not called a bad network event");
+            Check(a.LastRefusal.Contains("could not carry out"), "the player is told the order was not carried out (" + a.LastRefusal + ")");
+            a.OnLocalCommand("u-amiri", Move(52)); Fast(2, host, a);
+            Check(hg.Executed.Count(c => c.X == 52) == 1 && hg.Executed.Count(c => c.X == 51) == 0, "the next order runs on the host");
+
+            hg.ThrowOnExecute = 5;
+            for (int i = 0; i < 5; i++) a.OnLocalCommand("u-amiri", Move(60 + i));
+            Fast(2, host, a);
+            Check(host.HandlerFailures == 6 && hg.Logs.Count(l => l.StartsWith("Co-op: could not carry out Command")) == 1 && a.Status == "Joined", "more failures in a short time: counted, the log line is rate-limited, still joined");
+
+            hg.ThrowOnExecute = 1000;
+            for (int i = 0; i < Session.HandlerFailureLimit + 5; i++) a.OnLocalCommand("u-amiri", Move(100 + i));
+            Fast(3, host, a);
+            Check(hg.Logs.Any(l => l.StartsWith("Co-op: closing the connection of Alice")) && hg.Logs.Any(l => l.StartsWith("Alice left")), "a connection that keeps failing is still closed, with a reason (failures " + host.HandlerFailures + ")");
+            hg.ThrowOnExecute = 0;
+
+            // malformed bytes still end a connection
+            raw = new Transport(); raw.Connect("127.0.0.1", port);
+            NetEvent ev; int rawConn = -1;
+            for (int i = 0; i < 40 && rawConn < 0; i++) { Fast(0.25, host); while (raw.TryDequeue(out ev)) if (ev.Kind == NetEventKind.Connected) rawConn = ev.ConnId; }
+            raw.Send(rawConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = "Raw", GameVersion = hg.GameVersion, Mods = hg.OtherMods, ModVersion = hg.ModVersion, Dlcs = hg.Dlcs, HasFingerprint = true, PlayerKey = "raw-key" }));
+            Fast(2, host);
+            bool joined = host.Players.Any(p => p.Name == "Raw");
+            raw.Send(rawConn, new byte[] { 99 }); Fast(2, host);
+            Check(joined && !host.Players.Any(p => p.Name == "Raw") && hg.Logs.Any(l => l.StartsWith("Bad network event")), "garbage bytes from a joined player still end that connection (joined first: " + joined + ")");
+        } finally { if (raw != null) raw.Dispose(); a.Stop(); host.Stop(); }
+        Console.WriteLine(failed == 0 ? "HANDLERFAIL PASSED" : "HANDLERFAIL: " + failed + " FAILED");
         return failed;
     }
 }
