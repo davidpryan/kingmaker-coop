@@ -448,6 +448,23 @@ namespace KingmakerCoop
             { "GameBridge.Vendorprice.cs", "vendorprice" }, { "GameBridge.Dlcsave.cs", "dlcitems" }, { "GameBridge.Lootwin.cs", "lootlists" }, { "GameBridge.Loot.cs", "lootwait" },
         };
 
+        /// <summary>Originals hooked on more than one line of the hook list (its key), each with why that is accepted. UMM 0.33.3's
+        /// Harmony12 runs on Harmony 2: when one prefix returns false every other prefix and postfix still runs (#19), so each
+        /// patch on such a method must check for itself whether to act. tests/WiringTest.cs fails on one that is not listed here.</summary>
+        public static readonly Dictionary<string, string> MultiHooked = new Dictionary<string, string>
+        {
+            { "Kingmaker.Controllers.Dialog.DialogController::SelectAnswer(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer,Kingmaker.EntitySystem.Entities.UnitEntityData)",
+                "DialogAnswerPrefix and DialogAnsweredPostfix: checked under the all-prefixes-run rule in #19/#30, harmless when the answer is blocked" },
+            { "Kingmaker.Controllers.EntityCreationController::SpawnEntityWithView(Kingmaker.View.EntityViewBase,Kingmaker.EntitySystem.SceneEntitiesState)",
+                "IdsSpawnViewPrefix (summons) and LootwinSpawnViewPrefix (loot bags): checked in #19/#30, harmless together" },
+            { "Kingmaker.Game::LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo)",
+                "PlayersLoadPrefix may block a client's own load while SoakLoadPrefix and LeaveLoadGamePrefix still record it: open bug #19" },
+            { "Kingmaker.Items.VendorLogic::Deal()",
+                "DealPrefix, DealPostfix and VendorDealPostfix: checked in #19/#30, host-only or harmless when the deal is blocked" },
+            { "Kingmaker.View.MapObjects.TrapObjectView::TriggerTrap(Kingmaker.EntitySystem.Entities.UnitEntityData)",
+                "LocalTriggerTrapPrefix and TrapsTriggerPrefix/Postfix: checked in #19/#30, host-only or harmless when the trap is blocked" },
+        };
+
         /// <summary>Manual harmony.Patch calls the check knows about (first argument): Hook's own, and the autonomy rules loop.</summary>
         public static readonly string[] KnownManualPatches = { "original", "own" };
 
