@@ -53,7 +53,8 @@ namespace KingmakerCoop
     /// stored length (int32), stored payload, FNV-1a 32 of everything from kind to the end of the payload.
     /// Save pieces are elided (length only); payloads over MaxPayloadBytes are cut. A recording is split into
     /// segments of SegmentBytes; past SessionBytes the oldest segment but the first (the join) is deleted; only the
-    /// newest KeepSessions recordings stay in the folder.
+    /// newest KeepSessions recordings of each role (host, client) stay in the folder, and never deleted are a
+    /// recording that is being written and the first recording of the session going on (issue #125).
     /// </summary>
     public static class Blackbox
     {
@@ -80,11 +81,71 @@ namespace KingmakerCoop
 
         static bool _listening;
 
+        // ---- issue #125: what pruning must leave alone, and starting again after a recording stopped
+        /// <summary>Another process's recording written to in the last this many seconds is taken as still being recorded and is not pruned.</summary>
+        public static double SpareSeconds = 300;
+        /// <summary>How often an open recording checks that its file is still there and that it is still recording.</summary>
+        public static double WatchSeconds = 10;
+        /// <summary>How many times one session starts a new recording after its recording stopped or its file vanished.</summary>
+        public static int MaxRestarts = 3;
+        static readonly object _liveLock = new object();
+        static readonly HashSet<string> _live = new HashSet<string>(StringComparer.Ordinal);                // recordings this process has open
+        static readonly Dictionary<string, string> _firstOf = new Dictionary<string, string>(StringComparer.Ordinal);   // role -> first recording of the session going on (reconnects continue it)
+
+        internal static void Live(string key, bool open) { lock (_liveLock) { if (open) _live.Add(key); else _live.Remove(key); } }
+
+        /// <summary>A session starts (not a reconnect): its recording is the one reconnects must never prune.</summary>
+        internal static void NoteSession(string folder, string role, string key, bool continues)
+        {
+            lock (_liveLock)
+            {
+                string first;
+                bool there = false;
+                if (continues && _firstOf.TryGetValue(role ?? "", out first))
+                    try { there = File.Exists(Path.Combine(folder, first + ".s000.bbx")); } catch (Exception) { }
+                if (!there) _firstOf[role ?? ""] = key;
+            }
+        }
+
+        /// <summary>The recording that began the session this process is in for that role ("" when none).</summary>
+        public static string FirstOfSession(string role) { lock (_liveLock) { string k; return _firstOf.TryGetValue(role ?? "", out k) ? k : ""; } }
+
+        /// <summary>"rec-20261130-101500-host-1234-abcdef" -> "host" ("" when the name is not of that shape).</summary>
+        public static string NameRole(string key) { string[] p = (key ?? "").Split('-'); return p.Length == 6 && p[0] == "rec" ? p[3] : ""; }
+        /// <summary>The process id in a recording's name (-1 when the name is not of that shape).</summary>
+        public static int NamePid(string key) { string[] p = (key ?? "").Split('-'); int pid; return p.Length == 6 && p[0] == "rec" && int.TryParse(p[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out pid) ? pid : -1; }
+
+        static int _pid = -2;
+        internal static int Pid { get { if (_pid == -2) { try { _pid = Process.GetCurrentProcess().Id; } catch (Exception) { _pid = 0; } } return _pid; } }
+
+        /// <summary>
+        /// Pruning never deletes: a recording this process has open, the first recording of the session this process is
+        /// in, and another process's recording that was written to in the last SpareSeconds (two copies of the game
+        /// sharing one folder: the other copy is probably still recording into it).
+        /// </summary>
+        public static bool Spared(string key, DateTime lastWriteUtc, DateTime nowUtc)
+        {
+            lock (_liveLock)
+            {
+                if (_live.Contains(key)) return true;
+                foreach (var kv in _firstOf) if (kv.Value == key) return true;
+            }
+            int pid = NamePid(key);
+            return pid != Pid && (nowUtc - lastWriteUtc).TotalSeconds < SpareSeconds;
+        }
+
         /// <summary>
         /// Session: wrap a transport in a recorder when recording is on (Folder set, switch on). Otherwise, or on any
         /// problem, the transport is returned as it is.
         /// </summary>
         public static ITransport Wrap(ITransport inner, string role, IGame game, Func<double> clock, Func<int, int> playerOf)
+        {
+            return Wrap(inner, role, game, clock, playerOf, false);
+        }
+
+        /// <summary>continues: this recording goes on with the session before it (a reconnect), so the session's first
+        /// recording stays the one pruning never deletes (issue #125).</summary>
+        public static ITransport Wrap(ITransport inner, string role, IGame game, Func<double> clock, Func<int, int> playerOf, bool continues)
         {
             if (inner == null || string.IsNullOrEmpty(Folder) || !FeatureSwitches.On(FeatureSwitches.Recording)) return inner;
             try
@@ -93,6 +154,7 @@ namespace KingmakerCoop
                 var rec = BlackboxRecorder.Open(Folder, role, game, clock, inner is ISendLanes);
                 if (rec == null) return inner;
                 Current = rec;
+                NoteSession(Folder, rec.Role, rec.SessionKeyName, continues);
                 return inner is ISendLanes ? new BlackboxLanesTransport(inner, rec, playerOf) : new BlackboxTransport(inner, rec, playerOf);
             }
             catch (Exception ex)
@@ -314,7 +376,8 @@ namespace KingmakerCoop
         int _seg = -1;
         long _lastFlushMs;
         byte[] _lastPayload;
-        readonly RecordingNames _names = new RecordingNames();
+        RecordingNames _names = new RecordingNames();
+        readonly bool _lanes;
         /// <summary>The players' names this recording replaced, and their aliases (for tests and the window).</summary>
         public RecordingNames Names { get { return _names; } }
         Dictionary<string, string> _lastDigest;
@@ -334,10 +397,9 @@ namespace KingmakerCoop
 
         BlackboxRecorder(string folder, string role, IGame game, Func<double> clock, bool lanes)
         {
-            _folder = folder; _game = game; _clock = clock ?? (() => 0); Role = role ?? "";
+            _folder = folder; _game = game; _clock = clock ?? (() => 0); Role = role ?? ""; _lanes = lanes;
             DateTime now = DateTime.UtcNow;
-            int pid = 0;
-            try { pid = Process.GetCurrentProcess().Id; } catch (Exception) { }
+            int pid = Blackbox.Pid;
             _base = "rec-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Role + "-" + pid + "-" + Guid.NewGuid().ToString("N").Substring(0, 6);
             var h = new Dictionary<string, string>();
             h["format"] = Blackbox.FormatVersion.ToString(CultureInfo.InvariantCulture);
@@ -366,10 +428,11 @@ namespace KingmakerCoop
             try
             {
                 Directory.CreateDirectory(folder);
-                Prune(folder, Math.Max(0, Blackbox.KeepSessions - 1));
+                Prune(folder, Math.Max(0, Blackbox.KeepSessions - 1), r.Role);   // only this role's: a host never prunes client recordings (#125)
                 r.Active = true;
                 r.NextSegment();
                 if (!r.Active) return null;
+                Blackbox.Live(r._base, true);
                 Blackbox.SafeLog(game, "Co-op: session recording on (" + r.Role + "): " + Path.Combine(folder, r._base) + ".s000.bbx");
                 return r;
             }
@@ -382,14 +445,66 @@ namespace KingmakerCoop
             }
         }
 
-        /// <summary>Keep only the newest `keep` recordings in the folder.</summary>
-        public static int Prune(string folder, int keep)
+        /// <summary>Keep only the newest `keep` recordings of each role (host, client) in the folder.</summary>
+        public static int Prune(string folder, int keep) { return Prune(folder, keep, null); }
+
+        /// <summary>
+        /// Keep only the newest `keep` recordings of one role (null: of each role) in the folder. Never deleted, whatever
+        /// their age (issue #125): see Blackbox.Spared. Returns the number of files deleted.
+        /// </summary>
+        public static int Prune(string folder, int keep, string role)
         {
             int deleted = 0;
-            foreach (var g in Blackbox.Sessions(folder).Skip(keep))
+            DateTime now = DateTime.UtcNow;
+            var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var g in Blackbox.Sessions(folder))
+            {
+                string r = Blackbox.NameRole(g.Key);
+                if (role != null && r != role) continue;
+                int n; seen.TryGetValue(r, out n); seen[r] = n + 1;
+                if (n < keep) continue;
+                DateTime written = DateTime.MinValue;
+                foreach (string f in g.Value) try { DateTime w = File.GetLastWriteTimeUtc(f); if (w > written) written = w; } catch (Exception) { }
+                if (Blackbox.Spared(g.Key, written, now)) continue;
                 foreach (string f in g.Value)
                     try { File.Delete(f); deleted++; } catch (Exception) { }
+            }
             return deleted;
+        }
+
+        /// <summary>Recording, and the file being written is still in the folder (something else may have deleted it).</summary>
+        public bool FileThere
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    if (!Active || _fs == null) return false;
+                    try { return File.Exists(CurrentFile); } catch (Exception) { return true; }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Issue #125: this recording stopped (a write failed, or its file was deleted under it). Closes what is left of
+        /// it and opens a new recording for the same session, which carries on with the same aliases for the players'
+        /// names and says in a "continues" record which recording it follows. Null when that fails.
+        /// </summary>
+        public BlackboxRecorder StartAgain(string why)
+        {
+            try
+            {
+                string problem = Problem;
+                Close(why);
+                BlackboxRecorder r = Open(_folder, Role, _game, _clock, _lanes);
+                if (r == null) return null;
+                r._names = _names;
+                r._contact = _contact;
+                r.Note(RecKind.Note, "continues", new Dictionary<string, string> { { "of", _base }, { "why", why ?? "" }, { "problem", problem ?? "" }, { "records", Records.ToString(CultureInfo.InvariantCulture) } });
+                Blackbox.SafeLog(_game, "Co-op: session recording started again (" + why + "); the earlier one ended after " + Records + " records");
+                return r;
+            }
+            catch (Exception) { return null; }
         }
 
         void NextSegment()
@@ -529,6 +644,7 @@ namespace KingmakerCoop
                 _fs = null;
             }
             if (ReferenceEquals(Blackbox.Current, this)) Blackbox.Current = null;
+            Blackbox.Live(_base, false);
             if (!_contact && Role == "client") KeepOnlyThisAttempt();
         }
 
@@ -560,6 +676,7 @@ namespace KingmakerCoop
             try { if (_fs != null) _fs.Dispose(); } catch (Exception) { }
             _fs = null;
             if (ReferenceEquals(Blackbox.Current, this)) Blackbox.Current = null;
+            Blackbox.Live(_base, false);
             Blackbox.SafeLog(_game, "Co-op: session recording stopped (" + ex.GetType().Name + ": " + ex.Message + "); the session carries on without it");
         }
 
@@ -575,8 +692,14 @@ namespace KingmakerCoop
     public class BlackboxTransport : ITransport
     {
         public readonly ITransport Inner;
-        public readonly BlackboxRecorder Recorder;
+        /// <summary>The recording being written (a new one after the first stopped or its file vanished, issue #125).</summary>
+        public BlackboxRecorder Recorder { get; private set; }
         readonly Func<int, int> _playerOf;
+        readonly Stopwatch _watch = Stopwatch.StartNew();
+        long _nextWatchMs;
+        bool _disposed;
+        /// <summary>How many times this session started a new recording.</summary>
+        public int Restarts { get; private set; }
 
         public BlackboxTransport(ITransport inner, BlackboxRecorder recorder, Func<int, int> playerOf)
         {
@@ -589,11 +712,37 @@ namespace KingmakerCoop
         }
 
         public int ConnectionCount { get { return Inner.ConnectionCount; } }
-        public void Poll() { Inner.Poll(); }
+        public void Poll() { Inner.Poll(); Watch(false); }
+
+        /// <summary>
+        /// Issue #125: every WatchSeconds (and when somebody connects), see that the recording is still being written and
+        /// its file is still in the folder. If not, and recording is switched on, a new recording starts (at most
+        /// MaxRestarts times in one session, so a disk that keeps failing does not fill the log).
+        /// </summary>
+        void Watch(bool now)
+        {
+            try
+            {
+                long ms = _watch.ElapsedMilliseconds;
+                if (!now && ms < _nextWatchMs) return;
+                _nextWatchMs = ms + (long)(Blackbox.WatchSeconds * 1000);
+                BlackboxRecorder r = Recorder;
+                if (_disposed || r == null || r.FileThere) return;
+                if (Restarts >= Blackbox.MaxRestarts || string.IsNullOrEmpty(Blackbox.Folder) || !FeatureSwitches.On(FeatureSwitches.Recording)) return;
+                Restarts++;
+                BlackboxRecorder fresh = r.StartAgain(r.Active ? "its file was deleted" : "it had stopped");
+                if (fresh == null) return;
+                Recorder = fresh;
+                if (Blackbox.Current == null) Blackbox.Current = fresh;
+                Blackbox.NoteSession(Blackbox.Folder, fresh.Role, fresh.SessionKeyName, true);
+            }
+            catch (Exception) { }
+        }
 
         public bool TryDequeue(out NetEvent e)
         {
             bool got = Inner.TryDequeue(out e);
+            if (got && e != null && e.Kind == NetEventKind.Connected && !Recorder.Active) Watch(true);   // somebody joins: a stopped recording starts again
             if (got && e != null && Recorder.Active)
             {
                 try
@@ -626,6 +775,7 @@ namespace KingmakerCoop
 
         public void Dispose()
         {
+            _disposed = true;
             try { Inner.Dispose(); }
             finally { Recorder.Close("session stopped"); }
         }

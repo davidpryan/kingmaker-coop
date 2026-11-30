@@ -468,7 +468,7 @@ namespace KingmakerCoop
         {
             StopFor("joining again");
             _localName = Clean(name);
-            _net = Blackbox.Wrap(Wrapped(connecting), "client", _game, () => _now, BlackboxPlayer);   // thread "blackbox": session recording
+            _net = Blackbox.Wrap(Wrapped(connecting), "client", _game, () => _now, BlackboxPlayer, Rejoining);   // thread "blackbox": session recording
             _game.KeepRunningInBackground(true);
             Mode = SessionMode.Client;
             LocalId = -1;
