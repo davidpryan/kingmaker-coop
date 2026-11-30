@@ -621,7 +621,7 @@ namespace KingmakerCoop
             var data = Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd });
             Blackbox.Input(_net, data);   // thread "blackbox"
             if (Mode == SessionMode.Host) ToPlayers(data);
-            else _net.Send(_hostConn, data);
+            else NetSend(_hostConn, data);
             return true;
         }
 
@@ -764,7 +764,7 @@ namespace KingmakerCoop
             {
                 _arrivedAt = _now; _settleDone = false; _resyncAnswerDue = 0; _loadingHostSave = false;
                 _storyDiffStreak = 0;
-                _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
+                NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
                 // Just finished loading: take the host's pause state instead of pushing this game's own onto everyone.
                 _lastPaused = _hostPaused;
                 if (_game.Paused != _hostPaused) _game.Paused = _hostPaused;
@@ -775,7 +775,7 @@ namespace KingmakerCoop
             _lastPaused = paused;
             var data = Protocol.Encode(new Message { Type = MsgType.Pause, Paused = paused, PlayerId = LocalId });
             if (Mode == SessionMode.Host) ToPlayers(data);
-            else { _net.Send(_hostConn, data); _pauseEchoes++; _pauseSentAt = _now; }
+            else { NetSend(_hostConn, data); _pauseEchoes++; _pauseSentAt = _now; }
         }
 
         // Client: pause changes sent to the host whose echo has not come back yet. Over a slow network the host's own
@@ -821,7 +821,7 @@ namespace KingmakerCoop
                     {
                         _hostConn = e.ConnId;
                         Status = "Connected, joining...";
-                        _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = _game.InGame ? _game.AreaId : "", ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = PlayerKey ?? "" }));
+                        NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = _game.InGame ? _game.AreaId : "", ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = PlayerKey ?? "" }));
                     }
                     break;
 
@@ -859,13 +859,13 @@ namespace KingmakerCoop
                 if (known) return;
                 if (m.ProtocolVersion != Protocol.Version)
                 {
-                    _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = "Mod version mismatch (host uses protocol " + Protocol.Version + ")" }));
+                    NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = "Mod version mismatch (host uses protocol " + Protocol.Version + ")" }));
                     return;
                 }
                 string refusal = GameVersionRefusal(Clean(m.Text), m.GameVersion);
                 if (refusal != null)
                 {
-                    _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = refusal }));
+                    NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = refusal }));
                     if (Warnings.Count < 20) Warnings.Add("Refused " + Clean(m.Text) + ": " + refusal);
                     _game.Log("Co-op: refused " + Clean(m.Text) + ": " + refusal);
                     return;
@@ -881,8 +881,8 @@ namespace KingmakerCoop
                 _heardFrom[conn] = _now;
                 GiveBackCharacters(player, identity);
                 string differences = Compare(player.Name, m);
-                _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Welcome, PlayerId = player.Id, Text = differences }));
-                _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Pause, Paused = _lastPaused, PlayerId = HostId }));
+                NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Welcome, PlayerId = player.Id, Text = differences }));
+                NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Pause, Paused = _lastPaused, PlayerId = HostId }));
                 _lobbyDirty = true;
                 _hostInventory = null;   // resend belongings to the newcomer
                 _sentFlags = null;
@@ -1138,7 +1138,7 @@ namespace KingmakerCoop
                         {
                             SaveNotice = "Received the host's save. Open Load Game and load the newest save (file '" + ReceivedSaveFile + "').";
                             // Not loading it now, so the host must not wait for this player before the next save.
-                            _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
+                            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
                         }
                     }
                     catch (Exception ex) { SaveNotice = "Could not store the host's save: " + ex.Message; }
@@ -1338,7 +1338,7 @@ namespace KingmakerCoop
                     StoryResyncs++;
                     _game.Log("Story state differs from the host's; asking for its save (" + _fruitlessReloads + " of " + MaxFruitlessReloads + " before giving up)");
                     RecoverReport("a save was asked for: story state differs (" + string.Join(", ", storyKeys.ToArray()) + ")", host, mine);
-                    _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync }));
+                    NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync }));
                 }
             }
             foreach (var kv in mine)
@@ -1441,7 +1441,7 @@ namespace KingmakerCoop
             int attempt = keys.Max(k => _repairTries[k]);
             _game.Log("Co-op: story state differs (" + joined + "); asking the host for the detail to correct it in place (try " + attempt + " of " + MaxRepairTries + ")");
             _repairLastSaid = "";
-            _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = RepairAskTopic, Values = new Dictionary<string, string> { { "keys", joined } } }));
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = RepairAskTopic, Values = new Dictionary<string, string> { { "keys", joined } } }));
             return true;
         }
 
@@ -1479,7 +1479,7 @@ namespace KingmakerCoop
             }
             answer["keys"] = string.Join(",", keys.ToArray());
             _game.Log("Co-op: " + player.Name + " asked for story detail (" + answer["keys"] + "); " + (answer.ContainsKey("none") ? "none to give" : answer.ContainsKey("busy") ? "busy, try again later" : "sent " + (answer.Count - 1) + " values"));
-            _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Game, Text = RepairDataTopic, Values = answer }));
+            NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Game, Text = RepairDataTopic, Values = answer }));
         }
 
         /// <summary>Client: the host's detail arrived. Apply it in place; keys refused here go straight to a save next time.</summary>
@@ -1544,7 +1544,7 @@ namespace KingmakerCoop
             var data = Protocol.Encode(new Message { Type = MsgType.Bot, Text = text });
             Blackbox.Input(_net, data);   // thread "blackbox"
             if (Mode == SessionMode.Host) ToPlayers(data);
-            else if (_welcomed) _net.Send(_hostConn, data);
+            else if (_welcomed) NetSend(_hostConn, data);
         }
 
         /// <summary>Host: send the state summary now, without waiting for the five-second tick.</summary>
@@ -1582,7 +1582,7 @@ namespace KingmakerCoop
             if (Mode != SessionMode.Client || !_welcomed) return;
             if (!stuck && !Guards.Allow("save.ask")) { SaveNotice = "Not asking for the host's save again yet: it was asked for too often (guard)."; return; }
             if (_catchUp != CatchUpPhase.Idle) { _catchUp = CatchUpPhase.Idle; _game.Log("Co-op: catch-up abandoned; asking for the host's save instead"); }
-            _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync, Urgent = stuck }));
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync, Urgent = stuck }));
             SaveNotice = "Asked the host for a fresh save...";
             // Fix (thread "phases"): the automatic story check did not know about this request and could ask for a
             // second save while the first was still being made ("one save asked for twice"). Now both wait the same.
@@ -1601,7 +1601,7 @@ namespace KingmakerCoop
             byte[] data = Protocol.Encode(new Message { Type = MsgType.Game, Text = topic, Values = values ?? new Dictionary<string, string>() });
             Blackbox.Input(_net, data);   // thread "blackbox": a local input, replayed as such
             if (Mode == SessionMode.Host) ToPlayers(data);
-            else if (Mode == SessionMode.Client && _welcomed) _net.Send(_hostConn, data);
+            else if (Mode == SessionMode.Client && _welcomed) NetSend(_hostConn, data);
         }
 
         // ---------------------------------------------------------------- feedback: refusals back to the asking player
@@ -1643,7 +1643,7 @@ namespace KingmakerCoop
             foreach (var kv in _connToPlayer)
                 if (kv.Value.Id == playerId)
                 {
-                    _net.Send(kv.Key, Protocol.Encode(new Message { Type = MsgType.Game, Text = topic, Values = values ?? new Dictionary<string, string>() }));
+                    NetSend(kv.Key, Protocol.Encode(new Message { Type = MsgType.Game, Text = topic, Values = values ?? new Dictionary<string, string>() }));
                     return true;
                 }
             return false;
@@ -1740,6 +1740,7 @@ namespace KingmakerCoop
         void SendBulkTo(int conn, byte[] data)
         {
             var lanes = _net as ISendLanes;
+            if (!FitsOnWire(data, "bulk")) return;
             if (lanes != null) lanes.SendBulk(conn, data);
             else _net.Send(conn, data);
         }
@@ -1850,7 +1851,7 @@ namespace KingmakerCoop
                 if (picked.Items.Count > 0 || picked.Gold > 0)
                 {
                     _game.Log("Picked up here, asking the host: " + string.Join(", ", picked.Items.Select(kv => kv.Value + " x " + kv.Key).ToArray()) + (picked.Gold > 0 ? " gold " + picked.Gold : ""));
-                    _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.LootTake, Inventory = picked }));
+                    NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.LootTake, Inventory = picked }));
                 }
             }
 
@@ -1895,7 +1896,7 @@ namespace KingmakerCoop
                     _game.Log("Sending equipment of " + slot.Name + ": " + string.Join(" ", worn.Select((g, i) => g == "" ? null : i + "=" + (g.Length > 8 ? g.Substring(0, 8) : g)).Where(x => x != null).ToArray()));
                     var data = Protocol.Encode(new Message { Type = MsgType.Equip, UnitId = slot.UnitId, Slots = worn });
                     if (Mode == SessionMode.Host) ToPlayers(data);
-                    else _net.Send(_hostConn, data);
+                    else NetSend(_hostConn, data);
                 }
                 else
                 {
@@ -2000,11 +2001,43 @@ namespace KingmakerCoop
             }
         }
 
+        // ---------------------------------------------------------------- size check on every send (issue #67)
+        //
+        // The receiving transports (TCP and Steam) close the connection on a message over Protocol.MaxMessageBytes, so
+        // one oversized message used to end that player's session with no cause in either log (and a rejoin that got
+        // the same message again was dropped again). Every send in this class goes through NetSend or SendBulkTo:
+        // a message over the limit is not sent, counted, and named in the log (once per topic every 30 s).
+
+        /// <summary>Messages not sent because they were over Protocol.MaxMessageBytes (since the session began).</summary>
+        public int TooLargeRefused { get; private set; }
+        readonly Dictionary<string, double> _tooLargeSaidAt = new Dictionary<string, double>();
+
+        bool FitsOnWire(byte[] data, string lane)
+        {
+            if (data == null || data.Length <= Protocol.MaxMessageBytes) return true;
+            TooLargeRefused++;
+            string what;
+            try { Message m = Protocol.Decode(data); what = m.Type == MsgType.Game ? "game message '" + m.Text + "'" : m.Type + " message"; }
+            catch (Exception) { what = "message"; }
+            double said;
+            if (!_tooLargeSaidAt.TryGetValue(what, out said) || _now - said >= 30)
+            {
+                _tooLargeSaidAt[what] = _now;
+                _game.Log("Co-op: " + what + " is too large to send (" + data.Length + " bytes, limit " + Protocol.MaxMessageBytes + ", " + lane + " lane); not sent, the connection stays up");
+            }
+            return false;
+        }
+
+        void NetSend(int conn, byte[] data)
+        {
+            if (FitsOnWire(data, "priority")) _net.Send(conn, data);
+        }
+
         /// <summary>Host only: send to every connection that has completed the join handshake.</summary>
         void ToPlayers(byte[] data, int exceptConn = -1)
         {
             foreach (int conn in _connToPlayer.Keys)
-                if (conn != exceptConn) _net.Send(conn, data);
+                if (conn != exceptConn) NetSend(conn, data);
         }
 
         /// <summary>Host only: the same in the bulk lane.</summary>
@@ -2244,7 +2277,7 @@ namespace KingmakerCoop
             {
                 byte[] data = Protocol.Encode(new Message { Type = MsgType.Bye, Text = _byeReason ?? "" });
                 if (Mode == SessionMode.Host && _connToPlayer.Count > 0) ToPlayers(data);
-                else if (Mode == SessionMode.Client && _welcomed && _hostConn >= 0) _net.Send(_hostConn, data);
+                else if (Mode == SessionMode.Client && _welcomed && _hostConn >= 0) NetSend(_hostConn, data);
                 else return;
                 _net.Poll();   // a Steam transport hands its queue to Steam here, before its own goodbye
                 var tcp = Blackbox.Inner(_net) as Transport;
@@ -2399,8 +2432,8 @@ namespace KingmakerCoop
             // Each keep-alive also carries this copy's clock and echoes the other side's (AliveStamp), for the round trip.
             if (Mode == SessionMode.Host)
                 foreach (int conn in _connToPlayer.Keys.ToList())
-                    _net.Send(conn, Protocol.Encode(new Message { Type = MsgType.Game, Text = AliveTopic, Values = AliveStamp(inGame, PeerOf(conn)) }));
-            else _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = AliveTopic, Values = AliveStamp(inGame, _hostPeer) }));
+                    NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Game, Text = AliveTopic, Values = AliveStamp(inGame, PeerOf(conn)) }));
+            else NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = AliveTopic, Values = AliveStamp(inGame, _hostPeer) }));
         }
 
         /// <summary>Offline, after losing the host: the next reconnect attempt when it is due, until the time runs out.</summary>
@@ -2628,14 +2661,14 @@ namespace KingmakerCoop
             {
                 _lightSent = light; _lightSentAt = _now; _phaseSent = phaseName;
                 // "phase" (thread "phases") lets the host show where this player stands; older hosts ignore it.
-                _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = LightTopic, Values = new Dictionary<string, string> { { "state", light }, { "phase", phaseName } } }));
+                NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = LightTopic, Values = new Dictionary<string, string> { { "state", light }, { "phase", phaseName } } }));
             }
         }
 
         void AskCheck()
         {
             _checkAskedAt = _now;
-            _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = CatchUpCheckTopic, Values = new Dictionary<string, string>() }));
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = CatchUpCheckTopic, Values = new Dictionary<string, string>() }));
         }
 
         // ---- messages (both sides)
@@ -2687,7 +2720,7 @@ namespace KingmakerCoop
                 foreach (string line in DigestDifferences(_lastHostDigest, _lastMyDigest)) { string k = KeyOf(line); if (k.StartsWith(StoryPrefix)) story.Add(k); }
             _game.Log("Co-op: asking the host for its full current state, to catch up without a reload (" + reason + ")");
             SaveNotice = "Catching up with the host's current state" + (fromButton ? " (its save only if that is not enough)..." : "...");
-            _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = CatchUpAskTopic, Values = new Dictionary<string, string> { { "id", _catchUpId }, { "story", string.Join(",", story.ToArray()) } } }));
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = CatchUpAskTopic, Values = new Dictionary<string, string> { { "id", _catchUpId }, { "story", string.Join(",", story.ToArray()) } } }));
             return true;
         }
 
