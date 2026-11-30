@@ -260,6 +260,7 @@ namespace KingmakerCoop
             try { DlcsaveTick(session); } catch (Exception ex) { Once("dlcsave-tick", "Co-op: DLC comparison failed: " + ex.Message); }
             try { AutonomyTick(); } catch (Exception ex) { Once("autonomy-tick", "Co-op: client-autonomy log failed: " + ex.Message); }
             try { LootTick(dt); } catch (Exception ex) { LootSay("tick", "loot list watcher failed: " + ex.Message); }
+            try { LootwinTick(dt); } catch (Exception ex) { LootwinSay("tick", "loot bag and loot window watcher failed: " + ex.Message); }
 #endif
             try { FeedbackTick(dt, session); } catch (Exception ex) { FeedbackSay("tick", "Co-op: position smoothing failed: " + ex.Message); }
             // Steps the host sent are only for a joined client: after Stop (or as host) they must not touch the game.
@@ -1264,15 +1265,17 @@ namespace KingmakerCoop
         public int TakeLoot(string itemGuid, int count)
         {
             int taken = 0;
+            int limit = count - LootwinTakeNamed(itemGuid, count, ref taken);   // lootwin: items the client took from a named container come from it only
+            limit += taken;
             foreach (ItemsCollection source in StashOrderSources(itemGuid, LootWithMore(LootSources())))
             {
-                if (taken >= count) break;
+                if (taken >= limit) break;
                 // Move the real items (not fresh copies), so charges and enchantments come along.
                 foreach (ItemEntity item in source.Items.ToList())
                 {
-                    if (taken >= count) break;
+                    if (taken >= limit) break;
                     if (item == null || item.Blueprint == null || item.Blueprint.AssetGuid != itemGuid) continue;
-                    int move = Math.Min(item.Count, count - taken);
+                    int move = Math.Min(item.Count, limit - taken);
                     source.Transfer(item, move, Game.Instance.Player.Inventory);
                     taken += move;
                 }
@@ -1710,6 +1713,7 @@ namespace KingmakerCoop
             if (OnPartsMessage(topic, v, fromPlayer)) return;
             if (OnDlcsaveMessage(topic, v, fromPlayer)) return;
             if (OnLootMessage(topic, v, fromPlayer)) return;
+            if (OnLootwinMessage(topic, v, fromPlayer)) return;
 #endif
             if (!topic.StartsWith("dialog.")) return;
 
@@ -2743,6 +2747,7 @@ namespace KingmakerCoop
             { string seen = BotSeen(w); if (seen != null) return seen; }
             { string parts = BotParts(w, session); if (parts != null) return parts; }
             { string lootBot = BotLoot(w); if (lootBot != null) return lootBot; }
+            { string lootwin = BotLootwin(w); if (lootwin != null) return lootwin; }
             if (w[0] == "units")
             {
                 UnitEntityData me = game.Player.MainCharacter.Value;
