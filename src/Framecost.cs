@@ -1,0 +1,282 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using KingmakerCoop.Net;
+
+namespace KingmakerCoop
+{
+    // Thread "framecost" (issue #28): what the mod costs per frame, and what it sends (game-free).
+    //
+    // Begin/End pairs (or Lap: one clock read per part for a run of parts) around each part of the mod's frame (the session's update and its snapshot, apply, digest and
+    // belongings steps; each part tick of GameBridge.Tick) add the time to a slot: calls, total, worst call, and
+    // calls over 1 / 4 / 16 ms. FrameEnd (once per frame, after the mod's update) adds up the frame's "top" slots
+    // (the containers: session, bridge) and keeps the worst frame and which part was the largest in it. Sent and
+    // Received count bytes and messages per message type (the first byte of every encoded message).
+    // Everything sits in fixed arrays: Begin, End, FrameEnd, Sent and Received allocate nothing. Text is only made by
+    // WindowLine (one log line every five minutes) and Report (the table for "Save my logs" and the bot's "perf").
+    // Main thread only. No game, Unity or Steam types here, so the tests run without the game.
+    public static class Framecost
+    {
+        public const int MaxSlots = 64;
+        /// <summary>A Begin while switched off: End ignores it.</summary>
+        public const long Off = long.MinValue;
+
+        static readonly string[] _names = new string[MaxSlots];
+        static readonly bool[] _top = new bool[MaxSlots];
+        static int _used;
+
+        // Since start or Reset ("perf-reset").
+        static readonly long[] _calls = new long[MaxSlots], _ticks = new long[MaxSlots], _max = new long[MaxSlots];
+        static readonly long[] _over1 = new long[MaxSlots], _over4 = new long[MaxSlots], _over16 = new long[MaxSlots];
+        // Since the last WindowLine.
+        static readonly long[] _wCalls = new long[MaxSlots], _wTicks = new long[MaxSlots], _wMax = new long[MaxSlots];
+        // This frame.
+        static readonly long[] _fTicks = new long[MaxSlots];
+        static int _fPairs;
+
+        static long _frames, _frameTicks, _worstFrame, _framesOver1, _framesOver4, _framesOver16, _pairs;   // _pairs: timings (End or Lap calls)
+        static int _worstFramePart = -1;
+        static long _wFrames, _wFrameTicks, _wWorstFrame;
+        static int _wWorstFramePart = -1;
+
+        static readonly long[] _sentBytes = new long[256], _sentMsgs = new long[256], _recvBytes = new long[256], _recvMsgs = new long[256];
+        static readonly long[] _wSentBytes = new long[256], _wRecvBytes = new long[256];
+
+        /// <summary>Switched off: Begin returns Off and nothing is counted (FrameEnd, Sent, Received do nothing).</summary>
+        public static bool Enabled = true;
+
+        /// <summary>Tests: a fake clock in ticks (null: Stopwatch.GetTimestamp).</summary>
+        public static Func<long> Clock;
+        /// <summary>Ticks per second of the clock (tests set it with Clock).</summary>
+        public static long TicksPerSecond = Stopwatch.Frequency;
+        /// <summary>What one Begin/End pair costs on this machine, in ticks (Calibrate); for the report's "meter" line.</summary>
+        public static double PairTicks;
+
+        // The session's own slots (Session.cs is game-free, like this file). The game layer registers its parts.
+        public static readonly int Session = Register("session", true);
+        public static readonly int Bridge = Register("bridge", true);
+        public static readonly int Snapshot = Register("session.snapshot");
+        public static readonly int Apply = Register("session.apply");
+        public static readonly int Belongings = Register("session.belongings");
+        public static readonly int Digest = Register("session.digest");
+        public static readonly int Handle = Register("session.messages");
+
+        /// <summary>A slot's number for a name (the same number for the same name). Top slots are the ones a frame's
+        /// total is made of; the others are parts inside them. Call once (a static field), not per frame.</summary>
+        public static int Register(string name, bool top = false)
+        {
+            for (int i = 0; i < _used; i++) if (_names[i] == name) return i;
+            if (_used >= MaxSlots) return MaxSlots - 1;   // the last slot takes the overflow
+            _names[_used] = name;
+            _top[_used] = top;
+            return _used++;
+        }
+
+        static long Now() { return Clock != null ? Clock() : Stopwatch.GetTimestamp(); }
+
+        public static long Begin() { return Enabled ? Now() : Off; }
+
+        public static void End(int slot, long start)
+        {
+            if (start == Off || !Enabled || slot < 0 || slot >= MaxSlots) return;
+            long d = Now() - start;
+            Add(slot, d < 0 ? 0 : d);
+        }
+
+        /// <summary>One clock read for a run of parts: adds the time since `mark` to the slot and moves `mark` to now
+        /// (half the cost of a Begin/End pair per part). Start the run with mark = Begin().</summary>
+        public static void Lap(int slot, ref long mark)
+        {
+            if (mark == Off || !Enabled || slot < 0 || slot >= MaxSlots) return;
+            long now = Now();
+            long d = now - mark;
+            mark = now;
+            Add(slot, d < 0 ? 0 : d);
+        }
+
+        static void Add(int slot, long d)
+        {
+            _calls[slot]++; _ticks[slot] += d; if (d > _max[slot]) _max[slot] = d;
+            _wCalls[slot]++; _wTicks[slot] += d; if (d > _wMax[slot]) _wMax[slot] = d;
+            long ms = TicksPerSecond / 1000;
+            if (d > ms) { _over1[slot]++; if (d > 4 * ms) { _over4[slot]++; if (d > 16 * ms) _over16[slot]++; } }
+            _fTicks[slot] += d;
+            _fPairs++;
+        }
+
+        /// <summary>Once per frame, after the mod's own update: closes the frame.</summary>
+        public static void FrameEnd()
+        {
+            if (!Enabled) return;
+            long total = 0, biggest = -1;
+            int part = -1;
+            for (int i = 0; i < _used; i++)
+            {
+                long t = _fTicks[i];
+                if (t == 0) continue;
+                if (_top[i]) total += t;
+                else if (t > biggest) { biggest = t; part = i; }
+                _fTicks[i] = 0;
+            }
+            _frames++; _frameTicks += total; _pairs += _fPairs;
+            _wFrames++; _wFrameTicks += total;
+            _fPairs = 0;
+            long ms = TicksPerSecond / 1000;
+            if (total > ms) { _framesOver1++; if (total > 4 * ms) { _framesOver4++; if (total > 16 * ms) _framesOver16++; } }
+            if (total > _worstFrame) { _worstFrame = total; _worstFramePart = part; }
+            if (total > _wWorstFrame) { _wWorstFrame = total; _wWorstFramePart = part; }
+        }
+
+        /// <summary>An encoded message this copy sent (once per connection it went to).</summary>
+        public static void Sent(byte[] data)
+        {
+            if (!Enabled || data == null || data.Length == 0) return;
+            int t = data[0];
+            _sentBytes[t] += data.Length; _sentMsgs[t]++; _wSentBytes[t] += data.Length;
+        }
+
+        /// <summary>An encoded message this copy received.</summary>
+        public static void Received(byte[] data)
+        {
+            if (!Enabled || data == null || data.Length == 0) return;
+            int t = data[0];
+            _recvBytes[t] += data.Length; _recvMsgs[t]++; _wRecvBytes[t] += data.Length;
+        }
+
+        /// <summary>Clears everything counted (bot "perf-reset"). The slots stay registered.</summary>
+        public static void Reset()
+        {
+            Array.Clear(_calls, 0, MaxSlots); Array.Clear(_ticks, 0, MaxSlots); Array.Clear(_max, 0, MaxSlots);
+            Array.Clear(_over1, 0, MaxSlots); Array.Clear(_over4, 0, MaxSlots); Array.Clear(_over16, 0, MaxSlots);
+            Array.Clear(_fTicks, 0, MaxSlots);
+            _frames = _frameTicks = _worstFrame = _framesOver1 = _framesOver4 = _framesOver16 = _pairs = 0;
+            _worstFramePart = -1; _fPairs = 0;
+            Array.Clear(_sentBytes, 0, 256); Array.Clear(_sentMsgs, 0, 256); Array.Clear(_recvBytes, 0, 256); Array.Clear(_recvMsgs, 0, 256);
+            ResetWindow();
+        }
+
+        static void ResetWindow()
+        {
+            Array.Clear(_wCalls, 0, MaxSlots); Array.Clear(_wTicks, 0, MaxSlots); Array.Clear(_wMax, 0, MaxSlots);
+            _wFrames = _wFrameTicks = _wWorstFrame = 0; _wWorstFramePart = -1;
+            Array.Clear(_wSentBytes, 0, 256); Array.Clear(_wRecvBytes, 0, 256);
+        }
+
+        /// <summary>Times `pairs` real Begin/End pairs (into the last slot, cleared again) and keeps the cost of one
+        /// in PairTicks. Call outside a frame's timings (it clears the frame's counts of that slot).</summary>
+        public static double Calibrate(int pairs = 2000)
+        {
+            if (pairs <= 0) return PairTicks;
+            bool was = Enabled; Enabled = true;
+            int s = MaxSlots - 1;
+            long c = _calls[s], t = _ticks[s], m = _max[s], o1 = _over1[s], o4 = _over4[s], o16 = _over16[s], wc = _wCalls[s], wt = _wTicks[s], wm = _wMax[s], ft = _fTicks[s];
+            int fp = _fPairs;
+            long start = Now();
+            for (int i = 0; i < pairs; i++) End(s, Begin());
+            long spent = Now() - start;
+            _calls[s] = c; _ticks[s] = t; _max[s] = m; _over1[s] = o1; _over4[s] = o4; _over16[s] = o16; _wCalls[s] = wc; _wTicks[s] = wt; _wMax[s] = wm; _fTicks[s] = ft;
+            _fPairs = fp;
+            Enabled = was;
+            PairTicks = (double)spent / pairs;
+            return PairTicks;
+        }
+
+        // ---------------------------------------------------------------- text (allocates; every few minutes only)
+
+        static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+        static string Ms(double ticks) { return (ticks * 1000.0 / TicksPerSecond).ToString("0.000", Inv); }
+        static string Us(double ticks) { return (ticks * 1e6 / TicksPerSecond).ToString("0.0", Inv); }
+        static string Name(int slot) { return slot >= 0 && slot < _used ? _names[slot] : "-"; }
+        static string TypeName(int t) { return Enum.IsDefined(typeof(MsgType), (byte)t) ? ((MsgType)t).ToString() : "type" + t; }
+        static string Kb(long bytes) { return (bytes / 1024.0).ToString("0.0", Inv); }
+
+        /// <summary>Frames counted since the last WindowLine (0: nothing to say).</summary>
+        public static long WindowFrames { get { return _wFrames; } }
+
+        /// <summary>One line for the last `seconds`, then starts a new window:
+        /// "mod frame cost last 5 min: avg X ms, worst Y ms (part Z); top: a 0.12, b 0.05, c 0.01 ms/frame; net ...".</summary>
+        public static string WindowLine(double seconds)
+        {
+            var sb = new StringBuilder();
+            double minutes = seconds / 60.0;
+            sb.Append("mod frame cost last ").Append(minutes >= 1 ? minutes.ToString("0.#", Inv) + " min" : seconds.ToString("0", Inv) + " s").Append(": ");
+            if (_wFrames == 0) sb.Append("no frames counted");
+            else
+            {
+                sb.Append("avg ").Append(Ms((double)_wFrameTicks / _wFrames)).Append(" ms, worst ").Append(Ms(_wWorstFrame)).Append(" ms");
+                if (_wWorstFramePart >= 0) sb.Append(" (largest part ").Append(Name(_wWorstFramePart)).Append(')');
+                sb.Append(", ").Append(_wFrames).Append(" frames; top:");
+                var parts = Enumerable.Range(0, _used).Where(i => !_top[i] && _wTicks[i] > 0).OrderByDescending(i => _wTicks[i]).Take(5).ToList();
+                if (parts.Count == 0) sb.Append(" -");
+                for (int k = 0; k < parts.Count; k++)
+                    sb.Append(k == 0 ? " " : ", ").Append(Name(parts[k])).Append(' ').Append(Ms((double)_wTicks[parts[k]] / _wFrames));
+                sb.Append(" ms/frame");
+            }
+            long sent = _wSentBytes.Sum(), recv = _wRecvBytes.Sum();
+            if (sent + recv > 0 && minutes > 0)
+            {
+                int topType = Enumerable.Range(0, 256).OrderByDescending(t => _wSentBytes[t] + _wRecvBytes[t]).First();
+                sb.Append("; net ").Append(Kb((long)(sent / minutes))).Append(" KB/min sent, ").Append(Kb((long)(recv / minutes))).Append(" KB/min received, most ")
+                    .Append(TypeName(topType)).Append(' ').Append(((_wSentBytes[topType] + _wRecvBytes[topType]) * 100 / (sent + recv)).ToString(Inv)).Append('%');
+            }
+            ResetWindow();
+            return sb.ToString();
+        }
+
+        /// <summary>The full table since start or Reset, one row per slot and per message type.</summary>
+        public static string Report()
+        {
+            var sb = new StringBuilder();
+            string nl = Environment.NewLine;
+            sb.Append("Mod frame cost (").Append(Enabled ? "on" : "off").Append("): ").Append(_frames).Append(" frames");
+            if (_frames > 0)
+                sb.Append(", avg ").Append(Ms((double)_frameTicks / _frames)).Append(" ms, worst ").Append(Ms(_worstFrame)).Append(" ms")
+                    .Append(_worstFramePart >= 0 ? " (largest part " + Name(_worstFramePart) + ")" : "")
+                    .Append(", frames over 1/4/16 ms: ").Append(_framesOver1).Append('/').Append(_framesOver4).Append('/').Append(_framesOver16);
+            sb.Append(nl);
+            if (_frames > 0 && PairTicks > 0)
+                sb.Append("  meter itself: at most ~").Append(Us(PairTicks * _pairs / _frames)).Append(" us/frame (")
+                    .Append(((double)_pairs / _frames).ToString("0.0", Inv)).Append(" timings, a Begin/End pair ~").Append(Us(PairTicks * 1000)).Append(" ns, a lap about half)").Append(nl);
+            sb.Append("  part                          calls      avg us    max ms  ms/frame  >1ms >4ms >16ms").Append(nl);
+            foreach (int i in Enumerable.Range(0, _used).Where(i => _calls[i] > 0).OrderBy(i => _top[i] ? 0 : 1).ThenByDescending(i => _ticks[i]))
+                sb.Append("  ").Append((_top[i] ? "" : "  ") + _names[i]).Append(' ', Math.Max(1, 30 - _names[i].Length - (_top[i] ? 0 : 2)))
+                    .Append(_calls[i].ToString(Inv).PadLeft(7)).Append(Us((double)_ticks[i] / _calls[i]).PadLeft(12)).Append(Ms(_max[i]).PadLeft(10))
+                    .Append((_frames > 0 ? Ms((double)_ticks[i] / _frames) : "-").PadLeft(10))
+                    .Append(_over1[i].ToString(Inv).PadLeft(6)).Append(_over4[i].ToString(Inv).PadLeft(5)).Append(_over16[i].ToString(Inv).PadLeft(6)).Append(nl);
+            long sent = _sentBytes.Sum(), recv = _recvBytes.Sum();
+            if (sent + recv > 0)
+            {
+                sb.Append("  message type        sent msgs   sent KB  recv msgs   recv KB  share").Append(nl);
+                foreach (int t in Enumerable.Range(0, 256).Where(t => _sentMsgs[t] + _recvMsgs[t] > 0).OrderByDescending(t => _sentBytes[t] + _recvBytes[t]))
+                    sb.Append("  ").Append(TypeName(t).PadRight(18)).Append(_sentMsgs[t].ToString(Inv).PadLeft(10)).Append(Kb(_sentBytes[t]).PadLeft(10))
+                        .Append(_recvMsgs[t].ToString(Inv).PadLeft(11)).Append(Kb(_recvBytes[t]).PadLeft(10))
+                        .Append(((_sentBytes[t] + _recvBytes[t]) * 100 / (sent + recv)).ToString(Inv).PadLeft(6)).Append('%').Append(nl);
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>Bot "perf": the frame numbers in one line (avg/worst ms, frames, the meter's own cost).</summary>
+        public static string Brief()
+        {
+            if (_frames == 0) return "no frames counted" + (Enabled ? "" : " (switched off)");
+            return "frames=" + _frames + " avg=" + Ms((double)_frameTicks / _frames) + "ms worst=" + Ms(_worstFrame) + "ms (" + Name(_worstFramePart) + ")"
+                + " over1ms=" + _framesOver1 + " over4ms=" + _framesOver4 + " over16ms=" + _framesOver16
+                + (PairTicks > 0 ? " meter=" + Us(PairTicks * _pairs / _frames) + "us/frame" : "");
+        }
+
+        /// <summary>Tests and the bot: average cost of the top slots per frame, in milliseconds.</summary>
+        public static double AverageFrameMs { get { return _frames == 0 ? 0 : _frameTicks * 1000.0 / TicksPerSecond / _frames; } }
+        public static long Frames { get { return _frames; } }
+        public static long Calls(int slot) { return slot >= 0 && slot < MaxSlots ? _calls[slot] : 0; }
+        public static long TotalTicks(int slot) { return slot >= 0 && slot < MaxSlots ? _ticks[slot] : 0; }
+        public static long MaxTicks(int slot) { return slot >= 0 && slot < MaxSlots ? _max[slot] : 0; }
+        public static long Over(int slot, int ms) { return slot < 0 || slot >= MaxSlots ? 0 : ms >= 16 ? _over16[slot] : ms >= 4 ? _over4[slot] : _over1[slot]; }
+        public static long WorstFrameTicks { get { return _worstFrame; } }
+        public static string WorstFramePart { get { return Name(_worstFramePart); } }
+        public static long SentBytes(MsgType t) { return _sentBytes[(int)t]; }
+        public static long ReceivedBytes(MsgType t) { return _recvBytes[(int)t]; }
+    }
+}

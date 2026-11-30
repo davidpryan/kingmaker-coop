@@ -1,0 +1,90 @@
+using System;
+using KingmakerCoop.Net;
+using UnityEngine;
+
+namespace KingmakerCoop
+{
+    // Part of GameBridge: the "framecost" part (issue #28). Game-facing code lives in src/Game/ and src/Main.cs.
+    //
+    // The meter itself is game-free (src/Framecost.cs). Here: the slot of every part tick in Tick (each timed line of Tick
+    // ends with a Framecost.Lap: one clock read per part), the switch, the five-minute log line (and one when a session ends), and the
+    // bot actions "perf" (the numbers; "perf full" adds the table to the log) and "perf-reset". Main.OnUpdate times
+    // the session's update and Tick as the two top slots and closes the frame (FramecostFrameEnd).
+    public partial class GameBridge
+    {
+        static readonly int FcLeave = Framecost.Register("bridge.leave");
+        static readonly int FcPrecheck = Framecost.Register("bridge.precheck");
+        static readonly int FcRecover = Framecost.Register("bridge.recover");
+        static readonly int FcTraceFlags = Framecost.Register("bridge.traceflags");
+        static readonly int FcDlgmenu = Framecost.Register("bridge.dlgmenu");
+        static readonly int FcGaps = Framecost.Register("bridge.gaps");
+        static readonly int FcPlayers = Framecost.Register("bridge.players");
+        static readonly int FcLocal = Framecost.Register("bridge.local");
+        static readonly int FcVendor = Framecost.Register("bridge.vendor");
+        static readonly int FcPortraits = Framecost.Register("bridge.portraits");
+        static readonly int FcStash = Framecost.Register("bridge.stash");
+        static readonly int FcTurns = Framecost.Register("bridge.turns");
+        static readonly int FcTraps = Framecost.Register("bridge.traps");
+        static readonly int FcParts = Framecost.Register("bridge.parts");
+        static readonly int FcDlcsave = Framecost.Register("bridge.dlcsave");
+        static readonly int FcAutonomy = Framecost.Register("bridge.autonomy");
+        static readonly int FcLoot = Framecost.Register("bridge.loot");
+        static readonly int FcLootwin = Framecost.Register("bridge.lootwin");
+        static readonly int FcItemstate = Framecost.Register("bridge.itemstate");
+        static readonly int FcStatehash = Framecost.Register("bridge.statehash");
+        static readonly int FcFeedback = Framecost.Register("bridge.feedback");
+        static readonly int FcTime = Framecost.Register("bridge.time");
+        static readonly int FcRng = Framecost.Register("bridge.rng");
+        static readonly int FcDialog = Framecost.Register("bridge.dialog");
+        static readonly int FcOther = Framecost.Register("bridge.other");   // the untimed lines between parts
+        long _fc;   // Tick's current Begin (one field, so every timed line in Tick stays one line)
+
+        float _fcWindowStart = -1f;
+        bool _fcCalibrated;
+        SessionMode _fcLastMode = SessionMode.Offline;
+        const float FramecostLogSeconds = 300f;
+
+        /// <summary>Main.OnUpdate, once per frame after the session's update and Tick: closes the frame, follows the
+        /// switch, and writes the five-minute line (and one when a session ends, for that session's last minutes).</summary>
+        public void FramecostFrameEnd(Session session)
+        {
+            try { FramecostFrameEndCore(session); }
+            catch (Exception ex) { Once("framecost", "Co-op: frame cost meter failed: " + ex.Message); }
+        }
+
+        void FramecostFrameEndCore(Session session)
+        {
+            Framecost.FrameEnd();
+            Framecost.Enabled = FeatureSwitches.On(FeatureSwitches.FrameCost);
+            if (!Framecost.Enabled) return;
+            float now = Time.realtimeSinceStartup;
+            if (!_fcCalibrated) { _fcCalibrated = true; try { Framecost.Calibrate(); } catch (Exception) { } }
+            if (_fcWindowStart < 0f || now < _fcWindowStart) _fcWindowStart = now;
+            SessionMode mode = session == null ? SessionMode.Offline : session.Mode;
+            bool ended = _fcLastMode != SessionMode.Offline && mode == SessionMode.Offline;
+            _fcLastMode = mode;
+            if ((now - _fcWindowStart >= FramecostLogSeconds || ended) && Framecost.WindowFrames > 0)
+            {
+                Log("Co-op: " + Framecost.WindowLine(now - _fcWindowStart) + (ended ? " (session ended)" : ""));
+                _fcWindowStart = now;
+            }
+        }
+
+        /// <summary>The full table, for "Save my logs".</summary>
+        public static string FramecostReport()
+        {
+            try { return Framecost.Report(); } catch (Exception ex) { return "Mod frame cost: no table (" + ex.Message + ")" + Environment.NewLine; }
+        }
+
+        /// <summary>Bot: "perf" (one line; "perf full" also logs the table), "perf-reset" (clears the counts).</summary>
+        string FramecostBotAction(string[] w)
+        {
+            if (w.Length == 0) return null;
+            if (w[0] == "perf-reset") { Framecost.Reset(); _fcWindowStart = Time.realtimeSinceStartup; return "ok: frame cost counts cleared"; }
+            if (w[0] != "perf") return null;
+            if (!Framecost.Enabled) return "fail: the frame cost meter is switched off";
+            if (w.Length > 1 && w[1] == "full") Log("Co-op: " + Framecost.Report());
+            return (Framecost.Frames > 0 ? "ok: " : "fail: ") + Framecost.Brief();
+        }
+    }
+}
