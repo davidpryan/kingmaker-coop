@@ -2647,6 +2647,7 @@ namespace KingmakerCoop
             { string blackbox = BlackboxBotAction(w, session); if (blackbox != null) return blackbox; }
             { string perf = FramecostBotAction(w); if (perf != null) return perf; }   // thread "framecost"
             { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
+            { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
             { string localrefuse = LocalRefuseBotAction(w, session); if (localrefuse != null) return localrefuse; }   // thread "localrefuse" (#38)
             { string castcheck = CastcheckBotAction(w, session); if (castcheck != null) return castcheck; }   // thread "castcheck" (#89)
@@ -3727,6 +3728,8 @@ namespace KingmakerCoop
             var v = new Dictionary<string, string> { { "item", item.Blueprint.AssetGuid }, { "user", HostId(user) } };
             UnitEntityData on = target != null ? target.Unit : null;
             if (on != null) v["target"] = HostId(on);
+            if (ItemuseNotYours(v["user"], user.CharacterName)) return false;   // itemuse part (#146): said on screen, not sent
+            v["name"] = ItemUseAnswers.Clean(item.Name);   // itemuse part (#146): for the host's answer when it has none
             if (!ConfirmItemUseDue(v)) return false;
             Session.SendGame("item.use", v);
             Log("Asked the host to use " + item.Blueprint.name + " (" + user.CharacterName + (on != null ? " on " + on.CharacterName : "") + ")");
@@ -3735,9 +3738,23 @@ namespace KingmakerCoop
 
         void ApplyItemUse(Dictionary<string, string> v, int fromPlayer)
         {
+            // itemuse part (#146): every way out without a use is answered to the asking player (ItemuseAnswer).
+            string named = Value(v, "name");
+            bool inCombat = Game.Instance.Player.IsInCombat;
             UnitEntityData user = FindUnit(Value(v, "user"));
-            if (user == null) { Log("Item use from player " + fromPlayer + ": unknown user " + Value(v, "user")); return; }
-            if (Session.OwnerOf(user.UniqueId) != fromPlayer) { Log("Item use from player " + fromPlayer + " ignored: " + user.CharacterName + " is not theirs"); return; }
+            if (user == null)
+            {
+                Log("Item use from player " + fromPlayer + ": unknown user " + Value(v, "user"));
+                ItemuseAnswer(fromPlayer, ItemUseAnswers.HostRefusal(false, false, "", "", false, inCombat, false, named));
+                return;
+            }
+            int owner = Session.OwnerOf(user.UniqueId);
+            if (owner != fromPlayer)
+            {
+                Log("Item use from player " + fromPlayer + " ignored: " + user.CharacterName + " is not theirs");
+                ItemuseAnswer(fromPlayer, ItemUseAnswers.HostRefusal(true, false, user.CharacterName, Session.PlayerName(owner), false, inCombat, false, named));
+                return;
+            }
             UnitEntityData target = string.IsNullOrEmpty(Value(v, "target")) ? user : FindUnit(Value(v, "target"));
             if (target == null) target = user;
             string guid = Value(v, "item");
@@ -3748,12 +3765,18 @@ namespace KingmakerCoop
                     found = item;
                     if (item.HoldingSlot == null) break;   // prefer a loose one over one in a belt slot
                 }
-            if (found == null) { Log("Item use from player " + fromPlayer + ": no usable " + guid + " in the host's inventory (or in combat)"); return; }
+            if (found == null)
+            {
+                Log("Item use from player " + fromPlayer + ": no usable " + guid + " in the host's inventory (or in combat)");
+                ItemuseAnswer(fromPlayer, ItemUseAnswers.HostRefusal(true, true, user.CharacterName, "", false, inCombat, false, named));
+                return;
+            }
             bool ok;
             ApplyingRemote = true;
             try { ok = found.TryUseFromInventory(user, new TargetWrapper(target)); }
             finally { ApplyingRemote = false; }
             Log("Used " + found.Blueprint.name + " for player " + fromPlayer + " (" + user.CharacterName + " on " + target.CharacterName + "): " + (ok ? "done" : "the game refused"));
+            ItemuseAnswer(fromPlayer, ItemUseAnswers.HostRefusal(true, true, user.CharacterName, "", true, inCombat, ok, named != "" ? named : found.Name));
         }
 
         // ================================================================ B. camping
