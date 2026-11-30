@@ -213,7 +213,7 @@ namespace KingmakerCoop
                 int? over = TbInfoOverride != null ? (int?)TbInfoOverride.GetValue(info) : null;
                 int sequence = TbInfoSequence != null ? (int)TbInfoSequence.GetValue(info) : 0;
                 parts.Add(HostId(unit) + "|" + unit.CombatState.Initiative.ToString(CultureInfo.InvariantCulture) + "|" + unit.CombatState.InitiativeRandom.ToString(CultureInfo.InvariantCulture) + "|" +
-                    (over.HasValue ? over.Value.ToString(CultureInfo.InvariantCulture) : "") + "|" + sequence.ToString(CultureInfo.InvariantCulture));
+                    (over.HasValue ? over.Value.ToString(CultureInfo.InvariantCulture) : "") + "|" + sequence.ToString(CultureInfo.InvariantCulture) + TbmoreSurpriseField(info));
             }
             return string.Join(";", parts.ToArray());
         }
@@ -339,6 +339,7 @@ namespace KingmakerCoop
                 if (unit.CombatState.InitiativeRandom != random) { unit.CombatState.InitiativeRandom = random; diff = true; }
                 if (TbInfoOverride != null && !Nullable.Equals((int?)TbInfoOverride.GetValue(info), hostOver)) { TbInfoOverride.SetValue(info, hostOver); diff = true; }
                 if (TbInfoSequence != null && (int)TbInfoSequence.GetValue(info) != sequence) { TbInfoSequence.SetValue(info, sequence); diff = true; }
+                if (TbmoreApplySurprise(info, p)) diff = true;   // surprise-round flags (GameBridge.Tbmore.cs)
                 if (known != null) known[unit.UniqueId] = init;
                 if (diff) changed++;
             }
@@ -352,7 +353,7 @@ namespace KingmakerCoop
         /// <summary>Client: the round number of the host's turn, using the game's own StartRound when one round behind.</summary>
         void TurnsMatchRound(TurnBased.Controllers.CombatController cc)
         {
-            if (_tbHostRound <= 0 || cc.RoundNumber == _tbHostRound) return;
+            if ((_tbHostRound <= 0 && !TbmoreHostInSurpriseRound) || cc.RoundNumber == _tbHostRound) return;   // round 0: the host's surprise round
             int before = cc.RoundNumber;
             if (cc.RoundNumber == _tbHostRound - 1 && TbStartRound != null) TbStartRound.Invoke(cc, null);
             if (cc.RoundNumber != _tbHostRound && TbRoundNumber != null) TbRoundNumber.SetValue(cc, _tbHostRound, null);
@@ -427,13 +428,14 @@ namespace KingmakerCoop
             return false;
         }
 
-        /// <summary>Prefix, TurnController.DelayInitiaive. A delay changes the turn order on one copy only: host only, for its own characters.</summary>
+        /// <summary>Prefix, TurnController.DelayInitiaive. Only the owner delays: the host for its own characters (sent on by
+        /// TbmoreAfterDelay), a client by asking the host (TbmoreClientDelay); the host's answer delays it here.</summary>
         public bool TurnsAllowDelay(TurnBased.Controllers.TurnController turn, UnitEntityData delayTarget)
         {
             if (Session == null || Session.Mode == SessionMode.Offline || ApplyingRemote) return true;
             if (Session.Mode == SessionMode.Client && !Session.Welcomed) return true;
-            if (Session.Mode == SessionMode.Client) { TurnsNote("delay", "Co-op: delaying a turn is not shared yet; only the host can delay, for its own characters", 3f); return false; }
-            if (turn != null && turn.Unit != null && Session.OwnerOf(HostId(turn.Unit)) != Session.HostId) { TurnsNote("delay", "Co-op: " + turn.Unit.CharacterName + " belongs to " + Session.PlayerName(Session.OwnerOf(HostId(turn.Unit))) + "; delaying that turn is not shared yet", 3f); return false; }
+            if (Session.Mode == SessionMode.Client) return TbmoreClientDelay(turn, delayTarget);   // asks the host (GameBridge.Tbmore.cs)
+            if (turn != null && turn.Unit != null && Session.OwnerOf(HostId(turn.Unit)) != Session.HostId) { TurnsNote("delay", "Co-op: only " + Session.PlayerName(Session.OwnerOf(HostId(turn.Unit))) + " can delay " + turn.Unit.CharacterName + "'s turn", 3f); return false; }
             return true;
         }
 
@@ -452,6 +454,7 @@ namespace KingmakerCoop
         {
             if (Session == null) return;
             TurnsSettingTick();
+            TbmoreTick();
             if (Session.Mode == SessionMode.Host) TurnsHostTick();
             else { _tbHostTurn = null; _tbHostWasOn = false; }
             if (Session.Mode == SessionMode.Client) TurnsClientTick();
