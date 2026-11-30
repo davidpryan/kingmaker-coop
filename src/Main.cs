@@ -427,6 +427,7 @@ namespace KingmakerCoop
                 if (_harmony != null) _harmony.UnpatchAll(modEntry.Info.Id);
             }
             catch (Exception ex) { modEntry.Logger.Log("Unload failed: " + ex); }
+            GameBridge.LogfileClosing(true);   // #153: the buffered log is written out and the file released
             _enabled = false;
             return true;
         }
@@ -867,6 +868,7 @@ namespace KingmakerCoop
         /// <summary>The game is closing: tell the others, so the host or the players see "left" instead of waiting for silence.</summary>
         static void OnQuitting()
         {
+            GameBridge.LogfileClosing(false);   // #153: no frame may follow; flush now and every later line at once
             try
             {
                 if (_session == null || _session.Mode == SessionMode.Offline) return;

@@ -92,22 +92,8 @@ namespace KingmakerCoop
         /// (two copies on one machine share Unity Mod Manager's log, which makes one of them unreadable).
         /// </summary>
         public static string LogFolder;
-        string _logFile;
 
-        void WriteOwnLog(string text)
-        {
-            if (string.IsNullOrEmpty(LogFolder)) return;
-            try
-            {
-                if (_logFile == null)
-                {
-                    Directory.CreateDirectory(LogFolder);
-                    _logFile = Path.Combine(LogFolder, "coop-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + System.Diagnostics.Process.GetCurrentProcess().Id + ".log");
-                }
-                File.AppendAllText(_logFile, DateTime.Now.ToString("HH:mm:ss.fff") + " " + text + Environment.NewLine);
-            }
-            catch (Exception) { LogFolder = null; }   // never let logging break the game
-        }
+        // WriteOwnLog: src/Game/GameBridge.Logfile.cs (thread "logfile", #153: one writer kept open).
 
         public bool InGame
         {
@@ -220,6 +206,7 @@ namespace KingmakerCoop
         public void Tick(float dt, Session session)
         {
             _fc = Framecost.Begin();   // thread "framecost": each part's time is one lap (src/Game/GameBridge.Framecost.cs)
+            LogfileTick();   // thread "logfile" (#153): buffered log lines reach the disk within a second
             LeaveTick(); Framecost.Lap(FcLeave, ref _fc);
             PrecheckTick(); Framecost.Lap(FcPrecheck, ref _fc);
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
@@ -316,6 +303,7 @@ namespace KingmakerCoop
         {
             var manager = Game.Instance.Player.UnlockableFlags;
             int changed = 0;
+            List<string> copied = null, cleared = null;
             DlcsaveBeginFlags();
             // Set what the host has...
             foreach (var kv in wanted)
@@ -328,7 +316,7 @@ namespace KingmakerCoop
                 if (unlocked && have == value) continue;
                 if (!unlocked) manager.Unlock(flag);
                 if (manager.GetFlagValue(flag) != value) manager.SetFlagValue(flag, value);
-                Log("Story flag copied from host: " + flag.name + "=" + value + (unlocked ? " (was " + have + ")" : " (was not set)"));
+                (copied ?? (copied = new List<string>())).Add(flag.name + "=" + value + (unlocked ? " (was " + have + ")" : " (was not set)"));
                 changed++;
             }
             // ...and clear what only this copy has.
@@ -336,9 +324,14 @@ namespace KingmakerCoop
             {
                 if (flag == null || wanted.ContainsKey(flag.AssetGuid)) continue;
                 manager.Lock(flag);
-                Log("Story flag cleared to match host: " + flag.name);
+                (cleared ?? (cleared = new List<string>())).Add(flag.name);
                 changed++;
             }
+            // One line per batch (#153): a join or a load with many differences logged one line per flag in one frame.
+            string line = LogBatch.Line("Story flags copied from host", copied);
+            if (line != null) Log(line);
+            line = LogBatch.Line("Story flags cleared to match host", cleared);
+            if (line != null) Log(line);
             return changed;
         }
 
@@ -2664,6 +2657,7 @@ namespace KingmakerCoop
             { string copyitem = CopyitemBotAction(w, session); if (copyitem != null) return copyitem; }   // thread "copyitem" (#90)
             { string castcheck = CastcheckBotAction(w, session); if (castcheck != null) return castcheck; }   // thread "castcheck" (#89)
             { string clog = ClogBotAction(w, session); if (clog != null) return clog; }   // thread "clog" (#91)
+            { string logfile = LogfileBotAction(w); if (logfile != null) return logfile; }   // thread "logfile" (#153)
             { string spellcast = SpellcastBotAction(w, session); if (spellcast != null) return spellcast; }   // thread "spellcast" (#163)
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
