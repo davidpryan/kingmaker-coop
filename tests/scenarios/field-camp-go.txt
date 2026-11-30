@@ -1,0 +1,21 @@
+# Scenario: field-camp-go - the way out of field-camp: the host loads the bandit camp by the Thorn river.
+# Needs: a save outside combat. The area's internal name is a guess until a run in the game has printed it: the
+#   "goto-area list" step prints every enter point (with its area) that has Thorn, Bandit or Camp in its name, and
+#   the goto-area line tries the alternatives in order and, among several matches, takes the area with the
+#   shortest name ("first"). When nothing matches it answers "skip: no area enter point named like ..." ("try")
+#   and the rest of the trip is skipped. AFTER THE FIRST RUN replace the alternatives with the exact enter point
+#   name from the list, e.g.  H goto-area <ExactEnterPointName>
+# Passing: goto-area PASS, the client in step after loading the host's save, "need trip" PASS (the party is in the
+#   area asked for), "protect all" reports every party member protected, on both copies after the state check.
+H where
+H goto-area list Thorn|Bandit|Camp
+H goto-area ThornRiver|BanditCamp|BanditsCamp|Kressle|Thorn first try
+wait 25
+expect-instep 60
+H where
+H need trip
+H protect all
+wait 3
+expect-instep 30
+H people
+H units

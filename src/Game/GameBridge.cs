@@ -2748,33 +2748,7 @@ namespace KingmakerCoop
                 return "ok: " + text;
             }
 
-            if (w[0] == "goto-area")
-            {
-                // Straight to Game.LoadArea, the call every exit ends in. No walking, no restrictions, no
-                // "party leaves area" event. Host only: a client that loads another area on its own just ends
-                // up out of step until the host's save arrives.
-                if (session.Mode == SessionMode.Client) return "fail: only the host (or a solo game) may change area";
-                if (w.Length < 2) return "fail: goto-area needs the name of an area enter point";
-                if (game.Player.IsInCombat) return "fail: the party is in combat";
-                Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint wanted = null;
-                int close = 0;
-                foreach (Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint point in ResourcesLibrary.GetBlueprints<Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint>())
-                {
-                    if (point == null || point.Area == null) continue;
-                    if (string.Equals(point.name, w[1], StringComparison.OrdinalIgnoreCase)) { wanted = point; close = 1; break; }
-                    if (point.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0 || point.Area.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        if (wanted == null) wanted = point;
-                        close++;
-                    }
-                }
-                if (wanted == null) return "fail: no area enter point named like '" + w[1] + "'";
-                if (close > 1) Log("Bot: " + close + " enter points match '" + w[1] + "'; using " + wanted.name);
-                string from = game.CurrentlyLoadedArea.name;
-                game.LoadArea(wanted, AutoSaveMode.None);   // same area => the game only teleports the party to that enter point
-                return "ok: loading " + wanted.Area.name + " at " + wanted.name + " (guid " + wanted.AssetGuid + ") from " + from;
-            }
-
+            { string trip = BotFieldtrip(w, session); if (trip != null) return trip; }   // goto-area, protect, need, ... (#140)
 
 #endif
 #if !COOP_STUBS
