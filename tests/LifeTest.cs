@@ -243,7 +243,7 @@ static class LifeTest
         Check(welcomed && r.HG.SavesStarted >= (saveSeconds > 0 ? 3 : 3), tag + "joined, and the host made its ready saves (" + r.HG.SavesStarted + ")");
         Check(cancelled == 0, tag + "none of the client's orders cancelled on the client during the host's saves (#42): " + cancelled + " of " + sent + (firstCancel != null ? ", first " + firstCancel : ""));
         Check(notMine == 0, tag + "the client owns its character throughout (#42): " + (notMine * LifeRig.Tick).ToString("0.0") + " s not");
-        if (saveSeconds > 0) Known("#23", dropped == 0, tag + "no order dropped on the host while it saves: " + dropped + " of " + sent + " dropped");
+        if (saveSeconds > 0) Check(dropped == 0, tag + "no order dropped on the host while it saves (#23): " + dropped + " of " + sent + " dropped");
         else Check(dropped == 0, tag + "with saves that take no time, no order is dropped (" + dropped + " of " + sent + "): the #23 count depends on the save window");
         Check(r.C.Phase == SessionPhase.InStep && r.LostLines == 0, tag + "in step at the end, and nobody counted as lost (" + r.C.Phase + ", " + r.LostLines + " lost lines)");
         r.Stop();

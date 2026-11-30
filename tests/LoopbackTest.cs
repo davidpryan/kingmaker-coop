@@ -672,7 +672,7 @@ static class LoopbackTest {
         int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
         return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run() + GuardTest.Run()
             + HookcheckTest.Run() + RngTest.Run() + StateHashTest.Run()
-            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run();
+            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + SaveHoldTest.Run();
     }
 }
 
@@ -2077,6 +2077,71 @@ static class SaveOwnersTest {
             Check(a.OwnerOf("u-amiri") == Session.HostId && a.HostArea == "Oleg", "a real change of owner still reaches the player");
         } finally { a.Stop(); host.Stop(); }
         Console.WriteLine(failed == 0 ? "SAVEOWNERS PASSED" : "SAVEOWNERS: " + failed + " FAILED");
+        return failed;
+    }
+}
+
+/// <summary>#23: orders and loot takes that reach the host while it writes a save are replayed once it is back.</summary>
+static class SaveHoldTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[savehold] " + what); if (!ok) failed++; }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); System.Threading.Thread.Sleep(4); } }
+    static CommandMsg Move(int x) { return new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = x }; }
+    public static int Run() {
+        const int port = 48892;
+        FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true);
+        var hg = new FakeGame("host"); var ag = new FakeGame("a"); var bg = new FakeGame("b");
+        var host = new Session(hg); var a = new Session(ag); var b = new Session(bg);
+        host.AutoSendSaves = false;
+        try {
+            host.StartHost(port, "Hosty"); a.Join("127.0.0.1", port, "Alice"); b.Join("127.0.0.1", port, "Bob"); Fast(3, host, a, b);
+            host.Assign("u-amiri", a.LocalId); Fast(2, host, a, b);
+            Check(a.OwnerOf("u-amiri") == a.LocalId && b.OwnerOf("u-amiri") == a.LocalId, "Alice owns Amiri before the save");
+
+            // 1. an order and a pick-up during the save: held, then carried out once
+            hg.Chest["gem"] = 1;
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            int hostBefore = hg.Executed.Count, bBefore = bg.Executed.Count;
+            a.OnLocalCommand("u-amiri", Move(41));
+            ag.Inv.Items["gem"] = 1;
+            Fast(2, host, a, b);
+            Check(hg.Executed.Count == hostBefore && bg.Executed.Count == bBefore && host.HeldWhileSavingCount == 2, "while the host saves, the order and the pick-up are held, not run or relayed (held " + host.HeldWhileSavingCount + ")");
+            hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a, b);
+            Check(hg.Executed.Count(c => c.X == 41) == 1, "after the save the host carries out the held order once");
+            Check(bg.Executed.Count(c => c.X == 41) == 1, "after the save the order reaches the other player once");
+            Check(ag.Executed.Count(c => c.X == 41) == 0, "the sender gets no echo of its own order");
+            int chestGem; hg.Chest.TryGetValue("gem", out chestGem);
+            Check(chestGem == 0 && hg.Inv.Items.ContainsKey("gem") && hg.Inv.Items["gem"] == 1, "after the save the host takes the picked-up gem from its chest");
+            Fast(8, host, a, b);   // past the client's loot grace
+            Check(ag.Inv.Items.ContainsKey("gem") && ag.Inv.Items["gem"] == 1, "the gem stays in the player's inventory");
+            Check(hg.Logs.Any(l => l.StartsWith("Co-op: held 2 order(s) from Alice while the host saved; replayed 2")), "one host log line says what was held and replayed");
+            Check(host.HeldWhileSavingCount == 0, "nothing stays held");
+
+            // 2. the host changes area while saving: dropped, and the player is told
+            hostBefore = hg.Executed.Count; bBefore = bg.Executed.Count;
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            a.OnLocalCommand("u-amiri", Move(42)); Fast(1, host, a, b);
+            hg.AreaId = "Tavern"; hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a, b);
+            Check(!hg.Executed.Any(c => c.X == 42) && !bg.Executed.Any(c => c.X == 42), "an order held while the host moved to another area is not carried out anywhere");
+            Check(a.LastRefusal.Contains("changed area"), "the player is told why (" + a.LastRefusal + ")");
+            hg.AreaId = "Oleg"; ag.AreaId = "Oleg"; bg.AreaId = "Oleg"; Fast(2, host, a, b);
+
+            // 3. a save that never ends: dropped after the time limit
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            a.OnLocalCommand("u-amiri", Move(43)); Fast(Session.HoldWhileSavingSeconds + 2, host, a, b);
+            Check(host.HeldWhileSavingCount == 0 && a.LastRefusal.Contains("too long"), "an order held longer than the limit is dropped and the player told (" + a.LastRefusal + ")");
+            hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a, b);
+            Check(!hg.Executed.Any(c => c.X == 43), "the dropped order is not carried out later");
+
+            // 4. switch off: as before (not held, not run on the host, relayed at once)
+            FeatureSwitches.Set(FeatureSwitches.SaveHold, false);
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            a.OnLocalCommand("u-amiri", Move(44)); Fast(1, host, a, b);
+            Check(host.HeldWhileSavingCount == 0 && bg.Executed.Any(c => c.X == 44), "switch off: nothing is held, the order is relayed at once as before");
+            hg.SaveInProgress = false; hg.InGame = true; Fast(1, host, a, b);
+            Check(!hg.Executed.Any(c => c.X == 44), "switch off: the host does not run it (the old behaviour)");
+        } finally { FeatureSwitches.SetAll(true); b.Stop(); a.Stop(); host.Stop(); }
+        Console.WriteLine(failed == 0 ? "SAVEHOLD PASSED" : "SAVEHOLD: " + failed + " FAILED");
         return failed;
     }
 }
