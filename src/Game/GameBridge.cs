@@ -176,6 +176,7 @@ namespace KingmakerCoop
             CommandMsg described = Describe(unit, cmd);
             bool allowed = session.OnLocalCommand(HostId(unit), described, isParty);
             TraceOrder(unit, cmd.GetType().Name, session.LastVerdict, isParty, allowed, described != null);
+            BlackboxOrder(HostId(unit), cmd.GetType().Name, session.LastVerdict, isParty, allowed);   // thread "blackbox"
             return allowed;
         }
 
@@ -2613,6 +2614,7 @@ namespace KingmakerCoop
             { string autonomy = AutonomyBotAction(w); if (autonomy != null) return autonomy; }
             { string precheck = BotPrecheck(w, session); if (precheck != null) return precheck; }
             { string guard = GuardBotAction(w, session); if (guard != null) return guard; }
+            { string blackbox = BlackboxBotAction(w, session); if (blackbox != null) return blackbox; }
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;

@@ -1,0 +1,1243 @@
+// Thread "blackbox": a session recorder ("black box") and its offline readers, so a co-op bug can be replayed.
+// Game-free and Steam-free: it sees only transports, protocol bytes and IGame.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using KingmakerCoop.Net;
+
+namespace KingmakerCoop
+{
+    /// <summary>What one record in a recording is.</summary>
+    public enum RecKind : byte
+    {
+        /// <summary>Values: format, mod, protocol, build, game, dlcs, role, started... (first record of every segment).</summary>
+        Header = 1,
+        /// <summary>A message this copy sent (priority lane; Bulk flag for the bulk lane).</summary>
+        Send = 2,
+        /// <summary>A message this copy received (handed to the session).</summary>
+        Recv = 3,
+        Connected = 4,
+        Disconnected = 5,
+        /// <summary>A transport error or info line (payload: UTF-8 text).</summary>
+        NetText = 6,
+        /// <summary>A game-side input that does not go through a message (Blackbox.NoteLocal): a Game message kind+values.</summary>
+        Local = 7,
+        /// <summary>This copy's own state summary, as changes since the last one (a Game message "digest").</summary>
+        Digest = 8,
+        /// <summary>A session note (state-check report and such): a Game message kind+values.</summary>
+        Note = 9,
+        /// <summary>This copy closed a connection itself (ITransport.Disconnect).</summary>
+        Drop = 10,
+        /// <summary>The recording ends here (payload: UTF-8 reason).</summary>
+        End = 11,
+        /// <summary>A local input the session was given (SendGame, a sent order, SendBot): the protocol message as sent.
+        /// The replay gives it to the fresh session again. The sends that follow store it as a repeat (no second copy).</summary>
+        Input = 12,
+    }
+
+    /// <summary>
+    /// Thread "blackbox": records every protocol message a Session sends and receives (both lanes), with a monotonic
+    /// time, the session clock, direction, lane, connection and player, plus local inputs, this copy's state
+    /// summaries and the state-check reports, to Mods/KingmakerCoop/logs/recordings/rec-*.bbx.
+    ///
+    /// The recorder sits around the session's transport (outside any simulated lag), so the one choke point is
+    /// the transport: every Send, SendBulk, Disconnect and every event TryDequeue hands to the session.
+    /// It never throws into the session: every failure is caught, the recorder switches itself off and logs one line.
+    ///
+    /// File: "KCBB" 0x01, then records: 0xB7, kind, flags (1 bulk, 2 truncated, 4 elided, 8 repeat of the previous
+    /// payload), monotonic µs (int64), session µs (int64), conn (int32), player (int32), full length (int32),
+    /// stored length (int32), stored payload, FNV-1a 32 of everything from kind to the end of the payload.
+    /// Save pieces are elided (length only); payloads over MaxPayloadBytes are cut. A recording is split into
+    /// segments of SegmentBytes; past SessionBytes the oldest segment but the first (the join) is deleted; only the
+    /// newest KeepSessions recordings stay in the folder.
+    /// </summary>
+    public static class Blackbox
+    {
+        public const byte Marker = 0xB7;
+        public const int RecordHeaderBytes = 35;
+        public const int FormatVersion = 1;
+        public static readonly byte[] Magic = { (byte)'K', (byte)'C', (byte)'B', (byte)'B', 1 };
+        public const byte FlagBulk = 1, FlagTruncated = 2, FlagElided = 4, FlagRepeat = 8;
+
+        /// <summary>Folder for recordings; null: nothing is recorded (tests, or before the mod set it).</summary>
+        public static string Folder;
+        public static long SegmentBytes = 10L * 1024 * 1024;
+        public static long SessionBytes = 50L * 1024 * 1024;
+        public static int KeepSessions = 5;
+        public static int MaxPayloadBytes = 256 * 1024;
+        /// <summary>Cut payloads keep this many bytes (type and topic stay readable).</summary>
+        public static int CutKeepBytes = 256;
+        /// <summary>Extra header values from the game layer (build fingerprint, switches). Called on the game thread.</summary>
+        public static Func<Dictionary<string, string>> ExtraHeader;
+        /// <summary>Tests: the recorder's "monotonic" clock in seconds (null: a Stopwatch started with the recording).</summary>
+        public static Func<double> TimeSource;
+        /// <summary>The newest recorder still open (the game has one session); NoteLocal writes there.</summary>
+        public static BlackboxRecorder Current;
+
+        static bool _listening;
+
+        /// <summary>
+        /// Session: wrap a transport in a recorder when recording is on (Folder set, switch on). Otherwise, or on any
+        /// problem, the transport is returned as it is.
+        /// </summary>
+        public static ITransport Wrap(ITransport inner, string role, IGame game, Func<double> clock, Func<int, int> playerOf)
+        {
+            if (inner == null || string.IsNullOrEmpty(Folder) || !FeatureSwitches.On(FeatureSwitches.Recording)) return inner;
+            try
+            {
+                if (!_listening) { _listening = true; FeatureSwitches.Changed += SwitchChanged; }
+                var rec = BlackboxRecorder.Open(Folder, role, game, clock, inner is ISendLanes);
+                if (rec == null) return inner;
+                Current = rec;
+                return inner is ISendLanes ? new BlackboxLanesTransport(inner, rec, playerOf) : new BlackboxTransport(inner, rec, playerOf);
+            }
+            catch (Exception ex)
+            {
+                SafeLog(game, "Co-op: session recording could not start (" + ex.Message + "); playing on without it");
+                return inner;
+            }
+        }
+
+        static void SwitchChanged(string name, bool on)
+        {
+            if (on || !string.Equals(name, FeatureSwitches.Recording, StringComparison.OrdinalIgnoreCase)) return;
+            BlackboxRecorder c = Current;
+            if (c != null) c.Close("switched off");
+        }
+
+        /// <summary>The transport under a recorder (or the transport itself).</summary>
+        public static ITransport Inner(ITransport t) { var b = t as BlackboxTransport; return b != null ? b.Inner : t; }
+        /// <summary>The recorder around a transport, or null.</summary>
+        public static BlackboxRecorder Of(ITransport t) { var b = t as BlackboxTransport; return b != null ? b.Recorder : null; }
+
+        /// <summary>Game layer: a local input that does not travel as a message (an order cancelled here, a click...).</summary>
+        public static void NoteLocal(string kind, Dictionary<string, string> values)
+        {
+            BlackboxRecorder c = Current;
+            if (c != null) c.Note(RecKind.Local, kind, values);
+        }
+
+        /// <summary>Session: a note (for example the state-check report) on the recorder around this transport.</summary>
+        public static void Note(ITransport t, string kind, string text)
+        {
+            var b = t as BlackboxTransport;
+            if (b != null) b.Recorder.Note(RecKind.Note, kind, new Dictionary<string, string> { { "text", text ?? "" } });
+        }
+
+        /// <summary>Session: a note with values (a host's Assign, which the replay applies again).</summary>
+        public static void Note(ITransport t, string kind, Dictionary<string, string> values)
+        {
+            var b = t as BlackboxTransport;
+            if (b != null) b.Recorder.Note(RecKind.Note, kind, values);
+        }
+
+        /// <summary>Session: a local input about to be sent (the encoded message; the sends that follow repeat it).</summary>
+        public static void Input(ITransport t, byte[] message)
+        {
+            var b = t as BlackboxTransport;
+            if (b != null && message != null && b.Recorder.Active) b.Recorder.Write(RecKind.Input, -1, -1, message, false);
+        }
+
+        /// <summary>Session: this copy's state summary, just sampled.</summary>
+        public static void Digest(ITransport t, Dictionary<string, string> d)
+        {
+            var b = t as BlackboxTransport;
+            if (b != null && d != null) b.Recorder.NoteDigest(d);
+        }
+
+        /// <summary>"Save my logs": the newest recording files, newest first (flushes the open one first).</summary>
+        public static List<string> FilesForLogs(string folder, int sessions)
+        {
+            var list = new List<string>();
+            try
+            {
+                BlackboxRecorder c = Current;
+                if (c != null) c.Flush();
+                if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return list;
+                foreach (var g in Sessions(folder).Take(sessions)) list.AddRange(g.Value);
+            }
+            catch (Exception) { }
+            return list;
+        }
+
+        /// <summary>Recordings in a folder, newest first: session key -> its segment files in order.</summary>
+        public static List<KeyValuePair<string, List<string>>> Sessions(string folder)
+        {
+            var groups = new Dictionary<string, List<FileInfo>>();
+            foreach (FileInfo f in new DirectoryInfo(folder).GetFiles("rec-*.bbx"))
+            {
+                string key = SessionKey(f.Name);
+                List<FileInfo> l;
+                if (!groups.TryGetValue(key, out l)) groups[key] = l = new List<FileInfo>();
+                l.Add(f);
+            }
+            return groups.OrderByDescending(g => g.Value.Max(f => f.LastWriteTimeUtc)).ThenByDescending(g => g.Key, StringComparer.Ordinal)
+                .Select(g => new KeyValuePair<string, List<string>>(g.Key, g.Value.OrderBy(f => f.Name, StringComparer.Ordinal).Select(f => f.FullName).ToList())).ToList();
+        }
+
+        /// <summary>"rec-X.s003.bbx" -> "rec-X".</summary>
+        public static string SessionKey(string fileName)
+        {
+            string n = Path.GetFileName(fileName);
+            if (n.EndsWith(".bbx", StringComparison.OrdinalIgnoreCase)) n = n.Substring(0, n.Length - 4);
+            int dot = n.LastIndexOf(".s", StringComparison.Ordinal);
+            return dot > 0 ? n.Substring(0, dot) : n;
+        }
+
+        internal static void SafeLog(IGame game, string text)
+        {
+            try { if (game != null) game.Log(text); } catch (Exception) { }
+        }
+
+        // ---------------------------------------------------------------- small helpers shared by writer and reader
+
+        public static uint Fnv(byte[] a, int start, int count, uint h)
+        {
+            for (int i = start, end = start + count; i < end; i++) { h ^= a[i]; h *= 16777619u; }
+            return h;
+        }
+        public const uint FnvStart = 2166136261u;
+
+        public static byte[] EncodeValues(string kind, Dictionary<string, string> values)
+        {
+            return Protocol.Encode(new Message { Type = MsgType.Game, Text = kind ?? "", Values = values ?? new Dictionary<string, string>() });
+        }
+
+        /// <summary>A short readable description of a protocol message ("Game dialog.answer answer=.. name=..").</summary>
+        public static string Describe(Message m, int maxValues = 6)
+        {
+            if (m == null) return "(unreadable)";
+            switch (m.Type)
+            {
+                case MsgType.Hello: return "Hello protocol " + m.ProtocolVersion + " mod " + m.ModVersion + " game " + m.GameVersion + " area " + m.Area;
+                case MsgType.Welcome: return "Welcome player " + m.PlayerId + (m.Text != "" ? " (" + Cut(m.Text, 80) + ")" : "");
+                case MsgType.Reject: return "Reject " + Cut(m.Text, 120);
+                case MsgType.Bye: return "Bye " + Cut(m.Text, 80);
+                case MsgType.Lobby: return "Lobby " + m.Area + " players " + m.Players.Count + " party " + string.Join(",", m.Party.Select(p => p.Name + "=" + p.OwnerId).ToArray());
+                case MsgType.Command: return "Command " + m.Command.Kind + " " + m.Command.UnitId + (m.Command.HasPoint ? " at " + F(m.Command.X) + "," + F(m.Command.Y) + "," + F(m.Command.Z) : "") + (m.Command.TargetUnitId != "" ? " -> " + m.Command.TargetUnitId : "");
+                case MsgType.Pause: return "Pause " + (m.Paused ? "on" : "off") + " by " + m.PlayerId;
+                case MsgType.Snapshot: return "Snapshot " + m.Area + " " + m.Units.Count + " units" + (m.HasClock ? " t=" + F(m.HostTime) : "");
+                case MsgType.SaveBegin: return "SaveBegin " + m.Text + " " + m.Size + " bytes" + (m.AutoLoad ? " autoload" : "");
+                case MsgType.SaveChunk: return "SaveChunk " + (m.Bytes != null ? m.Bytes.Length : 0) + " bytes";
+                case MsgType.SaveEnd: return "SaveEnd";
+                case MsgType.Inventory: return "Inventory gold " + m.Inventory.Gold + " xp " + m.Inventory.Xp + " kinds " + m.Inventory.Items.Count;
+                case MsgType.LootTake: return "LootTake gold " + m.Inventory.Gold + " " + string.Join(",", m.Inventory.Items.Select(kv => kv.Key + "x" + kv.Value).Take(maxValues).ToArray());
+                case MsgType.Equip: return "Equip " + m.UnitId + " " + m.Slots.Count + " slots";
+                case MsgType.Resync: return "Resync" + (m.Urgent ? " urgent" : "");
+                case MsgType.Digest: return "Digest " + m.Values.Count + " values" + (m.Urgent ? " urgent" : "") + (m.HasClock ? " t=" + F(m.HostTime) : "");
+                case MsgType.Bot: return "Bot " + Cut(m.Text, 160);
+                case MsgType.Ready: return "Ready";
+                case MsgType.Flags: return "Flags " + m.Values.Count;
+                case MsgType.Game: return "Game " + m.Text + " " + Values(m.Values, maxValues);
+                default: return m.Type.ToString();
+            }
+        }
+
+        public static string Values(Dictionary<string, string> v, int max)
+        {
+            if (v == null || v.Count == 0) return "";
+            return string.Join(" ", v.Take(max).Select(kv => kv.Key + "=" + Cut(kv.Value, 40)).ToArray()) + (v.Count > max ? " (+" + (v.Count - max) + ")" : "");
+        }
+
+        static string F(double x) { return x.ToString("0.##", CultureInfo.InvariantCulture); }
+        public static string Cut(string s, int n) { s = s ?? ""; s = s.Replace('\n', ' ').Replace('\r', ' '); return s.Length <= n ? s : s.Substring(0, n) + "..."; }
+    }
+
+    /// <summary>One open recording (all its segments). Thread-safe; never throws.</summary>
+    public sealed class BlackboxRecorder
+    {
+        readonly object _lock = new object();
+        readonly Stopwatch _watch = Stopwatch.StartNew();
+        readonly Func<double> _clock;
+        readonly IGame _game;
+        readonly Dictionary<string, string> _header;
+        readonly string _folder, _base;
+        readonly byte[] _head = new byte[Blackbox.RecordHeaderBytes];
+        readonly byte[] _tail = new byte[4];
+        readonly List<KeyValuePair<string, long>> _segments = new List<KeyValuePair<string, long>>();
+        FileStream _fs;
+        long _segBytes;
+        int _seg = -1;
+        long _lastFlushMs;
+        byte[] _lastPayload;
+        Dictionary<string, string> _lastDigest;
+        int _digestsSinceFull;
+
+        public bool Active { get; private set; }
+        public string Problem { get; private set; }
+        public long Records { get; private set; }
+        public long BytesWritten { get; private set; }
+        public int SegmentsDeleted { get; private set; }
+        public string Role { get; private set; }
+        /// <summary>The file being written now.</summary>
+        public string CurrentFile { get { var s = _segments; return s.Count > 0 ? s[s.Count - 1].Key : ""; } }
+        public string SessionKeyName { get { return _base; } }
+        public IList<string> Files { get { lock (_lock) return _segments.Select(s => s.Key).ToList(); } }
+
+        BlackboxRecorder(string folder, string role, IGame game, Func<double> clock, bool lanes)
+        {
+            _folder = folder; _game = game; _clock = clock ?? (() => 0); Role = role ?? "";
+            DateTime now = DateTime.UtcNow;
+            int pid = 0;
+            try { pid = Process.GetCurrentProcess().Id; } catch (Exception) { }
+            _base = "rec-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Role + "-" + pid + "-" + Guid.NewGuid().ToString("N").Substring(0, 6);
+            var h = new Dictionary<string, string>();
+            h["format"] = Blackbox.FormatVersion.ToString(CultureInfo.InvariantCulture);
+            h["protocol"] = Protocol.Version.ToString(CultureInfo.InvariantCulture);
+            h["role"] = Role;
+            h["started"] = now.ToString("o", CultureInfo.InvariantCulture);
+            h["startedTicks"] = now.Ticks.ToString(CultureInfo.InvariantCulture);
+            h["sessionStart"] = Clock().ToString("R", CultureInfo.InvariantCulture);
+            h["lanes"] = lanes ? "1" : "0";
+            h["pid"] = pid.ToString(CultureInfo.InvariantCulture);
+            try { h["mod"] = game.ModVersion ?? ""; } catch (Exception) { }
+            try { h["game"] = game.GameVersion ?? ""; } catch (Exception) { }
+            try { h["dlcs"] = string.Join(",", (game.Dlcs ?? new List<string>()).ToArray()); } catch (Exception) { }
+            try { h["mods"] = string.Join(",", (game.OtherMods ?? new List<string>()).ToArray()); } catch (Exception) { }
+            try { h["switches"] = FeatureSwitches.Summary(); } catch (Exception) { }
+            try { Func<Dictionary<string, string>> extra = Blackbox.ExtraHeader; if (extra != null) foreach (var kv in extra() ?? new Dictionary<string, string>()) h[kv.Key] = kv.Value ?? ""; } catch (Exception) { }
+            _header = h;
+        }
+
+        double Clock() { try { return _clock(); } catch (Exception) { return 0; } }
+
+        /// <summary>Opens a new recording in folder (pruning older ones). Null when that fails (logged once).</summary>
+        public static BlackboxRecorder Open(string folder, string role, IGame game, Func<double> clock, bool lanes)
+        {
+            var r = new BlackboxRecorder(folder, role, game, clock, lanes);
+            try
+            {
+                Directory.CreateDirectory(folder);
+                Prune(folder, Math.Max(0, Blackbox.KeepSessions - 1));
+                r.Active = true;
+                r.NextSegment();
+                if (!r.Active) return null;
+                Blackbox.SafeLog(game, "Co-op: session recording on (" + r.Role + "): " + Path.Combine(folder, r._base) + ".s000.bbx");
+                return r;
+            }
+            catch (Exception ex)
+            {
+                r.Active = false;
+                try { if (r._fs != null) r._fs.Dispose(); } catch (Exception) { }
+                Blackbox.SafeLog(game, "Co-op: session recording off: could not write in " + folder + " (" + ex.Message + ")");
+                return null;
+            }
+        }
+
+        /// <summary>Keep only the newest `keep` recordings in the folder.</summary>
+        public static int Prune(string folder, int keep)
+        {
+            int deleted = 0;
+            foreach (var g in Blackbox.Sessions(folder).Skip(keep))
+                foreach (string f in g.Value)
+                    try { File.Delete(f); deleted++; } catch (Exception) { }
+            return deleted;
+        }
+
+        void NextSegment()
+        {
+            if (_fs != null) { _fs.Flush(); _fs.Dispose(); _fs = null; }
+            _seg++;
+            string path = Path.Combine(_folder, _base + ".s" + _seg.ToString("000", CultureInfo.InvariantCulture) + ".bbx");
+            _fs = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, 64 * 1024);
+            _fs.Write(Blackbox.Magic, 0, Blackbox.Magic.Length);
+            _segBytes = Blackbox.Magic.Length;
+            _segments.Add(new KeyValuePair<string, long>(path, _segBytes));
+            _lastPayload = null; _lastDigest = null;
+            var h = new Dictionary<string, string>(_header);
+            h["segment"] = _seg.ToString(CultureInfo.InvariantCulture);
+            WriteLocked(RecKind.Header, -1, -1, Blackbox.EncodeValues("header", h), 0);
+            // Past the cap: the oldest segment after the first (the join) goes.
+            long total = _segments.Sum(s => s.Value);
+            while (total > Blackbox.SessionBytes && _segments.Count > 2)
+            {
+                KeyValuePair<string, long> old = _segments[1];
+                try { File.Delete(old.Key); } catch (Exception) { }
+                _segments.RemoveAt(1); SegmentsDeleted++;
+                total -= old.Value;
+            }
+        }
+
+        /// <summary>Records one message or event. Never throws.</summary>
+        public void Write(RecKind kind, int conn, int player, byte[] payload, bool bulk)
+        {
+            if (!Active) return;
+            lock (_lock)
+            {
+                if (!Active) return;
+                try { WriteLocked(kind, conn, player, payload, bulk ? Blackbox.FlagBulk : (byte)0); }
+                catch (Exception ex) { Fail(ex); }
+            }
+        }
+
+        void WriteLocked(RecKind kind, int conn, int player, byte[] payload, byte flags)
+        {
+            int full = payload == null ? 0 : payload.Length, stored = full;
+            if (full > 0 && (kind == RecKind.Send || kind == RecKind.Recv || kind == RecKind.Input))
+            {
+                if (payload[0] == (byte)MsgType.SaveChunk) { flags |= Blackbox.FlagElided; stored = 0; }
+                else if (full > Blackbox.MaxPayloadBytes) { flags |= Blackbox.FlagTruncated; stored = Math.Min(full, Blackbox.CutKeepBytes); }
+                else if (ReferenceEquals(payload, _lastPayload)) { flags |= Blackbox.FlagRepeat; stored = 0; }   // the host's same message to several players
+            }
+            long need = Blackbox.RecordHeaderBytes + stored + 4;
+            if (kind != RecKind.Header && _segBytes + need > Blackbox.SegmentBytes && _segBytes > 64)
+            {
+                NextSegment();
+                if ((flags & Blackbox.FlagRepeat) != 0) { flags = (byte)(flags & ~Blackbox.FlagRepeat); stored = full; need = Blackbox.RecordHeaderBytes + stored + 4; }
+            }
+            long ms = _watch.ElapsedMilliseconds;
+            byte[] h = _head;
+            h[0] = Blackbox.Marker; h[1] = (byte)kind; h[2] = flags;
+            Func<double> ts = Blackbox.TimeSource;
+            Put64(h, 3, ts != null ? (long)Math.Round(ts() * 1e6) : _watch.Elapsed.Ticks / 10);
+            Put64(h, 11, (long)Math.Round(Clock() * 1e6));
+            Put32(h, 19, conn); Put32(h, 23, player); Put32(h, 27, full); Put32(h, 31, stored);
+            uint sum = Blackbox.Fnv(h, 1, h.Length - 1, Blackbox.FnvStart);
+            if (stored > 0) sum = Blackbox.Fnv(payload, 0, stored, sum);
+            Put32(_tail, 0, (int)sum);
+            _fs.Write(h, 0, h.Length);
+            if (stored > 0) _fs.Write(payload, 0, stored);
+            _fs.Write(_tail, 0, 4);
+            if (stored == full && full > 0 && (kind == RecKind.Send || kind == RecKind.Recv || kind == RecKind.Input)) _lastPayload = payload;
+            _segBytes += need; BytesWritten += need; Records++;
+            int last = _segments.Count - 1;
+            _segments[last] = new KeyValuePair<string, long>(_segments[last].Key, _segBytes);
+            if (ms - _lastFlushMs >= 1000) { _lastFlushMs = ms; _fs.Flush(); }
+        }
+
+        static void Put32(byte[] a, int at, int v) { a[at] = (byte)v; a[at + 1] = (byte)(v >> 8); a[at + 2] = (byte)(v >> 16); a[at + 3] = (byte)(v >> 24); }
+        static void Put64(byte[] a, int at, long v) { Put32(a, at, (int)v); Put32(a, at + 4, (int)(v >> 32)); }
+
+        public void Note(RecKind kind, string name, Dictionary<string, string> values)
+        {
+            if (!Active) return;
+            try { Write(kind, -1, -1, Blackbox.EncodeValues(name, values), false); }
+            catch (Exception ex) { lock (_lock) Fail(ex); }
+        }
+
+        /// <summary>This copy's state summary: only the keys that changed since the last one (all of them every 30th).</summary>
+        public void NoteDigest(Dictionary<string, string> d)
+        {
+            if (!Active) return;
+            try
+            {
+                Dictionary<string, string> delta;
+                lock (_lock)
+                {
+                    bool full = _lastDigest == null || ++_digestsSinceFull >= 30;
+                    if (full) { _digestsSinceFull = 0; delta = new Dictionary<string, string>(d); delta[DigestFull] = "1"; }
+                    else
+                    {
+                        delta = new Dictionary<string, string>();
+                        foreach (var kv in d) { string old; if (!_lastDigest.TryGetValue(kv.Key, out old) || old != kv.Value) delta[kv.Key] = kv.Value; }
+                        foreach (var kv in _lastDigest) if (!d.ContainsKey(kv.Key)) delta[DigestRemoved + kv.Key] = "";
+                    }
+                    _lastDigest = new Dictionary<string, string>(d);
+                }
+                Write(RecKind.Digest, -1, -1, Blackbox.EncodeValues("digest", delta), false);
+            }
+            catch (Exception ex) { lock (_lock) Fail(ex); }
+        }
+        public const string DigestFull = "\u0001full", DigestRemoved = "\u0001-";
+
+        public void Flush()
+        {
+            lock (_lock)
+            {
+                if (!Active || _fs == null) return;
+                try { _fs.Flush(); _lastFlushMs = _watch.ElapsedMilliseconds; } catch (Exception ex) { Fail(ex); }
+            }
+        }
+
+        public void Close(string why)
+        {
+            lock (_lock)
+            {
+                if (Active)
+                {
+                    try { WriteLocked(RecKind.End, -1, -1, Encoding.UTF8.GetBytes(why ?? ""), 0); } catch (Exception) { }
+                    Active = false;
+                }
+                try { if (_fs != null) { _fs.Flush(); _fs.Dispose(); } } catch (Exception) { }
+                _fs = null;
+            }
+            if (ReferenceEquals(Blackbox.Current, this)) Blackbox.Current = null;
+        }
+
+        void Fail(Exception ex)
+        {
+            if (!Active) return;
+            Active = false;
+            Problem = ex.Message;
+            try { if (_fs != null) _fs.Dispose(); } catch (Exception) { }
+            _fs = null;
+            if (ReferenceEquals(Blackbox.Current, this)) Blackbox.Current = null;
+            Blackbox.SafeLog(_game, "Co-op: session recording stopped (" + ex.GetType().Name + ": " + ex.Message + "); the session carries on without it");
+        }
+
+        /// <summary>One line for the bot and the mod window.</summary>
+        public string Describe()
+        {
+            return (Active ? "recording" : "stopped" + (Problem != null ? " (" + Problem + ")" : "")) + ": " + Records + " records, " + (BytesWritten / 1024) + " KB, "
+                + _segments.Count + " segment(s)" + (SegmentsDeleted > 0 ? ", " + SegmentsDeleted + " older segment(s) deleted" : "") + ", " + Path.GetFileName(CurrentFile);
+        }
+    }
+
+    /// <summary>The recorder around a transport without a bulk lane.</summary>
+    public class BlackboxTransport : ITransport
+    {
+        public readonly ITransport Inner;
+        public readonly BlackboxRecorder Recorder;
+        readonly Func<int, int> _playerOf;
+
+        public BlackboxTransport(ITransport inner, BlackboxRecorder recorder, Func<int, int> playerOf)
+        {
+            Inner = inner; Recorder = recorder; _playerOf = playerOf;
+        }
+
+        protected int PlayerOf(int conn)
+        {
+            try { return _playerOf != null ? _playerOf(conn) : -1; } catch (Exception) { return -1; }
+        }
+
+        public int ConnectionCount { get { return Inner.ConnectionCount; } }
+        public void Poll() { Inner.Poll(); }
+
+        public bool TryDequeue(out NetEvent e)
+        {
+            bool got = Inner.TryDequeue(out e);
+            if (got && e != null && Recorder.Active)
+            {
+                try
+                {
+                    switch (e.Kind)
+                    {
+                        case NetEventKind.Data: Recorder.Write(RecKind.Recv, e.ConnId, PlayerOf(e.ConnId), e.Data, false); break;
+                        case NetEventKind.Connected: Recorder.Write(RecKind.Connected, e.ConnId, -1, Encoding.UTF8.GetBytes(e.Text ?? ""), false); break;
+                        case NetEventKind.Disconnected: Recorder.Write(RecKind.Disconnected, e.ConnId, PlayerOf(e.ConnId), Encoding.UTF8.GetBytes(e.Text ?? ""), false); break;
+                        default: Recorder.Write(RecKind.NetText, e.ConnId, (int)e.Kind, Encoding.UTF8.GetBytes(e.Text ?? ""), false); break;
+                    }
+                }
+                catch (Exception) { }
+            }
+            return got;
+        }
+
+        public void Send(int connId, byte[] payload)
+        {
+            Inner.Send(connId, payload);
+            if (Recorder.Active) Recorder.Write(RecKind.Send, connId, PlayerOf(connId), payload, false);
+        }
+
+        public void Disconnect(int connId)
+        {
+            if (Recorder.Active) Recorder.Write(RecKind.Drop, connId, PlayerOf(connId), null, false);
+            Inner.Disconnect(connId);
+        }
+
+        public void Dispose()
+        {
+            try { Inner.Dispose(); }
+            finally { Recorder.Close("session stopped"); }
+        }
+    }
+
+    /// <summary>The recorder around a transport with a bulk lane (keeps ISendLanes visible to the session).</summary>
+    public sealed class BlackboxLanesTransport : BlackboxTransport, ISendLanes
+    {
+        readonly ISendLanes _lanes;
+        public BlackboxLanesTransport(ITransport inner, BlackboxRecorder recorder, Func<int, int> playerOf) : base(inner, recorder, playerOf) { _lanes = (ISendLanes)inner; }
+        public void SendBulk(int connId, byte[] payload)
+        {
+            _lanes.SendBulk(connId, payload);
+            if (Recorder.Active) Recorder.Write(RecKind.Send, connId, PlayerOf(connId), payload, true);
+        }
+        public long BulkBytesWaiting(int connId) { return _lanes.BulkBytesWaiting(connId); }
+    }
+
+    // ==================================================================== reading
+
+    /// <summary>One record read back.</summary>
+    public sealed class RecEntry
+    {
+        public RecKind Kind;
+        public byte Flags;
+        public long Micros;
+        public double SessionTime;
+        public int Conn, Player, FullLength;
+        public byte[] Payload;
+        public int Segment, Index;
+        public bool Bulk { get { return (Flags & Blackbox.FlagBulk) != 0; } }
+        public bool Truncated { get { return (Flags & Blackbox.FlagTruncated) != 0; } }
+        public bool Elided { get { return (Flags & Blackbox.FlagElided) != 0; } }
+        public bool IsMessage { get { return Kind == RecKind.Send || Kind == RecKind.Recv || Kind == RecKind.Input; } }
+        public double Seconds { get { return Micros / 1e6; } }
+
+        Message _msg; bool _decoded;
+        /// <summary>The protocol message (Send, Recv) or the Game-message form of a Header, Local, Digest or Note; null if unreadable.</summary>
+        public Message Msg
+        {
+            get
+            {
+                if (_decoded) return _msg;
+                _decoded = true;
+                if (IsMessage)
+                {
+                    if (Elided && FullLength > 0) { _msg = new Message { Type = MsgType.SaveChunk, Bytes = new byte[Math.Max(0, FullLength - 5)] }; return _msg; }
+                    if (Truncated) { _msg = null; return null; }
+                }
+                if (IsMessage || Kind == RecKind.Header || Kind == RecKind.Local || Kind == RecKind.Digest || Kind == RecKind.Note)
+                    try { _msg = Protocol.Decode(Payload); } catch (Exception) { _msg = null; }
+                return _msg;
+            }
+        }
+        /// <summary>The bytes as they went over the network (a stand-in save piece of the right length for an elided one).</summary>
+        public byte[] WireBytes { get { return Elided && Msg != null ? Protocol.Encode(Msg) : Payload; } }
+        public MsgType? Type { get { if (Payload != null && Payload.Length > 0 && IsMessage) return (MsgType)Payload[0]; if (Elided) return MsgType.SaveChunk; return null; } }
+        public string Topic { get { Message m = IsMessage ? Msg : null; return m != null && m.Type == MsgType.Game ? m.Text : ""; } }
+        public string Text { get { return Payload == null ? "" : Encoding.UTF8.GetString(Payload); } }
+
+        /// <summary>For aligning two recordings: the message's identity (type, length and content).</summary>
+        public string MatchKey
+        {
+            get
+            {
+                if (Elided || Truncated) return (Type.HasValue ? ((int)Type.Value).ToString(CultureInfo.InvariantCulture) : "?") + ":" + FullLength + ":cut";
+                return FullLength + ":" + Blackbox.Fnv(Payload ?? new byte[0], 0, Payload == null ? 0 : Payload.Length, Blackbox.FnvStart).ToString("x8", CultureInfo.InvariantCulture);
+            }
+        }
+
+        /// <summary>"Game dialog.answer ...", "State check ...", "(connected)"...</summary>
+        public string Summary(int maxValues = 6)
+        {
+            switch (Kind)
+            {
+                case RecKind.Send:
+                case RecKind.Recv:
+                case RecKind.Input:
+                    if (Truncated) return (Type.HasValue ? Type.Value.ToString() : "?") + " (cut, " + FullLength + " bytes)";
+                    return Blackbox.Describe(Msg, maxValues) + (Elided ? " (elided)" : "");
+                case RecKind.Header: return "header " + (Msg != null ? Blackbox.Values(Msg.Values, 30) : "(unreadable)");
+                case RecKind.Local: return Msg != null ? "local " + Msg.Text + " " + Blackbox.Values(Msg.Values, maxValues) : "local (unreadable)";
+                case RecKind.Note: return Msg != null ? Msg.Text + ": " + Blackbox.Values(Msg.Values, maxValues) : "note (unreadable)";
+                case RecKind.Digest: return Msg != null ? "own state summary, " + Msg.Values.Count + (Msg.Values.ContainsKey(BlackboxRecorder.DigestFull) ? " values (all)" : " changed") : "digest (unreadable)";
+                case RecKind.Connected: return "connected " + Text;
+                case RecKind.Disconnected: return "disconnected " + Text;
+                case RecKind.Drop: return "closed the connection here";
+                case RecKind.NetText: return "net " + (NetEventKind)Player + ": " + Text;
+                case RecKind.End: return "recording ends: " + Text;
+                default: return Kind.ToString();
+            }
+        }
+    }
+
+    /// <summary>A recording read back from its segment files. Damaged parts are skipped and listed in Problems.</summary>
+    public sealed class Recording
+    {
+        public readonly Dictionary<string, string> Header = new Dictionary<string, string>();
+        public readonly List<RecEntry> Entries = new List<RecEntry>();
+        public readonly List<string> Problems = new List<string>();
+        public int SkippedBytes, BadRecords;
+        public bool EndsCleanly;
+        public string Role { get { string r; return Header.TryGetValue("role", out r) ? r : ""; } }
+        public double SessionStart { get { string s; double d; return Header.TryGetValue("sessionStart", out s) && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out d) ? d : (Entries.Count > 0 ? Entries[0].SessionTime : 0); } }
+        public DateTime StartedUtc { get { string s; long t; return Header.TryGetValue("startedTicks", out s) && long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out t) ? new DateTime(t, DateTimeKind.Utc) : DateTime.MinValue; } }
+
+        /// <summary>Read a recording: one file, or every segment of the recording that file belongs to.</summary>
+        public static Recording Load(string path, bool allSegments = true)
+        {
+            var files = new List<string> { path };
+            try
+            {
+                string dir = Path.GetDirectoryName(Path.GetFullPath(path));
+                if (allSegments && path.EndsWith(".bbx", StringComparison.OrdinalIgnoreCase))
+                {
+                    string key = Blackbox.SessionKey(path);
+                    var all = Directory.GetFiles(dir, key + ".s*.bbx").OrderBy(f => f, StringComparer.Ordinal).ToList();
+                    if (all.Count > 0) files = all;
+                }
+            }
+            catch (Exception) { }
+            var rec = new Recording();
+            for (int i = 0; i < files.Count; i++)
+            {
+                byte[] data;
+                try
+                {
+                    using (var s = new FileStream(files[i], FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (var m = new MemoryStream()) { s.CopyTo(m); data = m.ToArray(); }
+                }
+                catch (Exception ex) { rec.Problems.Add(Path.GetFileName(files[i]) + ": could not be read (" + ex.Message + ")"); continue; }
+                rec.Add(data, i, Path.GetFileName(files[i]));
+            }
+            return rec;
+        }
+
+        public static Recording FromBytes(byte[] data) { var r = new Recording(); r.Add(data, 0, "data"); return r; }
+
+        void Add(byte[] d, int segment, string name)
+        {
+            int pos = 0;
+            if (d.Length < Blackbox.Magic.Length || !Blackbox.Magic.Take(4).SequenceEqual(d.Take(4)))
+                Problems.Add(name + ": not a recording (no KCBB mark); looking for records anyway");
+            else
+            {
+                if (d[4] > Blackbox.FormatVersion) Problems.Add(name + ": written by a newer format (" + d[4] + "); reading what can be read");
+                pos = Blackbox.Magic.Length;
+            }
+            byte[] last = null;
+            int skippedHere = 0;
+            while (pos < d.Length)
+            {
+                if (d[pos] != Blackbox.Marker) { pos++; skippedHere++; continue; }
+                if (pos + Blackbox.RecordHeaderBytes + 4 > d.Length) { Problems.Add(name + ": cut off at byte " + pos + " (a record header is incomplete; the game probably stopped while writing)"); SkippedBytes += d.Length - pos; break; }
+                int full = Get32(d, pos + 27), stored = Get32(d, pos + 31);
+                byte kind = d[pos + 1];
+                bool sane = kind >= 1 && kind <= 12 && stored >= 0 && full >= 0 && stored <= full && stored <= 64 * 1024 * 1024;
+                if (!sane) { pos++; skippedHere++; BadRecords++; continue; }
+                int end = pos + Blackbox.RecordHeaderBytes + stored + 4;
+                if (end > d.Length) { Problems.Add(name + ": cut off at byte " + pos + " (the last record is incomplete)"); SkippedBytes += d.Length - pos; break; }
+                uint sum = Blackbox.Fnv(d, pos + 1, Blackbox.RecordHeaderBytes - 1 + stored, Blackbox.FnvStart);
+                if ((uint)Get32(d, end - 4) != sum) { pos++; skippedHere++; BadRecords++; continue; }
+                if (skippedHere > 0) { Problems.Add(name + ": " + skippedHere + " damaged byte(s) skipped before byte " + pos); SkippedBytes += skippedHere; skippedHere = 0; }
+                var e = new RecEntry
+                {
+                    Kind = (RecKind)kind, Flags = d[pos + 2], Micros = Get64(d, pos + 3), SessionTime = Get64(d, pos + 11) / 1e6,
+                    Conn = Get32(d, pos + 19), Player = Get32(d, pos + 23), FullLength = full, Segment = segment, Index = Entries.Count,
+                };
+                var payload = new byte[stored];
+                Buffer.BlockCopy(d, pos + Blackbox.RecordHeaderBytes, payload, 0, stored);
+                if ((e.Flags & Blackbox.FlagRepeat) != 0)
+                {
+                    if (last != null && last.Length == full) { payload = last; e.Flags = (byte)(e.Flags & ~Blackbox.FlagRepeat); }
+                    else { e.Flags = (byte)((e.Flags & ~Blackbox.FlagRepeat) | Blackbox.FlagTruncated); Problems.Add(name + ": a repeated message's original is missing (record " + Entries.Count + ")"); }
+                }
+                else if (e.IsMessage && stored == full && full > 0) last = payload;
+                e.Payload = payload;
+                pos = end;
+                if (e.Kind == RecKind.Header)
+                {
+                    Message h = e.Msg;
+                    if (h != null) foreach (var kv in h.Values) if (kv.Key != "segment" || !Header.ContainsKey("segment")) Header[kv.Key] = kv.Value;
+                }
+                if (e.Kind == RecKind.End) EndsCleanly = true;
+                Entries.Add(e);
+            }
+            if (skippedHere > 0) { Problems.Add(name + ": " + skippedHere + " damaged byte(s) skipped at the end"); SkippedBytes += skippedHere; }
+            if (Entries.Count > 0 && segment > 0)
+            {
+                // A deleted middle segment shows as a gap.
+                int firstHere = Entries.FindIndex(x => x.Segment == segment);
+                if (firstHere > 0)
+                {
+                    string want = (Entries[firstHere - 1].Segment + 1).ToString(CultureInfo.InvariantCulture);
+                    Message h = Entries[firstHere].Kind == RecKind.Header ? Entries[firstHere].Msg : null;
+                    string seg; if (h != null && h.Values.TryGetValue("segment", out seg) && seg != want) Problems.Add(name + ": segments before " + seg + " were deleted to keep the size cap (a gap in time)");
+                }
+            }
+        }
+
+        static int Get32(byte[] a, int at) { return a[at] | (a[at + 1] << 8) | (a[at + 2] << 16) | (a[at + 3] << 24); }
+        static long Get64(byte[] a, int at) { return (uint)Get32(a, at) | ((long)Get32(a, at + 4) << 32); }
+
+        /// <summary>This copy's own state summaries rebuilt from the recorded changes, by session time.</summary>
+        public List<KeyValuePair<double, Dictionary<string, string>>> OwnDigests()
+        {
+            var list = new List<KeyValuePair<double, Dictionary<string, string>>>();
+            Dictionary<string, string> cur = null;
+            foreach (RecEntry e in Entries)
+            {
+                if (e.Kind != RecKind.Digest || e.Msg == null) continue;
+                var v = e.Msg.Values;
+                if (v.ContainsKey(BlackboxRecorder.DigestFull)) cur = new Dictionary<string, string>();
+                else if (cur == null) continue;   // the first full one of this segment was lost
+                else cur = new Dictionary<string, string>(cur);
+                foreach (var kv in v)
+                {
+                    if (kv.Key == BlackboxRecorder.DigestFull) continue;
+                    if (kv.Key.StartsWith(BlackboxRecorder.DigestRemoved, StringComparison.Ordinal)) cur.Remove(kv.Key.Substring(BlackboxRecorder.DigestRemoved.Length));
+                    else cur[kv.Key] = kv.Value;
+                }
+                list.Add(new KeyValuePair<double, Dictionary<string, string>>(e.SessionTime, cur));
+            }
+            return list;
+        }
+
+        /// <summary>The recorded state-check reports, in order.</summary>
+        public List<string> StateChecks()
+        {
+            return Entries.Where(e => e.Kind == RecKind.Note && e.Msg != null && e.Msg.Text == "statecheck").Select(e => { string t; return e.Msg.Values.TryGetValue("text", out t) ? t : ""; }).ToList();
+        }
+
+        /// <summary>Client recording: the player id the host gave (from Welcome), or -1.</summary>
+        public int WelcomedAs()
+        {
+            foreach (RecEntry e in Entries) if (e.Kind == RecKind.Recv && e.Type == MsgType.Welcome && e.Msg != null) return e.Msg.PlayerId;
+            return -1;
+        }
+    }
+
+    // ==================================================================== timeline
+
+    public sealed class TimelineFilter
+    {
+        /// <summary>Only lines whose summary contains one of these (case ignored); empty: all.</summary>
+        public List<string> Topics = new List<string>();
+        public double From = double.NegativeInfinity, To = double.PositiveInfinity;
+        public HashSet<RecKind> Kinds;
+        /// <summary>Leave out snapshots, own state summaries and the "alive" stamps (the noisy, periodic ones).</summary>
+        public bool Quiet;
+        public int Player = int.MinValue;
+    }
+
+    public static class BlackboxTimeline
+    {
+        static readonly HashSet<string> NoisyTopics = new HashSet<string> { Session.AliveTopic };
+
+        public static bool Noisy(RecEntry e)
+        {
+            if (e.Kind == RecKind.Digest) return true;
+            if (!e.IsMessage) return false;
+            MsgType? t = e.Type;
+            return t == MsgType.Snapshot || t == MsgType.SaveChunk || (t == MsgType.Game && NoisyTopics.Contains(e.Topic));
+        }
+
+        public static List<string> Lines(Recording r, TimelineFilter f = null)
+        {
+            f = f ?? new TimelineFilter();
+            var lines = new List<string>();
+            foreach (RecEntry e in r.Entries)
+            {
+                double t = e.Seconds;
+                if (t < f.From || t > f.To) continue;
+                if (f.Kinds != null && !f.Kinds.Contains(e.Kind)) continue;
+                if (f.Quiet && Noisy(e)) continue;
+                if (f.Player != int.MinValue && e.Player != f.Player) continue;
+                string s = e.Summary();
+                if (f.Topics.Count > 0 && !f.Topics.Any(x => s.IndexOf(x, StringComparison.OrdinalIgnoreCase) >= 0)) continue;
+                lines.Add(Line(e, s));
+            }
+            return lines;
+        }
+
+        public static string Line(RecEntry e, string summary = null)
+        {
+            string dir;
+            switch (e.Kind)
+            {
+                case RecKind.Send: dir = (e.Bulk ? "SEND~" : "SEND ") + " -> " + Who(e); break;
+                case RecKind.Recv: dir = "RECV  <- " + Who(e); break;
+                case RecKind.Connected: case RecKind.Disconnected: case RecKind.Drop: dir = "NET   ** c" + e.Conn; break;
+                case RecKind.Local: dir = "LOCAL   "; break;
+                case RecKind.Note: dir = "NOTE    "; break;
+                case RecKind.Digest: dir = "STATE   "; break;
+                case RecKind.Input: dir = "INPUT   "; break;
+                default: dir = e.Kind.ToString().ToUpperInvariant().PadRight(8); break;
+            }
+            return e.Seconds.ToString("0.000", CultureInfo.InvariantCulture).PadLeft(10) + "s  [s " + e.SessionTime.ToString("0.00", CultureInfo.InvariantCulture) + "]  " + dir.PadRight(16) + " " + (summary ?? e.Summary())
+                + (e.IsMessage ? "  (" + e.FullLength + " B)" : "");
+        }
+
+        static string Who(RecEntry e) { return (e.Player >= 0 ? "p" + e.Player : "p?") + " c" + e.Conn; }
+    }
+
+    // ==================================================================== replay
+
+    /// <summary>Feeds the recorded own state summaries back to a replayed game, in order, as session time passes.</summary>
+    public sealed class DigestFeed
+    {
+        readonly List<KeyValuePair<double, Dictionary<string, string>>> _list;
+        int _next;
+        Dictionary<string, string> _current;
+        /// <summary>Replay: recorded session time up to which summaries may be handed out.</summary>
+        public double Horizon = double.NegativeInfinity;
+        public int Handed { get; private set; }
+        public bool Any { get { return _list.Count > 0; } }
+        public DigestFeed(List<KeyValuePair<double, Dictionary<string, string>>> list) { _list = list ?? new List<KeyValuePair<double, Dictionary<string, string>>>(); }
+
+        /// <summary>The next recorded summary (when its time has come), else the last one, else the fallback.</summary>
+        public Dictionary<string, string> Take(Func<Dictionary<string, string>> fallback)
+        {
+            if (_next < _list.Count && _list[_next].Key <= Horizon + 1e-4) { _current = _list[_next].Value; _next++; Handed++; }
+            return _current != null ? new Dictionary<string, string>(_current) : (fallback != null ? fallback() : new Dictionary<string, string>());
+        }
+    }
+
+    /// <summary>The replayed session's network: recorded incoming events come out when their time comes; sends are kept.</summary>
+    public class ReplayTransport : ITransport
+    {
+        readonly List<RecEntry> _incoming;
+        int _next;
+        public double Horizon = double.NegativeInfinity;   // recorded session time
+        public readonly List<KeyValuePair<int, byte[]>> Sent = new List<KeyValuePair<int, byte[]>>();
+        public readonly List<bool> SentBulk = new List<bool>();
+        public readonly List<double> SentAt = new List<double>();
+        public int Delivered { get { return _next; } }
+        public int Total { get { return _incoming.Count; } }
+        public ReplayTransport(List<RecEntry> incoming) { _incoming = incoming; }
+
+        public double NextTime { get { return _next < _incoming.Count ? _incoming[_next].SessionTime : double.PositiveInfinity; } }
+        /// <summary>The record number of the next event still to come out (int.MaxValue when none).</summary>
+        public int NextIndex { get { return _next < _incoming.Count ? _incoming[_next].Index : int.MaxValue; } }
+        public int ConnectionCount { get { return 1; } }
+        public void Poll() { }
+        public bool TryDequeue(out NetEvent e)
+        {
+            e = null;
+            while (_next < _incoming.Count && _incoming[_next].SessionTime <= Horizon + 1e-4)
+            {
+                RecEntry r = _incoming[_next++];
+                switch (r.Kind)
+                {
+                    case RecKind.Connected: e = new NetEvent { Kind = NetEventKind.Connected, ConnId = r.Conn, Text = r.Text }; return true;
+                    case RecKind.Disconnected: e = new NetEvent { Kind = NetEventKind.Disconnected, ConnId = r.Conn, Text = r.Text }; return true;
+                    case RecKind.Recv:
+                        if (r.Truncated) continue;   // cut when recorded: cannot be replayed
+                        e = new NetEvent { Kind = NetEventKind.Data, ConnId = r.Conn, Data = r.WireBytes }; return true;
+                    case RecKind.NetText: e = new NetEvent { Kind = (NetEventKind)r.Player, ConnId = r.Conn, Text = r.Text }; return true;
+                }
+            }
+            return false;
+        }
+        public void Send(int connId, byte[] payload) { Sent.Add(new KeyValuePair<int, byte[]>(connId, payload)); SentBulk.Add(false); SentAt.Add(Horizon); }
+        public void Disconnect(int connId) { }
+        public void Dispose() { }
+    }
+
+    public sealed class ReplayLanesTransport : ReplayTransport, ISendLanes
+    {
+        public ReplayLanesTransport(List<RecEntry> incoming) : base(incoming) { }
+        public void SendBulk(int connId, byte[] payload) { Sent.Add(new KeyValuePair<int, byte[]>(connId, payload)); SentBulk.Add(true); SentAt.Add(Horizon); }
+        public long BulkBytesWaiting(int connId) { return 0; }
+    }
+
+    public sealed class ReplayResult
+    {
+        public string Role = "";
+        public Session Session;
+        public int Delivered, Incoming;
+        public List<string> RecordedChecks = new List<string>(), ReplayedChecks = new List<string>();
+        public int ChecksCompared, ChecksMatching;
+        public string FirstCheckMismatch = "";
+        public int SentRecorded, SentReplayed;
+        public Dictionary<string, int[]> SentByKind = new Dictionary<string, int[]>();   // kind -> recorded, replayed
+        public string FirstSendDivergence = "";
+        public int DigestsFed, AssignsApplied, InputsApplied;
+        public List<string> Notes = new List<string>();
+
+        public string Report()
+        {
+            var t = new StringBuilder();
+            t.AppendLine("Replay as " + Role + ": " + Delivered + " of " + Incoming + " incoming events delivered; " + DigestsFed + " recorded own state summaries fed to the game" + "; " + InputsApplied + " local input(s) given again" + (AssignsApplied > 0 ? "; " + AssignsApplied + " character assignment(s) applied again" : ""));
+            t.AppendLine("State checks: " + RecordedChecks.Count + " recorded, " + ReplayedChecks.Count + " replayed, " + ChecksMatching + " of " + ChecksCompared + " compared match" + (FirstCheckMismatch != "" ? "; first mismatch: " + FirstCheckMismatch : ""));
+            t.AppendLine("Messages sent: " + SentRecorded + " recorded, " + SentReplayed + " replayed" + (FirstSendDivergence != "" ? "; first difference: " + FirstSendDivergence : "; same order of non-periodic messages"));
+            foreach (var kv in SentByKind.OrderBy(k => k.Key, StringComparer.Ordinal)) if (kv.Value[0] != kv.Value[1]) t.AppendLine("  " + kv.Key + ": recorded " + kv.Value[0] + ", replayed " + kv.Value[1]);
+            foreach (string n in Notes) t.AppendLine("Note: " + n);
+            return t.ToString();
+        }
+    }
+
+    /// <summary>
+    /// Re-drives a fresh Session with a recording's incoming events at their recorded session times, against a game
+    /// given by the caller (the tests' fake game). The game may take the recorded own state summaries from Feed.
+    /// </summary>
+    public static class BlackboxReplay
+    {
+        public const double MaxStep = 0.05;   // seconds per replayed Update, like a slow frame
+        static readonly HashSet<MsgType> Periodic = new HashSet<MsgType> { MsgType.Snapshot, MsgType.Digest, MsgType.Inventory, MsgType.Flags, MsgType.Lobby, MsgType.Equip, MsgType.SaveChunk };
+
+        public static DigestFeed FeedFor(Recording r) { return new DigestFeed(r.OwnDigests()); }
+
+        /// <summary>A message's kind for comparing what was sent: "Game topic" or the type name.</summary>
+        public static string KindOf(byte[] payload)
+        {
+            if (payload == null || payload.Length == 0) return "?";
+            var t = (MsgType)payload[0];
+            if (t != MsgType.Game) return t.ToString();
+            try { return "Game " + Protocol.Decode(payload).Text; } catch (Exception) { return "Game ?"; }
+        }
+
+        static bool IsPeriodic(string kind)
+        {
+            MsgType t;
+            if (Enum.TryParse(kind, out t) && Periodic.Contains(t)) return true;
+            return kind == "Game " + Session.AliveTopic || kind == "Bot ?" || kind.StartsWith("Game precheck.ping", StringComparison.Ordinal) || kind.StartsWith("Game precheck.pong", StringComparison.Ordinal);
+        }
+
+        /// <param name="role">"host" or "client"; null: the recording's own.</param>
+        /// <param name="feed">Optional: the feed the game reads its state summaries from (Horizon is moved here).</param>
+        /// <param name="setup">Optional: set up the fresh session before it starts (AutoSendSaves and such).</param>
+        public static ReplayResult Run(Recording rec, IGame game, string role = null, DigestFeed feed = null, Action<Session> setup = null, double maxStep = MaxStep)
+        {
+            string folder = Blackbox.Folder;
+            Blackbox.Folder = null;   // the replay itself is not recorded
+            try { return RunUnrecorded(rec, game, role, feed, setup, maxStep); }
+            finally { Blackbox.Folder = folder; }
+        }
+
+        static ReplayResult RunUnrecorded(Recording rec, IGame game, string role, DigestFeed feed, Action<Session> setup, double maxStep)
+        {
+            var res = new ReplayResult();
+            role = string.IsNullOrEmpty(role) ? rec.Role : role;
+            res.Role = role;
+            bool host = role == "host";
+            var incoming = rec.Entries.Where(e => e.Kind == RecKind.Recv || e.Kind == RecKind.Connected || e.Kind == RecKind.Disconnected || e.Kind == RecKind.NetText).ToList();
+            res.Incoming = incoming.Count;
+            if (incoming.Any(e => e.Truncated)) res.Notes.Add(incoming.Count(e => e.Truncated) + " incoming message(s) were cut when recorded and are skipped");
+            string lanesFlag; rec.Header.TryGetValue("lanes", out lanesFlag);
+            ReplayTransport net = lanesFlag == "1" ? new ReplayLanesTransport(incoming) : new ReplayTransport(incoming);
+            var s = new Session(game);
+            res.Session = s;
+            if (setup != null) setup(s);
+            var replayed = new List<string>();
+            Action<string> prev = s.StateChecked;
+            s.StateChecked = r => { replayed.Add(r); if (prev != null) prev(r); };
+
+            double t0 = rec.SessionStart;
+            double end = rec.Entries.Count > 0 ? rec.Entries.Max(e => e.SessionTime) + 1 : t0;
+            double now = 0;   // replayed session time since start, the way Session adds up its dt
+            net.Horizon = t0;
+            if (feed != null) feed.Horizon = t0;
+            if (host) s.StartHost(net, "Replay host", "replaying");
+            else s.Join(net, "Replay client", "replaying");
+            // Local inputs are given to the fresh session again at their times: what the game layer sent (SendGame,
+            // orders, bot lines), the host's character assignments, and this copy's own pause presses.
+            int me = host ? Session.HostId : rec.WelcomedAs();
+            var actions = rec.Entries.Where(e => (e.Kind == RecKind.Input && e.Msg != null)
+                || (e.Kind == RecKind.Note && e.Msg != null && e.Msg.Text == "assign")
+                || (e.Kind == RecKind.Send && e.Type == MsgType.Pause && e.Msg != null && e.Msg.PlayerId == me)
+                || (e.Kind == RecKind.End && e.Text == "session stopped")).ToList();
+            int nextAction = 0;
+            int guard = 0;
+            while (guard++ < 5000000)
+            {
+                net.Horizon = t0 + now;
+                // An input recorded after an event of the same moment (an answer the game layer gave to it) waits for that event.
+                while (nextAction < actions.Count && actions[nextAction].SessionTime <= t0 + now + 1e-4
+                    && !(net.NextIndex < actions[nextAction].Index && net.NextTime <= t0 + now + 1e-4))
+                    Apply(actions[nextAction++], s, game, host, res);
+                double next = Math.Min(net.NextTime, nextAction < actions.Count ? actions[nextAction].SessionTime : double.PositiveInfinity) - t0;
+                if (double.IsPositiveInfinity(next) && now >= end - t0) break;
+                // Events up to now come out in this Update (before the session adds dt, as when recorded).
+                double target = Math.Min(next <= now + 1e-4 ? Math.Min(NextAfter(incoming, net.Delivered, t0 + now), nextAction < actions.Count ? actions[nextAction].SessionTime : double.PositiveInfinity) - t0 : next, end - t0);
+                double step = Math.Max(1e-3, Math.Min(maxStep, target - now));
+                float dt = (float)step;
+                if (feed != null) feed.Horizon = t0 + now + dt;
+                s.Update(dt);
+                now += dt;
+            }
+            res.Delivered = net.Delivered;
+            res.DigestsFed = feed != null ? feed.Handed : 0;
+            if (!host) res.Notes.Add("the replayed client was " + (s.Mode == SessionMode.Client && s.Welcomed ? "joined" : "not joined (" + s.Status + ")") + " at the end");
+
+            res.RecordedChecks = rec.StateChecks();
+            res.ReplayedChecks = replayed;
+            res.ChecksCompared = Math.Min(res.RecordedChecks.Count, replayed.Count);
+            for (int i = 0; i < res.ChecksCompared; i++)
+            {
+                if (res.RecordedChecks[i] == replayed[i]) res.ChecksMatching++;
+                else if (res.FirstCheckMismatch == "") res.FirstCheckMismatch = "#" + (i + 1) + " recorded '" + Blackbox.Cut(res.RecordedChecks[i], 120) + "' replayed '" + Blackbox.Cut(replayed[i], 120) + "'";
+            }
+
+            var recordedSends = rec.Entries.Where(e => e.Kind == RecKind.Send).Select(e => e.Elided ? MsgType.SaveChunk.ToString() : KindOf(e.Payload)).ToList();
+            var replayedSends = net.Sent.Select(kv => KindOf(kv.Value)).ToList();
+            res.SentRecorded = recordedSends.Count; res.SentReplayed = replayedSends.Count;
+            foreach (string k in recordedSends) Count(res.SentByKind, k, 0);
+            foreach (string k in replayedSends) Count(res.SentByKind, k, 1);
+            var a = recordedSends.Where(k => !IsPeriodic(k)).ToList();
+            var b = replayedSends.Where(k => !IsPeriodic(k)).ToList();
+            for (int i = 0; i < Math.Max(a.Count, b.Count); i++)
+            {
+                string x = i < a.Count ? a[i] : "(nothing)", y = i < b.Count ? b[i] : "(nothing)";
+                if (x != y) { res.FirstSendDivergence = "non-periodic message #" + (i + 1) + ": recorded " + x + ", replayed " + y; break; }
+            }
+            return res;
+        }
+
+        static void Apply(RecEntry e, Session s, IGame game, bool host, ReplayResult res)
+        {
+            try
+            {
+                Message m = e.Msg;
+                if (e.Kind == RecKind.End) { s.Stop(); res.Notes.Add("the session was stopped where the recording ends"); return; }
+                if (e.Kind == RecKind.Note)
+                {
+                    string unit, who; int id;
+                    if (host && m.Values.TryGetValue("unit", out unit) && m.Values.TryGetValue("player", out who) && int.TryParse(who, NumberStyles.Integer, CultureInfo.InvariantCulture, out id)) { s.Assign(unit, id); res.AssignsApplied++; }
+                    return;
+                }
+                if (e.Kind == RecKind.Send) { game.Paused = m.Paused; res.InputsApplied++; return; }   // own pause press
+                switch (m.Type)
+                {
+                    case MsgType.Game: s.SendGame(m.Text, m.Values); break;
+                    case MsgType.Bot: s.SendBot(m.Text); break;
+                    case MsgType.Command: s.OnLocalCommand(m.Command.UnitId, m.Command, true); break;
+                    default: return;
+                }
+                res.InputsApplied++;
+            }
+            catch (Exception ex) { res.Notes.Add("a recorded input could not be given again (" + ex.Message + ")"); }
+        }
+
+        static double NextAfter(List<RecEntry> incoming, int from, double t)
+        {
+            for (int i = from; i < incoming.Count; i++) if (incoming[i].SessionTime > t + 1e-4) return incoming[i].SessionTime;
+            return double.PositiveInfinity;
+        }
+
+        static void Count(Dictionary<string, int[]> d, string k, int which)
+        {
+            int[] c;
+            if (!d.TryGetValue(k, out c)) d[k] = c = new int[2];
+            c[which]++;
+        }
+    }
+
+    // ==================================================================== comparing two recordings
+
+    public sealed class CompareResult
+    {
+        public int HostToClient, ClientToHost, MatchedDown, MatchedUp;
+        public List<string> NeverArrived = new List<string>();   // "host sent X at t, client never got it"
+        public List<string> Unexpected = new List<string>();     // received with no matching send on the other side
+        public List<string> SlowOnes = new List<string>();
+        public List<string> CheckDifferences = new List<string>();
+        public double ClockOffset;   // client monotonic + offset = host monotonic
+        public double DelayMedian, DelayP95, DelayMax;
+        public string FirstDivergence = "";
+        public int ClientPlayer = -1;
+        public List<string> Notes = new List<string>();
+
+        public string Report()
+        {
+            var t = new StringBuilder();
+            t.AppendLine("Host -> player " + ClientPlayer + ": " + MatchedDown + " of " + HostToClient + " messages arrived; player -> host: " + MatchedUp + " of " + ClientToHost);
+            t.AppendLine("One-way delay (clocks aligned by the fastest messages, offset " + ClockOffset.ToString("0.000", CultureInfo.InvariantCulture) + " s): median "
+                + Ms(DelayMedian) + ", 95% " + Ms(DelayP95) + ", max " + Ms(DelayMax));
+            if (FirstDivergence != "") t.AppendLine("First divergence: " + FirstDivergence);
+            Section(t, "Sent but never received", NeverArrived);
+            Section(t, "Received with no matching send", Unexpected);
+            Section(t, "Slow messages", SlowOnes);
+            Section(t, "State checks that found differences (client time, host time)", CheckDifferences);
+            foreach (string n in Notes) t.AppendLine("Note: " + n);
+            return t.ToString();
+        }
+
+        static void Section(StringBuilder t, string title, List<string> lines)
+        {
+            if (lines.Count == 0) return;
+            t.AppendLine(title + " (" + lines.Count + "):");
+            foreach (string l in lines.Take(40)) t.AppendLine("  " + l);
+            if (lines.Count > 40) t.AppendLine("  ... " + (lines.Count - 40) + " more");
+        }
+
+        static string Ms(double s) { return double.IsNaN(s) ? "-" : (s * 1000).ToString("0", CultureInfo.InvariantCulture) + " ms"; }
+    }
+
+    public static class BlackboxCompare
+    {
+        /// <summary>Align a host's recording with one client's: which messages each side sent that the other never got, delays, state checks.</summary>
+        public static CompareResult Run(Recording host, Recording client, double slowSeconds = 1.0)
+        {
+            var res = new CompareResult();
+            int player = client.WelcomedAs();
+            res.ClientPlayer = player;
+            if (player < 0) { res.Notes.Add("the client's recording has no Welcome: cannot tell which player it is; using every connection of the host"); }
+            var conns = new HashSet<int>(host.Entries.Where(e => e.Kind == RecKind.Send && e.Type == MsgType.Welcome && e.Msg != null && e.Msg.PlayerId == player).Select(e => e.Conn));
+            Func<RecEntry, bool> ours = e => player < 0 || e.Player == player || conns.Contains(e.Conn);
+
+            // Wall-clock bases: each side's start time plus its monotonic time.
+            double hostBase = host.StartedUtc == DateTime.MinValue ? 0 : host.StartedUtc.Ticks / 1e7;
+            double clientBase = client.StartedUtc == DateTime.MinValue ? hostBase : client.StartedUtc.Ticks / 1e7;
+            double shift = clientBase - hostBase;   // client time + shift = host time, before the correction below
+
+            var downSent = host.Entries.Where(e => e.Kind == RecKind.Send && ours(e)).ToList();
+            var downGot = client.Entries.Where(e => e.Kind == RecKind.Recv).ToList();
+            var upSent = client.Entries.Where(e => e.Kind == RecKind.Send).ToList();
+            var upGot = host.Entries.Where(e => e.Kind == RecKind.Recv && ours(e)).ToList();
+            res.HostToClient = downSent.Count; res.ClientToHost = upSent.Count;
+
+            var down = Match(downSent, downGot);
+            var up = Match(upSent, upGot);
+            res.MatchedDown = down.Count; res.MatchedUp = up.Count;
+
+            // Offset: the fastest message each way bounds it (NTP style); without both, the wall clocks are trusted.
+            double minDown = down.Count > 0 ? down.Min(p => p.Value.Seconds + shift - p.Key.Seconds) : double.NaN;   // delay + error
+            double minUp = up.Count > 0 ? up.Min(p => p.Value.Seconds - (p.Key.Seconds + shift)) : double.NaN;      // delay - error
+            double err = !double.IsNaN(minDown) && !double.IsNaN(minUp) ? (minDown - minUp) / 2 : 0;
+            double offset = shift - err;
+            res.ClockOffset = offset;
+
+            var delays = new List<double>();
+            foreach (var p in down) { double d = p.Value.Seconds + offset - p.Key.Seconds; delays.Add(d); if (d > slowSeconds) res.SlowOnes.Add("host->client " + Ms(d) + " at host " + T(p.Key.Seconds) + ": " + p.Key.Summary(3)); }
+            foreach (var p in up) { double d = p.Value.Seconds - (p.Key.Seconds + offset); delays.Add(d); if (d > slowSeconds) res.SlowOnes.Add("client->host " + Ms(d) + " at client " + T(p.Key.Seconds) + ": " + p.Key.Summary(3)); }
+            delays.Sort();
+            res.DelayMedian = delays.Count > 0 ? delays[delays.Count / 2] : double.NaN;
+            res.DelayP95 = delays.Count > 0 ? delays[Math.Min(delays.Count - 1, (int)(delays.Count * 0.95))] : double.NaN;
+            res.DelayMax = delays.Count > 0 ? delays[delays.Count - 1] : double.NaN;
+
+            double clientEndHost = client.Entries.Count > 0 ? client.Entries.Max(e => e.Seconds) + offset : 0;
+            double hostEndClient = host.Entries.Count > 0 ? host.Entries.Max(e => e.Seconds) - offset : 0;
+            double clientStartHost = client.Entries.Count > 0 ? client.Entries.Min(e => e.Seconds) + offset : 0;
+            var matchedDown = new HashSet<RecEntry>(down.Select(p => p.Key));
+            var matchedUp = new HashSet<RecEntry>(up.Select(p => p.Key));
+            var gotDown = new HashSet<RecEntry>(down.Select(p => p.Value));
+            var gotUp = new HashSet<RecEntry>(up.Select(p => p.Value));
+            double firstAt = double.PositiveInfinity;
+            foreach (RecEntry e in downSent.Where(e => !matchedDown.Contains(e)))
+            {
+                bool late = e.Seconds > clientEndHost - 2 * Math.Max(0.5, res.DelayMax.Equals(double.NaN) ? 0.5 : res.DelayMax);
+                bool early = e.Seconds < clientStartHost;
+                if (late || early) continue;   // the client's recording had ended (or not begun): not a loss
+                res.NeverArrived.Add("host " + T(e.Seconds) + " -> client: " + e.Summary(3));
+                if (e.Seconds < firstAt) { firstAt = e.Seconds; res.FirstDivergence = "host " + T(e.Seconds) + ": the client never got " + e.Summary(3); }
+            }
+            foreach (RecEntry e in upSent.Where(e => !matchedUp.Contains(e)))
+            {
+                if (e.Seconds > hostEndClient - 2 * Math.Max(0.5, double.IsNaN(res.DelayMax) ? 0.5 : res.DelayMax)) continue;
+                res.NeverArrived.Add("client " + T(e.Seconds) + " -> host: " + e.Summary(3));
+                if (e.Seconds + offset < firstAt) { firstAt = e.Seconds + offset; res.FirstDivergence = "client " + T(e.Seconds) + " (host " + T(e.Seconds + offset) + "): the host never got " + e.Summary(3); }
+            }
+            foreach (RecEntry e in downGot.Where(e => !gotDown.Contains(e))) if (e.Seconds + offset >= (host.Entries.Count > 0 ? host.Entries[0].Seconds : 0)) res.Unexpected.Add("client got at " + T(e.Seconds) + ": " + e.Summary(3));
+            foreach (RecEntry e in upGot.Where(e => !gotUp.Contains(e))) if (e.Seconds - offset >= (client.Entries.Count > 0 ? client.Entries[0].Seconds : 0)) res.Unexpected.Add("host got at " + T(e.Seconds) + ": " + e.Summary(3));
+
+            foreach (RecEntry e in client.Entries.Where(x => x.Kind == RecKind.Note && x.Msg != null && x.Msg.Text == "statecheck"))
+            {
+                string text; e.Msg.Values.TryGetValue("text", out text);
+                if (text != null && !text.Contains("in step"))
+                {
+                    res.CheckDifferences.Add("client " + T(e.Seconds) + ", host " + T(e.Seconds + offset) + ": " + Blackbox.Cut(text, 300));
+                    if (e.Seconds + offset < firstAt) { firstAt = e.Seconds + offset; res.FirstDivergence = "client " + T(e.Seconds) + ": " + Blackbox.Cut(text, 200); }
+                }
+            }
+            return res;
+        }
+
+        /// <summary>Pairs each sent record with the first later-unused received record of the same content, in order.</summary>
+        static List<KeyValuePair<RecEntry, RecEntry>> Match(List<RecEntry> sent, List<RecEntry> got)
+        {
+            var byKey = new Dictionary<string, Queue<RecEntry>>();
+            foreach (RecEntry g in got)
+            {
+                Queue<RecEntry> q;
+                string k = g.MatchKey;
+                if (!byKey.TryGetValue(k, out q)) byKey[k] = q = new Queue<RecEntry>();
+                q.Enqueue(g);
+            }
+            var pairs = new List<KeyValuePair<RecEntry, RecEntry>>();
+            foreach (RecEntry s in sent)
+            {
+                Queue<RecEntry> q;
+                if (byKey.TryGetValue(s.MatchKey, out q) && q.Count > 0) pairs.Add(new KeyValuePair<RecEntry, RecEntry>(s, q.Dequeue()));
+            }
+            return pairs;
+        }
+
+        static string T(double s) { return s.ToString("0.000", CultureInfo.InvariantCulture) + "s"; }
+        static string Ms(double s) { return (s * 1000).ToString("0", CultureInfo.InvariantCulture) + " ms"; }
+    }
+}

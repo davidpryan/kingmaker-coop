@@ -1,0 +1,311 @@
+// Thread "blackbox": the session recorder, its file format, the timeline, replay and comparison. Ports 48620-48639.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using KingmakerCoop;
+using KingmakerCoop.Net;
+
+/// <summary>The tests' fake game for a replay: its state summary is the one recorded at that moment, when there is one.</summary>
+class ReplayFakeGame : FakeGame
+{
+    public DigestFeed Feed;
+    public ReplayFakeGame(string n) : base(n) { }
+    public override Dictionary<string, string> GetDigest()
+    {
+        if (Feed == null || !Feed.Any) return base.GetDigest();
+        return Feed.Take(() => base.GetDigest());
+    }
+}
+
+/// <summary>A transport that drops everything, with or without a bulk lane, counting what it was given.</summary>
+class BbNullNet : ITransport
+{
+    public int Sent;
+    public readonly Queue<NetEvent> In = new Queue<NetEvent>();
+    public int ConnectionCount { get { return 1; } }
+    public void Poll() { }
+    public bool TryDequeue(out NetEvent e) { if (In.Count > 0) { e = In.Dequeue(); return true; } e = null; return false; }
+    public void Send(int connId, byte[] payload) { Sent++; }
+    public void Disconnect(int connId) { }
+    public void Dispose() { }
+}
+class BbNullLanes : BbNullNet, ISendLanes
+{
+    public int Bulk;
+    public void SendBulk(int connId, byte[] payload) { Bulk++; }
+    public long BulkBytesWaiting(int connId) { return 0; }
+}
+
+static class BlackboxTest
+{
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[blackbox] " + what); if (!ok) failed++; }
+    static double Clock;
+    const float Dt = 0.05f;
+    static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); } }
+    static readonly List<string> _folders = new List<string>();
+    static string NewFolder(string tag) { string d = Path.Combine(Path.GetTempPath(), "coop-bb-" + tag + "-" + Guid.NewGuid().ToString("N").Substring(0, 8)); Directory.CreateDirectory(d); _folders.Add(d); return d; }
+
+    public static int Run()
+    {
+        string oldFolder = Blackbox.Folder; long seg = Blackbox.SegmentBytes, cap = Blackbox.SessionBytes; int keep = Blackbox.KeepSessions, maxPayload = Blackbox.MaxPayloadBytes;
+        Func<double> oldTime = Blackbox.TimeSource; var oldExtra = Blackbox.ExtraHeader;
+        try
+        {
+            Session_recorded_under_lag();
+            Damaged_files();
+            Cap_rotation_and_failures();
+            Cost();
+        }
+        catch (Exception ex) { Check(false, "no exception escapes the blackbox tests (" + ex + ")"); }
+        finally
+        {
+            Blackbox.Folder = oldFolder; Blackbox.SegmentBytes = seg; Blackbox.SessionBytes = cap; Blackbox.KeepSessions = keep; Blackbox.MaxPayloadBytes = maxPayload;
+            Blackbox.TimeSource = oldTime; Blackbox.ExtraHeader = oldExtra; Blackbox.Current = null;
+            FeatureSwitches.Set(FeatureSwitches.Recording, true);
+            // COOP_BB_KEEP=1 keeps the recordings (to try tools/replay on them)
+            if (Environment.GetEnvironmentVariable("COOP_BB_KEEP") != "1") foreach (string d in _folders) try { Directory.Delete(d, true); } catch (Exception) { }
+            else Console.WriteLine("      recordings kept in: " + string.Join(" ", _folders.ToArray()));
+        }
+        Console.WriteLine(failed == 0 ? "BLACKBOX ALL PASSED" : "BLACKBOX " + failed + " FAILED");
+        return failed;
+    }
+
+    static string _hostFile, _clientFile;
+
+    // ---------------------------------------------------------------- a real session over TCP with simulated lag
+    static void Session_recorded_under_lag()
+    {
+        string folder = NewFolder("lag");
+        Blackbox.Folder = folder;
+        Blackbox.TimeSource = () => Clock;   // the lag runs on the simulated clock: record on it too
+        Blackbox.ExtraHeader = () => new Dictionary<string, string> { { "build", "testbuild" } };
+        const int port = 48620;
+        var hg = new FakeGame("bb-h"); var ag = new FakeGame("bb-a");
+        int seed = 11;
+        Func<FakeGame, Session> lagged = g => { var s = new Session(g); int sd = seed++; s.WrapTransport = t => new LagTransport(t, 0.15, 0.05, 0.05, () => Clock, sd); return s; };
+        var host = lagged(hg); var a = lagged(ag);
+        host.AutoSendSaves = false;
+        host.StartHost(port, "Hosty"); a.Join("127.0.0.1", port, "Alice"); Run(4, host, a);
+        Check(a.Status == "Joined" && host.Recorder != null && a.Recorder != null && host.Recorder.Active && a.Recorder.Active, "both sides of a lagged session are recorded (" + a.Status + ")");
+        Check(host.Net is LagTransport && !(host.Net is BlackboxTransport), "Session.Net still shows the transport under the recorder (the lag here)");
+        host.Assign("u-amiri", a.LocalId); Run(2, host, a);
+        for (int i = 0; i < 10; i++) { a.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = i }); Run(0.1, host, a); }
+        host.SendGame("dialog.start", new Dictionary<string, string> { { "dialog", "d1" } });
+        a.SendGame("bb.test", new Dictionary<string, string> { { "n", "1" } });
+        Blackbox.NoteLocal("mark", new Dictionary<string, string> { { "text", "half way" } });   // goes to the newest recorder (the client's)
+        ag.Paused = true; Run(1, host, a); ag.Paused = false;
+        Run(12, host, a);
+        ag.Digest["gold"] = "99"; Run(12, host, a);
+        ag.Digest["gold"] = "100"; Run(12, host, a);
+        Check(hg.Executed.Count(c => c.Kind == CommandKind.Move) == 10 && a.StateChecksDone >= 5 && a.StateChecksDiffering >= 1, "the session ran: 10 orders on the host, " + a.StateChecksDone + " state checks, " + a.StateChecksDiffering + " differing");
+        BlackboxRecorder hostRec = host.Recorder, clientRec = a.Recorder;
+        int me = a.LocalId;
+        host.Stop(); Run(2, a); a.Stop();
+        int hostRecords = (int)hostRec.Records, clientRecords = (int)clientRec.Records;
+        Check(Blackbox.Current == null, "both recorders closed when their sessions stopped");
+
+        var sessions = Blackbox.Sessions(folder);
+        Check(sessions.Count == 2, "two recordings in the folder (" + sessions.Count + ")");
+        Recording hr = null, cr = null;
+        foreach (var g in sessions) { var r = Recording.Load(g.Value[0]); if (r.Role == "host") { hr = r; _hostFile = g.Value[0]; } else { cr = r; _clientFile = g.Value[0]; } }
+        if (hr == null || cr == null) { Check(false, "a host and a client recording"); return; }
+        Check(hr.Problems.Count == 0 && cr.Problems.Count == 0 && hr.EndsCleanly && cr.EndsCleanly, "both read back without problems and end cleanly (" + string.Join("; ", hr.Problems.Concat(cr.Problems).ToArray()) + ")");
+        Check(hr.Entries.Count == hostRecords && cr.Entries.Count == clientRecords, "every record is read back (host " + hr.Entries.Count + "/" + hostRecords + ", client " + cr.Entries.Count + "/" + clientRecords + ")");
+        var h = cr.Header; string v;
+        Check(h.TryGetValue("protocol", out v) && v == Protocol.Version.ToString() && h["mod"] == "0.9.0" && h["game"] == "2.1.7" && h["dlcs"] == "Tieflings,Varnhold" && h["role"] == "client" && h["build"] == "testbuild" && h.ContainsKey("started") && h["switches"].StartsWith("all"),
+            "the header has protocol, mod, game, DLC, role, build fingerprint, start time and switches (" + Blackbox.Values(h, 20) + ")");
+        Check(hr.Entries.Any(e => e.Kind == RecKind.Recv && e.Player == me && e.Type == MsgType.Command) && hr.Entries.Any(e => e.Kind == RecKind.Recv && e.Type == MsgType.Hello && e.Player == -1),
+            "host records carry the player once known (orders from player " + me + "; the Hello before the player had a number)");
+
+        var lines = BlackboxTimeline.Lines(cr);
+        Func<string, bool> has = s => lines.Any(l => l.Contains(s));
+        foreach (string want in new[] { "RECV  <- p0", "Welcome player " + me, "Command Move u-amiri", "Game bb.test n=1", "Game dialog.start", "statecheck", "local mark text=half way", "Pause on", "own state summary", "INPUT" })
+            if (!has(want)) Console.WriteLine("      missing in the timeline: " + want);
+        Check(has("RECV  <- p0") && has("Welcome player " + me) && has("Command Move u-amiri") && has("Game bb.test n=1") && has("Game dialog.start") && has("statecheck") && has("local mark text=half way") && has("Pause on") && has("own state summary") && has("INPUT"),
+            "the timeline shows the join, orders, game messages both ways, pauses, state checks, local notes and own summaries (" + lines.Count + " lines)");
+        var dialog = BlackboxTimeline.Lines(cr, new TimelineFilter { Topics = { "dialog." } });
+        Check(dialog.Count == 1 && dialog[0].Contains("RECV") && dialog[0].Contains("dialog.start"), "filter by topic (" + string.Join(" | ", dialog.ToArray()) + ")");
+        var quiet = BlackboxTimeline.Lines(cr, new TimelineFilter { Quiet = true });
+        double mid = cr.Entries[cr.Entries.Count / 2].Seconds;
+        var late = BlackboxTimeline.Lines(cr, new TimelineFilter { From = mid });
+        Check(quiet.Count < lines.Count && !quiet.Any(l => l.Contains("Snapshot")) && lines.Any(l => l.Contains("Snapshot")) && late.Count > 0 && late.Count < lines.Count, "quiet leaves out snapshots; a time filter cuts the start (" + quiet.Count + ", " + late.Count + " of " + lines.Count + ")");
+        Console.WriteLine("      sample timeline (quiet):");
+        foreach (string l in quiet.Take(14)) Console.WriteLine("      " + l);
+
+        // replay the client's recording against a fresh fake game fed with the recorded own summaries
+        var rg = new ReplayFakeGame("bb-replay-c");
+        rg.Feed = BlackboxReplay.FeedFor(cr);
+        var res = BlackboxReplay.Run(cr, rg, null, rg.Feed, null, Dt);
+        Console.Write("      " + res.Report().Replace("\n", "\n      "));
+        Console.WriteLine();
+        Check(res.RecordedChecks.Count >= 5 && res.RecordedChecks.Count == res.ReplayedChecks.Count && res.ChecksMatching == res.ChecksCompared && res.RecordedChecks.Any(c => c.Contains("gold: host=100 here=99")),
+            "replayed client: the same " + res.ChecksCompared + " state-check outcomes, the gold difference among them (" + res.ChecksMatching + " match)");
+        Check(res.Delivered == res.Incoming && rg.Applied != null && rg.Applied.Count == 3 && rg.Executed.Count == 0 && rg.GameMessages.Any(m => m.StartsWith("0:dialog.start")), "replayed client: every incoming event delivered, corrections applied, the host's conversation step reached the game (" + res.Delivered + "/" + res.Incoming + ", " + (rg.Applied == null ? "none" : rg.Applied.Count.ToString()) + " units, " + rg.Executed.Count + " executed, " + string.Join(" ", rg.GameMessages.ToArray()) + ")");
+
+        // replay the host's: the client's orders run again, the character assignment is applied again
+        var hgr = new ReplayFakeGame("bb-replay-h");
+        hgr.Feed = BlackboxReplay.FeedFor(hr);
+        var hres = BlackboxReplay.Run(hr, hgr, "host", hgr.Feed, s => s.AutoSendSaves = false, Dt);
+        Console.Write("      " + hres.Report().Replace("\n", "\n      "));
+        Console.WriteLine();
+        Check(hgr.Executed.Where(c => c.Kind == CommandKind.Move).Select(c => (int)c.X).SequenceEqual(Enumerable.Range(0, 10)) && hres.AssignsApplied == 1 && hgr.GameMessages.Any(m => m.StartsWith("1:bb.test")),
+            "replayed host: the 10 orders run again in order, after the assignment applied again; the client's game message arrives");
+        Check(hres.FirstSendDivergence == "", "replayed host sends the same non-periodic messages in the same order (" + hres.FirstSendDivergence + ")");
+
+        // compare the two
+        var cmp = BlackboxCompare.Run(hr, cr);
+        Console.Write("      " + cmp.Report().Replace("\n", "\n      "));
+        Console.WriteLine();
+        Check(cmp.ClientPlayer == me && cmp.MatchedDown > 50 && cmp.MatchedUp > 20 && cmp.MatchedDown >= cmp.HostToClient - 3 && cmp.MatchedUp >= cmp.ClientToHost - 3 && cmp.NeverArrived.Count == 0 && cmp.Unexpected.Count == 0, "comparison: every message matched both ways but the last ones sent as the session closed (" + cmp.MatchedDown + "/" + cmp.HostToClient + " down, " + cmp.MatchedUp + "/" + cmp.ClientToHost + " up)");
+        Check(cmp.DelayMedian >= 0.09 && cmp.DelayMedian <= 0.3 && cmp.DelayMax >= cmp.DelayMedian && Math.Abs(cmp.ClockOffset) < 0.2, "comparison: delays as simulated (median " + (cmp.DelayMedian * 1000).ToString("0") + " ms, max " + (cmp.DelayMax * 1000).ToString("0") + " ms for 150+-50 ms and 5% loss)");
+        Check(cmp.CheckDifferences.Count >= 1 && cmp.FirstDivergence.Contains("gold"), "comparison: the differing state check is the first divergence (" + cmp.FirstDivergence + ")");
+
+        // a message the client never got: taken out of its recording
+        var cut = new Recording();
+        foreach (var kv in cr.Header) cut.Header[kv.Key] = kv.Value;
+        cut.Entries.AddRange(cr.Entries.Where(e => !(e.Kind == RecKind.Recv && e.Topic == "dialog.start")));
+        var cmp2 = BlackboxCompare.Run(hr, cut);
+        Check(cmp2.NeverArrived.Count == 1 && cmp2.NeverArrived[0].Contains("dialog.start") && cmp2.FirstDivergence.Contains("never got") && cmp2.FirstDivergence.Contains("dialog.start"), "comparison: a message one side sent and the other never got is named first (" + cmp2.FirstDivergence + ")");
+        Blackbox.TimeSource = null;
+    }
+
+    // ---------------------------------------------------------------- damaged files
+    static void Damaged_files()
+    {
+        if (_clientFile == null) { Check(false, "a client recording to damage"); return; }
+        byte[] data = File.ReadAllBytes(_clientFile);
+        var whole = Recording.FromBytes(data);
+        var trunc = Recording.FromBytes(data.Take(data.Length - 7).ToArray());
+        Check(trunc.Entries.Count == whole.Entries.Count - 1 && trunc.Problems.Any(p => p.Contains("cut off")) && !trunc.EndsCleanly, "a cut-off file: every whole record read, the cut one reported (" + string.Join("; ", trunc.Problems.ToArray()) + ")");
+        var bad = (byte[])data.Clone();
+        int at = data.Length / 2;
+        for (int i = 0; i < 40; i++) bad[at + i] ^= 0x5A;
+        var damaged = Recording.FromBytes(bad);
+        Check(damaged.Entries.Count < whole.Entries.Count && damaged.Entries.Count >= whole.Entries.Count - 4 && damaged.Problems.Any(p => p.Contains("damaged")) && damaged.EndsCleanly, "40 damaged bytes in the middle: the records around them lost, reading resumes after (" + damaged.Entries.Count + " of " + whole.Entries.Count + ")");
+        var junk = new byte[5000]; new Random(3).NextBytes(junk);
+        var garbage = Recording.FromBytes(junk);
+        var empty = Recording.FromBytes(new byte[0]);
+        Check(garbage.Entries.Count == 0 && garbage.Problems.Count > 0 && empty.Entries.Count == 0, "random bytes and an empty file: nothing read, no exception");
+        bool threw = false;
+        try { BlackboxReplay.Run(damaged, new ReplayFakeGame("bb-dmg"), "client"); BlackboxReplay.Run(garbage, new ReplayFakeGame("bb-junk"), "host"); BlackboxCompare.Run(garbage, damaged); BlackboxTimeline.Lines(damaged); }
+        catch (Exception ex) { threw = true; Console.WriteLine("      " + ex); }
+        Check(!threw, "replay, timeline and comparison of damaged recordings do not throw");
+    }
+
+    // ---------------------------------------------------------------- size cap, rotation, odd payloads, failures, switch
+    static void Cap_rotation_and_failures()
+    {
+        string folder = NewFolder("cap");
+        Blackbox.Folder = folder; Blackbox.SegmentBytes = 8192; Blackbox.SessionBytes = 3 * 8192; Blackbox.KeepSessions = 3;
+        var game = new FakeGame("bb-cap");
+        BlackboxRecorder lastRec = null; ITransport lastT = null;
+        for (int k = 0; k < 5; k++)
+        {
+            var inner = new BbNullLanes();
+            ITransport t = Blackbox.Wrap(inner, "host", game, () => 0, c => c);
+            if (k == 0) Check(t is BlackboxLanesTransport && t is ISendLanes, "a transport with a bulk lane keeps it under the recorder");
+            for (int i = 0; i < 300; i++) t.Send(1, Protocol.Encode(new Message { Type = MsgType.Game, Text = "bb.fill", Values = new Dictionary<string, string> { { "i", i.ToString() }, { "pad", new string('x', 200) } } }));
+            ((ISendLanes)t).SendBulk(2, Protocol.Encode(new Message { Type = MsgType.Game, Text = "bb.bulk" }));
+            if (k == 0) Check(inner.Sent == 300 && inner.Bulk == 1, "every message still reaches the transport");
+            lastRec = Blackbox.Of(t); lastT = t;
+            if (k < 4) t.Dispose();
+            Thread.Sleep(20);   // distinct write times for the newest-first order
+        }
+        var sessions = Blackbox.Sessions(folder);
+        var files = sessions[0].Value;
+        long bytes = files.Sum(f => new FileInfo(f).Length);
+        Check(sessions.Count == 3, "only the newest 3 recordings are kept (" + sessions.Count + ")");
+        Check(files.Any(f => f.EndsWith(".s000.bbx")) && files.Count <= 4 && lastRec.SegmentsDeleted > 0 && bytes <= Blackbox.SessionBytes + Blackbox.SegmentBytes, "within one recording: the first segment kept, older middle ones deleted at the cap (" + files.Count + " files, " + bytes + " bytes, " + lastRec.SegmentsDeleted + " deleted)");
+        // more of the same payloads: one send to two players is stored once; a save piece is elided; a huge one is cut
+        byte[] snap = Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = "a", Units = new FakeGame("x").Snapshot() });
+        long before = lastRec.BytesWritten;
+        lastT.Send(1, snap); lastT.Send(2, snap);
+        long two = lastRec.BytesWritten - before;
+        lastT.Send(1, Protocol.Encode(new Message { Type = MsgType.SaveChunk, Bytes = new byte[100000] }));
+        Blackbox.MaxPayloadBytes = 1000;
+        lastT.Send(1, Protocol.Encode(new Message { Type = MsgType.Game, Text = "bb.huge", Values = new Dictionary<string, string> { { "pad", new string('y', 5000) } } }));
+        Blackbox.MaxPayloadBytes = 256 * 1024;
+        long total = lastRec.BytesWritten - before;
+        lastT.Dispose();
+        var r = Recording.Load(files[0]);
+        var tail = r.Entries.Where(e => e.Kind == RecKind.Send).Reverse().Take(4).Reverse().ToList();
+        Check(two < 2 * snap.Length + 80 && tail.Count == 4 && tail[0].Payload.SequenceEqual(snap) && tail[1].Payload.SequenceEqual(snap) && tail[1].Player == 2, "the host's same message to two players is stored once and read back twice (" + two + " bytes for 2 x " + snap.Length + ")");
+        Check(tail[2].Elided && tail[2].Msg != null && tail[2].Msg.Type == MsgType.SaveChunk && tail[2].Msg.Bytes.Length == 100000 && tail[3].Truncated && tail[3].Summary().Contains("cut") && total < 2 * snap.Length + 1000 + 300 + 4 * 80,
+            "a save piece is kept as its length only, a payload over the limit is cut (" + total + " bytes for these 4)");
+        Check(r.Problems.Any(p => p.Contains("deleted to keep the size cap")) && r.Entries[0].Kind == RecKind.Header && r.Entries.Any(e => e.Kind == RecKind.Send && e.Bulk && e.Topic == "bb.bulk"), "reading a capped recording reports the gap; the bulk lane is marked (" + string.Join("; ", r.Problems.ToArray()) + ")");
+
+        // I/O failure in the middle: the recorder stops, logs one line, the session's messages still go out
+        string gone = NewFolder("gone");
+        Blackbox.Folder = gone;
+        var g2 = new FakeGame("bb-io");
+        var net = new BbNullNet();
+        ITransport w = Blackbox.Wrap(net, "client", g2, () => 0, c => 0);
+        Directory.Delete(gone, true);
+        bool threw = false;
+        try { for (int i = 0; i < 300; i++) w.Send(0, Protocol.Encode(new Message { Type = MsgType.Game, Text = "bb.fill", Values = new Dictionary<string, string> { { "pad", new string('z', 200) } } })); w.Dispose(); }
+        catch (Exception ex) { threw = true; Console.WriteLine("      " + ex); }
+        BlackboxRecorder dead = Blackbox.Of(w);
+        Check(!threw && net.Sent == 300 && dead != null && !dead.Active && g2.Logs.Count(l => l.StartsWith("Co-op: session recording stopped")) == 1, "a write failure (folder deleted) stops the recorder with one log line; nothing is thrown, every message still sent (" + string.Join(" | ", g2.Logs.Where(l => l.Contains("recording")).ToArray()) + ")");
+
+        // a folder that cannot be made: not wrapped at all
+        string file = Path.Combine(NewFolder("file"), "plain");
+        File.WriteAllText(file, "x");
+        Blackbox.Folder = file;
+        var g3 = new FakeGame("bb-nofolder"); var n3 = new BbNullNet();
+        Check(ReferenceEquals(Blackbox.Wrap(n3, "host", g3, () => 0, c => 0), n3) && g3.Logs.Any(l => l.StartsWith("Co-op: session recording off")), "a folder that cannot be made: the transport is used as it is, one log line");
+
+        // the switch
+        Blackbox.Folder = NewFolder("switch");
+        var n4 = new BbNullNet();
+        FeatureSwitches.Set(FeatureSwitches.Recording, false);
+        Check(ReferenceEquals(Blackbox.Wrap(n4, "host", game, () => 0, c => 0), n4), "switched off: nothing is recorded");
+        FeatureSwitches.Set(FeatureSwitches.Recording, true);
+        ITransport w4 = Blackbox.Wrap(n4, "host", game, () => 0, c => 0);
+        BlackboxRecorder r4 = Blackbox.Of(w4);
+        FeatureSwitches.Set(FeatureSwitches.Recording, false);
+        w4.Send(1, new byte[] { (byte)MsgType.Ready });
+        Check(r4 != null && !r4.Active && Blackbox.Current == null && n4.Sent == 1, "switched off during a session: the recording ends at once, messages still go out");
+        FeatureSwitches.Set(FeatureSwitches.Recording, true);
+        Check(FeatureSwitches.Find("recording") != null && FeatureSwitches.Find("recording").Label == "Session recording" && FeatureSwitches.On("recording"), "the switch 'Session recording' exists and is on by default");
+        Blackbox.Folder = null;
+        var n5 = new BbNullNet();
+        Check(ReferenceEquals(Blackbox.Wrap(n5, "host", game, () => 0, c => 0), n5), "no folder (tests, or before the mod set it): nothing is recorded");
+        Blackbox.SegmentBytes = 10L * 1024 * 1024; Blackbox.SessionBytes = 50L * 1024 * 1024; Blackbox.KeepSessions = 5;
+    }
+
+    // ---------------------------------------------------------------- what it costs per message
+    static void Cost()
+    {
+        Blackbox.Folder = NewFolder("cost");
+        var game = new FakeGame("bb-cost");
+        var rnd = new Random(9);
+        var big = new byte[64][]; var small = new byte[64][];
+        for (int i = 0; i < 64; i++)
+        {
+            var units = Enumerable.Range(0, 20).Select(u => new UnitSnapshot { UnitId = "unit-" + u + "-" + i, X = (float)rnd.NextDouble(), Damage = rnd.Next(50), HasBuffs = true, Buffs = new List<BuffSnapshot> { new BuffSnapshot { Guid = Guid.NewGuid().ToString("N"), SecondsLeft = 3 } } }).ToList();
+            big[i] = Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = "area", Units = units });
+            small[i] = Protocol.Encode(new Message { Type = MsgType.Command, Command = new CommandMsg { UnitId = "u-" + i, Kind = CommandKind.Move, HasPoint = true } });
+        }
+        const int N = 40000;
+        var raw = new BbNullNet();
+        ITransport rec = Blackbox.Wrap(new BbNullNet(), "host", game, () => 1.0, c => 1);
+        Func<ITransport, byte[][], double> time = (t, set) =>
+        {
+            for (int i = 0; i < 2000; i++) t.Send(1, set[i & 63]);   // warm up
+            var sw = Stopwatch.StartNew();
+            for (int i = 0; i < N; i++) t.Send(1, set[i & 63]);
+            return sw.Elapsed.TotalMilliseconds * 1000.0 / N;
+        };
+        double rawBig = time(raw, big), recBig = time(rec, big), rawSmall = time(raw, small), recSmall = time(rec, small);
+        BlackboxRecorder r = Blackbox.Of(rec);
+        rec.Dispose();
+        double perBig = recBig - rawBig, perSmall = recSmall - rawSmall;
+        Console.WriteLine("      cost per message recorded: " + perSmall.ToString("0.00") + " us for a " + small[0].Length + "-byte order, " + perBig.ToString("0.00") + " us for a " + big[0].Length + "-byte snapshot (" + r.Records + " records, " + (r.BytesWritten / 1024) + " KB written)");
+        Check(perSmall < 20 && perBig < 60, "recording costs little per message (" + perSmall.ToString("0.00") + " us small, " + perBig.ToString("0.00") + " us for " + big[0].Length + " bytes)");
+        Blackbox.Folder = null;
+    }
+}

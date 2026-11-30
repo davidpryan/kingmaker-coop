@@ -284,6 +284,7 @@ namespace KingmakerCoop
             _session = new Session(_bridge);
             _bridge.Session = _session;
             _bridge.SwitchesStart(System.IO.Path.Combine(modEntry.Path, "switches.txt"));   // thread "switches": read before any hook can run
+            _bridge.BlackboxStart(modEntry.Path);   // thread "blackbox": session recordings in logs/recordings
             GameBridge.GuardSetup(modEntry.Path, _session, text => modEntry.Logger.Log(text));
             _saveFolderDone = false; GameBridge.SaveFolderOverride = null;
             _bot = new TestBot(modEntry.Path, () =>
