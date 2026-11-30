@@ -62,12 +62,16 @@ static class BlackboxTest
             Names_hidden();
             Cost();
             Reconnect_attempts_keep_the_dropped_session();
+            Pruning_spares_what_is_being_recorded();
+            Stopped_recording_starts_again();
+            Reconnects_keep_the_first_recording();
         }
         catch (Exception ex) { Check(false, "no exception escapes the blackbox tests (" + ex + ")"); }
         finally
         {
             Blackbox.Folder = oldFolder; Blackbox.SegmentBytes = seg; Blackbox.SessionBytes = cap; Blackbox.KeepSessions = keep; Blackbox.MaxPayloadBytes = maxPayload;
             Blackbox.TimeSource = oldTime; Blackbox.ExtraHeader = oldExtra; Blackbox.Current = null;
+            Blackbox.SpareSeconds = 300; Blackbox.WatchSeconds = 10; Blackbox.MaxRestarts = 3;
             FeatureSwitches.Set(FeatureSwitches.Recording, true);
             // COOP_BB_KEEP=1 keeps the recordings (to try tools/replay on them)
             if (Environment.GetEnvironmentVariable("COOP_BB_KEEP") != "1") foreach (string d in _folders) try { Directory.Delete(d, true); } catch (Exception) { }
@@ -115,6 +119,174 @@ static class BlackboxTest
         int contactless = keys.Count(k => k.Contains("-client-") && k != sessionRec);
         Check(contactless >= 1 && contactless <= 2, "rejoin: of the failed attempts only the newest recording (and the one open now) stay (" + contactless + ")");
         c.Stop();
+    }
+
+    // ---------------------------------------------------------------- issue #125: pruning deleted a recording that was being written
+    static byte[] Fill(int i) { return Protocol.Encode(new Message { Type = MsgType.Game, Text = "bb.fill", Values = new Dictionary<string, string> { { "i", i.ToString() }, { "pad", new string('x', 100) } } }); }
+
+    /// <summary>One recording with contact (something came in), open or closed again.</summary>
+    static ITransport Recorded(string role, FakeGame game, bool close)
+    {
+        var inner = new BbNullNet();
+        ITransport t = Blackbox.Wrap(inner, role, game, () => 0, c => c);
+        inner.In.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = 0, Data = Fill(0) });
+        NetEvent e; t.TryDequeue(out e);
+        t.Send(0, Fill(1));
+        if (close) t.Dispose(); else Blackbox.Of(t).Flush();
+        Thread.Sleep(15);   // distinct write times for the newest-first order
+        return t;
+    }
+
+    static void Pruning_spares_what_is_being_recorded()
+    {
+        string folder = NewFolder("spare");
+        Blackbox.Folder = folder; Blackbox.KeepSessions = 5; Blackbox.SegmentBytes = 10L * 1024 * 1024; Blackbox.SessionBytes = 50L * 1024 * 1024;
+        Blackbox.WatchSeconds = 1000;
+        FeatureSwitches.Set(FeatureSwitches.Recording, true);
+        var game = new FakeGame("bb-spare");
+        // a host recording is being written; six client recordings come and go in the same folder (one-machine tests)
+        ITransport host = Recorded("host", game, false);
+        BlackboxRecorder hr = Blackbox.Of(host);
+        string hostFile = hr.CurrentFile;
+        for (int k = 0; k < 6; k++) Recorded("client", game, true);
+        long before = File.Exists(hostFile) ? new FileInfo(hostFile).Length : -1;
+        for (int i = 0; i < 50; i++) host.Send(1, Fill(i));
+        hr.Flush();
+        long after = File.Exists(hostFile) ? new FileInfo(hostFile).Length : -1;
+        var keys = Blackbox.Sessions(folder).Select(kv => kv.Key).ToList();
+        Check(before > 0 && after > before && hr.Active, "#125: six client recordings later the host's recording is still in the folder and still growing (" + before + " -> " + after + " bytes)");
+        Check(keys.Count(k => Blackbox.NameRole(k) == "client") == 5 && keys.Count(k => Blackbox.NameRole(k) == "host") == 1, "#125: the newest 5 are kept per role (" + keys.Count(k => Blackbox.NameRole(k) == "client") + " client, " + keys.Count(k => Blackbox.NameRole(k) == "host") + " host)");
+        host.Dispose();
+
+        // same role: recordings this process has open are never pruned, closed ones are
+        string f2 = NewFolder("spare2");
+        Blackbox.Folder = f2; Blackbox.KeepSessions = 2;
+        var open = new List<ITransport>();
+        for (int k = 0; k < 4; k++) open.Add(Recorded("host", game, false));
+        Check(open.All(t => File.Exists(Blackbox.Of(t).CurrentFile)), "#125: four recordings open at once with 2 kept: none is deleted while it is being written (" + open.Count(t => File.Exists(Blackbox.Of(t).CurrentFile)) + " of 4 there)");
+        foreach (ITransport t in open) { t.Dispose(); Thread.Sleep(15); }
+        ITransport last = Recorded("host", game, false);
+        Check(Blackbox.Sessions(f2).Count == 2, "#125: once they are closed the usual rule applies again (" + Blackbox.Sessions(f2).Count + " recordings, 2 kept)");
+        last.Dispose();
+
+        // another process's recording: spared while it was written to lately, pruned once it is old
+        string f3 = NewFolder("spare3");
+        Blackbox.Folder = f3; Blackbox.KeepSessions = 2;
+        int otherPid = Process.GetCurrentProcess().Id + 1;
+        string other = Path.Combine(f3, "rec-20261130-000000-client-" + otherPid + "-abcdef.s000.bbx");
+        File.WriteAllBytes(other, Blackbox.Magic);
+        Thread.Sleep(15);
+        for (int k = 0; k < 3; k++) Recorded("client", game, true);
+        bool spared = File.Exists(other);
+        File.SetLastWriteTimeUtc(other, DateTime.UtcNow.AddMinutes(-10));
+        Recorded("client", game, true);
+        Check(spared && !File.Exists(other), "#125: another copy's recording written to in the last minutes is left alone; an old one is pruned (" + spared + ", " + !File.Exists(other) + ")");
+        Check(Blackbox.NameRole("rec-20261130-101500-host-1234-abcdef") == "host" && Blackbox.NamePid("rec-20261130-101500-host-1234-abcdef") == 1234 && Blackbox.NameRole("rec-odd") == "" && Blackbox.NamePid("rec-odd") == -1, "#125: role and process id are read from a recording's name");
+        Blackbox.KeepSessions = 5; Blackbox.WatchSeconds = 10;
+    }
+
+    static void Stopped_recording_starts_again()
+    {
+        string folder = NewFolder("again");
+        Blackbox.Folder = folder; Blackbox.KeepSessions = 5; Blackbox.WatchSeconds = 0; Blackbox.MaxRestarts = 3;
+        FeatureSwitches.Set(FeatureSwitches.Recording, true);
+        var game = new FakeGame("bb-again");
+        var inner = new BbNullNet();
+        ITransport t = Blackbox.Wrap(inner, "host", game, () => 0, c => c);
+        BlackboxRecorder first = Blackbox.Of(t);
+        // the host's name is learned from the lobby before the file goes
+        t.Send(1, Protocol.Encode(new Message { Type = MsgType.Lobby, Players = new List<PlayerInfo> { new PlayerInfo { Id = 0, Name = "Hostname Secret" } } }));
+        for (int i = 0; i < 20; i++) t.Send(1, Fill(i));
+        t.Poll();
+        Check(ReferenceEquals(Blackbox.Of(t), first) && first.Active, "#125: a recording whose file is there is left alone by the check");
+        File.Delete(first.CurrentFile);   // what the pruning of another copy did
+        t.Poll();
+        BlackboxRecorder second = Blackbox.Of(t);
+        for (int i = 0; i < 20; i++) t.Send(1, Fill(i));
+        t.Send(1, Protocol.Encode(new Message { Type = MsgType.Game, Text = "bb.say", Values = new Dictionary<string, string> { { "text", "Hostname Secret says hello" } } }));
+        if (second != null) second.Flush();
+        bool fresh = second != null && !ReferenceEquals(second, first) && second.Active && File.Exists(second.CurrentFile) && new FileInfo(second.CurrentFile).Length > 2000;
+        Check(fresh && ReferenceEquals(Blackbox.Current, second), "#125: the file was deleted under the recorder: a new recording starts and is written to (" + (second != null ? second.Describe() : "none") + ")");
+        Check(game.Logs.Count(l => l.StartsWith("Co-op: session recording started again")) == 1, "#125: one log line says so (" + string.Join(" | ", game.Logs.Where(l => l.Contains("again")).ToArray()) + ")");
+        if (fresh)
+        {
+            Recording r = Recording.Load(second.CurrentFile);
+            bool note = r.Entries.Any(e => e.Kind == RecKind.Note && e.Msg != null && e.Msg.Text == "continues" && e.Msg.Values != null && e.Msg.Values.ContainsKey("of") && e.Msg.Values["of"] == first.SessionKeyName);
+            bool clean = !File.ReadAllText(second.CurrentFile, System.Text.Encoding.UTF8).Contains("Hostname Secret");
+            Check(note && clean, "#125: the new recording names the one it continues and keeps hiding the players' names (" + note + ", " + clean + ")");
+        }
+        else Check(false, "#125: the new recording names the one it continues and keeps hiding the players' names");
+        // not for ever: at most MaxRestarts new recordings in one session
+        for (int k = 0; k < 5; k++) { BlackboxRecorder cur = Blackbox.Of(t); if (cur.Active) File.Delete(cur.CurrentFile); t.Poll(); t.Send(1, Fill(k)); }
+        var bt = (BlackboxTransport)t;
+        Check(bt.Restarts == 3 && game.Logs.Count(l => l.StartsWith("Co-op: session recording started again")) == 3, "#125: one session starts a new recording at most 3 times (" + bt.Restarts + ")");
+        t.Dispose();
+        t.Poll();
+        Check(!Blackbox.Of(t).Active && Blackbox.Current == null, "#125: a session that stopped does not start recording again");
+
+        // stopped for another reason (here: switched off and on again): the next check, or the next player who connects, starts it again
+        Blackbox.WatchSeconds = 1000;
+        var inner2 = new BbNullNet();
+        ITransport t2 = Blackbox.Wrap(inner2, "host", game, () => 0, c => c);
+        BlackboxRecorder a2 = Blackbox.Of(t2);
+        t2.Poll();
+        FeatureSwitches.Set(FeatureSwitches.Recording, false);
+        t2.Poll();
+        bool offStays = !Blackbox.Of(t2).Active;
+        FeatureSwitches.Set(FeatureSwitches.Recording, true);
+        t2.Poll();
+        bool notYet = !Blackbox.Of(t2).Active;   // the check is not due
+        inner2.In.Enqueue(new NetEvent { Kind = NetEventKind.Connected, ConnId = 1, Text = "connected" });
+        NetEvent ev; t2.TryDequeue(out ev);
+        BlackboxRecorder b2 = Blackbox.Of(t2);
+        b2.Flush();
+        Check(offStays && notYet && !ReferenceEquals(a2, b2) && b2.Active && Recording.Load(b2.CurrentFile).Entries.Any(e => e.Kind == RecKind.Connected), "#125: a stopped recorder starts again when a player connects, and records that (" + offStays + ", " + notYet + ", " + b2.Describe() + ")");
+        t2.Dispose();
+        Blackbox.WatchSeconds = 10;
+    }
+
+    /// <summary>The follow-up of PR #81: every successful reconnect is a new recording; they must not prune the first one of the session (the join).</summary>
+    static void Reconnects_keep_the_first_recording()
+    {
+        string folder = NewFolder("chain");
+        Blackbox.Folder = folder; Blackbox.KeepSessions = 3; Blackbox.WatchSeconds = 1000;
+        FeatureSwitches.Set(FeatureSwitches.Recording, true);
+        var hub = new ManyHost();
+        var h = new Session(new LifeGame("bb-ch-h") { SaveSeconds = 0, LoadSeconds = 0 }) { AutoSendSaves = false, ReadySaveMinutes = 0 };
+        h.StartHost(hub, "H", "hosting");
+        var c = new Session(new LifeGame("bb-ch-c") { SaveSeconds = 0, LoadSeconds = 0 }) { PlayerKey = "steam-5" };
+        ManyClient cur = hub.Connect();
+        Func<ITransport> again = () => { cur = hub.Connect(); return cur; };
+        c.Join(cur, "Cleo", "joining", again, "mem");
+        Action<double, Func<bool>> step = (secs, done) => { for (double e = 0; e < secs && (done == null || !done()); e += 0.05) { LifeGame.Clock += 0.05; h.Update(0.05f); c.Update(0.05f); } };
+        step(10, () => c.Welcomed); step(1, null);
+        string firstRec = c.Recorder != null ? c.Recorder.SessionKeyName : "";
+        string hostRec = h.Recorder != null ? h.Recorder.SessionKeyName : "";
+        int back = 0;
+        for (int k = 0; k < 7; k++)
+        {
+            int id = c.LocalId;
+            cur.Drop();
+            step(1, null);
+            step(15, () => c.Welcomed && c.LocalId != id);
+            if (c.Welcomed && c.LocalId != id) back++;
+            step(1, null);
+            Thread.Sleep(15);
+        }
+        var keys = Blackbox.Sessions(folder).Select(kv => kv.Key).ToList();
+        int clients = keys.Count(k => Blackbox.NameRole(k) == "client");
+        Check(firstRec != "" && back == 7, "#125 reconnects: the client joined and got back in 7 times (" + back + ")");
+        Check(keys.Contains(firstRec) && Blackbox.FirstOfSession("client") == firstRec, "#125 reconnects: the first recording of the session (the join) is still there after 7 reconnects with 3 kept (" + clients + " client recordings)");
+        Check(clients <= 4 && keys.Contains(c.Recorder.SessionKeyName), "#125 reconnects: the recordings in between are pruned as usual (" + clients + " client recordings: the first, and the newest 3)");
+        Check(keys.Contains(hostRec) && h.Recorder.Active, "#125 reconnects: the host's recording is untouched");
+        c.Stop();
+        // a new join the player starts is a new session: the earlier first recording is an ordinary one again
+        ManyClient n = hub.Connect();
+        c.Join(n, "Cleo", "joining", null, "mem");
+        step(10, () => c.Welcomed);
+        Check(Blackbox.FirstOfSession("client") == c.Recorder.SessionKeyName && Blackbox.FirstOfSession("client") != firstRec, "#125 reconnects: a join the player starts begins a new session for this rule");
+        c.Stop(); h.Stop();
+        Blackbox.KeepSessions = 5; Blackbox.WatchSeconds = 10;
     }
 
     // ---------------------------------------------------------------- a real session over TCP with simulated lag

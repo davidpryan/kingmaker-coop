@@ -178,6 +178,7 @@ namespace KingmakerCoop
             bool allowed = session.OnLocalCommand(HostId(unit), described, isParty);
             TraceOrder(unit, cmd.GetType().Name, session.LastVerdict, isParty, allowed, described != null);
             BlackboxOrder(HostId(unit), cmd.GetType().Name, session.LastVerdict, isParty, allowed);   // thread "blackbox"
+            if (!allowed) LocalRefuseOrder(HostId(unit), unit.CharacterName, unit, isParty, session.LastVerdict);   // thread "localrefuse" (#38)
             return allowed;
         }
 
@@ -224,6 +225,7 @@ namespace KingmakerCoop
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
             try { ActivityTick(session); } catch (Exception ex) { Once("activity-tick", "Co-op: window and menu watcher failed: " + ex.Message); }   // thread "activity" (#55)
             try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
+            try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
             bool inGame = InGame;
             Framecost.Lap(FcOther, ref _fc);
             if (inGame) TraceFlags(); Framecost.Lap(FcTraceFlags, ref _fc);
@@ -1952,6 +1954,7 @@ namespace KingmakerCoop
             {
                 _levelUpsAwaitingHost.Remove(kv.Key);
                 Log("The host did not answer the level-up of " + kv.Value.Name + " within " + LevelUpAnswerSeconds + " s; the state check will fetch its save");
+                LocalRefuseShow("levelup-" + kv.Key, LocalRefusals.LevelUpLine(kv.Value.Name, "", 0, true), LocalRefusals.DefaultSeconds, true);   // #38
             }
             return _levelUpsAwaitingHost.Values.Count(p => p.InParty);
         }
@@ -2063,11 +2066,14 @@ namespace KingmakerCoop
                 if (ok)
                 {
                     Log("The host applied the level-up of " + mine.Name + (Value(v, "skipped") != "0" ? " (" + Value(v, "skipped") + " choice(s) refused there; asking for its save)" : ""));
+                    int refusedPicks; int.TryParse(Value(v, "skipped"), out refusedPicks);
+                    if (refusedPicks > 0) LocalRefuseShow("levelup-" + token, LocalRefusals.LevelUpLine(mine.Name, "", refusedPicks, false), LocalRefusals.DefaultSeconds, true);   // #38: before the loading screen
                     if (Value(v, "skipped") != "0") Session.RequestResync();   // the level matches but some pick differs: take the host's version
                 }
                 else
                 {
                     Log("The host refused the level-up of " + mine.Name + ": " + Value(v, "why") + ". Loading the host's save; the choices made here are lost.");
+                    LocalRefuseShow("levelup-" + token, LocalRefusals.LevelUpLine(mine.Name, Value(v, "why"), 0, false), LocalRefusals.DefaultSeconds, true);   // #38: before the loading screen
                     Session.RequestResync();
                 }
                 return;
@@ -2500,6 +2506,7 @@ namespace KingmakerCoop
             {
                 _lastKingdomRefusal = Time.realtimeSinceStartup;
                 Log("Kingdom: " + name + " cancelled here; only the host manages the kingdom (its changes arrive with its save)");
+                LocalRefuseShow("kingdom", "only the host manages the kingdom; its changes reach you with its save");   // #38
             }
             return false;
         }
@@ -2635,6 +2642,7 @@ namespace KingmakerCoop
             { string perf = FramecostBotAction(w); if (perf != null) return perf; }   // thread "framecost"
             { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
+            { string localrefuse = LocalRefuseBotAction(w, session); if (localrefuse != null) return localrefuse; }   // thread "localrefuse" (#38)
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;
