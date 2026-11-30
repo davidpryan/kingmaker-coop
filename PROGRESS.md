@@ -2,6 +2,43 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-29 (22:00–23:25) — round 7: whole-state check, recorder, randomness map, game-build check, soak (0.7.0)
+
+Five helpers, merged. Nothing of this round has run in the game yet.
+- **statehash** (research and a report-only prototype; opt-in switch, off by default): the game's own serializer
+  (`JsonSerializer.Create(DefaultJsonSettings.DefaultSettings)`) runs in memory on the Player, the party and each
+  area's entity data. Both copies hash these item by item (4 ms a frame at most, one section a minute, only when
+  nothing moves much) and log the differing JSON paths. Repair by partial load is not practical; differences point at
+  new field repairs. Write-up: docs/research/statehash.md.
+- **blackbox** (switch "Session recording", on): every message sent and received, local inputs, state summaries and
+  checks recorded to logs/recordings/*.bbx (10 MB segments, 50 MB a recording, newest 5 kept), included in Save my
+  logs. tools/replay: timeline, replay against the fake game, host/client compare. Cost measured in the tests:
+  about 0.4 µs a small message, 3 µs a snapshot.
+- **rng** (research; opt-in "RNG diagnostics", off): every rules die and most cosmetic effects draw from Unity's single
+  shared stream, never seeded and not saved, so seeding the client from the host cannot work for combat, AI,
+  movement or world-map travel. A keyed state swap could cover one-shot generators (spawned bodies' loot, kingdom
+  day, camp encounter roll). Write-up: docs/research/rng.md.
+- **hookcheck:** a list of every hooked method and looked-up member of 2.1.7b with a normalized IL hash is built into
+  the dll. At load, a missing or changed member switches off only its feature for that run, with the reason in the
+  window, the log and Check before playing (both players see the other's result). Every Install*Hooks group now runs
+  through Safely(), and five startup reflection lookups are null-safe. Generated list: 91 hooks, 47 rule hooks,
+  45 lookups, all same on 2.1.7b (run against the game assemblies here, not in the game).
+- **soak:** a bot "soak" mode (random safe actions for N minutes, seeded, with lag changes and forced disconnects;
+  only on a "Coop soak"/"Coop sync" save; stops cleanly on conversations, combat, guard trips) and
+  tools/soak-report.py. How-to: docs/soak.md.
+
+Fixes found while merging:
+- **Stairs-following never ran:** `PartsTeleportPostfix` was in class Main, but Hook() looks patch methods up in
+  Hooks, so only the empty prefix was installed. Moved into Hooks. Hook() now refuses a missing prefix or postfix
+  instead of installing without it (a script check found no other case).
+- **Phases "InStep -> Settling":** the settle time grows with the measured round trip, so a delay that rose after
+  settling sent an in-step client back to Settling (the intermittent PHASES failure several helpers saw, also on
+  78ceda5). Settling now ends once per arrival.
+- One opt-in switch list for both diagnostics (they are outside "All on", off in safe mode).
+
+Tests: 1028 checks; all suites passed (incl. HOOKCHECK, RNG, STATEHASH, BLACKBOX, SOAK); two earlier full runs of the
+merge before the soak merge also passed (956 checks). Both builds pass.
+
 ## 2026-11-29 (20:00–20:45) — switches, guard, check before playing (0.6.3)
 
 Owner reports the **Steam join code works** between two computers (seen by the owner).

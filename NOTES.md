@@ -257,6 +257,22 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Wider position allowance for a client's own walking character logged once; no snapping seen.
 - DLC list read: "Endless, Tieflings, Varnhold" on both copies.
 
+## Learned from the game's code on 2026-11-29 night (round 7 helpers; read, not run)
+
+- Observed in IL: every rules die goes through private static `RulebookEvent.Dice.D(int rolls, DiceType dice)`, one
+  `UnityEngine.Random.Range` call per die; Unity's stream is shared with many cosmetic users and nothing in the game
+  seeds it (no caller of InitState/set_state/set_seed); it is not in the save.
+- Observed: `RuleRollD20.m_PreRolledResult` and `RuleRollDice.Override(int)` exist (a way to inject a known roll).
+- Observed: AI think timing uses Time.time plus random noise; hits land on an animation event; `TimeController.Tick`
+  uses min(deltaTime, timeScale/12).
+- Observed: saves are made by `JsonSerializer.Create(DefaultJsonSettings.DefaultSettings).Serialize` on
+  `Game.Instance.Player` (CrossSceneState set to null), on `CrossSceneState` (party.json) and per area; settings use
+  `[JsonProperty]` members, TypeNameHandling.Auto and PreserveReferencesHandling.Objects; no serialization callbacks.
+- Guessed: serializing a live section outside SaveRoutine (without PreSave/TurnOff) gives the same data both copies
+  would save; the first in-game statehash run will show which members need dropping.
+- Guessed: Unity's Mono gives the same normalized IL hashes as desktop Mono (if not, the same-build rule logs it as
+  the check's own fault and switches nothing off).
+
 ## Guesses still open (behaviour, not names)
 
 - A vendor's stock is the same on two copies after the same save, so a client's purchase is found in the host's stock.

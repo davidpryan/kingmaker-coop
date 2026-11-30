@@ -1185,12 +1185,14 @@ namespace KingmakerCoop
 
     static class Hooks
     {
+#if !COOP_STUBS
         // Moved from Main (2026-11-29): Hook() looks up patch methods in Hooks only, so in Main this postfix never ran.
         // Real parameter name: Game.Teleport(BlueprintAreaEnterPoint areaEnterPoint) (public).
         static void PartsTeleportPostfix(Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint areaEnterPoint)
         {
             try { Main.Bridge.PartsAfterTeleport(areaEnterPoint); } catch (Exception ex) { Main.Bridge.Log("Area part hook failed: " + ex.Message); }
         }
+#endif
 
 #if !COOP_STUBS
         static void SpendChargesPostfix(ItemEntity __instance, bool __result)
