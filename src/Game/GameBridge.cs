@@ -225,6 +225,7 @@ namespace KingmakerCoop
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
             try { ActivityTick(session); } catch (Exception ex) { Once("activity-tick", "Co-op: window and menu watcher failed: " + ex.Message); }   // thread "activity" (#55)
             try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
+            try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
             try { ClogTick(session); } catch (Exception ex) { Once("clog-tick", "Co-op: clog: the host's results are not sent to the others' combat log: " + ex.Message); }   // thread "clog" (#91)
             bool inGame = InGame;
@@ -430,6 +431,7 @@ namespace KingmakerCoop
                 msg.AbilityGuid = use.Spell.Blueprint.AssetGuid;
                 msg.SpellbookGuid = use.Spell.Spellbook != null ? use.Spell.Spellbook.Blueprint.AssetGuid : "";
 #if !COOP_STUBS
+                msg.SpellbookGuid = SpellcastField(use.Spell, msg.SpellbookGuid);   // thread "spellcast" (#163): metamagic travels in a "spell:" tag; a plain cast is unchanged
                 if (msg.SpellbookGuid == "") msg.SpellbookGuid = ItemTag(unit, use.Spell);
 #endif
                 if (cmd.Target != null && cmd.Target.Unit != null) msg.TargetUnitId = HostId(cmd.Target.Unit);
@@ -533,7 +535,7 @@ namespace KingmakerCoop
 
                 case CommandKind.Ability:
                     AbilityData ability = FindAbility(unit, msg.AbilityGuid, msg.SpellbookGuid);
-                    if (ability == null) { Log(unit.CharacterName + ": could not find ability " + msg.AbilityGuid); FeedbackRefuse(msg, unit.CharacterName + " cannot do that on the host (that spell or ability is not there, or used up)", true); return; }
+                    if (ability == null) { Log(unit.CharacterName + ": could not find ability " + msg.AbilityGuid); FeedbackRefuse(msg, SpellcastRefusal(unit, msg.AbilityGuid) ?? unit.CharacterName + " cannot do that on the host (that spell or ability is not there, or used up)", true); return; }
                     if (target != null) cmd = new UnitUseAbility(ability, new TargetWrapper(target));
                     else if (msg.HasPoint) cmd = new UnitUseAbility(ability, new TargetWrapper(point, unit.Orientation));
                     break;
@@ -621,6 +623,7 @@ namespace KingmakerCoop
         {
 #if !COOP_STUBS
             if (IsItemTag(spellbookGuid)) return FindItemAbility(unit, abilityGuid, spellbookGuid);
+            { AbilityData tagged; if (SpellcastFind(unit, abilityGuid, ref spellbookGuid, out tagged)) return tagged; }   // thread "spellcast" (#163)
 #endif
             if (string.IsNullOrEmpty(spellbookGuid))
             {
@@ -1693,6 +1696,7 @@ namespace KingmakerCoop
             if (RngMessage(topic, v, fromPlayer)) return;
             if (FeedbackMessage(topic, v, fromPlayer)) return;
             if (TogglesMessage(topic, v, fromPlayer)) return;
+            if (CopyitemMessage(topic, v, fromPlayer)) return;   // thread "copyitem" (#90)
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
             if (topic.StartsWith("vendor.", StringComparison.Ordinal)) { OnVendorMessage(topic, v, fromPlayer); return; }
             if (topic.StartsWith("vendorprice.", StringComparison.Ordinal)) { VendorpriceMessage(topic, v, fromPlayer); return; }
@@ -1713,6 +1717,7 @@ namespace KingmakerCoop
 #endif
 #if !COOP_STUBS
             if (topic == "summon") { OnHostSummon(v); return; }
+            if (topic == "botspawn") { OnBotspawn(v); return; }   // test bot only (#141)
 #endif
 #if !COOP_STUBS
             if (OnGapMessage(topic, v, fromPlayer)) return;
@@ -2645,10 +2650,14 @@ namespace KingmakerCoop
             { string blackbox = BlackboxBotAction(w, session); if (blackbox != null) return blackbox; }
             { string perf = FramecostBotAction(w); if (perf != null) return perf; }   // thread "framecost"
             { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
+            { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
+            { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
             { string localrefuse = LocalRefuseBotAction(w, session); if (localrefuse != null) return localrefuse; }   // thread "localrefuse" (#38)
+            { string copyitem = CopyitemBotAction(w, session); if (copyitem != null) return copyitem; }   // thread "copyitem" (#90)
             { string castcheck = CastcheckBotAction(w, session); if (castcheck != null) return castcheck; }   // thread "castcheck" (#89)
             { string clog = ClogBotAction(w, session); if (clog != null) return clog; }   // thread "clog" (#91)
+            { string spellcast = SpellcastBotAction(w, session); if (spellcast != null) return spellcast; }   // thread "spellcast" (#163)
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;
@@ -2658,6 +2667,9 @@ namespace KingmakerCoop
             { string recover = BotRecover(w, session); if (recover != null) return recover; }
             string lanes = LanesBotAction(w, session); if (lanes != null) return lanes;
             { string ids = IdsBotAction(w); if (ids != null) return ids; }
+#if !COOP_STUBS
+            { string botspawn = BotspawnAction(w, session); if (botspawn != null) return botspawn; }   // thread "botspawn" (#141)
+#endif
             { string kingdom = KingdomBotAction(w); if (kingdom != null) return kingdom; }
             { string toggles = TogglesBotAction(w); if (toggles != null) return toggles; }
             { string selltable = SelltableBotAction(w); if (selltable != null) return selltable; }
@@ -2739,33 +2751,7 @@ namespace KingmakerCoop
                 return "ok: " + text;
             }
 
-            if (w[0] == "goto-area")
-            {
-                // Straight to Game.LoadArea, the call every exit ends in. No walking, no restrictions, no
-                // "party leaves area" event. Host only: a client that loads another area on its own just ends
-                // up out of step until the host's save arrives.
-                if (session.Mode == SessionMode.Client) return "fail: only the host (or a solo game) may change area";
-                if (w.Length < 2) return "fail: goto-area needs the name of an area enter point";
-                if (game.Player.IsInCombat) return "fail: the party is in combat";
-                Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint wanted = null;
-                int close = 0;
-                foreach (Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint point in ResourcesLibrary.GetBlueprints<Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint>())
-                {
-                    if (point == null || point.Area == null) continue;
-                    if (string.Equals(point.name, w[1], StringComparison.OrdinalIgnoreCase)) { wanted = point; close = 1; break; }
-                    if (point.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0 || point.Area.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        if (wanted == null) wanted = point;
-                        close++;
-                    }
-                }
-                if (wanted == null) return "fail: no area enter point named like '" + w[1] + "'";
-                if (close > 1) Log("Bot: " + close + " enter points match '" + w[1] + "'; using " + wanted.name);
-                string from = game.CurrentlyLoadedArea.name;
-                game.LoadArea(wanted, AutoSaveMode.None);   // same area => the game only teleports the party to that enter point
-                return "ok: loading " + wanted.Area.name + " at " + wanted.name + " (guid " + wanted.AssetGuid + ") from " + from;
-            }
-
+            { string trip = BotFieldtrip(w, session); if (trip != null) return trip; }   // goto-area, protect, need, ... (#140)
 
 #endif
 #if !COOP_STUBS
@@ -3721,6 +3707,8 @@ namespace KingmakerCoop
             var v = new Dictionary<string, string> { { "item", item.Blueprint.AssetGuid }, { "user", HostId(user) } };
             UnitEntityData on = target != null ? target.Unit : null;
             if (on != null) v["target"] = HostId(on);
+            if (ItemuseNotYours(v["user"], user.CharacterName)) return false;   // itemuse part (#146): said on screen, not sent
+            v["name"] = ItemUseAnswers.Clean(item.Name);   // itemuse part (#146): for the host's answer when it has none
             if (!ConfirmItemUseDue(v)) return false;
             Session.SendGame("item.use", v);
             Log("Asked the host to use " + item.Blueprint.name + " (" + user.CharacterName + (on != null ? " on " + on.CharacterName : "") + ")");
@@ -3729,9 +3717,23 @@ namespace KingmakerCoop
 
         void ApplyItemUse(Dictionary<string, string> v, int fromPlayer)
         {
+            // itemuse part (#146): every way out without a use is answered to the asking player (ItemuseAnswer).
+            string named = Value(v, "name");
+            bool inCombat = Game.Instance.Player.IsInCombat;
             UnitEntityData user = FindUnit(Value(v, "user"));
-            if (user == null) { Log("Item use from player " + fromPlayer + ": unknown user " + Value(v, "user")); return; }
-            if (Session.OwnerOf(user.UniqueId) != fromPlayer) { Log("Item use from player " + fromPlayer + " ignored: " + user.CharacterName + " is not theirs"); return; }
+            if (user == null)
+            {
+                Log("Item use from player " + fromPlayer + ": unknown user " + Value(v, "user"));
+                ItemuseAnswer(fromPlayer, ItemUseAnswers.HostRefusal(false, false, "", "", false, inCombat, false, named));
+                return;
+            }
+            int owner = Session.OwnerOf(user.UniqueId);
+            if (owner != fromPlayer)
+            {
+                Log("Item use from player " + fromPlayer + " ignored: " + user.CharacterName + " is not theirs");
+                ItemuseAnswer(fromPlayer, ItemUseAnswers.HostRefusal(true, false, user.CharacterName, Session.PlayerName(owner), false, inCombat, false, named));
+                return;
+            }
             UnitEntityData target = string.IsNullOrEmpty(Value(v, "target")) ? user : FindUnit(Value(v, "target"));
             if (target == null) target = user;
             string guid = Value(v, "item");
@@ -3742,12 +3744,18 @@ namespace KingmakerCoop
                     found = item;
                     if (item.HoldingSlot == null) break;   // prefer a loose one over one in a belt slot
                 }
-            if (found == null) { Log("Item use from player " + fromPlayer + ": no usable " + guid + " in the host's inventory (or in combat)"); return; }
+            if (found == null)
+            {
+                Log("Item use from player " + fromPlayer + ": no usable " + guid + " in the host's inventory (or in combat)");
+                ItemuseAnswer(fromPlayer, ItemUseAnswers.HostRefusal(true, true, user.CharacterName, "", false, inCombat, false, named));
+                return;
+            }
             bool ok;
             ApplyingRemote = true;
             try { ok = found.TryUseFromInventory(user, new TargetWrapper(target)); }
             finally { ApplyingRemote = false; }
             Log("Used " + found.Blueprint.name + " for player " + fromPlayer + " (" + user.CharacterName + " on " + target.CharacterName + "): " + (ok ? "done" : "the game refused"));
+            ItemuseAnswer(fromPlayer, ItemUseAnswers.HostRefusal(true, true, user.CharacterName, "", true, inCombat, ok, named != "" ? named : found.Name));
         }
 
         // ================================================================ B. camping

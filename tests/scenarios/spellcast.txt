@@ -1,0 +1,22 @@
+# Scenario: spellcast (issue #163, step 2 of #16) - a spell player 2 casts with metamagic is cast on the host with the
+#   same metamagic and spends the same slot.
+# Needs: a save where party member 1 is controlled by the joined player and has a metamagic spell ready: a prepared
+#   metamagic slot (wizard, cleric, ...) or a metamagic spell written in a spontaneous book (sorcerer, bard) with a
+#   slot of its raised level left. Change the 1 to that member and "a" to a part of the spell's blueprint name (a
+#   spell that can be cast on oneself or, with an enemy near, on an enemy). Out of combat is enough for a self spell.
+#   Switch "Spell casts keep metamagic" on (default) on both copies. Without such a spell cast-spell answers
+#   "skip: ..." and the rest is SKIPped, not failed; if it answers "(plain: no metamagic version ready)" the run
+#   only shows that a plain cast still works.
+# Passing: every step PASS. The two spell-slots lines before the cast agree, and they agree again after it: both
+#   copies spent the same slot. Before this step the host cast the plain spell and spent another slot or none.
+#   The host's log has "Co-op: a relayed cast with metamagic was matched to this copy's own spell" once, the
+#   client's "Co-op: spell casts with metamagic name their metamagic to the other copies" once.
+H spell-slots 1
+C spell-slots 1
+expect-same slots
+C cast-spell 1 a
+wait 6
+H spell-slots 1
+C spell-slots 1
+expect-same slots
+expect-instep 20

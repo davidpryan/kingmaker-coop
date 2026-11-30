@@ -1,0 +1,30 @@
+# Scenario: field-fight - part of a field trip: the enemy steps of "fight" against the area's own enemies: a
+#   client's attack order, the host's combat log on the client (#91), a kill on the host, the refusal of an attack
+#   on the dead, a body looted.
+# Needs: to be on a field trip ("need trip" skips it otherwise) and a living enemy within 120 m of the main
+#   character ("need enemy" answers "skip: no living enemy ..." otherwise). The party carries the invulnerability
+#   buff from the way out, so the steps of "fight" that put a party member down are left out here.
+#   Enemies in these areas attack on sight: the fight may already be on when this part starts.
+# Passing: every step PASS: in step after the attack and after the kill; "C clog-count lines" reports lines > 0
+#   and drops 0; the host refuses the client's attack on a dead enemy and the client sees the refusal (C refused).
+H need trip
+H need enemy
+H assign 0 C
+wait 2
+H units
+C attack 0
+wait 8
+expect-instep 30
+H clog-count
+C clog-count lines
+H kill-enemy 2
+wait 4
+expect-instep 30
+C attack-dead 0
+wait 3
+C refused
+C loot-body 0
+wait 6
+C take-all
+wait 6
+expect-instep 30

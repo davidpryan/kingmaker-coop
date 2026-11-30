@@ -138,6 +138,16 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// Copying a scroll or recipe (issue #90, switch "copyitem"): a joined player's copy is done by the host's game.
+        /// Checked signature: CopyItem.Copy(ItemEntity item, UnitEntityData unit), public, not virtual, returns bool
+        /// (declared on the base only, so CopyScroll and CopyRecipe both pass through it).
+        /// </summary>
+        static void InstallCopyitemHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "copy a scroll or recipe (a player's copied spell would stay on their copy and be lost with the host's next save)", typeof(Kingmaker.Blueprints.Items.Components.CopyItem), "Copy", new[] { typeof(ItemEntity), typeof(UnitEntityData) }, "CopyitemCopyPrefix");
+        }
+
+        /// <summary>
         /// Toggle abilities (issue #14, switch "toggles"): a player's click on a toggle reaches the host. Checked signatures:
         /// MechanicActionBarSlotActivableAbility.OnClick() and MechanicActionBarSlotItem.OnClick() (public, no parameters),
         /// QuickBarButton+&lt;&gt;c__DisplayClass20_0.&lt;InitActivableAbilityButton&gt;b__0() (the quick-bar lambda, internal, no
@@ -353,6 +363,7 @@ namespace KingmakerCoop
                 if (reload != null) reload.Invoke(modEntry, null);
                 else modEntry.Logger.Log("Cannot reload: the mod manager has no Reload method");
             }, _session, _bridge);
+            GameBridge.BotRunning = () => _bot != null && _bot.Running;   // thread "botspawn" (#141): a client makes the host bot's test units only then
             _enabled = true;
 
             // Each hook is installed on its own, so one wrong name does not take the others down,
@@ -371,6 +382,7 @@ namespace KingmakerCoop
             Safely("InstallTrapsHooks", () => InstallTrapsHooks(harmony));
             Safely("InstallSeenHooks", () => InstallSeenHooks(harmony));
             Safely("InstallTogglesHooks", () => InstallTogglesHooks(harmony));
+            Safely("InstallCopyitemHooks", () => InstallCopyitemHooks(harmony));
             Safely("InstallPartsHooks", () => InstallPartsHooks(harmony));
             Safely("InstallLanesHooks", () => InstallLanesHooks(harmony));
             Safely("InstallConfirmHooks", () => InstallConfirmHooks(harmony));
@@ -866,6 +878,7 @@ namespace KingmakerCoop
         static void LeaveGUI()
         {
             if (!string.IsNullOrEmpty(_session.LeaveNotice)) GUILayout.Label(_session.LeaveNotice);
+            if (!string.IsNullOrEmpty(_session.RescueNotice)) GUILayout.Label(_session.RescueNotice);   // #24
             GUILayout.BeginHorizontal();
             if (_session.CanRejoin && !_session.Rejoining && GUILayout.Button("Rejoin " + (_session.RejoinTarget == "" ? "the host" : _session.RejoinTarget), GUILayout.Width(300)))
                 _session.Rejoin();
@@ -1765,6 +1778,21 @@ namespace KingmakerCoop
         static void LocalKingdomDayPostfix()
         {
             try { Main.Bridge.AfterKingdomTimeline(); } catch (Exception ex) { Main.Bridge.Log("Kingdom day hook failed: " + ex); }
+        }
+#endif
+
+#if !COOP_STUBS
+        // Real parameter names: CopyItem.Copy(ItemEntity item, UnitEntityData unit).
+        static bool CopyitemCopyPrefix(Kingmaker.Blueprints.Items.Components.CopyItem __instance, ItemEntity item, UnitEntityData unit, ref bool __result)
+        {
+            try
+            {
+                bool result;
+                bool run = Main.Bridge.OnCopyItem(__instance, item, unit, out result);
+                if (!run) __result = result;
+                return run;
+            }
+            catch (Exception ex) { Main.Bridge.Log("Copy hook failed: " + ex.Message); return true; }
         }
 #endif
 

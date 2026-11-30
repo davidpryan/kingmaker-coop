@@ -1,0 +1,39 @@
+# Scenario: spawn-vendor - the host's bot spawns a merchant next to the party; its stock, rolled separately on each
+#   copy when the unit is made, is the host's after the first deal (#141). Runs on the early save: no vendor needed.
+# Needs: any save where the party stands in an area in the normal mode, both copies' test bots running, and enough
+#   gold for the cheapest item. No vendor may stand nearer than the spawned one with goods (buy/sell take the
+#   nearest; the early save has none).
+#   "vendor" is the first unit blueprint, by name, that carries AddVendorItems with a loot table; which one that is
+#   is not known before the first run (`H find-unit-bp any vendor` lists them; the answer of H spawn names it). If
+#   it turns out unsuitable, replace "vendor" below by a name or guid from that list. With no such blueprint spawn
+#   answers "skip: ..." and the rest is SKIPped.
+# Passing: every step PASS. `C ids-expect-same 1`: the client made the unit under the host's id. The first pair of
+#   spawn-stock lines may differ (each copy rolled its own goods; shown, not compared). After each deal both copies
+#   show the same stock fingerprint (expect-same fingerprint) and gold and inventory are in step.
+H assign 0 C
+wait 2
+H find-unit-bp any vendor
+H spawn vendor near 0 dist 5
+wait 3
+C ids-expect-same 1
+H people
+H spawn-stock
+C spawn-stock
+C buy
+wait 5
+expect-instep 30
+H spawn-stock
+C spawn-stock
+expect-same fingerprint
+C sell
+wait 5
+expect-instep 30
+H spawn-stock
+C spawn-stock
+expect-same fingerprint
+H buy
+wait 5
+expect-instep 30
+H spawn-stock
+C spawn-stock
+expect-same fingerprint
