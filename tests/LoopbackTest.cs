@@ -2152,6 +2152,10 @@ static class SaveHoldTest {
             Check(!hg.Executed.Any(c => c.X == 44), "switch off: the host does not run it (the old behaviour)");
         } finally { FeatureSwitches.SetAll(true); b.Stop(); a.Stop(); host.Stop(); }
         Console.WriteLine(failed == 0 ? "SAVEHOLD PASSED" : "SAVEHOLD: " + failed + " FAILED");
+        return failed;
+    }
+}
+
 /// <summary>#51: a client that cannot store the host's save tells the host and stops asking; the others do not reload again and again.</summary>
 static class SaveStoreTest {
     static int failed;
