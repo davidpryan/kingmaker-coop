@@ -559,6 +559,30 @@ namespace KingmakerCoop.Net
             Inner.Poll();
         }
 
+        /// <summary>
+        /// Hands everything still held back (both lanes, in due order) to Inner now, ignoring the simulated delay.
+        /// The goodbye before a Dispose uses it (issue #65): Dispose drops the queue, so a held goodbye never left.
+        /// </summary>
+        public void FlushAll()
+        {
+            foreach (KeyValuePair<int, Link> kv in _links)
+            {
+                Link l = kv.Value;
+                if (l.Current != null) { Schedule(kv.Key, l.Current, true, 0); l.Current = null; }
+                while (l.Priority.Count > 0) Schedule(kv.Key, l.Priority.Dequeue(), false, 0);
+                while (l.Bulk.Count > 0) Schedule(kv.Key, l.Bulk.Dequeue(), true, 0);
+                l.BulkBytes = 0;
+            }
+            List<Pending> all = new List<Pending>(_queue);
+            _queue.Clear();
+            var lanes = Inner as ISendLanes;
+            foreach (Pending p in all)
+            {
+                if (p.Bulk && lanes != null) lanes.SendBulk(p.Conn, p.Data);
+                else Inner.Send(p.Conn, p.Data);
+            }
+        }
+
         public void Disconnect(int connId)
         {
             _queue.RemoveAll(p => p.Conn == connId);

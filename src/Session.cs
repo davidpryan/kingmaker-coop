@@ -2332,8 +2332,10 @@ namespace KingmakerCoop
                 if (Mode == SessionMode.Host && _connToPlayer.Count > 0) ToPlayers(data);
                 else if (Mode == SessionMode.Client && _welcomed && _hostConn >= 0) NetSend(_hostConn, data);
                 else return;
+                ITransport under = Blackbox.Inner(_net);
+                for (var lag = under as LagTransport; lag != null; lag = under as LagTransport) { lag.FlushAll(); under = lag.Inner; }   // simulated lag would hold the goodbye past Dispose (#65)
                 _net.Poll();   // a Steam transport hands its queue to Steam here, before its own goodbye
-                var tcp = Blackbox.Inner(_net) as Transport;
+                var tcp = under as Transport;
                 if (tcp != null) tcp.Flush(300);
             }
             catch (Exception ex) { _game.Log("Co-op: could not say goodbye: " + ex.Message); }
