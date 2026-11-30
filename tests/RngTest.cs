@@ -15,7 +15,7 @@ static class RngTest
     public static int Run()
     {
         string saved = FeatureSwitches.FilePath;
-        try { Model(); Meter(); Windows(); Compare(); Switch(); Messages(48640); }
+        try { Model(); Meter(); Windows(); Compare(); Generators(); Switch(); Messages(48640); }
         finally { FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); FeatureSwitches.Set(FeatureSwitches.Rng, false); FeatureSwitches.FilePath = saved; }
         Console.WriteLine(failed == 0 ? "RNG PASSED" : "RNG: " + failed + " FAILED");
         return failed;
@@ -126,6 +126,46 @@ static class RngTest
         Check(RngCompare.Verdict(quiet1, quiet2) == "could-hold" && RngCompare.Compare(quiet1, quiet2, "here", "host").Contains("could hold"), "only dice on both copies: a common seed could hold there");
         Check(RngCompare.Verdict(Win(10, -1, 5, 600), host) == "unknown" && RngCompare.Compare(Win(10, -1, 5, 600), host, "here", "host").Contains("not known on here"), "unknown steps on one copy: no verdict, dice still shown");
         Check(RngCompare.Compare(null, host, "here", "host").Contains("nothing to compare"), "nothing to compare is said so");
+    }
+
+    // Issue #6: what a keyed state swap around one-shot generators would cover (report only).
+    static void Generators()
+    {
+        var host = new RngGenLog();
+        var here = new RngGenLog();
+        host.Add("loot", "unit-a|bp1", 3, 7); here.Add("loot", "unit-a|bp1", 3, 7);
+        host.Add("loot", "unit-b|bp2", 2, 5); here.Add("loot", "unit-b|bp2", 2, 9);    // same dice, other stream steps
+        host.Add("loot", "unit-c|bp2", 1, -1); here.Add("loot", "unit-c|bp2", 1, 4);   // steps unknown on one side: dice decide
+        host.Add("kingdom", "day 40", 12, 30);                                           // the client blocks the kingdom day
+        here.Add("loot", "unit-d|bp3", 0, 0);
+        Check(host.Line() == "loot 3 calls (6 dice, 2 with 12 steps known), kingdom 1 call (12 dice, 30 steps)", "the log line counts calls, dice and known steps (" + host.Line() + ")");
+        RngGenLog back = RngGenLog.FromValues(host.ToValues());
+        Check(back != null && back.Line() == host.Line() && back.ByKind["loot"].Recent.Count == 3 && back.ByKind["loot"].Recent[2].Steps == -1 && back.ByKind["loot"].Recent[0].Key == "unit-a|bp1",
+            "the log goes through game-message values and back");
+        Check(RngGenLog.FromValues(new Dictionary<string, string> { { "kinds", "loot" } }) == null && RngGenLog.FromValues(new Dictionary<string, string> { { "kinds", "loot" }, { "loot.n", "1,x,0,0" } }) == null
+            && RngGenLog.FromValues(null) == null, "broken values are refused");
+
+        List<RngGenResult> r = RngGenCompare.Compare(here, back);
+        RngGenResult loot = r.First(x => x.Kind == "loot"), kingdom = r.First(x => x.Kind == "kingdom");
+        Check(loot.Matched == 3 && loot.Same == 2 && loot.Differ.Count == 1 && loot.Differ[0].StartsWith("unit-b|bp2 (here 2 dice/9 steps, there 2 dice/5 steps)") && loot.OnlyHere == 1 && loot.OnlyThere == 0 && loot.Verdict == "differs",
+            "calls are matched by key; a call that moved the stream differently is named (" + string.Join("; ", loot.Differ.ToArray()) + ")");
+        Check(kingdom.Verdict == "one-side" && kingdom.HereCalls == 0 && kingdom.ThereCalls == 1 && kingdom.OnlyThere == 1, "a generator that ran on one copy only is 'one-side'");
+        string line = RngGenCompare.Line(r, "here", "host");
+        Check(line.StartsWith("Co-op: RNG generators (report only, nothing swapped): loot differs: here 4 calls, host 3; 3 with the same key, 2 drew the same") && line.Contains("kingdom one-side"), "the comparison line (" + line + ")");
+
+        var a = new RngGenLog(); var b = new RngGenLog();
+        a.Add("camp", "rest 100", 1, 1); a.Add("camp", "rest 100", 2, 2); b.Add("camp", "rest 100", 1, 1); b.Add("camp", "rest 100", 2, 2);
+        Check(RngGenCompare.Compare(a, b).Single().Verdict == "would-hold" && RngGenCompare.Compare(a, b).Single().Matched == 2, "a key used twice is matched in order; all the same: 'would-hold'");
+        Check(RngGenCompare.Compare(new RngGenLog(), new RngGenLog()).Count == 0 && RngGenCompare.Line(new List<RngGenResult>(), "here", "host").Contains("no one-shot generator ran"), "nothing ran: said so");
+
+        var keep = new RngGenLog { KeepPerKind = 5 };
+        for (int i = 0; i < 12; i++) keep.Add("loot", "u" + i + "\tx\ny", 1, 1);
+        int v = keep.Version;
+        Check(keep.ByKind["loot"].Calls == 12 && keep.ByKind["loot"].Recent.Count == 5 && keep.ByKind["loot"].Recent[0].Key == "u7 x y" && v == 12, "only the most recent calls are kept (totals stay); tabs and line breaks in keys are cleaned");
+        RngGenLog mapped = keep.Mapped(k => k.Replace("u11", "host-11"));
+        Check(mapped.ByKind["loot"].Calls == 12 && mapped.ByKind["loot"].Recent[4].Key == "host-11 x y" && keep.ByKind["loot"].Recent[4].Key == "u11 x y", "a mapped copy renames keys (a client's ids to the host's) and leaves the log alone");
+        keep.Clear();
+        Check(keep.ByKind.Count == 0 && keep.Version != v && keep.Line() == "no calls", "clearing empties the log and counts as a change");
     }
 
     static void Switch()
