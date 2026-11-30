@@ -1,0 +1,34 @@
+# Scenario: field-dialog - part of a field trip: the steps of "dialog-check" with the nearest person who has a
+#   conversation to offer.
+# Needs: to be on a field trip ("need trip" skips it otherwise) and someone within 200 m, not an enemy, with a
+#   conversation ("need talker" answers "skip: nobody ... has a conversation to offer" otherwise). The story state
+#   is the save's, so who is there and what they say is not known beforehand; a conversation that ends early makes
+#   the later answers FAIL with "no conversation is open here" (that is the content, see dialog-check).
+# Passing: as "dialog-check": the same cue on both copies after each answer, in step afterwards.
+H need trip
+H need talker 1
+H assign 0 C
+wait 2
+H people
+H talk 1 now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer seek check
+wait 3
+H answer check
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+expect-instep 20
+C answer 0
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H end-dialog
+wait 3
+C dialog-state
+expect-instep 20

@@ -1,0 +1,36 @@
+# Scenario: field-lootwin - part of a field trip: the steps of "lootwin" (player 2's open loot window follows the
+#   host, a dropped bag, a stale take refused) with the area's own containers.
+# Needs: to be on a field trip ("need trip" skips it otherwise), a container with at least two stacks in it within
+#   40 m of member 0 (loot-chest answers "skip: ..." without one) and two loose items in the party inventory.
+#   Run after field-loot only if the area has a second filled container: an emptied one stays empty.
+# Passing: as "lootwin".
+H need trip
+H assign 0 C
+wait 2
+H lootwin-stats reset
+C lootwin-stats reset
+H loot-stats reset
+C loot-chest 0
+wait 6
+C lootwin-window
+H lootwin-take near:0 any 1
+wait 4
+C lootwin-window
+C lootwin-expect-refreshed 1
+expect-instep 30
+H lootwin-drop any
+wait 4
+H lootwin-bags
+C lootwin-bags
+C lootwin-take bag any
+wait 6
+H loot-stats
+H lootwin-bags
+C lootwin-bags
+expect-instep 30
+C lootwin-phantom-take opened any
+wait 6
+H lootwin-expect-refused 1
+C lootwin-stats
+H lootwin-stats
+expect-instep 30

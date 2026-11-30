@@ -564,6 +564,7 @@ namespace KingmakerCoop
             ResetRecover();
             ResetLoadPause();
             PauseByNotice = ""; _pauseByAt = -1000;   // thread "whopaused"
+            GearNotice = ""; _gearAt = -1000; _gear.Forget();   // thread "gearowner"
             ResetTime();
             HostArea = "";
             Status = "Offline";
@@ -641,6 +642,7 @@ namespace KingmakerCoop
 
         public void Update(float dt)
         {
+            try { RescueTick(dt); } catch (Exception ex) { _rescuePending = false; _rescueSaving = false; _game.Log("Co-op: rescue save step failed: " + ex.Message); }   // #24: offline too
             if (Mode == SessionMode.Offline || _net == null)
             {
                 if (Mode == SessionMode.Offline) { _now += dt; try { RejoinTick(); } catch (Exception ex) { _game.Log("Co-op: rejoin attempt failed: " + ex.Message); } }
@@ -1671,6 +1673,40 @@ namespace KingmakerCoop
             _game.Log("Co-op: " + PauseByNotice);
         }
 
+        // ---- whose gear (thread "gearowner", issue #147)
+        //
+        // Every copy puts back, once a second, what the owner of a character reported as worn. When that undoes a
+        // change made on this copy (the character had matched the owner's list and differs now), GearNotice says whose
+        // character it is and GearSerial counts up, at most once per character in GearOwner.Seconds; the game layer
+        // shows it when the player had just used the mouse. Display only: what is applied does not change.
+
+        readonly GearOwner _gear = new GearOwner();
+        /// <summary>"Valerie is Host's character: only they can change its equipment ..." ("" before the first).</summary>
+        public string GearNotice { get; private set; } = "";
+        /// <summary>Counts each new GearNotice (the game layer shows each once).</summary>
+        public int GearSerial { get; private set; }
+        /// <summary>Changes made here to other players' characters that were put back (also when nothing was said).</summary>
+        public int GearUndone { get { return _gear.Undone; } }
+        double _gearAt = -1000;
+        /// <summary>Seconds since the last GearNotice (large when none).</summary>
+        public double GearSeconds { get { return _now - _gearAt; } }
+
+        void NoteGearUndo(PartySlot slot, List<string> wanted)
+        {
+            try
+            {
+                List<string> here = _game.GetEquipment(slot.UnitId);
+                if (here == null || !_gear.Undoes(slot.UnitId, wanted, here)) return;
+                if (!FeatureSwitches.On(FeatureSwitches.GearOwner) || !_gear.Due(slot.UnitId, _now)) return;
+                int owner = OwnerOf(slot.UnitId);
+                GearNotice = GearOwner.Line(slot.Name, owner == HostId && Mode == SessionMode.Client ? HostName() : PlayerName(owner));
+                GearSerial++;
+                _gearAt = _now;
+                _game.Log("Co-op: " + GearNotice);
+            }
+            catch (Exception ex) { _game.Log("Co-op: could not tell whose equipment was put back: " + ex.Message); }
+        }
+
         string HostName()
         {
             var p = Players == null ? null : Players.FirstOrDefault(x => x.Id == HostId);
@@ -2116,7 +2152,7 @@ namespace KingmakerCoop
         // replayed wherever the host is afterwards. A request that cannot be replayed in time is still handed to the
         // game layer, which answers it with its own refusal (so the asking copy undoes what it showed).
         static readonly Dictionary<string, bool> HeldGameTopics = new Dictionary<string, bool>
-            { { "toggles.set", false }, { "levelup", false }, { "trade", true }, { "exit", true }, { "stash.put", true } };
+            { { "toggles.set", false }, { "levelup", false }, { "trade", true }, { "exit", true }, { "stash.put", true }, { "item.copy", false } };
         /// <summary>Of these held requests only the newest per player and per these values is kept (on, off, on = on).</summary>
         const string HeldLatestTopic = "toggles.set";
         static readonly string[] HeldLatestKeys = { "unit", "guid" };
@@ -2172,7 +2208,7 @@ namespace KingmakerCoop
         static string HeldRequestName(string topic)
         {
             return topic == "toggles.set" ? "toggle" : topic == "trade" ? "deal with the vendor" : topic == "exit" ? "exit"
-                : topic == "levelup" ? "level-up" : topic == "stash.put" ? "putting the item away" : "request";
+                : topic == "levelup" ? "level-up" : topic == "stash.put" ? "putting the item away" : topic == "item.copy" ? "copying the scroll" : "request";
         }
 
         void HeldWhileSavingTick()
@@ -2538,6 +2574,7 @@ namespace KingmakerCoop
                 {
                     // My character: tell the others when what it wears changes.
                     _wantedEquip.Remove(slot.UnitId);
+                    _gear.Forget(slot.UnitId);   // thread "gearowner": mine now; nothing is put back
                     List<string> worn = _game.GetEquipment(slot.UnitId);
                     if (worn == null) continue;
                     string key = string.Join("|", worn.ToArray());
@@ -2553,7 +2590,11 @@ namespace KingmakerCoop
                 {
                     // Someone else's character: keep nudging it towards what its owner reported.
                     List<string> wanted;
-                    if (_wantedEquip.TryGetValue(slot.UnitId, out wanted)) _game.ApplyEquipment(slot.UnitId, wanted);
+                    if (_wantedEquip.TryGetValue(slot.UnitId, out wanted))
+                    {
+                        NoteGearUndo(slot, wanted);   // thread "gearowner" (#147): before ApplyEquipment, which puts it back
+                        _game.ApplyEquipment(slot.UnitId, wanted);
+                    }
                 }
             }
         }
@@ -2976,6 +3017,7 @@ namespace KingmakerCoop
             // has not noticed the drop yet. A clean end (a goodbye either way) leaves nothing to replace.
             _rejoinOfId = retry && _welcomed && LocalId > 0 ? LocalId : 0;
             if (clean) CancelRejoin();   // a host that says goodbye is not chased; Rejoin stays offered
+            NoteHostLost(clean);   // #24: before StopFor forgets the last state check
             _byeReason = bye ?? (clean ? "" : "lost the connection");
             StopFor(clean ? "the host left the session" : "lost the host: " + why);   // no more corrections; every order runs here again; the goodbye tells a host that is still there
             LeaveNotice = (clean
@@ -2992,6 +3034,81 @@ namespace KingmakerCoop
             _rejoinUntil = _now + RejoinForSeconds; _rejoinSlowUntil = _now + Math.Max(RejoinForSeconds, RejoinSlowForSeconds);
             _nextRejoinAt = _now + RejoinFirstSeconds;
             RefreshPhase();
+        }
+
+        // ---------------------------------------------------------------- #24: the client's rescue save after losing the host
+        // The host's game is the truth, but when it crashes everything since its last save is gone, while this copy
+        // was in step up to that moment. So: once, at the first quiet moment after an unclean loss, this copy makes a
+        // normal co-op save. Client-only; nothing is sent. Game-free: IGame.BeginSave and IRecoverGame's quiet test.
+        /// <summary>Client: session time when the host was last lost without a goodbye (-1: never).</summary>
+        public double HostLostAt { get; private set; } = -1;
+        /// <summary>Client: at that moment the last state check was recent and found this copy in step (nothing, or
+        /// only values that differed in that one check), and no host save was arriving or loading.</summary>
+        public bool HostLostInStep { get; private set; }
+        /// <summary>The state check must be at most this old for "in step"; the save is made within RescueWithinSeconds or not at all.</summary>
+        public double RescueCheckMaxAgeSeconds = 60, RescueWithinSeconds = 120;
+        /// <summary>Client: rescue saves written this run, the newest one's file name ("" when not known), and the line for the mod window.</summary>
+        public int RescueSavesMade { get; private set; }
+        public string RescueSaveFile { get; private set; } = "";
+        public string RescueNotice { get; private set; } = "";
+        /// <summary>True while a rescue save is waiting for a quiet moment or being written.</summary>
+        public bool RescueBusy { get { return _rescuePending || _rescueSaving; } }
+        double _lastCheckAt = -1000, _rescueElapsed, _rescueStartedAfter, _rescueRetryAt;
+        bool _rescuePending, _rescueSaving;
+
+        void NoteHostLost(bool clean)
+        {
+            if (clean || !_welcomed) return;   // a goodbye is not a crash; a copy that was never let in has nothing in step
+            HostLostAt = _now;
+            HostLostInStep = _lastDiffCount >= 0 && _now - _lastCheckAt <= RescueCheckMaxAgeSeconds && (_lastDiffCount == 0 || _lastPersistent == 0)
+                && _incomingSave == null && !_loadingHostSave && !AreaMismatch;
+            if (_rescueSaving) return;   // one is being written already
+            _rescuePending = false; RescueNotice = "";
+            if (!FeatureSwitches.On(FeatureSwitches.Rescue) || !(_game is IRecoverGame)) return;
+            if (!HostLostInStep) { _game.Log("Co-op: the host was lost while this copy was not known to be in step; no rescue save is made"); return; }
+            _rescuePending = true; _rescueElapsed = 0; _rescueRetryAt = 0;
+        }
+
+        /// <summary>Every frame, in a session or not: make the one rescue save at the first quiet moment, then say where it is.</summary>
+        void RescueTick(float dt)
+        {
+            if (!_rescuePending && !_rescueSaving) return;
+            _rescueElapsed += dt;
+            if (_rescueSaving)
+            {
+                if (_game.SaveInProgress) return;
+                _rescueSaving = false;
+                string path = null;
+                try { var rg = _game as IRecoverGame; if (rg != null) path = rg.LastCoopSavePath; } catch (Exception) { }
+                RescueSaveFile = string.IsNullOrEmpty(path) ? "" : Path.GetFileName(path);
+                RescueSavesMade++;
+                string made = RescueSaveFile == "" ? "" : " as " + RescueSaveFile;
+                RescueNotice = "The host's game was lost; this copy saved its in-step state" + made + ". If the host's own last save is older, host from this save and let the other player join.";
+                _game.Log("Co-op: the host's game was lost; this copy saved its in-step state" + made + " (made " + (int)Math.Round(_rescueStartedAfter) + " s after the loss)");
+                return;
+            }
+            if (Mode == SessionMode.Client && _welcomed)
+            {
+                _rescuePending = false;
+                _game.Log("Co-op: back with the host before a quiet moment came; no rescue save is made");
+                return;
+            }
+            if (!FeatureSwitches.On(FeatureSwitches.Rescue)) { _rescuePending = false; return; }
+            if (_rescueElapsed > RescueWithinSeconds)
+            {
+                _rescuePending = false;
+                _game.Log("Co-op: no quiet moment within " + (int)RescueWithinSeconds + " s of losing the host (a fight, conversation or loading screen); no rescue save is made");
+                return;
+            }
+            if (_rescueElapsed < _rescueRetryAt) return;
+            bool quiet = false;
+            try { var rg = _game as IRecoverGame; quiet = rg != null && _game.InGame && !_game.StoryBusy && !_game.SaveInProgress && rg.QuietForReadySave; } catch (Exception) { }
+            if (!quiet) return;
+            bool started;
+            try { started = _game.BeginSave(); }
+            catch (Exception ex) { _rescuePending = false; _game.Log("Co-op: could not make the rescue save after losing the host: " + ex.Message); return; }
+            if (!started) { _rescueRetryAt = _rescueElapsed + 5; return; }
+            _rescuePending = false; _rescueSaving = true; _rescueStartedAfter = _rescueElapsed;
         }
 
         // ---------------------------------------------------------------- #48: connections that have not said Hello
@@ -3191,6 +3308,8 @@ namespace KingmakerCoop
                 string path = Path.Combine(PartyMemoryFolder, name);
                 if (id != _memoryCampaign)
                 {
+                    bool switched = _memoryCampaign != null;   // #158: the host loaded a save of another campaign without stopping hosting
+                    if (switched) ForgetOtherCampaign();
                     _memoryCampaign = id;
                     _memoryText = File.Exists(path) ? File.ReadAllText(path) : "";
                     Dictionary<string, List<string>> stored = PartyMemory.Parse(_memoryText);
@@ -3201,7 +3320,14 @@ namespace KingmakerCoop
                     foreach (PlayerInfo p in Players.ToList())
                     {
                         string identity;
-                        if (p.Id != HostId && _playerKeys.TryGetValue(p.Id, out identity) && stored.ContainsKey(identity) && !_owners.Values.Contains(p.Id)) GiveBackCharacters(p, identity);
+                        if (p.Id == HostId || !_playerKeys.TryGetValue(p.Id, out identity) || !stored.ContainsKey(identity)) continue;
+                        if (switched)
+                        {
+                            // #158: what this campaign's file says comes before what the player held in the other campaign.
+                            foreach (string u in _owners.Where(o => o.Value == p.Id).Select(o => o.Key).ToList()) { _owners[u] = HostId; _sentEquip.Remove(u); _wantedEquip.Remove(u); }
+                            _lobbyDirty = true;
+                        }
+                        if (!_owners.Values.Contains(p.Id)) GiveBackCharacters(p, identity);
                     }
                 }
                 var map = new Dictionary<string, List<string>>();
@@ -3224,6 +3350,24 @@ namespace KingmakerCoop
                 _memoryCheckAt = _now + 60;
                 _game.Log("Co-op: could not read or write who controls whom for this campaign: " + ex.Message);
             }
+        }
+
+        /// <summary>Host (#158): the campaign changed inside one hosting session. What was remembered belongs to the other
+        /// campaign's file (which already holds it) and must not reach this one's: players who left are forgotten here, and
+        /// a joined player keeps only characters that are in the party now.</summary>
+        void ForgetOtherCampaign()
+        {
+            int forgotten = _departed.Count;
+            _departed.Clear();
+            _memoryText = null;
+            int returned = 0;
+            foreach (string u in _owners.Where(o => o.Value != HostId && Party.All(s => s.UnitId != o.Key)).Select(o => o.Key).ToList())
+            {
+                _owners.Remove(u); _sentEquip.Remove(u); _wantedEquip.Remove(u);
+                returned++;
+            }
+            if (returned > 0) _lobbyDirty = true;
+            _game.Log("Co-op: another campaign was loaded; who controlled whom in the previous one stays in its own file (" + forgotten + " remembered player(s) and " + returned + " assignment(s) set aside)");
         }
 
         static string Identity(string key, string name) { return (key ?? "").Trim() + "|" + Clean(name); }
@@ -3730,6 +3874,7 @@ namespace KingmakerCoop
             _lastHostDigest = host; _lastMyDigest = mine;
             var keys = differences.Select(KeyOf).Distinct().ToList();
             _lastDiffCount = keys.Count;
+            _lastCheckAt = _now;   // #24
             foreach (string k in _keyStreak.Keys.ToList()) if (!keys.Contains(k)) _keyStreak.Remove(k);
             foreach (string k in keys) { int n; _keyStreak.TryGetValue(k, out n); _keyStreak[k] = n + 1; }
             _lastPersistent = keys.Count(k => _keyStreak[k] >= 2);
@@ -5465,6 +5610,8 @@ namespace KingmakerCoop
         public const string FrameCost = "framecost";
         /// <summary>Thread "activity" (#55): tell the other copies about this copy's windows and menus.</summary>
         public const string HostWindows = "hostwindows";
+        /// <summary>Thread "copyitem" (#90, step 1 of #17): a scroll or recipe a joined player copies is copied by the host's game.</summary>
+        public const string CopyItem = "copyitem";
         /// <summary>Thread "whopaused" (#35): name who paused or unpaused, on screen.</summary>
         public const string WhoPaused = "whopaused";
         /// <summary>Thread "partymemory" (#21): who controls which character is remembered per campaign across host restarts.</summary>
@@ -5473,6 +5620,14 @@ namespace KingmakerCoop
         public const string CastCheck = "castcheck";
         /// <summary>Thread "clog" (#91): the host's attack, damage, healing, save and skill-check results in the joined players' combat log.</summary>
         public const string Clog = "clog";
+        /// <summary>Thread "spellcast" (#163, step 2 of #16): relayed spell casts name their metamagic, and the replaying copy casts its own matching spell.</summary>
+        public const string SpellCast = "spellcast";
+        /// <summary>Thread "itemuse" (#146): a refused item use from the inventory window is answered and explained.</summary>
+        public const string ItemAnswers = "itemanswers";
+        /// <summary>Thread "gearowner" (#147): say whose character it is when gear put on it here is taken off again.</summary>
+        public const string GearOwner = "gearowner";
+        /// <summary>#24: the client makes one co-op save at the first quiet moment after losing the host without a goodbye.</summary>
+        public const string Rescue = "rescue";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -5506,9 +5661,14 @@ namespace KingmakerCoop
             F(FrameCost, "Frame cost meter", "both", "times the mod's own work each frame and counts bytes per message type; one log line every 5 minutes, the table in 'Save my logs' (changes nothing in the game; about 1-2 us a frame); off: not measured"),
             F(HostWindows, "Show the other copies' windows", "both", "each copy tells the others when its game stands still in a full-screen window or the Esc menu, or is not in focus; shown on the light and once on screen (report only, nothing is paused); off: not sent and not shown"),
             F(WhoPaused, "Say who paused", "both", "when another player's pause or unpause reaches your game, one line on screen says who (report only); off: only the pause itself"),
+            F(CopyItem, "Copy scrolls and recipes on the host", "both", "a scroll you copy into a spellbook, or a recipe you learn, is copied by the host's game and the learned spell is sent back, so it survives the host's saves and the scroll is used up once; off: copied on your copy only as before (lost with the host's next save)"),
             F(PartyMemory, "Remember who controls whom", "host", "the host keeps a small file per campaign of which player had which characters, and gives them back when that player joins a later session; off: forgotten when hosting stops"),
             F(CastCheck, "Compare spell slots and ability uses", "both", "the state check also lists, per party member, ability uses left, spell slots and known spells that differ from the host's (report only: nothing is corrected or reloaded); off: not compared"),
             F(Clog, "Host's combat log", "both", "the host's attack, damage, healing, saving-throw and skill-check results are written into the joined players' combat log, marked 'on the host' (display only); off: not sent and not written"),
+            F(SpellCast, "Spell casts keep metamagic", "both", "a spell cast with metamagic (Empowered, Quickened, ...) is cast on the host with the same metamagic and spends the same prepared slot; off: the host casts the plain spell as before"),
+            F(ItemAnswers, "Explain refused item use", "both", "an item use from the inventory window that the host does not carry out (not your character, no such item left, in combat, the game said no) is answered on the asker's screen, and a use for another player's character is explained at once and not sent; off: dropped with a log line on the host only"),
+            F(GearOwner, "Say whose gear it is", "both", "when equipment you changed on another player's character is put back, one line on screen says that only its player can change it (display only; it is put back either way); off: only in the log"),
+            F(Rescue, "Save this copy when the host is lost", "client", "when the host's game is lost without a goodbye (a crash, a dead connection) while your copy was in step, your copy makes one co-op save at the first quiet moment, so the newest state survives; off: no save is made"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>
@@ -5727,6 +5887,106 @@ namespace KingmakerCoop
     /// diskmb (free MB where saves go, -1 unknown), os (mac/windows/linux), joiner (1 unless hosting), extra (more
     /// problems from the game layer, newline-separated, for example switched-off features or guard trips).
     /// </summary>
+    /// <summary>
+    /// Issue #150: the game's difficulty options beside another copy's. The game reads them from each computer's own
+    /// settings; loading a save sets them only when that campaign's difficulty is a named one, not "Custom". Game-free:
+    /// the game layer sends "diff" ("key=value;key=value" from Format) and "diffmode" ("custom", "named <name>", or
+    /// "" when no campaign is loaded or it could not be read).
+    /// </summary>
+    public static class DifficultyRules
+    {
+        public const string ValuesKey = "diff", ModeKey = "diffmode", Custom = "custom", NamedPrefix = "named";
+        /// <summary>The option keys in the order shown, each with the words a player sees.</summary>
+        static readonly string[][] Options = {
+            new[] { "enemy", "Enemy difficulty" }, new[] { "stats", "Enemy stat adjustment" }, new[] { "damage", "Damage to party" },
+            new[] { "crits", "Enemy critical hits" }, new[] { "deathdoor", "Death's door" }, new[] { "truedeath", "Dead companions stay dead" },
+            new[] { "restheal", "Rest removes negative effects" }, new[] { "encumbrance", "Weight slows the party" }, new[] { "autolevel", "Auto level up" } };
+
+        /// <summary>The "diff" fact from pairs (key, value, key, value...); ';' and '=' in a value become spaces.</summary>
+        public static string Format(params string[] keyValue)
+        {
+            var parts = new List<string>();
+            for (int i = 0; keyValue != null && i + 1 < keyValue.Length; i += 2)
+                parts.Add((keyValue[i] ?? "").Trim() + "=" + (keyValue[i + 1] ?? "").Replace(';', ' ').Replace('=', ' ').Trim());
+            return string.Join(";", parts.ToArray());
+        }
+
+        public static Dictionary<string, string> Parse(string fact)
+        {
+            var d = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string part in (fact ?? "").Split(';'))
+            {
+                int eq = part.IndexOf('=');
+                if (eq <= 0) continue;
+                d[part.Substring(0, eq).Trim()] = part.Substring(eq + 1).Trim();
+            }
+            return d;
+        }
+
+        static string Label(string key) { foreach (string[] o in Options) if (o[0] == key) return o[1]; return key; }
+        static IEnumerable<string> Keys(Dictionary<string, string> a, Dictionary<string, string> b)
+        {
+            var known = Options.Select(o => o[0]).ToList();
+            return known.Concat(a.Keys.Concat(b.Keys).Where(k => !known.Contains(k)).Distinct().OrderBy(k => k, StringComparer.Ordinal));
+        }
+        static bool IsCustom(string mode) { return mode == Custom; }
+        static bool IsNamed(string mode) { return mode != null && mode.StartsWith(NamedPrefix, StringComparison.Ordinal); }
+        static string ModeWords(string mode)
+        {
+            if (IsCustom(mode)) return "custom";
+            if (IsNamed(mode)) { string n = mode.Substring(NamedPrefix.Length).Trim(); return n == "" ? "a named difficulty" : "named difficulty " + n; }
+            return "no campaign loaded";
+        }
+
+        /// <summary>This copy's own line: the options as they are now. Never a problem on its own.</summary>
+        public static PrecheckLine LocalLine(IDictionary<string, string> v)
+        {
+            var mine = Parse(PrecheckRules.Get(v, ValuesKey));
+            if (mine.Count == 0) return PrecheckLine.Info("Difficulty options: not read");
+            return PrecheckLine.Ok("Difficulty options (" + ModeWords(PrecheckRules.Get(v, ModeKey)) + "): "
+                + string.Join(", ", Keys(mine, mine).Where(k => mine.ContainsKey(k)).Select(k => Label(k) + " " + mine[k]).ToArray()));
+        }
+
+        /// <summary>
+        /// The two copies' options. Same: one OK line. Different with a custom difficulty on either copy (or a mode
+        /// that could not be read): one line to fix naming each option and both values, because no save load will
+        /// make them equal. Different while both campaigns use a named difficulty: information only (loading the
+        /// host's save sets the options to that difficulty). A copy that sent nothing (an older build): one
+        /// information line.
+        /// </summary>
+        public static List<PrecheckLine> CompareLines(IDictionary<string, string> mine, IDictionary<string, string> theirs, string who)
+        {
+            var lines = new List<PrecheckLine>();
+            var a = Parse(PrecheckRules.Get(mine, ValuesKey)); var b = Parse(PrecheckRules.Get(theirs, ValuesKey));
+            if (a.Count == 0 && b.Count == 0) return lines;
+            if (a.Count == 0 || b.Count == 0) { lines.Add(PrecheckLine.Info("Difficulty options could not be compared with " + who + " (not read " + (a.Count == 0 ? "here" : "there") + ")")); return lines; }
+            var differ = new List<string>(); var names = new List<string>();
+            foreach (string k in Keys(a, b))
+            {
+                string x, y;
+                if (!a.TryGetValue(k, out x) || !b.TryGetValue(k, out y) || x == y) continue;   // an option only one build knows is not a difference
+                differ.Add(Label(k) + ": " + x + " here, " + y + " for " + who);
+                names.Add(Label(k).ToLowerInvariant());
+            }
+            string myMode = PrecheckRules.Get(mine, ModeKey), theirMode = PrecheckRules.Get(theirs, ModeKey);
+            if (differ.Count == 0)
+            {
+                lines.Add(PrecheckLine.Ok("Same difficulty options as " + who + (IsCustom(myMode) || IsCustom(theirMode) ? " (custom difficulty: the save does not carry them, keep them the same by hand)" : "")));
+                return lines;
+            }
+            string list = string.Join("; ", differ.ToArray());
+            if (IsNamed(myMode) && IsNamed(theirMode))
+                lines.Add(PrecheckLine.Info("Difficulty options differ now (" + list + "), but both campaigns use a named difficulty (" + ModeWords(myMode) + " here, " + ModeWords(theirMode) + " for " + who
+                    + "): loading the host's save sets the joiner's options to the host's. Check again once everyone is in the host's game"));
+            else
+                lines.Add(PrecheckLine.ToFix("difficulty options differ (" + string.Join(", ", names.ToArray()) + ")",
+                    "Difficulty options differ: " + list + ". Set the same under Options > Difficulty on both computers ("
+                    + (IsCustom(myMode) || IsCustom(theirMode) ? "with a custom difficulty the host's save does not carry them" : "the campaign's difficulty could not be read, so the save may not carry them")
+                    + "; enemies' statistics, walking speed under load, rests and death's door follow each computer's own values)"));
+            return lines;
+        }
+    }
+
     public static class PrecheckRules
     {
         /// <summary>Round trips above this get a warning (ms).</summary>
@@ -5782,6 +6042,7 @@ namespace KingmakerCoop
 
             lines.Add(Get(v, "lang") == "" ? PrecheckLine.Info("Game language: not read") : PrecheckLine.Ok("Game language: " + Get(v, "lang")));
             lines.Add(PrecheckLine.Ok("Turn-based mode: " + Shown(Get(v, "tb")) + "; auto end turn: " + Shown(Get(v, "autoend"))));
+            lines.Add(DifficultyRules.LocalLine(v));   // issue #150
 
             if (Get(v, "botfile") == "1")
                 lines.Add(botRun ? PrecheckLine.Info("Test bot switched on (autotest/enable.txt): a test copy, asked by the bot")
@@ -5849,6 +6110,7 @@ namespace KingmakerCoop
 
             Same(lines, "turn-based mode", Get(mine, "tb"), Get(theirs, "tb"), who, "Options > Game > Turn-based mode");
             Same(lines, "auto end turn", Get(mine, "autoend"), Get(theirs, "autoend"), who, "Options > Game > Auto end turn");
+            lines.AddRange(DifficultyRules.CompareLines(mine, theirs, who));   // issue #150
 
             lines.AddRange(HookcheckRules.CompareLines(mine, theirs, who));   // thread "hookcheck"
             foreach (string f in Lines(Get(theirs, "fix"))) lines.Add(PrecheckLine.ToFix(who + ": " + f, who + "'s copy: " + f));
@@ -6017,7 +6279,7 @@ namespace KingmakerCoop
         Dictionary<string, string> Facts(string ask)
         {
             var v = new Dictionary<string, string>();
-            foreach (string k in new[] { "mod", "build", "protocol", "umm", "lang", "tb", "autoend", "dlc", "dlcwhy" }) v[k] = PrecheckRules.Get(_mine, k);
+            foreach (string k in new[] { "mod", "build", "protocol", "umm", "lang", "tb", "autoend", "dlc", "dlcwhy", DifficultyRules.ValuesKey, DifficultyRules.ModeKey }) v[k] = PrecheckRules.Get(_mine, k);
             foreach (string k in HookcheckRules.FactKeys) v[k] = PrecheckRules.Get(_mine, k);   // thread "hookcheck"
             v["fix"] = PrecheckRules.FixList(_local);
             v["phase"] = _session.Phase.ToString();

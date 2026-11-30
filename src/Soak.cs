@@ -464,7 +464,7 @@ namespace KingmakerCoop
         {
             if (!Active || line == null) return;
             // The bot's own step lines quote results ("fail: ..."); its "run failed:" and "poll failed:" still count.
-            if (line.StartsWith("BOT PASS", StringComparison.Ordinal) || line.StartsWith("BOT FAIL", StringComparison.Ordinal) || line.StartsWith("BOT step", StringComparison.Ordinal)) return;
+            if (line.StartsWith("BOT PASS", StringComparison.Ordinal) || line.StartsWith("BOT FAIL", StringComparison.Ordinal) || line.StartsWith("BOT SKIP", StringComparison.Ordinal) || line.StartsWith("BOT step", StringComparison.Ordinal)) return;
             bool ex = IsException(line), fail = !ex && IsFailure(line);
             if (!ex && !fail) return;
             lock (Lock)
