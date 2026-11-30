@@ -1,0 +1,342 @@
+// Thread "life" (issue #46): a fake game with the real game's save and loading windows (InGame false for seconds), on an
+// in-memory link and a simulated clock. No ports, no threads, no sleeps: the suite needs neither the lock nor a port range.
+// - MemLink: a two-ended in-memory ITransport (with ISendLanes), wrapped in LagTransport on the simulated clock;
+// - LifeGame: RecoverFakeGame whose saves take SaveSeconds and loads/area changes take LoadSeconds of "not in a game";
+// - LifeRig.Step: each copy updated at its own frame rate, dt capped at 1 s as Main.OnUpdate does, with host hitches;
+// - flows a-e of the issue. A check that fails today because of an open bug is written Known("#N", ...): it prints
+//   KNOWN and does not count as a failure; once the bug is fixed it prints "now passes" so it can become a Check.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using KingmakerCoop;
+using KingmakerCoop.Net;
+
+/// <summary>One end of an in-memory link. The host sees the client as connection 1, the client sees the host as connection 0.
+/// OtherConn is the id the other end uses for this end.</summary>
+class MemLink : ITransport, ISendLanes
+{
+    public MemLink Other; public int OtherConn; public bool Up = true;
+    public readonly Queue<NetEvent> In = new Queue<NetEvent>();
+    public int Sent;
+    public int ConnectionCount { get { return Up ? 1 : 0; } }
+    public void Poll() { }
+    public bool TryDequeue(out NetEvent e) { if (In.Count > 0) { e = In.Dequeue(); return true; } e = null; return false; }
+    public void Send(int conn, byte[] payload) { if (!Up) return; Sent++; Other.In.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = OtherConn, Data = (byte[])payload.Clone() }); }
+    public void SendBulk(int conn, byte[] payload) { Send(conn, payload); }
+    public long BulkBytesWaiting(int conn) { return 0; }
+    public void Disconnect(int conn)
+    {
+        if (!Up) return;
+        Up = false; Other.Up = false;
+        Other.In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = OtherConn });
+        In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = Other.OtherConn });   // this end's own id for the other
+    }
+    public void Dispose() { Disconnect(0); }
+    /// <summary>[0] the host end, [1] the client end; each gets its Connected event.</summary>
+    public static MemLink[] Pair()
+    {
+        var h = new MemLink(); var c = new MemLink();
+        h.Other = c; c.Other = h; h.OtherConn = 0; c.OtherConn = 1;
+        h.In.Enqueue(new NetEvent { Kind = NetEventKind.Connected, ConnId = 1 });
+        c.In.Enqueue(new NetEvent { Kind = NetEventKind.Connected, ConnId = 0 });
+        return new[] { h, c };
+    }
+}
+
+/// <summary>A fake game with the real game's lifecycle: a save is a loading process (not in a game, the file written at
+/// its end); a save load and an area change are a loading screen of LoadSeconds, the new area showing at the end.</summary>
+class LifeGame : RecoverFakeGame, IGame
+{
+    public static double Clock;
+    public double SaveSeconds = 4, LoadSeconds = 10;
+    double _saveEnds = -1, _loadEnds = -1;
+    string _pendingArea;
+    public int PausesOn, PausesOff;
+    /// <summary>Game calls the session made while this copy was not in a game, by name.</summary>
+    public readonly Dictionary<string, int> CallsOut = new Dictionary<string, int>();
+    public LifeGame(string n) : base(n) { }
+
+    bool Saving { get { return _saveEnds >= 0 && Clock < _saveEnds; } }
+    bool Loading { get { return _loadEnds >= 0 && Clock < _loadEnds; } }
+    void Finish()
+    {
+        if (_saveEnds >= 0 && Clock >= _saveEnds)
+        {
+            _saveEnds = -1;
+            File.WriteAllBytes(Path.Combine(SaveFolder, "Auto_" + SavesStarted + ".zks"), System.Text.Encoding.UTF8.GetBytes("area:" + base.AreaId));
+        }
+        if (_loadEnds >= 0 && Clock >= _loadEnds) { _loadEnds = -1; if (_pendingArea != null) base.AreaId = _pendingArea; _pendingArea = null; }
+    }
+    void Note(string call) { if (!InGame) { int n; CallsOut.TryGetValue(call, out n); CallsOut[call] = n + 1; } }
+    public int Out(params string[] calls) { int n = 0; foreach (string c in calls) { int k; if (CallsOut.TryGetValue(c, out k)) n += k; } return n; }
+
+    public new bool InGame { get { Finish(); return !Saving && !Loading && base.InGame; } }
+    public new string AreaId { get { Finish(); return base.AreaId; } }
+    public new bool SaveInProgress { get { Finish(); return Saving; } }
+    public new bool Paused { get { return base.Paused; } set { if (value != base.Paused) { if (value) PausesOn++; else PausesOff++; } base.Paused = value; } }
+    public new bool BeginSave()
+    {
+        if (Saving || Loading || !CanSave) return false;
+        SavesStarted++;
+        if (SaveSeconds <= 0) { File.WriteAllBytes(Path.Combine(SaveFolder, "Auto_" + SavesStarted + ".zks"), System.Text.Encoding.UTF8.GetBytes("area:" + base.AreaId)); return true; }
+        _saveEnds = Clock + SaveSeconds;
+        return true;
+    }
+    public new bool LoadSave(string path)
+    {
+        if (!base.LoadSave(path)) return false;
+        string text = System.Text.Encoding.UTF8.GetString(LoadedBytes ?? new byte[0]);
+        _pendingArea = text.StartsWith("area:") ? text.Substring(5) : null;
+        _loadEnds = Clock + LoadSeconds;
+        return true;
+    }
+    /// <summary>The player goes through an exit: a loading screen, then the new area.</summary>
+    public void ChangeArea(string area) { _pendingArea = area; _loadEnds = Clock + LoadSeconds; }
+    /// <summary>A loading screen of its own, same area (a client reloading, a slow area load).</summary>
+    public void LoadFor(double seconds) { _pendingArea = null; _loadEnds = Clock + seconds; }
+
+    public new void Execute(CommandMsg c) { Note("Execute"); base.Execute(c); }
+    public new void ApplySnapshot(List<UnitSnapshot> u) { Note("ApplySnapshot"); base.ApplySnapshot(u); }
+    public new void ApplyInventory(InventoryState h, ICollection<string> keep, bool keepGold) { Note("ApplyInventory"); base.ApplyInventory(h, keep, keepGold); }
+    public new int ApplyFlags(Dictionary<string, string> f) { Note("ApplyFlags"); return base.ApplyFlags(f); }
+    public new void ApplyEquipment(string unit, List<string> slots) { Note("ApplyEquipment"); base.ApplyEquipment(unit, slots); }
+    public new int TakeLoot(string id, int count) { Note("TakeLoot"); return base.TakeLoot(id, count); }
+}
+
+/// <summary>A host and one client on a MemLink with lag, stepped on the simulated clock at their own frame rates.</summary>
+sealed class LifeRig
+{
+    public const double Tick = 1.0 / 480;
+    public readonly LifeGame HG, CG;
+    public readonly Session H, C;
+    public double T;                       // seconds since the rig was made
+    public double HostFps = 60, ClientFps = 60, HitchEvery, HitchSeconds;
+    double _hNext, _cNext, _hLast, _cLast;
+    public readonly List<string> ClientPhases = new List<string>();
+    public double InStepWhileApart, LongestInStepWhileApart;
+    double _apartSince = -1;
+    public Action EachTick;
+
+    public LifeRig(double lagEachWay = 0.05, double saveSeconds = 4, double loadSeconds = 10, int seed = 1)
+    {
+        HG = new LifeGame("h") { SaveSeconds = saveSeconds, LoadSeconds = loadSeconds };
+        CG = new LifeGame("c") { SaveSeconds = saveSeconds, LoadSeconds = loadSeconds };
+        H = new Session(HG); C = new Session(CG);
+        MemLink[] pair = MemLink.Pair();
+        H.StartHost(new LagTransport(pair[0], lagEachWay, 0, 0, () => LifeGame.Clock, seed), "H", "hosting");
+        C.Join(new LagTransport(pair[1], lagEachWay, 0, 0, () => LifeGame.Clock, seed + 1), "C", "joining");
+    }
+
+    /// <summary>No host frames for this long from now (a hitch: a long frame, a window dragged, a slow save).</summary>
+    public void Hitch(double seconds) { _hNext = T + seconds; }
+
+    public void Step(double seconds)
+    {
+        double end = T + seconds;
+        while (T < end)
+        {
+            T += Tick; LifeGame.Clock += Tick;
+            if (T >= _hNext)
+            {
+                H.Update((float)Math.Min(T - _hLast, 1.0)); _hLast = T; _hNext = T + 1 / HostFps;
+                if (HitchEvery > 0 && Math.Floor(T / HitchEvery) != Math.Floor((T - 1 / HostFps) / HitchEvery)) _hNext = T + HitchSeconds;
+            }
+            if (T >= _cNext) { C.Update((float)Math.Min(T - _cLast, 1.0)); _cLast = T; _cNext = T + 1 / ClientFps; }
+            string p = C.Phase.ToString();
+            if (ClientPhases.Count == 0 || ClientPhases[ClientPhases.Count - 1] != p) ClientPhases.Add(p);
+            bool apart = C.Phase == SessionPhase.InStep && HG.AreaId != CG.AreaId;
+            if (apart) { InStepWhileApart += Tick; if (_apartSince < 0) _apartSince = T; LongestInStepWhileApart = Math.Max(LongestInStepWhileApart, T - _apartSince); }
+            else _apartSince = -1;
+            if (EachTick != null) EachTick();
+        }
+    }
+
+    public bool Until(Func<bool> done, double seconds) { double end = T + seconds; while (!done() && T < end) Step(0.05); return done(); }
+
+    public IEnumerable<string> Logs { get { return HG.Logs.Concat(CG.Logs); } }
+    public int LostLines { get { return Logs.Count(l => l.Contains("no word from the host") || l.Contains("lost the connection") || l.Contains(" is lost") || l.Contains("counts as lost")); } }
+    public void Stop() { H.Stop(); C.Stop(); }
+}
+
+static class LifeTest
+{
+    static int failed, known;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[life] " + what); if (!ok) failed++; }
+    /// <summary>A check that an open bug makes fail today: KNOWN, not a failure. When it passes it says so, to be made a Check.</summary>
+    static void Known(string issue, bool ok, string what)
+    {
+        if (ok) Console.WriteLine("ok   [life] " + what + " (" + issue + " now passes: make this a Check)");
+        else { Console.WriteLine("KNOWN [life] " + issue + ": " + what); known++; }
+    }
+
+    struct Profile { public string Name; public double HostFps, ClientFps, HitchEvery, HitchSeconds; }
+    static readonly Profile[] Profiles =
+    {
+        new Profile { Name = "60/60", HostFps = 60, ClientFps = 60 },
+        new Profile { Name = "60/5", HostFps = 60, ClientFps = 5 },
+        new Profile { Name = "5/5", HostFps = 5, ClientFps = 5 },
+        new Profile { Name = "60/60 hitch 3s/20s", HostFps = 60, ClientFps = 60, HitchEvery = 20, HitchSeconds = 3 },
+    };
+    static LifeRig Rig(Profile p, double saveSeconds = 4)
+    {
+        var r = new LifeRig(saveSeconds: saveSeconds) { HostFps = p.HostFps, ClientFps = p.ClientFps, HitchEvery = p.HitchEvery, HitchSeconds = p.HitchSeconds };
+        return r;
+    }
+
+    public static int Run()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        double simulated = 0;
+        try
+        {
+            simulated += Link();
+            foreach (Profile p in Profiles) simulated += SaveWhileOrdering(p, 4);
+            simulated += SaveWhileOrdering(Profiles[0], 0);
+            foreach (Profile p in Profiles) simulated += Travel(p);
+            foreach (Profile p in Profiles) simulated += ClientLoads(p);
+            simulated += LongPause();
+        }
+        catch (Exception ex) { Check(false, "no exception: " + ex); }
+        Console.WriteLine((failed == 0 ? "LIFE PASSED" : "LIFE: " + failed + " FAILED") + (known > 0 ? ", " + known + " KNOWN" : "")
+            + " (" + (int)simulated + " simulated s in " + watch.ElapsedMilliseconds + " ms, no ports)");
+        return failed;
+    }
+
+    static double Link()
+    {
+        MemLink[] p = MemLink.Pair();
+        NetEvent e;
+        bool hc = p[0].TryDequeue(out e) && e.Kind == NetEventKind.Connected && e.ConnId == 1;
+        bool cc = p[1].TryDequeue(out e) && e.Kind == NetEventKind.Connected && e.ConnId == 0;
+        p[1].Send(0, new byte[] { 1, 2 });
+        bool data = p[0].TryDequeue(out e) && e.Kind == NetEventKind.Data && e.ConnId == 1 && e.Data.Length == 2;
+        p[0].Disconnect(1);
+        bool gone = p[1].TryDequeue(out e) && e.Kind == NetEventKind.Disconnected && p[1].ConnectionCount == 0;
+        Check(hc && cc && data && gone, "the in-memory link: Connected on both ends, data to the other end, Disconnect reaches the other end");
+        return 0;
+    }
+
+    /// <summary>Flow a (and d): a ready save every 30 s while the client orders its character every 0.5 s.</summary>
+    static double SaveWhileOrdering(Profile p, double saveSeconds)
+    {
+        string tag = "a " + p.Name + (saveSeconds <= 0 ? " instant saves" : "") + ": ";
+        LifeRig r = Rig(p, saveSeconds);
+        r.H.AutoSendSaves = false; r.H.ReadySaveMinutes = 0.5;
+        bool welcomed = r.Until(() => r.C.Welcomed, 10);
+        r.H.Assign("u-amiri", r.C.LocalId);
+        r.Step(3);
+        int sent = 0, cancelled = 0, notMine = 0; string firstCancel = null;
+        double next = 0;
+        r.EachTick = () =>
+        {
+            if (r.C.OwnerOf("u-amiri") != r.C.LocalId) notMine++;
+            if (r.T < next) return;
+            next = r.T + 0.5; sent++;
+            if (!r.C.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = (float)r.T }))
+            { cancelled++; if (firstCancel == null) firstCancel = "t=" + r.T.ToString("0.0") + " " + r.C.LastVerdict; }
+        };
+        r.Step(120);
+        r.EachTick = null;
+        r.Step(3);
+        int ran = r.HG.Executed.Count(c => c.UnitId == "u-amiri"), dropped = sent - cancelled - ran;
+        Check(welcomed && r.HG.SavesStarted >= (saveSeconds > 0 ? 3 : 3), tag + "joined, and the host made its ready saves (" + r.HG.SavesStarted + ")");
+        Check(cancelled == 0, tag + "none of the client's orders cancelled on the client during the host's saves (#42): " + cancelled + " of " + sent + (firstCancel != null ? ", first " + firstCancel : ""));
+        Check(notMine == 0, tag + "the client owns its character throughout (#42): " + (notMine * LifeRig.Tick).ToString("0.0") + " s not");
+        if (saveSeconds > 0) Known("#23", dropped == 0, tag + "no order dropped on the host while it saves: " + dropped + " of " + sent + " dropped");
+        else Check(dropped == 0, tag + "with saves that take no time, no order is dropped (" + dropped + " of " + sent + "): the #23 count depends on the save window");
+        Check(r.C.Phase == SessionPhase.InStep && r.LostLines == 0, tag + "in step at the end, and nobody counted as lost (" + r.C.Phase + ", " + r.LostLines + " lost lines)");
+        r.Stop();
+        return r.T;
+    }
+
+    /// <summary>Flow b (and d, e): the host travels; the client follows through the host's save.</summary>
+    static double Travel(Profile p)
+    {
+        string tag = "b " + p.Name + ": ";
+        LifeRig r = Rig(p);
+        r.H.ReadySaveMinutes = 0;
+        bool joined = r.Until(() => r.C.Welcomed && r.C.Phase == SessionPhase.InStep, 15);
+        r.Step(5);
+        int pausesOn = r.HG.PausesOn, pausesOff = r.HG.PausesOff;
+        r.ClientPhases.Clear(); r.ClientPhases.Add(r.C.Phase.ToString());
+        // The client keeps ordering its character; the ones given while the host is already in the new area are marked.
+        r.H.Assign("u-amiri", r.C.LocalId);
+        double next = 0; int apartOrders = 0;
+        r.EachTick = () =>
+        {
+            if (r.T < next) return;
+            next = r.T + 0.5;
+            bool apart = r.HG.AreaId == "Camp" && r.CG.AreaId != "Camp" && r.CG.InGame;
+            if (apart) apartOrders++;
+            r.C.OnLocalCommand("u-amiri", new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = apart ? 9999 : 1 });
+        };
+        r.HG.ChangeArea("Camp");
+        r.Step(100);
+        r.EachTick = null;
+        int crossed = r.HG.Executed.Count(c => c.UnitId == "u-amiri" && c.X == 9999);
+        var seq = r.ClientPhases;
+        string shown = string.Join(" -> ", seq.ToArray());
+        int iOther = seq.IndexOf("OtherArea");
+        int iLoad = seq.FindIndex(Math.Max(0, iOther), x => x == "ReceivingSave" || x == "LoadingHostSave");
+        int iSettle = iLoad < 0 ? -1 : seq.IndexOf("Settling", iLoad);
+        int iStep = iSettle < 0 ? -1 : seq.IndexOf("InStep", iSettle);
+        Check(joined && iOther > 0 && iLoad > iOther && iSettle > iLoad && iStep > iSettle && seq.Last() == "InStep" && r.CG.AreaId == "Camp" && r.CG.Loads == 1,
+            tag + "the client goes OtherArea -> ReceivingSave/LoadingHostSave -> Settling -> InStep and loads once (" + shown + "; " + r.CG.Loads + " load, area " + r.CG.AreaId + ")");
+        Check(!seq.Skip(Math.Max(0, iOther)).Take(Math.Max(0, iStep - iOther)).Contains("InStep"), tag + "never in step between leaving the area and settling in the new one (#42's second symptom)");
+        Check(r.LongestInStepWhileApart < 2.0, tag + "never InStep while the areas differ for longer than a report takes (2 s): longest " + r.LongestInStepWhileApart.ToString("0.00") + " s");
+        Known("#36", crossed == 0, tag + "no order the client gave in the old area runs on the host in the new one: " + crossed + " of " + apartOrders + " ran");
+        int settled = 0;
+        for (int i = 1; i < seq.Count; i++) if (seq[i] == "InStep" && seq[i - 1] == "Settling") settled++;
+        Check(settled == 1, tag + "settling ends once for the one arrival (" + settled + ")");
+        Check(r.HG.PausesOn - pausesOn == 1 && r.HG.PausesOff - pausesOff == 1 && !r.HG.Paused, tag + "the host pauses once while the client loads and unpauses once (" + (r.HG.PausesOn - pausesOn) + " on, " + (r.HG.PausesOff - pausesOff) + " off)");
+        Check(r.LostLines == 0 && r.H.PlayerCount == 2, tag + "nobody counted as lost (" + r.LostLines + " lines, " + r.H.PlayerCount + " players)");
+        r.Stop();
+        return r.T;
+    }
+
+    /// <summary>Flow c (and d): the client is on a loading screen for 10 s while the host keeps playing.</summary>
+    static double ClientLoads(Profile p)
+    {
+        string tag = "c " + p.Name + ": ";
+        LifeRig r = Rig(p);
+        r.H.ReadySaveMinutes = 0;
+        bool joined = r.Until(() => r.C.Welcomed && r.C.Phase == SessionPhase.InStep, 15);
+        r.Step(5);
+        double next = 0;
+        r.EachTick = () => { if (r.T >= next) { next = r.T + 0.5; r.H.OnLocalCommand("u-main", new CommandMsg { UnitId = "u-main", Kind = CommandKind.Move, HasPoint = true, X = (float)r.T }); r.HG.Flags["f-" + (int)r.T] = "1"; } };
+        r.CG.LoadFor(10);
+        r.Step(10);
+        int during = r.CG.Out("Execute", "ApplySnapshot", "ApplyFlags", "ApplyInventory", "ApplyEquipment", "TakeLoot");
+        string calls = string.Join(", ", r.CG.CallsOut.Select(k => k.Key + "=" + k.Value).ToArray());
+        r.Step(30);
+        r.EachTick = null;
+        r.Step(10);
+        Check(joined && during == 0, tag + "no game call on the loading client (" + (calls == "" ? "none" : calls) + ")");
+        Check(r.C.Phase == SessionPhase.InStep && r.LostLines == 0, tag + "in step afterwards, nobody lost (" + r.C.Phase + ", " + r.LostLines + " lost lines)");
+        r.Stop();
+        return r.T;
+    }
+
+    /// <summary>Flow e: a long pause. The session's timers run on real time, so checks go on while the game stands still
+    /// (the "timers on game time" fault of 2026-11-27), and the unpause reaches the other copy.</summary>
+    static double LongPause()
+    {
+        string tag = "e pause: ";
+        LifeRig r = new LifeRig();
+        r.H.ReadySaveMinutes = 0;
+        bool joined = r.Until(() => r.C.Welcomed && r.C.Phase == SessionPhase.InStep, 15);
+        r.Step(5);
+        r.CG.Paused = true;
+        bool hostPaused = r.Until(() => r.HG.Paused, 3);
+        r.Step(60);
+        bool stillInStep = r.C.Phase == SessionPhase.InStep && r.HG.Paused && r.CG.Paused;
+        r.HG.Paused = false;
+        bool clientUnpaused = r.Until(() => !r.CG.Paused, 3);
+        r.Step(5);
+        Check(joined && hostPaused && stillInStep && clientUnpaused && r.LostLines == 0,
+            tag + "the client's pause reaches the host, a minute paused stays in step with nobody lost, the host's unpause reaches the client (" + hostPaused + ", " + stillInStep + ", " + clientUnpaused + ", " + r.LostLines + " lost lines)");
+        r.Stop();
+        return r.T;
+    }
+}
