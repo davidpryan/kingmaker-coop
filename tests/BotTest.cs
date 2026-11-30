@@ -137,6 +137,7 @@ static class BotTest
         { "glide", "no bot action looks at how a correction moved" },
         { "clock", "no bot action compares the game clocks" },
         { "settle", "part of every state check; no scenario switches it" },
+        { "quietsample", "only how often the state summary is read; no bot action counts the readings" },
         { "itemstate", "itemstate-* actions exist, no scenario uses them" },
         { "portraits", "the portraits action exists, no scenario uses it" },
         { "dlcitems", "needs two copies with different DLC" },

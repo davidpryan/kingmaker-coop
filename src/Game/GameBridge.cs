@@ -214,9 +214,11 @@ namespace KingmakerCoop
             try { ActivityTick(session); } catch (Exception ex) { Once("activity-tick", "Co-op: window and menu watcher failed: " + ex.Message); }   // thread "activity" (#55)
             try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
             try { TravelsaveTick(session); } catch (Exception ex) { Once("travelsave-tick", "Co-op: travel-save line failed: " + ex.Message); }   // thread "travelsave" (#187)
+            OnesidedTick();   // thread "onesided" (#194)
             try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
             try { FeedbackLinesTick(); } catch (Exception ex) { Once("feedback-lines-tick", "Co-op: a line waiting for the screen was not shown: " + ex.Message); }   // #160
+            try { SpellprepTick(session); } catch (Exception ex) { Once("spellprep-tick", "Co-op: spellprep: your prepared spells are not sent to the host: " + ex.Message); }   // thread "spellprep" (#198)
             try { ClogTick(session); } catch (Exception ex) { Once("clog-tick", "Co-op: clog: the host's results are not sent to the others' combat log: " + ex.Message); }   // thread "clog" (#91)
             Framecost.Lap(FcNotices, ref _fc);   // #156: the notice lines have their own slot
             bool inGame = InGame;
@@ -247,6 +249,7 @@ namespace KingmakerCoop
             try { PartsTick(session); } catch (Exception ex) { PartsSay("tick-failed", "Co-op: area part watcher failed: " + ex.Message); } Framecost.Lap(FcParts, ref _fc);
             try { DlcsaveTick(session); } catch (Exception ex) { Once("dlcsave-tick", "Co-op: DLC comparison failed: " + ex.Message); } Framecost.Lap(FcDlcsave, ref _fc);
             try { AutonomyTick(); } catch (Exception ex) { Once("autonomy-tick", "Co-op: client-autonomy log failed: " + ex.Message); } Framecost.Lap(FcAutonomy, ref _fc);
+            try { BotspawnTick(); } catch (Exception) { }   // test bot only (#179): nothing unless the bot spawned a unit
             try { LootTick(dt); } catch (Exception ex) { LootSay("tick", "loot list watcher failed: " + ex.Message); } Framecost.Lap(FcLoot, ref _fc);
             try { LootwinTick(dt); } catch (Exception ex) { LootwinSay("tick", "loot bag and loot window watcher failed: " + ex.Message); } Framecost.Lap(FcLootwin, ref _fc);
             try { ItemstateTick(dt); } catch (Exception ex) { Once("itemstate-tick", "Co-op: item state watcher failed: " + ex.Message); } Framecost.Lap(FcItemstate, ref _fc);
@@ -308,6 +311,7 @@ namespace KingmakerCoop
             var manager = Game.Instance.Player.UnlockableFlags;
             int changed = 0;
             List<string> copied = null, cleared = null;
+            _flagsigApplies++;   // #155: what GetFlags adds for missing blueprints may change here
             DlcsaveBeginFlags();
             // Set what the host has...
             foreach (var kv in wanted)
@@ -352,7 +356,7 @@ namespace KingmakerCoop
             d["xp"] = inv.Xp.ToString();
             d["items.kinds"] = inv.Items.Count.ToString();
             d["items.total"] = inv.Items.Values.Sum().ToString();
-            d["items.print"] = Fingerprint(inv.Items.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + ":" + kv.Value));
+            d["items.print"] = QuietItemsPrint(inv.Items);   // #155: sorted and joined again only when the items changed
 
             AuditItemKeys(d);
             AuditUnitKeys(d);   // units.dead, units.inCombat, units.combatDamage, info.units.*
@@ -365,14 +369,7 @@ namespace KingmakerCoop
             d["story.levels"] = (PartyLevelSum - LevelUpsAwaitingHost()).ToString();
             d["story.party"] = Fingerprint(player.ControllableCharacters.Select(u => u.UniqueId).OrderBy(x => x, StringComparer.Ordinal));
             d["story.roster"] = Fingerprint(player.AllCharacters.Select(u => u.UniqueId).OrderBy(x => x, StringComparer.Ordinal));
-            var quests = new List<string>();
-            foreach (var quest in player.QuestBook.Quests)
-            {
-                quests.Add(quest.Blueprint.AssetGuid + "=" + quest.State);
-                foreach (var objective in quest.Objectives) quests.Add(objective.Blueprint.AssetGuid + "=" + objective.State);
-            }
-            quests.Sort(StringComparer.Ordinal);
-            d["story.quests"] = quests.Count + ":" + Fingerprint(quests);
+            d["story.quests"] = QuietQuestsPrint(player.QuestBook);   // #155: listed and sorted again only when a quest or objective changed
             d["story.flags"] = FlagsigDigest(player.UnlockableFlags.UnlockedFlags);   // rebuilt only when the flags changed (issue #20)
 #if !COOP_STUBS
             d["story.kingdom"] = KingdomPrint();
@@ -1700,6 +1697,7 @@ namespace KingmakerCoop
             if (FeedbackMessage(topic, v, fromPlayer)) return;
             if (TogglesMessage(topic, v, fromPlayer)) return;
             if (CopyitemMessage(topic, v, fromPlayer)) return;   // thread "copyitem" (#90)
+            if (SpellprepMessage(topic, v, fromPlayer)) return;   // thread "spellprep" (#198)
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
             if (topic.StartsWith("vendor.", StringComparison.Ordinal)) { OnVendorMessage(topic, v, fromPlayer); return; }
             if (topic.StartsWith("vendorprice.", StringComparison.Ordinal)) { VendorpriceMessage(topic, v, fromPlayer); return; }
@@ -1721,6 +1719,7 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             if (topic == "summon") { OnHostSummon(v); return; }
             if (topic == "botspawn") { OnBotspawn(v); return; }   // test bot only (#141)
+            if (topic == "botspawn.state") { OnBotspawnState(v, fromPlayer); return; }   // test bot only (#179)
 #endif
 #if !COOP_STUBS
             if (OnGapMessage(topic, v, fromPlayer)) return;
@@ -2668,6 +2667,7 @@ namespace KingmakerCoop
             { string clog = ClogBotAction(w, session); if (clog != null) return clog; }   // thread "clog" (#91)
             { string logfile = LogfileBotAction(w); if (logfile != null) return logfile; }   // thread "logfile" (#153)
             { string spellcast = SpellcastBotAction(w, session); if (spellcast != null) return spellcast; }   // thread "spellcast" (#163)
+            { string spellprep = SpellprepBotAction(w, session); if (spellprep != null) return spellprep; }   // thread "spellprep" (#198)
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;
@@ -2783,7 +2783,7 @@ namespace KingmakerCoop
                     lines.Add(u.CharacterName + " " + (u.Position - me.Position).magnitude.ToString("0", invariant) + "m" + (click != null ? " " + click.GetType().Name : "") + (stock > 0 ? " stock=" + stock : "") + (me.IsEnemy(u) ? " ENEMY" : ""));
                     if (lines.Count >= 14) break;
                 }
-                return "ok: " + (lines.Count == 0 ? "nobody here offers a conversation or goods" : string.Join("; ", lines.ToArray()));
+                return "ok: " + (lines.Count == 0 ? "nobody here offers a conversation or goods" : string.Join("; ", lines.ToArray())) + BotspawnNote();   // #179: a spawned unit that is made but not in the game says so
             }
             if (w[0] == "regen") return BotRegen(w);
             { string local = BotLocal(w, session); if (local != null) return local; }

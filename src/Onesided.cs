@@ -28,8 +28,11 @@ namespace KingmakerCoop
     {
         public double SettleSeconds = 10;
         public int MinSightings = 2;
-        /// <summary>A longer gap between two looks is a loading screen or a stall, not game time: it adds this much at most.</summary>
-        public double MaxStep = 2;
+        /// <summary>
+        /// A longer gap between two looks is a loading screen or a stall, not game time: it adds this much at most.
+        /// Longer than the gap between two state checks: while nothing changes the summary is read once per check (#155).
+        /// </summary>
+        public double MaxStep = 30;
         public const int NamesShown = 3;
 
         sealed class Seen { public double Since; public int Sightings; public string Name; public bool HostOnly; public string Excuse; }
