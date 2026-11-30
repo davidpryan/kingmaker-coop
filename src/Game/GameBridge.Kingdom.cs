@@ -45,7 +45,7 @@ namespace KingmakerCoop
 
 #if !COOP_STUBS
         const int KingdomMaxFinishedSent = 1000;   // the history is trimmed to about eight when the kingdom is managed normally
-        static readonly System.Reflection.MethodInfo KingdomUnrestSetter = typeof(KingdomState).GetProperty("Unrest").GetSetMethod(true);
+        static readonly System.Reflection.MethodInfo KingdomUnrestSetter = HookcheckSetter(() => typeof(KingdomState).GetProperty("Unrest"));   // null-safe: a static initializer that throws stops the whole mod
 
         static List<string> KingdomFinishedIds(KingdomState k)
         {

@@ -285,6 +285,7 @@ namespace KingmakerCoop
             _bridge.Session = _session;
             _bridge.SwitchesStart(System.IO.Path.Combine(modEntry.Path, "switches.txt"));   // thread "switches": read before any hook can run
             GameBridge.GuardSetup(modEntry.Path, _session, text => modEntry.Logger.Log(text));
+            GameBridge.HookcheckStart(modEntry.Path, text => _bridge.Log(text));   // thread "hookcheck": before any hook, after the switches
             _saveFolderDone = false; GameBridge.SaveFolderOverride = null;
             _bot = new TestBot(modEntry.Path, () =>
             {
@@ -299,6 +300,67 @@ namespace KingmakerCoop
             // and the window shows how many of them took.
             _hookErrors.Clear(); _hooksInstalled = 0; _hooksWanted = 0;
             HarmonyInstance harmony = _harmony = HarmonyInstance.Create(modEntry.Info.Id);
+            Safely("InstallCoreHooks", () => InstallCoreHooks(harmony));   // hookcheck: own methods, so a game type missing in a new build cannot stop Load
+#if !COOP_STUBS
+            Safely("InstallGapHooks", () => InstallGapHooks(harmony));
+            Safely("InstallAutonomyHooks", () => InstallAutonomyHooks(harmony));
+            Safely("InstallVendorHooks", () => InstallVendorHooks(harmony));
+            Safely("InstallRecoverHooks", () => InstallRecoverHooks(harmony));
+            Safely("InstallTurnsHooks", () => InstallTurnsHooks(harmony));
+            Safely("InstallTbmoreHooks", () => InstallTbmoreHooks(harmony));
+            Safely("InstallTrapsHooks", () => InstallTrapsHooks(harmony));
+            Safely("InstallSeenHooks", () => InstallSeenHooks(harmony));
+            Safely("InstallPartsHooks", () => InstallPartsHooks(harmony));
+            Safely("InstallLanesHooks", () => InstallLanesHooks(harmony));
+            Safely("InstallConfirmHooks", () => InstallConfirmHooks(harmony));
+            Safely("InstallPlayersHooks", () => InstallPlayersHooks(harmony));
+            Safely("InstallLocalHooks", () => InstallLocalHooks(harmony));
+            Safely("InstallStashHooks", () => InstallStashHooks(harmony));
+            Safely("InstallIdsHooks", () => InstallIdsHooks(harmony));
+            Safely("InstallLootwinHooks", () => InstallLootwinHooks(harmony));
+#endif
+            Safely("InstallNetHooks", () => InstallNetHooks(harmony));
+            Safely("InstallLeaveHooks", () => InstallLeaveHooks(harmony));
+            Safely("InstallPrecheckHooks", () => InstallPrecheckHooks(harmony));
+            Safely("InstallCoreLateHooks", () => InstallCoreLateHooks(harmony));
+
+            modEntry.Logger.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted);
+            try { _bridge.LogEnvironment(modEntry.Info.Version); _bridge.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted); }
+            catch (Exception ex) { modEntry.Logger.Log("Could not write the environment to the log: " + ex.Message); }
+
+            TrySteam();
+
+            modEntry.OnToggle = OnToggle;
+            modEntry.OnUpdate = OnUpdate;
+            modEntry.OnGUI = OnGUI;
+            modEntry.OnUnload = OnUnload;
+            return true;
+        }
+
+        /// <summary>
+        /// Lets Unity Mod Manager's Reload button swap in a new build without restarting the game:
+        /// leave any session and take every hook back out, so the new copy starts clean.
+        /// </summary>
+        static bool OnUnload(UnityModManager.ModEntry modEntry)
+        {
+            try
+            {
+                _bridge.Log("Unloading for a reload");
+                Application.quitting -= OnQuitting;
+                _session.Stop();
+                RecoverUnload();
+                if (_harmony != null) _harmony.UnpatchAll(modEntry.Info.Id);
+            }
+            catch (Exception ex) { modEntry.Logger.Log("Unload failed: " + ex); }
+            _enabled = false;
+            return true;
+        }
+
+        #region hookcheck
+        /// <summary>The hooks that used to sit in Load itself (orders, outcomes, conversations, vendors, saves). In their own
+        /// method so a game type that a new game build no longer has fails this method only, not the whole load.</summary>
+        static void InstallCoreHooks(HarmonyInstance harmony)
+        {
             // The game's public Run(cmd) only forwards to an internal Run(cmd, fromQueue, doNotClearQueue), which is
             // also what starts queued orders. Hooking the inner one catches both; the outer one is the fallback.
             if (!Hook(harmony, "unit orders, inner", typeof(UnitCommands), "Run", new[] { typeof(UnitCommand), typeof(bool), typeof(bool) }, "RunPrefix", true))
@@ -317,27 +379,11 @@ namespace KingmakerCoop
             Hook(harmony, "save folder, list refresh", saves, "UpdateSaveListAsync", new Type[0], "NothingPrefix", true, "SaveListFix");
             Hook(harmony, "save folder, list task", saves, "UpdateSaveListTask", new Type[0], "SaveListFix", true);
             Hook(harmony, "save folder, new saves", saves, "PrepareSave", new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "NothingPrefix", true, "NewSaveFix");
-#if !COOP_STUBS
-            InstallGapHooks(harmony);
-            InstallAutonomyHooks(harmony);
-            InstallVendorHooks(harmony);
-            InstallRecoverHooks(harmony);
-            InstallTurnsHooks(harmony);
-            InstallTbmoreHooks(harmony);
-            InstallTrapsHooks(harmony);
-            InstallSeenHooks(harmony);
-            InstallPartsHooks(harmony);
-            InstallLanesHooks(harmony);
-            InstallConfirmHooks(harmony);
-            InstallPlayersHooks(harmony);
-            InstallLocalHooks(harmony);
-            InstallStashHooks(harmony);
-            InstallIdsHooks(harmony);
-            InstallLootwinHooks(harmony);
-#endif
-            InstallNetHooks(harmony);
-            InstallLeaveHooks(harmony);
-            InstallPrecheckHooks(harmony);
+        }
+
+        /// <summary>The hooks that came after the Install list in Load (rests, summons, level-ups, world map, kingdom).</summary>
+        static void InstallCoreLateHooks(HarmonyInstance harmony)
+        {
             Hook(harmony, "rests (clients will keep used spells after the host rests)", typeof(Kingmaker.Controllers.Rest.RestController), "ApplyRest", new[] { typeof(Kingmaker.UnitLogic.UnitDescriptor) }, "NothingPrefix", false, "RestPostfix");
 #if !COOP_STUBS
             Hook(harmony, "summons, clients (each copy would make its own summons, the enemy's not at all)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnMonster), "RunAction", new Type[0], "SpawnMonsterPrefix");
@@ -382,39 +428,20 @@ namespace KingmakerCoop
             Hook(harmony, "kingdom: name the kingdom", typeof(Kingmaker.Kingdom.KingdomState), "SetKingdomName", new[] { typeof(string) }, "KingdomAlwaysPrefix");
             Hook(harmony, "kingdom: buy build points", typeof(Kingmaker.UI.Kingdom.KingdomPurchaseBuildPoint), "OnConfirmClick", new Type[0], "KingdomAlwaysPrefix", true);
 #endif
-
-
-            modEntry.Logger.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted);
-            try { _bridge.LogEnvironment(modEntry.Info.Version); _bridge.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted); }
-            catch (Exception ex) { modEntry.Logger.Log("Could not write the environment to the log: " + ex.Message); }
-
-            TrySteam();
-
-            modEntry.OnToggle = OnToggle;
-            modEntry.OnUpdate = OnUpdate;
-            modEntry.OnGUI = OnGUI;
-            modEntry.OnUnload = OnUnload;
-            return true;
         }
 
-        /// <summary>
-        /// Lets Unity Mod Manager's Reload button swap in a new build without restarting the game:
-        /// leave any session and take every hook back out, so the new copy starts clean.
-        /// </summary>
-        static bool OnUnload(UnityModManager.ModEntry modEntry)
+        /// <summary>Runs one part of the hook installation; anything it throws (a game type gone, say) is logged, never fatal.</summary>
+        static void Safely(string what, Action install)
         {
-            try
+            try { install(); }
+            catch (Exception ex)
             {
-                _bridge.Log("Unloading for a reload");
-                Application.quitting -= OnQuitting;
-                _session.Stop();
-                RecoverUnload();
-                if (_harmony != null) _harmony.UnpatchAll(modEntry.Info.Id);
+                _hooksWanted++;
+                _hookErrors.Add(what + ": " + ex.GetType().Name + ": " + ex.Message);
+                try { _mod.Logger.Log("Co-op: " + what + " failed, the hooks after the failure in it are not installed: " + ex); } catch (Exception) { }
             }
-            catch (Exception ex) { modEntry.Logger.Log("Unload failed: " + ex); }
-            _enabled = false;
-            return true;
         }
+        #endregion
 
         static bool Hook(HarmonyInstance harmony, string label, Type type, string method, Type[] args, string prefix, bool quietIfMissing = false, string postfix = null)
         {
@@ -426,7 +453,10 @@ namespace KingmakerCoop
                 if (original == null) throw new MissingMethodException(type.Name + "." + method + " not found");
                 MethodInfo patch = typeof(Hooks).GetMethod(prefix, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
                 MethodInfo after = postfix == null ? null : typeof(Hooks).GetMethod(postfix, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                string skip = GameBridge.HookcheckSkip(original, prefix, postfix);   // hookcheck: its feature is off for this run
+                if (skip != null) { _mod.Logger.Log("Co-op: hook not installed - " + label + ": " + skip); if (!quietIfMissing) _hookErrors.Add(label + ": not installed, " + skip); return false; }
                 harmony.Patch(original, prefix: new HarmonyMethod(patch), postfix: after == null ? null : new HarmonyMethod(after));
+                GameBridge.HookcheckInstalled(original, label);
                 if (quietIfMissing) _hooksWanted++;
                 _hooksInstalled++;
                 return true;
@@ -435,6 +465,7 @@ namespace KingmakerCoop
             {
                 _mod.Logger.Log("Hook failed - " + label + ": " + ex);
                 if (!quietIfMissing) _hookErrors.Add(label + ": " + ex.Message);
+                GameBridge.HookcheckFailed(label, prefix, postfix, quietIfMissing, ex.Message);   // hookcheck: a feature's hook takes its feature off
                 return false;
             }
         }
@@ -553,6 +584,7 @@ namespace KingmakerCoop
                 GUILayout.Label("WARNING: no game hooks could be installed. The mod does not match this game version and will do nothing.");
 
             GUILayout.Label("Status: " + _session.Status + "   (hooks " + _hooksInstalled + "/" + _hooksWanted + ")");
+            GameBridge.HookcheckGUI();   // thread "hookcheck"
             if (GameBridge.VendorNotice != "") GUILayout.Label(GameBridge.VendorNotice);
             if (_session.RefusalRecent) GUILayout.Label("Not done on the host: " + _session.LastRefusal);
             if (_bot != null && _bot.Enabled) GUILayout.Label("Test bot enabled (autotest/enable.txt): " + (_bot.Status == "" ? "waiting for autotest/run.txt" : _bot.Status));

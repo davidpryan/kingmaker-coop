@@ -1,0 +1,27 @@
+# Scenario: hookcheck - the game build check made at load (thread "hookcheck"), on both copies, and its line in
+#   "Check before playing"; then a simulated game change on the client, seen by the host, and the way back.
+# Needs: any save; both copies joined and in step; both games the same build as the mod's hook list (2.1.7b).
+#   The load itself is checked from the log: "Co-op: Game build matches: 89 of 89 hooks, 47 of 47 rule hooks,
+#   41 of 41 lookups (2.1.7b) [list: built in, N ms]" near "Hooks installed", and the same line in the mod window.
+# Passing: every step PASS. The simulate step leaves "turns" off on the client until hookcheck-restore.
+expect-instep 30
+H hookcheck
+C hookcheck
+H hookcheck-expect same
+C hookcheck-expect same
+H precheck
+wait 6
+H precheck-expect ready
+H precheck-result
+C hookcheck-simulate turns
+C hookcheck-expect off
+C hookcheck-expect off turns
+C feature-expect turns off
+H precheck
+wait 6
+H precheck-expect game changed: off turns
+C hookcheck-restore
+C hookcheck-expect same
+C feature-expect turns on
+wait 2
+expect-instep 30

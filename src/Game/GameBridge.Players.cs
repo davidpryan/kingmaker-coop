@@ -221,8 +221,8 @@ namespace KingmakerCoop
 
         // ---------------------------------------------------------------- the stealth button
 
-        static readonly System.Reflection.MethodInfo StealthSetter = typeof(Kingmaker.UI.ActionBar.StealthSwitchButton).GetMethod("SetStealthEnabled",
-            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+        static readonly System.Reflection.MethodInfo StealthSetter = HookcheckTry(() => typeof(Kingmaker.UI.ActionBar.StealthSwitchButton).GetMethod("SetStealthEnabled",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public));   // by name: null-safe (hookcheck)
 
         bool IsPartyMember(UnitEntityData unit)
         {

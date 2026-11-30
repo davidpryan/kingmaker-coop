@@ -107,7 +107,7 @@ namespace KingmakerCoop
         {
             var problems = new List<string>();
             // Switched-off parts are not an error, but both players should know (and normally have the same set).
-            var off = FeatureSwitches.OffNames();
+            var off = FeatureSwitches.UserOffNames();   // the ones off for this run are the game build check's line (hookcheck)
             if (off.Count > 0) problems.Add("features switched off here: " + string.Join(", ", off.ToArray()) + " (Features section; 'All on' to restore)");
             foreach (string trip in PrecheckGuardTrips()) problems.Add(trip);
             return problems;
@@ -165,6 +165,7 @@ namespace KingmakerCoop
             string os = "";
             try { os = (SystemInfo.operatingSystem ?? "").ToLowerInvariant(); } catch (Exception) { }
             v["os"] = os.Contains("mac") ? "mac" : os.Contains("windows") ? "windows" : os == "" ? "" : "linux";
+            HookcheckFacts(v);   // thread "hookcheck"
             try { v["extra"] = string.Join("\n", PrecheckSwitchAndGuardProblems().Where(p => !string.IsNullOrEmpty(p)).ToArray()); } catch (Exception) { v["extra"] = ""; }
             return v;
         }

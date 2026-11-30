@@ -162,8 +162,9 @@ namespace KingmakerCoop
             GUILayout.Label("Safe mode keeps orders, position corrections (jumps), inventory, flags, conversations, saves and handoff, rejoin and leave.");
             foreach (FeatureInfo f in FeatureSwitches.All)
             {
-                bool now = GUILayout.Toggle(f.On, " " + f.Label + " [" + f.Name + ", " + f.SideText + "]: " + f.Description);
-                if (now != f.On) _switchesNote = session.SetFeature(f.Name, now, "mod window");
+                bool shown = f.On && f.Blocked == null;   // hookcheck: a blocked part shows off, with its reason
+                bool now = GUILayout.Toggle(shown, " " + f.Label + " [" + f.Name + ", " + f.SideText + "]: " + f.Description + (f.Blocked != null ? "  -- OFF FOR THIS RUN: " + f.Blocked : ""));
+                if (now != shown) _switchesNote = session.SetFeature(f.Name, now, "mod window");
             }
             if (FeatureSwitches.FileProblem != "") GUILayout.Label("Switches file: " + FeatureSwitches.FileProblem);
             if (_switchesNote != "") GUILayout.Label(_switchesNote);

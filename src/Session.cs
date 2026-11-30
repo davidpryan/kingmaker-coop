@@ -3227,6 +3227,7 @@ namespace KingmakerCoop
         {
             FeatureInfo f = FeatureSwitches.Find(name);
             if (f == null) return "fail: no feature '" + name + "' (" + string.Join(", ", FeatureSwitches.All.Select(x => x.Name).ToArray()) + ")";
+            if (on && f.Blocked != null) return "fail: feature " + f.Name + " is off for this run: " + f.Blocked;   // thread "hookcheck"
             if (f.On == on) return "ok: feature " + f.Name + " was already " + (on ? "on" : "off");
             FeatureSwitches.Set(f.Name, on);
             _game.Log("Co-op: feature " + f.Name + " (" + f.Label + ") switched " + (on ? "on" : "off") + (string.IsNullOrEmpty(why) ? "" : " (" + why + ")")
@@ -4355,6 +4356,8 @@ namespace KingmakerCoop
         /// <summary>"client" (only a joined player's copy uses it), "host" (only the host's) or "both".</summary>
         public string Side;
         public bool On = true;
+        /// <summary>Thread "hookcheck": why this part is off for this run whatever On says (the game changed under it); null when it is not.</summary>
+        public string Blocked;
         public string SideText { get { return Side == "client" ? "joined player's copy only" : Side == "host" ? "host only" : "host and players"; } }
     }
 
@@ -4404,19 +4407,47 @@ namespace KingmakerCoop
 
         public static IList<FeatureInfo> All { get { return _all.AsReadOnly(); } }
         public static FeatureInfo Find(string name) { FeatureInfo f; return name != null && _byName.TryGetValue(name, out f) ? f : null; }
-        /// <summary>True when the switch is on (an unknown name counts as on).</summary>
-        public static bool On(string name) { FeatureInfo f; return name == null || !_byName.TryGetValue(name, out f) || f.On; }
-        public static int OffCount { get { return _all.Count(f => !f.On); } }
+        /// <summary>True when the switch is on and not blocked for this run (an unknown name counts as on).</summary>
+        public static bool On(string name) { FeatureInfo f; return name == null || !_byName.TryGetValue(name, out f) || (f.On && f.Blocked == null); }
+        public static int OffCount { get { return _all.Count(f => !f.On || f.Blocked != null); } }
+
+        // ---- thread "hookcheck": a part switched off for this run only, because the game changed under it
+        /// <summary>Why the part is off for this run (null: it is not blocked).</summary>
+        public static string BlockedReason(string name) { FeatureInfo f = Find(name); return f == null ? null : f.Blocked; }
+        /// <summary>Off for this run whatever the player chose; not written to the file. True when it was on until now (Changed is raised).</summary>
+        public static bool Block(string name, string reason)
+        {
+            FeatureInfo f = Find(name);
+            if (f == null || f.Blocked != null) return false;
+            bool wasOn = f.On;
+            f.Blocked = string.IsNullOrEmpty(reason) ? "blocked" : reason;
+            if (wasOn) { Action<string, bool> h = Changed; if (h != null) h(f.Name, false); }
+            return wasOn;
+        }
+        /// <summary>Lifts every block (a reload of the mod, tests). Raises Changed for each part that comes back on.</summary>
+        public static void ClearBlocks()
+        {
+            foreach (FeatureInfo f in _all)
+            {
+                if (f.Blocked == null) continue;
+                f.Blocked = null;
+                if (f.On) { Action<string, bool> h = Changed; if (h != null) h(f.Name, true); }
+            }
+        }
+        public static List<string> BlockedNames() { return _all.Where(f => f.Blocked != null).Select(f => f.Name).ToList(); }
+        /// <summary>The parts the player switched off (not the blocked ones).</summary>
+        public static List<string> UserOffNames() { return _all.Where(f => !f.On).Select(f => f.Name).ToList(); }
 
         /// <summary>Set one switch. True when it changed. Writes the file and raises Changed when it did.</summary>
         public static bool Set(string name, bool on)
         {
             FeatureInfo f = Find(name);
             if (f == null || f.On == on) return false;
+            if (on && f.Blocked != null) return false;   // hookcheck: stays off for this run
             f.On = on;
             Save();
             Action<string, bool> h = Changed;
-            if (h != null) h(f.Name, on);
+            if (h != null && f.Blocked == null) h(f.Name, on);
             return true;
         }
 
@@ -4424,11 +4455,11 @@ namespace KingmakerCoop
         public static List<string> SetAll(bool on)
         {
             var changed = new List<string>();
-            foreach (FeatureInfo f in _all) if (f.On != on) { f.On = on; changed.Add(f.Name); }
+            foreach (FeatureInfo f in _all) if (f.On != on) { f.On = on; changed.Add(f.Name); }   // a blocked part keeps the choice for the next run
             if (changed.Count == 0) return changed;
             Save();
             Action<string, bool> h = Changed;
-            if (h != null) foreach (string n in changed) h(n, on);
+            if (h != null) foreach (string n in changed) if (Find(n).Blocked == null) h(n, on);
             return changed;
         }
 
@@ -4502,16 +4533,18 @@ namespace KingmakerCoop
                 + (problems.Count > 0 ? " (ignored: " + FileProblem + ")" : "");
         }
 
-        public static List<string> OffNames() { return _all.Where(f => !f.On).Select(f => f.Name).ToList(); }
+        public static List<string> OffNames() { return _all.Where(f => !f.On || f.Blocked != null).Select(f => f.Name).ToList(); }
 
         /// <summary>One line for difference reports, about.txt and the bot: "all on", or the ones that are off.</summary>
         public static string Summary()
         {
-            return OffCount == 0 ? "all " + _all.Count + " on" : OffCount + " of " + _all.Count + " off: " + string.Join(", ", OffNames().ToArray());
+            List<string> blocked = BlockedNames();
+            return (OffCount == 0 ? "all " + _all.Count + " on" : OffCount + " of " + _all.Count + " off: " + string.Join(", ", OffNames().ToArray()))
+                + (blocked.Count > 0 ? " (off for this run because the game changed: " + string.Join(", ", blocked.ToArray()) + ")" : "");
         }
 
         /// <summary>Every switch as name=on|off, for the bot's "features".</summary>
-        public static string List() { return string.Join(" ", _all.Select(f => f.Name + "=" + (f.On ? "on" : "off")).ToArray()); }
+        public static string List() { return string.Join(" ", _all.Select(f => f.Name + "=" + (f.Blocked != null ? "off(game)" : f.On ? "on" : "off")).ToArray()); }
 
         /// <summary>
         /// State-check keys of a part that is switched off: they become report-only (shown, never a difference),
@@ -4630,6 +4663,7 @@ namespace KingmakerCoop
 
             if (Get(v, "os") == "mac" && Get(v, "joiner") == "1") lines.Add(PrecheckLine.Info(MacLocalNetworkHint));
 
+            lines.AddRange(HookcheckRules.PrecheckLines(v));   // thread "hookcheck": the game build check
             foreach (string e in Lines(Get(v, "extra"))) lines.Add(PrecheckLine.ToFix(e, e));
             return lines;
         }
@@ -4677,6 +4711,7 @@ namespace KingmakerCoop
             Same(lines, "turn-based mode", Get(mine, "tb"), Get(theirs, "tb"), who, "Options > Game > Turn-based mode");
             Same(lines, "auto end turn", Get(mine, "autoend"), Get(theirs, "autoend"), who, "Options > Game > Auto end turn");
 
+            lines.AddRange(HookcheckRules.CompareLines(mine, theirs, who));   // thread "hookcheck"
             foreach (string f in Lines(Get(theirs, "fix"))) lines.Add(PrecheckLine.ToFix(who + ": " + f, who + "'s copy: " + f));
             return lines;
         }
@@ -4823,6 +4858,7 @@ namespace KingmakerCoop
         {
             var v = new Dictionary<string, string>();
             foreach (string k in new[] { "mod", "build", "protocol", "umm", "lang", "tb", "autoend", "dlc", "dlcwhy" }) v[k] = PrecheckRules.Get(_mine, k);
+            foreach (string k in HookcheckRules.FactKeys) v[k] = PrecheckRules.Get(_mine, k);   // thread "hookcheck"
             v["fix"] = PrecheckRules.FixList(_local);
             v["phase"] = _session.Phase.ToString();
             v["lag"] = PrecheckRules.Get(_mine, "lag") != "" ? "1" : "";

@@ -1245,14 +1245,14 @@ namespace KingmakerCoop
                 {
                     var progression = member.Descriptor.Progression;
                     if (member.Descriptor.IsPet) continue;
-                    ExperienceSetter.Invoke(progression, new object[] { Math.Max(0, progression.Experience + diff) });
+                    if (ExperienceSetter != null) ExperienceSetter.Invoke(progression, new object[] { Math.Max(0, progression.Experience + diff) });
                 }
                 Log("Experience: " + (diff > 0 ? "+" : "") + diff + " for each party member to match the host's " + host.Xp);
             }
             ItemstateAfterMatch();   // itemstate part: fresh copies get the host's charges and identification
         }
 
-        static readonly System.Reflection.MethodInfo ExperienceSetter = typeof(UnitProgressionData).GetProperty("Experience").GetSetMethod(true);
+        static readonly System.Reflection.MethodInfo ExperienceSetter = HookcheckSetter(() => typeof(UnitProgressionData).GetProperty("Experience"));   // null-safe (hookcheck)
 
         /// <summary>Every pile of loot in the area: containers, dropped loot and the bodies of dead non-party units.</summary>
         static List<ItemsCollection> LootSources()
@@ -1854,8 +1854,8 @@ namespace KingmakerCoop
             _dialogSteps.RemoveAt(0);
         }
 
-        static readonly System.Reflection.MethodInfo StartDialogExact = typeof(Kingmaker.Controllers.Dialog.DialogController).GetMethod("StartDialog",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+        static readonly System.Reflection.MethodInfo StartDialogExact = HookcheckTry(() => typeof(Kingmaker.Controllers.Dialog.DialogController).GetMethod("StartDialog",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public));   // by name: throws if a game update adds an overload
 
         void StopLocalDialog()
         {
@@ -2122,7 +2122,7 @@ namespace KingmakerCoop
 
         static readonly Type ImportableCompanionType = typeof(UnitDescriptor).Assembly.GetType("Kingmaker.Dungeon.Units.UnitPartImportableCompanion");
         static readonly System.Reflection.MethodInfo ImportableCompanionGet = ImportableCompanionType == null ? null
-            : typeof(UnitDescriptor).GetMethod("Get", Type.EmptyTypes).MakeGenericMethod(ImportableCompanionType);
+            : HookcheckTry(() => typeof(UnitDescriptor).GetMethod("Get", Type.EmptyTypes).MakeGenericMethod(ImportableCompanionType));   // null-safe (hookcheck)
         static readonly System.Reflection.FieldInfo ImportableCompanionLevels = ImportableCompanionType == null ? null : ImportableCompanionType.GetField("Levels");
 
         /// <summary>The level-up window is showing for this character on this machine.</summary>
@@ -2613,6 +2613,7 @@ namespace KingmakerCoop
             { string autonomy = AutonomyBotAction(w); if (autonomy != null) return autonomy; }
             { string precheck = BotPrecheck(w, session); if (precheck != null) return precheck; }
             { string guard = GuardBotAction(w, session); if (guard != null) return guard; }
+            { string hookcheck = HookcheckBotAction(w); if (hookcheck != null) return hookcheck; }
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;

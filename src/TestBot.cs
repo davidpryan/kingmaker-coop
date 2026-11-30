@@ -514,7 +514,8 @@ namespace KingmakerCoop
             {
                 FeatureInfo f = FeatureSwitches.Find(w[1]);
                 if (f == null) return "fail: no feature '" + w[1] + "'";
-                return (f.On == on ? "ok: " : "fail: ") + "feature " + f.Name + " is " + (f.On ? "on" : "off");
+                bool now = FeatureSwitches.On(f.Name);   // as the mod acts: off when blocked for this run (hookcheck)
+                return (now == on ? "ok: " : "fail: ") + "feature " + f.Name + " is " + (now ? "on" : "off") + (f.Blocked != null ? " for this run (" + f.Blocked + ")" : "");
             }
             if (w[1] == "all") return session.SetAllFeatures(on, "test bot");
             if (w[1] == "safe") return session.SetAllFeatures(!on, "test bot, safe mode " + w[2]);

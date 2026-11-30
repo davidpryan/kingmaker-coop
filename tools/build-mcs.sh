@@ -19,5 +19,8 @@ for f in "$MANAGED"/UnityEngine*.dll; do ARGS+=("-r:$f"); done
 # The windowless level-up call used by the test bot has a JToken parameter.
 [ -f "$MANAGED/Newtonsoft.Json.dll" ] && ARGS+=("-r:$MANAGED/Newtonsoft.Json.dll")
 cd "$(dirname "$0")/.."
+# The game build check's hook list (thread "hookcheck"; made by tools/hook-inventory), built into the dll.
+for f in hooks/hooks-*.txt; do [ -f "$f" ] && HOOKLIST="$f"; done
+[ -n "${HOOKLIST:-}" ] && ARGS+=("-resource:$HOOKLIST,KingmakerCoop.hooks.txt")
 mcs "${ARGS[@]}" src/Net/*.cs src/*.cs src/Game/*.cs
 echo "Built $OUT/KingmakerCoop.dll"
