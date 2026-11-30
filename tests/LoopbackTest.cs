@@ -79,7 +79,7 @@ class FakeGame : IGame, IBotGame {
     public void OnGameMessage(string topic, Dictionary<string, string> v, int from) { GameMessages.Add(from + ":" + topic + ":" + string.Join(",", v.Select(k => k.Key + "=" + k.Value).ToArray())); }
     public Dictionary<string, string> GetFlags() { return new Dictionary<string, string>(Flags); }
     public int ApplyFlags(Dictionary<string, string> f) { Flags = new Dictionary<string, string>(f); return 1; }
-    public Dictionary<string, string> GetDigest()
+    public virtual Dictionary<string, string> GetDigest()
     {
         var d = new Dictionary<string, string>(Digest);
         d["story.flags"] = string.Join(",", Flags.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => k.Key + "=" + k.Value).ToArray());
@@ -670,7 +670,7 @@ static class LoopbackTest {
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
         int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
-        return rest + PhaseTest.Run();
+        return rest + PhaseTest.Run() + KingdomTest.Run();
     }
 }
 
@@ -1534,5 +1534,115 @@ static class PhaseTest {
         Check(c.Phase == SessionPhase.Offline && c.Mode == SessionMode.Offline && c.ImpossiblePhaseChanges == 0 && c.PhaseWarnings == 0,
             "and stays Offline: no endless joining (" + c.PhaseSummary() + ")");
         c.Stop();
+    }
+}
+
+/// <summary>A fake game with a kingdom whose fingerprint has plain parts and parts only a save can carry (thread "kingdom").</summary>
+class KingdomFakeGame : RepairFakeGame {
+    public int Turn = 3, Bp = 50; public string Unrest = "Stable", KName = "Stolen Lands";
+    public string Events = "2:aa", Regions = "1:rr", Leaders = "3:ll";
+    public List<string> Finished = new List<string> { "e1", "e2", "e3" };
+    public int KingdomApplied, KingdomRefused;
+    public KingdomFakeGame(string n) : base(n) { Patchable.Add("story.kingdom"); }
+    public string Print() { return "founded=True;turn=" + Turn + ";bp=" + Bp + ";unrest=" + Unrest + ";name#" + KName.GetHashCode().ToString("x") + ";resources=0;finished=" + Finished.Count + ";events=" + Events + ";regions=" + Regions + ";leaders=" + Leaders; }
+    public void CopyFrom(KingdomFakeGame h) { Turn = h.Turn; Bp = h.Bp; Unrest = h.Unrest; KName = h.KName; Events = h.Events; Regions = h.Regions; Leaders = h.Leaders; Finished = new List<string>(h.Finished); }
+    public override Dictionary<string, string> GetDigest() { var d = base.GetDigest(); d["story.kingdom"] = Print(); return d; }
+}
+
+/// <summary>Thread "kingdom": the rules for correcting story.kingdom in place, and the flow over the session. Ports 48410-48419.</summary>
+static class KingdomTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
+    static double Clock;
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.5) { Clock += 0.5; foreach (var x in s) x.Update(0.5f); Thread.Sleep(6); } }
+
+    /// <summary>The game side of the flow, as GameBridge.RepairKingdom does it but on the fake kingdom.</summary>
+    sealed class Game : KingdomFakeGame, IStoryRepair {
+        public Game(string n) : base(n) { }
+        public new Dictionary<string, string> GetStoryDetail(ICollection<string> keys)
+        {
+            var d = base.GetStoryDetail(keys);
+            if (!keys.Contains("story.kingdom")) return d;
+            d["k.print"] = Print(); d["k.turn"] = Turn.ToString(); d["k.bp"] = Bp.ToString(); d["k.unrest"] = Unrest; d["k.name"] = KName;
+            d["k.fin"] = Finished.Count.ToString(); for (int i = 0; i < Finished.Count; i++) d["k.fin." + i] = Finished[i];
+            return d;
+        }
+        public new ICollection<string> ApplyStoryDetail(ICollection<string> keys, Dictionary<string, string> v)
+        {
+            var rest = keys.Where(k => k != "story.kingdom").ToList();
+            var refused = rest.Count > 0 ? new List<string>(base.ApplyStoryDetail(rest, v)) : new List<string>();
+            if (!keys.Contains("story.kingdom")) return refused;
+            var host = new List<string>(); int n = int.Parse(v["k.fin"]); for (int i = 0; i < n; i++) host.Add(v["k.fin." + i]);
+            List<int> remove;
+            string why = KingdomPatch.Plan(v["k.print"], Print(), host, Finished, out remove);
+            if (why != null) { KingdomRefused++; Log("Co-op: story.kingdom not corrected in place: " + why); refused.Add("story.kingdom"); return refused; }
+            Turn = int.Parse(v["k.turn"]); Bp = int.Parse(v["k.bp"]); Unrest = v["k.unrest"]; KName = v["k.name"];
+            foreach (int i in remove) Finished.RemoveAt(i);
+            if (Print() != v["k.print"]) { KingdomRefused++; refused.Add("story.kingdom"); return refused; }
+            KingdomApplied++;
+            return refused;
+        }
+    }
+
+    public static int Run() {
+        // the rules, without a session
+        string a = "founded=True;turn=3;bp=50;unrest=Stable;name#1f;resources=0;finished=3;events=2:aa;regions=1:rr;leaders=3:ll";
+        List<int> rm;
+        Check(KingdomPatch.Plan(a, a, null, null, out rm) == null && rm.Count == 0, "kingdom rules: the same fingerprint needs nothing");
+        string b = a.Replace("turn=3;bp=50;unrest=Stable;name#1f", "turn=4;bp=61;unrest=Worried;name#2e");
+        Check(KingdomPatch.Plan(b, a, null, null, out rm) == null && string.Join(",", KingdomPatch.Differing(b, a).ToArray()) == "turn,bp,unrest,name", "kingdom rules: turn, build points, unrest and name are plain values, copied in place");
+        foreach (string part in new[] { "events=3:ab", "regions=1:rs", "leaders=3:lm", "resources=1", "founded=False" })
+        {
+            string key = part.Substring(0, part.IndexOf('='));
+            string host = System.Text.RegularExpressions.Regex.Replace(a, key + "=[^;]*", part);
+            string why = KingdomPatch.Plan(host, a, null, null, out rm);
+            Check(why != null && why.Contains(key), "kingdom rules: a difference in " + key + " is left to the save (" + why + ")");
+        }
+        string trimmed = a.Replace("finished=3", "finished=2");
+        Check(KingdomPatch.Plan(trimmed, a, new[] { "e1", "e3" }, new[] { "e1", "e2", "e3" }, out rm) == null && rm.SequenceEqual(new[] { 1 }), "kingdom rules: entries the host trimmed from the finished history are dropped here (" + string.Join(",", rm.Select(i => i.ToString()).ToArray()) + ")");
+        Check(KingdomPatch.Plan(a.Replace("finished=3", "finished=4"), a, new[] { "e1", "e2", "e3", "e4" }, new[] { "e1", "e2", "e3" }, out rm) != null, "kingdom rules: a finished entry this copy lacks (an event resolved on the host) is left to the save");
+        Check(KingdomPatch.Plan(trimmed, a, null, new[] { "e1", "e2", "e3" }, out rm) != null, "kingdom rules: a finished history the host did not send is left to the save");
+        Check(KingdomPatch.Plan(trimmed, a, new[] { "e3", "e1" }, new[] { "e1", "e2", "e3" }, out rm) != null, "kingdom rules: a finished history in another order is left to the save");
+        Check(KingdomPatch.RemovalsToMatch(new[] { "x", "y", "x", "z" }, new[] { "x", "z" }).SequenceEqual(new[] { 2, 1 }), "kingdom rules: removals are given highest first");
+        Check(KingdomPatch.Plan("none", "none", null, null, out rm) == null && KingdomPatch.Plan(a, "none", null, null, out rm) != null, "kingdom rules: no kingdom on both is fine, on one only is left to the save");
+        Check(KingdomPatch.Plan(a + ";stats=1", a, null, null, out rm) != null, "kingdom rules: a part this build does not know is left to the save");
+
+        foreach (bool lag in new[] { false, true })
+        {
+            string tag = lag ? "kingdom (lag): " : "kingdom: ";
+            int port = lag ? 48411 : 48410;
+            var hg = new Game("kh" + port); var cg = new Game("kc" + port);
+            cg.OnLoad = () => { cg.CopyFrom(hg); cg.StoryFlag = hg.StoryFlag; cg.GameHours = hg.GameHours; cg.PartyLevelSum = hg.PartyLevelSum; };
+            var sh = new Session(hg); var sc = new Session(cg);
+            if (lag) { int seed = 11; sh.WrapTransport = t => new LagTransport(t, 0.15, 0.05, 0.0, () => Clock, seed); sc.WrapTransport = t => new LagTransport(t, 0.15, 0.05, 0.0, () => Clock, seed + 1); }
+            sh.StartHost(port, "H"); sc.Join("127.0.0.1", port, "C"); Fast(20, sh, sc);
+            Check(cg.Loads == 0 && sc.LastStateCheck != null && sc.LastStateCheck.StartsWith("State check: in step"), tag + "the client starts in step (" + sc.LastStateCheck + ")");
+
+            // a kingdom turn on the host: build points, turn, unrest change and old finished entries are trimmed
+            hg.Turn = 4; hg.Bp = 62; hg.Unrest = "Worried"; hg.Finished.RemoveAt(0); sh.MarkStoryChanged(); Fast(30, sh, sc);
+            Check(cg.Loads == 0 && hg.SavesStarted == 0 && cg.Print() == hg.Print() && cg.KingdomApplied == 1, tag + "a kingdom turn with plain-value changes is corrected in place, no save and no loading screen (loads " + cg.Loads + ", applied " + cg.KingdomApplied + ")");
+            Check(sc.LastStateCheck.StartsWith("State check: in step"), tag + "and the client is in step again (" + sc.LastStateCheck + ")");
+
+            // a new event on the host: not a plain value, so the save after one ask
+            int loads = cg.Loads, asked = sc.StoryRepairsAsked;
+            hg.Events = "3:ab"; hg.Bp = 40; sh.MarkStoryChanged(); Fast(40, sh, sc);
+            Check(cg.Loads == loads + 1 && sc.StoryRepairsAsked - asked == 1 && cg.KingdomRefused >= 1 && cg.Bp == 40 && cg.Events == "3:ab"
+                && cg.Logs.Any(l => l.Contains("story.kingdom not corrected in place: differs in events")), tag + "a kingdom change in events is refused in place and loads the host's save after one ask (" + (cg.Loads - loads) + " load, " + (sc.StoryRepairsAsked - asked) + " asks)");
+            Fast(20, sh, sc);
+            Check(sc.LastStateCheck.StartsWith("State check: in step"), tag + "in step after that load (" + sc.LastStateCheck + ")");
+
+            // a resolved event on the host adds a finished entry: left to the save
+            loads = cg.Loads;
+            hg.Finished.Add("e9"); sh.MarkStoryChanged(); Fast(40, sh, sc);
+            Check(cg.Loads == loads + 1 && cg.Finished.SequenceEqual(hg.Finished), tag + "a new finished entry is not invented here; the save brings it (" + (cg.Loads - loads) + " load)");
+
+            // plain values mixed with a story flag: both corrected in place
+            loads = cg.Loads;
+            hg.Bp = 77; hg.StoryFlag = "kingdom and flag"; sh.MarkStoryChanged(); Fast(30, sh, sc);
+            Check(cg.Loads == loads && cg.Bp == 77 && cg.StoryFlag == "kingdom and flag", tag + "a kingdom value and another story key are corrected together in place (" + (cg.Loads - loads) + " loads)");
+            sh.Stop(); sc.Stop();
+        }
+        Console.WriteLine(failed == 0 ? "KINGDOM PASSED" : "KINGDOM: " + failed + " FAILED");
+        return failed;
     }
 }

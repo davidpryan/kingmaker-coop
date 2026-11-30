@@ -2602,6 +2602,7 @@ namespace KingmakerCoop
             { string recover = BotRecover(w, session); if (recover != null) return recover; }
             string lanes = LanesBotAction(w, session); if (lanes != null) return lanes;
             { string ids = IdsBotAction(w); if (ids != null) return ids; }
+            { string kingdom = KingdomBotAction(w); if (kingdom != null) return kingdom; }
 
             if (w[0] == "take-all")
             {

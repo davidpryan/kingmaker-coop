@@ -67,7 +67,7 @@ namespace KingmakerCoop
         const double RepairMaxHours = 3;
 
 #if !COOP_STUBS
-        static readonly string[] RepairPatchable = { "story.chapter", "story.flags", "story.hours", "story.quests" };
+        static readonly string[] RepairPatchable = { "story.chapter", "story.flags", "story.hours", "story.kingdom", "story.quests" };
         const System.Reflection.BindingFlags RepairFieldFlags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         static readonly System.Reflection.FieldInfo QuestStateField = typeof(Kingmaker.AreaLogic.QuestSystem.Quest).GetField("m_State", RepairFieldFlags);
         static readonly System.Reflection.FieldInfo QuestNextOrderField = typeof(Kingmaker.AreaLogic.QuestSystem.Quest).GetField("m_NextObjectiveOrder", RepairFieldFlags);
@@ -99,6 +99,7 @@ namespace KingmakerCoop
                 foreach (var kv in GetFlags()) d["f:" + kv.Key] = kv.Value;
                 d["flags"] = "1";   // present even when the host has no flag set at all
             }
+            if (keys.Contains("story.kingdom")) KingdomDetail(d);   // GameBridge.Kingdom.cs
             if (keys.Contains("story.quests"))
             {
                 d["quests"] = "1";
@@ -133,6 +134,7 @@ namespace KingmakerCoop
                         case "story.hours": why = RepairHours(v); break;
                         case "story.flags": why = RepairFlags(v); break;
                         case "story.quests": why = RepairQuests(v); break;
+                        case "story.kingdom": why = RepairKingdom(v); break;   // GameBridge.Kingdom.cs
                         default: why = "not correctable in place"; break;
                     }
                 }
