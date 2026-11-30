@@ -226,6 +226,8 @@ static class BotTest
                 && r.Any(l => l.StartsWith("FAIL") && l.Contains("expect-same move 3") && l.Contains("host '0 1 0', client '0 2 0'")), "expect-same compares the host's and the client's newest results");
             Check(r.Any(l => l.StartsWith("FAIL") && l.Contains("[nosuch:") && l.Contains("no scenario file named 'nosuch.txt'")), "a missing scenario file is a failed step");
             Check(g2.BotDid.Concat(g1.BotDid).Count(x => x == "bump") == 1 && !g1.BotDid.Contains("scenario alpha") && !g2.BotDid.Any(x => x.StartsWith("wait") || x.StartsWith("scenario")), "scenario markers and settle waits are not sent to the game as actions");
+            Check(g1.BotFresh.SequenceEqual(new[] { "alpha", "beta", "nosuch" }) && g2.BotFresh.SequenceEqual(new[] { "alpha", "beta", "nosuch" }) && !r.Any(l => l.Contains("fresh-counters")),
+                "#190: before each scenario named in run.txt both copies are told to start their counters anew, and that is not a step (host " + string.Join(",", g1.BotFresh.ToArray()) + "; client " + string.Join(",", g2.BotFresh.ToArray()) + ")");
             string ca = r.FirstOrDefault(l => l.StartsWith("METRICS scenario:alpha client")) ?? "";
             string cb = r.FirstOrDefault(l => l.StartsWith("METRICS scenario:beta client")) ?? "";
             string run = r.FirstOrDefault(l => l.StartsWith("METRICS run client")) ?? "";
