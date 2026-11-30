@@ -1,0 +1,176 @@
+using System;
+using System.Collections.Generic;
+using KingmakerCoop;
+
+/// <summary>Thread "spelltag" (issue #88, step 1 of #16): the shared spell text format. No ports, no game.</summary>
+static class SpelltagTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[spelltag] " + what); if (!ok) failed++; }
+
+    const string A = "0123456789abcdef0123456789abcdef";
+    const string B = "fedcba9876543210fedcba9876543210";
+    const string Book = "aaaabbbbccccddddeeeeffff00001111";
+
+    public static int Run() {
+        try { Refs(); CastTags(); Slots(); Tables(); Customs(); Bad(); }
+        catch (Exception ex) { Check(false, "unexpected exception " + ex); }
+        Console.WriteLine(failed == 0 ? "SPELLTAG PASSED" : "SPELLTAG: " + failed + " FAILED");
+        return failed;
+    }
+
+    static void Refs()
+    {
+        SpellRef r;
+        Check(new SpellRef(A).Encode() == A, "a plain spell is its bare guid");
+        Check(SpellRef.TryParse(A, out r) && r.Guid == A && !r.HasMetamagic, "a bare guid reads back as a plain spell");
+        var m = new SpellRef(A, 1 | 16, 3, 5);
+        Check(m.Encode() == A + "*17*3*5", "metamagic adds *mask*cost*heighten (" + m.Encode() + ")");
+        Check(SpellRef.TryParse(m.Encode(), out r) && r.Equals(m) && r.Mask == 17 && r.Cost == 3 && r.Heighten == 5, "a metamagic spell round-trips");
+        Check(new SpellRef(A, 0, 1, 0).Encode() == A + "*0*1*0" && new SpellRef(A, 0, 0, 2).Encode() == A + "*0*0*2", "any one number that is not 0 writes all three");
+        Check(SpellRef.TryParse(A + "*4*1*0*future*x", out r) && r.Equals(new SpellRef(A, 4, 1, 0)), "unknown trailing fields of a spell are ignored");
+        Check(!new SpellRef(A, 1, 1, 0).Equals(new SpellRef(A, 1, 2, 0)) && !new SpellRef(A).Equals(new SpellRef(B)), "another cost or another guid is another spell");
+        Check(SpellRef.Same(null, null) && !SpellRef.Same(null, m) && !SpellRef.Same(m, null) && SpellRef.Same(m, new SpellRef(A, 17, 3, 5)), "Same handles empty on either side");
+        Check(SpellRef.TryParseOrNone("-", out r) && r == null, "\"-\" reads as no spell");
+        Check(SpellRef.EncodeOrNone(null) == "-" && SpellRef.EncodeOrNone(m) == m.Encode(), "no spell writes \"-\"");
+    }
+
+    static void CastTags()
+    {
+        CastTag t;
+        Check(Spelltag.EncodeCastTag(Book, 0, 0, 0, null) == Book, "a plain cast encodes to the bare book guid");
+        Check(Spelltag.EncodeCastTag(null, 0, 0, 0, null) == "" && Spelltag.EncodeCastTag("", 0, 0, 0, null) == "", "a plain ability without a book encodes to the empty string, as before");
+        Check(!Spelltag.IsSpellTag(Book) && !Spelltag.IsSpellTag("") && !Spelltag.IsSpellTag(null), "a bare book guid, \"\" and null are not spell tags");
+        Check(!Spelltag.IsSpellTag("item:" + A + ":3") && !Spelltag.TryParseCastTag("item:" + A + ":3", out t) && t == null, "an item tag is not a spell tag");
+        Check(!Spelltag.TryParseCastTag(Book, out t) && t == null, "a bare book guid does not parse as a tag");
+
+        string meta = Spelltag.EncodeCastTag(Book, 4, 4, 0, null);
+        Check(meta == "spell:" + Book + ":4*4*0:-", "metamagic cast tag (" + meta + ")");
+        Check(Spelltag.IsSpellTag(meta) && Spelltag.TryParseCastTag(meta, out t) && t.Book == Book && t.Mask == 4 && t.Cost == 4 && t.Heighten == 0 && t.From == null, "metamagic cast tag round-trips");
+
+        var from = new SpellRef(B, 8, 1, 0);
+        string conv = Spelltag.EncodeCastTag(Book, 0, 0, 0, from);
+        Check(conv == "spell:" + Book + ":0*0*0:" + B + "*8*1*0", "converted cast tag (" + conv + ")");
+        Check(Spelltag.TryParseCastTag(conv, out t) && t.Book == Book && t.Mask == 0 && t.From != null && t.From.Equals(from), "converted cast tag round-trips with the source spell's metamagic");
+
+        string noBook = Spelltag.EncodeCastTag("", 0, 0, 0, new SpellRef(B));
+        Check(noBook == "spell::0*0*0:" + B, "a variant of an ability without a book (" + noBook + ")");
+        Check(Spelltag.TryParseCastTag(noBook, out t) && t.Book == "" && t.From.Equals(new SpellRef(B)), "the tag without a book round-trips");
+
+        Check(Spelltag.TryParseCastTag("spell:" + Book + ":17*3*5*9:" + B + "*1*1*0*7:later:fields", out t)
+            && t.Mask == 17 && t.Cost == 3 && t.Heighten == 5 && t.From.Equals(new SpellRef(B, 1, 1, 0)), "unknown trailing fields of a cast tag are ignored at every level");
+    }
+
+    static void Slots()
+    {
+        SlotAddr a;
+        Check(new SlotAddr(3, 4, 12).Encode() == "3.4.12", "slot address is level.type.index");
+        Check(SlotAddr.TryParse("3.4.12", out a) && a.Level == 3 && a.Type == 4 && a.Index == 12, "slot address round-trips");
+        Check(SlotAddr.TryParse("0.0.0", out a) && a.Equals(new SlotAddr(0, 0, 0)), "the first cantrip slot");
+        Check(SlotAddr.TryParse("2.1.0.later", out a) && a.Equals(new SlotAddr(2, 1, 0)), "unknown trailing fields of a slot address are ignored");
+        Check(new SlotAddr(2, 0, 10).CompareTo(new SlotAddr(2, 0, 9)) > 0 && new SlotAddr(10, 0, 0).CompareTo(new SlotAddr(9, 3, 5)) > 0
+            && new SlotAddr(1, 3, 0).CompareTo(new SlotAddr(1, 0, 4)) > 0, "addresses sort by number (level, type, index), not by text");
+    }
+
+    static void Tables()
+    {
+        var t = new Dictionary<SlotAddr, SpellRef>();
+        t[new SlotAddr(2, 0, 10)] = new SpellRef(B);
+        t[new SlotAddr(1, 0, 0)] = new SpellRef(A);
+        t[new SlotAddr(2, 0, 9)] = null;
+        t[new SlotAddr(1, 3, 0)] = new SpellRef(A, 2, 3, 0);
+        string text = PrepTable.Encode(t);
+        Check(text == "1.0.0=" + A + ",1.3.0=" + A + "*2*3*0,2.0.9=-,2.0.10=" + B, "table is sorted by address, empty slot is \"-\" (" + text + ")");
+        var back = PrepTable.Parse(text);
+        Check(back != null && back.Count == 4 && PrepTable.Diff(t, back).Count == 0 && back[new SlotAddr(2, 0, 9)] == null, "table round-trips");
+        Check(PrepTable.Encode(back) == text, "encoding the parsed table gives the same text");
+        Check(PrepTable.Encode(null) == "" && PrepTable.Encode(new Dictionary<SlotAddr, SpellRef>()) == "", "an empty table is the empty string");
+        var none = PrepTable.Parse("");
+        Check(none != null && none.Count == 0, "the empty string is an empty table");
+
+        // Same content, filled in another order.
+        var u = new Dictionary<SlotAddr, SpellRef>();
+        u[new SlotAddr(1, 3, 0)] = new SpellRef(A, 2, 3, 0);
+        u[new SlotAddr(2, 0, 9)] = null;
+        u[new SlotAddr(2, 0, 10)] = new SpellRef(B);
+        u[new SlotAddr(1, 0, 0)] = new SpellRef(A);
+        Check(PrepTable.Diff(t, u).Count == 0 && PrepTable.Diff(u, t).Count == 0 && PrepTable.Encode(u) == text, "equal tables built in another order do not differ");
+
+        u[new SlotAddr(1, 0, 0)] = new SpellRef(B);          // changed
+        u.Remove(new SlotAddr(2, 0, 10));                    // only in t
+        u[new SlotAddr(3, 0, 0)] = new SpellRef(A);          // only in u
+        List<SlotAddr> d = PrepTable.Diff(t, u);
+        Check(d.Count == 3 && d[0].Equals(new SlotAddr(1, 0, 0)) && d[1].Equals(new SlotAddr(2, 0, 10)) && d[2].Equals(new SlotAddr(3, 0, 0)),
+            "Diff finds one changed, one removed and one added slot, sorted (" + Join(d) + ")");
+        List<SlotAddr> e = PrepTable.Diff(u, t);
+        Check(Join(e) == Join(d), "Diff gives the same slots in either direction");
+
+        var v = new Dictionary<SlotAddr, SpellRef>(t);
+        v[new SlotAddr(1, 3, 0)] = new SpellRef(A, 2, 2, 0);
+        Check(Join(PrepTable.Diff(t, v)) == "1.3.0", "the same spell with other metamagic numbers differs");
+        v = new Dictionary<SlotAddr, SpellRef>(t);
+        v[new SlotAddr(2, 0, 9)] = new SpellRef(A);
+        Check(Join(PrepTable.Diff(t, v)) == "2.0.9", "an empty slot against a filled one differs");
+        v = new Dictionary<SlotAddr, SpellRef>(t);
+        v.Remove(new SlotAddr(2, 0, 9));
+        Check(Join(PrepTable.Diff(t, v)) == "2.0.9", "an empty slot against a missing one differs");
+        Check(PrepTable.Diff(null, null).Count == 0 && PrepTable.Diff(t, null).Count == 4 && PrepTable.Diff(null, t).Count == 4, "a null table counts as empty");
+
+        var w = PrepTable.Parse("1.0.0.x=" + A + "*1*1*0*y=later,2.0.0=-=z");
+        Check(w != null && w.Count == 2 && w[new SlotAddr(1, 0, 0)].Equals(new SpellRef(A, 1, 1, 0)) && w[new SlotAddr(2, 0, 0)] == null, "unknown trailing fields of a table entry are ignored");
+    }
+
+    static void Customs()
+    {
+        var list = new List<KeyValuePair<int, SpellRef>>();
+        list.Add(new KeyValuePair<int, SpellRef>(4, new SpellRef(B, 4, 4, 0)));
+        list.Add(new KeyValuePair<int, SpellRef>(2, new SpellRef(B, 8, 1, 0)));
+        list.Add(new KeyValuePair<int, SpellRef>(2, new SpellRef(A, 8, 1, 0)));
+        list.Add(new KeyValuePair<int, SpellRef>(2, null));
+        string text = CustomList.Encode(list);
+        Check(text == "2=" + A + "*8*1*0,2=" + B + "*8*1*0,4=" + B + "*4*4*0", "custom list is sorted by level, then spell; null left out (" + text + ")");
+        var back = CustomList.Parse(text);
+        Check(back != null && back.Count == 3 && back[0].Key == 2 && back[0].Value.Equals(new SpellRef(A, 8, 1, 0)) && back[2].Key == 4, "custom list round-trips");
+        list.Reverse();
+        Check(CustomList.Encode(list) == text && CustomList.Encode(back) == text, "the order of the input does not matter");
+        Check(CustomList.Encode(null) == "" && CustomList.Parse("") != null && CustomList.Parse("").Count == 0, "an empty custom list is the empty string");
+        var extra = CustomList.Parse("3=" + A + "*1*2*0*x=later");
+        Check(extra != null && extra.Count == 1 && extra[0].Key == 3 && extra[0].Value.Equals(new SpellRef(A, 1, 2, 0)), "unknown trailing fields of a custom entry are ignored");
+    }
+
+    static void Bad()
+    {
+        SpellRef r; SlotAddr a; CastTag t;
+        string[] badRefs = { null, "", "-", "*1*0*0", A + "*", A + "*1", A + "*1*2", A + "*x*0*0", A + "*1*-2*0", A + "*1*0*1.5", A + "*99999999999*0*0", "a b", A + ":1", A + "=1", A + "," + B };
+        bool allBad = true;
+        foreach (string s in badRefs) if (SpellRef.TryParse(s, out r) || r != null) { allBad = false; Console.WriteLine("     accepted bad spell: " + s); }
+        Check(allBad, "bad spell texts give false and null (empty, missing fields, non-numbers, separators)");
+
+        string[] badAddrs = { null, "", "1", "1.2", "1..3", "a.0.0", "1.0.-1", "1,0,0", " 1.0.0", "1.0.x" };
+        allBad = true;
+        foreach (string s in badAddrs) if (SlotAddr.TryParse(s, out a)) { allBad = false; Console.WriteLine("     accepted bad address: " + s); }
+        Check(allBad, "bad slot addresses give false");
+
+        string[] badTags = { null, "", "spell:", "spell:" + Book, "spell:" + Book + ":1*0*0", "spell:" + Book + ":1*0:-", "spell:" + Book + ":x*0*0:-", "spell:" + Book + ":1*0*0:",
+            "spell:" + Book + ":1*0*0:" + A + "*1", "spell:bad book:1*0*0:-", "spell:-:1*0*0:-", "Spell:" + Book + ":1*0*0:-", " spell:" + Book + ":1*0*0:-" };
+        allBad = true;
+        foreach (string s in badTags) if (Spelltag.TryParseCastTag(s, out t) || t != null) { allBad = false; Console.WriteLine("     accepted bad tag: " + s); }
+        Check(allBad, "bad cast tags give false and null");
+
+        string[] badTables = { null, ",", "1.0.0", "1.0.0=", "1.0=" + A, "=" + A, "1.0.0=" + A + ",", "1.0.0=" + A + ",1.0.0=" + B, "1.0.0=" + A + "*1", "x" };
+        allBad = true;
+        foreach (string s in badTables) if (PrepTable.Parse(s) != null) { allBad = false; Console.WriteLine("     accepted bad table: " + s); }
+        Check(allBad, "bad tables give null (missing parts, the same slot twice)");
+
+        string[] badLists = { null, ",", "2", "2=", "2=-", "x=" + A, "=" + A, "2=" + A + ",", "-1=" + A };
+        allBad = true;
+        foreach (string s in badLists) if (CustomList.Parse(s) != null) { allBad = false; Console.WriteLine("     accepted bad list: " + s); }
+        Check(allBad, "bad custom lists give null (an entry must name a spell)");
+    }
+
+    static string Join(List<SlotAddr> list)
+    {
+        var parts = new List<string>();
+        foreach (SlotAddr a in list) parts.Add(a.Encode());
+        return string.Join(",", parts.ToArray());
+    }
+}

@@ -153,7 +153,7 @@ Neither has been tried: it has only run on macOS.
 `tests/LoopbackTest.cs` and `tests/P2PTest.cs` run a host and two clients with a fake game: over localhost TCP, and over
 a fake Steam that copies the rules the mod relies on (held packets until accepted, refused sends, size limits).
 
-    mcs -out:test.exe src/Net/Protocol.cs src/Net/Transport.cs src/Net/P2PTransport.cs src/Session.cs src/TestBot.cs src/Hookcheck.cs src/Rng.cs src/StateHash.cs src/Blackbox.cs src/Soak.cs src/Flagsig.cs src/Framecost.cs src/Activity.cs tests/LoopbackTest.cs tests/P2PTest.cs tests/BotTest.cs tests/HookcheckTest.cs tests/RngTest.cs tests/StateHashTest.cs tests/BlackboxTest.cs tests/SoakTest.cs tests/WiringTest.cs tests/SizecheckTest.cs tests/LifeTest.cs tests/FlagsigTest.cs tests/FramecostTest.cs tests/ActivityTest.cs tests/WhopausedTest.cs && mono test.exe
+    mcs -out:test.exe src/Net/Protocol.cs src/Net/Transport.cs src/Net/P2PTransport.cs src/Session.cs src/TestBot.cs src/Hookcheck.cs src/Rng.cs src/StateHash.cs src/Blackbox.cs src/Soak.cs src/Flagsig.cs src/Framecost.cs src/Activity.cs src/Spelltag.cs tests/LoopbackTest.cs tests/P2PTest.cs tests/BotTest.cs tests/HookcheckTest.cs tests/RngTest.cs tests/StateHashTest.cs tests/BlackboxTest.cs tests/SoakTest.cs tests/WiringTest.cs tests/SizecheckTest.cs tests/LifeTest.cs tests/FlagsigTest.cs tests/FramecostTest.cs tests/ActivityTest.cs tests/WhopausedTest.cs tests/SpelltagTest.cs && mono test.exe
 
 The tests use fixed localhost ports (478xx and 4795x), and the bot tests host on port 7777 as the test bot does, so
 without more only one copy of the tests can run at a time. Several copies can run at once if each sets its own
