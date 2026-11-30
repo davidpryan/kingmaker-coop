@@ -2,6 +2,32 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-30 (10:30–13:15) — finding pass, solver round and the first game runs of 0.8.x (0.8.2)
+
+**Seen in the game** (the owner's two test copies on one machine, bot runs, save without enemies, vendors or full chests):
+- 0.8.0: game-build check at load (98 of 98 hooks, 47 rule hooks, 46 lookups); join, handoff, rejoin; session recording;
+  toggles from the client reach the host; who-paused line; host "away" notice; feature switches; orders held and
+  replayed during host saves. 151 steps passed, 13 failed (all from the save or the scripts, see #124), and a toggle
+  "off" sent during a host save was lost in 3 of 4 rounds (#110).
+- 0.8.1 (with this round's fixes): 134 passed, 0 failed, 24 skipped (no container, no vendor); the save-stress scenario
+  passed all rounds (toggle off, pause and orders during saves).
+- Two 12-minute soaks with lag changes and forced disconnects: no exceptions, no guard trips, drops recovered; state
+  checks 0 of 132 and 1 of 135 differing. The first soak had no simulated lag until the first rejoin (fixed, seen fixed
+  in the second). Under lag the host's recording file was pruned while in use (#125, fixed in 0.8.2, not yet seen).
+- Not seen: anything needing enemies, vendors, containers, conversations, a second machine.
+
+**Merged this round** (tested against the fake game; issues carry `needs-game-test` where a game run is needed):
+orders across areas (#36); held orders keep their order (#104); requests other than orders held during saves, toggle
+answers followed both ways (#106, #110); pause during a save (#109); reload loops (#105, #112); quick reconnect on
+direct sessions (#107); joins use the ready save and the fallback save goes only to who needs it (#22, #37); party
+memory per campaign (#21); loot.all parts (#34); sell table and worn items (#111); class-level game types boxed and
+checked by the build (#93); recordings: no Steam id or address (#94), pruning (#125); mod version refused at join
+unless allowed (#50); player guides (#108); bot and scenario fixes, skip instead of fail, save-stress scenario (#124);
+spell format and report-only cast keys (#88, #89); host's combat log lines for the others (#91); own-copy refusals on
+screen (#38); ready save spacing (#1); autonomy log sampling (#2).
+
+Tests: full suite 1675 ok, 0 failed. Both builds pass; coretypes ok; hook list all same (98/47/46).
+
 ## 2026-11-30 (23:30–02:45) — overnight agent round: 103 GitHub issues and PRs, 31 PRs merged (0.8.0)
 
 Run by a coordinator with researcher, issue-finder and solver agents working through GitHub issues and pull requests
