@@ -63,6 +63,9 @@ namespace KingmakerCoop
         public static bool FollowHostTurns = true;
         const string TurnsSettingTopic = "turns.setting", TurnsTurnTopic = "turns.turn", TurnsInitTopic = "turns.init", TurnsEndTopic = "turns.end";
         const float TurnsBeatSeconds = 1f, TurnsHostSilentSeconds = 5f, TurnsInitSeconds = 0.5f;
+        /// <summary>#40: the host's order goes out again at least this often in a fight, unchanged or not, for a player who
+        /// joined or came back mid-fight and missed the last change.</summary>
+        const float TurnsInitResendSeconds = 5f;
         const System.Reflection.BindingFlags TurnsFlags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
 
         // reflection on the game's turn controller (names checked against Assembly-CSharp 2.1.7b)
@@ -163,8 +166,9 @@ namespace KingmakerCoop
         int _tbSeq;
         object _tbHostTurnBox;  // typed object: a feature-only game type stays out of GameBridge's own fields (issue #5, tools/coretypes)
         TurnBased.Controllers.TurnController _tbHostTurn { get { return _tbHostTurnBox as TurnBased.Controllers.TurnController; } set { _tbHostTurnBox = value; } }
-        float _tbBeatAt, _tbInitAt;
+        float _tbBeatAt, _tbInitAt, _tbInitSentAt;
         string _tbInitSent;
+        int _tbInitResends;
         bool _tbHostWasOn;
 
         void TurnsHostTick()
@@ -193,9 +197,10 @@ namespace KingmakerCoop
             {
                 _tbInitAt = now;
                 string list = TurnsInitiativeList();
-                if (list != null && list != _tbInitSent)
+                if (list != null && (list != _tbInitSent || now - _tbInitSentAt >= TurnsInitResendSeconds))
                 {
-                    _tbInitSent = list;
+                    if (_tbInitSent == null && _tbInitResends++ < 20) Log("Co-op: turn-based: the host's initiative order sent in full (a fight began or a player joined; also every " + TurnsInitResendSeconds + " s in a fight)");
+                    _tbInitSent = list; _tbInitSentAt = now;
                     Session.SendGame(TurnsInitTopic, new Dictionary<string, string> { { "list", list } });
                 }
             }
@@ -477,6 +482,7 @@ namespace KingmakerCoop
                     _tbClientSettings[fromPlayer] = theirs;
                     TurnsWarn(Session.PlayerName(fromPlayer), mine, theirs);
                     if (mine != null) TurnsSendSetting(mine.Value);   // the newcomer hears the host's
+                    _tbInitSent = null;   // #40: and the fight's initiative order on the next tick (sent only on a change before)
                 }
                 else if (Session.Mode == SessionMode.Client)
                 {

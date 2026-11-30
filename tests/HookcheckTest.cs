@@ -306,6 +306,18 @@ class Main {
             Check(!seen.Any(), "blocking a part the player had off announces nothing");
             FeatureSwitches.ClearBlocks();
             Check(FeatureSwitches.On("turns") && !FeatureSwitches.On("traps") && seen.SequenceEqual(new[] { "turns=on" }) && FeatureSwitches.BlockedNames().Count == 0, "lifting the blocks restores the player's choices");
+
+            // issue #66: an opt-in switch (rng) can be blocked as well; the reports and ClearBlocks must cover it
+            FeatureSwitches.Set(FeatureSwitches.Rng, true); seen.Clear();
+            Check(FeatureSwitches.Block(FeatureSwitches.Rng, "RngDicePrefix: method changed") && !FeatureSwitches.On(FeatureSwitches.Rng) && seen.SequenceEqual(new[] { "rng=off" }), "an opt-in switch that is on can be blocked: off for this run, announced once");
+            Check(FeatureSwitches.BlockedNames().Contains(FeatureSwitches.Rng), "a blocked opt-in switch is listed as blocked (" + string.Join(", ", FeatureSwitches.BlockedNames().ToArray()) + ")");
+            Check(!FeatureSwitches.OptInOnNames().Contains(FeatureSwitches.Rng) && !FeatureSwitches.Summary().Contains("diagnostics on: rng") && FeatureSwitches.Summary().Contains("off for this run because the game changed: rng"),
+                "the summary does not call a blocked opt-in on, and names it as off for this run (" + FeatureSwitches.Summary() + ")");
+            seen.Clear();
+            FeatureSwitches.ClearBlocks();
+            Check(FeatureSwitches.BlockedReason(FeatureSwitches.Rng) == null && FeatureSwitches.On(FeatureSwitches.Rng) && seen.SequenceEqual(new[] { "rng=on" }) && FeatureSwitches.BlockedNames().Count == 0,
+                "ClearBlocks lifts the opt-in block too: rng is on again, announced once");
+            FeatureSwitches.Set(FeatureSwitches.Rng, false);
         }
         finally { FeatureSwitches.Changed -= listen; FeatureSwitches.ClearBlocks(); FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); try { Directory.Delete(folder, true); } catch (Exception) { } }
     }

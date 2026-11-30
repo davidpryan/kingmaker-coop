@@ -426,6 +426,7 @@ namespace KingmakerCoop
             { "PartsTeleportPostfix", "floors" },
             { "LootwinDropLootPrefix", "lootlists" }, { "LootwinDropLootPostfix", "lootlists" }, { "LootwinSpawnViewPrefix", "lootlists" },
             { "IdsSpawnViewPrefix", "summonids" },
+            { "TogglesClickPrefix", "toggles" }, { "TogglesClickPostfix", "toggles" }, { "TogglesSetPrefix", "toggles" },
             { "StashTransferPrefix", "stash" }, { "StashTransferPostfix", "stash" },
             { "AutonomyModeTickPrefix", "autonomy" }, { "AutonomyModeTickPostfix", "autonomy" }, { "AutonomyActionsPrefix", "autonomy" }, { "AutonomyActionsPostfix", "autonomy" },
             { "AutonomyRulePrefix", "autonomy" }, { "RngDicePrefix", "rng" },
@@ -437,7 +438,7 @@ namespace KingmakerCoop
         {
             { "LootwinRefreshAllSlots", "lootrefresh" }, { "LootwinCollectorField", "lootrefresh" }, { "LootwinUnitField", "lootlists" },
             { "DlcsaveEnabledField", "dlcitems" }, { "DlcsaveSteamInstance", Core },
-            { "money", "vendorstock" }, { "_autoControllersField", "autonomy" },
+            { "money", "vendorstock" }, { "_autoControllersField", "autonomy" }, { "togglesQuickBar", "toggles" },
         };
 
         /// <summary>Lookups in GameBridge.&lt;Part&gt;.cs belong to that part's switch unless listed above.</summary>
@@ -447,6 +448,7 @@ namespace KingmakerCoop
             { "GameBridge.Autonomy.cs", "autonomy" }, { "GameBridge.Rng.cs", "rng" }, { "GameBridge.Rnggen.cs", "rng" }, { "GameBridge.Vendor.cs", "vendorstock" }, { "GameBridge.Traps.cs", "traps" }, { "GameBridge.Stash.cs", "stash" },
             { "GameBridge.Portraits.cs", "portraits" }, { "GameBridge.Parts.cs", "floors" }, { "GameBridge.Ids.cs", "summonids" }, { "GameBridge.Itemstate.cs", "itemstate" },
             { "GameBridge.Vendorprice.cs", "vendorprice" }, { "GameBridge.Dlcsave.cs", "dlcitems" }, { "GameBridge.Lootwin.cs", "lootlists" }, { "GameBridge.Loot.cs", "lootwait" },
+            { "GameBridge.Toggles.cs", "toggles" },
         };
 
         /// <summary>Originals hooked on more than one line of the hook list (its key), each with why that is accepted. UMM 0.33.3's
@@ -459,7 +461,7 @@ namespace KingmakerCoop
             { "Kingmaker.Controllers.EntityCreationController::SpawnEntityWithView(Kingmaker.View.EntityViewBase,Kingmaker.EntitySystem.SceneEntitiesState)",
                 "IdsSpawnViewPrefix (summons) and LootwinSpawnViewPrefix (loot bags): checked in #19/#30, harmless together" },
             { "Kingmaker.Game::LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo)",
-                "PlayersLoadPrefix may block a client's own load while SoakLoadPrefix and LeaveLoadGamePrefix still record it: open bug #19" },
+                "PlayersLoadPrefix may block a client's own load; SoakLoadPrefix and LeaveLoadGamePrefix ask GameBridge.LoadBlockedHere and then record nothing (#19)" },
             { "Kingmaker.Items.VendorLogic::Deal()",
                 "DealPrefix, DealPostfix and VendorDealPostfix: checked in #19/#30, host-only or harmless when the deal is blocked" },
             { "Kingmaker.View.MapObjects.TrapObjectView::TriggerTrap(Kingmaker.EntitySystem.Entities.UnitEntityData)",

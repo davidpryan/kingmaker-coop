@@ -1,0 +1,20 @@
+# Scenario: sell-table - an item waits on the vendor window's sell table for a while before the deal (#39).
+# Needs: the Oleg's Trading Post save (a vendor within 300 m, as for "vendor"), a loose sellable item in the party
+#   inventory.
+# Passing: every step PASS: while the item is on a copy's sell table the state check stays in step (no "Inventory:
+#   added ... to match the host" on the client, no item removed from the client while the host holds one on its
+#   table), and after the deal or the cancel both copies are in step again.
+H assign 0 C
+wait 2
+C sell-put
+wait 5
+expect-instep 10
+C sell-end deal
+wait 3
+expect-instep 30
+H sell-put
+wait 5
+expect-instep 10
+H sell-end cancel
+wait 3
+expect-instep 30
