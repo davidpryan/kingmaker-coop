@@ -20,7 +20,16 @@ namespace KingmakerCoop
     public partial class GameBridge
     {
         FlagsigWatch _flagsigTrace;
-        readonly Dictionary<BlueprintUnlockableFlag, int> _flagsSeen = new Dictionary<BlueprintUnlockableFlag, int>();
+        object _flagsSeenBox;   // typed object: a feature-only game type stays out of GameBridge's own fields (#5, #93, tools/coretypes)
+        Dictionary<BlueprintUnlockableFlag, int> _flagsSeen
+        {
+            get
+            {
+                var seen = _flagsSeenBox as Dictionary<BlueprintUnlockableFlag, int>;
+                if (seen == null) _flagsSeenBox = seen = new Dictionary<BlueprintUnlockableFlag, int>();
+                return seen;
+            }
+        }
         bool _flagsSeenFilled;
         int _flagsigCount = -1;
         float _flagsigAt;
@@ -73,7 +82,7 @@ namespace KingmakerCoop
             if (unlocked == null) unlocked = new Dictionary<BlueprintUnlockableFlag, int>();
             if (_flagsigDigest.Changed(Flagsig.Of(unlocked)) || _flagsigSorted == null)
             {
-                _flagsigSorted = unlocked.Where(kv => kv.Key != null).Select(new Func<KeyValuePair<BlueprintUnlockableFlag, int>, string>(CtFlagPrint)).OrderBy(x => x, StringComparer.Ordinal).ToList();
+                _flagsigSorted = unlocked.Where(new Func<KeyValuePair<BlueprintUnlockableFlag, int>, bool>(CtFlagNotNull)).Select(new Func<KeyValuePair<BlueprintUnlockableFlag, int>, string>(CtFlagPrint)).OrderBy(x => x, StringComparer.Ordinal).ToList();
                 _flagsigPrint = _flagsigSorted.Count + ":" + Fingerprint(_flagsigSorted);
             }
             if (_dlcsaveMissingFlags.Count == 0) return _flagsigPrint;

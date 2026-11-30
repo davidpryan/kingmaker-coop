@@ -669,6 +669,16 @@ static class LoopbackTest {
             sh.Stop(); sc.Stop();
         }
 
+        // #111: a surplus copy on this player's sell table is neither removed nor counted as worn
+        {
+            Func<int, int, int, int, string> split = (nHere, nHost, nLoose, nTable) => { int r, t, w; InventoryState.SplitSurplus(nHere, nHost, nLoose, nTable, out r, out t, out w); return r + "/" + t + "/" + w; };
+            Check(split(2, 1, 0, 1) == "0/1/0", "inventory surplus: one worn and one on the sell table, the host has one: the table copy is left and nothing counts as worn (" + split(2, 1, 0, 1) + ")");
+            Check(split(2, 1, 0, 0) == "0/0/1" && split(3, 1, 0, 0) == "0/0/2", "inventory surplus: without a sell table a surplus nobody holds loose is worn, as before (" + split(2, 1, 0, 0) + ", " + split(3, 1, 0, 0) + ")");
+            Check(split(3, 1, 1, 1) == "1/1/0" && split(3, 0, 1, 1) == "1/1/1" && split(5, 2, 4, 1) == "3/0/0", "inventory surplus: loose copies go first, then the table's are left, only the rest is worn (" + split(3, 1, 1, 1) + ", " + split(3, 0, 1, 1) + ", " + split(5, 2, 4, 1) + ")");
+            Check(split(1, 1, 1, 0) == "0/0/0" && split(1, 2, 1, 1) == "0/0/0" && split(2, -1, 5, 5) == "2/0/0" && split(2, 0, -1, -1) == "0/0/2", "inventory surplus: no surplus, nothing to do; odd figures never give a negative part ("
+                + split(1, 1, 1, 0) + ", " + split(1, 2, 1, 1) + ", " + split(2, -1, 5, 5) + ", " + split(2, 0, -1, -1) + ")");
+        }
+
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
         int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
         return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run() + GuardTest.Run()

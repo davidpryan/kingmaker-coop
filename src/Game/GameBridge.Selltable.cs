@@ -67,6 +67,21 @@ namespace KingmakerCoop
             if (counted > 0) Once("selltable-counted", "Co-op: items on the vendor window's sell table are counted as the party's until the deal (first time: " + counted + ")");
         }
 
+        /// <summary>ApplyInventory (#111): how many copies of this item lie on this copy's sell table while the vendor window trades.</summary>
+        int SelltableCount(string guid)
+        {
+            try
+            {
+                VendorLogic trade = Game.Instance.Vendor;
+                if (trade == null || !trade.IsTrading || trade.ItemsForSell == null) return 0;
+                int n = 0;
+                foreach (ItemEntity item in trade.ItemsForSell.Items)
+                    if (item != null && item.Blueprint != null && item.Blueprint.AssetGuid == guid) n += item.Count;
+                return n;
+            }
+            catch (Exception ex) { Once("selltable-count", "Co-op: could not read the sell table: " + ex.Message); return 0; }
+        }
+
 #if !COOP_STUBS
         /// <summary>
         /// Bot: "sell-put" begins trading with the nearest vendor and puts one sellable item on the sell table, leaving the
@@ -74,9 +89,26 @@ namespace KingmakerCoop
         /// </summary>
         string SelltableBotAction(string[] w)
         {
-            if (w[0] != "sell-put" && w[0] != "sell-end") return null;
+            if (w[0] != "sell-put" && w[0] != "sell-end" && w[0] != "sell-expect-worn") return null;
             Game game = Game.Instance;
             VendorLogic trade = game.Vendor;
+            if (w[0] == "sell-expect-worn")
+            {
+                // #111: some character still wears an item named like this, and how many copies lie where.
+                if (w.Length < 2) return "fail: sell-expect-worn <part of an item's name>";
+                int worn = 0, loose = 0, table = 0; string wearers = "";
+                foreach (ItemEntity i in game.Player.Inventory.Items)
+                {
+                    if (i == null || i.Blueprint == null || i.Blueprint.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    if (i.HoldingSlot == null) { loose += i.Count; continue; }
+                    worn += i.Count;
+                    if (i.Wielder != null && i.Wielder.Unit != null) wearers += (wearers == "" ? "" : ", ") + i.Wielder.Unit.CharacterName;
+                }
+                if (trade != null && trade.IsTrading && trade.ItemsForSell != null)
+                    foreach (ItemEntity i in trade.ItemsForSell.Items)
+                        if (i != null && i.Blueprint != null && i.Blueprint.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0) table += i.Count;
+                return (worn > 0 ? "ok: " : "fail: nobody wears an item named like '" + w[1] + "'; ") + "worn " + worn + (wearers == "" ? "" : " (" + wearers + ")") + ", loose " + loose + ", on the sell table " + table;
+            }
             if (w[0] == "sell-end")
             {
                 if (trade == null || !trade.IsTrading) return "fail: not trading";
@@ -97,8 +129,11 @@ namespace KingmakerCoop
                 ?? Nearest(me, u => !u.Descriptor.State.IsDead && u.VendorInventory != null && u.VendorInventory.Any(), 300f);
             if (vendor == null) return "fail: no vendor with goods in this area";
             if (!trade.IsTrading) trade.BeginTrading(vendor);
-            ItemEntity item = game.Player.Inventory.Items.FirstOrDefault(i => i != null && i.Blueprint != null && i.Wielder == null && !LooksLikeCoins(i) && trade.GetItemSellPrice(i) > 0);
-            if (item == null) { trade.EndTraiding(); return "fail: nothing to sell"; }
+            // "sell-put <part of a name>" (#111): that item, e.g. one a character also wears a copy of; without it the first sellable one.
+            string wanted = w.Length > 1 ? w[1] : "";
+            ItemEntity item = game.Player.Inventory.Items.FirstOrDefault(i => i != null && i.Blueprint != null && i.Wielder == null && !LooksLikeCoins(i) && trade.GetItemSellPrice(i) > 0
+                && (wanted == "" || i.Blueprint.name.IndexOf(wanted, StringComparison.OrdinalIgnoreCase) >= 0));
+            if (item == null) { trade.EndTraiding(); return "fail: nothing to sell" + (wanted == "" ? "" : " named like '" + wanted + "'"); }
             string name = item.Blueprint.name;
             trade.AddForSell(item, 1);
             int left = game.Player.Inventory.Items.Where(i => i != null && i.Blueprint == item.Blueprint).Sum(i => i.Count);
