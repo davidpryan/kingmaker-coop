@@ -220,6 +220,7 @@ static class LifeTest
             simulated += SlowRejoin(false);
             simulated += HostAtMenu();
             simulated += QuickReconnectTest.Run(Check);
+            simulated += ReadySpacingTest.Run(Check);
         }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine((failed == 0 ? "LIFE PASSED" : "LIFE: " + failed + " FAILED") + (known > 0 ? ", " + known + " KNOWN" : "")
@@ -393,7 +394,7 @@ static class LifeTest
     {
         string tag = "a " + p.Name + (saveSeconds <= 0 ? " instant saves" : "") + ": ";
         LifeRig r = Rig(p, saveSeconds);
-        r.H.AutoSendSaves = false; r.H.ReadySaveMinutes = 0.5;
+        r.H.AutoSendSaves = false; r.H.ReadySaveMinutes = 0.5; r.H.ReadySaveKeepMinutes = 0;   // a save every interval, story changed or not
         bool welcomed = r.Until(() => r.C.Welcomed, 10);
         r.H.Assign("u-amiri", r.C.LocalId);
         r.Step(3);
@@ -692,6 +693,82 @@ static class QuickReconnectTest
             Check(!extra.Welcomed && r.H.Players.Count == 2, tag + "and a stranger is still refused (" + r.Names + ")");
             foreach (Session s in r.All) s.Stop();
             simulated += r.T;
+        }
+        return simulated;
+    }
+}
+
+/// <summary>Issue #1: the save kept ready is not replaced while it is still current, and a slow save spaces the next one out.</summary>
+static class ReadySpacingTest
+{
+    sealed class Rig
+    {
+        public readonly LifeGame HG = new LifeGame("rs-h") { SaveSeconds = 0.2, LoadSeconds = 1 }, CG = new LifeGame("rs-c") { SaveSeconds = 0.2, LoadSeconds = 1 };
+        public readonly Session H, C;
+        public double T;
+        public Rig(double minutes, double keepMinutes, double costFactor)
+        {
+            H = new Session(HG) { AutoSendSaves = false, ReadySaveMinutes = minutes, ReadySaveKeepMinutes = keepMinutes, ReadySaveCostFactor = costFactor, ReadySaveClock = () => LifeGame.Clock };
+            C = new Session(CG);
+            var hub = new ManyHost();
+            H.StartHost(hub, "H", "hosting");
+            C.Join(hub.Connect(), "Cleo", "joining", null, "mem");
+            Until(() => C.Welcomed, 10); Step(1);
+        }
+        public void Step(double seconds) { for (double e = 0; e < seconds; e += 0.05) { LifeGame.Clock += 0.05; T += 0.05; H.Update(0.05f); C.Update(0.05f); } }
+        public bool Until(Func<bool> done, double seconds) { double end = T + seconds; while (!done() && T < end) Step(0.1); return done(); }
+        public void Stop() { C.Stop(); H.Stop(); }
+    }
+
+    public static double Run(Action<bool, string> Check)
+    {
+        double simulated = 0;
+        Check(Session.ReadySaveGap(600, 4, 150) == 600 && Session.ReadySaveGap(600, 8, 150) == 1200 && Session.ReadySaveGap(600, 60, 150) == 1800 && Session.ReadySaveGap(600, 0, 150) == 600 && Session.ReadySaveGap(600, 8, 0) == 600 && Session.ReadySaveGap(0, 8, 150) == 0,
+            "#1 spacing rule: the interval; longer after a slow save (150 x what it took); at most three intervals");
+
+        {
+            // every minute, kept up to 4 minutes while the story stands still
+            var r = new Rig(1, 4, 150);
+            int atJoin = r.HG.SavesStarted;
+            bool first = r.Until(() => r.H.ReadySavesMade == 1, 90); r.Step(1);
+            double firstAt = r.T;
+            r.Step(150);
+            Check(first && atJoin == 0 && r.HG.SavesStarted == 1 && r.H.ReadySavesSkipped >= 3 && r.HG.Logs.Count(l => l.Contains("the save kept ready is still current")) == 1,
+                "#1: with the story unchanged the save kept ready is not made again every interval (" + r.HG.SavesStarted + " save(s) in " + (int)r.T + " s, " + r.H.ReadySavesSkipped + " skipped, said once)");
+            Check(r.HG.Logs.Any(l => l.Contains("a co-op save is kept ready") && l.Contains("saving took 0.2 s")) && Math.Abs(r.H.LastReadySaveSeconds - 0.2) < 0.11, "#1: the log says how long the save took (" + r.H.LastReadySaveSeconds.ToString("0.00") + " s)");
+            r.HG.Digest["units.dead"] = "wolf"; r.CG.Digest["units.dead"] = "wolf";   // the story moves on, on both copies
+            double changedAt = r.T;
+            bool second = r.Until(() => r.H.ReadySavesMade == 2, 45);
+            Check(second && r.T - changedAt <= 35, "#1: once the story has moved on a fresh one is made at the next look (" + (r.T - changedAt).ToString("0") + " s later)");
+            double secondAt = r.T;
+            bool third = r.Until(() => r.H.ReadySavesMade == 3, 400);
+            Check(third && r.T - secondAt >= 235 && r.T - secondAt <= 275, "#1: a save kept ready is replaced when it is 4 min old even with the story unchanged (" + (r.T - secondAt).ToString("0") + " s)");
+            int before = r.HG.SavesStarted;
+            bool asked = r.H.MakeReadySaveNow() && r.Until(() => r.HG.SavesStarted == before + 1, 10);
+            Check(asked, "#1: a ready save that is asked for (bot, window) is made even when the one kept is current");
+            Check(r.CG.Loads == 0 && r.C.Phase == SessionPhase.InStep, "#1: the client loaded nothing and is in step throughout (" + r.CG.Loads + ", " + r.C.Phase + ")");
+            r.Stop(); simulated += r.T;
+        }
+        {
+            // a slow save (1 s at a 1 min interval): the next comes 150 s later, not 60
+            var r = new Rig(1, 0, 150);
+            r.HG.SaveSeconds = 1;
+            r.Until(() => r.H.ReadySavesMade == 1, 90);
+            double firstAt = r.T;
+            bool second = r.Until(() => r.H.ReadySavesMade == 2, 400);
+            Check(second && r.T - firstAt >= 148 && r.T - firstAt <= 160 && r.HG.Logs.Any(l => l.Contains("saving took 1.0 s, so the next one is due in 2.5 min instead of 1")),
+                "#1: after a save that took 1 s the next ready save comes 150 s later instead of 60 (" + (r.T - firstAt).ToString("0") + " s)");
+            r.Stop(); simulated += r.T;
+        }
+        {
+            // both rules off: one every interval, as before
+            var r = new Rig(1, 0, 0);
+            r.HG.SaveSeconds = 1;
+            r.Until(() => r.H.ReadySavesMade == 1, 90);
+            double firstAt = r.T;
+            bool second = r.Until(() => r.H.ReadySavesMade == 2, 400);
+            Check(second && r.T - firstAt >= 58 && r.T - firstAt <= 66, "#1: with both rules off a ready save is made every interval, as before (" + (r.T - firstAt).ToString("0") + " s)");
+            r.Stop(); simulated += r.T;
         }
         return simulated;
     }
