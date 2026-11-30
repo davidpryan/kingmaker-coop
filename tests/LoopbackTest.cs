@@ -2740,6 +2740,19 @@ static class SaveHoldTest {
             hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a, b);
             Check(got("toggles.set") == 1 && got("trade") == 1, "and are not carried out again later");
 
+            // 3g. #199: a prepared spell table sent while the host saves is held; of two for the same book only the newest is replayed
+            Func<string, string, string, Dictionary<string, string>> prep = (unit, bk, table) => new Dictionary<string, string> { { "unit", unit }, { "book", bk }, { "prep", table }, { "seq", "1" } };
+            hg.GameMessages.Clear();
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            a.SendGame("spellprep.book", prep("u-amiri", "wizard", "1.0.0=aaaa")); Fast(0.25, host, a, b);
+            a.SendGame("spellprep.book", prep("u-amiri", "cleric", "1.0.0=cccc")); Fast(0.25, host, a, b);
+            a.SendGame("spellprep.book", prep("u-amiri", "wizard", "1.0.0=bbbb")); Fast(1, host, a, b);
+            Check(got("spellprep.book") == 0 && host.HeldWhileSavingCount == 2, "#199: prepared spell tables sent while the host saves are held, the newest per character and book (held " + host.HeldWhileSavingCount + ")");
+            hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a, b);
+            var preps = hg.GameMessages.Where(g => g.Contains(":spellprep.book:")).ToList();
+            Check(preps.Count == 2 && preps.Any(g => g.Contains("book=wizard") && g.Contains("1.0.0=bbbb")) && preps.Any(g => g.Contains("book=cleric")) && !preps.Any(g => g.Contains("1.0.0=aaaa")) && host.HeldWhileSavingCount == 0,
+                "#199: after the save each book's newest table reaches the host's game once, so the save sent after a camp is followed by the player's preparation (" + string.Join(" | ", preps.ToArray()) + ")");
+
             // 4. switch off: as before (not held, not run on the host, relayed at once)
             FeatureSwitches.Set(FeatureSwitches.SaveHold, false);
             hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);

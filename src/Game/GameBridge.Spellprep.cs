@@ -12,13 +12,14 @@ using UnityEngine;
 
 namespace KingmakerCoop
 {
-    // Part of GameBridge: the "spellprep" part (issue #198, step 1 of #15; switch "spellprep"). Game-facing code lives
-    // in src/Game/ and src/Main.cs; the table text (PrepTable, SlotAddr, CustomList, SlotList) and the quiet-period
-    // timer (PrepDebounce) are in the game-free src/Spelltag.cs.
+    // Part of GameBridge: the "spellprep" part (issues #198 and #199, steps 1 and 2 of #15; switches "spellprep" and
+    // "spellprepfix"). Game-facing code lives in src/Game/ and src/Main.cs; the table text (PrepTable, SlotAddr,
+    // CustomList, SlotList), the quiet-period timer (PrepDebounce), the steps that make one table match another and
+    // the host's gate (PrepPlan) are in the game-free src/Spelltag.cs.
     //
     // What a player prepares in the spellbook window (memorize, forget, drag to another slot, write or remove a
     // metamagic spell) is no unit order: the window calls the Spellbook directly, so it stayed on that player's copy.
-    // Step 1 is REPORT ONLY:
+    // Step 1 (switch "spellprep") is report only:
     // - Joined copy (postfixes on Spellbook.Memorize / ForgetMemorized / SwapSlots / AddCustomSpell /
     //   RemoveCustomSpell): for a book of one of this player's own characters, and not while the host's changes are
     //   being applied, the book is marked. One second after the last change the book's WHOLE prepared table goes to
@@ -28,6 +29,23 @@ namespace KingmakerCoop
     //   recruiting) that run on every copy cost one message and no difference.
     // - Host: only from the character's owner; compares with its own table (PrepTable.Diff), logs one line, and
     //   answers that player with "spellprep.seen" {unit, book, differ, first, seq}. Nothing in its game changes.
+    // Step 2 (switch "spellprepfix"; with it off on the host everything stays as in step 1):
+    // - Host: PrepPlan.Refusal decides (the sender must control the character; in a game; out of combat; a book
+    //   that prepares spells). An identical table is answered and nothing is touched (PrepPlan.Make gives no step:
+    //   memorizing again would spend a ready slot). Otherwise the steps are carried out with the game's own
+    //   SwapSlots / ForgetMemorized / PosibleMemorize + Memorize under ApplyingRemote. The spell to memorize is the
+    //   host book's own: the shared SpellFromRef (a custom spell with the same metamagic numbers, or the known
+    //   spell), else a spell of the book's special lists (domain, school). A metamagic spell the host's book does
+    //   not have written is skipped and counted (step 3 of #15 writes it). Slots only one copy has are not touched.
+    //   Memorize leaves the slot not ready until the next rest, as it did on the player's copy.
+    //   The host answers every copy with "spellprep.result" {player, unit, book, prep, linked, differ, applied,
+    //   left, why, refused, seq}: its table after the steps.
+    // - Joined copies (switch on there): make their book match the host's table the same way. The player who sent
+    //   the table only when it has not changed the book again since (the newer table's answer is followed then).
+    //   A refusal or a slot the host could not fill is said on that player's screen. After a refusal for combat or
+    //   a save the same book is sent again every 10 s (5 minutes at most), so the fight's end brings it over.
+    // - "spellprep.book" is in Session.HeldGameTopics (newest per unit and book), so a table sent while the host
+    //   saves is applied when the save is done. The save the host sends after a camp then carries the preparation.
     //
     // Game members used (2.1.7b, member lists, real parameter names and IL):
     //   Spellbook.Memorize(AbilityData data, SpellSlot slot) : bool (fills the slot, Available = false),
@@ -47,6 +65,9 @@ namespace KingmakerCoop
         string _spellprepLastAnswer = "";     // joined copy: the newest answer, for the bot
 
         static bool SpellprepOn { get { return FeatureSwitches.On(FeatureSwitches.SpellPrep); } }
+        static bool SpellprepFixOn { get { return FeatureSwitches.On(FeatureSwitches.SpellPrepFix); } }
+        int _spellprepApplied, _spellprepFollowed;
+        int _spellprepLastLeft = -1;          // joined copy: slots still different after the host applied (-1: no result yet)
 
         static string SpellprepKey(string unitId, string bookGuid) { return unitId + "|" + bookGuid; }
 
@@ -58,7 +79,9 @@ namespace KingmakerCoop
             if (unit == null) return;
             string id = HostId(unit);
             if (string.IsNullOrEmpty(id) || Session.OwnerOf(id) != Session.LocalId) return;   // another player's character: the host does not take it from us
-            _spellprepDirty.Touch(SpellprepKey(id, book.Blueprint.AssetGuid), Time.realtimeSinceStartup);
+            string key = SpellprepKey(id, book.Blueprint.AssetGuid);
+            _spellprepRetries.Remove(key); _spellprepRetryAt.Remove(key);   // a new change: sent anyway, and the retries start over
+            _spellprepDirty.Touch(key, Time.realtimeSinceStartup);
         }
 
         static Spellbook SpellprepBook(UnitEntityData unit, string bookGuid)
@@ -109,8 +132,16 @@ namespace KingmakerCoop
         /// <summary>Every frame: sends the tables of the books that have been quiet for a second.</summary>
         void SpellprepTick(Session session)
         {
+            if (_spellprepRetryAt.Count > 0)
+            {
+                float now = Time.realtimeSinceStartup;
+                List<string> again = null;
+                foreach (KeyValuePair<string, float> kv in _spellprepRetryAt)
+                    if (now >= kv.Value || now < kv.Value - 2 * SpellprepRetrySeconds) (again ?? (again = new List<string>())).Add(kv.Key);
+                if (again != null) foreach (string key in again) { _spellprepRetryAt.Remove(key); _spellprepDirty.Touch(key, now - PrepDebounce.QuietSeconds); }
+            }
             if (_spellprepDirty.Count == 0) return;
-            if (!IsWelcomedClient || !SpellprepOn) { _spellprepDirty.Clear(); return; }
+            if (!IsWelcomedClient || !SpellprepOn) { _spellprepDirty.Clear(); _spellprepRetryAt.Clear(); _spellprepRetries.Clear(); return; }
             List<string> due = _spellprepDirty.Due(Time.realtimeSinceStartup);
             if (due.Count == 0) return;
             if (!InGame) return;   // loading: the save that arrives carries the host's preparation
@@ -135,20 +166,32 @@ namespace KingmakerCoop
         {
             if (topic == "spellprep.book") { if (Session.Mode == SessionMode.Host) SpellprepFromPlayer(v, fromPlayer); return true; }
             if (topic == "spellprep.seen") { if (Session.Mode == SessionMode.Client) SpellprepAnswered(v); return true; }
+            if (topic == "spellprep.result") { if (Session.Mode == SessionMode.Client) SpellprepResult(v); return true; }
             return false;
         }
 
-        /// <summary>Host: a player's prepared table for one book. Step 1: compared and logged, nothing changed.</summary>
+        /// <summary>
+        /// Host: a player's prepared table for one book. Compared and logged; with "spellprepfix" on and nothing
+        /// against it (PrepPlan.Refusal) the host's book is made to match and the result is sent to every copy.
+        /// </summary>
         void SpellprepFromPlayer(Dictionary<string, string> v, int fromPlayer)
         {
             if (!SpellprepOn) return;
             string unitId = Value(v, "unit"), bookGuid = Value(v, "book");
-            if (Session.OwnerOf(unitId) != fromPlayer) { Once("spellprep-owner-" + unitId + "-" + fromPlayer, "Co-op: spellprep: a prepared table for " + unitId + " from player " + fromPlayer + " was not looked at: not that player's character"); return; }
-            if (!InGame) return;
-            UnitEntityData unit = FindUnit(unitId);
+            int owner = Session.OwnerOf(unitId);
+            if (!PrepPlan.SenderOwns(owner, fromPlayer)) { Once("spellprep-owner-" + unitId + "-" + fromPlayer, "Co-op: spellprep: a prepared table for " + unitId + " from player " + fromPlayer + " was not looked at: not that player's character"); return; }
+            bool fix = SpellprepFixOn, inGame = InGame;
+            UnitEntityData unit = inGame ? FindUnit(unitId) : null;
             Spellbook book = SpellprepBook(unit, bookGuid);
             Dictionary<SlotAddr, SpellRef> theirs = PrepTable.Parse(Value(v, "prep"));
-            if (book == null || theirs == null) { Once("spellprep-unread-" + unitId, "Co-op: spellprep: a prepared table from player " + fromPlayer + " could not be compared (" + (theirs == null ? "the table could not be read" : "no such character or spellbook on the host") + ")"); return; }
+            HashSet<SlotAddr> theirLinked = SlotList.Parse(Value(v, "linked"));
+            bool found = book != null && theirs != null && theirLinked != null;
+            if (!found || !inGame)
+            {
+                if (inGame) Once("spellprep-unread-" + unitId, "Co-op: spellprep: a prepared table from player " + fromPlayer + " could not be compared (" + (book == null ? "no such character or spellbook on the host" : "the table could not be read") + ")");
+                if (fix) SpellprepRefuse(fromPlayer, v, PrepPlan.Refusal(owner, fromPlayer, true, inGame, found, false, false), !inGame);   // saving or loading: the player's copy sends it again
+                return;
+            }
             Dictionary<SlotAddr, SpellRef> mine = SpellprepTable(book, null, null);
             List<SlotAddr> differ = PrepTable.Diff(mine, theirs);
             string first = "";
@@ -159,10 +202,180 @@ namespace KingmakerCoop
             }
             _spellprepCompared++;
             if (_spellprepCompared == 1) Log("Co-op: spellprep: first prepared table from a player: " + unit.CharacterName + " " + book.Blueprint.name + ", the host has " + mine.Count + " slot(s), " + mine.Count(kv => kv.Value != null) + " filled; the player " + theirs.Count + " slot(s)");
-            SpellprepSay("spellprep-differ-" + unitId, 5f, "Co-op: spellprep: " + unit.CharacterName + " " + book.Blueprint.name + ": " + differ.Count + " slot(s) differ" + (differ.Count > 0 ? " (first: " + first + ")" : "") + " (report only)");
-            Session.SendGameTo(fromPlayer, "spellprep.seen", new Dictionary<string, string> { { "unit", unitId }, { "book", bookGuid },
-                { "differ", differ.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "first", first }, { "seq", Value(v, "seq") } });
+            SpellprepSay("spellprep-differ-" + unitId, 5f, "Co-op: spellprep: " + unit.CharacterName + " " + book.Blueprint.name + ": " + differ.Count + " slot(s) differ" + (differ.Count > 0 ? " (first: " + first + ")" : "") + (fix ? "" : " (report only)"));
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (!fix)
+            {
+                Session.SendGameTo(fromPlayer, "spellprep.seen", new Dictionary<string, string> { { "unit", unitId }, { "book", bookGuid },
+                    { "differ", differ.Count.ToString(inv) }, { "first", first }, { "seq", Value(v, "seq") } });
+                return;
+            }
+            bool inCombat = unit.IsInCombat || Game.Instance.Player.IsInCombat;
+            // A book that does not prepare (sorcerer, bard) sends an empty table when a metamagic spell is written in it:
+            // nothing to do and nothing to refuse (step 3 of #15 carries the written spells). Only slots sent for it are refused.
+            bool notPreparing = book.Blueprint.Spontaneous && theirs.Count > 0;
+            string refusal = PrepPlan.Refusal(owner, fromPlayer, fix, inGame, found, notPreparing, inCombat && differ.Count > 0);
+            if (refusal != null) { SpellprepRefuse(fromPlayer, v, refusal, inCombat && !notPreparing); return; }   // in combat: sent again later
+            int oneSided, done = 0, skipped = 0; string why = "";
+            List<PrepStep> steps = PrepPlan.Make(mine, theirs, theirLinked, out oneSided);
+            if (steps.Count > 0)   // an identical table: no step, the host's book is not touched
+            {
+                done = SpellprepCarryOut(book, steps, out skipped, out why);
+            }
+            var hostLinked = new List<SlotAddr>();
+            mine = SpellprepTable(book, hostLinked, null);
+            int left = PrepTable.Diff(mine, theirs).Count;
+            if (steps.Count > 0)
+            {
+                _spellprepApplied++;
+                Log("Co-op: spellprep: " + unit.CharacterName + " " + book.Blueprint.name + ": prepared as player " + fromPlayer + " has it: " + done + " change(s) made, " + skipped + " not possible" + (why != "" ? " (" + why + ")" : "")
+                    + ", " + left + " slot(s) still differ" + (oneSided > 0 ? " (" + oneSided + " slot(s) only one copy has)" : "") + " (" + _spellprepApplied + " tables applied so far)");
+            }
+            var result = new Dictionary<string, string> { { "player", fromPlayer.ToString(inv) }, { "unit", unitId }, { "book", bookGuid }, { "prep", PrepTable.Encode(mine) }, { "linked", SlotList.Encode(hostLinked) },
+                { "differ", differ.Count.ToString(inv) }, { "applied", done.ToString(inv) }, { "left", left.ToString(inv) }, { "why", why }, { "refused", "" }, { "seq", Value(v, "seq") } };
+            if (steps.Count > 0) Session.SendGame("spellprep.result", result);   // every joined copy follows
+            else Session.SendGameTo(fromPlayer, "spellprep.result", result);    // nothing changed: only the asker needs the answer
         }
+
+        void SpellprepRefuse(int player, Dictionary<string, string> v, string reason, bool retry = false)
+        {
+            Once("spellprep-refused-" + reason, "Co-op: spellprep: a prepared table from player " + player + " was not applied on the host: " + reason + " (said once per reason)");
+            Session.SendGameTo(player, "spellprep.result", new Dictionary<string, string> { { "player", player.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "unit", Value(v, "unit") }, { "book", Value(v, "book") },
+                { "refused", reason ?? "refused" }, { "retry", retry ? "1" : "0" }, { "seq", Value(v, "seq") } });
+        }
+
+        /// <summary>This copy's own spell to put into a slot: the shared SpellFromRef, else (no metamagic) a spell of the book's special lists.</summary>
+        static AbilityData SpellprepSpell(Spellbook book, SpellRef r, out string why)
+        {
+            AbilityData data = SpellFromRef(book, r, false, out why);
+            if (data != null || r.HasMetamagic) return data;
+            for (int level = 0; level < SpellcastLevels; level++)
+            {
+                IEnumerable<AbilityData> special = null;
+                try { special = book.GetSpecialSpells(level); } catch (Exception) { }
+                if (special == null) continue;
+                foreach (AbilityData s in special)
+                    if (s != null && s.Blueprint != null && s.Blueprint.AssetGuid == r.Guid) { why = null; return new AbilityData(s.Blueprint, book); }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Carries the steps out on this copy's book with the game's own methods, under ApplyingRemote (so this
+        /// part's hooks do not send the change back). Returns the changes made; <paramref name="skipped"/> counts
+        /// the steps the game or the book did not allow, <paramref name="why"/> names the first reason.
+        /// Only called for the host after PrepPlan.Refusal answered null, and on a joined copy for the host's result.
+        /// </summary>
+        int SpellprepCarryOut(Spellbook book, List<PrepStep> steps, out int skipped, out string why)
+        {
+            skipped = 0; why = "";
+            int done = 0;
+            var slots = new Dictionary<SlotAddr, SpellSlot>();
+            SpellprepTable(book, null, slots);
+            bool was = ApplyingRemote;
+            ApplyingRemote = true;
+            try
+            {
+                foreach (PrepStep step in steps)
+                {
+                    string stepWhy = null;
+                    try
+                    {
+                        SpellSlot a, b;
+                        if (!slots.TryGetValue(step.A, out a)) stepWhy = "no slot " + step.A.Encode();
+                        else if (step.Kind == PrepStep.Swap)
+                        {
+                            if (!slots.TryGetValue(step.B, out b)) stepWhy = "no slot " + step.B.Encode();
+                            else { book.SwapSlots(a, b); done++; }
+                        }
+                        else if (step.Kind == PrepStep.Forget)
+                        {
+                            // already empty: a two-slot spell's other slot was forgotten. A second slot is never emptied by
+                            // itself: the game would empty the first slot with it, which the other copy may well still hold.
+                            if (a.Spell != null && a.IsMainSlot) { book.ForgetMemorized(a); done++; }
+                        }
+                        else if (a.Spell != null)
+                        {
+                            // filled since the plan was made (the game put a two-slot spell here): fine if it is the wanted spell
+                            if (a.Spell.Blueprint == null || !SpellcastRef(a.Spell).Equals(step.Spell)) stepWhy = "slot " + step.A.Encode() + " was taken by a two-slot spell";
+                        }
+                        else
+                        {
+                            AbilityData data = SpellprepSpell(book, step.Spell, out stepWhy);
+                            if (data == null) stepWhy = stepWhy ?? "that spell is not in the spellbook here";
+                            else if (!book.PosibleMemorize(data, a) || !book.Memorize(data, a)) stepWhy = "the game does not take " + data.Blueprint.name + " in slot " + step.A.Encode();
+                            else { stepWhy = null; done++; }
+                        }
+                    }
+                    catch (Exception ex) { stepWhy = "the game failed at '" + step + "': " + ex.Message; }
+                    if (stepWhy != null) { skipped++; if (why == "") why = stepWhy; }
+                }
+            }
+            finally { ApplyingRemote = was; }
+            return done;
+        }
+
+        /// <summary>Joined copy: the host applied (or refused) a player's table. This copy's book follows the host's.</summary>
+        void SpellprepResult(Dictionary<string, string> v)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            int player; int.TryParse(Value(v, "player"), System.Globalization.NumberStyles.Integer, inv, out player);
+            bool mine = player == Session.LocalId;
+            string unitId = Value(v, "unit"), bookGuid = Value(v, "book"), key = SpellprepKey(unitId, bookGuid);
+            if (Value(v, "refused") != "")
+            {
+                if (!mine) return;
+                _spellprepSeen++;
+                _spellprepLastAnswer = "refused: " + Value(v, "refused");
+                SpellprepSay("spellprep-refused-" + Value(v, "refused"), 20f, "Co-op: spellprep: the host did not take over your preparation: " + Value(v, "refused") + " (the host's copy is what counts; yours is replaced by its next save)");
+                if (_spellprepRefusalShown != Value(v, "refused")) { _spellprepRefusalShown = Value(v, "refused"); FeedbackShow("Co-op: spell preparation not taken over by the host - " + Value(v, "refused")); }
+                if (Value(v, "retry") == "1")
+                {
+                    // the host was in combat, saving or loading: the same book is sent again every 10 s, for 5 minutes at most
+                    int tries; _spellprepRetries.TryGetValue(key, out tries);
+                    if (tries < SpellprepMaxRetries) { _spellprepRetries[key] = tries + 1; _spellprepRetryAt[key] = Time.realtimeSinceStartup + SpellprepRetrySeconds; }
+                }
+                return;
+            }
+            int differ, left;
+            int.TryParse(Value(v, "differ"), System.Globalization.NumberStyles.Integer, inv, out differ);
+            int.TryParse(Value(v, "left"), System.Globalization.NumberStyles.Integer, inv, out left);
+            if (mine)
+            {
+                _spellprepSeen++; _spellprepRefusalShown = null; _spellprepRetries.Remove(key);
+                _spellprepLastDiffer = differ; _spellprepLastLeft = left;
+                _spellprepLastAnswer = differ + " slot(s) differed on the host, " + Value(v, "applied") + " change(s) made there, " + left + " still differ" + (Value(v, "why") != "" ? " (" + Value(v, "why") + ")" : "");
+                if (left > 0)
+                {
+                    SpellprepSay("spellprep-left-" + unitId, 5f, "Co-op: spellprep: the host could not prepare everything as you have it: " + _spellprepLastAnswer);
+                    if (Value(v, "why") != "") FeedbackShow("Co-op: the host could not prepare " + left + " slot(s) as you did - " + Value(v, "why"));
+                }
+            }
+            if (!SpellprepFixOn || !InGame) return;   // not in a game: the save that arrives carries the host's preparation
+            if (mine)
+            {
+                int seq, sent;
+                int.TryParse(Value(v, "seq"), System.Globalization.NumberStyles.Integer, inv, out seq);
+                _spellprepSeq.TryGetValue(key, out sent);
+                if (_spellprepDirty.Pending(key) || seq != sent) return;   // changed again since: the newer table's answer is the one to follow
+            }
+            UnitEntityData unit = FindUnit(unitId);
+            Spellbook book = SpellprepBook(unit, bookGuid);
+            Dictionary<SlotAddr, SpellRef> hosts = PrepTable.Parse(Value(v, "prep"));
+            HashSet<SlotAddr> hostLinked = SlotList.Parse(Value(v, "linked"));
+            if (book == null || hosts == null || hostLinked == null || book.Blueprint.Spontaneous) return;
+            int oneSided, skipped; string why;
+            List<PrepStep> steps = PrepPlan.Make(SpellprepTable(book, null, null), hosts, hostLinked, out oneSided);
+            if (steps.Count == 0) return;   // the usual case: this copy already has what the host now has
+            int done = SpellprepCarryOut(book, steps, out skipped, out why);
+            _spellprepFollowed++;
+            SpellprepSay("spellprep-follow-" + unitId, 5f, "Co-op: spellprep: " + unit.CharacterName + " " + book.Blueprint.name + " now follows the host's preparation: " + done + " change(s) here, " + skipped + " not possible" + (why != "" ? " (" + why + ")" : "")
+                + " (" + _spellprepFollowed + " time(s) so far)");
+        }
+        string _spellprepRefusalShown;
+        const int SpellprepMaxRetries = 30; const float SpellprepRetrySeconds = 10f;
+        readonly Dictionary<string, int> _spellprepRetries = new Dictionary<string, int>();
+        readonly Dictionary<string, float> _spellprepRetryAt = new Dictionary<string, float>();
 
         /// <summary>Joined copy: the host compared a table this copy sent.</summary>
         void SpellprepAnswered(Dictionary<string, string> v)
@@ -188,6 +401,13 @@ namespace KingmakerCoop
 
         string _spellprepBotBook; SlotAddr _spellprepBotAddr;   // the bot's last memorize
 
+        static Dictionary<SlotAddr, SpellSlot> SpellprepSlots(Spellbook book)
+        {
+            var slots = new Dictionary<SlotAddr, SpellSlot>();
+            SpellprepTable(book, null, slots);
+            return slots;
+        }
+
         static string SpellprepPrint(Spellbook book)
         {
             return book.Blueprint.name + ":" + PrepTable.Encode(SpellprepTable(book, null, null));
@@ -201,11 +421,13 @@ namespace KingmakerCoop
         ///                                      takes it, with the game's own Memorize, as the spellbook window does
         ///   forget &lt;member&gt; &lt;name part&gt;       empties the first slot holding such a spell (ForgetMemorized)
         ///   prep-print &lt;member&gt;                ok: prep &lt;hash&gt; | per book, the prepared table (for "expect-same prep")
-        ///   prep-diff &lt;n&gt;                      joined copy: ok when the host's newest answer said n slots differ
+        ///   prep-diff &lt;n&gt;                      joined copy: ok when the host's newest answer said n slots differ (before it applied anything)
+        ///   prep-left &lt;n&gt;                      joined copy: ok when the host's newest result said n slots still differ after it applied the table
+        ///   expect-prepared &lt;member&gt; &lt;name part&gt; [0]   ok when a slot holds such a spell (with 0: when none does)
         /// </summary>
         string SpellprepBotAction(string[] w, Session session)
         {
-            if (w.Length == 0 || (w[0] != "prep-need" && w[0] != "memorize" && w[0] != "forget" && w[0] != "prep-print" && w[0] != "prep-diff")) return null;
+            if (w.Length == 0 || (w[0] != "prep-need" && w[0] != "memorize" && w[0] != "forget" && w[0] != "prep-print" && w[0] != "prep-diff" && w[0] != "prep-left" && w[0] != "expect-prepared")) return null;
             if (!InGame) return "fail: not in a game";
             if (w[0] == "prep-diff")
             {
@@ -213,6 +435,14 @@ namespace KingmakerCoop
                 if (w.Length < 2 || !int.TryParse(w[1], out want)) return "fail: prep-diff needs the number of differing slots to expect";
                 if (_spellprepLastDiffer < 0) return "fail: the host has not answered a prepared table yet (" + _spellprepSent + " sent)";
                 return (_spellprepLastDiffer == want ? "ok: " : "fail: expected " + want + ", but ") + _spellprepLastAnswer + " (" + _spellprepSent + " sent, " + _spellprepSeen + " answered)";
+            }
+            if (w[0] == "prep-left")
+            {
+                int want;
+                if (w.Length < 2 || !int.TryParse(w[1], out want)) return "fail: prep-left needs the number of slots expected to still differ";
+                if (_spellprepLastAnswer.StartsWith("refused", StringComparison.Ordinal)) return "fail: the host " + _spellprepLastAnswer;
+                if (_spellprepLastLeft < 0) return (FeatureSwitches.On(FeatureSwitches.SpellPrepFix) ? "fail" : "skip") + ": the host has not applied a prepared table yet (" + _spellprepSent + " sent, " + _spellprepSeen + " answered; 'Host applies your spell preparation' must be on on the host)";
+                return (_spellprepLastLeft == want ? "ok: " : "fail: expected " + want + " left, but ") + _spellprepLastAnswer;
             }
             if (w.Length < 2) return "fail: " + w[0] + " needs a party member";
             UnitEntityData unit = BotUnit(w[1]);
@@ -226,6 +456,17 @@ namespace KingmakerCoop
                 foreach (Spellbook b in books) texts.Add(SpellprepPrint(b));
                 texts.Sort(string.CompareOrdinal);
                 return "ok: prep " + Castprint.Hash(texts) + " | " + unit.CharacterName + ": " + (texts.Count > 0 ? string.Join("; ", texts.ToArray()) : "no spellbook that prepares spells");
+            }
+            if (w[0] == "expect-prepared")
+            {
+                string like = w.Length > 2 ? w[2] : "";
+                bool wantNone = w.Length > 3 && w[3] == "0";
+                var held = new List<string>();
+                foreach (Spellbook b in books)
+                    foreach (KeyValuePair<SlotAddr, SpellSlot> kv in SpellprepSlots(b))
+                        if (kv.Value.Spell != null && kv.Value.Spell.Blueprint != null && kv.Value.Spell.Blueprint.name.IndexOf(like, StringComparison.OrdinalIgnoreCase) >= 0) held.Add(kv.Key.Encode() + " " + kv.Value.Spell.Blueprint.name + (kv.Value.Available ? " (ready)" : " (not ready)"));
+                held.Sort(string.CompareOrdinal);
+                return ((held.Count > 0) != wantNone ? "ok: " : "fail: ") + unit.CharacterName + " has " + held.Count + " slot(s) with a spell like '" + like + "'" + (held.Count > 0 ? ": " + string.Join(", ", held.Take(4).ToArray()) : "");
             }
             if (books.Count == 0) return "skip: " + unit.CharacterName + " has no spellbook that prepares spells (a bard or sorcerer casts without preparing)";
             bool joined = session != null && session.Mode == SessionMode.Client;
