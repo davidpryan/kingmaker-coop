@@ -1,5 +1,6 @@
 # Scenario: field-traps - part of a field trip: which part (floor) of the area each copy is in, then the steps of
 #   "traps" with the nearest trap.
+# features: traps, floors
 # Needs: to be on a field trip ("need trip" skips it otherwise). The part-state steps run in any area. The trap
 #   steps need a trap within 40 m of the main character ("need trap" answers "skip: no trap within 40 m ..."
 #   otherwise); trap-fire runs the trap's real effect on party member 2 (protected by the trip's buff).

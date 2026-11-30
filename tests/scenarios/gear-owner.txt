@@ -1,4 +1,5 @@
 # Scenario: gear-owner (issue #147) - gear changed on another player's character is put back, and a line says why.
+# features: gearowner
 # Needs: any save where party member 0 (the host's) wears something; both copies joined; the client has at least one
 #   character of its own, so member 0 stays the host's; "Say whose gear it is" on (default).
 # Passing: every step PASS; the client shows once "Co-op: <name> is {host}'s character: only they can change its

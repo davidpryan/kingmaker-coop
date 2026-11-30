@@ -1,5 +1,6 @@
 # Scenario: spawn-fight - the host's bot spawns one enemy next to the party; a client's attack order, the host's
 #   combat log on the client, a kill on the host, the body looted (#141). Runs on the early save: no enemy needed.
+# features: refusals, clog, summonids
 # Needs: any save where the party stands in an area in the normal mode (the Oleg's Trading Post save does), and both
 #   copies' test bots running (a client makes the host's test unit only while its own bot runs).
 #   "enemy" is the game's own test enemy (BlueprintRoot.Cheats.Enemy, what its spawn-enemy cheat uses). If the

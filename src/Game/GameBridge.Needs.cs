@@ -42,7 +42,9 @@ namespace KingmakerCoop
 {
     // Issue #54: the bot's "needs <kind> <radius>" question. A scenario file says what it needs from the save in a
     // "# needs:" line; the test bot asks the host's game before the scenario's first step and skips the scenario
-    // when the answer is "fail:". Bot-only; it reads the game, it changes nothing.
+    // when the answer is "fail:". Bot-only; it reads the game, it changes nothing. (The field-trip scenarios' own
+    // "need <trip|enemy|talker|trap>" steps, GameBridge.Fieldtrip.cs, are counted steps that answer "skip:"; this one
+    // is asked from a header line, takes a radius, and is not counted when met.)
     public partial class GameBridge
     {
 #if !COOP_STUBS
@@ -73,8 +75,11 @@ namespace KingmakerCoop
                     n = 0;
                     foreach (UnitEntityData u in game.State.Units.Where(x => x.IsInGame && !x.Descriptor.State.IsDead && !partyHere.Contains(x) && near(x.Position)))
                     {
+                        // the same test as "need talker" and the bot's "talk": not an enemy, and the click starts a conversation
+                        if (me.IsEnemy(u)) continue;
                         var part = u.Get<Kingmaker.UnitLogic.Parts.UnitPartInteractions>();
-                        if (part != null && part.SelectClickInteraction(me) != null) n++;
+                        var click = part == null ? null : part.SelectClickInteraction(me);
+                        if (click != null && click.GetType().Name.Contains("Dialog")) n++;
                     }
                     break;
                 case "enemy":

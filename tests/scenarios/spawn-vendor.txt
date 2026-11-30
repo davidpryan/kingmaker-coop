@@ -1,5 +1,6 @@
 # Scenario: spawn-vendor - the host's bot spawns a merchant next to the party; its stock, rolled separately on each
 #   copy when the unit is made, is the host's after the first deal (#141). Runs on the early save: no vendor needed.
+# features: vendorstock, summonids
 # Needs: any save where the party stands in an area in the normal mode, both copies' test bots running, and enough
 #   gold for the cheapest item. No vendor may stand nearer than the spawned one with goods (buy/sell take the
 #   nearest; the early save has none).

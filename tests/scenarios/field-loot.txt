@@ -1,4 +1,5 @@
 # Scenario: field-loot - part of a field trip: the steps of "loot-chest" with the area's own containers.
+# features: lootwait, lootlists
 # Needs: to be on a field trip ("need trip" skips it otherwise) and a container with something in it within 40 m of
 #   party member 0 (loot-chest answers "skip: no container with anything in it" otherwise).
 # Passing: as "loot-chest": both copies count the same map objects, the client's take-all is carried out by the

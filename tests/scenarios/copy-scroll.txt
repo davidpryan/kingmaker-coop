@@ -1,5 +1,6 @@
 # Scenario: copy-scroll (issue #90, step 1 of #17) - a scroll the joined player copies into a spellbook is copied by
 #   the host's game; the spell is known on both copies and the scroll is used up once.
+# features: copyitem
 # Needs: a save with a scroll in the party's inventory that party member 1, controlled by the joined player, can
 #   copy (a wizard, magus or alchemist who does not know the spell yet). Change the 1 to that member, "Scroll" to a
 #   part of the scroll's blueprint name, and "Spell" to a part of the spell's blueprint name. Switch
