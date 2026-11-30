@@ -155,7 +155,7 @@ namespace KingmakerCoop
         /// <summary>
         /// "Save my logs": the game's Unity log (Player.log, or output_log.txt on older setups), the game's own logs if any,
         /// Unity Mod Manager's log and this mod's logs, copied into Mods/KingmakerCoop/logs/coop-logs-&lt;date-time&gt;.zip.
-        /// Only .log and .txt files are taken (never saves). Paths are found here; the copying runs on a worker thread.
+        /// Only .log, .txt and .bbx (session recording) files are taken (never saves). Paths are found here; the copying runs on a worker thread.
         /// </summary>
         public void SaveLogs(string about)
         {
@@ -170,7 +170,7 @@ namespace KingmakerCoop
                     if (string.IsNullOrEmpty(file)) return;
                     string full = Path.GetFullPath(file);
                     string ext = Path.GetExtension(full).ToLowerInvariant();
-                    if ((ext != ".log" && ext != ".txt") || !File.Exists(full)) return;
+                    if ((ext != ".log" && ext != ".txt" && ext != ".bbx") || !File.Exists(full)) return;   // .bbx: session recordings (thread "blackbox")
                     if (sources.Any(s => string.Equals(s.Value, full, StringComparison.OrdinalIgnoreCase))) return;
                     string name = prefix + "/" + Path.GetFileName(full);
                     for (int n = 2; sources.Any(s => s.Key == name); n++) name = prefix + "/" + n + "-" + Path.GetFileName(full);
@@ -215,6 +215,7 @@ namespace KingmakerCoop
             RecoverAddDiffReports(logs, add);
             AutonomyAddReports(logs, add);
             PrecheckAddReports(logs, add);
+            BlackboxAddReports(logs, add);
 
             string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
             string target = Path.Combine(logs, "coop-logs-" + stamp + ".zip");

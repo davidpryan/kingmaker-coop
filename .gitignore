@@ -7,3 +7,4 @@ local/
 # Game files must never be committed.
 *.zks
 Assembly-CSharp*.dll
+tools/replay/replay.exe

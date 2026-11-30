@@ -238,6 +238,7 @@ namespace KingmakerCoop
         const double MinHandoffGapSeconds = 20;     // host: between two saves sent
         const double AwaitReadySeconds = 120;       // host: how long to wait for clients still loading the last one
         double _arrivedAt = -1000, _lastHandoffAt = -1000, _awaitingSince;
+        bool _settleDone = true;   // false from an arrival until the settle time has passed once (DeriveClientPhase)
         int _storyDiffStreak, _fruitlessReloads;
         double _resyncAnswerDue;
         const double ResyncAnswerSeconds = 90;
@@ -411,7 +412,7 @@ namespace KingmakerCoop
             Stop();
             CancelRejoin(); _rejoinFactory = null; RejoinTarget = ""; LeaveNotice = "";
             _localName = Clean(name);
-            _net = Wrapped(listening);
+            _net = Blackbox.Wrap(Wrapped(listening), "host", _game, () => _now, BlackboxPlayer);   // thread "blackbox": session recording
             _game.KeepRunningInBackground(true);
             Mode = SessionMode.Host;
             IncomingConnections = 0;
@@ -466,7 +467,7 @@ namespace KingmakerCoop
         {
             StopFor("joining again");
             _localName = Clean(name);
-            _net = Wrapped(connecting);
+            _net = Blackbox.Wrap(Wrapped(connecting), "client", _game, () => _now, BlackboxPlayer);   // thread "blackbox": session recording
             _game.KeepRunningInBackground(true);
             Mode = SessionMode.Client;
             LocalId = -1;
@@ -490,7 +491,10 @@ namespace KingmakerCoop
         }
 
         /// <summary>The transport in use, so the mod window can offer transport-specific buttons.</summary>
-        public ITransport Net { get { return _net; } }
+        public ITransport Net { get { return Blackbox.Inner(_net); } }
+        /// <summary>Thread "blackbox": the session recorder, or null when this session is not recorded.</summary>
+        public BlackboxRecorder Recorder { get { return Blackbox.Of(_net); } }
+        int BlackboxPlayer(int conn) { PlayerInfo p; return Mode == SessionMode.Host ? (_connToPlayer.TryGetValue(conn, out p) ? p.Id : -1) : (conn == _hostConn ? HostId : -1); }
 
         public void Stop() { StopFor("stopped"); }
 
@@ -521,7 +525,7 @@ namespace KingmakerCoop
             _lastPartyKey = "";
             _incomingSave = null;
             _saveQueue.Clear();
-            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _lastHandoffAt = -1000; StoryResyncs = 0; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
+            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; FlagsCopied = 0; _heldDigest = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
@@ -555,6 +559,7 @@ namespace KingmakerCoop
             if (Mode != SessionMode.Host) return;
             if (Players.All(p => p.Id != playerId)) playerId = HostId;
             _owners[unitId] = playerId;
+            Blackbox.Note(_net, "assign", new Dictionary<string, string> { { "unit", unitId ?? "" }, { "player", playerId.ToString(System.Globalization.CultureInfo.InvariantCulture) } });   // thread "blackbox"
             foreach (List<string> remembered in _departed.Values) remembered.Remove(unitId);   // the host chose: do not undo it on a rejoin
             _sentEquip.Remove(unitId);
             _lobbyDirty = true;
@@ -579,7 +584,7 @@ namespace KingmakerCoop
             if (!isPartyMember || (cmd != null && cmd.HostDecided))
             {
                 if (Mode == SessionMode.Client) { LastVerdict = "cancelled here: the host decides this"; return false; }
-                if (cmd != null && _connToPlayer.Count > 0) ToPlayers(Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd }));
+                if (cmd != null && _connToPlayer.Count > 0) { byte[] decided = Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd }); Blackbox.Input(_net, decided); ToPlayers(decided); }
                 LastVerdict = cmd != null ? "host decides: run and sent" : "host decides: run, not a kind that is sent";
                 return true;
             }
@@ -593,6 +598,7 @@ namespace KingmakerCoop
             if (OwnerOf(unitId) != LocalId) { LastVerdict = "cancelled here: belongs to " + PlayerName(OwnerOf(unitId)); return false; }
             LastVerdict = "run and sent";
             var data = Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd });
+            Blackbox.Input(_net, data);   // thread "blackbox"
             if (Mode == SessionMode.Host) ToPlayers(data);
             else _net.Send(_hostConn, data);
             return true;
@@ -735,7 +741,7 @@ namespace KingmakerCoop
             if (Mode == SessionMode.Client && !_welcomed) return;
             if (arrived && Mode == SessionMode.Client)
             {
-                _arrivedAt = _now; _resyncAnswerDue = 0; _loadingHostSave = false;
+                _arrivedAt = _now; _settleDone = false; _resyncAnswerDue = 0; _loadingHostSave = false;
                 _storyDiffStreak = 0;
                 _net.Send(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
                 // Just finished loading: take the host's pause state instead of pushing this game's own onto everyone.
@@ -1323,6 +1329,7 @@ namespace KingmakerCoop
                 ? "State check: in step with the host (" + checkedValues + " values" + (unsettled.Count > 0 ? ", " + unsettled.Count + " still settling" : "") + ")"
                 : "State check: " + differences.Count + " of " + checkedValues + " values differ" + (unsettled.Count > 0 ? " (" + unsettled.Count + " still settling)" : "") + " - " + string.Join("; ", differences.Take(25).ToArray()) + (differences.Count > 25 ? "; ..." : "");
             LastStateCheck = report;
+            Blackbox.Note(_net, "statecheck", report);   // thread "blackbox"
             StateChecksDone++; if (differences.Count > 0) StateChecksDiffering++;
             RecoverAfterCheck(host, mine, differences);
             if (StateChecked != null) StateChecked(report);
@@ -1511,6 +1518,7 @@ namespace KingmakerCoop
         {
             if (Mode == SessionMode.Offline || _net == null) return;
             var data = Protocol.Encode(new Message { Type = MsgType.Bot, Text = text });
+            Blackbox.Input(_net, data);   // thread "blackbox"
             if (Mode == SessionMode.Host) ToPlayers(data);
             else if (_welcomed) _net.Send(_hostConn, data);
         }
@@ -1567,6 +1575,7 @@ namespace KingmakerCoop
         public void SendGame(string topic, Dictionary<string, string> values)
         {
             byte[] data = Protocol.Encode(new Message { Type = MsgType.Game, Text = topic, Values = values ?? new Dictionary<string, string>() });
+            Blackbox.Input(_net, data);   // thread "blackbox": a local input, replayed as such
             if (Mode == SessionMode.Host) ToPlayers(data);
             else if (Mode == SessionMode.Client && _welcomed) _net.Send(_hostConn, data);
         }
@@ -2214,7 +2223,7 @@ namespace KingmakerCoop
                 else if (Mode == SessionMode.Client && _welcomed && _hostConn >= 0) _net.Send(_hostConn, data);
                 else return;
                 _net.Poll();   // a Steam transport hands its queue to Steam here, before its own goodbye
-                var tcp = _net as Transport;
+                var tcp = Blackbox.Inner(_net) as Transport;
                 if (tcp != null) tcp.Flush(300);
             }
             catch (Exception ex) { _game.Log("Co-op: could not say goodbye: " + ex.Message); }
@@ -3151,6 +3160,7 @@ namespace KingmakerCoop
         Dictionary<string, string> SampleDigest()
         {
             Dictionary<string, string> d = _game.GetDigest();
+            Blackbox.Digest(_net, d);   // thread "blackbox"
             if (_lastSample != null)
             {
                 foreach (var kv in d)
@@ -3391,7 +3401,13 @@ namespace KingmakerCoop
             bool storyBusy = false;
             try { storyBusy = _game.StoryBusy; } catch (Exception) { }
             if (storyBusy) { why = "a conversation or cutscene is running"; return SessionPhase.StoryBusy; }
-            if (_now - _arrivedAt < ClientSettle) { why = "just arrived in the game; settling"; return SessionPhase.Settling; }
+            // Settling ends once per arrival. ClientSettle grows with the measured round trip, so without the latch a delay
+            // that rises after settling would send an in-step copy back to Settling (seen as "InStep -> Settling" in tests).
+            if (!_settleDone)
+            {
+                if (_now - _arrivedAt < ClientSettle) { why = "just arrived in the game; settling"; return SessionPhase.Settling; }
+                _settleDone = true;
+            }
             why = "in the game with the host";
             return SessionPhase.InStep;
         }
@@ -4368,7 +4384,7 @@ namespace KingmakerCoop
         public const string Glide = "glide", Refusals = "refusals", Clock = "clock", Settle = "settle", CatchUp = "catchup", ReadySave = "readysave",
             PauseLoad = "pauseload", LootWait = "lootwait", LootLists = "lootlists", LootRefresh = "lootrefresh", ItemState = "itemstate",
             Stash = "stash", Portraits = "portraits", Traps = "traps", Floors = "floors", Turns = "turns", VendorStock = "vendorstock",
-            VendorPrice = "vendorprice", DlcItems = "dlcitems", Repair = "repair", Kingdom = "kingdom", Autonomy = "autonomy", SummonIds = "summonids";
+            VendorPrice = "vendorprice", DlcItems = "dlcitems", Repair = "repair", Kingdom = "kingdom", Autonomy = "autonomy", SummonIds = "summonids", Recording = "recording";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -4397,6 +4413,7 @@ namespace KingmakerCoop
             F(Kingdom, "Kingdom repair in place", "client", "plain kingdom values are corrected without a reload; off: a kingdom difference loads the host's save"),
             F(Autonomy, "Log what this copy runs by itself", "client", "writes logs/autonomy-*.txt (changes nothing in the game); off: no log"),
             F(SummonIds, "Host's ids for summons", "client", "the host's summons get the host's id here; off: they get their own id and an alias as before"),
+            F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>
         /// Opt-in switches (thread "rng"): diagnostics that are off by default. They are not in All, so "all on",

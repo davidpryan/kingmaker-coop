@@ -1,0 +1,23 @@
+# Scenario: blackbox - both copies record the session ("Session recording" switch, on by default) to
+#   Mods/KingmakerCoop/logs/recordings/rec-<time>-<host|client>-<pid>-<id>.s000.bbx, with markers from the bot.
+# Needs: any save; both copies joined (the recording starts when hosting or joining, so it begins before this).
+# Passing: every step PASS ("ok: recording: N records, ..." with N growing between the two checks). Afterwards,
+#   on a computer with mono: tools/replay/build.sh, then for each copy's file
+#     mono tools/replay/replay.exe timeline <file> --quiet --topic mark --topic Command
+#   shows both markers and the move, and
+#     mono tools/replay/replay.exe compare <host file> <client file>
+#   reports no "Sent but never received" lines. "Save my logs" puts the files under recordings/ in the zip.
+expect-instep 30
+H blackbox
+C blackbox
+H blackbox-mark scenario blackbox start
+C blackbox-mark scenario blackbox start
+H assign 0 C
+wait 2
+C move 0 1 0
+wait 3
+expect-instep 20
+H blackbox-mark scenario blackbox end
+C blackbox-mark scenario blackbox end
+H blackbox
+C blackbox
