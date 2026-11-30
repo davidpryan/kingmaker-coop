@@ -150,6 +150,7 @@ namespace KingmakerCoop
             float now = Time.realtimeSinceStartup;
             KeyValuePair<string, float> last;
             if (!force && _vendorLastSent.TryGetValue(id, out last) && last.Key == fp && now - last.Value < 2f) return;
+            if (!Guard.Allow("vendor.stock", id)) return;
             _vendorLastSent[id] = new KeyValuePair<string, float>(fp, now);
             var lines = counts.OrderBy(kv => kv.Key, StringComparer.Ordinal).ToList();
             int parts = Math.Max(1, (lines.Count + VendorStockPerMessage - 1) / VendorStockPerMessage);

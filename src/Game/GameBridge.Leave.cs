@@ -217,6 +217,7 @@ namespace KingmakerCoop
 
             string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
             string target = Path.Combine(logs, "coop-logs-" + stamp + ".zip");
+            about = (about ?? "") + Guard.Book.ReportText();
             _logBundleBusy = true;
             Log("Co-op: saving logs (" + sources.Count + " files) to " + target);
             System.Threading.ThreadPool.QueueUserWorkItem(_ =>

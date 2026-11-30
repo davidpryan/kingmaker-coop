@@ -309,6 +309,7 @@ namespace KingmakerCoop
                 PartsFallback(session, "moving to '" + f.Name + "' again would not change this copy's part");
                 return;
             }
+            if (!Guard.Allow("part.follow")) { _partFollow = null; return; }   // guard: not followed; the state check decides
             f.Started = true; f.StartedAt = now; _partFollowing = true; _partFollows++;
             Log("Co-op: the host moved to area part '" + f.Part + "' (enter point '" + point.name + "'); doing the same move here");
             try { Game.Instance.Teleport(point); }   // same path as Game.LoadArea for an enter point of the current area

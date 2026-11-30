@@ -283,6 +283,7 @@ namespace KingmakerCoop
             _bridge = new GameBridge(text => modEntry.Logger.Log(text));
             _session = new Session(_bridge);
             _bridge.Session = _session;
+            GameBridge.GuardSetup(modEntry.Path, _session, text => modEntry.Logger.Log(text));
             _saveFolderDone = false; GameBridge.SaveFolderOverride = null;
             _bot = new TestBot(modEntry.Path, () =>
             {
@@ -954,6 +955,7 @@ namespace KingmakerCoop
         {
             Session.SyncLightInfo light = _session.SyncLight;
             if (light.Level > 0) GUILayout.Label("Sync light: " + LightColourName(light.Level) + " - " + light.Text);
+            foreach (string line in _session.Guards.WindowLines()) GUILayout.Label(line);   // thread "guard"
             if (_session.Mode != SessionMode.Offline || _session.Rejoining) GUILayout.Label("Phase: " + _session.PhaseSummary());   // thread "phases"
             GameBridge.ShowSyncLight = GUILayout.Toggle(GameBridge.ShowSyncLight, " Show the sync light in the top-left corner of the screen");
             if (_session.Mode == SessionMode.Client)

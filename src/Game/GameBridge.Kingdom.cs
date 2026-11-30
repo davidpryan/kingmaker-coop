@@ -96,6 +96,7 @@ namespace KingmakerCoop
             if (hostPrint == "") return KingdomRefuse("no kingdom in the host's detail");
             string here = KingdomPrint();
             if (here == hostPrint) return null;
+            if (!Guard.Allow("kingdom.patch")) return KingdomRefuse("kingdom corrections are paused for a while (guard)");
             var k = KingdomState.Instance;
             if (k == null || hostPrint == "none") return KingdomRefuse("the kingdom exists on only one copy");
             if (KingdomUnrestSetter == null) return KingdomRefuse("the game's unrest setter was not found (game version?)");

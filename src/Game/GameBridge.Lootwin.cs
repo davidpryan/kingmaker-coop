@@ -458,6 +458,7 @@ namespace KingmakerCoop
                 if (t != "") StashOnContents(LootAsStashContents(t, area, counts));
                 return;
             }
+            if (!Guard.Allow("bag.make", id)) return;
             LootwinMakeBag(v, p, id, counts);
         }
 
@@ -542,6 +543,7 @@ namespace KingmakerCoop
                 if (bag == null || bag.Data == null || !bag.Data.IsInGame) { _lootwinMade.Remove(id); continue; }
                 ItemsCollection items = LootwinItemsOf(bag);
                 if (!_lootwinGoneHere.Contains(id) || (items != null && items.Items.Count > 0)) continue;
+                if (!Guard.Allow("bag.remove", id)) continue;
                 _lootwinMade.Remove(id);
                 try { bag.Destroy(); } catch (Exception ex) { LootwinSay("destroy-fail", "could not remove the loot bag " + id + ": " + ex.Message); }
             }
