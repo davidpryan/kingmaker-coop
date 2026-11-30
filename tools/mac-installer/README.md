@@ -9,3 +9,8 @@ installer (tests only) points it at another game folder.
 
 The manager's files are not in this repository; the builder copies them from its official download (MIT licence,
 included in the bundle). `run.sh` is the manager's Doorstop script with two settings filled in, as its installer does.
+
+After a Steam update or "Verify integrity" (the game's program is back in place of the starter, the loader files and
+`Kingmaker-original` are left), the installer takes the program now in place as the real one and puts the starter
+back; the uninstaller removes the left-over files. `bash tests/installer-test.sh` checks install, reinstall, uninstall
+and both of those cases against a fake game folder (no Mac needed; it does not show what Steam really does on a Mac).
