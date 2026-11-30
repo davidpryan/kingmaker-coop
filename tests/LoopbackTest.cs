@@ -673,7 +673,7 @@ static class LoopbackTest {
         int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
         return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run() + GuardTest.Run()
             + HookcheckTest.Run() + RngTest.Run() + StateHashTest.Run()
-            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + FlagsigTest.Run() + SaveHoldTest.Run() + HandlerFailureTest.Run();
+            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + FlagsigTest.Run() + SaveHoldTest.Run() + HandlerFailureTest.Run() + SaveStoreTest.Run();
     }
 }
 
@@ -2152,6 +2152,42 @@ static class SaveHoldTest {
             Check(!hg.Executed.Any(c => c.X == 44), "switch off: the host does not run it (the old behaviour)");
         } finally { FeatureSwitches.SetAll(true); b.Stop(); a.Stop(); host.Stop(); }
         Console.WriteLine(failed == 0 ? "SAVEHOLD PASSED" : "SAVEHOLD: " + failed + " FAILED");
+/// <summary>#51: a client that cannot store the host's save tells the host and stops asking; the others do not reload again and again.</summary>
+static class SaveStoreTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[savestore] " + what); if (!ok) failed++; }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); System.Threading.Thread.Sleep(2); } }
+    public static int Run() {
+        const int port = 48894;
+        FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true);
+        var hg = new FakeGame("host"); var ag = new FakeGame("ann"); var bg = new FakeGame("ben");
+        var host = new Session(hg); var a = new Session(ag); var b = new Session(bg);
+        Action<FakeGame> copyHost = g => { g.PartyLevelSum = hg.PartyLevelSum; g.GameHours = hg.GameHours; g.StoryFlag = hg.StoryFlag; g.AreaId = hg.AreaId; };
+        ag.OnLoad = () => copyHost(ag); bg.OnLoad = () => copyHost(bg);
+        Check(Session.HidePaths("Could not find a part of the path '/Users/Some One/Library/Saved Games/x.zks.part'.") == "Could not find a part of the path 'x.zks.part'.", "a quoted path with spaces keeps only the file name");
+        Check(Session.HidePaths(@"Access to C:\Users\someone\Saved\Coop.zks is denied") == "Access to Coop.zks is denied" && Session.HidePaths("Disk full") == "Disk full", "a bare path keeps only the file name; plain text is unchanged");
+        string blocked = Path.Combine(Path.GetTempPath(), "cooptest-" + Guid.NewGuid().ToString("N") + "-notafolder");
+        File.WriteAllText(blocked, "a file where the save folder should be");
+        try {
+            host.StartHost(port, "Hosty"); a.Join("127.0.0.1", port, "Ann"); b.Join("127.0.0.1", port, "Ben"); Fast(20, host, a, b);
+            host.AutoSendSaves = true;
+            Fast(30, host, a, b);
+            Check(a.Status == "Joined" && b.Status == "Joined", "both players joined (" + a.Status + ", " + b.Status + ")");
+            int saves = hg.SavesStarted, benLoads = bg.Loads, annResyncs = a.StoryResyncs;
+            ag.SaveFolder = blocked; ag.StoryFlag = "only on Ann's copy";
+            Fast(900, host, a, b);
+            Check(a.StoryResyncs - annResyncs == 1, "Ann asks for the host's save once, not again after storing it failed (" + (a.StoryResyncs - annResyncs) + " asks)");
+            Check(hg.SavesStarted - saves <= 2 && bg.Loads - benLoads <= 1, "Ben does not reload again and again for Ann's problem (host saves " + (hg.SavesStarted - saves) + ", Ben's loads " + (bg.Loads - benLoads) + ")");
+            Check(a.SaveStoreProblem != null && a.SaveNotice.Contains("Out of step?") && !a.SaveNotice.Contains(Path.GetTempPath().TrimEnd('/')), "Ann is told what to do (" + a.SaveNotice + ")");
+            Check(host.Warnings.Any(w => w.StartsWith("Ann could not store the host's save")) && hg.Logs.Count(l => l.StartsWith("Co-op: Ann could not store the save")) >= 1, "the host's window and log name Ann and the reason");
+            Check(!host.HandoffPending, "the host does not keep waiting for Ann to load (" + host.HandoffPending + ")");
+            ag.SaveFolder = Path.Combine(Path.GetTempPath(), "cooptest-" + Guid.NewGuid().ToString("N"), "ann2"); Directory.CreateDirectory(ag.SaveFolder);
+            int annLoads = ag.Loads;
+            a.RequestResync(); Fast(60, host, a, b);
+            Check(a.SaveStoreProblem == null && ag.Loads == annLoads + 1 && ag.StoryFlag == hg.StoryFlag, "after freeing space, the button asks again and the save is stored and loaded");
+            Check(!Directory.GetFiles(ag.SaveFolder).Any(f => f.EndsWith(".part")), "no partial file is left behind");
+        } finally { b.Stop(); a.Stop(); host.Stop(); try { File.Delete(blocked); } catch { } }
+        Console.WriteLine(failed == 0 ? "SAVESTORE PASSED" : "SAVESTORE: " + failed + " FAILED");
         return failed;
     }
 }
