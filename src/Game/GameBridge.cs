@@ -227,6 +227,7 @@ namespace KingmakerCoop
             try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
             try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
+            try { FeedbackLinesTick(); } catch (Exception ex) { Once("feedback-lines-tick", "Co-op: a line waiting for the screen was not shown: " + ex.Message); }   // #160
             try { ClogTick(session); } catch (Exception ex) { Once("clog-tick", "Co-op: clog: the host's results are not sent to the others' combat log: " + ex.Message); }   // thread "clog" (#91)
             bool inGame = InGame;
             Framecost.Lap(FcOther, ref _fc);
@@ -1632,6 +1633,7 @@ namespace KingmakerCoop
             if (Session.Mode == SessionMode.Client)
             {
                 if (!Session.Welcomed) return true;   // SendGame would drop the request and the answer would be lost
+                if (!DlgcrossAskDue(v["cue"], answer.name)) return false;   // thread "dlgcross" (#148): one request per line in 2 s
                 Session.SendGame("dialog.ask", v);   // the host decides; its answer comes back to everyone
                 return false;
             }
@@ -1644,6 +1646,7 @@ namespace KingmakerCoop
         public void OnDialogStop()
         {
             _announcedDialog = null;
+            _dlgcrossGate.Forget();   // thread "dlgcross" (#148): the next conversation's first click is always sent
             if (ApplyingRemote || !Mirroring || Session.Mode != SessionMode.Host) return;
             Session.SendGame("dialog.end", new Dictionary<string, string>());
         }
@@ -1751,8 +1754,11 @@ namespace KingmakerCoop
                 var dialogs = Dialogs;
                 if (answer == null || dialogs.Dialog == null || GuidOf(dialogs.CurrentCue) != Value(v, "cue") || !(IsSystemAnswer(answer) || dialogs.Answers.Contains(answer)))
                 {
+                    // thread "dlgcross" (#148): a crossed "continue" is dropped without a refusal (null); the rest is refused in plain words
+                    string why = DlgcrossHostReason(answer != null, answer != null && IsSystemAnswer(answer), dialogs.Dialog != null, GuidOf(dialogs.CurrentCue) == Value(v, "cue"), Value(v, "name"), fromPlayer);
+                    if (why == null) return;
                     Log("Answer '" + Value(v, "name") + "' asked for by " + Session.PlayerName(fromPlayer) + " is not available here now; ignored");
-                    Session.Refuse(fromPlayer, dialogs.Dialog == null ? "the conversation is over on the host" : "the conversation moved on: that answer is no longer offered on the host");
+                    Session.Refuse(fromPlayer, why);
                     return;
                 }
                 Log("Answer '" + answer.name + "' chosen by " + Session.PlayerName(fromPlayer));
@@ -2651,6 +2657,7 @@ namespace KingmakerCoop
             { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
             { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
+            { string dlgcross = DlgcrossBotAction(w, session); if (dlgcross != null) return dlgcross; }   // thread "dlgcross" (#148)
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
             { string localrefuse = LocalRefuseBotAction(w, session); if (localrefuse != null) return localrefuse; }   // thread "localrefuse" (#38)
             { string copyitem = CopyitemBotAction(w, session); if (copyitem != null) return copyitem; }   // thread "copyitem" (#90)
@@ -2779,11 +2786,13 @@ namespace KingmakerCoop
             { string stash = BotStash(w); if (stash != null) return stash; }
             { string feedback = BotFeedback(w, session); if (feedback != null) return feedback; }
             { string turns = BotTurns(w, session); if (turns != null) return turns; }
+            { string tbset = BotTbset(w, session); if (tbset != null) return tbset; }   // tb-set, tb-end-mine (#143)
             { string tbmore = BotTbmore(w, session); if (tbmore != null) return tbmore; }
             { string traps = BotTraps(w, session); if (traps != null) return traps; }
             { string seen = BotSeen(w); if (seen != null) return seen; }
             { string parts = BotParts(w, session); if (parts != null) return parts; }
             { string lootBot = BotLoot(w); if (lootBot != null) return lootBot; }
+            { string botfill = BotfillAction(w, session); if (botfill != null) return botfill; }   // thread "botfill" (#142)
             { string lootwin = BotLootwin(w); if (lootwin != null) return lootwin; }
             { string itemstate = BotItemstate(w); if (itemstate != null) return itemstate; }
             { string statehash = BotStatehash(w, session); if (statehash != null) return statehash; }

@@ -1,0 +1,55 @@
+# Scenario: turns - a turn-based fight started from a script (#143): both copies switch the game's turn-based mode
+#   on, the client's character attacks, the initiative order and the turns are compared, turns are ended, then the
+#   mode is switched off in the middle of the fight (first on the host only), and both copies get their old
+#   setting back.
+# Needs: a living enemy within 120 m of party member 0 (`H units` lists who is here). At Oleg's Trading Post in the
+#   early save there is none: "C attack 0" then FAILs with "no living enemy" and the two "expect-same order" lines
+#   FAIL with "(no 'order')" (that is the save); the settings are still switched and put back. With the field-trip
+#   scenarios (#140) an area with enemies is one line away:  scenarios: field-cave-go, turns, field-home
+#   Turn-based mode need NOT be on beforehand: "tb-set on" does it, on each copy (the option is per copy).
+# Passing: both "tb-set on" answer "... -> on"; after the attack both tb-state lines say "setting on, turn-based
+#   combat yes" with the same order (expect-same order; a name with a space splits the list into more words: raise
+#   the count then); "tb-end-mine" on the copy whose member's turn it is answers "ended ...'s turn" (the other
+#   copy, or both during an enemy's turn, answer "nothing to end here": not a failure) and the copies are in step
+#   afterwards; both "tb-set restore" answer "(as before the run)".
+#   Reports, not pass/fail (read the lines): after "H tb-set off" in the fight the host's tb-state should say
+#   "turn-based combat no"; what the client shows then, while its own setting is still on, is not known: nothing
+#   carries the setting today (the mod only warns that the copies differ). If the copies part here (the
+#   expect-instep after it FAILs), that is a finding for a new issue, not a fault of this scenario.
+#   tbm-delay is left out: it needs the name of a unit later in the order and a turn of this copy's own.
+H assign 0 C
+wait 2
+H tb-set on
+C tb-set on
+wait 3
+H tb-state
+C tb-state
+H units
+C attack 0
+wait 8
+H tb-state
+C tb-state
+expect-same order 3
+H tb-end-mine
+C tb-end-mine
+wait 4
+H tb-end-mine
+C tb-end-mine
+wait 4
+H tb-state
+C tb-state
+expect-same order 3
+H tbm-state
+C tbm-state
+expect-instep 30
+H tb-set off
+wait 3
+H tb-state
+C tb-state
+C tb-set off
+wait 3
+H tb-state
+C tb-state
+expect-instep 30
+H tb-set restore
+C tb-set restore
