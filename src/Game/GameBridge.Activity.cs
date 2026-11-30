@@ -55,6 +55,9 @@ namespace KingmakerCoop
                 Kingmaker.Player.GameOverReasonType? why = game.Player.GameOverReason;
                 return Activity.FromGameOverReason(why.HasValue ? why.Value.ToString() : "");
             }
+            // #268: the kingdom and settlement screens (their own areas). Before the Esc menu and windows, so a menu opened
+            // there does not hide that the host is in the kingdom screens.
+            if (game.IsModeActive(GameModeType.Kingdom) || game.IsModeActive(GameModeType.KingdomSettlement)) return Activity.Kingdom;
             if (game.IsModeActive(GameModeType.EscMode)) return Activity.Esc;
             if (game.IsModeActive(GameModeType.FullScreenUi)) return _actWindow != "" ? _actWindow : Activity.Window;
             if (!Application.isFocused) return Activity.Away;

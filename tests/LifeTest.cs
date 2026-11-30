@@ -63,8 +63,11 @@ class HubNet : ITransport
 
 /// <summary>A fake game with the real game's lifecycle: a save is a loading process (not in a game, the file written at
 /// its end); a save load and an area change are a loading screen of LoadSeconds, the new area showing at the end.</summary>
-class LifeGame : RecoverFakeGame, IGame, ITravelGame
+class LifeGame : RecoverFakeGame, IGame, ITravelGame, IKingdomScreenGame
 {
+    // #268: the areas that are kingdom screens (none unless a test names them)
+    public readonly HashSet<string> KingdomAreas = new HashSet<string>();
+    public bool IsKingdomScreenArea(string area) { return KingdomAreas.Contains(area); }
     // #187: what the game layer does for travel. ArrivalSaves: a save is written in the loading screen of an area change.
     public bool ArrivalSaves, PointKnown = true;
     public int ArrivalSavesMade, Follows;
@@ -260,6 +263,7 @@ static class LifeTest
             simulated += QuickReconnectTest.Run(Check);
             simulated += ReadySpacingTest.Run(Check);
             simulated += SavestreamTest.Run(Check);
+            simulated += KingdomscreenTest.Run(Check);   // #268
         }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine((failed == 0 ? "LIFE PASSED" : "LIFE: " + failed + " FAILED") + (known > 0 ? ", " + known + " KNOWN" : "")
@@ -1214,5 +1218,133 @@ static class QuietAllocTest
         Check(host[frames / 2] <= HostBudget, "host: the median quiet frame allocates at most " + HostBudget + " bytes (" + h + ")");
         Check(client[frames / 2] <= ClientBudget, "client: the median quiet frame allocates at most " + ClientBudget + " bytes (" + c + ")");
         H.Stop(); C.Stop();
+    }
+}
+
+/// <summary>#268: the host's kingdom and settlement screens are not followed; kingdom-only differences wait until it is back.</summary>
+static class KingdomscreenTest
+{
+    static Action<bool, string> Check;
+
+    public static double Run(Action<bool, string> check)
+    {
+        Check = check;
+        double t = 0;
+        FeatureSwitches.Set(FeatureSwitches.KingdomHold, true);
+        try
+        {
+            t += Visit();
+            t += ThroneRoom();
+            t += BackElsewhere();
+            t += SwitchedOff();
+        }
+        finally { FeatureSwitches.Set(FeatureSwitches.KingdomHold, true); }
+        return t;
+    }
+
+    static LifeRig Rig()
+    {
+        var r = new LifeRig();
+        r.H.ReadySaveMinutes = 0;
+        foreach (LifeGame g in new[] { r.HG, r.CG }) { g.KingdomAreas.Add("Kingdom"); g.KingdomAreas.Add("Settle1"); }
+        // as the game layer does it: the code "kingdom" while in those areas
+        r.EachTick = () => { r.H.LocalActivity = r.HG.InGame && r.HG.KingdomAreas.Contains(r.HG.AreaId) ? Activity.Kingdom : ""; r.C.LocalActivity = ""; };
+        r.CG.OnLoad = () => { string k; if (r.HG.Digest.TryGetValue("story.kingdom", out k)) r.CG.Digest["story.kingdom"] = k; };
+        r.HG.Digest["story.kingdom"] = "k1"; r.CG.Digest["story.kingdom"] = "k1";
+        bool joined = r.Until(() => r.C.Welcomed && r.C.Phase == SessionPhase.InStep, 20);
+        r.Step(3);
+        Check(joined, "#268: the client joined (" + r.C.Phase + ")");
+        return r;
+    }
+
+    /// <summary>The host goes from its area into the kingdom, a settlement, back to the kingdom and home again, changing the kingdom.</summary>
+    static double Visit()
+    {
+        LifeRig r = Rig();
+        string home = r.HG.AreaId;
+        int loads = r.CG.Loads, saves = r.HG.SavesStarted, asks = r.C.StoryResyncs;
+        r.HG.ChangeArea("Kingdom");
+        r.Step(25);
+        Check(r.H.InKingdomScreens && r.H.KingdomVisits == 1 && r.H.KingdomLeftFrom == home, "#268: the host in the kingdom screen counts as a visit from " + home + " (visits " + r.H.KingdomVisits + ")");
+        Check(r.CG.Loads == loads && r.HG.SavesStarted == saves && r.CG.AreaId == home, "#268: going into the kingdom screen sends no save and the client stays in " + home + " (loads " + (r.CG.Loads - loads) + ", saves " + (r.HG.SavesStarted - saves) + ", client in " + r.CG.AreaId + ")");
+        Check(r.C.HostActivity == Activity.Kingdom && r.C.HostInKingdomScreens, "#268: the client knows the host is managing the kingdom (" + r.C.HostActivity + ")");
+        Check(r.C.SyncLight.Text.Contains("managing the kingdom"), "#268: the light says it: " + r.C.SyncLight.Text);
+        // kingdom clicks: nothing urgent, nothing sent
+        r.HG.Digest["story.kingdom"] = "k2"; r.H.MarkStoryChanged(); r.HG.GameHours += 24;
+        r.Step(12);
+        r.HG.ChangeArea("Settle1"); r.Step(20);
+        r.HG.Digest["story.kingdom"] = "k3"; r.H.MarkStoryChanged();
+        r.HG.ChangeArea("Kingdom"); r.Step(20);
+        Check(r.CG.Loads == loads && r.HG.SavesStarted == saves && r.C.StoryResyncs == asks && r.H.KingdomVisits == 1,
+            "#268: settlement and back, and kingdom clicks: still no save (loads " + (r.CG.Loads - loads) + ", saves " + (r.HG.SavesStarted - saves) + ", asks " + (r.C.StoryResyncs - asks) + ", visits " + r.H.KingdomVisits + ")");
+        // home: one urgent check, the kingdom differs and cannot be corrected in place here: one save
+        r.HG.ChangeArea(home);
+        bool back = r.Until(() => r.CG.Loads > loads && r.C.Phase == SessionPhase.InStep, 90);
+        r.Step(15);
+        Check(!r.H.InKingdomScreens && r.H.KingdomQuietReturns == 1, "#268: back in " + home + " without travel (quiet returns " + r.H.KingdomQuietReturns + ")");
+        Check(back && r.CG.Loads == loads + 1 && r.C.StoryResyncs == asks + 1 && r.CG.Digest["story.kingdom"] == "k3", "#268: back home: one state check, one save for the kingdom's changes (loads " + (r.CG.Loads - loads) + ", asks " + (r.C.StoryResyncs - asks) + ", phase " + r.C.Phase + ")");
+        Check(r.C.HostActivity == "" && !r.C.HostInKingdomScreens, "#268: the client sees the host back in the game");
+        // nothing different: a later visit with no change costs nothing at all
+        loads = r.CG.Loads; saves = r.HG.SavesStarted;
+        r.HG.ChangeArea("Kingdom"); r.Step(20); r.HG.ChangeArea(home); r.Step(30);
+        Check(r.CG.Loads == loads && r.HG.SavesStarted == saves && r.H.KingdomVisits == 2 && r.H.KingdomQuietReturns == 2, "#268: a visit that changed nothing: no save at all (loads " + (r.CG.Loads - loads) + ", saves " + (r.HG.SavesStarted - saves) + ")");
+        r.Stop();
+        return r.T;
+    }
+
+    /// <summary>Both copies in the kingdom area (a throne-room conversation runs on both): kingdom and clock differences are held,
+    /// a quest difference is not; when the host leaves, the client still there gets a save as for travel.</summary>
+    static double ThroneRoom()
+    {
+        LifeRig r = Rig();
+        string home = r.HG.AreaId;
+        r.HG.ChangeArea("Kingdom"); r.CG.ChangeArea("Kingdom");
+        bool there = r.Until(() => r.CG.InGame && r.CG.AreaId == "Kingdom" && r.HG.InGame && r.HG.AreaId == "Kingdom" && !r.C.AreaMismatch, 30);
+        r.Step(5);
+        int loads = r.CG.Loads, asks = r.C.StoryResyncs;
+        r.HG.Digest["story.kingdom"] = "k2"; r.HG.GameHours += 24;
+        r.Step(30);
+        Check(there && r.C.KingdomHolds == 1 && r.C.StoryResyncs == asks && r.CG.Loads == loads, "#268: both in the kingdom area: story.kingdom and story.hours differ, held (holds " + r.C.KingdomHolds + ", asks " + (r.C.StoryResyncs - asks) + ", loads " + (r.CG.Loads - loads) + ")");
+        Check(r.CG.Logs.Any(l => l.Contains("while the host is in the kingdom screens; no save now")), "#268: the hold is said in the client's log, once");
+        r.HG.Digest["story.quests"] = "q2";
+        bool asked = r.Until(() => r.C.StoryResyncs > asks, 30);
+        Check(asked, "#268: story.kingdom and a quest differing: the save is asked for as before");
+        r.Until(() => r.CG.Loads > loads && r.C.Phase == SessionPhase.InStep, 60);
+        r.CG.Digest["story.quests"] = "q2"; r.CG.GameHours = r.HG.GameHours;
+        r.Step(10);
+        // the host leaves; the client is still in the kingdom area: travel, one save
+        loads = r.CG.Loads;
+        r.HG.ChangeArea(home);
+        bool followed = r.Until(() => r.CG.AreaId == home && r.CG.InGame && r.C.Phase == SessionPhase.InStep, 90);
+        Check(followed && r.CG.Loads == loads + 1 && r.H.KingdomQuietReturns == 0, "#268: the host back home while the client is still in the kingdom area: a save as for travel (client in " + r.CG.AreaId + ", loads " + (r.CG.Loads - loads) + ")");
+        r.Stop();
+        return r.T;
+    }
+
+    /// <summary>Leaving the kingdom for another area than the one left from is travel.</summary>
+    static double BackElsewhere()
+    {
+        LifeRig r = Rig();
+        int loads = r.CG.Loads;
+        r.HG.ChangeArea("Kingdom"); r.Step(20);
+        r.HG.ChangeArea("WorldMap");
+        bool followed = r.Until(() => r.CG.AreaId == "WorldMap" && r.CG.InGame && r.C.Phase == SessionPhase.InStep, 90);
+        Check(followed && r.CG.Loads == loads + 1 && r.H.KingdomQuietReturns == 0 && !r.H.InKingdomScreens, "#268: out of the kingdom to another area: travel, one save (client in " + r.CG.AreaId + ", loads " + (r.CG.Loads - loads) + ")");
+        r.Stop();
+        return r.T;
+    }
+
+    /// <summary>Switch "kingdomhold" off: the kingdom screen is travel as before.</summary>
+    static double SwitchedOff()
+    {
+        FeatureSwitches.Set(FeatureSwitches.KingdomHold, false);
+        LifeRig r = Rig();
+        int loads = r.CG.Loads;
+        r.HG.ChangeArea("Kingdom");
+        bool followed = r.Until(() => r.CG.AreaId == "Kingdom" && r.CG.InGame, 90);
+        Check(followed && r.CG.Loads == loads + 1 && r.H.KingdomVisits == 0, "#268: switched off: the kingdom screen loads the host's save as before (loads " + (r.CG.Loads - loads) + ")");
+        r.Stop();
+        FeatureSwitches.Set(FeatureSwitches.KingdomHold, true);
+        return r.T;
     }
 }

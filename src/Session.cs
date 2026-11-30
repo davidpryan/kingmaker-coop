@@ -214,6 +214,16 @@ namespace KingmakerCoop
         bool FollowHost(string point, out string why);
     }
 
+    /// <summary>
+    /// Optional, next to IGame (#268): which areas are the kingdom's own screens (the kingdom map and the settlements'
+    /// build areas). The host's visits there are not followed by the others. Implemented by GameBridge.
+    /// </summary>
+    public interface IKingdomScreenGame
+    {
+        /// <summary>True when the area (as IGame.AreaId names it) is the kingdom screen or a settlement screen.</summary>
+        bool IsKingdomScreenArea(string area);
+    }
+
     public enum SessionMode { Offline, Host, Client }
 
     /// <summary>
@@ -590,6 +600,7 @@ namespace KingmakerCoop
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
+            ResetKingdomScreens();   // #268
             _pauseEchoes = 0; _pauseWhileOut = false; PausesAppliedLate = 0;
             ResetRecover();
             ResetLoadPause();
@@ -1897,7 +1908,8 @@ namespace KingmakerCoop
             // lasted (unless the host says something just happened), and this game is not fresh from a loading screen.
             _storyDiffStreak = storyDiffers ? _storyDiffStreak + 1 : 0;
             if (!storyDiffers) { _fruitlessReloads = 0; ResetRepair(); if (_saveProblemIsLoad) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; } }   // #105: in step again (loaded by hand)
-            if (storyDiffers && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettle && _incomingSave == null && _now >= _resyncAnswerDue && SaveStoreProblem == null
+            bool kingdomHeld = KingdomHold(storyDiffers, storyKeys);   // #268
+            if (storyDiffers && !kingdomHeld && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettle && _incomingSave == null && _now >= _resyncAnswerDue && SaveStoreProblem == null
                 && !TryRepair(storyKeys) && Guards.Allow("save.ask"))
             {
                 _storyDiffStreak = 0;
@@ -2133,7 +2145,7 @@ namespace KingmakerCoop
 
         /// <summary>Host: send the state summary now, without waiting for the five-second tick.</summary>
         /// <summary>The game layer saw a story change on the host: send the next state check as urgent.</summary>
-        public void MarkStoryChanged() { if (Mode == SessionMode.Host) _digestUrgent = true; }
+        public void MarkStoryChanged() { if (Mode == SessionMode.Host && _kingdomFrom == null) _digestUrgent = true; }   // #268: a kingdom click in the kingdom screens is said once, on the way back
         public void SendDigestNow() { _digestUrgent = false; _digestTimer = DigestInterval; }
 
         public bool Welcomed { get { return _welcomed; } }
@@ -2809,8 +2821,8 @@ namespace KingmakerCoop
             {
                 // A new area is a loading screen for everyone anyway, so that save is sent straight away.
                 // For the rest, clients are told at once and ask for a save only if they really differ.
-                if (area != _watchArea) { RequestHandoff("the party travelled"); TravelSeen(); }
-                else if (levels != _watchLevels || hours - _watchHours >= RestJumpHours) _digestUrgent = true;
+                if (area != _watchArea) { if (!KingdomScreenTravel(_watchArea, area)) { RequestHandoff("the party travelled"); TravelSeen(); } }
+                else if (_kingdomFrom == null && (levels != _watchLevels || hours - _watchHours >= RestJumpHours)) _digestUrgent = true;   // #268: in the kingdom screens, said on the way back
             }
             // Conversations and cutscenes run on the host only, and what they change (who is hostile, who joined,
             // quests) reaches the others through a save once they are over.
@@ -2884,6 +2896,99 @@ namespace KingmakerCoop
                     SaveNotice = "The automatic save did not finish. Save and press the send button.";
                 }
             }
+        }
+
+        // ---------------------------------------------------------------- the host in the kingdom screens (#268)
+        //
+        // The kingdom screen and each settlement screen are areas of their own (GameHelper.EnterKingdomArea and the
+        // settlement window load them with Game.LoadArea), so every screen change of a host's kingdom visit used to be
+        // "the party travelled": a save loaded on every other copy, and each kingdom click asked for one more. Only the
+        // host manages the kingdom (player 2 may look at their own copy; every change there is refused), so now:
+        // - Host: going into a kingdom-screen area, and between them, is not travel: no save is sent and the kingdom
+        //   clicks there make nothing urgent. Coming back to the area it left from makes one urgent state check (plain
+        //   kingdom values are corrected in place, anything else loads the host's save once). Coming back somewhere
+        //   else, or while a player is in another area (one that followed the host into the kingdom through a
+        //   throne-room conversation), is travel as before.
+        // - Client: while the host is in the kingdom screens (its activity code "kingdom", or its area a kingdom-screen
+        //   area), a state check whose story differences are only story.kingdom and story.hours ("skip a day" moves the
+        //   clock) asks for no save. Others (quests, flags, ...) still do.
+        // Off with the switch "kingdomhold".
+
+        /// <summary>Host: the area the host left for the kingdom screens (null while it is not in them).</summary>
+        string _kingdomFrom;
+        bool _kingdomHolding;
+        /// <summary>Host: visits to the kingdom screens; returns to the area left from that sent no save.</summary>
+        public int KingdomVisits { get; private set; }
+        public int KingdomQuietReturns { get; private set; }
+        /// <summary>Client: times a kingdom-only difference was held while the host was in the kingdom screens (one per stretch).</summary>
+        public int KingdomHolds { get; private set; }
+        /// <summary>Host: true while the host is in the kingdom screens (entered from another area while players were joined).</summary>
+        public bool InKingdomScreens { get { return Mode == SessionMode.Host && _kingdomFrom != null; } }
+        /// <summary>Host: the area left for the kingdom screens (null while not in them); a return there needs no save in its loading screen.</summary>
+        public string KingdomLeftFrom { get { return Mode == SessionMode.Host ? _kingdomFrom : null; } }
+
+        void ResetKingdomScreens() { _kingdomFrom = null; _kingdomHolding = false; KingdomVisits = 0; KingdomQuietReturns = 0; KingdomHolds = 0; }
+
+        bool IsKingdomScreenArea(string area)
+        {
+            var k = _game as IKingdomScreenGame;
+            if (k == null || string.IsNullOrEmpty(area)) return false;
+            try { return k.IsKingdomScreenArea(area); }
+            catch (Exception ex) { _game.Log("Co-op: could not tell whether " + area + " is a kingdom screen: " + ex.Message); return false; }
+        }
+
+        /// <summary>Host, HandoffTick: the host's area changed. True when it is a kingdom-screen change that sends no save.</summary>
+        bool KingdomScreenTravel(string from, string to)
+        {
+            bool on = FeatureSwitches.On(FeatureSwitches.KingdomHold);
+            if (on && IsKingdomScreenArea(to))
+            {
+                if (_kingdomFrom == null)
+                {
+                    _kingdomFrom = from; KingdomVisits++;
+                    _game.Log("Co-op: the host is in the kingdom screens (" + to + "); no save is sent for them, the others take the kingdom's changes when the host is back in " + from);
+                }
+                return true;
+            }
+            string left = _kingdomFrom;
+            _kingdomFrom = null;
+            if (left == null || !on) return false;
+            if (to != left)
+            {
+                _game.Log("Co-op: the host left the kingdom screens for " + to + ", not the area it came from (" + left + "): a save for the others as for any travel");
+                return false;
+            }
+            List<PlayerInfo> elsewhere = PlayersElsewhere();
+            if (elsewhere.Count > 0)
+            {
+                _game.Log("Co-op: the host is back in " + to + " from the kingdom screens, and " + string.Join(", ", elsewhere.Select(p => p.Name).ToArray()) + " in another area: a save for the others as for any travel");
+                return false;
+            }
+            KingdomQuietReturns++;
+            _digestUrgent = true;
+            _game.Log("Co-op: the host is back in " + to + " from the kingdom screens; no save sent, the state check now brings the kingdom's changes (in place, or one save)");
+            return true;
+        }
+
+        /// <summary>Client, CompareDigest: true when this check asks for no save because the only story differences are
+        /// the kingdom's (and the clock's) while the host is in the kingdom screens.</summary>
+        bool KingdomHold(bool storyDiffers, List<string> storyKeys)
+        {
+            bool held = storyDiffers && Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.KingdomHold)
+                && storyKeys.All(k => k == "story.kingdom" || k == "story.hours") && HostInKingdomScreens;
+            if (held && !_kingdomHolding)
+            {
+                KingdomHolds++;
+                _game.Log("Co-op: the kingdom differs from the host's (" + string.Join(", ", storyKeys.ToArray()) + ") while the host is in the kingdom screens; no save now, it comes in step when the host is back");
+            }
+            _kingdomHolding = held;
+            return held;
+        }
+
+        /// <summary>Client: the host is in the kingdom or a settlement screen, by its activity code or its area.</summary>
+        public bool HostInKingdomScreens
+        {
+            get { return Mode == SessionMode.Client && _welcomed && (_hostAct == Activity.Kingdom || IsKingdomScreenArea(HostArea)); }
         }
 
         // ---------------------------------------------------------------- travel into a fight or a cutscene (thread "travelsave", issue #187)
@@ -6248,6 +6353,8 @@ namespace KingmakerCoop
         public const string FrameCost = "framecost";
         /// <summary>Thread "activity" (#55): tell the other copies about this copy's windows and menus.</summary>
         public const string HostWindows = "hostwindows";
+        /// <summary>#268: the host's kingdom and settlement screens are not followed; kingdom-only differences wait until it is back.</summary>
+        public const string KingdomHold = "kingdomhold";
         /// <summary>Thread "copyitem" (#90, step 1 of #17): a scroll or recipe a joined player copies is copied by the host's game.</summary>
         public const string CopyItem = "copyitem";
         /// <summary>Thread "whopaused" (#35): name who paused or unpaused, on screen.</summary>
@@ -6327,6 +6434,7 @@ namespace KingmakerCoop
             F(DlcItems, "Keep host's DLC items", "client", "a DLC item you lack is kept as the host's item; off: the game makes its stand-in"),
             F(Repair, "Story repair in place", "client", "small story differences (flags, quests, chapter, hours) are corrected without a reload; off: the host's save is loaded"),
             F(Kingdom, "Kingdom repair in place", "client", "plain kingdom values are corrected without a reload; off: a kingdom difference loads the host's save"),
+            F(KingdomHold, "Kingdom screens without loads", "both", "while the host is in the kingdom and settlement screens your copy stays where it is and loads nothing; the kingdom's changes reach you when the host is back (in place, or one save); off: every kingdom screen change and most kingdom clicks load the host's save"),
             F(Autonomy, "Log what this copy runs by itself", "client", "writes logs/autonomy-*.txt (changes nothing in the game); off: no log"),
             F(SummonIds, "Host's ids for summons", "client", "the host's summons get the host's id here; off: they get their own id and an alias as before"),
             F(Toggles, "Toggle abilities reach the host", "both", "Power Attack, Rage, performances and other toggles a player switches are switched on the host too; off: they stay on your copy only (the host's buffs take them off again)"),

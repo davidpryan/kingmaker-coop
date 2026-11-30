@@ -1,0 +1,37 @@
+# Scenario: kingdom-screen (#268) - the host's kingdom screens are not followed: player 2 loads no save while the
+#   host is in them and at most one when it is back in the area it left from.
+# features: kingdomhold, hostwindows, kingdom
+# Needs: as the "kingdom" scenario: any save outside combat, in an area in the normal mode (or the world map), loaded
+#   by both copies. Not part of "all". IT CHANGES THE STORY STATE FOR GOOD on a save without a kingdom: run it as
+#   the LAST scenario of a run, on test copies only, and go back afterwards with `H backup-load beforekingdom`
+#   (see kingdom.txt). On a save with a kingdom, kingdom-found changes nothing. Entering the kingdom screen runs the
+#   kingdom's timeline on the host (KingdomStarter.OnAreaDidLoad), so a backup save is needed even then.
+#   kingdom-enter returns to the area the host stood in when an enter point of it is known (the point it came in by,
+#   or any on the scene); else to the world map, and then the return is travel (one save, still within at-most 1).
+# Passing: every step PASS. While the host is in the kingdom screen: the client's activity line says "kingdom", its
+#   "kingdom-loads at-most 0" passes (no save loaded), the host's kingdom-loads says "in the kingdom screens yes".
+#   After kingdom-leave: in step, at most one save loaded since the mark, and the kingdom prints the same.
+#   The client's log has "the host is in the kingdom screens" lines only on the host; the client may log one
+#   "the kingdom differs ... no save now" line (a hold) if both copies happen to be in the kingdom area.
+H backup-save beforekingdom
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+C kingdom-loads mark
+H kingdom-enter
+wait 25
+H kingdom-loads
+C expect-host-activity kingdom
+C activity
+H kingdom-bp 5
+wait 15
+C kingdom-loads at-most 0
+H kingdom-leave
+wait 30
+expect-instep 90
+H kingdom-loads
+C kingdom-loads at-most 1
+H kingdom-print
+C kingdom-print
+expect-same print
