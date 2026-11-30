@@ -1,0 +1,55 @@
+# Scenario: save-stress - player 2 gives an order, switches a toggle and pauses in the seconds the host writes a save
+#   (the save holds of #23, and the requests that were lost there: toggles #110/#106, pause #109).
+# Needs: any save, no fight going on; party member 0 has a toggle whose blueprint name contains "FightDefensively"
+#   (change the name part if not, as in "toggles"); switches "readysave", "savehold" and "toggles" on (default).
+# Each round: the host is asked for a ready save, and at once the client moves, switches the toggle (on in rounds 1
+#   and 3, off in 2 and 4) and pauses (rounds 1 and 3) or unpauses (2 and 4). After 8 s both copies must be in step,
+#   the toggle must be the same on both copies, and the host must be paused or not as the client asked. The save is
+#   made "at the next quiet moment", so not every round's steps land inside it: the log shows which did
+#   ("held while the host saves", "replayed").
+# Passing: every step PASS. Seen in the game on 2026-11-30 (0.8.0): orders held and replayed; the toggle "off" was
+#   lost on the host in 3 of 4 rounds (#110), so until that is fixed "H toggle-is ... off" FAILs here.
+H assign 0 C
+wait 2
+expect-instep 30
+H recover-ready-save
+C move 0 2 0
+C toggle 0 FightDefensively on
+C pause
+wait 8
+expect-instep 30
+H toggle-is 0 FightDefensively on
+C toggle-is 0 FightDefensively on
+H lanes-expect-paused on
+H recover-ready-save
+C move 0 -2 0
+C toggle 0 FightDefensively off
+C unpause
+wait 8
+expect-instep 30
+H toggle-is 0 FightDefensively off
+C toggle-is 0 FightDefensively off
+H lanes-expect-paused off
+H recover-ready-save
+C move 0 2 0
+C toggle 0 FightDefensively on
+C pause
+wait 8
+expect-instep 30
+H toggle-is 0 FightDefensively on
+C toggle-is 0 FightDefensively on
+H lanes-expect-paused on
+H recover-ready-save
+C move 0 -2 0
+C toggle 0 FightDefensively off
+C unpause
+wait 8
+expect-instep 30
+H toggle-is 0 FightDefensively off
+C toggle-is 0 FightDefensively off
+H lanes-expect-paused off
+C rejoin 5
+wait 5
+expect-instep 45
+H toggle-is 0 FightDefensively off
+C toggle-is 0 FightDefensively off

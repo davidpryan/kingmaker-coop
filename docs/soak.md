@@ -30,6 +30,8 @@ time and writes what happened. Code: `src/Soak.cs` (game-free, tests in `tests/S
   the client's connection without a goodbye, and the session reconnects by itself. The same options may go in
   `autotest/lag.txt` after a `#`, e.g. `0 0 0  # soak: lag-every 20 disconnect-every 45` (the soak line wins).
   With lag-every the soak puts its own simulated network under the sessions it starts; lag.txt is not needed.
+  Copies that are still in a session from an earlier run leave it when the soak starts and host or join again, so
+  the simulated network is there from minute 0.
 - `seed <n>` (default 1): the same seed, the same start save and the same build give the same sequence of picks.
   The game's answers (an empty chest, a refused rest) still differ from run to run, so the steps that follow are the
   same choices, not necessarily the same results.
@@ -66,6 +68,10 @@ trip max/avg, memory (GC, Mono heap, Unity) first/last/max/slope per hour, frame
 problem lines, failed steps and **RED FLAGS**. Exit code 1 when there is a flag. Flags: stopped early, any guard trip,
 any exception from the mod, memory up more than 25 % and 100 MB after 30 minutes, mismatch rate in the second half
 above 5 % and twice the first half's, frames 1.5 times slower at the end, more than 10 % of steps failed.
+Frame times count only frames inside a game; seconds on loading screens are given apart (`loading_s`). With lag-every
+the frame flag compares the last samples with the first ones taken under the same simulated network (`frame_ms under
+...`); when the start and the end of the soak ran under different networks and too few samples share the last one,
+the difference is a note, not a flag: run without lag-every to judge frame times over time.
 A soak the bot refused to start (for example a soak line it could not read) shows its `run <id> refused: <why>`
 line and one red flag with the reason, exit code 1. Exit code 2 means the file is not a soak result at all.
 Then look at both copies' logs around the times the flags name (`BOT SOAK minute` lines give the clock).

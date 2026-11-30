@@ -19,6 +19,9 @@ namespace KingmakerCoop
     /// Everything is written to each copy's log with the prefix BOT, and a summary to autotest/result-<id>.txt.
     ///
     /// Script lines:  H|C <action> [args]   |   wait <seconds>   |   expect-instep <seconds>
+    ///                ({host} and {client} in a line become the two players' names as the session knows them)
+    /// An action that answers "skip: <reason>" (the save has nothing for it to act on) is listed as SKIP, counted
+    /// apart from passed and failed, and the rest of its scenario is skipped with that reason.
     ///                include <scenario>   |   scenarios: a,b,c   |   expect-same <word> [tokens]
     /// A run.txt may be just "scenarios: a,b,c" (the run id is then made from the file's time). Each scenario is
     /// a file <name>.txt in autotest/scenarios (or the mod's scenarios folder; the repository keeps them in
@@ -76,7 +79,8 @@ namespace KingmakerCoop
         Role _role = Role.None;
         List<string> _script;
         string _phase = "";
-        int _step, _passed, _failed;
+        int _step, _passed, _failed, _skipped;
+        readonly Dictionary<string, string> _skipScenarios = new Dictionary<string, string>();   // scenario -> why the rest of it is skipped
         float _phaseSince, _nextAt, _replyDeadline, _lastNudge, _lastInGame, _busySince, _quietSince, _rejoinAt;
         string _rejoinStep, _seenRun;
         float _seenRunAt;
@@ -206,7 +210,7 @@ namespace KingmakerCoop
             ExpandScript(body.Length > 0 || soak ? body : DefaultScript.Split('\n'));
             if (soak) SoakAppend(SoakGenerator.Preamble());
             _scenarioOrder.Clear(); _scenarioCounts.Clear(); _marks.Clear(); _markScenario = null; _finishing = false; _lastH = null; _lastC = null;
-            _step = 0; _passed = 0; _failed = 0; _results.Clear(); _waitingReply = false; _loadAsked = false; _clientAnnounced = false; _checkStep = -1;
+            _step = 0; _passed = 0; _failed = 0; _skipped = 0; _skipScenarios.Clear(); _results.Clear(); _waitingReply = false; _loadAsked = false; _clientAnnounced = false; _checkStep = -1;
 
             if (_session.Mode == SessionMode.Host)
             {
@@ -231,7 +235,9 @@ namespace KingmakerCoop
                 if (_role == Role.Host) { try { File.WriteAllText(Path.Combine(_folder, "host.txt"), _pid.ToString()); } catch (Exception) { } }
             }
             if (_soakPlan != null && _role == Role.Host && !SoakClaim()) { _runId = null; _role = Role.None; SoakClear(); return; }   // thread "soak"
+            bool again = SoakRestartSession();   // thread "soak": a session started before the soak has no simulated network under it
             Enter("boot");
+            if (again && _role == Role.Client) _nextAt = _clock + 6;   // give the host's copy time to see the run and leave too
             Say("run " + id + " started as " + _role + " (" + _script.Count + " script lines)");
         }
 
@@ -290,7 +296,8 @@ namespace KingmakerCoop
                     {
                         bool ok = p[0] == "done" ? p[2].StartsWith("ok") : p[2] == "ok";
                         if (p[0] == "done") _lastC = string.Join(" ", p.Skip(2).ToArray());
-                        Record(ok, _script[_step] + " -> " + string.Join(" ", p.Skip(2).ToArray()));
+                        if (p[0] == "done" && IsSkip(p[2])) RecordSkip(_script[_step] + " -> " + string.Join(" ", p.Skip(2).ToArray()), SkipReason(p[2]));
+                        else Record(ok, _script[_step] + " -> " + string.Join(" ", p.Skip(2).ToArray()));
                         _waitingReply = false; _step++; _nextAt = _clock + 0.5f;
                         return;
                     }
@@ -317,8 +324,18 @@ namespace KingmakerCoop
             if (_step >= _script.Count && !SoakRefill()) { _finishing = true; BeginMark(null); return; }
             if (_session.PlayerCount < 2) { Record(false, "the client left before step " + _step); Finish(false); return; }
 
-            string line = _script[_step];
+            string line = FillNames(_script[_step], _session.PlayerName(Session.HostId),
+                _session.Players.Where(p => p.Id != Session.HostId).Select(p => p.Name).FirstOrDefault());
             string[] w = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            string skipWhy;
+            if (w[0] != "scenario" && w[0] != "missing-scenario" && _skipScenarios.TryGetValue(ScenarioOf(_step), out skipWhy))
+            {
+                // An earlier step of this scenario found nothing to act on in this save: its other steps are not run
+                // (they would fail on that alone); waits take no time.
+                if (w[0] != "wait") RecordSkip(line + " -> not run: " + skipWhy, null);
+                _step++;
+                return;
+            }
             if (w[0] == "wait")
             {
                 _nextAt = _clock + Number(w, 1, 3);
@@ -367,7 +384,8 @@ namespace KingmakerCoop
                 try { result = HostAction(w.Skip(1).ToArray()); }
                 catch (Exception ex) { result = "fail: " + ex.GetType().Name + ": " + ex.Message; _game.Log("BOT action failed: " + ex); }
                 _lastH = result;
-                Record(result.StartsWith("ok"), line + " -> " + result);
+                if (IsSkip(result)) RecordSkip(line + " -> " + result, SkipReason(result));
+                else Record(result.StartsWith("ok"), line + " -> " + result);
                 _step++; _nextAt = _clock + 0.5f;
             }
             else { Record(false, "cannot read script line: " + line); _step++; }
@@ -400,17 +418,55 @@ namespace KingmakerCoop
             return w.Length > i && float.TryParse(w[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) ? v : fallback;
         }
 
-        void Record(bool ok, string text)
+        void Record(bool ok, string text) { Record(ok ? 0 : 1, text); }
+
+        /// <param name="verdict">0 passed, 1 failed, 2 skipped (nothing to act on in this save).</param>
+        void Record(int verdict, string text)
         {
-            if (ok) _passed++; else _failed++;
+            bool ok = verdict == 0;
+            if (ok) _passed++; else if (verdict == 1) _failed++; else _skipped++;
             string scenario = ScenarioOf(_step);
             int[] counts;
-            if (!_scenarioCounts.TryGetValue(scenario, out counts)) { counts = new int[2]; _scenarioCounts[scenario] = counts; _scenarioOrder.Add(scenario); }
-            counts[ok ? 0 : 1]++;
-            string line = (ok ? "PASS " : "FAIL ") + "step " + _step + " [" + scenario + ":" + (_step < _lineIndex.Count ? _lineIndex[_step] : -1) + "]: " + text;
+            if (!_scenarioCounts.TryGetValue(scenario, out counts)) { counts = new int[3]; _scenarioCounts[scenario] = counts; _scenarioOrder.Add(scenario); }
+            counts[verdict]++;
+            string line = (ok ? "PASS " : verdict == 1 ? "FAIL " : "SKIP ") + "step " + _step + " [" + scenario + ":" + (_step < _lineIndex.Count ? _lineIndex[_step] : -1) + "]: " + text;
             if (_soakPlan != null) { SoakRecord(ok, scenario, text, line); Say(line); return; }   // thread "soak": counted, not listed
             _results.Add(line);
             Say(line);
+        }
+
+        /// <summary>True for a bot action's answer "skip: &lt;reason&gt;": the save has nothing for this step to act on.</summary>
+        public static bool IsSkip(string result) { return result != null && result.StartsWith("skip", StringComparison.Ordinal); }
+
+        static string SkipReason(string result)
+        {
+            int colon = result.IndexOf(':');
+            string why = (colon >= 0 ? result.Substring(colon + 1) : "").Trim();
+            return why == "" ? "an earlier step was skipped" : why;
+        }
+
+        /// <summary>
+        /// A step that was not counted as passed or failed. With a reason (a "skip:" answer) the rest of its scenario
+        /// is skipped too, since those steps depend on it; not in the run's own lines ("main") and not in a soak,
+        /// where the steps do not hang together.
+        /// </summary>
+        void RecordSkip(string text, string startsWith)
+        {
+            string scenario = ScenarioOf(_step);
+            if (startsWith != null && _soakPlan == null && scenario != "main" && !_skipScenarios.ContainsKey(scenario)) _skipScenarios[scenario] = startsWith;
+            Record(2, text);
+        }
+
+        /// <summary>
+        /// Puts the players' names into a script line: {host} is the host's name, {client} the (first) other
+        /// player's, as the session knows them. A name that is not known leaves its token as it is.
+        /// </summary>
+        public static string FillNames(string line, string host, string client)
+        {
+            if (line == null || line.IndexOf('{') < 0) return line;
+            if (!string.IsNullOrEmpty(host)) line = line.Replace("{host}", host);
+            if (!string.IsNullOrEmpty(client)) line = line.Replace("{client}", client);
+            return line;
         }
 
         // ---------------------------------------------------------------- client
@@ -493,9 +549,21 @@ namespace KingmakerCoop
                     float.TryParse(p[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out limit);
                     _checkStep = n; _checkDeadline = _clock + limit; _lastReport = "(no state check arrived)";
                 }
-                else if (p[0] == "end") { Say("the host finished the run: " + p[2]); Finish(true); }
+                else if (p[0] == "end")
+                {
+                    // The end of an earlier run can still be on its way when this copy has already started the next
+                    // one (it saw the new run.txt first): that is not this run's end.
+                    if (!p[2].StartsWith("run " + _runId + " ", StringComparison.Ordinal)) { Say("ignored the end of another run: " + p[2]); continue; }
+                    Say("the host finished the run: " + p[2]); Finish(true);
+                }
             }
-            if (_session.Mode == SessionMode.Offline && inPhase > 5) { Say("the session ended"); Finish(false); }
+            if (_session.Mode == SessionMode.Offline && inPhase > 5)
+            {
+                // A soak that put a simulated network in: the host's copy leaves its old session once it sees the run
+                // (SoakRestartSession). If this copy had joined that old session again meanwhile, join the new one.
+                if (_soakWrapped && !_clientAnnounced && !_session.Rejoining) { Say("the host's session ended before the run began there; joining again"); Enter("boot"); _nextAt = _clock + 3; return; }
+                Say("the session ended"); Finish(false);
+            }
         }
 
         /// <summary>
@@ -551,7 +619,7 @@ namespace KingmakerCoop
 
         void Finish(bool completed)
         {
-            string summary = "run " + _runId + (completed ? " finished" : " stopped early") + ": " + _passed + " passed, " + _failed + " failed";
+            string summary = "run " + _runId + (completed ? " finished" : " stopped early") + ": " + _passed + " passed, " + _failed + " failed" + (_skipped > 0 ? ", " + _skipped + " skipped" : "");
             bool soakRun = _soakPlan != null;   // thread "soak": its own result file
             if (_role == Role.Host)
             {
@@ -560,7 +628,8 @@ namespace KingmakerCoop
                 try { metrics = MetricsLines(); } catch (Exception ex) { metrics.Add("METRICS failed: " + ex.Message); }
                 foreach (string m in metrics) Say(m);
                 bool scenarios = _scenarioOrder.Count > 1 || _lineScenario.Any(s => s != "main");
-                var heads = scenarios ? _scenarioOrder.Select(n => "SCENARIO " + n + ": " + _scenarioCounts[n][0] + " passed, " + _scenarioCounts[n][1] + " failed") : Enumerable.Empty<string>();
+                var heads = scenarios ? _scenarioOrder.Select(n => "SCENARIO " + n + ": " + _scenarioCounts[n][0] + " passed, " + _scenarioCounts[n][1] + " failed"
+                    + (_scenarioCounts[n][2] > 0 ? ", " + _scenarioCounts[n][2] + " skipped" + (_skipScenarios.ContainsKey(n) ? " (" + _skipScenarios[n] + ")" : "") : "")) : Enumerable.Empty<string>();
                 try
                 {
                     Directory.CreateDirectory(_folder);
