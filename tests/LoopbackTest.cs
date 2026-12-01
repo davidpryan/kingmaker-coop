@@ -3045,16 +3045,34 @@ static class SaveHoldTest {
             Check(preps.Count == 2 && preps.Any(g => g.Contains("book=wizard") && g.Contains("1.0.0=bbbb")) && preps.Any(g => g.Contains("book=cleric")) && !preps.Any(g => g.Contains("1.0.0=aaaa")) && host.HeldWhileSavingCount == 0,
                 "#199: after the save each book's newest table reaches the host's game once, so the save sent after a camp is followed by the player's preparation (" + string.Join(" | ", preps.ToArray()) + ")");
 
-            // 4. switch off: as before (not held, not run on the host, relayed at once)
+            // 3h. #344: an order (and a pick-up) that reaches the host in its loading screen (an area change or a load,
+            // not a save) is neither held nor relayed: the host cannot run it, so nobody does, and the player is told
+            Fast(2, host, a, b);
+            int loadingBefore = host.OrdersWhileHostLoading, refusalsBefore = a.RefusalsReceived;
+            hg.Chest["ring"] = 1;
+            hg.InGame = false; Fast(0.5, host, a, b);   // loading, not saving
+            a.OnLocalCommand("u-amiri", Move(61)); Fast(1, host, a, b);
+            Check(host.OrdersWhileHostLoading == loadingBefore + 1 && host.HeldWhileSavingCount == 0, "#344: an order reaching the host in its loading screen is counted, not held (" + host.OrdersWhileHostLoading + ")");
+            Check(!hg.Executed.Any(c => c.X == 61) && !bg.Executed.Any(c => c.X == 61), "#344: it is not run on the host and not relayed to the other player");
+            Check(a.RefusalsReceived == refusalsBefore + 1 && a.LastRefusal == "order not done: " + Session.LoadingRefusal, "#344: the player is told (" + a.LastRefusal + ")");
+            ag.Inv.Items["ring"] = 1; Fast(1, host, a, b);
+            Check(a.LastRefusal == "pick-up not done: " + Session.LoadingRefusal && host.HeldWhileSavingCount == 0, "#344: a pick-up in the host's loading screen is refused too (" + a.LastRefusal + ")");
+            hg.InGame = true; Fast(2, host, a, b);
+            Check(!hg.Executed.Any(c => c.X == 61) && !bg.Executed.Any(c => c.X == 61), "#344: after the loading screen the order is not carried out late");
+            a.OnLocalCommand("u-amiri", Move(62)); Fast(1, host, a, b);
+            Check(hg.Executed.Count(c => c.X == 62) == 1 && bg.Executed.Count(c => c.X == 62) == 1, "#344: the next order runs on the host and reaches the other player as usual");
+            ag.Inv.Items.Remove("ring"); Fast(8, host, a, b);
+
+            // 4. switch off: not held; the host does not run the order, so it does not relay it either (#344) and says so
             FeatureSwitches.Set(FeatureSwitches.SaveHold, false);
             hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
             hg.GameMessages.Clear();
             a.SendGame("toggles.set", toggle("u-amiri", "power", "1")); Fast(0.5, host, a, b);
             Check(got("toggles.set") == 1 && host.HeldWhileSavingCount == 0, "switch off: a request goes straight to the game layer (which now answers it with a refusal)" + " [got " + got("toggles.set") + " held " + host.HeldWhileSavingCount + " msgs " + string.Join(" | ", hg.GameMessages.ToArray()) + "]");
             a.OnLocalCommand("u-amiri", Move(44)); Fast(1, host, a, b);
-            Check(host.HeldWhileSavingCount == 0 && bg.Executed.Any(c => c.X == 44), "switch off: nothing is held, the order is relayed at once as before");
+            Check(host.HeldWhileSavingCount == 0 && !bg.Executed.Any(c => c.X == 44) && a.LastRefusal == "order not done: " + Session.LoadingRefusal, "switch off: nothing is held; the order is refused, not relayed (#344; " + a.LastRefusal + ")");
             hg.SaveInProgress = false; hg.InGame = true; Fast(1, host, a, b);
-            Check(!hg.Executed.Any(c => c.X == 44), "switch off: the host does not run it (the old behaviour)");
+            Check(!hg.Executed.Any(c => c.X == 44), "switch off: the host does not run it");
             hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
             ag.Paused = true; Fast(1.5, host, a, b);
             hg.SaveInProgress = false; hg.InGame = true; Fast(3, host, a, b);

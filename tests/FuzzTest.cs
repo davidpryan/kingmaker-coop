@@ -431,11 +431,9 @@ sealed class FuzzWorld
         }
     }
 
-    readonly List<double> _hostOut = new List<double>();   // ticks at which the host was not in a game
     void Tick()
     {
         Clock += Dt;
-        if (!Games[0].InGame) _hostOut.Add(Clock);
         foreach (Session s in S) s.Update((float)Dt);
     }
 
@@ -486,7 +484,6 @@ sealed class FuzzWorld
             int id = got[0], from = got[1]; double at = _hostGotAt[id];
             if (_hostRan.Contains(id) || _cutAt[from] >= at - 1) continue;
             if (_refusedAt[from].Any(x => x >= at - Session.RefusalWindowSeconds && x <= at + 15)) continue;
-            if (Environment.GetEnvironmentVariable("COOP_FUZZ_STRICT") != "1" && (got[2] == 0 || _hostOut.Any(x => x >= at && x <= at + 0.25))) { Count(FuzzTest.KnownLoading, 1); continue; }   // known: the host was in (or went into) a loading screen
             Bad("refusal", "order " + id + " from P" + from + " reached the host at " + at.ToString("0.00") + "; it was not run there and P" + from + " was not told");
         }
         Count("orders given", _orderBy.Count); Count("orders run on the host", _hostRan.Count);
@@ -576,9 +573,6 @@ static class FuzzTest
     static int EnvInt(string name, int dflt) { int v; return int.TryParse(Environment.GetEnvironmentVariable(name), out v) ? v : dflt; }
 
     /// <summary>Runs seeds; prints each failure with its seed and shrunk steps. Returns the number of failing seeds.</summary>
-    /// <summary>Known bug: an order that reaches the host during its own loading screen (area change or load) is relayed
-    /// but neither run on the host nor refused. Counted, not failed, until it is fixed; then remove this line.</summary>
-    public const string KnownLoading = "KNOWN #344 orders dropped without a word in a host loading screen";
     public static readonly Dictionary<string, int> Covered = new Dictionary<string, int>();
 
     public static int Campaign(int first, int runs, int players, string mutant, bool print, Action<int, string, List<FuzzStep>> onFail = null)
