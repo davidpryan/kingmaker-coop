@@ -113,6 +113,21 @@ namespace KingmakerCoop
             return "the host could not apply " + who + "'s level-up" + (string.IsNullOrEmpty(why) ? "" : " (" + why + ")") + "; loading the host's save - your choices here are lost";
         }
 
+        /// <summary>#309, host: why a level-up that player <paramref name="fromPlayer"/> sent for a character owned by
+        /// <paramref name="owner"/> is refused, or null when the character is the sender's. Only a character's owner
+        /// levels it up; the host's own level-up of another player's character is not checked here (the host decides).</summary>
+        public static string LevelUpOwnerWhy(int owner, int fromPlayer, string ownerName)
+        {
+            if (owner == fromPlayer) return null;
+            return "it belongs to " + (string.IsNullOrEmpty(ownerName) ? "another player" : ownerName) + "; only they can level it up";
+        }
+
+        /// <summary>#309, a joined player: the host levelled up one of this player's characters itself.</summary>
+        public static string HostLevelledLine(string unitName, int level)
+        {
+            return "the host levelled up " + (string.IsNullOrEmpty(unitName) ? "one of your characters" : unitName) + (level > 0 ? " to level " + level : "") + "; the host's choices are applied here";
+        }
+
         /// <summary>#269: said once when a joined player opens the kingdom screen on their own copy.</summary>
         public const string KingdomViewLine = "view only: this is your copy of the kingdom as of the host's last save; only the host can change it";
         /// <summary>#269: the view-only line is said again after this long at most.</summary>
