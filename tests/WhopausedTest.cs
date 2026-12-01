@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using KingmakerCoop;
 
 /// <summary>Thread "whopaused" (issue #35, the naming part): who paused, said on the copies that did not. LifeRig, no ports.</summary>
@@ -8,7 +10,7 @@ static class WhopausedTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[whopaused] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Flow(); }
+        try { Units(); Flow(); AutoFlow(); AutoRelay(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.WhoPaused, true); }
         Console.WriteLine(failed == 0 ? "WHOPAUSED PASSED" : "WHOPAUSED: " + failed + " FAILED");
@@ -57,4 +59,102 @@ static class WhopausedTest {
         Check(r.C.PauseByNotice == "Unpaused by H", "switched on again: said again");
         r.Stop();
     }
+
+    // #217 step 2: the wording and the notes, without a session.
+    static void Units()
+    {
+        Check(AutoPauseNotes.Line(true, "Bob", false, "x") == "Paused by Bob" && AutoPauseNotes.Line(false, "Bob", true, "x") == "Unpaused by Bob",
+            "#217: a pause without a note, and any unpause, keep the old wording");
+        Check(AutoPauseNotes.Line(true, "Bob", true, "") == "Paused by Bob's auto-pause" && AutoPauseNotes.Line(true, "Bob", true, "Valerie") == "Paused by Bob's auto-pause (Valerie)",
+            "#217: an auto-pause says so, with the character when there is one");
+        Check(AutoPauseNotes.Line(true, "Bob", true, "a\nb" + new string('x', 80)).Length <= "Paused by Bob's auto-pause ()".Length + AutoPauseNotes.MaxWho && !AutoPauseNotes.Line(true, "Bob", true, "a\nb").Contains("\n"),
+            "#217: the character name is cut to " + AutoPauseNotes.MaxWho + " characters, control characters removed");
+        var v = AutoPauseNotes.Values(3, "Valerie");
+        Check(AutoPauseNotes.By(v) == 3 && AutoPauseNotes.Who(v) == "Valerie" && AutoPauseNotes.By(new Dictionary<string, string>()) == -1 && AutoPauseNotes.By(null) == -1,
+            "#217: the note's values read back; a note without 'by' names nobody");
+        var n = new AutoPauseNotes(); string who;
+        n.Note(2, "Amiri", 10);
+        Check(n.Take(2, 10.5, out who) && who == "Amiri", "#217: a note taken within a second names the character");
+        Check(!n.Take(2, 10.6, out who), "#217: and is used once");
+        n.Note(2, "Amiri", 10);
+        Check(!n.Take(1, 10.2, out who) && !n.Take(2, 11.5, out who) && !n.Take(2, 11.6, out who), "#217: another player's note does not count; a note older than a second is dropped");
+    }
+
+    // #217 step 2: through a session (LifeRig, no ports): host and client both ways, the reverse order, a note without a pause.
+    static void AutoFlow()
+    {
+        FeatureSwitches.Set(FeatureSwitches.WhoPaused, true);
+        var r = new LifeRig();
+        r.H.ReadySaveMinutes = 0;
+        bool joined = r.Until(() => r.C.Welcomed && r.C.Phase == SessionPhase.InStep, 20);
+        Check(joined, "#217: the client joined (" + r.C.Phase + ")");
+        r.Step(3);
+
+        r.C.NoteOwnAutoPause("Valerie"); r.CG.Paused = true;
+        r.Until(() => r.HG.Paused, 2);
+        Check(r.HG.Paused && r.H.PauseByNotice == "Paused by C's auto-pause (Valerie)", "#217: the client's auto-pause is named on the host (" + r.H.PauseByNotice + ")");
+        Check(r.CG.Logs.Count(l => l.Contains("this copy's auto-pause paused the game")) == 1, "#217: the client logs that it told the others, once");
+        r.Step(1);
+        r.CG.Paused = false; r.Until(() => !r.HG.Paused, 2);
+        Check(r.H.PauseByNotice == "Unpaused by C", "#217: the unpause after it is an ordinary line (" + r.H.PauseByNotice + ")");
+        r.Step(1);
+
+        r.H.NoteOwnAutoPause(""); r.H.NoteOwnAutoPause("again"); r.HG.Paused = true;
+        r.Until(() => r.CG.Paused, 2);
+        Check(r.CG.Paused && r.C.PauseByNotice == "Paused by H's auto-pause", "#217: the host's auto-pause is named on the client, the first note of that change counts (" + r.C.PauseByNotice + ")");
+        Check(r.HG.Logs.Count(l => l.Contains("this copy's auto-pause paused the game")) == 1, "#217: a second auto-pause in the same change is not sent again");
+        r.Step(1);
+        int sent = r.HG.Logs.Count(l => l.Contains("this copy's auto-pause paused the game"));
+        r.H.NoteOwnAutoPause("x");
+        Check(r.HG.Logs.Count(l => l.Contains("this copy's auto-pause paused the game")) == sent, "#217: an auto-pause while already paused sends nothing (no Pause message would follow)");
+        r.HG.Paused = false; r.Until(() => !r.CG.Paused, 2);
+        r.Step(1);
+
+        // a note whose pause does not come within a second: the later key press is an ordinary pause
+        r.C.NoteOwnAutoPause("Linzi");
+        r.Step(2);
+        r.CG.Paused = true; r.Until(() => r.HG.Paused, 2);
+        Check(r.H.PauseByNotice == "Paused by C", "#217: a note without its pause within a second is dropped (" + r.H.PauseByNotice + ")");
+        // the reverse order (should not happen on one connection): the note right after rewrites that line once
+        int serial = r.H.PauseBySerial;
+        r.H.OnAutoPauseNote(r.C.LocalId, "Linzi");
+        Check(r.H.PauseByNotice == "Paused by C's auto-pause (Linzi)" && r.H.PauseBySerial == serial + 1, "#217: a note right after its pause rewrites the line (" + r.H.PauseByNotice + ")");
+        r.H.OnAutoPauseNote(r.C.LocalId, "Linzi");
+        Check(r.H.PauseBySerial == serial + 1, "#217: only once");
+        r.CG.Paused = false; r.Until(() => !r.HG.Paused, 2);
+        r.Step(2);
+        r.CG.Paused = true; r.Until(() => r.HG.Paused, 2);
+        Check(r.H.PauseByNotice == "Paused by C", "#217: the note used by the rewrite does not label the next pause (" + r.H.PauseByNotice + ")");
+        r.Step(2);
+        serial = r.H.PauseBySerial;
+        r.H.OnAutoPauseNote(r.C.LocalId, "late");
+        Check(r.H.PauseBySerial == serial, "#217: a note more than a second after the pause rewrites nothing");
+        r.CG.Paused = false; r.Until(() => !r.HG.Paused, 2);
+        r.Stop();
+    }
+
+    // #217 step 2: three players over loopback: the host passes a client's note on before the pause, named by the sender's id.
+    static void AutoRelay()
+    {
+        const int port = 47991;
+        var hg = new FakeGame("host"); var ag = new FakeGame("a"); var bg = new FakeGame("b");
+        var host = new Session(hg); var a = new Session(ag); var b = new Session(bg);
+        host.AutoSendSaves = false;
+        try
+        {
+            host.StartHost(port, "Hosty");
+            a.Join("127.0.0.1", port, "Alice"); Pump(host, a);
+            b.Join("127.0.0.1", port, "Bob"); Pump(host, a, b);
+            Check(a.Welcomed && b.Welcomed, "#217: three players joined");
+            a.NoteOwnAutoPause("Valerie"); ag.Paused = true;
+            Pump(host, a, b);
+            Check(hg.Paused && bg.Paused, "#217: Alice's pause reached everyone");
+            Check(host.PauseByNotice == "Paused by Alice's auto-pause (Valerie)" && b.PauseByNotice == "Paused by Alice's auto-pause (Valerie)",
+                "#217: the host and the other client name Alice's auto-pause (" + host.PauseByNotice + " / " + b.PauseByNotice + ")");
+            Check(a.PauseByNotice == "", "#217: Alice is not told about her own");
+        }
+        finally { a.Stop(); b.Stop(); host.Stop(); }
+    }
+
+    static void Pump(params Session[] s) { for (int i = 0; i < 40; i++) { foreach (var x in s) x.Update(0.05f); Thread.Sleep(10); } }
 }

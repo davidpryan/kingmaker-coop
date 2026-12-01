@@ -6,7 +6,9 @@ namespace KingmakerCoop
 {
     // Part of GameBridge: the "autopause" part (issue #217). The game's auto-pause runs on every copy with that copy's
     // own settings. Step 1 (the hook is AutopauseDamagePrefix in src/Main.cs): on a joined copy the auto-pause on
-    // damage is skipped together with the damage itself. Here: the test bot's actions to set this copy's options.
+    // damage is skipped together with the damage itself. Step 2 (AutopausePausePostfix): when this copy's game pauses
+    // itself, Session.NoteOwnAutoPause tells the others, whose pause line then says "Paused by <player>'s auto-pause".
+    // Here: that call, and the test bot's actions to set this copy's options.
     //
     //   autopause-set <name|all> on|off|restore   sets one of the game's auto-pause options on THIS copy (each copy has
     //                                             its own; a script sends it to H and to C). "restore" puts back every
@@ -95,6 +97,14 @@ namespace KingmakerCoop
             catch (Exception ex) { return "fail: the game's settings cannot be read (" + ex.GetType().Name + ")"; }
             return "ok: on here: " + (on.Count == 0 ? "none" : string.Join(", ", on.ToArray())) + "; damage auto-pause checks left to the host: " + AutopauseSkippedTotal
                 + (session != null && session.HostDecidesOutcomes ? "" : " (this copy decides its own damage)");
+        }
+
+        /// <summary>#217 step 2: this copy's game paused itself (from the postfix on AutoPauseController.Pause).</summary>
+        internal static void AutopauseNoted(Session session, Kingmaker.EntitySystem.Entities.UnitEntityData unit)
+        {
+            string who = "";
+            try { if (unit != null) who = unit.CharacterName ?? ""; } catch (Exception) { }
+            session.NoteOwnAutoPause(who);
         }
 #else
         string AutopauseBotAction(string[] w, Session session) { return null; }

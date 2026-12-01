@@ -202,6 +202,9 @@ namespace KingmakerCoop
         static void InstallAutopauseHooks(HarmonyInstance harmony)
         {
             Hook(harmony, "auto-pause on damage (a joined player's 'weapon is ineffective' pause would stop everyone on every hit)", typeof(Kingmaker.Controllers.AutoPauseController), "OnEventDidTrigger", new[] { typeof(RuleDealDamage) }, "AutopauseDamagePrefix");
+            // #217 step 2: private static bool Pause(bool condition, UnitEntityData unit), the one place the controller pauses
+            // (true when it set Game.IsPaused). The postfix tells the others, so their pause line says "auto-pause".
+            Hook(harmony, "auto-pause named (the others' pause line will not say it was the game's auto-pause)", typeof(Kingmaker.Controllers.AutoPauseController), "Pause", new[] { typeof(bool), typeof(UnitEntityData) }, "NothingPrefix", false, "AutopausePausePostfix");
         }
 
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
@@ -1960,6 +1963,15 @@ namespace KingmakerCoop
             GameBridge.AutopauseSkipped++; GameBridge.AutopauseSkippedTotal++;
             return false;
         }
+
+#if !COOP_STUBS
+        // #217 step 2. Real parameter names: Pause(bool condition, UnitEntityData unit); true when it paused the game.
+        static void AutopausePausePostfix(bool __result, UnitEntityData unit)
+        {
+            if (!__result) return;
+            try { Session s = Main.Bridge == null ? null : Main.Bridge.Session; if (s != null && s.Mode != SessionMode.Offline) GameBridge.AutopauseNoted(s, unit); } catch (Exception ex) { Main.Bridge.Log("Co-op: auto-pause hook failed: " + ex.Message); }
+        }
+#endif
 
 #if !COOP_STUBS
         // Thread "abil" (#219). Keep in step with GameBridge.AbilLeftToHost: the autonomy prefix on the same OnTrigger asks it through OutcomeLeftToHost (#33).

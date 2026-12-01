@@ -984,6 +984,7 @@ namespace KingmakerCoop
             bool paused = _game.Paused;
             if (paused == _lastPaused) return;
             _lastPaused = paused;
+            _autoPauseSent = false;   // #217 step 2: the next auto-pause of this copy is told again
             var data = Protocol.Encode(new Message { Type = MsgType.Pause, Paused = paused, PlayerId = LocalId });
             if (Mode == SessionMode.Host) ToPlayers(data);
             else { NetSend(_hostConn, data); _pauseEchoes++; _pauseSentAt = _now; }
@@ -1315,6 +1316,7 @@ namespace KingmakerCoop
                     if (m.Text == SaveFailedTopic) { NoteSaveFailed(player, m.Values); break; }
                     if (m.Text == MarkTopic) { OnMarkMessage(m.Values, player.Id, conn); break; }   // #260
                     if (m.Text == ClockTopic) { OnClockMessage(m.Values, player.Id, conn); break; }
+                    if (m.Text == AutoPauseTopic) { RelayAutoPause(conn, player.Id, AutoPauseNotes.Who(m.Values)); break; }   // #217 step 2: the sender's id, not the one it wrote
                     if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
                     if (HeldGameTopics.ContainsKey(m.Text) && HoldWhileSaving(conn, player, m)) break;   // #106: a request, replayed once the save is written
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
@@ -1467,6 +1469,7 @@ namespace KingmakerCoop
                     if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteAlive(_hostPeer, m.Values); NoteHostActivity(m.Values); break; }
                     if (m.Text == RefusedTopic) { if (!_welcomed || !NoteRefusal(m.Values)) break; }
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
+                    if (m.Text == AutoPauseTopic) { if (_welcomed) OnAutoPauseNote(AutoPauseNotes.By(m.Values), AutoPauseNotes.Who(m.Values)); break; }   // #217 step 2
                     if (m.Text == TravelTopic) { OnTravelNote(m.Values); break; }   // #187
                     if (m.Text == MixedVersionsTopic) { OnMixedVersions(m.Values); break; }
                     if (m.Text == JoinAskTopic) { OnJoinAsked(m.Values); break; }   // #49
@@ -1908,7 +1911,7 @@ namespace KingmakerCoop
         // copy's game, PauseByNotice says who ("Paused by Host", "Unpaused by P2") and PauseBySerial counts up, so the
         // game layer shows it once on screen. Not said for the host's own loading pause or its end (its note, sent just
         // before, already says why), nor while this copy is out of the game. Why the other copy paused (a key, the game's
-        // auto-pause, focus loss) is not known here: the Pause message has no room for it.
+        // auto-pause, focus loss) is not in the Pause message; the game's own auto-pause is told separately (#217, below).
 
         /// <summary>"Paused by Host" / "Unpaused by P2" ("" until a pause change by someone else arrived).</summary>
         public string PauseByNotice { get; private set; } = "";
@@ -1922,10 +1925,64 @@ namespace KingmakerCoop
             if (_menuPauseOwned && !paused) return;   // #251: this copy stays paused with the host's window; nothing changes here
             if (_now - _loadNoteAt < 3 && !string.IsNullOrEmpty(LoadPauseNotice)) return;   // the host's loading pause or its end: its note says why
             string who = playerId == HostId && Mode == SessionMode.Client ? HostName() : PlayerName(playerId);
-            PauseByNotice = (paused ? "Paused by " : "Unpaused by ") + who;
+            string unit = "";
+            bool auto = paused && _autoPauses.Take(playerId, _now, out unit);   // #217 step 2: that copy's game paused itself just before
+            PauseByNotice = AutoPauseNotes.Line(paused, who, auto, unit);
             PauseBySerial++;
             _pauseByAt = _now;
+            _pauseByPlayer = paused && !auto ? playerId : 0;
             _game.Log("Co-op: " + PauseByNotice);
+        }
+
+        // ---- whose auto-pause (#217 step 2)
+        //
+        // The game's own auto-pause (each copy's settings: engagement, end of round, focus loss ...) pauses every copy
+        // through the pause relay, and was then named like a key press. A copy whose game paused itself (GameBridge's
+        // postfix on AutoPauseController.Pause) sends AutoPauseTopic just before the Pause message of that change, on
+        // the same connection; the host relays it to the other players before it relays the Pause. Either order is
+        // taken within AutoPauseNotes.Seconds: the note first makes NotePauseBy say "Paused by Bob's auto-pause"; a note
+        // that comes after its pause rewrites that pause's line once.
+
+        /// <summary>A copy's game paused itself (by = player id, who = the character it paused for, may be empty).</summary>
+        public const string AutoPauseTopic = "pause.auto";
+        readonly AutoPauseNotes _autoPauses = new AutoPauseNotes();
+        bool _autoPauseSent;
+        int _pauseByPlayer;   // the player the newest "Paused by" line names, while it is not an auto-pause line; 0 otherwise
+
+        /// <summary>From the game layer: this copy's game paused itself (the game's auto-pause). <paramref name="who"/>: the
+        /// character it paused for, or "". Sent once per pause change of this copy, and only when that change will be sent.</summary>
+        public void NoteOwnAutoPause(string who)
+        {
+            if (Mode == SessionMode.Offline || _autoPauseSent || _lastPaused || !_game.InGame) return;   // already paused: no Pause message follows
+            if (Mode == SessionMode.Client && !_welcomed) return;
+            _autoPauseSent = true;
+            var v = AutoPauseNotes.Values(LocalId, who);
+            if (Mode == SessionMode.Host) ToPlayers(Protocol.Encode(new Message { Type = MsgType.Game, Text = AutoPauseTopic, Values = v }));
+            else NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = AutoPauseTopic, Values = v }));
+            _game.Log("Co-op: this copy's auto-pause paused the game" + (string.IsNullOrEmpty(who) ? "" : " (" + who + ")") + "; the others are told");
+        }
+
+        /// <summary>Host: a player's auto-pause note. Noted here and passed on to the other players, named by the sender's id.</summary>
+        void RelayAutoPause(int conn, int playerId, string who)
+        {
+            OnAutoPauseNote(playerId, who);
+            ToPlayers(Protocol.Encode(new Message { Type = MsgType.Game, Text = AutoPauseTopic, Values = AutoPauseNotes.Values(playerId, who) }), conn);
+        }
+
+        internal void OnAutoPauseNote(int playerId, string who)   // internal: the tests feed the reverse order
+        {
+            if (playerId < 0 || playerId == LocalId) return;
+            // the Pause came first (it should not: same connection, sent after): rewrite its line once
+            if (_pauseByPlayer == playerId && _now - _pauseByAt <= AutoPauseNotes.Seconds && FeatureSwitches.On(FeatureSwitches.WhoPaused))
+            {
+                string name = playerId == HostId && Mode == SessionMode.Client ? HostName() : PlayerName(playerId);
+                PauseByNotice = AutoPauseNotes.Line(true, name, true, who);
+                PauseBySerial++;
+                _pauseByPlayer = 0;
+                _game.Log("Co-op: " + PauseByNotice);
+                return;
+            }
+            _autoPauses.Note(playerId, who, _now);
         }
 
         // ---- whose gear (thread "gearowner", issue #147)
@@ -6931,6 +6988,64 @@ namespace KingmakerCoop
         /// <summary>Off by default and outside "all on" (FeatureSwitches.OptIn).</summary>
         public bool OptIn;
         public string SideText { get { return Side == "client" ? "joined player's copy only" : Side == "host" ? "host only" : "host and players"; } }
+    }
+
+    /// <summary>#217 step 2 (game-free): auto-pause notes per player, kept for <see cref="Seconds"/>, and the line's wording.</summary>
+    public sealed class AutoPauseNotes
+    {
+        /// <summary>How long a note waits for its pause (and a pause for its note).</summary>
+        public const double Seconds = 1;
+        /// <summary>Longest character name carried (#226: keep lines short).</summary>
+        public const int MaxWho = 40;
+        readonly Dictionary<int, KeyValuePair<double, string>> _notes = new Dictionary<int, KeyValuePair<double, string>>();
+
+        public void Note(int player, string who, double now) { _notes[player] = new KeyValuePair<double, string>(now, Clean(who)); }
+
+        /// <summary>True (and forgets it) when <paramref name="player"/> sent a note within <see cref="Seconds"/> before <paramref name="now"/>.</summary>
+        public bool Take(int player, double now, out string who)
+        {
+            who = "";
+            KeyValuePair<double, string> n;
+            if (!_notes.TryGetValue(player, out n)) return false;
+            _notes.Remove(player);
+            if (now - n.Key > Seconds || now < n.Key) return false;
+            who = n.Value;
+            return true;
+        }
+
+        /// <summary>"Paused by Bob", "Paused by Bob's auto-pause", "Paused by Bob's auto-pause (Valerie)", "Unpaused by Bob".</summary>
+        public static string Line(bool paused, string name, bool auto, string who)
+        {
+            if (!paused || !auto) return (paused ? "Paused by " : "Unpaused by ") + name;
+            who = Clean(who);
+            return "Paused by " + name + "'s auto-pause" + (who == "" ? "" : " (" + who + ")");
+        }
+
+        public static Dictionary<string, string> Values(int by, string who)
+        {
+            return new Dictionary<string, string> { { "by", by.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "who", Clean(who) } };
+        }
+
+        public static int By(Dictionary<string, string> v)
+        {
+            string s; int n;
+            return v != null && v.TryGetValue("by", out s) && int.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n) ? n : -1;
+        }
+
+        public static string Who(Dictionary<string, string> v)
+        {
+            string s;
+            return Clean(v != null && v.TryGetValue("who", out s) ? s : "");
+        }
+
+        static string Clean(string who)
+        {
+            if (string.IsNullOrEmpty(who)) return "";
+            var b = new System.Text.StringBuilder();
+            foreach (char c in who) if (!char.IsControl(c)) b.Append(c);
+            string t = b.ToString().Trim();
+            return t.Length > MaxWho ? t.Substring(0, MaxWho) : t;
+        }
     }
 
     public static class FeatureSwitches
