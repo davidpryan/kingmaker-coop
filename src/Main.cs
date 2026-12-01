@@ -189,6 +189,16 @@ namespace KingmakerCoop
             GameBridge.AbilHealHooked = Hook(harmony, "ability damage healing (each copy will heal its own)", typeof(Kingmaker.RuleSystem.Rules.RuleHealStatDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "AbilOutcomePrefix", false, "AbilOutcomePostfix");
         }
 
+        /// <summary>
+        /// Thread "stealth" (#216, switch "stealthhost"): who is hidden is the host's. Checked signature (2.1.7b):
+        /// UnitStealthController.TickUnit(UnitEntityData unit), public, not virtual, the only place that rolls stealth and
+        /// spotting. The prefix skips it on a joined copy that has a fresh set from the host; nothing else hooks it.
+        /// </summary>
+        static void InstallStealthHooks(HarmonyInstance harmony)
+        {
+            GameBridge.StealthHooked = Hook(harmony, "stealth rolls (each copy would roll its own stealth and spotting)", typeof(Kingmaker.Controllers.Units.UnitStealthController), "TickUnit", new[] { typeof(UnitEntityData) }, "StealthTickUnitPrefix");
+        }
+
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
         static void InstallSeenHooks(HarmonyInstance harmony)
         {
@@ -417,6 +427,7 @@ namespace KingmakerCoop
             Safely("InstallSeenHooks", () => InstallSeenHooks(harmony));
             Safely("InstallTogglesHooks", () => InstallTogglesHooks(harmony));
             Safely("InstallAbilHooks", () => InstallAbilHooks(harmony));
+            Safely("InstallStealthHooks", () => InstallStealthHooks(harmony));
             Safely("InstallCopyitemHooks", () => InstallCopyitemHooks(harmony));
             Safely("InstallSpellprepHooks", () => InstallSpellprepHooks(harmony));
             Safely("InstallPartsHooks", () => InstallPartsHooks(harmony));
@@ -1942,6 +1953,15 @@ namespace KingmakerCoop
 
         // Runs whether or not the rule ran (Harmony 2); it only sets a flag the host's next tick reads.
         static void AbilOutcomePostfix() { GameBridge.AbilDirty = true; }
+
+        // Thread "stealth" (#216): UnitStealthController.TickUnit(UnitEntityData unit). Nothing else prefixes it, so no
+        // other prefix's "false" has to be honoured here (Harmony 2 runs them all).
+        static bool StealthTickUnitPrefix()
+        {
+            if (!GameBridge.StealthLeftToHost()) return true;
+            GameBridge.StealthSkipped++;
+            return false;
+        }
 #endif
 
 #if !COOP_STUBS

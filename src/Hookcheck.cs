@@ -550,7 +550,7 @@ namespace KingmakerCoop
             { "SpellprepMemorizePostfix", "spellprep" }, { "SpellprepForgetPostfix", "spellprep" }, { "SpellprepSwapPostfix", "spellprep" },
             { "SpellprepCustomAddPostfix", "spellprep" }, { "SpellprepCustomRemovePostfix", "spellprep" },
             { "CopyitemCopyPrefix", "copyitem" }, { "TogglesClickPrefix", "toggles" }, { "TogglesClickPostfix", "toggles" }, { "TogglesSetPrefix", "toggles" },
-            { "AbilOutcomePrefix", "statdamage" }, { "AbilOutcomePostfix", "statdamage" },
+            { "AbilOutcomePrefix", "statdamage" }, { "AbilOutcomePostfix", "statdamage" }, { "StealthTickUnitPrefix", "stealthhost" },
             { "TravelsaveLoadAreaPrefix", "travelsave" }, { "TravelsaveAreaCompletePrefix", "travelsave" },
             { "StashTransferPrefix", "stash" }, { "StashTransferPostfix", "stash" },
             { "AutonomyModeTickPrefix", "autonomy" }, { "AutonomyModeTickPostfix", "autonomy" }, { "AutonomyActionsPrefix", "autonomy" }, { "AutonomyActionsPostfix", "autonomy" },

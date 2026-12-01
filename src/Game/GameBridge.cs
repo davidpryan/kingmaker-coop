@@ -224,6 +224,7 @@ namespace KingmakerCoop
             try { CampunitsTick(); } catch (Exception ex) { Once("campunits-tick", "Co-op: making the host's camp attackers failed: " + ex.Message); }   // thread "campunits" (#211)
             try { EncounterTick(); } catch (Exception ex) { Once("encounter-tick", "Co-op: following the host into a world-map encounter failed: " + ex.Message); }   // thread "encounter" (#210)
             try { WeatherTick(session); } catch (Exception ex) { Once("weather-tick", "Co-op: weather is not copied from the host: " + ex.Message); }   // thread "weather" (#213)
+            try { StealthTick(session); } catch (Exception ex) { Once("stealth-tick", "Co-op: stealth is not sent or set from the host: " + ex.Message); }   // thread "stealth" (#216)
             OnesidedTick();   // thread "onesided" (#194)
             try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
@@ -1717,6 +1718,7 @@ namespace KingmakerCoop
             if (DoorMessage(topic, v, fromPlayer)) return;   // thread "door" (#220)
             if (CopyitemMessage(topic, v, fromPlayer)) return;   // thread "copyitem" (#90)
             if (WeatherMessage(topic, v, fromPlayer)) return;   // thread "weather" (#213)
+            if (StealthMessage(topic, v, fromPlayer)) return;   // thread "stealth" (#216)
             if (SpellprepMessage(topic, v, fromPlayer)) return;   // thread "spellprep" (#198)
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
             if (topic.StartsWith("vendor.", StringComparison.Ordinal)) { OnVendorMessage(topic, v, fromPlayer); return; }
