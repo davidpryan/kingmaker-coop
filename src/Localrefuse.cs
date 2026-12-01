@@ -50,6 +50,9 @@ namespace KingmakerCoop
             if (_held != "")
             {
                 Skipped++;
+#if COOP_MUT
+                if (!Mut.On("localrefuse_urgent_replaced"))
+#endif
                 if (_heldUrgent && !urgent && now - _heldAt <= HoldSeconds) return null;   // the held one matters more
             }
             _held = text; _heldAt = now; _heldUrgent = urgent;
@@ -118,6 +121,9 @@ namespace KingmakerCoop
         /// levels it up; the host's own level-up of another player's character is not checked here (the host decides).</summary>
         public static string LevelUpOwnerWhy(int owner, int fromPlayer, string ownerName)
         {
+#if COOP_MUT
+            if (Mut.On("levelup_owner_ignored")) return null;
+#endif
             if (owner == fromPlayer) return null;
             return "it belongs to " + (string.IsNullOrEmpty(ownerName) ? "another player" : ownerName) + "; only they can level it up";
         }
@@ -150,6 +156,9 @@ namespace KingmakerCoop
         public static string SceneHoldWhy(string unitName, bool heldByScene, bool controlsLocked, KingmakerCoop.Net.CommandKind kind)
         {
             if (heldByScene) return (string.IsNullOrEmpty(unitName) ? "that character" : unitName) + " is in a scripted scene on the host; try again when it ends";
+#if COOP_MUT
+            if (Mut.On("scenehold_any_kind") && controlsLocked) return "a scripted scene is playing on the host; try again when it ends";
+#endif
             if (controlsLocked && (int)kind < (int)KingmakerCoop.Net.CommandKind.AttackOfOpportunity) return "a scripted scene is playing on the host; try again when it ends";
             return null;
         }

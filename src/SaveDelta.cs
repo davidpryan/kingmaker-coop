@@ -88,6 +88,9 @@ namespace KingmakerCoop
             uint dirSize = U32(tail, end + 12), dirAt = U32(tail, end + 16);
             if (count == 0xFFFF || dirSize == 0xFFFFFFFFu || dirAt == 0xFFFFFFFFu) return null;   // zip64
             long endAt = length - tailLen + end;
+#if COOP_MUT
+            if (Mut.On("savedelta_dir_past_end")) { if (dirSize > MaxDirectoryBytes) return null; } else
+#endif
             if (dirSize > MaxDirectoryBytes || (long)dirAt + dirSize > endAt) return null;
             byte[] dir = read(dirAt, (int)dirSize);
             if (dir == null) return null;
@@ -97,6 +100,9 @@ namespace KingmakerCoop
             {
                 if (p + 46 > dir.Length || U32(dir, p) != CentralSig) return null;
                 int flags = U16(dir, p + 8);
+#if COOP_MUT
+                if (!Mut.On("savedelta_encrypted"))
+#endif
                 if ((flags & 1) != 0) return null;   // encrypted
                 int nameLen = U16(dir, p + 28), extraLen = U16(dir, p + 30), commentLen = U16(dir, p + 32);
                 if (p + 46 + nameLen + extraLen + commentLen > dir.Length) return null;
@@ -145,6 +151,9 @@ namespace KingmakerCoop
 
         public static bool Same(ZipEntryInfo a, ZipEntryInfo b)
         {
+#if COOP_MUT
+            if (Mut.On("savedelta_same_no_crc")) return a != null && b != null && a.Name == b.Name && a.Compressed == b.Compressed && a.Size == b.Size;
+#endif
             return a != null && b != null && a.Name == b.Name && a.Crc == b.Crc && a.Compressed == b.Compressed && a.Size == b.Size;
         }
 

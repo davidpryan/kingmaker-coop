@@ -79,8 +79,14 @@ namespace KingmakerCoop
         public bool ClientTick(long gameTicks, int localWeather, long localNext, int cap, out int newWeather, out long newNext)
         {
             newWeather = localWeather; newNext = localNext;
+#if COOP_MUT
+            if (!Mut.On("weather_writes_before_known"))
+#endif
             if (!Known) return false;
             newWeather = Target(HostWeather, cap);
+#if COOP_MUT
+            if (Mut.On("weather_no_cap")) newWeather = Math.Max(0, Math.Min(HostWeather, Max));
+#endif
             newNext = NextFor(gameTicks, localNext);
             if (newWeather != localWeather) WeatherWrites++;
             if (newNext != localNext) NextWrites++;

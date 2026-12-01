@@ -102,6 +102,9 @@ namespace KingmakerCoop
                 else if (!Index(p[0], 0, MaxIndex, out g) || !Index(p[1], 0, MaxIndex, out s)) why = "entry " + (i + 1) + " does not name a group and a spawner (0 to " + MaxIndex + ")";
                 else if (!IsGuid(p[2])) why = "entry " + (i + 1) + " has no unit blueprint guid";
                 else if (!seen.Add(g * (MaxIndex + 1) + s)) why = "spawner " + g + "." + s + " is listed twice";
+#if COOP_MUT
+                if (Mut.On("encounter_dupe_spawner") && why.StartsWith("spawner ", StringComparison.Ordinal)) why = "";
+#endif
                 if (why != "") return false;
                 spawns.Add(new EncounterSpawn(g, s, p[2].ToLowerInvariant()));
             }
@@ -119,6 +122,9 @@ namespace KingmakerCoop
             foreach (EncounterSpawn s in note.Spawns)
             {
                 if (s.Group >= groupSizes.Count) { why = "the encounter has " + groupSizes.Count + " group(s) here, the host names group " + s.Group; return false; }
+#if COOP_MUT
+                if (!Mut.On("encounter_fits_no_spawner"))
+#endif
                 if (s.Spawner >= groupSizes[s.Group]) { why = "group " + s.Group + " has " + groupSizes[s.Group] + " spawner(s) here, the host names spawner " + s.Spawner; return false; }
             }
             return true;

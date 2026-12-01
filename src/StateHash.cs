@@ -786,6 +786,9 @@ namespace KingmakerCoop
                 else if (mine == kv.Value) c.Same.Add(kv.Key);
                 else c.Differ.Add(kv.Key);
             }
+#if COOP_MUT
+            if (!Mut.On("statehash_onlyhere_lost"))
+#endif
             foreach (string k in here.Keys.Where(k => !host.ContainsKey(k)).OrderBy(k => k, StringComparer.Ordinal)) c.OnlyHere.Add(k);
             return c;
         }

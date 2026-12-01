@@ -644,6 +644,9 @@ namespace KingmakerCoop
         public static bool NeedMet(string result)
         {
             if (result == null || result.StartsWith("ok", StringComparison.Ordinal)) return true;
+#if COOP_MUT
+            if (Mut.On("bot_needmet_fail")) return true;
+#endif
             return result.IndexOf("unknown action", StringComparison.OrdinalIgnoreCase) >= 0 || result.IndexOf("unknown bot action", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
@@ -669,6 +672,9 @@ namespace KingmakerCoop
         {
             if (!allowed.Contains(current ?? "")) return "the game is in mode " + current + ", not " + string.Join(" or ", allowed.Where(m => m != "Pause").ToArray());
             string under = (active ?? Enumerable.Empty<string>()).FirstOrDefault(m => BlockingModes.Contains(m) && !allowed.Contains(m));
+#if COOP_MUT
+            if (Mut.On("bot_mode_under_ignored")) return null;
+#endif
             return under == null ? null : "mode " + under + " is open under the " + current;
         }
 

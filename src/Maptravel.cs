@@ -35,6 +35,9 @@ namespace KingmakerCoop
         /// <summary>Host: the refusal ("fail: ...") for a request from a joined player, or null to carry it out.</summary>
         public static string HostRefusal(bool switchedOn, string kind, bool partyInTravel, string to)
         {
+#if COOP_MUT
+            if (Mut.On("maptravel_refuse_any_kind") && switchedOn && partyInTravel) return "fail: " + AlreadyTravelling(to);
+#endif
             if (!switchedOn || !partyInTravel || !StartsJourney(kind)) return null;
             return "fail: " + AlreadyTravelling(to);
         }
@@ -182,6 +185,9 @@ namespace KingmakerCoop
         static int Nearest(IList<Place> places, Func<int, bool> fits)
         {
             int best = -1;
+#if COOP_MUT
+            if (Mut.On("mapgo_noroad_picked")) { for (int i = 0; i < places.Count; i++) if (fits(i) && (best < 0 || places[i].Distance < places[best].Distance)) best = i; return best; }
+#endif
             for (int i = 0; i < places.Count; i++)
                 if (places[i].Road && fits(i) && (best < 0 || places[i].Distance < places[best].Distance)) best = i;
             return best;
