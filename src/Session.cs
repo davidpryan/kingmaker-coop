@@ -571,6 +571,7 @@ namespace KingmakerCoop
             foreach (KeyValuePair<int, PhaseMachine> kv in _playerPhases.ToList()) MovePlayerPhase(kv.Key, kv.Value, SessionPhase.Leaving, "the session stopped");
             _playerPhases.Clear(); _reportedPhase.Clear(); _joining.Clear(); _saveDelivered.Clear();
             _loadingHostSave = false; _phaseSent = ""; _loadTimingDue = false; _sendWatch.Clear(); _sendSentAt.Clear(); _sendStartFor.Clear();
+            _savePartsHave.Clear(); _savePartsSending = null; LastSaveParts = "";   // #25
             ReleaseLoadPause();
             ReleaseMenuPause("the session ended");   // #251: never left paused for a host that is gone
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
@@ -877,6 +878,7 @@ namespace KingmakerCoop
                 if (!_sendWatch.Contains(id) || (lanes != null && lanes.BulkBytesWaiting(kv.Key) > 0)) continue;
                 _sendWatch.Remove(id);
                 _sendSentAt[id] = now;
+                if (_savePartsSending != null) _savePartsHave[id] = _savePartsSending;   // #25: what this player has now
                 double took = now - _sendStartedAt;
                 _game.Log("Co-op: save sent to player " + id + ": " + Kb(_sendBytes) + " KB in " + Secs(took) + " s (" + TransferRate(_sendBytes, took) + ")");
             }
@@ -892,6 +894,43 @@ namespace KingmakerCoop
             _sendSentAt.Remove(playerId); _sendStartFor.Remove(playerId);
             double now = TransferWall();
             return " (" + Secs(now - sentAt) + " s after the save was sent, " + Secs(now - began) + " s in all)";
+        }
+
+        // ---------------------------------------------------------------- what each save handoff is made of (#25 step 1)
+        //
+        // Measuring only. For each save sent, the host reads the file's zip directory (not its contents) and compares
+        // it, entry by entry (name, CRC-32, sizes), with the save last handed over in full to each recipient in this
+        // session. One line per group of recipients with the same earlier save:
+        //   "Co-op: save parts for player 2: save 3612 KB, 47 entries; unchanged since the last save sent: ... ; player
+        //    410 KB changed, party ..., history ..., statistic ..., header ...; areas 40, 2900 KB (2800 KB same);
+        //    changed areas: ..."
+        // so a real session shows whether sending only the changed entries (step 2) would pay. Players by id (#79).
+
+        /// <summary>Host: the zip directory of the save last handed over in full to each player (player id -&gt; entries).</summary>
+        readonly Dictionary<int, List<ZipEntryInfo>> _savePartsHave = new Dictionary<int, List<ZipEntryInfo>>();
+        /// <summary>Host: the zip directory of the save being sent (null: not read).</summary>
+        List<ZipEntryInfo> _savePartsSending;
+        /// <summary>Host: the last handoff's breakdown with every area, for the bot's "save-parts" ("" before the first).</summary>
+        public string LastSaveParts { get; private set; } = "";
+
+        void NoteSaveParts(string path, long size, List<int> to)
+        {
+            try
+            {
+                List<ZipEntryInfo> now = SaveDelta.ReadCentralDirectory(path);
+                _savePartsSending = now;
+                var details = new List<string>();
+                List<ZipEntryInfo> none = null;
+                foreach (IGrouping<List<ZipEntryInfo>, int> g in to.GroupBy(id => { List<ZipEntryInfo> had; return _savePartsHave.TryGetValue(id, out had) ? had : none; }))
+                {
+                    SaveDelta.Breakdown b = SaveDelta.Compare(size, now, g.Key);
+                    string who = (g.Count() == 1 ? "player " : "players ") + string.Join(", ", g.OrderBy(id => id).Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray());
+                    _game.Log("Co-op: save parts for " + who + ": " + SaveDelta.Text(b, false));
+                    details.Add(who + ": " + SaveDelta.Text(b, true));
+                }
+                LastSaveParts = string.Join(" || ", details.ToArray());
+            }
+            catch (Exception ex) { _savePartsSending = null; _game.Log("Co-op: save parts could not be measured (" + HidePaths(ex.Message ?? ex.GetType().Name) + ")"); }
         }
 
         // ---------------------------------------------------------------- the save is streamed, not buffered (#154)
@@ -1754,6 +1793,7 @@ namespace KingmakerCoop
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveEnd }));
                 _game.Log("Sending save '" + newest.Name + "' (" + size + " bytes) to " + to.Count + " player(s)" + (to.Count < _connToPlayer.Count ? " of " + _connToPlayer.Count : ""));
                 _sendStartedAt = TransferWall(); _sendBytes = size; _sendWatch.Clear();   // #259
+                NoteSaveParts(newest.FullName, size, to);   // #25
                 foreach (int id in to) { _sendWatch.Add(id); _sendSentAt.Remove(id); _sendStartFor[id] = _sendStartedAt; }
                 _lastHandoffAt = _now;
                 _awaitingSince = _now;
@@ -4350,6 +4390,7 @@ namespace KingmakerCoop
             _needSave.Remove(gone.Id);
             _joining.Remove(gone.Id); _reportedPhase.Remove(gone.Id); _playerArea.Remove(gone.Id); _saveDelivered.Remove(gone.Id);
             _sendWatch.Remove(gone.Id); _sendSentAt.Remove(gone.Id); _sendStartFor.Remove(gone.Id);
+            _savePartsHave.Remove(gone.Id);   // #25
             PhaseMachine gonePhase;
             if (_playerPhases.TryGetValue(gone.Id, out gonePhase)) { MovePlayerPhase(gone.Id, gonePhase, SessionPhase.Leaving, "left: " + how); _playerPhases.Remove(gone.Id); }
             _lastResync.Remove(gone.Id);

@@ -1,0 +1,17 @@
+# Scenario: save-parts - what each save handoff is made of (#25 step 1, measuring only).
+# Needs: any save, no fight going on.
+# Two handoffs without travelling between them, then the host's breakdown of the last one: the save's size, the share
+#   unchanged since the save sent before to the same player (by zip entry: name, CRC-32, sizes), and the parts
+#   player, party, history, statistic, header and each area. The log has one "Co-op: save parts for player <id>:"
+#   line per handoff. Read the numbers; the steps only fail when the bot cannot run them.
+# Passing: every step PASS (save-parts always answers "ok:"). Expected, not yet seen: after the second handoff most
+#   areas are "same" and player, party and header "changed".
+H save-parts
+H handoff
+wait 45
+expect-instep 45
+H save-parts
+H handoff
+wait 45
+expect-instep 45
+H save-parts
