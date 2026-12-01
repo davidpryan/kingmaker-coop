@@ -139,6 +139,20 @@ namespace KingmakerCoop
             string what = string.IsNullOrEmpty(roll) ? "This check" : char.ToUpperInvariant(roll[0]) + roll.Substring(1);
             return what + " is rolled on the host; the result follows";
         }
+
+        /// <summary>
+        /// #308, host: why an order from another player is not run while a cutscene plays on the host, or null to run it.
+        /// <paramref name="heldByScene"/>: a cutscene controls that very character (any order is refused, the scene may
+        /// wait for its own command to finish). <paramref name="controlsLocked"/>: a cutscene has locked the controls
+        /// (Game.CutsceneLock); a player's orders are refused, orders the rules make a unit do (attack of opportunity,
+        /// run away, self-harm, do nothing) still run, as the game runs them during the lock.
+        /// </summary>
+        public static string SceneHoldWhy(string unitName, bool heldByScene, bool controlsLocked, KingmakerCoop.Net.CommandKind kind)
+        {
+            if (heldByScene) return (string.IsNullOrEmpty(unitName) ? "that character" : unitName) + " is in a scripted scene on the host; try again when it ends";
+            if (controlsLocked && (int)kind < (int)KingmakerCoop.Net.CommandKind.AttackOfOpportunity) return "a scripted scene is playing on the host; try again when it ends";
+            return null;
+        }
     }
 
     /// <summary>

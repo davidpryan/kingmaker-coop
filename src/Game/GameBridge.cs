@@ -538,6 +538,29 @@ namespace KingmakerCoop
         {
             UnitEntityData unit = FindUnit(msg.UnitId);
             if (unit == null) { _remoteFailed++; Once("unknown-unit-" + msg.UnitId, "Order " + msg.Kind + " for unknown unit " + msg.UnitId + " (are both players on the same save?)"); FeedbackRefuse(msg, "that character is not in the host's game (are you both on the same save?)", false); return; }
+#if !COOP_STUBS
+            // #308: a cutscene playing on the host holds this character, or has locked the controls: do not interrupt
+            // it with another player's order (UnitCommands.Run does not check). GetControllingPlayer is null-safe on the
+            // unit's CutceneControlledUnit field (2.1.7b IL). Rule and wording: LocalRefusals.SceneHoldWhy.
+            if (Session != null && Session.Mode == SessionMode.Host)
+            {
+                bool held = CutsceneControlledUnit.GetControllingPlayer(unit) != null;
+                string sceneWhy = LocalRefusals.SceneHoldWhy(unit.CharacterName, held, Game.Instance.CutsceneLock, msg.Kind);
+                if (sceneWhy != null)
+                {
+                    _remoteFailed++;
+                    string line = "refused " + msg.Kind + ": " + (held ? "a cutscene holds it" : "a cutscene has locked the controls");
+                    string last; float at; float now = Time.realtimeSinceStartup;
+                    if (!(_lastTrace.TryGetValue(unit.UniqueId, out last) && last == line && _lastTraceAt.TryGetValue(unit.UniqueId, out at) && now - at < 2f))
+                    {
+                        _lastTrace[unit.UniqueId] = line; _lastTraceAt[unit.UniqueId] = now;
+                        Log("Order for " + unit.CharacterName + " from " + Session.PlayerName(Session.OwnerOf(msg.UnitId)) + " - " + line);
+                    }
+                    FeedbackRefuse(msg, sceneWhy, true);
+                    return;
+                }
+            }
+#endif
 
             var point = new Vector3(msg.X, msg.Y, msg.Z);
             UnitEntityData target = string.IsNullOrEmpty(msg.TargetUnitId) ? null : FindUnit(msg.TargetUnitId);
