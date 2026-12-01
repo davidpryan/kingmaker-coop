@@ -173,6 +173,32 @@ static class TestTemp {
     }
 }
 
+/// <summary>Issue #300: the tests' real-time waits. The suite runs sessions on a fake clock over real sockets, so a
+/// step of the fake clock must not move on while a message is still on its way, however busy the machine is.
+/// Nap(ms) is the old fixed sleep followed by Transport.Settle: it returns once every message, connection and close
+/// started by any Transport in this process has arrived (generous limits; it never fails a check by itself).
+/// COOP_TEST_SLOW=&lt;factor&gt; (1 to 50, default 1) stretches the naps and the limits on a very busy machine.</summary>
+static class TW {
+    public static readonly double Slow = ReadSlow();
+    static double ReadSlow() {
+        double f;
+        string v = Environment.GetEnvironmentVariable("COOP_TEST_SLOW");
+        return double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f) && f >= 1 ? Math.Min(f, 50) : 1;
+    }
+    /// <summary>Real milliseconds scaled by COOP_TEST_SLOW.</summary>
+    public static int Ms(int ms) { return (int)Math.Ceiling(ms * Slow); }
+    public static void Nap(int ms) {
+        if (ms > 0) System.Threading.Thread.Sleep(Ms(ms));
+        Transport.Settle(Ms(1500), Ms(10000));
+    }
+    /// <summary>Waits (real time, at most seconds * COOP_TEST_SLOW) until done() is true; says whether it is.</summary>
+    public static bool Until(Func<bool> done, double seconds) {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!done()) { if (clock.Elapsed.TotalSeconds > seconds * Slow) return done(); Nap(5); }
+        return true;
+    }
+}
+
 static class LoopbackTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
@@ -187,7 +213,7 @@ static class LoopbackTest {
         var offline = new Session(new FakeGame("mark-o"));
         offline.AddMarker();
         Check(offline.LastMarker == "1" && offline.Net == null, "#260: offline a marker is the plain number and stays on this copy (" + offline.LastMarker + ")");
-        host.StartHost(47971, "Hanna"); a.Join("127.0.0.1", 47971, "Arlo"); Fast(4, host, a); b.Join("127.0.0.1", 47971, "Beth"); Fast(4, host, a, b);
+        host.StartHost(11971, "Hanna"); a.Join("127.0.0.1", 11971, "Arlo"); Fast(4, host, a); b.Join("127.0.0.1", 11971, "Beth"); Fast(4, host, a, b);
         Check(a.Status == "Joined" && b.Status == "Joined", "#260: two clients joined (" + a.Status + ", " + b.Status + ")");
         string bClock = bg.Logs.LastOrDefault(l => l.StartsWith("Co-op: clocks: the host's UTC clock is "));
         string hClock = hg.Logs.LastOrDefault(l => l.StartsWith("Co-op: clocks: player " + b.LocalId + "'s UTC clock read 23:40:07.345Z when it asked, 23:40:12.345Z here"));
@@ -221,21 +247,22 @@ static class LoopbackTest {
         host.Stop(); a.Stop(); b.Stop();
     }
 
-    static void Pump(params Session[] s) { for (int i = 0; i < 40; i++) { foreach (var x in s) x.Update(0.05f); Thread.Sleep(10); } }
+    static void Pump(params Session[] s) { for (int i = 0; i < 40; i++) { foreach (var x in s) x.Update(0.05f); TW.Nap(10); } }
     /// <summary>Let simulated time pass quickly (half a second per step) while messages still get through.</summary>
-    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); Thread.Sleep(6); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); TW.Nap(6); } }
 
     /// <summary>Like Fast, and says whether bad() was ever true after a step.</summary>
-    static bool Ever(double seconds, Func<bool> bad, params Session[] s) { bool seen = false; for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); Thread.Sleep(6); seen |= bad(); } return seen; }
+    static bool Ever(double seconds, Func<bool> bad, params Session[] s) { bool seen = false; for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); TW.Nap(6); seen |= bad(); } return seen; }
 
     static int Main() {
         // #244: everything the suite puts on disk lives under one folder per run, removed here even when a suite throws
         int bad = 0;
         try { bad = MainBody(); }
-        finally { bad += TestTemp.Finish(); }
+        finally { bad += TestTemp.Finish(); Console.WriteLine("info [#300] waits that gave up on a message in flight: " + Transport.TestSettleGaveUp + (TW.Slow > 1 ? " (COOP_TEST_SLOW " + TW.Slow + ")" : "")); }
         return bad;
     }
     static int MainBody() {
+        Transport.TestCounting = true;   // #300: test steps wait for messages on their way (TW.Nap)
         // protocol round trip
         var cmd = new CommandMsg { UnitId = "u1", Kind = CommandKind.Ability, HasPoint = true, X = 1.5f, Y = -2, Z = 3, ApproachRadius = 0.3f, TargetUnitId = "t", AbilityGuid = "abc", SpellbookGuid = "sb" };
         var back = Protocol.Decode(Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd })).Command;
@@ -243,7 +270,7 @@ static class LoopbackTest {
         bool threw = false; try { Protocol.Decode(new byte[] { 99 }); } catch { threw = true; }
         Check(threw, "garbage message is rejected");
 
-        const int port = 47811;
+        const int port = 11811;
         var hg = new FakeGame("host"); var ag = new FakeGame("a"); var bg = new FakeGame("b");
         bg.GameVersion = "2.1.7-development"; bg.OtherMods = new List<string> { "TurnBased 1.0.9", "BagOfTricks 1.14" };
         var host = new Session(hg); var a = new Session(ag); var b = new Session(bg);
@@ -295,7 +322,7 @@ static class LoopbackTest {
 
         // forged order: B sends a command for A's unit straight to the host
         int before = hg.Executed.Count; int otherBefore = bg.Executed.Count;
-        var cheat = new Transport(); cheat.Connect("127.0.0.1", port); NetEvent ev = null; for (int i = 0; i < 100 && !cheat.TryDequeue(out ev); i++) Thread.Sleep(10);
+        var cheat = new Transport(); cheat.Connect("127.0.0.1", port); NetEvent ev = null; for (int i = 0; i < 100 && !cheat.TryDequeue(out ev); i++) TW.Nap(10);
         cheat.Send(ev.ConnId, Protocol.Encode(new Message { Type = MsgType.Command, Command = new CommandMsg { UnitId = "u-main", Kind = CommandKind.Move } }));
         Pump(host, a, b);
         Check(hg.Executed.Count == before, "order from a connection that never joined is ignored");
@@ -311,7 +338,7 @@ static class LoopbackTest {
         Check(hg.Executed.Count == before, "a client cannot send a host-decided order, even for a character it could own");
         // issue #121: a Hello with another protocol (a friend who did not reinstall) gets words that say what to do, and the host is told
         {
-            var oldCopy = new Transport(); oldCopy.Connect("127.0.0.1", port); NetEvent oev = null; for (int i = 0; i < 100 && !oldCopy.TryDequeue(out oev); i++) Thread.Sleep(10);
+            var oldCopy = new Transport(); oldCopy.Connect("127.0.0.1", port); NetEvent oev = null; for (int i = 0; i < 100 && !oldCopy.TryDequeue(out oev); i++) TW.Nap(10);
             int warnedBefore = host.Warnings.Count;
             for (int round = 0; round < 2; round++) { oldCopy.Send(oev.ConnId, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version - 1, Text = "Old" })); Pump(host, a, b); }
             string reject = "";
@@ -446,8 +473,8 @@ static class LoopbackTest {
         MarkersAcrossCopies();
 
         // ---- stale corrections: only the newest is applied after a stall
-        Thread.Sleep(900); for (int i = 0; i < 20; i++) { host.Update(0.3f); Thread.Sleep(5); }
-        Thread.Sleep(200); ag.Applied = null; a.Update(0.01f);
+        TW.Nap(900); for (int i = 0; i < 20; i++) { host.Update(0.3f); TW.Nap(5); }
+        TW.Nap(200); ag.Applied = null; a.Update(0.01f);
         Check(ag.Applied != null, "after a stall the newest correction is applied in one step");
 
         // ---- saves sent automatically: pushed for travel, otherwise only when a client really differs
@@ -519,7 +546,7 @@ static class LoopbackTest {
         Check(host.Players.Select(p => p.Name).Distinct().Count() == host.Players.Count, "player names are unique");
 
         // version mismatch
-        var old = new Transport(); old.Connect("127.0.0.1", port); for (int i = 0; i < 100 && !old.TryDequeue(out ev); i++) Thread.Sleep(10);
+        var old = new Transport(); old.Connect("127.0.0.1", port); for (int i = 0; i < 100 && !old.TryDequeue(out ev); i++) TW.Nap(10);
         old.Send(ev.ConnId, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = 999, Text = "Old" })); Pump(host, a, b);
         NetEvent reply = null; Message rm = null; int replies = 0; while (old.TryDequeue(out reply)) if (reply.Kind == NetEventKind.Data) { replies++; rm = Protocol.Decode(reply.Data); }
         Check(rm != null && rm.Type == MsgType.Reject && replies == 1 && host.Players.Count == 3, "wrong mod version is rejected and gets no game data (reply=" + (rm == null ? "none" : rm.Type.ToString()) + ", players=" + host.Players.Count + ")");
@@ -536,13 +563,13 @@ static class LoopbackTest {
         Check(b.OnLocalCommand("u-main", null), "offline play is untouched");
 
         // joining nobody
-        var c = new Session(new FakeGame("c")); c.Join("127.0.0.1", 47812, "Carol"); for (int i = 0; i < 300 && c.Mode != SessionMode.Offline; i++) { c.Update(0.05f); Thread.Sleep(10); }
+        var c = new Session(new FakeGame("c")); c.Join("127.0.0.1", 11812, "Carol"); for (int i = 0; i < 300 && c.Mode != SessionMode.Offline; i++) { c.Update(0.05f); TW.Nap(10); }
         Check(c.Mode == SessionMode.Offline && c.Status.Contains("Could not connect"), "failed connection is reported (" + c.Status + ")");
-        Check(c.LastProblem.Contains("Could not connect") && c.LastProblem.Contains("47812"), "the reason stays readable after the window goes back to offline (" + c.LastProblem + ")");
+        Check(c.LastProblem.Contains("Could not connect") && c.LastProblem.Contains("11812"), "the reason stays readable after the window goes back to offline (" + c.LastProblem + ")");
         Check(b.LastProblem.Contains("host left") || b.LastProblem.Contains("lost"), "a client whose host left is told why (" + b.LastProblem + ")");
         {
             var hh = new Session(new FakeGame("inc-h")); var cc = new Session(new FakeGame("inc-c"));
-            hh.StartHost(47838, "H"); cc.Join("127.0.0.1", 47838, "C"); Fast(4, hh, cc);
+            hh.StartHost(11838, "H"); cc.Join("127.0.0.1", 11838, "C"); Fast(4, hh, cc);
             Check(hh.IncomingConnections == 1 && cc.LastProblem == "", "the host counts a connection that reached it (" + hh.IncomingConnections + ")");
             hh.Stop(); cc.Stop();
         }
@@ -551,7 +578,7 @@ static class LoopbackTest {
         {
             var gh = new FakeGame("gh"); var gc = new FakeGame("gc");
             var sh = new Session(gh); var sc = new Session(gc);
-            sh.StartHost(47836, "H"); sc.Join("127.0.0.1", 47836, "C"); Fast(8, sh, sc);
+            sh.StartHost(11836, "H"); sc.Join("127.0.0.1", 11836, "C"); Fast(8, sh, sc);
             sh.SendGame("dialog.start", new Dictionary<string, string> { { "dialog", "d1" } });
             sc.SendGame("trade", new Dictionary<string, string> { { "money", "-25" } }); Pump(sh, sc);
             Check(gc.GameMessages.SequenceEqual(new[] { "0:dialog.start:dialog=d1" }) && gh.GameMessages.Count == 1 && gh.GameMessages[0].EndsWith(":trade:money=-25") && !gh.GameMessages[0].StartsWith("0:"), "game-layer messages go host to clients and client to host, with the sender");
@@ -569,7 +596,7 @@ static class LoopbackTest {
             var fh = new FakeGame("sh2"); var fc = new FakeGame("sc2"); fh.CanSave = false;
             File.WriteAllBytes(Path.Combine(fh.SaveFolder, "older.zks"), new byte[] { 9, 9, 9 });
             var sh = new Session(fh); var sc = new Session(fc);
-            sh.StartHost(47837, "H"); sc.Join("127.0.0.1", 47837, "C"); Fast(8, sh, sc);
+            sh.StartHost(11837, "H"); sc.Join("127.0.0.1", 11837, "C"); Fast(8, sh, sc);
             sc.RequestResync(); Fast(30, sh, sc);
             Check(fc.Loads == 0, "an ordinary request waits while the host cannot save");
             sc.RequestResync(true); Fast(30, sh, sc);
@@ -581,7 +608,7 @@ static class LoopbackTest {
         {
             var fh = new FakeGame("fh"); var fc = new FakeGame("fc");
             var sh = new Session(fh); var sc = new Session(fc);
-            sh.StartHost(47834, "H"); sc.Join("127.0.0.1", 47834, "C"); Fast(10, sh, sc);
+            sh.StartHost(11834, "H"); sc.Join("127.0.0.1", 11834, "C"); Fast(10, sh, sc);
             fc.Flags["f-chest-opened-here-only"] = "1"; Fast(4, sh, sc);
             fh.Flags["f-door"] = "2"; Fast(20, sh, sc);
             Check(fc.Flags.Count == 2 && fc.Flags["f-door"] == "2" && !fc.Flags.ContainsKey("f-chest-opened-here-only"), "story flags follow the host, including clearing one only the client had");
@@ -594,7 +621,7 @@ static class LoopbackTest {
             var fh = new FakeGame("nh"); var fc = new FakeGame("nc"); fc.InGame = false; fh.CanSave = false;
             File.WriteAllBytes(Path.Combine(fh.SaveFolder, "older.zks"), new byte[] { 1, 2, 3, 4 });
             var sh = new Session(fh); var sc = new Session(fc);
-            sh.StartHost(47835, "H"); sc.Join("127.0.0.1", 47835, "C"); Fast(6, sh, sc);
+            sh.StartHost(11835, "H"); sc.Join("127.0.0.1", 11835, "C"); Fast(6, sh, sc);
             Check(fc.Loads == 0 && fh.SavesStarted == 0, "host in a fight, newcomer at the menu: nothing is sent at first");
             Fast(30, sh, sc);
             Check(fc.Loads == 1 && fh.SavesStarted == 0 && fh.Logs.Any(l => l.Contains("sending an existing save") ) && fh.Logs.Any(l => l.Contains("not known to be this campaign's") && l.Contains("older.zks")), "after ten seconds the newest existing save is sent instead, and the log says it is not known to be this campaign's (" + fc.Loads + " load)");
@@ -607,16 +634,16 @@ static class LoopbackTest {
         {
             var jh = new FakeGame("jh"); var j1 = new FakeGame("j1"); var j2 = new FakeGame("j2") { AreaId = "Elsewhere" }; var j3 = new FakeGame("j3"); j3.InGame = false;
             var sh = new Session(jh); var s1 = new Session(j1); var s2 = new Session(j2); var s3 = new Session(j3);
-            sh.StartHost(47833, "H");
-            s1.Join("127.0.0.1", 47833, "Same"); Fast(15, sh, s1);
+            sh.StartHost(11833, "H");
+            s1.Join("127.0.0.1", 11833, "Same"); Fast(15, sh, s1);
             Check(s1.Status == "Joined" && jh.SavesStarted == 0 && j1.Loads == 0, "a joiner already in the host's area gets no save and no loading screen");
             j1.OnLoad = () => j1.StoryFlag = "start"; j1.StoryFlag = "other"; Fast(30, sh, s1);
             Check(jh.SavesStarted == 1, "but if its story differs after all, it asks and gets one (" + jh.SavesStarted + ")");
             int savesBefore = jh.SavesStarted;
-            s2.Join("127.0.0.1", 47833, "Away"); Fast(40, sh, s1, s2);
+            s2.Join("127.0.0.1", 11833, "Away"); Fast(40, sh, s1, s2);
             Check(jh.SavesStarted == savesBefore + 1, "a joiner in another area is sent a save (" + (jh.SavesStarted - savesBefore) + ")");
             savesBefore = jh.SavesStarted;
-            s3.Join("127.0.0.1", 47833, "Menu"); Fast(40, sh, s1, s2, s3);
+            s3.Join("127.0.0.1", 11833, "Menu"); Fast(40, sh, s1, s2, s3);
             Check(jh.SavesStarted == savesBefore + 1, "a joiner at the main menu is sent a save (" + (jh.SavesStarted - savesBefore) + ")");
             sh.Stop(); s1.Stop(); s2.Stop(); s3.Stop();
         }
@@ -625,8 +652,8 @@ static class LoopbackTest {
         {
             var wh = new FakeGame("wh"); var wc = new FakeGame("wc");
             var sh = new Session(wh); var sc = new Session(wc);
-            sh.StartHost(47951, "H"); sc.Join("127.0.0.1", 47951, "C");
-            for (int i = 0; i < 100 && sc.Status != "Connected, joining..."; i++) { sc.Update(0.05f); Thread.Sleep(10); }
+            sh.StartHost(11951, "H"); sc.Join("127.0.0.1", 11951, "C");
+            for (int i = 0; i < 100 && sc.Status != "Connected, joining..."; i++) { sc.Update(0.05f); TW.Nap(10); }
             sc.SendGame("trade", new Dictionary<string, string> { { "money", "-1" } }); Pump(sh, sc);
             sc.SendGame("trade", new Dictionary<string, string> { { "money", "-2" } }); Pump(sh, sc);
             Check(sc.Status == "Joined" && wh.GameMessages.Count == 1 && wh.GameMessages[0].EndsWith("money=-2"), "a client's game message before its welcome is dropped, one after it arrives (" + string.Join(" | ", wh.GameMessages.ToArray()) + ")");
@@ -638,7 +665,7 @@ static class LoopbackTest {
             var th = new FakeGame("th"); var tc = new FakeGame("tc");
             th.Inv.Gold = tc.Inv.Gold = 622; th.Chest["scroll"] = 5;
             var sh = new Session(th); var sc = new Session(tc);
-            sh.StartHost(47952, "H"); sc.Join("127.0.0.1", 47952, "C"); Fast(8, sh, sc);
+            sh.StartHost(11952, "H"); sc.Join("127.0.0.1", 11952, "C"); Fast(8, sh, sc);
             // buy a scroll for 25, sell a potion for 10 (the hook tells the session just before the deal is closed)
             sc.SendGame("trade", new Dictionary<string, string> { { "buy.scroll", "1" }, { "sell.potion", "1" }, { "money", "-15" } });
             sc.NoteLocalTrade(new[] { "scroll", "potion" });
@@ -673,7 +700,7 @@ static class LoopbackTest {
         {
             var gh = new FakeGame("mh"); var ga = new FakeGame("ma"); var gb = new FakeGame("mb");
             var sh = new Session(gh); var sa = new Session(ga); var sb = new Session(gb);
-            sh.StartHost(47853, "H"); sa.Join("127.0.0.1", 47853, "A"); sb.Join("127.0.0.1", 47853, "B"); Fast(10, sh, sa, sb);
+            sh.StartHost(11853, "H"); sa.Join("127.0.0.1", 11853, "A"); sb.Join("127.0.0.1", 11853, "B"); Fast(10, sh, sa, sb);
             sh.SendGame("dialog.answer", new Dictionary<string, string> { { "answer", "a1" } }); Pump(sh, sa, sb);
             Check(ga.GameMessages.SequenceEqual(new[] { "0:dialog.answer:answer=a1" }) && gb.GameMessages.SequenceEqual(new[] { "0:dialog.answer:answer=a1" }) && gh.GameMessages.Count == 0, "a game message from the host reaches every client");
             sa.SendGame("dialog.ask", new Dictionary<string, string> { { "answer", "a2" } }); Pump(sh, sa, sb);
@@ -694,7 +721,7 @@ static class LoopbackTest {
             Action copy = () => { rc.StoryFlag = rh.StoryFlag; rc.GameHours = rh.GameHours; rc.PartyLevelSum = rh.PartyLevelSum; };
             rc.OnLoad = copy;
             var sh = new Session(rh); var sc = new Session(rc);
-            sh.StartHost(47961, "H"); sc.Join("127.0.0.1", 47961, "C"); Fast(16, sh, sc);
+            sh.StartHost(11961, "H"); sc.Join("127.0.0.1", 11961, "C"); Fast(16, sh, sc);
             Check(rc.Loads == 0 && rh.SavesStarted == 0 && sc.LastStateCheck.StartsWith("State check: in step"), "repair: the client starts in step without a save");
 
             rh.StoryFlag = "met Linzi"; Fast(30, sh, sc);
@@ -717,7 +744,7 @@ static class LoopbackTest {
             double firstAsk = -1, loadedAt = -1;
             for (double t = 0; t < 80 && loadedAt < 0; t += 0.5)
             {
-                sh.Update(0.5f); sc.Update(0.5f); Thread.Sleep(6);
+                sh.Update(0.5f); sc.Update(0.5f); TW.Nap(6);
                 if (firstAsk < 0 && sc.StoryRepairsAsked > asked) firstAsk = t;
                 if (rc.Loads > rloads) loadedAt = t;
             }
@@ -745,7 +772,7 @@ static class LoopbackTest {
             rh.CanSave = false; File.WriteAllBytes(Path.Combine(rh.SaveFolder, "older.zks"), new byte[] { 4, 4, 4 });
             asked = sc.StoryRepairsAsked; rloads = rc.Loads; int savesNow = rh.SavesStarted;
             rc.Stubborn = true; rh.StoryFlag = "stuck test"; sh.SendDigestNow();
-            for (int i = 0; i < 80 && sc.StoryRepairsAsked == asked; i++) { sh.Update(0.5f); sc.Update(0.5f); Thread.Sleep(6); }
+            for (int i = 0; i < 80 && sc.StoryRepairsAsked == asked; i++) { sh.Update(0.5f); sc.Update(0.5f); TW.Nap(6); }
             bool midRepair = sc.StoryRepairsAsked == asked + 1 && rc.Loads == rloads;
             sc.RequestResync(true); Fast(30, sh, sc);
             Check(midRepair && rc.Loads == rloads + 1 && rh.SavesStarted == savesNow, "repair: a stuck request during a repair attempt still gets the newest existing save, as without a repair (" + (rc.Loads - rloads) + " load)");
@@ -758,7 +785,7 @@ static class LoopbackTest {
             var ph = new FakeGame("ph"); var pc = new RepairFakeGame("pc");
             pc.OnLoad = () => { pc.StoryFlag = ph.StoryFlag; };
             var sh = new Session(ph); var sc = new Session(pc);
-            sh.StartHost(47962, "H"); sc.Join("127.0.0.1", 47962, "C"); Fast(16, sh, sc);
+            sh.StartHost(11962, "H"); sc.Join("127.0.0.1", 11962, "C"); Fast(16, sh, sc);
             ph.StoryFlag = "plain host"; Fast(40, sh, sc);
             Check(sc.StoryRepairsAsked == 1 && pc.Applies == 0 && pc.Loads == 1 && pc.StoryFlag == "plain host" && pc.Logs.Any(l => l.StartsWith("Co-op: the host cannot describe story.flag")), "repair: a host without repair support answers 'none' and the client loads its save after one ask (" + sc.StoryRepairsAsked + " asks, " + pc.Loads + " load)");
             Check(!ph.GameMessages.Any(m => m.Contains("repair.")), "repair: repair messages never reach the game layer's own message handler");
@@ -770,7 +797,7 @@ static class LoopbackTest {
             var bh = new RepairFakeGame("bh") { HugeDetail = true }; var bc = new RepairFakeGame("bc");
             bc.OnLoad = () => { bc.StoryFlag = bh.StoryFlag; bc.GameHours = bh.GameHours; };
             var sh = new Session(bh); var sc = new Session(bc);
-            sh.StartHost(47963, "H"); sc.Join("127.0.0.1", 47963, "C"); Fast(16, sh, sc);
+            sh.StartHost(11963, "H"); sc.Join("127.0.0.1", 11963, "C"); Fast(16, sh, sc);
             bh.StoryFlag = "huge"; bh.GameHours += 2; Fast(40, sh, sc);
             Check(sc.Status == "Joined" && bc.GameHours == bh.GameHours && bc.Loads == 1 && bc.StoryFlag == "huge" && bc.Logs.Any(l => l.StartsWith("Co-op: the host could not send the detail for story.flag")),
                 "repair: a key whose detail is too big is named and left to the save, the rest is still corrected, and the connection stays up (" + sc.Status + ", " + bc.Loads + " load)");
@@ -807,12 +834,12 @@ class MuteNet : ITransport {
     public void Dispose() { Inner.Dispose(); }
 }
 
-/// <summary>Issue #24: after losing the host without a goodbye, the client saves its in-step state once. Ports 48910-48917.</summary>
+/// <summary>Issue #24: after losing the host without a goodbye, the client saves its in-step state once. Ports 12910-12917.</summary>
 static class RescueTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
-    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
-    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
 
     class Pair { public RecoverFakeGame HG, CG; public Session Host, C; public MuteNet HostNet; }
     static Pair Joined(int port, string tag, bool wrap = true)
@@ -838,7 +865,7 @@ static class RescueTest {
 
         // 1. in step, the host crashes at a quiet moment: one save, at once, and only one
         {
-            var r = Joined(48910, "1: ");
+            var r = Joined(12910, "1: ");
             Crash(r);
             Check(r.C.Mode == SessionMode.Offline && r.C.HostLostAt >= 0 && r.C.HostLostInStep, "1: the host's connection closes without a goodbye: the client notes the loss and that it was in step (" + r.C.LeaveNotice + ")");
             Fast(1, r.C);
@@ -852,7 +879,7 @@ static class RescueTest {
 
         // 2. the loss comes in a fight: the save waits for the first quiet moment; a slow save is reported when it is written
         {
-            var r = Joined(48911, "2: ");
+            var r = Joined(12911, "2: ");
             r.CG.Quiet = false;
             Crash(r);
             Fast(20, r.C);
@@ -868,7 +895,7 @@ static class RescueTest {
 
         // 3. no quiet moment for two minutes: given up, with a line
         {
-            var r = Joined(48912, "3: ");
+            var r = Joined(12912, "3: ");
             r.CG.Quiet = false;
             Crash(r);
             Fast(125, r.C);
@@ -878,7 +905,7 @@ static class RescueTest {
 
         // 4. out of step in two checks in a row: no save
         {
-            var r = Joined(48913, "4: ");
+            var r = Joined(12913, "4: ");
             r.CG.Digest["gold"] = "5";
             Until(() => r.C.SyncLight.Level == 3, 60, r.Host, r.C);
             Check(r.C.SyncLight.Level == 3, "4: a value differs in two checks in a row (" + r.C.SyncLight.Text + ")");
@@ -889,7 +916,7 @@ static class RescueTest {
 
         // 5. a difference seen in one check only still counts as in step (values come and go)
         {
-            var r = Joined(48914, "5: ");
+            var r = Joined(12914, "5: ");
             r.CG.Digest["gold"] = "5";
             Until(() => r.C.SyncLight.Level == 2 && r.C.SyncLight.Text.Contains("difference"), 60, r.Host, r.C);
             bool once = r.C.SyncLight.Level == 2;
@@ -899,14 +926,14 @@ static class RescueTest {
 
         // 6. a goodbye is not a crash
         {
-            var r = Joined(48915, "6: ", false);
+            var r = Joined(12915, "6: ", false);
             r.Host.Stop(); Until(() => r.C.Mode == SessionMode.Offline, 10, r.C); Fast(5, r.C);
             Check(r.C.Mode == SessionMode.Offline && r.C.HostLostAt < 0 && !r.C.HostLostInStep && r.CG.SavesStarted == 0 && r.C.RescueNotice == "", "6: the host says goodbye: nothing is noted and nothing saved (" + r.C.LeaveNotice + ")");
         }
 
         // 7. switched off: the loss is noted, no save
         {
-            var r = Joined(48916, "7: ");
+            var r = Joined(12916, "7: ");
             FeatureSwitches.Set(FeatureSwitches.Rescue, false);
             Crash(r); Fast(5, r.C);
             Check(r.C.HostLostInStep && r.CG.SavesStarted == 0 && !r.C.RescueBusy, "7: switch off: in step is still noted, no save is made");
@@ -915,7 +942,7 @@ static class RescueTest {
 
         // 8. the state check is too old to trust (the host went silent for long): no save
         {
-            var r = Joined(48917, "8: ");
+            var r = Joined(12917, "8: ");
             r.C.RescueCheckMaxAgeSeconds = 5;
             r.HostNet.Muted = true;
             Until(() => r.C.HostLostAt >= 0, 60, r.Host, r.C); Fast(3, r.C);
@@ -928,12 +955,12 @@ static class RescueTest {
     }
 }
 
-/// <summary>Leaving, losing the connection and rejoining (thread "leave"). Ports 47961-47969.</summary>
+/// <summary>Leaving, losing the connection and rejoining (thread "leave"). Ports 11961-11969.</summary>
 static class LeaveTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
-    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); Thread.Sleep(6); } }
-    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.5) { foreach (var x in s) x.Update(0.5f); Thread.Sleep(6); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); TW.Nap(6); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.5) { foreach (var x in s) x.Update(0.5f); TW.Nap(6); } }
     static CommandMsg Move(string unit) { return new CommandMsg { UnitId = unit, Kind = CommandKind.Move, HasPoint = true, X = 1 }; }
 
     public static int Run() {
@@ -949,7 +976,7 @@ static class LeaveTest {
 
         // 1. the network drops (both directions silent): the client notices, plays on alone, reconnects, gets its character back
         {
-            const int port = 47961;
+            const int port = 11961;
             var hg = new FakeGame("lv-host"); var cg = new FakeGame("lv-c");
             var host = new Session(hg); host.AutoSendSaves = false; host.StartHost(port, "Hosty");
             MuteNet current = null;
@@ -979,7 +1006,7 @@ static class LeaveTest {
 
         // 2. the host loads: a long silence is allowed when the host said it is loading
         {
-            const int port = 47962;
+            const int port = 11962;
             var hg = new FakeGame("lv2-host"); var cg = new FakeGame("lv2-c");
             var host = new Session(hg); host.AutoSendSaves = false; host.StartHost(port, "Hosty");
             MuteNet current = null;
@@ -997,7 +1024,7 @@ static class LeaveTest {
 
         // 3. the client's game freezes or its network drops: the host notices by itself; the client rejoins later
         {
-            const int port = 47963;
+            const int port = 11963;
             var hg = new FakeGame("lv3-host"); var cg = new FakeGame("lv3-c");
             var host = new Session(hg); host.AutoSendSaves = false; host.StartHost(port, "Hosty");
             var c = new Session(cg);
@@ -1015,7 +1042,7 @@ static class LeaveTest {
 
         // 4. a player restarts their game and comes back while the host still holds the old, now silent, connection
         {
-            const int port = 47964;
+            const int port = 11964;
             var hg = new FakeGame("lv4-host");
             var host = new Session(hg); host.AutoSendSaves = false; host.StartHost(port, "Hosty");
             MuteNet first = null;
@@ -1036,7 +1063,7 @@ static class LeaveTest {
 
         // 5. the host hands a departed player's character elsewhere: the host's choice stands on their return
         {
-            const int port = 47965;
+            const int port = 11965;
             var hg = new FakeGame("lv5-host");
             var host = new Session(hg); host.AutoSendSaves = false; host.StartHost(port, "Hosty");
             var c = new Session(new FakeGame("lv5-c"));
@@ -1052,7 +1079,7 @@ static class LeaveTest {
 
         // 6. the host closes for good: retries stop after a while; Rejoin works once it is back
         {
-            const int port = 47966;
+            const int port = 11966;
             var host = new Session(new FakeGame("lv6-host")); host.AutoSendSaves = false; host.StartHost(port, "Hosty");
             var c = new Session(new FakeGame("lv6-c")); c.RejoinForSeconds = 30; c.RejoinSlowEverySeconds = 0;   // the fast tries only (slow tries: LifeTest g)
             c.Join("127.0.0.1", port, "Gus"); Until(() => c.Welcomed, 10, host, c);
@@ -1150,11 +1177,11 @@ static class LeaveTest {
     static ITransport Connect(int port) { var t = new Transport(); t.Connect("127.0.0.1", port); return t; }
 }
 
-/// <summary>Rules for copying custom portraits (thread "portraits"), and portrait-sized game messages. Ports 48200-48209.</summary>
+/// <summary>Rules for copying custom portraits (thread "portraits"), and portrait-sized game messages. Ports 12200-12209.</summary>
 static class PortraitTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[portraits] " + what); if (!ok) failed++; }
-    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.05) { foreach (var x in s) x.Update(0.05f); Thread.Sleep(2); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.05) { foreach (var x in s) x.Update(0.05f); TW.Nap(2); } }
 
     static byte[] Png(int size, int seed) {
         var b = new byte[size]; new Random(seed).NextBytes(b);
@@ -1247,19 +1274,19 @@ static class PortraitTest {
 
         // portrait-sized game messages both ways, plain and with lag
         foreach (bool lag in new[] { false, true }) {
-            int port = lag ? 48201 : 48200; double clock = 0;
+            int port = lag ? 12201 : 12200; double clock = 0;
             var hg = new FakeGame("pt-host"); var cg = new FakeGame("pt-c");
             var host = new Session(hg); host.AutoSendSaves = false;
             var c = new Session(cg);
             if (lag) { int seed = 11; host.WrapTransport = t => new LagTransport(t, 0.2, 0.05, 0.05, () => clock, seed++); c.WrapTransport = t => new LagTransport(t, 0.2, 0.05, 0.05, () => clock, seed++); }
             host.StartHost(port, "Hosty"); c.Join("127.0.0.1", port, "Cleo");
-            for (double t = 0; t < 15 && !c.Welcomed; t += 0.05) { clock += 0.05; host.Update(0.05f); c.Update(0.05f); Thread.Sleep(2); }
+            for (double t = 0; t < 15 && !c.Welcomed; t += 0.05) { clock += 0.05; host.Update(0.05f); c.Update(0.05f); TW.Nap(2); }
             var chunks = PortraitRules.Split(big);
             for (int i = 0; i < 6; i++) {
                 host.SendGame("portraits.file", new Dictionary<string, string> { { "p", "0001" }, { "h", set }, { "kind", "big" }, { "part", i.ToString() }, { "parts", chunks.Count.ToString() }, { "size", big.Length.ToString() }, { "fh", PortraitRules.Sha1(big) }, { "data", chunks[i] } });
                 c.SendGame("portraits.file", new Dictionary<string, string> { { "p", "0001" }, { "h", set }, { "kind", "big" }, { "part", i.ToString() }, { "data", chunks[i] } });
             }
-            for (double t = 0; t < 15 && (cg.GameMessages.Count(m => m.Contains("portraits.file")) < 6 || hg.GameMessages.Count(m => m.Contains("portraits.file")) < 6); t += 0.05) { clock += 0.05; host.Update(0.05f); c.Update(0.05f); Thread.Sleep(2); }
+            for (double t = 0; t < 15 && (cg.GameMessages.Count(m => m.Contains("portraits.file")) < 6 || hg.GameMessages.Count(m => m.Contains("portraits.file")) < 6); t += 0.05) { clock += 0.05; host.Update(0.05f); c.Update(0.05f); TW.Nap(2); }
             var atClient = cg.GameMessages.Where(m => m.Contains(":portraits.file:")).ToList();
             var atHost = hg.GameMessages.Where(m => m.Contains(":portraits.file:")).ToList();
             bool inOrder = Enumerable.Range(0, 6).All(i => atClient.Count > i && atClient[i].Contains("part=" + i + ",") && atClient[i].Contains("data=" + chunks[i]));
@@ -1531,19 +1558,19 @@ static class JoinSaveTest
     }
 }
 
-/// <summary>Thread "recover": sync light, catch-up before a reload, difference reports, the save kept ready. Ports 48160-48179.</summary>
+/// <summary>Thread "recover": sync light, catch-up before a reload, difference reports, the save kept ready. Ports 12160-12179.</summary>
 static class RecoverTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
     static double Clock;
-    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { Clock += 0.25; foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
-    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { Clock += 0.25; foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { Clock += 0.25; foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { Clock += 0.25; foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
 
     public static int Run() {
         BulkChecks();
-        Flows(48160, 0, 0, 0, "");
-        Flows(48164, 0.150, 0.050, 0.05, "[lag 150+-50 ms, 5% loss] ");
-        ReadySave(48168);
+        Flows(12160, 0, 0, 0, "");
+        Flows(12164, 0.150, 0.050, 0.05, "[lag 150+-50 ms, 5% loss] ");
+        ReadySave(12168);
         failed += JoinSaveTest.Run();
         Console.WriteLine(failed == 0 ? "RECOVER ALL PASSED" : "RECOVER " + failed + " FAILED");
         return failed;
@@ -1700,22 +1727,22 @@ static class RecoverTest {
         host.Stop(); c.Stop();
     }
 }
-/// <summary>Refusals sent back to the asking player, and snapshot velocities (thread "feedback"). Ports 48140-48159.</summary>
+/// <summary>Refusals sent back to the asking player, and snapshot velocities (thread "feedback"). Ports 12140-12159.</summary>
 static class FeedbackTest {
     static int failed;
     static string _tag = "";
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + _tag + what); if (!ok) failed++; }
     static double Clock;
     const float Dt = 0.05f;
-    static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); } }
-    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); } }
+    static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); TW.Nap(1); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); TW.Nap(1); } }
     static CommandMsg Move(string unit) { return new CommandMsg { UnitId = unit, Kind = CommandKind.Move, HasPoint = true, X = 1 }; }
     static int Refusals(FakeGame g) { return g.GameMessages.Count(m => m.Contains(Session.RefusedTopic)); }
 
     public static int Run() {
         Velocities();
-        Flows(0, 0, 0, 48140, "");
-        Flows(0.200, 0.080, 0.10, 48150, "[200+-80 ms, 10% loss] ");
+        Flows(0, 0, 0, 12140, "");
+        Flows(0.200, 0.080, 0.10, 12150, "[200+-80 ms, 10% loss] ");
         Console.WriteLine(failed == 0 ? "FEEDBACK ALL PASSED" : "FEEDBACK " + failed + " FAILED");
         return failed;
     }
@@ -1804,17 +1831,17 @@ static class FeedbackTest {
     }
 }
 
-/// <summary>Session phases (thread "phases"): the transition table, the past phase bugs as checks, plain and under lag. Ports 48380-48399.</summary>
+/// <summary>Session phases (thread "phases"): the transition table, the past phase bugs as checks, plain and under lag. Ports 12380-12399.</summary>
 static class PhaseTest {
     static int failed;
     static string _tag = "";
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[phases] " + _tag + what); if (!ok) failed++; }
     static double Clock;
     const float Dt = 0.05f;
-    static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); } }
-    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); } }
+    static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); TW.Nap(1); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); TW.Nap(1); } }
     /// <summary>Like Until, and says whether bad() was ever true on the way.</summary>
-    static bool UntilEver(Func<bool> done, Func<bool> bad, double seconds, params Session[] s) { bool seen = false; for (double t = 0; t < seconds && !done(); t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); seen |= bad(); } return seen; }
+    static bool UntilEver(Func<bool> done, Func<bool> bad, double seconds, params Session[] s) { bool seen = false; for (double t = 0; t < seconds && !done(); t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); TW.Nap(1); seen |= bad(); } return seen; }
     static CommandMsg Move(string unit) { return new CommandMsg { UnitId = unit, Kind = CommandKind.Move, HasPoint = true, X = 1 }; }
     static Func<ITransport, ITransport> Lag(double lat, double jit, double loss, int seed) { if (lat <= 0) return null; return t => new LagTransport(t, lat, jit, loss, () => Clock, seed); }
     static string Seq(List<SessionPhase> l) { return string.Join(" > ", l.Select(p => p.ToString()).ToArray()); }
@@ -1828,11 +1855,11 @@ static class PhaseTest {
         Table();
         int deliberate = PhaseMachine.TotalImpossible - impossibleBefore;
         impossibleBefore = PhaseMachine.TotalImpossible;
-        Joining(48380, 0, 0, 0, "");
-        Joining(48384, 0.2, 0.08, 0.10, "[200+-80 ms, 10% loss] ");
-        NotLetInYet(48388);
-        Reconnecting(48390, 0, 0, 0, "");
-        Reconnecting(48392, 0.2, 0.08, 0.10, "[200+-80 ms, 10% loss] ");
+        Joining(12380, 0, 0, 0, "");
+        Joining(12384, 0.2, 0.08, 0.10, "[200+-80 ms, 10% loss] ");
+        NotLetInYet(12388);
+        Reconnecting(12390, 0, 0, 0, "");
+        Reconnecting(12392, 0.2, 0.08, 0.10, "[200+-80 ms, 10% loss] ");
         _tag = "";
         Check(PhaseMachine.TotalImpossible == impossibleBefore && PhaseMachine.TotalWarnings == warningsBefore,
             "the phase flows made no impossible change and broke no phase rule (" + (PhaseMachine.TotalImpossible - impossibleBefore) + " impossible, " + (PhaseMachine.TotalWarnings - warningsBefore) + " warnings; " + deliberate + " made on purpose by the table checks" + (PhaseMachine.FirstProblems.Count > 0 ? ": " + string.Join(" | ", PhaseMachine.FirstProblems.ToArray()) : "") + ")");
@@ -1978,12 +2005,12 @@ static class PhaseTest {
         c.Join("127.0.0.1", port, "Dana");
         Until(() => c.Phase == SessionPhase.AwaitingWelcome, 5, c);
         int seen = 0; NetEvent e;
-        for (int i = 0; i < 50; i++) { silent.Poll(); while (silent.TryDequeue(out e)) if (e.Kind == NetEventKind.Data) seen++; c.Update(Dt); Thread.Sleep(2); }
+        for (int i = 0; i < 50; i++) { silent.Poll(); while (silent.TryDequeue(out e)) if (e.Kind == NetEventKind.Data) seen++; c.Update(Dt); TW.Nap(2); }
         Check(c.Phase == SessionPhase.AwaitingWelcome && seen == 1, "connected but not let in: AwaitingWelcome, and only the hello went out (" + seen + " messages)");
         Check(c.OnLocalCommand("u-amiri", Move("u-amiri")) && c.OnLocalCommand("u-amiri", null) && !c.HostDecidesOutcomes,
             "a still-joining client is not blocked: its orders and actions run here, and its own game decides outcomes");
         c.SendGame("dialog.answer", new Dictionary<string, string> { { "x", "1" } }); c.SendBot("hello");
-        for (int i = 0; i < 50; i++) { silent.Poll(); while (silent.TryDequeue(out e)) if (e.Kind == NetEventKind.Data) seen++; c.Update(Dt); Thread.Sleep(2); }
+        for (int i = 0; i < 50; i++) { silent.Poll(); while (silent.TryDequeue(out e)) if (e.Kind == NetEventKind.Data) seen++; c.Update(Dt); TW.Nap(2); }
         Check(seen == 1 && c.SyncLight.Text == "Co-op: joining..." && TestBot.PhaseAction(new[] { "phase", "AwaitingWelcome" }, c).StartsWith("ok"),
             "nothing is sent to a host that has not let the player in (a message then used to be lost); the light says joining (" + seen + ")");
         c.Stop(); silent.Dispose();
@@ -2028,12 +2055,12 @@ class KingdomFakeGame : RepairFakeGame {
     public override Dictionary<string, string> GetDigest() { var d = base.GetDigest(); d["story.kingdom"] = Print(); return d; }
 }
 
-/// <summary>Thread "kingdom": the rules for correcting story.kingdom in place, and the flow over the session. Ports 48410-48419.</summary>
+/// <summary>Thread "kingdom": the rules for correcting story.kingdom in place, and the flow over the session. Ports 12410-12419.</summary>
 static class KingdomTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
     static double Clock;
-    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.5) { Clock += 0.5; foreach (var x in s) x.Update(0.5f); Thread.Sleep(6); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.5) { Clock += 0.5; foreach (var x in s) x.Update(0.5f); TW.Nap(6); } }
 
     /// <summary>The game side of the flow, as GameBridge.RepairKingdom does it but on the fake kingdom.</summary>
     sealed class Game : KingdomFakeGame, IStoryRepair {
@@ -2089,7 +2116,7 @@ static class KingdomTest {
         foreach (bool lag in new[] { false, true })
         {
             string tag = lag ? "kingdom (lag): " : "kingdom: ";
-            int port = lag ? 48411 : 48410;
+            int port = lag ? 12411 : 12410;
             var hg = new Game("kh" + port); var cg = new Game("kc" + port);
             cg.OnLoad = () => { cg.CopyFrom(hg); cg.StoryFlag = hg.StoryFlag; cg.GameHours = hg.GameHours; cg.PartyLevelSum = hg.PartyLevelSum; };
             var sh = new Session(hg); var sc = new Session(cg);
@@ -2133,14 +2160,14 @@ class PrecheckFakeGame : FakeGame, IGame {
     void IGame.OnGameMessage(string topic, Dictionary<string, string> v, int from) { if (Check == null || !Check.OnMessage(topic, v, from)) OnGameMessage(topic, v, from); }
 }
 
-/// <summary>Thread "precheck": the rules of "Check before playing" and the exchange over a session. Ports 48470-48479.</summary>
+/// <summary>Thread "precheck": the rules of "Check before playing" and the exchange over a session. Ports 12470-12479.</summary>
 static class PrecheckTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[precheck] " + what); if (!ok) failed++; }
     static double Clock;
     static readonly List<PrecheckFakeGame> Games = new List<PrecheckFakeGame>();
     // As GameBridge.Tick does: the exchange is ticked every frame, so a run ends on time without any message.
-    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { Clock += 0.25; foreach (var x in s) x.Update(0.25f); foreach (var g in Games) if (g.Check != null) g.Check.Tick(); Thread.Sleep(5); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { Clock += 0.25; foreach (var x in s) x.Update(0.25f); foreach (var g in Games) if (g.Check != null) g.Check.Tick(); TW.Nap(5); } }
 
     static Dictionary<string, string> Facts(string mod = "0.6.2", string build = "abc12345")
     {
@@ -2366,7 +2393,7 @@ static class PrecheckTest {
         foreach (bool lag in new[] { false, true })
         {
             string tag = lag ? "(lag) " : "";
-            int port = lag ? 48471 : 48470;
+            int port = lag ? 12471 : 12470;
             var hg = new PrecheckFakeGame("ph" + port); var cg = new PrecheckFakeGame("pc" + port);
             Games.Clear(); Games.Add(hg); Games.Add(cg);
             var sh = new Session(hg); var sc = new Session(cg);
@@ -2432,16 +2459,16 @@ static class PrecheckTest {
     }
 }
 
-/// <summary>Thread "switches": the switches file, safe mode, the bot actions, and switched-off parts in a session. Ports 48450-48459.</summary>
+/// <summary>Thread "switches": the switches file, safe mode, the bot actions, and switched-off parts in a session. Ports 12450-12459.</summary>
 static class SwitchesTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
-    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
-    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
 
     public static int Run() {
         string saved = FeatureSwitches.FilePath;
-        try { Rules(); CatchUpAndReadySave(48450); Repair(48452); }
+        try { Rules(); CatchUpAndReadySave(12450); Repair(12452); }
         finally { FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); FeatureSwitches.FilePath = saved; }
         Console.WriteLine(failed == 0 ? "SWITCHES PASSED" : "SWITCHES: " + failed + " FAILED");
         return failed;
@@ -2576,11 +2603,11 @@ static class SwitchesTest {
     }
 }
 
-/// <summary>Thread "guard": the brake for looping automatic actions (GuardBook), game-free; one host and client on 48460.</summary>
+/// <summary>Thread "guard": the brake for looping automatic actions (GuardBook), game-free; one host and client on 12460.</summary>
 static class GuardTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
-    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); Thread.Sleep(6); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); TW.Nap(6); } }
 
     public static int Run() {
         failed = 0;
@@ -2654,7 +2681,7 @@ static class GuardTest {
             var hg = new FakeGame("gh"); var cg = new FakeGame("gc");
             var sh = new Session(hg); var sc = new Session(cg);
             sh.AutoSendSaves = false; sc.AutoLoadSaves = false;
-            sh.StartHost(48460, "H");
+            sh.StartHost(12460, "H");
             Session.SyncLightInfo l0 = sh.SyncLight;
             Check(l0.Level == 1 && !l0.Text.Contains("guard"), "guard: host light green before anything trips (" + l0.Text + ")");
             n = 0; while (sh.Guards.Allow("vendor.stock", "trader") && n < 1000) n++;
@@ -2663,7 +2690,7 @@ static class GuardTest {
             Fast(125, sh);
             Check(!sh.Guards.IsPaused("vendor.stock", "trader") && sh.SyncLight.Level == 1, "guard: the session's book runs on session time; the pause ends after two minutes of it");
 
-            sc.Join("127.0.0.1", 48460, "C"); Fast(8, sh, sc);
+            sc.Join("127.0.0.1", 12460, "C"); Fast(8, sh, sc);
             Check(sc.Status == "Joined", "guard: client joined (" + sc.Status + ")");
             for (int i = 0; i < 14; i++) sc.SendResync(false);
             Check(sc.Guards.IsPaused("save.ask") && sc.SaveNotice.Contains("(guard)") && cg.Logs.Any(x => x.StartsWith("Co-op: guard: save.ask ran 11 times")), "guard: save asks from a looping game layer stop after 10 in a minute (" + sc.SaveNotice + ")");
@@ -2682,9 +2709,9 @@ static class GuardTest {
 static class SaveOwnersTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[saveowners] " + what); if (!ok) failed++; }
-    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); System.Threading.Thread.Sleep(4); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(4); } }
     public static int Run() {
-        const int port = 48890;
+        const int port = 12890;
         var hg = new FakeGame("host"); var ag = new FakeGame("a");
         var host = new Session(hg); var a = new Session(ag);
         host.AutoSendSaves = false;
@@ -2718,10 +2745,10 @@ static class SaveOwnersTest {
 static class AreaOrdersTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[areaorders] " + what); if (!ok) failed++; }
-    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); System.Threading.Thread.Sleep(4); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(4); } }
     static CommandMsg Move(string unit, int x) { return new CommandMsg { UnitId = unit, Kind = CommandKind.Move, HasPoint = true, X = x }; }
     public static int Run() {
-        const int port = 48895;
+        const int port = 12895;
         var hg = new FakeGame("host"); var ag = new FakeGame("a");
         var host = new Session(hg); var a = new Session(ag);
         host.AutoSendSaves = false;
@@ -2767,10 +2794,10 @@ static class AreaOrdersTest {
 static class SaveHoldTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[savehold] " + what); if (!ok) failed++; }
-    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); System.Threading.Thread.Sleep(4); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(4); } }
     static CommandMsg Move(int x) { return new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = x }; }
     public static int Run() {
-        const int port = 48892;
+        const int port = 12892;
         FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true);
         var hg = new FakeGame("host"); var ag = new FakeGame("a"); var bg = new FakeGame("b");
         var host = new Session(hg); var a = new Session(ag); var b = new Session(bg);
@@ -2849,7 +2876,7 @@ static class SaveHoldTest {
             a.OnLocalCommand("u-amiri", Move(51)); Fast(1, host, a, b);
             Check(host.HeldWhileSavingCount == 1, "order 51 is held while the host saves");
             hg.SaveInProgress = false; hg.InGame = true;   // the save ends; before the host's next frame Alice's next order arrives
-            a.OnLocalCommand("u-amiri", Move(52)); a.Update(0.01f); System.Threading.Thread.Sleep(150);
+            a.OnLocalCommand("u-amiri", Move(52)); a.Update(0.01f); TW.Nap(150);
             host.Update(0.01f);
             Fast(1, host, a, b);
             var hostRan = hg.Executed.Where(c => c.X == 51 || c.X == 52).Select(c => (int)c.X).ToList();
@@ -2857,7 +2884,7 @@ static class SaveHoldTest {
             Check(hostRan.SequenceEqual(new[] { 51, 52 }), "the host runs Alice's orders in the order she gave them (ran: " + string.Join(",", hostRan) + ")");
             Check(bobRan.SequenceEqual(new[] { 51, 52 }), "and the other player gets them in that order (got: " + string.Join(",", bobRan) + ")");
             Check(host.HeldWhileSavingCount == 0, "nothing stays held after the late order");
-            a.OnLocalCommand("u-amiri", Move(53)); a.Update(0.01f); System.Threading.Thread.Sleep(150); host.Update(0.01f);
+            a.OnLocalCommand("u-amiri", Move(53)); a.Update(0.01f); TW.Nap(150); host.Update(0.01f);
             Check(hg.Executed.Count(c => c.X == 53) == 1, "with nothing held, an order runs in the frame it arrives (no extra delay)");
             Fast(1, host, a, b);
 
@@ -2973,9 +3000,9 @@ static class SaveHoldTest {
 static class SaveStoreTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[savestore] " + what); if (!ok) failed++; }
-    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); System.Threading.Thread.Sleep(2); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.5) { foreach (var x in s) x.Update(0.5f); TW.Nap(2); } }
     public static int Run() {
-        const int port = 48894;
+        const int port = 12894;
         FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true);
         var hg = new FakeGame("host"); var ag = new FakeGame("ann"); var bg = new FakeGame("ben");
         var host = new Session(hg); var a = new Session(ag); var b = new Session(bg);
@@ -3019,7 +3046,7 @@ static class SaveStoreTest {
 
     /// <summary>#105: the save is stored but the automatic load fails on one copy.</summary>
     static void LoadFail() {
-        const int port = 48896;
+        const int port = 12896;
         FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true);
         var hg = new FakeGame("host"); var ag = new FakeGame("ann"); var bg = new FakeGame("ben");
         var host = new Session(hg); var a = new Session(ag); var b = new Session(bg);
@@ -3051,10 +3078,10 @@ static class SaveStoreTest {
 static class HandlerFailureTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[handlerfail] " + what); if (!ok) failed++; }
-    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); System.Threading.Thread.Sleep(4); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(4); } }
     static CommandMsg Move(int x) { return new CommandMsg { UnitId = "u-amiri", Kind = CommandKind.Move, HasPoint = true, X = x }; }
     public static int Run() {
-        const int port = 48893;
+        const int port = 12893;
         FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true);
         var hg = new FakeGame("host"); var ag = new FakeGame("a");
         var host = new Session(hg); var a = new Session(ag);

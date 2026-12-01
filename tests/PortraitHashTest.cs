@@ -168,7 +168,7 @@ static class PortraitHashTest {
                 worstLook = Math.Max(worstLook, watch.Elapsed.TotalMilliseconds - t0);
                 if (f != null) known++;
             }
-            if (known < files.Count) Thread.Sleep(5);
+            if (known < files.Count) TW.Nap(5);
         }
         bool right = files.All(kv => { var info = new FileInfo(kv.Key); PortraitFileHash f = q.Look(kv.Key, info.Length, info.LastWriteTimeUtc); return f != null && f.Image && f.Hash == PortraitRules.Sha1(kv.Value); });
         Check(known == files.Count && right, "the thread-pool worker hashes 18 files (3.7 MB) and every hash is right (" + rounds + " rounds, " + watch.Elapsed.TotalMilliseconds.ToString("0") + " ms; " + q.Describe() + ")");

@@ -1,4 +1,4 @@
-// Thread "blackbox": the session recorder, its file format, the timeline, replay and comparison. Ports 48620-48639.
+// Thread "blackbox": the session recorder, its file format, the timeline, replay and comparison. Ports 12620-12639.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -58,7 +58,7 @@ static class BlackboxTest
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[blackbox] " + what); if (!ok) failed++; }
     static double Clock;
     const float Dt = 0.05f;
-    static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); } }
+    static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); TW.Nap(1); } }
     static readonly List<string> _folders = new List<string>();
     static string NewFolder(string tag) { string d = TestTemp.New("bb-" + tag); Directory.CreateDirectory(d); _folders.Add(d); return d; }
 
@@ -234,7 +234,7 @@ static class BlackboxTest
         NetEvent e; t.TryDequeue(out e);
         t.Send(0, Fill(1));
         if (close) t.Dispose(); else Blackbox.Of(t).Flush();
-        Thread.Sleep(15);   // distinct write times for the newest-first order
+        TW.Nap(15);   // distinct write times for the newest-first order
         return t;
     }
 
@@ -265,7 +265,7 @@ static class BlackboxTest
         var open = new List<ITransport>();
         for (int k = 0; k < 4; k++) open.Add(Recorded("host", game, false));
         Check(open.All(t => File.Exists(Blackbox.Of(t).CurrentFile)), "#125: four recordings open at once with 2 kept: none is deleted while it is being written (" + open.Count(t => File.Exists(Blackbox.Of(t).CurrentFile)) + " of 4 there)");
-        foreach (ITransport t in open) { t.Dispose(); Thread.Sleep(15); }
+        foreach (ITransport t in open) { t.Dispose(); TW.Nap(15); }
         ITransport last = Recorded("host", game, false);
         Check(Blackbox.Sessions(f2).Count == 2, "#125: once they are closed the usual rule applies again (" + Blackbox.Sessions(f2).Count + " recordings, 2 kept)");
         last.Dispose();
@@ -276,7 +276,7 @@ static class BlackboxTest
         int otherPid = Process.GetCurrentProcess().Id + 1;
         string other = Path.Combine(f3, "rec-20261130-000000-client-" + otherPid + "-abcdef.s000.bbx");
         File.WriteAllBytes(other, Blackbox.Magic);
-        Thread.Sleep(15);
+        TW.Nap(15);
         for (int k = 0; k < 3; k++) Recorded("client", game, true);
         bool spared = File.Exists(other);
         File.SetLastWriteTimeUtc(other, DateTime.UtcNow.AddMinutes(-10));
@@ -372,7 +372,7 @@ static class BlackboxTest
             step(15, () => c.Welcomed && c.LocalId != id);
             if (c.Welcomed && c.LocalId != id) back++;
             step(1, null);
-            Thread.Sleep(15);
+            TW.Nap(15);
         }
         var keys = Blackbox.Sessions(folder).Select(kv => kv.Key).ToList();
         int clients = keys.Count(k => Blackbox.NameRole(k) == "client");
@@ -397,7 +397,7 @@ static class BlackboxTest
         Blackbox.Folder = folder;
         Blackbox.TimeSource = () => Clock;   // the lag runs on the simulated clock: record on it too
         Blackbox.ExtraHeader = () => new Dictionary<string, string> { { "build", "testbuild" } };
-        const int port = 48620;
+        const int port = 12620;
         var hg = new FakeGame("bb-h"); var ag = new FakeGame("bb-a");
         int seed = 11;
         Func<FakeGame, Session> lagged = g => { var s = new Session(g); int sd = seed++; s.WrapTransport = t => new LagTransport(t, 0.15, 0.05, 0.05, () => Clock, sd); return s; };
@@ -790,7 +790,7 @@ static class BlackboxTest
             if (k == 0) Check(inner.Sent == 300 && inner.Bulk == 1, "every message still reaches the transport");
             lastRec = Blackbox.Of(t); lastT = t;
             if (k < 4) t.Dispose();
-            Thread.Sleep(20);   // distinct write times for the newest-first order
+            TW.Nap(20);   // distinct write times for the newest-first order
         }
         var sessions = Blackbox.Sessions(folder);
         var files = sessions[0].Value;

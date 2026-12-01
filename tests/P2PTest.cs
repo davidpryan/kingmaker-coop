@@ -101,7 +101,7 @@ static class P2PTest
 {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
-    static void Pump(params Session[] s) { for (int i = 0; i < 260; i++) { foreach (var x in s) x.Update(0.02f); Thread.Sleep(10); } }
+    static void Pump(params Session[] s) { for (int i = 0; i < 260; i++) { foreach (var x in s) x.Update(0.02f); TW.Nap(10); } }
 
     public static int Run()
     {
@@ -560,8 +560,8 @@ static class LagTest
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + _tag + what); if (!ok) failed++; }
     static double Clock;
     const float Dt = 0.05f;
-    static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); } }
-    static bool Ever(double seconds, Func<bool> bad, params Session[] s) { bool seen = false; for (double t = 0; t < seconds; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); seen |= bad(); } return seen; }
+    static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); TW.Nap(1); } }
+    static bool Ever(double seconds, Func<bool> bad, params Session[] s) { bool seen = false; for (double t = 0; t < seconds; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); TW.Nap(1); seen |= bad(); } return seen; }
     static double _lat, _jit, _loss;
     static int _seed = 1;
     static Session Lagged(FakeGame g) { var s = new Session(g); int seed = _seed++; s.WrapTransport = t => new LagTransport(t, _lat, _jit, _loss, () => Clock, seed); return s; }
@@ -570,8 +570,8 @@ static class LagTest
     {
         TransportChecks();
         PacketChecks();
-        Flows(0.150, 0.050, 0.05, 47960, "[150+-50 ms, 5% loss] ");
-        Flows(0.300, 0.100, 0.10, 47980, "[300+-100 ms, 10% loss] ");
+        Flows(0.150, 0.050, 0.05, 11960, "[150+-50 ms, 5% loss] ");
+        Flows(0.300, 0.100, 0.10, 11980, "[300+-100 ms, 10% loss] ");
         Console.WriteLine(failed == 0 ? "LAG ALL PASSED" : "LAG " + failed + " FAILED");
         return failed;
     }
@@ -832,7 +832,7 @@ static class LagTest
             h2.StartHost(ht, "H", "Opening a Steam lobby..."); Run(1, h2);
             a2.Join(P2PTransport.Join(cs, ht.LobbyId, "TestMod"), "A", "Joining through Steam...");
             // The Steam transport's own knocking and housekeeping run on real seconds, so give it real time.
-            for (int i = 0; i < 500 && a2.Status != "Joined"; i++) { Run(0.05, h2, a2); Thread.Sleep(10); }
+            for (int i = 0; i < 500 && a2.Status != "Joined"; i++) { Run(0.05, h2, a2); TW.Nap(10); }
             Run(3, h2, a2);
             Check(a2.Status == "Joined", "joined through the (fake) Steam lobby with the delay (" + a2.Status + ")");
             h2.SendLatestSave();
@@ -878,7 +878,7 @@ class RefusingFakeSteam : QueuedFakeSteam, IP2PBackend
 
 /// <summary>
 /// Thread "lanes": a priority lane and a paced bulk lane, so a save in transfer does not hold up orders, pauses or
-/// conversation steps; and pausing the game while a player loads. Ports 48120-48139.
+/// conversation steps; and pausing the game while a player loads. Ports 12120-12139.
 /// </summary>
 static class LanesTest
 {
@@ -886,10 +886,10 @@ static class LanesTest
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
     static double Clock;
     const float Dt = 0.05f;
-    static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds - 1e-9; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); Thread.Sleep(1); } }
-    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(4); } }
-    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(4); } }
-    static void Pump(params Session[] s) { for (int i = 0; i < 260; i++) { foreach (var x in s) x.Update(0.02f); Thread.Sleep(10); } }
+    static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds - 1e-9; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); TW.Nap(1); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(4); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(4); } }
+    static void Pump(params Session[] s) { for (int i = 0; i < 260; i++) { foreach (var x in s) x.Update(0.02f); TW.Nap(10); } }
 
     public static int Run()
     {
@@ -910,10 +910,10 @@ static class LanesTest
             Check(held.Count == 0, "held parts: cleared on leaving the area");
         }
         LinkChecks();
-        SaveUnderBandwidth(48120);
+        SaveUnderBandwidth(12120);
         SteamChecks();
         SteamOutboxCap();
-        LoadPause(48125);
+        LoadPause(12125);
         Console.WriteLine(failed == 0 ? "LANES ALL PASSED" : "LANES " + failed + " FAILED");
         return failed;
     }
@@ -1115,7 +1115,7 @@ static class LanesTest
         host.SendGameBulk("lanes.held", new Dictionary<string, string> { { "pad", new string('h', 200 * 1024) } });
         for (int i = 0; i < 10; i++) { host.Update(0.02f); a.Update(0.02f); }
         Check(ag.GameMessages.Count == 2 && host.BulkQueued() >= 100 * 1024 + 150 * 1024, "while Steam holds more than " + (ht.BulkInSteamBytes / 1024) + " KB for the peer, (almost) no bulk is added to it (" + (host.BulkQueued() / 1024) + " KB waiting, Steam's share included)");
-        for (int i = 0; i < 9 && ag.GameMessages.Count < 3; i++) { Thread.Sleep(600); host.Update(0.02f); a.Update(0.02f); }
+        for (int i = 0; i < 9 && ag.GameMessages.Count < 3; i++) { TW.Nap(600); host.Update(0.02f); a.Update(0.02f); }
         Check(ag.GameMessages.Count == 3 && ag.GameMessages[2].Contains("lanes.held"), "should Steam's figure never come down, a piece still goes every half second (no stalled save)");
         hs.Queued = 0;
         host.SendGameBulk("lanes.free", new Dictionary<string, string> { { "pad", new string('f', 200 * 1024) } });
@@ -1210,7 +1210,7 @@ static class LanesTest
         bool seen = false;
         ag.OnLoad = () => { };
         host.SendLatestSave();
-        for (int i = 0; i < 40; i++) { host.Update(0.05f); a.Update(0.05f); b.Update(0.05f); Thread.Sleep(5); seen |= hg.Paused && host.LoadPauseActive; }
+        for (int i = 0; i < 40; i++) { host.Update(0.05f); a.Update(0.05f); b.Update(0.05f); TW.Nap(5); seen |= hg.Paused && host.LoadPauseActive; }
         Fast(2, host, a, b);
         Check(ag.Loads == 1 && seen && !hg.Paused && !ag.Paused && !bg.Paused, "a save handed out: paused while the client loads it, unpaused when it is back (seen " + seen + ")");
 
@@ -1225,7 +1225,7 @@ static class LanesTest
 /// <summary>
 /// Thread "time": round trip from the keep-alives, the host's clock on snapshots and digests, values that are still
 /// settling left out of the state check, and the client's game clock following the host's. Runs on a simulated
-/// clock with LagTransport at 0, 150 and 300 ms one way. Ports 48100-48119.
+/// clock with LagTransport at 0, 150 and 300 ms one way. Ports 12100-12119.
 /// </summary>
 static class TimeTest
 {
@@ -1260,7 +1260,7 @@ static class TimeTest
             if (cg.GameHours < _lastClientHours) _wentBack = true;
             _lastClientHours = cg.GameHours;
             if (each != null) each();
-            Thread.Sleep(1);
+            TW.Nap(1);
         }
     }
     static bool _follow, _following, _wentBack;
@@ -1269,9 +1269,9 @@ static class TimeTest
     public static int Run()
     {
         Units();
-        Flows(0, 0, 48100, "[no lag] ");
-        Flows(0.150, 0.050, 48105, "[150+-50 ms] ");
-        Flows(0.300, 0.100, 48110, "[300+-100 ms] ");
+        Flows(0, 0, 12100, "[no lag] ");
+        Flows(0.150, 0.050, 12105, "[150+-50 ms] ");
+        Flows(0.300, 0.100, 12110, "[300+-100 ms] ");
         _tag = "";
         Console.WriteLine(failed == 0 ? "TIME ALL PASSED" : "TIME " + failed + " FAILED");
         return failed;

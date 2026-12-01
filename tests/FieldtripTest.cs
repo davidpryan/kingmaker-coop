@@ -6,7 +6,7 @@ using System.Threading;
 using KingmakerCoop;
 
 /// <summary>Issue #140: the field-trip rules (which enter point a goto-area name means), the field-* scenario files,
-/// and those files run through the bot against a stand-in game (found / not found / nothing to fight). TCP port 48911 (range 48910-48919).</summary>
+/// and those files run through the bot against a stand-in game (found / not found / nothing to fight). TCP port 12911 (range 12910-12919).</summary>
 static class FieldtripTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[fieldtrip] " + what); if (!ok) failed++; }
@@ -157,7 +157,7 @@ static class FieldtripTest {
         File.WriteAllText(Path.Combine(auto, "host.txt"), "701");
 
         int savedPort = TestBot.Port; float savedSettle = TestBot.ScenarioSettleSeconds;
-        TestBot.Port = 48911; TestBot.ScenarioSettleSeconds = 1;
+        TestBot.Port = 12911; TestBot.ScenarioSettleSeconds = 1;
         var world = new World();
         var g1 = new FakeGame("trip-1"); var g2 = new FakeGame("trip-2");
         var t1 = new TripGame(g1, world); var t2 = new TripGame(g2, world);
@@ -170,7 +170,7 @@ static class FieldtripTest {
             foreach (string old in Directory.GetFiles(auto, "result-*.txt")) File.Delete(old);
             t1.Did.Clear(); t2.Did.Clear();
             File.WriteAllText(Path.Combine(auto, "run.txt"), text);
-            for (double t = 0; t < 900 && Directory.GetFiles(auto, "result-*.txt").Length == 0; t += 0.25) { s1.Update(0.25f); s2.Update(0.25f); b1.Tick(0.25f); b2.Tick(0.25f); Thread.Sleep(2); }
+            for (double t = 0; t < 900 && Directory.GetFiles(auto, "result-*.txt").Length == 0; t += 0.25) { s1.Update(0.25f); s2.Update(0.25f); b1.Tick(0.25f); b2.Tick(0.25f); TW.Nap(2); }
             string file = Directory.GetFiles(auto, "result-*.txt").FirstOrDefault();
             return file != null ? File.ReadAllLines(file) : new[] { "no result; " + b1.Status + " / " + b2.Status };
         };

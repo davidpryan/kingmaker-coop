@@ -1,4 +1,4 @@
-// Thread "rng": the game-free part of the RNG diagnostics (src/Rng.cs) and its opt-in switch. Ports 48640-48659.
+// Thread "rng": the game-free part of the RNG diagnostics (src/Rng.cs) and its opt-in switch. Ports 12640-12659.
 // Not part of the mod. Build together with LoopbackTest.cs.
 using System;
 using System.Collections.Generic;
@@ -10,12 +10,12 @@ static class RngTest
 {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "rng: " + what); if (!ok) failed++; }
-    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
 
     public static int Run()
     {
         string saved = FeatureSwitches.FilePath;
-        try { Model(); Meter(); Windows(); Compare(); Generators(); Switch(); Messages(48640); }
+        try { Model(); Meter(); Windows(); Compare(); Generators(); Switch(); Messages(12640); }
         finally { FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); FeatureSwitches.Set(FeatureSwitches.Rng, false); FeatureSwitches.FilePath = saved; }
         Console.WriteLine(failed == 0 ? "RNG PASSED" : "RNG: " + failed + " FAILED");
         return failed;
