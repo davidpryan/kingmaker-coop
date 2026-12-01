@@ -1269,6 +1269,7 @@ static class KingdomscreenTest
         Check(r.CG.Loads == loads && r.HG.SavesStarted == saves && r.CG.AreaId == home, "#268: going into the kingdom screen sends no save and the client stays in " + home + " (loads " + (r.CG.Loads - loads) + ", saves " + (r.HG.SavesStarted - saves) + ", client in " + r.CG.AreaId + ")");
         Check(r.C.HostActivity == Activity.Kingdom && r.C.HostInKingdomScreens, "#268: the client knows the host is managing the kingdom (" + r.C.HostActivity + ")");
         Check(r.C.SyncLight.Text.Contains("managing the kingdom"), "#268: the light says it: " + r.C.SyncLight.Text);
+        Check(r.C.MenuPauseActive && r.CG.Paused && !r.HG.Paused && r.C.MenuPauseNotice.Contains("unpauses when they are back"), "#268 with #251: player 2's game pauses while the host manages the kingdom (" + r.C.MenuPauseNotice + ")");
         // kingdom clicks: nothing urgent, nothing sent
         r.HG.Digest["story.kingdom"] = "k2"; r.H.MarkStoryChanged(); r.HG.GameHours += 24;
         r.Step(12);
@@ -1283,7 +1284,7 @@ static class KingdomscreenTest
         r.Step(15);
         Check(!r.H.InKingdomScreens && r.H.KingdomQuietReturns == 1, "#268: back in " + home + " without travel (quiet returns " + r.H.KingdomQuietReturns + ")");
         Check(back && r.CG.Loads == loads + 1 && r.C.StoryResyncs == asks + 1 && r.CG.Digest["story.kingdom"] == "k3", "#268: back home: one state check, one save for the kingdom's changes (loads " + (r.CG.Loads - loads) + ", asks " + (r.C.StoryResyncs - asks) + ", phase " + r.C.Phase + ")");
-        Check(r.C.HostActivity == "" && !r.C.HostInKingdomScreens, "#268: the client sees the host back in the game");
+        Check(r.C.HostActivity == "" && !r.C.HostInKingdomScreens && !r.C.MenuPauseActive && !r.CG.Paused, "#268: the client sees the host back in the game, and its game is not paused");
         // nothing different: a later visit with no change costs nothing at all
         loads = r.CG.Loads; saves = r.HG.SavesStarted;
         r.HG.ChangeArea("Kingdom"); r.Step(20); r.HG.ChangeArea(home); r.Step(30);

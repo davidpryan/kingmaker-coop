@@ -88,7 +88,7 @@ namespace KingmakerCoop
         public static string MenuPauseLine(string code)
         {
             string d = Describe(code);
-            return "Paused: the host is " + (d == "" ? "in a menu" : d) + ". Your game unpauses when they close it (press Space to play on now).";
+            return "Paused: the host is " + (d == "" ? "in a menu" : d) + ". Your game unpauses when they " + (Clean(code) == Kingdom ? "are back" : "close it") + " (press Space to play on now).";   // #268: the kingdom screens are left, not closed
         }
 
         /// <summary>The client's light text after "the host is ...": "the host is in the inventory (its game is stopped)".</summary>
