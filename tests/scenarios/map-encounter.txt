@@ -16,10 +16,10 @@ H assign {mine} C
 H pick hosts 1|any owned H
 wait 2
 H map-encounter
-wait 25
+wait 5
+retry 120 C expect-with-host
 H encounter-stats
 C encounter-stats
-C expect-with-host
 C encounter-check
 C ids-stats
 expect-instep 60

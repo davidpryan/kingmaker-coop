@@ -394,6 +394,29 @@ static class BotTest
             foreach (string g in given) if (!back.Contains(g)) byIndex.Add(name + ": " + g + " is not given back");
         }
         Check(byIndex.Count == 0, "#305: scenarios pick party members by owner and give them back (no 'assign <index>', no host order by index)" + (byIndex.Count > 0 ? "; found: " + string.Join(", ", byIndex.ToArray()) : ""));
+        // #323 sweep: what a scenario opens or changes is put back by an "always" line (it runs after a skip too), and a
+        // travel is followed by a condition ("retry ... C expect-with-host"), not only by a fixed wait.
+        var leftOpen = new List<string>();
+        var closers = new[] {
+            new[] { "tb-set", "tb-set restore" }, new[] { "autopause-set", "autopause-set restore" }, new[] { "fullscreen", "fullscreen off if-open" },
+            new[] { "kingdom-enter", "kingdom-leave if-open" }, new[] { "sell-put", "close-trade" }, new[] { "mirror-give", "mirror-give" } };
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+        {
+            string name = Path.GetFileNameWithoutExtension(f);
+            string[] lines = File.ReadAllLines(f).Where(l => !l.StartsWith("#") && l.Trim().Length > 0).Select(l => l.Trim()).ToArray();
+            foreach (string[] pair in closers)
+                foreach (string side in new[] { "H", "C" })
+                    if (lines.Any(l => l.StartsWith(side + " " + pair[0] + " ")) && !lines.Any(l => l.StartsWith("always " + side + " " + pair[1])))
+                        leftOpen.Add(name + ": '" + side + " " + pair[0] + "' without 'always " + side + " " + pair[1] + "'");
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string[] w = lines[i].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                bool travel = w.Length > 2 && w[0] == "H" && w[1] == "goto-area" && w[2] != "list" || w.Length == 2 && w[0] == "H" && w[1] == "map-encounter";
+                if (travel && !lines.Skip(i + 1).Take(3).Any(l => l.StartsWith("retry ") && l.EndsWith(" C expect-with-host")))
+                    leftOpen.Add(name + ": '" + lines[i] + "' is not followed by 'retry <s> C expect-with-host'");
+            }
+        }
+        Check(leftOpen.Count == 0, "#323: scenarios put back what they open or change with 'always' lines, and wait for a travel with a condition" + (leftOpen.Count > 0 ? "; found: " + string.Join(", ", leftOpen.ToArray()) : ""));
         var open = NoScenarioYet.Where(kv => FeatureSwitches.Find(kv.Key) != null).ToList();
         Console.WriteLine("      #54: " + open.Count + " of " + FeatureSwitches.All.Count(s => !s.OptIn) + " feature switches have no scenario yet: " + string.Join("; ", open.Select(kv => kv.Key + " (" + kv.Value + ")").ToArray()));
     }

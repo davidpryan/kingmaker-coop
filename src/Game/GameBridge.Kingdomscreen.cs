@@ -84,7 +84,7 @@ namespace KingmakerCoop
 
         /// <summary>
         /// Test-bot actions (#268): kingdom-enter and kingdom-leave (host: the game's own calls of the world-map button
-        /// and the screen's exit), kingdom-loads [mark|at-most N] (client: the host's saves loaded and the kingdom holds;
+        /// and the screen's exit; "kingdom-leave if-open": not in the screens is ok, for a closing step), kingdom-loads [mark|at-most N] (client: the host's saves loaded and the kingdom holds;
         /// host: visits and returns without a save).
         /// </summary>
         string KingdomscreenBotAction(string[] w, Session session)
@@ -113,7 +113,7 @@ namespace KingmakerCoop
             if (LoadingProcess.Instance != null && LoadingProcess.Instance.IsLoadingInProcess) return "fail: still loading";
             if (w[0] == "kingdom-leave")
             {
-                if (!inScreens) return "fail: not in the kingdom screens (mode " + game.CurrentMode + ")";
+                if (!inScreens) return (w.Length > 1 && w[1] == "if-open" ? "ok: nothing to leave: " : "fail: ") + "not in the kingdom screens (mode " + game.CurrentMode + ")";
                 KingdomState k = KingdomState.Instance;
                 BlueprintAreaEnterPoint back = k != null ? k.ReturnPoint : null;
                 GameHelper.LeaveKingdomArea();

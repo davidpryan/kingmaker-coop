@@ -22,3 +22,4 @@ H fullscreen off
 wait 2
 C expect-host-activity none-or-away
 expect-instep 20
+always H fullscreen off if-open

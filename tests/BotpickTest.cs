@@ -61,8 +61,8 @@ static class BotpickTest {
             Check(steps[0] == "H pick mine 0" && steps[1] == "H assign {mine} C" && steps.Any(l => l.StartsWith("expect-instep ")) && steps.Last() == "always H assign {mine} {mine.owner}", name + ": gives member 0 to the client first (#305: picked, and given back at the end) and checks the copies are in step");
             if (name == "spawn-turns")
             {
-                int on = Array.IndexOf(steps, "H tb-set on"), spawn = Array.FindIndex(steps, l => l.StartsWith("H spawn enemy ")), kill = Array.FindIndex(steps, l => l.StartsWith("H kill-enemy")), back = Array.IndexOf(steps, "H tb-set restore");
-                Check(on >= 0 && steps.Contains("C tb-set on") && on < spawn && spawn < kill && kill < back && steps.Contains("C tb-set restore"), name + ": mode on (both copies) before the spawn, the kill before both copies' old setting is put back");
+                int on = Array.IndexOf(steps, "H tb-set on"), spawn = Array.FindIndex(steps, l => l.StartsWith("H spawn enemy ")), kill = Array.FindIndex(steps, l => l.StartsWith("H kill-enemy")), back = Array.IndexOf(steps, "always H tb-set restore");
+                Check(on >= 0 && steps.Contains("C tb-set on") && on < spawn && spawn < kill && kill < back && steps.Contains("always C tb-set restore"), name + ": mode on (both copies) before the spawn, the kill before both copies' old setting is put back (always, #323: after a skip too)");
                 Check(steps.Count(l => l == "C tb-end-mine") >= 2 && steps.Count(l => l == "H tb-end-mine") >= 2 && steps.Count(l => l == "C attack {mine}") == 2 && steps.Contains("expect-same order 3"), name + ": turns ended on both copies, two client attacks, the order compared");
             }
             else

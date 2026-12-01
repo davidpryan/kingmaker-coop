@@ -23,7 +23,7 @@ C camp-note expect host camping yes
 C move {member} 1 0
 wait 1
 C camp-note expect orders held 1
-H camp-stop
+always H camp-stop
 wait 5
 C camp-note expect Camp is over
 expect-instep 120

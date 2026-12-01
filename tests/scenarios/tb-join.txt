@@ -21,6 +21,6 @@ wait 20
 H tb-state
 C tb-state
 expect-same order 3
-H tb-set restore
-C tb-set restore
+always H tb-set restore
+always C tb-set restore
 always H assign {mine} {mine.owner}

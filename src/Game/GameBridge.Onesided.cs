@@ -25,6 +25,9 @@ namespace KingmakerCoop
     //
     // Bot actions:
     //   onesided [expect <n>]     the tracker's picture on this copy; with expect: fail unless exactly n units count
+    //   onesided after-save [repaired]  #323: after a load of the host's save for the unit the bot spawned and hid here:
+    //                             REPAIRED (the save brought it back) or EXCUSED (still there after loading); waits
+    //                             ("fail: waiting") until that load and two looks after it; "repaired": EXCUSED fails
     //   spawn-hide | spawn-show   this copy only: take the unit the bot last spawned out of the game / put it back
     //                             (UnitEntityData.IsInGame, a public property with a public setter in 2.1.7b);
     //                             makes a one-sided unit on purpose; spawn-show finds the hidden unit in
@@ -95,6 +98,17 @@ namespace KingmakerCoop
                 string text = "units on one copy only: " + _onesided.Count + " counted (" + _onesided.Value + "), " + _onesided.Waiting + " not settled yet, " + _onesided.Excused + " excused"
                     + (_onesided.Note != "" ? " [" + _onesided.Note + "]" : "") + "; settle " + _onesided.SettleSeconds.ToString("0") + " s; switch " + (FeatureSwitches.On(FeatureSwitches.Onesided) ? "on" : "off")
                     + (session != null ? "; saves asked for this: " + session.OneSidedSaves : "");
+                if (w.Length > 1 && w[1] == "after-save")   // #323
+                {
+                    string spawned = ""; bool? here = null;
+#if !COOP_STUBS
+                    spawned = _botspawnLastId;
+                    if (spawned != "") { UnitEntityData u = FindUnit(spawned); here = u != null && u.IsInGame; }
+#endif
+                    if (session == null) return "fail: no session";
+                    return Onesided.AfterSave(spawned, session.OneSidedSaves, session.MaxOneSidedSaves, session.OneSidedNotFixedBySave, _onesided.LooksSinceLoad,
+                        _onesided.Count, _onesided.Value, _onesided.NotFixedNow, _onesided.Note, here, w.Length > 2 && w[2] == "repaired");
+                }
                 int want;
                 if (w.Length > 2 && w[1] == "expect" && int.TryParse(w[2], out want))
                     return (_onesided.Count == want ? "ok: " : "fail: expected " + want + " counted; ") + text;

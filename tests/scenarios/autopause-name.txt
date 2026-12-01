@@ -25,6 +25,6 @@ H pick killer 2|1|any owned H
 H kill-enemy {killer}
 wait 4
 H unpause
-C autopause-set restore
-H autopause-set restore
+always C autopause-set restore
+always H autopause-set restore
 expect-instep 30

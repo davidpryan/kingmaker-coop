@@ -19,5 +19,5 @@ C vendor-price set 2 Oleg
 C buy
 wait 5
 expect-instep 30
-C vendor-price set 1 Oleg
+always C vendor-price set 1 Oleg
 always H assign {mine} {mine.owner}

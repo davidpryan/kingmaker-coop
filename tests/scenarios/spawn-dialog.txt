@@ -9,9 +9,9 @@
 #   alternatives among the blueprints that carry a plain click conversation and their own goods (see below):
 #   name parts first, then "any" (the first such blueprint by name). They are guesses until a run has printed the
 #   list: the answer of the first step names the blueprint taken, its conversation, and up to 12 others. The book
-#   peddler is left out (it did not stay on the host in the game, #179). AFTER THE FIRST RUN put one exact name
-#   there. If no blueprint is found, or the unit does not stay or offers nothing ("need talker"), the steps answer
-#   "skip: ..." and the rest is SKIPped, not failed.
+#   peddler is left out (it did not stay on the host in the game, #179). In the game run of 2026-11-30 a merchant
+#   qualified and both conversations ran (#206). If no blueprint is found, or the unit does not stay or offers
+#   nothing ("need talker"), the steps answer "skip: ..." and the rest is SKIPped, not failed.
 #   NO STORY EFFECTS: "vendor-plain-talker" takes only blueprints whose whole conversation was read by the bot
 #   (every cue, answer, check, sequence and page, shown today or not) and holds no game action other than opening
 #   the trade window and no alignment shift: it cannot set a flag, move a quest, give an item or start a fight.
