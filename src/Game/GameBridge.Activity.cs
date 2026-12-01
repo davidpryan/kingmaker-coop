@@ -15,7 +15,8 @@ namespace KingmakerCoop
     // false, so the pause sync never saw it. Every frame this copy's state is read (the two modes; which window from
     // an IFullScreenUIHandler subscriber, no Harmony hook; Application.isFocused) and handed to the session, which
     // puts it on the keep-alive ("act"). A client shows the host's on its light and once on screen when it lasts over
-    // 2 s. Report only: nothing is paused (step 3 of the issue, a mod-owned pause, is left for the owner to decide).
+    // 2 s. #251 (the owner's decision on step 3): the session pauses a client with a mod-owned pause while the host's
+    // world is stopped (Session.MenuPauseTick, game-free); this part only shows its line and offers the bot's checks.
     public partial class GameBridge
     {
         string _actWindow = "";        // the full-screen window last shown (an Activity code), "" after its hide
@@ -70,6 +71,16 @@ namespace KingmakerCoop
             if (w[0] == "activity")
                 return session == null ? "fail: no session" : "ok: mode=" + (Game.Instance != null ? Game.Instance.CurrentMode.ToString() : "none") + " here=" + (ActivityNow() == "" ? "none" : ActivityNow()) + " host=" + (session.HostActivity == "" ? "none" : session.HostActivity)
                     + " for " + session.HostActivitySeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s; light: " + session.SyncLight.Text;
+            if (w[0] == "menupause" || w[0] == "expect-menupause")
+            {
+                // #251: "menupause" (state), "expect-menupause on|off" (this copy's pause with the host's window is the mod's now, or not).
+                if (session == null || session.Mode != SessionMode.Client) return "fail: not a joined client";
+                string state = "menu pause " + (session.MenuPauseActive ? "on" : "off") + ", game paused " + (Game.Instance != null && Game.Instance.IsPaused ? "on" : "off")
+                    + ", host " + (session.HostActivity == "" ? "none" : session.HostActivity) + ", taken " + session.MenuPausesTaken + ", line: '" + session.MenuPauseNotice + "'";
+                if (w[0] == "menupause") return "ok: " + state;
+                bool want = w.Length > 1 && w[1] == "on";
+                return (session.MenuPauseActive == want ? "ok: " : "fail: expected menu pause " + (want ? "on" : "off") + "; ") + state;
+            }
             if (w[0] == "expect-host-activity")
             {
                 if (session == null || session.Mode != SessionMode.Client) return "fail: not a joined client";
@@ -123,13 +134,26 @@ namespace KingmakerCoop
         string ActivityBotAction(string[] w, Session session) { return null; }
 #endif
 
+        int _menuPauseShown;
+
+        /// <summary>#251, client: each new line about the pause with the host's window, once on screen.</summary>
+        void MenuPauseShow(Session session)
+        {
+            int serial = session.MenuPauseSerial;
+            if (serial == _menuPauseShown) return;
+            _menuPauseShown = serial;
+            if (session.MenuPauseNotice != "") FeedbackShow("Co-op: " + session.MenuPauseNotice, ScreenLines.Notice, "pause");   // a newer pause line takes a waiting one's place (#225)
+        }
+
         /// <summary>Every frame: this copy's activity to the session; a client shows the host's once on screen.</summary>
         void ActivityTick(Session session)
         {
             if (session == null || session.Mode == SessionMode.Offline) { _actNoticed = ""; return; }
             session.LocalActivity = ActivityNow();
             if (session.Mode != SessionMode.Client) return;
+            MenuPauseShow(session);   // #251
             string host = session.HostActivity;
+            if (session.MenuPauseActive) { _actNoticed = host; return; }   // #251: the pause line already says why
             if (host == "" || !Activity.StopsWorld(host)) { if (host == "") _actNoticed = ""; return; }
             bool over = Activity.IsGameOver(host);   // #215: said at once, and never held back by an earlier window's line
             if ((!over && session.HostActivitySeconds < ActivityNoticeAfter) || host == _actNoticed) return;
