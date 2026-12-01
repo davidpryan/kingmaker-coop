@@ -66,6 +66,8 @@ namespace KingmakerCoop
 
         readonly AbilTable _abilSent = new AbilTable();
         readonly Dictionary<string, string> _abilWanted = new Dictionary<string, string>();
+        /// <summary>#325: when each wanted line's unit was first missed here (Abil.GoneTooLong); kept in step with _abilWanted.</summary>
+        readonly Dictionary<string, double> _abilMissingSince = new Dictionary<string, double>();
         float _abilAt = -100f;
         int _abilMessages, _abilSet;
 
@@ -110,14 +112,14 @@ namespace KingmakerCoop
             float now = Time.realtimeSinceStartup;
             if (session.Mode == SessionMode.Client)
             {
-                if (!session.HostDecidesOutcomes) { _abilHostSends = false; _abilWanted.Clear(); return; }
+                if (!session.HostDecidesOutcomes) { _abilHostSends = false; _abilWanted.Clear(); _abilMissingSince.Clear(); return; }
                 if (now - _abilAt < (float)Abil.TickSeconds || !InGame) return;
                 _abilAt = now;
                 if (AbilOn && _abilWanted.Count > 0) AbilApplyWanted();
                 return;
             }
             _abilHostSends = false;
-            if (session.Mode != SessionMode.Host) { if (_abilSent.Count > 0) _abilSent.Forget(); _abilWanted.Clear(); return; }
+            if (session.Mode != SessionMode.Host) { if (_abilSent.Count > 0) _abilSent.Forget(); _abilWanted.Clear(); _abilMissingSince.Clear(); return; }
             if (!InGame || (!AbilDirty && now - _abilAt < (float)Abil.TickSeconds)) return;
             _abilAt = now; AbilDirty = false;
             var party = new HashSet<UnitEntityData>(Game.Instance.Player.ControllableCharacters);
@@ -151,15 +153,18 @@ namespace KingmakerCoop
             return true;
         }
 
-        /// <summary>Joined copy: set every unit the host named to the host's numbers; a line that is met and empty is dropped.</summary>
+        /// <summary>Joined copy: set every unit the host named to the host's numbers; a line that is met and empty is dropped,
+        /// and so is one whose unit has not been here for Abil.GoneSeconds (#325: it was looked up again every second).</summary>
         void AbilApplyWanted()
         {
             List<string> done = null;
+            double now = Time.realtimeSinceStartup;
             var damage = new int[Abil.Count]; var drain = new int[Abil.Count];
             foreach (var kv in _abilWanted)
             {
                 UnitEntityData unit = FindUnit(kv.Key);
                 bool drop = unit == null && kv.Value == "";
+                if (Abil.GoneTooLong(_abilMissingSince, kv.Key, unit != null, now)) drop = true;
                 if (unit != null && unit.Stats != null && unit.Stats.Attributes != null)
                 {
                     string before = AbilLine(unit);
@@ -185,7 +190,7 @@ namespace KingmakerCoop
                 }
                 if (drop) { if (done == null) done = new List<string>(); done.Add(kv.Key); }
             }
-            if (done != null) foreach (string id in done) _abilWanted.Remove(id);
+            if (done != null) foreach (string id in done) { _abilWanted.Remove(id); _abilMissingSince.Remove(id); }
         }
 
         /// <summary>

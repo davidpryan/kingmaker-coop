@@ -2370,8 +2370,14 @@ namespace KingmakerCoop
                 return;
             }
             if (PlayersRefuseExit(fromPlayer)) return;
-            var invariant = System.Globalization.CultureInfo.InvariantCulture;
-            Vector3 at = new Vector3(float.Parse(Value(v, "x"), invariant), float.Parse(Value(v, "y"), invariant), float.Parse(Value(v, "z"), invariant));
+            float ax, ay, az;
+            if (!CampNotes.TryReadPosition(v, out ax, out ay, out az))   // #325: answered, not the generic "Game message failed"
+            {
+                Log("Co-op: exit asked for by " + Session.PlayerName(fromPlayer) + " refused: its position is not a number");
+                Session.Refuse(fromPlayer, "exit not taken: the exit's position sent was not a number", new Dictionary<string, string> { { "kind", "exit" } });
+                return;
+            }
+            Vector3 at = new Vector3(ax, ay, az);
             // The same object on both machines: same scene id, or failing that the same place and destination.
             AreaTransition best = IdsFindExit(Value(v, "id"));
             float bestDistance = 3f;
@@ -3982,8 +3988,9 @@ namespace KingmakerCoop
                 CampnoteAnswer(fromPlayer, CampNotes.Refusal(ask));
                 return;
             }
-            var inv = CultureInfo.InvariantCulture;
-            var p = new Vector3(float.Parse(v["x"], inv), float.Parse(v["y"], inv), float.Parse(v["z"], inv));
+            float px, py, pz;
+            if (!CampNotes.TryReadPosition(v, out px, out py, out pz)) { Log("Co-op: player " + fromPlayer + " asks to camp, but the spot sent is not a position; refused"); CampnoteAnswer(fromPlayer, CampNotes.BadSpotRefusal); return; }   // #325
+            var p = new Vector3(px, py, pz);
             ask.InCombat = game.Player.IsInCombat;
             if (ask.InCombat) { Log("Player " + fromPlayer + " asks to camp, but the party is in combat"); CampnoteAnswer(fromPlayer, CampNotes.Refusal(ask)); return; }
             ask.BlockingMode = CampnoteBlockingMode(game);

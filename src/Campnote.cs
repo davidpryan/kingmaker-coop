@@ -49,6 +49,32 @@ namespace KingmakerCoop
             return null;
         }
 
+        /// <summary>The answer when the request's spot is missing a part or is not a number (#325).</summary>
+        public const string BadSpotRefusal = "fail: the camp spot sent was not a position";
+
+        /// <summary>
+        /// Reads a position sent as "x", "y", "z" (invariant culture, as both sides write it). False, with all three 0,
+        /// when a part is missing, not a number, or not finite: the caller answers with a refusal instead of throwing
+        /// (#325; camp.ask and exit used float.Parse). Game-free so both handlers and the tests share it.
+        /// </summary>
+        public static bool TryReadPosition(IDictionary<string, string> v, out float x, out float y, out float z)
+        {
+            x = y = z = 0f;
+            float a, b, c;
+            if (!Coordinate(v, "x", out a) || !Coordinate(v, "y", out b) || !Coordinate(v, "z", out c)) return false;
+            x = a; y = b; z = c;
+            return true;
+        }
+
+        static bool Coordinate(IDictionary<string, string> v, string key, out float f)
+        {
+            f = 0f;
+            string s;
+            return v != null && v.TryGetValue(key, out s) && s != null
+                && float.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f)
+                && !float.IsNaN(f) && !float.IsInfinity(f);
+        }
+
         /// <summary>The answer after the host tried to place the camp fire.</summary>
         public static string Placed(bool auto, bool fireFound, bool areaForbids)
         {

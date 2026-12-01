@@ -12,7 +12,7 @@ static class SpelltagTest {
     const string Book = "aaaabbbbccccddddeeeeffff00001111";
 
     public static int Run() {
-        try { Refs(); CastTags(); Slots(); Tables(); Customs(); Bad(); Picks(); Prep(); Plans(); Gate(); CustomPlans(); }
+        try { Refs(); CastTags(); Slots(); Tables(); Customs(); Bad(); Picks(); Prep(); Plans(); Gate(); CustomPlans(); Where(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "SPELLTAG PASSED" : "SPELLTAG: " + failed + " FAILED");
         return failed;
@@ -490,5 +490,17 @@ static class SpelltagTest {
         var parts = new List<string>();
         foreach (SlotAddr a in list) parts.Add(a.Encode());
         return string.Join(",", parts.ToArray());
+    }
+
+    /// <summary>#325: a joined copy that fails to find another player's cast says "this copy", the host keeps "on the host".</summary>
+    static void Where() {
+        string[] reasons = { "that spellbook is not on the host's character", "the ability it is a variant of is not on the host's character", "that spell is not there on the host",
+            "the slot prepared with that metamagic is used up on the host", "it is prepared on the host, but not with that metamagic", "that spell is not known on the host",
+            "it is neither a variant of that spell nor a conversion the host's spellbook offers for it", "that character or spellbook is not there on the host" };
+        foreach (string r in reasons) {
+            string c = Spelltag.WhereFound(r, false);
+            Check(Spelltag.WhereFound(r, true) == r && !c.Contains("host") && c.Contains("this copy"), "#325: '" + r + "' on a joined copy: '" + c + "'");
+        }
+        Check(Spelltag.WhereFound("the cast's spell tag could not be read", false) == "the cast's spell tag could not be read" && Spelltag.WhereFound(null, false) == null && Spelltag.WhereFound("", false) == "", "#325: a reason without a place, null or empty is left as it is");
     }
 }

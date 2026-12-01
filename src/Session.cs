@@ -2720,7 +2720,7 @@ namespace KingmakerCoop
             int[] ep;
             if (!_heldEpisode.TryGetValue(player.Id, out ep)) _heldEpisode[player.Id] = ep = new int[3];
             // #110: the same toggle switched again during the save: the newest state takes the place of the older one
-            if (_heldWhileSaving.RemoveAll(h => h.PlayerId == player.Id && SameHeldRequest(h.Msg, m)) > 0) ep[0]--;
+            ep[0] -= _heldWhileSaving.RemoveAll(h => h.PlayerId == player.Id && SameHeldRequest(h.Msg, m));   // #325: each one replaced, not just one
             if (_heldWhileSaving.Count >= HoldWhileSavingMax)
             {
                 ep[2]++; HeldDropped++;

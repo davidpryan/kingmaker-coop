@@ -106,7 +106,7 @@ namespace KingmakerCoop
             UnitEntityData unit = null;
             if (unitId != "")
             {
-                if (Session.OwnerOf(unitId) != fromPlayer) { _copyitemRefused++; Once("copyitem-owner-" + unitId, "Co-op: copy: a copy for " + unitId + " from player " + fromPlayer + " refused: not that player's character"); return; }
+                if (Session.OwnerOf(unitId) != fromPlayer) { CopyitemAnswer(fromPlayer, unitId, guid, false, "that character is not yours on the host (it may have just been handed over)", null); return; }   // #325: answered like the other refusals
                 unit = FindUnit(unitId);
                 if (unit == null) { CopyitemAnswer(fromPlayer, unitId, guid, false, "that character is not there on the host", null); return; }
             }

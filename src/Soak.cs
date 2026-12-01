@@ -618,7 +618,7 @@ namespace KingmakerCoop
             Append(file, "SOAK-END recovered=1 reason=" + why.Replace(' ', '_'));
             var all = lines.Concat(new[] { "SOAK-END recovered=1 reason=" + why.Replace(' ', '_') }).ToArray();
             var report = SoakReport.Build(all);
-            File.WriteAllLines(ResultFile(folder, id), new[] { "run " + id + " stopped early: " + why }.Concat(report).ToArray());
+            File.WriteAllLines(ResultFile(folder, id), LogScrub.CleanLines(new[] { "run " + id + " stopped early: " + why }.Concat(report)));   // #325
         }
     }
 
@@ -1003,8 +1003,8 @@ namespace KingmakerCoop
                 Say("run " + id + " refused: " + why);
                 try
                 {
-                    File.WriteAllText(Path.Combine(_folder, "done-" + id + "-" + _pid + ".txt"), "refused: " + why);
-                    File.WriteAllLines(SoakFiles.ResultFile(_folder, id), new[] { "run " + id + " refused: " + why, "FLAG refused: " + why });
+                    File.WriteAllText(Path.Combine(_folder, "done-" + id + "-" + _pid + ".txt"), LogScrub.Clean("refused: " + why));
+                    File.WriteAllLines(SoakFiles.ResultFile(_folder, id), LogScrub.CleanLines(new[] { "run " + id + " refused: " + why, "FLAG refused: " + why }));
                 }
                 catch (Exception) { }
                 return false;
@@ -1318,7 +1318,7 @@ namespace KingmakerCoop
             string[] progress = File.Exists(_soakFile) ? File.ReadAllLines(_soakFile) : new string[0];
             List<string> report = SoakReport.Build(progress);
             string head = completed ? summary : summary + " (" + reason + ")";
-            File.WriteAllLines(SoakFiles.ResultFile(_folder, _runId), new[] { head }.Concat(report).Concat(metrics).ToArray());
+            File.WriteAllLines(SoakFiles.ResultFile(_folder, _runId), LogScrub.CleanLines(new[] { head }.Concat(report).Concat(metrics)));   // #325
             Say("soak result: " + SoakFiles.ResultFile(_folder, _runId));
         }
 

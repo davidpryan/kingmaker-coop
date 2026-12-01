@@ -8,7 +8,7 @@ static class CampnoteTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[campnote] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Answers(); State(); Light(); NoteCache(); }
+        try { Answers(); State(); Light(); NoteCache(); Position(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "CAMPNOTE PASSED" : "CAMPNOTE: " + failed + " FAILED");
         return failed;
@@ -120,5 +120,19 @@ static class CampnoteTest {
         Check(p1 == "Camp" && ReferenceEquals(p1, p2) && made == 1, "#264: host: the phase's name is made once while the phase stays (" + made + " made)");
         Check(h.PhaseName(2, name) == "Sleep" && made == 2 && h.PhaseName(1, name) == "Camp" && made == 3, "#264: host: a changed phase is named again");
         Check(h.PhaseName(0, v => null) == "", "a name that comes back null is \"\"");
+    }
+
+    /// <summary>#325: camp.ask and exit read the sent position with TryParse and refuse a bad one instead of throwing.</summary>
+    static void Position()
+    {
+        float x, y, z;
+        var good = new System.Collections.Generic.Dictionary<string, string> { { "x", "1.5" }, { "y", "-2" }, { "z", "3E2" } };
+        Check(CampNotes.TryReadPosition(good, out x, out y, out z) && x == 1.5f && y == -2f && z == 300f, "#325: a position written with invariant culture is read");
+        Check(!CampNotes.TryReadPosition(new System.Collections.Generic.Dictionary<string, string> { { "x", "1" }, { "y", "2" } }, out x, out y, out z) && x == 0f && y == 0f && z == 0f, "#325: a missing part: false, all three 0");
+        Check(!CampNotes.TryReadPosition(new System.Collections.Generic.Dictionary<string, string> { { "x", "1,5" }, { "y", "2" }, { "z", "3" } }, out x, out y, out z), "#325: a comma decimal (another culture) is not taken");
+        Check(!CampNotes.TryReadPosition(new System.Collections.Generic.Dictionary<string, string> { { "x", "abc" }, { "y", "2" }, { "z", "3" } }, out x, out y, out z), "#325: not a number: false");
+        Check(!CampNotes.TryReadPosition(new System.Collections.Generic.Dictionary<string, string> { { "x", "NaN" }, { "y", "Infinity" }, { "z", "3" } }, out x, out y, out z), "#325: NaN or infinity: false");
+        Check(!CampNotes.TryReadPosition(new System.Collections.Generic.Dictionary<string, string> { { "x", null }, { "y", "2" }, { "z", "3" } }, out x, out y, out z) && !CampNotes.TryReadPosition(null, out x, out y, out z), "#325: a null value or no values: false, no throw");
+        Check(CampNotes.BadSpotRefusal.StartsWith("fail: "), "#325: the bad-spot answer is a refusal (" + CampNotes.BadSpotRefusal + ")");
     }
 }

@@ -1960,6 +1960,15 @@ namespace KingmakerCoop
             return sb.ToString();
         }
 
+        /// <summary>
+        /// #325: the lines of a test bot result file (autotest/result-*.txt, done-*), cleaned as the text logs are: its
+        /// "assign" answers and {host}/{client} lines name players, and game-run issues quote these files.
+        /// </summary>
+        public static string[] CleanLines(IEnumerable<string> lines)
+        {
+            return lines == null ? new string[0] : lines.Select(l => Clean(l)).ToArray();
+        }
+
         /// <summary>"Save my logs": a file's copy for the zip. .log and .txt cleaned; anything else (recordings, .bbx) as it is: the recorder hides names itself.</summary>
         public static byte[] ForBundle(string name, byte[] data)
         {

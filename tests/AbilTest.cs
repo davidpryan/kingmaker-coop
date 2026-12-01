@@ -10,7 +10,7 @@ static class AbilTest {
 
     public static int Run() {
         failed = 0;
-        try { Lines(); Table(); Switch(); }
+        try { Lines(); Table(); Switch(); Gone(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "ABIL PASSED" : "ABIL: " + failed + " FAILED");
         return failed;
@@ -63,5 +63,16 @@ static class AbilTest {
         FeatureSwitches.Set(FeatureSwitches.StatDamage, false);
         try { Check(Session.IsReportOnly("party.Valerie.abil") && !Session.IsReportOnly("party.Valerie.damage"), "switched off: the key is report-only (and only that key)"); }
         finally { FeatureSwitches.Set(FeatureSwitches.StatDamage, true); }
+    }
+
+    /// <summary>#325: a wanted line whose unit is not on this copy goes after Abil.GoneSeconds instead of being looked up for ever.</summary>
+    static void Gone() {
+        var missing = new Dictionary<string, double>();
+        Check(!Abil.GoneTooLong(missing, "wolf", false, 100) && missing.Count == 1, "first miss: noted, kept");
+        Check(!Abil.GoneTooLong(missing, "wolf", false, 100 + Abil.GoneSeconds - 1), "still missing under " + Abil.GoneSeconds + " s: kept");
+        Check(Abil.GoneTooLong(missing, "wolf", false, 100 + Abil.GoneSeconds), "missing for " + Abil.GoneSeconds + " s: dropped");
+        Check(!Abil.GoneTooLong(missing, "wolf", true, 200) && missing.Count == 0, "found again: no longer counted as missing");
+        Check(!Abil.GoneTooLong(missing, "wolf", false, 300) && !Abil.GoneTooLong(missing, "wolf", false, 300 + Abil.GoneSeconds - 1), "a unit that came back and left again starts afresh");
+        Check(!Abil.GoneTooLong(null, "x", false, 0) && !Abil.GoneTooLong(missing, null, false, 0), "no table or no id: never dropped, no throw");
     }
 }
