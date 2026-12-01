@@ -8,7 +8,7 @@ static class CampnoteTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[campnote] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Answers(); State(); Light(); }
+        try { Answers(); State(); Light(); NoteCache(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "CAMPNOTE PASSED" : "CAMPNOTE: " + failed + " FAILED");
         return failed;
@@ -91,5 +91,34 @@ static class CampnoteTest {
         r.Until(() => r.CG.GameMessages.Any(m => m.Contains(":" + CampNotes.PhaseTopic + ":")), 3);
         Check(r.CG.GameMessages.Any(m => m.Contains(":" + CampNotes.AnswerTopic + ":result=fail: the party is in combat")) && r.CG.GameMessages.Any(m => m.Contains(":" + CampNotes.PhaseTopic + ":phase=Sleep")),
             "camp.answer and camp.phase from the host reach the joined copy's game");
+    }
+
+    // #264: the camp's light note is read every frame on a joined copy; the host's phase name every frame while it camps.
+    static void NoteCache()
+    {
+        var n = new CampNotes();
+        Check(n.LightNote == "" && ReferenceEquals(n.LightNote, n.LightNote), "no camp: no note");
+        n.OnStart(1);
+        string a = n.LightNote;
+        Check(a == "the host is camping" && ReferenceEquals(a, n.LightNote), "#264: two reads without a change give the same string instance (" + a + ")");
+        n.OnPhase("Sleep", 2);
+        string b = n.LightNote;
+        Check(b == "the host is camping (sleeping)" && !ReferenceEquals(a, b) && ReferenceEquals(b, n.LightNote), "#264: a new phase makes a new note, kept again (" + b + ")");
+        n.OnPhase(new string("Sleep".ToCharArray()), 7);
+        Check(ReferenceEquals(b, n.LightNote), "#264: the heartbeat with the same phase keeps the instance");
+        n.OnPhase("Odd", 8);
+        Check(n.LightNote == "the host is camping", "a phase this build does not know: no words");
+        n.OnEnd(9);
+        Check(n.LightNote == "", "camp over: no note");
+        n.OnStart(10); n.OnEncounter(11);
+        Check(n.LightNote == "", "an ambush: no camp note");
+
+        var h = new CampNotes();
+        int made = 0;
+        Func<int, string> name = v => { made++; return v == 2 ? "Sleep" : "Camp"; };
+        string p1 = h.PhaseName(1, name), p2 = h.PhaseName(1, name);
+        Check(p1 == "Camp" && ReferenceEquals(p1, p2) && made == 1, "#264: host: the phase's name is made once while the phase stays (" + made + " made)");
+        Check(h.PhaseName(2, name) == "Sleep" && made == 2 && h.PhaseName(1, name) == "Camp" && made == 3, "#264: host: a changed phase is named again");
+        Check(h.PhaseName(0, v => null) == "", "a name that comes back null is \"\"");
     }
 }

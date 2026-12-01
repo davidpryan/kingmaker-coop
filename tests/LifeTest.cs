@@ -155,6 +155,34 @@ class LifeGame : RecoverFakeGame, IGame, ITravelGame
     public new int TakeLoot(string id, int count) { Note("TakeLoot"); return base.TakeLoot(id, count); }
 }
 
+/// <summary>#258: a LifeGame in a big fight: the snapshot lists Units units with realistic ids (36 characters), blueprint
+/// guids (32), party buffs always, and enemies in combat with their buffs and attack factions (about 35 KB encoded).</summary>
+class BusyLifeGame : LifeGame, IGame
+{
+    public int Units = 240, Enemies = 40;
+    public BusyLifeGame(string n) : base(n) { }
+    static string Id(string kind, int i) { return (kind + "-" + i.ToString("D4") + "-0000-0000-0000-000000000000").Substring(0, 36); }
+    static string Guid(int i) { return i.ToString("x8") + "0123456789abcdef0123456789ab".Substring(0, 24); }
+    public new List<UnitSnapshot> Snapshot()
+    {
+        var list = new List<UnitSnapshot>(Units);
+        for (int i = 0; i < Units; i++)
+        {
+            bool party = i < 6, enemy = !party && i < 6 + Enemies;
+            var u = new UnitSnapshot { UnitId = Id(party ? "party" : enemy ? "enemy" : "npc", i), X = i, Y = 0.5f, Z = -i, Damage = i % 17, BlueprintGuid = Guid(i), InCombat = party || enemy, FactionGuid = enemy ? Guid(9001) : "" };
+            if (party || enemy)
+            {
+                u.HasBuffs = true;
+                for (int b = 0; b < (party ? 8 : 4); b++) u.Buffs.Add(new BuffSnapshot { Guid = Guid(5000 + i * 10 + b), SecondsLeft = b * 6 });
+            }
+            if (enemy) { u.HasAttackFactions = true; u.AttackFactions.Add(Guid(9002)); u.AttackFactions.Add(Guid(9003)); }
+            if (i % 3 == 0) { u.HasVelocity = true; u.VX = 1; u.VZ = -1; }
+            list.Add(u);
+        }
+        return list;
+    }
+}
+
 /// <summary>A host and one client on a MemLink with lag, stepped on the simulated clock at their own frame rates.</summary>
 sealed class LifeRig
 {
@@ -169,10 +197,11 @@ sealed class LifeRig
     double _apartSince = -1;
     public Action EachTick;
 
-    public LifeRig(double lagEachWay = 0.05, double saveSeconds = 4, double loadSeconds = 10, int seed = 1)
+    public LifeRig(double lagEachWay = 0.05, double saveSeconds = 4, double loadSeconds = 10, int seed = 1, Func<string, LifeGame> make = null)
     {
-        HG = new LifeGame("h") { SaveSeconds = saveSeconds, LoadSeconds = loadSeconds };
-        CG = new LifeGame("c") { SaveSeconds = saveSeconds, LoadSeconds = loadSeconds };
+        if (make == null) make = n => new LifeGame(n);
+        HG = make("h"); HG.SaveSeconds = saveSeconds; HG.LoadSeconds = loadSeconds;
+        CG = make("c"); CG.SaveSeconds = saveSeconds; CG.LoadSeconds = loadSeconds;
         H = new Session(HG); C = new Session(CG);
         MemLink[] pair = MemLink.Pair();
         H.StartHost(new LagTransport(pair[0], lagEachWay, 0, 0, () => LifeGame.Clock, seed), "H", "hosting");
@@ -257,6 +286,9 @@ static class LifeTest
             simulated += SlowRejoin(true);
             simulated += SlowRejoin(false);
             simulated += HostAtMenu();
+            simulated += SlowLinkFight();                           // #258
+            simulated += SlowLinkSave(125 * 1024, 5, 100);          // #258: the researcher's limits (today: never)
+            simulated += SlowLinkSave(375 * 1024, 20, 65);          // #258 (today: 86 s)
             simulated += QuickReconnectTest.Run(Check);
             simulated += ReadySpacingTest.Run(Check);
             simulated += SavestreamTest.Run(Check);
@@ -626,6 +658,102 @@ static class LifeTest
         r.Step(10);
         Check(joined && during == 0, tag + "no game call on the loading client (" + (calls == "" ? "none" : calls) + ")");
         Check(r.C.Phase == SessionPhase.InStep && r.LostLines == 0, tag + "in step afterwards, nobody lost (" + r.C.Phase + ", " + r.LostLines + " lost lines)");
+        r.Stop();
+        return r.T;
+    }
+
+    // ---------------------------------------------------------------- #258: a link slower than the snapshot stream
+
+    /// <summary>A rig in a big fight whose host uploads at bytesPerSecond; snapshots handed to the link are counted.</summary>
+    static LifeRig SlowRig(double bytesPerSecond, out LagTransport hostLink, out Func<int> snapshotsSent)
+    {
+        var r = new LifeRig(lagEachWay: 0.03, make: n => new BusyLifeGame(n));
+        r.H.ReadySaveMinutes = 0; r.H.AutoSendSaves = false;
+        hostLink = (LagTransport)r.H.Net;
+        hostLink.BytesPerSecond = bytesPerSecond;
+        int sent = 0;
+        hostLink.Unreliable = payload => { if (payload.Length > 0 && payload[0] == (byte)MsgType.Snapshot) sent++; return false; };
+        snapshotsSent = () => sent;
+        return r;
+    }
+
+    /// <summary>
+    /// At 125 KB/s up, a big fight's snapshots (about 140 KB/s) are more than the link carries. The host's priority queue
+    /// to the client must stay bounded (snapshots are skipped while it is behind), a pause still arrives quickly, a
+    /// client that is loading or in another area gets no snapshots, and the host says so in its log.
+    /// </summary>
+    static double SlowLinkFight()
+    {
+        string tag = "h slow link (#258): ";
+        LagTransport link; Func<int> snaps;
+        LifeRig r = SlowRig(125 * 1024, out link, out snaps);
+        bool joined = r.Until(() => r.C.Welcomed && r.C.Phase == SessionPhase.InStep, 30);
+        int size = Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = r.HG.AreaId, Units = ((BusyLifeGame)r.HG).Snapshot(), HasClock = true }).Length;
+        long most = 0;
+        r.EachTick = () => most = Math.Max(most, link.PriorityBytesWaiting(1));
+        r.Step(60);
+        r.EachTick = null;
+        Check(joined && size > 25 * 1024, tag + "joined; one snapshot is " + (size / 1024) + " KB, four a second are more than the 125 KB/s link");
+        Check(most <= 2 * size + 16 * 1024, tag + "the priority queue to the client stays under two snapshots in a minute of fight (most " + (most / 1024) + " KB; it grew without end before)");
+        int behind; r.H.SnapshotsHeld.TryGetValue("behind", out behind);
+        Check(behind > 0 && r.HG.Logs.Any(l => l.Contains("snapshots not sent") && l.Contains("KB waiting")), tag + "snapshots are skipped while the link is behind (" + behind + "), and the log says so");
+        double sentAt = r.T;
+        r.HG.Paused = true;
+        bool paused = r.Until(() => r.CG.Paused, 10);
+        double delay = r.T - sentAt;
+        Check(paused && delay < 1.0, tag + "a pause sent in the middle of the fight reaches the client in " + delay.ToString("0.00") + " s");
+        r.HG.Paused = false; r.Until(() => !r.CG.Paused, 10);
+        Check(r.LostLines == 0 && r.C.Phase == SessionPhase.InStep, tag + "nobody is lost and the client is in step (" + r.C.Phase + ")");
+
+        // loading: none from the keep-alive that says so until it says it is back
+        r.CG.LoadFor(10);
+        r.Step(2.5);
+        int before = snaps();
+        r.Step(7);
+        int whileLoading = snaps() - before;
+        int loading; r.H.SnapshotsHeld.TryGetValue("loading", out loading);
+        r.Step(5);
+        Check(whileLoading == 0 && loading > 0, tag + "a client in a loading screen gets no snapshots (" + whileLoading + " sent, " + loading + " held back)");
+        // another area: none while its keep-alive names another area; they start again once it is back
+        ((FakeGame)r.CG).AreaId = "Elsewhere";
+        r.Step(2.5);
+        before = snaps();
+        r.Step(5);
+        int whileAway = snaps() - before;
+        int away; r.H.SnapshotsHeld.TryGetValue("elsewhere", out away);
+        ((FakeGame)r.CG).AreaId = r.HG.AreaId;
+        r.Step(2.5);
+        before = snaps();
+        r.Step(5);
+        int back = snaps() - before;
+        Check(whileAway == 0 && away > 0 && back > 5, tag + "a client in another area gets none (" + whileAway + " sent, " + away + " held back), and they come again once it is back (" + back + " in 5 s)");
+        r.Stop();
+        return r.T;
+    }
+
+    /// <summary>
+    /// The researcher's measurement on #258: a save handed out in a big fight over a slow upload. Before, at 125 KB/s
+    /// not one save byte left in an hour (the priority lane was never empty); at 375 KB/s a 20 MB save took 86 s.
+    /// </summary>
+    static double SlowLinkSave(double bytesPerSecond, int megabytes, double limitSeconds)
+    {
+        string tag = "h slow link (#258), " + (int)(bytesPerSecond / 1024) + " KB/s, " + megabytes + " MB save in a big fight: ";
+        LagTransport link; Func<int> snaps;
+        LifeRig r = SlowRig(bytesPerSecond, out link, out snaps);
+        bool joined = r.Until(() => r.C.Welcomed && r.C.Phase == SessionPhase.InStep, 30);
+        r.Step(10);
+        var bytes = new byte[megabytes * 1024 * 1024]; new Random(megabytes).NextBytes(bytes);
+        File.WriteAllBytes(Path.Combine(r.HG.SaveFolder, "Camp.zks"), bytes);
+        bytes = null;
+        int loadsBefore = r.CG.Loads;
+        double started = r.T;
+        r.H.SendLatestSave();
+        bool loaded = r.Until(() => r.CG.Loads > loadsBefore, limitSeconds + 5);
+        double took = r.T - started;
+        int held; r.H.SnapshotsHeld.TryGetValue("save", out held);
+        Check(joined && loaded && took <= limitSeconds, tag + "the client starts loading it within " + limitSeconds + " s (" + (loaded ? took.ToString("0.0") + " s" : "not within " + (limitSeconds + 5) + " s") + "; " + held + " snapshots held back for the save)");
+        r.Until(() => r.C.Phase == SessionPhase.InStep && r.CG.InGame, 60);
+        Check(r.LostLines == 0, tag + "nobody is lost (" + r.LostLines + " lost lines)");
         r.Stop();
         return r.T;
     }

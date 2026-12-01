@@ -15,6 +15,8 @@ namespace KingmakerCoop
     //   TablesTick     once a minute: a table with more than ModTables.Over (512) entries loses those older than
     //                  TablesKeepSeconds before its own newest entry. The longest rate limit in the parts is 60 s, so
     //                  the worst a trim can do is let one rate-limited log line come a second time.
+    //                  Also (#272): the per-unit keys of _saidOnce once it is past the bound, and the spent entries of
+    //                  _auditTries (last tried half an hour ago, no give-up window running).
     // Nothing here touches the game.
     public partial class GameBridge
     {
@@ -48,6 +50,9 @@ namespace KingmakerCoop
                 foreach (string id in stale) _lastTrace.Remove(id);
                 gone += stale.Count;
             }
+            // #272: one "said once" line per unit, and one try record per unit and buff, kept for the whole process
+            gone += ModTables.TrimOnce(_saidOnce, ModTables.UnitOnceKeyPrefixes);
+            gone += ModTables.TrimSpent(_auditTries, t => t.Last, t => t.GaveUpAt, now, TablesKeepSeconds, AuditRetryAfter);
             if (gone > 0) Log("Co-op: dropped " + gone + " old entr" + (gone == 1 ? "y" : "ies") + " from the mod's own rate-limit tables (" + TablesBrief(null) + ")");
         }
     }

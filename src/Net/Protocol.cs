@@ -270,6 +270,7 @@ namespace KingmakerCoop.Net
                         break;
                     case MsgType.Resync:
                         w.Write(m.Urgent);   // the client cannot play on (game-over screen): any save will do
+                        if (!string.IsNullOrEmpty(m.Text)) w.Write(m.Text);   // optional (#284): "fresh" = not the save kept ready; older readers stop before it
                         break;
                     case MsgType.Bot:
                         w.Write(m.Text ?? "");
@@ -419,6 +420,7 @@ namespace KingmakerCoop.Net
                         break;
                     case MsgType.Resync:
                         if (r.BaseStream.Position < r.BaseStream.Length) m.Urgent = r.ReadBoolean();
+                        if (r.BaseStream.Position < r.BaseStream.Length) m.Text = r.ReadString();
                         break;
                     case MsgType.Bot:
                         m.Text = r.ReadString();

@@ -560,7 +560,7 @@ namespace KingmakerCoop
             if (Mode != SessionMode.Offline) MoveOwnPhase(SessionPhase.Leaving, why);
             foreach (KeyValuePair<int, PhaseMachine> kv in _playerPhases.ToList()) MovePlayerPhase(kv.Key, kv.Value, SessionPhase.Leaving, "the session stopped");
             _playerPhases.Clear(); _reportedPhase.Clear(); _joining.Clear(); _saveDelivered.Clear();
-            _loadingHostSave = false; _phaseSent = "";
+            _loadingHostSave = false; _phaseSent = ""; _loadTimingDue = false; _sendWatch.Clear(); _sendSentAt.Clear(); _sendStartFor.Clear();
             ReleaseLoadPause();
             ReleaseMenuPause("the session ended");   // #251: never left paused for a host that is gone
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
@@ -582,6 +582,7 @@ namespace KingmakerCoop
             _welcomed = false;
             ResetRefusals();
             _playerArea.Clear(); _sentAliveArea = null; _orderNotSentLoggedAt = -1000; _otherAreaLoggedAt.Clear();
+            _snapSentAt.Clear(); _snapHeld.Clear(); SnapshotsHeld.Clear(); _snapHeldSaidAt = -1000;   // #258
             ResetTravel(); ArrivalSavesSent = TravelFollowsAsked = TravelFollowsDone = OrdersKeptFromOtherArea = 0; _ordersKeptSaidAt = -1000;   // #187
             _heldWhileSaving.Clear(); _heldEpisode.Clear();
             SaveStoreProblem = null; _saveFailedSaidAt.Clear();
@@ -781,7 +782,7 @@ namespace KingmakerCoop
                     if (_connToPlayer.Count > 0 && _game.InGame)
                     {
                         long fc = Framecost.Begin();
-                        ToPlayers(Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = _game.Snapshot(), HasClock = true, HostTime = _now, HostGameHours = SafeGameHours() }));
+                        SendSnapshots();   // #258: not to a player who is loading, elsewhere, behind, or getting a save
                         Framecost.End(Framecost.Snapshot, fc);
                     }
                 }
@@ -818,6 +819,68 @@ namespace KingmakerCoop
                 }
             }
             if (_saveQueue.Count == 0 && SaveNotice.StartsWith("Sending") && BulkQueued() == 0) SaveNotice = SaveNotice.Replace("Sending", "Sent");
+            if (_saveQueue.Count == 0 && _sendWatch.Count > 0) NoteSaveSent(lanes);   // #259
+        }
+
+        // ---------------------------------------------------------------- how long a save handoff takes (#259)
+        //
+        // One line each, on both copies, so a long wait in a real session can be put down to the connection, the size
+        // of the save or the game's own loading. Timed with a stopwatch, not the session clock: the session clock
+        // counts at most one second per frame, and a loading screen is one long frame.
+        // Host:   "Sending save ..." (as before); "Co-op: save sent to player <id>: <KB> KB in <s> s (<KB/s>)" once the
+        //         last piece has left this copy for that player; "<name> is back in the game after loading (<s> s after
+        //         the save was sent, <s> s in all)".
+        // Client: "Co-op: receiving the host's save (<KB> KB)"; "Host's save received: <n> bytes in <s> s (<KB/s>), ...";
+        //         "Co-op: the host's save loaded in <s> s (<s> s from its first piece to back in the game)".
+        // No player names are added (#79): the host names the player by id.
+
+        /// <summary>Tests: the wall clock in seconds that times save handoffs (null: a stopwatch).</summary>
+        public Func<double> TransferClock;
+        static readonly System.Diagnostics.Stopwatch _transferWatch = System.Diagnostics.Stopwatch.StartNew();
+        double TransferWall() { Func<double> c = TransferClock; try { if (c != null) return c(); } catch (Exception) { } return _transferWatch.Elapsed.TotalSeconds; }
+        double _sendStartedAt; long _sendBytes;                                    // host: the save being sent
+        readonly HashSet<int> _sendWatch = new HashSet<int>();                      // host: players whose "sent" line is still due
+        readonly Dictionary<int, double> _sendSentAt = new Dictionary<int, double>();   // host: player id -> when the last piece left for them
+        readonly Dictionary<int, double> _sendStartFor = new Dictionary<int, double>(); // host: player id -> when the save they wait for began to go
+        double _recvStartedAt, _recvEndedAt; long _recvBytes; bool _loadTimingDue;   // client
+
+        /// <summary>"1234 KB/s" for so many bytes in so many seconds; "at once" when no time could be measured.</summary>
+        public static string TransferRate(long bytes, double seconds)
+        {
+            if (seconds < 0.0005) return "at once";
+            return (bytes / 1024.0 / seconds).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " KB/s";
+        }
+
+        /// <summary>Seconds with one decimal, the same on every machine.</summary>
+        public static string Secs(double seconds) { return Math.Max(0, seconds).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture); }
+
+        static string Kb(long bytes) { return (bytes / 1024).ToString(System.Globalization.CultureInfo.InvariantCulture); }
+
+        /// <summary>Host: every save piece is out of the queue; a player whose lane is empty now has the whole save.</summary>
+        void NoteSaveSent(ISendLanes lanes)
+        {
+            double now = TransferWall();
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
+            {
+                int id = kv.Value.Id;
+                if (!_sendWatch.Contains(id) || (lanes != null && lanes.BulkBytesWaiting(kv.Key) > 0)) continue;
+                _sendWatch.Remove(id);
+                _sendSentAt[id] = now;
+                double took = now - _sendStartedAt;
+                _game.Log("Co-op: save sent to player " + id + ": " + Kb(_sendBytes) + " KB in " + Secs(took) + " s (" + TransferRate(_sendBytes, took) + ")");
+            }
+        }
+
+        /// <summary>Host: the timing part of "... is back in the game after loading" (empty when the save was not timed).</summary>
+        string ReadyTiming(int playerId)
+        {
+            double sentAt;
+            if (!_sendSentAt.TryGetValue(playerId, out sentAt)) return "";
+            double began;
+            if (!_sendStartFor.TryGetValue(playerId, out began)) began = sentAt;
+            _sendSentAt.Remove(playerId); _sendStartFor.Remove(playerId);
+            double now = TransferWall();
+            return " (" + Secs(now - sentAt) + " s after the save was sent, " + Secs(now - began) + " s in all)";
         }
 
         // ---------------------------------------------------------------- the save is streamed, not buffered (#154)
@@ -862,6 +925,7 @@ namespace KingmakerCoop
                 // Nothing more of this save is read. SaveEnd still goes out: the client's size check then rejects
                 // the short file, removes its partial copy and says so, instead of waiting for pieces that never come.
                 CloseSaveSource();
+                _sendWatch.Clear();   // #259: an incomplete save is not timed
                 SaveNotice = "Could not send save: " + HidePaths(ex.Message ?? ex.GetType().Name) + ". Send it again.";
                 _game.Log("Co-op: the save could not be read to the end while sending (" + HidePaths(ex.Message ?? ex.GetType().Name) + "); the players are told it is incomplete");
                 return _saveQueue.Dequeue();
@@ -880,6 +944,7 @@ namespace KingmakerCoop
         {
             CloseSaveSource();
             _saveQueue.Clear(); _saveBegun = false;
+            _sendWatch.Clear();
         }
 
         /// <summary>Client: forget the save being received, close its partial file and remove it.</summary>
@@ -903,6 +968,12 @@ namespace KingmakerCoop
             if (arrived && Mode == SessionMode.Client)
             {
                 _arrivedAt = _now; _settleDone = false; _resyncAnswerDue = 0; _loadingHostSave = false;
+                if (_loadTimingDue)
+                {
+                    _loadTimingDue = false;   // #259
+                    double now = TransferWall();
+                    _game.Log("Co-op: the host's save loaded in " + Secs(now - _recvEndedAt) + " s (" + Secs(now - _recvStartedAt) + " s from its first piece to back in the game)");
+                }
                 _storyDiffStreak = 0;
                 NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
                 // Just finished loading: take the host's pause state instead of pushing this game's own onto everyone.
@@ -1000,6 +1071,10 @@ namespace KingmakerCoop
 
                 case NetEventKind.Info:
                     Status = e.Text;
+                    break;
+
+                case NetEventKind.Note:   // #258: a transport's line for the log
+                    _game.Log(e.Text);
                     break;
 
                 case NetEventKind.Connected:
@@ -1238,13 +1313,15 @@ namespace KingmakerCoop
                     if (m.Text == RepairDataTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { OnRecoverMessage(m.Text, m.Values, player.Id, conn); break; }
                     if (m.Text == SaveFailedTopic) { NoteSaveFailed(player, m.Values); break; }
+                    if (m.Text == MarkTopic) { OnMarkMessage(m.Values, player.Id, conn); break; }   // #260
+                    if (m.Text == ClockTopic) { OnClockMessage(m.Values, player.Id, conn); break; }
                     if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
                     if (HeldGameTopics.ContainsKey(m.Text) && HoldWhileSaving(conn, player, m)) break;   // #106: a request, replayed once the save is written
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
                     break;
 
                 case MsgType.Ready:
-                    if (_awaitingReady.Remove(player.Id)) _game.Log(player.Name + " is back in the game after loading");
+                    if (_awaitingReady.Remove(player.Id)) _game.Log(player.Name + " is back in the game after loading" + ReadyTiming(player.Id));
                     break;
 
                 case MsgType.Bot:
@@ -1259,7 +1336,10 @@ namespace KingmakerCoop
                     _game.Log(player.Name + " asked for a fresh save");
                     _lastResync[player.Id] = _now;
                     StoryResyncs++;
-                    if (TrySendReadySave(player.Name, player.Id, "asked for a save")) break;
+                    // #284: a save asked for because of something that is not story (a unit only one copy has) must
+                    // be made now: the one kept ready is reused while the story is unchanged and predates that unit.
+                    if (m.Text != FreshSaveAsk && TrySendReadySave(player.Name, player.Id, "asked for a save")) break;
+                    if (m.Text == FreshSaveAsk) _game.Log("Co-op: " + player.Name + " asked for a freshly made save (not the one kept ready)");
                     RequestHandoff(player.Name + " asked to resync");
                     if (m.Urgent) { _newcomerWaiting = true; _needSave.Add(player.Id); }   // cannot play on: an existing save of this session beats waiting for a fight to end
                     break;
@@ -1297,6 +1377,7 @@ namespace KingmakerCoop
                     }
                     Status = "Joined";
                     _game.Log("Joined as player " + LocalId + (string.IsNullOrEmpty(m.Text) ? "" : " - " + m.Text));
+                    SendClockAsk();   // #260: both logs get the difference between the two UTC clocks
                     break;
 
                 case MsgType.Reject:
@@ -1389,6 +1470,8 @@ namespace KingmakerCoop
                     if (m.Text == TravelTopic) { OnTravelNote(m.Values); break; }   // #187
                     if (m.Text == MixedVersionsTopic) { OnMixedVersions(m.Values); break; }
                     if (m.Text == JoinAskTopic) { OnJoinAsked(m.Values); break; }   // #49
+                    if (m.Text == MarkTopic) { if (_welcomed) OnMarkMessage(m.Values, HostId, _hostConn); break; }   // #260
+                    if (m.Text == ClockTopic) { if (_welcomed) OnClockMessage(m.Values, HostId, _hostConn); break; }
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
                     break;
 
@@ -1411,6 +1494,8 @@ namespace KingmakerCoop
                     catch (Exception ex) { SaveStoreFailed(ex); break; }
                     _incomingSize = m.Size; _incomingBytes = 0; _incomingPercent = 0;
                     SaveNotice = "Receiving the host's save...";
+                    _recvStartedAt = TransferWall(); _recvBytes = m.Size; _loadTimingDue = false;   // #259
+                    _game.Log("Co-op: receiving the host's save (" + Kb(m.Size) + " KB)");
                     break;
 
                 case MsgType.SaveChunk:
@@ -1439,11 +1524,14 @@ namespace KingmakerCoop
                         File.Move(temp, target);
                         SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false;   // #51: stored again, automatic asks may resume
                         _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
-                        _game.Log("Host's save received: " + stored + " bytes, automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
+                        _recvEndedAt = TransferWall();
+                        _game.Log("Host's save received: " + stored + " bytes in " + Secs(_recvEndedAt - _recvStartedAt) + " s (" + TransferRate(stored, _recvEndedAt - _recvStartedAt) + "), automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
                         if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
                         {
+                            _loadTimingDue = true;   // #259
                             SaveNotice = "Loading the host's save..."; SavesLoaded++;
                             _loadingHostSave = true; _loadSeenOut = false; _loadStartedAt = _now;
+                            OneSidedSaveLoaded();   // #284
                         }
                         else
                         {
@@ -1651,6 +1739,8 @@ namespace KingmakerCoop
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = size, AutoLoad = true }));
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveEnd }));
                 _game.Log("Sending save '" + newest.Name + "' (" + size + " bytes) to " + to.Count + " player(s)" + (to.Count < _connToPlayer.Count ? " of " + _connToPlayer.Count : ""));
+                _sendStartedAt = TransferWall(); _sendBytes = size; _sendWatch.Clear();   // #259
+                foreach (int id in to) { _sendWatch.Add(id); _sendSentAt.Remove(id); _sendStartFor[id] = _sendStartedAt; }
                 _lastHandoffAt = _now;
                 _awaitingSince = _now;
                 _saveFor = to.Count < _connToPlayer.Count ? new HashSet<int>(to) : null;
@@ -2173,14 +2263,130 @@ namespace KingmakerCoop
         /// <summary>#156: entries in all of this session's own tables (the soak's mod.table_entries).</summary>
         public int TableEntries() { return ModTables.Entries(this); }
 
-        /// <summary>Write a numbered marker to the log, so the person testing can say "after marker 3 I looted the chest".</summary>
+        // ---------------------------------------------------------------- markers and clocks across copies (#260)
+        //
+        // Two computers' logs must line up after a session. A marker pressed on any copy is written into every copy's
+        // log under one name, "<player id>-<number>" (the presser's id; the host is 0), with the presser's UTC time and
+        // this copy's, so the same moment can be found in both logs and the clock difference read off. Offline, or
+        // before this copy is let in, the marker is the plain number and stays here. After joining, the client and the
+        // host swap one clock reading each (log.clock) and log the difference between their UTC clocks. The text log
+        // itself says its UTC offset at the top of each part (Logfile.ZoneLine). No player names (#79): ids only.
+
+        public const string MarkTopic = "log.mark", ClockTopic = "log.clock";
+        /// <summary>Tests: the UTC wall clock for markers and the clock exchange (null: DateTime.UtcNow).</summary>
+        public Func<DateTime> UtcClock;
+        /// <summary>The name of the marker written last here (pressed here or on another copy), e.g. "2-3"; null before any.</summary>
+        public string LastMarker { get; private set; }
+        int _markers;
+        static readonly long EpochTicks = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
+
+        long UtcMs()
+        {
+            DateTime now;
+            Func<DateTime> c = UtcClock;
+            try { now = c != null ? c() : DateTime.UtcNow; } catch (Exception) { now = DateTime.UtcNow; }
+            return (now.ToUniversalTime().Ticks - EpochTicks) / TimeSpan.TicksPerMillisecond;
+        }
+
+        /// <summary>"23:40:12.345Z" for milliseconds since 1970 (UTC).</summary>
+        public static string UtcText(long ms)
+        {
+            try { return new DateTime(EpochTicks + ms * TimeSpan.TicksPerMillisecond, DateTimeKind.Utc).ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + "Z"; }
+            catch (ArgumentOutOfRangeException) { return "?"; }
+        }
+
+        /// <summary>A marker's name in every log: "<player id>-<number>", or the plain number for one that stays on this copy.</summary>
+        public static string MarkerName(int playerId, int number)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            return playerId < 0 ? number.ToString(inv) : playerId.ToString(inv) + "-" + number.ToString(inv);
+        }
+
+        /// <summary>"+0.123 s" / "-1.500 s": signed seconds, the same on every machine.</summary>
+        public static string SignedSecs(double seconds) { return seconds.ToString("+0.000;-0.000;0.000", System.Globalization.CultureInfo.InvariantCulture) + " s"; }
+
+        static long ValueLong(Dictionary<string, string> v, string key, long fallback)
+        {
+            string text; long n;
+            if (v == null || !v.TryGetValue(key, out text) || !long.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n)) return fallback;
+            return n;
+        }
+
+        /// <summary>Write a marker to the log, so the person testing can say "after marker 2-3 I looted the chest". In a
+        /// session it is sent to the other copies too and lands in every log with the same name (#260).</summary>
         public int AddMarker()
         {
             _markers++;
-            _game.Log("=== MARKER " + _markers + " === (" + Mode + ", " + Status + ")");
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            bool shared = _net != null && (Mode == SessionMode.Host || (Mode == SessionMode.Client && _welcomed && LocalId >= 0));
+            int by = shared ? LocalId : -1;
+            long ms = UtcMs();
+            LastMarker = MarkerName(by, _markers);
+            _game.Log("=== MARKER " + LastMarker + " === (pressed here at " + UtcText(ms) + "; " + Mode + ", " + Status + ")");
+            if (shared)
+            {
+                var v = new Dictionary<string, string> { { "by", by.ToString(inv) }, { "n", _markers.ToString(inv) }, { "utc", ms.ToString(inv) } };
+                byte[] data = Protocol.Encode(new Message { Type = MsgType.Game, Text = MarkTopic, Values = v });
+                if (Mode == SessionMode.Host) ToPlayers(data);
+                else NetSend(_hostConn, data);
+            }
             return _markers;
         }
-        int _markers;
+
+        /// <summary>A marker pressed on another copy. Host: from a player (named by the connection, not by what it says),
+        /// written here and passed on to the other players. Client: from the host, for the host or another player.</summary>
+        void OnMarkMessage(Dictionary<string, string> v, int fromPlayer, int fromConn)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            int by = Mode == SessionMode.Host ? fromPlayer : (int)Math.Max(-1, Math.Min(int.MaxValue, ValueLong(v, "by", -1)));
+            long n = ValueLong(v, "n", -1), at = ValueLong(v, "utc", long.MinValue);
+            if (by < 0 || n < 1 || n > int.MaxValue) return;
+            long here = UtcMs();
+            LastMarker = MarkerName(by, (int)n);
+            _game.Log("=== MARKER " + LastMarker + " === (pressed by player " + by.ToString(inv) + (at == long.MinValue ? "" : " at " + UtcText(at) + " on its clock") + ", " + UtcText(here) + " here"
+                + (RoundTripSeconds >= 0 ? "; round trip " + Math.Round(RoundTripSeconds * 1000).ToString(inv) + " ms" : "") + ")");
+            if (Mode == SessionMode.Host)
+            {
+                var relay = new Dictionary<string, string> { { "by", by.ToString(inv) }, { "n", n.ToString(inv) } };
+                if (at != long.MinValue) relay["utc"] = at.ToString(inv);
+                ToPlayers(Protocol.Encode(new Message { Type = MsgType.Game, Text = MarkTopic, Values = relay }), fromConn);
+            }
+        }
+
+        /// <summary>Client, once let in: ask for the host's clock reading.</summary>
+        void SendClockAsk()
+        {
+            var v = new Dictionary<string, string> { { "t0", UtcMs().ToString(System.Globalization.CultureInfo.InvariantCulture) } };
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = ClockTopic, Values = v }));
+        }
+
+        /// <summary>Host: a player's clock reading; answered with the host's. Logged with the one-way difference
+        /// (which includes the delay on the way). Client: the answer; the offset is worked out as NTP does it.</summary>
+        void OnClockMessage(Dictionary<string, string> v, int fromPlayer, int fromConn)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            long t0 = ValueLong(v, "t0", long.MinValue), t1 = ValueLong(v, "t1", long.MinValue), now = UtcMs();
+            if (t0 == long.MinValue) return;
+            if (Mode == SessionMode.Host)
+            {
+                _game.Log("Co-op: clocks: player " + fromPlayer.ToString(inv) + "'s UTC clock read " + UtcText(t0) + " when it asked, " + UtcText(now) + " here on arrival (" + SignedSecs((now - t0) / 1000.0) + ", the delay on the way included)");
+                var answer = new Dictionary<string, string> { { "t0", t0.ToString(inv) }, { "t1", now.ToString(inv) } };
+                NetSend(fromConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = ClockTopic, Values = answer }));
+                return;
+            }
+            if (t1 == long.MinValue) return;
+            double offset, rtt;
+            ClockOffset(t0, t1, now, out offset, out rtt);
+            _game.Log("Co-op: clocks: the host's UTC clock is " + SignedSecs(offset) + " from this copy's (measured over a " + Math.Round(rtt * 1000).ToString(inv) + " ms round trip); host log time = this log's time " + SignedSecs(offset) + " + the difference in UTC offsets");
+        }
+
+        /// <summary>NTP's rule for one exchange: asked at t0 (here), answered at t1 (there), answer back at t2 (here), all in
+        /// ms. Offset in seconds is "there minus here"; the round trip is t2 - t0 (seconds, never negative).</summary>
+        public static void ClockOffset(long t0, long t1, long t2, out double offset, out double roundTrip)
+        {
+            offset = (t1 - (t0 + t2) / 2.0) / 1000.0;
+            roundTrip = Math.Max(0, t2 - t0) / 1000.0;
+        }
 
         /// <summary>Client: ask the host for a fresh save because this game has drifted.</summary>
         /// <param name="stuck">This copy cannot play on at all (for example its own game-over screen): the host may send
@@ -2198,18 +2404,24 @@ namespace KingmakerCoop
         }
 
         /// <summary>Client: ask the host for its save now, without trying a catch-up first.</summary>
-        public void SendResync(bool stuck = false, bool byHand = false)
+        public void SendResync(bool stuck = false, bool byHand = false) { SendResync(stuck, byHand, false); }
+
+        /// <summary>Resync message text (#284): the host makes a fresh save instead of sending the one kept ready.</summary>
+        public const string FreshSaveAsk = "fresh";
+
+        bool SendResync(bool stuck, bool byHand, bool fresh)
         {
-            if (Mode != SessionMode.Client || !_welcomed) return;
-            if (SaveAskStopped(byHand)) return;
-            if (!stuck && !Guards.Allow("save.ask")) { SaveNotice = "Not asking for the host's save again yet: it was asked for too often (guard)."; return; }
+            if (Mode != SessionMode.Client || !_welcomed) return false;
+            if (SaveAskStopped(byHand)) return false;
+            if (!stuck && !Guards.Allow("save.ask")) { SaveNotice = "Not asking for the host's save again yet: it was asked for too often (guard)."; return false; }
             if (_catchUp != CatchUpPhase.Idle) { _catchUp = CatchUpPhase.Idle; _game.Log("Co-op: catch-up abandoned; asking for the host's save instead"); }
-            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync, Urgent = stuck }));
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync, Urgent = stuck, Text = fresh ? FreshSaveAsk : "" }));
             SaveNotice = "Asked the host for a fresh save...";
             // Fix (thread "phases"): the automatic story check did not know about this request and could ask for a
             // second save while the first was still being made ("one save asked for twice"). Now both wait the same.
             _resyncAnswerDue = _now + ResyncAnswerSeconds;
             RefreshPhase();
+            return true;
         }
 
         // ---------------------------------------------------------------- belongings
@@ -3157,6 +3369,86 @@ namespace KingmakerCoop
         }
         double _ordersKeptSaidAt = -1000;
 
+        // ---------------------------------------------------------------- snapshots only where they can be used (#258)
+        //
+        // The host used to queue a full snapshot (20-37 KB in a fight) for every player four times a second, whatever
+        // the link still held. On a link slower than that stream every order, pause and keep-alive waited behind more
+        // and more stale snapshots, and a save sent meanwhile crawled (or, with the priority lane always busy, never
+        // left). A snapshot replaces the one before it, so one that cannot leave in time is worth nothing. Now a
+        // player gets none while their copy says it is loading or is in another area (the client would throw it away),
+        // none while more than one snapshot's worth is still waiting in the priority lane to them, and at most one
+        // every SnapshotDuringSaveSeconds (with nothing else waiting) while a save handed out to them is on its way, so
+        // the save gets the link. One log line per OtherAreaLogSeconds says what was held back.
+
+        /// <summary>Host: while a save handed out to a player is on its way to them, at most one snapshot this often.</summary>
+        public const double SnapshotDuringSaveSeconds = 2;
+        /// <summary>Host: snapshots held back since the session began, by reason (loading, elsewhere, behind, save).</summary>
+        public readonly Dictionary<string, int> SnapshotsHeld = new Dictionary<string, int>();
+        /// <summary>Host: snapshots held back in all since the session began.</summary>
+        public int SnapshotsHeldTotal { get { int n = 0; foreach (int v in SnapshotsHeld.Values) n += v; return n; } }
+        readonly Dictionary<int, double> _snapSentAt = new Dictionary<int, double>();   // host: connection -> when it last got a snapshot
+        readonly Dictionary<int, int> _snapHeld = new Dictionary<int, int>();           // host: connection -> held back since the last log line
+        double _snapHeldSaidAt = -1000;
+
+        /// <summary>Host: why the next snapshot is not sent to this player (null: send it). waiting: priority bytes still queued, -1 unknown.</summary>
+        string SnapshotHold(int conn, PlayerInfo player, long size, IPriorityBacklog backlog, ISendLanes lanes, out long waiting)
+        {
+            waiting = -1;
+            bool loading;
+            if (_connLoading.TryGetValue(conn, out loading) && loading) return "loading";
+            string theirs;
+            if (_playerArea.TryGetValue(player.Id, out theirs) && theirs != (_game.AreaId ?? "")) return "elsewhere";
+            if (size < 0) return null;   // the first pass, before the snapshot is made
+            if (backlog != null) waiting = backlog.PriorityBytesWaiting(conn);
+            // A save handed out to them and not yet through, as DerivePlayerPhase judges it (SendingSave). Steam's count
+            // of bulk bytes includes everything it holds, snapshots too, so it is only asked during such a handoff.
+            bool saving = _awaitingReady.Contains(player.Id) && !_saveDelivered.Contains(player.Id)
+                && ((_saveQueue.Count > 0 && (_saveFor == null || _saveFor.Contains(player.Id))) || (lanes != null && lanes.BulkBytesWaiting(conn) > 0));
+            if (saving)
+            {
+                double last;
+                if (waiting > 0 || (_snapSentAt.TryGetValue(conn, out last) && _now - last < SnapshotDuringSaveSeconds)) return "save";
+            }
+            if (waiting > size) return "behind";
+            return null;
+        }
+
+        /// <summary>Host: the snapshot to every player who can use it now; the game's snapshot is made only if someone gets it.</summary>
+        void SendSnapshots()
+        {
+            var net = Blackbox.Inner(_net);
+            var backlog = net as IPriorityBacklog;
+            var lanes = _net as ISendLanes;
+            byte[] data = null;
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
+            {
+                long waiting;
+                string why = SnapshotHold(kv.Key, kv.Value, -1, null, null, out waiting);
+                if (why == null)
+                {
+                    if (data == null) data = Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = _game.Snapshot(), HasClock = true, HostTime = _now, HostGameHours = SafeGameHours() });
+                    why = SnapshotHold(kv.Key, kv.Value, data.Length, backlog, lanes, out waiting);
+                }
+                if (why == null) { NetSend(kv.Key, data); _snapSentAt[kv.Key] = _now; continue; }
+                int n; SnapshotsHeld.TryGetValue(why, out n); SnapshotsHeld[why] = n + 1;
+                _snapHeld.TryGetValue(kv.Key, out n); _snapHeld[kv.Key] = n + 1;
+            }
+            if (_snapHeld.Count == 0 || _now - _snapHeldSaidAt < OtherAreaLogSeconds) return;
+            _snapHeldSaidAt = _now;
+            var parts = new List<string>();
+            foreach (KeyValuePair<int, int> kv in _snapHeld.OrderBy(x => x.Key))
+            {
+                PlayerInfo p;
+                if (!_connToPlayer.TryGetValue(kv.Key, out p)) continue;
+                long w = backlog != null ? backlog.PriorityBytesWaiting(kv.Key) : -1;
+                parts.Add("player " + p.Id + ": " + kv.Value + " held back" + (w >= 0 ? ", " + (w / 1024) + " KB waiting on the link" : ""));
+            }
+            _snapHeld.Clear();
+            if (parts.Count == 0) return;
+            string reasons = string.Join(", ", SnapshotsHeld.OrderBy(x => x.Key).Select(x => x.Key + " " + x.Value).ToArray());
+            _game.Log("Co-op: snapshots not sent in the last " + (int)OtherAreaLogSeconds + " s (" + string.Join("; ", parts.ToArray()) + "); since the start by reason: " + reasons);
+        }
+
         // ---------------------------------------------------------------- size check on every send (issue #67)
         //
         // The receiving transports (TCP and Steam) close the connection on a message over Protocol.MaxMessageBytes, so
@@ -3870,6 +4162,7 @@ namespace KingmakerCoop
             _connToPlayer.Remove(conn);
             _closedConns.Add(conn);
             _connLoading.Remove(conn);
+            _snapSentAt.Remove(conn); _snapHeld.Remove(conn);   // #258
             _peers.Remove(conn);
             double lastHeard;
             bool everHeard = _heardFrom.TryGetValue(conn, out lastHeard);
@@ -3894,6 +4187,7 @@ namespace KingmakerCoop
             _awaitingReady.Remove(gone.Id);   // do not hold the next save for someone who is not there
             _needSave.Remove(gone.Id);
             _joining.Remove(gone.Id); _reportedPhase.Remove(gone.Id); _playerArea.Remove(gone.Id); _saveDelivered.Remove(gone.Id);
+            _sendWatch.Remove(gone.Id); _sendSentAt.Remove(gone.Id); _sendStartFor.Remove(gone.Id);
             PhaseMachine gonePhase;
             if (_playerPhases.TryGetValue(gone.Id, out gonePhase)) { MovePlayerPhase(gone.Id, gonePhase, SessionPhase.Leaving, "left: " + how); _playerPhases.Remove(gone.Id); }
             _lastResync.Remove(gone.Id);
@@ -4287,6 +4581,7 @@ namespace KingmakerCoop
             _readySaving = false; _readyAsked = false; _readySkipSaid = false; _readyDueAt = -1; _readyAt = -1; _readyPath = null; _readyStory = null; _savingStory = null; _quietCasting.Clear();
             CatchUpsAsked = CatchUpsApplied = CatchUpsFixed = CatchUpFallbacks = ReadySavesMade = ReadySavesSent = DiffReportsWritten = 0;
             OneSidedSaves = 0; _oneSidedSaveAt = -100000; _oneSidedStopSaid = false;   // #194
+            _oneSidedAskedFor = null; _oneSidedNotFixed.Clear(); _oneSidedNotFixedSaid.Clear();   // #284
         }
 
         // ---- what the other copies are doing (thread "activity", issue #55 step 1)
@@ -4470,15 +4765,27 @@ namespace KingmakerCoop
         /// <summary>Client: something the host is doing that this copy does not show (its camp), for the light; "" takes it off.</summary>
         public void SetHostDoing(string key, string text)
         {
-            if (string.IsNullOrEmpty(text)) { if (_hostDoing.Count > 0) _hostDoing.Remove(key); }
-            else _hostDoing[key] = text;
+            if (string.IsNullOrEmpty(text)) { if (_hostDoing.Count > 0 && _hostDoing.Remove(key)) _hostDoingVersion++; return; }
+            string old;
+            if (_hostDoing.TryGetValue(key, out old) && string.Equals(old, text)) return;   // #264: called every frame with the same words
+            _hostDoing[key] = text;
+            _hostDoingVersion++;
         }
 
-        /// <summary>Client: what the host is doing turns a green light yellow and is named on it.</summary>
+        int _hostDoingVersion, _tintVersion = -1;
+        string _tintIn, _tintOut;
+
+        /// <summary>Client: what the host is doing turns a green light yellow and is named on it. The light is read every
+        /// frame; its words are joined again only when they or the host's doings changed (#264).</summary>
         SyncLightInfo HostDoingTint(SyncLightInfo light)
         {
             if (light.Level == 0 || Mode != SessionMode.Client || _hostDoing.Count == 0 || _hostLoading || !PhaseRules.IsJoined(_phase.Current)) return light;
-            return Light(Math.Max(2, light.Level), light.Text + " | " + string.Join(" | ", _hostDoing.Values));
+            if (_tintVersion != _hostDoingVersion || !string.Equals(_tintIn, light.Text))
+            {
+                _tintVersion = _hostDoingVersion; _tintIn = light.Text;
+                _tintOut = light.Text + " | " + string.Join(" | ", _hostDoing.Values);
+            }
+            return Light(Math.Max(2, light.Level), _tintOut);
         }
 
         /// <summary>Thread "guard": a paused automatic action turns a green light yellow and is named on it.</summary>
@@ -4771,6 +5078,17 @@ namespace KingmakerCoop
         bool OneSidedLastResort(string why)
         {
             if (_catchUpStill == null || !_catchUpStill.Contains(OneSidedKey) || !FeatureSwitches.On(FeatureSwitches.Onesided) || !AutoLoadSaves) return false;
+            string value; if (_lastMyDigest == null || !_lastMyDigest.TryGetValue(OneSidedKey, out value)) value = "?";
+            // #284: a unit that a load of the host's save has already left one-sided is not worth another load: said
+            // once, then left alone (the game layer excuses it from then on, so the state check stops counting it).
+            List<string> ids = OneSidedIds(_lastMyDigest);
+            if (ids.Count > 0 && ids.All(_oneSidedNotFixed.Contains))
+            {
+                string set = string.Join(",", ids.ToArray());
+                if (_oneSidedNotFixedSaid.Add(set))
+                    _game.Log("Co-op: a unit only one copy has (" + value + ") was still there after loading the host's save for it; a save cannot mend it, so none is asked for again (press 'Out of step?' if it matters)");
+                return true;
+            }
             if (!Onesided.MaySave(OneSidedSaves, MaxOneSidedSaves, _now, _oneSidedSaveAt, OneSidedSaveGapSeconds) || SaveStoreProblem != null || _incomingSave != null)
             {
                 if (!_oneSidedStopSaid && OneSidedSaves >= MaxOneSidedSaves)
@@ -4780,12 +5098,40 @@ namespace KingmakerCoop
                 }
                 return false;
             }
+            // A freshly made save (#284): the one kept ready predates the unit when only non-story values changed since.
+            if (!SendResync(false, false, true)) return false;
             OneSidedSaves++; _oneSidedSaveAt = _now;
-            string value; if (_lastMyDigest == null || !_lastMyDigest.TryGetValue(OneSidedKey, out value)) value = "?";
+            _oneSidedAskedFor = ids;
             _game.Log("Co-op: a unit that only one copy has is still there after catching up (" + value + "); asking for the host's save (" + OneSidedSaves + " of " + MaxOneSidedSaves + " for this reason)");
             RecoverReport("a save was asked for: a unit only one copy has outlasted a catch-up (" + value + ")", _lastHostDigest, _lastMyDigest);
-            SendResync(false);
             return true;
+        }
+
+        /// <summary>Report-only digest key (#284): the keys ("host:id" / "here:id") of the one-sided units that count now, comma-separated.</summary>
+        public const string OneSidedIdsKey = "info.units.oneSidedIds";
+        List<string> _oneSidedAskedFor;
+        readonly HashSet<string> _oneSidedNotFixed = new HashSet<string>();
+        readonly HashSet<string> _oneSidedNotFixedSaid = new HashSet<string>();
+
+        /// <summary>
+        /// Client (#284): the units ("host:id" / "here:id") a load of the host's save was made for. If one of them
+        /// is one-sided again afterwards, a save cannot mend it: the game layer excuses it, and no save is asked for it.
+        /// </summary>
+        public ICollection<string> OneSidedNotFixedBySave { get { return _oneSidedNotFixed; } }
+
+        static List<string> OneSidedIds(Dictionary<string, string> digest)
+        {
+            string ids;
+            if (digest == null || !digest.TryGetValue(OneSidedIdsKey, out ids) || string.IsNullOrEmpty(ids)) return new List<string>();
+            return ids.Split(',').Where(x => x != "").Distinct().ToList();
+        }
+
+        /// <summary>The host's save is being loaded: the units it was asked for are now the ones a load was tried for.</summary>
+        void OneSidedSaveLoaded()
+        {
+            if (_oneSidedAskedFor == null) return;
+            foreach (string id in _oneSidedAskedFor) _oneSidedNotFixed.Add(id);
+            _oneSidedAskedFor = null;
         }
 
         bool AutoCatchUpBusy()

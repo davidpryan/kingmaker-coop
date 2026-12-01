@@ -113,6 +113,7 @@ namespace KingmakerCoop
         float _markDeadline;
         int _resultsAtMark;
         bool _finishing;
+        readonly Dictionary<string, string> _vars = new Dictionary<string, string>();   // #253: what "pick" chose
         string _lastH, _lastC;         // newest result of a host step and of a client step (for expect-same)
 
         public string Status { get; private set; }
@@ -216,7 +217,7 @@ namespace KingmakerCoop
             string[] body = IsScenarioList(lines[0]) || soak ? lines.Skip(soak ? 1 : 0).ToArray() : lines.Skip(1).ToArray();
             ExpandScript(body.Length > 0 || soak ? body : DefaultScript.Split('\n'));
             if (soak) SoakAppend(SoakGenerator.Preamble());
-            _scenarioOrder.Clear(); _scenarioCounts.Clear(); _marks.Clear(); _markScenario = null; _finishing = false; _lastH = null; _lastC = null;
+            _scenarioOrder.Clear(); _scenarioCounts.Clear(); _marks.Clear(); _markScenario = null; _finishing = false; _lastH = null; _lastC = null; _vars.Clear();
             _step = 0; _passed = 0; _failed = 0; _skipped = 0; _skipScenarios.Clear(); _results.Clear(); _waitingReply = false; _loadAsked = false; _clientAnnounced = false; _checkStep = -1;
 
             if (_session.Mode == SessionMode.Host)
@@ -312,9 +313,13 @@ namespace KingmakerCoop
         /// <summary>#233: how long a refused save for the others holds the steps before they go on (real seconds).</summary>
         public const float SaveRefusedGraceSeconds = 15f;
         bool _saidRefused; float _saidHeldAt = -1000;
+        /// <summary>#252: how long the steps wait for the host's own loading screen before the run fails (bot seconds).</summary>
+        public static float HostLoadingHoldSeconds = 300f;
+        float _hostOutSince = -1, _lastStepsTick;
 
         void HostSteps()
         {
+            float sinceLastSteps = _clock - _lastStepsTick; _lastStepsTick = _clock;   // #252
             if (_markScenario != null) { PollMark(); return; }
             if (_soakPlan != null && !SoakHostTick()) return;   // thread "soak": samples, stop checks
             if (_waitingReply)
@@ -345,8 +350,23 @@ namespace KingmakerCoop
             }
 
             _inbox.Clear();
-            if (_game.InGame) _lastInGame = _clock;
-            else if (_clock - _lastInGame > 60) { Record(false, "the host has been out of the game for a minute before step " + _step); Finish(false); return; }
+            // #252: while the host itself is out of the game (its own loading screen after goto-area, a save loaded on the
+            // host) no step runs: it would hit the loading screen. A host loading screen of 1-2.5 minutes was seen with the
+            // window in the background. The steps are held up to HostLoadingHoldSeconds; a "wait" and a "retry" window do
+            // not count down meanwhile, so "wait 25" after a travel starts counting once the host is back. Past the limit
+            // the run fails and ends as before.
+            if (_game.InGame)
+            {
+                if (_hostOutSince >= 0) { Say("the host is back in the game after " + (_clock - _hostOutSince).ToString("0") + " s; step " + _step + " goes on"); _busySince = _clock; _quietSince = _clock; }
+                _hostOutSince = -1; _lastInGame = _clock;
+            }
+            else
+            {
+                if (_hostOutSince < 0) { _hostOutSince = _clock; Say("holding step " + _step + " (at most " + HostLoadingHoldSeconds.ToString("0") + " s): the host is loading or out of the game"); }
+                if (_clock - _lastInGame > HostLoadingHoldSeconds) { Record(false, "the host has been out of the game for " + HostLoadingHoldSeconds.ToString("0") + " s before step " + _step); Finish(false); return; }
+                if (sinceLastSteps > 0 && sinceLastSteps < 5) { _nextAt += sinceLastSteps; if (_retryStep == _step) _retryUntil += sinceLastSteps; }
+                return;
+            }
             if (_clock < _nextAt) return;
             // Never act while a save is on its way to the client or being loaded there: the step would hit a loading screen.
             // The players' phases also cover a player still loading after the host stopped waiting for their Ready
@@ -368,10 +388,18 @@ namespace KingmakerCoop
             if (_step >= _script.Count && !SoakRefill()) { _finishing = true; BeginMark(null); return; }
             if (_session.PlayerCount < 2) { Record(false, "the client left before step " + _step); Finish(false); return; }
 
-            string line = FillNames(_script[_step], _session.PlayerName(Session.HostId),
-                _session.Players.Where(p => p.Id != Session.HostId).Select(p => p.Name).FirstOrDefault());
+            string line = FillVars(FillNames(_script[_step], _session.PlayerName(Session.HostId),
+                _session.Players.Where(p => p.Id != Session.HostId).Select(p => p.Name).FirstOrDefault()));
             string[] w = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             string skipWhy;
+            // #253: "always <step>" runs even when an earlier step skipped the rest of its scenario (a give-back at the
+            // end: "always H assign {caster} {caster.owner}"). A line with a {name} that no "pick" filled is left out.
+            bool always = w.Length > 1 && w[0] == "always";
+            if (always)
+            {
+                w = w.Skip(1).ToArray(); line = string.Join(" ", w);
+                if (System.Text.RegularExpressions.Regex.IsMatch(line, @"\{[A-Za-z0-9_.]+\}")) { Say("step " + _step + " left out: " + line + " (nothing was picked for it)"); _step++; return; }
+            }
             bool retry = w[0] == "retry" && w.Length > 3 && (w[2] == "H" || w[2] == "C");
             if (retry)
             {
@@ -392,7 +420,7 @@ namespace KingmakerCoop
                 _step++;
                 return;
             }
-            if (w[0] != "scenario" && w[0] != "missing-scenario" && _skipScenarios.TryGetValue(ScenarioOf(_step), out skipWhy))
+            if (!always && w[0] != "scenario" && w[0] != "missing-scenario" && _skipScenarios.TryGetValue(ScenarioOf(_step), out skipWhy))
             {
                 // An earlier step of this scenario found nothing to act on in this save: its other steps are not run
                 // (they would fail on that alone); waits take no time.
@@ -478,8 +506,55 @@ namespace KingmakerCoop
                 _session.Assign(slot.UnitId, owner);
                 return "ok: " + slot.Name + " now belongs to " + _session.PlayerName(owner);
             }
+            if (w[0] == "pick")
+            {
+                // #253/#245: "pick <name> <who> [owned H|C]" chooses a party member by name (or index), optionally only
+                // among those a player controls, and later lines of the run say {name} for its party index and
+                // {name.owner} for H or C (who controlled it when picked: "H assign {name} {name.owner}" gives it back).
+                if (w.Length < 3 || (w.Length > 3 && (w.Length != 5 || w[3] != "owned" || (w[4] != "H" && w[4] != "C"))))
+                    return "fail: pick <name> <member|member|...|any> [owned H|C]";
+                int index; string why = PickMember(_session.Party, w[2], w.Length == 5 ? w[4] : null, out index);
+                if (index < 0) return "skip: " + why;
+                Net.PartySlot slot = _session.Party[index];
+                string owner = OwnerOfSlot(slot) == Session.HostId ? "H" : "C";
+                string scope = ScenarioOf(_step) + "|";
+                _vars[scope + w[1]] = index.ToString(); _vars[scope + w[1] + ".owner"] = owner;
+                return "ok: {" + w[1] + "} = " + index + " (" + slot.Name + ", controlled by " + _session.PlayerName(OwnerOfSlot(slot)) + ", " + owner + ")";
+            }
             if (w[0] == "handoff") { _session.RequestHandoff("the test asked for it"); return "ok: save requested"; }
             return PhaseAction(w, _session) ?? SoakAction(w) ?? _game.BotAction(w, _session);
+        }
+
+        int OwnerOfSlot(Net.PartySlot slot) { return _session.OwnerOf(slot.UnitId); }
+
+        /// <summary>
+        /// #253/#245: the party member "pick" means. <paramref name="wanted"/>: alternatives separated by '|', tried in
+        /// order; each is a party index, a name (exact, then contained, case ignored) or "any". <paramref name="owned"/>:
+        /// "H" only the host's characters, "C" only another player's, null any. Returns null and the index, or why not.
+        /// </summary>
+        string PickMember(List<Net.PartySlot> party, string wanted, string owned, out int index)
+        {
+            index = -1;
+            Func<int, bool> fits = i => owned == null || ((OwnerOfSlot(party[i]) == Session.HostId) == (owned == "H"));
+            foreach (string alt in wanted.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int n;
+                if (int.TryParse(alt, out n)) { if (n >= 0 && n < party.Count && fits(n)) { index = n; return null; } continue; }
+                for (int i = 0; i < party.Count && index < 0; i++) if (alt == "any" || string.Equals(party[i].Name, alt, StringComparison.OrdinalIgnoreCase)) if (fits(i)) index = i;
+                for (int i = 0; i < party.Count && index < 0; i++) if (party[i].Name != null && party[i].Name.IndexOf(alt, StringComparison.OrdinalIgnoreCase) >= 0) if (fits(i)) index = i;
+                if (index >= 0) return null;
+            }
+            return "no party member like '" + wanted + "'" + (owned == null ? "" : " controlled by " + (owned == "H" ? "the host" : "a joined player"))
+                + " (party: " + string.Join(", ", party.Select(p => p.Name + "=" + (OwnerOfSlot(p) == Session.HostId ? "H" : "C")).ToArray()) + ")";
+        }
+
+        /// <summary>#253: puts the values "pick" chose into a script line ({name}, {name.owner}); unknown tokens stay.</summary>
+        string FillVars(string line)
+        {
+            if (line == null || line.IndexOf('{') < 0) return line;
+            string scope = ScenarioOf(_step) + "|";   // a name holds only in the scenario that picked it
+            foreach (var kv in _vars) if (kv.Key.StartsWith(scope, StringComparison.Ordinal)) line = line.Replace("{" + kv.Key.Substring(scope.Length) + "}", kv.Value);
+            return line;
         }
 
         Net.PartySlot SlotFor(string unit)
