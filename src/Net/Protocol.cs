@@ -483,6 +483,9 @@ namespace KingmakerCoop.Net
                         c.AbilityGuid = r.ReadString();
                         c.SpellbookGuid = r.ReadString();
                         c.Index = r.ReadInt32();
+#if COOP_MUT
+                        if (Mut.On("proto_command_index_lost")) c.Index = 0;   // twin: one field of an order is lost on the way
+#endif
                         m.Command = c;
                         break;
                     }
@@ -558,6 +561,9 @@ namespace KingmakerCoop.Net
                     case MsgType.SaveEnd:
                         break;
                     default:
+#if COOP_MUT
+                        if (Mut.On("proto_unknown_type")) return m;   // twin: a message of an unknown type is read as if it were fine
+#endif
                         throw new InvalidDataException("Unknown message type " + (byte)m.Type);
                 }
                 return m;
@@ -600,6 +606,9 @@ namespace KingmakerCoop.Net
         static int ReadCount(BinaryReader r, int max)
         {
             int n = r.ReadInt32();
+#if COOP_MUT
+            if (Mut.On("proto_count_unbounded") && n >= 0) return n;   // twin: list lengths are not capped
+#endif
             if (n < 0 || n > max) throw new InvalidDataException("Bad list length " + n);
             return n;
         }

@@ -663,6 +663,9 @@ namespace KingmakerCoop
             // are decided by the host alone, whoever owns the unit.
             if (!isPartyMember || (cmd != null && cmd.HostDecided))
             {
+#if COOP_MUT
+                if (!Mut.On("local_hostdecided_client_runs"))   // twin: a client runs enemy orders and forced actions itself
+#endif
                 if (Mode == SessionMode.Client) { LastVerdict = "cancelled here: the host decides this"; return false; }
                 if (cmd != null && _connToPlayer.Count > 0) { byte[] decided = Protocol.Encode(new Message { Type = MsgType.Command, Command = cmd }); Blackbox.Input(_net, decided); ToPlayersInHostArea(decided); }
                 LastVerdict = cmd != null ? "host decides: run and sent" : "host decides: run, not a kind that is sent";
@@ -673,8 +676,14 @@ namespace KingmakerCoop
             if (cmd == null)
             {
                 LastVerdict = Mode == SessionMode.Host ? "run on host only: not a kind that is sent" : "cancelled here: not a kind that is sent, host only";
+#if COOP_MUT
+                if (Mut.On("local_unsynced_client_runs")) return true;   // twin: a client runs unsynced order kinds itself
+#endif
                 return Mode == SessionMode.Host;
             }
+#if COOP_MUT
+            if (!Mut.On("local_order_owner"))   // twin: any copy runs and sends orders for characters it does not control
+#endif
             if (OwnerOf(unitId) != LocalId) { LastVerdict = "cancelled here: belongs to " + PlayerName(OwnerOf(unitId)); return false; }
             if (Mode == SessionMode.Client && AreaMismatch) { NoteOrderNotSent(); return true; }   // #36: not into the host's other area
             if (Mode == SessionMode.Client) SendAreaIfChanged();   // #36: the host learns this copy's area before its order
@@ -721,6 +730,9 @@ namespace KingmakerCoop
             if (Mode == SessionMode.Offline || _net == null) return;
             try { HeldWhileSavingTick(); } catch (Exception ex) { _game.Log("Co-op: replaying orders held during a save failed: " + ex.Message); _heldWhileSaving.Clear(); }
 
+#if COOP_MUT
+            if (Mut.On("snap_other_area") && _latestSnapshot != null) _latestSnapshot.Area = _game.AreaId;   // twin: another area's snapshot is applied here
+#endif
             if (_latestSnapshot != null && _welcomed && _game.InGame && _latestSnapshot.Area == _game.AreaId)
             {
                 long fc = Framecost.Begin();
@@ -1068,6 +1080,9 @@ namespace KingmakerCoop
                 NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
                 // Just finished loading: take the host's pause state instead of pushing this game's own onto everyone.
                 _lastPaused = _hostPaused;
+#if COOP_MUT
+                if (!Mut.On("pause_arrival_pushes"))   // twin: a client arriving from loading pushes its own pause on everyone
+#endif
                 if (_game.Paused != _hostPaused) _game.Paused = _hostPaused;
                 return;
             }
@@ -1125,6 +1140,9 @@ namespace KingmakerCoop
         {
             _hostPaused = paused;
             if (!_game.InGame) return;
+#if COOP_MUT
+            if (Mut.On("menu_pause_others_unpause") && _menuPauseOwned && !paused) _menuPauseOwned = false;   // twin: an unpause from the others ends the menu pause
+#endif
             if (_menuPauseOwned)
             {
                 // #251: a pause from the others makes this copy's pause theirs (the host's window closing leaves it on);
@@ -1362,6 +1380,9 @@ namespace KingmakerCoop
 #if COOP_MUT
                     if (!(Mut.On("host_order_owner") && m.Command != null && !m.Command.HostDecided))   // twin: the owner is not checked
 #endif
+#if COOP_MUT
+                    if (!(Mut.On("host_order_hostdecided") && m.Command != null && OwnerOf(m.Command.UnitId) == player.Id))   // twin: a client may send a host-decided order
+#endif
                     if (m.Command == null || m.Command.HostDecided || OwnerOf(m.Command.UnitId) != player.Id)
                     {
                         _game.Log("Ignored order from " + player.Name + " for a character they do not control");
@@ -1370,6 +1391,9 @@ namespace KingmakerCoop
                     }
                     if (OrderFromOtherArea(player)) return;   // #36: neither run nor relayed
                     if (HoldWhileSaving(conn, player, m)) return;   // #23: replayed (and relayed) once the save is written
+#if COOP_MUT
+                    if (Mut.On("host_order_echo")) { if (_game.InGame) _game.Execute(m.Command); ToPlayers(Protocol.Encode(m)); break; }   // twin: the sender gets its own order back
+#endif
                     if (_game.InGame) _game.Execute(m.Command);
                     ToPlayers(Protocol.Encode(m), conn);
                     break;
@@ -1378,6 +1402,9 @@ namespace KingmakerCoop
                     // A player's own pause: from now on it is theirs, and the end of a loading pause leaves it alone.
                     if (m.Paused && _loadPauseOwned) { _loadPauseOwned = false; LoadPauseSay("Co-op: " + player.Name + " paused during the loading pause; the game stays paused until someone unpauses it"); }
                     NotePauseBy(player.Id, m.Paused);   // thread "whopaused" (#35): before ApplyPause, which changes the game
+#if COOP_MUT
+                    if (!Mut.On("pause_while_out_lost"))   // twin: a pause while the host saves is never applied on the host (#109)
+#endif
                     NotePauseWhileOut(player.Id, m.Paused);   // #109: applied on the host once it is back in the game
                     ApplyPause(m.Paused);
                     m.PlayerId = player.Id;
@@ -1428,12 +1455,18 @@ namespace KingmakerCoop
                 {
                     // A client thinks it has drifted too far: send everyone a fresh save, but not too often.
                     double last;
+#if COOP_MUT
+                    if (!Mut.On("save_resync_no_cooldown"))   // twin: every resync ask makes a save
+#endif
                     if (_lastResync.TryGetValue(player.Id, out last) && _now - last < ResyncCooldownSeconds) break;
                     _game.Log(player.Name + " asked for a fresh save");
                     _lastResync[player.Id] = _now;
                     StoryResyncs++;
                     // #284: a save asked for because of something that is not story (a unit only one copy has) must
                     // be made now: the one kept ready is reused while the story is unchanged and predates that unit.
+#if COOP_MUT
+                    if (Mut.On("save_fresh_uses_ready") && TrySendReadySave(player.Name, player.Id, "asked for a save")) break;   // twin: a fresh save is answered with the ready one (#284)
+#endif
                     if (m.Text != FreshSaveAsk && TrySendReadySave(player.Name, player.Id, "asked for a save")) break;
                     if (m.Text == FreshSaveAsk) _game.Log("Co-op: " + player.Name + " asked for a freshly made save (not the one kept ready)");
                     RequestHandoff(player.Name + " asked to resync");
@@ -1477,6 +1510,9 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Reject:
+#if COOP_MUT
+                    if (Mut.On("reject_keeps_rejoining")) { StopFor("the host refused this player"); Status = "Host refused: " + m.Text; Warnings.Add(Status); break; }   // twin: the automatic reconnect is not ended
+#endif
                     _game.Log("Co-op: the host refused this player: " + m.Text);
                     CancelRejoin();
                     StopFor("the host refused this player");
@@ -1506,6 +1542,9 @@ namespace KingmakerCoop
 
                 case MsgType.Pause:
                     if (!_welcomed) break;
+#if COOP_MUT
+                    if (Mut.On("pause_echo_ignored")) _pauseEchoes = 0;   // twin: a crossing pause from the host is applied (#35 order of events)
+#endif
                     if (_pauseEchoes > 0 && _now - _pauseSentAt > LagAllowance(PauseEchoSeconds, 2, 10)) _pauseEchoes = 0;   // a host that does not echo
                     if (_pauseEchoes > 0)
                     {
@@ -1544,6 +1583,9 @@ namespace KingmakerCoop
                     // Copy them now, or an urgent summary finds "story.flags" different and asks for a needless save.
                     try { SyncFlags(); } catch (Exception ex) { _game.Log("Story flag sync failed: " + ex); }
                     // In a conversation this copy is a few lines behind the host by design; judge the state afterwards.
+#if COOP_MUT
+                    if (Mut.On("digest_while_story_busy") && _incomingSave == null && _heldDigest == null) { CompareDigest(m.Values, m.Urgent, m); break; }   // twin: judged in a conversation
+#endif
                     if (_game.StoryBusy) { _heldDigest = m; _heldQuiet = 0; }
                     // While the host's save is still arriving, its summary already describes the state after that save
                     // (the save travels in the bulk lane and is overtaken by small messages): judge after loading.
@@ -1607,6 +1649,9 @@ namespace KingmakerCoop
 
                 case MsgType.SaveEnd:
                     if (_incomingSave == null) break;
+#if COOP_MUT
+                    if (!Mut.On("save_incomplete_loaded"))   // twin: a save with missing pieces is stored and loaded
+#endif
                     if (_incomingBytes != _incomingSize) { DropIncomingSave(); SaveNotice = "Save transfer was incomplete; ask the host to send it again."; break; }
                     try
                     {
@@ -2145,6 +2190,9 @@ namespace KingmakerCoop
             foreach (var kv in host)
             {
                 string here;
+#if COOP_MUT
+                if (!Mut.On("digest_report_only_counted"))   // twin: report-only values count as differences
+#endif
                 if (IsReportOnly(kv.Key))
                 {
                     // Report-only: shown with both values, never a difference, never a reload.
@@ -2152,6 +2200,9 @@ namespace KingmakerCoop
                     if (here != kv.Value) notes.Add(kv.Key + ": host=" + kv.Value + " here=" + here);
                     continue;
                 }
+#if COOP_MUT
+                if (!Mut.On("digest_unsettled_judged"))   // twin: a value that just changed is judged at once
+#endif
                 if (unsettled.Contains(kv.Key)) continue;   // changed too recently on one side to judge (see UnsettledKeys)
                 if (MixedVersions && !mine.ContainsKey(kv.Key))
                 {
@@ -2161,6 +2212,9 @@ namespace KingmakerCoop
                     continue;
                 }
                 checkedValues++;
+#if COOP_MUT
+                if (Mut.On("digest_missing_key_ignored") && !mine.ContainsKey(kv.Key)) continue;   // twin: a value missing here is not a difference
+#endif
                 if (!mine.TryGetValue(kv.Key, out here)) differences.Add(kv.Key + ": host=" + kv.Value + " here=(none)");
                 else if (here != kv.Value && !CloseEnough(kv.Key, kv.Value, here)) differences.Add(kv.Key + ": host=" + kv.Value + " here=" + here);
                 else continue;
@@ -2172,6 +2226,9 @@ namespace KingmakerCoop
             // lasted (unless the host says something just happened), and this game is not fresh from a loading screen.
             _storyDiffStreak = storyDiffers ? _storyDiffStreak + 1 : 0;
             if (!storyDiffers) { _fruitlessReloads = 0; ResetRepair(); if (_saveProblemIsLoad) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; } }   // #105: in step again (loaded by hand)
+#if COOP_MUT
+            if (Mut.On("digest_story_no_streak") && storyDiffers) _storyDiffStreak = 2;   // twin: one story difference asks for a save at once
+#endif
             bool kingdomHeld = KingdomHold(storyDiffers, storyKeys);   // #268
             if (storyDiffers && !kingdomHeld && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettle && _incomingSave == null && _now >= _resyncAnswerDue && SaveStoreProblem == null
                 && !TryRepair(storyKeys) && Guards.Allow("save.ask"))
@@ -2179,6 +2236,9 @@ namespace KingmakerCoop
                 _storyDiffStreak = 0;
                 _resyncAnswerDue = _now + ResyncAnswerSeconds;   // one request at a time: give the host's save time to be made and arrive
                 _arrivedAt = _now;   // do not ask again until this one has had time to arrive and load
+#if COOP_MUT
+                if (Mut.On("digest_no_fruitless_cap")) _fruitlessReloads = 0;   // twin: reloads that change nothing go on for ever
+#endif
                 if (_fruitlessReloads >= MaxFruitlessReloads)
                 {
                     // Loading the host's save has not removed the difference. Asking again would only loop.
@@ -2278,6 +2338,9 @@ namespace KingmakerCoop
             keys.Sort(StringComparer.Ordinal);
             string joined = string.Join(",", keys.ToArray());
             var cannot = keys.Where(k => patchable == null || !patchable.Contains(k) || _repairRefused.Contains(k)).ToList();
+#if COOP_MUT
+            if (Mut.On("repair_refused_retried")) cannot = keys.Where(k => patchable == null || !patchable.Contains(k)).ToList();   // twin: a key refused before is tried in place again
+#endif
             if (cannot.Count > 0)
             {
                 RepairSay("Co-op: " + string.Join(", ", cannot.ToArray()) + " cannot be corrected in place; loading the host's save instead");
@@ -2344,6 +2407,9 @@ namespace KingmakerCoop
         /// <summary>Client: the host's detail arrived. Apply it in place; keys refused here go straight to a save next time.</summary>
         void OnRepairData(Dictionary<string, string> v)
         {
+#if COOP_MUT
+            if (!Mut.On("repair_late_answer_applied"))   // twin: an answer nobody waits for is applied
+#endif
             if (_repairAskDue == 0) return;   // not asked for (or already given up): ignore
             _repairAskDue = 0;                // answered: the next check may ask again or fall back
             List<string> keys = RepairKeys(v);
@@ -2712,15 +2778,27 @@ namespace KingmakerCoop
         bool HoldWhileSaving(int conn, PlayerInfo player, Message m)
         {
             if (_replayingHeld || !FeatureSwitches.On(FeatureSwitches.SaveHold)) return false;
+#if COOP_MUT
+            if (Mut.On("held_never")) return false;   // twin: orders during a save are carried out at once (lost by the game)
+#endif
             // #104: a message that arrives while older ones from the same player are still held (the frame in which the
             // host is back from the save, before HeldWhileSavingTick has replayed them) is held behind them, so the
             // host and the other players carry out a player's orders in the order that player gave them.
             bool saving = !_game.InGame && _game.SaveInProgress;
+#if COOP_MUT
+            if (Mut.On("held_order_behind") && !saving) return false;   // twin: a new order overtakes the held ones (#104)
+#endif
             if (!saving && !_heldWhileSaving.Any(h => h.PlayerId == player.Id)) return false;
             int[] ep;
             if (!_heldEpisode.TryGetValue(player.Id, out ep)) _heldEpisode[player.Id] = ep = new int[3];
             // #110: the same toggle switched again during the save: the newest state takes the place of the older one
+#if COOP_MUT
+            if (!Mut.On("held_no_replace"))   // twin: on, off, on of one toggle are all replayed
+#endif
             ep[0] -= _heldWhileSaving.RemoveAll(h => h.PlayerId == player.Id && SameHeldRequest(h.Msg, m));   // #325: each one replaced, not just one
+#if COOP_MUT
+            if (!Mut.On("held_no_cap"))   // twin: no limit on held orders
+#endif
             if (_heldWhileSaving.Count >= HoldWhileSavingMax)
             {
                 ep[2]++; HeldDropped++;
@@ -2736,6 +2814,9 @@ namespace KingmakerCoop
 
         void RefuseHeld(int playerId, Message m, string why)
         {
+#if COOP_MUT
+            if (Mut.On("refusal_held_silent")) return;   // twin: an order dropped after a save is dropped without a word
+#endif
             if (m.Type == MsgType.Command && m.Command != null)
                 Refuse(playerId, "order not done: " + why, new Dictionary<string, string> { { "unit", m.Command.UnitId ?? "" }, { "kind", m.Command.Kind.ToString() }, { "target", m.Command.TargetUnitId ?? "" } });
             else if (m.Type == MsgType.Game)
@@ -2774,6 +2855,9 @@ namespace KingmakerCoop
                 {
                     PlayerInfo p;
                     bool still = _connToPlayer.TryGetValue(h.Conn, out p) && p.Id == h.PlayerId;
+#if COOP_MUT
+                    if (!Mut.On("held_reconnect_lost"))   // twin: held orders of a player who reconnected during the save are dropped (#162)
+#endif
                     if (!still && HeldForReconnected(h)) still = true;   // #162: the same player, back on a new connection during the save
                     int[] ep;
                     if (!_heldEpisode.TryGetValue(h.PlayerId, out ep)) _heldEpisode[h.PlayerId] = ep = new int[3];
@@ -2782,6 +2866,9 @@ namespace KingmakerCoop
                     if (!back && !stale) { keep.Add(h); continue; }
                     bool request = h.Msg.Type == MsgType.Game, areaBound;
                     bool anyArea = request && HeldGameTopics.TryGetValue(h.Msg.Text ?? "", out areaBound) && !areaBound;
+#if COOP_MUT
+                    if (!(Mut.On("held_area_ignored") && !stale))   // twin: an area-bound request is replayed in the new area
+#endif
                     if (anyArea ? !back : stale || h.Area == "" || h.Area != (_game.AreaId ?? ""))
                     {
                         ep[2]++; HeldDropped++;
@@ -2790,6 +2877,9 @@ namespace KingmakerCoop
                         continue;
                     }
                     _replayingHeld = true;
+#if COOP_MUT
+                    if (Mut.On("held_replay_twice")) { try { HostReceive(h.Conn, h.Msg); } catch (Exception) { } }   // twin: a held order is carried out twice
+#endif
                     try { HostReceive(h.Conn, h.Msg); ep[1]++; HeldReplayed++; }
                     catch (Exception ex) { ep[2]++; HeldDropped++; NoteHandlerFailure(h.Conn, h.Msg, ex); }   // #47: like a live message, the player stays
                     finally { _replayingHeld = false; }
@@ -2896,13 +2986,22 @@ namespace KingmakerCoop
             reason = reason.Length > 200 ? reason.Substring(0, 200) : reason;
             string key = playerId + "|" + reason;
             double at;
+#if COOP_MUT
+            if (!Mut.On("refusal_no_repeat_limit"))   // twin: the same refusal is sent again at once
+#endif
             if (_refusalSaidAt.TryGetValue(key, out at) && _now - at < RefusalRepeatSeconds) return false;
             List<double> times;
             if (!_refusalTimes.TryGetValue(playerId, out times)) _refusalTimes[playerId] = times = new List<double>();
             times.RemoveAll(t => _now - t >= RefusalWindowSeconds);
+#if COOP_MUT
+            if (!Mut.On("refusal_no_window_limit"))   // twin: no cap on refusals per window
+#endif
             if (times.Count >= RefusalsPerWindow) return false;
             if (!Guards.Allow("refusal", PlayerName(playerId))) return false;
             var v = detail != null ? new Dictionary<string, string>(detail) : new Dictionary<string, string>();
+#if COOP_MUT
+            if (Mut.On("refusal_no_detail")) v.Clear();   // twin: the refusal does not name the order, so the client cannot stop its copy
+#endif
             v["reason"] = reason;
             if (!SendGameTo(playerId, RefusedTopic, v)) return false;
             _refusalSaidAt[key] = _now; times.Add(_now);
@@ -2917,6 +3016,9 @@ namespace KingmakerCoop
             string who = slot != null && !string.IsNullOrEmpty(slot.Name) ? slot.Name : "that character";
             string reason = cmd.HostDecided ? "the host decides that for " + who
                 : "not your character: " + who + " is controlled by " + PlayerName(OwnerOf(cmd.UnitId));
+#if COOP_MUT
+            if (!Mut.On("refusal_not_yours_silent"))   // twin: an order for someone else's character is ignored without a word
+#endif
             Refuse(playerId, reason, new Dictionary<string, string> { { "unit", cmd.UnitId ?? "" }, { "kind", cmd.Kind.ToString() }, { "target", cmd.TargetUnitId ?? "" } });
         }
 
@@ -2925,6 +3027,9 @@ namespace KingmakerCoop
         {
             string reason;
             if (v == null || !v.TryGetValue("reason", out reason) || string.IsNullOrEmpty(reason)) return false;
+#if COOP_MUT
+            if (Mut.On("refusal_client_ignored")) return true;   // twin: the client passes the refusal on but does not keep or count it
+#endif
             bool repeat = reason == LastRefusal && _now - _lastRefusalAt < RefusalRepeatSeconds;
             LastRefusal = reason; _lastRefusalAt = _now; RefusalsReceived++;
             if (!repeat) _game.Log("Co-op: the host did not do what you asked: " + reason);
@@ -3220,6 +3325,9 @@ namespace KingmakerCoop
             _handoffTimer += dt;
             // Never stack saves: wait for players still loading the last one, and leave a gap between two.
             if (_awaitingReady.Count > 0 && _now - _awaitingSince > AwaitReadySeconds) _awaitingReady.Clear();
+#if COOP_MUT
+            if (Mut.On("save_handoff_no_wait_ready")) _awaitingReady.Clear();   // twin: a new save is sent while players still load the last
+#endif
             bool clear = _awaitingReady.Count == 0 && _now - _lastHandoffAt >= MinHandoffGapSeconds;
             if (_handoff == Handoff.Settling && _handoffTimer >= HandoffSettleSeconds && _saveQueue.Count == 0 && !clear)
                 SaveNotice = "A save for the others is due (" + _handoffReason + "); waiting for them to finish loading the last one.";
@@ -3644,6 +3752,9 @@ namespace KingmakerCoop
             bool loading;
             if (_connLoading.TryGetValue(conn, out loading) && loading) return "loading";
             string theirs;
+#if COOP_MUT
+            if (!Mut.On("snap_hold_elsewhere"))   // twin: snapshots go to a player in another area
+#endif
             if (_playerArea.TryGetValue(player.Id, out theirs) && theirs != (_game.AreaId ?? "")) return "elsewhere";
             if (size < 0) return null;   // the first pass, before the snapshot is made
             if (backlog != null) waiting = backlog.PriorityBytesWaiting(conn);
@@ -3651,11 +3762,17 @@ namespace KingmakerCoop
             // queued here, or (#332) bulk bytes not yet sent on by the network library; it is only asked during a handoff.
             bool saving = _awaitingReady.Contains(player.Id) && !_saveDelivered.Contains(player.Id)
                 && ((_saveQueue.Count > 0 && (_saveFor == null || _saveFor.Contains(player.Id))) || BulkUnsent(lanes, conn) > 0);
+#if COOP_MUT
+            if (!Mut.On("snap_hold_save"))   // twin: snapshots compete with a save on its way
+#endif
             if (saving)
             {
                 double last;
                 if (waiting > 0 || (_snapSentAt.TryGetValue(conn, out last) && _now - last < SnapshotDuringSaveSeconds)) return "save";
             }
+#if COOP_MUT
+            if (!Mut.On("snap_hold_behind"))   // twin: snapshots pile up behind a slow link (#295)
+#endif
             if (waiting > size) return "behind";
             return null;
         }
@@ -4283,6 +4400,9 @@ namespace KingmakerCoop
         string IdentityOf(int conn, Message m)
         {
             string verified;
+#if COOP_MUT
+            if (Mut.On("ident_claimed_key")) return Identity(m.PlayerKey, m.Text);   // twin: the key a joiner claims counts, not the Steam account
+#endif
             if (!_connPeerKey.TryGetValue(conn, out verified) || string.IsNullOrEmpty(verified)) return Identity(m.PlayerKey, m.Text);
             if (!string.IsNullOrEmpty(m.PlayerKey) && m.PlayerKey.Trim() != verified)
                 _game.Log("Co-op: connection " + conn + " claims another player key than the Steam account it comes from; the account counts");
@@ -4294,11 +4414,17 @@ namespace KingmakerCoop
         string AccountOf(int conn, string identity)
         {
             string verified;
+#if COOP_MUT
+            if (Mut.On("lobby_refusal_by_name")) return identity;   // twin: the refusal memory goes by name and key, not the Steam account (#306)
+#endif
             return _connPeerKey.TryGetValue(conn, out verified) && !string.IsNullOrEmpty(verified) ? "account:" + verified : identity;
         }
 
         bool MustAskHost(string identity)
         {
+#if COOP_MUT
+            if (Mut.On("lobby_never_ask")) return false;   // twin: a public lobby lets everyone in
+#endif
             if (!AskBeforeLettingIn) return false;
             if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers) return false;   // refused as full, nothing to ask
             return !_letInIdentities.Contains(identity) && !_departed.ContainsKey(identity) && !_playerKeys.ContainsValue(identity);
@@ -4308,6 +4434,9 @@ namespace KingmakerCoop
         {
             string account = AccountOf(conn, identity);
             double refusedAt;
+#if COOP_MUT
+            if (!Mut.On("lobby_refusal_forgotten"))   // twin: a refused player can ask again at once
+#endif
             if (_joinRefused.TryGetValue(account, out refusedAt) && _now - refusedAt < JoinRefusedRememberSeconds)
             {
                 RejectAsker(conn, JoinRefusedText);
@@ -4345,6 +4474,9 @@ namespace KingmakerCoop
             JoinAsk ask;
             if (Mode != SessionMode.Host || !_asking.TryGetValue(conn, out ask)) return false;
             _asking.Remove(conn);
+#if COOP_MUT
+            if (!Mut.On("lobby_letin_forgotten"))   // twin: a let-in joiner is parked and asked about again
+#endif
             _letInIdentities.Add(ask.Identity);
             _joinRefused.Remove(ask.Account);
             JoinsLetIn++;
@@ -4383,6 +4515,9 @@ namespace KingmakerCoop
 
         void JoinAskTick()
         {
+#if COOP_MUT
+            if (Mut.On("lobby_no_timeout")) return;   // twin: an unanswered joiner waits for ever
+#endif
             if (_asking.Count == 0) return;
             foreach (JoinAsk ask in _asking.Values.Where(a => _now - a.Since >= JoinAskSeconds).ToList())
             {
@@ -4502,6 +4637,9 @@ namespace KingmakerCoop
                 if (kv.Key == newConn || !_playerKeys.TryGetValue(kv.Value.Id, out other) || other != identity) continue;
                 double heard;
                 bool named = rejoinOf > 0 && kv.Value.Id == rejoinOf;
+#if COOP_MUT
+                if (Mut.On("rejoin_named_ignored")) named = false;   // twin: a reconnect that names its old player id is not trusted (#107)
+#endif
                 if (!named && _heardFrom.TryGetValue(kv.Key, out heard) && _now - heard < StaleCopySeconds) { kept = true; continue; }   // alive: another copy with the same name
                 DropPlayer(kv.Key, named ? "reconnected: their copy lost this connection" : "came back on a new connection");
                 _net.Disconnect(kv.Key);
@@ -4513,6 +4651,9 @@ namespace KingmakerCoop
         void GiveBackCharacters(PlayerInfo player, string identity)
         {
             List<string> units;
+#if COOP_MUT
+            if (Mut.On("rejoin_no_giveback")) return;   // twin: a player who comes back gets none of their characters
+#endif
             if (!_departed.TryGetValue(identity, out units)) return;
             _departed.Remove(identity);
             // #21: a character that is not in the party now (a companion left at the capital) is not handed out; it
@@ -4524,6 +4665,9 @@ namespace KingmakerCoop
                 _game.Log("Co-op: " + away.Count + " character(s) " + player.Name + " had before are not in the party now; still remembered for them");
             }
             List<string> back = units.Where(u => !away.Contains(u) && OwnerOf(u) == HostId).ToList();
+#if COOP_MUT
+            if (Mut.On("rejoin_giveback_taken")) back = units.Where(u => !away.Contains(u)).ToList();   // twin: characters the host handed to someone else are taken back too
+#endif
             foreach (string u in back) { _owners[u] = player.Id; _sentEquip.Remove(u); }
             if (back.Count == 0) return;
             _lobbyDirty = true;
@@ -4968,13 +5112,22 @@ namespace KingmakerCoop
                 {
                     // The player unpaused here: they play on. Nothing is sent (the others were never paused by this).
                     _menuPauseOwned = false; _menuPauseOverruled = true; _lastPaused = false;
+#if COOP_MUT
+                    if (Mut.On("menu_pause_overrule_ignored")) _menuPauseOverruled = false;   // twin: a player who unpaused is paused again at once
+#endif
                     MenuPauseSay("Co-op: Unpaused here while the host is " + Activity.Describe(act) + "; not pausing again until they close it");
                 }
                 else if (act != _menuPauseCode) { _menuPauseCode = act; MenuPauseLog("Co-op: still paused: the host is " + Activity.Describe(act)); }
                 return;
             }
+#if COOP_MUT
+            if (Mut.On("menu_pause_never")) return;   // twin: player 2 is not paused while the host is in a menu (#251)
+#endif
             if (_menuPauseOverruled || paused || _game.StoryBusy || HostActivitySeconds < MenuPauseAfter) return;
             _game.Paused = true;
+#if COOP_MUT
+            if (!Mut.On("menu_pause_sent"))   // twin: the menu pause is sent to everyone as a player's pause
+#endif
             _lastPaused = true;   // SyncPause: not this player's pause, not sent
             _menuPauseOwned = true; _menuPauseCode = act; MenuPausesTaken++;
             MenuPauseSay("Co-op: " + Activity.MenuPauseLine(act));
@@ -4983,6 +5136,9 @@ namespace KingmakerCoop
         /// <summary>#251: the pause with the host's window is let go; the game is unpaused if it is still the mod's pause.</summary>
         void ReleaseMenuPause(string why)
         {
+#if COOP_MUT
+            if (Mut.On("menu_pause_not_released")) return;   // twin: the pause taken for the host's menu is never let go
+#endif
             if (!_menuPauseOwned) return;
             _menuPauseOwned = false;
             bool undone = false;
@@ -5705,6 +5861,9 @@ namespace KingmakerCoop
             // not a change. Such a value is compared as it last was outside a fight.
             int inFight = CastingAsBeforeFight(now, _quietCasting, _readyStory);
             var changed = DigestDifferences(_readyStory, now).Select(KeyOf).ToList();
+#if COOP_MUT
+            if (Mut.On("save_ready_stale_sent")) changed.Clear();   // twin: an out-of-date ready save is sent
+#endif
             if (changed.Count > 0)
             {
                 _game.Log("Co-op: the save kept ready is out of date (" + string.Join(", ", changed.Take(6).ToArray()) + " changed since); making a fresh one");
@@ -5714,6 +5873,9 @@ namespace KingmakerCoop
             _game.Log("Co-op: " + playerName + " " + what + "; sending the one kept ready (made " + Math.Round((_now - _readyAt) / 60, 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + " min ago, story unchanged since"
                 + (inFight > 0 ? "; in a fight: spell slots and ability uses compared as they were before it" : "") + ") instead of making a new one");
             var only = new HashSet<int>(_joining) { playerId };
+#if COOP_MUT
+            if (Mut.On("save_ready_to_all")) only = null;   // twin: everyone loads the ready save, not only the newcomer (#37)
+#endif
             SendSaveFile(new FileInfo(_readyPath), only);
             if (_saveQueue.Count == 0) return false;   // could not be read: make a fresh one as before
             ReadySavesSent++;
@@ -5859,6 +6021,9 @@ namespace KingmakerCoop
         /// <summary>Client: false for a snapshot made before one already taken (it was overtaken on the way).</summary>
         bool SnapshotInOrder(Message m)
         {
+#if COOP_MUT
+            if (Mut.On("snap_out_of_order")) return true;   // twin: an older snapshot is applied after a newer one
+#endif
             if (!m.HasClock) return true;
             if (m.HostTime < _lastSnapshotHostTime && m.HostTime > _lastSnapshotHostTime - 5)
             {

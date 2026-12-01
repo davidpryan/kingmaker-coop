@@ -444,6 +444,9 @@ namespace KingmakerCoop.Net
                     if (peer != null && peer.Run != run) { Drop(peer, true); peer = null; }   // same account, restarted game
                     if (peer == null)
                     {
+#if COOP_MUT
+                        if (!(Mut.On("p2p_stranger_accepted") && _peers.Count < MaxPlayers))   // twin: a Steam user outside the lobby may connect
+#endif
                         if (_peers.Count >= MaxPlayers || !_steam.LobbyMembers(_lobby).Contains(from)) return;
                         peer = Register(from, run, now);
                     }
@@ -451,10 +454,16 @@ namespace KingmakerCoop.Net
                     Raw(from, KAccept, run, null);
                     return;
                 }
+#if COOP_MUT
+                if (!(Mut.On("p2p_old_run_accepted") && peer != null))   // twin: a packet of an earlier run of that game is read
+#endif
                 if (peer == null || peer.Run != run) return;      // stranger, or a leftover from an earlier run
             }
             else
             {
+#if COOP_MUT
+                if (!Mut.On("p2p_client_any_sender"))   // twin: a client reads packets from anyone
+#endif
                 if (from != _host || run != _myRun) return;
                 if (kind == KAccept)
                 {

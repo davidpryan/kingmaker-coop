@@ -319,6 +319,9 @@ namespace KingmakerCoop.Net
                         }
                         continue;
                     }
+#if COOP_MUT
+                    if (!Mut.On("tcp_frame_unbounded"))   // twin: a frame of any length is read
+#endif
                     if (len == 0 || len > Protocol.MaxMessageBytes) break;
                     var body = new byte[len];
                     if (!ReadExact(stream, body, len)) break;
