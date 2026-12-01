@@ -111,6 +111,7 @@ namespace KingmakerCoop
             if (Match(s, i, "true")) { i += 4; return new JNode { Kind = JKind.Bool, Text = "true" }; }
             if (Match(s, i, "false")) { i += 5; return new JNode { Kind = JKind.Bool, Text = "false" }; }
             if (Match(s, i, "null")) { i += 4; return new JNode { Kind = JKind.Null }; }
+            if (Match(s, i, "-Infinity")) { i += 9; return new JNode { Kind = JKind.Number, Text = "-Infinity" }; }   // #333: before the '-' of a number
             if (c == '-' || (c >= '0' && c <= '9'))
             {
                 int start = i;
@@ -121,7 +122,6 @@ namespace KingmakerCoop
             // Newtonsoft can write NaN and Infinity bare when FloatFormatHandling.Symbol is set; read them as numbers.
             if (Match(s, i, "NaN")) { i += 3; return new JNode { Kind = JKind.Number, Text = "NaN" }; }
             if (Match(s, i, "Infinity")) { i += 8; return new JNode { Kind = JKind.Number, Text = "Infinity" }; }
-            if (Match(s, i, "-Infinity")) { i += 9; return new JNode { Kind = JKind.Number, Text = "-Infinity" }; }
             throw new FormatException("unexpected character '" + c + "' at " + i);
         }
 
