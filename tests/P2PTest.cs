@@ -18,6 +18,18 @@ class FakeSteamHub
     public int MaxPacket = 250 * 1024;    // real Steam refuses reliable sends over 1 MB; smaller here to force splitting
     public int FailEvery = 0;             // every Nth send says "not now"
     public int Sends;
+
+    /// <summary>
+    /// Steam takes a member out of a lobby (they left, or their connection was lost: #256). As on real Steam, the
+    /// owner's leaving hands the lobby to the next member, and the last member's leaving deletes it.
+    /// </summary>
+    public void Remove(ulong lobby, ulong user)
+    {
+        List<ulong> m;
+        if (!Lobbies.TryGetValue(lobby, out m)) return;
+        m.Remove(user);
+        if (m.Count == 0) { Lobbies.Remove(lobby); Data.Remove(lobby); }
+    }
 }
 
 class FakeSteam : IP2PBackend
@@ -47,9 +59,12 @@ class FakeSteam : IP2PBackend
         _result = lobby;
     }
     public ulong LobbyResult { get { return _result; } }
-    public void LeaveLobby(ulong lobby) { List<ulong> m; if (_hub.Lobbies.TryGetValue(lobby, out m)) m.Remove(Id); }
-    public ulong LobbyOwner(ulong lobby) { return _hub.Lobbies[lobby].FirstOrDefault(); }
-    public List<ulong> LobbyMembers(ulong lobby) { List<ulong> m; return _hub.Lobbies.TryGetValue(lobby, out m) ? new List<ulong>(m) : new List<ulong>(); }
+    public void LeaveLobby(ulong lobby) { _hub.Remove(lobby, Id); Presence = ""; }   // real Steam: SteamBackend.LeaveLobby clears the presence too
+    // Real Steam's rules (ISteamMatchmaking, issue #256): only a member sees a lobby's members and owner; a non-member
+    // gets an empty list and owner 0. The owner is the first member left, so ownership moves when the owner leaves.
+    bool Member(ulong lobby, out List<ulong> m) { return _hub.Lobbies.TryGetValue(lobby, out m) && m.Contains(Id); }
+    public ulong LobbyOwner(ulong lobby) { List<ulong> m; return Member(lobby, out m) ? m[0] : 0; }
+    public List<ulong> LobbyMembers(ulong lobby) { List<ulong> m; return Member(lobby, out m) ? new List<ulong>(m) : new List<ulong>(); }
     public void SetLobbyData(ulong lobby, string k, string v) { _hub.Data[lobby][k] = v; }
     public string GetLobbyData(ulong lobby, string k) { string v; return _hub.Data.ContainsKey(lobby) && _hub.Data[lobby].TryGetValue(k, out v) ? v : ""; }
     public bool Send(ulong to, byte[] data)
@@ -146,7 +161,7 @@ static class P2PTest
         Check(b2g.Executed.Count == 1 && bg.Executed.Count == before, "the new run gets orders, the old run gets nothing more");
 
         // A drops out of the lobby without saying goodbye
-        hub.Lobbies[ht.LobbyId].Remove(2); Pump(host, b2);
+        hub.Remove(ht.LobbyId, 2); Pump(host, b2);
         Check(host.Players.Count == 2 && host.OwnerOf("u-amiri") == Session.HostId && host.LeaveNotice.Contains("Alice left the session") && host.LeaveNotice.Contains("Amiri"), "a player who vanishes from the lobby is dropped and their character returns to the host, with a notice (" + host.LeaveNotice + ")");
 
         // wrong kind of lobby, and no lobby at all
@@ -232,12 +247,110 @@ static class P2PTest
 
         // host leaves
         host.Stop(); Pump(b2);
-        Check(b2.Mode == SessionMode.Offline && !hub.Lobbies[ht.LobbyId].Contains(1) && b2.LeaveNotice.StartsWith("The host left the session") && !b2.Rejoining, "host leaving closes the session and leaves the lobby; its goodbye arrives before Steam's (" + b2.LeaveNotice + ")");
+        Check(b2.Mode == SessionMode.Offline && !(hub.Lobbies.ContainsKey(ht.LobbyId) && hub.Lobbies[ht.LobbyId].Contains(1)) && b2.LeaveNotice.StartsWith("The host left the session") && !b2.Rejoining, "host leaving closes the session and leaves the lobby; its goodbye arrives before Steam's (" + b2.LeaveNotice + ")");
 
+        LobbyOwnerMoves();
         ModVersions();
         JoinAsks();
         Console.WriteLine(failed == 0 ? "P2P ALL PASSED" : "P2P " + failed + " FAILED");
         return failed;
+    }
+
+    // ---------------------------------------------------------------- issues #256 and #257: the lobby's owner is not always the host
+    static void PumpUntil(Func<bool> done, int rounds, params Session[] s) { for (int i = 0; i < rounds && !done(); i++) Pump(s); }
+
+    /// <summary>The lobby a user's "Join Game" presence names (what SteamBackend.FriendLobby reads), 0 if none.</summary>
+    static ulong PresenceLobby(FakeSteamHub hub, ulong user)
+    {
+        FakeSteam u; ulong lobby;
+        if (!hub.Users.TryGetValue(user, out u) || !u.Presence.StartsWith("+connect_lobby ")) return 0;
+        return ulong.TryParse(u.Presence.Substring(15), out lobby) ? lobby : 0;
+    }
+
+    static Session Rejoiner(FakeSteamHub hub, FakeSteam me, ulong lobby, string name, out P2PRejoin rejoin)
+    {
+        var s = new Session(new FakeGame("p2p-own-" + name)) { RejoinFirstSeconds = 0.5, RejoinEverySeconds = 2 };
+        var r = new P2PRejoin(() => me, id => PresenceLobby(hub, id), "TestMod", "", lobby);
+        rejoin = r;
+        s.Join(r.First(), name, "Joining...", r.Next, "the Steam lobby " + lobby);
+        return s;
+    }
+
+    static void LobbyOwnerMoves()
+    {
+        // The fake follows real Steam: a non-member sees no members and no owner; the owner's leaving moves ownership.
+        {
+            var hub = new FakeSteamHub();
+            var x = new FakeSteam(hub, 21); var y = new FakeSteam(hub, 22); var z = new FakeSteam(hub, 23);
+            x.CreateLobby(8); ulong l = x.LobbyResult; y.JoinLobby(l);
+            Check(z.LobbyMembers(l).Count == 0 && z.LobbyOwner(l) == 0 && y.LobbyOwner(l) == 21 && y.LobbyMembers(l).Count == 2, "fake Steam: only members see a lobby's members and owner");
+            hub.Remove(l, 21);
+            Check(y.LobbyOwner(l) == 22 && x.LobbyOwner(l) == 0 && x.LobbyMembers(l).Count == 0, "fake Steam: the owner's leaving hands the lobby to the next member, and the one taken out sees nothing");
+            y.LeaveLobby(l);
+            Check(!hub.Lobbies.ContainsKey(l), "fake Steam: the last member's leaving deletes the lobby");
+        }
+
+        // #257: a joiner does not take just anyone for the host
+        {
+            var hub = new FakeSteamHub();
+            var hs = new FakeSteam(hub, 31); var ps = new FakeSteam(hub, 32); var qs = new FakeSteam(hub, 33);
+            ps.CreateLobby(8); ulong l = ps.LobbyResult; hub.Data[l]["mod"] = "TestMod";   // a lobby a player (32) owns: the host is not in it
+            var t1 = P2PTransport.Join(qs, l, "TestMod", "", 31); var q1 = new Session(new FakeGame("p2p-own-q1")); q1.Join(t1, "Quin", "Joining..."); Pump(q1);
+            Check(q1.Mode == SessionMode.Offline && q1.Status.Contains("the host is not in that Steam lobby any more") && t1.HostSteamId == 0, "#257: a reconnect that finds another player owning the lobby gives up that attempt (" + q1.Status + ")");
+            var t2 = P2PTransport.Join(ps, l, "TestMod"); var p1 = new Session(new FakeGame("p2p-own-p1")); p1.Join(t2, "Pia", "Joining..."); Pump(p1);
+            Check(p1.Mode == SessionMode.Offline && p1.Status.Contains("not in that Steam lobby") && t2.HostSteamId == 0, "#257: a joiner that is the lobby's owner itself does not take itself for the host (" + p1.Status + ")");
+            hs.CreateLobby(8); ulong hl = hs.LobbyResult; hub.Data[hl]["mod"] = "TestMod";   // the host's lobby, but its game does not answer
+            var t3 = P2PTransport.Join(qs, hl, "TestMod"); var q3 = new Session(new FakeGame("p2p-own-q3")); q3.Join(t3, "Quin", "Joining..."); Pump(q3);
+            Check(t3.HostSteamId == 0, "#257: the owner's id is not taken as the host's until the host has answered");
+            q3.Stop();
+        }
+
+        // #257: the host's game crashes with two players in the lobby; ownership moves to a player; the host comes back with a new lobby
+        {
+            var hub = new FakeSteamHub();
+            var hs = new FakeSteam(hub, 41); var as_ = new FakeSteam(hub, 42); var bs = new FakeSteam(hub, 43);
+            var host = new Session(new FakeGame("p2p-own-h")) { AutoSendSaves = false };
+            var ht = P2PTransport.Host(hs, "TestMod"); host.StartHost(ht, "Hosty", "Opening..."); Pump(host);
+            ulong old = ht.LobbyId;
+            P2PRejoin ar, br;
+            var a = Rejoiner(hub, as_, old, "Alma", out ar); var b = Rejoiner(hub, bs, old, "Bert", out br);
+            Pump(host, a, b);
+            Check(a.Status == "Joined" && b.Status == "Joined" && host.Players.Count == 3, "crash: both players joined (" + a.Status + " / " + b.Status + ")");
+            var cs = new FakeSteam(hub, 44); cs.JoinLobby(old);   // a third player, still in the lobby (its game loading), keeps the lobby alive
+            hub.Remove(old, 41);   // the host's game is gone (no goodbye); Steam hands the lobby to a player
+            Check(as_.LobbyOwner(old) == 42, "crash: the lobby now belongs to a player");
+            PumpUntil(() => a.Rejoining && b.Rejoining && a.RejoinAttempts >= 2 && b.RejoinAttempts >= 2, 6, a, b);
+            Check(a.Rejoining && b.Rejoining && ar.Host == 41 && br.Host == 41, "crash: while the host is away, reconnect attempts that enter the old lobby keep the real host (" + ar.Host + ", " + br.Host + ")");
+            var host2 = new Session(new FakeGame("p2p-own-h2")) { AutoSendSaves = false };
+            var ht2 = P2PTransport.Host(hs, "TestMod"); host2.StartHost(ht2, "Hosty", "Opening...");
+            PumpUntil(() => a.Status == "Joined" && b.Status == "Joined", 8, host2, a, b);
+            Check(a.Status == "Joined" && b.Status == "Joined" && host2.Players.Count == 3 && ar.Lobby == ht2.LobbyId && ht2.LobbyId != old,
+                "crash: both players find the restarted host's new lobby through its presence and get in (" + a.Status + " / " + b.Status + ", " + host2.Players.Count + " in the session)");
+            a.Stop(); b.Stop(); host2.Stop();
+        }
+
+        // #256: Steam takes the host out of its own lobby (lost connection) while two players stay in it
+        {
+            var hub = new FakeSteamHub();
+            var hs = new FakeSteam(hub, 51); var as_ = new FakeSteam(hub, 52); var bs = new FakeSteam(hub, 53);
+            var hg = new FakeGame("p2p-drop-h");
+            var host = new Session(hg) { AutoSendSaves = false };
+            var ht = P2PTransport.Host(hs, "TestMod"); host.StartHost(ht, "Hosty", "Opening..."); Pump(host);
+            ulong old = ht.LobbyId;
+            P2PRejoin ar, br;
+            var a = Rejoiner(hub, as_, old, "Alma", out ar); var b = Rejoiner(hub, bs, old, "Bert", out br);
+            Pump(host, a, b);
+            Check(a.Status == "Joined" && b.Status == "Joined" && host.Players.Count == 3, "host drop: both players joined");
+            hub.Remove(old, 51);
+            PumpUntil(() => ht.LobbyId != 0 && ht.LobbyId != old && a.Status == "Joined" && b.Status == "Joined" && host.Players.Count == 3, 10, host, a, b);
+            Check(ht.Relobbies == 1 && ht.LobbyReady && ht.LobbyId != old && hs.Presence == "+connect_lobby " + ht.LobbyId && hub.Data[ht.LobbyId]["mod"] == "TestMod",
+                "host drop: the host notices it is out of its lobby and opens a new one with its data and presence (" + ht.Relobbies + " new, presence '" + hs.Presence + "')");
+            Check(hg.Logs.Any(l => l.Contains("Steam took this computer out of its own lobby")) && host.Status.Contains("new lobby") && host.Mode == SessionMode.Host,
+                "host drop: it says so and keeps hosting (" + host.Status + ")");
+            Check(a.Status == "Joined" && b.Status == "Joined" && host.Players.Count == 3 && ar.Host == 51 && br.Host == 51 && ar.Lobby == ht.LobbyId,
+                "host drop: both players reconnect to the host in its new lobby, not to the old lobby's new owner (" + a.Status + " / " + b.Status + ", " + host.Players.Count + " in the session)");
+            a.Stop(); b.Stop(); host.Stop();
+        }
     }
 
     // ---------------------------------------------------------------- issue #49: a public lobby: the host lets each new player in

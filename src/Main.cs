@@ -1315,31 +1315,29 @@ namespace KingmakerCoop
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static string MyKey() { return SteamBackend.MyKey(); }
 
-        // The host last joined through Steam, for rejoining: its lobby, and its Steam id once known (a host that
-        // restarts its game opens a new lobby, found again through its "Join Game" presence).
-        static ulong _rejoinLobby, _rejoinHost;
-        static P2PTransport _rejoinLast;
+        // The host last joined through Steam, for rejoining: its lobby, and its Steam id once it has answered (a host
+        // that restarts its game, or that Steam took out of its lobby, opens a new one, found again through its
+        // "Join Game" presence). Issue #257: P2PRejoin lets a reconnect in only to that host, not to the lobby's new owner.
+        static P2PRejoin _rejoin;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Join(Session session, string name, ulong lobby)
         {
-            _rejoinLobby = lobby; _rejoinHost = 0;
-            _rejoinLast = P2PTransport.Join(new SteamBackend(), lobby, Main.ModTag, GameBridge.ModVersionText ?? "");
+            _rejoin = new P2PRejoin(NewBackend, FriendLobby, Main.ModTag, GameBridge.ModVersionText ?? "", lobby) { Log = RejoinLog };
+            ITransport first = _rejoin.First();
             try { session.PlayerKey = SteamBackend.MyKey(); } catch (Exception) { }
-            session.Join(_rejoinLast, name, "Joining through Steam...", Reconnect, "the Steam lobby " + lobby);
+            session.Join(first, name, "Joining through Steam...", Reconnect, "the Steam lobby " + lobby);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        static ITransport Reconnect()
-        {
-            if (_rejoinLast != null && _rejoinLast.HostSteamId != 0) _rejoinHost = _rejoinLast.HostSteamId;
-            ulong lobby = 0;
-            if (_rejoinHost != 0) { try { lobby = SteamBackend.FriendLobby(_rejoinHost); } catch (Exception) { } }
-            if (lobby != 0 && lobby != _rejoinLobby) Main.Bridge.Log("Co-op: the host is in another Steam lobby now (" + lobby + "); joining that one");
-            if (lobby != 0) _rejoinLobby = lobby;
-            _rejoinLast = P2PTransport.Join(new SteamBackend(), _rejoinLobby, Main.ModTag, GameBridge.ModVersionText ?? "");
-            return _rejoinLast;
-        }
+        static IP2PBackend NewBackend() { return new SteamBackend(); }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static ulong FriendLobby(ulong host) { return SteamBackend.FriendLobby(host); }
+
+        static void RejoinLog(string line) { Main.Bridge.Log(line); }
+
+        static ITransport Reconnect() { return _rejoin.Next(); }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void JoinIfInvited(Session session, string name)

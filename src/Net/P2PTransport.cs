@@ -100,12 +100,29 @@ namespace KingmakerCoop.Net
         bool _waitingForLobby = true, _connected, _disposed, _gaveUp;
         double _nextHousekeeping, _nextPing, _startedAt;
         int _nextConn;
+        // Issue #257: the host a reconnect expects (0 = any), and whether the lobby's owner ever answered as the host.
+        readonly ulong _expectedHost;
+        bool _hostAnswered;
+        // Issue #256: housekeeping rounds in a row in which this host was not the owner of its own lobby; and the
+        // state of opening a replacement lobby (a retry time when Steam could not open one).
+        int _outOfLobbyRounds;
+        bool _relobbying;
+        double _relobbyRetryAt;
+        /// <summary>Host: housekeeping rounds (2 s each) out of its own lobby before it opens a new one.</summary>
+        public const int OutOfLobbyRounds = 2;
+        /// <summary>Host: seconds between tries when Steam cannot open a replacement lobby.</summary>
+        public double RelobbyRetrySeconds = 10;
+        /// <summary>Host: how often this transport opened a new lobby because Steam had taken it out of its own (#256).</summary>
+        public int Relobbies { get; private set; }
 
         public bool IsHost { get { return _isHost; } }
         public bool LobbyReady { get { return _lobby != 0; } }
         public ulong LobbyId { get { return _lobby; } }
-        /// <summary>Client: the Steam id of the lobby's owner once known (0 before), so a rejoin can find that host's new lobby.</summary>
-        public ulong HostSteamId { get { return _host; } }
+        /// <summary>
+        /// Client: the host's Steam id once that host has answered (0 before), so a rejoin can find that host's new
+        /// lobby. Not merely the lobby's owner: Steam hands a lobby to another member when its owner leaves (#257).
+        /// </summary>
+        public ulong HostSteamId { get { return _hostAnswered ? _host : 0; } }
         public int ConnectionCount { get { return _byConn.Count; } }
         /// <summary>For tests: seconds on this transport's clock.</summary>
         double Now { get { return _clock.Elapsed.TotalSeconds; } }
@@ -142,9 +159,10 @@ namespace KingmakerCoop.Net
             return Protocol.ModVersionRefusalText(host, mine);
         }
 
-        P2PTransport(IP2PBackend steam, bool isHost, string modTag, string modVersion = "", bool allowOtherVersions = false)
+        P2PTransport(IP2PBackend steam, bool isHost, string modTag, string modVersion = "", bool allowOtherVersions = false, ulong expectedHost = 0)
         {
             _steam = steam;
+            _expectedHost = expectedHost;
             _isHost = isHost;
             _modTag = modTag;
             _modVersion = (modVersion ?? "").Trim();
@@ -160,9 +178,14 @@ namespace KingmakerCoop.Net
             return t;
         }
 
-        public static P2PTransport Join(IP2PBackend steam, ulong lobby, string modTag, string modVersion = "")
+        /// <summary>
+        /// Joins a lobby. expectedHost (issue #257), when not 0, is the Steam id of the host this player joined before:
+        /// a lobby owned by anyone else is given up with an ordinary error, so a reconnect never takes another player
+        /// for the host.
+        /// </summary>
+        public static P2PTransport Join(IP2PBackend steam, ulong lobby, string modTag, string modVersion = "", ulong expectedHost = 0)
         {
-            var t = new P2PTransport(steam, false, modTag, modVersion);
+            var t = new P2PTransport(steam, false, modTag, modVersion, false, expectedHost);
             steam.JoinLobby(lobby);
             return t;
         }
@@ -272,11 +295,26 @@ namespace KingmakerCoop.Net
 
         void CheckLobby(double now)
         {
+            if (_relobbyRetryAt > 0)
+            {
+                if (now < _relobbyRetryAt) return;
+                _relobbyRetryAt = 0;
+                _startedAt = now;
+                _steam.CreateLobby(MaxPlayers);
+                return;
+            }
             ulong result = _steam.LobbyResult;
             if (result == 0)
             {
                 if (now - _startedAt > ConnectTimeoutSeconds) result = 1;
                 else return;
+            }
+            if (result == 1 && _relobbying)
+            {
+                // #256: the session goes on (players reconnect once a lobby is there), so keep trying instead of stopping.
+                _relobbyRetryAt = now + RelobbyRetrySeconds;
+                _events.Enqueue(new NetEvent { Kind = NetEventKind.Info, Text = "Steam could not open a new lobby yet; trying again in " + (int)RelobbyRetrySeconds + " s" });
+                return;
             }
             _waitingForLobby = false;
             if (result == 1)
@@ -293,7 +331,10 @@ namespace KingmakerCoop.Net
                 if (_modVersion != "") _steam.SetLobbyData(_lobby, LobbyVersionKey, _modVersion);
                 _steam.SetLobbyData(_lobby, LobbyOtherVersionsKey, _allowOtherVersions ? "1" : "0");
                 _steam.SetJoinable(_lobby);
-                _events.Enqueue(new NetEvent { Kind = NetEventKind.Info, Text = "Hosting through Steam - invite friends below" });
+                _events.Enqueue(new NetEvent { Kind = NetEventKind.Info, Text = _relobbying
+                    ? "Hosting through Steam in a new lobby (Steam had taken this computer out of the old one) - players reconnect by themselves"
+                    : "Hosting through Steam - invite friends below" });
+                _relobbying = false;
             }
             else
             {
@@ -311,7 +352,16 @@ namespace KingmakerCoop.Net
                     _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, Text = "Not joined: " + refusal, Final = true });   // #228: as final as the host's Reject
                     return;
                 }
-                _host = _steam.LobbyOwner(_lobby);
+                // #257: Steam gives a lobby to another member when its owner leaves, and a joiner can even enter as the
+                // owner itself. Neither is the host: give this attempt up (an ordinary error; the next one looks again).
+                ulong owner = _steam.LobbyOwner(_lobby);
+                if (owner == 0 || owner == _steam.MyId || (_expectedHost != 0 && owner != _expectedHost))
+                {
+                    _gaveUp = true;
+                    _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, Text = "Could not connect: the host is not in that Steam lobby any more" });
+                    return;
+                }
+                _host = owner;
                 _steam.Accept(_host);
                 _startedAt = now;
                 _events.Enqueue(new NetEvent { Kind = NetEventKind.Info, Text = "In the Steam lobby, contacting the host..." });
@@ -323,6 +373,15 @@ namespace KingmakerCoop.Net
             List<ulong> members = _steam.LobbyMembers(_lobby);
             if (_isHost)
             {
+                // #256: Steam can take the host out of its own lobby (a lost connection) and give the lobby to a player.
+                // The member list of a lobby this computer is not in says nothing, so nobody is dropped on it; after
+                // OutOfLobbyRounds rounds the host opens a new lobby, which the players' reconnect finds through its presence.
+                if (!members.Contains(_steam.MyId) || _steam.LobbyOwner(_lobby) != _steam.MyId)
+                {
+                    if (++_outOfLobbyRounds >= OutOfLobbyRounds) Relobby(now);
+                    return;
+                }
+                _outOfLobbyRounds = 0;
                 // Accept by polling: only lobby members may talk to the host.
                 foreach (ulong m in members) if (m != _steam.MyId) _steam.Accept(m);
                 foreach (Peer p in _peers.Values.ToList())
@@ -334,6 +393,25 @@ namespace KingmakerCoop.Net
                 Peer host;
                 if (_peers.TryGetValue(_host, out host) && (!members.Contains(_host) || now - host.LastHeard > SilentPeerSeconds)) Drop(host, true);
             }
+        }
+
+        /// <summary>
+        /// Host (#256): out of its own lobby. Steam lets only the current owner hand ownership on, so it cannot be taken
+        /// back: leave that lobby and open a new one with the same data and "Join Game" presence. The players are dropped
+        /// without a goodbye (a goodbye would end their reconnect) and come back through it.
+        /// </summary>
+        void Relobby(double now)
+        {
+            _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, Text = "Steam took this computer out of its own lobby (connection lost?): opening a new one" });
+            foreach (Peer p in _peers.Values.ToList()) Drop(p, true);
+            _steam.LeaveLobby(_lobby);
+            _lobby = 0;
+            _outOfLobbyRounds = 0;
+            _relobbying = true;
+            _waitingForLobby = true;
+            _startedAt = now;
+            Relobbies++;
+            _steam.CreateLobby(MaxPlayers);
         }
 
         // ---------------------------------------------------------------- packets
@@ -366,7 +444,7 @@ namespace KingmakerCoop.Net
                 if (from != _host || run != _myRun) return;
                 if (kind == KAccept)
                 {
-                    if (!_connected) { _connected = true; Register(from, run, now); }
+                    if (!_connected) { _connected = true; _hostAnswered = true; Register(from, run, now); }
                     return;
                 }
                 if (peer == null) return;
@@ -500,6 +578,54 @@ namespace KingmakerCoop.Net
             _peers.Clear();
             _byConn.Clear();
             if (_lobby != 0) _steam.LeaveLobby(_lobby);
+        }
+    }
+
+    /// <summary>
+    /// Joiner: where a Steam join and its reconnects go (issue #257). Remembers the host's Steam id once that host has
+    /// answered, asks that id's "Join Game" presence for its lobby before each reconnect (a host that restarted its game,
+    /// or that Steam took out of its lobby (#256), is in a new one), and lets a reconnect in only to that host. Game- and
+    /// Steam-free: SteamGlue gives it the Steam calls, tests give it the fake.
+    /// </summary>
+    public class P2PRejoin
+    {
+        readonly Func<IP2PBackend> _backend;
+        readonly Func<ulong, ulong> _friendLobby;
+        readonly string _modTag, _modVersion;
+        P2PTransport _last;
+        /// <summary>Receives one line when the host is found in another lobby.</summary>
+        public Action<string> Log;
+        /// <summary>The lobby the next attempt goes to.</summary>
+        public ulong Lobby { get; private set; }
+        /// <summary>The host's Steam id once it has answered (0 before).</summary>
+        public ulong Host { get; private set; }
+
+        public P2PRejoin(Func<IP2PBackend> backend, Func<ulong, ulong> friendLobby, string modTag, string modVersion, ulong lobby)
+        {
+            _backend = backend;
+            _friendLobby = friendLobby;
+            _modTag = modTag;
+            _modVersion = modVersion ?? "";
+            Lobby = lobby;
+        }
+
+        /// <summary>The first join (from a code, an invite or "Join Game"): any owner of that lobby is the host.</summary>
+        public P2PTransport First()
+        {
+            _last = P2PTransport.Join(_backend(), Lobby, _modTag, _modVersion);
+            return _last;
+        }
+
+        /// <summary>A reconnect: the known host's current lobby if its presence names one, else the last lobby; only that host is accepted.</summary>
+        public P2PTransport Next()
+        {
+            if (_last != null && _last.HostSteamId != 0) Host = _last.HostSteamId;
+            ulong lobby = 0;
+            if (Host != 0 && _friendLobby != null) { try { lobby = _friendLobby(Host); } catch (Exception) { } }
+            if (lobby != 0 && lobby != Lobby && Log != null) Log("Co-op: the host is in another Steam lobby now (" + lobby + "); joining that one");
+            if (lobby != 0) Lobby = lobby;
+            _last = P2PTransport.Join(_backend(), Lobby, _modTag, _modVersion, Host);
+            return _last;
         }
     }
 }
