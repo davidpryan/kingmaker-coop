@@ -205,6 +205,9 @@ namespace KingmakerCoop
             // #217 step 2: private static bool Pause(bool condition, UnitEntityData unit), the one place the controller pauses
             // (true when it set Game.IsPaused). The postfix tells the others, so their pause line says "auto-pause".
             Hook(harmony, "auto-pause named (the others' pause line will not say it was the game's auto-pause)", typeof(Kingmaker.Controllers.AutoPauseController), "Pause", new[] { typeof(bool), typeof(UnitEntityData) }, "NothingPrefix", false, "AutopausePausePostfix");
+        }
+
+        /// <summary>
         /// Part "prone" (#266, switch "pronehost"): a joined copy skips its own trips and knockdowns once the host sends
         /// who lies prone. Both public: RuleCombatManeuver.OnTrigger(RulebookEventContext context) (also patched by the
         /// autonomy loop, whose prefix asks OutcomeLeftToHost) and ContextActionKnockdownTarget.RunAction().
@@ -213,6 +216,9 @@ namespace KingmakerCoop
         {
             GameBridge.ProneManeuverHooked = Hook(harmony, "trips and combat maneuvers (each copy will roll its own, a character can be prone on one copy only)", typeof(Kingmaker.RuleSystem.Rules.RuleCombatManeuver), "OnTrigger", new[] { typeof(RulebookEventContext) }, "ProneManeuverPrefix");
             GameBridge.ProneKnockdownHooked = Hook(harmony, "knockdowns (each copy will knock down on its own)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionKnockdownTarget), "RunAction", new Type[0], "ProneKnockdownPrefix");
+        }
+
+        /// <summary>
         /// Thread "stealth" (#216, switch "stealthhost"): who is hidden is the host's. Checked signature (2.1.7b):
         /// UnitStealthController.TickUnit(UnitEntityData unit), public, not virtual, the only place that rolls stealth and
         /// spotting. The prefix skips it on a joined copy that has a fresh set from the host; nothing else hooks it.
@@ -220,6 +226,9 @@ namespace KingmakerCoop
         static void InstallStealthHooks(HarmonyInstance harmony)
         {
             GameBridge.StealthHooked = Hook(harmony, "stealth rolls (each copy would roll its own stealth and spotting)", typeof(Kingmaker.Controllers.Units.UnitStealthController), "TickUnit", new[] { typeof(UnitEntityData) }, "StealthTickUnitPrefix");
+        }
+
+        /// <summary>
         /// Thread "confuse" (#218 step 2, switch "confusionhost"): protected override void
         /// UnitConfusionController.TickOnUnit(UnitEntityData unit), checked in 2.1.7b. The prefix skips it on a joined copy
         /// for a confused unit; the postfix sends the host's new rounds. Both do nothing with the switch off.
@@ -227,6 +236,9 @@ namespace KingmakerCoop
         static void InstallConfuseHooks(HarmonyInstance harmony)
         {
             Hook(harmony, "confusion rounds (each copy will roll its own)", typeof(Kingmaker.Controllers.Units.UnitConfusionController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "ConfuseTickPrefix", false, "ConfuseTickPostfix");
+        }
+
+        /// <summary>
         /// Thread "pit" (#262, switch "pithost"), checked in 2.1.7b: UnitInPitController's protected override
         /// TickOnUnit(UnitEntityData unit) and its private statics ReflexCheck(UnitPartInPit unitInPit) and
         /// TryClimbOut(UnitPartInPit unitInPit). All do nothing with the switch off.
@@ -237,6 +249,9 @@ namespace KingmakerCoop
             Hook(harmony, "pit creatures (the host's saves and climbs)", pit, "TickOnUnit", new[] { typeof(UnitEntityData) }, "PitTickPrefix", false, "PitTickPostfix");
             Hook(harmony, "pit Reflex save (each copy will roll its own)", pit, "ReflexCheck", new[] { typeof(Kingmaker.UnitLogic.Parts.UnitPartInPit) }, "PitReflexPrefix");
             Hook(harmony, "pit climb (each copy will roll its own)", pit, "TryClimbOut", new[] { typeof(Kingmaker.UnitLogic.Parts.UnitPartInPit) }, "PitClimbPrefix");
+        }
+
+        /// <summary>
         /// Step 3 of #41 (switch "clogquiet"): a joined copy's own attack line and floating attack and save texts, rolled
         /// with dice the host ignores, are held back while the host's results arrive. All public in 2.1.7b, parameter
         /// names as in the game: BattleLogManager.HandleAttackHitRoll(RuleAttackRoll rollAttackHit),
@@ -2067,6 +2082,8 @@ namespace KingmakerCoop
             if (!GameBridge.StealthLeftToHost()) return true;
             GameBridge.StealthSkipped++;
             return false;
+        }
+
         // Thread "confuse" (#218 step 2). Real parameter name: TickOnUnit(UnitEntityData unit).
         static bool ConfuseTickPrefix(UnitEntityData unit)
         {
@@ -2078,6 +2095,8 @@ namespace KingmakerCoop
         {
             GameBridge bridge = Main.Bridge;
             if (bridge != null) bridge.ConfuseAfterTick(unit);
+        }
+
         // Thread "pit" (#262). Real parameter names: TickOnUnit(UnitEntityData unit); ReflexCheck / TryClimbOut(UnitPartInPit unitInPit).
         static bool PitTickPrefix(UnitEntityData unit, out object __state)
         {
@@ -2108,6 +2127,8 @@ namespace KingmakerCoop
             if (host == null) return true;
             __result = host.Value;
             return false;
+        }
+
         // Step 3 of #41 (switch "clogquiet"). Display handlers only: holding one back changes no rule. Another mod's
         // postfix on them still runs (Harmony 2), which is harmless here.
         static bool ClogLogAttackPrefix()
