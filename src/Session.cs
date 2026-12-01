@@ -1359,6 +1359,9 @@ namespace KingmakerCoop
             switch (m.Type)
             {
                 case MsgType.Command:
+#if COOP_MUT
+                    if (!(Mut.On("host_order_owner") && m.Command != null && !m.Command.HostDecided))   // twin: the owner is not checked
+#endif
                     if (m.Command == null || m.Command.HostDecided || OwnerOf(m.Command.UnitId) != player.Id)
                     {
                         _game.Log("Ignored order from " + player.Name + " for a character they do not control");
