@@ -112,6 +112,10 @@ namespace KingmakerCoop
             Hook(harmony, "map-object use (a client would pick locks, disarm traps and search on its own)", typeof(InteractionComponent), "Interact", new[] { typeof(UnitEntityData) }, "LocalInteractPrefix");
             Hook(harmony, "trap trigger (a client's traps would go off on their own)", typeof(TrapObjectView), "TriggerTrap", new[] { typeof(UnitEntityData) }, "LocalTriggerTrapPrefix");
             Hook(harmony, "perception of hidden objects (a client would roll its own)", typeof(Kingmaker.Controllers.MapObjects.PartyPerceptionController), "RollPerception", new[] { typeof(UnitEntityData), typeof(Kingmaker.EntitySystem.StaticEntityData) }, "LocalPerceptionPrefix");
+            // #263: the world map's own reveal rolls (Perception against each hidden location near the marker, and the
+            // reveals by distance). On a joined copy they used its own dice, its own party and the marker "mappawn" moves;
+            // the host's save carries the host's reveals. Not tied to "mappawn": a standing marker rolls as well.
+            Hook(harmony, "world-map location reveals (a client would roll its own)", typeof(Kingmaker.Controllers.GlobalMap.LocationRevealController), "Tick", new Type[0], "LocalMapRevealPrefix");
             Hook(harmony, "item identification (a client would roll its own)", typeof(ItemEntity), "TryIdentify", new[] { typeof(UnitReference), typeof(int) }, "LocalIdentifyPrefix");
             Hook(harmony, "kingdom day (a client would roll its own kingdom events)", typeof(Kingmaker.Kingdom.KingdomTimelineManager), "UpdateTimeline", new Type[0], "LocalKingdomDayPrefix", false, "LocalKingdomDayPostfix");
         }
@@ -728,7 +732,7 @@ namespace KingmakerCoop
 
             // For testing: drop a numbered line in this copy's log, so "after marker 3 I looted the chest" can be matched up.
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Mark this moment in the log", GUILayout.Width(240))) _markerNote = "Marker " + _session.AddMarker() + " written";
+            if (GUILayout.Button("Mark this moment in the log", GUILayout.Width(240))) { _session.AddMarker(); _markerNote = "Marker " + _session.LastMarker + " written" + (_session.LastMarker.Contains("-") ? " in every copy's log" : ""); }
             GUILayout.Label(_markerNote);
             GUILayout.EndHorizontal();
             LeaveGUI();
@@ -975,7 +979,7 @@ namespace KingmakerCoop
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Save my logs", GUILayout.Width(240)))
             {
-                string about = "Kingmaker Co-op logs, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + Environment.NewLine
+                string about = "Kingmaker Co-op logs, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " (" + Logfile.ZoneText(DateTimeOffset.Now) + ")" + Environment.NewLine
                     + "Mod " + _mod.Info.Version + ", Unity " + Application.unityVersion + ", " + SystemInfo.operatingSystem + Environment.NewLine
                     + "Session: " + _session.Mode + " - " + _session.Status + Environment.NewLine
                     + "Notice: " + _session.LeaveNotice + Environment.NewLine
@@ -1326,31 +1330,29 @@ namespace KingmakerCoop
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static string MyKey() { return SteamBackend.MyKey(); }
 
-        // The host last joined through Steam, for rejoining: its lobby, and its Steam id once known (a host that
-        // restarts its game opens a new lobby, found again through its "Join Game" presence).
-        static ulong _rejoinLobby, _rejoinHost;
-        static P2PTransport _rejoinLast;
+        // The host last joined through Steam, for rejoining: its lobby, and its Steam id once it has answered (a host
+        // that restarts its game, or that Steam took out of its lobby, opens a new one, found again through its
+        // "Join Game" presence). Issue #257: P2PRejoin lets a reconnect in only to that host, not to the lobby's new owner.
+        static P2PRejoin _rejoin;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Join(Session session, string name, ulong lobby)
         {
-            _rejoinLobby = lobby; _rejoinHost = 0;
-            _rejoinLast = P2PTransport.Join(new SteamBackend(), lobby, Main.ModTag, GameBridge.ModVersionText ?? "");
+            _rejoin = new P2PRejoin(NewBackend, FriendLobby, Main.ModTag, GameBridge.ModVersionText ?? "", lobby) { Log = RejoinLog };
+            ITransport first = _rejoin.First();
             try { session.PlayerKey = SteamBackend.MyKey(); } catch (Exception) { }
-            session.Join(_rejoinLast, name, "Joining through Steam...", Reconnect, "the Steam lobby " + lobby);
+            session.Join(first, name, "Joining through Steam...", Reconnect, "the Steam lobby " + lobby);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        static ITransport Reconnect()
-        {
-            if (_rejoinLast != null && _rejoinLast.HostSteamId != 0) _rejoinHost = _rejoinLast.HostSteamId;
-            ulong lobby = 0;
-            if (_rejoinHost != 0) { try { lobby = SteamBackend.FriendLobby(_rejoinHost); } catch (Exception) { } }
-            if (lobby != 0 && lobby != _rejoinLobby) Main.Bridge.Log("Co-op: the host is in another Steam lobby now (" + lobby + "); joining that one");
-            if (lobby != 0) _rejoinLobby = lobby;
-            _rejoinLast = P2PTransport.Join(new SteamBackend(), _rejoinLobby, Main.ModTag, GameBridge.ModVersionText ?? "");
-            return _rejoinLast;
-        }
+        static IP2PBackend NewBackend() { return new SteamBackend(); }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static ulong FriendLobby(ulong host) { return SteamBackend.FriendLobby(host); }
+
+        static void RejoinLog(string line) { Main.Bridge.Log(line); }
+
+        static ITransport Reconnect() { return _rejoin.Next(); }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void JoinIfInvited(Session session, string name)
@@ -1872,6 +1874,11 @@ namespace KingmakerCoop
             long fc = Framecost.Begin();   // #156
             try { return Main.Bridge.AllowPerceptionRoll(); } catch (Exception ex) { Main.Bridge.Log("Perception hook failed: " + ex); return true; }
             finally { Framecost.End(GameBridge.FcHookPerception, fc); }
+        }
+
+        static bool LocalMapRevealPrefix()
+        {
+            try { return Main.Bridge.AllowMapRevealTick(); } catch (Exception ex) { Main.Bridge.Log("World-map reveal hook failed: " + ex); return true; }
         }
 
         static bool LocalIdentifyPrefix(ItemEntity __instance)

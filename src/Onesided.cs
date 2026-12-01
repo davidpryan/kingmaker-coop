@@ -52,7 +52,17 @@ namespace KingmakerCoop
         /// <summary>Keys ("host:id" / "here:id") of the units that count now.</summary>
         public List<string> Counted { get; private set; } = new List<string>();
 
-        static string Key(OnesidedUnit u) { return (u.HostOnly ? "host:" : "here:") + u.Id; }
+        /// <summary>"host:id" or "here:id": the unit's key in Counted and in NotFixedBySave.</summary>
+        public static string Key(OnesidedUnit u) { return (u.HostOnly ? "host:" : "here:") + u.Id; }
+
+        /// <summary>
+        /// #284: keys of units a load of the host's save was already made for (Session.OneSidedNotFixedBySave). Such a
+        /// unit, one-sided again, is excused with NotFixedExcuse: another catch-up or save would not mend it either.
+        /// </summary>
+        public ICollection<string> NotFixedBySave;
+        public const string NotFixedExcuse = "still one-sided after loading the host's save";
+        /// <summary>Keys excused with NotFixedExcuse in the last look.</summary>
+        public List<string> NotFixedNow { get; private set; } = new List<string>();
 
         /// <summary>
         /// One look. `now` is any steadily rising clock in seconds; `running` is false while the game is paused or
@@ -64,16 +74,19 @@ namespace KingmakerCoop
             if (!double.IsNaN(_lastNow) && running && now > _lastNow) _clock += Math.Min(now - _lastNow, MaxStep);
             _lastNow = now;
             var present = new HashSet<string>();
+            NotFixedNow = new List<string>();
             foreach (OnesidedUnit u in units ?? Enumerable.Empty<OnesidedUnit>())
             {
                 if (u == null || string.IsNullOrEmpty(u.Id)) continue;
                 string key = Key(u);
                 if (!present.Add(key)) continue;
+                string excuse = u.Excuse;
+                if (excuse == null && NotFixedBySave != null && NotFixedBySave.Contains(key)) { excuse = NotFixedExcuse; NotFixedNow.Add(key); }
                 Seen s;
                 if (!_seen.TryGetValue(key, out s)) _seen[key] = s = new Seen { Since = _clock };
                 if (running) s.Sightings++;
-                s.Name = string.IsNullOrEmpty(u.Name) ? u.Id : u.Name; s.HostOnly = u.HostOnly; s.Excuse = u.Excuse;
-                if (u.Excuse != null) { s.Since = _clock; s.Sightings = 0; }   // the settle time starts when the excuse ends
+                s.Name = string.IsNullOrEmpty(u.Name) ? u.Id : u.Name; s.HostOnly = u.HostOnly; s.Excuse = excuse;
+                if (excuse != null) { s.Since = _clock; s.Sightings = 0; }   // the settle time starts when the excuse ends
             }
             foreach (string gone in _seen.Keys.Where(k => !present.Contains(k)).ToList()) _seen.Remove(gone);
             Summarize();
@@ -104,7 +117,7 @@ namespace KingmakerCoop
         public void Reset()
         {
             _seen.Clear(); _lastNow = double.NaN;
-            Count = Waiting = Excused = 0; Value = "0"; Note = ""; Counted = new List<string>();
+            Count = Waiting = Excused = 0; Value = "0"; Note = ""; Counted = new List<string>(); NotFixedNow = new List<string>();
         }
 
         /// <summary>

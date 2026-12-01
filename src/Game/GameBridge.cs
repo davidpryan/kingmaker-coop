@@ -2910,16 +2910,29 @@ namespace KingmakerCoop
             if (w[0] == "map-go")
             {
                 // The world map, the way a click on a revealed location does it: on a client the hook sends it to the host.
+                // #254: only a location with a known road (LocationData.EdgesOpened, the message box's own rule), the
+                // nearest to the party's marker unless named (MapGo, game-free); on the host the journey must have begun.
                 var rules = Kingmaker.Globalmap.GlobalMapRules.Instance;
                 if (rules == null) return "fail: not on the world map";
                 var state = Kingmaker.Globalmap.GlobalMapRules.State;
-                var options = state.Locations.Values.Where(l => l != null && l.IsRevealed && l.Blueprint != null && l.Blueprint != state.PartyLocation).ToList();
-                var pick = w.Length > 1 ? options.FirstOrDefault(l => l.Blueprint.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0) : options.FirstOrDefault();
-                if (pick == null) return "fail: no revealed location" + (w.Length > 1 ? " named like '" + w[1] + "'" : "") + " (" + string.Join(", ", options.Select(new Func<Kingmaker.Globalmap.State.LocationData, string>(CtLocationName)).Take(12).ToArray()) + ")";
-                var target = rules.GetLocationObject(pick.Blueprint);
-                if (target == null) return "fail: no map object for " + pick.Blueprint.name;
-                rules.GoToLocationRevealed(target);
-                return "ok: asked to travel to " + pick.Blueprint.name + (session.Mode == SessionMode.Client ? " (sent to the host)" : "");
+                var targets = new List<Kingmaker.Globalmap.GlobalMapLocation>();
+                var places = new List<MapGo.Place>();
+                Vector3 from = rules.Pawn != null ? rules.Pawn.Position : Vector3.zero;
+                foreach (Kingmaker.Globalmap.State.LocationData l in state.Locations.Values)
+                {
+                    if (l == null || !l.IsRevealed || l.Blueprint == null || l.Blueprint == state.PartyLocation) continue;
+                    Kingmaker.Globalmap.GlobalMapLocation target = null;
+                    try { target = rules.GetLocationObject(l.Blueprint); } catch (Exception) { }
+                    if (target == null) continue;
+                    targets.Add(target);
+                    places.Add(new MapGo.Place(l.Blueprint.name, l.EdgesOpened, rules.Pawn != null ? Vector3.Distance(target.transform.position, from) : 0f));
+                }
+                string why;
+                int pick = MapGo.Pick(places, w.Length > 1 ? w[1] : null, out why);
+                if (pick < 0) return "skip: " + why;
+                rules.GoToLocationRevealed(targets[pick]);
+                if (session.Mode == SessionMode.Client) return "ok: asked to travel to " + places[pick].Name + " (sent to the host)";
+                return rules.PartyInTravel ? "ok: travelling to " + places[pick].Name + " (" + places[pick].Distance.ToString("0") + " map units away)" : "fail: the party did not set out for " + places[pick].Name;
             }
             if (w[0] == "map-reveal" && w.Length > 1)
             {
@@ -2939,7 +2952,10 @@ namespace KingmakerCoop
                 var rules = Kingmaker.Globalmap.GlobalMapRules.Instance;
                 if (rules == null) return "fail: not on the world map";
                 var state = Kingmaker.Globalmap.GlobalMapRules.State;
-                return "ok: at " + (state.PartyLocation != null ? state.PartyLocation.name : "(road)") + ", travelling " + rules.PartyInTravel + ", game time " + game.TimeController.GameTime;
+                string where = "at " + (state.PartyLocation != null ? state.PartyLocation.name : "(road)") + ", travelling " + rules.PartyInTravel + ", game time " + game.TimeController.GameTime;
+                // #254: "map-state arrived" answers ok only once the journey is over: "retry 180 H map-state arrived".
+                if (w.Length > 1 && w[1] == "arrived") return (rules.PartyInTravel ? "fail: still travelling; " : "ok: arrived; ") + where;
+                return "ok: " + where;
             }
             if (w[0] == "drink" && w.Length > 1)
             {

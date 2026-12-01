@@ -296,6 +296,7 @@ namespace KingmakerCoop
             if (w.Length < 2) return "fail: " + w[0] + " needs a party member";
             UnitEntityData unit = BotUnit(w[1]);
             if (unit == null) return "fail: no party member " + w[1];
+            if (w[0] == "cast-spell") { string notOwn = SpellcastNotOwn(unit, session); if (notOwn != null) return notOwn; }
             if (w[0] == "spell-slots")
             {
                 var texts = new List<string>();
@@ -347,12 +348,22 @@ namespace KingmakerCoop
         ///                                         from an item) that has a variant whose name has the part.
         /// "skip: ..." when the member has nothing like that ready or nobody to cast it on.
         /// </summary>
+        /// <summary>#253: on a joined copy, a cast for a character this player does not control would be refused (by the
+        /// order hook or the host) and spend nothing anywhere, so "expect-same slots" would pass without a cast.</summary>
+        string SpellcastNotOwn(UnitEntityData unit, Session session)
+        {
+            if (session == null || session.Mode != SessionMode.Client) return null;
+            if (session.OwnerOf(HostId(unit)) == session.LocalId) return null;
+            return "skip: " + unit.CharacterName + " is not controlled by this player (a cast for another player's character is refused)";
+        }
+
         string SpellcastFromBotAction(string[] w, Session session)
         {
             if (!InGame) return "fail: not in a game";
             if (w.Length < 2) return "fail: " + w[0] + " needs a party member";
             UnitEntityData unit = BotUnit(w[1]);
             if (unit == null) return "fail: no party member " + w[1];
+            { string notOwn = SpellcastNotOwn(unit, session); if (notOwn != null) return notOwn; }
             bool variant = w[0] == "cast-variant";
             string part = w.Length > 2 ? w[2] : "";
             UnitEntityData enemy = Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u), 120f);

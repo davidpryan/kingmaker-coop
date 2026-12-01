@@ -25,7 +25,9 @@ static class LogfileTest {
         using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         using (var reader = new StreamReader(stream)) return reader.ReadToEnd();
     }
-    static int LinesOnDisk(string path) { return OnDisk(path).Split('\n').Length - 1; }
+    /// <summary>Lines written through Write (#260: the UTC line at the top of a part is not one of them).</summary>
+    static int LinesOnDisk(string path) { string[] parts = OnDisk(path).Split('\n'); return parts.Take(parts.Length - 1).Count(l => !IsZoneLine(l)); }
+    static bool IsZoneLine(string l) { DateTime u; TimeSpan o; return Logfile.TryParseZoneLine(l, out u, out o); }
 
     static Logfile Quiet(string folder, string name, double[] clock)
     {
@@ -39,16 +41,23 @@ static class LogfileTest {
     {
         var log = new Logfile(Path.Combine(folder, "made"), "coop-a");
         log.Clock = () => new DateTime(2026, 11, 30, 7, 5, 9, 42);
+        log.ZoneClock = () => new DateTimeOffset(2026, 11, 30, 7, 5, 9, 42, TimeSpan.FromHours(-6));
         Check(log.Write("Co-op: hello") && log.Write("") && log.Write(null) && log.Write("zwei Zeilen: äöü →"), "lines are written and the folder is made");
         string text = OnDisk(log.Path);
-        Check(text == "07:05:09.042 Co-op: hello" + Environment.NewLine + "07:05:09.042 " + Environment.NewLine + "07:05:09.042 " + Environment.NewLine + "07:05:09.042 zwei Zeilen: äöü →" + Environment.NewLine,
-            "each line is 'HH:mm:ss.fff text' as before, an empty or missing text gives an empty line, and the first lines of a process are on disk at once");
+        string zone = "07:05:09.042 log part 1 opened 2026-11-30T13:05:09.042Z, local time UTC-06:00 (line times are local)" + Environment.NewLine;
+        Check(text == zone + "07:05:09.042 Co-op: hello" + Environment.NewLine + "07:05:09.042 " + Environment.NewLine + "07:05:09.042 " + Environment.NewLine + "07:05:09.042 zwei Zeilen: äöü →" + Environment.NewLine,
+            "#260: a new part starts with its UTC time and offset; each line is 'HH:mm:ss.fff text' as before, an empty or missing text gives an empty line, and the first lines of a process are on disk at once");
         byte[] raw; using (var s = new FileStream(log.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) { raw = new byte[3]; s.Read(raw, 0, 3); }
         Check(raw[0] == (byte)'0' && Path.GetFileName(log.Path) == "coop-a.log", "the file is UTF-8 without a byte order mark and the first part keeps the plain name");
         log.Close();
         log.Write("after close");
-        Check(LinesOnDisk(log.Path) == 5 && OnDisk(log.Path).EndsWith("after close" + Environment.NewLine), "after Close the next line opens the same file again and appends");
+        Check(LinesOnDisk(log.Path) == 5 && OnDisk(log.Path).EndsWith("after close" + Environment.NewLine) && OnDisk(log.Path).Split('\n').Count(IsZoneLine) == 1, "after Close the next line opens the same file again and appends (no second UTC line)");
         log.Close();
+        DateTime utc; TimeSpan off;
+        Check(Logfile.TryParseZoneLine(zone.TrimEnd(), out utc, out off) && utc == new DateTime(2026, 11, 30, 13, 5, 9, 42) && utc.Kind == DateTimeKind.Utc && off == TimeSpan.FromHours(-6)
+            && Logfile.TryParseZoneLine(Logfile.ZoneLine(new DateTimeOffset(2026, 3, 1, 23, 59, 0, TimeSpan.FromMinutes(330)), 3), out utc, out off) && utc == new DateTime(2026, 3, 1, 18, 29, 0) && off == TimeSpan.FromMinutes(330)
+            && !Logfile.TryParseZoneLine("07:05:09.042 Co-op: hello", out utc, out off) && !Logfile.TryParseZoneLine(null, out utc, out off),
+            "#260: the UTC line parses back to the UTC moment and the offset (also +05:30), and no other line does");
     }
 
     static void FlushRules(string folder)
@@ -102,6 +111,7 @@ static class LogfileTest {
         string line = new string('x', 87);   // 13 + 87 + line end = about 101 bytes
         for (int i = 0; i < 30; i++) log.Write(line + i.ToString("00"));
         Check(log.Part == 2 && File.Exists(Logfile.PartPath(dir, "coop-c", 1)) && Path.GetFileName(log.Path) == "coop-c-2.log", "past the cap the part is closed and '-2' is started");
+        Check(OnDisk(log.Path).Split('\n').Count(IsZoneLine) == 1 && OnDisk(log.Path).Contains(" log part 2 opened "), "#260: the new part starts with its own UTC line");
         long first = new FileInfo(Logfile.PartPath(dir, "coop-c", 1)).Length;
         Check(first >= 2000 && first < 2000 + 110, "a part ends with the line that passed the cap (" + first + " bytes for a cap of 2000)");
         for (int i = 30; i < 130; i++) log.Write(line + i.ToString("000"));
@@ -118,7 +128,7 @@ static class LogfileTest {
         long had = new FileInfo(log.Path).Length;
         for (int i = 0; i < 25; i++) again.Write(line);
         again.Close();
-        Check(again.Part == 2 && new FileInfo(log.Path).Length < 2000 + 110 && new FileInfo(log.Path).Length > had, "a file opened again counts the bytes it already has towards the cap");
+        Check(again.Part >= 2 && new FileInfo(log.Path).Length < 2000 + 110 && new FileInfo(log.Path).Length > had, "a file opened again counts the bytes it already has towards the cap (part " + again.Part + ", " + new FileInfo(log.Path).Length + " bytes, had " + had + ")");
     }
 
     static void Failures(string folder)
@@ -192,7 +202,8 @@ static class LogfileTest {
         double newUs = w.Elapsed.TotalMilliseconds * 1000 / N; int newGc = GC.CollectionCount(0) - g0;
         log.Close();
         Console.WriteLine("      #153 here: open-append-close " + oldUs.ToString("0.0") + " us/line, " + oldGc + " collection(s) for " + N + " lines; one open writer " + newUs.ToString("0.0") + " us/line, " + newGc + " collection(s)");
-        Check(new FileInfo(log.Path).Length == (long)(N + Logfile.EagerLines) * (13 + 80 + Environment.NewLine.Length) && newGc <= oldGc, "the open writer wrote every line and caused no more collections than the old way");
+        long zoneBytes = OnDisk(log.Path).Split('\n').Where(IsZoneLine).Sum(l => (long)l.Length + 1);
+        Check(new FileInfo(log.Path).Length - zoneBytes == (long)(N + Logfile.EagerLines) * (13 + 80 + Environment.NewLine.Length) && newGc <= oldGc, "the open writer wrote every line and caused no more collections than the old way");
     }
 
     /// <summary>A file stream that starts to throw on demand (a disk that fills up, a file taken away).</summary>

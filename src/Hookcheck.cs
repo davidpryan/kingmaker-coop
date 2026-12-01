@@ -534,7 +534,7 @@ namespace KingmakerCoop
             { "PlayersLoadPrefix", Core }, { "PlayersSetGroupPrefix", Core }, { "PlayersGroupShowPostfix", Core }, { "PlayersDismissPrefix", Core },
             { "PlayersCustomCompanionPrefix", Core }, { "PlayersRespecPrefix", Core }, { "PlayersStealthPrefix", Core }, { "PlayersDropPrefix", Core },
             { "LocalInteractPrefix", Core }, { "LocalTriggerTrapPrefix", Core }, { "LocalPerceptionPrefix", Core }, { "LocalIdentifyPrefix", Core },
-            { "LocalKingdomDayPrefix", Core }, { "LocalKingdomDayPostfix", Core }, { "LeaveLoadGamePrefix", Core }, { "DialogAnsweredPostfix", Core },
+            { "LocalKingdomDayPrefix", Core }, { "LocalMapRevealPrefix", Core }, { "LocalKingdomDayPostfix", Core }, { "LeaveLoadGamePrefix", Core }, { "DialogAnsweredPostfix", Core },
             // the confirm thread's postfix has its own fallback (the deal is sent from the prefix when it is missing)
             { "DealPostfix", Core },
             // #217: the auto-pause on damage reads the damage OutcomePrefix skips on a joined copy

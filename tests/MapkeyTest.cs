@@ -34,6 +34,13 @@ static class MapkeyTest {
         Check(road.StartsWith("road:Edge_12#33333333@0.43|revealed:1:") && road.EndsWith("|opened:0:811c9dc5"), "on a road: the road and how far along it, to 0.01 (" + road + ")");
         Check(road == Mapkey.Text("", "", "Edge 12", G3, 0.4290f, L(G1), L()) && road != Mapkey.Text("", "", "Edge 12", G3, 0.45f, L(G1), L()), "a hair's difference along the road is the same place, two hundredths are not");
         Check(Mapkey.Text(null, null, null, null, 0f, null, null).StartsWith("nowhere|revealed:0:"), "no position and no lists: still a value");
+        // #271: a party stopped part-way has no PartyPosition; the game part now passes the travel data's road and place
+        string stopA = Mapkey.Text("", "", "Edge 12", G3, 0.20f, L(G1), L()), stopB = Mapkey.Text("", "", "Edge 12", G3, 0.35f, L(G1), L());
+        string nowhere = Mapkey.Text("", "", "", "", 0f, L(G1), L());
+        Check(stopA.StartsWith("road:Edge_12#33333333@0.20|") && stopB.StartsWith("road:Edge_12#33333333@0.35|") && !Mapkey.Same(stopA, stopB),
+            "two stops on the same road at different places differ (" + stopA + " / " + stopB + ")");
+        Check(Mapkey.Same(stopA, Mapkey.Text("", "", "Edge 12", G3, 0.2f, L(G1), L())) && !Mapkey.Same(stopA, nowhere) && !Mapkey.Same(stopA, Mapkey.Text("Oleg", G1, "", "", 0f, L(G1), L())),
+            "the same stop is the same; a stop is neither 'nowhere' nor the place it set out from");
         Check(Mapkey.Same(at, at) && !Mapkey.Same(at, road), "two copies standing on the map: the same or not");
         Check(Mapkey.Same(Mapkey.Travelling, at) && Mapkey.Same(at, Mapkey.Travelling) && !Mapkey.Comparable(Mapkey.Travelling, at), "a travelling party is not comparable yet: no difference");
         Check(Mapkey.Same("", at) && Mapkey.Same(at, "") && Mapkey.Same("", "") && Mapkey.Same(null, at), "a copy that is not on the world map is not comparable: no difference");

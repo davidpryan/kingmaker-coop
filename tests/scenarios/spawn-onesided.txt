@@ -10,6 +10,10 @@
 #   Part two leaves it hidden: three differing checks, then "caught up from the host's current state", then
 #   "a unit that only one copy has is still there after catching up ...; asking for the host's save", the client
 #   loads it and `expect-instep` passes with the unit back (`C onesided expect 0`, recover-stats shows the catch-up).
+#   The save asked for is made fresh (host log: "asked for a freshly made save (not the one kept ready)"), #284: the
+#   one kept ready predates the spawned unit. If a load leaves the unit one-sided anyway, the client says once "was
+#   still there after loading the host's save for it" and stops counting it (units.oneSided back to 0, the unit in
+#   info.units.oneSidedNote), so later scenarios' expect-instep are not poisoned.
 #   If the game is paused during the waits the settle time stands still and `onesided expect 1` FAILs: unpause.
 H spawn enemy near 0 dist 8 neutral
 wait 4

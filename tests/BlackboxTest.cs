@@ -726,7 +726,7 @@ static class BlackboxTest
                 log.Write(LogScrub.Clean(line));
             log.Close();
             string written = File.ReadAllText(log.Path);
-            Check(NoneOf(written, secrets) && written.Contains(aMe) && written.Contains(aFriend) && written.Contains("~/x.zks") && written.Split('\n').Length == 6,
+            Check(NoneOf(written, secrets) && written.Contains(aMe) && written.Contains(aFriend) && written.Contains("~/x.zks") && written.Split('\n').Count(x => !x.StartsWith("log part ") && !x.Contains(" log part ")) == 6,
                 "the mod's log file holds aliases, ~ and every line, and no name or home folder");
 
             // a difference report, as Session writes it and GameBridge.WriteDiffReport stores it
