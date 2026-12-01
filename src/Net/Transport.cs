@@ -56,6 +56,18 @@ namespace KingmakerCoop.Net
     }
 
     /// <summary>
+    /// Optional, next to ISendLanes (#332): bulk bytes that have not yet left this copy for a connection, without the
+    /// other traffic that the network library may hold in the same queue. ISendLanes.BulkBytesWaiting may count all of
+    /// Steam's queue for the peer (right for pacing); this one is for judging that a save has been sent. A transport
+    /// without it is judged by BulkBytesWaiting.
+    /// </summary>
+    public interface IBulkUnsent
+    {
+        /// <summary>Bulk payload bytes for this connection still in this copy or in the network library's queue (0 for an unknown one).</summary>
+        long BulkBytesUnsent(int connId);
+    }
+
+    /// <summary>
     /// Optional (#258): how far the priority lane to one connection is behind. The host sends a full snapshot four times
     /// a second; on a link slower than that stream the queue would only grow, so the session skips snapshots while
     /// this says more than one is still waiting. A transport without it (the tests' fakes) is never judged behind.
@@ -475,7 +487,7 @@ namespace KingmakerCoop.Net
     /// (ISendLanes), which is sent in slices of Transport.SliceBytes. Order is kept within each lane.
     /// Not thread-safe: Send, Poll and Disconnect come from one thread (the game thread), as with the real transports.
     /// </summary>
-    public class LagTransport : ITransport, ISendLanes, IPriorityBacklog
+    public class LagTransport : ITransport, ISendLanes, IPriorityBacklog, IBulkUnsent
     {
         public readonly ITransport Inner;
         public double LatencySeconds { get; private set; }
@@ -616,6 +628,19 @@ namespace KingmakerCoop.Net
             if (_links.TryGetValue(connId, out l)) n += l.BulkBytes;
             var lanes = Inner as ISendLanes;
             if (lanes != null) n += lanes.BulkBytesWaiting(connId);
+            return n;
+        }
+
+        /// <summary>#332: bulk bytes the simulated link has not sent, plus what the inner transport has not sent of its bulk.</summary>
+        public long BulkBytesUnsent(int connId)
+        {
+            long n = 0;
+            Link l;
+            if (_links.TryGetValue(connId, out l)) n += l.BulkBytes;
+            var unsent = Inner as IBulkUnsent;
+            var lanes = Inner as ISendLanes;
+            if (unsent != null) n += unsent.BulkBytesUnsent(connId);
+            else if (lanes != null) n += lanes.BulkBytesWaiting(connId);
             return n;
         }
 

@@ -784,7 +784,7 @@ namespace KingmakerCoop
     }
 
     /// <summary>The recorder around a transport with a bulk lane (keeps ISendLanes visible to the session).</summary>
-    public sealed class BlackboxLanesTransport : BlackboxTransport, ISendLanes
+    public sealed class BlackboxLanesTransport : BlackboxTransport, ISendLanes, IBulkUnsent
     {
         readonly ISendLanes _lanes;
         public BlackboxLanesTransport(ITransport inner, BlackboxRecorder recorder, Func<int, int> playerOf) : base(inner, recorder, playerOf) { _lanes = (ISendLanes)inner; }
@@ -794,6 +794,8 @@ namespace KingmakerCoop
             if (Recorder.Active) Recorder.Write(RecKind.Send, connId, PlayerOf(connId), payload, true);
         }
         public long BulkBytesWaiting(int connId) { return _lanes.BulkBytesWaiting(connId); }
+        /// <summary>#332: the inner transport's figure, so a recorded Steam session still judges "sent" by the save's own bytes.</summary>
+        public long BulkBytesUnsent(int connId) { var u = _lanes as IBulkUnsent; return u != null ? u.BulkBytesUnsent(connId) : _lanes.BulkBytesWaiting(connId); }
     }
 
     // ==================================================================== reading

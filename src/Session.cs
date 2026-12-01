@@ -830,7 +830,7 @@ namespace KingmakerCoop
                     ToSaveRecipients(NextSavePiece(), false);
                 }
             }
-            if (_saveQueue.Count == 0 && SaveNotice.StartsWith("Sending") && BulkQueued() == 0) SaveNotice = SaveNotice.Replace("Sending", "Sent");
+            if (_saveQueue.Count == 0 && SaveNotice.StartsWith("Sending") && SaveLeftForAll(lanes)) SaveNotice = SaveNotice.Replace("Sending", "Sent");
             if (_saveQueue.Count == 0 && _sendWatch.Count > 0) NoteSaveSent(lanes);   // #259
         }
 
@@ -875,13 +875,53 @@ namespace KingmakerCoop
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
             {
                 int id = kv.Value.Id;
-                if (!_sendWatch.Contains(id) || (lanes != null && lanes.BulkBytesWaiting(kv.Key) > 0)) continue;
+                if (!_sendWatch.Contains(id) || !SaveLeftFor(lanes, kv.Key, id)) continue;
                 _sendWatch.Remove(id);
                 _sendSentAt[id] = now;
                 if (_savePartsSending != null) _savePartsHave[id] = _savePartsSending;   // #25: what this player has now
                 double took = now - _sendStartedAt;
                 _game.Log("Co-op: save sent to player " + id + ": " + Kb(_sendBytes) + " KB in " + Secs(took) + " s (" + TransferRate(_sendBytes, took) + ")");
             }
+        }
+
+        /// <summary>
+        /// #332: bulk bytes for this connection that have not left this copy. Over Steam, BulkBytesWaiting counts all of
+        /// Steam's queue for the peer, snapshots and orders too, and a busy link may never show it empty; IBulkUnsent
+        /// counts only the bulk pieces. Use BulkBytesWaiting (BulkQueued) for pacing, this for "has it been sent".
+        /// </summary>
+        static long BulkUnsent(ISendLanes lanes, int conn)
+        {
+            if (lanes == null) return 0;
+            var unsent = lanes as IBulkUnsent;
+            return unsent != null ? unsent.BulkBytesUnsent(conn) : lanes.BulkBytesWaiting(conn);
+        }
+
+        /// <summary>#332: the last save has left this copy for this player: nothing of the bulk lane is unsent, or they said they have it whole.</summary>
+        bool SaveLeftFor(ISendLanes lanes, int conn, int playerId)
+        {
+            return _saveDelivered.Contains(playerId) || BulkUnsent(lanes, conn) == 0;
+        }
+
+        bool SaveLeftForAll(ISendLanes lanes)
+        {
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
+                if (!SaveLeftFor(lanes, kv.Key, kv.Value.Id)) return false;
+            return true;
+        }
+
+        /// <summary>Client -> host (#332): the host's save was received whole and stored ("bytes" = its size).</summary>
+        public const string SaveGotTopic = "save.got";
+
+        /// <summary>
+        /// Host (#332): a player has the save whole, so every piece has left this copy, whatever the network library's
+        /// queue still shows. Only for the save being sent (same size, no piece still queued here).
+        /// </summary>
+        void NoteSaveGot(PlayerInfo player, Dictionary<string, string> values)
+        {
+            string text; long bytes;
+            if (values == null || !values.TryGetValue("bytes", out text) || !long.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out bytes)) return;
+            if (_saveQueue.Count > 0 || bytes != _sendBytes || !_awaitingReady.Contains(player.Id)) return;
+            _saveDelivered.Add(player.Id);
         }
 
         /// <summary>Host: the timing part of "... is back in the game after loading" (empty when the save was not timed).</summary>
@@ -1364,6 +1404,7 @@ namespace KingmakerCoop
                     if (m.Text == RepairDataTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { OnRecoverMessage(m.Text, m.Values, player.Id, conn); break; }
                     if (m.Text == SaveFailedTopic) { NoteSaveFailed(player, m.Values); break; }
+                    if (m.Text == SaveGotTopic) { NoteSaveGot(player, m.Values); break; }   // #332
                     if (m.Text == MarkTopic) { OnMarkMessage(m.Values, player.Id, conn); break; }   // #260
                     if (m.Text == ClockTopic) { OnClockMessage(m.Values, player.Id, conn); break; }
                     if (m.Text == AutoPauseTopic) { RelayAutoPause(conn, player.Id, AutoPauseNotes.Who(m.Values)); break; }   // #217 step 2: the sender's id, not the one it wrote
@@ -1582,6 +1623,7 @@ namespace KingmakerCoop
                         _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
                         _recvEndedAt = TransferWall();
                         _game.Log("Host's save received: " + stored + " bytes in " + Secs(_recvEndedAt - _recvStartedAt) + " s (" + TransferRate(stored, _recvEndedAt - _recvStartedAt) + "), automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
+                        NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveGotTopic, Values = new Dictionary<string, string> { { "bytes", stored.ToString(System.Globalization.CultureInfo.InvariantCulture) } } }));   // #332
                         if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
                         {
                             _loadTimingDue = true;   // #259
@@ -3605,10 +3647,10 @@ namespace KingmakerCoop
             if (_playerArea.TryGetValue(player.Id, out theirs) && theirs != (_game.AreaId ?? "")) return "elsewhere";
             if (size < 0) return null;   // the first pass, before the snapshot is made
             if (backlog != null) waiting = backlog.PriorityBytesWaiting(conn);
-            // A save handed out to them and not yet through, as DerivePlayerPhase judges it (SendingSave). Steam's count
-            // of bulk bytes includes everything it holds, snapshots too, so it is only asked during such a handoff.
+            // A save handed out to them and not yet through, as DerivePlayerPhase judges it (SendingSave): pieces still
+            // queued here, or (#332) bulk bytes not yet sent on by the network library; it is only asked during a handoff.
             bool saving = _awaitingReady.Contains(player.Id) && !_saveDelivered.Contains(player.Id)
-                && ((_saveQueue.Count > 0 && (_saveFor == null || _saveFor.Contains(player.Id))) || (lanes != null && lanes.BulkBytesWaiting(conn) > 0));
+                && ((_saveQueue.Count > 0 && (_saveFor == null || _saveFor.Contains(player.Id))) || BulkUnsent(lanes, conn) > 0);
             if (saving)
             {
                 double last;
@@ -6145,7 +6187,7 @@ namespace KingmakerCoop
             {
                 var lanes = _net as ISendLanes;
                 // Once handed over in full it stays sent (a lagging transport's count of waiting bytes can go up and down).
-                if (!_saveDelivered.Contains(player.Id) && (_saveQueue.Count > 0 || (lanes != null && lanes.BulkBytesWaiting(conn) > 0))) { why = "the save is on its way to them"; return SessionPhase.SendingSave; }
+                if (!_saveDelivered.Contains(player.Id) && (_saveQueue.Count > 0 || BulkUnsent(lanes, conn) > 0)) { why = "the save is on its way to them"; return SessionPhase.SendingSave; }
                 _saveDelivered.Add(player.Id);
                 why = "the save was sent; waiting for them to load it"; return SessionPhase.PlayerLoading;
             }

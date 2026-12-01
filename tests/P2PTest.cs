@@ -879,6 +879,19 @@ class QueuedFakeSteam : FakeSteam, IP2PQueueInfo
     public int BytesQueuedForSend(ulong to) { return Queued; }
 }
 
+/// <summary>
+/// #332: a fake Steam whose queue for a peer always holds the newest Window bytes handed to it (it is never empty
+/// while traffic flows, and it sends in the order it was given, as real Steam's reliable channel does).
+/// </summary>
+class FifoFakeSteam : QueuedFakeSteam, IP2PBackend, IP2PQueueInfo
+{
+    public int Window;
+    long _handed;
+    public FifoFakeSteam(FakeSteamHub hub, ulong id) : base(hub, id) { }
+    public new bool Send(ulong to, byte[] data) { bool ok = base.Send(to, data); if (ok) _handed += data.Length; return ok; }
+    public new int BytesQueuedForSend(ulong to) { return (int)Math.Min(Window, _handed); }
+}
+
 /// <summary>#258: a fake Steam that can refuse every send for now (as Steam does when too much is queued for a peer).</summary>
 class RefusingFakeSteam : QueuedFakeSteam, IP2PBackend
 {
@@ -931,6 +944,7 @@ static class LanesTest
         SteamChecks();
         SteamOutboxCap();
         SteamNeverEmpty();   // #68 candidate 2
+        SteamBulkUnsent();   // #332
         LoadPause(12125);
         Console.WriteLine(failed == 0 ? "LANES ALL PASSED" : "LANES " + failed + " FAILED");
         return failed;
@@ -1165,9 +1179,36 @@ static class LanesTest
         for (int i = 0; i < 20; i++) { host.Update(0.05f); a.Update(0.05f); }
         bool arrived = ag.LoadedBytes != null && ag.LoadedBytes.SequenceEqual(save);
         Check(a.Status == "Joined" && arrived, "#68.2 Steam's queue never empty: the 300 KB save arrives whole (" + a.Status + ", " + arrived + ")");
-        Known("#332", host.SaveNotice.StartsWith("Sent") && hg.Logs.Any(l => l.StartsWith("Co-op: save sent to player " + a.LocalId + ":")),
-            "#68.2 Steam's queue never empty: once every piece is out of the mod's own lane the host says the save was sent (" + host.SaveNotice + ")");
+        Check(host.SaveNotice.StartsWith("Sent") && hg.Logs.Any(l => l.StartsWith("Co-op: save sent to player " + a.LocalId + ":")),
+            "#68.2/#332 Steam's queue never empty: once the player has the save whole the host says it was sent (" + host.SaveNotice + ")");
         host.Stop(); a.Stop();
+    }
+
+    /// <summary>
+    /// #332: over a Steam queue that is never empty, the transport still tells when the bulk pieces have left it: Steam
+    /// sends in order, so once more than its queue has been handed to it after the last piece, that piece is gone.
+    /// </summary>
+    static void SteamBulkUnsent()
+    {
+        var hub = new FakeSteamHub();
+        var hs = new FifoFakeSteam(hub, 311) { Window = 20 * 1024 }; var cs = new FakeSteam(hub, 312);
+        var ht = P2PTransport.Host(hs, "TestMod"); ht.Poll();
+        var ct = P2PTransport.Join(cs, ht.LobbyId, "TestMod");
+        hs.Accept(312);
+        int conn = -1; NetEvent e;
+        for (int i = 0; i < 20 && conn < 0; i++) { ct.Poll(); ht.Poll(); while (ht.TryDequeue(out e)) if (e.Kind == NetEventKind.Connected) conn = e.ConnId; }
+        Check(conn > 0, "Steam bulk unsent: a joiner is connected (connection " + conn + ")");
+        ht.SendBulk(conn, new byte[100 * 1024]);
+        for (int i = 0; i < 200 && ht.BulkBytesWaiting(conn) > hs.Window; i++) { ht.Poll(); ct.Poll(); }
+        long unsentAtEnd = ht.BulkBytesUnsent(conn), waitingAtEnd = ht.BulkBytesWaiting(conn);
+        Check(unsentAtEnd > 0 && unsentAtEnd <= hs.Window && waitingAtEnd == hs.Window, "every piece handed to Steam: the tail still in its queue counts as unsent (" + unsentAtEnd + " unsent, " + waitingAtEnd + " waiting)");
+        var small = new byte[1000]; small[0] = (byte)MsgType.Game;
+        for (int i = 0; i < 10; i++) { ht.Send(conn, small); ht.Poll(); ct.Poll(); }
+        long partly = ht.BulkBytesUnsent(conn);
+        Check(partly > 0 && partly < unsentAtEnd, "10 KB of other messages behind it: less of the bulk can still be in Steam (" + partly + ")");
+        for (int i = 0; i < 15; i++) { ht.Send(conn, small); ht.Poll(); ct.Poll(); }
+        Check(ht.BulkBytesUnsent(conn) == 0 && ht.BulkBytesWaiting(conn) == hs.Window, "more than Steam's queue handed after the last piece: no bulk unsent, though Steam's queue is still " + (ht.BulkBytesWaiting(conn) / 1024) + " KB");
+        ht.Dispose(); ct.Dispose();
     }
 
     /// <summary>Pausing the game for everyone while a player loads.</summary>

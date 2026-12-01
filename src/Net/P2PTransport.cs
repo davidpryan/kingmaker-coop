@@ -55,7 +55,7 @@ namespace KingmakerCoop.Net
     /// travel through Steam's relay, so nobody types addresses or forwards ports.
     /// Created, polled and disposed on the game thread.
     /// </summary>
-    public class P2PTransport : ITransport, ISendLanes, IPriorityBacklog
+    public class P2PTransport : ITransport, ISendLanes, IPriorityBacklog, IBulkUnsent
     {
         public const int MaxPlayers = 8;
         /// <summary>Largest piece handed to Steam in one send; bigger messages are split and rejoined.</summary>
@@ -94,6 +94,8 @@ namespace KingmakerCoop.Net
             public long BulkBytes;                                            // payload bytes in BulkOutbox
             public long OutboxBytes;                                          // packet bytes in Outbox (#258)
             public double BulkSentAt;                                         // when a bulk piece last went to Steam
+            public long BulkInSteam;                                          // #332: bulk payload handed to Steam and maybe still in its queue
+            public long HandedSinceBulk;                                      // #332: packet bytes handed to Steam after the last bulk piece
             public MemoryStream Partial, BulkPartial;
         }
 
@@ -283,7 +285,7 @@ namespace KingmakerCoop.Net
         /// <summary>Priority packets first; bulk pieces only once none is waiting, and only as fast as Steam takes them.</summary>
         void SendQueued(Peer p, double now)
         {
-            while (p.Outbox.Count > 0 && _steam.Send(p.Id, p.Outbox.Peek())) p.OutboxBytes -= p.Outbox.Dequeue().Length;
+            while (p.Outbox.Count > 0 && _steam.Send(p.Id, p.Outbox.Peek())) { int n = p.Outbox.Dequeue().Length; p.OutboxBytes -= n; p.HandedSinceBulk += n; }
             if (p.Outbox.Count > 0) return;
             var info = _steam as IP2PQueueInfo;
             int sent = 0;
@@ -299,6 +301,8 @@ namespace KingmakerCoop.Net
                 p.BulkOutbox.Dequeue();
                 p.BulkSentAt = now;
                 p.BulkBytes -= piece.Length - 5;
+                p.BulkInSteam += piece.Length - 5;
+                p.HandedSinceBulk = 0;
                 sent += piece.Length;
             }
         }
@@ -534,7 +538,9 @@ namespace KingmakerCoop.Net
         /// <summary>Control packets are small and repeated, so a failed send is simply dropped.</summary>
         void Raw(ulong to, byte kind, uint run, byte[] payload)
         {
-            _steam.Send(to, Frame(kind, run, payload, 0, payload == null ? 0 : payload.Length));
+            byte[] packet = Frame(kind, run, payload, 0, payload == null ? 0 : payload.Length);
+            Peer p;
+            if (_steam.Send(to, packet) && _peers.TryGetValue(to, out p)) p.HandedSinceBulk += packet.Length;   // #332
         }
 
         public void Send(int connId, byte[] payload)
@@ -629,6 +635,28 @@ namespace KingmakerCoop.Net
             var info = _steam as IP2PQueueInfo;
             int queued = info != null ? info.BytesQueuedForSend(p.Id) : -1;
             return p.BulkBytes + Math.Max(0, queued);
+        }
+
+        /// <summary>
+        /// #332: bulk payload not yet sent on: the pieces still here, plus what Steam may still hold of the ones handed to
+        /// it. Steam sends this mod's reliable packets to a peer in the order it got them, so its queue holds the newest
+        /// bytes: once it holds no more than was handed to it after the last bulk piece, every piece has left. Snapshots,
+        /// orders and keep-alives behind the save in Steam's queue are not counted, as they are in BulkBytesWaiting.
+        /// Without Steam's figure, a piece handed to Steam counts as gone.
+        /// </summary>
+        public long BulkBytesUnsent(int connId)
+        {
+            Peer p;
+            if (!_byConn.TryGetValue(connId, out p)) return 0;
+            if (p.BulkInSteam > 0)
+            {
+                var info = _steam as IP2PQueueInfo;
+                int queued = info != null ? info.BytesQueuedForSend(p.Id) : -1;
+                long ahead = queued - p.HandedSinceBulk;   // bytes in Steam's queue from before the last piece's end
+                if (queued < 0 || ahead <= 0) p.BulkInSteam = 0;
+                else p.BulkInSteam = Math.Min(p.BulkInSteam, ahead);
+            }
+            return p.BulkBytes + p.BulkInSteam;
         }
 
         public void Disconnect(int connId)

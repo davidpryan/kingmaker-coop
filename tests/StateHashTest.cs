@@ -44,7 +44,7 @@ static class StateHashTest {
         Check(sym.Get("a").Items.Count == 2 && sym.Get("a").Items[0].Text == "NaN" && sym.Get("a").Items[1].Text == "Infinity", "parser: bare NaN and Infinity read as numbers");
         string neg = null;
         try { JNode n2 = StateJson.Parse("{\"a\":[-Infinity,1]}"); neg = n2.Get("a").Items.Count == 2 ? n2.Get("a").Items[0].Text : null; } catch (FormatException) { }
-        Known("#333", neg == "-Infinity", "parser: a bare -Infinity reads as a number (" + (neg ?? "refused") + ")");
+        Check(neg == "-Infinity", "parser: a bare -Infinity reads as a number, #333 (" + (neg ?? "refused") + ")");
     }
 
     static void Normalizer()
