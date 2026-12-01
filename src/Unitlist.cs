@@ -32,6 +32,9 @@ namespace KingmakerCoop
         /// <summary>Host: the message to send now (keys "ids", "area", "n"), or null. Nothing while alone.</summary>
         public Dictionary<string, string> HostTick(double now, IEnumerable<string> ids, string area, int players)
         {
+#if COOP_MUT
+            if (!Mut.On("unitlist_sends_alone"))
+#endif
             if (players < 2) { _sentPlayers = players; return null; }
             string enc = Encode(ids);
             area = area ?? "";
@@ -64,6 +67,9 @@ namespace KingmakerCoop
         /// <summary>Client: the newest list may be acted on here (known, fresh, and for the area this copy is in).</summary>
         public bool Usable(double now, string localArea)
         {
+#if COOP_MUT
+            if (Mut.On("unitlist_area_ignored")) return Known && now - ReceivedAt <= StaleSeconds && now >= ReceivedAt;
+#endif
             return Known && now - ReceivedAt <= StaleSeconds && now >= ReceivedAt && (Area == "" || Area == (localArea ?? ""));
         }
 
@@ -98,6 +104,9 @@ namespace KingmakerCoop
         {
             add = new List<string>(); remove = new List<string>();
             host = host ?? new string[0]; here = here ?? new string[0];
+#if COOP_MUT
+            if (Mut.On("unitlist_diff_unknown_added")) known = null;
+#endif
             foreach (string id in host.OrderBy(i => i, StringComparer.Ordinal)) if (!here.Contains(id) && (known == null || known.Contains(id))) add.Add(id);
             foreach (string id in here.OrderBy(i => i, StringComparer.Ordinal)) if (!host.Contains(id)) remove.Add(id);
         }

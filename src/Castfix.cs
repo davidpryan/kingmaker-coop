@@ -164,6 +164,9 @@ namespace KingmakerCoop
             foreach (KeyValuePair<SlotAddr, SlotState> kv in host)
             {
                 SlotState mine;
+#if COOP_MUT
+                if (Mut.On("castfix_slot_other_spell") && here.TryGetValue(kv.Key, out mine)) { if (kv.Value.Spell != null && mine.Ready != kv.Value.Ready) changes.Add(new KeyValuePair<SlotAddr, bool>(kv.Key, kv.Value.Ready)); continue; }
+#endif
                 if (!here.TryGetValue(kv.Key, out mine) || !SpellRef.Same(kv.Value.Spell, mine.Spell)) { other++; continue; }
                 if (kv.Value.Spell != null && mine.Ready != kv.Value.Ready) changes.Add(new KeyValuePair<SlotAddr, bool>(kv.Key, kv.Value.Ready));
             }
@@ -220,6 +223,9 @@ namespace KingmakerCoop
                 if (!quiet || !_since.TryGetValue(who, out since)) { _since[who] = now; return false; }
                 if (now - since < StayFor) return false;
                 float asked;
+#if COOP_MUT
+                if (!Mut.On("castfix_ask_every_tick"))
+#endif
                 if (_asked.TryGetValue(who, out asked) && now - asked < AskEvery) return false;
                 _asked[who] = now;
                 return true;

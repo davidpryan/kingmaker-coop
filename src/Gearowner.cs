@@ -38,6 +38,9 @@ namespace KingmakerCoop
             string want = Key(wanted);
             if (Key(here) == want) { _settled[unitId] = want; return false; }
             string settled;
+#if COOP_MUT
+            if (Mut.On("gearowner_new_list_undone") && _settled.ContainsKey(unitId)) { Undone++; return true; }
+#endif
             if (!_settled.TryGetValue(unitId, out settled) || settled != want) return false;
             Undone++;
             return true;
@@ -47,6 +50,9 @@ namespace KingmakerCoop
         public bool Due(string unitId, double now)
         {
             double at;
+#if COOP_MUT
+            if (!Mut.On("gearowner_due_always"))
+#endif
             if (_saidAt.TryGetValue(unitId ?? "", out at) && now - at < Seconds) return false;
             _saidAt[unitId ?? ""] = now;
             return true;

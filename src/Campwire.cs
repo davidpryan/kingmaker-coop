@@ -84,6 +84,9 @@ namespace KingmakerCoop
                 else if (!IsGuid(p[1])) why = "entry " + (i + 1) + " has no blueprint guid";
                 else if (!Number(p[2], out x) || !Number(p[3], out y) || !Number(p[4], out z)) why = "entry " + (i + 1) + " has no position";
                 else if (!seen.Add(p[0])) why = "unit id " + p[0] + " is listed twice";
+#if COOP_MUT
+                if (Mut.On("campwire_dupe_ids") && why.StartsWith("unit id ", StringComparison.Ordinal)) why = "";
+#endif
                 if (why != "") { units.Clear(); return false; }
                 units.Add(new CampUnit(p[0], p[1].ToLowerInvariant(), x, y, z));
             }
@@ -134,6 +137,9 @@ namespace KingmakerCoop
                 _units.Clear(); return none;
             }
             if (!ready) return none;
+#if COOP_MUT
+            if (!Mut.On("camppending_other_area"))
+#endif
             if (areaNow != _area)
             {
                 dropped = "the host's " + _units.Count + " camp attacker(s) were not made here: the camp is in " + _area + ", this copy is in " + (areaNow ?? "no area") + "; the host's save brings them";

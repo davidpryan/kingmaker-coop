@@ -44,6 +44,9 @@ namespace KingmakerCoop
             if (a.Camping) return "asked: the host is already camping";
             if (a.Repeat) return null;   // answered a moment ago; nothing more to say
             if (!a.HasSpot) return "asked: the host must press the camp button (world map)";
+#if COOP_MUT
+            if (!Mut.On("campnote_combat_ok"))
+#endif
             if (a.InCombat) return "fail: the party is in combat";
             if (!string.IsNullOrEmpty(a.BlockingMode)) return "fail: the host's game is in " + ModeWords(a.BlockingMode);
             return null;
@@ -61,6 +64,9 @@ namespace KingmakerCoop
         {
             x = y = z = 0f;
             float a, b, c;
+#if COOP_MUT
+            if (Mut.On("campnote_nan_position") && v != null && v.ContainsKey("x") && v.ContainsKey("y") && v.ContainsKey("z") && float.TryParse(v["x"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out x) && float.TryParse(v["y"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out y) && float.TryParse(v["z"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out z)) return true;
+#endif
             if (!Coordinate(v, "x", out a) || !Coordinate(v, "y", out b) || !Coordinate(v, "z", out c)) return false;
             x = a; y = b; z = c;
             return true;

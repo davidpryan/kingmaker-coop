@@ -37,6 +37,9 @@ namespace KingmakerCoop
         public static string HostRefusal(bool userKnown, bool userIsAskers, string userName, string ownerName, bool itemFound, bool hostInCombat, bool gameUsedIt, string itemName)
         {
             if (!userKnown) return "the host's game does not know that character: " + Item(itemName) + " was not used";
+#if COOP_MUT
+            if (!Mut.On("itemuse_owner_skipped"))
+#endif
             if (!userIsAskers)
             {
                 string owner = Clean(ownerName);

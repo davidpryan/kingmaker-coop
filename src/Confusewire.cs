@@ -38,6 +38,9 @@ namespace KingmakerCoop
             if (v == null) return false;
             string u, s, a;
             if (!v.TryGetValue("unit", out u) || string.IsNullOrEmpty(u)) return false;
+#if COOP_MUT
+            if (Mut.On("confusewire_state_unbounded") && v.TryGetValue("state", out s) && int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out state) && state >= 0) { if (v.TryGetValue("at", out a)) double.TryParse(a, NumberStyles.Float, CultureInfo.InvariantCulture, out roundAt); unitId = u; return true; }
+#endif
             if (!v.TryGetValue("state", out s) || !int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out state) || state < 0 || state > MaxState) { state = -1; return false; }
             if (v.TryGetValue("at", out a)) double.TryParse(a, NumberStyles.Float, CultureInfo.InvariantCulture, out roundAt);
             unitId = u;
@@ -50,6 +53,9 @@ namespace KingmakerCoop
         public static bool SkipTick(bool switchOn, bool hostDecidesOutcomes, bool confused)
         {
             // Without the condition the original must run: it removes UnitPartConfusion, whose OnRemove releases control.
+#if COOP_MUT
+            if (Mut.On("confusewire_skip_switch_off")) return hostDecidesOutcomes && confused;
+#endif
             return switchOn && hostDecidesOutcomes && confused;
         }
 

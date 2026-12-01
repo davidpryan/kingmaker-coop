@@ -25,6 +25,9 @@ namespace KingmakerCoop
         {
             if (!made) return None;
             if (destroyed) return Gone;
+#if COOP_MUT
+            if (Mut.On("spawnwatch_waiting_in_area") && waiting) return Waiting;
+#endif
             if (waiting && !inArea) return Waiting;
             if (!inArea) return Gone;
             return inGame ? Here : Hidden;
@@ -54,6 +57,9 @@ namespace KingmakerCoop
         /// </summary>
         public static bool EnterNowDue(int waiting, bool paused, bool loading, bool switchOn)
         {
+#if COOP_MUT
+            if (Mut.On("spawnwatch_enternow_unpaused")) return waiting > 0 && !loading && switchOn;
+#endif
             return waiting > 0 && paused && !loading && switchOn;
         }
 
@@ -84,6 +90,9 @@ namespace KingmakerCoop
             string head = "state " + own + ": ";
             if (own == None && all.Count == 1) return "fail: " + head + ownWhy;
             bool anyMissing = all.Any(kv => Missing(kv.Value) || kv.Value == None), anyPresent = all.Any(kv => Present(kv.Value));
+#if COOP_MUT
+            if (!Mut.On("spawnwatch_onecopy_ok"))
+#endif
             if (anyMissing && anyPresent) return "fail: " + head + "the spawned unit is on one copy only (" + list + ")" + tail;
             if (anyMissing) return "fail: " + head + "the spawned unit is gone on every copy (" + list + ")" + tail;
             bool anyWaiting = all.Any(kv => kv.Value == Waiting), anyHere = all.Any(kv => kv.Value == Here);

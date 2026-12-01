@@ -72,6 +72,9 @@ namespace KingmakerCoop
         public static bool StopsWorld(string code)
         {
             code = Clean(code);
+#if COOP_MUT
+            if (Mut.On("activity_away_stops")) return code != None;
+#endif
             return code != None && code != Away;
         }
 
@@ -81,6 +84,9 @@ namespace KingmakerCoop
         /// </summary>
         public static bool PausesClient(string code)
         {
+#if COOP_MUT
+            if (Mut.On("activity_gameover_pauses")) return StopsWorld(code);
+#endif
             return StopsWorld(code) && !IsGameOver(code);
         }
 

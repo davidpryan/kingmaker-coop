@@ -95,8 +95,14 @@ namespace KingmakerCoop
                 Seen s;
                 if (!_seen.TryGetValue(key, out s)) _seen[key] = s = new Seen { Since = _clock };
                 if (running) s.Sightings++;
+#if COOP_MUT
+                if (Mut.On("onesided_excuse_counted")) excuse = null;
+#endif
                 s.Name = string.IsNullOrEmpty(u.Name) ? u.Id : u.Name; s.HostOnly = u.HostOnly; s.Excuse = excuse;
                 if (excuse != null) { s.Since = _clock; s.Sightings = 0; }   // the settle time starts when the excuse ends
+#if COOP_MUT
+                if (Mut.On("onesided_no_settle")) if (excuse == null) s.Since = double.MinValue / 4;
+#endif
             }
             foreach (string gone in _seen.Keys.Where(k => !present.Contains(k)).ToList()) _seen.Remove(gone);
             Summarize();
@@ -152,6 +158,9 @@ namespace KingmakerCoop
                     + (savesAsked >= maxSaves ? ", none left this session" : "") + "; needs the switch 'onesided' on and automatic loading on)";
             if (looksSinceLoad < LooksAfterLoad)
                 return "fail: waiting: the host's save was loaded for " + key + "; " + looksSinceLoad + " of " + LooksAfterLoad + " looks at the host's units since";
+#if COOP_MUT
+            if (Mut.On("onesided_excused_ok")) wantRepaired = false;
+#endif
             if (notFixedNow != null && notFixedNow.Contains(key))
                 return (wantRepaired ? "fail: " : "ok: ") + "EXCUSED: the unit was still there after loading the freshly made save (" + note + "); the save did NOT bring it back" + here;
             if (count > 0) return "fail: " + count + " unit(s) on one copy only still counted after the load: " + value + here;

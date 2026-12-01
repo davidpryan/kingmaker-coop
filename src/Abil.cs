@@ -54,6 +54,9 @@ namespace KingmakerCoop
                     if (colon <= 0 || slash < colon + 2 || slash == part.Length - 1) return false;
                     int i = Index(part.Substring(0, colon));
                     int x, y;
+#if COOP_MUT
+                    if (Mut.On("abil_parse_dupe") && i >= 0) seen[i] = false;
+#endif
                     if (i < 0 || seen[i]) return false;
                     if (!int.TryParse(part.Substring(colon + 1, slash - colon - 1), NumberStyles.None, CultureInfo.InvariantCulture, out x)) return false;
                     if (!int.TryParse(part.Substring(slash + 1), NumberStyles.None, CultureInfo.InvariantCulture, out y)) return false;
@@ -135,6 +138,9 @@ namespace KingmakerCoop
             bool known = _line.TryGetValue(id, out last);
             _at.TryGetValue(id, out at);
             bool due = known ? last != line || (repeat && now - at >= Abil.ResendSeconds) : line != "" || repeat;
+#if COOP_MUT
+            if (Mut.On("abiltable_no_resend")) if (known) due = last != line;
+#endif
             if (!due) return false;
             _line[id] = line; _at[id] = now;
             return true;

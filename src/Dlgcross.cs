@@ -51,6 +51,10 @@ namespace KingmakerCoop
         public static Verdict Host(bool answerKnown, bool conversationOpen, bool cueIsCurrent, bool systemAnswer, bool offered, bool quietCrossing, out string reason)
         {
             reason = null;
+#if COOP_MUT
+            if (Mut.On("dlg_not_offered_runs") && answerKnown && conversationOpen && cueIsCurrent) return Verdict.Run;
+            if (Mut.On("dlg_stale_cue_runs") && answerKnown && conversationOpen && (systemAnswer || offered)) return Verdict.Run;
+#endif
             if (answerKnown && conversationOpen && cueIsCurrent && (systemAnswer || offered)) return Verdict.Run;
             if (!quietCrossing)
             {

@@ -242,6 +242,9 @@ namespace KingmakerCoop
         public bool Hides(double now, bool applies, bool logLine)
         {
             if (!applies) return false;
+#if COOP_MUT
+            if (Mut.On("clog_gate_stale_host") && now >= _heardAt) { Hidden++; if (logLine) HiddenLogLines++; return true; }
+#endif
             if (HostSends(now))
             {
                 Hidden++; if (logLine) HiddenLogLines++;

@@ -111,6 +111,9 @@ namespace KingmakerCoop
         /// <summary>The host's list is fresh and from the area this copy is in.</summary>
         public bool Usable(double now, string area)
         {
+#if COOP_MUT
+            if (Mut.On("mirror_usable_any_area")) return Known && now - ReceivedAt <= FreshSeconds;
+#endif
             return Known && now - ReceivedAt <= FreshSeconds && HostArea == (area ?? "");
         }
 
@@ -134,6 +137,9 @@ namespace KingmakerCoop
                 if (host.Contains(i)) continue;
                 if (shown.Contains(i))
                 {
+#if COOP_MUT
+                    if (!Mut.On("mirror_removes_last_shown"))
+#endif
                     if (shownLeft <= 1) continue;
                     shownLeft--;
                 }

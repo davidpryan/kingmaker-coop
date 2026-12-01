@@ -91,6 +91,8 @@ static class SaveDeltaTest {
         Check(SaveDelta.ReadCentralDirectory(cut) == null, "a cut-off file: null");
         byte[] bad = (byte[])zip.Clone(); bad[bad.Length - 22 + 16] ^= 0x40;   // the directory's offset points elsewhere
         Check(SaveDelta.ReadCentralDirectory(bad) == null, "a damaged directory offset: null");
+        byte[] longDir = (byte[])zip.Clone(); BitConverter.GetBytes(BitConverter.ToUInt32(longDir, longDir.Length - 22 + 12) + 10).CopyTo(longDir, longDir.Length - 22 + 12);   // the directory's size runs into the end record
+        Check(SaveDelta.ReadCentralDirectory(longDir) == null, "a directory whose size runs into the end record: null (mutation twin savedelta_dir_past_end)");
         Check(SaveDelta.ReadCentralDirectory(Path.Combine(folder, "missing.zks")) == null, "a file that is not there: null");
         Check(SaveDelta.ReadCentralDirectory(DeflateZip(new List<KeyValuePair<string, byte[]>>())).Count == 0, "an empty zip: no entries");
     }
