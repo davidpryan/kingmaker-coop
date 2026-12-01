@@ -17,10 +17,10 @@
 #   own. Whether member 1 can copy THAT scroll depends on its class: if not, copy-scroll answers "skip: ..."; pick
 #   a scroll from the list for a class in the party then (`H give <name from the list>`, or
 #   `H give cheapest scroll <part of the spell's name>`).
-H pick scribe 1
-H assign {scribe} C
 H give list scroll
 H give cheapest scroll
+H pick scribe 1
+H assign {scribe} C
 wait 4
 expect-instep 30
 C copy-scroll {scribe} Scroll

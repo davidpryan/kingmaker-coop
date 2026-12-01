@@ -40,7 +40,7 @@ wait 2
 H spawn-first Merchant|Trader|Vendor|Hassuf|Zarcie|Verdel|Peddler|any vendor-plain-talker except Book near {mine} dist 5 neutral
 wait 4
 C ids-expect-same 1
-H need talker 1
+H need talker {hosts}
 H people
 H talk {hosts} now
 wait 4
@@ -55,7 +55,7 @@ H end-dialog
 wait 3
 C dialog-state
 expect-instep 20
-H need talker 1
+H need talker {hosts}
 H talk {hosts} now
 wait 4
 H dialog-state

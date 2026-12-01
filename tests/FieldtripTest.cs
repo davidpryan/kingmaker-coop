@@ -192,7 +192,7 @@ static class FieldtripTest {
             did = t1.Did.Concat(t2.Did).ToList();
             Check(r[0].Contains("0 failed") && !r.Any(l => l.StartsWith("FAIL")) && r.Any(l => l.StartsWith("SCENARIO field-cave-go:") && l.EndsWith("0 failed"))
                 && r.Any(l => l.StartsWith("SCENARIO field-fight: 1 passed, 0 failed") && l.Contains("(no living enemy within 120 m"))
-                && r.Any(l => l.StartsWith("SCENARIO field-traps: 4 passed, 0 failed") && l.Contains("(no trap within 40 m"))
+                && r.Any(l => l.StartsWith("SCENARIO field-traps: 6 passed, 0 failed") && l.Contains("(no trap within 40 m"))
                 && r.Any(l => l.StartsWith("SCENARIO field-loot:") && l.EndsWith("0 failed")) && r.Any(l => l.StartsWith("SCENARIO field-home:") && l.EndsWith("0 failed")),
                 "no enemy and no trap: only the fight part and the trap steps are skipped (" + r[0] + " || " + scenarios(r) + ")");
             Check(t1.Did.Contains("protect all") && t1.Did.Contains("protect all off") && t1.Did.Contains("goto-area home force") && t1.Did.Contains("trip-spot") && !world.OnTrip
