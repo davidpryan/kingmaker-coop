@@ -1,0 +1,30 @@
+# Scenario: precheck-autopause (issue #217 step 3) - "Check before playing" lists each copy's own auto-pause options
+#   and says when they differ (information only: never a problem, the summary stays Ready).
+# Needs: any save; both copies joined and in step (as the precheck scenario). autopause-set changes each copy's own
+#   settings file; the last two lines put the options back.
+# Passing: every step PASS. The host's result names what only the client has on. The precheck file in logs/ also
+#   holds the line "Auto-pause options on by default in this game: ..." (a bot run): copy it into NOTES.md.
+expect-instep 30
+H autopause-set all off
+C autopause-set all off
+C autopause-set engagement on
+C autopause-set allydown on
+H autopause-set allydown on
+H autopause-state
+C autopause-state
+H precheck
+wait 6
+H precheck-expect ready-or-slow
+H precheck-line Auto-pause options on: ally down
+H precheck-line also pauses on: engagement
+H precheck-line by default in this game
+C precheck
+wait 6
+C precheck-line Auto-pause options on: engagement, ally down
+C precheck-line only here: engagement
+H autopause-set engagement on
+H precheck
+wait 6
+H precheck-line Same auto-pause options as
+C autopause-set restore
+H autopause-set restore

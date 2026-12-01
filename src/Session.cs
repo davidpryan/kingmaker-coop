@@ -1367,6 +1367,9 @@ namespace KingmakerCoop
                     if (m.Text == MarkTopic) { OnMarkMessage(m.Values, player.Id, conn); break; }   // #260
                     if (m.Text == ClockTopic) { OnClockMessage(m.Values, player.Id, conn); break; }
                     if (m.Text == AutoPauseTopic) { RelayAutoPause(conn, player.Id, AutoPauseNotes.Who(m.Values)); break; }   // #217 step 2: the sender's id, not the one it wrote
+                    if (m.Text == AutoPauseTopic) { RelayAutoPause(conn, player.Id, AutoPauseNotes.Who(m.Values)); break; }   // #217 step 2: the sender's id, not the one it wrote
+                    if (m.Text == MarkTopic) { OnMarkMessage(m.Values, player.Id, conn); break; }   // #260
+                    if (m.Text == ClockTopic) { OnClockMessage(m.Values, player.Id, conn); break; }
                     if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
                     if (HeldGameTopics.ContainsKey(m.Text) && HoldWhileSaving(conn, player, m)) break;   // #106: a request, replayed once the save is written
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
@@ -7854,6 +7857,103 @@ namespace KingmakerCoop
         }
     }
 
+    /// <summary>
+    /// Issue #217 step 3: each copy's own auto-pause options, for "Check before playing" (report only). The game reads
+    /// them from each computer's own settings, and since the mod relays every pause, an option that is on for one
+    /// player stops both games. Game-free: the game layer sends "autopause" (the options that are on, comma-separated
+    /// short names; the two spell options are "name:enemies", "name:party" or "name:all"; "none" when every option is
+    /// off; "" when they could not be read) and "autopausedef" (the options on by default in this game, the same form;
+    /// shown in bot runs only, to answer which options a fresh install has on).
+    /// </summary>
+    public static class AutopauseRules
+    {
+        public const string ValuesKey = "autopause", DefaultsKey = "autopausedef", None = "none";
+        /// <summary>Lines stay short (#226): at most this many options named, within this many characters.</summary>
+        public const int ListShown = 6, ListChars = 140;
+        /// <summary>The short names (as the bot's autopause-set takes them) in the order shown, each with the words a player sees.</summary>
+        static readonly string[][] Options = {
+            new[] { "engagement", "engagement" }, new[] { "meleeengagement", "melee engagement" }, new[] { "attacked", "party attacked" },
+            new[] { "enemyspotted", "enemy spotted" }, new[] { "newenemy", "new enemy" }, new[] { "allydown", "ally down" }, new[] { "enemydown", "enemy down" },
+            new[] { "allyunconscious", "ally unconscious" }, new[] { "enemyunconscious", "enemy unconscious" }, new[] { "lowhealth", "low health" },
+            new[] { "ineffective", "weapon ineffective" }, new[] { "endofround", "end of round" }, new[] { "endofmemberround", "end of a member's round" },
+            new[] { "finishedability", "ability finished" }, new[] { "spellstarted", "spell started" }, new[] { "spellfinished", "spell finished" },
+            new[] { "spellinterrupted", "spell interrupted" }, new[] { "buffended", "buff or summon ended" }, new[] { "aoo", "attack of opportunity" },
+            new[] { "consumable", "consumable used up" }, new[] { "trap", "trap found" }, new[] { "hidden", "hidden object found" }, new[] { "lostfocus", "window loses focus" } };
+
+        /// <summary>The fact from the options that are on, in any order: "none" for an empty list, "" for null (not read).</summary>
+        public static string Format(IEnumerable<string> on)
+        {
+            if (on == null) return "";
+            var l = on.Where(s => !string.IsNullOrEmpty(s)).Select(s => s.Replace(',', ' ').Trim()).Where(s => s != "").Distinct().ToList();
+            return l.Count == 0 ? None : string.Join(",", l.ToArray());
+        }
+
+        /// <summary>The options in a fact, in the order shown; null when it was not read.</summary>
+        public static List<string> Parse(string fact)
+        {
+            string f = (fact ?? "").Trim();
+            if (f == "") return null;
+            if (f == None) return new List<string>();
+            var items = f.Split(',').Select(s => s.Trim()).Where(s => s != "").Distinct().ToList();
+            return items.OrderBy(Order).ThenBy(s => s, StringComparer.Ordinal).ToList();
+        }
+
+        static int Order(string item)
+        {
+            string name = NameOf(item);
+            for (int i = 0; i < Options.Length; i++) if (Options[i][0] == name) return i;
+            return Options.Length;
+        }
+        static string NameOf(string item) { int c = item.IndexOf(':'); return c > 0 ? item.Substring(0, c) : item; }
+
+        /// <summary>What a player sees for one item: "ally down", "spell started (party)".</summary>
+        public static string Words(string item)
+        {
+            string name = NameOf(item), words = name;
+            foreach (string[] o in Options) if (o[0] == name) { words = o[1]; break; }
+            return item.Length > name.Length + 1 ? words + " (" + item.Substring(name.Length + 1) + ")" : words;
+        }
+
+        static string List(IEnumerable<string> items) { return PrecheckRules.Few(items.Select(Words), ListShown, ListChars, ", ", ""); }
+
+        /// <summary>This copy's own lines: the options that are on now; in a bot run also the game's defaults.</summary>
+        public static List<PrecheckLine> LocalLines(IDictionary<string, string> v, bool botRun)
+        {
+            var lines = new List<PrecheckLine>();
+            var on = Parse(PrecheckRules.Get(v, ValuesKey));
+            if (on == null) lines.Add(PrecheckLine.Info("Auto-pause options: not read"));
+            else lines.Add(PrecheckLine.Ok("Auto-pause options on: " + (on.Count == 0 ? "none" : List(on))));
+            var def = Parse(PrecheckRules.Get(v, DefaultsKey));
+            if (botRun && def != null) lines.Add(PrecheckLine.Info("Auto-pause options on by default in this game: " + (def.Count == 0 ? "none" : List(def))));
+            return lines;
+        }
+
+        /// <summary>
+        /// The two copies' options, information only: the same lists (or both empty) are one OK line; different lists
+        /// name what only the other player has on and what only this copy has on. Whenever either copy has any option
+        /// on, the line says that each player's auto-pause stops both games. Nothing when neither copy sent the fact.
+        /// </summary>
+        public static List<PrecheckLine> CompareLines(IDictionary<string, string> mine, IDictionary<string, string> theirs, string who)
+        {
+            var lines = new List<PrecheckLine>();
+            var a = Parse(PrecheckRules.Get(mine, ValuesKey)); var b = Parse(PrecheckRules.Get(theirs, ValuesKey));
+            if (a == null && b == null) return lines;
+            if (a == null || b == null) { lines.Add(PrecheckLine.Info("Auto-pause options could not be compared with " + who + " (not read " + (a == null ? "here" : "there") + ")")); return lines; }
+            const string note = "each player's auto-pause stops both games";
+            var onlyThem = b.Where(x => !a.Contains(x)).ToList(); var onlyMe = a.Where(x => !b.Contains(x)).ToList();
+            if (onlyThem.Count == 0 && onlyMe.Count == 0)
+            {
+                lines.Add(PrecheckLine.Ok("Same auto-pause options as " + who + (a.Count == 0 ? " (none on)" : " (" + note + ")")));
+                return lines;
+            }
+            var parts = new List<string>();
+            if (onlyThem.Count > 0) parts.Add(who + " also pauses on: " + List(onlyThem));
+            if (onlyMe.Count > 0) parts.Add("only here: " + List(onlyMe));
+            lines.Add(PrecheckLine.Info("Auto-pause differs: " + string.Join("; ", parts.ToArray()) + " (" + note + ")"));
+            return lines;
+        }
+    }
+
     public static class PrecheckRules
     {
         /// <summary>Round trips above this get a warning (ms).</summary>
@@ -7912,6 +8012,7 @@ namespace KingmakerCoop
             lines.Add(PrecheckLine.Ok("Turn-based mode: " + Shown(Get(v, "tb")) + "; auto end turn: " + Shown(Get(v, "autoend"))));
             lines.Add(DifficultyRules.LocalLine(v));   // issue #150
             { PrecheckLine kingdomLine = DifficultyRules.KingdomLocalLine(v); if (kingdomLine != null) lines.Add(kingdomLine); }   // #270
+            lines.AddRange(AutopauseRules.LocalLines(v, botRun));   // issue #217 step 3
 
             if (Get(v, "botfile") == "1")
                 lines.Add(botRun ? PrecheckLine.Info("Test bot switched on (autotest/enable.txt): a test copy, asked by the bot")
@@ -7983,6 +8084,7 @@ namespace KingmakerCoop
             Same(lines, "turn-based mode", Get(mine, "tb"), Get(theirs, "tb"), who, "Options > Game > Turn-based mode");
             Same(lines, "auto end turn", Get(mine, "autoend"), Get(theirs, "autoend"), who, "Options > Game > Auto end turn");
             lines.AddRange(DifficultyRules.CompareLines(mine, theirs, who));   // issue #150
+            lines.AddRange(AutopauseRules.CompareLines(mine, theirs, who));   // issue #217 step 3
 
             lines.AddRange(HookcheckRules.CompareLines(mine, theirs, who));   // thread "hookcheck"
             // #226: what this copy's own comparison (or its own list of other mods) already calls a problem is not listed
@@ -8211,6 +8313,7 @@ namespace KingmakerCoop
         {
             var v = new Dictionary<string, string>();
             foreach (string k in new[] { "mod", "build", "protocol", "umm", "lang", "tb", "autoend", "dlc", "dlcwhy", DifficultyRules.ValuesKey, DifficultyRules.ModeKey }) v[k] = PrecheckRules.Get(_mine, k);
+            v[AutopauseRules.ValuesKey] = PrecheckRules.Get(_mine, AutopauseRules.ValuesKey);   // issue #217 step 3 (the defaults stay local)
             foreach (string k in HookcheckRules.FactKeys) v[k] = PrecheckRules.Get(_mine, k);   // thread "hookcheck"
             foreach (string k in ContentRules.FactKeys) v[k] = PrecheckRules.Get(_mine, k);   // issue #43
             v["fix"] = PrecheckRules.FixList(_local);
