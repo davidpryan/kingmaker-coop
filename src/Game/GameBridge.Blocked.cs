@@ -105,12 +105,14 @@ namespace KingmakerCoop
             if (AbilLeftToHost(rule)) return true;   // thread "abil" (#219): AbilOutcomePrefix skips ability damage and its healing
             if (rule is Kingmaker.RuleSystem.Rules.Damage.RuleDealDamage) return OutcomeDamageHooked;
             if (rule is Kingmaker.RuleSystem.Rules.Damage.RuleHealDamage) return OutcomeHealHooked;
+            if (rule is Kingmaker.RuleSystem.Rules.RuleCombatManeuver) return ProneManeuverHooked && ProneLeftToHost();   // #266: ProneManeuverPrefix
             return false;
         }
 
         /// <summary>True when this scripted action's own run is skipped here by the mod (summons on a joined client).</summary>
         bool ActionLeftToHost(Kingmaker.ElementsSystem.GameAction act)
         {
+            if (act is Kingmaker.UnitLogic.Mechanics.Actions.ContextActionKnockdownTarget) return ProneKnockdownHooked && ProneLeftToHost();   // #266: ProneKnockdownPrefix
             return act is Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnMonster && SpawnLeftToHost();
         }
 #endif

@@ -205,6 +205,14 @@ namespace KingmakerCoop
             // #217 step 2: private static bool Pause(bool condition, UnitEntityData unit), the one place the controller pauses
             // (true when it set Game.IsPaused). The postfix tells the others, so their pause line says "auto-pause".
             Hook(harmony, "auto-pause named (the others' pause line will not say it was the game's auto-pause)", typeof(Kingmaker.Controllers.AutoPauseController), "Pause", new[] { typeof(bool), typeof(UnitEntityData) }, "NothingPrefix", false, "AutopausePausePostfix");
+        /// Part "prone" (#266, switch "pronehost"): a joined copy skips its own trips and knockdowns once the host sends
+        /// who lies prone. Both public: RuleCombatManeuver.OnTrigger(RulebookEventContext context) (also patched by the
+        /// autonomy loop, whose prefix asks OutcomeLeftToHost) and ContextActionKnockdownTarget.RunAction().
+        /// </summary>
+        static void InstallProneHooks(HarmonyInstance harmony)
+        {
+            GameBridge.ProneManeuverHooked = Hook(harmony, "trips and combat maneuvers (each copy will roll its own, a character can be prone on one copy only)", typeof(Kingmaker.RuleSystem.Rules.RuleCombatManeuver), "OnTrigger", new[] { typeof(RulebookEventContext) }, "ProneManeuverPrefix");
+            GameBridge.ProneKnockdownHooked = Hook(harmony, "knockdowns (each copy will knock down on its own)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionKnockdownTarget), "RunAction", new Type[0], "ProneKnockdownPrefix");
         }
 
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
@@ -447,6 +455,7 @@ namespace KingmakerCoop
             Safely("InstallLootwinHooks", () => InstallLootwinHooks(harmony));
             Safely("InstallSoakHooks", () => InstallSoakHooks(harmony));
             Safely("InstallAutopauseHooks", () => InstallAutopauseHooks(harmony));
+            Safely("InstallProneHooks", () => InstallProneHooks(harmony));
 #endif
             Safely("InstallNetHooks", () => InstallNetHooks(harmony));
             Safely("InstallLeaveHooks", () => InstallLeaveHooks(harmony));
@@ -1957,6 +1966,21 @@ namespace KingmakerCoop
             try { GameBridge.TogglesBeforeSet(__instance); } catch (Exception) { }
         }
 #endif
+
+        // Part "prone" (#266). Keep in step with GameBridge.OutcomeLeftToHost / ActionLeftToHost (they ask ProneLeftToHost too).
+        static bool ProneManeuverPrefix()
+        {
+            if (!GameBridge.ProneLeftToHost()) return true;
+            GameBridge.ProneSkipped++;
+            return false;
+        }
+
+        static bool ProneKnockdownPrefix()
+        {
+            if (!GameBridge.ProneLeftToHost()) return true;
+            GameBridge.ProneSkipped++;
+            return false;
+        }
 
         static bool OutcomePrefix()
         {
