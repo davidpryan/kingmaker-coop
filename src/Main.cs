@@ -227,6 +227,16 @@ namespace KingmakerCoop
         static void InstallConfuseHooks(HarmonyInstance harmony)
         {
             Hook(harmony, "confusion rounds (each copy will roll its own)", typeof(Kingmaker.Controllers.Units.UnitConfusionController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "ConfuseTickPrefix", false, "ConfuseTickPostfix");
+        /// Thread "pit" (#262, switch "pithost"), checked in 2.1.7b: UnitInPitController's protected override
+        /// TickOnUnit(UnitEntityData unit) and its private statics ReflexCheck(UnitPartInPit unitInPit) and
+        /// TryClimbOut(UnitPartInPit unitInPit). All do nothing with the switch off.
+        /// </summary>
+        static void InstallPitHooks(HarmonyInstance harmony)
+        {
+            Type pit = typeof(Kingmaker.Controllers.Units.UnitInPitController);
+            Hook(harmony, "pit creatures (the host's saves and climbs)", pit, "TickOnUnit", new[] { typeof(UnitEntityData) }, "PitTickPrefix", false, "PitTickPostfix");
+            Hook(harmony, "pit Reflex save (each copy will roll its own)", pit, "ReflexCheck", new[] { typeof(Kingmaker.UnitLogic.Parts.UnitPartInPit) }, "PitReflexPrefix");
+            Hook(harmony, "pit climb (each copy will roll its own)", pit, "TryClimbOut", new[] { typeof(Kingmaker.UnitLogic.Parts.UnitPartInPit) }, "PitClimbPrefix");
         }
 
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
@@ -459,6 +469,7 @@ namespace KingmakerCoop
             Safely("InstallAbilHooks", () => InstallAbilHooks(harmony));
             Safely("InstallStealthHooks", () => InstallStealthHooks(harmony));
             Safely("InstallConfuseHooks", () => InstallConfuseHooks(harmony));
+            Safely("InstallPitHooks", () => InstallPitHooks(harmony));
             Safely("InstallCopyitemHooks", () => InstallCopyitemHooks(harmony));
             Safely("InstallSpellprepHooks", () => InstallSpellprepHooks(harmony));
             Safely("InstallPartsHooks", () => InstallPartsHooks(harmony));
@@ -2056,6 +2067,36 @@ namespace KingmakerCoop
         {
             GameBridge bridge = Main.Bridge;
             if (bridge != null) bridge.ConfuseAfterTick(unit);
+        // Thread "pit" (#262). Real parameter names: TickOnUnit(UnitEntityData unit); ReflexCheck / TryClimbOut(UnitPartInPit unitInPit).
+        static bool PitTickPrefix(UnitEntityData unit, out object __state)
+        {
+            __state = null;
+            try { return Main.Bridge == null || Main.Bridge.PitBeforeTick(unit, out __state); }
+            catch (Exception) { return true; }
+        }
+
+        // Runs whether or not the original ran; only the host sends (it never holds a tick).
+        static void PitTickPostfix(UnitEntityData unit, object __state)
+        {
+            if (__state != null && Main.Bridge != null) Main.Bridge.PitAfterTick(unit, __state);
+        }
+
+        static bool PitReflexPrefix(Kingmaker.UnitLogic.Parts.UnitPartInPit unitInPit, ref bool __result)
+        {
+            bool? host = null;
+            try { if (Main.Bridge != null) host = Main.Bridge.PitAnswer(unitInPit, Pitwire.Evade); } catch (Exception) { }
+            if (host == null) return true;
+            __result = host.Value;
+            return false;
+        }
+
+        static bool PitClimbPrefix(Kingmaker.UnitLogic.Parts.UnitPartInPit unitInPit, ref bool __result)
+        {
+            bool? host = null;
+            try { if (Main.Bridge != null) host = Main.Bridge.PitAnswer(unitInPit, Pitwire.Climb); } catch (Exception) { }
+            if (host == null) return true;
+            __result = host.Value;
+            return false;
         }
 #endif
 
