@@ -775,12 +775,22 @@ static class WiringTest
         Check(r["fields"].Count == 0 && Fields >= 300 && t.Core.Count >= 10, "6. no field or auto-property of GameBridge, Main or Hooks names a feature-only game type (" + Fields + " fields, " + t.Core.Count
             + " core types; lambdas' delegate caches are only seen by tools/coretypes/run.sh): " + string.Join(" | ", r["fields"].ToArray()));
 
+        // #79: names and the home folder out of the text logs.
+        var scrub = ScrubbedWriters(t);
+        Check(scrub.Count == 0, "7. every text log and report writer cleans player names and the home folder; Main logs through UmmLog (#79): " + string.Join(" | ", scrub.ToArray()));
+        Tree noClean = t.With("GameBridge.cs", "text = LogScrub.Clean(text);", "");
+        var s1 = noClean == null ? null : ScrubbedWriters(noClean);
+        Check(s1 != null && s1.Count == 1 && s1[0].Contains("GameBridge.cs:") && s1[0].Contains("LogScrub.Clean(text)"), "mutation 'GameBridge.Log without the clean' fails check 7 once, naming the place (" + (s1 == null ? "text not found" : string.Join(" | ", s1.ToArray())) + ")");
+        Tree direct = t.With("Main.cs", "UmmLog(modEntry, \"Hooks installed: \"", "modEntry.Logger.Log(\"Hooks installed: \"");
+        var s2 = direct == null ? null : ScrubbedWriters(direct);
+        Check(s2 != null && s2.Count == 1 && s2[0].Contains("Main.cs:") && s2[0].Contains("UmmLog"), "mutation 'a direct mod-manager log line in Main' fails check 7 once, naming the place (" + (s2 == null ? "text not found" : string.Join(" | ", s2.ToArray())) + ")");
+
         // #217 step 1: the auto-pause on damage is skipped exactly where the damage itself is.
         string mainText = t.Game.First(x => x.Name == "Main.cs").Text;
         string outcomeIf = FirstIf(MethodBody(mainText, "static bool OutcomePrefix()")), autoIf = FirstIf(MethodBody(mainText, "static bool AutopauseDamagePrefix()"));
         Check(outcomeIf != null && outcomeIf == autoIf && outcomeIf.Contains("HostDecidesOutcomes") && mainText.Contains("\"AutopauseDamagePrefix\")"),
-            "7. AutopauseDamagePrefix skips the game's auto-pause on damage under the same condition as OutcomePrefix skips the damage (#217): '" + outcomeIf + "' / '" + autoIf + "'");
-        Check(FirstIf("{ if (Main.HostDecidesOutcomes) return true; x++; }") != outcomeIf, "7. (the comparison sees a changed condition)");
+            "8. AutopauseDamagePrefix skips the game's auto-pause on damage under the same condition as OutcomePrefix skips the damage (#217): '" + outcomeIf + "' / '" + autoIf + "'");
+        Check(FirstIf("{ if (Main.HostDecidesOutcomes) return true; x++; }") != outcomeIf, "8. (the comparison sees a changed condition)");
 
         // The mutations of the issue: each must make exactly its own check fail, naming a file and line.
         Mutation(t, "a renamed patch parameter", "patches", s => s.Contains("'owner'") && s.Contains("Main.cs:"),
@@ -824,6 +834,45 @@ static class WiringTest
         if (body == null) return null;
         Match m = Regex.Match(body, @"if\s*\((.*?)\)\s*return\s+true\s*;");
         return m.Success ? Regex.Replace(m.Value, @"\s+", " ") : null;
+    }
+
+    /// <summary>#79: each (file, method, text it must contain): every writer of a text log or report cleans names, the home folder and Steam IDs.</summary>
+    static readonly string[][] ScrubPairs =
+    {
+        new[] { "GameBridge.cs", "public void Log(string text)", "LogScrub.Clean(text)" },
+        new[] { "GameBridge.Recover.cs", "public string WriteDiffReport(", "LogScrub.Clean(" },
+        new[] { "GameBridge.Autonomy.cs", "void AutonomyWrite(", "LogScrub.Clean(" },
+        new[] { "GameBridge.StateHash.cs", "void ShWriteFile(", "LogScrub.Clean(" },
+        new[] { "GameBridge.Precheck.cs", "void PrecheckFinished(", "LogScrub.Clean(" },
+        new[] { "GameBridge.Leave.cs", "static string WriteLogBundle(", "LogScrub.ForBundle(" },
+        new[] { "GameBridge.Leave.cs", "static string WriteLogBundle(", "LogScrub.Clean(notes" },
+        new[] { "GameBridge.Leave.cs", "public void SaveLogs(", "LogScrub.AboutNote()" },
+        new[] { "Main.cs", "static bool Load(", "LogScrub.SetHome(" },
+        new[] { "Main.cs", "static void TrySteam(", "LogScrub.Learn(_name" },
+    };
+
+    /// <summary>#79: the writers above clean their text, and Main writes to the mod manager's log only through UmmLog (or the bridge's own, already cleaned, sink).</summary>
+    static List<string> ScrubbedWriters(Tree t)
+    {
+        var problems = new List<string>();
+        foreach (string[] p in ScrubPairs)
+        {
+            WiringFile f = t.Game.FirstOrDefault(x => x.Name == p[0]);
+            int at = f == null ? -1 : f.Text.IndexOf(p[1], StringComparison.Ordinal);
+            if (at < 0) { problems.Add(p[0] + ": " + p[1] + " not found (update ScrubPairs in tests/WiringTest.cs)"); continue; }
+            int end = f.Text.IndexOf("\n        }\n", at, StringComparison.Ordinal);
+            string body = end < 0 ? f.Text.Substring(at) : f.Text.Substring(at, end - at);
+            if (body.IndexOf(p[2], StringComparison.Ordinal) < 0) problems.Add(f.At(at) + ": " + p[1] + "...) no longer calls " + p[2] + ": its text would keep player names and the home folder (#79)");
+        }
+        WiringFile main = t.Game.FirstOrDefault(x => x.Name == "Main.cs");
+        if (main != null)
+            foreach (Match m in Regex.Matches(main.Clean, @"\.Logger\.Log\("))
+            {
+                int ls = main.Clean.LastIndexOf('\n', m.Index) + 1, le = main.Clean.IndexOf('\n', m.Index);
+                string line = main.Clean.Substring(ls, (le < 0 ? main.Clean.Length : le) - ls);
+                if (!line.Contains("static void UmmLog(") && !line.Contains("new GameBridge(")) problems.Add(main.At(m.Index) + ": writes to the mod manager's log directly; use UmmLog so names and the home folder are cleaned (#79)");
+            }
+        return problems;
     }
 
     /// <summary>Each (file, method, text it must contain): the blocking prefix notes or tests, the others ask (#19, #33).</summary>

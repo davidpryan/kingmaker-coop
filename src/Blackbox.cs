@@ -1833,4 +1833,176 @@ namespace KingmakerCoop
             return copy ?? data;
         }
     }
+
+    /// <summary>
+    /// Issue #79: player names, the home folder and Steam IDs out of the mod's text logs and the "Save my logs" zip.
+    /// Applied when a line is written (GameBridge.Log, the mod manager's log, difference, autonomy, state-hash and
+    /// "Check before playing" files) and once more on the copies that go into the zip (Player.log and the mod
+    /// manager's log hold lines this mod did not write; files from before 0.8.5 hold unscrubbed lines).
+    ///
+    /// - A player name becomes its recording alias, RecordingNames.AliasOf ("P" and eight hex digits). It is the same
+    ///   on every copy, in every run and in the session recordings, so a host's and a client's log still line up and
+    ///   a name in one file can be matched to the same player in another. "Save my logs" names this copy's own
+    ///   alias in about.txt. Names of four characters or more are replaced wherever they stand, in any letter case;
+    ///   shorter names and names made of hex digits only (they would hit unit ids) only as a whole word. The
+    ///   default name "Player" and a few protocol words ("host", "client"...) are never treated as names.
+    /// - The home folder becomes "~" (both slash forms, any letter case), and so does any other "/Users/x",
+    ///   "/home/x", "C:\Users\x" folder; the account name (the home folder's last part) standing alone becomes "user".
+    /// - A Steam ID (17 digits starting 7656119) becomes RecordingNames.KeyStandIn of it, as in the recordings.
+    ///
+    /// Names are learned as they are seen (Session.Clean, the lobby list, Steam sign-in); a line written before a
+    /// name was first seen keeps it in the file, but the zip's copy is scrubbed again with every name known then.
+    /// Not covered: names of players not seen in this run inside older files, names inside binary recordings
+    /// (the recorder hides those itself, #78/#94). Thread-safe: the rule set is swapped whole under a lock.
+    /// </summary>
+    public static class LogScrub
+    {
+        /// <summary>Off: text is written as it is.</summary>
+        public static volatile bool Enabled = true;
+        const int MinAnywhere = 4;
+        static readonly string[] Reserved = { "player", "host", "client", "players", "party", "area", "unit", "name", "none", "game", "lobby", "hello", "welcome", "user", "steam" };
+
+        sealed class Rule { public string Find, Put; public bool WholeWord, CaseSensitive; }
+        static readonly object Gate = new object();
+        static volatile Rule[] _rules = new Rule[0];
+        static volatile string[] _homes = new string[0];
+        static string _localAlias = "";
+
+        /// <summary>This copy's own name's alias ("" before one is known), for about.txt.</summary>
+        public static string LocalAlias { get { lock (Gate) return _localAlias; } }
+
+        /// <summary>Forget everything learned (tests).</summary>
+        public static void Reset() { lock (Gate) { _rules = new Rule[0]; _homes = new string[0]; _localAlias = ""; } }
+
+        /// <summary>A player name: from now on it is written as its alias. `local`: this copy's own name.</summary>
+        public static void Learn(string name, bool local = false)
+        {
+            if (string.IsNullOrEmpty(name)) return;
+            name = name.Trim();
+            if (name.Length == 0 || Reserved.Contains(name.ToLowerInvariant())) return;
+            string alias = RecordingNames.AliasOf(name);
+            lock (Gate)
+            {
+                if (local) _localAlias = alias;
+                if (_rules.Any(r => !r.CaseSensitive && string.Equals(r.Find, name, StringComparison.OrdinalIgnoreCase))) return;
+                bool hexOnly = name.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F') || c == '-');
+                Add(new Rule { Find = name, Put = alias, WholeWord = name.Length < MinAnywhere || hexOnly });
+            }
+        }
+
+        /// <summary>The home folder (HOME or USERPROFILE): it becomes "~"; its last part alone becomes "user".</summary>
+        public static void SetHome(string home)
+        {
+            if (string.IsNullOrEmpty(home)) return;
+            home = home.TrimEnd('/', '\\');
+            if (home.Length < 2) return;
+            lock (Gate)
+            {
+                var homes = new List<string>(_homes);
+                foreach (string h in new[] { home, home.Replace('\\', '/'), home.Replace('/', '\\') })
+                    if (!homes.Contains(h, StringComparer.OrdinalIgnoreCase)) homes.Add(h);
+                homes.Sort((a, b) => b.Length.CompareTo(a.Length));
+                _homes = homes.ToArray();
+                int cut = Math.Max(home.LastIndexOf('/'), home.LastIndexOf('\\'));
+                string account = cut >= 0 ? home.Substring(cut + 1) : "";
+                if (account.Length >= 3 && !Reserved.Contains(account.ToLowerInvariant()) && !_rules.Any(r => r.CaseSensitive && r.Find == account))
+                    Add(new Rule { Find = account, Put = "user", WholeWord = true, CaseSensitive = true });
+            }
+        }
+
+        static void Add(Rule r)
+        {
+            var list = new List<Rule>(_rules) { r };
+            list.Sort((a, b) => b.Find.Length.CompareTo(a.Find.Length));   // "Alice B" before "Alice"
+            _rules = list.ToArray();
+        }
+
+        static readonly System.Text.RegularExpressions.Regex UserFolder = new System.Text.RegularExpressions.Regex(
+            @"(?:\b[A-Za-z]:)?[\\/](?:Users|home|Documents and Settings)[\\/](?:[^\\/'"":;|<>\r\n]+(?=[\\/])|[^\\/\s'"":;|<>]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        static readonly System.Text.RegularExpressions.Regex SteamId = new System.Text.RegularExpressions.Regex(@"(?<!\d)7656119\d{10}(?!\d)");
+
+        /// <summary>The text with names, home folders and Steam IDs replaced. Never throws; plain text comes back as the same string.</summary>
+        public static string Clean(string text)
+        {
+            if (string.IsNullOrEmpty(text) || !Enabled) return text;
+            try
+            {
+                foreach (string h in _homes) text = ReplaceAll(text, h, "~", false, false);
+                if (text.IndexOf('/') >= 0 || text.IndexOf('\\') >= 0) text = UserFolder.Replace(text, "~");
+                if (text.IndexOf("7656119", StringComparison.Ordinal) >= 0) text = SteamId.Replace(text, m => RecordingNames.KeyStandIn(m.Value));
+                foreach (Rule r in _rules) text = ReplaceAll(text, r.Find, r.Put, r.WholeWord, r.CaseSensitive);
+                return text;
+            }
+            catch (Exception) { return "(line withheld: it could not be cleaned of names)"; }
+        }
+
+        static bool WordChar(char c) { return char.IsLetterOrDigit(c) || c == '_'; }
+
+        static string ReplaceAll(string text, string find, string put, bool wholeWord, bool caseSensitive)
+        {
+            StringComparison how = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+            int at = text.IndexOf(find, how);
+            if (at < 0) return text;
+            var sb = new StringBuilder(text.Length + 16);
+            int from = 0;
+            for (; at >= 0; at = at + 1 <= text.Length - find.Length ? text.IndexOf(find, at + 1, how) : -1)
+            {
+                if (at < from) continue;
+                int end = at + find.Length;
+                if (wholeWord && ((at > 0 && WordChar(text[at - 1]) && WordChar(find[0])) || (end < text.Length && WordChar(text[end]) && WordChar(find[find.Length - 1])))) continue;
+                sb.Append(text, from, at - from).Append(put);
+                from = end;
+            }
+            if (from == 0) return text;
+            sb.Append(text, from, text.Length - from);
+            return sb.ToString();
+        }
+
+        /// <summary>"Save my logs": a file's copy for the zip. .log and .txt cleaned; anything else (recordings, .bbx) as it is: the recorder hides names itself.</summary>
+        public static byte[] ForBundle(string name, byte[] data)
+        {
+            string ext = Path.GetExtension(name ?? "").ToLowerInvariant();
+            if (ext != ".log" && ext != ".txt") return data;
+            try { return CleanBytes(data); }
+            catch (Exception) { return Encoding.UTF8.GetBytes("(left out: this file could not be cleaned of names)"); }
+        }
+
+        /// <summary>For about.txt: how names appear in the files and which alias is this copy's own.</summary>
+        public static string AboutNote()
+        {
+            if (!Enabled) return "";
+            string me = LocalAlias;
+            return Environment.NewLine + "Player names in these files are replaced by aliases (P and eight hex digits, the same on every copy and in the recordings)"
+                + (me == "" ? "" : "; this copy's own name is " + me) + ". The home folder is shown as ~, Steam IDs by stand-ins." + Environment.NewLine;
+        }
+
+        /// <summary>
+        /// A text file's bytes (UTF-8) cleaned, for the copies in "Save my logs". Worked in pieces cut at line ends,
+        /// so a 300 MB Player.log is never one string. The same array when nothing changed.
+        /// </summary>
+        public static byte[] CleanBytes(byte[] data)
+        {
+            if (data == null || data.Length == 0 || !Enabled) return data;
+            const int Piece = 1 << 20;
+            var utf8 = new UTF8Encoding(false);
+            MemoryStream outs = null;
+            int start = 0;
+            while (start < data.Length)
+            {
+                int end = Math.Min(data.Length, start + Piece);
+                if (end < data.Length) { int nl = Array.LastIndexOf(data, (byte)'\n', end - 1, end - start); if (nl >= start) end = nl + 1; }
+                string piece = utf8.GetString(data, start, end - start);
+                string clean = Clean(piece);
+                if (!ReferenceEquals(clean, piece) && clean != piece)
+                {
+                    if (outs == null) { outs = new MemoryStream(data.Length + 1024); outs.Write(data, 0, start); }
+                    byte[] b = utf8.GetBytes(clean);
+                    outs.Write(b, 0, b.Length);
+                }
+                else if (outs != null) outs.Write(data, start, end - start);
+                start = end;
+            }
+            return outs == null ? data : outs.ToArray();
+        }
+    }
 }

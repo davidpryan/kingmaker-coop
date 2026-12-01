@@ -420,6 +420,8 @@ namespace KingmakerCoop
     {
         /// <summary>Most patches sent and shown; the rest is a number.</summary>
         public const int Cap = 20;
+        /// <summary>#226: at most this many patches of one mod are named in its line, within this many characters.</summary>
+        public const int ListShown = 3, ListChars = 80;
         /// <summary>The Harmony id of the test bot's do-nothing patch.</summary>
         public const string FakeOwner = "coop-test-foreign";
         /// <summary>"foreignn": how many patches in all ("" when Harmony was not asked); "foreign": one per line, capped.</summary>
@@ -485,9 +487,18 @@ namespace KingmakerCoop
             foreach (var g in all.GroupBy(p => p.Owner).OrderBy(g => g.Key, StringComparer.Ordinal))
             {
                 int methods = g.Select(p => p.Method).Distinct().Count();
-                string text = prefix + g.Key + " also changes " + methods + " method" + (methods == 1 ? "" : "s") + " the co-op mod relies on: " + string.Join(", ", g.Select(Describe).ToArray());
                 var serious = g.Where(Serious).ToList();
-                if (serious.Count == 0 || !grade) lines.Add(PrecheckLine.Info(text + (serious.Count > 0 ? " (may break co-op on that copy)" : "")));
+                string text = prefix + g.Key + " also changes " + methods + " method" + (methods == 1 ? "" : "s") + " the co-op mod relies on";
+                if (!grade)
+                {
+                    // #226: the other copy's patches are one short line per mod; the details are on that copy's own window
+                    int n = g.Count();
+                    lines.Add(PrecheckLine.Info(text + " with " + n + " patch" + (n == 1 ? "" : "es") + ", listed in that copy's window" + (serious.Count > 0 ? " (may break co-op on that copy)" : "")));
+                    continue;
+                }
+                // #226: the serious ones first, a few by name, the rest as a number (the log line has them all)
+                text += ": " + PrecheckRules.Few(g.Where(Serious).Concat(g.Where(p => !Serious(p))).Select(Describe), ListShown, ListChars, ", ", " (all in the log)");
+                if (serious.Count == 0) lines.Add(PrecheckLine.Info(text));
                 else lines.Add(PrecheckLine.ToFix("other mod " + g.Key + " changes co-op's game methods",
                     text + ". " + (serious.Any(p => p.Kind == "transpiler") ? "A transpiler rewrites the game's method, which the game build check cannot see" : "Its prefix can skip the game's method while the co-op mod still acts as if it ran")
                     + ": this may break co-op on this copy: try without " + g.Key));

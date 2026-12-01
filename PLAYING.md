@@ -40,7 +40,10 @@ The host loads their save first. Everyone else only joins: the host's save is se
 **Through Steam with a join code** (recommended: no addresses, no port forwarding):
 1. Host: open the mod window and press **Host through Steam**. The window shows a **join code** such as
    `K7Q-2M9X`, with a Copy button. Send it to your friend. If your friend is not on your Steam friends list, tick
-   "anyone with the join code may join" before pressing Host.
+   "make it a public lobby" before pressing Host. A public lobby can be found by any Steam lobby search, not only
+   with the code, so the mod asks you before letting each new player in: their name appears in the mod window
+   (and once on screen) with **Let in** and **Refuse**. Nobody answered in 2 minutes counts as refused; a refused
+   player is told so and does not keep trying. Friends-only lobbies and direct joins are not asked about.
 2. Friend: type the code into **Join code** and press **Join by code**. Accepting a Steam invite, or "Join Game"
    on the host in the Steam friends list, works too.
 
