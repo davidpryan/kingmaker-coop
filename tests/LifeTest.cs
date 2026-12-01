@@ -297,6 +297,7 @@ static class LifeTest
             simulated += ReadySpacingTest.Run(Check);
             simulated += SavestreamTest.Run(Check);
             simulated += KingdomscreenTest.Run(Check);   // #268
+            simulated += StoryStreakTest.Run(Check);   // #342
         }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine((failed == 0 ? "LIFE PASSED" : "LIFE: " + failed + " FAILED") + (known > 0 ? ", " + known + " KNOWN" : "")
@@ -1389,6 +1390,34 @@ static class QuietAllocTest
 }
 
 /// <summary>#268: the host's kingdom and settlement screens are not followed; kingdom-only differences wait until it is back.</summary>
+/// <summary>#342: a story difference seen in one state check only (values come and go) asks for nothing: no save, no
+/// repair. Only one that lasts into the next check does.</summary>
+static class StoryStreakTest
+{
+    public static double Run(Action<bool, string> Check)
+    {
+        var r = new LifeRig();
+        r.H.ReadySaveMinutes = 0;
+        r.HG.Digest["story.quests"] = "q1"; r.CG.Digest["story.quests"] = "q1";
+        bool joined = r.Until(() => r.C.Welcomed && r.C.Phase == SessionPhase.InStep, 20);
+        r.Step(20);   // past the client's settling time after arriving
+        int checks = r.C.StateChecksDone, differing = r.C.StateChecksDiffering, asks = r.C.StoryResyncs, repairs = r.C.StoryRepairsAsked, loads = r.CG.Loads, saves = r.HG.SavesStarted;
+        r.CG.Digest["story.quests"] = "q0";
+        bool seen = r.Until(() => r.C.StateChecksDone > checks, 30);
+        bool once = r.C.StateChecksDiffering == differing + 1;
+        r.CG.Digest["story.quests"] = "q1";   // agrees again before the next check
+        r.Step(30);
+        Check(joined && seen && once, "#342: a story value differs in one state check (" + joined + ", " + seen + ", " + once + ")");
+        Check(r.C.StoryResyncs == asks && r.C.StoryRepairsAsked == repairs && r.CG.Loads == loads && r.HG.SavesStarted == saves,
+            "#342: a story difference seen in one check only asks for no save and no repair (asks " + (r.C.StoryResyncs - asks) + ", repairs " + (r.C.StoryRepairsAsked - repairs) + ", loads " + (r.CG.Loads - loads) + ", saves " + (r.HG.SavesStarted - saves) + ")");
+        r.CG.Digest["story.quests"] = "q0";   // and one that lasts does
+        bool asked = r.Until(() => r.C.StoryResyncs > asks || r.C.StoryRepairsAsked > repairs, 60);
+        Check(asked, "#342: one that lasts into the next check is acted on (asks " + (r.C.StoryResyncs - asks) + ", repairs " + (r.C.StoryRepairsAsked - repairs) + ")");
+        r.H.Stop(); r.C.Stop();
+        return r.T;
+    }
+}
+
 static class KingdomscreenTest
 {
     static Action<bool, string> Check;

@@ -1410,7 +1410,7 @@ static class JoinSaveTest
     public static int Run()
     {
         failed = 0;
-        try { ReadyForNewcomer(); CastingSince(); Fallback(true, true); Fallback(false, true); Fallback(false, false); StuckPlayer(); }
+        try { ReadyForNewcomer(); CastingSince(); Fallback(true, true); Fallback(false, true); Fallback(false, false); StuckPlayer(); ResyncCooldown(); UnaskedRepair(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "JOINSAVE PASSED" : "JOINSAVE " + failed + " FAILED");
         return failed;
@@ -1556,6 +1556,42 @@ static class JoinSaveTest
         bool loaded = r.Until(() => r.Game[a].Loads > loadsA, 25); r.Step(3);
         Check(loaded && r.Game[a].LoadedBytes.SequenceEqual(File.ReadAllBytes(r.HG.LastCoopSavePath)), "#37 stuck player: their urgent ask is answered with the save kept ready once the wait is over (" + loaded + ")");
         Check(r.Game[b].Loads == loadsB && r.End[b].Got(MsgType.SaveBegin) == beginsB, "#37 stuck player: the other player is sent nothing and loads nothing (" + (r.Game[b].Loads - loadsB) + ")");
+        r.Stop();
+    }
+
+    /// <summary>#342: story detail the client did not ask for (or no longer waits for) is not applied: only an answer to
+    /// its own repair.ask may change its story in place.</summary>
+    static void UnaskedRepair()
+    {
+        var rh = new RepairFakeGame("ur-h"); var rc = new RepairFakeGame("ur-c");
+        var sh = new Session(rh); var sc = new Session(rc);
+        MemLink[] pair = MemLink.Pair();
+        sh.StartHost(pair[0], "H", "hosting"); sc.Join(pair[1], "C", "joining");
+        for (int i = 0; i < 200 && !sc.Welcomed; i++) { sh.Update(0.05f); sc.Update(0.05f); }
+        for (int i = 0; i < 40; i++) { sh.Update(0.05f); sc.Update(0.05f); }
+        string flag = rc.StoryFlag; int applied = sc.StoryRepairsApplied, applies = rc.Applies;
+        sh.SendGame(Session.RepairDataTopic, new Dictionary<string, string> { { "keys", "story.flag" }, { "flag", "forged" } });
+        for (int i = 0; i < 20; i++) { sh.Update(0.05f); sc.Update(0.05f); }
+        Check(sc.Welcomed && sc.StoryRepairsApplied == applied && rc.Applies == applies && rc.StoryFlag == flag,
+            "#342: story detail nobody asked for is ignored (" + sc.Welcomed + ", applied " + (sc.StoryRepairsApplied - applied) + ", flag " + rc.StoryFlag + ")");
+        sh.Stop(); sc.Stop();
+    }
+
+    /// <summary>#342: the host answers a player's asks for a save at most once per ResyncCooldownSeconds (10 s), whatever the
+    /// client sends: an urgent ask skips the client's own guard, so only the host's limit stands between it and a save per ask.</summary>
+    static void ResyncCooldown()
+    {
+        var r = new Rig(10);
+        Session a = r.Client("Ann", false);
+        r.Until(() => a.Welcomed, 10); r.Step(3);
+        int asks = r.H.StoryResyncs;
+        Func<int> said = () => r.HG.Logs.Count(l => l == "Ann asked for a fresh save");
+        int saidBefore = said();
+        a.SendResync(true, true); r.Step(0.5); a.SendResync(true, true); r.Step(0.5); a.SendResync(true, true); r.Step(1);
+        Check(r.H.StoryResyncs == asks + 1 && said() == saidBefore + 1, "#342: three urgent asks within 2 s: the host answers the first only (" + (r.H.StoryResyncs - asks) + " answered)");
+        r.Step(10);
+        a.SendResync(true, true); r.Step(1);
+        Check(r.H.StoryResyncs == asks + 2 && said() == saidBefore + 2, "#342: an ask after the 10 s limit is answered again (" + (r.H.StoryResyncs - asks) + " answered)");
         r.Stop();
     }
 }
@@ -1773,6 +1809,11 @@ static class FeedbackTest {
         var bad = data.Take(data.Length - 12).Concat(BitConverter.GetBytes(99)).Concat(BitConverter.GetBytes(1f)).Concat(BitConverter.GetBytes(1f)).ToArray();
         threw = false; try { Protocol.Decode(bad); } catch (InvalidDataException) { threw = true; }
         Check(threw, "a velocity for a unit index that is not in the snapshot is rejected");
+        // #342: a list longer than its cap is refused even when all its bytes are there (the cap bounds what a peer can make us read)
+        Func<int, Message> withMods = k => { var h = new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = "Ann", Area = "Oleg" }; for (int i = 0; i < k; i++) h.Mods.Add("m" + i); return h; };
+        bool atCap = Protocol.Decode(Protocol.Encode(withMods(500))).Mods.Count == 500, overCap = false;
+        try { Protocol.Decode(Protocol.Encode(withMods(501))); } catch (InvalidDataException) { overCap = true; }
+        Check(atCap && overCap, "#342: a Hello with 500 mods decodes, one with 501 is rejected (" + atCap + ", " + overCap + ")");
     }
 
     static void Flows(double lat, double jit, double loss, int port, string tag) {
@@ -3045,6 +3086,19 @@ static class SaveHoldTest {
             Check(preps.Count == 2 && preps.Any(g => g.Contains("book=wizard") && g.Contains("1.0.0=bbbb")) && preps.Any(g => g.Contains("book=cleric")) && !preps.Any(g => g.Contains("1.0.0=aaaa")) && host.HeldWhileSavingCount == 0,
                 "#199: after the save each book's newest table reaches the host's game once, so the save sent after a camp is followed by the player's preparation (" + string.Join(" | ", preps.ToArray()) + ")");
 
+            // 3h. #342: the host holds at most HoldWhileSavingMax requests; the ones past it are dropped and the player told
+            int droppedBefore = host.HeldDropped;
+            hg.Executed.Clear(); bg.Executed.Clear();
+            hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
+            for (int i = 0; i < Session.HoldWhileSavingMax + 4; i++) { a.OnLocalCommand("u-amiri", Move(200 + i)); if (i % 8 == 7) Fast(0.25, host, a, b); }
+            Fast(1, host, a, b);
+            Check(host.HeldWhileSavingCount == Session.HoldWhileSavingMax && host.HeldDropped == droppedBefore + 4 && a.LastRefusal.Contains("too many orders"),
+                "#342: past " + Session.HoldWhileSavingMax + " held requests the rest are dropped and the player told (held " + host.HeldWhileSavingCount + ", dropped " + (host.HeldDropped - droppedBefore) + ", " + a.LastRefusal + ")");
+            hg.SaveInProgress = false; hg.InGame = true; Fast(2, host, a, b);
+            Check(hg.Executed.Count(c => c.X >= 200) == Session.HoldWhileSavingMax && !hg.Executed.Any(c => c.X >= 200 + Session.HoldWhileSavingMax) && host.HeldWhileSavingCount == 0,
+                "#342: after the save the held ones run, the dropped ones never (" + hg.Executed.Count(c => c.X >= 200) + " ran)");
+            Fast(1, host, a, b);
+
             // 4. switch off: as before (not held, not run on the host, relayed at once)
             FeatureSwitches.Set(FeatureSwitches.SaveHold, false);
             hg.SaveInProgress = true; hg.InGame = false; Fast(0.5, host, a, b);
@@ -3190,6 +3244,23 @@ static class HandlerFailureTest {
             bool joined = host.Players.Any(p => p.Name == "Raw");
             raw.Send(rawConn, new byte[] { 99 }); Fast(2, host);
             Check(joined && !host.Players.Any(p => p.Name == "Raw") && hg.Logs.Any(l => l.StartsWith("Bad network event")), "garbage bytes from a joined player still end that connection (joined first: " + joined + ")");
+
+            // #342: a TCP frame header announcing more than Protocol.MaxMessageBytes closes the connection at once; the
+            // host neither makes room for nor waits for a body that size
+            using (var tcp = new System.Net.Sockets.TcpClient())
+            {
+                tcp.Connect("127.0.0.1", port + Transport.TestPortOffset);
+                var st = tcp.GetStream();
+                st.Write(BitConverter.GetBytes(Protocol.MaxMessageBytes + 1), 0, 4); st.Flush();
+                bool closed = false;
+                for (int i = 0; i < 20 && !closed; i++)   // readable with nothing to read: the host closed it
+                {
+                    Fast(0.25, host);
+                    if (!tcp.Client.Poll(50000, System.Net.Sockets.SelectMode.SelectRead)) continue;
+                    if (tcp.Client.Available == 0) closed = true; else st.Read(new byte[tcp.Client.Available], 0, tcp.Client.Available);
+                }
+                Check(closed, "#342: a frame header longer than the 1 MB limit ends the connection without waiting for its body");
+            }
         } finally { if (raw != null) raw.Dispose(); a.Stop(); host.Stop(); }
         Console.WriteLine(failed == 0 ? "HANDLERFAIL PASSED" : "HANDLERFAIL: " + failed + " FAILED");
         return failed;

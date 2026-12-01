@@ -10,11 +10,30 @@ static class WhopausedTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[whopaused] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Units(); Flow(); AutoFlow(); AutoRelay(); }
+        try { Units(); Flow(); AutoFlow(); AutoRelay(); Crossing(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.WhoPaused, true); }
         Console.WriteLine(failed == 0 ? "WHOPAUSED PASSED" : "WHOPAUSED: " + failed + " FAILED");
         return failed;
+    }
+
+    /// <summary>#342 (#35, order of events): the host pauses and unpauses at once while the client's own pause is on its
+    /// way. The host's order is host pause, host unpause, client pause: all end paused. The client, whose pause crossed the
+    /// host's two changes, ignores them and waits for its own echo, so its game never unpauses in between.</summary>
+    static void Crossing()
+    {
+        var r = new LifeRig(0.2);
+        r.H.ReadySaveMinutes = 0;
+        bool joined = r.Until(() => r.C.Welcomed && r.C.Phase == SessionPhase.InStep, 20);
+        r.Step(3);
+        bool calm = !r.HG.Paused && !r.CG.Paused;
+        r.HG.Paused = true; r.Step(0.05);
+        r.HG.Paused = false; r.Step(0.05);
+        r.CG.Paused = true;   // before the host's pause reaches it (0.2 s each way)
+        int offBefore = r.CG.PausesOff;
+        r.Step(3);
+        Check(joined && calm && r.HG.Paused && r.CG.Paused, "#342: crossing pause changes end with both paused, in the host's order (host " + r.HG.Paused + ", client " + r.CG.Paused + ")");
+        Check(r.CG.PausesOff == offBefore, "#342: the client's game is not unpaused by the host's changes that crossed its own pause (" + (r.CG.PausesOff - offBefore) + " unpause(s))");
     }
 
     static void Flow()

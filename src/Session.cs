@@ -4665,9 +4665,6 @@ namespace KingmakerCoop
                 _game.Log("Co-op: " + away.Count + " character(s) " + player.Name + " had before are not in the party now; still remembered for them");
             }
             List<string> back = units.Where(u => !away.Contains(u) && OwnerOf(u) == HostId).ToList();
-#if COOP_MUT
-            if (Mut.On("rejoin_giveback_taken")) back = units.Where(u => !away.Contains(u)).ToList();   // twin: characters the host handed to someone else are taken back too
-#endif
             foreach (string u in back) { _owners[u] = player.Id; _sentEquip.Remove(u); }
             if (back.Count == 0) return;
             _lobbyDirty = true;
