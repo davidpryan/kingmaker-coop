@@ -2150,7 +2150,8 @@ static class PrecheckTest {
         mine["diff"] = normal + ";" + k; theirs["diff"] = normal + ";" + k; mine["diffmode"] = "named Normal"; theirs["diffmode"] = "named Normal";
         cmp = PrecheckRules.Compare(mine, theirs, "Bob");
         Check(PrecheckRules.Summary(cmp) == "Ready" && Has(cmp, PrecheckLine.Fine, "Same difficulty options as Bob") && !cmp.Any(l => l.Text.Contains("ingdom")), "#270: the same kingdom options: no kingdom line");
-        Check(Has(PrecheckRules.Local(mine, false), PrecheckLine.Fine, "Kingdom management Normal, Kingdom difficulty Normal, Eternal kingdom off"), "#270: the local line lists the kingdom options");
+        Check(Has(PrecheckRules.Local(mine, false), PrecheckLine.Fine, "Kingdom options: Kingdom management Normal, Kingdom difficulty Normal, Eternal kingdom off") && !PrecheckRules.Local(mine, false).Any(l => l.Text.StartsWith("Difficulty options") && l.Text.Contains("ingdom")),
+            "#270: the kingdom options on a local line of their own");
         theirs["diff"] = normal + ";" + k.Replace("kingdommode=Normal", "kingdommode=Auto");
         cmp = PrecheckRules.Compare(mine, theirs, "Bob");
         back = PrecheckRules.Compare(theirs, mine, "Ann");

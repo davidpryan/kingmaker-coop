@@ -7148,7 +7148,15 @@ namespace KingmakerCoop
             var mine = Parse(PrecheckRules.Get(v, ValuesKey));
             if (mine.Count == 0) return PrecheckLine.Info("Difficulty options: not read");
             return PrecheckLine.Ok("Difficulty options (" + ModeWords(PrecheckRules.Get(v, ModeKey)) + "): "
-                + string.Join(", ", Keys(mine, mine).Where(k => mine.ContainsKey(k)).Select(k => Label(k) + " " + mine[k]).ToArray()));
+                + string.Join(", ", Keys(mine, mine).Where(k => mine.ContainsKey(k) && !IsKingdomKey(k)).Select(k => Label(k) + " " + mine[k]).ToArray()));
+        }
+
+        /// <summary>#270: this copy's kingdom options on a line of their own (null when none was read).</summary>
+        public static PrecheckLine KingdomLocalLine(IDictionary<string, string> v)
+        {
+            var mine = Parse(PrecheckRules.Get(v, ValuesKey));
+            var shown = Options.Select(o => o[0]).Where(k => IsKingdomKey(k) && mine.ContainsKey(k)).Select(k => Label(k) + " " + mine[k]).ToArray();
+            return shown.Length == 0 ? null : PrecheckLine.Ok("Kingdom options: " + string.Join(", ", shown));
         }
 
         /// <summary>
@@ -7278,6 +7286,7 @@ namespace KingmakerCoop
             lines.Add(Get(v, "lang") == "" ? PrecheckLine.Info("Game language: not read") : PrecheckLine.Ok("Game language: " + Get(v, "lang")));
             lines.Add(PrecheckLine.Ok("Turn-based mode: " + Shown(Get(v, "tb")) + "; auto end turn: " + Shown(Get(v, "autoend"))));
             lines.Add(DifficultyRules.LocalLine(v));   // issue #150
+            { PrecheckLine kingdomLine = DifficultyRules.KingdomLocalLine(v); if (kingdomLine != null) lines.Add(kingdomLine); }   // #270
 
             if (Get(v, "botfile") == "1")
                 lines.Add(botRun ? PrecheckLine.Info("Test bot switched on (autotest/enable.txt): a test copy, asked by the bot")
