@@ -85,6 +85,8 @@ run with no twin failed, 2 when the setup is broken (no test command, a build th
 Options: `--scan "<files>"` (where to look for twins; default every `src/` file of the test command), `--suites A,B`
 (only these suite classes, the run with no twin included: for quick tries; take the final table from a whole-suite
 run), `--full` (do not stop at the first FAIL), `--timeout <s>`, `--offsets a,b` (several twins at once, one per port
-offset: only offsets nobody else on the machine uses), `--report <file>` (the table as Markdown), `--keep` (keep the
+offset: only offsets nobody else on the machine uses; the run with no twin is made on every one of them and must pass
+on each, because a port some other program already listens on fails a few checks on that offset only and would make
+every twin there look caught), `--report <file>` (the table as Markdown), `--keep` (keep the
 builds and one log per twin). A whole-suite run takes as long as the suite for the run with no twin and for every
 MISSED twin; a caught twin usually stops within seconds or minutes, depending on where its check sits.

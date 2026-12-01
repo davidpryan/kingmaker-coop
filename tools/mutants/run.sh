@@ -12,7 +12,8 @@
 #   --full             run every twin to the end (default: stop a run at its first FAIL line)
 #   --timeout <s>      seconds one run may take before it counts as a hang (default: 3 x the run with no twin)
 #   --offsets a,b,...  run several twins at once, one per COOP_TEST_PORT_OFFSET given (default: one at a time on
-#                      $COOP_TEST_PORT_OFFSET). Only use offsets nobody else on the machine is using.
+#                      $COOP_TEST_PORT_OFFSET). Only use offsets nobody else on the machine is using; the run
+#                      with no twin is made on each of them and must pass on each.
 #   --report <file>    also write the result table as Markdown
 #   --keep             keep the work folder (builds and one log per twin) and print where it is
 # Exit code: 0 when the run with no twin passed and no twin was MISSED, 1 otherwise, 2 for a broken setup.
@@ -101,21 +102,27 @@ run_one() {
   echo "$status $(( $(date +%s) - t0 )) $code" > "$log.res"
 }
 
-# 3. The run with no twin: every check must pass.
+# 3. The run with no twin: every check must pass, on every port offset that will be used (a port another program
+#    already listens on makes some checks fail on that offset only, and every twin run there would look caught).
 OFF0="${COOP_TEST_PORT_OFFSET:-0}"
-echo "mutants: run with no twin (offset $OFF0${SUITES:+, suites $SUITES}) ..."
-run_one "" "$WORK/mut.exe" "$OFF0" "$WORK/none.log"
-read -r st secs code < "$WORK/none.log.res"
-OKS=$(grep -c '^ok ' "$WORK/none.log"); FAILS=$(grep -c '^FAIL ' "$WORK/none.log")
-if [ "$st" != pass ] || [ "$OKS" -eq 0 ]; then
-  echo "mutants: the run with no twin did not pass ($st, exit $code, $OKS ok, $FAILS failed); nothing else is judged:"
-  grep -m10 '^FAIL ' "$WORK/none.log"; tail -3 "$WORK/none.log"; KEEP=1; exit 1
-fi
+IFS=',' read -r -a SLOTS <<< "${OFFSETS:-$OFF0}"
+echo "mutants: run with no twin (offset(s) ${SLOTS[*]}${SUITES:+, suites $SUITES}) ..."
+PIDS=(); for s in "${!SLOTS[@]}"; do run_one "" "$WORK/mut.exe" "${SLOTS[$s]}" "$WORK/none-${SLOTS[$s]}.log" & PIDS+=($!); done
+for p in "${PIDS[@]}"; do wait "$p"; done
+secs=0
+for off in "${SLOTS[@]}"; do
+  read -r st s code < "$WORK/none-$off.log.res"
+  OKS=$(grep -c '^ok ' "$WORK/none-$off.log"); FAILS=$(grep -c '^FAIL ' "$WORK/none-$off.log")
+  if [ "$st" != pass ] || [ "$OKS" -eq 0 ]; then
+    echo "mutants: the run with no twin did not pass on offset $off ($st, exit $code, $OKS ok, $FAILS failed); nothing else is judged:"
+    grep -m10 '^FAIL ' "$WORK/none-$off.log"; tail -3 "$WORK/none-$off.log"; KEEP=1; exit 1
+  fi
+  [ "$s" -gt "$secs" ] && secs=$s
+done
 echo "mutants: run with no twin: $OKS ok, 0 failed, ${secs} s"
 [ -n "$TIMEOUT" ] || TIMEOUT=$(( secs * 3 + 60 ))
 
 # 4. One run per twin.
-IFS=',' read -r -a SLOTS <<< "${OFFSETS:-$OFF0}"
 NAMES=(); KINDS=()
 for n in "${RT[@]}"; do pick "$n" && { NAMES+=("$n"); KINDS+=(rt); }; done
 for n in "${CT[@]}"; do pick "$n" && { NAMES+=("$n"); KINDS+=(ct); }; done
