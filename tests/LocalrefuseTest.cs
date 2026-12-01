@@ -165,6 +165,26 @@ static class LocalrefuseTest {
         Check(LocalRefusals.LevelUpLine("", "", 0, true) == "the host did not answer a character's level-up; the host's save will follow", "a level-up the host did not answer");
         Check(LocalRefusals.KingdomViewLine.StartsWith("view only") && LocalRefusals.KingdomViewLine.Length <= 100, "#269: the kingdom screen's view-only line is short (" + LocalRefusals.KingdomViewLine.Length + " characters): " + LocalRefusals.KingdomViewLine);
         Check(LocalRefusals.RollLine("lockpicking") == "Lockpicking is rolled on the host; the result follows" && LocalRefusals.RollLine("") == "This check is rolled on the host; the result follows", "a roll left to the host");
+        // #308: the host refuses orders while a cutscene holds the character or has locked the controls.
+        {
+            var K = typeof(KingmakerCoop.Net.CommandKind);
+            bool allRun = true, playerRefused = true, ruleRun = true, heldRefused = true;
+            foreach (KingmakerCoop.Net.CommandKind k in Enum.GetValues(K))
+            {
+                bool rule = k == KingmakerCoop.Net.CommandKind.AttackOfOpportunity || k == KingmakerCoop.Net.CommandKind.RunAway
+                    || k == KingmakerCoop.Net.CommandKind.SelfHarm || k == KingmakerCoop.Net.CommandKind.DoNothing;
+                if (LocalRefusals.SceneHoldWhy("Amiri", false, false, k) != null) allRun = false;
+                if (!rule && LocalRefusals.SceneHoldWhy("Amiri", false, true, k) != "a scripted scene is playing on the host; try again when it ends") playerRefused = false;
+                if (rule && LocalRefusals.SceneHoldWhy("Amiri", false, true, k) != null) ruleRun = false;
+                if (LocalRefusals.SceneHoldWhy("Amiri", true, false, k) != "Amiri is in a scripted scene on the host; try again when it ends"
+                    || LocalRefusals.SceneHoldWhy("Amiri", true, true, k) == null) heldRefused = false;
+            }
+            Check(allRun, "#308: no cutscene: every order runs");
+            Check(playerRefused, "#308: controls locked by a cutscene: every player's order is refused");
+            Check(ruleRun, "#308: controls locked: orders the rules make (attack of opportunity, run away, self-harm, do nothing) still run");
+            Check(heldRefused, "#308: a character a cutscene holds: every order is refused, naming it");
+            Check(LocalRefusals.SceneHoldWhy("", true, false, KingmakerCoop.Net.CommandKind.Move) == "that character is in a scripted scene on the host; try again when it ends", "#308: held, no name");
+        }
 
         // The verdict text is the session's: if Session changes it, the game part would stop explaining cancelled orders.
         var rig = new LifeRig();
