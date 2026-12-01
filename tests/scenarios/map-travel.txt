@@ -2,6 +2,7 @@
 #   light), its marker follows the host's, and a map click of the joined player meanwhile is refused with a line
 #   instead of turning the host's party round.
 # features: maptravel, mappawn
+# mode: GlobalMap, Default
 # Needs: a save ON THE WORLD MAP with the party standing at a location and at least one other revealed location
 #   some way off (the journey must last longer than the steps below, about 15 s); both copies joined on that save;
 #   "World-map travel notices" and "World-map marker follows the host" on (default).

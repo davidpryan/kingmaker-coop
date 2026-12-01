@@ -128,6 +128,7 @@ static class FieldtripTest {
         public string BotAction(string[] w, Session session)
         {
             string line = string.Join(" ", w);
+            if (w[0] == "mode-check") return "ok: mode Default (active: Default)";   // #279: asked before each scenario, not one of its steps
             Did.Add(line);
             if (w[0] == "goto-area" && w[1] == "list") return "ok: 0 enter point(s) match 'x' (now in Post)";
             if (w[0] == "goto-area" && w[1] == "home") return _w.OnTrip ? "ok: loading Post at Post_Gate (home again; trip-spot next)" : "skip: no trip was made from here";

@@ -27,6 +27,9 @@ namespace KingmakerCoop
     /// "fail: ..." skips the whole scenario with that reason (one SKIP line, its steps counted as skipped), "ok" or
     /// "unknown action" (an older build) lets it run, and nothing is counted. "# features: a, b" names the feature
     /// switches a scenario exercises (the test suite checks that every switch is named somewhere or listed as a gap).
+    /// #279: before each scenario named in run.txt both copies are asked "mode-check <modes>": the game modes it may
+    /// start in, "Default" unless the file says "# mode: GlobalMap, Default" (a pause is always fine). A copy in another
+    /// mode, or with a window, menu or conversation open underneath, gives one FAIL naming it and the rest is skipped.
     ///                include <scenario>   |   scenarios: a,b,c   |   expect-same <word> [tokens]
     /// A run.txt may be just "scenarios: a,b,c" (the run id is then made from the file's time). Each scenario is
     /// a file <name>.txt in autotest/scenarios (or the mod's scenarios folder; the repository keeps them in
@@ -324,6 +327,14 @@ namespace KingmakerCoop
                     string[] p = _inbox.Dequeue().Value.Split(new[] { '|' }, 4);
                     if (p.Length >= 3 && (p[0] == "done" || p[0] == "state") && p[1] == _step.ToString())
                     {
+                        if (_script[_step].StartsWith("mode-check ", StringComparison.Ordinal))
+                        {
+                            string answer = string.Join(" ", p.Skip(2).ToArray());
+                            if (p[0] == "done" && ModeRefused(answer)) ModeStop("client", answer);
+                            else Say("scenario " + ScenarioOf(_step) + ": host " + Short(_modeHost) + "; client " + Short(answer));
+                            _waitingReply = false; _step++; _nextAt = _clock;
+                            return;
+                        }
                         bool retryC = _script[_step].StartsWith("retry ");
                         if (retryC) _retryFor = Number(_script[_step].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), 1, 20);
                         if (p[0] == "done" && RetryAgain(retryC, p[2])) { _waitingReply = false; return; }
@@ -336,6 +347,12 @@ namespace KingmakerCoop
                     }
                 }
                 if (_script[_step].StartsWith("expect-instep") && _clock - _lastNudge > 2f) { _lastNudge = _clock; _session.SendDigestNow(); }
+                if (_clock > _replyDeadline && _script[_step].StartsWith("mode-check ", StringComparison.Ordinal))
+                {
+                    Say("scenario " + ScenarioOf(_step) + ": the client did not answer the mode check in time; going on");
+                    _waitingReply = false; _step++;
+                    return;
+                }
                 if (_clock > _replyDeadline)
                 {
                     Record(false, _script[_step] + " -> no answer from the client in time");
@@ -413,6 +430,20 @@ namespace KingmakerCoop
                 bool fresh = _marks.Count == 0 || _marks[_marks.Count - 1].Scenario != name || _results.Count != _resultsAtMark;
                 _step++;
                 if (fresh) { Say("scenario " + name); BeginMark(name); }
+            }
+            else if (w[0] == "mode-check")
+            {
+                // #279: before a scenario named in run.txt, both copies must be in a mode it can start in (no trade window,
+                // menu or conversation left open by the last one). Not a step when both are: nothing is counted. Otherwise
+                // one FAIL names the mode and the rest of the scenario is skipped, instead of each step failing on it.
+                string modes = w.Length > 2 ? w[2] : DefaultStartModes;
+                string result;
+                try { result = _game.BotAction(new[] { "mode-check", modes }, _session); }
+                catch (Exception ex) { result = "fail: " + ex.Message; }
+                if (ModeRefused(result)) { ModeStop("host", result); _step++; _nextAt = _clock; return; }
+                _modeHost = result ?? "";
+                _session.SendBot("do|" + _step + "|mode-check " + modes);
+                _waitingReply = true; _replyDeadline = _clock + 30;
             }
             else if (w[0] == "missing-scenario")
             {
@@ -538,6 +569,59 @@ namespace KingmakerCoop
         {
             if (result == null || result.StartsWith("ok", StringComparison.Ordinal)) return true;
             return result.IndexOf("unknown action", StringComparison.OrdinalIgnoreCase) >= 0 || result.IndexOf("unknown bot action", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        // ---- #279: the game mode at a scenario's start
+        /// <summary>Modes a scenario may start in when its file has no "# mode:" line. A pause is always fine.</summary>
+        public const string DefaultStartModes = "Default";
+        /// <summary>Modes that stop a scenario's steps when open underneath the current one (a window, a menu, a conversation, ...).</summary>
+        public static readonly string[] BlockingModes = { "FullScreenUi", "EscMode", "Dialog", "Cutscene", "CutsceneGlobalMap", "Rest", "Kingdom", "KingdomSettlement", "GameOver", "BugReport" };
+
+        /// <summary>"GlobalMap, Default" or "GlobalMap,Default" as a list; empty: DefaultStartModes. "Pause" is always added.</summary>
+        public static List<string> ModeList(string text)
+        {
+            var list = (string.IsNullOrEmpty(text) ? DefaultStartModes : text).Split(',', ';', ' ').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+            if (!list.Contains("Pause")) list.Add("Pause");
+            return list;
+        }
+
+        /// <summary>
+        /// Null when a copy whose current game mode is <paramref name="current"/>, with the modes <paramref name="active"/>
+        /// on its stack, may start a scenario that allows <paramref name="allowed"/>; else why not, in words.
+        /// </summary>
+        public static string ModeVerdict(string current, IEnumerable<string> active, IList<string> allowed)
+        {
+            if (!allowed.Contains(current ?? "")) return "the game is in mode " + current + ", not " + string.Join(" or ", allowed.Where(m => m != "Pause").ToArray());
+            string under = (active ?? Enumerable.Empty<string>()).FirstOrDefault(m => BlockingModes.Contains(m) && !allowed.Contains(m));
+            return under == null ? null : "mode " + under + " is open under the " + current;
+        }
+
+        /// <summary>The scenario's allowed start modes ("# mode: GlobalMap" in its file), as one word for the "mode-check" step.</summary>
+        static string StartModesOf(IEnumerable<string> lines)
+        {
+            foreach (string line in lines) { List<string> modes = HeaderList(line, "mode"); if (modes != null && modes.Count > 0) return string.Join(",", modes.ToArray()); }
+            return DefaultStartModes;
+        }
+
+        /// <summary>A "mode-check" answer that stops the scenario: "fail: ..." other than an unknown action (an older build).</summary>
+        public static bool ModeRefused(string result) { return result != null && result.StartsWith("fail", StringComparison.Ordinal) && !NeedMet(result); }
+
+        /// <summary>#279: one copy is not in a mode the scenario can start in: one FAIL that says so, the rest of the scenario skipped.</summary>
+        void ModeStop(string who, string result)
+        {
+            string scenario = ScenarioOf(_step);
+            string text = result.Substring(result.IndexOf(':') + 1).Trim();
+            Record(false, "scenario " + scenario + " cannot start: the " + who + "'s copy: " + text + " (close it first: close-trade, fullscreen off, end-dialog)");
+            if (_soakPlan == null && scenario != "main" && !_skipScenarios.ContainsKey(scenario)) _skipScenarios[scenario] = "the " + who + "'s copy was not in the mode this scenario starts in";
+        }
+
+        string _modeHost;
+
+        /// <summary>A mode-check answer without its "ok: ", cut to a line's length.</summary>
+        static string Short(string answer)
+        {
+            string t = (answer ?? "").StartsWith("ok: ", StringComparison.Ordinal) ? answer.Substring(4) : (answer ?? "");
+            return t.Length > 160 ? t.Substring(0, 160) + "..." : t;
         }
 
         /// <summary>True for a bot action's answer "skip: &lt;reason&gt;": the save has nothing for this step to act on.</summary>
@@ -814,7 +898,9 @@ namespace KingmakerCoop
             string file = name.IndexOfAny(new[] { '/', '\\' }) >= 0 || depth > 3 ? null
                 : ScenarioFolders().Select(f => Path.Combine(f, name + ".txt")).FirstOrDefault(File.Exists);
             if (file == null) { Add("missing-scenario " + name, name, 0); return; }
-            Expand(File.ReadAllLines(file), name, depth + 1);
+            string[] text = File.ReadAllLines(file);
+            if (depth == 0) Add("mode-check " + name + " " + StartModesOf(text), name, -1);   // #279: both copies in the mode the scenario starts in
+            Expand(text, name, depth + 1);
         }
 
         void Add(string line, string scenario, int index) { _script.Add(line); _lineScenario.Add(scenario); _lineIndex.Add(index); }

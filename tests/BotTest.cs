@@ -367,6 +367,30 @@ static class BotTest
                 "#54: needs that are met are asked of the host's game and counted as nothing: the scenario's own steps are its whole count");
             Check(rn.Contains("SCENARIO main: 2 passed, 0 failed") && !did54.Contains("needs trap 40") && !g2.BotDid.Skip(before2).Any(x => x.StartsWith("needs")), "#54: a needs line in run.txt itself asks nothing, and the client's game is never asked");
 
+            // (a4) #279: before each scenario named in run.txt both copies are asked for their game mode
+            Check(TestBot.ModeVerdict("Default", new[] { "Default" }, TestBot.ModeList("")) == null && TestBot.ModeVerdict("Pause", new[] { "Default", "Pause" }, TestBot.ModeList("")) == null
+                && TestBot.ModeVerdict("FullScreenUi", new[] { "Default", "FullScreenUi" }, TestBot.ModeList("")) == "the game is in mode FullScreenUi, not Default"
+                && TestBot.ModeVerdict("Pause", new[] { "Default", "FullScreenUi", "Pause" }, TestBot.ModeList("")) == "mode FullScreenUi is open under the Pause"
+                && TestBot.ModeVerdict("GlobalMap", new[] { "GlobalMap" }, TestBot.ModeList("GlobalMap, Default")) == null && TestBot.ModeVerdict("GlobalMap", new[] { "GlobalMap" }, TestBot.ModeList("")) != null
+                && TestBot.ModeRefused("fail: the game is in mode Dialog, not Default") && !TestBot.ModeRefused("fail: unknown action 'mode-check'") && !TestBot.ModeRefused("ok: mode Default"),
+                "#279: a scenario starts in Default (or as its '# mode:' line says), a pause is fine, a window open under the pause is not; an older build's unknown action is no refusal");
+            File.WriteAllText(Path.Combine(scen, "stuck.txt"), "# Scenario: stuck\nH hit 0\nC hit 0\n");
+            File.WriteAllText(Path.Combine(scen, "onmap.txt"), "# mode: GlobalMap, Default\nH hit 1\n");
+            g2.ModeAnswer = modes => g2.BotModes.Count == 1 ? "fail: the game is in mode FullScreenUi, not Default; mode FullScreenUi (active: Default, FullScreenUi), trading with a vendor" : null;
+            int before279h = g1.BotDid.Count, before279c = g2.BotDid.Count, modesH = g1.BotModes.Count;
+            g2.BotModes.Clear();
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "modes1\ninclude stuck\ninclude onmap\n");
+            runUntil(200, () => resultOf("modes1") != null);
+            g2.ModeAnswer = null;
+            string[] r279 = resultOf("modes1") != null ? File.ReadAllLines(resultOf("modes1")) : new string[0];
+            var did279 = g1.BotDid.Skip(before279h).Concat(g2.BotDid.Skip(before279c)).ToList();
+            Check(r279.Length > 0 && r279[0].Contains("finished: 1 passed, 1 failed, 2 skipped") && r279.Contains("SCENARIO stuck: 0 passed, 1 failed, 2 skipped (the client's copy was not in the mode this scenario starts in)")
+                && r279.Any(l => l.StartsWith("FAIL") && l.Contains("[stuck:-1]: scenario stuck cannot start: the client's copy: the game is in mode FullScreenUi, not Default"))
+                && !did279.Contains("hit 0") && did279.Contains("hit 1") && r279.Contains("SCENARIO onmap: 1 passed, 0 failed"),
+                "#279: a copy left in a window fails one line naming the mode, the rest of that scenario is skipped, the next scenario runs (" + string.Join(" | ", r279.Where(l => !l.StartsWith("METRICS")).Take(6).ToArray()) + (r279.Length == 0 ? "no result; " + b1.Status + " / " + b2.Status : "") + ")");
+            Check(g1.BotModes.Skip(modesH).SequenceEqual(new[] { "Default", "GlobalMap,Default" }) && g2.BotModes.SequenceEqual(new[] { "Default", "GlobalMap,Default" }),
+                "#279: both copies are asked, with the modes the scenario's '# mode:' line names (host " + string.Join(" | ", g1.BotModes.Skip(modesH).ToArray()) + "; client " + string.Join(" | ", g2.BotModes.ToArray()) + ")");
+
             // (b) include lines inside run.txt and inside a scenario file
             File.WriteAllText(Path.Combine(auto, "run.txt"), "inc1\nH pause\ninclude outer\nC move 0 1 0\n");
             runUntil(150, () => resultOf("inc1") != null);

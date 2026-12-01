@@ -14,9 +14,11 @@ class FakeGame : IGame, IBotGame {
     public string LoadLatestCoopSave() { return "loading"; }
     public List<string> BotDid = new List<string>();
     public string FreshAnswer;
+    public Func<string, string> ModeAnswer;   // #279: the answer to the bot's "mode-check <modes>" before a scenario (null or a null answer: "ok: mode Default")
+    public readonly List<string> BotModes = new List<string>();
     public Func<string[], string> BotAnswer;   // #54: a test's own answer to an action (null: the usual one)
     public List<string> BotFresh = new List<string>();   // #190: "fresh-counters <scenario>" calls (not steps, kept out of BotDid)
-    public string BotAction(string[] w, Session session) { if (w[0] == "fresh-counters") { BotFresh.Add(w.Length > 1 ? w[1] : "?"); return FreshAnswer ?? "ok: fresh counters"; } BotDid.Add(string.Join(" ", w)); string own = BotAnswer != null ? BotAnswer(w) : null; if (own != null) return own; if (w[0] == "bump") Counters["corr.moved"] += 10; if (w[0] == "nothing") return "skip: nothing here to act on"; if (w[0] == "fightnow") return "fail: the party is in combat"; return w[0] == "bogus" ? "fail: unknown action 'bogus'" : "ok: did " + string.Join(" ", w); }
+    public string BotAction(string[] w, Session session) { if (w[0] == "fresh-counters") { BotFresh.Add(w.Length > 1 ? w[1] : "?"); return FreshAnswer ?? "ok: fresh counters"; } if (w[0] == "mode-check") { BotModes.Add(w.Length > 1 ? w[1] : ""); return (ModeAnswer != null ? ModeAnswer(w.Length > 1 ? w[1] : "") : null) ?? "ok: mode Default (active: Default)"; } BotDid.Add(string.Join(" ", w)); string own = BotAnswer != null ? BotAnswer(w) : null; if (own != null) return own; if (w[0] == "bump") Counters["corr.moved"] += 10; if (w[0] == "nothing") return "skip: nothing here to act on"; if (w[0] == "fightnow") return "fail: the party is in combat"; return w[0] == "bogus" ? "fail: unknown action 'bogus'" : "ok: did " + string.Join(" ", w); }
     public Dictionary<string, double> Counters = new Dictionary<string, double> { { "corr.moved", 0 }, { "dialog.outofstep", 0 } };
     public Dictionary<string, double> Metrics() { return new Dictionary<string, double>(Counters); }
     public string Name; public string AreaId { get; set; } public bool Paused { get; set; }
