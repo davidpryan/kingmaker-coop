@@ -9,10 +9,25 @@ static class MaptravelTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[maptravel] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Rules(); Host(); Client(); Light(); }
+        try { Rules(); Host(); Client(); Light(); MapGoPick(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "MAPTRAVEL PASSED" : "MAPTRAVEL: " + failed + " FAILED");
         return failed;
+    }
+
+    /// <summary>#254: map-go takes only a location with a known road, the nearest unless named.</summary>
+    static void MapGoPick()
+    {
+        string why;
+        var places = new List<MapGo.Place> { new MapGo.Place("OlegsTradingPost", true, 40), new MapGo.Place("ThornRiver", false, 5), new MapGo.Place("BanditCamp", true, 12), new MapGo.Place("OldSycamore", true, 90) };
+        Check(MapGo.Pick(places, null, out why) == 2 && why == null, "map-go without a name: the nearest location with a known road, not the first listed nor a nearer one without a road");
+        Check(MapGo.Pick(places, "far", out why) == 3, "map-go far: the farthest location with a known road");
+        Check(MapGo.Pick(places, "sycamore", out why) == 3, "map-go with a name part: that location (case ignored)");
+        Check(MapGo.Pick(places, "Thorn", out why) == -1 && why == "no known road to ThornRiver", "map-go to a revealed location without a known road: none, and why");
+        Check(MapGo.Pick(places, "Thorn|Oleg", out why) == 0, "alternatives are tried in order: a named place without a road gives way to the next");
+        Check(MapGo.Pick(places, "Capital", out why) == -1 && why.StartsWith("no revealed location named like 'Capital' (") && why.Contains("ThornRiver (no road)"), "an unknown name lists what there is (" + why + ")");
+        Check(MapGo.Pick(new List<MapGo.Place> { new MapGo.Place("ThornRiver", false, 5) }, null, out why) == -1 && why.StartsWith("no revealed location with a known road"), "no road anywhere: none, and why");
+        Check(MapGo.Pick(new List<MapGo.Place>(), null, out why) == -1 && why == "no revealed location other than the party's", "nothing revealed: none, and why");
     }
 
     static void Rules()
