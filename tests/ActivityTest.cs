@@ -9,9 +9,9 @@ static class ActivityTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[activity] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Words(); Expect(); Flow(); }
+        try { Words(); Expect(); Flow(); MenuPause(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
-        finally { FeatureSwitches.Set(FeatureSwitches.HostWindows, true); }
+        finally { FeatureSwitches.Set(FeatureSwitches.HostWindows, true); FeatureSwitches.Set(FeatureSwitches.MenuPause, true); }
         Console.WriteLine(failed == 0 ? "ACTIVITY PASSED" : "ACTIVITY: " + failed + " FAILED");
         return failed;
     }
@@ -108,5 +108,173 @@ static class ActivityTest {
         Check(r.C.HostActivity == "", "a keep-alive without 'act' (older builds) means nothing open");
         r.Stop();
         Check(r.C.HostActivity == "" && r.H.PlayerActivity(1) == "", "after leaving: nothing remembered");
+    }
+
+    // ---- #251: player 2's game pauses while the host is in a window or the Esc menu
+
+    static string hostWin = "";
+    static LifeRig MenuRig()
+    {
+        hostWin = "";
+        var r = new LifeRig();
+        // as the game layer does it: out of its game (a save, a loading screen) the host reports nothing open
+        r.EachTick = () => { r.H.LocalActivity = r.HG.InGame ? hostWin : ""; r.C.LocalActivity = ""; };
+        bool joined = r.Until(() => r.C.Welcomed && r.C.Phase == SessionPhase.InStep, 20);
+        Check(joined, "#251: the client joined (" + r.C.Phase + ")");
+        r.Step(2);
+        return r;
+    }
+
+    static bool Paused(LifeRig r) { return r.CG.Paused; }
+
+    static void MenuPause()
+    {
+        FeatureSwitches.Set(FeatureSwitches.HostWindows, true);
+        FeatureSwitches.Set(FeatureSwitches.MenuPause, true);
+        Check(FeatureSwitches.Find(FeatureSwitches.MenuPause) != null && FeatureSwitches.On(FeatureSwitches.MenuPause) && !FeatureSwitches.Find(FeatureSwitches.MenuPause).OptIn, "#251: switch 'menupause' exists and is on by default");
+        Check(Activity.PausesClient("inventory") && Activity.PausesClient("esc") && Activity.PausesClient("levelup") && Activity.PausesClient("window") && !Activity.PausesClient("away")
+            && !Activity.PausesClient("") && !Activity.PausesClient("gameover") && !Activity.PausesClient("gameover-main"), "#251: windows and the Esc menu pause player 2; out of focus, nothing open and the game-over screen do not");
+        Check(Activity.MenuPauseLine("inventory").StartsWith("Paused: the host is in the inventory."), "#251: the line: " + Activity.MenuPauseLine("inventory"));
+
+        var r = MenuRig();
+        int hostPausesBefore = r.HG.PausesOn;
+        // 1. the host opens the inventory: player 2 pauses, nothing goes back to the host
+        hostWin = "inventory";
+        bool paused = r.Until(() => Paused(r), 2);
+        Check(paused && r.C.MenuPauseActive && r.C.MenuPausesTaken == 1, "#251: the host opens the inventory: player 2's game pauses (" + r.C.MenuPauseNotice + ")");
+        r.Step(2);
+        Check(!r.HG.Paused && r.HG.PausesOn == hostPausesBefore, "#251: the mod's pause is not sent: the host's game is not paused");
+        Check(r.C.MenuPauseNotice.StartsWith("Paused: the host is in the inventory") && r.C.MenuPauseSerial > 0, "#251: the line says why: " + r.C.MenuPauseNotice);
+        Check(r.C.SyncLight.Text.Contains("your game is paused with it"), "#251: and the light: " + r.C.SyncLight.Text);
+        hostWin = "character"; r.Step(1.5);
+        Check(Paused(r) && r.C.MenuPauseActive && r.C.MenuPausesTaken == 1, "#251: a change of window keeps the one pause");
+        // 2. the host closes it: unpaused
+        hostWin = "";
+        bool un = r.Until(() => !Paused(r), 2);
+        Check(un && !r.C.MenuPauseActive && r.C.MenuPauseNotice.StartsWith("Unpaused: the host is back"), "#251: the host closes it: player 2's game unpauses (" + r.C.MenuPauseNotice + ")");
+        r.Step(1);
+        Check(!r.HG.Paused && r.HG.PausesOn == hostPausesBefore, "#251: and the host never saw a pause");
+
+        // 3. the host's own pause was on first: it stays the host's, the window closing changes nothing
+        r.HG.Paused = true; r.Until(() => Paused(r), 2);
+        hostWin = "inventory"; r.Step(2);
+        Check(Paused(r) && !r.C.MenuPauseActive, "#251: host paused first, then the inventory: player 2 stays paused by the host's pause, not the mod's");
+        hostWin = ""; r.Step(2);
+        Check(Paused(r) && r.HG.Paused, "#251: the host closes the window: still paused (the host's own pause)");
+        r.HG.Paused = false; bool runs = r.Until(() => !Paused(r), 2);
+        Check(runs, "#251: the host unpauses: player 2 runs");
+
+        // 3b. the host unpauses while in its window: the window's pause takes over
+        r.HG.Paused = true; r.Until(() => Paused(r), 2);
+        hostWin = "esc"; r.Step(1.5);
+        r.HG.Paused = false; r.Step(2);
+        Check(Paused(r) && r.C.MenuPauseActive && !r.HG.Paused, "#251: the host unpauses while in the Esc menu: player 2 stays paused, now the window's pause");
+        hostWin = ""; r.Until(() => !Paused(r), 2);
+        Check(!Paused(r) && !r.C.MenuPauseActive, "#251: and runs again when the host closes it");
+
+        // 4. player 2 paused first: their pause is theirs
+        r.CG.Paused = true; r.Until(() => r.HG.Paused, 2);
+        hostWin = "inventory"; r.Step(2);
+        Check(Paused(r) && !r.C.MenuPauseActive, "#251: player 2 paused first: the window takes no pause of its own");
+        hostWin = ""; r.Step(2);
+        Check(Paused(r) && r.HG.Paused, "#251: the host closes it: player 2's own pause stays (and the host's with it)");
+        r.CG.Paused = false; r.Until(() => !r.HG.Paused, 2); r.Step(1);
+
+        // 5. player 2 unpauses during it: they play on, nothing is sent, no new pause until the window closes
+        int hostOffBefore = r.HG.PausesOff, hostOnBefore = r.HG.PausesOn;
+        hostWin = "inventory"; r.Until(() => r.C.MenuPauseActive, 2);
+        r.CG.Paused = false; r.Step(3);
+        Check(!Paused(r) && !r.C.MenuPauseActive && r.C.MenuPauseNotice.Contains("not pausing again until they close it"), "#251: player 2 unpauses during it: plays on (" + r.C.MenuPauseNotice + ")");
+        Check(r.HG.PausesOff == hostOffBefore && r.HG.PausesOn == hostOnBefore && !r.HG.Paused, "#251: and the host's game saw nothing");
+        hostWin = "levelup"; r.Step(2);
+        Check(!Paused(r), "#251: another window in the same stop: still not paused again");
+        hostWin = ""; r.Step(1.5); hostWin = "inventory";
+        Check(r.Until(() => r.C.MenuPauseActive, 2), "#251: the next window after the host was back pauses again");
+
+        // 6. another player's pause during it becomes theirs
+        r.HG.Paused = true; r.Step(2);
+        Check(Paused(r) && !r.C.MenuPauseActive, "#251: the host's own pause during it: the pause is the host's now");
+        hostWin = ""; r.Step(2);
+        Check(Paused(r), "#251: the window closes: the host's pause stays");
+        r.HG.Paused = false; r.Until(() => !Paused(r), 2); r.Step(1);
+
+        // 7. out of focus: no pause; a window then alt-tab keeps the window code (game layer) so only "away" alone is tested
+        hostWin = "away"; r.Step(2);
+        Check(!Paused(r) && !r.C.MenuPauseActive, "#251: the host alt-tabbed (its game runs on): player 2 is not paused");
+        hostWin = "inventory"; r.Until(() => r.C.MenuPauseActive, 2);
+        hostWin = "away"; r.Until(() => !Paused(r), 2);
+        Check(!Paused(r) && !r.C.MenuPauseActive, "#251: window closed while out of focus: unpaused");
+        hostWin = ""; r.Step(1);
+
+        // 8. game-over screen: no pause
+        hostWin = "gameover"; r.Step(2);
+        Check(!Paused(r), "#251: the host's game-over screen does not pause player 2");
+        hostWin = ""; r.Step(1);
+
+        // 9. the switch goes off during it: unpaused at once
+        hostWin = "inventory"; r.Until(() => r.C.MenuPauseActive, 2);
+        FeatureSwitches.Set(FeatureSwitches.MenuPause, false); r.Step(0.5);
+        Check(!Paused(r) && !r.C.MenuPauseActive, "#251: switched off during it: unpaused");
+        r.Step(2);
+        Check(!Paused(r), "#251: switched off: no pause");
+        FeatureSwitches.Set(FeatureSwitches.MenuPause, true);
+        Check(r.Until(() => r.C.MenuPauseActive, 2), "#251: switched on again: paused");
+        FeatureSwitches.Set(FeatureSwitches.HostWindows, false); r.Step(0.5);
+        Check(!Paused(r) && !r.C.MenuPauseActive, "#251: 'hostwindows' off on the client: unpaused too");
+        FeatureSwitches.Set(FeatureSwitches.HostWindows, true);
+        hostWin = ""; r.Step(2);
+
+        // 10. a short host save from its window keeps the pause; a long absence lets go
+        hostWin = "saveload"; r.Until(() => r.C.MenuPauseActive, 2);
+        Check(r.HG.BeginSave(), "#251: the host starts a save from the save window");
+        r.Step(2.5);
+        Check(Paused(r) && r.C.MenuPauseActive, "#251: during the host's save (out of its game) player 2 stays paused");
+        r.Step(4);
+        Check(Paused(r) && r.C.MenuPauseActive, "#251: back in the save window after the save: still paused");
+        hostWin = ""; r.Until(() => !Paused(r), 2);
+        Check(!Paused(r), "#251: the host closes the save window: unpaused");
+        hostWin = "esc"; r.Until(() => r.C.MenuPauseActive, 2);
+        r.HG.LoadFor(40); r.Step(r.C.MenuPauseLoadHold + 3);
+        Check(!r.C.MenuPauseActive && (!r.CG.InGame || !Paused(r)), "#251: the host out of its game for longer (a load, the main menu): let go after " + r.C.MenuPauseLoadHold + " s");
+        hostWin = ""; r.Until(() => r.HG.InGame && r.C.Phase == SessionPhase.InStep, 60); r.Step(3);
+        Check(!Paused(r) && !r.C.MenuPauseActive, "#251: after the host's load: player 2 runs (" + r.C.Phase + ")");
+
+        // 11. player 2 in a loading screen during it: forgotten, taken again on arrival, let go when the host closes
+        hostWin = "inventory"; r.Until(() => r.C.MenuPauseActive, 2);
+        r.CG.LoadFor(3); r.Step(1);
+        Check(!r.C.MenuPauseActive, "#251: player 2 loading: the pause is forgotten");
+        bool again = r.Until(() => r.CG.InGame && r.C.MenuPauseActive && Paused(r), 8);
+        Check(again, "#251: player 2 back from loading while the host is still in its window: paused again");
+        hostWin = ""; r.Until(() => !Paused(r), 2);
+        Check(!Paused(r), "#251: and unpaused when the host closes it");
+
+        // 12. the host goes quiet (a frozen host): let go after HostQuietSeconds
+        hostWin = "inventory"; r.Until(() => r.C.MenuPauseActive, 2);
+        r.Hitch(r.C.HostQuietSeconds + 3); r.Step(r.C.HostQuietSeconds + 2);
+        Check(!Paused(r) && !r.C.MenuPauseActive, "#251: no word from the host: unpaused (" + r.C.MenuPauseNotice + ")");
+        r.Step(3);
+        bool back = r.Until(() => r.C.MenuPauseActive, 4);
+        Check(back, "#251: the host heard again, still in its window: paused again");
+
+        // 13. the host is lost without a goodbye: unpaused
+        r.H.DropConnectionForTest();
+        bool free = r.Until(() => r.C.Mode == SessionMode.Offline || r.C.Rejoining, 15);
+        Check(free && !Paused(r) && !r.C.MenuPauseActive, "#251: the host's connection is lost: player 2 is unpaused (" + r.C.Mode + ")");
+        r.Stop();
+
+        // 14. the host leaves with a goodbye while in its window: unpaused
+        r = MenuRig();
+        hostWin = "esc"; r.Until(() => r.C.MenuPauseActive, 2);
+        r.H.Stop(); r.Step(2);
+        Check(r.C.Mode == SessionMode.Offline && !Paused(r) && !r.C.MenuPauseActive, "#251: the host stops hosting from the Esc menu: player 2 is unpaused");
+        r.Stop();
+
+        // 15. switch off from the start: nothing paused
+        FeatureSwitches.Set(FeatureSwitches.MenuPause, false);
+        r = MenuRig();
+        hostWin = "inventory"; r.Step(3);
+        Check(!Paused(r) && r.C.MenuPausesTaken == 0 && r.C.HostActivity == "inventory", "#251: switch off: the host's window is shown, nothing is paused");
+        r.Stop();
+        FeatureSwitches.Set(FeatureSwitches.MenuPause, true);
     }
 }

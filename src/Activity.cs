@@ -9,7 +9,7 @@ namespace KingmakerCoop
     // stops that copy's world (the game's FullScreenUi and EscMode modes run neither the game clock nor unit
     // movement) without counting as a pause, so the other copies keep running and see nothing happen there. Each copy
     // now puts a short code for it on its keep-alive ("act"), at once when it changes; the others show it on the
-    // light and once on screen. Report only: nothing is paused or changed. Older builds ignore the value.
+    // light and once on screen. Older builds ignore the value. #251: a joined copy pauses while the host's world is stopped (Session.MenuPauseTick).
     // No game, Unity or Steam types here (the game layer turns the game's own window kinds into these codes).
     public static class Activity
     {
@@ -73,6 +73,22 @@ namespace KingmakerCoop
         {
             code = Clean(code);
             return code != None && code != Away;
+        }
+
+        /// <summary>
+        /// #251: true when player 2's game pauses with the host's: a window or the Esc menu. Not out of focus (the host's
+        /// game runs on in the background) and not the game-over screen (player 2's copy plays on there by design).
+        /// </summary>
+        public static bool PausesClient(string code)
+        {
+            return StopsWorld(code) && !IsGameOver(code);
+        }
+
+        /// <summary>#251: the line when player 2's game pauses with the host's window.</summary>
+        public static string MenuPauseLine(string code)
+        {
+            string d = Describe(code);
+            return "Paused: the host is " + (d == "" ? "in a menu" : d) + ". Your game unpauses when they close it (press Space to play on now).";
         }
 
         /// <summary>The client's light text after "the host is ...": "the host is in the inventory (its game is stopped)".</summary>
