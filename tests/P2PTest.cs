@@ -398,6 +398,17 @@ static class P2PTest
         y.Rejoin(); Pump(host, y);
         Check(y.Mode == SessionMode.Offline && y.Status.Contains("did not let you in") && host.JoinAsks.Count == 0 && host.JoinAskSerial == 2,
             "ask: asking again soon after a refusal is refused without asking the host again (" + y.Status + ")");
+        // #306: the same Steam account under another name is the same asker: refused again without a new ask
+        var y2 = new Session(new FakeGame("ask-y2"));
+        y2.Join(P2PTransport.Join(ys, ht.LobbyId, "TestMod"), "Yul2", "Joining..."); Pump(host, y2);
+        Check(y2.Mode == SessionMode.Offline && y2.Status.Contains("did not let you in") && host.JoinAsks.Count == 0 && host.JoinAskSerial == 2 && host.Players.Count == 2,
+            "ask: a refused joiner who changes their name is refused again without asking the host (" + y2.Status + ", serial " + host.JoinAskSerial + ")");
+        // ... while another account with the refused name is still asked about
+        var vs = new FakeSteam(hub, 16); var v = new Session(new FakeGame("ask-v"));
+        v.Join(P2PTransport.Join(vs, ht.LobbyId, "TestMod"), "Yul", "Joining..."); Pump(host, v);
+        Check(v.Mode == SessionMode.Client && !v.Welcomed && host.JoinAsks.Count == 1 && host.JoinAskSerial == 3,
+            "ask: another Steam account using the refused name is asked about, not refused (" + v.Status + ")");
+        host.RefuseJoin(host.JoinAsks[0].Conn); Pump(host, v);
 
         // 4. someone claiming a known player's key and name is asked, and gets nothing of theirs
         x.Stop(); Pump(host);
@@ -433,7 +444,7 @@ static class P2PTest
         Check(z.Mode == SessionMode.Offline && !z.Rejoining && z.RejoinAttempts == 1 && z.Status.Contains("did not answer") && host2.JoinsUnanswered == 1 && host2.JoinAsks.Count == 0,
             "ask: a joiner nobody answered is refused after the limit, and a reconnecting copy stops after one attempt (attempts " + z.RejoinAttempts + ", rejoining " + z.Rejoining + ", status '" + z.Status + "')");
         Check(host2.Players.Count == 1, "ask: nobody was let in");
-        host2.Stop(); z.Stop(); y.Stop(); w.Stop();
+        host2.Stop(); z.Stop(); y.Stop(); y2.Stop(); v.Stop(); w.Stop();
     }
 
     // ---------------------------------------------------------------- issue #50: different versions of this mod on one protocol number

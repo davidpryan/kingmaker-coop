@@ -4201,7 +4201,8 @@ namespace KingmakerCoop
         public bool AskBeforeLettingIn;
         /// <summary>Host: a joiner nobody answered is refused after this long.</summary>
         public double JoinAskSeconds = 120;
-        /// <summary>Host: a player the host refused is refused again without asking for this long (an asker cannot pester the host).</summary>
+        /// <summary>Host: a player the host refused is refused again without asking for this long (an asker cannot pester the host).
+        /// Kept by Steam account when there is one (#306: a new name does not make a new asker).</summary>
         public double JoinRefusedRememberSeconds = 600;
         public const string JoinAskTopic = "session.joinask";
         public const string JoinRefusedText = "The host did not let you in.";
@@ -4211,6 +4212,8 @@ namespace KingmakerCoop
             public int Conn;
             public string Name;
             public string Identity;
+            /// <summary>#306: the Steam account the ask came from (the full identity when none is known, as on TCP).</summary>
+            public string Account;
             public double Since;
             public Message Hello;
         }
@@ -4244,6 +4247,14 @@ namespace KingmakerCoop
             return Identity(verified, m.Text);
         }
 
+        /// <summary>#306: what the refusal memory and the one-ask-per-player rule go by: the Steam account the transport
+        /// reports when there is one (a joiner can type any name), else the full identity (TCP: no verified account).</summary>
+        string AccountOf(int conn, string identity)
+        {
+            string verified;
+            return _connPeerKey.TryGetValue(conn, out verified) && !string.IsNullOrEmpty(verified) ? "account:" + verified : identity;
+        }
+
         bool MustAskHost(string identity)
         {
             if (!AskBeforeLettingIn) return false;
@@ -4253,14 +4264,15 @@ namespace KingmakerCoop
 
         void AskHost(int conn, Message m, string identity)
         {
+            string account = AccountOf(conn, identity);
             double refusedAt;
-            if (_joinRefused.TryGetValue(identity, out refusedAt) && _now - refusedAt < JoinRefusedRememberSeconds)
+            if (_joinRefused.TryGetValue(account, out refusedAt) && _now - refusedAt < JoinRefusedRememberSeconds)
             {
                 RejectAsker(conn, JoinRefusedText);
                 RefusalLog("refused connection " + conn + " without asking again: the host refused that player " + (int)(_now - refusedAt) + " s ago");
                 return;
             }
-            foreach (JoinAsk older in _asking.Values.Where(a => a.Identity == identity && a.Conn != conn).ToList())
+            foreach (JoinAsk older in _asking.Values.Where(a => a.Account == account && a.Conn != conn).ToList())
             {
                 _asking.Remove(older.Conn);   // the same player asking again on a new connection: the newer one waits instead
                 _strangers[older.Conn] = _now;   // closed after HelloDeadlineSeconds if it does not go by itself
@@ -4277,7 +4289,7 @@ namespace KingmakerCoop
                 ask = new JoinAsk { Conn = conn, Since = _now };
                 _asking[conn] = ask;
             }
-            ask.Name = Clean(m.Text); ask.Identity = identity; ask.Hello = m;
+            ask.Name = Clean(m.Text); ask.Identity = identity; ask.Account = account; ask.Hello = m;
             _strangers.Remove(conn);   // no Hello deadline while the host is asked; JoinAskSeconds instead
             NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Game, Text = JoinAskTopic, Values = new Dictionary<string, string> { { "seconds", ((int)JoinAskSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture) } } }));
             JoinAskNotice = ask.Name + " asks to join. Open the co-op mod window to let them in or refuse (" + (int)JoinAskSeconds + " s).";
@@ -4292,7 +4304,7 @@ namespace KingmakerCoop
             if (Mode != SessionMode.Host || !_asking.TryGetValue(conn, out ask)) return false;
             _asking.Remove(conn);
             _letInIdentities.Add(ask.Identity);
-            _joinRefused.Remove(ask.Identity);
+            _joinRefused.Remove(ask.Account);
             JoinsLetIn++;
             JoinAskNotice = "";
             _game.Log("Co-op: the host let connection " + conn + " in");
@@ -4306,7 +4318,7 @@ namespace KingmakerCoop
             JoinAsk ask;
             if (Mode != SessionMode.Host || !_asking.TryGetValue(conn, out ask)) return false;
             _asking.Remove(conn);
-            _joinRefused[ask.Identity] = _now;
+            _joinRefused[ask.Account] = _now;
             JoinsRefused++;
             JoinAskNotice = "";
             RejectAsker(conn, JoinRefusedText);
