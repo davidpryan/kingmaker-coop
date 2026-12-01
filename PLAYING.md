@@ -38,14 +38,18 @@ The mod window opens with Ctrl+F10 (on a Mac laptop keyboard: Fn+Ctrl+F10).
 The host loads their save first. Everyone else only joins: the host's save is sent to them and loads by itself.
 
 **Through Steam with a join code** (recommended: no addresses, no port forwarding):
-1. Host: open the mod window and press **Host through Steam**. The window shows a **join code** such as
-   `K7Q-2M9X`, with a Copy button. Send it to your friend. If your friend is not on your Steam friends list, tick
-   "make it a public lobby" before pressing Host. A public lobby can be found by any Steam lobby search, not only
-   with the code, so the mod asks you before letting each new player in: their name appears in the mod window
-   (and once on screen) with **Let in** and **Refuse**. Nobody answered in 2 minutes counts as refused; a refused
-   player is told so and does not keep trying. Friends-only lobbies and direct joins are not asked about.
+1. Host: open the mod window and press **Host through Steam (friends only)**. The window shows a **join code** such
+   as `K7Q-2M9X`, with a Copy button. Send it to your friend. If your friend is not on your Steam friends list, tick
+   "When I host through Steam, make it a public lobby ..." before pressing Host; the button then reads **Host
+   through Steam (public lobby)**. A public lobby can be found by any Steam lobby search, not only with the code,
+   so the mod asks you before letting each new player in: their name appears in the mod window (and once on
+   screen: "*name* asks to join ...") with **Let in** and **Refuse**. Nobody answered in 2 minutes counts as
+   refused; a refused player is told so and does not keep trying. A player the host already let in, or one the
+   host's game remembers from this campaign, is not asked about again. Friends-only lobbies and direct joins are
+   not asked about.
 2. Friend: type the code into **Join code** and press **Join by code**. Accepting a Steam invite, or "Join Game"
-   on the host in the Steam friends list, works too.
+   on the host in the Steam friends list, works too. In a public lobby the window says "The host is asked to let
+   you in; waiting for their answer (up to 120 s)..." until the host answers.
 
 **Direct** (by address):
 1. Host: press **Host a game** (port 7777). The mod window then shows the address to give your friend:
@@ -128,6 +132,12 @@ sent at once.
 - A dropped connection is noticed within about 30 seconds. Your game then tries to reconnect by itself: every
   10 seconds for 3 minutes, then every 30 seconds for up to 15 minutes in all. Do not restart the game while it
   tries; **Stop trying to reconnect** ends it. (The 15 minutes are built, not yet seen in the game.)
+- If the host's own connection to Steam drops for a moment (Wi-Fi off, router restart), Steam takes the host out
+  of its lobby. The host's game then opens a new lobby by itself (its window says "Hosting through Steam in a new
+  lobby ... players reconnect by themselves") and shows a **new join code**. The others' automatic reconnect
+  should find it; if it does not, press **Stop trying to reconnect** and join with the new code. (Built in 0.8.5,
+  not yet seen on two computers. Whether a player who is not the host's Steam friend finds the new lobby is not
+  known yet: issue #327.)
 - If the host's game sits at the main menu for 10 minutes, your game stops waiting and you play on alone
   (built, not yet seen in the game).
 - When a player comes back, they get their characters back. Not after the host stopped hosting or restarted the
@@ -136,7 +146,13 @@ sent at once.
 ## Reporting problems
 
 Press **Save my logs** in the mod window. It makes a zip in `Mods/KingmakerCoop/logs/` (game log, mod manager log
-and this mod's logs; no saves). Send that file with the time and a few words on what happened.
+and this mod's logs; no saves). Send that file with the time and a few words on what happened. In the text logs and
+in the zip, player names are replaced by a short code (the same code on every computer) and your home folder's
+name is taken out.
+
+When something odd happens, press **Mark this moment in the log** and note the marker's name (such as "Marker
+2-3"). In a session one press writes the same marker into every player's log, so the logs of two computers can
+be lined up later.
 
 The mod also records each session (what was sent and received) into `Mods/KingmakerCoop/logs/recordings/`, up to
 50 MB a session; the five newest are kept, and the newest ones, up to 20 MB together, go into the Save my logs zip.
@@ -145,7 +161,7 @@ You can switch this off with **Session recording** in the mod window's Features 
 ## Known limits
 
 - **Tried only a little:** two different computers. One session on two Macs, joined with a Steam join code, has
-  been played (2026-11-29, version 0.5.0); newer versions have not been tried on two computers yet. Steam invites
+  been played (2026-11-29, version 0.5.0); newer versions, 0.8.5 included, have not been tried on two computers yet. Steam invites
   from the overlay or the friend list, and a Mac player with a Windows player, have not been tried.
 - Not yet seen: a vendor window opened by a conversation.
 - Travel on the world map is the host's. A client's exit click is passed on, but the host moves the party.
@@ -161,8 +177,13 @@ You can switch this off with **Session recording** in the mod window's Features 
     of being lost (Features, on the host's computer: "Hold orders while the host saves");
   - a line on screen says who paused or unpaused (Features: "Say who paused");
   - the light and a line on screen tell you when another player's game stands in a full-screen window (the
-    inventory, for example) or the Esc menu, or its window is not in front. This only tells you; it pauses
-    nothing (Features: "Show the other copies' windows").
+    inventory, for example) or the Esc menu, or its window is not in front (Features: "Show the other copies'
+    windows"). While the **host** is in such a window or the Esc menu, the other players' games pause too, with
+    a line saying why ("Paused: the host is in the inventory ..."), and unpause when the host closes it; press
+    Space to play on meanwhile (Features: "Pause with the host's menus", seen with two copies on one Mac);
+  - what 0.8.5 added for two computers: the public lobby's Let in / Refuse, the new lobby after the host's
+    connection drops, markers written in every player's log, names taken out of the logs, and save transfer
+    times in the logs. None of it has run on two computers yet.
 - If the game's own option to pause when its window loses focus applies, switching to another program pauses the
   game for everyone.
 - On non-host players' copies: traps go off on the host only (you get the damage, not the visual effect); locks,

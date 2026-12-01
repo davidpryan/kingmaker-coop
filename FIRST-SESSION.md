@@ -1,86 +1,123 @@
-# First two-player session: a checklist
+# Playing together: a short guide for the two of you (0.8.5)
 
-For the owner (the host) and one friend (the guest). Plan about an hour. Only one session on two
-computers has been played so far (2026-11-29, an older version), so expect things to go wrong.
-That is the point: each problem you write down is one we can fix.
+This is for both players: the **host** (whose game counts) and the **friend** who joins. Read it once before you
+start. `PLAYING.md` has more detail on every part.
 
-## Before you start
+Two computers have played together only once so far, on an older version. Much of what 0.8.5 adds has only been
+tried with two copies of the game on one computer. Things will go wrong. That is fine: every problem you write
+down is one we can fix.
 
-- Both: back up your saves folder (copy it somewhere safe). The mod writes its own saves.
-- Both: same game version, same mod version. Turn off other mods if you can.
-- Host: load a save where nothing is happening: a town or a cleared area, no fight, no conversation.
-- Both: open the mod window with Ctrl+F10. Keep it handy, you will use it a lot.
+Plan about two hours. Talk over voice chat while you play.
 
-## Getting in
+## 1. Install (both of you)
 
-1. Host: click "Host through Steam" and send the friend the join code shown (or invite them).
-2. Friend: type the join code and press "Join by code" (or accept the invite). Wait. The host's save is sent and loads on its own (this can take a minute).
-3. Both: check that you stand in the same place and the mod window lists both names.
-4. Host: in the mod window's party list, click a character's name to hand it to the friend. Give them one or two.
+1. Copy your saves folder somewhere safe.
+2. Quit the game. Unzip `KingmakerCoop-0.8.5-Mac.zip` and double-click **Install Kingmaker Co-op.command**.
+   - If your Mac says it cannot check the file: open System Settings > Privacy & Security, click **Open Anyway**,
+     and double-click the file again.
+   - If it says Terminal "was prevented from modifying apps", or it stops with "could not copy" or "could not
+     rename": allow Terminal under System Settings > Privacy & Security > App Management, then run it again.
+3. Start the game **from Steam** as usual.
+4. In the game, press **Ctrl+F10** (on a laptop: **Fn+Ctrl+F10**). The co-op mod window opens. You will use it a lot.
 
-Before each step below, press "Mark this moment in the log" and write down the marker number
-and what you are about to do. That is how we find the moment in the logs later.
+Both computers must use the **same zip**. A different version is turned away when joining. Leave other mods out
+for tonight. After a Steam update of the game, run the installer again.
 
-## Things to try, in this order
+## 2. Host and join
 
-1. Walking. Each of you moves only your own characters. Watch the other screen: do they follow? Do they jump?
-2. Pausing. Each of you presses Space once. Does it pause on both screens? Unpause the same way.
-3. Talking. The friend clicks an NPC to talk. The conversation should open on both screens.
-   The friend picks an answer. Does the host see the same answer?
-4. Looting. Open a chest and take something. Check both inventories and the gold.
-5. Shopping. Buy one thing and sell one thing at a vendor. Only one of you at a time.
-6. Gear. The friend changes a weapon or armour on their own character, then switches weapon set.
-   Does the host see the change?
-7. Sneaking. The friend turns on stealth for their own character. Does the host see them sneak?
-8. A small fight. Watch hit points, who goes down, and whether the fight ends on both screens.
-9. Leaving. The friend clicks an area exit. The host's party should walk there and both should load.
-10. Camping. The host makes camp. Afterwards both should load the same save.
-11. If someone can level up: the friend levels up their own character.
-12. Toggles (new in 0.8.0, not yet seen in the game): during a fight the friend switches Power Attack (or Rage) on
-    for their own character. Does the host's screen show it on that character too? Does it stay on?
-13. Windows (new in 0.8.0, not yet seen in the game): during a fight the host opens the inventory for a few seconds.
-    The friend's light and a line on screen should say so. Then the host presses Space: the friend should see a
-    line saying who paused.
+**Host:**
+1. Load a save where nothing is going on: a town or a cleared area, with no fight and no conversation.
+2. In the mod window, press **Host through Steam (friends only)**. A **join code** such as `K7Q-2M9X` appears,
+   with a **Copy** button. Read it out or send it.
 
-## Please do not (yet)
+**Friend:**
+1. Type the code into **Join code** and press **Join by code**. (Accepting the host's Steam invite works too.)
+2. Wait. The mod window shows, one after the other: "In the Steam lobby, contacting the host...", "Receiving the
+   host's save... 40%", "Loading the host's save...". Then you stand next to the host. This can take a minute or
+   two. Do not click anything meanwhile.
 
-- Friend: do not load a save of your own, quick load (F9) included. The mod now stops it and asks
-  the host for a fresh save instead. Tell us if that does not happen.
-- Friend: do not drop items on the ground, hire mercenaries, dismiss companions or rebuild a character.
-  These are blocked on the friend's side; ask the host to do them.
+**Friends only or public?** Leave the box "make it a public lobby" **unticked** when you are Steam friends. Tick
+it (before pressing Host) only for someone who is not on your friends list. The button then says **Host through
+Steam (public lobby)**. Anyone who finds the lobby can ask to join, so the mod asks you about each new player:
+- Host: a line says "Co-op: *name* asks to join. Open the co-op mod window to let them in or refuse (120 s)." In the
+  mod window press **Let in** or **Refuse**.
+- Friend: the window says "The host is asked to let you in; waiting for their answer (up to 120 s)...". If the
+  host refuses, or does not answer in 2 minutes, you are told so and your game stops trying.
+
+## 3. Check before playing (both of you, once joined)
+
+Press **Check before playing**. Wait a few seconds.
+- **Result: Ready** means go.
+- **Result: Fix: ...** lists what differs. **Show details** shows every line: OK is fine, -- is for information,
+  !! is something to fix. Fix it if you can (same zip, same difficulty, no other mods). If the only line is "slow
+  connection", you can still play: it means the connection is slow, for example because you live far apart. Write the number down.
+
+## 4. Who controls which character
+
+At first the host controls everyone. In the mod window's Party list, the host clicks the button next to a
+character until it shows the friend's name. The friend's list then says "(you)" next to it.
+
+- You can only give orders to your own characters, and only change your own characters' gear. Gear you put on
+  someone else's character is taken off again, with a line saying why. It goes back to the shared inventory.
+- Travel, camping and the kingdom are the host's. The friend can click an area exit; the host's game leads the
+  party there.
+- If the friend leaves, their characters go back to the host. They get them back when they rejoin.
+
+## 5. What the screen tells you
+
+**The light** in the top-left corner shows how things are going. Its words say why.
+- **Green, "in step":** both games agree.
+- **Yellow:** busy for a moment: "loading", "catching up", "waiting for the host's save", "the host is in the
+  inventory (its game is stopped)". Yellow for a few seconds is normal.
+- **Red:** "no word from the host", "the host is in another area", or a number of "differences" that stays.
+- The number in ms is the time a message takes there and back. Under 250 is good.
+
+**Lines on screen** start with "Co-op:". They also go into the combat log, so you can read them again.
+
+| Line | What it means |
+|---|---|
+| Paused by *name* / Unpaused by *name* | The other player pressed Space. "...'s auto-pause" means their game paused itself (one of the game's own auto-pause options). |
+| Paused: the host is in the inventory. Your game unpauses when they close it (press Space to play on now). | Friend only. The host's game stands still in a menu (inventory, character sheet, spellbook, level-up, vendor, camp, Esc menu...), so yours pauses too. Press Space if you want to play on. |
+| Unpaused: the host is back in the game | The host closed the menu. |
+| *name* asks to join... | Host only, public lobby. See section 2. |
+| not done on the host - *reason* | Something you did was not accepted by the host's game, and here is why. |
+
+**In the mod window:**
+- "Receiving the host's save... N%", then "Loading the host's save...": the host's save is on its way to the friend
+  and loads by itself. Other characters may move in jumps until it has arrived.
+- "Paused while *name* is loading": everyone waits for a player in a loading screen. Anyone can press Space to play on.
+- "No word from the host for N s": the connection is quiet. Wait.
+- "Rejoining ..." and then "Back in the session": the friend's game lost the host and found it again by itself.
+- "Still out of step with the host after 3 reloads": see the next section.
+
+## 6. When something looks wrong
+
+First press **Mark this moment in the log** in the mod window, then write down the name it shows (such as
+"Marker 2-3") and what happened. One press puts the same marker into both computers' logs.
+
+| You see | Do this |
+|---|---|
+| Something differs between the two screens, or a red light that stays | Friend: press **Out of step? Ask the host for a fresh save**. It first catches up without a loading screen, and loads the host's save only if that is not enough. |
+| Your game is paused and you do not know why | Read the newest "Co-op:" line (also in the combat log). Press Space to go on. |
+| The friend's game keeps pausing with the host's menus and that is annoying | Friend: press Space each time, or open **Features** and switch off "Pause with the host's menus". Tell us. |
+| One part of the mod misbehaves (sliding characters, a window that waits) | Open **Features** and switch that part off on **both** computers, or press **Safe mode** on both. **All on** undoes it. |
+| The connection drops | Wait. The friend's game tries to reconnect by itself for up to 15 minutes. If the host's internet dropped, the host's join code changes and the friend should still find it. If not, the friend presses **Stop trying to reconnect** and joins with the new code. |
+| Joining fails | The friend's window shows the reason under "Last attempt". A version problem means: install the same zip. |
+| A loading screen that will not end | Wait up to 4 minutes. Then the friend presses **Leave** and joins again. |
+| It is all a mess | Both press **Save my logs**. The friend presses **Leave**, the host saves, and you start again from section 2. |
+
+**Please do not (yet):**
+- Friend: do not load a save of your own (F9 included). The mod stops it and asks the host for a fresh save instead.
+- Friend: do not drop items on the ground, hire mercenaries, dismiss companions or rebuild a character. Ask the host.
 - Do not both shop, loot the same chest, or click the same door at the same moment.
-- Friend: leave the kingdom screens alone. The host runs the kingdom.
+- Leave the switches under "Diagnostics" in Features off. They are not ready for play yet.
 
-## Watch for
+## 7. At the end (both of you)
 
-- One screen shows something the other does not (an enemy, a door open, an item, a different gold total).
-- A character snapping back to another spot over and over.
-- The friend's game loading the host's save when nothing big happened (a few times is expected).
-- The mod window showing a WARNING line. Write down what it says.
-- Anything stuck: a conversation that will not close, a loading screen that does not end.
+1. Press **Save my logs** in the mod window. It says "Logs: ..." with the name of a zip file in the mod's `logs`
+   folder. Player names in it are replaced by a code, and your home folder's name is taken out.
+2. Send both zips to the owner, with your notes: marker names, what you did, and what each screen showed.
+3. Three short answers each: what worked, what broke, what was most annoying.
 
-If you get badly out of step, the friend presses "Out of step? Ask the host for a fresh save".
-If that does not help, both leave the session (mod window), the host saves, and you start again.
-
-## At the end
-
-1. Both: press "Save my logs" in the mod window and send us the files it made.
-2. Send your notes: marker numbers, what you did, what you saw, on whose screen.
-3. Three short answers: what worked, what broke, what was most annoying.
-
-## New in 0.6.x (read once)
-
-- **Before you start:** both press **Check before playing** in the mod window once you are joined. It should say
-  **Ready**. If it lists things to fix (different mod builds, DLC, settings), fix those first. Install from the same
-  zip on both computers.
-- **The small light** in a corner: green = in step, yellow = correcting something (or a paused helper), red = out of
-  step. Red that stays: press **Out of step?** (it tries a quick catch-up first, then the host's save).
-- **If one feature misbehaves** (characters sliding oddly, loot windows waiting, etc.): open **Features** in the mod
-  window and switch that one off, or press **Safe mode** to switch all the newer parts off at once. Tell me which.
-  Switches are per computer, and each one says where it acts: "host only", "joined player's copy only" or "host and players". So
-  switch the same ones off on both computers (or press Safe mode on both); otherwise the other computer's parts
-  stay on. While anything is switched off on either computer, Check before playing lists it under things to fix
-  and does not say Ready. That is expected; **All on** on both computers brings Ready back.
-- **If something loops**, the mod pauses that one helper by itself for a few minutes and says so in the light and
-  the mod window. Note the time.
-- At the end: **Save my logs** on both computers and send both zips.
+The owner has a step-by-step list of things to try this evening (issue #151 on GitHub). If you are the friend,
+just follow along.
