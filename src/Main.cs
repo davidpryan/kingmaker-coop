@@ -717,7 +717,7 @@ namespace KingmakerCoop
 
             // For testing: drop a numbered line in this copy's log, so "after marker 3 I looted the chest" can be matched up.
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Mark this moment in the log", GUILayout.Width(240))) _markerNote = "Marker " + _session.AddMarker() + " written";
+            if (GUILayout.Button("Mark this moment in the log", GUILayout.Width(240))) { _session.AddMarker(); _markerNote = "Marker " + _session.LastMarker + " written" + (_session.LastMarker.Contains("-") ? " in every copy's log" : ""); }
             GUILayout.Label(_markerNote);
             GUILayout.EndHorizontal();
             LeaveGUI();
@@ -964,7 +964,7 @@ namespace KingmakerCoop
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Save my logs", GUILayout.Width(240)))
             {
-                string about = "Kingmaker Co-op logs, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + Environment.NewLine
+                string about = "Kingmaker Co-op logs, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " (" + Logfile.ZoneText(DateTimeOffset.Now) + ")" + Environment.NewLine
                     + "Mod " + _mod.Info.Version + ", Unity " + Application.unityVersion + ", " + SystemInfo.operatingSystem + Environment.NewLine
                     + "Session: " + _session.Mode + " - " + _session.Status + Environment.NewLine
                     + "Notice: " + _session.LeaveNotice + Environment.NewLine

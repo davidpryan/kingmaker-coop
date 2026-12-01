@@ -144,7 +144,9 @@ Neither has been tried: it has only run on macOS.
 - Each running copy of the game writes its own log in `Mods/KingmakerCoop/logs/`. It records every order for a party
   member and what became of it, a summary line every five seconds, and a "State check" line whenever a client's state
   differs from the host's (hit points, equipment, inventory, gold, unit counts).
-- In the mod window, **Mark this moment in the log** writes a numbered marker, to tie what you did to what the log says.
+- In the mod window, **Mark this moment in the log** writes a marker, to tie what you did to what the log says. In a session
+  it lands in every player's log under one name (`MARKER 2-3`: player 2's third marker) with both computers' clock
+  readings, so the two logs can be lined up. Each log file starts with its UTC time and time zone.
 - After replacing the DLL, press **Reload** on the mod's row in the mod manager instead of restarting the game, then
   host or join again.
 
