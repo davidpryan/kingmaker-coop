@@ -76,6 +76,7 @@ namespace KingmakerCoop
 
         public void Log(string text)
         {
+            text = LogScrub.Clean(text);   // #79: names, home folder and Steam IDs out of every text log, at write time
             _log(text);
             SoakLog.Note(text);   // thread "soak": counts problem lines while a soak runs
             WriteOwnLog(text);
@@ -218,6 +219,7 @@ namespace KingmakerCoop
             try { ActivityTick(session); } catch (Exception ex) { Once("activity-tick", "Co-op: window and menu watcher failed: " + ex.Message); }   // thread "activity" (#55)
             try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
             try { TravelsaveTick(session); } catch (Exception ex) { Once("travelsave-tick", "Co-op: travel-save line failed: " + ex.Message); }   // thread "travelsave" (#187)
+            try { AskjoinTick(session); } catch (Exception ex) { Once("askjoin-tick", "Co-op: the line about a player asking to join failed: " + ex.Message); }   // thread "askjoin" (#49)
             try { DoorTick(session); } catch (Exception ex) { Once("door-tick", "Co-op: the death's door mark is not sent or set: " + ex.Message); }   // thread "door" (#220)
             try { AbilTick(session); } catch (Exception ex) { Once("abil-tick", "Co-op: ability damage is not sent or set: " + ex.Message); }   // thread "abil" (#219)
             try { MaptravelTick(session); } catch (Exception ex) { Once("maptravel-tick", "Co-op: world-map travel notices failed: " + ex.Message); }   // thread "maptravel" (#149)

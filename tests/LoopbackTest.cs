@@ -1397,6 +1397,36 @@ static class JoinSaveTest
         Session g = r.Client("Gil", true);
         loaded = r.Until(() => r.Game[g].Loads > 0, 20); r.Step(3);
         Check(loaded && r.HG.SavesStarted == saves && r.H.ReadySavesSent == 2, "the fresh save is the one kept ready afterwards: nothing changed since, so the next newcomer gets it (" + (r.HG.SavesStarted - saves) + " new saves)");
+
+        // #161 with the casting check's fight placeholder: in a fight every casting value reads "combat" (GameBridge.Castcheck.cs) (#229)
+        r.HG.Digest["info.party.Linzi.slots.BardSpellbook"] = "combat"; r.HG.Digest["info.party.Amiri.res"] = "combat"; r.HG.CanSave = false;
+        int sent = r.H.ReadySavesSent, stale = r.HG.Logs.Count(l => l.Contains("the save kept ready is out of date"));
+        Session h = r.Client("Hal", true);
+        loaded = r.Until(() => r.Game[h].Loads > 0, 5); r.Step(1);
+        Check(loaded && r.H.ReadySavesSent == sent + 1 && r.HG.Logs.Count(l => l.Contains("the save kept ready is out of date")) == stale,
+            "in a fight the casting values are not known ('combat'): that alone does not make the kept save out of date; a newcomer gets it at once (loaded within 5 s: " + loaded + ", kept ones sent " + (r.H.ReadySavesSent - sent)
+            + ", 'out of date' lines " + (r.HG.Logs.Count(l => l.Contains("the save kept ready is out of date")) - stale) + ": " + r.HG.Logs.LastOrDefault(l => l.Contains("the save kept ready is out of date")) + ")");
+        Check(r.HG.Logs.Any(l => l.Contains("sending the one kept ready") && l.Contains("in a fight: spell slots and ability uses compared as they were before it")), "and the host's log says the values were compared as they were before the fight");
+
+        // #229: a slot spent after the kept save was made and before the fight began still makes it out of date
+        r.HG.Digest["info.party.Linzi.slots.BardSpellbook"] = "3,1"; r.HG.Digest["info.party.Amiri.res"] = "2:6:ef"; r.HG.CanSave = true; r.Step(8);   // the fight is over
+        r.HG.Digest["info.party.Linzi.slots.BardSpellbook"] = "3,0"; r.Step(8);       // a cast outside a fight, seen by the host's reading of its state summary
+        r.HG.Digest["info.party.Linzi.slots.BardSpellbook"] = "combat"; r.HG.Digest["info.party.Amiri.res"] = "combat"; r.HG.CanSave = false;   // then a fight
+        sent = r.H.ReadySavesSent; stale = r.HG.Logs.Count(l => l.Contains("out of date (casting.party.Linzi.slots.BardSpellbook changed since)"));
+        Session i = r.Client("Ida", true);
+        r.Step(3);
+        Check(r.H.ReadySavesSent == sent && r.HG.Logs.Count(l => l.Contains("out of date (casting.party.Linzi.slots.BardSpellbook changed since)")) == stale + 1,
+            "a slot spent before the fight began: the kept save is out of date in the fight too, and only that key is named (kept ones sent " + (r.H.ReadySavesSent - sent) + "; " + r.HG.Logs.LastOrDefault(l => l.Contains("the save kept ready is out of date")) + ")");
+        r.HG.CanSave = true; r.HG.Digest["info.party.Linzi.slots.BardSpellbook"] = "3,0"; r.HG.Digest["info.party.Amiri.res"] = "2:6:ef";
+        r.Until(() => r.Game[i].Loads > 0, 30);
+
+        // #229, the rule alone
+        var kept = new Dictionary<string, string> { { "area", "Oleg" }, { "casting.party.Amiri.res", "2:7:ab" }, { "casting.party.Linzi.slots.BardSpellbook", "3,2" } };
+        var fight = new Dictionary<string, string> { { "area", "combat" }, { "casting.party.Amiri.res", "combat" }, { "casting.party.Linzi.slots.BardSpellbook", "combat" }, { "casting.party.Jubilost.res", "combat" } };
+        int replaced = Session.CastingAsBeforeFight(fight, new Dictionary<string, string> { { "info.party.Linzi.slots.BardSpellbook", "3,1" } }, kept);
+        Check(replaced == 2 && fight["casting.party.Amiri.res"] == "2:7:ab" && fight["casting.party.Linzi.slots.BardSpellbook"] == "3,1" && fight["casting.party.Jubilost.res"] == "combat" && fight["area"] == "combat",
+            "a 'combat' casting value is compared as last read outside a fight, else as in the kept save; a value neither knows stays, and other keys are never touched (" + replaced + " replaced)");
+        Check(Session.DigestDifferences(kept, fight).Count >= 1 && Session.CastingAsBeforeFight(null, null, null) == 0 && Session.CastingAsBeforeFight(new Dictionary<string, string> { { "casting.party.A.res", "1:1:x" } }, null, null) == 0, "nothing to replace: nothing happens");
         r.Stop();
     }
 
@@ -2117,6 +2147,54 @@ static class PrecheckTest {
 
     static bool Has(List<PrecheckLine> lines, int mark, string text) { return lines.Any(l => l.Mark == mark && l.Text.Contains(text)); }
 
+    // Issue #226: lines and the summary stay readable with other mods' patches and many difficulty differences, and a
+    // problem both copies see is one line to fix, not one per copy.
+    static void RunLong()
+    {
+        var a = Facts(); var b = Facts("0.6.1");
+        a["diff"] = DifficultyRules.Format("enemy", "Normal", "stats", "None", "damage", "1", "crits", "Normal", "deathdoor", "on", "truedeath", "off", "restheal", "on", "encumbrance", "on", "autolevel", "Off");
+        b["diff"] = DifficultyRules.Format("enemy", "Challenging", "stats", "Somewhat stronger", "damage", "1.5", "crits", "Weak", "deathdoor", "off", "truedeath", "on", "restheal", "off", "encumbrance", "off", "autolevel", "All");
+        a["diffmode"] = "custom"; b["diffmode"] = "custom";
+        var patches = new List<ForeignPatch>();
+        for (int i = 0; i < 12; i++) patches.Add(new ForeignPatch { Owner = "BagOfTricks", Kind = i == 7 ? "prefix" : i % 2 == 0 ? "prefix" : "postfix", Method = "Kingmaker.UnitLogic.Commands.Base.UnitCommand.Method" + i.ToString("00"), Label = "the co-op hook number " + i, Core = i == 7 });
+        for (int i = 0; i < 8; i++) patches.Add(new ForeignPatch { Owner = "CallOfTheWild", Kind = "transpiler", Method = "Kingmaker.RuleSystem.Rules.RuleSkillCheck.OnTrigger" + i, Label = "skill checks " + i, Core = false });
+        ForeignRules.ToFacts(patches, a); ForeignRules.ToFacts(patches, b);
+        var localA = PrecheckRules.Local(a, false); var localB = PrecheckRules.Local(b, false);
+        // what the other copy sends as its own problems: its local ones and, as measured in the issue, what its comparison found
+        b["fix"] = PrecheckRules.FixList(localB.Concat(PrecheckRules.Compare(b, a, "Ann")).ToList());
+        var all = localA.Concat(PrecheckRules.Compare(a, b, "Bob")).ToList();
+        string longest = all.OrderByDescending(l => l.Text.Length).First().Text, sum = PrecheckRules.Summary(all);
+        Check(all.Max(l => l.Text.Length) <= 320, "no line of the check is longer than 320 characters (longest " + all.Max(l => l.Text.Length) + ": " + longest + ")");
+        Check(sum.Length <= 240, "the summary stays one readable line (" + sum.Length + ": " + sum + ")");
+        Check(all.Count(l => l.Mark == PrecheckLine.Fix && l.Text.IndexOf("ifficulty options differ", StringComparison.Ordinal) >= 0) == 1, "a difference both copies see is one line to fix, not one per copy");
+        Check(all.Count(l => l.Mark == PrecheckLine.Fix && l.Text.Contains("different co-op mod versions")) == 1 && !all.Any(l => l.Mark == PrecheckLine.Fix && l.Text.StartsWith("Bob's copy: different mod versions")),
+            "the same for the mod versions, which each copy words with its own value first");
+        Check(all.Count(l => l.Mark == PrecheckLine.Fix && l.Text.Contains("BagOfTricks")) == 1 && all.Count(l => l.Mark == PrecheckLine.Fix && l.Text.Contains("CallOfTheWild")) == 1, "another mod both copies run is one line to fix per mod");
+        PrecheckLine bag = all.First(l => l.Mark == PrecheckLine.Fix && l.Text.Contains("BagOfTricks"));
+        Check(bag.Text.StartsWith("BagOfTricks also changes 12 methods the co-op mod relies on: prefix on Kingmaker.UnitLogic.Commands.Base.UnitCommand.Method07 (the co-op h... and 11 more (all in the log). Its prefix can skip")
+            && bag.Text.EndsWith("try without BagOfTricks"), "a mod's line names its serious patch first, more while there is room, then how many are left, and keeps the advice (" + bag.Text + ")");
+        Check(all.Any(l => l.Mark == PrecheckLine.Note && l.Text == "Bob's copy: BagOfTricks also changes 12 methods the co-op mod relies on with 12 patches, listed in that copy's window (may break co-op on that copy)"),
+            "the other copy's patches are one short line per mod: the count and whether any is serious");
+        PrecheckLine diff = all.First(l => l.Mark == PrecheckLine.Fix && l.Text.Contains("ifficulty options differ"));
+        Check(diff.Short == "difficulty options differ (enemy difficulty, enemy stat adjustment +7)" && diff.Text.StartsWith("Difficulty options differ: Enemy difficulty: Normal here, Challenging for Bob; ") && diff.Text.Contains("; and ") && diff.Text.Contains(" more. Set the same under Options > Difficulty")
+            && diff.Text.Contains("custom difficulty"), "nine differing options: the first few with their values, the rest as a number (" + diff.Text + ")");
+        Check(sum.StartsWith("Fix: different mod versions (0.6.2 / 0.6.1); ") && sum.Contains("other mod BagOfTricks") && sum.Contains("other mod CallOfTheWild") && sum.Contains("difficulty options differ") && !sum.Contains("Bob: "), "the summary names each problem once (" + sum + ")");
+
+        // a problem only the other copy has is still listed as theirs
+        var c = Facts(); var d2 = Facts();
+        d2["fix"] = "hooks 80 of 88\ndifferent mod builds (x / y)";
+        var cmp = PrecheckRules.Compare(c, d2, "Bob");
+        Check(Has(cmp, PrecheckLine.Fix, "Bob's copy: hooks 80 of 88") && Has(cmp, PrecheckLine.Fix, "Bob's copy: different mod builds (x / y)"), "a problem only the other copy reports is still listed as theirs");
+        Check(PrecheckRules.ProblemKey("different mod versions (0.8.2 / 0.8.1)") == PrecheckRules.ProblemKey("Different mod versions (0.8.1 / 0.8.2)") && PrecheckRules.ProblemKey("DLC Tieflings differs") != PrecheckRules.ProblemKey("DLC Varnhold differs") && PrecheckRules.ProblemKey(null) == "",
+            "a problem is told apart by its words, not by the values in brackets");
+        Check(PrecheckRules.Few(new[] { "a", "b", "c", "d", "e" }, 3, 100, ", ", " (x)") == "a, b, c and 2 more (x)" && PrecheckRules.Few(new[] { "a", "b" }, 3, 100, "; ", "") == "a; b" && PrecheckRules.Few(new[] { "aaaaaaaaaa", "bbbbbbbbbb", "c" }, 3, 15, "; ", "") == "aaaaaaaaaa; and 2 more"
+            && PrecheckRules.Few(new[] { new string('x', 200) }, 3, 15, ", ", "").Length == 40 && PrecheckRules.Few(null, 3, 10, ", ", "") == "", "the first few of a list: by count and by length, always at least one");
+        var twenty = new List<PrecheckLine>();
+        for (int i = 0; i < 7; i++) twenty.Add(PrecheckLine.ToFix("a problem with a rather long description of what is wrong, number " + i + " of several that were found", "x"));
+        string s7 = PrecheckRules.Summary(twenty);
+        Check(s7.Length <= 240 && s7.StartsWith("Fix: a problem with") && s7.EndsWith(" more") && PrecheckRules.Summary(new List<PrecheckLine> { PrecheckLine.ToFix(new string('y', 400), "x") }).Length <= 240, "a summary of long problems names fewer of them and counts the rest (" + s7.Length + ": " + s7 + ")");
+    }
+
     // Issue #43: other mods by id, and the fingerprint of the game's content (blueprint ids).
     static void RunContent()
     {
@@ -2232,7 +2310,7 @@ static class PrecheckTest {
             "a player must be InStep, the host Hosting");
 
         RunContent();   // issue #43
-        RunDifficulty();   // issue #150
+        RunDifficulty(); RunLong();   // issue #150
 
         // ---- offline: local only, at once
         var lone = new PrecheckExchange(new Session(new FakeGame("pl")), () => Clock) { LocalFacts = () => Facts() };

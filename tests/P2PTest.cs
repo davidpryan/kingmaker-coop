@@ -192,6 +192,23 @@ static class P2PTest
             Check(vhs.GetLobbyData(vht.LobbyId, "othermods") == "0", "lobby: unticking is written too");
             v2.Stop(); Pump(vhost);
 
+            // #121 (PR #180) with the automatic reconnect: a refusal read from the lobby is as final as the host's own Reject (#228)
+            vhost.AllowOtherModVersions = true; vht.SetAllowOtherVersions(true);
+            var v2b = new Session(vg1);
+            Func<ITransport> again = () => P2PTransport.Join(new FakeSteam(hub2, 3), vht.LobbyId, "TestMod", vg1.ModVersion);
+            v2b.Join(again(), "Val", "Joining...", again, "the host"); Pump(vhost, v2b);
+            v2b.Leave(""); Pump(vhost);
+            vhost.AllowOtherModVersions = false; vht.SetAllowOtherVersions(false);   // e.g. the host restarted its game: the tick box starts off
+            v2b.Rejoin(); Pump(vhost, v2b); Pump(vhost, v2b); Pump(vhost, v2b);
+            Check(!v2b.Rejoining && v2b.RejoinAttempts == 1 && v2b.Status.Contains("install the same version"), "lobby: a reconnect refused at the lobby for its version stops trying and keeps the reason on screen (rejoining " + v2b.Rejoining + ", attempts " + v2b.RejoinAttempts + ", status '" + v2b.Status + "')");
+            Check(v2b.Mode == SessionMode.Offline && v2b.LeaveNotice.Contains("Stopped trying to reconnect") && v2b.LeaveNotice.Contains("install the same version") && v2b.Warnings.Any(w => w.Contains("install the same version")), "lobby: the leave notice says the reconnecting ended and why (" + v2b.LeaveNotice + ")");
+            Check(v2b.CanRejoin, "lobby: Rejoin can still be pressed once a person has changed something");
+            vhost.AllowOtherModVersions = true; vht.SetAllowOtherVersions(true);
+            v2b.Rejoin(); Pump(vhost, v2b);
+            Check(v2b.Status == "Joined" && !v2b.Rejoining && vhost.Players.Count == 2, "lobby: after the host ticks the box again, Rejoin gets the player in (" + v2b.Status + ")");
+            v2b.StopRejoining(); v2b.Stop(); Pump(vhost);
+            vhost.AllowOtherModVersions = false; vht.SetAllowOtherVersions(false);
+
             // an older host: its lobby has no version data; the joiner goes on and the host's own check answers
             hub2.Data[vht.LobbyId].Remove("modversion"); hub2.Data[vht.LobbyId].Remove("othermods"); hub2.Data[vht.LobbyId].Remove("protocol");
             vhost.AllowOtherModVersions = false;
@@ -218,8 +235,92 @@ static class P2PTest
         Check(b2.Mode == SessionMode.Offline && !hub.Lobbies[ht.LobbyId].Contains(1) && b2.LeaveNotice.StartsWith("The host left the session") && !b2.Rejoining, "host leaving closes the session and leaves the lobby; its goodbye arrives before Steam's (" + b2.LeaveNotice + ")");
 
         ModVersions();
+        JoinAsks();
         Console.WriteLine(failed == 0 ? "P2P ALL PASSED" : "P2P " + failed + " FAILED");
         return failed;
+    }
+
+    // ---------------------------------------------------------------- issue #49: a public lobby: the host lets each new player in
+    static void JoinAsks()
+    {
+        var hub = new FakeSteamHub();
+        var hs = new FakeSteam(hub, 1); var xs = new FakeSteam(hub, 12); var ys = new FakeSteam(hub, 13); var ws = new FakeSteam(hub, 14); var zs = new FakeSteam(hub, 15);
+        var hg = new FakeGame("ask-host");
+        var host = new Session(hg) { AutoSendSaves = false, AskBeforeLettingIn = true };
+        var ht = P2PTransport.Host(hs, "TestMod");
+        host.StartHost(ht, "Hosty", "Opening a Steam lobby..."); Pump(host);
+        Check(host.AskBeforeLettingIn && host.Mode == SessionMode.Host, "ask: starting to host keeps the host's choice to be asked");
+
+        // 1. a joiner waits; nothing it sends is read
+        var xg = new FakeGame("ask-x"); var x = new Session(xg);
+        x.Join(P2PTransport.Join(xs, ht.LobbyId, "TestMod"), "Xan", "Joining..."); Pump(host, x);
+        List<Session.JoinAsk> asks = host.JoinAsks;
+        Check(!x.Welcomed && x.Mode == SessionMode.Client && host.Players.Count == 1 && asks.Count == 1 && asks[0].Name == "Xan",
+            "ask: a joiner of a public lobby is not let in until the host answers; the host sees its name (asks " + asks.Count + ", players " + host.Players.Count + ")");
+        Check(x.Status.Contains("host is asked to let you in"), "ask: the joiner is told it waits for the host (" + x.Status + ")");
+        Check(host.JoinAskNotice.Contains("Xan asks to join") && host.JoinAskSerial == 1, "ask: one line for the host's screen (" + host.JoinAskNotice + ")");
+        Check(!hg.Logs.Any(l => l.Contains("Xan")), "ask: the host's log names the connection, not the player");
+        int resyncs = host.StoryResyncs;
+        x.Net.Send(1, Protocol.Encode(new Message { Type = MsgType.Pause, Paused = true }));
+        x.Net.Send(1, Protocol.Encode(new Message { Type = MsgType.Resync, Urgent = true }));
+        Pump(host, x);
+        Check(!hg.Paused && host.StoryResyncs == resyncs && host.JoinAsks.Count == 1, "ask: a waiting joiner's pause and resync change nothing on the host");
+        Pump(host, x); Pump(host, x); Pump(host, x);
+        Check(host.JoinAsks.Count == 1 && x.Mode == SessionMode.Client, "ask: the wait is not cut by the 15 s limit for a connection without a Hello");
+
+        // 2. let in: welcomed as usual
+        Check(host.LetIn(asks[0].Conn) && !host.LetIn(asks[0].Conn), "ask: Let in acts once");
+        Pump(host, x);
+        Check(x.Welcomed && x.Status == "Joined" && host.Players.Count == 2 && host.JoinsLetIn == 1 && host.JoinAsks.Count == 0, "ask: let in, the joiner is welcomed (" + x.Status + ")");
+        host.Assign("u-amiri", x.LocalId); Pump(host, x);
+
+        // 3. refused: a clear line, no reconnect, and asking again soon is refused without bothering the host
+        var y = new Session(new FakeGame("ask-y"));
+        Func<ITransport> yAgain = () => P2PTransport.Join(ys, ht.LobbyId, "TestMod");
+        y.Join(yAgain(), "Yul", "Joining...", yAgain, "the host"); Pump(host, y);
+        Check(host.JoinAsks.Count == 1 && host.RefuseJoin(host.JoinAsks[0].Conn), "ask: the host refuses");
+        Pump(host, y);
+        Check(y.Mode == SessionMode.Offline && y.Status.Contains("did not let you in") && !y.Rejoining && host.Players.Count == 2 && host.JoinsRefused == 1,
+            "ask: a refused joiner stops with a clear line and does not reconnect (" + y.Status + ", rejoining " + y.Rejoining + ")");
+        y.Rejoin(); Pump(host, y);
+        Check(y.Mode == SessionMode.Offline && y.Status.Contains("did not let you in") && host.JoinAsks.Count == 0 && host.JoinAskSerial == 2,
+            "ask: asking again soon after a refusal is refused without asking the host again (" + y.Status + ")");
+
+        // 4. someone claiming a known player's key and name is asked, and gets nothing of theirs
+        x.Stop(); Pump(host);
+        Check(host.Players.Count == 1 && host.OwnerOf("u-amiri") == Session.HostId, "ask: Xan left; the character is the host's again");
+        var w = new Session(new FakeGame("ask-w")) { PlayerKey = "12" };
+        w.Join(P2PTransport.Join(ws, ht.LobbyId, "TestMod"), "Xan", "Joining..."); Pump(host, w);
+        Check(!w.Welcomed && host.JoinAsks.Count == 1 && host.OwnerOf("u-amiri") == Session.HostId,
+            "ask: a joiner claiming another player's Steam key and name is asked like a stranger (the Steam account counts) and gets none of their characters");
+        Check(hg.Logs.Any(l => l.Contains("claims another player key")), "ask: the claim is logged (without the keys)");
+        host.RefuseJoin(host.JoinAsks[0].Conn); Pump(host, w);
+
+        // 5. a player let in before comes back without asking and gets their characters
+        var x2 = new Session(new FakeGame("ask-x2")) { PlayerKey = "12" };
+        x2.Join(P2PTransport.Join(xs, ht.LobbyId, "TestMod"), "Xan", "Joining..."); Pump(host, x2);
+        Check(x2.Welcomed && host.JoinAsks.Count == 0 && host.OwnerOf("u-amiri") == x2.LocalId, "ask: a player the host let in comes back without being asked and gets their character back");
+        x2.Stop(); Pump(host);
+
+        // 6. no answer: refused after the host's limit; a reconnecting copy stops trying instead of asking in a loop
+        var z = new Session(new FakeGame("ask-z"));
+        ulong target = ht.LobbyId;
+        Func<ITransport> zAgain = () => P2PTransport.Join(zs, target, "TestMod");
+        z.Join(zAgain(), "Zed", "Joining...", zAgain, "the host"); Pump(host, z);
+        host.LetIn(host.JoinAsks[0].Conn); Pump(host, z);
+        Check(z.Welcomed, "ask: Zed let in");
+        z.Leave(""); Pump(host, z);
+        host.Stop(); Pump(z);
+        var hg2 = new FakeGame("ask-host2");
+        var host2 = new Session(hg2) { AutoSendSaves = false, AskBeforeLettingIn = true, JoinAskSeconds = 3 };
+        var ht2 = P2PTransport.Host(hs, "TestMod");
+        host2.StartHost(ht2, "Hosty", "Opening a Steam lobby..."); Pump(host2);
+        target = ht2.LobbyId;
+        z.Rejoin(); Pump(host2, z); Pump(host2, z); Pump(host2, z);
+        Check(z.Mode == SessionMode.Offline && !z.Rejoining && z.RejoinAttempts == 1 && z.Status.Contains("did not answer") && host2.JoinsUnanswered == 1 && host2.JoinAsks.Count == 0,
+            "ask: a joiner nobody answered is refused after the limit, and a reconnecting copy stops after one attempt (attempts " + z.RejoinAttempts + ", rejoining " + z.Rejoining + ", status '" + z.Status + "')");
+        Check(host2.Players.Count == 1, "ask: nobody was let in");
+        host2.Stop(); z.Stop(); y.Stop(); w.Stop();
     }
 
     // ---------------------------------------------------------------- issue #50: different versions of this mod on one protocol number

@@ -490,7 +490,7 @@ namespace KingmakerCoop
                 t.Append("host = the host's value, here = this copy's; both normalized (see docs/research/statehash.md)").Append(Environment.NewLine);
                 foreach (string l in lines) t.Append(l).Append(Environment.NewLine);
                 t.Append(Environment.NewLine);
-                File.AppendAllText(path, t.ToString());
+                File.AppendAllText(path, LogScrub.Clean(t.ToString()));   // #79: the first line names the player
                 _shFiles++;
             }
             catch (Exception ex) { ShSay("file", "Co-op: state hash: could not write the difference file: " + ex.Message, 300f); }

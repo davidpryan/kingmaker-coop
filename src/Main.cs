@@ -380,19 +380,24 @@ namespace KingmakerCoop
         static List<KeyValuePair<ulong, string>> _friends;
         static float _friendsAge;
 
+        /// <summary>#79: every line to the mod manager's log without player names, the home folder or Steam IDs.</summary>
+        static void UmmLog(UnityModManager.ModEntry mod, string text) { mod.Logger.Log(LogScrub.Clean(text)); }
+
         // Entry point named in Info.json.
         static bool Load(UnityModManager.ModEntry modEntry)
         {
             _mod = modEntry;
+            LogScrub.SetHome(Environment.GetEnvironmentVariable("HOME"));   // #79: before the first line is logged
+            LogScrub.SetHome(Environment.GetEnvironmentVariable("USERPROFILE"));
             GameBridge.ModId = modEntry.Info.Id;
             GameBridge.LogFolder = System.IO.Path.Combine(modEntry.Path, "logs");
-            _bridge = new GameBridge(text => modEntry.Logger.Log(text));
+            _bridge = new GameBridge(text => modEntry.Logger.Log(text));   // GameBridge.Log has cleaned the line already (#79)
             _session = new Session(_bridge);
             _bridge.Session = _session;
             _session.PartyMemoryFolder = modEntry.Path; _session.CampaignId = GameBridge.CampaignIdOrNull;   // #21
             _bridge.SwitchesStart(System.IO.Path.Combine(modEntry.Path, "switches.txt"));   // thread "switches": read before any hook can run
             _bridge.BlackboxStart(modEntry.Path);   // thread "blackbox": session recordings in logs/recordings
-            GameBridge.GuardSetup(modEntry.Path, _session, text => modEntry.Logger.Log(text));
+            GameBridge.GuardSetup(modEntry.Path, _session, text => UmmLog(modEntry, text));
             GameBridge.HookcheckStart(modEntry.Path, text => _bridge.Log(text));   // thread "hookcheck": before any hook, after the switches
             _saveFolderDone = false; GameBridge.SaveFolderOverride = null;
             _bot = new TestBot(modEntry.Path, () =>
@@ -400,7 +405,7 @@ namespace KingmakerCoop
                 // The mod manager's Reload is not public; it is the same call its own Reload button makes.
                 MethodInfo reload = modEntry.GetType().GetMethod("Reload", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
                 if (reload != null) reload.Invoke(modEntry, null);
-                else modEntry.Logger.Log("Cannot reload: the mod manager has no Reload method");
+                else UmmLog(modEntry, "Cannot reload: the mod manager has no Reload method");
             }, _session, _bridge);
             GameBridge.BotRunning = () => _bot != null && _bot.Running;   // thread "botspawn" (#141): a client makes the host bot's test units only then
             _enabled = true;
@@ -441,9 +446,9 @@ namespace KingmakerCoop
             Safely("InstallPrecheckHooks", () => InstallPrecheckHooks(harmony));
             Safely("InstallCoreLateHooks", () => InstallCoreLateHooks(harmony));
 
-            modEntry.Logger.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted);
+            UmmLog(modEntry, "Hooks installed: " + _hooksInstalled + " of " + _hooksWanted);
             try { _bridge.LogEnvironment(modEntry.Info.Version); _bridge.Log("Hooks installed: " + _hooksInstalled + " of " + _hooksWanted); }
-            catch (Exception ex) { modEntry.Logger.Log("Could not write the environment to the log: " + ex.Message); }
+            catch (Exception ex) { UmmLog(modEntry, "Could not write the environment to the log: " + ex.Message); }
 
             TrySteam();
 
@@ -468,7 +473,7 @@ namespace KingmakerCoop
                 RecoverUnload();
                 if (_harmony != null) _harmony.UnpatchAll(modEntry.Info.Id);
             }
-            catch (Exception ex) { modEntry.Logger.Log("Unload failed: " + ex); }
+            catch (Exception ex) { UmmLog(modEntry, "Unload failed: " + ex); }
             GameBridge.LogfileClosing(true);   // #153: the buffered log is written out and the file released
             _enabled = false;
             return true;
@@ -556,7 +561,7 @@ namespace KingmakerCoop
             {
                 _hooksWanted++;
                 _hookErrors.Add(what + ": " + ex.GetType().Name + ": " + ex.Message);
-                try { _mod.Logger.Log("Co-op: " + what + " failed, the hooks after the failure in it are not installed: " + ex); } catch (Exception) { }
+                try { UmmLog(_mod, "Co-op: " + what + " failed, the hooks after the failure in it are not installed: " + ex); } catch (Exception) { }
             }
         }
         #endregion
@@ -575,7 +580,7 @@ namespace KingmakerCoop
                 if (patch == null) throw new MissingMethodException("patch method Hooks." + prefix + " not found");
                 if (postfix != null && after == null) throw new MissingMethodException("patch method Hooks." + postfix + " not found");
                 string skip = GameBridge.HookcheckSkip(original, prefix, postfix);   // hookcheck: its feature is off for this run
-                if (skip != null) { _mod.Logger.Log("Co-op: hook not installed - " + label + ": " + skip); if (!quietIfMissing) _hookErrors.Add(label + ": not installed, " + skip); return false; }
+                if (skip != null) { UmmLog(_mod, "Co-op: hook not installed - " + label + ": " + skip); if (!quietIfMissing) _hookErrors.Add(label + ": not installed, " + skip); return false; }
                 harmony.Patch(original, prefix: new HarmonyMethod(patch), postfix: after == null ? null : new HarmonyMethod(after));
                 GameBridge.HookcheckInstalled(original, label);
                 GameBridge.ForeignNote(original, label, prefix, postfix);   // issue #44
@@ -585,7 +590,7 @@ namespace KingmakerCoop
             }
             catch (Exception ex)
             {
-                _mod.Logger.Log("Hook failed - " + label + ": " + ex);
+                UmmLog(_mod, "Hook failed - " + label + ": " + ex);
                 if (!quietIfMissing) _hookErrors.Add(label + ": " + ex.Message);
                 GameBridge.HookcheckFailed(label, prefix, postfix, quietIfMissing, ex.Message);   // hookcheck: a feature's hook takes its feature off
                 return false;
@@ -599,6 +604,7 @@ namespace KingmakerCoop
                 SteamGlue.Install();
                 _steam = SteamState.Ready;
                 _name = SteamGlue.Name();
+                LogScrub.Learn(_name, true);   // #79: before the sign-in line below
                 try { _session.PlayerKey = SteamGlue.MyKey(); } catch (Exception) { }
                 if (_bridge != null) _bridge.Log("Steam: signed in as '" + _name + "' after " + _steamWaited.ToString("0") + " s; invites available");
             }
@@ -610,7 +616,7 @@ namespace KingmakerCoop
             catch (Exception ex)
             {
                 SteamFailed(ex.GetType().Name);
-                _mod.Logger.Log("Steam invites unavailable: " + ex.Message);
+                UmmLog(_mod, "Steam invites unavailable: " + ex.Message);
             }
         }
 
@@ -645,7 +651,7 @@ namespace KingmakerCoop
             {
                 // Accepting a Steam invite or pressing "Join Game" lands here, also when it started the game.
                 try { SteamGlue.JoinIfInvited(_session, _name); }
-                catch (Exception ex) { SteamFailed(ex.GetType().Name); modEntry.Logger.Log("Steam invite handling failed: " + ex); }
+                catch (Exception ex) { SteamFailed(ex.GetType().Name); UmmLog(modEntry, "Steam invite handling failed: " + ex); }
             }
 
             Framecost.AllocBegin();   // #156: heap growth and collections while each top slot runs
@@ -654,7 +660,7 @@ namespace KingmakerCoop
             catch (Exception ex) { _bridge.Log("Update failed: " + ex); }
             Framecost.End(Framecost.Session, fc); Framecost.AllocEnd(Framecost.Session); Framecost.AllocBegin(); fc = Framecost.Begin();
             try { _bridge.Tick(dt, _session); }
-            catch (Exception ex) { modEntry.Logger.Log("Diagnostics failed: " + ex.Message); }
+            catch (Exception ex) { UmmLog(modEntry, "Diagnostics failed: " + ex.Message); }
             Framecost.End(Framecost.Bridge, fc); Framecost.AllocEnd(Framecost.Bridge);
             _bridge.FramecostFrameEnd(_session);
             if (!_saveFolderDone && Kingmaker.Game.Instance != null && Kingmaker.Game.Instance.SaveManager != null)
@@ -680,7 +686,7 @@ namespace KingmakerCoop
                 catch (Exception ex) { _bridge.Log("Could not switch the save folder: " + ex.Message); }
             }
             try { _bot.Tick(dt); }
-            catch (Exception ex) { modEntry.Logger.Log("Test bot failed: " + ex.Message); }
+            catch (Exception ex) { UmmLog(modEntry, "Test bot failed: " + ex.Message); }
         }
 
         /// <summary>True when this machine must leave damage and healing to the host.</summary>
@@ -734,6 +740,7 @@ namespace KingmakerCoop
             }
 
             foreach (string warning in _session.Warnings) GUILayout.Label("WARNING: " + warning);
+            if (_session.Mode == SessionMode.Host) JoinAskGUI();   // #49
             if (_session.AreaMismatch)
                 GUILayout.Label("WARNING: the host is in '" + _session.HostArea + "' but you are somewhere else. Load the host's save.");
 
@@ -788,6 +795,24 @@ namespace KingmakerCoop
             }
         }
 
+        /// <summary>Host (#49): each player waiting to be let in from the public lobby, with Let in and Refuse.</summary>
+        static void JoinAskGUI()
+        {
+            if (!_session.AskBeforeLettingIn) return;
+            List<Session.JoinAsk> asks = _session.JoinAsks;
+            if (asks.Count == 0) { GUILayout.Label("Public lobby: you are asked before each new player is let in."); return; }
+            foreach (Session.JoinAsk ask in asks)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(ask.Name + " asks to join (" + _session.JoinAskSecondsLeft(ask) + " s left)", GUILayout.Width(360));
+                bool letIn = GUILayout.Button("Let in", GUILayout.Width(90));
+                bool refuse = GUILayout.Button("Refuse", GUILayout.Width(90));
+                GUILayout.EndHorizontal();
+                if (letIn) _session.LetIn(ask.Conn);
+                else if (refuse) _session.RefuseJoin(ask.Conn);
+            }
+        }
+
         static void OfflineGUI(UnityModManager.ModEntry modEntry)
         {
             GUILayout.BeginHorizontal();
@@ -799,10 +824,10 @@ namespace KingmakerCoop
             GUILayout.Label("Steam", GUILayout.Width(110));
             if (_steam == SteamState.Ready)
             {
-                if (GUILayout.Button("Host through Steam (friends only)", GUILayout.Width(260)))
+                if (GUILayout.Button(_openToCode ? "Host through Steam (public lobby)" : "Host through Steam (friends only)", GUILayout.Width(260)))
                 {
                     try { SteamGlue.Host(_session, _name, _openToCode); }
-                    catch (Exception ex) { SteamFailed(ex.GetType().Name); modEntry.Logger.Log("Steam hosting failed: " + ex); }
+                    catch (Exception ex) { SteamFailed(ex.GetType().Name); UmmLog(modEntry, "Steam hosting failed: " + ex); }
                 }
                 GUILayout.Label("To join: accept a friend's invite, or use Join Game on them in your friends list.");
             }
@@ -823,17 +848,17 @@ namespace KingmakerCoop
                     {
                         _joinHint = "";
                         try { SteamGlue.Join(_session, _name, lobby); }
-                        catch (Exception ex) { SteamFailed(ex.GetType().Name); modEntry.Logger.Log("Steam join failed: " + ex); }
+                        catch (Exception ex) { SteamFailed(ex.GetType().Name); UmmLog(modEntry, "Steam join failed: " + ex); }
                     }
                 }
                 GUILayout.EndHorizontal();
-                _openToCode = GUILayout.Toggle(_openToCode, " When I host through Steam, anyone with the join code may join (not only my Steam friends)");
+                _openToCode = GUILayout.Toggle(_openToCode, " When I host through Steam, make it a public lobby: anyone who finds it or has the join code can ask to join, and I am asked before each new player is let in");
             }
 
             GUILayout.BeginHorizontal();
             GUILayout.Label("Direct: port", GUILayout.Width(110));
             _port = GUILayout.TextField(_port, 5, GUILayout.Width(80));
-            if (GUILayout.Button("Host a game", GUILayout.Width(140))) _session.StartHost(ParsePort(), _name);
+            if (GUILayout.Button("Host a game", GUILayout.Width(140))) { _session.AskBeforeLettingIn = false; _session.StartHost(ParsePort(), _name); }   // #49: only the public Steam lobby asks
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
@@ -879,7 +904,7 @@ namespace KingmakerCoop
                     if (GUILayout.Button("Invite " + friend.Value, GUILayout.Width(300))) steam.Invite(friend.Key);
                 }
             }
-            catch (Exception ex) { SteamFailed(ex.GetType().Name); modEntry.Logger.Log("Steam invite failed: " + ex); }
+            catch (Exception ex) { SteamFailed(ex.GetType().Name); UmmLog(modEntry, "Steam invite failed: " + ex); }
         }
 
         // ---------------------------------------------------------------- leave: notices, rejoin, logs, kept co-op saves
@@ -913,7 +938,7 @@ namespace KingmakerCoop
                 if (System.IO.File.Exists(file) && int.TryParse(System.IO.File.ReadAllText(file).Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out keep) && keep >= 1 && keep <= 100)
                     GameBridge.KeepCoopSaves = keep;
             }
-            catch (Exception ex) { _mod.Logger.Log("Could not read keep-coop-saves.txt: " + ex.Message); }
+            catch (Exception ex) { UmmLog(_mod, "Could not read keep-coop-saves.txt: " + ex.Message); }
             _keepSavesText = GameBridge.KeepCoopSaves.ToString();
             Application.quitting -= OnQuitting;
             Application.quitting += OnQuitting;
@@ -1149,7 +1174,7 @@ namespace KingmakerCoop
                 UnityEngine.Object.DontDestroyOnLoad(_syncLight);
                 _syncLight.AddComponent<SyncLightView>();
             }
-            catch (Exception ex) { _mod.Logger.Log("Co-op: the sync light could not be put on screen: " + ex.Message); }
+            catch (Exception ex) { UmmLog(_mod, "Co-op: the sync light could not be put on screen: " + ex.Message); }
         }
 #endif
 
@@ -1280,6 +1305,7 @@ namespace KingmakerCoop
         public static void Host(Session session, string name, bool openToCode)
         {
             SteamBackend.OpenToAnyoneWithCode = openToCode;
+            session.AskBeforeLettingIn = openToCode;   // #49: a public lobby is found by any lobby search: the host lets each new player in
             _hostLast = P2PTransport.Host(new SteamBackend(), Main.ModTag, GameBridge.ModVersionText ?? "", session.AllowOtherModVersions);
             session.StartHost(_hostLast, name, "Opening a Steam lobby...");
         }

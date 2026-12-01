@@ -132,8 +132,9 @@ namespace KingmakerCoop.Net
         {
             _creating = true;
             _lobbyResult = 0;
-            // Friends-only by default. A public lobby can be joined by anyone who has its code; nobody browses
-            // lobbies in this game, so in practice that means anyone the host gives the code to.
+            // Friends-only by default. A public lobby is returned by any Steam lobby search for this game, not only to
+            // people given the code (issue #49), so the session asks the host before letting each new player in
+            // (Session.AskBeforeLettingIn, set by the mod window together with this).
             _call = SteamMatchmaking.CreateLobby(OpenToAnyoneWithCode ? ELobbyType.k_ELobbyTypePublic : ELobbyType.k_ELobbyTypeFriendsOnly, maxMembers);
         }
 
