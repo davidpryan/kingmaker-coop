@@ -349,7 +349,7 @@ namespace KingmakerCoop.Net
                 if (refusal != null)
                 {
                     _gaveUp = true;
-                    _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, Text = "Not joined: " + refusal });
+                    _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, Text = "Not joined: " + refusal, Final = true });   // #228: as final as the host's Reject
                     return;
                 }
                 // #257: Steam gives a lobby to another member when its owner leaves, and a joiner can even enter as the
@@ -499,7 +499,7 @@ namespace KingmakerCoop.Net
             var p = new Peer { Id = id, Conn = ++_nextConn, Run = run, LastHeard = now };
             _peers[id] = p;
             _byConn[p.Conn] = p;
-            _events.Enqueue(new NetEvent { Kind = NetEventKind.Connected, ConnId = p.Conn });
+            _events.Enqueue(new NetEvent { Kind = NetEventKind.Connected, ConnId = p.Conn, PeerKey = id.ToString() });   // #49: the account Steam vouches for
             return p;
         }
 
