@@ -6743,7 +6743,12 @@ namespace KingmakerCoop
         static readonly string[][] Options = {
             new[] { "enemy", "Enemy difficulty" }, new[] { "stats", "Enemy stat adjustment" }, new[] { "damage", "Damage to party" },
             new[] { "crits", "Enemy critical hits" }, new[] { "deathdoor", "Death's door" }, new[] { "truedeath", "Dead companions stay dead" },
-            new[] { "restheal", "Rest removes negative effects" }, new[] { "encumbrance", "Weight slows the party" }, new[] { "autolevel", "Auto level up" } };
+            new[] { "restheal", "Rest removes negative effects" }, new[] { "encumbrance", "Weight slows the party" }, new[] { "autolevel", "Auto level up" },
+            new[] { KingdomMode, "Kingdom management" }, new[] { KingdomDiff, "Kingdom difficulty" }, new[] { Eternal, "Eternal kingdom" } };
+        /// <summary>#270: the kingdom options (SettingsRoot's KingdomManagementMode, KingdomDifficulty, EternalKingdom), also each
+        /// computer's own. Compared apart from the others: the management mode decides whether the kingdom opens at all.</summary>
+        public const string KingdomMode = "kingdommode", KingdomDiff = "kingdomdiff", Eternal = "eternal", AutoMode = "Auto";
+        static bool IsKingdomKey(string k) { return k == KingdomMode || k == KingdomDiff || k == Eternal; }
 
         /// <summary>The "diff" fact from pairs (key, value, key, value...); ';' and '=' in a value become spaces.</summary>
         public static string Format(params string[] keyValue)
@@ -6804,9 +6809,11 @@ namespace KingmakerCoop
             if (a.Count == 0 && b.Count == 0) return lines;
             if (a.Count == 0 || b.Count == 0) { lines.Add(PrecheckLine.Info("Difficulty options could not be compared with " + who + " (not read " + (a.Count == 0 ? "here" : "there") + ")")); return lines; }
             var differ = new List<string>(); var names = new List<string>();
+            List<PrecheckLine> kingdom = KingdomLines(a, b, who);   // #270
             foreach (string k in Keys(a, b))
             {
                 string x, y;
+                if (IsKingdomKey(k)) continue;   // #270: below
                 if (!a.TryGetValue(k, out x) || !b.TryGetValue(k, out y) || x == y) continue;   // an option only one build knows is not a difference
                 differ.Add(Label(k) + ": " + x + " here, " + y + " for " + who);
                 names.Add(Label(k).ToLowerInvariant());
@@ -6814,7 +6821,8 @@ namespace KingmakerCoop
             string myMode = PrecheckRules.Get(mine, ModeKey), theirMode = PrecheckRules.Get(theirs, ModeKey);
             if (differ.Count == 0)
             {
-                lines.Add(PrecheckLine.Ok("Same difficulty options as " + who + (IsCustom(myMode) || IsCustom(theirMode) ? " (custom difficulty: the save does not carry them, keep them the same by hand)" : "")));
+                lines.Add(PrecheckLine.Ok("Same difficulty options as " + who + (kingdom.Count > 0 ? " apart from the kingdom's" : "") + (IsCustom(myMode) || IsCustom(theirMode) ? " (custom difficulty: the save does not carry them, keep them the same by hand)" : "")));
+                lines.AddRange(kingdom);
                 return lines;
             }
             string list = string.Join("; ", differ.ToArray());
@@ -6826,6 +6834,31 @@ namespace KingmakerCoop
                     "Difficulty options differ: " + list + ". Set the same under Options > Difficulty on both computers ("
                     + (IsCustom(myMode) || IsCustom(theirMode) ? "with a custom difficulty the host's save does not carry them" : "the campaign's difficulty could not be read, so the save may not carry them")
                     + "; enemies' statistics, walking speed under load, rests and death's door follow each computer's own values)"));
+            lines.AddRange(kingdom);
+            return lines;
+        }
+
+        /// <summary>
+        /// #270: the kingdom options. Kingdom management "Auto" on one copy only: to fix (the world map's kingdom button and
+        /// the throne room's "manage the kingdom" take another path on each copy: a message box or the kingdom run by the
+        /// game instead of the kingdom screen). Any other difference in them: information (the host's apply, because only
+        /// the host runs the kingdom's days). An option one copy did not send (an older build) is skipped.
+        /// </summary>
+        static List<PrecheckLine> KingdomLines(Dictionary<string, string> a, Dictionary<string, string> b, string who)
+        {
+            var lines = new List<PrecheckLine>();
+            string x, y;
+            if (a.TryGetValue(KingdomMode, out x) && b.TryGetValue(KingdomMode, out y) && x != y)
+            {
+                if ((x == AutoMode) != (y == AutoMode))
+                    lines.Add(PrecheckLine.ToFix("kingdom management differs",
+                        "Kingdom management: " + x + " here, " + y + " for " + who + ". Set the same under Options > Difficulty on both computers, or kingdom buttons and throne-room conversations take different paths"));
+                else
+                    lines.Add(PrecheckLine.Info("Kingdom management: " + x + " here, " + y + " for " + who + "; the host's applies (only the host runs the kingdom)"));
+            }
+            foreach (string k in new[] { KingdomDiff, Eternal })
+                if (a.TryGetValue(k, out x) && b.TryGetValue(k, out y) && x != y)
+                    lines.Add(PrecheckLine.Info(Label(k) + ": " + x + " here, " + y + " for " + who + "; the host's applies (only the host runs the kingdom's days)"));
             return lines;
         }
     }

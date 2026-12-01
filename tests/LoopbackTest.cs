@@ -2113,6 +2113,32 @@ static class PrecheckTest {
         cmp = PrecheckRules.Compare(mine, theirs, "Bob");
         Check(cmp.Count(l => l.Mark == PrecheckLine.Fix) == 1 && Has(cmp, PrecheckLine.Fix, "Enemy difficulty: Normal here, Weak for Bob; Death's door: on here, off for Bob.") && Has(cmp, PrecheckLine.Fix, "could not be read") && !cmp.Any(l => l.Text.Contains("newoption")),
             "difficulty: an unread campaign difficulty is treated as custom; several options share one line; an option only one build knows is skipped");
+
+        // #270: the kingdom options, compared apart from the others
+        string k = DifficultyRules.Format("kingdommode", "Normal", "kingdomdiff", "Normal", "eternal", "off");
+        mine = Facts(); theirs = Facts();
+        mine["diff"] = normal + ";" + k; theirs["diff"] = normal + ";" + k; mine["diffmode"] = "named Normal"; theirs["diffmode"] = "named Normal";
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(PrecheckRules.Summary(cmp) == "Ready" && Has(cmp, PrecheckLine.Fine, "Same difficulty options as Bob") && !cmp.Any(l => l.Text.Contains("ingdom")), "#270: the same kingdom options: no kingdom line");
+        Check(Has(PrecheckRules.Local(mine, false), PrecheckLine.Fine, "Kingdom management Normal, Kingdom difficulty Normal, Eternal kingdom off"), "#270: the local line lists the kingdom options");
+        theirs["diff"] = normal + ";" + k.Replace("kingdommode=Normal", "kingdommode=Auto");
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        back = PrecheckRules.Compare(theirs, mine, "Ann");
+        Check(cmp.Count(l => l.Mark == PrecheckLine.Fix) == 1 && Has(cmp, PrecheckLine.Fix, "Kingdom management: Normal here, Auto for Bob. Set the same") && PrecheckRules.Summary(cmp) == "Fix: kingdom management differs"
+            && Has(cmp, PrecheckLine.Fine, "Same difficulty options as Bob apart from the kingdom's") && Has(back, PrecheckLine.Fix, "Kingdom management: Auto here, Normal for Ann"),
+            "#270: kingdom management Auto on one copy only: one line to fix, both ways (" + PrecheckRules.Summary(cmp) + ")");
+        Check(cmp.Where(l => l.Mark == PrecheckLine.Fix).All(l => l.Text.Length <= 200), "#270: the line is short enough (#226)");
+        theirs["diff"] = normal + ";" + k.Replace("kingdomdiff=Normal", "kingdomdiff=Easy").Replace("eternal=off", "eternal=on");
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(PrecheckRules.Summary(cmp) == "Ready" && Has(cmp, PrecheckLine.Note, "Kingdom difficulty: Normal here, Easy for Bob; the host's applies") && Has(cmp, PrecheckLine.Note, "Eternal kingdom: off here, on for Bob"),
+            "#270: kingdom difficulty and eternal kingdom differing: information only");
+        theirs["diff"] = weak + ";" + k.Replace("kingdomdiff=Normal", "kingdomdiff=Hard"); mine["diffmode"] = "custom"; theirs["diffmode"] = "custom";
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(cmp.Count(l => l.Mark == PrecheckLine.Fix) == 1 && Has(cmp, PrecheckLine.Fix, "Enemy difficulty: Normal here, Weak for Bob.") && !cmp.Where(l => l.Mark == PrecheckLine.Fix).Any(l => l.Text.Contains("ingdom")) && Has(cmp, PrecheckLine.Note, "Kingdom difficulty: Normal here, Hard for Bob"),
+            "#270: a kingdom difference never joins the other options' line to fix");
+        theirs["diff"] = normal;
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(!cmp.Any(l => l.Text.Contains("ingdom")) && PrecheckRules.Summary(cmp) == "Ready", "#270: a copy that sends no kingdom options (an older build): no kingdom line");
     }
 
     static bool Has(List<PrecheckLine> lines, int mark, string text) { return lines.Any(l => l.Mark == mark && l.Text.Contains(text)); }
