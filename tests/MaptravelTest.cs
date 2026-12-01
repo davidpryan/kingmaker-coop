@@ -9,8 +9,7 @@ static class MaptravelTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[maptravel] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Rules(); Host(); Client(); Light(); MapGoPick(); }
-        try { Rules(); Host(); Client(); Light(); NoteCache(); }
+        try { Rules(); Host(); Client(); Light(); MapGoPick(); NoteCache(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "MAPTRAVEL PASSED" : "MAPTRAVEL: " + failed + " FAILED");
         return failed;

@@ -219,21 +219,6 @@ static class BotTest
         File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
         File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
         var g1 = new FakeGame("bot252-1"); var g2 = new FakeGame("bot252-2");
-    /// #253/#245: "pick" chooses a party member by name or by who controls it, {name} and {name.owner} fill later lines of
-    /// the same scenario only, and an "always" line (the give-back) runs even when a step skipped the rest.
-    /// </summary>
-    static void PickByNameAndOwner()
-    {
-        string folder = TestTemp.New("bot253");
-        string auto = Path.Combine(folder, "autotest");
-        Directory.CreateDirectory(Path.Combine(auto, "scenarios"));
-        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
-        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
-        File.WriteAllText(Path.Combine(auto, "scenarios", "p1.txt"), "H pick caster Linzi|1\nH assign {caster} C\nwait 1\nC spellmark {caster}\nC nothing\nH pause\nalways H assign {caster} {caster.owner}\n");
-        File.WriteAllText(Path.Combine(auto, "scenarios", "p2.txt"), "H pick hosts Nobody owned H\nC drink {hosts}\nalways H assign {hosts} {hosts.owner}\n");
-        File.WriteAllText(Path.Combine(auto, "scenarios", "p3.txt"), "C spellmark {caster}\n");
-        File.WriteAllText(Path.Combine(auto, "scenarios", "p4.txt"), "H assign 0 C\nwait 1\nH pick mine any owned C\nH pick hosts any owned H\nC drink {hosts}\nC drink {mine}\n");
-        var g1 = new FakeGame("bot253-1"); var g2 = new FakeGame("bot253-2");
         var s1 = new Session(g1); var s2 = new Session(g2);
         s1.AutoSendSaves = false; s2.AutoSendSaves = false;
         var b1 = new TestBot(folder, null, s1, g1, 101);
@@ -276,6 +261,29 @@ static class BotTest
             Check(r2.Any(l => l.StartsWith("FAIL") && l.Contains("out of the game for 30 s")), "#252: a host out of the game past the limit fails the run (" + string.Join(" | ", r2.Where(l => !l.StartsWith("METRICS")).ToArray()) + ")");
         }
         finally { TestBot.HostLoadingHoldSeconds = keep; g1.InGame = true; }
+        s1.Stop(); s2.Stop();
+    }
+
+    /// <summary>
+    /// #253/#245: "pick" chooses a party member by name or by who controls it, {name} and {name.owner} fill later lines of
+    /// the same scenario only, and an "always" line (the give-back) runs even when a step skipped the rest.
+    /// </summary>
+    static void PickByNameAndOwner()
+    {
+        string folder = TestTemp.New("bot253");
+        string auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(Path.Combine(auto, "scenarios"));
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        File.WriteAllText(Path.Combine(auto, "scenarios", "p1.txt"), "H pick caster Linzi|1\nH assign {caster} C\nwait 1\nC spellmark {caster}\nC nothing\nH pause\nalways H assign {caster} {caster.owner}\n");
+        File.WriteAllText(Path.Combine(auto, "scenarios", "p2.txt"), "H pick hosts Nobody owned H\nC drink {hosts}\nalways H assign {hosts} {hosts.owner}\n");
+        File.WriteAllText(Path.Combine(auto, "scenarios", "p3.txt"), "C spellmark {caster}\n");
+        File.WriteAllText(Path.Combine(auto, "scenarios", "p4.txt"), "H assign 0 C\nwait 1\nH pick mine any owned C\nH pick hosts any owned H\nC drink {hosts}\nC drink {mine}\n");
+        var g1 = new FakeGame("bot253-1"); var g2 = new FakeGame("bot253-2");
+        var s1 = new Session(g1); var s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        var b1 = new TestBot(folder, null, s1, g1, 101);
+        var b2 = new TestBot(folder, null, s2, g2, 202);
         Func<bool> done = () => Directory.GetFiles(auto, "result-scenarios-*.txt").Length > 0;
         float keep = TestBot.ScenarioSettleSeconds; TestBot.ScenarioSettleSeconds = 1;
         try
