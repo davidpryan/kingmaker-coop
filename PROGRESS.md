@@ -2,6 +2,32 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-12-01 (14:20–16:00) — round without game tests: safe fixes, scripts, guide, issue clean-up (0.8.6)
+
+Nothing in this entry has run in the game; the owner asked for work that needs no test. Fake-game suite only.
+
+**Merged** (PRs #334–#341): players' guide for 0.8.5 (`FIRST-SESSION.md`, `PLAYING.md`, #334); public-lobby
+refusal remembered by Steam account, not name (#306, #335); the host refuses a level-up for a character the
+sender does not control and tells player 2 when the host levels one of theirs (#309, #336); the host refuses
+orders for a unit a running cutscene holds (#308, #338, host side only; the client-side hold is a comment on
+#308); four checks that passed for the wrong reason fixed and two fake-game gaps closed (#337); a save counts as
+sent even while Steam holds other traffic, and the state parser accepts `-Infinity` (#332, #333, #341);
+spawn-onesided waits for one repair and says REPAIRED or EXCUSED, every scenario restores what it opens with
+`always` lines and waits with `retry` after travel, checked by a new BotTest rule (#323, #339); eight small fixes
+from the hand-over notes (#325, #340: refused item copy answered, camp/exit positions parsed safely, a table
+trimmed, held-request names checked, episode count, refusal wording on a third copy, names scrubbed from the
+bot's result files). Three dead duplicate message lines left by an earlier merge removed from `Session.cs`.
+
+**Issues:** 13 old hand-over notes were checked item by item and closed; what was still open moved to #324
+(untraced combat gaps), #326 (reviews nobody has done; #328 folded in), #327 (re-created lobby and non-friends),
+#329 (bot follow-ups), #330 (player-2 feedback and Check before playing), #331 (game runs still owed). The
+two-computer checklist #151 is rewritten for 0.8.5 (covers 0.8.6 too).
+
+**Open for the owner:** #74 asks whether `tests/installer-test.sh` should join the test command in `AGENTS.md`.
+
+Tests: full suite 3276 ok, 0 failed, 0 KNOWN (offset 13000). Both builds pass; coretypes ok; hook list
+125/47/46 same. Every line each PR added was checked against the merged tree.
+
 ## 2026-11-30 (17:25–20:00) — fourth agent round, game-test pass on the test copies, wrap-up (0.8.5)
 
 **Owner decisions recorded:** #49 public-lobby joiners need the host's approval (built, #278); #79 names and the

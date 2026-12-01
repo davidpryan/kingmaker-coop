@@ -1,11 +1,11 @@
-# Hand-off for the next round (written 2026-11-30, 20:00, at 0.8.5)
+# Hand-off for the next round (written 2026-11-30, 20:00, at 0.8.5; updated 2026-12-01 for 0.8.6)
 
 Read `AGENTS.md` first (it is the rule book), then the top entry of `PROGRESS.md`, then this file.
 `docs/agent-briefing.md` holds the working rules for helper agents (researchers, finders, solvers) in one place.
 
 ## Where things stand
 
-- **Version 0.8.5** on `main`. Full suite, both builds, coretypes and the hook list pass (figures in `PROGRESS.md`).
+- **Version 0.8.6** on `main` (0.8.5 plus the no-test round of 2026-12-01: see `PROGRESS.md`). Full suite, both builds, coretypes and the hook list pass (figures in `PROGRESS.md`).
 - **Seen in the game** (two test copies on one machine, driven by the bot): join, save handoff, rejoin, pause,
   orders, toggles, loot, stash, spawned fights (real-time and turn-based), a merchant, conversations, travel
   including travel into a fight, three field trips with trap checks, ability damage, weather, player 2 pausing with
@@ -19,7 +19,7 @@ Read `AGENTS.md` first (it is the rule book), then the top entry of `PROGRESS.md
 ## First game runs to do (in this order)
 
 Each line is what goes into `autotest/run.txt` on the host's test copy. The bot is OFF: rename `autotest/enable.off`
-to `enable.txt`, install the 0.8.5 build on both copies, wait for both to reload (about 30 s).
+to `enable.txt`, install the newest build on both copies, wait for both to reload (about 30 s).
 
 1. `scenarios: spawn-dialog, deaths-door, gear-owner, spawn-fight` — the by-owner scripts (#316), close-trade
    (#304), host damage numbers on player 2 (#317: `C clog-count texts`, `C clog-count quiet`).
@@ -58,16 +58,17 @@ friend find the new lobby?
 
 Numbers are GitHub issues. List them fresh before starting; this is a snapshot.
 
-**Bugs found and not built:** #306 (public-lobby refusal memory keyed on name too), #308 (orders during the host's
-cutscene), #309 (level-up for another player's character is applied by the host), #310 (story-opened party screen),
-#323 (onesided scenario).
+**Bugs and gaps not built:** #308's client-side hold (comment on #308), #309's client-side prefix (comment on
+#309), #310 (story-opened party screen), #324 (untraced combat gaps).
 
 **Research written up, not built:** #307 (bot cutscene actions), #311 (party changes are silent), #312 (mercenaries),
 #313 (camp jobs), #314 (book events, chapter screens), #216 steps 2–3, #217 step 4, #25 step 2 (after save-parts
 numbers), #26 (snapshot deltas), #18 step 3, #17, #6.
 
-**Hand-over notes** (what was reviewed and what was only skimmed): #321, #275, #265, #255, #231, #221, #206, #189,
-#185, #162, #114, #113, #95, #74, #68, #58, #57.
+**Collected follow-ups** (the old hand-over notes were closed on 2026-12-01 and folded into these): #326 (reviews
+nobody has done), #327 (re-created lobby and non-friends), #329 (bot follow-ups), #330 (player-2 feedback and
+Check before playing), #331 (game runs still owed). Still open as hand-overs: #206 (scenario names, needs the
+game), #74 and #68 (short remaining lists).
 
 ## Things that bit us
 
