@@ -349,7 +349,7 @@ namespace KingmakerCoop
             string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
             string header = "Check before playing, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " - " + (Session == null ? "" : Session.Mode.ToString())
                 + (x.BotRun ? " (asked by the test bot)" : "") + Environment.NewLine + "OK = fine, -- = for information, !! = to fix";
-            string text = x.Text(header);
+            string text = LogScrub.Clean(x.Text(header));   // #79
             string where = "";
             try
             {

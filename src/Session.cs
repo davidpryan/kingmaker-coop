@@ -443,6 +443,7 @@ namespace KingmakerCoop
             Stop();
             CancelRejoin(); _rejoinFactory = null; RejoinTarget = ""; LeaveNotice = "";
             _localName = Clean(name);
+            LogScrub.Learn(_localName, true);   // #79: about.txt names this copy's own alias
             _net = Blackbox.Wrap(Wrapped(listening), "host", _game, () => _now, BlackboxPlayer);   // thread "blackbox": session recording
             _game.KeepRunningInBackground(true);
             Mode = SessionMode.Host;
@@ -499,6 +500,7 @@ namespace KingmakerCoop
         {
             StopFor("joining again");
             _localName = Clean(name);
+            LogScrub.Learn(_localName, true);   // #79
             _net = Blackbox.Wrap(Wrapped(connecting), "client", _game, () => _now, BlackboxPlayer, Rejoining);   // thread "blackbox": session recording
             _game.KeepRunningInBackground(true);
             Mode = SessionMode.Client;
@@ -506,6 +508,7 @@ namespace KingmakerCoop
             Status = status;
             LastProblem = "";
             _attemptStartedAt = _now;
+            _hostAskedUntil = 0;   // #49
             RefreshPhase();
         }
 
@@ -559,9 +562,11 @@ namespace KingmakerCoop
             _playerPhases.Clear(); _reportedPhase.Clear(); _joining.Clear(); _saveDelivered.Clear();
             _loadingHostSave = false; _phaseSent = "";
             ReleaseLoadPause();
+            ReleaseMenuPause("the session ended");   // #251: never left paused for a host that is gone
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
             _byeReason = "";
             _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _memoryCampaign = null; _memoryText = null; _memoryCheckAt = 0; _helloAt.Clear(); _strangers.Clear(); _closedConns.Clear();
+            ResetJoinAsks();   // #49
             _hostLoading = false; _hostAwaySince = -1; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
             ResetActivity();   // thread "activity"
             _unknownTopics.Clear(); MixedVersions = false; HostModVersion = "";   // issue #50
@@ -714,6 +719,7 @@ namespace KingmakerCoop
             try { TravelFollowTick(); } catch (Exception ex) { _followPoint = null; _game.Log("Co-op: following the host's area change failed: " + ex.Message); }   // #187
             PauseWhileOutTick();   // #109: before the two below, which compare the game's pause with what they last saw
             LoadPauseTick();
+            MenuPauseTick();   // #251: before SyncPause, so the mod's own pause and its end are not sent as a player's
             SyncPause();
 
             _now += dt;
@@ -957,6 +963,13 @@ namespace KingmakerCoop
         {
             _hostPaused = paused;
             if (!_game.InGame) return;
+            if (_menuPauseOwned)
+            {
+                // #251: a pause from the others makes this copy's pause theirs (the host's window closing leaves it on);
+                // an unpause from them leaves the window's pause in place until the host closes it.
+                if (paused) { _menuPauseOwned = false; MenuPauseLog("Co-op: a player paused while this copy waited for the host's window; the pause is theirs now"); }
+                else if (_game.Paused) { _lastPaused = true; return; }
+            }
             _lastPaused = paused;
             if (_game.Paused != paused) _game.Paused = paused;
         }
@@ -969,7 +982,19 @@ namespace KingmakerCoop
             {
                 case NetEventKind.Error:
                     _game.Log(e.Text);
-                    if (Mode == SessionMode.Client && PhaseRules.IsJoining(_phase.Current)) { StopFor("network error before being let in"); Status = e.Text; NoteProblem(e.Text); }
+                    if (Mode == SessionMode.Client && e.Final && !_welcomed)
+                    {
+                        // #228: a refusal read from the lobby (another mod version) is the host's refusal said earlier:
+                        // trying again cannot change it, so the automatic reconnect ends and the reason stays on screen.
+                        bool wasRejoining = Rejoining;
+                        CancelRejoin();
+                        StopFor("refused at the lobby");
+                        Status = e.Text;
+                        NoteProblem(e.Text);
+                        Warnings.Add(Status);
+                        if (wasRejoining) { LeaveNotice = "Stopped trying to reconnect: " + e.Text; _game.Log("Co-op: the automatic reconnect ends here: trying again cannot change that refusal"); }
+                    }
+                    else if (Mode == SessionMode.Client && PhaseRules.IsJoining(_phase.Current)) { StopFor("network error before being let in"); Status = e.Text; NoteProblem(e.Text); }
                     else if (Mode == SessionMode.Host && _net.ConnectionCount == 0 && _connToPlayer.Count == 0 && e.Text.StartsWith("Steam could not")) { StopFor("Steam error while hosting"); Status = e.Text; }
                     break;
 
@@ -983,6 +1008,7 @@ namespace KingmakerCoop
                         IncomingConnections++;
                         _game.Log("Incoming connection" + (string.IsNullOrEmpty(e.Text) ? "" : " from " + e.Text) + " (connection " + e.ConnId + ")");
                         _closedConns.Remove(e.ConnId); NoteStranger(e.ConnId, e.Text);
+                        if (!string.IsNullOrEmpty(e.PeerKey)) _connPeerKey[e.ConnId] = e.PeerKey; else _connPeerKey.Remove(e.ConnId);   // #49
                     }
                     if (Mode == SessionMode.Client)
                     {
@@ -1003,10 +1029,11 @@ namespace KingmakerCoop
                             NoteProblem("The host closed the connection before you were let in (it may be running another mod version, or hosting stopped).");
                         }
                     }
-                    else { _strangers.Remove(e.ConnId); DropPlayer(e.ConnId, "the connection closed"); }
+                    else { _strangers.Remove(e.ConnId); AskerLeft(e.ConnId); DropPlayer(e.ConnId, "the connection closed"); _connPeerKey.Remove(e.ConnId); }
                     break;
 
                 case NetEventKind.Data:
+                    if (Mode == SessionMode.Host && _asking.ContainsKey(e.ConnId)) break;   // #49: waiting for the host's answer: nothing it sends is read
                     if (Mode == SessionMode.Host && !_connToPlayer.ContainsKey(e.ConnId) && !StrangerMaySend(e)) break;   // #48: not decoded
                     if (Mode == SessionMode.Host) _heardFrom[e.ConnId] = _now;
                     else _lastHeardHost = _now;
@@ -1105,7 +1132,8 @@ namespace KingmakerCoop
                     RefusalLog("refused " + Clean(m.Text) + " (connection " + conn + "): " + modRefusal);
                     return;
                 }
-                string identity = Identity(m.PlayerKey, m.Text);
+                string identity = IdentityOf(conn, m);
+                if (MustAskHost(identity)) { AskHost(conn, m, identity); return; }   // #49: a public lobby: the host decides first
                 bool keptLiveCopy = DropStaleCopyOf(identity, conn, m.RejoinOf);
                 if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers)
                 {
@@ -1121,6 +1149,7 @@ namespace KingmakerCoop
                 _connToPlayer[conn] = player;
                 Players.Add(player);
                 _playerKeys[player.Id] = identity;
+                _letInIdentities.Add(identity);   // #49: comes back without asking again this session
                 if (!string.IsNullOrEmpty(m.Area)) _playerArea[player.Id] = m.Area; else _playerArea.Remove(player.Id);   // #36
                 _heardFrom[conn] = _now;
                 if (keptLiveCopy) _helloAt[player.Id] = _now;   // #107: may yet turn out to be that copy reconnecting
@@ -1286,6 +1315,7 @@ namespace KingmakerCoop
                 case MsgType.Lobby:
                     HostArea = m.Area;
                     Players = m.Players;
+                    foreach (PlayerInfo p in m.Players) LogScrub.Learn(p.Name);   // #79: before the party line below names them
                     // An empty party means the host is not in a game (saving, loading, menu): ownership has not changed,
                     // so keep it. Clearing it made a player's own characters count as the host's for every save (#42).
                     if (m.Party.Count > 0) { Party = m.Party; _owners.Clear(); }
@@ -1358,6 +1388,7 @@ namespace KingmakerCoop
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
                     if (m.Text == TravelTopic) { OnTravelNote(m.Values); break; }   // #187
                     if (m.Text == MixedVersionsTopic) { OnMixedVersions(m.Values); break; }
+                    if (m.Text == JoinAskTopic) { OnJoinAsked(m.Values); break; }   // #49
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
                     break;
 
@@ -1798,6 +1829,7 @@ namespace KingmakerCoop
         void NotePauseBy(int playerId, bool paused)
         {
             if (!FeatureSwitches.On(FeatureSwitches.WhoPaused) || !_game.InGame || _game.Paused == paused) return;
+            if (_menuPauseOwned && !paused) return;   // #251: this copy stays paused with the host's window; nothing changes here
             if (_now - _loadNoteAt < 3 && !string.IsNullOrEmpty(LoadPauseNotice)) return;   // the host's loading pause or its end: its note says why
             string who = playerId == HostId && Mode == SessionMode.Client ? HostName() : PlayerName(playerId);
             PauseByNotice = (paused ? "Paused by " : "Unpaused by ") + who;
@@ -3655,6 +3687,181 @@ namespace KingmakerCoop
             _refusalLogAt = _now; _refusalsUnlogged = 0;
         }
 
+        // ---------------------------------------------------------------- #49: the host lets each joiner of a public lobby in
+        //
+        // A public Steam lobby ("anyone with the join code") is returned by any Steam lobby search for the game, so the
+        // code is no secret. With AskBeforeLettingIn on (the mod window sets it for a public lobby only), a valid Hello
+        // from someone the host has not let in yet is parked: the host's window names them (the name they gave) with
+        // "Let in" and "Refuse"; the joiner is told it waits. Nothing a parked connection sends is read (no pause, no
+        // resync, no answers), exactly like before its Hello. A refusal, or no answer in JoinAskSeconds, is a Reject:
+        // the joined copy's Reject path ends its automatic reconnect (no loop) and keeps the reason on screen.
+        // Not asked again: a player let in during this session, one the host remembers from this campaign (party
+        // memory, #21/#158), and a copy of a player who is still connected. In a Steam lobby the identity is built from
+        // the Steam account the transport reports (NetEvent.PeerKey), not from the key the joiner claims.
+        // The log names connections, never the joiner's name (#79).
+
+        /// <summary>Host: ask before letting a new player in (set by the mod window for a public Steam lobby).</summary>
+        public bool AskBeforeLettingIn;
+        /// <summary>Host: a joiner nobody answered is refused after this long.</summary>
+        public double JoinAskSeconds = 120;
+        /// <summary>Host: a player the host refused is refused again without asking for this long (an asker cannot pester the host).</summary>
+        public double JoinRefusedRememberSeconds = 600;
+        public const string JoinAskTopic = "session.joinask";
+        public const string JoinRefusedText = "The host did not let you in.";
+
+        public class JoinAsk
+        {
+            public int Conn;
+            public string Name;
+            public string Identity;
+            public double Since;
+            public Message Hello;
+        }
+
+        readonly Dictionary<int, JoinAsk> _asking = new Dictionary<int, JoinAsk>();
+        readonly HashSet<string> _letInIdentities = new HashSet<string>();
+        readonly Dictionary<string, double> _joinRefused = new Dictionary<string, double>();
+        readonly Dictionary<int, string> _connPeerKey = new Dictionary<int, string>();
+        double _hostAskedUntil;   // client: the host is asking its player about us until then; the reconnect attempt waits
+
+        /// <summary>Host: the newest line about someone asking to join ("" when none), and a counter the game layer shows each new one by.</summary>
+        public string JoinAskNotice { get; private set; } = "";
+        public int JoinAskSerial { get; private set; }
+        /// <summary>Host: how many joiners were let in by the host, refused by the host, and refused for no answer this session.</summary>
+        public int JoinsLetIn { get; private set; }
+        public int JoinsRefused { get; private set; }
+        public int JoinsUnanswered { get; private set; }
+
+        /// <summary>Host: who waits for an answer now, oldest first (a copy: the window may act on it).</summary>
+        public List<JoinAsk> JoinAsks { get { return _asking.Values.OrderBy(a => a.Since).ThenBy(a => a.Conn).ToList(); } }
+
+        /// <summary>Host: seconds left before an asker is refused for want of an answer.</summary>
+        public int JoinAskSecondsLeft(JoinAsk a) { return a == null ? 0 : Math.Max(0, (int)Math.Ceiling(a.Since + JoinAskSeconds - _now)); }
+
+        string IdentityOf(int conn, Message m)
+        {
+            string verified;
+            if (!_connPeerKey.TryGetValue(conn, out verified) || string.IsNullOrEmpty(verified)) return Identity(m.PlayerKey, m.Text);
+            if (!string.IsNullOrEmpty(m.PlayerKey) && m.PlayerKey.Trim() != verified)
+                _game.Log("Co-op: connection " + conn + " claims another player key than the Steam account it comes from; the account counts");
+            return Identity(verified, m.Text);
+        }
+
+        bool MustAskHost(string identity)
+        {
+            if (!AskBeforeLettingIn) return false;
+            if (MaxPlayers > 0 && _connToPlayer.Count >= MaxPlayers) return false;   // refused as full, nothing to ask
+            return !_letInIdentities.Contains(identity) && !_departed.ContainsKey(identity) && !_playerKeys.ContainsValue(identity);
+        }
+
+        void AskHost(int conn, Message m, string identity)
+        {
+            double refusedAt;
+            if (_joinRefused.TryGetValue(identity, out refusedAt) && _now - refusedAt < JoinRefusedRememberSeconds)
+            {
+                RejectAsker(conn, JoinRefusedText);
+                RefusalLog("refused connection " + conn + " without asking again: the host refused that player " + (int)(_now - refusedAt) + " s ago");
+                return;
+            }
+            foreach (JoinAsk older in _asking.Values.Where(a => a.Identity == identity && a.Conn != conn).ToList())
+            {
+                _asking.Remove(older.Conn);   // the same player asking again on a new connection: the newer one waits instead
+                _strangers[older.Conn] = _now;   // closed after HelloDeadlineSeconds if it does not go by itself
+            }
+            JoinAsk ask;
+            if (!_asking.TryGetValue(conn, out ask))
+            {
+                if (MaxStrangers > 0 && _asking.Count >= MaxStrangers)
+                {
+                    RejectAsker(conn, "Too many players are waiting for the host's answer; try again later.");
+                    RefusalLog("refused connection " + conn + ": " + _asking.Count + " players already wait for the host's answer");
+                    return;
+                }
+                ask = new JoinAsk { Conn = conn, Since = _now };
+                _asking[conn] = ask;
+            }
+            ask.Name = Clean(m.Text); ask.Identity = identity; ask.Hello = m;
+            _strangers.Remove(conn);   // no Hello deadline while the host is asked; JoinAskSeconds instead
+            NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Game, Text = JoinAskTopic, Values = new Dictionary<string, string> { { "seconds", ((int)JoinAskSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture) } } }));
+            JoinAskNotice = ask.Name + " asks to join. Open the co-op mod window to let them in or refuse (" + (int)JoinAskSeconds + " s).";
+            JoinAskSerial++;
+            _game.Log("Co-op: connection " + conn + " asks to join; waiting up to " + (int)JoinAskSeconds + " s for the host's answer");
+        }
+
+        /// <summary>Host: let a waiting joiner in (the mod window's "Let in"). False when they are no longer waiting.</summary>
+        public bool LetIn(int conn)
+        {
+            JoinAsk ask;
+            if (Mode != SessionMode.Host || !_asking.TryGetValue(conn, out ask)) return false;
+            _asking.Remove(conn);
+            _letInIdentities.Add(ask.Identity);
+            _joinRefused.Remove(ask.Identity);
+            JoinsLetIn++;
+            JoinAskNotice = "";
+            _game.Log("Co-op: the host let connection " + conn + " in");
+            HostReceive(conn, ask.Hello);   // the same Hello again; this time it is welcomed (or refused as full)
+            return true;
+        }
+
+        /// <summary>Host: refuse a waiting joiner (the mod window's "Refuse"). False when they are no longer waiting.</summary>
+        public bool RefuseJoin(int conn)
+        {
+            JoinAsk ask;
+            if (Mode != SessionMode.Host || !_asking.TryGetValue(conn, out ask)) return false;
+            _asking.Remove(conn);
+            _joinRefused[ask.Identity] = _now;
+            JoinsRefused++;
+            JoinAskNotice = "";
+            RejectAsker(conn, JoinRefusedText);
+            _game.Log("Co-op: the host refused connection " + conn);
+            return true;
+        }
+
+        void RejectAsker(int conn, string text)
+        {
+            NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = text }));
+            _strangers[conn] = _now;   // the refused copy leaves by itself; if not, it is closed after HelloDeadlineSeconds
+        }
+
+        void AskerLeft(int conn)
+        {
+            if (!_asking.Remove(conn)) return;
+            _game.Log("Co-op: connection " + conn + " went away while the host was being asked");
+            if (_asking.Count == 0) JoinAskNotice = "";
+        }
+
+        void JoinAskTick()
+        {
+            if (_asking.Count == 0) return;
+            foreach (JoinAsk ask in _asking.Values.Where(a => _now - a.Since >= JoinAskSeconds).ToList())
+            {
+                _asking.Remove(ask.Conn);
+                JoinsUnanswered++;
+                RejectAsker(ask.Conn, "The host did not answer your request to join within " + (int)JoinAskSeconds + " s. Ask them to open the co-op mod window, then join again.");
+                _game.Log("Co-op: connection " + ask.Conn + " was refused: the host did not answer in " + (int)JoinAskSeconds + " s");
+                if (_asking.Count == 0) JoinAskNotice = "";
+            }
+        }
+
+        void ResetJoinAsks()
+        {
+            _asking.Clear(); _letInIdentities.Clear(); _joinRefused.Clear(); _connPeerKey.Clear();
+            _hostAskedUntil = 0;
+            JoinAskNotice = ""; JoinAskSerial = 0;
+            JoinsLetIn = JoinsRefused = JoinsUnanswered = 0;
+        }
+
+        /// <summary>Client: the host is being asked to let this player in.</summary>
+        void OnJoinAsked(Dictionary<string, string> values)
+        {
+            if (_welcomed) return;
+            string text; int seconds;
+            if (values == null || !values.TryGetValue("seconds", out text) || !int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out seconds) || seconds <= 0 || seconds > 3600) seconds = 120;
+            _hostAskedUntil = _now + seconds + 20;   // the host's own deadline ends it with a Reject; this is only for a host that went silent
+            Status = "The host is asked to let you in; waiting for their answer (up to " + seconds + " s)...";
+            _game.Log("Co-op: the host is asked to let this player in (up to " + seconds + " s)");
+        }
+
         /// <summary>Host: a player is gone. Their characters come back to the host at once and are remembered for their return.</summary>
         void DropPlayer(int conn, string how)
         {
@@ -3876,6 +4083,7 @@ namespace KingmakerCoop
                 if (inGame && _sentAliveInGame == false) _backInGameAt = _now;   // just out of a loading screen: count silence from here
                 if (_connToPlayer.Count > 0 && (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame || ActivityDue())) SendAlive(inGame);
                 StrangersTick();
+                JoinAskTick();   // #49
                 // No copy of the table per frame (#152): the silent ones (rare) are collected in a reused list and
                 // dropped after the loop, because dropping changes the table.
                 _leaveSilent.Clear();
@@ -3904,7 +4112,7 @@ namespace KingmakerCoop
             if (Mode != SessionMode.Client) return;
             if (!_welcomed)
             {
-                if (Rejoining && _now - _attemptStartedAt > RejoinAttemptSeconds)
+                if (Rejoining && _now - _attemptStartedAt > RejoinAttemptSeconds && _now > _hostAskedUntil)   // #49: not while the host is being asked
                 {
                     StopFor("reconnect attempt " + RejoinAttempts + " got no answer");
                     Status = "Reconnect attempt " + RejoinAttempts + " got no answer";
@@ -3965,6 +4173,7 @@ namespace KingmakerCoop
             name = (name ?? "").Trim();
             if (name.Length == 0) name = "Player";
             if (name.Length > 24) name = name.Substring(0, 24);
+            LogScrub.Learn(name);   // #79: from now on written as its alias in the mod's text logs
             return name;
         }
 
@@ -4075,7 +4284,7 @@ namespace KingmakerCoop
             _keyStreak.Clear(); _lastDiffCount = -1; _lastPersistent = 0; _lastHostDigest = null; _lastMyDigest = null;
             _lastReportAt = -1000; _lastAutoReportAt = -1000; _catchUpAnsweredAt.Clear(); _reportWrittenAt.Clear(); _playerLight.Clear();
             _lightSent = ""; _lightSentAt = -1000; _bulkIn.Clear();
-            _readySaving = false; _readyAsked = false; _readySkipSaid = false; _readyDueAt = -1; _readyAt = -1; _readyPath = null; _readyStory = null; _savingStory = null;
+            _readySaving = false; _readyAsked = false; _readySkipSaid = false; _readyDueAt = -1; _readyAt = -1; _readyPath = null; _readyStory = null; _savingStory = null; _quietCasting.Clear();
             CatchUpsAsked = CatchUpsApplied = CatchUpsFixed = CatchUpFallbacks = ReadySavesMade = ReadySavesSent = DiffReportsWritten = 0;
             OneSidedSaves = 0; _oneSidedSaveAt = -100000; _oneSidedStopSaid = false;   // #194
         }
@@ -4138,7 +4347,107 @@ namespace KingmakerCoop
             if (now == "") _playerAct.Remove(player.Id); else _playerAct[player.Id] = now;
         }
 
-        void ResetActivity() { _sentAct = ""; _hostAct = ""; _actSentAt = -1000; _hostActSince = -1000; _playerAct.Clear(); }
+        void ResetActivity() { _sentAct = ""; _hostAct = ""; _actSentAt = -1000; _hostActSince = -1000; _playerAct.Clear(); _menuPauseOwned = false; _menuPauseOverruled = false; _menuPauseCode = ""; MenuPausesTaken = 0; }
+
+        // ---- player 2 pauses with the host's window (#251, the owner's decision on #55)
+        //
+        // The host's world stops in a full-screen window or the Esc menu, so a joined copy pauses too, with a pause the
+        // mod owns (as the host's loading pause is): it is not sent to the others (SyncPause's _lastPaused is set with
+        // it), and the mod takes it off only while it is still the mod's. Anyone's pause during it makes it theirs, and
+        // the host closing its window leaves it on. A player who unpauses here plays on, and this copy is not paused
+        // again until the host has closed the window. It is let go at once when the host is back, goes out of focus
+        // only, loads, shows the game-over screen, goes quiet, leaves or is lost, or the switch goes off; a copy that
+        // goes into a loading screen forgets it (it takes the host's pause on arrival, as always). Client only.
+        // Needs the host's activity codes ("hostwindows" on both copies); off with "menupause".
+
+        /// <summary>#251, client: this copy is paused now because the host is in a window, and that pause is still the mod's.</summary>
+        public bool MenuPauseActive { get { return _menuPauseOwned; } }
+        /// <summary>#251: the newest line about the pause with the host's window ("" before the first).</summary>
+        public string MenuPauseNotice { get; private set; } = "";
+        /// <summary>#251: counts each new MenuPauseNotice meant for the screen (the game layer shows each once).</summary>
+        public int MenuPauseSerial { get; private set; }
+        /// <summary>#251: how many times this session paused with the host's window.</summary>
+        public int MenuPausesTaken { get; private set; }
+        /// <summary>#251: the host's window must have been open this long (as this copy heard it) before this copy pauses.</summary>
+        public const double MenuPauseAfter = 0.5;
+        /// <summary>#251: a pause taken is kept this long while the host is out of its game (a save written from its window).</summary>
+        public double MenuPauseLoadHold = 15;
+
+        bool _menuPauseOwned, _menuPauseOverruled;
+        string _menuPauseCode = "";
+
+        void MenuPauseTick()
+        {
+            if (Mode != SessionMode.Client) { _menuPauseOwned = false; _menuPauseOverruled = false; return; }
+            string act = HostActivity;
+            string stop = null;   // why this copy must not be paused with the host's window now
+            if (!_welcomed || !PhaseRules.IsJoined(_phase.Current)) stop = "not joined";
+            else if (!FeatureSwitches.On(FeatureSwitches.MenuPause) || !FeatureSwitches.On(FeatureSwitches.HostWindows)) stop = "pausing with the host's windows was switched off";
+            else if (_now - _lastHeardHost > HostQuietSeconds) stop = "no word from the host";
+            else if (_hostLoading)
+            {
+                // The host writes a save from its window (a few seconds out of its game) or loads one. A pause already
+                // taken is kept for a short save; nothing new is taken; a longer absence (a load, the main menu) lets go.
+                if (_menuPauseOwned && _game.InGame && _wasInGame && _game.Paused && _hostAwaySince >= 0 && _now - _hostAwaySince <= MenuPauseLoadHold) return;
+                stop = "the host is loading or at the main menu";
+            }
+            else if (act == "") stop = "the host is back in the game";
+            else if (Activity.IsGameOver(act)) stop = "the host is " + Activity.Describe(act);
+            else if (!Activity.PausesClient(act)) stop = "the host is back in the game (" + Activity.Describe(act) + ")";
+            if (stop != null)
+            {
+                _menuPauseOverruled = false;
+                ReleaseMenuPause(stop);
+                return;
+            }
+            if (!_game.InGame || !_wasInGame)
+            {
+                // A loading screen here (or the frame of arrival, before SyncPause takes the host's pause): forgotten.
+                if (_menuPauseOwned) { _menuPauseOwned = false; MenuPauseLog("Co-op: this copy is loading; its pause with the host's window is forgotten (it takes the host's pause on arrival)"); }
+                return;
+            }
+            bool paused = _game.Paused;
+            if (_menuPauseOwned)
+            {
+                if (!paused)
+                {
+                    // The player unpaused here: they play on. Nothing is sent (the others were never paused by this).
+                    _menuPauseOwned = false; _menuPauseOverruled = true; _lastPaused = false;
+                    MenuPauseSay("Co-op: Unpaused here while the host is " + Activity.Describe(act) + "; not pausing again until they close it");
+                }
+                else if (act != _menuPauseCode) { _menuPauseCode = act; MenuPauseLog("Co-op: still paused: the host is " + Activity.Describe(act)); }
+                return;
+            }
+            if (_menuPauseOverruled || paused || _game.StoryBusy || HostActivitySeconds < MenuPauseAfter) return;
+            _game.Paused = true;
+            _lastPaused = true;   // SyncPause: not this player's pause, not sent
+            _menuPauseOwned = true; _menuPauseCode = act; MenuPausesTaken++;
+            MenuPauseSay("Co-op: " + Activity.MenuPauseLine(act));
+        }
+
+        /// <summary>#251: the pause with the host's window is let go; the game is unpaused if it is still the mod's pause.</summary>
+        void ReleaseMenuPause(string why)
+        {
+            if (!_menuPauseOwned) return;
+            _menuPauseOwned = false;
+            bool undone = false;
+            try
+            {
+                if (_game.InGame && _game.Paused && !_hostPaused) { _game.Paused = false; undone = true; }
+            }
+            catch (Exception ex) { _game.Log("Co-op: could not unpause after the host's window: " + ex.Message); }
+            if (undone) _lastPaused = false;
+            MenuPauseSay("Co-op: " + (undone ? "Unpaused" : "No longer paused for the host's window") + ": " + why);
+        }
+
+        void MenuPauseSay(string line)
+        {
+            MenuPauseNotice = line.StartsWith("Co-op: ") ? line.Substring(7) : line;
+            MenuPauseSerial++;
+            _game.Log(line);
+        }
+
+        void MenuPauseLog(string line) { _game.Log(line); }
 
         /// <summary>Client: the host's window on the light (at least yellow while its world is stopped).</summary>
         SyncLightInfo ActivityTint(SyncLightInfo light)
@@ -4146,7 +4455,7 @@ namespace KingmakerCoop
             if (light.Level == 0 || Mode != SessionMode.Client) return light;
             string act = HostActivity;
             if (act == "" || _hostLoading || !PhaseRules.IsJoined(_phase.Current)) return light;
-            return Light(Activity.StopsWorld(act) ? Math.Max(2, light.Level) : light.Level, light.Text + " | " + Activity.HostLine(act));
+            return Light(Activity.StopsWorld(act) ? Math.Max(2, light.Level) : light.Level, light.Text + " | " + Activity.HostLine(act) + (_menuPauseOwned ? "; your game is paused with it" : ""));
         }
 
         // ---- the sync light
@@ -4578,7 +4887,7 @@ namespace KingmakerCoop
 
         Dictionary<string, string> SafeDigest()
         {
-            try { return _game.GetDigest(); } catch (Exception ex) { _game.Log("Co-op: could not read this copy's state summary: " + ex.Message); return null; }
+            try { Dictionary<string, string> d = _game.GetDigest(); NoteQuietCasting(d); return d; } catch (Exception ex) { _game.Log("Co-op: could not read this copy's state summary: " + ex.Message); return null; }
         }
 
         /// <summary>The values that differ between two state summaries, as "key: host=.. here=..", the way the state check counts them.</summary>
@@ -4676,6 +4985,7 @@ namespace KingmakerCoop
             {
                 Dictionary<string, string> story = null;
                 try { if (File.Exists(_readyPath)) story = StoryPart(SafeDigest()); } catch (Exception) { }
+                CastingAsBeforeFight(story, _quietCasting, _readyStory);   // #229
                 if (story != null && DigestDifferences(_readyStory, story).Count == 0)
                 {
                     ReadySavesSkipped++;
@@ -4731,6 +5041,42 @@ namespace KingmakerCoop
             return part;
         }
 
+        /// <summary>
+        /// #229: while the party fights, the casting check (GameBridge.Castcheck.cs) writes <see cref="Castprint.Combat"/>
+        /// into every one of its keys. In <paramref name="story"/> (a StoryPart) each such value is replaced by the
+        /// last one read outside a fight (<paramref name="quiet"/>, keyed as in the state summary), or, when none was
+        /// read since, by the kept save's own value (<paramref name="kept"/>): a fight alone does not make the kept
+        /// save out of date, a cast seen before the fight still does. Returns how many values were replaced. Casts
+        /// during the fight cannot be seen by this comparison.
+        /// </summary>
+        public static int CastingAsBeforeFight(Dictionary<string, string> story, Dictionary<string, string> quiet, Dictionary<string, string> kept)
+        {
+            if (story == null) return 0;
+            List<string> keys = null;
+            foreach (KeyValuePair<string, string> kv in story)
+                if (kv.Value == Castprint.Combat && kv.Key.StartsWith(ReadyCastingPrefix, StringComparison.Ordinal)) (keys ?? (keys = new List<string>())).Add(kv.Key);
+            if (keys == null) return 0;
+            int replaced = 0;
+            foreach (string key in keys)
+            {
+                string was;
+                if ((quiet != null && quiet.TryGetValue(ReportOnlyPrefix + key.Substring(ReadyCastingPrefix.Length), out was))
+                    || (kept != null && kept.TryGetValue(key, out was) && was != Castprint.Combat))
+                { story[key] = was; replaced++; }
+            }
+            return replaced;
+        }
+
+        /// <summary>Host (#229): the casting check's values as last read outside a fight, by their state summary keys.</summary>
+        readonly Dictionary<string, string> _quietCasting = new Dictionary<string, string>();
+
+        void NoteQuietCasting(Dictionary<string, string> digest)
+        {
+            if (Mode != SessionMode.Host || digest == null) return;
+            foreach (KeyValuePair<string, string> kv in digest)
+                if (kv.Value != Castprint.Combat && IsCastingKey(kv.Key)) _quietCasting[kv.Key] = kv.Value;
+        }
+
         /// <summary>The prefix StoryPart gives the casting check's keys ("info.party.x.res" becomes "casting.party.x.res").</summary>
         public const string ReadyCastingPrefix = "casting.";
 
@@ -4749,6 +5095,9 @@ namespace KingmakerCoop
             if (!File.Exists(_readyPath)) { _readyPath = null; return false; }
             Dictionary<string, string> now = StoryPart(SafeDigest());
             if (now == null) return false;
+            // #229: in a fight the casting check reports the word "combat" for every value; that is "not known now",
+            // not a change. Such a value is compared as it last was outside a fight.
+            int inFight = CastingAsBeforeFight(now, _quietCasting, _readyStory);
             var changed = DigestDifferences(_readyStory, now).Select(KeyOf).ToList();
             if (changed.Count > 0)
             {
@@ -4756,7 +5105,8 @@ namespace KingmakerCoop
                 // Kept all the same (#22): if the game will not save now, a save of this area beats any other existing file.
                 return false;
             }
-            _game.Log("Co-op: " + playerName + " " + what + "; sending the one kept ready (made " + Math.Round((_now - _readyAt) / 60, 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + " min ago, story unchanged since) instead of making a new one");
+            _game.Log("Co-op: " + playerName + " " + what + "; sending the one kept ready (made " + Math.Round((_now - _readyAt) / 60, 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + " min ago, story unchanged since"
+                + (inFight > 0 ? "; in a fight: spell slots and ability uses compared as they were before it" : "") + ") instead of making a new one");
             var only = new HashSet<int>(_joining) { playerId };
             SendSaveFile(new FileInfo(_readyPath), only);
             if (_saveQueue.Count == 0) return false;   // could not be read: make a fresh one as before
@@ -4940,6 +5290,7 @@ namespace KingmakerCoop
                 d = new Dictionary<string, string>(d);
             }
             Blackbox.Digest(_net, d);   // thread "blackbox"
+            NoteQuietCasting(d);        // #229
             bool moved = _lastSample == null;
             if (_lastSample != null)
             {
@@ -6248,6 +6599,8 @@ namespace KingmakerCoop
         public const string FrameCost = "framecost";
         /// <summary>Thread "activity" (#55): tell the other copies about this copy's windows and menus.</summary>
         public const string HostWindows = "hostwindows";
+        /// <summary>#251 (the owner's decision on #55): a joined copy pauses while the host is in a window or the Esc menu.</summary>
+        public const string MenuPause = "menupause";
         /// <summary>Thread "copyitem" (#90, step 1 of #17): a scroll or recipe a joined player copies is copied by the host's game.</summary>
         public const string CopyItem = "copyitem";
         /// <summary>Thread "whopaused" (#35): name who paused or unpaused, on screen.</summary>
@@ -6332,7 +6685,8 @@ namespace KingmakerCoop
             F(Toggles, "Toggle abilities reach the host", "both", "Power Attack, Rage, performances and other toggles a player switches are switched on the host too; off: they stay on your copy only (the host's buffs take them off again)"),
             F(SaveHold, "Hold orders while the host saves", "host", "orders, pick-ups and requests (toggles, vendor deals, exits, level-ups, items put away) that arrive while the host writes a save are carried out once it is back (15 s at most; same area where it matters); off: they are dropped or refused as before"),
             F(FrameCost, "Frame cost meter", "both", "times the mod's own work each frame and counts bytes per message type; one log line every 5 minutes, the table in 'Save my logs' (changes nothing in the game; about 1-2 us a frame); off: not measured"),
-            F(HostWindows, "Show the other copies' windows", "both", "each copy tells the others when its game stands still in a full-screen window or the Esc menu, or is not in focus; shown on the light and once on screen (report only, nothing is paused); off: not sent and not shown"),
+            F(HostWindows, "Show the other copies' windows", "both", "each copy tells the others when its game stands still in a full-screen window or the Esc menu, or is not in focus; shown on the light and once on screen (this switch pauses nothing; 'Pause with the host's menus' does); off: not sent and not shown"),
+            F(MenuPause, "Pause with the host's menus", "client", "while the host is in the inventory, character sheet, level-up, another full-screen window or the Esc menu (its game stands still there), your game pauses too and unpauses when they close it, with a line saying why; Space plays on; needs 'Show the other copies' windows' on both copies; off: your game runs on"),
             F(WhoPaused, "Say who paused", "both", "when another player's pause or unpause reaches your game, one line on screen says who (report only); off: only the pause itself"),
             F(CopyItem, "Copy scrolls and recipes on the host", "both", "a scroll you copy into a spellbook, or a recipe you learn, is copied by the host's game and the learned spell is sent back, so it survives the host's saves and the scroll is used up once; off: copied on your copy only as before (lost with the host's next save)"),
             F(PartyMemory, "Remember who controls whom", "host", "the host keeps a small file per campaign of which player had which characters, and gives them back when that player joins a later session; off: forgotten when hosting stops"),
@@ -6739,6 +7093,8 @@ namespace KingmakerCoop
     public static class DifficultyRules
     {
         public const string ValuesKey = "diff", ModeKey = "diffmode", Custom = "custom", NamedPrefix = "named";
+        /// <summary>#226: at most this many differing options are named with their values, within this many characters.</summary>
+        public const int ListShown = 3, ListChars = 150, ListCharsNamed = 70;
         /// <summary>The option keys in the order shown, each with the words a player sees.</summary>
         static readonly string[][] Options = {
             new[] { "enemy", "Enemy difficulty" }, new[] { "stats", "Enemy stat adjustment" }, new[] { "damage", "Damage to party" },
@@ -6825,15 +7181,17 @@ namespace KingmakerCoop
                 lines.AddRange(kingdom);
                 return lines;
             }
-            string list = string.Join("; ", differ.ToArray());
+            // #226: a few options with their values, the rest as a number (each copy's own line lists all its values)
+            bool bothNamed = IsNamed(myMode) && IsNamed(theirMode);
+            string list = PrecheckRules.Few(differ, ListShown, bothNamed ? ListCharsNamed : ListChars, "; ", "");
             if (IsNamed(myMode) && IsNamed(theirMode))
                 lines.Add(PrecheckLine.Info("Difficulty options differ now (" + list + "), but both campaigns use a named difficulty (" + ModeWords(myMode) + " here, " + ModeWords(theirMode) + " for " + who
                     + "): loading the host's save sets the joiner's options to the host's. Check again once everyone is in the host's game"));
             else
-                lines.Add(PrecheckLine.ToFix("difficulty options differ (" + string.Join(", ", names.ToArray()) + ")",
+                lines.Add(PrecheckLine.ToFix("difficulty options differ (" + string.Join(", ", names.Take(names.Count > ListShown ? ListShown - 1 : ListShown).ToArray()) + (names.Count > ListShown ? " +" + (names.Count - ListShown + 1) : "") + ")",
                     "Difficulty options differ: " + list + ". Set the same under Options > Difficulty on both computers ("
                     + (IsCustom(myMode) || IsCustom(theirMode) ? "with a custom difficulty the host's save does not carry them" : "the campaign's difficulty could not be read, so the save may not carry them")
-                    + "; enemies' statistics, walking speed under load, rests and death's door follow each computer's own values)"));
+                    + (differ.Count == 1 ? "; enemies' statistics, walking speed under load, rests and death's door follow each computer's own values" : "") + ")"));
             lines.AddRange(kingdom);
             return lines;
         }
@@ -6943,7 +7301,7 @@ namespace KingmakerCoop
             lines.AddRange(HookcheckRules.PrecheckLines(v));   // thread "hookcheck": the game build check
             lines.AddRange(ForeignRules.LocalLines(v));   // issue #44: other mods' patches on co-op's hooked methods
             foreach (string e in Lines(Get(v, "extra"))) lines.Add(PrecheckLine.ToFix(e, e));
-            return lines;
+            return Capped(lines);
         }
 
         /// <summary>The lines of Local that need fixing, as short words (what is sent to the other players as "fix").</summary>
@@ -6993,8 +7351,55 @@ namespace KingmakerCoop
             lines.AddRange(DifficultyRules.CompareLines(mine, theirs, who));   // issue #150
 
             lines.AddRange(HookcheckRules.CompareLines(mine, theirs, who));   // thread "hookcheck"
-            foreach (string f in Lines(Get(theirs, "fix"))) lines.Add(PrecheckLine.ToFix(who + ": " + f, who + "'s copy: " + f));
+            // #226: what this copy's own comparison (or its own list of other mods) already calls a problem is not listed
+            // again as the other copy's: one line per problem, so the summary's places hold different problems.
+            var said = new HashSet<string>(lines.Concat(ForeignRules.LocalLines(mine)).Where(l => l.Mark == PrecheckLine.Fix).Select(l => ProblemKey(l.Short == "" ? l.Text : l.Short)), StringComparer.Ordinal);
+            foreach (string f in Lines(Get(theirs, "fix")))
+                if (!said.Contains(ProblemKey(f))) lines.Add(PrecheckLine.ToFix(who + ": " + f, who + "'s copy: " + f));
             lines.AddRange(ForeignRules.CompareLines(theirs, who));   // issue #44
+            return Capped(lines);
+        }
+
+        /// <summary>#226: no line of the check is longer than this (the mod window and the log show one line each).</summary>
+        public const int MaxLine = 320, MaxSummary = 240;
+
+        /// <summary>
+        /// #226: what a short problem text is about, without the values in brackets: both copies name a shared problem
+        /// with the same words but their own order of values ("different mod versions (0.8.2 / 0.8.1)").
+        /// </summary>
+        public static string ProblemKey(string shortText)
+        {
+            string t = (shortText ?? "").Trim();
+            int open = t.IndexOf(" (", StringComparison.Ordinal);
+            return (open > 0 ? t.Substring(0, open) : t).ToLowerInvariant();
+        }
+
+        /// <summary>
+        /// #226: the first few of a list for one line: at most <paramref name="max"/> items and about
+        /// <paramref name="chars"/> characters (always at least one item, itself cut at that length, or 40), then "and N more".
+        /// </summary>
+        public static string Few(IEnumerable<string> items, int max, int chars, string separator, string moreNote)
+        {
+            var all = (items ?? new string[0]).Where(i => !string.IsNullOrEmpty(i)).ToList();
+            var sb = new System.Text.StringBuilder();
+            int shown = 0, cut = Math.Max(chars, 40);
+            foreach (string item in all)
+            {
+                string one = item.Length > cut ? item.Substring(0, cut - 3) + "..." : item;
+                if (shown >= max || (shown > 0 && sb.Length + separator.Length + one.Length > chars)) break;
+                if (shown > 0) sb.Append(separator);
+                sb.Append(one);
+                shown++;
+            }
+            if (all.Count > shown) sb.Append(separator.Trim() == ";" ? "; and " : " and ").Append(all.Count - shown).Append(" more").Append(moreNote ?? "");
+            return sb.ToString();
+        }
+
+        /// <summary>#226: the last safeguard: a line that is still too long (long names from another mod or copy) is cut.</summary>
+        static List<PrecheckLine> Capped(List<PrecheckLine> lines)
+        {
+            foreach (PrecheckLine l in lines)
+                if (l.Text != null && l.Text.Length > MaxLine) l.Text = l.Text.Substring(0, MaxLine - 3) + "...";
             return lines;
         }
 
@@ -7058,7 +7463,18 @@ namespace KingmakerCoop
         {
             var fix = lines.Where(l => l.Mark == PrecheckLine.Fix).OrderBy(l => l.Strong ? 0 : 1).Select(l => l.Short == "" ? l.Text : l.Short).Distinct().ToList();
             if (fix.Count == 0) return "Ready";
-            return "Fix: " + string.Join("; ", fix.Take(5).ToArray()) + (fix.Count > 5 ? "; and " + (fix.Count - 5) + " more" : "");
+            // #226: up to five problems, fewer when their words would not fit one readable line (always the first)
+            const int head = 5, tail = 14;   // "Fix: " and "; and 12 more"
+            int take = 0, length = head;
+            while (take < fix.Count && take < 5)
+            {
+                int with = length + (take > 0 ? 2 : 0) + fix[take].Length;
+                if (take > 0 && with + (take + 1 < fix.Count ? tail : 0) > MaxSummary) break;
+                length = with; take++;
+            }
+            int room = MaxSummary - head - (fix.Count > 1 ? tail : 0);
+            string first = take == 1 && fix[0].Length > room ? fix[0].Substring(0, room - 3) + "..." : null;
+            return "Fix: " + (first ?? string.Join("; ", fix.Take(take).ToArray())) + (fix.Count > take ? "; and " + (fix.Count - take) + " more" : "");
         }
     }
 
