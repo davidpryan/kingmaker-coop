@@ -785,6 +785,13 @@ static class WiringTest
         var s2 = direct == null ? null : ScrubbedWriters(direct);
         Check(s2 != null && s2.Count == 1 && s2[0].Contains("Main.cs:") && s2[0].Contains("UmmLog"), "mutation 'a direct mod-manager log line in Main' fails check 7 once, naming the place (" + (s2 == null ? "text not found" : string.Join(" | ", s2.ToArray())) + ")");
 
+        // #217 step 1: the auto-pause on damage is skipped exactly where the damage itself is.
+        string mainText = t.Game.First(x => x.Name == "Main.cs").Text;
+        string outcomeIf = FirstIf(MethodBody(mainText, "static bool OutcomePrefix()")), autoIf = FirstIf(MethodBody(mainText, "static bool AutopauseDamagePrefix()"));
+        Check(outcomeIf != null && outcomeIf == autoIf && outcomeIf.Contains("HostDecidesOutcomes") && mainText.Contains("\"AutopauseDamagePrefix\")"),
+            "8. AutopauseDamagePrefix skips the game's auto-pause on damage under the same condition as OutcomePrefix skips the damage (#217): '" + outcomeIf + "' / '" + autoIf + "'");
+        Check(FirstIf("{ if (Main.HostDecidesOutcomes) return true; x++; }") != outcomeIf, "8. (the comparison sees a changed condition)");
+
         // The mutations of the issue: each must make exactly its own check fail, naming a file and line.
         Mutation(t, "a renamed patch parameter", "patches", s => s.Contains("'owner'") && s.Contains("Main.cs:"),
             tree => RenameParam(tree, "UseFromInventoryPrefix", "user", "owner"));
@@ -805,6 +812,28 @@ static class WiringTest
             tree => tree.With("GameBridge.Activity.cs", "object _botFullScreenBox;", "Kingmaker.UI.FullScreenUITypes.FullScreenUIType? _botFullScreenBox;"));
         Mutation(t, "a feature-only game type in an auto-property", "fields", x => x.Contains("TurnController") && x.Contains("LastTurn") && x.Contains("GameBridge.Turns.cs:"),
             tree => tree.With("GameBridge.Turns.cs", "object _tbHostTurnBox;", "public TurnBased.Controllers.TurnController LastTurn { get; private set; } object _tbHostTurnBox;"));
+    }
+
+    /// <summary>The text between the braces of the first method whose declaration contains <paramref name="sig"/>; null when absent.</summary>
+    static string MethodBody(string text, string sig)
+    {
+        int i = text.IndexOf(sig, StringComparison.Ordinal);
+        if (i < 0) return null;
+        int open = text.IndexOf('{', i), depth = 0;
+        for (int j = open; j >= 0 && j < text.Length; j++)
+        {
+            if (text[j] == '{') depth++;
+            else if (text[j] == '}' && --depth == 0) return text.Substring(open, j - open + 1);
+        }
+        return null;
+    }
+
+    /// <summary>The first "if (...) return true;" statement of a body, spaces squeezed; null when none.</summary>
+    static string FirstIf(string body)
+    {
+        if (body == null) return null;
+        Match m = Regex.Match(body, @"if\s*\((.*?)\)\s*return\s+true\s*;");
+        return m.Success ? Regex.Replace(m.Value, @"\s+", " ") : null;
     }
 
     /// <summary>#79: each (file, method, text it must contain): every writer of a text log or report cleans names, the home folder and Steam IDs.</summary>
