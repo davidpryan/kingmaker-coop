@@ -163,6 +163,7 @@ static class LocalrefuseTest {
         Check(LocalRefusals.LevelUpLine("Valerie", "not her level", 0, false) == "the host could not apply Valerie's level-up (not her level); loading the host's save - your choices here are lost", "a refused level-up says why and what follows");
         Check(LocalRefusals.LevelUpLine("Valerie", "", 2, false) == "the host applied Valerie's level-up without 2 of your choices; loading the host's save", "a level-up with choices refused");
         Check(LocalRefusals.LevelUpLine("", "", 0, true) == "the host did not answer a character's level-up; the host's save will follow", "a level-up the host did not answer");
+        Check(LocalRefusals.KingdomViewLine.StartsWith("view only") && LocalRefusals.KingdomViewLine.Length <= 100, "#269: the kingdom screen's view-only line is short (" + LocalRefusals.KingdomViewLine.Length + " characters): " + LocalRefusals.KingdomViewLine);
         Check(LocalRefusals.RollLine("lockpicking") == "Lockpicking is rolled on the host; the result follows" && LocalRefusals.RollLine("") == "This check is rolled on the host; the result follows", "a roll left to the host");
 
         // The verdict text is the session's: if Session changes it, the game part would stop explaining cancelled orders.

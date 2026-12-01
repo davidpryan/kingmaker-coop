@@ -193,6 +193,20 @@ namespace KingmakerCoop
             GameBridge.AbilHealHooked = Hook(harmony, "ability damage healing (each copy will heal its own)", typeof(Kingmaker.RuleSystem.Rules.RuleHealStatDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "AbilOutcomePrefix", false, "AbilOutcomePostfix");
         }
 
+        /// <summary>
+        /// #217 step 1: the game's auto-pause reads RuleDealDamage.Damage after the rule ran (public void
+        /// AutoPauseController.OnEventDidTrigger(RuleDealDamage evt): "low health", then "weapon is ineffective" when
+        /// Damage is 0 or less). On a joined copy OutcomePrefix skips RuleDealDamage.OnTrigger, the only setter of Damage,
+        /// so every hit there reads 0 and "pause when weapon is ineffective" paused everyone on every hit.
+        /// </summary>
+        static void InstallAutopauseHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "auto-pause on damage (a joined player's 'weapon is ineffective' pause would stop everyone on every hit)", typeof(Kingmaker.Controllers.AutoPauseController), "OnEventDidTrigger", new[] { typeof(RuleDealDamage) }, "AutopauseDamagePrefix");
+            // #217 step 2: private static bool Pause(bool condition, UnitEntityData unit), the one place the controller pauses
+            // (true when it set Game.IsPaused). The postfix tells the others, so their pause line says "auto-pause".
+            Hook(harmony, "auto-pause named (the others' pause line will not say it was the game's auto-pause)", typeof(Kingmaker.Controllers.AutoPauseController), "Pause", new[] { typeof(bool), typeof(UnitEntityData) }, "NothingPrefix", false, "AutopausePausePostfix");
+        }
+
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
         static void InstallSeenHooks(HarmonyInstance harmony)
         {
@@ -432,6 +446,7 @@ namespace KingmakerCoop
             Safely("InstallIdsHooks", () => InstallIdsHooks(harmony));
             Safely("InstallLootwinHooks", () => InstallLootwinHooks(harmony));
             Safely("InstallSoakHooks", () => InstallSoakHooks(harmony));
+            Safely("InstallAutopauseHooks", () => InstallAutopauseHooks(harmony));
 #endif
             Safely("InstallNetHooks", () => InstallNetHooks(harmony));
             Safely("InstallLeaveHooks", () => InstallLeaveHooks(harmony));
@@ -543,6 +558,12 @@ namespace KingmakerCoop
             Hook(harmony, "kingdom: skip a day", typeof(Kingmaker.Kingdom.KingdomState), "SkipTime", new Type[0], "KingdomAlwaysPrefix");
             Hook(harmony, "kingdom: name the kingdom", typeof(Kingmaker.Kingdom.KingdomState), "SetKingdomName", new[] { typeof(string) }, "KingdomAlwaysPrefix");
             Hook(harmony, "kingdom: buy build points", typeof(Kingmaker.UI.Kingdom.KingdomPurchaseBuildPoint), "OnConfirmClick", new Type[0], "KingdomAlwaysPrefix", true);
+            // #269: three changes the kingdom screen could still make on a joined copy. The claim and the take-back are
+            // UI methods (no caller in the game's own code besides its windows); a settlement's name is also set by the
+            // game when it builds RegionState and founds a settlement, so it is refused only in the screen, in a game.
+            Hook(harmony, "kingdom: start a region claim", typeof(Kingmaker.Kingdom.UI.KingdomRegionUIView), "StartClaimProject", new Type[0], "KingdomAlwaysPrefix");
+            Hook(harmony, "kingdom: take back an ignored event", typeof(Kingmaker.Kingdom.UI.KingdomEventUIView), "UnignoreTask", new[] { typeof(bool) }, "KingdomAlwaysPrefix");
+            Hook(harmony, "kingdom: rename a settlement", settlement, "set_Name", new[] { typeof(string) }, "KingdomRenamePrefix");
 #endif
         }
 
@@ -1727,6 +1748,13 @@ namespace KingmakerCoop
             try { return Main.Bridge.OnKingdomAction(__originalMethod, false); } catch (Exception ex) { Main.Bridge.Log("Kingdom hook failed: " + ex); return true; }
         }
 
+        /// <summary>#269: SettlementState.set_Name: refused on a joined copy only in the kingdom screen and outside a loading
+        /// process (the game also names settlements when it builds the kingdom's state from a save).</summary>
+        static bool KingdomRenamePrefix(MethodBase __originalMethod)
+        {
+            try { return !Main.Bridge.InGame || Main.Bridge.OnKingdomAction(__originalMethod, true); } catch (Exception ex) { Main.Bridge.Log("Kingdom hook failed: " + ex); return true; }
+        }
+
         static bool KingdomScreenPrefix(MethodBase __originalMethod)
         {
             try { return Main.Bridge.OnKingdomAction(__originalMethod, true); } catch (Exception ex) { Main.Bridge.Log("Kingdom hook failed: " + ex); return true; }
@@ -1933,10 +1961,30 @@ namespace KingmakerCoop
         static bool OutcomePrefix()
         {
             // Keep in step with GameBridge.OutcomeLeftToHost: the autonomy prefix on the same OnTrigger asks it (#33).
+            // Keep in step with AutopauseDamagePrefix too (#217): it skips the auto-pause that reads the damage skipped here.
             if (!Main.HostDecidesOutcomes) return true;
             GameBridge.OutcomesSkipped++;
             return false;
         }
+
+        // #217 step 1. Same condition as OutcomePrefix (tests/WiringTest.cs checks it): where RuleDealDamage.OnTrigger is
+        // skipped, Damage stays 0, so the game's "low health" and "weapon is ineffective" auto-pauses would read a hit that
+        // did nothing. The host's copy dealt the real damage and runs its own auto-pause on it.
+        static bool AutopauseDamagePrefix()
+        {
+            if (!Main.HostDecidesOutcomes) return true;
+            GameBridge.AutopauseSkipped++; GameBridge.AutopauseSkippedTotal++;
+            return false;
+        }
+
+#if !COOP_STUBS
+        // #217 step 2. Real parameter names: Pause(bool condition, UnitEntityData unit); true when it paused the game.
+        static void AutopausePausePostfix(bool __result, UnitEntityData unit)
+        {
+            if (!__result) return;
+            try { Session s = Main.Bridge == null ? null : Main.Bridge.Session; if (s != null && s.Mode != SessionMode.Offline) GameBridge.AutopauseNoted(s, unit); } catch (Exception ex) { Main.Bridge.Log("Co-op: auto-pause hook failed: " + ex.Message); }
+        }
+#endif
 
 #if !COOP_STUBS
         // Thread "abil" (#219). Keep in step with GameBridge.AbilLeftToHost: the autonomy prefix on the same OnTrigger asks it through OutcomeLeftToHost (#33).

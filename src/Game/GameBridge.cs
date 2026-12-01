@@ -176,6 +176,8 @@ namespace KingmakerCoop
         int _npcRun, _npcCancelled, _remoteOrders, _remoteFailed, _snapPos, _snapHp, _snapDeaths, _snapRevives, _buffAdds, _buffRemoves, _paired;
         /// <summary>Damage and healing results skipped on this machine because the host decides them. Counted by the hook.</summary>
         public static int OutcomesSkipped;
+        /// <summary>#217: the game's auto-pause on damage skipped with them (it would read the skipped damage as 0). Counted by the hook.</summary>
+        public static int AutopauseSkipped;
         float _statsTimer;
         // TraceFlags: src/Game/GameBridge.Flagsig.cs (issue #20).
 
@@ -227,6 +229,7 @@ namespace KingmakerCoop
             OnesidedTick();   // thread "onesided" (#194)
             try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
+            try { KingdomViewTick(session); } catch (Exception ex) { Once("kingdomview-tick", "Co-op: the kingdom screen's view-only line failed: " + ex.Message); }   // #269
             try { FeedbackLinesTick(); } catch (Exception ex) { Once("feedback-lines-tick", "Co-op: a line waiting for the screen was not shown: " + ex.Message); }   // #160
             try { SpellprepTick(session); } catch (Exception ex) { Once("spellprep-tick", "Co-op: spellprep: your prepared spells are not sent to the host: " + ex.Message); }   // thread "spellprep" (#198)
             try { CastfixTick(session); } catch (Exception ex) { Once("castfix-tick", "Co-op: casting: the watcher for the host's ability uses and spell slots failed: " + ex.Message); }   // thread "castfix" (#208)
@@ -283,9 +286,10 @@ namespace KingmakerCoop
             if (_statsTimer < 5f) return;
             _statsTimer = 0;
             int skipped = OutcomesSkipped; OutcomesSkipped = 0;
-            if (session.Mode != SessionMode.Offline && _npcRun + _npcCancelled + _remoteOrders + _remoteFailed + skipped + _snapPos + _snapHp + _snapDeaths + _snapRevives + _buffAdds + _buffRemoves + _paired + _sideChanges + _combatJoins + _combatLeaves > 0)
+            int autoSkipped = AutopauseSkipped; AutopauseSkipped = 0;
+            if (session.Mode != SessionMode.Offline && _npcRun + _npcCancelled + _remoteOrders + _remoteFailed + skipped + autoSkipped + _snapPos + _snapHp + _snapDeaths + _snapRevives + _buffAdds + _buffRemoves + _paired + _sideChanges + _combatJoins + _combatLeaves > 0)
                 Log("Last 5s: non-party orders run=" + _npcRun + " cancelled=" + _npcCancelled + "; orders from others run=" + _remoteOrders + " failed=" + _remoteFailed +
-                    "; damage/heal results left to host=" + skipped + "; corrections from host: moved=" + _snapPos + " hp=" + _snapHp + " killed=" + _snapDeaths +
+                    "; damage/heal results left to host=" + skipped + " (auto-pause checks on them=" + autoSkipped + "); corrections from host: moved=" + _snapPos + " hp=" + _snapHp + " killed=" + _snapDeaths +
                     " revived=" + _snapRevives + " buffs +" + _buffAdds + "/-" + _buffRemoves + " sides=" + _sideChanges + " into combat=" + _combatJoins + " out of combat=" + _combatLeaves + "; summons paired=" + _paired);
             ScenariosAccumulate();   // totals for the test bot's metrics (scenarios part)
             _sideChanges = _combatJoins = _combatLeaves = 0;
@@ -2701,6 +2705,7 @@ namespace KingmakerCoop
             { string mapkey = MapkeyBotAction(w, session); if (mapkey != null) return mapkey; }   // thread "mapkey" (#214)
             { string dlgcross = DlgcrossBotAction(w, session); if (dlgcross != null) return dlgcross; }   // thread "dlgcross" (#148)
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
+            { string autopause = AutopauseBotAction(w, session); if (autopause != null) return autopause; }   // part "autopause" (#217)
             { string travelsave = TravelsaveBotAction(w, session); if (travelsave != null) return travelsave; }   // thread "travelsave" (#187)
             { string maptravel = MaptravelBotAction(w, session); if (maptravel != null) return maptravel; }   // thread "maptravel" (#149)
             { string campnote = CampnoteBotAction(w, session); if (campnote != null) return campnote; }   // thread "campnote" (#212)
@@ -2730,8 +2735,10 @@ namespace KingmakerCoop
             { string campunits = CampunitsBotAction(w, session); if (campunits != null) return campunits; }   // thread "campunits" (#211)
 #endif
             { string kingdom = KingdomBotAction(w); if (kingdom != null) return kingdom; }
+            { string kingdomscreen = KingdomscreenBotAction(w, session); if (kingdomscreen != null) return kingdomscreen; }   // #268
             { string toggles = TogglesBotAction(w); if (toggles != null) return toggles; }
             { string selltable = SelltableBotAction(w); if (selltable != null) return selltable; }
+            { string kingdomview = KingdomviewBotAction(w, session); if (kingdomview != null) return kingdomview; }   // #269
 
             if (w[0] == "take-all")
             {

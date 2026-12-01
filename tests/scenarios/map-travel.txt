@@ -2,6 +2,7 @@
 #   light), its marker follows the host's, and a map click of the joined player meanwhile is refused with a line
 #   instead of turning the host's party round.
 # features: maptravel, mappawn
+# mode: GlobalMap, Default
 # Needs: a save ON THE WORLD MAP with the party standing at a location and at least one other revealed location
 #   some way off with a known road (the journey must last longer than the steps below, about 15 s; #254: "map-go far"
 #   takes the farthest revealed location with a known road, "map-go <name part>" a given one, and "retry 180 H

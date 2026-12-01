@@ -214,6 +214,16 @@ namespace KingmakerCoop
         bool FollowHost(string point, out string why);
     }
 
+    /// <summary>
+    /// Optional, next to IGame (#268): which areas are the kingdom's own screens (the kingdom map and the settlements'
+    /// build areas). The host's visits there are not followed by the others. Implemented by GameBridge.
+    /// </summary>
+    public interface IKingdomScreenGame
+    {
+        /// <summary>True when the area (as IGame.AreaId names it) is the kingdom screen or a settlement screen.</summary>
+        bool IsKingdomScreenArea(string area);
+    }
+
     public enum SessionMode { Offline, Host, Client }
 
     /// <summary>
@@ -596,6 +606,7 @@ namespace KingmakerCoop
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
             _handoff = Handoff.Idle; _watchArea = null; _watchLevels = -1; _watchHours = -1;
+            ResetKingdomScreens();   // #268
             _pauseEchoes = 0; _pauseWhileOut = false; PausesAppliedLate = 0;
             ResetRecover();
             ResetLoadPause();
@@ -984,6 +995,7 @@ namespace KingmakerCoop
             bool paused = _game.Paused;
             if (paused == _lastPaused) return;
             _lastPaused = paused;
+            _autoPauseSent = false;   // #217 step 2: the next auto-pause of this copy is told again
             var data = Protocol.Encode(new Message { Type = MsgType.Pause, Paused = paused, PlayerId = LocalId });
             if (Mode == SessionMode.Host) ToPlayers(data);
             else { NetSend(_hostConn, data); _pauseEchoes++; _pauseSentAt = _now; }
@@ -1315,6 +1327,7 @@ namespace KingmakerCoop
                     if (m.Text == SaveFailedTopic) { NoteSaveFailed(player, m.Values); break; }
                     if (m.Text == MarkTopic) { OnMarkMessage(m.Values, player.Id, conn); break; }   // #260
                     if (m.Text == ClockTopic) { OnClockMessage(m.Values, player.Id, conn); break; }
+                    if (m.Text == AutoPauseTopic) { RelayAutoPause(conn, player.Id, AutoPauseNotes.Who(m.Values)); break; }   // #217 step 2: the sender's id, not the one it wrote
                     if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
                     if (HeldGameTopics.ContainsKey(m.Text) && HoldWhileSaving(conn, player, m)) break;   // #106: a request, replayed once the save is written
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
@@ -1467,6 +1480,7 @@ namespace KingmakerCoop
                     if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteAlive(_hostPeer, m.Values); NoteHostActivity(m.Values); break; }
                     if (m.Text == RefusedTopic) { if (!_welcomed || !NoteRefusal(m.Values)) break; }
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
+                    if (m.Text == AutoPauseTopic) { if (_welcomed) OnAutoPauseNote(AutoPauseNotes.By(m.Values), AutoPauseNotes.Who(m.Values)); break; }   // #217 step 2
                     if (m.Text == TravelTopic) { OnTravelNote(m.Values); break; }   // #187
                     if (m.Text == MixedVersionsTopic) { OnMixedVersions(m.Values); break; }
                     if (m.Text == JoinAskTopic) { OnJoinAsked(m.Values); break; }   // #49
@@ -1908,7 +1922,7 @@ namespace KingmakerCoop
         // copy's game, PauseByNotice says who ("Paused by Host", "Unpaused by P2") and PauseBySerial counts up, so the
         // game layer shows it once on screen. Not said for the host's own loading pause or its end (its note, sent just
         // before, already says why), nor while this copy is out of the game. Why the other copy paused (a key, the game's
-        // auto-pause, focus loss) is not known here: the Pause message has no room for it.
+        // auto-pause, focus loss) is not in the Pause message; the game's own auto-pause is told separately (#217, below).
 
         /// <summary>"Paused by Host" / "Unpaused by P2" ("" until a pause change by someone else arrived).</summary>
         public string PauseByNotice { get; private set; } = "";
@@ -1922,10 +1936,64 @@ namespace KingmakerCoop
             if (_menuPauseOwned && !paused) return;   // #251: this copy stays paused with the host's window; nothing changes here
             if (_now - _loadNoteAt < 3 && !string.IsNullOrEmpty(LoadPauseNotice)) return;   // the host's loading pause or its end: its note says why
             string who = playerId == HostId && Mode == SessionMode.Client ? HostName() : PlayerName(playerId);
-            PauseByNotice = (paused ? "Paused by " : "Unpaused by ") + who;
+            string unit = "";
+            bool auto = paused && _autoPauses.Take(playerId, _now, out unit);   // #217 step 2: that copy's game paused itself just before
+            PauseByNotice = AutoPauseNotes.Line(paused, who, auto, unit);
             PauseBySerial++;
             _pauseByAt = _now;
+            _pauseByPlayer = paused && !auto ? playerId : 0;
             _game.Log("Co-op: " + PauseByNotice);
+        }
+
+        // ---- whose auto-pause (#217 step 2)
+        //
+        // The game's own auto-pause (each copy's settings: engagement, end of round, focus loss ...) pauses every copy
+        // through the pause relay, and was then named like a key press. A copy whose game paused itself (GameBridge's
+        // postfix on AutoPauseController.Pause) sends AutoPauseTopic just before the Pause message of that change, on
+        // the same connection; the host relays it to the other players before it relays the Pause. Either order is
+        // taken within AutoPauseNotes.Seconds: the note first makes NotePauseBy say "Paused by Bob's auto-pause"; a note
+        // that comes after its pause rewrites that pause's line once.
+
+        /// <summary>A copy's game paused itself (by = player id, who = the character it paused for, may be empty).</summary>
+        public const string AutoPauseTopic = "pause.auto";
+        readonly AutoPauseNotes _autoPauses = new AutoPauseNotes();
+        bool _autoPauseSent;
+        int _pauseByPlayer;   // the player the newest "Paused by" line names, while it is not an auto-pause line; 0 otherwise
+
+        /// <summary>From the game layer: this copy's game paused itself (the game's auto-pause). <paramref name="who"/>: the
+        /// character it paused for, or "". Sent once per pause change of this copy, and only when that change will be sent.</summary>
+        public void NoteOwnAutoPause(string who)
+        {
+            if (Mode == SessionMode.Offline || _autoPauseSent || _lastPaused || !_game.InGame) return;   // already paused: no Pause message follows
+            if (Mode == SessionMode.Client && !_welcomed) return;
+            _autoPauseSent = true;
+            var v = AutoPauseNotes.Values(LocalId, who);
+            if (Mode == SessionMode.Host) ToPlayers(Protocol.Encode(new Message { Type = MsgType.Game, Text = AutoPauseTopic, Values = v }));
+            else NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = AutoPauseTopic, Values = v }));
+            _game.Log("Co-op: this copy's auto-pause paused the game" + (string.IsNullOrEmpty(who) ? "" : " (" + who + ")") + "; the others are told");
+        }
+
+        /// <summary>Host: a player's auto-pause note. Noted here and passed on to the other players, named by the sender's id.</summary>
+        void RelayAutoPause(int conn, int playerId, string who)
+        {
+            OnAutoPauseNote(playerId, who);
+            ToPlayers(Protocol.Encode(new Message { Type = MsgType.Game, Text = AutoPauseTopic, Values = AutoPauseNotes.Values(playerId, who) }), conn);
+        }
+
+        internal void OnAutoPauseNote(int playerId, string who)   // internal: the tests feed the reverse order
+        {
+            if (playerId < 0 || playerId == LocalId) return;
+            // the Pause came first (it should not: same connection, sent after): rewrite its line once
+            if (_pauseByPlayer == playerId && _now - _pauseByAt <= AutoPauseNotes.Seconds && FeatureSwitches.On(FeatureSwitches.WhoPaused))
+            {
+                string name = playerId == HostId && Mode == SessionMode.Client ? HostName() : PlayerName(playerId);
+                PauseByNotice = AutoPauseNotes.Line(true, name, true, who);
+                PauseBySerial++;
+                _pauseByPlayer = 0;
+                _game.Log("Co-op: " + PauseByNotice);
+                return;
+            }
+            _autoPauses.Note(playerId, who, _now);
         }
 
         // ---- whose gear (thread "gearowner", issue #147)
@@ -2019,7 +2087,8 @@ namespace KingmakerCoop
             // lasted (unless the host says something just happened), and this game is not fresh from a loading screen.
             _storyDiffStreak = storyDiffers ? _storyDiffStreak + 1 : 0;
             if (!storyDiffers) { _fruitlessReloads = 0; ResetRepair(); if (_saveProblemIsLoad) { SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false; } }   // #105: in step again (loaded by hand)
-            if (storyDiffers && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettle && _incomingSave == null && _now >= _resyncAnswerDue && SaveStoreProblem == null
+            bool kingdomHeld = KingdomHold(storyDiffers, storyKeys);   // #268
+            if (storyDiffers && !kingdomHeld && AutoLoadSaves && (urgent || _storyDiffStreak >= 2) && _now - _arrivedAt >= ClientSettle && _incomingSave == null && _now >= _resyncAnswerDue && SaveStoreProblem == null
                 && !TryRepair(storyKeys) && Guards.Allow("save.ask"))
             {
                 _storyDiffStreak = 0;
@@ -2255,7 +2324,7 @@ namespace KingmakerCoop
 
         /// <summary>Host: send the state summary now, without waiting for the five-second tick.</summary>
         /// <summary>The game layer saw a story change on the host: send the next state check as urgent.</summary>
-        public void MarkStoryChanged() { if (Mode == SessionMode.Host) _digestUrgent = true; }
+        public void MarkStoryChanged() { if (Mode == SessionMode.Host && _kingdomFrom == null) _digestUrgent = true; }   // #268: a kingdom click in the kingdom screens is said once, on the way back
         public void SendDigestNow() { _digestUrgent = false; _digestTimer = DigestInterval; }
 
         public bool Welcomed { get { return _welcomed; } }
@@ -3053,8 +3122,8 @@ namespace KingmakerCoop
             {
                 // A new area is a loading screen for everyone anyway, so that save is sent straight away.
                 // For the rest, clients are told at once and ask for a save only if they really differ.
-                if (area != _watchArea) { RequestHandoff("the party travelled"); TravelSeen(); }
-                else if (levels != _watchLevels || hours - _watchHours >= RestJumpHours) _digestUrgent = true;
+                if (area != _watchArea) { if (!KingdomScreenTravel(_watchArea, area)) { RequestHandoff("the party travelled"); TravelSeen(); } }
+                else if (_kingdomFrom == null && (levels != _watchLevels || hours - _watchHours >= RestJumpHours)) _digestUrgent = true;   // #268: in the kingdom screens, said on the way back
             }
             // Conversations and cutscenes run on the host only, and what they change (who is hostile, who joined,
             // quests) reaches the others through a save once they are over.
@@ -3128,6 +3197,99 @@ namespace KingmakerCoop
                     SaveNotice = "The automatic save did not finish. Save and press the send button.";
                 }
             }
+        }
+
+        // ---------------------------------------------------------------- the host in the kingdom screens (#268)
+        //
+        // The kingdom screen and each settlement screen are areas of their own (GameHelper.EnterKingdomArea and the
+        // settlement window load them with Game.LoadArea), so every screen change of a host's kingdom visit used to be
+        // "the party travelled": a save loaded on every other copy, and each kingdom click asked for one more. Only the
+        // host manages the kingdom (player 2 may look at their own copy; every change there is refused), so now:
+        // - Host: going into a kingdom-screen area, and between them, is not travel: no save is sent and the kingdom
+        //   clicks there make nothing urgent. Coming back to the area it left from makes one urgent state check (plain
+        //   kingdom values are corrected in place, anything else loads the host's save once). Coming back somewhere
+        //   else, or while a player is in another area (one that followed the host into the kingdom through a
+        //   throne-room conversation), is travel as before.
+        // - Client: while the host is in the kingdom screens (its activity code "kingdom", or its area a kingdom-screen
+        //   area), a state check whose story differences are only story.kingdom and story.hours ("skip a day" moves the
+        //   clock) asks for no save. Others (quests, flags, ...) still do.
+        // Off with the switch "kingdomhold".
+
+        /// <summary>Host: the area the host left for the kingdom screens (null while it is not in them).</summary>
+        string _kingdomFrom;
+        bool _kingdomHolding;
+        /// <summary>Host: visits to the kingdom screens; returns to the area left from that sent no save.</summary>
+        public int KingdomVisits { get; private set; }
+        public int KingdomQuietReturns { get; private set; }
+        /// <summary>Client: times a kingdom-only difference was held while the host was in the kingdom screens (one per stretch).</summary>
+        public int KingdomHolds { get; private set; }
+        /// <summary>Host: true while the host is in the kingdom screens (entered from another area while players were joined).</summary>
+        public bool InKingdomScreens { get { return Mode == SessionMode.Host && _kingdomFrom != null; } }
+        /// <summary>Host: the area left for the kingdom screens (null while not in them); a return there needs no save in its loading screen.</summary>
+        public string KingdomLeftFrom { get { return Mode == SessionMode.Host ? _kingdomFrom : null; } }
+
+        void ResetKingdomScreens() { _kingdomFrom = null; _kingdomHolding = false; KingdomVisits = 0; KingdomQuietReturns = 0; KingdomHolds = 0; }
+
+        bool IsKingdomScreenArea(string area)
+        {
+            var k = _game as IKingdomScreenGame;
+            if (k == null || string.IsNullOrEmpty(area)) return false;
+            try { return k.IsKingdomScreenArea(area); }
+            catch (Exception ex) { _game.Log("Co-op: could not tell whether " + area + " is a kingdom screen: " + ex.Message); return false; }
+        }
+
+        /// <summary>Host, HandoffTick: the host's area changed. True when it is a kingdom-screen change that sends no save.</summary>
+        bool KingdomScreenTravel(string from, string to)
+        {
+            bool on = FeatureSwitches.On(FeatureSwitches.KingdomHold);
+            if (on && IsKingdomScreenArea(to))
+            {
+                if (_kingdomFrom == null)
+                {
+                    _kingdomFrom = from; KingdomVisits++;
+                    _game.Log("Co-op: the host is in the kingdom screens (" + to + "); no save is sent for them, the others take the kingdom's changes when the host is back in " + from);
+                }
+                return true;
+            }
+            string left = _kingdomFrom;
+            _kingdomFrom = null;
+            if (left == null || !on) return false;
+            if (to != left)
+            {
+                _game.Log("Co-op: the host left the kingdom screens for " + to + ", not the area it came from (" + left + "): a save for the others as for any travel");
+                return false;
+            }
+            List<PlayerInfo> elsewhere = PlayersElsewhere();
+            if (elsewhere.Count > 0)
+            {
+                _game.Log("Co-op: the host is back in " + to + " from the kingdom screens, and " + string.Join(", ", elsewhere.Select(p => p.Name).ToArray()) + " in another area: a save for the others as for any travel");
+                return false;
+            }
+            KingdomQuietReturns++;
+            _digestUrgent = true;
+            _game.Log("Co-op: the host is back in " + to + " from the kingdom screens; no save sent, the state check now brings the kingdom's changes (in place, or one save)");
+            return true;
+        }
+
+        /// <summary>Client, CompareDigest: true when this check asks for no save because the only story differences are
+        /// the kingdom's (and the clock's) while the host is in the kingdom screens.</summary>
+        bool KingdomHold(bool storyDiffers, List<string> storyKeys)
+        {
+            bool held = storyDiffers && Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.KingdomHold)
+                && storyKeys.All(k => k == "story.kingdom" || k == "story.hours") && HostInKingdomScreens;
+            if (held && !_kingdomHolding)
+            {
+                KingdomHolds++;
+                _game.Log("Co-op: the kingdom differs from the host's (" + string.Join(", ", storyKeys.ToArray()) + ") while the host is in the kingdom screens; no save now, it comes in step when the host is back");
+            }
+            _kingdomHolding = held;
+            return held;
+        }
+
+        /// <summary>Client: the host is in the kingdom or a settlement screen, by its activity code or its area.</summary>
+        public bool HostInKingdomScreens
+        {
+            get { return Mode == SessionMode.Client && _welcomed && (_hostAct == Activity.Kingdom || IsKingdomScreenArea(HostArea)); }
         }
 
         // ---------------------------------------------------------------- travel into a fight or a cutscene (thread "travelsave", issue #187)
@@ -6933,6 +7095,64 @@ namespace KingmakerCoop
         public string SideText { get { return Side == "client" ? "joined player's copy only" : Side == "host" ? "host only" : "host and players"; } }
     }
 
+    /// <summary>#217 step 2 (game-free): auto-pause notes per player, kept for <see cref="Seconds"/>, and the line's wording.</summary>
+    public sealed class AutoPauseNotes
+    {
+        /// <summary>How long a note waits for its pause (and a pause for its note).</summary>
+        public const double Seconds = 1;
+        /// <summary>Longest character name carried (#226: keep lines short).</summary>
+        public const int MaxWho = 40;
+        readonly Dictionary<int, KeyValuePair<double, string>> _notes = new Dictionary<int, KeyValuePair<double, string>>();
+
+        public void Note(int player, string who, double now) { _notes[player] = new KeyValuePair<double, string>(now, Clean(who)); }
+
+        /// <summary>True (and forgets it) when <paramref name="player"/> sent a note within <see cref="Seconds"/> before <paramref name="now"/>.</summary>
+        public bool Take(int player, double now, out string who)
+        {
+            who = "";
+            KeyValuePair<double, string> n;
+            if (!_notes.TryGetValue(player, out n)) return false;
+            _notes.Remove(player);
+            if (now - n.Key > Seconds || now < n.Key) return false;
+            who = n.Value;
+            return true;
+        }
+
+        /// <summary>"Paused by Bob", "Paused by Bob's auto-pause", "Paused by Bob's auto-pause (Valerie)", "Unpaused by Bob".</summary>
+        public static string Line(bool paused, string name, bool auto, string who)
+        {
+            if (!paused || !auto) return (paused ? "Paused by " : "Unpaused by ") + name;
+            who = Clean(who);
+            return "Paused by " + name + "'s auto-pause" + (who == "" ? "" : " (" + who + ")");
+        }
+
+        public static Dictionary<string, string> Values(int by, string who)
+        {
+            return new Dictionary<string, string> { { "by", by.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "who", Clean(who) } };
+        }
+
+        public static int By(Dictionary<string, string> v)
+        {
+            string s; int n;
+            return v != null && v.TryGetValue("by", out s) && int.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n) ? n : -1;
+        }
+
+        public static string Who(Dictionary<string, string> v)
+        {
+            string s;
+            return Clean(v != null && v.TryGetValue("who", out s) ? s : "");
+        }
+
+        static string Clean(string who)
+        {
+            if (string.IsNullOrEmpty(who)) return "";
+            var b = new System.Text.StringBuilder();
+            foreach (char c in who) if (!char.IsControl(c)) b.Append(c);
+            string t = b.ToString().Trim();
+            return t.Length > MaxWho ? t.Substring(0, MaxWho) : t;
+        }
+    }
+
     public static class FeatureSwitches
     {
         public const string QuietSample = "quietsample";   // #155
@@ -6951,6 +7171,8 @@ namespace KingmakerCoop
         public const string CopyItem = "copyitem";
         /// <summary>Thread "whopaused" (#35): name who paused or unpaused, on screen.</summary>
         public const string WhoPaused = "whopaused";
+        /// <summary>#268: the host's kingdom and settlement screens are not followed; kingdom-only differences wait until it is back.</summary>
+        public const string KingdomHold = "kingdomhold";
         /// <summary>Thread "partymemory" (#21): who controls which character is remembered per campaign across host restarts.</summary>
         public const string PartyMemory = "partymemory";
         /// <summary>Thread "castcheck" (#89, step 1 of #18): compare spell slots, ability uses and known spells (report only).</summary>
@@ -7026,6 +7248,7 @@ namespace KingmakerCoop
             F(DlcItems, "Keep host's DLC items", "client", "a DLC item you lack is kept as the host's item; off: the game makes its stand-in"),
             F(Repair, "Story repair in place", "client", "small story differences (flags, quests, chapter, hours) are corrected without a reload; off: the host's save is loaded"),
             F(Kingdom, "Kingdom repair in place", "client", "plain kingdom values are corrected without a reload; off: a kingdom difference loads the host's save"),
+            F(KingdomHold, "Kingdom screens without loads", "both", "while the host is in the kingdom and settlement screens your copy stays where it is and loads nothing; the kingdom's changes reach you when the host is back (in place, or one save); off: every kingdom screen change and most kingdom clicks load the host's save"),
             F(Autonomy, "Log what this copy runs by itself", "client", "writes logs/autonomy-*.txt (changes nothing in the game); off: no log"),
             F(SummonIds, "Host's ids for summons", "client", "the host's summons get the host's id here; off: they get their own id and an alias as before"),
             F(Toggles, "Toggle abilities reach the host", "both", "Power Attack, Rage, performances and other toggles a player switches are switched on the host too; off: they stay on your copy only (the host's buffs take them off again)"),
@@ -7445,7 +7668,12 @@ namespace KingmakerCoop
         static readonly string[][] Options = {
             new[] { "enemy", "Enemy difficulty" }, new[] { "stats", "Enemy stat adjustment" }, new[] { "damage", "Damage to party" },
             new[] { "crits", "Enemy critical hits" }, new[] { "deathdoor", "Death's door" }, new[] { "truedeath", "Dead companions stay dead" },
-            new[] { "restheal", "Rest removes negative effects" }, new[] { "encumbrance", "Weight slows the party" }, new[] { "autolevel", "Auto level up" } };
+            new[] { "restheal", "Rest removes negative effects" }, new[] { "encumbrance", "Weight slows the party" }, new[] { "autolevel", "Auto level up" },
+            new[] { KingdomMode, "Kingdom management" }, new[] { KingdomDiff, "Kingdom difficulty" }, new[] { Eternal, "Eternal kingdom" } };
+        /// <summary>#270: the kingdom options (SettingsRoot's KingdomManagementMode, KingdomDifficulty, EternalKingdom), also each
+        /// computer's own. Compared apart from the others: the management mode decides whether the kingdom opens at all.</summary>
+        public const string KingdomMode = "kingdommode", KingdomDiff = "kingdomdiff", Eternal = "eternal", AutoMode = "Auto";
+        static bool IsKingdomKey(string k) { return k == KingdomMode || k == KingdomDiff || k == Eternal; }
 
         /// <summary>The "diff" fact from pairs (key, value, key, value...); ';' and '=' in a value become spaces.</summary>
         public static string Format(params string[] keyValue)
@@ -7489,7 +7717,15 @@ namespace KingmakerCoop
             var mine = Parse(PrecheckRules.Get(v, ValuesKey));
             if (mine.Count == 0) return PrecheckLine.Info("Difficulty options: not read");
             return PrecheckLine.Ok("Difficulty options (" + ModeWords(PrecheckRules.Get(v, ModeKey)) + "): "
-                + string.Join(", ", Keys(mine, mine).Where(k => mine.ContainsKey(k)).Select(k => Label(k) + " " + mine[k]).ToArray()));
+                + string.Join(", ", Keys(mine, mine).Where(k => mine.ContainsKey(k) && !IsKingdomKey(k)).Select(k => Label(k) + " " + mine[k]).ToArray()));
+        }
+
+        /// <summary>#270: this copy's kingdom options on a line of their own (null when none was read).</summary>
+        public static PrecheckLine KingdomLocalLine(IDictionary<string, string> v)
+        {
+            var mine = Parse(PrecheckRules.Get(v, ValuesKey));
+            var shown = Options.Select(o => o[0]).Where(k => IsKingdomKey(k) && mine.ContainsKey(k)).Select(k => Label(k) + " " + mine[k]).ToArray();
+            return shown.Length == 0 ? null : PrecheckLine.Ok("Kingdom options: " + string.Join(", ", shown));
         }
 
         /// <summary>
@@ -7506,9 +7742,11 @@ namespace KingmakerCoop
             if (a.Count == 0 && b.Count == 0) return lines;
             if (a.Count == 0 || b.Count == 0) { lines.Add(PrecheckLine.Info("Difficulty options could not be compared with " + who + " (not read " + (a.Count == 0 ? "here" : "there") + ")")); return lines; }
             var differ = new List<string>(); var names = new List<string>();
+            List<PrecheckLine> kingdom = KingdomLines(a, b, who);   // #270
             foreach (string k in Keys(a, b))
             {
                 string x, y;
+                if (IsKingdomKey(k)) continue;   // #270: below
                 if (!a.TryGetValue(k, out x) || !b.TryGetValue(k, out y) || x == y) continue;   // an option only one build knows is not a difference
                 differ.Add(Label(k) + ": " + x + " here, " + y + " for " + who);
                 names.Add(Label(k).ToLowerInvariant());
@@ -7516,7 +7754,8 @@ namespace KingmakerCoop
             string myMode = PrecheckRules.Get(mine, ModeKey), theirMode = PrecheckRules.Get(theirs, ModeKey);
             if (differ.Count == 0)
             {
-                lines.Add(PrecheckLine.Ok("Same difficulty options as " + who + (IsCustom(myMode) || IsCustom(theirMode) ? " (custom difficulty: the save does not carry them, keep them the same by hand)" : "")));
+                lines.Add(PrecheckLine.Ok("Same difficulty options as " + who + (kingdom.Count > 0 ? " apart from the kingdom's" : "") + (IsCustom(myMode) || IsCustom(theirMode) ? " (custom difficulty: the save does not carry them, keep them the same by hand)" : "")));
+                lines.AddRange(kingdom);
                 return lines;
             }
             // #226: a few options with their values, the rest as a number (each copy's own line lists all its values)
@@ -7530,6 +7769,31 @@ namespace KingmakerCoop
                     "Difficulty options differ: " + list + ". Set the same under Options > Difficulty on both computers ("
                     + (IsCustom(myMode) || IsCustom(theirMode) ? "with a custom difficulty the host's save does not carry them" : "the campaign's difficulty could not be read, so the save may not carry them")
                     + (differ.Count == 1 ? "; enemies' statistics, walking speed under load, rests and death's door follow each computer's own values" : "") + ")"));
+            lines.AddRange(kingdom);
+            return lines;
+        }
+
+        /// <summary>
+        /// #270: the kingdom options. Kingdom management "Auto" on one copy only: to fix (the world map's kingdom button and
+        /// the throne room's "manage the kingdom" take another path on each copy: a message box or the kingdom run by the
+        /// game instead of the kingdom screen). Any other difference in them: information (the host's apply, because only
+        /// the host runs the kingdom's days). An option one copy did not send (an older build) is skipped.
+        /// </summary>
+        static List<PrecheckLine> KingdomLines(Dictionary<string, string> a, Dictionary<string, string> b, string who)
+        {
+            var lines = new List<PrecheckLine>();
+            string x, y;
+            if (a.TryGetValue(KingdomMode, out x) && b.TryGetValue(KingdomMode, out y) && x != y)
+            {
+                if ((x == AutoMode) != (y == AutoMode))
+                    lines.Add(PrecheckLine.ToFix("kingdom management differs",
+                        "Kingdom management: " + x + " here, " + y + " for " + who + ". Set the same under Options > Difficulty on both computers, or kingdom buttons and throne-room conversations take different paths"));
+                else
+                    lines.Add(PrecheckLine.Info("Kingdom management: " + x + " here, " + y + " for " + who + "; the host's applies (only the host runs the kingdom)"));
+            }
+            foreach (string k in new[] { KingdomDiff, Eternal })
+                if (a.TryGetValue(k, out x) && b.TryGetValue(k, out y) && x != y)
+                    lines.Add(PrecheckLine.Info(Label(k) + ": " + x + " here, " + y + " for " + who + "; the host's applies (only the host runs the kingdom's days)"));
             return lines;
         }
     }
@@ -7591,6 +7855,7 @@ namespace KingmakerCoop
             lines.Add(Get(v, "lang") == "" ? PrecheckLine.Info("Game language: not read") : PrecheckLine.Ok("Game language: " + Get(v, "lang")));
             lines.Add(PrecheckLine.Ok("Turn-based mode: " + Shown(Get(v, "tb")) + "; auto end turn: " + Shown(Get(v, "autoend"))));
             lines.Add(DifficultyRules.LocalLine(v));   // issue #150
+            { PrecheckLine kingdomLine = DifficultyRules.KingdomLocalLine(v); if (kingdomLine != null) lines.Add(kingdomLine); }   // #270
 
             if (Get(v, "botfile") == "1")
                 lines.Add(botRun ? PrecheckLine.Info("Test bot switched on (autotest/enable.txt): a test copy, asked by the bot")

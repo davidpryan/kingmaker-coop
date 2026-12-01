@@ -530,13 +530,15 @@ namespace KingmakerCoop
             { "CutsceneStartPostfix", Core }, { "CutsceneFinishedPostfix", Core }, { "CutsceneStopPostfix", Core }, { "RestPostfix", Core }, { "SpawnMonsterPrefix", Core },
             { "SummonPostfix", Core }, { "LevelUpCommitPrefix", Core }, { "LevelUpCommitPostfix", Core }, { "MapGoToLocationPrefix", Core }, { "MapGoToMarkerPrefix", Core },
             { "MapDirectionPrefix", Core }, { "MapPositionPrefix", Core }, { "MapBreakPrefix", Core }, { "MapStopPrefix", Core }, { "MapEnterPrefix", Core },
-            { "MapEncounterPrefix", Core }, { "MapTeleportPrefix", Core }, { "MapClaimPrefix", Core }, { "KingdomAlwaysPrefix", Core }, { "KingdomScreenPrefix", Core },
+            { "MapEncounterPrefix", Core }, { "MapTeleportPrefix", Core }, { "MapClaimPrefix", Core }, { "KingdomAlwaysPrefix", Core }, { "KingdomScreenPrefix", Core }, { "KingdomRenamePrefix", Core },
             { "PlayersLoadPrefix", Core }, { "PlayersSetGroupPrefix", Core }, { "PlayersGroupShowPostfix", Core }, { "PlayersDismissPrefix", Core },
             { "PlayersCustomCompanionPrefix", Core }, { "PlayersRespecPrefix", Core }, { "PlayersStealthPrefix", Core }, { "PlayersDropPrefix", Core },
             { "LocalInteractPrefix", Core }, { "LocalTriggerTrapPrefix", Core }, { "LocalPerceptionPrefix", Core }, { "LocalIdentifyPrefix", Core },
             { "LocalKingdomDayPrefix", Core }, { "LocalMapRevealPrefix", Core }, { "LocalKingdomDayPostfix", Core }, { "LeaveLoadGamePrefix", Core }, { "DialogAnsweredPostfix", Core },
             // the confirm thread's postfix has its own fallback (the deal is sent from the prefix when it is missing)
             { "DealPostfix", Core },
+            // #217: the auto-pause on damage reads the damage OutcomePrefix skips on a joined copy
+            { "AutopauseDamagePrefix", Core },
             // the loot window hooks also carry the core fix "another player's chest opened the window on every copy"
             { "LootWindowItemsPrefix", Core }, { "LootWindowObjectsPrefix", Core },
             // features
@@ -550,6 +552,7 @@ namespace KingmakerCoop
             { "SpellprepMemorizePostfix", "spellprep" }, { "SpellprepForgetPostfix", "spellprep" }, { "SpellprepSwapPostfix", "spellprep" },
             { "SpellprepCustomAddPostfix", "spellprep" }, { "SpellprepCustomRemovePostfix", "spellprep" },
             { "CopyitemCopyPrefix", "copyitem" }, { "TogglesClickPrefix", "toggles" }, { "TogglesClickPostfix", "toggles" }, { "TogglesSetPrefix", "toggles" },
+            { "AutopausePausePostfix", "whopaused" },
             { "AbilOutcomePrefix", "statdamage" }, { "AbilOutcomePostfix", "statdamage" },
             { "TravelsaveLoadAreaPrefix", "travelsave" }, { "TravelsaveAreaCompletePrefix", "travelsave" },
             { "StashTransferPrefix", "stash" }, { "StashTransferPostfix", "stash" },

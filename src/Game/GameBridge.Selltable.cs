@@ -89,9 +89,10 @@ namespace KingmakerCoop
         /// </summary>
         string SelltableBotAction(string[] w)
         {
-            if (w[0] != "sell-put" && w[0] != "sell-end" && w[0] != "sell-expect-worn") return null;
+            if (w[0] != "sell-put" && w[0] != "sell-end" && w[0] != "sell-expect-worn" && w[0] != "close-trade") return null;
             Game game = Game.Instance;
             VendorLogic trade = game.Vendor;
+            if (w[0] == "close-trade") return BotCloseTrade(trade, w.Length > 1 && w[1] == "force");
             if (w[0] == "sell-expect-worn")
             {
                 // #111: some character still wears an item named like this, and how many copies lie where.
@@ -197,6 +198,33 @@ namespace KingmakerCoop
             why = "skip: no vendor " + (needGoods ? "with goods " : "") + "in this area (" + inGame + " other living unit(s) in the game here; with a vendor part " + withPart
                 + ", vendor by blueprint " + byBp + ", too far " + far + ", not in the game " + hidden + (names.Count > 0 ? ": " + string.Join(", ", names.Take(6).ToArray()) : "") + ")" + BotspawnNote();
             return null;
+        }
+        /// <summary>
+        /// #279, bot: "close-trade [force]" closes the vendor window the way its close button and Esc do
+        /// (VendorUI.HandleTradeExit -> CloseVendor: Show(false), whose hide ends the trade with
+        /// VendorLogic.EndTraiding and whose show/hide raises the full-screen event that ends the FullScreenUi mode).
+        /// With items on the deal tables the game asks first (VendorLogic.IsChanged): the step then fails, unless
+        /// "force", which does what that box's Yes does (Show(false)). A trade begun without the window (sell-put)
+        /// is ended with EndTraiding. Nothing open: "ok: nothing to close", so a script can close what may be open.
+        /// </summary>
+        string BotCloseTrade(VendorLogic trade, bool force)
+        {
+            Game game = Game.Instance;
+            var ui = UnityEngine.Object.FindObjectOfType<Kingmaker.UI.Vendor.VendorUI>();
+            string vendor = trade != null && trade.IsTrading && trade.VendorUnit != null ? trade.VendorUnit.CharacterName : "";
+            string how;
+            if (ui != null && ui.IsShow)
+            {
+                if (trade != null && trade.IsChanged && !force)
+                    return "fail: the trade with " + vendor + " has items on the deal tables, so the game asks before closing; 'close-trade force' closes it as that box's Yes does";
+                if (trade != null && trade.IsChanged) { ui.Show(false); how = "window closed as the confirm box's Yes does (items on the deal tables went back)"; }
+                else { ui.HandleTradeExit(); how = "window closed as its close button does"; }
+            }
+            else if (trade != null && trade.IsTrading) { trade.EndTraiding(); how = "trade without a window ended"; }
+            else return "ok: nothing to close (no vendor window, not trading); mode " + game.CurrentMode;
+            bool stillTrading = trade != null && trade.IsTrading, stillShown = ui != null && ui.IsShow, fullScreen = game.IsModeActive(GameModeType.FullScreenUi);
+            return (stillTrading || stillShown ? "fail: " : "ok: ") + how + (vendor != "" ? " (" + vendor + ")" : "") + "; trading " + (stillTrading ? "still on" : "off")
+                + ", window " + (stillShown ? "still shown" : "hidden") + ", FullScreenUi mode " + (fullScreen ? "still on" : "off") + ", mode " + game.CurrentMode;
         }
 #else
         string SelltableBotAction(string[] w) { return null; }

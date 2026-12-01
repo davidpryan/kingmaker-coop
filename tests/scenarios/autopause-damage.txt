@@ -1,0 +1,30 @@
+# Scenario: autopause-damage (issue #217 step 1) - a joined copy's "pause when weapon is ineffective" must not pause
+#   everyone on every hit. On a joined copy the mod skips RuleDealDamage.OnTrigger (the host deals the damage), so the
+#   game's auto-pause there read every hit as 0 damage; the mod now skips that auto-pause check with the damage.
+# features: refusals, summonids, enternow
+# Needs: any save where the party stands in an area in the normal mode (the Oleg's Trading Post save does); run it
+#   soon after joining, before other scenarios that pause (expect-paused-by reads the newest pause line).
+#   autopause-set changes each copy's own settings file; the last two lines put the options back.
+# Passing: every step PASS. "C autopause-state" counts damage auto-pause checks left to the host (more than 0 once a
+#   hit landed). Before the fix "H expect-paused-by none" failed with "Paused by {client}".
+H autopause-set all off
+C autopause-set all off
+C autopause-set ineffective on
+H assign 0 C
+wait 2
+H unpause
+wait 2
+H spawn enemy near 0 dist 6
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+C attack 0
+wait 8
+C autopause-state
+H expect-paused-by none
+H kill-enemy 2
+wait 4
+C autopause-set restore
+H autopause-set restore
+expect-instep 30

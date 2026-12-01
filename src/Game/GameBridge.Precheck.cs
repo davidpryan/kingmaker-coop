@@ -309,6 +309,22 @@ namespace KingmakerCoop
                         "restheal", d.RemoveNegativeEffectsOnRest ? "on" : "off", "encumbrance", d.EncumbranceSlowdown ? "on" : "off", "autolevel", d.AutoLevelup.ToString());
             }
             catch (Exception ex) { Once("precheck-difficulty", "Co-op: could not read the difficulty options for the check: " + ex.Message); }
+            // #270: the kingdom options (SettingsRoot.Instance: KingdomManagementMode and KingdomDifficulty are
+            // SettingsEntityDropdownEnumKingdomDifficulty, CurrentValue a Kingmaker.UI.SettingsUI.KingdomDifficulty:
+            // Auto, Easy, Normal, Hard, Story; EternalKingdom a SettingsEntityBool). Each in its own try.
+            var kingdom = new List<string>();
+            var root = PrecheckSettingsRoot();
+            if (root != null)
+            {
+                try { if (root.KingdomManagementMode != null) { kingdom.Add(DifficultyRules.KingdomMode); kingdom.Add(root.KingdomManagementMode.CurrentValue.ToString()); } } catch (Exception) { }
+                try { if (root.KingdomDifficulty != null) { kingdom.Add(DifficultyRules.KingdomDiff); kingdom.Add(root.KingdomDifficulty.CurrentValue.ToString()); } } catch (Exception) { }
+                try { if (root.EternalKingdom != null) { kingdom.Add(DifficultyRules.Eternal); kingdom.Add(root.EternalKingdom.CurrentValue ? "on" : "off"); } } catch (Exception) { }
+            }
+            if (kingdom.Count > 0)
+            {
+                string k = DifficultyRules.Format(kingdom.ToArray());
+                v[DifficultyRules.ValuesKey] = v[DifficultyRules.ValuesKey] == "" ? k : v[DifficultyRules.ValuesKey] + ";" + k;
+            }
             try
             {
                 Player player = Game.Instance != null ? Game.Instance.Player : null;
@@ -316,6 +332,11 @@ namespace KingmakerCoop
                 if (bp != null) v[DifficultyRules.ModeKey] = bp.IsCustomMode ? DifficultyRules.Custom : (DifficultyRules.NamedPrefix + " " + (bp.name ?? "")).Trim();
             }
             catch (Exception) { }
+        }
+
+        static Kingmaker.UI.SettingsUI.SettingsRoot.SettingsListScreen PrecheckSettingsRoot()
+        {
+            try { return Kingmaker.UI.SettingsUI.SettingsRoot.Instance; } catch (Exception) { return null; }
         }
 #else
         void PrecheckDifficulty(Dictionary<string, string> v) { }
