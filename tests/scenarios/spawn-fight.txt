@@ -44,7 +44,6 @@ H clog-count
 C clog-count lines
 C clog-count texts
 C clog-count quiet
-H kill-enemy 2
 H kill-enemy {hosts}
 wait 4
 expect-instep 30

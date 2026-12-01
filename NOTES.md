@@ -257,6 +257,22 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Wider position allowance for a client's own walking character logged once; no snapping seen.
 - DLC list read: "Endless, Tieflings, Varnhold" on both copies.
 
+## Observed in the game on 2026-11-30 evening (0.8.4 and later builds; two copies on one Mac)
+
+- A unit announced by the host enters a paused joined copy at once with `Game.EntityCreator.Tick()` (#235 fix,
+  `enternow`): spawn-fight passed twice.
+- A turn-based fight no longer slows the bot: the 4-minute steps were the bot waiting for a save the game refuses
+  in combat (#233); confirmed by spawn-turns passing at normal speed.
+- The host's own loading screen took 24–67 s with its window in the background; the bot now holds its steps (#252).
+- The trade window a conversation opens leaves both copies in game mode FullScreenUi; raising the full-screen
+  event for `Vendor` off ends it (used by hand), and `close-trade` (#304) closes it the game's way (not yet seen).
+- The ready save the host keeps can be older than a unit made since (a bot spawn): loading it cannot repair a
+  one-sided unit (#284). Guessed from the code, not seen: a freshly made save contains bot-spawned units.
+- Player 2's pause while the host is in a full-screen window, weather following the host, ability damage
+  following the host: seen working.
+- Unknown: everything merged after 3d70259 (opt-in host decisions, damage numbers, save parts, mirror images,
+  confusion bot, suite timing).
+
 ## Observed in the game on 2026-11-30 afternoon (bot runs on builds of e237e02 and 1296f22; two copies on one Mac)
 
 - A unit spawned by the bot while the game was paused did not stay (#179); spawned unpaused it stayed on both copies

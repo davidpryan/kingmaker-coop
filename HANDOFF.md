@@ -1,85 +1,89 @@
-# Hand-off for the next round (written 2026-11-30, 16:50, at 0.8.4)
+# Hand-off for the next round (written 2026-11-30, 20:00, at 0.8.5)
 
 Read `AGENTS.md` first (it is the rule book), then the top entry of `PROGRESS.md`, then this file.
 `docs/agent-briefing.md` holds the working rules for helper agents (researchers, finders, solvers) in one place.
 
 ## Where things stand
 
-- **Version 0.8.4** on `main`. Full suite, both builds, coretypes and the hook list pass (figures in `PROGRESS.md`).
-- **Seen in the game** (two test copies on one machine, driven by the bot): join, save handoff, rejoin, pause, orders,
-  toggles, loot, stash, spawned fights, a spawned merchant (buy and sell), conversations, travel between areas
-  including travel into a fight, turn-based start, casting checks. Details by date in `NOTES.md`.
-- **Never seen in the game:** anything on two real computers over Steam; everything merged in the last three
-  batches (list under "First game runs to do"); kingdom, traps, camping with an ambush, the world map.
+- **Version 0.8.5** on `main`. Full suite, both builds, coretypes and the hook list pass (figures in `PROGRESS.md`).
+- **Seen in the game** (two test copies on one machine, driven by the bot): join, save handoff, rejoin, pause,
+  orders, toggles, loot, stash, spawned fights (real-time and turn-based), a merchant, conversations, travel
+  including travel into a fight, three field trips with trap checks, ability damage, weather, player 2 pausing with
+  the host's menus, casting checks. Details by date in `NOTES.md`.
+- **Never seen in the game:** anything on two real computers over Steam since 0.5.0 (lobby approval #278, lobby
+  re-creation #293, slow-link snapshot hold-back #295, log markers #292, save timing #288); the opt-in host
+  decisions (prone, stealth, confusion, pits, mirror images); damage numbers on player 2's copy (#317); kingdom,
+  camp, world map; spell preparation applied on the host (`spellprepfix`, opt-in).
 - **Not seen does not mean broken, and passing fake-game tests does not mean working.** Say which one applies.
 
 ## First game runs to do (in this order)
 
-Each line is what goes into `autotest/run.txt` on the host's test copy. Install the 0.8.4 build on both copies first.
+Each line is what goes into `autotest/run.txt` on the host's test copy. The bot is OFF: rename `autotest/enable.off`
+to `enable.txt`, install the 0.8.5 build on both copies, wait for both to reload (about 30 s).
 
-1. `scenarios: spawn-fight, spawn-dialog` — checks #235 (units entering a paused joined copy, `enternow`; a
-   host-ended conversation closing) and the `retry` directive.
-2. `scenarios: spawn-turns` — checks #233 (bot steps during a turn-based fight).
-3. `scenarios: field-cave` — passed by hand on the earlier build; the script should wait until the host is back in
-   a game instead of a fixed time (see the comment on #187). Fix the script, then rerun.
-4. `scenarios: abil, deaths-door, weather, spawn-onesided, castfix` — first runs of #219, #220, #213, #194, #208.
-5. `scenarios: spellprep, spellprep-metamagic` — `spellprepfix` is opt-in: switch it on on both copies first. Needs
-   a character of the joined player who prepares spells (the early save's bard skips the first scenario). When both
-   pass, make the switch default-on (one line in `FeatureSwitches`, see the q7 comment on #15).
-6. `scenarios: spellcast-converted, spellcast-variant` — #16 step 3.
-7. `scenarios: camp-ask`, then `scenarios: camp-ambush` — need an outdoor area where camping is allowed.
-8. `scenarios: field-traps-go, field-trap-hunt` — never run.
+1. `scenarios: spawn-dialog, deaths-door, gear-owner, spawn-fight` — the by-owner scripts (#316), close-trade
+   (#304), host damage numbers on player 2 (#317: `C clog-count texts`, `C clog-count quiet`).
+2. `scenarios: spawn-onesided` after fixing the script as #323 says — does a freshly made save repair a one-sided
+   unit?
+3. `scenarios: save-parts` — the save's parts and how much is unchanged between handoffs (#318; decides #25 step 2).
+4. `scenarios: autopause-damage, autopause-name, precheck-autopause` (#285, #291, #315).
+5. Opt-in host decisions, each with its switch on on both copies (`H feature <name> on`, `C feature <name> on`):
+   `prone` (pronehost), `confusion` (confusionhost), `mirror` (mirrorhost); pits need a Create Pit caster.
+6. `scenarios: castfix` and `scenarios: spellprep, spellprep-metamagic` with `spellprepfix` on — need a later save
+   with a player-2 character who prepares spells. When they pass, make `spellprepfix` default-on.
+7. `scenarios: spellcast-converted, spellcast-variant` — need a caster with a spontaneous conversion or a variant spell.
+8. `scenarios: camp-ask`, then `scenarios: camp-ambush` — need an outdoor area where camping is allowed.
 9. World map (needs a world-map save): `scenarios: map-travel`, `scenarios: map-hop`, `scenarios: map-encounter`.
-10. `scenarios: kingdom` — must be the last of a session; go back with `H backup-load beforekingdom`.
+10. `scenarios: kingdom-screen`, `scenarios: kingdom-view`, `scenarios: kingdom` — each must be the last of a
+    session (they found a kingdom); go back with `H backup-load beforekingdom`.
 11. `scenarios: party-wipe` — ends the host's game; run it last and load a save by hand.
-12. A soak (`soak: 30`) with the frame-cost meter, to see whether the performance work shows.
+12. A soak (`soak: 30`) with the frame-cost meter.
+
+Items 6–11 need a later save than the early trading-post save the test copies use. Copying one or two of the
+owner's later saves into the test copy (never the real install) unlocks them.
 
 After each run: file what failed as an issue (one per cause), move confirmed or refuted guesses in `NOTES.md`,
 remove `needs-game-test` from issues the run settled.
+
+## The next real two-computer session
+
+This is the most valuable single step now. Use issue #151 (checklist, updated this round) and hand-over #265.
+New since 0.8.4 and only checkable there: public-lobby approval (#278), lobby re-creation after the host drops
+(#293; turn the host's Wi-Fi off 30–60 s), save timing lines (#288), shared log markers (#292: press "Mark this
+moment" on each copy), slow-link behaviour (#295). Save my logs on both computers at the end.
+Open question from the review (#321): after the host re-creates its lobby, can a joiner who is not the host's Steam
+friend find the new lobby?
 
 ## Open work, by kind
 
 Numbers are GitHub issues. List them fresh before starting; this is a snapshot.
 
-**Handed over with code on a branch (finish, test, open a PR):**
-- #228 lobby version refusal should end the automatic reconnect — `wip/228-lobby-refusal-final`.
-- #229 castcheck's `combat` placeholder read as a change — `wip/229-ready-save-combat`.
-- #226 Check before playing: very long lines — `wip/226-precheck-lines` (builds and full suite not run yet).
-  The one check that blocked #228 and #229 is a timing check in the lanes test ("a player's pause made during the
-  loading pause is left in place afterwards"); it passes alone and on main. Rerun on a quiet machine.
+**Bugs found and not built:** #306 (public-lobby refusal memory keyed on name too), #308 (orders during the host's
+cutscene), #309 (level-up for another player's character is applied by the host), #310 (story-opened party screen),
+#323 (onesided scenario).
 
-**Bugs and gaps nobody has started:** #218 confusion (two copies' dice steer one character), #216 stealth rolled
-per copy, #217 auto-pause settings per copy, #245 item-use-answers scenario picks party member 0 by index (script).
+**Research written up, not built:** #307 (bot cutscene actions), #311 (party changes are silent), #312 (mercenaries),
+#313 (camp jobs), #314 (book events, chapter screens), #216 steps 2–3, #217 step 4, #25 step 2 (after save-parts
+numbers), #26 (snapshot deltas), #18 step 3, #17, #6.
 
-**Research written up, not built:** #41 damage numbers for player 2 (steps 2–3), #26 snapshot deltas, #25 save
-deltas, #17 scroll copy follow-ups, #18 step 3, #6 RNG keyed state swap.
+**Hand-over notes** (what was reviewed and what was only skimmed): #321, #275, #265, #255, #231, #221, #206, #189,
+#185, #162, #114, #113, #95, #74, #68, #58, #57.
 
-**Hand-over notes from earlier rounds** (what was reviewed and what was only skimmed): #231, #221, #206, #189, #185,
-#162, #114, #113, #95, #74, #68, #58, #57, #16.
+## Things that bit us
 
-**Waiting for the owner:** #49 (should joining a public lobby need the host's approval?), #79 (clean names and the
-home path out of text logs, or only warn?), #55 (optional pause of player 2 while the host is in a menu), #151
-(checklist for the next two-computer session).
-
-## Things that bit us this round
-
-- **Parallel PRs touch the same lines** (the test command in `AGENTS.md`/`README.md`, the `Run()` chain in
-  `tests/LoopbackTest.cs`, the switch list and `HeldGameTopics` in `src/Session.cs`, the message and tick lines in
-  `src/Game/GameBridge.cs`). A keep-both merge four times produced code that did not compile (a table closed twice,
-  a method twice, a class not closed). After every batch: build, look at each conflict by hand, run the suite.
-- **Opt-in switches must stand with the other `O(...)` lines** at the end of the switch list; in the middle the
-  switch tests fail.
-- **Timing checks flake when several suites run on a small machine.** Seen: lanes pause check, a savehold check, a
-  rescue test that could not bind its port (the test ports lie in the machine's ephemeral range). Rerun before
-  blaming a change; if a check flakes twice, file it.
-- **The test suite used to leave temp folders behind** (26 GB in a day, disk full). Fixed in #244; tests now get
-  their folders from `TestTemp.New(...)` and a wiring check enforces it.
-- **Bot scripts assume things about the save** (who owns party member 0, which answer a dialog has, how long a
-  loading screen takes). Prefer ownership and `retry`/`skip:` over indexes and fixed waits.
-- **Default-on switches that can load a save on a joined copy:** `onesided`, `mapcheck`. Watch the first real
-  session; each can be switched off in the mod window.
+- **Keep-both merges drop lines silently.** This round they dropped a `return false;` in a Harmony prefix (which
+  would have turned a skip into a pass-through), method endings, and doubled a hook-owner entry and a script line.
+  After every batch: build, read each conflict, and check line by line that every line each PR added is still there
+  (a small script comparing `git diff <merge-base> <branch>` with the merged files does it in seconds).
+- **Opt-in switches stand with the other `O(...)` lines** at the end of the switch list.
+- **Timing checks under load:** #322 makes the suite wait for messages in flight and moves test ports below 32768;
+  watch whether flakes stop. `COOP_TEST_SLOW` raises every wait on a slow machine.
+- **Bot scripts must pick characters by owner** (`H pick ... owned H|C`) and give them back with `always`; a check
+  in BotTest enforces it. A test copy can be left with an odd assignment by an aborted run: `H assign <name> H`.
+- **Default-on switches that can load a save on a joined copy:** `onesided` (now asks for a fresh save, gives up on
+  a unit a load did not fix), `mapcheck`. Watch the first real session.
 
 ## For the owner before the next session with a friend
 
-Send the friend the newest zip: copies with different versions are refused at join. Use "Check before playing"
-in the mod window on both computers first. Issue #151 is the checklist.
+Send the friend the newest zip: copies with different versions are refused at join. Use "Check before playing" in
+the mod window on both computers first. Issue #151 is the checklist.

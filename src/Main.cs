@@ -262,6 +262,9 @@ namespace KingmakerCoop
             GameBridge.ClogLogAttackHooked = Hook(harmony, "attack lines in the combat log (a joined player would see their own dice)", typeof(Kingmaker.UI.Log.BattleLogManager), "HandleAttackHitRoll", new[] { typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll) }, "ClogLogAttackPrefix");
             GameBridge.ClogTextAttackHooked = Hook(harmony, "floating miss texts (a joined player would see their own dice)", typeof(Kingmaker.UI.CombatText.CombatTextManager), "HandleAttackHitRoll", new[] { typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll) }, "ClogTextAttackPrefix");
             GameBridge.ClogTextSaveHooked = Hook(harmony, "floating saving-throw texts (a joined player would see their own dice)", typeof(Kingmaker.UI.CombatText.CombatTextManager), "OnEventDidTrigger", new[] { typeof(Kingmaker.RuleSystem.Rules.RuleSavingThrow) }, "ClogTextSavePrefix");
+        }
+
+        /// <summary>
         /// Part "mirror" (#267, switch "mirrorhost"): a joined copy pops no Mirror Image image of its own once the host
         /// sends which are left. Public: UnitPartMirrorImage.TryAbsorbHit(bool force), called only by RuleAttackRoll.OnTrigger.
         /// </summary>
@@ -2039,6 +2042,9 @@ namespace KingmakerCoop
         {
             if (!GameBridge.ProneLeftToHost()) return true;
             GameBridge.ProneSkipped++;
+            return false;
+        }
+
         // Part "mirror" (#267): 0 is "no image hit" (RuleAttackRoll.OnTrigger tests HitMirrorImageIndex > 0).
         static bool MirrorAbsorbPrefix(ref int __result)
         {

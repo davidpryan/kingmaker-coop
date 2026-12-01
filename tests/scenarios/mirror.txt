@@ -20,7 +20,8 @@ wait 10
 H mirror-state
 C mirror-state
 retry 10 C mirror-state expect-host
-H kill-enemy 2
+H pick killer 2|1|any owned H
+H kill-enemy {killer}
 wait 4
 H unpause
 H mirror-give 0 off

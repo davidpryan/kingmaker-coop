@@ -2,6 +2,41 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-11-30 (17:25–20:00) — fourth agent round, game-test pass on the test copies, wrap-up (0.8.5)
+
+**Owner decisions recorded:** #49 public-lobby joiners need the host's approval (built, #278); #79 names and the
+home path stripped from text logs (built, #277); #55/#251 player 2 pauses while the host is in a menu (built, #273).
+
+**Seen in the game** (two test copies on one machine, bot; builds of 0.8.4, 9565cb8 and 3d70259):
+- Passed every step: spawn-fight (with the #235 fix: a unit made for a paused joined copy enters at once),
+  spawn-turns (33 steps; the #233 bot pacing fix), spawn-trade, abil (#219), menu-pause (30 steps, #251), weather
+  (#213), item-use-answers (by-owner pick), spellcast, field-trap-hunt (96 steps: three trips with trap checks and
+  the way home; the bot held its steps through host loading screens of up to 67 s, #252).
+- Travel with the save from the loading screen and the client following: seen again on every trip.
+- Names in the logs show as aliases (#79).
+- spawn-onesided: the stale ready save could not repair a one-sided unit (#284); after #298 the host makes a fresh
+  save and `spawn-show` works, but the scenario's second hide collides with the 600 s spacing (#323).
+- Script problems found and fixed: trade window left open after spawn-dialog (#279, #304), party members picked by
+  index (#245, #253, #305, #316), host loading too long for fixed waits (#252, #274).
+- Skipped: spellcast-converted and spellcast-variant (the early save has no caster with a conversion or variant),
+  copy-scroll, camp, world map, kingdom (need a later save or an outdoor camp spot; see HANDOFF.md).
+
+**Merged** (batches 11–16, fake-game tests only unless listed above): lobby approval, log scrubbing, menu pause,
+lobby refusal ends reconnect, ready save in a fight, short precheck lines (#261, #276, #281); bot fixes (#274, #280,
+#282, #304, #316); world-map reveals and key (#283, #286), cached light notes (#290); save timing and shared log
+markers (#288, #292); host re-creates a lost Steam lobby, players rejoin the right host (#293); snapshots held back on
+a slow link and the Steam queue capped (#295); table trims (#296); onesided fresh save (#298); auto-pause fixes and
+naming and Check before playing listing (#285, #291, #315); kingdom screens, view-only kingdom, kingdom options
+(#289, #294, #302); opt-in host decisions for prone, stealth, confusion, pits and mirror images (#299, #301, #297,
+#303, #319) and the confusion forced-order rule (#287); host damage numbers on player 2's copy (#317); save parts
+measured per handoff (#318); confusion bot actions (#320); test-suite waits for messages in flight (#322).
+
+**Merging:** keep-both merges again dropped lines silently (a `return false;` in a prefix, method endings, a doubled
+hook-owner entry). Each batch was repaired by hand and checked line by line against its PR branches before pushing.
+
+Tests: full suite 3217 ok, 0 failed. Both builds pass; coretypes ok; hook list all same (125/47/46).
+Test copies: bot switched off; build 3d70259 installed. See `HANDOFF.md` for the next round.
+
 ## 2026-11-30 (14:30–16:50) — third solver round, more game runs, wrap-up (0.8.4)
 
 **Seen in the game** (two test copies on one machine, bot; builds of main `e237e02` and `1296f22`):

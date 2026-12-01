@@ -6,7 +6,8 @@
 #   no trip, use `H find-unit-bp wolf` and name another blueprint. The fight runs 20 s; `protect all` keeps the party up.
 # Passing: every step PASS. Each "C prone-state expect-host" finds the same conscious units prone as the host's last
 #   list. With the switch off the same steps may fail: that is the bug shown.
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 H protect all
 H unpause
 wait 2
@@ -21,7 +22,9 @@ retry 3 C prone-state expect-host
 wait 6
 H prone-state
 retry 3 C prone-state expect-host
-H kill-enemy 2
+H pick killer 2|1|any owned H
+H kill-enemy {killer}
 wait 4
 retry 5 C prone-state expect-host
 expect-instep 30
+always H assign {mine} {mine.owner}
