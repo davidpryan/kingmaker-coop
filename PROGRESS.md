@@ -2,6 +2,29 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-12-01 (15:25–16:20) — test tooling from the coop-anything playbook review (stopped, handed over)
+
+The owner had the playbook (cranebeaker/coop-anything, unchanged at 836ec31) reviewed for gaps and chose two to start:
+a sync fuzzer and mutation twins. Both are test tooling only; no mod behaviour changed. Stopped early by the owner;
+nothing below is merged yet, and nothing ran in the game.
+
+- **Sync fuzzer, PR #347** (`tests/FuzzTest.cs`, `docs/fuzz.md`): seeded random 2–3 player sessions on the fake game
+  over a lossy link, checked by oracles (converge, nothing twice, nothing stale, no echo, repairs settle, quiet,
+  refusals answered), with shrinking and a replay line. 100 seeds in the suite (~9 s); 17,000 seeds run by hand.
+  It found two real bugs: **#344** (an order reaching the host during its own loading screen is relayed but neither
+  run nor refused) and **#345** (`LagTransport` lets a bulk message overtake an earlier priority message, which real
+  transports cannot). Planted bugs were caught and shrunk to 1–4 steps.
+- **Mutation-twin harness, PR #343** (`tools/mutants/`: `Mut.On`, `run.sh`, README): one deliberate break at a time,
+  compiled only with `-d:COOP_MUT` (not in the shipped DLL), reporting caught / MISSED / broke-the-build.
+- **Twins for the other game-free files, PR #346** (targets #343's branch): 59 twins in 29 files, all caught after
+  three new test checks (SaveDelta, Spawnwatch, GearOwner).
+- **Twins for Session.cs and src/Net, branch `wip/342-session-twins`** (no PR): 63 twins written; 9 confirmed
+  caught, 5 likely MISSED, the rest not yet run. Steps are on #342 (label handover).
+- Test-setup findings: a program on the cloud machine listens on 127.0.0.1:28471, so suite offsets 16500/17500 fail
+  a join check; StealthTest and ConfuseTest still use ports above 32768.
+
+Tests: none run for this entry (documentation only); each PR above lists the suite it ran (3276–3279 ok, 0 failed).
+
 ## 2026-12-01 (14:20–16:00) — round without game tests: safe fixes, scripts, guide, issue clean-up (0.8.6)
 
 Nothing in this entry has run in the game; the owner asked for work that needs no test. Fake-game suite only.

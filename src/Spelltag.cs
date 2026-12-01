@@ -358,6 +358,9 @@ namespace KingmakerCoop
         /// </summary>
         public static string Refusal(int owner, int fromPlayer, bool switchOn, bool inGame, bool bookFound, bool spontaneous, bool inCombat)
         {
+#if COOP_MUT
+            if (!Mut.On("prepplan_owner_ignored"))
+#endif
             if (!SenderOwns(owner, fromPlayer)) return "not your character";
             if (!switchOn) return "the host has 'Host applies your spell preparation' switched off";
             if (!inGame) return "the host was saving or loading; change a slot again to resend";

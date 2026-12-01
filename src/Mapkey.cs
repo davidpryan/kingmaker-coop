@@ -32,6 +32,9 @@ namespace KingmakerCoop
         static string Print(IEnumerable<string> guids)
         {
             var list = (guids ?? Enumerable.Empty<string>()).Where(g => !string.IsNullOrEmpty(g)).Distinct().ToList();
+#if COOP_MUT
+            if (!Mut.On("mapkey_unsorted"))
+#endif
             list.Sort(StringComparer.Ordinal);
             unchecked
             {

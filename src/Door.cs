@@ -48,6 +48,9 @@ namespace KingmakerCoop
         public bool Due(string list, double now)
         {
             list = list ?? "";
+#if COOP_MUT
+            if (Mut.On("door_no_resend") && _last != null && _last == list) return false;
+#endif
             if (_last != null && _last == list && now - _at < Door.ResendSeconds) return false;
             _last = list; _at = now;
             return true;
@@ -64,8 +67,14 @@ namespace KingmakerCoop
         public bool Look(string id, bool mine, bool hosts)
         {
             if (string.IsNullOrEmpty(id)) return false;
+#if COOP_MUT
+            if (Mut.On("door_match_keeps_count") && mine == hosts) return false;
+#endif
             if (mine == hosts) { _looks.Remove(id); return false; }
             int n; _looks.TryGetValue(id, out n);
+#if COOP_MUT
+            if (Mut.On("door_first_look_sets")) { _looks.Remove(id); return true; }
+#endif
             if (++n < Door.LooksBeforeSet) { _looks[id] = n; return false; }
             _looks.Remove(id);
             return true;

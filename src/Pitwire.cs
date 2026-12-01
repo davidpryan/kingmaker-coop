@@ -51,6 +51,9 @@ namespace KingmakerCoop
             {
                 kind = Evade;
                 ok = after >= Evading && after < ReadyToFallInto;   // saved: on the edge; failed: falls in
+#if COOP_MUT
+                if (Mut.On("pitwire_fall_counts_saved")) ok = after >= Evading;
+#endif
                 return true;
             }
             if (before == OnFloor && (after == ReadyToClimbOut || after == ClimbingOut))
@@ -110,6 +113,9 @@ namespace KingmakerCoop
             if (Has(unitId, Pitwire.Evade, now)) { _waitingSince.Remove(unitId); return false; }
             double since;
             if (!_waitingSince.TryGetValue(unitId, out since) || now < since) { if (_waitingSince.Count > 512) _waitingSince.Clear(); _waitingSince[unitId] = now; return true; }
+#if COOP_MUT
+            if (Mut.On("pitresults_hold_forever")) return true;
+#endif
             if (now - since < Pitwire.WaitSeconds) return true;
             _waitingSince.Remove(unitId);
             TimedOut++;

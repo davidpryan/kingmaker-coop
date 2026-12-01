@@ -23,6 +23,9 @@ namespace KingmakerCoop
             Takes++; ItemsAsked += asked; ItemsFound += found;
             if (found >= asked) return;
             Short++;
+#if COOP_MUT
+            if (Mut.On("lootbook_any_refusal")) { if (refusedItems > 0) Refused++; return; }
+#endif
             if (refusedItems >= asked - found) Refused++;
         }
 
@@ -50,6 +53,9 @@ namespace KingmakerCoop
         public string Answer(string line, bool host, bool reset)
         {
             int faults = host ? Faults : 0;
+#if COOP_MUT
+            if (Mut.On("lootbook_client_fails")) faults = Faults;
+#endif
             string answer;
             if (reset)
                 answer = "ok: counters reset" + (faults > 0 ? "; before the reset " + faults + " pick-up(s) had found fewer items than taken without a scenario asking for it (a fault of the steps before, not of this one): " : "; before: ") + line;

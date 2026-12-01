@@ -23,6 +23,9 @@ namespace KingmakerCoop
         /// </summary>
         public static bool HostDecides(bool isParty, bool confused, bool isControllerOrder)
         {
+#if COOP_MUT
+            if (Mut.On("confuse_any_order")) return isParty && confused;
+#endif
             return isParty && confused && isControllerOrder;
         }
 
@@ -43,6 +46,9 @@ namespace KingmakerCoop
         {
             if (string.IsNullOrEmpty(unitId)) return null;
             double at;
+#if COOP_MUT
+            if (!Mut.On("confusenotes_no_fold"))
+#endif
             if (_last.TryGetValue(unitId, out at) && now - at < Confuse.NoteSeconds && now >= at) { Folded++; return null; }
             if (_last.Count > 256) _last.Clear();   // a long session: never grows without bound
             _last[unitId] = now;

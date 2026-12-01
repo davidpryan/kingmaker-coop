@@ -54,6 +54,18 @@ moment" on each copy), slow-link behaviour (#295). Save my logs on both computer
 Open question from the review (#321): after the host re-creates its lobby, can a joiner who is not the host's Steam
 friend find the new lobby?
 
+## Open pull requests to merge first (test tooling, 2026-12-01)
+
+Merge in this order, running the full suite after each and checking every added line survived:
+1. **#347** sync fuzzer (independent of the others).
+2. **#343** mutation-twin harness, then **#346** (twins for the game-free files; it targets #343's branch).
+3. Then finish **#342**: run the session/network twins on branch `wip/342-session-twins`
+   (`COOP_TEST_PORT_OFFSET=2000 tools/mutants/run.sh --scan "src/Session.cs src/Net/*.cs" --offsets 2000,6500,10500`),
+   add tests for each MISSED twin, open the PR.
+Then fix **#344** (order during the host's loading screen; the fuzzer counts it as KNOWN until then) and **#345**
+(LagTransport ordering), and move StealthTest/ConfuseTest ports below 32768. All of this needs no game.
+
+
 ## Open work, by kind
 
 Numbers are GitHub issues. List them fresh before starting; this is a snapshot.

@@ -36,6 +36,9 @@ namespace KingmakerCoop
             string[] alternatives = Fieldtrip.Alternatives(wanted);
             string[] not = Fieldtrip.Alternatives(except);
             var order = new List<int>();
+#if COOP_MUT
+            if (Mut.On("botpick_except_ignored")) not = new string[0];
+#endif
             for (int i = 0; i < names.Count; i++) if (names[i] != null && !Excluded(names[i], not)) order.Add(i);
             order = order.OrderBy(i => names[i], StringComparer.Ordinal).ThenBy(i => i).ToList();
             foreach (string a in alternatives)
@@ -69,6 +72,9 @@ namespace KingmakerCoop
             var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
             foreach (string a in actionTypes ?? new string[0]) { if (string.IsNullOrEmpty(a)) continue; int n; counts.TryGetValue(a, out n); counts[a] = n + 1; }
             bool plain = complete && !alignmentShift && counts.Keys.All(k => PlainActions.Contains(k));
+#if COOP_MUT
+            if (Mut.On("botpick_alignment_plain")) plain = complete && counts.Keys.All(k => PlainActions.Contains(k));
+#endif
             summary = (counts.Count == 0 ? "no actions" : string.Join(", ", counts.Select(kv => kv.Key + " x" + kv.Value).ToArray()))
                 + (alignmentShift ? ", alignment shift" : "") + (complete ? "" : ", not read to the end");
             return plain;

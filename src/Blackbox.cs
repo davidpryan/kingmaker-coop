@@ -1888,6 +1888,9 @@ namespace KingmakerCoop
                 if (local) _localAlias = alias;
                 if (_rules.Any(r => !r.CaseSensitive && string.Equals(r.Find, name, StringComparison.OrdinalIgnoreCase))) return;
                 bool hexOnly = name.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F') || c == '-');
+#if COOP_MUT
+                if (Mut.On("logscrub_short_anywhere")) { Add(new Rule { Find = name, Put = alias }); return; }
+#endif
                 Add(new Rule { Find = name, Put = alias, WholeWord = name.Length < MinAnywhere || hexOnly });
             }
         }
@@ -1931,6 +1934,9 @@ namespace KingmakerCoop
             {
                 foreach (string h in _homes) text = ReplaceAll(text, h, "~", false, false);
                 if (text.IndexOf('/') >= 0 || text.IndexOf('\\') >= 0) text = UserFolder.Replace(text, "~");
+#if COOP_MUT
+                if (!Mut.On("logscrub_no_steamid"))
+#endif
                 if (text.IndexOf("7656119", StringComparison.Ordinal) >= 0) text = SteamId.Replace(text, m => RecordingNames.KeyStandIn(m.Value));
                 foreach (Rule r in _rules) text = ReplaceAll(text, r.Find, r.Put, r.WholeWord, r.CaseSensitive);
                 return text;

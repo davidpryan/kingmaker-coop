@@ -29,6 +29,7 @@ static class SpawnwatchTest {
         Check(Spawnwatch.State(true, false, true, true, false) == "here", "in the area and in the game: here");
         Check(Spawnwatch.State(true, false, true, false, false) == "hidden", "in the area with IsInGame false: hidden");
         Check(Spawnwatch.State(true, false, false, true, false) == "gone" && Spawnwatch.State(true, false, true, true, true) == "gone" && Spawnwatch.State(true, true, false, true, true) == "gone", "neither in the area nor waiting, or marked destroyed: gone");
+        Check(Spawnwatch.State(true, true, true, true, false) == "here" && Spawnwatch.State(true, true, true, false, false) == "hidden", "still on the game's list but already in the area: here or hidden, not waiting (mutation twin spawnwatch_waiting_in_area)");
         string w = Spawnwatch.Explain("waiting", "Peddler", true, "Pause", false);
         Check(w.Contains("has not entered the area") && w.Contains("the game is paused (mode Pause)") && w.Contains("unpause"), "a waiting unit explains itself: paused, enters when unpaused (" + w + ")");
         Check(Spawnwatch.Explain("hidden", "Peddler", false, "Default", false).Contains("IsInGame is false") && Spawnwatch.Explain("gone", "Peddler", false, "Default", true).Contains("destroyed by the game")

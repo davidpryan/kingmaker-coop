@@ -39,6 +39,7 @@ static class GearownerTest {
         Check(GearOwner.Line("Valerie", "Hosty") == "Valerie is Hosty's character: only they can change its equipment (the item is back in the shared inventory for them to put on)", "the line (" + GearOwner.Line("Valerie", "Hosty") + ")");
         Check(GearOwner.Line("", null).StartsWith("That character is another player's character"), "without names: stand-in words");
         Check(GearOwner.PlayerDidIt(10, 9) && GearOwner.PlayerDidIt(10, 7.5) && !GearOwner.PlayerDidIt(10, 7) && !GearOwner.PlayerDidIt(10, -100), "the player's doing only when a mouse button was released at most " + GearOwner.InputSeconds + " s before");
+        Check(!GearOwner.PlayerDidIt(10, 10.5) && GearOwner.PlayerDidIt(10, 10), "a mouse release stamped after now (a clock from before a load or a new session) is not the player's doing");
         Check(FeatureSwitches.All.Any(f => f.Name == FeatureSwitches.GearOwner && f.Side == "both" && !f.OptIn) && FeatureSwitches.On(FeatureSwitches.GearOwner), "the switch 'gearowner' exists and is on by default");
     }
 
