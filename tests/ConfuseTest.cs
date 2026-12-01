@@ -1,0 +1,79 @@
+using System;
+using System.Threading;
+using KingmakerCoop;
+using KingmakerCoop.Net;
+
+/// <summary>Thread "confuse" (issue #218 step 1): a confused character's forced order is the host's call. TCP port 48957.</summary>
+static class ConfuseTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[confuse] " + what); if (!ok) failed++; }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+
+    public static int Run() {
+        try { Rules(); Notes(); Flow(48957); }
+        catch (Exception ex) { Check(false, "unexpected exception " + ex); }
+        Console.WriteLine(failed == 0 ? "CONFUSE PASSED" : "CONFUSE: " + failed + " FAILED");
+        return failed;
+    }
+
+    static void Rules()
+    {
+        Check(Confuse.HostDecides(true, true, true), "a party member's forced order from the confusion controller: the host decides");
+        Check(!Confuse.HostDecides(true, true, false), "the same confused character's own order (an act-normally round): ownership as before");
+        Check(!Confuse.HostDecides(true, false, true) && !Confuse.HostDecides(true, false, false), "not confused (the condition is gone): ownership as before");
+        Check(!Confuse.HostDecides(false, true, true), "not a party member: already the host's, nothing to change");
+        Check(Confuse.Line("Amiri") == "Co-op: Amiri is confused: the host's game decides what they do" && Confuse.Line(null).Contains("a character"), "the log line");
+    }
+
+    static void Notes()
+    {
+        var n = new ConfuseNotes();
+        Check(n.Offer("u-amiri", "Amiri", 10) != null && n.Said == 1, "the first forced order of a character is logged");
+        Check(n.Offer("u-amiri", "Amiri", 15) == null && n.Offer("u-amiri", "Amiri", 10 + Confuse.NoteSeconds - 1) == null && n.Folded == 2, "the next ones within a minute are not (one each round)");
+        Check(n.Offer("u-linzi", "Linzi", 16) != null, "another character is logged at once");
+        Check(n.Offer("u-amiri", "Amiri", 10 + Confuse.NoteSeconds + 0.5) != null && n.Said == 3, "after a minute again");
+        Check(n.Offer("u-amiri", "Amiri", 5) != null, "a clock that went back (a new session) does not silence it");
+        Check(n.Offer("", "x", 100) == null && n.Offer(null, "x", 100) == null, "no id: nothing");
+    }
+
+    static CommandMsg Attack(string unit, string target) { return new CommandMsg { UnitId = unit, Kind = CommandKind.Attack, TargetUnitId = target }; }
+
+    static void Flow(int port)
+    {
+        var hg = new FakeGame("cf-host"); var cg = new FakeGame("cf-c");
+        var host = new Session(hg); var c = new Session(cg);
+        try
+        {
+            host.StartHost(port, "Hosty"); c.Join("127.0.0.1", port, "Cleo");
+            Until(() => c.Welcomed, 20, host, c);
+            host.Assign("u-amiri", c.LocalId);
+            Until(() => c.OwnerOf("u-amiri") == c.LocalId, 10, host, c);
+            Check(c.Welcomed && c.OwnerOf("u-amiri") == c.LocalId && host.OwnerOf("u-amiri") == c.LocalId, "joined; Amiri belongs to the joined player");
+
+            // Today (before #218) the host's forced attack for Amiri was refused there and the client's own was sent.
+            Check(!host.OnLocalCommand("u-amiri", Attack("u-amiri", "wolf"), true) && host.LastVerdict.StartsWith("cancelled here: belongs to"), "as a party order the host's forced attack would be refused (" + host.LastVerdict + ")");
+
+            int before = cg.Executed.Count;
+            bool ran = host.OnLocalCommand("u-amiri", Attack("u-amiri", "wolf"), Confuse.HostDecides(true, true, true) ? false : true);
+            Check(ran && host.LastVerdict == "host decides: run and sent", "flagged as forced: the host runs it and sends it (" + host.LastVerdict + ")");
+            Until(() => cg.Executed.Count > before, 10, host, c);
+            Check(cg.Executed.Count == before + 1 && cg.Executed[cg.Executed.Count - 1].UnitId == "u-amiri" && cg.Executed[cg.Executed.Count - 1].TargetUnitId == "wolf", "the joined copy runs the host's forced attack on the same target");
+
+            int hb = hg.Executed.Count;
+            Check(!c.OnLocalCommand("u-amiri", Attack("u-amiri", "u-main"), false) && c.LastVerdict == "cancelled here: the host decides this", "the joined copy's own forced order is cancelled there (" + c.LastVerdict + ")");
+            Fast(1, host, c);
+            Check(hg.Executed.Count == hb, "and nothing of it reaches the host");
+
+            // An act-normally round: the player's own order is not the controller's, so ownership applies as before.
+            Check(c.OnLocalCommand("u-amiri", Attack("u-amiri", "wolf"), Confuse.HostDecides(true, true, false) ? false : true) && c.LastVerdict == "run and sent", "the player's own order for the confused character runs and is sent (" + c.LastVerdict + ")");
+            Until(() => hg.Executed.Count > hb, 10, host, c);
+            Check(hg.Executed.Count == hb + 1, "and the host runs it");
+            Check(!host.OnLocalCommand("u-amiri", Attack("u-amiri", "wolf"), Confuse.HostDecides(true, true, false) ? false : true) && host.LastVerdict.StartsWith("cancelled here: belongs to"), "the host still may not order another player's character");
+
+            // The host's own confused character: run and sent either way.
+            Check(host.OnLocalCommand("u-main", Attack("u-main", "wolf"), false) && host.LastVerdict == "host decides: run and sent", "the host's own confused character: the forced order runs and is sent");
+        }
+        finally { c.Stop(); host.Stop(); }
+    }
+}
