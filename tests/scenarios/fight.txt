@@ -12,38 +12,42 @@
 #   After the client's attack, "C clog-count lines" must report lines > 0 and drops 0: the host's attack and damage
 #   results are in the client's combat log, each ending "- on the host" (#91). It FAILs with "no line written" when
 #   the attacker never reached the enemy within the wait; "H clog-count" then shows whether the host noted anything.
-#   Out of combat "H revive 1" may answer "is not down" because the game itself stood Linzi up at once: not a fault.
-H assign 0 C
+#   Out of combat "H revive {fallen}" may answer "is not down" because the game itself stood Linzi up at once: not a fault.
+H pick mine 0
+H assign {mine} C
+H pick fallen 1|any owned H
+H pick killer 2|any owned H
 wait 2
 H units
-C attack 0
+C attack {mine}
 wait 8
 expect-instep 30
 H clog-count
 C clog-count lines
-H down 1 out
+H down {fallen} out
 wait 3
 expect-instep 20
-H revive 1
+H revive {fallen}
 wait 3
 expect-instep 20
-H kill-enemy 2
+H kill-enemy {killer}
 wait 4
 expect-instep 30
-C attack-dead 0
+C attack-dead {mine}
 wait 3
 C refused
-C loot-body 0
+C loot-body {mine}
 wait 6
 C take-all
 wait 6
 expect-instep 30
-C hurt 0 3
+C hurt {mine} 3
 wait 6
 expect-instep 20
-H hurt 2 4
+H hurt {killer} 4
 wait 3
 expect-instep 20
 H rest
 wait 4
 expect-instep 30
+always H assign {mine} {mine.owner}

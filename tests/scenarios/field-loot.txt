@@ -5,12 +5,13 @@
 # Passing: as "loot-chest": both copies count the same map objects, the client's take-all is carried out by the
 #   host, inventory and stash are in step afterwards, identified counts match.
 H need trip
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 2
 H objects 30
 C objects 30
 expect-same ok 1
-C loot-chest 0
+C loot-chest {mine}
 wait 6
 C stash
 C take-all
@@ -21,3 +22,4 @@ C local-stats
 H ident
 C ident
 expect-same items 3
+always H assign {mine} {mine.owner}

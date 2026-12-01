@@ -7,15 +7,16 @@
 # Passing: every step PASS: the shared stash is the same on both copies before and after each put (expect-same
 #   stash: kinds, items and fingerprint), both copies filled the same container (expect-same id), the put is done
 #   by the host (stash line "puts ... done" on the client), and the state check is in step.
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 2
 H stash
 C stash
 expect-same stash 5
-H fill-container near 0
-C fill-container near 0
+H fill-container near {mine}
+C fill-container near {mine}
 expect-same id 1
-C loot-chest 0
+C loot-chest {mine}
 wait 6
 C take-all
 wait 6
@@ -26,12 +27,13 @@ H stash
 C stash
 expect-same stash 5
 expect-instep 30
-H fill-container near 0
-C fill-container near 0
+H fill-container near {mine}
+C fill-container near {mine}
 expect-same id 1
-C loot-chest 0
+C loot-chest {mine}
 wait 6
 C stash-put any 1 opened
 wait 5
 C stash
 expect-instep 30
+always H assign {mine} {mine.owner}

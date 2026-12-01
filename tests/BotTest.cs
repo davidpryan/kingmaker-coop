@@ -370,6 +370,30 @@ static class BotTest
         Check(gaps.Count == 0, "#54: every feature switch (the opt-in diagnostics aside) is named by a scenario's '# features:' line or listed in BotTest.NoScenarioYet with the reason" + (gaps.Count > 0 ? "; neither: " + string.Join(", ", gaps.ToArray()) : ""));
         var stale = NoScenarioYet.Keys.Where(k => coveredBy.ContainsKey(k)).ToList();
         Check(stale.Count == 0, "#54: nothing in NoScenarioYet is covered by a scenario by now" + (stale.Count > 0 ? "; take out: " + string.Join(", ", stale.ToArray()) : ""));
+        // #305: party members are chosen by owner ("pick"), not by index: no scenario gives a member away by index, a
+        // member a script gives away is given back ("always H assign {x} {x.owner}"), and no host order that refuses
+        // another player's character ("down", "kill-enemy", "talk", ...) names a member by index.
+        var byIndex = new List<string>();
+        var ownerOnly = new HashSet<string> { "move", "talk", "cast", "kill-enemy", "down", "revive", "level-up", "hurt", "attack", "loot-body", "loot-chest", "unequip" };
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+        {
+            string name = Path.GetFileNameWithoutExtension(f);
+            var given = new List<string>(); var back = new List<string>();
+            foreach (string raw in File.ReadAllLines(f))
+            {
+                if (raw.StartsWith("#")) continue;
+                string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).SkipWhile(x => x == "always").ToArray();
+                if (w.Length > 1 && w[0] == "retry") w = w.Skip(2).ToArray();
+                if (w.Length < 3 || (w[0] != "H" && w[0] != "C")) continue;
+                int n;
+                if (w[1] == "assign" && int.TryParse(w[2], out n)) byIndex.Add(name + ": '" + raw + "'");
+                if (w[1] == "assign" && w.Length > 3 && w[3] == "C") given.Add(w[2]);
+                if (w[1] == "assign" && w.Length > 3 && w[3].EndsWith(".owner}")) back.Add(w[2]);
+                if (w[0] == "H" && ownerOnly.Contains(w[1]) && int.TryParse(w[2], out n)) byIndex.Add(name + ": '" + raw + "'");
+            }
+            foreach (string g in given) if (!back.Contains(g)) byIndex.Add(name + ": " + g + " is not given back");
+        }
+        Check(byIndex.Count == 0, "#305: scenarios pick party members by owner and give them back (no 'assign <index>', no host order by index)" + (byIndex.Count > 0 ? "; found: " + string.Join(", ", byIndex.ToArray()) : ""));
         var open = NoScenarioYet.Where(kv => FeatureSwitches.Find(kv.Key) != null).ToList();
         Console.WriteLine("      #54: " + open.Count + " of " + FeatureSwitches.All.Count(s => !s.OptIn) + " feature switches have no scenario yet: " + string.Join("; ", open.Select(kv => kv.Key + " (" + kv.Value + ")").ToArray()));
     }

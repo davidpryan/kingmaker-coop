@@ -18,10 +18,11 @@
 #   from then on both copies show the same stock fingerprint after each deal (expect-same fingerprint), gold and
 #   inventory are in step, the copies stay in step while an item lies on the client's sell table, and both
 #   vendor-price lines say the mod's prices match the game's.
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 2
 H find-unit-bp any vendor
-H spawn-first Merchant|Trader|Vendor|Hassuf|Zarcie|Verdel|Bokken|Oleg|Peddler|any vendor except Book near 0 dist 5 neutral
+H spawn-first Merchant|Trader|Vendor|Hassuf|Zarcie|Verdel|Bokken|Oleg|Peddler|any vendor except Book near {mine} dist 5 neutral
 wait 4
 C ids-expect-same 1
 H people
@@ -50,3 +51,4 @@ C vendor-stock nearest
 expect-same fingerprint
 H vendor-price nearest
 C vendor-price nearest
+always H assign {mine} {mine.owner}

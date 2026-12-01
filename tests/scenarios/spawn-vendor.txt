@@ -16,12 +16,13 @@
 # Passing: every step PASS. `C ids-expect-same 1`: the client made the unit under the host's id. The first pair of
 #   spawn-stock lines may differ (each copy rolled its own goods; shown, not compared). After each deal both copies
 #   show the same stock fingerprint (expect-same fingerprint) and gold and inventory are in step.
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 2
 H find-unit-bp any vendor
 H unpause
 wait 2
-H spawn vendor near 0 dist 5
+H spawn vendor near {mine} dist 5
 wait 3
 C ids-expect-same 1
 H spawn-check
@@ -55,3 +56,4 @@ expect-same fingerprint
 H spawn-check
 C spawn-check
 expect-same state
+always H assign {mine} {mine.owner}

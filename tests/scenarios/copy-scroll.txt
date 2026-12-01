@@ -1,8 +1,9 @@
 # Scenario: copy-scroll (issue #90, step 1 of #17) - a scroll the joined player copies into a spellbook is copied by
 #   the host's game; the spell is known on both copies and the scroll is used up once.
 # features: copyitem
-# Needs: a save with a scroll in the party's inventory that party member 1, controlled by the joined player, can
-#   copy (a wizard, magus or alchemist who does not know the spell yet). Change the 1 to that member, "Scroll" to a
+# Needs: a save with a scroll in the party's inventory that the member the pick line names (index 1 by default; the
+#   scenario gives it to the joined player first and back at the end, #305) can copy (a wizard, magus or alchemist who
+#   does not know the spell yet). Change the pick line to that member (name or index, alternatives with |), "Scroll" to a
 #   part of the scroll's blueprint name, and "Spell" to a part of the spell's blueprint name. Switch
 #   "Copy scrolls and recipes on the host" on (default) on both copies. Without such a scroll copy-scroll answers
 #   "skip: ..." and the rest is SKIPped, not failed. Run "H expect-count Scroll <n>" by hand first to learn n, and
@@ -16,16 +17,19 @@
 #   own. Whether member 1 can copy THAT scroll depends on its class: if not, copy-scroll answers "skip: ..."; pick
 #   a scroll from the list for a class in the party then (`H give <name from the list>`, or
 #   `H give cheapest scroll <part of the spell's name>`).
+H pick scribe 1
+H assign {scribe} C
 H give list scroll
 H give cheapest scroll
 wait 4
 expect-instep 30
-C copy-scroll 1 Scroll
+C copy-scroll {scribe} Scroll
 wait 3
-H expect-known 1 Spell
-C expect-known 1 Spell
+H expect-known {scribe} Spell
+C expect-known {scribe} Spell
 C expect-count Scroll 0
 wait 12
 C expect-count Scroll 0
 H expect-count Scroll 0
 expect-instep 20
+always H assign {scribe} {scribe.owner}

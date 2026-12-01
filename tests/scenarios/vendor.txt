@@ -6,7 +6,8 @@
 # Passing: every step PASS: both copies show the same stock fingerprint before and after each deal
 #   (expect-same fingerprint), gold and inventory are in step after each deal (expect-instep), and the client's
 #   deal is checked by the host (no refusal; client METRICS refusals.received stays 0).
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 2
 H people
 H vendor-stock Oleg
@@ -30,3 +31,4 @@ expect-instep 30
 H vendor-stock Oleg
 C vendor-stock Oleg
 expect-same fingerprint
+always H assign {mine} {mine.owner}

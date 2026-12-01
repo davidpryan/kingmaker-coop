@@ -6,12 +6,13 @@
 #   Run after field-loot only if the area has a second filled container: an emptied one stays empty.
 # Passing: as "lootwin".
 H need trip
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 2
 H lootwin-stats reset
 C lootwin-stats reset
 H loot-stats reset
-C loot-chest 0
+C loot-chest {mine}
 wait 6
 C lootwin-window
 H lootwin-take near:0 any 1
@@ -36,3 +37,4 @@ H loot-stats
 C lootwin-stats
 H lootwin-stats
 expect-instep 30
+always H assign {mine} {mine.owner}

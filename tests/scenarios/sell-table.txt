@@ -6,7 +6,8 @@
 # Passing: every step PASS: while the item is on a copy's sell table the state check stays in step (no "Inventory:
 #   added ... to match the host" on the client, no item removed from the client while the host holds one on its
 #   table), and after the deal or the cancel both copies are in step again.
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 2
 C sell-put
 wait 5
@@ -20,3 +21,4 @@ expect-instep 10
 H sell-end cancel
 wait 3
 expect-instep 30
+always H assign {mine} {mine.owner}

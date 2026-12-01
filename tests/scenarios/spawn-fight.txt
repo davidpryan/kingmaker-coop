@@ -19,11 +19,13 @@
 #   client shows the enemy dead (state check in step); the host refuses the client's attack on the dead enemy
 #   (C refused); the body's loot, rolled separately on each copy when the unit was made, is the host's list on the
 #   client (take-all carried out by the host, in step afterwards; "loot-body" answers skip when the body is empty).
-H assign 0 C
+H pick mine 0
+H assign {mine} C
+H pick hosts 2|any owned H
 wait 2
 H unpause
 wait 2
-H spawn enemy near 0 dist 8
+H spawn enemy near {mine} dist 8
 wait 3
 C enter-stats
 H unpause
@@ -34,17 +36,17 @@ expect-same state
 H units
 C ids-expect-same 1
 C ids-stats
-C attack 0
+C attack {mine}
 wait 6
 H clog-count
 C clog-count lines
-H kill-enemy 2
+H kill-enemy {hosts}
 wait 4
 expect-instep 30
-C attack-dead 0
+C attack-dead {mine}
 wait 3
 C refused
-C loot-body 0
+C loot-body {mine}
 wait 6
 C take-all
 wait 6
@@ -52,3 +54,4 @@ expect-instep 30
 H rest
 wait 4
 expect-instep 30
+always H assign {mine} {mine.owner}

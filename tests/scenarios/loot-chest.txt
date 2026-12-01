@@ -9,24 +9,26 @@
 #   (expect-same id), the client's take-all is carried out by the host (no "found 0 in the host's loot" in the
 #   log), the party inventory and the shared stash are in step afterwards, and identified counts match
 #   (expect-same items).
-H assign 0 C
+H pick mine 0
+H assign {mine} C
+H pick hosts 2|any owned H
 wait 2
 H objects 30
 C objects 30
 expect-same ok 1
-H fill-container near 0
-C fill-container near 0
+H fill-container near {mine}
+C fill-container near {mine}
 expect-same id 1
-C loot-chest 0
+C loot-chest {mine}
 wait 6
 C stash
 C take-all
 wait 6
 expect-instep 30
-H fill-container near 2
-C fill-container near 2
+H fill-container near {hosts}
+C fill-container near {hosts}
 expect-same id 1
-H loot-chest 2
+H loot-chest {hosts}
 wait 6
 H take-all
 wait 6
@@ -36,3 +38,4 @@ C local-stats
 H ident
 C ident
 expect-same items 3
+always H assign {mine} {mine.owner}

@@ -10,7 +10,8 @@
 #   has "Co-op: turn-based: the host's initiative order sent in full".
 H tb-set on
 C tb-set on
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 10
 H tb-state
 C tb-state
@@ -22,3 +23,4 @@ C tb-state
 expect-same order 3
 H tb-set restore
 C tb-set restore
+always H assign {mine} {mine.owner}

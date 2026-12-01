@@ -8,10 +8,12 @@
 # Passing: every step PASS: both copies show the same cue after each answer (expect-same cue), the skill check's
 #   result comes from the host ("checks sent" on the host, "forced" on the client in dialog-state), the client's
 #   answer is carried out (as a request to the host), and the client METRICS dialog.outofstep stays 0.
-H assign 0 C
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
 wait 2
 H people
-H talk 1 now
+H talk {hosts} now
 wait 4
 H dialog-state
 C dialog-state
@@ -33,3 +35,4 @@ H end-dialog
 wait 3
 C dialog-state
 expect-instep 20
+always H assign {mine} {mine.owner}

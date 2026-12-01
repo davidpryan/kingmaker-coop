@@ -9,22 +9,25 @@
 #   and drops 0; the host refuses the client's attack on a dead enemy and the client sees the refusal (C refused).
 H need trip
 H need enemy
-H assign 0 C
+H pick mine 0
+H assign {mine} C
+H pick hosts 2|any owned H
 wait 2
 H units
-C attack 0
+C attack {mine}
 wait 8
 expect-instep 30
 H clog-count
 C clog-count lines
-H kill-enemy 2
+H kill-enemy {hosts}
 wait 4
 expect-instep 30
-C attack-dead 0
+C attack-dead {mine}
 wait 3
 C refused
-C loot-body 0
+C loot-body {mine}
 wait 6
 C take-all
 wait 6
 expect-instep 30
+always H assign {mine} {mine.owner}

@@ -7,7 +7,8 @@
 #   "Price of ...'s deal ...: (same)" on the host; after "C vendor-price set 2 Oleg" the client's purchase is made
 #   at the host's price (host log "the deal is made at the host's price", client log "the host made the deal with
 #   ... at its own price"), and gold is in step again afterwards (expect-instep, after the trade hold).
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 2
 H vendor-price Oleg
 C vendor-price Oleg
@@ -19,3 +20,4 @@ C buy
 wait 5
 expect-instep 30
 C vendor-price set 1 Oleg
+always H assign {mine} {mine.owner}

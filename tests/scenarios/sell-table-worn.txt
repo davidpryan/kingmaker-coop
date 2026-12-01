@@ -7,7 +7,8 @@
 # Passing: every step PASS. The client's log has "on the sell table, so left alone" and no "Co-op: took ... off ..."
 #   line; after the client's cancel the returned copy is removed ("Inventory: removed 1 x ...") and both copies are in
 #   step.
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 2
 C sell-put Dagger
 wait 2
@@ -19,3 +20,4 @@ C sell-end cancel
 wait 4
 C sell-expect-worn Dagger
 expect-instep 30
+always H assign {mine} {mine.owner}
