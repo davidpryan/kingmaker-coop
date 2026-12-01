@@ -2,8 +2,8 @@
 #   choices, such as a protection spell with one entry per energy type, or a class ability with variants) is cast
 #   on the host as the same variant and spends the same slot or resource.
 # features: spellcast
-# Needs: a save where party member 1 is controlled by the joined player and has a ready spell or a class ability
-#   with variants. Change the 1 to that member and "a" to a part of the VARIANT's blueprint name (it must be
+# Needs: a save where the party member the "pick" line names (#253: the scenario gives it to the joined player first and back to its owner at the end, also when a step skips the rest) has a ready spell or a class ability
+#   with variants. Change the pick line to that member (name or index, alternatives with |) and "a" to a part of the VARIANT's blueprint name (it must be
 #   castable on oneself or, with an enemy near, on an enemy). Switch "Spell casts keep metamagic" on (default) on
 #   both copies. Without such a spell or ability cast-variant answers "skip: ..." and the rest is SKIPped.
 # Passing: every step PASS. For a spellbook variant the spell-slots lines agree before and after the cast (both
@@ -11,12 +11,16 @@
 #   keys (scenario castcheck) show the ability's uses. Before this step the host refused the cast ("could not find
 #   ability"). The host's log has "Co-op: a relayed variant was rebuilt from this copy's own spell or ability"
 #   once. A line "Co-op: spell cast: ... was not done on this copy: <reason>" in the host's log is a failure.
-H spell-slots 1
-C spell-slots 1
+H pick caster Linzi|1
+H assign {caster} C
+wait 2
+H spell-slots {caster}
+C spell-slots {caster}
 expect-same slots
-C cast-variant 1 a
+C cast-variant {caster} a
 wait 6
-H spell-slots 1
-C spell-slots 1
+H spell-slots {caster}
+C spell-slots {caster}
 expect-same slots
 expect-instep 20
+always H assign {caster} {caster.owner}
