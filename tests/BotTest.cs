@@ -15,6 +15,9 @@ static class BotTest
 
     public static int Run()
     {
+        // #325: result files are cleaned of player names; forget those learned by earlier suites (players named "H" and
+        // "C" there would turn the scripts' role letters into aliases in these files)
+        LogScrub.Reset();
         string folder = TestTemp.New("bot");
         string auto = Path.Combine(folder, "autotest");
         Directory.CreateDirectory(auto);
@@ -56,6 +59,17 @@ static class BotTest
         int did = clientGame.BotDid.Count; run(10);
         Check(clientGame.BotDid.Count == did && File.ReadAllLines(Path.Combine(auto, "result-t2.txt")).Count(l => !l.StartsWith("METRICS")) == 2, "a finished run is not repeated");
         Check(result.Any(l => l.StartsWith("METRICS run host minutes=")) && result.Any(l => l.StartsWith("METRICS run client minutes=")), "every run ends with metrics lines for host and client (" + string.Join(" | ", result.Where(l => l.StartsWith("METRICS")).ToArray()) + ")");
+
+        // #325: the result and done files are cleaned of player names like the text logs (an answer naming a player)
+        LogScrub.Learn("Zebulonia");
+        File.WriteAllText(Path.Combine(auto, "run.txt"), "t3\nC greet Zebulonia\n");
+        run(30);
+        string r3File = Path.Combine(auto, "result-t3.txt");
+        string r3 = File.Exists(r3File) ? File.ReadAllText(r3File) : "";
+        string alias = RecordingNames.AliasOf("Zebulonia");
+        string done3 = string.Join("\n", Directory.GetFiles(auto, "done-t3-*.txt").Select(f => File.ReadAllText(f)).ToArray());
+        Check(r3.Contains("greet " + alias) && r3.IndexOf("zebulonia", StringComparison.OrdinalIgnoreCase) < 0 && done3.Length > 0 && done3.IndexOf("zebulonia", StringComparison.OrdinalIgnoreCase) < 0,
+            "#325: a player name in a step's answer is written as its alias in result-*.txt, and done-* hold none (" + r3.Split('\n').FirstOrDefault(l => l.Contains("greet")) + ")");
 
         // a new DLL on disk triggers a reload request
         File.WriteAllText(Path.Combine(folder, "KingmakerCoop.dll"), "v2 with more bytes");

@@ -918,13 +918,13 @@ namespace KingmakerCoop
                 {
                     Directory.CreateDirectory(_folder);
                     if (soakRun) SoakWriteResult(completed, summary, metrics);
-                    else File.WriteAllLines(Path.Combine(_folder, "result-" + _runId + ".txt"), new[] { summary }.Concat(heads).Concat(_results).Concat(metrics).ToArray());
+                    else File.WriteAllLines(Path.Combine(_folder, "result-" + _runId + ".txt"), LogScrub.CleanLines(new[] { summary }.Concat(heads).Concat(_results).Concat(metrics)));   // #325: no player names
                 }
                 catch (Exception ex) { _game.Log("BOT could not write the result file: " + ex.Message); }
             }
             if (soakRun) SoakEnd();
             Say(summary);
-            try { File.WriteAllText(Path.Combine(_folder, "done-" + _runId + "-" + _pid + ".txt"), summary); } catch (Exception) { }
+            try { File.WriteAllText(Path.Combine(_folder, "done-" + _runId + "-" + _pid + ".txt"), LogScrub.Clean(summary)); } catch (Exception) { }
             _runId = null; _role = Role.None; _phase = ""; _markScenario = null; _finishing = false;
             if (soakRun) SoakClear();
         }

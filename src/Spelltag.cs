@@ -132,6 +132,17 @@ namespace KingmakerCoop
         /// <summary>The text for "no spell" (an empty slot, no ConvertedFrom).</summary>
         public const string None = "-";
 
+        /// <summary>
+        /// #325: the reasons a tagged cast was not found are written for the host ("on the host", "the host's
+        /// character"). A joined copy replaying another player's cast (three or more players) fails to find it on
+        /// its own copy: there the same reason names "this copy". On the host (<paramref name="onHost"/>) unchanged.
+        /// </summary>
+        public static string WhereFound(string why, bool onHost)
+        {
+            if (onHost || string.IsNullOrEmpty(why)) return why;
+            return why.Replace("the host's ", "this copy's ").Replace(" on the host", " on this copy");
+        }
+
         /// <summary>True for a "spell:" tag; false for a bare book guid, an "item:" tag, "" or null.</summary>
         public static bool IsSpellTag(string spellbookField)
         {

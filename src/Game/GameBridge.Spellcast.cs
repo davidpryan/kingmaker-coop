@@ -196,8 +196,10 @@ namespace KingmakerCoop
             string why = _spellcastWhy;
             _spellcastWhy = null;
             if (why == null) return null;
+            bool onHost = Session != null && Session.Mode == SessionMode.Host;
+            why = Spelltag.WhereFound(why, onHost);   // #325: a joined copy replaying another player's cast names itself
             Once("spellcast-refused-" + why, "Co-op: spell cast: " + unit.CharacterName + "'s tagged cast of " + abilityGuid + " (metamagic, variant or conversion) was not done on this copy: " + why + " (said once per reason)");
-            return unit.CharacterName + " cannot cast that on the host: " + why;
+            return unit.CharacterName + " cannot cast that " + (onHost ? "on the host" : "on this copy") + ": " + why;
         }
 
         /// <summary>

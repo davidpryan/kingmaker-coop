@@ -2980,6 +2980,7 @@ static class SaveHoldTest {
             int iTrade = hg.GameMessages.FindIndex(g => g.Contains(":trade:")), iPower = hg.GameMessages.FindIndex(g => g.Contains("guid=power")), iExit = hg.GameMessages.FindIndex(g => g.Contains(":exit:"));
             Check(iTrade >= 0 && iTrade < iPower && iPower < iExit, "the requests are replayed in the order they were made (deal " + iTrade + ", toggle " + iPower + ", exit " + iExit + ")");
             Check(host.HeldReplayed == heldBefore + 5 && host.HeldWhileSavingCount == 0, "five held messages replayed, nothing stays held (" + (host.HeldReplayed - heldBefore) + ")");
+            Check(hg.Logs.Any(l => l.StartsWith("Co-op: held 5 order(s) from ") && l.Contains("replayed 5") && !l.Contains("dropped")), "#325: the episode's log line counts a replaced toggle once: held 5, replayed 5 (" + hg.Logs.LastOrDefault(l => l.StartsWith("Co-op: held ")) + ")");
 
             // 3d2. #146 (PR #168) with #106: an item use from the inventory window is a request too (#224)
             hg.GameMessages.Clear();

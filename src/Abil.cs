@@ -94,6 +94,23 @@ namespace KingmakerCoop
             return parts.Count == 0 ? None : string.Join(", ", parts.ToArray());
         }
 
+        /// <summary>#325: joined copy: a unit the host named that this copy cannot find is looked for this long, then its line goes.</summary>
+        public const double GoneSeconds = 60;
+
+        /// <summary>
+        /// #325: joined copy, once per wanted line and look: true when the line's unit has not been found here for
+        /// GoneSeconds (the caller drops the line). `missingSince` holds when each id was first missed; a found unit
+        /// leaves it, so a unit that comes back starts afresh. The caller removes the id from it when it drops the line.
+        /// </summary>
+        public static bool GoneTooLong(IDictionary<string, double> missingSince, string id, bool found, double now)
+        {
+            if (missingSince == null || id == null) return false;
+            if (found) { missingSince.Remove(id); return false; }
+            double since;
+            if (!missingSince.TryGetValue(id, out since)) { missingSince[id] = now; return false; }
+            return now - since >= GoneSeconds;
+        }
+
         /// <summary>The state check's value for a line.</summary>
         public static string KeyValue(string line) { return string.IsNullOrEmpty(line) ? None : line; }
     }

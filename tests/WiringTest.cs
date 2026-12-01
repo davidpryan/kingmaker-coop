@@ -722,10 +722,36 @@ static class WiringTest
     public static int Run()
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        try { Units(); Repo(Repo()); }
+        try { Units(); HeldNames(); Repo(Repo()); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine((failed == 0 ? "WIRING PASSED" : "WIRING: " + failed + " FAILED") + " (" + watch.ElapsedMilliseconds + " ms)");
         return failed;
+    }
+
+    /// <summary>
+    /// #325: every request the host holds while saving (Session.HeldGameTopics) has its own name in its refusals
+    /// (Session.HeldRequestName), not the fallback "request": a hand merge that drops one would leave the player
+    /// with "request not done". Read by reflection; the two tables are private to Session.
+    /// </summary>
+    static void HeldNames()
+    {
+        var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+        var field = typeof(KingmakerCoop.Session).GetField("HeldGameTopics", flags);
+        var topics = field == null ? null : field.GetValue(null) as IDictionary<string, bool>;
+        Check(topics != null && topics.Count >= 10, "9. Session.HeldGameTopics is found (" + (topics == null ? "missing" : topics.Count + " topics") + ")");
+        if (topics == null) return;
+        Check(KingmakerCoop.Session.NotInGameAnswer("no.such.topic").StartsWith("request not done", StringComparison.Ordinal), "9. (an unknown topic gets the fallback name 'request')");
+        var missing = new List<string>(); var seen = new Dictionary<string, string>(); var twice = new List<string>();
+        foreach (string topic in topics.Keys)
+        {
+            string answer = KingmakerCoop.Session.NotInGameAnswer(topic);
+            string name = answer.Substring(0, Math.Max(0, answer.IndexOf(" not done", StringComparison.Ordinal)));
+            if (name == "" || name == "request") missing.Add(topic);
+            else if (seen.ContainsKey(name)) twice.Add(topic + " and " + seen[name] + " both '" + name + "'");
+            else seen[name] = topic;
+        }
+        Check(missing.Count == 0 && twice.Count == 0, "9. every held request topic has its own name in HeldRequestName (" + topics.Count + " topics): "
+            + string.Join(" | ", missing.Select(m => m + " falls back to 'request'").Concat(twice).ToArray()));
     }
 
     static void Units()
