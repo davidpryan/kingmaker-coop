@@ -1336,7 +1336,10 @@ namespace KingmakerCoop
                     _game.Log(player.Name + " asked for a fresh save");
                     _lastResync[player.Id] = _now;
                     StoryResyncs++;
-                    if (TrySendReadySave(player.Name, player.Id, "asked for a save")) break;
+                    // #284: a save asked for because of something that is not story (a unit only one copy has) must
+                    // be made now: the one kept ready is reused while the story is unchanged and predates that unit.
+                    if (m.Text != FreshSaveAsk && TrySendReadySave(player.Name, player.Id, "asked for a save")) break;
+                    if (m.Text == FreshSaveAsk) _game.Log("Co-op: " + player.Name + " asked for a freshly made save (not the one kept ready)");
                     RequestHandoff(player.Name + " asked to resync");
                     if (m.Urgent) { _newcomerWaiting = true; _needSave.Add(player.Id); }   // cannot play on: an existing save of this session beats waiting for a fight to end
                     break;
@@ -1528,6 +1531,7 @@ namespace KingmakerCoop
                             _loadTimingDue = true;   // #259
                             SaveNotice = "Loading the host's save..."; SavesLoaded++;
                             _loadingHostSave = true; _loadSeenOut = false; _loadStartedAt = _now;
+                            OneSidedSaveLoaded();   // #284
                         }
                         else
                         {
@@ -2400,18 +2404,24 @@ namespace KingmakerCoop
         }
 
         /// <summary>Client: ask the host for its save now, without trying a catch-up first.</summary>
-        public void SendResync(bool stuck = false, bool byHand = false)
+        public void SendResync(bool stuck = false, bool byHand = false) { SendResync(stuck, byHand, false); }
+
+        /// <summary>Resync message text (#284): the host makes a fresh save instead of sending the one kept ready.</summary>
+        public const string FreshSaveAsk = "fresh";
+
+        bool SendResync(bool stuck, bool byHand, bool fresh)
         {
-            if (Mode != SessionMode.Client || !_welcomed) return;
-            if (SaveAskStopped(byHand)) return;
-            if (!stuck && !Guards.Allow("save.ask")) { SaveNotice = "Not asking for the host's save again yet: it was asked for too often (guard)."; return; }
+            if (Mode != SessionMode.Client || !_welcomed) return false;
+            if (SaveAskStopped(byHand)) return false;
+            if (!stuck && !Guards.Allow("save.ask")) { SaveNotice = "Not asking for the host's save again yet: it was asked for too often (guard)."; return false; }
             if (_catchUp != CatchUpPhase.Idle) { _catchUp = CatchUpPhase.Idle; _game.Log("Co-op: catch-up abandoned; asking for the host's save instead"); }
-            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync, Urgent = stuck }));
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync, Urgent = stuck, Text = fresh ? FreshSaveAsk : "" }));
             SaveNotice = "Asked the host for a fresh save...";
             // Fix (thread "phases"): the automatic story check did not know about this request and could ask for a
             // second save while the first was still being made ("one save asked for twice"). Now both wait the same.
             _resyncAnswerDue = _now + ResyncAnswerSeconds;
             RefreshPhase();
+            return true;
         }
 
         // ---------------------------------------------------------------- belongings
@@ -4571,6 +4581,7 @@ namespace KingmakerCoop
             _readySaving = false; _readyAsked = false; _readySkipSaid = false; _readyDueAt = -1; _readyAt = -1; _readyPath = null; _readyStory = null; _savingStory = null; _quietCasting.Clear();
             CatchUpsAsked = CatchUpsApplied = CatchUpsFixed = CatchUpFallbacks = ReadySavesMade = ReadySavesSent = DiffReportsWritten = 0;
             OneSidedSaves = 0; _oneSidedSaveAt = -100000; _oneSidedStopSaid = false;   // #194
+            _oneSidedAskedFor = null; _oneSidedNotFixed.Clear(); _oneSidedNotFixedSaid.Clear();   // #284
         }
 
         // ---- what the other copies are doing (thread "activity", issue #55 step 1)
@@ -5067,6 +5078,17 @@ namespace KingmakerCoop
         bool OneSidedLastResort(string why)
         {
             if (_catchUpStill == null || !_catchUpStill.Contains(OneSidedKey) || !FeatureSwitches.On(FeatureSwitches.Onesided) || !AutoLoadSaves) return false;
+            string value; if (_lastMyDigest == null || !_lastMyDigest.TryGetValue(OneSidedKey, out value)) value = "?";
+            // #284: a unit that a load of the host's save has already left one-sided is not worth another load: said
+            // once, then left alone (the game layer excuses it from then on, so the state check stops counting it).
+            List<string> ids = OneSidedIds(_lastMyDigest);
+            if (ids.Count > 0 && ids.All(_oneSidedNotFixed.Contains))
+            {
+                string set = string.Join(",", ids.ToArray());
+                if (_oneSidedNotFixedSaid.Add(set))
+                    _game.Log("Co-op: a unit only one copy has (" + value + ") was still there after loading the host's save for it; a save cannot mend it, so none is asked for again (press 'Out of step?' if it matters)");
+                return true;
+            }
             if (!Onesided.MaySave(OneSidedSaves, MaxOneSidedSaves, _now, _oneSidedSaveAt, OneSidedSaveGapSeconds) || SaveStoreProblem != null || _incomingSave != null)
             {
                 if (!_oneSidedStopSaid && OneSidedSaves >= MaxOneSidedSaves)
@@ -5076,12 +5098,40 @@ namespace KingmakerCoop
                 }
                 return false;
             }
+            // A freshly made save (#284): the one kept ready predates the unit when only non-story values changed since.
+            if (!SendResync(false, false, true)) return false;
             OneSidedSaves++; _oneSidedSaveAt = _now;
-            string value; if (_lastMyDigest == null || !_lastMyDigest.TryGetValue(OneSidedKey, out value)) value = "?";
+            _oneSidedAskedFor = ids;
             _game.Log("Co-op: a unit that only one copy has is still there after catching up (" + value + "); asking for the host's save (" + OneSidedSaves + " of " + MaxOneSidedSaves + " for this reason)");
             RecoverReport("a save was asked for: a unit only one copy has outlasted a catch-up (" + value + ")", _lastHostDigest, _lastMyDigest);
-            SendResync(false);
             return true;
+        }
+
+        /// <summary>Report-only digest key (#284): the keys ("host:id" / "here:id") of the one-sided units that count now, comma-separated.</summary>
+        public const string OneSidedIdsKey = "info.units.oneSidedIds";
+        List<string> _oneSidedAskedFor;
+        readonly HashSet<string> _oneSidedNotFixed = new HashSet<string>();
+        readonly HashSet<string> _oneSidedNotFixedSaid = new HashSet<string>();
+
+        /// <summary>
+        /// Client (#284): the units ("host:id" / "here:id") a load of the host's save was made for. If one of them
+        /// is one-sided again afterwards, a save cannot mend it: the game layer excuses it, and no save is asked for it.
+        /// </summary>
+        public ICollection<string> OneSidedNotFixedBySave { get { return _oneSidedNotFixed; } }
+
+        static List<string> OneSidedIds(Dictionary<string, string> digest)
+        {
+            string ids;
+            if (digest == null || !digest.TryGetValue(OneSidedIdsKey, out ids) || string.IsNullOrEmpty(ids)) return new List<string>();
+            return ids.Split(',').Where(x => x != "").Distinct().ToList();
+        }
+
+        /// <summary>The host's save is being loaded: the units it was asked for are now the ones a load was tried for.</summary>
+        void OneSidedSaveLoaded()
+        {
+            if (_oneSidedAskedFor == null) return;
+            foreach (string id in _oneSidedAskedFor) _oneSidedNotFixed.Add(id);
+            _oneSidedAskedFor = null;
         }
 
         bool AutoCatchUpBusy()

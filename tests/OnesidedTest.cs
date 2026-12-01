@@ -4,7 +4,7 @@ using System.Threading;
 using System.Collections.Generic;
 using KingmakerCoop;
 
-/// <summary>Thread "onesided" (issue #194): a living unit that only one copy has counts in the state check once it has lasted; catch-up first, the host's save last. TCP port 48930.</summary>
+/// <summary>Thread "onesided" (issue #194): a living unit that only one copy has counts in the state check once it has lasted; catch-up first, the host's save last. TCP ports 48930, 48931.</summary>
 static class OnesidedTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[onesided] " + what); if (!ok) failed++; }
@@ -12,7 +12,7 @@ static class OnesidedTest {
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
 
     public static int Run() {
-        try { Rules(); Flow(48930); }
+        try { Rules(); Flow(48930); NotFixed(48931); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.Onesided, true); }
         Console.WriteLine(failed == 0 ? "ONESIDED PASSED" : "ONESIDED: " + failed + " FAILED");
@@ -84,6 +84,19 @@ static class OnesidedTest {
         o.Observe(61, true, L(U("z", false, "Ghost")));
         Check(o.Count == 0 && o.Waiting == 1, "and the settle time starts afresh afterwards");
 
+        // #284: a unit a load of the host's save was made for, one-sided again: excused (never counts), named in the note
+        o = new Onesided { NotFixedBySave = new HashSet<string> { "host:k1" } };
+        for (double t = 0; t <= 30; t += 1) o.Observe(t, true, L(U("k1", true, "Kobold"), U("k2", true, "Wolf"), U("k1", false, "Rat")));
+        Check(o.Count == 2 && o.Excused == 1 && o.Value == "2 (here only: Rat, host only: Wolf)" && o.Note == "host only: Kobold (" + Onesided.NotFixedExcuse + ")"
+            && o.NotFixedNow.SequenceEqual(new[] { "host:k1" }) && !o.Counted.Contains("host:k1"),
+            "#284: a unit a save load did not fix is excused and named; another unit, or the same id on the other copy, still counts (" + o.Value + " / " + o.Note + ")");
+        o.NotFixedBySave = null; o.Observe(31, true, L(U("k1", true, "Kobold")));
+        Check(o.NotFixedNow.Count == 0 && o.Excused == 0, "without the list nothing is excused for it");
+
+        var fresh = KingmakerCoop.Net.Protocol.Decode(KingmakerCoop.Net.Protocol.Encode(new KingmakerCoop.Net.Message { Type = KingmakerCoop.Net.MsgType.Resync, Text = Session.FreshSaveAsk }));
+        var plain = KingmakerCoop.Net.Protocol.Decode(KingmakerCoop.Net.Protocol.Encode(new KingmakerCoop.Net.Message { Type = KingmakerCoop.Net.MsgType.Resync, Urgent = true }));
+        Check(fresh.Text == Session.FreshSaveAsk && !fresh.Urgent && plain.Text == "" && plain.Urgent, "#284: a resync can ask for a fresh save; one without it reads as before");
+
         Check(Onesided.MaySave(0, 2, 100, -100000, 600) && Onesided.MaySave(1, 2, 700, 100, 600) && !Onesided.MaySave(1, 2, 699, 100, 600) && !Onesided.MaySave(2, 2, 100000, 100, 600), "last resort: twice a session at most, ten minutes apart");
         Check(FeatureSwitches.Find(FeatureSwitches.Onesided) != null && FeatureSwitches.Find(FeatureSwitches.Onesided).Side == "client" && FeatureSwitches.On(FeatureSwitches.Onesided), "the switch 'onesided' exists (client, on)");
         FeatureSwitches.Set(FeatureSwitches.Onesided, false);
@@ -151,6 +164,44 @@ static class OnesidedTest {
         Fast(40, host, c);
         Check(c.OneSidedSaves == 2 && cg.Loads == loads + 2 && cg.Logs.Count(l => l.Contains("not loading again by itself for this")) == 1, "twice a session at most: said once, no third load");
 
+        host.Stop(); c.Stop();
+    }
+
+    /// <summary>#284: the save asked for a one-sided unit is made fresh (not the one kept ready, which predates the unit);
+    /// a unit that load did not fix gets no second save, said once; another unit still may.</summary>
+    static void NotFixed(int port)
+    {
+        var hg = new RecoverFakeGame("os2-host"); var cg = new RecoverFakeGame("os2-c");
+        var host = new Session(hg); var c = new Session(cg);
+        host.ReadySaveMinutes = 0.5; c.AutoCatchUpGapSeconds = 0; c.OneSidedSaveGapSeconds = 0;
+        host.StartHost(port, "Hosty"); c.Join("127.0.0.1", port, "Cleo");
+        Until(() => c.Welcomed, 20, host, c);
+        hg.Digest[Session.OneSidedKey] = "0"; cg.Digest[Session.OneSidedKey] = "0";
+        Until(() => host.ReadySavesMade == 1, 60, host, c);
+        Fast(4, host, c);
+        Check(host.ReadySavesMade == 1 && c.LastStateCheck.StartsWith("State check: in step"), "a save is kept ready and both copies are in step (" + c.LastStateCheck + ")");
+
+        cg.StubbornCatchUp = true;
+        const string ghost = "1 (host only: Kobold)";
+        cg.Digest[Session.OneSidedKey] = ghost; cg.Digest[Session.OneSidedIdsKey] = "host:k1";
+        int loads = cg.Loads, saves = hg.SavesStarted;
+        Until(() => c.OneSidedSaves == 1 && cg.Loads > loads, 150, host, c);
+        Check(c.OneSidedSaves == 1 && cg.Loads == loads + 1 && hg.SavesStarted == saves + 1 && host.ReadySavesSent == 0
+            && hg.Logs.Any(l => l.Contains("Cleo asked for a freshly made save (not the one kept ready)")) && !hg.Logs.Any(l => l.Contains("sending the one kept ready")),
+            "#284: the save asked for a one-sided unit is made fresh, not the one kept ready (" + (hg.SavesStarted - saves) + " new, " + host.ReadySavesSent + " kept sent)");
+        Check(c.OneSidedNotFixedBySave.Contains("host:k1"), "the unit is known as one a save load was made for");
+
+        // still there after the load: no second save for it, said once, although the gap and the cap would allow one
+        cg.Digest[Session.OneSidedKey] = ghost; cg.Digest[Session.OneSidedIdsKey] = "host:k1";
+        Until(() => cg.Logs.Any(l => l.Contains("a save cannot mend it")), 150, host, c);
+        Fast(60, host, c);
+        Check(c.OneSidedSaves == 1 && cg.Loads == loads + 1 && cg.Logs.Count(l => l.Contains("a save cannot mend it")) == 1 && !cg.Logs.Any(l => l.Contains("not reloading by itself") && l.Contains("units.oneSided")),
+            "#284: a unit a save load did not fix: no second save, said once, and not the 'not reloading' line every time (" + c.OneSidedSaves + " saves)");
+
+        // another unit: a save may still be asked for it
+        cg.Digest[Session.OneSidedKey] = "1 (host only: Wolf)"; cg.Digest[Session.OneSidedIdsKey] = "host:k2";
+        Until(() => c.OneSidedSaves == 2 && cg.Loads > loads + 1, 150, host, c);
+        Check(c.OneSidedSaves == 2 && cg.Loads == loads + 2, "another unit still gets its save (" + c.OneSidedSaves + ")");
         host.Stop(); c.Stop();
     }
 }
