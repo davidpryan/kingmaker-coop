@@ -27,7 +27,9 @@ namespace KingmakerCoop
     // Behind the switch "mappawn" (a joined copy only, display only): this copy's marker is put where the host's is.
     // Only the marker's transform is set (what GlobalMapRules.UpdatePawnPosition does with it); this copy's own
     // map state (GlobalMapState.PartyPosition, TravelData, MilesTravelled) is not touched, and the host's save on
-    // arrival puts everything in its place.
+    // arrival puts everything in its place. The marker's position is also what the game's LocationRevealController
+    // reads for its reveal rolls; on a joined copy that controller is skipped (#263, LocalMapRevealPrefix in the
+    // "local rolls" hooks), so the moved marker reveals nothing here.
     // Members read (2.1.7b, from the member lists and IL; nothing of this part has run in the game):
     // GlobalMapRules.Instance / .State (static) / .PartyInTravel / .Pawn (public field, GlobalMapPawn) /
     // .GetEdgeObject(BlueprintMapEdge) (throws for an unknown edge) / .GetLocationObject(BlueprintLocation);

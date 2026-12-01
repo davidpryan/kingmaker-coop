@@ -211,6 +211,11 @@ class Main {
         var badOwner = m.Entries.Where(e => e.Owner != HookOwners.Core && FeatureSwitches.Find(e.Owner) == null).Select(e => e.Owner + " " + e.Key).ToList();
         Check(badOwner.Count == 0 && m.Entries.Where(e => e.Kind == "H").All(e => e.Sig != "-" || e.Quiet), "each line's owner is core or a switch; every non-quiet hook is in the list's game " + string.Join("; ", badOwner.ToArray()));
         Check(m.Entries.Count(e => e.Kind == "A") > 0 && m.Entries.Where(e => e.Kind == "A").All(e => e.Owner == "autonomy" && e.Quiet), "the autonomy loop's rule overrides are listed (quiet, owner autonomy)");
+        // #263: a joined copy's world-map reveal rolls are skipped whatever "mappawn" says: the hook is core, in the local-rolls group, and listed
+        var reveal = hooks.Where(s => s.Prefix == "LocalMapRevealPrefix").ToList();
+        var revealLine = m.Entries.FirstOrDefault(e => e.Kind == "H" && e.Key == "Kingmaker.Controllers.GlobalMap.LocationRevealController::Tick()");
+        Check(reveal.Count == 1 && reveal[0].Owner == HookOwners.Core && revealLine != null && revealLine.Owner == HookOwners.Core && !revealLine.Quiet,
+            "#263: LocationRevealController.Tick() is hooked once by LocalMapRevealPrefix, owned by core (not mappawn), not quiet (" + reveal.Count + ", " + (revealLine != null ? revealLine.Owner : "not in the list") + ")");
     }
 
     static Type Find(string asm, string name)
