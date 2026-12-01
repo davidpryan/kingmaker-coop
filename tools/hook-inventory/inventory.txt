@@ -168,15 +168,15 @@ lookup | turns       | GameBridge.Turns.cs:80        | TurnBased.Controllers.Com
 lookup | turns       | GameBridge.Turns.cs:81        | TurnBased.Controllers.CombatController+TBUnitInfo::InitiativeOverride | TbInfoOverride                        | yes
 lookup | turns       | GameBridge.Turns.cs:82        | TurnBased.Controllers.CombatController+TBUnitInfo::InitiativeSequence | TbInfoSequence                        | yes
 lookup | vendorstock | GameBridge.Vendor.cs:308      | Kingmaker.UI.Vendor.VendorUI::UpdatePlayerMoneyAndInventoryWeight | money                                 | yes
-lookup | core        | GameBridge.cs:1282            | UnitProgressionData::Experience                                 | ExperienceSetter                      | yes
-lookup | core        | GameBridge.cs:1919            | Kingmaker.Controllers.Dialog.DialogController::StartDialog      | StartDialogExact                      | yes
-lookup | core        | GameBridge.cs:2031            | LevelUpController::m_PlanChanged                                | PlanChangedField                      | yes
-lookup | core        | GameBridge.cs:2200            | =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Kingmaker.Dungeon.Units.UnitPartImportableCompanion | ImportableCompanionType               | yes
-lookup | core        | GameBridge.cs:2202            | UnitDescriptor::Get()                                           | ImportableCompanionGet                | yes
-lookup | core        | GameBridge.cs:2203            | =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Levels    | ImportableCompanionLevels             | yes
-lookup | core        | GameBridge.cs:2277            | SaveManager::m_SavePath                                         | SavePathField                         | yes
-lookup | core        | GameBridge.cs:2430            | Kingmaker.UI.GlobalMap.Teleport.TeleportModel::m_Destination    | TeleportDestination                   | yes
-lookup | core        | GameBridge.cs:3541            | Kingmaker.UnitLogic.Parts.UnitPartInteractions::m_Interactions  | InteractionsField                     | yes
+lookup | core        | GameBridge.cs:1305            | UnitProgressionData::Experience                                 | ExperienceSetter                      | yes
+lookup | core        | GameBridge.cs:1942            | Kingmaker.Controllers.Dialog.DialogController::StartDialog      | StartDialogExact                      | yes
+lookup | core        | GameBridge.cs:2054            | LevelUpController::m_PlanChanged                                | PlanChangedField                      | yes
+lookup | core        | GameBridge.cs:2228            | =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Kingmaker.Dungeon.Units.UnitPartImportableCompanion | ImportableCompanionType               | yes
+lookup | core        | GameBridge.cs:2230            | UnitDescriptor::Get()                                           | ImportableCompanionGet                | yes
+lookup | core        | GameBridge.cs:2231            | =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Levels    | ImportableCompanionLevels             | yes
+lookup | core        | GameBridge.cs:2305            | SaveManager::m_SavePath                                         | SavePathField                         | yes
+lookup | core        | GameBridge.cs:2458            | Kingmaker.UI.GlobalMap.Teleport.TeleportModel::m_Destination    | TeleportDestination                   | yes
+lookup | core        | GameBridge.cs:3569            | Kingmaker.UnitLogic.Parts.UnitPartInteractions::m_Interactions  | InteractionsField                     | yes
 lookup | toggles     | Main.cs:180                   | Kingmaker.UI.ActionBar.QuickBarButton+<>c__DisplayClass20_0::<>c__DisplayClass20_0 | togglesQuickBar                       | yes
 lookup | core        | Main.cs:301                   | Hooks::AutonomyRulePrefix                                       | prefix                                | skipped: not a game type (Hooks is not in the game's Managed folder)
 lookup | core        | Main.cs:305                   | (dynamic)::OnTrigger(RulebookEventContext)                      | own                                   | skipped: the receiver is not a type the source names (dynamic)
