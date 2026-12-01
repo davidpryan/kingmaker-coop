@@ -7181,6 +7181,8 @@ namespace KingmakerCoop
         public const string CastFix = "castfix";
         /// <summary>Thread "clog" (#91): the host's attack, damage, healing, save and skill-check results in the joined players' combat log.</summary>
         public const string Clog = "clog";
+        /// <summary>Steps 2-3 of #41: a joined copy holds back its own attack line and floating attack/save texts (its dice, which the host ignores) while the host's results arrive.</summary>
+        public const string ClogQuiet = "clogquiet";
         /// <summary>Thread "spellcast" (#163, step 2 of #16): relayed spell casts name their metamagic, and the replaying copy casts its own matching spell.</summary>
         public const string SpellCast = "spellcast";
         /// <summary>Thread "spellprep" (#198, step 1 of #15): a joined player's prepared spells are sent to the host and compared there (report only).</summary>
@@ -7268,7 +7270,8 @@ namespace KingmakerCoop
             F(CopyItem, "Copy scrolls and recipes on the host", "both", "a scroll you copy into a spellbook, or a recipe you learn, is copied by the host's game and the learned spell is sent back, so it survives the host's saves and the scroll is used up once; off: copied on your copy only as before (lost with the host's next save)"),
             F(PartyMemory, "Remember who controls whom", "host", "the host keeps a small file per campaign of which player had which characters, and gives them back when that player joins a later session; off: forgotten when hosting stops"),
             F(CastCheck, "Compare spell slots and ability uses", "both", "the state check also lists, per party member, ability uses left, spell slots and known spells that differ from the host's (report only: nothing is corrected or reloaded); off: not compared"),
-            F(Clog, "Host's combat log", "both", "the host's attack, damage, healing, saving-throw and skill-check results are written into the joined players' combat log, marked 'on the host' (display only); off: not sent and not written"),
+            F(Clog, "Host's combat log", "both", "the host's attack, damage, healing, saving-throw and skill-check results are written into the joined players' combat log, marked 'on the host', with the host's damage and healing numbers over the units (display only); off: not sent and not written"),
+            F(ClogQuiet, "Hide your own dice in the combat log", "client", "while the host's combat results arrive (needs 'Host's combat log' on both copies), your copy's own attack lines and its floating miss and saving-throw texts, rolled with dice the host ignores, are not shown, and the host's misses are shown over the units instead (display only); off: both are shown"),
             F(SpellCast, "Spell casts keep metamagic", "both", "a spell cast with metamagic (Empowered, Quickened, ...) is cast on the host with the same metamagic and spends the same prepared slot; off: the host casts the plain spell as before"),
             F(SpellPrep, "Spell preparation goes to the host", "both", "what you prepare for your own characters in the spellbook window (memorize, forget, move, metamagic spells written) is sent to the host, which compares it with its own copy and logs the difference; off: not sent and not compared (and never applied)"),
             F(ItemAnswers, "Explain refused item use", "both", "an item use from the inventory window that the host does not carry out (not your character, no such item left, in combat, the game said no) is answered on the asker's screen, and a use for another player's character is explained at once and not sent; off: dropped with a log line on the host only"),

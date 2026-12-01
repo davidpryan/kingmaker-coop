@@ -21,6 +21,18 @@ namespace KingmakerCoop
     // reads finished rules, the client only adds log lines. The client's own attack lines stay for now (step 3 of #41
     // removes them), which is why the host's lines end with "on the host". Switch "clog" (both sides, default on).
     // The entry, the batch text, the cap and the wording are in src/Clog.cs. Nothing here has run in the game.
+    //
+    // Steps 2 and 3 of #41. Step 2 (switch "clog"): a joined copy also puts the host's damage and healing numbers over
+    // the target, through the target's own CombatTextManager.AddCombatText(text, color, shake, sprite) (public in
+    // 2.1.7b), with the colours and the "Show damage" option the game itself uses (UIRoot.DamageColorEnemy/Ally,
+    // UIRoot.HealColor, SettingsRoot.Instance.ShowDamageOnCombatText read as CombatTextManager.SettingForbids does);
+    // only while this copy's own damage and healing rules are skipped (else the game shows its own: no double numbers).
+    // A unit's manager is found with FindObjectsOfType<CombatTextManager>() and GetSubscribingUnit(), kept in a map
+    // that is rebuilt on a miss at most once a second. Step 3 (switch "clogquiet", client): prefixes in Main.cs on
+    // BattleLogManager.HandleAttackHitRoll, CombatTextManager.HandleAttackHitRoll (the floating "miss") and
+    // CombatTextManager.OnEventDidTrigger(RuleSavingThrow) hold back this copy's own texts while the host is heard
+    // from (ClogGate: a batch, or the host's heartbeat, an empty batch every 10 s, within 25 s); the host's misses
+    // are then shown over the target instead. A host without this sends no heartbeat, so its players keep their lines.
     public partial class GameBridge
     {
         readonly ClogQueue _clogQueue = new ClogQueue();
@@ -29,7 +41,26 @@ namespace KingmakerCoop
         /// (its own count, from the batches), entries left out here (another area, an unknown kind).</summary>
         int _clogSent, _clogBatches, _clogEntries, _clogLines, _clogHostDrops, _clogLeftOut;
         readonly Dictionary<string, int> _clogSkillCounts = new Dictionary<string, int>();
-        float _clogSkillSaidAt;
+        float _clogSkillSaidAt, _clogSentAt = -100f;
+        /// <summary>Client, step 2: floating texts shown, and left out (no unit here, no text manager found, the unit
+        /// off screen, the game's option says no).</summary>
+        int _clogTexts, _clogTextsNoUnit, _clogTextsNoManager, _clogTextsOffScreen, _clogTextsOption;
+        /// <summary>Client, step 3: whether the host is sending (see ClogGate). Static: the prefixes in Main.cs ask it.</summary>
+        static readonly ClogGate _clogGate = new ClogGate();
+        /// <summary>Set by Main: the three step-3 prefixes are installed.</summary>
+        public static bool ClogLogAttackHooked, ClogTextAttackHooked, ClogTextSaveHooked;
+
+        static bool ClogQuietOn { get { return FeatureSwitches.On(FeatureSwitches.Clog) && FeatureSwitches.On(FeatureSwitches.ClogQuiet); } }
+
+        /// <summary>
+        /// Step 3, asked by the prefixes in Main.cs: true when this copy's own attack line (<paramref name="logLine"/>)
+        /// or floating attack/save text is held back: a joined copy whose host decides outcomes, both switches on, and
+        /// the host heard from lately. Counts what it holds back and what it lets through.
+        /// </summary>
+        public static bool ClogHidesLocal(bool logLine)
+        {
+            return _clogGate.Hides(Time.realtimeSinceStartup, Main.HostDecidesOutcomes && ClogQuietOn, logLine);
+        }
 
         bool ClogHostActive
         {
@@ -190,7 +221,83 @@ namespace KingmakerCoop
             UnitEntityData unit = FindUnit(id);
             return unit == null ? "" : unit.CharacterName;
         }
+        /// <summary>
+        /// Step 3: the target's text manager for the units of this area. A map from unit to manager, rebuilt from
+        /// FindObjectsOfType when a unit is not in it (at most once a second). A nested class, so the game type stays
+        /// out of GameBridge's own fields (tools/coretypes).
+        /// </summary>
+        sealed class ClogTextManagers
+        {
+            readonly Dictionary<UnitEntityData, Kingmaker.UI.CombatText.CombatTextManager> _byUnit = new Dictionary<UnitEntityData, Kingmaker.UI.CombatText.CombatTextManager>();
+            float _builtAt = -100f;
+
+            public Kingmaker.UI.CombatText.CombatTextManager For(UnitEntityData unit, float now)
+            {
+                Kingmaker.UI.CombatText.CombatTextManager m;
+                if (_byUnit.TryGetValue(unit, out m) && m != null && m.GetSubscribingUnit() == unit) return m;
+                if (now - _builtAt < 1f) return null;
+                _builtAt = now;
+                _byUnit.Clear();
+                foreach (Kingmaker.UI.CombatText.CombatTextManager each in UnityEngine.Object.FindObjectsOfType<Kingmaker.UI.CombatText.CombatTextManager>())
+                {
+                    UnitEntityData u = each == null ? null : each.GetSubscribingUnit();
+                    if (u != null) _byUnit[u] = each;
+                }
+                return _byUnit.TryGetValue(unit, out m) ? m : null;
+            }
+        }
+        ClogTextManagers _clogManagers;
+
+        /// <summary>
+        /// Step 2: the host's number (or, with step 3 holding back this copy's own, its "miss") over the target. Only
+        /// what this copy does not show itself: damage while its damage rules are skipped, healing while its healing
+        /// rules are skipped, misses while its own floating attack texts are held back.
+        /// </summary>
+        void ClogFloatText(ClogEntry e)
+        {
+            char kind = ClogFloat.KindOf(e);
+            if (kind == ClogFloat.None) return;
+            bool mine = kind == ClogFloat.Number ? OutcomeDamageHooked && Main.HostDecidesOutcomes
+                : kind == ClogFloat.Healed ? OutcomeHealHooked && Main.HostDecidesOutcomes
+                : ClogTextAttackHooked && Main.HostDecidesOutcomes && ClogQuietOn;
+            if (!mine) return;
+            UnitEntityData target = FindUnit(e.To);
+            if (target == null) { _clogTextsNoUnit++; return; }
+            if (_clogManagers == null) _clogManagers = new ClogTextManagers();
+            Kingmaker.UI.CombatText.CombatTextManager m = _clogManagers.For(target, Time.realtimeSinceStartup);
+            if (m == null)
+            {
+                _clogTextsNoManager++;
+                ClogNote("clog-nomanager", "Co-op: clog: no floating-text holder found for " + target.CharacterName + "; the host's numbers are in the combat log only");
+                return;
+            }
+            if (!m.gameObject.activeInHierarchy) { _clogTextsOffScreen++; return; }   // AddCombatText itself does nothing then
+            bool enemy = m.OvertipController != null && m.OvertipController.IsEnemy;
+            var settings = Kingmaker.UI.SettingsUI.SettingsRoot.Instance;
+            var option = settings == null ? null : kind == ClogFloat.Avoid ? settings.ShowAvoidOnCombatText : settings.ShowDamageOnCombatText;
+            if (option != null && ClogFloat.Forbidden((int)option.CurrentState, enemy)) { _clogTextsOption++; return; }
+            var root = Game.Instance.BlueprintRoot;
+            string text;
+            Color color;
+            if (kind == ClogFloat.Avoid)
+            {
+                Kingmaker.RuleSystem.Rules.AttackResult result = e.Result == "concealment" ? Kingmaker.RuleSystem.Rules.AttackResult.Concealment
+                    : e.Result == "mirror" ? Kingmaker.RuleSystem.Rules.AttackResult.MirrorImage
+                    : e.Result == "parried" ? Kingmaker.RuleSystem.Rules.AttackResult.Parried : Kingmaker.RuleSystem.Rules.AttackResult.Miss;
+                text = root.LocalizedTexts.UserInterfacesText.CombatTexts.GetAvoidText(result);
+                color = m.DefaultColor;
+            }
+            else
+            {
+                text = ClogFloat.Text(e);
+                color = kind == ClogFloat.Healed ? root.UIRoot.HealColor : enemy ? root.UIRoot.DamageColorEnemy : root.UIRoot.DamageColorAlly;
+            }
+            if (string.IsNullOrEmpty(text)) return;
+            m.AddCombatText(text, color, false, null);
+            if (_clogTexts++ == 0) Log("Co-op: clog: the host's numbers are shown over the units (first: '" + text + "' over " + target.CharacterName + ")");
+        }
 #else
+        void ClogFloatText(ClogEntry e) { }
         void ClogSubscribe(bool want) { _clogSubscribed = want; }
         bool ClogWrite(string text, char kind) { return false; }
         string ClogName(string id) { return ""; }
@@ -214,8 +321,11 @@ namespace KingmakerCoop
             ClogSubscribe(host);
             if (!host || !InGame) return;
             List<ClogEntry> batch = _clogQueue.Take(Time.realtimeSinceStartup);
+            // Step 3 of #41: an empty batch every ClogGate.HeartbeatSeconds tells the joined copies that this host sends.
+            if (batch == null && Time.realtimeSinceStartup - _clogSentAt >= ClogGate.HeartbeatSeconds) batch = new List<ClogEntry>();
             if (batch != null)
             {
+                _clogSentAt = Time.realtimeSinceStartup;
                 Session.SendGame("clog.batch", new Dictionary<string, string>
                 {
                     { "e", Clog.Encode(batch) }, { "drops", _clogQueue.Drops.ToString() }, { "_area", AreaId }
@@ -246,14 +356,18 @@ namespace KingmakerCoop
             if (!FeatureSwitches.On(FeatureSwitches.Clog) || !InGame) { _clogLeftOut += entries.Count; return true; }
             if (Value(v, "_area") != AreaId)
             {
+                _clogGate.Forget();
                 _clogLeftOut += entries.Count;
                 ClogNote("clog-area", "Co-op: clog: the host's results are from another area; not written into the combat log here");
                 return true;
             }
+            _clogGate.Heard(Time.realtimeSinceStartup);
             try
             {
                 foreach (ClogEntry e in entries)
                 {
+                    try { ClogFloatText(e); }
+                    catch (Exception ex) { ClogNote("clog-float", "Co-op: clog: could not show the host's number over a unit: " + ex.Message); }
                     string line = Clog.Line(e, ClogName(e.From), ClogName(e.To));
                     if (line == null) { _clogLeftOut++; continue; }
                     if (!ClogWrite(line, e.Kind)) { _clogLeftOut++; ClogNote("clog-nolog", "Co-op: clog: the combat log is not there yet; the host's results were not written"); continue; }
@@ -264,16 +378,28 @@ namespace KingmakerCoop
             return true;
         }
 
-        /// <summary>Bot: "clog-count" -> "ok: entries n lines n drops n" (a joined copy: what came from the host and was
-        /// written; the host: what it noted and sent). "clog-count lines" fails when no line was written.</summary>
+        /// <summary>Bot: "clog-count" -> "ok: entries n lines n drops n ..." (a joined copy: what came from the host and was
+        /// written, floating numbers shown, own texts held back or shown; the host: what it noted and sent).
+        /// "clog-count lines" fails when no line was written, "clog-count texts" when no floating number was shown,
+        /// "clog-count quiet" when a local attack line was shown with this copy's dice or none was held back (#41).</summary>
         string ClogBotAction(string[] w, Session session)
         {
             if (w.Length == 0 || w[0] != "clog-count") return null;
             if (session == null || session.Mode == SessionMode.Offline) return "fail: no session";
             if (session.Mode == SessionMode.Host)
                 return "ok: entries " + _clogQueue.Added + " batches " + _clogSent + " drops " + _clogQueue.Drops + " waiting " + _clogQueue.Waiting + (_clogSubscribed ? "" : " (not listening)");
-            string said = "entries " + _clogEntries + " lines " + _clogLines + " drops " + _clogHostDrops + " batches " + _clogBatches + " left-out " + _clogLeftOut;
+            string said = "entries " + _clogEntries + " lines " + _clogLines + " drops " + _clogHostDrops + " batches " + _clogBatches + " left-out " + _clogLeftOut
+                + " texts " + _clogTexts + " (no unit " + _clogTextsNoUnit + ", no holder " + _clogTextsNoManager + ", off screen " + _clogTextsOffScreen + ", option off " + _clogTextsOption + ")"
+                + " local hidden " + _clogGate.Hidden + " (attack lines " + _clogGate.HiddenLogLines + ") local shown " + _clogGate.LetThrough + " (attack lines " + _clogGate.LetThroughLogLines + ")"
+                + (_clogGate.HostSends(Time.realtimeSinceStartup) ? " host sending" : " host not heard lately");
             if (w.Length > 1 && w[1] == "lines" && _clogLines == 0) return "fail: no line written, " + said;
+            if (w.Length > 1 && w[1] == "texts" && _clogTexts == 0) return "fail: no floating number shown, " + said;
+            if (w.Length > 1 && w[1] == "quiet")
+            {
+                if (!ClogQuietOn) return "skip: switch clogquiet or clog is off here";
+                if (_clogGate.LetThroughLogLines > 0) return "fail: " + _clogGate.LetThroughLogLines + " local attack line(s) shown with this copy's dice, " + said;
+                if (_clogGate.HiddenLogLines == 0) return "fail: no local attack line held back (no attack here, or the prefix is not installed: " + (ClogLogAttackHooked ? "installed" : "not installed") + "), " + said;
+            }
             return "ok: " + said;
         }
     }

@@ -237,6 +237,16 @@ namespace KingmakerCoop
             Hook(harmony, "pit creatures (the host's saves and climbs)", pit, "TickOnUnit", new[] { typeof(UnitEntityData) }, "PitTickPrefix", false, "PitTickPostfix");
             Hook(harmony, "pit Reflex save (each copy will roll its own)", pit, "ReflexCheck", new[] { typeof(Kingmaker.UnitLogic.Parts.UnitPartInPit) }, "PitReflexPrefix");
             Hook(harmony, "pit climb (each copy will roll its own)", pit, "TryClimbOut", new[] { typeof(Kingmaker.UnitLogic.Parts.UnitPartInPit) }, "PitClimbPrefix");
+        /// Step 3 of #41 (switch "clogquiet"): a joined copy's own attack line and floating attack and save texts, rolled
+        /// with dice the host ignores, are held back while the host's results arrive. All public in 2.1.7b, parameter
+        /// names as in the game: BattleLogManager.HandleAttackHitRoll(RuleAttackRoll rollAttackHit),
+        /// CombatTextManager.HandleAttackHitRoll(RuleAttackRoll rollAttackHit), CombatTextManager.OnEventDidTrigger(RuleSavingThrow evt).
+        /// </summary>
+        static void InstallClogHooks(HarmonyInstance harmony)
+        {
+            GameBridge.ClogLogAttackHooked = Hook(harmony, "attack lines in the combat log (a joined player would see their own dice)", typeof(Kingmaker.UI.Log.BattleLogManager), "HandleAttackHitRoll", new[] { typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll) }, "ClogLogAttackPrefix");
+            GameBridge.ClogTextAttackHooked = Hook(harmony, "floating miss texts (a joined player would see their own dice)", typeof(Kingmaker.UI.CombatText.CombatTextManager), "HandleAttackHitRoll", new[] { typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll) }, "ClogTextAttackPrefix");
+            GameBridge.ClogTextSaveHooked = Hook(harmony, "floating saving-throw texts (a joined player would see their own dice)", typeof(Kingmaker.UI.CombatText.CombatTextManager), "OnEventDidTrigger", new[] { typeof(Kingmaker.RuleSystem.Rules.RuleSavingThrow) }, "ClogTextSavePrefix");
         }
 
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
@@ -470,6 +480,7 @@ namespace KingmakerCoop
             Safely("InstallStealthHooks", () => InstallStealthHooks(harmony));
             Safely("InstallConfuseHooks", () => InstallConfuseHooks(harmony));
             Safely("InstallPitHooks", () => InstallPitHooks(harmony));
+            Safely("InstallClogHooks", () => InstallClogHooks(harmony));
             Safely("InstallCopyitemHooks", () => InstallCopyitemHooks(harmony));
             Safely("InstallSpellprepHooks", () => InstallSpellprepHooks(harmony));
             Safely("InstallPartsHooks", () => InstallPartsHooks(harmony));
@@ -2097,6 +2108,32 @@ namespace KingmakerCoop
             if (host == null) return true;
             __result = host.Value;
             return false;
+        // Step 3 of #41 (switch "clogquiet"). Display handlers only: holding one back changes no rule. Another mod's
+        // postfix on them still runs (Harmony 2), which is harmless here.
+        static bool ClogLogAttackPrefix()
+        {
+            try { return !GameBridge.ClogHidesLocal(true); } catch (Exception) { return true; }
+        }
+
+        // The event reaches every unit's text holder that is subscribed to it; only the target's shows a text, so only that one is counted.
+        static bool ClogTextAttackPrefix(Kingmaker.UI.CombatText.CombatTextManager __instance, Kingmaker.RuleSystem.Rules.RuleAttackRoll rollAttackHit)
+        {
+            try
+            {
+                if (__instance == null || rollAttackHit == null || rollAttackHit.Target != __instance.GetSubscribingUnit()) return true;
+                return !GameBridge.ClogHidesLocal(false);
+            }
+            catch (Exception) { return true; }
+        }
+
+        static bool ClogTextSavePrefix(Kingmaker.UI.CombatText.CombatTextManager __instance, Kingmaker.RuleSystem.Rules.RuleSavingThrow evt)
+        {
+            try
+            {
+                if (__instance == null || evt == null) return true;
+                return !GameBridge.ClogHidesLocal(false);
+            }
+            catch (Exception) { return true; }
         }
 #endif
 
