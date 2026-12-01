@@ -534,6 +534,12 @@ namespace KingmakerCoop
             Hook(harmony, "kingdom: skip a day", typeof(Kingmaker.Kingdom.KingdomState), "SkipTime", new Type[0], "KingdomAlwaysPrefix");
             Hook(harmony, "kingdom: name the kingdom", typeof(Kingmaker.Kingdom.KingdomState), "SetKingdomName", new[] { typeof(string) }, "KingdomAlwaysPrefix");
             Hook(harmony, "kingdom: buy build points", typeof(Kingmaker.UI.Kingdom.KingdomPurchaseBuildPoint), "OnConfirmClick", new Type[0], "KingdomAlwaysPrefix", true);
+            // #269: three changes the kingdom screen could still make on a joined copy. The claim and the take-back are
+            // UI methods (no caller in the game's own code besides its windows); a settlement's name is also set by the
+            // game when it builds RegionState and founds a settlement, so it is refused only in the screen, in a game.
+            Hook(harmony, "kingdom: start a region claim", typeof(Kingmaker.Kingdom.UI.KingdomRegionUIView), "StartClaimProject", new Type[0], "KingdomAlwaysPrefix");
+            Hook(harmony, "kingdom: take back an ignored event", typeof(Kingmaker.Kingdom.UI.KingdomEventUIView), "UnignoreTask", new[] { typeof(bool) }, "KingdomAlwaysPrefix");
+            Hook(harmony, "kingdom: rename a settlement", settlement, "set_Name", new[] { typeof(string) }, "KingdomRenamePrefix");
 #endif
         }
 
@@ -1697,6 +1703,13 @@ namespace KingmakerCoop
         static bool KingdomAlwaysPrefix(MethodBase __originalMethod)
         {
             try { return Main.Bridge.OnKingdomAction(__originalMethod, false); } catch (Exception ex) { Main.Bridge.Log("Kingdom hook failed: " + ex); return true; }
+        }
+
+        /// <summary>#269: SettlementState.set_Name: refused on a joined copy only in the kingdom screen and outside a loading
+        /// process (the game also names settlements when it builds the kingdom's state from a save).</summary>
+        static bool KingdomRenamePrefix(MethodBase __originalMethod)
+        {
+            try { return !Main.Bridge.InGame || Main.Bridge.OnKingdomAction(__originalMethod, true); } catch (Exception ex) { Main.Bridge.Log("Kingdom hook failed: " + ex); return true; }
         }
 
         static bool KingdomScreenPrefix(MethodBase __originalMethod)
