@@ -1044,6 +1044,8 @@ static class LanesTest
         }
         Check(!hg.Logs.Any(l => l.StartsWith("Co-op: save sent to") && (l.Contains("Alice") || l.Contains("Bob"))), "#259: the new host lines name players by id, not by name (#79)");
         Check(Session.TransferRate(2 * 1024 * 1024, 2) == "1024 KB/s" && Session.TransferRate(5, 0) == "at once" && Session.Secs(1.26) == "1.3" && Session.Secs(-1) == "0.0", "#259: rate and seconds are written the same on every machine");
+    }
+
     /// <summary>
     /// #258: the Steam transport's priority queue has a cap. While Steam refuses everything, queued snapshots beyond the
     /// newest are thrown away once it holds more than OutboxTrimBytes (other messages stay, in order); still more than
