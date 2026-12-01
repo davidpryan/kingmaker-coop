@@ -2090,13 +2090,14 @@ namespace KingmakerCoop
         void OnLevelUpAsked(Dictionary<string, string> v, int fromPlayer)
         {
             string name = Value(v, "name");
-            string why = null;
+            string why = null, ownerWhy;
             UnitEntityData unit = InGame ? FindCharacter(Value(v, "unit")) : null;
             int level;
             Kingmaker.UnitLogic.LevelPlanData plan = null;
             if (!int.TryParse(Value(v, "level"), out level)) why = "no level in the message";
             else if (!InGame) why = "the host is not in a game";
             else if (unit == null) why = "character not found on the host";
+            else if ((ownerWhy = LocalRefusals.LevelUpOwnerWhy(Session.OwnerOf(HostId(unit)), fromPlayer, Session.PlayerName(Session.OwnerOf(HostId(unit))))) != null) why = ownerWhy;   // #309: only the owner levels a character up
             else if (unit.Descriptor.Progression.CharacterLevel + 1 != level) why = "it is level " + unit.Descriptor.Progression.CharacterLevel + " on the host";
             else if (LevelUpWindowOpenFor(unit)) why = "the host has the level-up window open for this character";
             else if (!LevelUpController.CanLevelUp(unit.Descriptor)) why = "the game does not allow a level-up on the host now (combat, death, or not enough experience)";
@@ -2155,6 +2156,10 @@ namespace KingmakerCoop
             int skipped = ApplyLevelPlan(unit.Descriptor, plan, Value(v, "dropPlans") == "1");
             Log("Level-up of " + unit.CharacterName + " to " + level + " copied from the host" + (skipped > 0 ? "; " + skipped + " choice(s) refused here" : "")
                 + (unit.Descriptor.Progression.CharacterLevel != level ? "; the level did not take, the state check will fetch the host's save" : ""));
+            // #309: the host may level up this player's character itself (the host decides; not refused). Say so on the
+            // owner's screen. A message with a token is another player's level-up that the host accepted for them.
+            if (token == "" && Session.OwnerOf(HostId(unit)) == Session.LocalId && unit.Descriptor.Progression.CharacterLevel == level)
+                LocalRefuseShow("levelup-host-" + HostId(unit), LocalRefusals.HostLevelledLine(unit.CharacterName, level));
         }
 
         /// <summary>

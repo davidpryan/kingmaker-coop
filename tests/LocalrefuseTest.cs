@@ -163,6 +163,13 @@ static class LocalrefuseTest {
         Check(LocalRefusals.LevelUpLine("Valerie", "not her level", 0, false) == "the host could not apply Valerie's level-up (not her level); loading the host's save - your choices here are lost", "a refused level-up says why and what follows");
         Check(LocalRefusals.LevelUpLine("Valerie", "", 2, false) == "the host applied Valerie's level-up without 2 of your choices; loading the host's save", "a level-up with choices refused");
         Check(LocalRefusals.LevelUpLine("", "", 0, true) == "the host did not answer a character's level-up; the host's save will follow", "a level-up the host did not answer");
+        // #309: only a character's owner may send its level-up; the refusal reads through LevelUpLine on the sender's copy.
+        Check(LocalRefusals.LevelUpOwnerWhy(2, 2, "Player 2") == null && LocalRefusals.LevelUpOwnerWhy(1, 1, "Host") == null, "#309: a level-up for the sender's own character is not refused");
+        Check(LocalRefusals.LevelUpOwnerWhy(1, 2, "Host") == "it belongs to Host; only they can level it up", "#309: a level-up for the host's character from player 2 is refused: " + LocalRefusals.LevelUpOwnerWhy(1, 2, "Host"));
+        Check(LocalRefusals.LevelUpOwnerWhy(3, 2, "") == "it belongs to another player; only they can level it up", "#309: a third player's character, no name");
+        Check(LocalRefusals.LevelUpLine("Valerie", LocalRefusals.LevelUpOwnerWhy(1, 2, "Host"), 0, false) == "the host could not apply Valerie's level-up (it belongs to Host; only they can level it up); loading the host's save - your choices here are lost", "#309: the sender's line for an owner refusal");
+        Check(LocalRefusals.HostLevelledLine("Valerie", 3) == "the host levelled up Valerie to level 3; the host's choices are applied here"
+            && LocalRefusals.HostLevelledLine("", 0) == "the host levelled up one of your characters; the host's choices are applied here", "#309: the owner's line for the host's own level-up of their character");
         Check(LocalRefusals.KingdomViewLine.StartsWith("view only") && LocalRefusals.KingdomViewLine.Length <= 100, "#269: the kingdom screen's view-only line is short (" + LocalRefusals.KingdomViewLine.Length + " characters): " + LocalRefusals.KingdomViewLine);
         Check(LocalRefusals.RollLine("lockpicking") == "Lockpicking is rolled on the host; the result follows" && LocalRefusals.RollLine("") == "This check is rolled on the host; the result follows", "a roll left to the host");
 
