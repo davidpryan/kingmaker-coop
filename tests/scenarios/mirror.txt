@@ -1,0 +1,27 @@
+# Scenario: mirror (issue #267) - Mirror Image images are the host's: a joined copy pops none of its own and removes
+#   the ones the host no longer has.
+# features: mirrorhost, refusals, summonids, enternow
+# Needs: any save where the party stands in an area in the normal mode (the Oleg's Trading Post save does); the
+#   switch "Mirror Image images from the host" on on BOTH copies first (it is opt-in). Run it once with the switch off
+#   too: then "C mirror-state expect-host" fails once images were hit (the bug shown).
+# Passing: every step PASS. A party member gets the Mirror Image buff from the host (the buff comes to the client
+#   through the buff corrections, which rolls its own images there); an enemy attacks it for a while; the client shows
+#   the host's images. A client whose own roll was lower passes while it shows a part of the host's images.
+H mirror-give 0
+wait 6
+H mirror-state
+retry 20 C mirror-state expect-host
+H spawn enemy near 0 dist 4
+wait 3
+retry 20 C spawn-check
+retry 20 H spawn-check
+H unpause
+wait 10
+H mirror-state
+C mirror-state
+retry 10 C mirror-state expect-host
+H kill-enemy 2
+wait 4
+H unpause
+H mirror-give 0 off
+expect-instep 30

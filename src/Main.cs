@@ -262,6 +262,12 @@ namespace KingmakerCoop
             GameBridge.ClogLogAttackHooked = Hook(harmony, "attack lines in the combat log (a joined player would see their own dice)", typeof(Kingmaker.UI.Log.BattleLogManager), "HandleAttackHitRoll", new[] { typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll) }, "ClogLogAttackPrefix");
             GameBridge.ClogTextAttackHooked = Hook(harmony, "floating miss texts (a joined player would see their own dice)", typeof(Kingmaker.UI.CombatText.CombatTextManager), "HandleAttackHitRoll", new[] { typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll) }, "ClogTextAttackPrefix");
             GameBridge.ClogTextSaveHooked = Hook(harmony, "floating saving-throw texts (a joined player would see their own dice)", typeof(Kingmaker.UI.CombatText.CombatTextManager), "OnEventDidTrigger", new[] { typeof(Kingmaker.RuleSystem.Rules.RuleSavingThrow) }, "ClogTextSavePrefix");
+        /// Part "mirror" (#267, switch "mirrorhost"): a joined copy pops no Mirror Image image of its own once the host
+        /// sends which are left. Public: UnitPartMirrorImage.TryAbsorbHit(bool force), called only by RuleAttackRoll.OnTrigger.
+        /// </summary>
+        static void InstallMirrorHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "mirror images (each copy will pop its own on every attack)", typeof(Kingmaker.UnitLogic.Parts.UnitPartMirrorImage), "TryAbsorbHit", new[] { typeof(bool) }, "MirrorAbsorbPrefix");
         }
 
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
@@ -509,6 +515,7 @@ namespace KingmakerCoop
             Safely("InstallSoakHooks", () => InstallSoakHooks(harmony));
             Safely("InstallAutopauseHooks", () => InstallAutopauseHooks(harmony));
             Safely("InstallProneHooks", () => InstallProneHooks(harmony));
+            Safely("InstallMirrorHooks", () => InstallMirrorHooks(harmony));
 #endif
             Safely("InstallNetHooks", () => InstallNetHooks(harmony));
             Safely("InstallLeaveHooks", () => InstallLeaveHooks(harmony));
@@ -2032,6 +2039,12 @@ namespace KingmakerCoop
         {
             if (!GameBridge.ProneLeftToHost()) return true;
             GameBridge.ProneSkipped++;
+        // Part "mirror" (#267): 0 is "no image hit" (RuleAttackRoll.OnTrigger tests HitMirrorImageIndex > 0).
+        static bool MirrorAbsorbPrefix(ref int __result)
+        {
+            if (!GameBridge.MirrorLeftToHost()) return true;
+            GameBridge.MirrorSkipped++;
+            __result = 0;
             return false;
         }
 
