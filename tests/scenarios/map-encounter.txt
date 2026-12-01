@@ -1,6 +1,7 @@
 # Scenario: map-encounter - a random fight on the world map: the client is sent what the host's game rolled, rebuilds
 #   the encounter and enters it by itself with the same enemies (#210; the plain follow of #187 has none).
 # features: encounterfollow
+# mode: GlobalMap, Default
 # Needs: a save where the party stands on the world map (not travelling, no window open) with both copies in step.
 #   Anywhere else "H map-encounter" answers "skip: the host is not on the world map" and the rest is SKIPped.
 #   "map-encounter" picks the first randomized combat encounter of the game's data by name (or the one named:

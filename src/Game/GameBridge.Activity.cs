@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Kingmaker;
 using Kingmaker.GameModes;
 using KingmakerCoop.Net;
@@ -101,6 +102,22 @@ namespace KingmakerCoop
                     unit.Descriptor.State.MarkedForDeath = true; marked++;
                 }
                 return "ok: " + marked + " party member(s) marked for death on the next tick; the game-over screen should follow here" + (Game.Instance.IsPaused ? " (the game is paused: nothing happens until it is unpaused)" : "");
+            }
+            if (w[0] == "mode-check")
+            {
+                // #279: "mode-check [Mode,Mode]": this copy is in one of those game modes (default Default; a pause is
+                // always fine) with no window, menu, conversation or cutscene open underneath. The bot asks both copies
+                // before each scenario named in run.txt, so a window left open by the last one is named at once.
+                Game g = Game.Instance;
+                if (!InGame || g == null) return "fail: not in a game";
+                var all = new[] { GameModeType.Default, GameModeType.GlobalMap, GameModeType.Dialog, GameModeType.Pause, GameModeType.FullScreenUi, GameModeType.EscMode,
+                    GameModeType.Cutscene, GameModeType.Rest, GameModeType.Kingdom, GameModeType.GameOver, GameModeType.BugReport, GameModeType.KingdomSettlement, GameModeType.CutsceneGlobalMap };
+                var active = new List<string>();
+                foreach (GameModeType m in all) if (g.IsModeActive(m)) active.Add(m.ToString());
+                string current = g.CurrentMode.ToString();
+                string why = TestBot.ModeVerdict(current, active, TestBot.ModeList(w.Length > 1 ? w[1] : ""));
+                string act = ActivityNow();
+                return (why == null ? "ok: " : "fail: " + why + "; ") + "mode " + current + " (active: " + string.Join(", ", active.ToArray()) + ")" + (act != "" ? ", " + Activity.Describe(act) : "");
             }
             if (w[0] == "fullscreen")
             {
