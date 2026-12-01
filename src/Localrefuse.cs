@@ -113,6 +113,11 @@ namespace KingmakerCoop
             return "the host could not apply " + who + "'s level-up" + (string.IsNullOrEmpty(why) ? "" : " (" + why + ")") + "; loading the host's save - your choices here are lost";
         }
 
+        /// <summary>#269: said once when a joined player opens the kingdom screen on their own copy.</summary>
+        public const string KingdomViewLine = "view only: this is your copy of the kingdom as of the host's last save; only the host can change it";
+        /// <summary>#269: the view-only line is said again after this long at most.</summary>
+        public const float KingdomViewSeconds = 120f;
+
         /// <summary>The line for a roll this copy leaves to the host ("Lockpicking is rolled on the host; the result follows").</summary>
         public static string RollLine(string roll)
         {

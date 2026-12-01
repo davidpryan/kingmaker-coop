@@ -530,7 +530,7 @@ namespace KingmakerCoop
             { "CutsceneStartPostfix", Core }, { "CutsceneFinishedPostfix", Core }, { "CutsceneStopPostfix", Core }, { "RestPostfix", Core }, { "SpawnMonsterPrefix", Core },
             { "SummonPostfix", Core }, { "LevelUpCommitPrefix", Core }, { "LevelUpCommitPostfix", Core }, { "MapGoToLocationPrefix", Core }, { "MapGoToMarkerPrefix", Core },
             { "MapDirectionPrefix", Core }, { "MapPositionPrefix", Core }, { "MapBreakPrefix", Core }, { "MapStopPrefix", Core }, { "MapEnterPrefix", Core },
-            { "MapEncounterPrefix", Core }, { "MapTeleportPrefix", Core }, { "MapClaimPrefix", Core }, { "KingdomAlwaysPrefix", Core }, { "KingdomScreenPrefix", Core },
+            { "MapEncounterPrefix", Core }, { "MapTeleportPrefix", Core }, { "MapClaimPrefix", Core }, { "KingdomAlwaysPrefix", Core }, { "KingdomScreenPrefix", Core }, { "KingdomRenamePrefix", Core },
             { "PlayersLoadPrefix", Core }, { "PlayersSetGroupPrefix", Core }, { "PlayersGroupShowPostfix", Core }, { "PlayersDismissPrefix", Core },
             { "PlayersCustomCompanionPrefix", Core }, { "PlayersRespecPrefix", Core }, { "PlayersStealthPrefix", Core }, { "PlayersDropPrefix", Core },
             { "LocalInteractPrefix", Core }, { "LocalTriggerTrapPrefix", Core }, { "LocalPerceptionPrefix", Core }, { "LocalIdentifyPrefix", Core },

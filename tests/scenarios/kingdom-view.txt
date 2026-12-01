@@ -1,0 +1,24 @@
+# Scenario: kingdom-view (#269) - on a joined copy the kingdom screen is view only: a region claim, taking back an
+#   ignored event and renaming a settlement are refused there like every other kingdom change.
+# features: kingdom
+# Needs: as the "kingdom" scenario (any save outside combat, in an area in the normal mode). Not part of "all".
+#   IT CHANGES THE STORY STATE FOR GOOD on a save without a kingdom: run it as the LAST scenario of a run, on test
+#   copies only, and go back afterwards with `H backup-load beforekingdom` (see kingdom.txt).
+#   claim and unignore call the hooked UI methods on an empty view object: the hook refuses them before the game's
+#   code runs. rename is refused only in the kingdom screen, so it answers "skip:" here; try it by hand: player 2
+#   opens the kingdom from the world map (one "view only" line), renames the capital: refused with the line.
+# Passing: every step PASS (rename: SKIP); the client's kingdom prints the same as the host's afterwards.
+H backup-save beforekingdom
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+C kingdom-try claim
+C kingdom-try unignore
+C kingdom-try rename
+C refusals-shown 1
+wait 10
+expect-instep 30
+H kingdom-print
+C kingdom-print
+expect-same print
