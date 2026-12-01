@@ -2147,6 +2147,44 @@ static class PrecheckTest {
 
     static bool Has(List<PrecheckLine> lines, int mark, string text) { return lines.Any(l => l.Mark == mark && l.Text.Contains(text)); }
 
+    // Issue #217 step 3: each copy's auto-pause options, report only (an option on for one player stops both games).
+    static void RunAutopause()
+    {
+        Check(AutopauseRules.Format(new[] { "allydown", "engagement", "", "allydown" }) == "allydown,engagement" && AutopauseRules.Format(new string[0]) == AutopauseRules.None && AutopauseRules.Format(null) == ""
+            && AutopauseRules.Parse("") == null && AutopauseRules.Parse(null) == null && AutopauseRules.Parse("none").Count == 0
+            && string.Join(",", AutopauseRules.Parse("lostfocus,spellstarted:party,engagement,zzz").ToArray()) == "engagement,spellstarted:party,lostfocus,zzz",
+            "auto-pause: the fact is a comma list ('none' when all are off, '' when not read), read back in the order shown");
+        Check(AutopauseRules.Words("spellstarted:party") == "spell started (party)" && AutopauseRules.Words("allydown") == "ally down" && AutopauseRules.Words("newoption") == "newoption",
+            "auto-pause: options are shown in words, the spell drop-downs with their setting, an unknown name as it came");
+        var mine = Facts(); var theirs = Facts();
+        Check(!PrecheckRules.Compare(mine, theirs, "Bob").Any(l => l.Text.Contains("uto-pause")) && Has(PrecheckRules.Local(mine, false), PrecheckLine.Note, "Auto-pause options: not read"),
+            "auto-pause: two copies that send nothing (older builds) get no comparison line; the local line says it was not read");
+        mine["autopause"] = "engagement,allydown"; mine["autopausedef"] = "engagement,lostfocus";
+        var local = PrecheckRules.Local(mine, false);
+        Check(Has(local, PrecheckLine.Fine, "Auto-pause options on: engagement, ally down") && !local.Any(l => l.Text.Contains("by default")) && Has(PrecheckRules.Local(mine, true), PrecheckLine.Note, "Auto-pause options on by default in this game: engagement, window loses focus"),
+            "auto-pause: the local line lists the options on here; the game's defaults only in a bot run");
+        var cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(Has(cmp, PrecheckLine.Note, "Auto-pause options could not be compared with Bob (not read there)") && PrecheckRules.Summary(cmp) == "Ready", "auto-pause: one copy without the fact is information");
+        theirs["autopause"] = "allydown,engagement";
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(Has(cmp, PrecheckLine.Fine, "Same auto-pause options as Bob (each player's auto-pause stops both games)") && PrecheckRules.Summary(cmp) == "Ready", "auto-pause: the same options in another order -> one OK line with the note");
+        mine["autopause"] = "none"; theirs["autopause"] = "none";
+        Check(Has(PrecheckRules.Compare(mine, theirs, "Bob"), PrecheckLine.Fine, "Same auto-pause options as Bob (none on)") && Has(PrecheckRules.Local(mine, false), PrecheckLine.Fine, "Auto-pause options on: none"), "auto-pause: all off on both -> OK, no note");
+        mine["autopause"] = "engagement,endofround,spellstarted:party"; theirs["autopause"] = "engagement,lowhealth,ineffective,spellstarted:all";
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob"); var back = PrecheckRules.Compare(theirs, mine, "Ann");
+        Check(Has(cmp, PrecheckLine.Note, "Auto-pause differs: Bob also pauses on: low health, weapon ineffective, spell started (all); only here: end of round, spell started (party) (each player's auto-pause stops both games)")
+            && Has(back, PrecheckLine.Note, "Auto-pause differs: Ann also pauses on: end of round, spell started (party); only here: low health, weapon ineffective, spell started (all)")
+            && PrecheckRules.Summary(cmp) == "Ready" && !cmp.Any(l => l.Mark == PrecheckLine.Fix && l.Text.Contains("uto-pause")),
+            "auto-pause: different options -> one information line each way naming what only one player has on, never a problem");
+        mine["autopause"] = "none"; theirs["autopause"] = "engagement,meleeengagement,attacked,enemyspotted,newenemy,allydown,enemydown,allyunconscious,enemyunconscious,lowhealth,ineffective,endofround,endofmemberround,finishedability,spellstarted:all,spellfinished,spellinterrupted:all,buffended,aoo,consumable,trap,hidden,lostfocus";
+        PrecheckLine all = PrecheckRules.Compare(mine, theirs, "Bob").First(l => l.Text.StartsWith("Auto-pause differs"));
+        Check(all.Text.Length <= 260 && all.Text.Contains(" more") && all.Text.EndsWith("(each player's auto-pause stops both games)"), "auto-pause: every option on for one player stays one short line (" + all.Text.Length + ": " + all.Text + ")");
+        mine["autopause"] = theirs["autopause"];
+        PrecheckLine l1 = PrecheckRules.Local(mine, false).First(l => l.Text.StartsWith("Auto-pause options on"));
+        Check(l1.Text.Length <= 200 && l1.Text.Contains(" more"), "auto-pause: the local line too (" + l1.Text.Length + ")");
+    }
+
+
     // Issue #226: lines and the summary stay readable with other mods' patches and many difficulty differences, and a
     // problem both copies see is one line to fix, not one per copy.
     static void RunLong()
@@ -2311,6 +2349,7 @@ static class PrecheckTest {
 
         RunContent();   // issue #43
         RunDifficulty(); RunLong();   // issue #150
+        RunAutopause();   // issue #217 step 3
 
         // ---- offline: local only, at once
         var lone = new PrecheckExchange(new Session(new FakeGame("pl")), () => Clock) { LocalFacts = () => Facts() };

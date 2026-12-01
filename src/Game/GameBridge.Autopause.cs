@@ -14,12 +14,15 @@ namespace KingmakerCoop
     //                                             its own; a script sends it to H and to C). "restore" puts back every
     //                                             option autopause-set changed since the mod was loaded (in memory only,
     //                                             as tb-set: the setter writes the copy's settings file).
-    //   autopause-state                            the options that are on here, and how many damage auto-pause checks
+    //   autopause-state                            the options that are on here (with the two spell drop-downs as
+    //                                             "spellstarted:party" and so on), and how many damage auto-pause checks
     //                                             this copy left to the host so far.
     //
     // Game members used (2.1.7b, member lists; none of this has run in the game): SettingsRoot.Instance (static
     // property, a SettingsRoot+SettingsListScreen) and its public SettingsEntityBool fields named below;
-    // SettingsEntityBool.CurrentValue { get; set; }, as tb-set uses EnableTurnBasedMode.
+    // SettingsEntityBool.CurrentValue { get; set; }, as tb-set uses EnableTurnBasedMode. Step 3 (Check before playing):
+    // SettingsEntityBool.DefaultValue (public field); the fields PauseSpellcastStarted and PauseSpellInterrupted
+    // (SettingsEntityDropdownState) and its CurrentState (enum DropdownState: None, Enemies, Party, All, ...).
     public partial class GameBridge
     {
         /// <summary>Damage auto-pause checks skipped on this copy since the mod was loaded (the bot's count; AutopauseSkipped is the 5 s log's).</summary>
@@ -64,6 +67,48 @@ namespace KingmakerCoop
             }
         }
 
+        /// <summary>
+        /// #217 step 3: the two spell options are drop-down lists (SettingsEntityDropdownState; CurrentState is None,
+        /// Enemies, Party or All for these, as AutoPauseController.HandleUnitCommandDidStart/DidEnd compare it: 3 all,
+        /// 2 directly controllable casters, 1 the player's enemies). "" for None (off), else "name:enemies|party|all".
+        /// </summary>
+        static string AutopauseDropdown(string name, Kingmaker.UI.SettingsUI.SettingsEntityDropdownState option)
+        {
+            if (option == null) return null;
+            var state = option.CurrentState;
+            if (state == Kingmaker.UI.SettingsUI.SettingsEntityDropdownState.DropdownState.None) return "";
+            return name + ":" + state.ToString().ToLowerInvariant();
+        }
+
+        /// <summary>
+        /// #217 step 3, for Check before playing: AutopauseRules.ValuesKey (the options on now) and DefaultsKey (the
+        /// bool options whose DefaultValue is true; the two drop-downs' defaults are an index into a private list and
+        /// are left out). Report only: nothing is changed.
+        /// </summary>
+        void PrecheckAutopause(Dictionary<string, string> v)
+        {
+            v[AutopauseRules.ValuesKey] = ""; v[AutopauseRules.DefaultsKey] = "";
+            try
+            {
+                var s = Kingmaker.UI.SettingsUI.SettingsRoot.Instance;
+                if (s == null) return;
+                var on = new List<string>(); var def = new List<string>();
+                foreach (string name in AutopauseNames)
+                {
+                    var o = AutopauseOption(name);
+                    if (o == null) return;
+                    if (o.CurrentValue) on.Add(name);
+                    if (o.DefaultValue) def.Add(name);
+                }
+                string started = AutopauseDropdown("spellstarted", s.PauseSpellcastStarted), interrupted = AutopauseDropdown("spellinterrupted", s.PauseSpellInterrupted);
+                if (started == null || interrupted == null) return;
+                on.Add(started); on.Add(interrupted);
+                v[AutopauseRules.ValuesKey] = AutopauseRules.Format(on);
+                v[AutopauseRules.DefaultsKey] = AutopauseRules.Format(def);
+            }
+            catch (Exception ex) { v[AutopauseRules.ValuesKey] = ""; v[AutopauseRules.DefaultsKey] = ""; Once("precheck-autopause", "Co-op: could not read the auto-pause options for the check: " + ex.Message); }
+        }
+
         string AutopauseBotAction(string[] w, Session session)
         {
             if (w.Length == 0) return null;
@@ -93,7 +138,9 @@ namespace KingmakerCoop
         string AutopauseState(Session session)
         {
             var on = new List<string>();
-            try { foreach (string name in AutopauseNames) { var o = AutopauseOption(name); if (o == null) return "fail: the game's settings are not there yet"; if (o.CurrentValue) on.Add(name); } }
+            try { foreach (string name in AutopauseNames) { var o = AutopauseOption(name); if (o == null) return "fail: the game's settings are not there yet"; if (o.CurrentValue) on.Add(name); }
+                var root = Kingmaker.UI.SettingsUI.SettingsRoot.Instance;   // #217 step 3: the two drop-downs too (read only)
+                foreach (string d in new[] { AutopauseDropdown("spellstarted", root.PauseSpellcastStarted), AutopauseDropdown("spellinterrupted", root.PauseSpellInterrupted) }) if (!string.IsNullOrEmpty(d)) on.Add(d); }
             catch (Exception ex) { return "fail: the game's settings cannot be read (" + ex.GetType().Name + ")"; }
             return "ok: on here: " + (on.Count == 0 ? "none" : string.Join(", ", on.ToArray())) + "; damage auto-pause checks left to the host: " + AutopauseSkippedTotal
                 + (session != null && session.HostDecidesOutcomes ? "" : " (this copy decides its own damage)");
@@ -108,6 +155,7 @@ namespace KingmakerCoop
         }
 #else
         string AutopauseBotAction(string[] w, Session session) { return null; }
+        void PrecheckAutopause(Dictionary<string, string> v) { }
 #endif
     }
 }

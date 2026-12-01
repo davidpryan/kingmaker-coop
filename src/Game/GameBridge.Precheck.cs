@@ -135,6 +135,7 @@ namespace KingmakerCoop
             v["tb"] = tb == null ? "" : tb.Value ? "on" : "off";
             v["autoend"] = autoend == null ? "" : autoend.Value ? "on" : "off";
             PrecheckDifficulty(v);   // issue #150
+            PrecheckAutopause(v);   // issue #217 step 3 (GameBridge.Autopause.cs)
             try { v["dlc"] = string.Join(",", DlcsaveDlcs().ToArray()); v["dlcwhy"] = string.Join("\n", DlcsaveReasons().ToArray()); }
             catch (Exception) { v["dlc"] = ""; v["dlcwhy"] = ""; }
             PrecheckContent(v);   // issue #43
@@ -363,6 +364,7 @@ namespace KingmakerCoop
         /// and returns the summary when it ends at once; "precheck-result" gives the newest summary; "precheck-expect
         /// ready" passes when the newest finished result is Ready, "precheck-expect ready-or-slow" also when its only
         /// problems are slow-connection lines (two copies on one machine), "precheck-expect <words>" when it contains them.
+        /// "precheck-line <words>" passes when any line of the newest result (information lines too) contains the words.
         /// Null for any other action.
         /// </summary>
         string BotPrecheck(string[] w, Session session)
@@ -383,6 +385,16 @@ namespace KingmakerCoop
             {
                 if (!x.Start(true)) return "fail: a check is already running";
                 return x.Running ? "ok: check started (precheck-expect after a few seconds)" : "ok: " + x.Summary;
+            }
+            if (w[0] == "precheck-line")
+            {
+                // #217 step 3: information lines (auto-pause options) are not in the summary; this finds any line.
+                string want = string.Join(" ", w.Skip(1).ToArray()).Trim();
+                if (want == "") return "fail: precheck-line <words>";
+                if (x.Running) return "fail: the check is still running";
+                if (x.Runs == 0) return "fail: no check has finished yet";
+                PrecheckLine hit = x.Lines.FirstOrDefault(l => l.Text != null && l.Text.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0);
+                return hit != null ? "ok: " + hit.Text : "fail: no line of the newest check contains '" + want + "'";
             }
             if (w[0] == "precheck-result") return x.Runs == 0 ? "fail: no check has finished yet" : "ok: " + x.Summary + (x.Running ? " (another check is running)" : "");
             if (w[0] == "precheck-expect")
