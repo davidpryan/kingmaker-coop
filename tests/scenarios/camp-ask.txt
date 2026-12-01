@@ -2,7 +2,7 @@
 #   the joined copy (screen line, light), an order given meanwhile waits, and the end of the camp is said.
 # features: campnote
 # Needs: a save in an area where camping is allowed, outside combat, the party standing on open ground; both copies
-#   joined, a party of two or more (the second character is given to the joined player); "Camp answers and notices" on (default) and the host's auto-camp on (default).
+#   joined, a party of two or more (the second character is given to the joined player, and back to its owner at the end, #253); "Camp answers and notices" on (default) and the host's auto-camp on (default).
 # Not part of "all": the host's camp window opens and the night passes on the host (clock, rations).
 # Passing: every step PASS. Watch on the client: "Co-op: camp - camp fire placed, the party is walking there", then
 #   "Co-op: The host is setting up camp: ..." and the light "| the host is camping (...)"; a click on the ground with
@@ -11,7 +11,8 @@
 # camp-stop ends the host's camp with the game's RestController.Stop(); if the camp window stays open on the host,
 #   close it by hand and say so in the result.
 expect-instep 30
-H assign 1 C
+H pick member 1
+H assign {member} C
 wait 2
 C camp-note
 C camp-here
@@ -19,10 +20,11 @@ wait 3
 C camp-note expect camp fire placed
 wait 20
 C camp-note expect host camping yes
-C move 1 1 0
+C move {member} 1 0
 wait 1
 C camp-note expect orders held 1
 H camp-stop
 wait 5
 C camp-note expect Camp is over
 expect-instep 120
+always H assign {member} {member.owner}
