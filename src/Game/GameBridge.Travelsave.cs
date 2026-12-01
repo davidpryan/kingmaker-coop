@@ -62,6 +62,7 @@ namespace KingmakerCoop
             _travelMade = null; _travelSaveArea = null;
             if (session == null || session.Mode != SessionMode.Host || session.PlayerCount < 2) return;
             if (!FeatureSwitches.On(FeatureSwitches.TravelSave)) return;
+            if (KingdomScreenNoTravelSave(game.CurrentlyLoadedArea.name, area.name, session)) { Log("Co-op: " + area.name + ": a kingdom screen change, no save in this loading screen (#268)"); return; }
             _travelArmed = true;
         }
 

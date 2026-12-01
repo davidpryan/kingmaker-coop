@@ -14,6 +14,9 @@ namespace KingmakerCoop
     public static class Activity
     {
         public const string None = "", Away = "away", Esc = "esc", Window = "window";
+        /// <summary>#268: that copy is in the kingdom or a settlement screen (the game's Kingdom and KingdomSettlement modes,
+        /// in their own areas). The game clock does not run there (TimeController.Tick adds time only in Default and Cutscene).</summary>
+        public const string Kingdom = "kingdom";
         /// <summary>#215: that copy shows the game's game-over screen. GameOver = the party was defeated; the others name another reason.</summary>
         public const string GameOver = "gameover", GameOverMain = "gameover-main", GameOverKingdom = "gameover-kingdom", GameOverQuest = "gameover-quest", GameOverOther = "gameover-other";
 
@@ -23,7 +26,7 @@ namespace KingmakerCoop
             { "journal", "in the journal" }, { "map", "on the local map" }, { "levelup", "in level-up" }, { "saveload", "in the save/load screen" },
             { "rest", "in the rest camp" }, { "vendor", "trading with a vendor" }, { "settings", "in the settings" }, { Esc, "in the Esc menu" },
             { Window, "in a full-screen window" }, { "credits", "watching the credits" }, { "tutorial", "reading a tutorial window" }, { "combatlog", "reading the combat log" },
-            { Away, "not in the game's window (alt-tabbed)" },
+            { Away, "not in the game's window (alt-tabbed)" }, { Kingdom, "managing the kingdom" },
             { GameOver, "on the game-over screen (the party was defeated)" }, { GameOverMain, "on the game-over screen (a character the story needs has died)" },
             { GameOverKingdom, "on the game-over screen (the kingdom has fallen)" }, { GameOverQuest, "on the game-over screen (a quest the story needs has failed)" },
             { GameOverOther, "on the game's end screen" },
@@ -85,7 +88,7 @@ namespace KingmakerCoop
         public static string MenuPauseLine(string code)
         {
             string d = Describe(code);
-            return "Paused: the host is " + (d == "" ? "in a menu" : d) + ". Your game unpauses when they close it (press Space to play on now).";
+            return "Paused: the host is " + (d == "" ? "in a menu" : d) + ". Your game unpauses when they " + (Clean(code) == Kingdom ? "are back" : "close it") + " (press Space to play on now).";   // #268: the kingdom screens are left, not closed
         }
 
         /// <summary>The client's light text after "the host is ...": "the host is in the inventory (its game is stopped)".</summary>
@@ -103,6 +106,7 @@ namespace KingmakerCoop
             string d = Describe(code);
             if (d == "") return "";
             if (IsGameOver(code)) return "The host is " + d + ". Your copy plays on by design: wait for the host to load a save (yours follows).";
+            if (Clean(code) == Kingdom) return "The host is managing the kingdom (only the host changes it). Its changes reach you when the host is back, with at most one loading screen.";   // #268
             return StopsWorld(code) ? "The host is " + d + ": their game is stopped until they close it (nothing moves there meanwhile)."
                 : "The host is " + d + ".";
         }
