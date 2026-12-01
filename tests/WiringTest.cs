@@ -805,6 +805,11 @@ static class WiringTest
         new[] { "GameBridge.Leave.cs", "public static void OnLoadGame(", "LoadBlockedHere(saveInfo)" },
         new[] { "GameBridge.Autonomy.cs", "public void AutonomyRule(", "OutcomeLeftToHost(rule)" },
         new[] { "GameBridge.Autonomy.cs", "public void AutonomyActions(", "ActionLeftToHost(act)" },
+        // #266: the prone prefixes and what the autonomy prefixes ask read one rule
+        new[] { "Main.cs", "static bool ProneManeuverPrefix(", "GameBridge.ProneLeftToHost()" },
+        new[] { "Main.cs", "static bool ProneKnockdownPrefix(", "GameBridge.ProneLeftToHost()" },
+        new[] { "GameBridge.Blocked.cs", "public static bool OutcomeLeftToHost(", "ProneManeuverHooked && ProneLeftToHost()" },
+        new[] { "GameBridge.Blocked.cs", "bool ActionLeftToHost(", "ProneKnockdownHooked && ProneLeftToHost()" },
     };
 
     static List<string> BlockedAsks(Tree t)

@@ -1,0 +1,27 @@
+# Scenario: prone (issue #266) - the host decides who is knocked prone; a joined copy lays down and stands up the same
+#   units instead of rolling its own trips.
+# features: pronehost, summonids, enternow
+# Needs: any save where the party stands in an area in the normal mode; "Host decides who is knocked prone" switched on
+#   on BOTH copies first (opt-in). A unit with a trip attack: "wolf" is guessed; if spawn answers skip or the wolf has
+#   no trip, use `H find-unit-bp wolf` and name another blueprint. The fight runs 20 s; `protect all` keeps the party up.
+# Passing: every step PASS. Each "C prone-state expect-host" finds the same conscious units prone as the host's last
+#   list. With the switch off the same steps may fail: that is the bug shown.
+H assign 0 C
+H protect all
+H unpause
+wait 2
+H spawn wolf near 0 dist 3
+wait 3
+retry 20 C spawn-check
+retry 20 H spawn-check
+H unpause
+wait 6
+H prone-state
+retry 3 C prone-state expect-host
+wait 6
+H prone-state
+retry 3 C prone-state expect-host
+H kill-enemy 2
+wait 4
+retry 5 C prone-state expect-host
+expect-instep 30
