@@ -183,6 +183,22 @@ static class FramecostTest {
         Check(ModTables.TrimNamed(o, new[] { "SaidAt", "NoteAt" }, 1f) == 0 || o.Foo.Count > 0, "a table under the bound is left alone");
         var small = new System.Collections.Generic.Dictionary<string, float> { { "a", 1f }, { "b", 99999f } };
         Check(ModTables.Trim(small, 10f) == 0 && small.Count == 2 && ModTables.Trim(small, 10f, 1) == 1 && small.ContainsKey("b"), "Trim: nothing under the bound; over it the old entries go");
+        // #272: the per-unit "said once" keys and the spent tries
+        var said = new System.Collections.Generic.HashSet<string> { "recover-tick", "attack-guid-x", "buff+x" };
+        for (int i = 0; i < 150; i++) { said.Add("join-u" + i); said.Add("attack-u" + i + "-f1,f2"); said.Add("combat-u" + i); }
+        Check(ModTables.TrimOnce(said, ModTables.UnitOnceKeyPrefixes) == 0 && said.Count == 453, "TrimOnce: nothing under the bound (" + said.Count + " keys)");
+        for (int i = 0; i < 20; i++) { said.Add("unknown-unit-u" + i); said.Add("audit-stuck-u" + i + "|buff"); said.Add("attack-fail-u" + i); }
+        int onceGone = ModTables.TrimOnce(said, ModTables.UnitOnceKeyPrefixes);
+        Check(onceGone == 511 && said.Count == 2 && said.Contains("recover-tick") && said.Contains("buff+x"), "TrimOnce: over the bound the keys that name one unit go, the others stay (" + onceGone + " gone; left: " + string.Join(", ", said.ToArray()) + ")");
+        var tries = new System.Collections.Generic.Dictionary<string, float[]>
+        {
+            { "old", new[] { 100f, -1f } },          // last tried long ago, never given up on: spent
+            { "recent", new[] { 9000f, -1f } },      // tried a minute ago: kept
+            { "gaveup-old", new[] { 200f, 200f } },  // gave up long ago, window over: spent
+            { "gaveup-now", new[] { 100f, 9050f } }, // inside its give-up window: kept (whatever Last says)
+        };
+        int triesGone = ModTables.TrimSpent(tries, t => t[0], t => t[1], 9060f, 1800f, 120f);
+        Check(triesGone == 2 && tries.ContainsKey("recent") && tries.ContainsKey("gaveup-now"), "TrimSpent: tries last made over half an hour ago go unless a give-up window is running (" + triesGone + " gone; left: " + string.Join(", ", tries.Keys.ToArray()) + ")");
         var session = new Session(new RecoverFakeGame("tables"));
         Check(session.TableEntries() >= 0, "a session counts its own tables (" + session.TableEntries() + " entries when new)");
     }

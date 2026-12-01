@@ -487,6 +487,40 @@ namespace KingmakerCoop
             return old.Count;
         }
 
+        /// <summary>
+        /// #272: keys of the bridge's "said once" set that name one unit (an enemy put into combat, its attack factions,
+        /// an order for a unit this copy does not have, a buff correction given up on). One line per unit for the whole
+        /// process; once the set is past `over`, these may go: a line said again after a trim is harmless.
+        /// </summary>
+        public static readonly string[] UnitOnceKeyPrefixes = { "join-", "attack-", "combat-", "unknown-unit-", "audit-stuck-" };
+
+        /// <summary>#272: once the set has more than `over` keys, removes those that start with one of `prefixes`. Returns how many went.</summary>
+        public static int TrimOnce(HashSet<string> said, string[] prefixes, int over = Over)
+        {
+            if (said == null || prefixes == null || said.Count <= over) return 0;
+            return said.RemoveWhere(k => k != null && prefixes.Any(p => k.StartsWith(p, StringComparison.Ordinal)));
+        }
+
+        /// <summary>
+        /// #272: drops the entries of a table of tries that are spent: last tried more than keepSeconds before `now`, and
+        /// not inside a give-up window (gaveUpAt negative, or at least giveUpSeconds before `now`). Such an entry would
+        /// start a fresh count on its next try anyway. Returns how many went.
+        /// </summary>
+        public static int TrimSpent<TKey, TValue>(Dictionary<TKey, TValue> table, Func<TValue, float> last, Func<TValue, float> gaveUpAt, float now, float keepSeconds, float giveUpSeconds)
+        {
+            if (table == null || table.Count == 0) return 0;
+            List<TKey> spent = null;
+            foreach (var kv in table)
+            {
+                if (kv.Value == null) { (spent ?? (spent = new List<TKey>())).Add(kv.Key); continue; }
+                float gave = gaveUpAt(kv.Value);
+                if (now - last(kv.Value) > keepSeconds && (gave < 0f || now - gave >= giveUpSeconds)) (spent ?? (spent = new List<TKey>())).Add(kv.Key);
+            }
+            if (spent == null) return 0;
+            foreach (TKey k in spent) table.Remove(k);
+            return spent.Count;
+        }
+
         /// <summary>Trims (as Trim) every Dictionary&lt;string, float&gt; and Dictionary&lt;int, float&gt; field of the owner whose
         /// name ends with one of `endings` ("SaidAt", "NoteAt", ...). Returns how many entries went.</summary>
         public static int TrimNamed(object owner, string[] endings, float keepSeconds, int over = Over)
