@@ -10,15 +10,16 @@
 #   "H loot-stats" after it counts that take as asked for and passes (#190); any other short take still fails it.
 # The fill-container lines (#142) put the same items into the nearest container on both copies, so the
 #   container steps run on a save whose containers are already empty; "skip: ..." when no container is in reach.
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 2
 H lootwin-stats reset
 C lootwin-stats reset
 H loot-stats reset
-H fill-container near 0
-C fill-container near 0
+H fill-container near {mine}
+C fill-container near {mine}
 expect-same id 1
-C loot-chest 0
+C loot-chest {mine}
 wait 6
 C lootwin-window
 H lootwin-take near:0 any 1
@@ -43,3 +44,4 @@ H loot-stats
 C lootwin-stats
 H lootwin-stats
 expect-instep 30
+always H assign {mine} {mine.owner}

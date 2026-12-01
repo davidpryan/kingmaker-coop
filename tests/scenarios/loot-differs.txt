@@ -8,14 +8,15 @@
 #   the client opens it, "C loot-contents opened" must report the host's list ("host's last list ... (same)"; it
 #   FAILs when the client still holds its own). After take-all the state check is in step and "H loot-stats" does
 #   not report a pick-up that found fewer items in the host's loot ("C loot-stats": asks > 0, answered > 0).
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 2
 H loot-stats reset
 C loot-stats reset
-H fill-container near 0 cheapest 2
-C fill-container near 0 dearest 1
+H fill-container near {mine} cheapest 2
+C fill-container near {mine} dearest 1
 expect-same id 1
-C loot-chest 0
+C loot-chest {mine}
 wait 6
 C loot-contents opened
 C take-all
@@ -23,3 +24,4 @@ wait 6
 expect-instep 30
 H loot-stats
 C loot-stats
+always H assign {mine} {mine.owner}

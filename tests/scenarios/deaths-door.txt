@@ -5,27 +5,31 @@
 #   copies (`H precheck` shows "deathdoor on"; with it off no mark is ever made and the life lines say "death's
 #   door no" throughout, which proves nothing); "Death's door mark from the host" on (default) on the client.
 #   If the spawned enemy does not start a fight at that distance, use `dist 8` and `H protect 1`, `H protect 2`
-#   for the others (not for member 0).
-# Passing: every step PASS, and by eye in the two result files: after `down 0 dead` both life lines say dead and
+#   for the others (not for the fallen one).
+# Passing: every step PASS, and by eye in the two result files: after `down {fallen} dead` both life lines say dead and
 #   "death's door yes"; after the fight both say Conscious and "death's door yes" (the client's counters show
 #   "kept through a stand-up" or "set to the host's" above 0); after the rest both say "death's door no".
 #   expect-instep covers party.<who>.door.
-H assign 0 C
+# #305: the host downs a character the HOST controls ("down" refuses another player's character), picked by owner
+#   with "pick ... owned H"; before, member 0 was given to the joined player first and the host's "down 0" failed.
+#   The joined copy stands the character up all the same (its revive is for every party member).
+H pick fallen any owned H
+H pick killer 2|1|any owned H
 H precheck
 wait 2
-H spawn enemy near 0 dist 15
+H spawn enemy near {fallen} dist 15
 wait 3
-H down 0 dead
+H down {fallen} dead
 wait 3
-H life 0
-C life 0
-H kill-enemy 2
+H life {fallen}
+C life {fallen}
+H kill-enemy {killer}
 wait 6
-H life 0
-C life 0
+H life {fallen}
+C life {fallen}
 expect-instep 30
 H rest
 wait 5
-H life 0
-C life 0
+H life {fallen}
+C life {fallen}
 expect-instep 30

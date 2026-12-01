@@ -7,13 +7,15 @@
 # Passing: every step PASS: the client's trap-show plays only there; after the host sets one off the client is
 #   told (host "clients told=True", client trap-stats received > 0, shown > 0, failed 0) and the state check
 #   (damage, buffs) is in step.
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 2
 H trap-stats
-C trap-show 0
+C trap-show {mine}
 wait 3
 H trap-fire 2
 wait 5
 H trap-stats
 C trap-stats
 expect-instep 30
+always H assign {mine} {mine.owner}

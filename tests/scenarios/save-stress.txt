@@ -10,47 +10,49 @@
 #   ("held while the host saves", "replayed").
 # Passing: every step PASS. Seen in the game on 2026-11-30 (0.8.0): orders held and replayed; the toggle "off" was
 #   lost on the host in 3 of 4 rounds (#110), so until that is fixed "H toggle-is ... off" FAILs here.
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 2
 expect-instep 30
 H recover-ready-save
-C move 0 2 0
-C toggle 0 FightDefensively on
+C move {mine} 2 0
+C toggle {mine} FightDefensively on
 C pause
 wait 8
 expect-instep 30
-H toggle-is 0 FightDefensively on
-C toggle-is 0 FightDefensively on
+H toggle-is {mine} FightDefensively on
+C toggle-is {mine} FightDefensively on
 H lanes-expect-paused on
 H recover-ready-save
-C move 0 -2 0
-C toggle 0 FightDefensively off
+C move {mine} -2 0
+C toggle {mine} FightDefensively off
 C unpause
 wait 8
 expect-instep 30
-H toggle-is 0 FightDefensively off
-C toggle-is 0 FightDefensively off
+H toggle-is {mine} FightDefensively off
+C toggle-is {mine} FightDefensively off
 H lanes-expect-paused off
 H recover-ready-save
-C move 0 2 0
-C toggle 0 FightDefensively on
+C move {mine} 2 0
+C toggle {mine} FightDefensively on
 C pause
 wait 8
 expect-instep 30
-H toggle-is 0 FightDefensively on
-C toggle-is 0 FightDefensively on
+H toggle-is {mine} FightDefensively on
+C toggle-is {mine} FightDefensively on
 H lanes-expect-paused on
 H recover-ready-save
-C move 0 -2 0
-C toggle 0 FightDefensively off
+C move {mine} -2 0
+C toggle {mine} FightDefensively off
 C unpause
 wait 8
 expect-instep 30
-H toggle-is 0 FightDefensively off
-C toggle-is 0 FightDefensively off
+H toggle-is {mine} FightDefensively off
+C toggle-is {mine} FightDefensively off
 H lanes-expect-paused off
 C rejoin 5
 wait 5
 expect-instep 45
-H toggle-is 0 FightDefensively off
-C toggle-is 0 FightDefensively off
+H toggle-is {mine} FightDefensively off
+C toggle-is {mine} FightDefensively off
+always H assign {mine} {mine.owner}

@@ -7,7 +7,8 @@
 #   client asks the host for the area's loot lists and item states again (log lines "area loot lists on again").
 # The fill-container lines (#142) put the same items into the nearest container on both copies, so the
 #   container steps run on a save whose containers are already empty; "skip: ..." when no container is in reach.
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 2
 expect-instep 15
 H features
@@ -19,10 +20,10 @@ C feature-expect lootwait off
 H feature-expect readysave off
 wait 5
 expect-instep 30
-H fill-container near 0
-C fill-container near 0
+H fill-container near {mine}
+C fill-container near {mine}
 expect-same id 1
-C loot-chest 0
+C loot-chest {mine}
 wait 4
 C take-all
 wait 6
@@ -39,3 +40,4 @@ C feature glide on
 C features
 H features
 expect-instep 30
+always H assign {mine} {mine.owner}

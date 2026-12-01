@@ -13,12 +13,14 @@ H blackbox
 C blackbox
 H blackbox-mark scenario blackbox start
 C blackbox-mark scenario blackbox start
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 2
-C move 0 1 0
+C move {mine} 1 0
 wait 3
 expect-instep 20
 H blackbox-mark scenario blackbox end
 C blackbox-mark scenario blackbox end
 H blackbox
 C blackbox
+always H assign {mine} {mine.owner}

@@ -17,7 +17,8 @@
 #   carries the setting today (the mod only warns that the copies differ). If the copies part here (the
 #   expect-instep after it FAILs), that is a finding for a new issue, not a fault of this scenario.
 #   tbm-delay is left out: it needs the name of a unit later in the order and a turn of this copy's own.
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 2
 H tb-set on
 C tb-set on
@@ -25,7 +26,7 @@ wait 3
 H tb-state
 C tb-state
 H units
-C attack 0
+C attack {mine}
 wait 8
 H tb-state
 C tb-state
@@ -53,3 +54,4 @@ C tb-state
 expect-instep 30
 H tb-set restore
 C tb-set restore
+always H assign {mine} {mine.owner}

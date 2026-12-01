@@ -9,18 +9,21 @@
 # Passing: every step PASS. "C camp-check" says every announced unit is here "under the host's id" (0 missing;
 #   "under an own id" is tolerated: the alias carries it). The client's attack order is carried out by the host,
 #   and both copies are in step while the fight goes on and after the host has killed an attacker.
-H assign 0 C
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
 wait 2
-H camp-ambush near 0
+H camp-ambush near {mine}
 wait 3
 H camp-check
 C camp-check
 C camp-stats
 C ids-stats
-C attack 0
+C attack {mine}
 wait 6
 expect-instep 60
-H kill-enemy 1
+H kill-enemy {hosts}
 wait 4
 expect-instep 30
 H camp-stats
+always H assign {mine} {mine.owner}

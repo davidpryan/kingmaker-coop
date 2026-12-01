@@ -9,10 +9,12 @@
 #   answered this line". The client's double click sends one request ("repeated clicks held here 1").
 #   Both copies show the same cue afterwards. If the conversation ends early, later answers FAIL with
 #   "no conversation is open here".
-H assign 0 C
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
 wait 2
 H people
-H talk 1 now
+H talk {hosts} now
 wait 4
 C dlgcross-mark
 H answer 0
@@ -33,3 +35,4 @@ expect-same cue
 H end-dialog
 wait 3
 expect-instep 20
+always H assign {mine} {mine.owner}

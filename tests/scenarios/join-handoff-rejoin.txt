@@ -7,7 +7,8 @@
 #   players load" is switched off in the mod's options); after leaving and rejoining the client still has este
 #   (its move order is accepted) and the state check is in step after each part.
 # Assumes no action that does not exist ('rejoin' is the test bot's own).
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 3
 expect-instep 30
 C recover-light
@@ -21,7 +22,8 @@ H lanes-expect-paused off
 C rejoin 5
 wait 5
 expect-instep 45
-C move 0 2 0
+C move {mine} 2 0
 wait 5
 expect-instep 20
 C recover-stats
+always H assign {mine} {mine.owner}

@@ -39,14 +39,16 @@
 #   the host's is dropped quietly or noted ("dlgcross-quiet" reports 0 refusals other than "the host had already
 #   answered this line"), the client's double click sends one request ("repeated clicks held here 1"); in step
 #   after each round.
-H assign 0 C
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
 wait 2
-H spawn-first Merchant|Trader|Vendor|Hassuf|Zarcie|Verdel|Peddler|any vendor-plain-talker except Book near 0 dist 5 neutral
+H spawn-first Merchant|Trader|Vendor|Hassuf|Zarcie|Verdel|Peddler|any vendor-plain-talker except Book near {mine} dist 5 neutral
 wait 4
 C ids-expect-same 1
-H need talker 1
+H need talker {hosts}
 H people
-H talk 1 now
+H talk {hosts} now
 wait 4
 H dialog-state
 C dialog-state
@@ -59,8 +61,8 @@ H end-dialog
 wait 3
 C dialog-state
 expect-instep 20
-H need talker 1
-H talk 1 now
+H need talker {hosts}
+H talk {hosts} now
 wait 4
 H dialog-state
 C dialog-state
@@ -88,3 +90,4 @@ always C close-trade
 always wait 2
 always retry 10 H mode-check
 always retry 10 C mode-check
+always H assign {mine} {mine.owner}

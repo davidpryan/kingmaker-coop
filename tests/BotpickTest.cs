@@ -58,12 +58,12 @@ static class BotpickTest {
             string[] steps = lines.Where(l => l.Trim().Length > 0 && !l.StartsWith("#")).ToArray();
             Check(lines[0].StartsWith("# Scenario: " + name + " - ") && lines.Any(l => l.StartsWith("# features: ")) && lines.Any(l => l.StartsWith("# Needs:")) && lines.Any(l => l.StartsWith("# Passing:")),
                 name + ": header with what it is, '# features:', what it needs and what passing means");
-            Check(steps[0] == "H assign 0 C" && steps.Any(l => l.StartsWith("expect-instep ")) && steps.Last() != "H tb-set on", name + ": gives member 0 to the client first and checks the copies are in step");
+            Check(steps[0] == "H pick mine 0" && steps[1] == "H assign {mine} C" && steps.Any(l => l.StartsWith("expect-instep ")) && steps.Last() == "always H assign {mine} {mine.owner}", name + ": gives member 0 to the client first (#305: picked, and given back at the end) and checks the copies are in step");
             if (name == "spawn-turns")
             {
                 int on = Array.IndexOf(steps, "H tb-set on"), spawn = Array.FindIndex(steps, l => l.StartsWith("H spawn enemy ")), kill = Array.FindIndex(steps, l => l.StartsWith("H kill-enemy")), back = Array.IndexOf(steps, "H tb-set restore");
                 Check(on >= 0 && steps.Contains("C tb-set on") && on < spawn && spawn < kill && kill < back && steps.Contains("C tb-set restore"), name + ": mode on (both copies) before the spawn, the kill before both copies' old setting is put back");
-                Check(steps.Count(l => l == "C tb-end-mine") >= 2 && steps.Count(l => l == "H tb-end-mine") >= 2 && steps.Count(l => l == "C attack 0") == 2 && steps.Contains("expect-same order 3"), name + ": turns ended on both copies, two client attacks, the order compared");
+                Check(steps.Count(l => l == "C tb-end-mine") >= 2 && steps.Count(l => l == "H tb-end-mine") >= 2 && steps.Count(l => l == "C attack {mine}") == 2 && steps.Contains("expect-same order 3"), name + ": turns ended on both copies, two client attacks, the order compared");
             }
             else
             {
@@ -74,7 +74,7 @@ static class BotpickTest {
                 Check(!steps.Any(l => l.StartsWith("H spawn vendor")), name + ": does not depend on the rule-picked 'spawn vendor'");
             }
             if (name == "spawn-dialog")
-                Check(steps.Count(l => l == "H need talker 1") == 2 && steps.Count(l => l == "H talk 1 now") == 2 && steps.Contains("C dlgcross-mark") && steps.Count(l => l == "H end-dialog") == 2 && steps.Contains("expect-same cue"),
+                Check(steps.Count(l => l == "H need talker {hosts}") == 2 && steps.Count(l => l == "H talk {hosts} now") == 2 && steps.Contains("C dlgcross-mark") && steps.Count(l => l == "H end-dialog") == 2 && steps.Contains("expect-same cue"),
                     name + ": guarded by 'need talker', two rounds each ended by the host, the cue compared, the crossed-click steps of #148");
             if (name == "spawn-trade")
                 Check(steps.Contains("C buy") && steps.Contains("H buy") && steps.Contains("C sell-put") && steps.Contains("C sell-end deal") && steps.Count(l => l == "expect-same fingerprint") == 3

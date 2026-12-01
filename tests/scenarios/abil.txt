@@ -7,21 +7,23 @@
 #   ("ability damage/drain Str:3/0 ..."), with "set here" counting up on the client and "the host decides";
 #   expect-instep covers party.<who>.abil. After the rest both print "none".
 #   abil-damage answers "skip: ..." when the character is immune or the ability is already low.
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 2
-H abil 0
-H abil-damage 0 Strength 3
+H abil {mine}
+H abil-damage {mine} Strength 3
 wait 3
-H abil 0
-C abil 0
+H abil {mine}
+C abil {mine}
 expect-instep 30
-H abil-damage 0 Con 2 drain
+H abil-damage {mine} Con 2 drain
 wait 3
-H abil 0
-C abil 0
+H abil {mine}
+C abil {mine}
 expect-instep 30
 H rest
 wait 5
-H abil 0
-C abil 0
+H abil {mine}
+C abil {mine}
 expect-instep 30
+always H assign {mine} {mine.owner}

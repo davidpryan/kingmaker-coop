@@ -11,7 +11,9 @@
 #   living enemies. Both copies are in step during the fight (the enemies are paired by kind and distance:
 #   "C ids-stats" shows the pairs) and after the host has killed one. The game refuses to save for the whole stay,
 #   so no save is expected before the party is back on the map.
-H assign 0 C
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
 wait 2
 H map-encounter
 wait 25
@@ -21,8 +23,9 @@ C expect-with-host
 C encounter-check
 C ids-stats
 expect-instep 60
-C attack 0
+C attack {mine}
 wait 6
-H kill-enemy 1
+H kill-enemy {hosts}
 wait 4
 expect-instep 30
+always H assign {mine} {mine.owner}

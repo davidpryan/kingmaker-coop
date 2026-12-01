@@ -17,18 +17,20 @@
 #   after the rounds and after the kill; both "tb-set restore" answer "(as before the run)".
 #   If the party kills the enemy before `H kill-enemy 2`, that step FAILs with "no living enemy": that is the
 #   script (raise "hp 30"), not the mod.
-H assign 0 C
+H pick mine 0
+H assign {mine} C
+H pick hosts 2|any owned H
 wait 2
 H tb-set on
 C tb-set on
 wait 3
 H tb-state
 C tb-state
-H spawn enemy near 0 dist 8 hp 30
+H spawn enemy near {mine} dist 8 hp 30
 wait 3
 C ids-expect-same 1
 H units
-C attack 0
+C attack {mine}
 wait 8
 H tb-state
 C tb-state
@@ -41,7 +43,7 @@ wait 4
 H tb-end-mine
 C tb-end-mine
 wait 4
-C attack 0
+C attack {mine}
 wait 6
 H tb-end-mine
 C tb-end-mine
@@ -50,7 +52,7 @@ H tb-state
 C tb-state
 expect-same order 3
 expect-instep 30
-H kill-enemy 2
+H kill-enemy {hosts}
 wait 5
 H tb-state
 C tb-state
@@ -61,3 +63,4 @@ wait 2
 H rest
 wait 4
 expect-instep 30
+always H assign {mine} {mine.owner}

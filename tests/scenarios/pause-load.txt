@@ -4,7 +4,8 @@
 # Passing: every step PASS: a pause or unpause on one copy reaches the other (lanes-expect-paused), the host
 #   pauses while the client loads its save after a handoff and after the client's own ask, and unpauses after.
 #   The load-pause counts are "at least": in a longer run (scenarios before this one) they pass more easily.
-H assign 0 C
+H pick mine 0
+H assign {mine} C
 wait 2
 C pause
 wait 2
@@ -31,3 +32,4 @@ H lanes-expect-loadpauses 2
 H lanes-expect-paused off
 H lanes-state
 expect-instep 45
+always H assign {mine} {mine.owner}
