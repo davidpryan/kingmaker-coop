@@ -190,7 +190,9 @@ static class SaveDeltaTest {
         Until(() => ag.Loaded != null && host.SaveNotice.StartsWith("Sent"), 30, host, a);
         string l4 = hg.Logs.Skip(before).FirstOrDefault(l => l.StartsWith("Co-op: save parts for "));
         Check(l4 != null && l4.StartsWith("Co-op: save parts for player " + a.LocalId + ": ") && l4.Contains("could not be read") && ag.Loaded != null, "a save that is not a zip: one line saying so, and the save still goes (" + l4 + ")");
+        bool had = host.LastSaveParts != "";
         host.Stop(); a.Stop();
-        Check(TestBot.SavePartsAction(new[] { "save-parts" }, host).StartsWith("ok: only the host") || TestBot.SavePartsAction(new[] { "save-parts" }, host) == "ok: no save sent in this session yet", "after the session the breakdown is gone");
+        // #74: offline, the bot action answers "only the host" whatever is kept, so look at what is kept
+        Check(had && host.LastSaveParts == "" && TestBot.SavePartsAction(new[] { "save-parts" }, host).StartsWith("ok: only the host"), "after the session the breakdown is gone (had one: " + had + ")");
     }
 }

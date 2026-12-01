@@ -293,6 +293,7 @@ static class LifeTest
             simulated += SlowLinkSave(125 * 1024, 5, 100);          // #258: the researcher's limits (today: never)
             simulated += SlowLinkSave(375 * 1024, 20, 65);          // #258 (today: 86 s)
             simulated += QuickReconnectTest.Run(Check);
+            simulated += ArrivalBeforeWelcomeTest.Run(Check);   // #68 candidate 1
             simulated += ReadySpacingTest.Run(Check);
             simulated += SavestreamTest.Run(Check);
             simulated += KingdomscreenTest.Run(Check);   // #268
@@ -989,6 +990,44 @@ static class QuickReconnectTest
             simulated += r.T;
         }
         return simulated;
+    }
+}
+
+/// <summary>#68 candidate 1: a client whose loading screen ends while it is not let in (between Connected and Welcome).
+/// SyncPause does not count that as an arrival; this shows it costs nothing: losing the host (StopFor) already forgot the
+/// save being loaded, so the client does not stay "loading the host's save" and the host waits for no Ready.</summary>
+static class ArrivalBeforeWelcomeTest
+{
+    public static double Run(Action<bool, string> check)
+    {
+        string tag = "#68.1 a load that ends between a reconnect and its Welcome: ";
+        var hg = new LifeGame("aw-h") { SaveSeconds = 0, LoadSeconds = 5 };
+        var cg = new LifeGame("aw-c") { SaveSeconds = 0, LoadSeconds = 5 };
+        var hub = new ManyHost();
+        var h = new Session(hg) { AutoSendSaves = false, ReadySaveMinutes = 0 };
+        h.StartHost(hub, "H", "hosting");
+        ManyClient cur = hub.Connect();
+        Func<ITransport> again = () => { cur = hub.Connect(); return cur; };
+        var c = new Session(cg) { PlayerKey = "steam-5" };
+        c.Join(cur, "Cleo", "joining", again, "mem");
+        double t = 0;
+        Action<double, bool> step = (secs, hostToo) => { for (double e = 0; e < secs; e += 0.02) { LifeGame.Clock += 0.02; t += 0.02; if (hostToo) h.Update(0.02f); c.Update(0.02f); } };
+        Func<Func<bool>, double, bool> until = (done, secs) => { for (double e = 0; e < secs && !done(); e += 0.1) step(0.1, true); return done(); };
+        bool joined = until(() => c.Welcomed, 10); step(2, true);
+        hg.BeginSave(); h.SendLatestSave();
+        bool loading = until(() => c.Phase == SessionPhase.LoadingHostSave && !cg.InGame, 10);
+        int firstId = c.LocalId;
+        cur.Drop();                    // the client's link goes while its game is in the loading screen of the host's save
+        step(8, false);                // the host is held up (a hitch, a slow link): the load ends before the reconnect's Welcome
+        bool outBeforeWelcome = cg.InGame && c.Rejoining && !c.Welcomed;
+        bool back = until(() => c.Welcomed && c.LocalId != firstId, 10);
+        step(30, true);
+        check(joined && loading && outBeforeWelcome && back, tag + "set up: joined, loading the host's save, back in the game before the Welcome, then let in again ("
+            + joined + ", " + loading + ", " + outBeforeWelcome + ", " + back + ")");
+        check(c.Phase == SessionPhase.InStep, tag + "30 s after the Welcome the client is in step, not still loading the host's save (phase " + c.Phase + ")");
+        check(!h.HandoffPending, tag + "the host waits for no Ready from the old connection (handoff pending: " + h.HandoffPending + ")");
+        h.Stop(); c.Stop();
+        return t;
     }
 }
 

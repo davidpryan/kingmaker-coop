@@ -13,6 +13,12 @@ static class StateHashTest {
     static string Norm(string json) { return StateHash.NormalizeText(json, StateHashRules.Default()); }
     static string H(string json) { return StateHash.Hash(Norm(json)); }
 
+    /// <summary>As LifeTest.Known: a check an open bug makes fail today prints KNOWN and does not count; once it passes it says so.</summary>
+    static void Known(string issue, bool ok, string what) {
+        if (ok) Console.WriteLine("ok   " + what + " (" + issue + " now passes: make this a Check)");
+        else Console.WriteLine("KNOWN " + issue + ": " + what);
+    }
+
     public static int Run() {
         try { Parser(); Normalizer(); SharedObjects(); Differences(); Sums(); Parts(); Cost(); }
         catch (Exception ex) { Check(false, "statehash: unexpected exception " + ex); }
@@ -33,6 +39,12 @@ static class StateHashTest {
         threw = false;
         try { StateJson.Parse("{\"a\":1} x"); } catch (FormatException) { threw = true; }
         Check(threw, "parser: text after the value is refused");
+        // #68 candidate 4: bare NaN and Infinity (Newtonsoft with FloatFormatHandling.Symbol) read as numbers; so should -Infinity
+        JNode sym = StateJson.Parse("{\"a\":[NaN,Infinity]}");
+        Check(sym.Get("a").Items.Count == 2 && sym.Get("a").Items[0].Text == "NaN" && sym.Get("a").Items[1].Text == "Infinity", "parser: bare NaN and Infinity read as numbers");
+        string neg = null;
+        try { JNode n2 = StateJson.Parse("{\"a\":[-Infinity,1]}"); neg = n2.Get("a").Items.Count == 2 ? n2.Get("a").Items[0].Text : null; } catch (FormatException) { }
+        Known("#333", neg == "-Infinity", "parser: a bare -Infinity reads as a number (" + (neg ?? "refused") + ")");
     }
 
     static void Normalizer()

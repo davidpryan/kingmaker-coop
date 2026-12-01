@@ -106,8 +106,15 @@ static class ActivityTest {
         // An older host never sends "act": a keep-alive without it means nothing open (the rig's host here sends "" when off).
         r.H.LocalActivity = ""; hostAct = ""; r.Step(3);
         Check(r.C.HostActivity == "", "a keep-alive without 'act' (older builds) means nothing open");
+        // #74: after Stop the getters say "" whatever is stored (they ask the mode), so look again in a new session.
+        int playerId = r.C.LocalId;
+        hostAct = "inventory"; clientAct = "vendor"; r.Step(3);
+        bool had = r.C.HostActivity == "inventory" && r.H.PlayerActivity(playerId) == "vendor";
         r.Stop();
-        Check(r.C.HostActivity == "" && r.H.PlayerActivity(1) == "", "after leaving: nothing remembered");
+        r.H.StartHost(MemLink.Pair()[0], "H", "hosting again");
+        r.C.Join(MemLink.Pair()[1], "C", "joining again");
+        Check(had && r.H.PlayerActivity(playerId) == "" && r.C.HostActivity == "", "after leaving: nothing remembered into the next session (had both: " + had + ")");
+        r.Stop();
     }
 
     // ---- #251: player 2's game pauses while the host is in a window or the Esc menu

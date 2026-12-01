@@ -313,7 +313,7 @@ static class SoakTest
         Check(!new Session(new FakeGame("soak-off")).DropConnectionForTest(), "an offline session has nothing to drop");
         Check(c.DropConnectionForTest(), "the client closes its connection without a goodbye");
         fast(1.5);
-        Check(c.Rejoining || c.Welcomed, "the client counts the host as lost and reconnects by itself (rejoining " + c.Rejoining + ", " + c.LeaveNotice + ")");
+        Check(c.Rejoining || (c.Welcomed && c.RejoinAttempts >= 1), "the client counts the host as lost and reconnects by itself (rejoining " + c.Rejoining + ", " + c.LeaveNotice + ")");
         for (int i = 0; i < 120 && !(c.Welcomed && host.PlayerCount == 2); i++) fast(0.25);
         Check(c.Welcomed && c.RejoinAttempts >= 1 && host.PlayerCount == 2, "and is back in the session (" + c.RejoinAttempts + " attempt(s), host sees " + host.PlayerCount + " players)");
         Check(host.DropConnectionForTest(), "the host can drop its players too");

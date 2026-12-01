@@ -180,7 +180,10 @@ static class FramecostTest {
         // _fooSaidAt: newest 5990, keeps 4190..5990 = 181 entries; _barNoteAt: all within 600 s of its newest; _other: not named.
         Check(gone == 419 && o.Foo.Count == 181 && o.Foo.ContainsKey("k599") && !o.Foo.ContainsKey("k418") && o.Bar.Count == 600 && o.Other.Count == 600,
             "over 512 entries a named table loses what is older than half an hour before its own newest entry (" + gone + " gone; " + o.Foo.Count + ", " + o.Bar.Count + ", " + o.Other.Count + " left)");
-        Check(ModTables.TrimNamed(o, new[] { "SaidAt", "NoteAt" }, 1f) == 0 || o.Foo.Count > 0, "a table under the bound is left alone");
+        // #74: Foo (181 entries) is under the bound and must keep every entry even with a 1 s limit; Bar (600) is over it and is trimmed
+        int fooBefore = o.Foo.Count;
+        int gone1 = ModTables.TrimNamed(o, new[] { "SaidAt", "NoteAt" }, 1f);
+        Check(fooBefore == 181 && o.Foo.Count == 181 && gone1 == 600 - o.Bar.Count && o.Bar.Count < 600 && o.Other.Count == 600, "a table under the bound is left alone, even with a 1 s limit (" + o.Foo.Count + " left; " + gone1 + " gone from the one over it)");
         var small = new System.Collections.Generic.Dictionary<string, float> { { "a", 1f }, { "b", 99999f } };
         Check(ModTables.Trim(small, 10f) == 0 && small.Count == 2 && ModTables.Trim(small, 10f, 1) == 1 && small.ContainsKey("b"), "Trim: nothing under the bound; over it the old entries go");
         // #272: the per-unit "said once" keys and the spent tries
