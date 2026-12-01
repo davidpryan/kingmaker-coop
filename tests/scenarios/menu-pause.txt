@@ -1,0 +1,53 @@
+# Scenario: menu-pause (issue #251, the owner's decision on #55) - player 2's game pauses while the host is in a
+#   full-screen window or the Esc menu, and unpauses when the host closes it.
+# features: hostwindows, menupause
+# Needs: any save where the party stands in an area, out of a conversation; both copies joined; "Show the other
+#   copies' windows" and "Pause with the host's menus" on (default) on both copies.
+# Passing: every step PASS. The host's window is raised through the game's own full-screen event (`fullscreen`, as in
+#   host-windows; no window is drawn). The client's `menupause` lines show "menu pause on, game paused on" while the
+#   host's window is open and the host's own game stays unpaused (`H lanes-expect-paused off`: the mod's pause is not
+#   sent). By eye on the client: one line "Co-op: Paused: the host is in the inventory. ..." and later "Co-op: Unpaused:
+#   the host is back in the game". Part 2: the host's own pause stays the host's. Part 3: player 2 unpausing plays on.
+expect-instep 30
+H unpause
+wait 2
+C lanes-expect-paused off
+# 1. the host opens the inventory: player 2 pauses, the host does not
+H fullscreen Inventory
+wait 2
+C expect-host-activity inventory
+C expect-menupause on
+C lanes-expect-paused on
+H lanes-expect-paused off
+C menupause
+H fullscreen off
+wait 2
+C expect-menupause off
+C lanes-expect-paused off
+H lanes-expect-paused off
+# 2. the host's own pause first: it stays the host's when the window closes
+H pause
+wait 2
+C lanes-expect-paused on
+H fullscreen LevelUp
+wait 2
+C expect-menupause off
+H fullscreen off
+wait 2
+C lanes-expect-paused on
+H unpause
+wait 2
+C lanes-expect-paused off
+# 3. player 2 unpauses during it: plays on, nothing reaches the host, no new pause until the host is back
+H fullscreen EscapeMenu
+wait 2
+C expect-menupause on
+C unpause
+wait 2
+C expect-menupause off
+C lanes-expect-paused off
+H lanes-expect-paused off
+H fullscreen off
+wait 2
+C lanes-expect-paused off
+expect-instep 20

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using KingmakerCoop;
 using KingmakerCoop.Net;
@@ -72,6 +73,7 @@ static class BlackboxTest
             Cap_rotation_and_failures();
             Logs_zip_budget();
             Names_hidden();
+            Log_names_scrubbed();
             Cost();
             Reconnect_attempts_keep_the_dropped_session();
             Pruning_spares_what_is_being_recorded();
@@ -676,6 +678,100 @@ static class BlackboxTest
         Check(t3 == "Accept failed: remote closed", "a bare IPv6 address: " + t3);
         Check(RecordingNames.NoAddress("Could not connect: the host did not answer through Steam") == "Could not connect: the host did not answer through Steam" && RecordingNames.NoAddress(null) == "" && RecordingNames.NoAddress("refused at 12:30:45") == "refused at 12:30:45",
             "texts without an address are kept as they are");
+    }
+
+    // ---------------------------------------------------------------- issue #79: names and the home folder out of the text logs
+    static bool NoneOf(string text, params string[] secrets) { return secrets.All(s => text.IndexOf(s, StringComparison.OrdinalIgnoreCase) < 0); }
+
+    static void Log_names_scrubbed()
+    {
+        LogScrub.Reset(); LogScrub.Enabled = true;
+        try
+        {
+            string me = "Ærin Høst", friend = "xX_DarkSlayer_Xx", shorty = "Bo", hexy = "beef", knight = "Sir Lance", lance = "Lance";
+            string aMe = RecordingNames.AliasOf(me), aFriend = RecordingNames.AliasOf(friend), aShort = RecordingNames.AliasOf(shorty), aHex = RecordingNames.AliasOf(hexy);
+            LogScrub.SetHome("/Users/jdoe"); LogScrub.SetHome(@"C:\Users\JaneD");
+            LogScrub.Learn(me, true); LogScrub.Learn(friend); LogScrub.Learn(shorty); LogScrub.Learn(hexy); LogScrub.Learn(lance); LogScrub.Learn(knight); LogScrub.Learn("Player"); LogScrub.Learn("host");
+            string[] secrets = { me, friend, "jdoe", "JaneD", "76561198012345678" };
+
+            // the mod's own lines, as GameBridge.Log and Main write them
+            string l1 = LogScrub.Clean("Steam: signed in as '" + me + "' after 3 s; invites available");
+            Check(l1 == "Steam: signed in as '" + aMe + "' after 3 s; invites available", "the Steam sign-in line names the alias, not the Steam name (" + l1 + ")");
+            string l2 = LogScrub.Clean("Hosting as ærin høst (Steam lobby); " + friend.ToUpperInvariant() + " joined");
+            Check(NoneOf(l2, me, friend) && l2.Contains(aMe) && l2.Contains(aFriend), "a name in other letter case is replaced too (" + l2 + ")");
+            string l3 = LogScrub.Clean("Order for u-1 belongs to Bo; Bob and Boris are not Bo's");
+            Check(l3 == "Order for u-1 belongs to " + aShort + "; Bob and Boris are not " + aShort + "'s", "a short name is replaced only as a whole word (" + l3 + ")");
+            string l4 = LogScrub.Clean("unit 0beef12-beefcafe beef left; Party: Amiri=beef, Valerie=Player");
+            Check(l4 == "unit 0beef12-beefcafe " + aHex + " left; Party: Amiri=" + aHex + ", Valerie=Player", "a hex-only name spares unit ids; the default name 'Player' is no name (" + l4 + ")");
+            string l5 = LogScrub.Clean("Sir Lance joined; Lance left");
+            Check(l5 == RecordingNames.AliasOf(knight) + " joined; " + RecordingNames.AliasOf(lance) + " left", "a longer name is replaced before a shorter one inside it (" + l5 + ")");
+            string l6 = LogScrub.Clean("Could not find a part of the path '/Users/jdoe/Library/Application Support/Steam/Coop.zks'. jdoe's Mac, JDOE stays");
+            Check(l6 == "Could not find a part of the path '~/Library/Application Support/Steam/Coop.zks'. user's Mac, JDOE stays", "the home folder becomes ~, the account name alone 'user' (" + l6 + ")");
+            string l7 = LogScrub.Clean(@"Mono path[0] = 'c:/users/janed/AppData/LocalLow/Owlcat Games' and C:\Users\JaneD\Documents and D:\Users\Some One\x.log and /home/other/.config");
+            Check(NoneOf(l7, "janed", "Some One", "other/") && l7.Contains("~/AppData/LocalLow/Owlcat Games") && l7.Contains(@"~\Documents") && l7.Contains(@"~\x.log") && l7.Contains("~/.config"),
+                "Windows homes in either slash form and any letter case, and other users' folders (with a space) become ~ (" + l7 + ")");
+            string l8 = LogScrub.Clean("player key 76561198012345678 (host 765611980123456789 is not one)");
+            Check(!l8.Contains("76561198012345678 ") && l8.Contains(RecordingNames.KeyStandIn("76561198012345678")) && l8.Contains("765611980123456789"), "a Steam ID becomes the recordings' stand-in; a longer number is left (" + l8 + ")");
+            string plain = "Co-op: state hash round 3 (party): in step";
+            Check(ReferenceEquals(LogScrub.Clean(plain), plain), "a line without anything to hide comes back as the same string");
+            Check(LogScrub.Clean(l2) == l2 && LogScrub.Clean(l6) == l6, "cleaning twice changes nothing more");
+            LogScrub.Enabled = false;
+            Check(LogScrub.Clean(me) == me && LogScrub.AboutNote() == "", "switched off: text as it is, no note");
+            LogScrub.Enabled = true;
+
+            // the mod's log file, written the way GameBridge.Log writes it (cleaned, then the Logfile writer)
+            string folder = NewFolder("scrub");
+            var log = new Logfile(folder, "coop-test");
+            foreach (string line in new[] { "Steam: signed in as '" + me + "'", "Hosting as " + me + " (Steam)", friend + " joined", "Co-op: " + friend + " could not store the save: Access to /Users/jdoe/x.zks is denied", "Order for u-2 belongs to Bo" })
+                log.Write(LogScrub.Clean(line));
+            log.Close();
+            string written = File.ReadAllText(log.Path);
+            Check(NoneOf(written, secrets) && written.Contains(aMe) && written.Contains(aFriend) && written.Contains("~/x.zks") && written.Split('\n').Length == 6,
+                "the mod's log file holds aliases, ~ and every line, and no name or home folder");
+
+            // a difference report, as Session writes it and GameBridge.WriteDiffReport stores it
+            string report = LogScrub.Clean(Session.DiffReportText("host", "asked", new Dictionary<string, string> { { "area", "Camp" } }, new Dictionary<string, string> { { "area", "Cave" } }, me, friend, 0.1, "",
+                new[] { "12:00:00.000 " + friend + " joined", "12:00:01.000 save at C:\\Users\\JaneD\\Saved Games\\a.zks" }, "seen by " + me));
+            Check(NoneOf(report, secrets) && report.Contains(aMe) && report.Contains(aFriend), "a difference report keeps its labels as aliases and no name or home folder");
+            // the autonomy, state-hash and "Check before playing" reports' lines that name players
+            string other = LogScrub.Clean("State hash, round 4, section party, " + friend + " (k-1)\nClient autonomy for " + me + "\n!! " + friend + ": switches differ\n");
+            Check(NoneOf(other, secrets) && other.Split('\n').Length == 4, "the state-hash, autonomy and check-before-playing lines name aliases");
+
+            // "Save my logs": the copies of the text files, Player.log of several MB included
+            var big = new StringBuilder();
+            int lines = 0;
+            while (big.Length < 2600000) { big.Append(lines % 997 == 0 ? "Steam user " + me + " at /Users/jdoe/Library/Logs\r\n" : "[Owlcat] frame " + lines + " ok\r\n"); lines++; }
+            big.Append("last line " + friend);
+            byte[] raw = Encoding.UTF8.GetBytes(big.ToString());
+            byte[] cleaned = LogScrub.ForBundle("game/Player.log", raw);
+            string back = Encoding.UTF8.GetString(cleaned);
+            Check(NoneOf(back, secrets) && back.Split('\n').Length == lines + 1 && back.EndsWith("last line " + aFriend) && back.Contains("frame 1500 ok\r\n"),
+                "a large Player.log copy has no name or home folder left at any piece boundary, and every line (" + raw.Length + " bytes)");
+            byte[] clean = Encoding.UTF8.GetBytes("nothing to hide\n");
+            Check(ReferenceEquals(LogScrub.ForBundle("mod/coop-1.log", clean), clean), "a text file without names is copied as it is");
+            byte[] bbx = Encoding.UTF8.GetBytes("binary " + me);
+            Check(ReferenceEquals(LogScrub.ForBundle("recordings/x.bbx", bbx), bbx) && LogScrub.ForBundle("unitymodmanager/Log.txt", bbx) != bbx, "recordings are left to the recorder; .txt files are cleaned");
+            string about = LogScrub.Clean("Session: Hosting as " + me + "\nFiles:\n  game/Player.log <- /Users/jdoe/Library/Logs/Owlcat Games/Pathfinder Kingmaker/Player.log (10 bytes)\n" + LogScrub.AboutNote());
+            Check(NoneOf(about, secrets) && about.Contains("this copy's own name is " + aMe) && about.Contains("~/Library/Logs/Owlcat Games"), "about.txt names this copy's alias and no name or home folder");
+
+            // the session learns the names: the client hears the host's name only from the lobby list
+            LogScrub.Reset();
+            var hg = new FakeGame("bb-scrub-h"); var cg = new FakeGame("bb-scrub-c");
+            var host = new Session(hg) { AutoSendSaves = false }; var c = new Session(cg);
+            MemLink[] pair = MemLink.Pair();
+            FeatureSwitches.Set(FeatureSwitches.Recording, false);
+            host.StartHost(pair[0], "Hosty McHost", "hosting");
+            LogScrub.Reset();   // as if this process were the client's alone
+            c.Join(pair[1], "Cleo Quinn", "joining");
+            for (int i = 0; i < 200 && !c.Welcomed; i++) { Clock += Dt; host.Update(Dt); c.Update(Dt); }
+            Run(1, host, c);
+            string seen = LogScrub.Clean("Hosty McHost and Cleo Quinn");
+            Check(c.Welcomed && seen == RecordingNames.AliasOf("Hosty McHost") + " and " + RecordingNames.AliasOf("Cleo Quinn") && LogScrub.LocalAlias == RecordingNames.AliasOf("Cleo Quinn"),
+                "after a join both names are known (the host's from the lobby list) and the own alias is the joiner's (" + seen + ")");
+            host.Stop(); c.Stop();
+            FeatureSwitches.Set(FeatureSwitches.Recording, true);
+        }
+        finally { LogScrub.Reset(); LogScrub.Enabled = true; }
     }
 
     static void Cap_rotation_and_failures()
