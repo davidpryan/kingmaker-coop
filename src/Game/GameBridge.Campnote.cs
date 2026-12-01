@@ -54,7 +54,7 @@ namespace KingmakerCoop
             if (session.Mode == SessionMode.Host && _campOpen && InGame && CampnoteOn)
             {
                 RestController rest = Game.Instance.RestController;
-                string phase = rest != null ? rest.CurrentPhase.ToString() : "";
+                string phase = rest != null ? _camp.PhaseName((int)rest.CurrentPhase, v => ((RestPhase)v).ToString()) : "";   // #264: ToString only on a change
                 if (_camp.PhaseDue(phase, now)) session.SendGame("camp.phase", new Dictionary<string, string> { { "phase", phase } });
             }
             else if (session.Mode != SessionMode.Host || !_campOpen) _camp.PhaseReset();

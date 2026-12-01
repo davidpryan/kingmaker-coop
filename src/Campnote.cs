@@ -171,14 +171,19 @@ namespace KingmakerCoop
         /// <summary>Left the session or not a joined copy: nothing is known.</summary>
         public void Forget() { Camping = false; Phase = ""; _heardAt = -1000; }
 
-        /// <summary>The words for the light while the host camps, else "".</summary>
+        bool _noteCamping; string _notePhase = "", _note = "";
+        /// <summary>The words for the light while the host camps, else "". Read every frame on a joined copy (#264): built
+        /// again only when Camping or Phase changed, otherwise the same string instance.</summary>
         public string LightNote
         {
             get
             {
-                if (!Camping) return "";
+                if (Camping == _noteCamping && string.Equals(Phase, _notePhase)) return _note;
+                _noteCamping = Camping; _notePhase = Phase;
+                if (!Camping) { _note = ""; return _note; }
                 string words = PhaseWords(Phase);
-                return "the host is camping" + (words == "" ? "" : " (" + words + ")");
+                _note = "the host is camping" + (words == "" ? "" : " (" + words + ")");
+                return _note;
             }
         }
 
@@ -209,5 +214,15 @@ namespace KingmakerCoop
 
         /// <summary>Host: the camp closed; the next camp's first phase is sent at once.</summary>
         public void PhaseReset() { _sentPhase = ""; _sentAt = -1000; }
+
+        int _phaseValue = int.MinValue; string _phaseName = "";
+        /// <summary>Host, every frame while its camp is open (#264): the name of the game's phase (an enum's ToString()
+        /// allocates on Mono), made by <paramref name="name"/> only when the value changed.</summary>
+        public string PhaseName(int value, Func<int, string> name)
+        {
+            if (value == _phaseValue) return _phaseName;
+            _phaseValue = value; _phaseName = name(value) ?? "";
+            return _phaseName;
+        }
     }
 }

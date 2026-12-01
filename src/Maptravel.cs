@@ -114,8 +114,19 @@ namespace KingmakerCoop
 
         public void Forget() { Travelling = false; To = ""; _heardAt = -1000; }
 
-        /// <summary>The words for the light while the host travels, else "".</summary>
-        public string LightNote { get { return !Travelling ? "" : "the host is travelling" + (To == "" ? "" : " to " + To); } }
+        bool _noteTravelling; string _noteTo = "", _note = "";
+        /// <summary>The words for the light while the host travels, else "". Read every frame on a joined copy (#264): built
+        /// again only when Travelling or To changed, otherwise the same string instance.</summary>
+        public string LightNote
+        {
+            get
+            {
+                if (Travelling == _noteTravelling && string.Equals(To, _noteTo)) return _note;
+                _noteTravelling = Travelling; _noteTo = To;
+                _note = !Travelling ? "" : "the host is travelling" + (To == "" ? "" : " to " + To);
+                return _note;
+            }
+        }
 
         /// <summary>A map click on this copy: the refusal line when it would turn the travelling host round, else null (send it).</summary>
         public string RefuseClick(bool switchedOn, string kind)
