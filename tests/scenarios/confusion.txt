@@ -1,0 +1,39 @@
+# Scenario: confusion (issue #218 step 3) - player 2's confused character is steered by the host's rolls alone: the
+#   host runs and sends the confusion controller's forced orders (#287), and the joined copy rolls no d100 of its own
+#   but follows the host's rounds, so player 2 may give orders exactly in the host's "act normally" rounds (#297).
+# features: confusionhost
+# Needs: any save where the party stands in an area in the normal mode (the early save does), out of combat; both
+#   copies' test bots running; a party of two or more (one character is given to the joined player and back at the
+#   end); the opt-in switch "confusionhost" ON ON BOTH COPIES (the mod window) before the run.
+#   The buff: the game's data names the confusion spell's buff; "buff list confus" prints the names that contain
+#   "confus". If "ConfusionBuff" is not among them, put the right name (or its guid) into the buff line; without a
+#   buff of that name the line answers "skip: ..." and the rest is SKIPped (the give-back still runs).
+# Passing: every step PASS. By eye in the result files: the host's "last-order" lines show "host decides: run and
+#   sent" for the forced orders (UnitAttack, UnitDoNothing or UnitSelfHarm), never "cancelled here: belongs to" for
+#   one of them; the client's "confusion-state ... follows" passes (same state as the host's newest round, orders
+#   held exactly in forced rounds). The host's log has "Co-op: <name> is confused: the host's game decides what they
+#   do" and "confusion rounds are sent"; the client's "confusion rounds come from the host".
+#   Ten rounds (60 s) of confusion: three or more rounds pass before the checks, so at least one forced round is all
+#   but certain (each round is "act normally" one time in four).
+H pick victim 0|any
+H assign {victim} C
+H pick hosts 2|1|any owned H
+wait 2
+H protect all
+H spawn enemy near {victim} dist 5
+wait 3
+H buff list confus
+H buff {victim} ConfusionBuff 10
+wait 20
+H confusion-state {victim}
+C confusion-state {victim}
+retry 20 C confusion-state {victim} follows
+H last-order {victim} expect host decides
+C last-order {victim}
+expect-instep 30
+wait 10
+retry 20 C confusion-state {victim} follows
+H kill-enemy {hosts}
+wait 4
+expect-instep 30
+always H assign {victim} {victim.owner}
