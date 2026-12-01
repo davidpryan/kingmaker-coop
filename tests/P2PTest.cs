@@ -884,6 +884,12 @@ static class LanesTest
 {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
+    /// <summary>As LifeTest.Known: a check an open bug makes fail today prints KNOWN and does not count; once it passes it says so.</summary>
+    static void Known(string issue, bool ok, string what)
+    {
+        if (ok) Console.WriteLine("ok   " + what + " (" + issue + " now passes: make this a Check)");
+        else Console.WriteLine("KNOWN " + issue + ": " + what);
+    }
     static double Clock;
     const float Dt = 0.05f;
     static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds - 1e-9; t += Dt) { Clock += Dt; foreach (var x in s) x.Update(Dt); TW.Nap(1); } }
@@ -913,6 +919,7 @@ static class LanesTest
         SaveUnderBandwidth(12120);
         SteamChecks();
         SteamOutboxCap();
+        SteamNeverEmpty();   // #68 candidate 2
         LoadPause(12125);
         Console.WriteLine(failed == 0 ? "LANES ALL PASSED" : "LANES " + failed + " FAILED");
         return failed;
@@ -1121,6 +1128,34 @@ static class LanesTest
         host.SendGameBulk("lanes.free", new Dictionary<string, string> { { "pad", new string('f', 200 * 1024) } });
         for (int i = 0; i < 3; i++) { host.Update(0.02f); a.Update(0.02f); }
         Check(ag.GameMessages.Count == 4 && ag.GameMessages[3].Contains("lanes.free"), "and bulk goes at full speed once Steam's queue has drained");
+        host.Stop(); a.Stop();
+    }
+
+    /// <summary>
+    /// #68 candidate 2: Steam's queue for a peer holds the priority lane's traffic too (snapshots four times a second), so
+    /// on a real link it is seldom empty. The fake Steam here keeps 20 KB queued all the time, below the bulk pacing mark,
+    /// and the whole save is handed over: the host must still say so ("Sent", the "save sent" log line, the player's
+    /// phase moving on from "the save is on its way"). Today it does not: #332.
+    /// </summary>
+    static void SteamNeverEmpty()
+    {
+        var hub = new FakeSteamHub();
+        var hs = new QueuedFakeSteam(hub, 211) { Queued = 0 }; var cs = new FakeSteam(hub, 212);
+        var hg = new FakeGame("lanes-qh"); var ag = new FakeGame("lanes-qa");
+        var host = new Session(hg); var a = new Session(ag); host.AutoSendSaves = false;
+        var ht = P2PTransport.Host(hs, "TestMod");
+        host.StartHost(ht, "H", "Opening..."); Pump(host);
+        a.Join(P2PTransport.Join(cs, ht.LobbyId, "TestMod"), "A", "Joining..."); Pump(host, a);
+        var save = new byte[300 * 1024 + 7]; new Random(3).NextBytes(save);
+        File.WriteAllBytes(Path.Combine(hg.SaveFolder, "Queued.zks"), save);
+        hs.Queued = 20 * 1024;   // priority traffic Steam has not sent yet, every time it is asked
+        host.SendLatestSave();
+        for (int i = 0; i < 100 && ag.LoadedBytes == null; i++) { host.Update(0.05f); a.Update(0.05f); }
+        for (int i = 0; i < 20; i++) { host.Update(0.05f); a.Update(0.05f); }
+        bool arrived = ag.LoadedBytes != null && ag.LoadedBytes.SequenceEqual(save);
+        Check(a.Status == "Joined" && arrived, "#68.2 Steam's queue never empty: the 300 KB save arrives whole (" + a.Status + ", " + arrived + ")");
+        Known("#332", host.SaveNotice.StartsWith("Sent") && hg.Logs.Any(l => l.StartsWith("Co-op: save sent to player " + a.LocalId + ":")),
+            "#68.2 Steam's queue never empty: once every piece is out of the mod's own lane the host says the save was sent (" + host.SaveNotice + ")");
         host.Stop(); a.Stop();
     }
 
