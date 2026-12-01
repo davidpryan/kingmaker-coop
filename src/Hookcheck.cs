@@ -556,6 +556,7 @@ namespace KingmakerCoop
             { "ProneManeuverPrefix", "pronehost" }, { "ProneKnockdownPrefix", "pronehost" },
             { "AbilOutcomePrefix", "statdamage" }, { "AbilOutcomePostfix", "statdamage" },
             { "AbilOutcomePrefix", "statdamage" }, { "AbilOutcomePostfix", "statdamage" }, { "StealthTickUnitPrefix", "stealthhost" },
+            { "ConfuseTickPrefix", "confusionhost" }, { "ConfuseTickPostfix", "confusionhost" },
             { "TravelsaveLoadAreaPrefix", "travelsave" }, { "TravelsaveAreaCompletePrefix", "travelsave" },
             { "StashTransferPrefix", "stash" }, { "StashTransferPostfix", "stash" },
             { "AutonomyModeTickPrefix", "autonomy" }, { "AutonomyModeTickPostfix", "autonomy" }, { "AutonomyActionsPrefix", "autonomy" }, { "AutonomyActionsPostfix", "autonomy" },

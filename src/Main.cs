@@ -220,6 +220,13 @@ namespace KingmakerCoop
         static void InstallStealthHooks(HarmonyInstance harmony)
         {
             GameBridge.StealthHooked = Hook(harmony, "stealth rolls (each copy would roll its own stealth and spotting)", typeof(Kingmaker.Controllers.Units.UnitStealthController), "TickUnit", new[] { typeof(UnitEntityData) }, "StealthTickUnitPrefix");
+        /// Thread "confuse" (#218 step 2, switch "confusionhost"): protected override void
+        /// UnitConfusionController.TickOnUnit(UnitEntityData unit), checked in 2.1.7b. The prefix skips it on a joined copy
+        /// for a confused unit; the postfix sends the host's new rounds. Both do nothing with the switch off.
+        /// </summary>
+        static void InstallConfuseHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "confusion rounds (each copy will roll its own)", typeof(Kingmaker.Controllers.Units.UnitConfusionController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "ConfuseTickPrefix", false, "ConfuseTickPostfix");
         }
 
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
@@ -451,6 +458,7 @@ namespace KingmakerCoop
             Safely("InstallTogglesHooks", () => InstallTogglesHooks(harmony));
             Safely("InstallAbilHooks", () => InstallAbilHooks(harmony));
             Safely("InstallStealthHooks", () => InstallStealthHooks(harmony));
+            Safely("InstallConfuseHooks", () => InstallConfuseHooks(harmony));
             Safely("InstallCopyitemHooks", () => InstallCopyitemHooks(harmony));
             Safely("InstallSpellprepHooks", () => InstallSpellprepHooks(harmony));
             Safely("InstallPartsHooks", () => InstallPartsHooks(harmony));
@@ -2037,6 +2045,17 @@ namespace KingmakerCoop
             if (!GameBridge.StealthLeftToHost()) return true;
             GameBridge.StealthSkipped++;
             return false;
+        // Thread "confuse" (#218 step 2). Real parameter name: TickOnUnit(UnitEntityData unit).
+        static bool ConfuseTickPrefix(UnitEntityData unit)
+        {
+            return !GameBridge.ConfuseSkipTick(unit);
+        }
+
+        // Runs whether or not the original ran; only the host sends.
+        static void ConfuseTickPostfix(UnitEntityData unit)
+        {
+            GameBridge bridge = Main.Bridge;
+            if (bridge != null) bridge.ConfuseAfterTick(unit);
         }
 #endif
 
