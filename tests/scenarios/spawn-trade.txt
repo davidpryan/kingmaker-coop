@@ -9,8 +9,8 @@
 #   alternatives among the blueprints with their own goods ("vendor": AddVendorItems with a loot table), tried in
 #   order: name parts first, then "any" (the first by name). They are guesses until a run has printed the list
 #   (the answer names the blueprint taken and up to 12 others; `H find-unit-bp any vendor` lists 15 with guids).
-#   The book peddler is left out (it did not stay on the host, #179). AFTER THE FIRST RUN put one exact name
-#   there. Nothing found: "skip: ..." and the rest is SKIPped. If the unit does not stay on the host, the first
+#   The book peddler is left out (it did not stay on the host, #179). In the game run of 2026-11-30 the merchant taken
+#   stayed on both copies, same stock and prices (#206). Nothing found: "skip: ..." and the rest is SKIPped. If the unit does not stay on the host, the first
 #   "H vendor-stock nearest" answers "skip: no vendor ..." with what it looked at.
 # Passing: every step PASS. `C ids-expect-same 1`: the client made the unit under the host's id. The first pair of
 #   vendor-stock lines may differ (each copy rolled its own goods when it made the unit; shown, not compared).
@@ -51,4 +51,6 @@ C vendor-stock nearest
 expect-same fingerprint
 H vendor-price nearest
 C vendor-price nearest
+always C close-trade force
+always H close-trade force
 always H assign {mine} {mine.owner}

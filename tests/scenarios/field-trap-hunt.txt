@@ -7,13 +7,12 @@
 # features: traps, floors
 # Needs: the early save outside combat. Which areas hold traps is not known before a run (see field-traps-go):
 #   an area that is not found, or has no armed trap, SKIPs its trap steps with the reason and the hunt goes on to
-#   the next. The second candidate's arrival point is next to hostile animals: until #187 is fixed the client
-#   stays behind there and its steps FAIL "not in step"; take the middle three lines out then.
+#   the next. The second candidate's arrival point is next to hostile animals (#187: the save is made in the
+#   loading screen). All three candidates had armed traps and passed in the run of 2026-11-30 (96 of 96 steps, #206).
 # Changes the test copy: as field-camp (co-op saves on the way and back at the start; a trap set off).
-# Passing: no FAIL. At least one of the three "field-traps" parts PASSes its trap steps: "C trap-show 0" plays
+# Passing: no FAIL. At least one of the three "field-traps" parts PASSes its trap steps: "C trap-show {mine}" plays
 #   there only, after "H trap-fire 2" the host says "clients told=True" and the client's trap-stats shows
 #   received > 0, shown > 0, failed 0, in step afterwards. Each field-home ends back where the run started.
-#   Afterwards keep the candidate that had traps (put it first, or run only that one).
 include field-traps-go
 include field-traps
 include field-home

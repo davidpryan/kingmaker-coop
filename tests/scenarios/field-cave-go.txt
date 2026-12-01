@@ -3,20 +3,20 @@
 #   "goto-area list" step prints every enter point (with its area) that has Sycamore, Kobold or Mite in its name, and
 #   the goto-area line tries the alternatives in order and, among several matches, takes the area with the
 #   shortest name ("first"). When nothing matches it answers "skip: no area enter point named like ..." ("try")
-#   and the rest of the trip is skipped. AFTER THE FIRST RUN replace the alternatives with the exact enter point
-#   name from the list, e.g.  H goto-area <ExactEnterPointName>
+#   and the rest of the trip is skipped. The alternatives found the area in the game runs of 2026-11-30 (#206);
+#   the exact enter point name from the list (H goto-area <ExactEnterPointName>) would only make the line shorter.
 # features: travelsave, travelfollow
 # Travel into a fight (#187): the arrival point is next to hostile animals, so the host is in combat within a second
 #   and the game refuses to save. The save for the others is made in the loading screen ("expect-travel-save" PASSes
 #   with "arrival saves sent 1"); when the game refused even there it PASSes with "follows asked 1" and the client's
-#   travel-stats shows "follows made here 1". Either way "C expect-with-host" must PASS within the first minute after the host is back in the game (#252: the steps wait for the host's own loading screen, up to 300 s).
+#   travel-stats shows "follows made here 1". Either way "C expect-with-host" must PASS within two minutes after the host is back in the game (#252: the steps wait for the host's own loading screen, up to 300 s).
 # Passing: goto-area PASS, the client in step after loading the host's save, "need trip" PASS (the party is in the
 #   area asked for), "protect all" reports every party member protected, on both copies after the state check.
 H where
 H goto-area list Sycamore|Kobold|Mite
 H goto-area OldSycamore|Sycamore first try
-wait 25
-retry 60 C expect-with-host
+wait 5
+retry 120 C expect-with-host
 H expect-travel-save
 H travel-stats
 C travel-stats

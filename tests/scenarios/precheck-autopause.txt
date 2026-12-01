@@ -26,5 +26,5 @@ H autopause-set engagement on
 H precheck
 wait 6
 H precheck-line Same auto-pause options as
-C autopause-set restore
-H autopause-set restore
+always C autopause-set restore
+always H autopause-set restore

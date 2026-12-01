@@ -38,6 +38,13 @@ namespace KingmakerCoop
         sealed class Seen { public double Since; public int Sightings; public string Name; public bool HostOnly; public string Excuse; }
         readonly Dictionary<string, Seen> _seen = new Dictionary<string, Seen>();
         double _clock, _lastNow = double.NaN;
+        int _loadedForSeen;
+
+        /// <summary>
+        /// Bot report (#323): running looks at the host's units since a load of the host's save was last made for a
+        /// one-sided unit (or since the last Reset, e.g. that load's own loading screen).
+        /// </summary>
+        public int LooksSinceLoad { get; private set; }
 
         /// <summary>Units that count now.</summary>
         public int Count { get; private set; }
@@ -71,6 +78,9 @@ namespace KingmakerCoop
         /// </summary>
         public void Observe(double now, bool running, IEnumerable<OnesidedUnit> units)
         {
+            int loadedFor = NotFixedBySave != null ? NotFixedBySave.Count : 0;   // #323: count looks since the last load for a unit
+            if (loadedFor != _loadedForSeen) { _loadedForSeen = loadedFor; LooksSinceLoad = 0; }
+            else if (running) LooksSinceLoad++;
             if (!double.IsNaN(_lastNow) && running && now > _lastNow) _clock += Math.Min(now - _lastNow, MaxStep);
             _lastNow = now;
             var present = new HashSet<string>();
@@ -116,8 +126,36 @@ namespace KingmakerCoop
         /// <summary>No picture of the host's units now (another area, a loading screen, an old snapshot): start afresh.</summary>
         public void Reset()
         {
-            _seen.Clear(); _lastNow = double.NaN;
+            _seen.Clear(); _lastNow = double.NaN; LooksSinceLoad = 0;
             Count = Waiting = Excused = 0; Value = "0"; Note = ""; Counted = new List<string>(); NotFixedNow = new List<string>();
+        }
+
+        /// <summary>Looks after the load that AfterSave waits for before it gives its answer.</summary>
+        public const int LooksAfterLoad = 2;
+
+        /// <summary>
+        /// Bot action "onesided after-save [repaired]" (#323), the answer of the spawn-onesided scenario: did the
+        /// freshly made save the client asked for bring back the unit the bot hid on this copy (key "host:" + its id)?
+        /// "fail: waiting ..." until a load was made for that unit and LooksAfterLoad looks followed it (a "retry" step
+        /// waits on it); then "ok: REPAIRED ..." or "ok: EXCUSED ..." (still one-sided after loading: the save did not
+        /// bring it back). With wantRepaired the EXCUSED answer is a fail. unitHere: whether the unit is in the game
+        /// on this copy now (null: not known).
+        /// </summary>
+        public static string AfterSave(string spawnedId, int savesAsked, int maxSaves, ICollection<string> loadedFor, int looksSinceLoad,
+            int count, string value, ICollection<string> notFixedNow, string note, bool? unitHere, bool wantRepaired)
+        {
+            if (string.IsNullOrEmpty(spawnedId)) return "skip: nothing was spawned on this copy";
+            string key = "host:" + spawnedId;
+            string here = unitHere == null ? "" : unitHere.Value ? "; the unit is in the game on this copy" : "; the unit is NOT in the game on this copy";
+            if (loadedFor == null || !loadedFor.Contains(key))
+                return "fail: waiting: no load of the host's save was made for " + key + " yet (saves asked for one-sided units: " + savesAsked + " of " + maxSaves
+                    + (savesAsked >= maxSaves ? ", none left this session" : "") + "; needs the switch 'onesided' on and automatic loading on)";
+            if (looksSinceLoad < LooksAfterLoad)
+                return "fail: waiting: the host's save was loaded for " + key + "; " + looksSinceLoad + " of " + LooksAfterLoad + " looks at the host's units since";
+            if (notFixedNow != null && notFixedNow.Contains(key))
+                return (wantRepaired ? "fail: " : "ok: ") + "EXCUSED: the unit was still there after loading the freshly made save (" + note + "); the save did NOT bring it back" + here;
+            if (count > 0) return "fail: " + count + " unit(s) on one copy only still counted after the load: " + value + here;
+            return "ok: REPAIRED: the freshly made save brought the unit back (" + key + " is on both copies, none counted or excused)" + here;
         }
 
         /// <summary>

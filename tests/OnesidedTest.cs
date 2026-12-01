@@ -93,6 +93,32 @@ static class OnesidedTest {
         o.NotFixedBySave = null; o.Observe(31, true, L(U("k1", true, "Kobold")));
         Check(o.NotFixedNow.Count == 0 && o.Excused == 0, "without the list nothing is excused for it");
 
+        // #323: the scenario's answer after the fresh save: waits for the load and two looks, then REPAIRED or EXCUSED
+        var loaded = new HashSet<string>();
+        o = new Onesided { NotFixedBySave = loaded };
+        o.Observe(0, true, L(U("k1", true, "Kobold")));
+        string a = Onesided.AfterSave("k1", 0, 2, loaded, o.LooksSinceLoad, o.Count, o.Value, o.NotFixedNow, o.Note, false, false);
+        Check(a.StartsWith("fail: waiting: no load") && a.Contains("0 of 2"), "#323 after-save: no save asked yet: waiting (" + a + ")");
+        loaded.Add("host:k1");
+        o.Reset();   // the load's loading screen
+        a = Onesided.AfterSave("k1", 1, 2, loaded, o.LooksSinceLoad, o.Count, o.Value, o.NotFixedNow, o.Note, null, false);
+        Check(a.StartsWith("fail: waiting: the host's save was loaded") && o.LooksSinceLoad == 0, "#323 after-save: loaded, no look since: still waiting (" + a + ")");
+        o.Observe(40, true, L(U("k1", true, "Kobold")));
+        Check(o.LooksSinceLoad == 0, "#323: the look in which the load's list grew does not count as a look after it");
+        o.Observe(41, true, L(U("k1", true, "Kobold"))); o.Observe(42, false, L(U("k1", true, "Kobold")));
+        Check(o.LooksSinceLoad == 1, "#323: a paused look does not count either (" + o.LooksSinceLoad + ")");
+        o.Observe(43, true, L(U("k1", true, "Kobold")));
+        a = Onesided.AfterSave("k1", 1, 2, loaded, o.LooksSinceLoad, o.Count, o.Value, o.NotFixedNow, o.Note, false, false);
+        string r = Onesided.AfterSave("k1", 1, 2, loaded, o.LooksSinceLoad, o.Count, o.Value, o.NotFixedNow, o.Note, false, true);
+        Check(a.StartsWith("ok: EXCUSED") && a.Contains("still there after loading") && a.Contains("NOT in the game") && r.StartsWith("fail: EXCUSED"),
+            "#323 after-save: still one-sided after the load: EXCUSED, a fail when 'repaired' is asked (" + a + ")");
+        o = new Onesided { NotFixedBySave = loaded };
+        o.Observe(50, true, L()); o.Observe(51, true, L()); o.Observe(52, true, L());
+        a = Onesided.AfterSave("k1", 1, 2, loaded, o.LooksSinceLoad, o.Count, o.Value, o.NotFixedNow, o.Note, true, true);
+        Check(a.StartsWith("ok: REPAIRED") && a.Contains("is in the game on this copy"), "#323 after-save: gone from the one-sided list after the load: REPAIRED (" + a + ")");
+        Check(Onesided.AfterSave("", 1, 2, loaded, 5, 0, "0", null, "", null, false).StartsWith("skip:"), "#323 after-save: nothing spawned here: skip");
+        Check(Onesided.AfterSave("k9", 2, 2, loaded, 5, 0, "0", null, "", null, false).Contains("none left this session"), "#323 after-save: no saves left: said");
+
         var fresh = KingmakerCoop.Net.Protocol.Decode(KingmakerCoop.Net.Protocol.Encode(new KingmakerCoop.Net.Message { Type = KingmakerCoop.Net.MsgType.Resync, Text = Session.FreshSaveAsk }));
         var plain = KingmakerCoop.Net.Protocol.Decode(KingmakerCoop.Net.Protocol.Encode(new KingmakerCoop.Net.Message { Type = KingmakerCoop.Net.MsgType.Resync, Urgent = true }));
         Check(fresh.Text == Session.FreshSaveAsk && !fresh.Urgent && plain.Text == "" && plain.Urgent, "#284: a resync can ask for a fresh save; one without it reads as before");

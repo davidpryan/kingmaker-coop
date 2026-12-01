@@ -51,3 +51,4 @@ H fullscreen off
 wait 2
 C lanes-expect-paused off
 expect-instep 20
+always H fullscreen off if-open

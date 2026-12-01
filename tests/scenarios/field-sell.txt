@@ -19,4 +19,6 @@ expect-instep 10
 H sell-end cancel
 wait 3
 expect-instep 30
+always C close-trade force
+always H close-trade force
 always H assign {mine} {mine.owner}

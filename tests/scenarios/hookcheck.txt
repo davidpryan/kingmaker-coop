@@ -20,7 +20,7 @@ C feature-expect turns off
 H precheck
 wait 6
 H precheck-expect game changed: off turns
-C hookcheck-restore
+always C hookcheck-restore
 C hookcheck-expect same
 C feature-expect turns on
 wait 2
@@ -34,5 +34,5 @@ H foreign-expect coop-test-foreign: postfix on
 H precheck
 wait 6
 H precheck-expect ready-or-slow
-H foreign-fake off
+always H foreign-fake off
 H foreign-expect !coop-test-foreign

@@ -5,8 +5,8 @@
 #   areas hold them cannot be read outside a running game: this area is a candidate from memory of the game, not a
 #   verified one. The area's internal name is a guess too, as in field-camp-go: the "goto-area list" step prints
 #   the enter points that match, and goto-area tries the alternatives in order ("first": the area with the
-#   shortest name; "try": nothing matched answers "skip: ..."). AFTER THE FIRST RUN put the exact enter point name
-#   in. With no armed trap in the area "find-traps go" answers "skip: no armed trap in <area> ..." and the trap
+#   shortest name; "try": nothing matched answers "skip: ..."). the alternatives found the area, with armed traps, in
+#   the field-trap-hunt run of 2026-11-30 (96 of 96 steps, #206). With no armed trap in the area "find-traps go" answers "skip: no armed trap in <area> ..." and the trap
 #   steps that follow (field-traps: "need trap") are SKIPped too; field-home still brings the party back.
 # Passing: goto-area PASS, the client in step after loading the host's save, "protect all" reports every member
 #   protected; "H find-traps" and "C find-traps" name the same number of traps (read the two lines; a report);
@@ -15,7 +15,8 @@
 H where
 H goto-area list Elk|Fangberry|StagLord|Fort
 H goto-area TempleOfTheElk|ElkTemple|Fangberry|StagLordFort|StagLord first try
-wait 25
+wait 5
+retry 120 C expect-with-host
 expect-instep 60
 H where
 H need trip

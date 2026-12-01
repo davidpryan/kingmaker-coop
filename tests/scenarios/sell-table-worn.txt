@@ -20,4 +20,6 @@ C sell-end cancel
 wait 4
 C sell-expect-worn Dagger
 expect-instep 30
+always C close-trade force
+always H close-trade force
 always H assign {mine} {mine.owner}

@@ -20,14 +20,14 @@ wait 30
 expect-instep 90
 C kingdom-loads mark
 H kingdom-enter
-wait 25
+wait 5
+retry 60 C expect-host-activity kingdom
 H kingdom-loads
-C expect-host-activity kingdom
 C activity
 H kingdom-bp 5
 wait 15
 C kingdom-loads at-most 0
-H kingdom-leave
+always H kingdom-leave if-open
 wait 30
 expect-instep 90
 H kingdom-loads

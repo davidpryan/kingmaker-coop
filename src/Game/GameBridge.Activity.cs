@@ -67,7 +67,7 @@ namespace KingmakerCoop
         }
 
         /// <summary>Bot: "activity" (this copy's and the host's codes, and the light), "expect-host-activity <code|none|none-or-away>",
-        /// "fullscreen <kind|off>" (raises the game's own full-screen event, as a window's show and hide do: StaticCanvas
+        /// "fullscreen <kind|off [if-open]>" (if-open: nothing open is ok, for a closing step; raises the game's own full-screen event, as a window's show and hide do: StaticCanvas
         /// starts or stops the FullScreenUi mode; no window is drawn).</summary>
         string ActivityBotAction(string[] w, Session session)
         {
@@ -128,7 +128,7 @@ namespace KingmakerCoop
                 string kind = w.Length > 1 ? w[1] : "Inventory";
                 if (kind == "off")
                 {
-                    if (_botFullScreen == null) return "fail: nothing was opened with 'fullscreen'";
+                    if (_botFullScreen == null) return w.Length > 2 && w[2] == "if-open" ? "ok: nothing was open (a scenario's closing step)" : "fail: nothing was opened with 'fullscreen'";
                     var shown = _botFullScreen.Value; _botFullScreen = null;
                     Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IFullScreenUIHandler>(h => h.HandleFullScreenUiChanged(false, shown));
                     return "ok: full-screen " + shown + " closed; FullScreenUi mode " + (Game.Instance.IsModeActive(GameModeType.FullScreenUi) ? "still on" : "off");

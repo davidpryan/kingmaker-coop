@@ -15,19 +15,19 @@ H assign {mine} C
 wait 2
 H unpause
 wait 2
-H spawn enemy near 0 dist 6
+H spawn enemy near {mine} dist 6
 wait 3
 H unpause
 retry 20 C spawn-check
 retry 20 H spawn-check
-C attack 0
+C attack {mine}
 wait 8
 C autopause-state
 H expect-paused-by none
 H pick killer 2|1|any owned H
 H kill-enemy {killer}
 wait 4
-C autopause-set restore
-H autopause-set restore
+always C autopause-set restore
+always H autopause-set restore
 expect-instep 30
 always H assign {mine} {mine.owner}

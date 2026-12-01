@@ -13,7 +13,8 @@ H clear-enemies 40
 wait 6
 H protect all off
 H goto-area home force
-wait 25
+wait 5
+retry 120 C expect-with-host
 expect-instep 60
 H trip-spot
 wait 3

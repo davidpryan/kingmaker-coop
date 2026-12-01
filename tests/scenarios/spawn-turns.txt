@@ -57,8 +57,8 @@ wait 5
 H tb-state
 C tb-state
 expect-instep 30
-H tb-set restore
-C tb-set restore
+always H tb-set restore
+always C tb-set restore
 wait 2
 H rest
 wait 4

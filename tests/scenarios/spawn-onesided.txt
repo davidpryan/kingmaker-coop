@@ -1,19 +1,22 @@
 # Scenario: spawn-onesided - a living unit that only one copy has is counted by the state check after it has
-#   lasted, a catch-up is tried first and the host's save is the last resort (#194).
+#   lasted, a catch-up is tried first and a freshly made host save is the last resort (#194, #284). One repair only (#323).
 # features: onesided, catchup
 # Needs: any save where the party stands in an area in the normal mode, outside combat (the Oleg's Trading Post
 #   save does), and both copies' test bots running (a client makes the host's test unit only while its own bot runs).
 #   The unit is spawned neutral so no fight starts (no automatic catch-up runs during a fight).
+#   Run it early in a session: the client asks at most two saves a session for one-sided units, 600 s apart; if an
+#   earlier scenario used them, the wait below ends with "saves asked for one-sided units: 2 of 2, none left".
 # Passing: every step PASS. After `C spawn-hide` (the client takes its copy of the unit out of the game; the host
-#   keeps it) `C onesided expect 1` must show one counted unit, "host only", about 10 s of running game later,
-#   and the client's log must say "State check: 1 of N values differ - units.oneSided: host=0 here=1 (host only: ...)".
-#   Part two leaves it hidden: three differing checks, then "caught up from the host's current state", then
-#   "a unit that only one copy has is still there after catching up ...; asking for the host's save", the client
-#   loads it and `expect-instep` passes with the unit back (`C onesided expect 0`, recover-stats shows the catch-up).
-#   The save asked for is made fresh (host log: "asked for a freshly made save (not the one kept ready)"), #284: the
-#   one kept ready predates the spawned unit. If a load leaves the unit one-sided anyway, the client says once "was
-#   still there after loading the host's save for it" and stops counting it (units.oneSided back to 0, the unit in
-#   info.units.oneSidedNote), so later scenarios' expect-instep are not poisoned.
+#   keeps it) `C onesided expect 1` must show one counted unit, "host only", about 10 s of running game later.
+#   The unit is left hidden: three differing checks, a catch-up, then the client logs "a unit that only one copy has
+#   is still there after catching up ...; asking for the host's save (1 of 2 ...)", the host logs "asked for a freshly
+#   made save (not the one kept ready)", the client loads it. `retry 300 C onesided after-save` waits for that load
+#   and two looks at the host's units after it, then answers:
+#     "ok: REPAIRED: the freshly made save brought the unit back ..." - bot-spawned units are in the host's save, or
+#     "ok: EXCUSED: the unit was still there after loading the freshly made save ...; the save did NOT bring it back"
+#     (the client then logs once "... was still there after loading the host's save for it" and stops counting it).
+#   The last `C onesided after-save repaired` turns that answer into PASS (repaired) or FAIL (excused). Either way
+#   `C onesided expect 0` and `expect-instep` pass afterwards, so later scenarios are not poisoned.
 #   If the game is paused during the waits the settle time stands still and `onesided expect 1` FAILs: unpause.
 H spawn enemy near 0 dist 8 neutral
 wait 4
@@ -22,13 +25,8 @@ C onesided expect 0
 C spawn-hide
 wait 16
 C onesided expect 1
-C spawn-show
-wait 4
+retry 300 C onesided after-save
 C onesided expect 0
-expect-instep 30
-C spawn-hide
-wait 16
-C onesided expect 1
-expect-instep 240
-C onesided expect 0
+expect-instep 60
+C onesided after-save repaired
 C recover-stats
