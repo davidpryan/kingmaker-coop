@@ -4,7 +4,9 @@
 # features: maptravel, mappawn
 # mode: GlobalMap, Default
 # Needs: a save ON THE WORLD MAP with the party standing at a location and at least one other revealed location
-#   some way off (the journey must last longer than the steps below, about 15 s); both copies joined on that save;
+#   some way off with a known road (the journey must last longer than the steps below, about 15 s; #254: "map-go far"
+#   takes the farthest revealed location with a known road, "map-go <name part>" a given one, and "retry 180 H
+#   map-state arrived" waits for the arrival however long the journey is); both copies joined on that save;
 #   "World-map travel notices" and "World-map marker follows the host" on (default).
 # Not part of "all": it needs a world-map save, and the journey moves the host's clock (and may roll an encounter).
 # Passing: every step PASS, and in the result the second "C map-note" shows "marker moved" above 0 and
@@ -15,7 +17,7 @@
 expect-instep 30
 H map-state
 C map-note
-H map-go
+H map-go far
 wait 3
 H map-state
 C map-note expect host travelling yes
@@ -23,6 +25,6 @@ C map-go
 wait 2
 C map-note expect clicks refused here 1
 H map-state
-wait 60
-C map-note expect host travelling no
+retry 180 H map-state arrived
+retry 20 C map-note expect host travelling no
 expect-instep 120

@@ -3,7 +3,9 @@
 # features: mapcheck
 # mode: GlobalMap, Default
 # Needs: a save on the world map with at least one revealed location other than the one the party stands at
-#   (map-go answers "fail: no revealed location" otherwise; map-key answers "skip: not on the world map" in an area).
+#   and a known road to it (#254: map-go takes the nearest such location and answers "skip: ..." when there is none,
+#   "fail: the party did not set out" when the host's party did not start; "retry 180 H map-state arrived" waits for
+#   the arrival; map-key answers "skip: not on the world map" in an area).
 # Passing: every step PASS. While the host travels its value is "travelling" (not compared); after it has arrived
 #   `expect-instep` passes only when the client has loaded the host's world-map save if anything differed, and
 #   `expect-same key` shows the same place and fingerprints on both copies. If the party enters the location
@@ -15,8 +17,7 @@ expect-same key
 H map-go
 wait 3
 H map-key
-wait 30
-H map-state
+retry 180 H map-state arrived
 expect-instep 180
 H map-key
 C map-key

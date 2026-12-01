@@ -67,6 +67,7 @@ static class BotTest
         RolesAndNewerRuns();
         RetrySteps();
         StepsDuringARefusedSave();
+        StepsWhileTheHostLoads();
         PickByNameAndOwner();
         ScenariosAndMetrics();
         ScenarioHeaders();
@@ -203,6 +204,63 @@ static class BotTest
         g1.CanSave = true;
         runUntil(30, () => g1.SavesStarted > 0);
         Check(g1.SavesStarted == 1 && s1.HandoffRefusedSeconds == 0, "#233: once the game saves again the due save is made, and nothing counts as refused (" + g1.SavesStarted + ", " + s1.HandoffRefusedSeconds + ")");
+        s1.Stop(); s2.Stop();
+    }
+
+    /// <summary>
+    /// #252: the host's own loading screen (after goto-area, or a save loaded on the host) holds the steps instead of
+    /// running them into it; a "wait" does not count down meanwhile; past HostLoadingHoldSeconds the run fails as before.
+    /// </summary>
+    static void StepsWhileTheHostLoads()
+    {
+        string folder = TestTemp.New("bot252");
+        string auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(auto);
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        var g1 = new FakeGame("bot252-1"); var g2 = new FakeGame("bot252-2");
+        var s1 = new Session(g1); var s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        var b1 = new TestBot(folder, null, s1, g1, 101);
+        var b2 = new TestBot(folder, null, s2, g2, 202);
+        double clock = 0;
+        Func<string, bool> done = id => File.Exists(Path.Combine(auto, "result-" + id + ".txt"));
+        Action<double, Func<bool>> runUntil = (seconds, stop) =>
+        {
+            for (double t = 0; t < seconds && !stop(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); clock += 0.25; Thread.Sleep(2); }
+        };
+        File.WriteAllText(Path.Combine(auto, "run.txt"), "h1\nH pause\nwait 20\nH unpause\nC move 0 1 0\n");
+        runUntil(90, () => g1.BotDid.Count >= 1);
+        Check(s1.Mode == SessionMode.Host && g1.BotDid.Count == 1, "#252: a run is under way on the host (" + s1.Mode + ", " + g1.BotDid.Count + ")");
+
+        // the host goes into a 90 s loading screen right after its step
+        g1.InGame = false;
+        runUntil(90, () => false);
+        Check(g1.BotDid.Count == 1 && g2.BotDid.Count == 0 && !done("h1"), "#252: no step runs while the host is out of the game for 90 s, and the run is not ended (host " + g1.BotDid.Count + ", client " + g2.BotDid.Count + ")");
+        Check(g1.Logs.Count(l => l.StartsWith("BOT holding step") && l.Contains("the host is loading")) == 1, "#252: the bot says once that it holds the steps for the host's loading");
+        g1.InGame = true;
+        double back = clock;
+        runUntil(60, () => g1.BotDid.Count >= 2);
+        double after = clock - back;
+        Check(g1.BotDid.Count == 2 && after >= 15, "#252: the wait counts only after the host is back in the game (next step " + after.ToString("0.0") + " s after)");
+        runUntil(60, () => done("h1"));
+        string[] r = done("h1") ? File.ReadAllLines(Path.Combine(auto, "result-h1.txt")) : new string[0];
+        Check(r.Length > 0 && r[0].Contains("finished: 3 passed, 0 failed") && !r.Any(l => l.Contains("out of the game")), "#252: every step passes, no out-of-the-game failure (" + (r.Length > 0 ? r[0] : "no result; " + b1.Status) + ")");
+
+        // past the limit the run still fails and ends
+        float keep = TestBot.HostLoadingHoldSeconds;
+        TestBot.HostLoadingHoldSeconds = 30;
+        try
+        {
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "h2\nH pause\nwait 1\nH unpause\n");
+            int before = g1.BotDid.Count;
+            runUntil(90, () => g1.BotDid.Count > before);
+            g1.InGame = false;
+            runUntil(60, () => done("h2"));
+            string[] r2 = done("h2") ? File.ReadAllLines(Path.Combine(auto, "result-h2.txt")) : new string[0];
+            Check(r2.Any(l => l.StartsWith("FAIL") && l.Contains("out of the game for 30 s")), "#252: a host out of the game past the limit fails the run (" + string.Join(" | ", r2.Where(l => !l.StartsWith("METRICS")).ToArray()) + ")");
+        }
+        finally { TestBot.HostLoadingHoldSeconds = keep; g1.InGame = true; }
         s1.Stop(); s2.Stop();
     }
 

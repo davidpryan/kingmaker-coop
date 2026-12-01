@@ -316,9 +316,13 @@ namespace KingmakerCoop
         /// <summary>#233: how long a refused save for the others holds the steps before they go on (real seconds).</summary>
         public const float SaveRefusedGraceSeconds = 15f;
         bool _saidRefused; float _saidHeldAt = -1000;
+        /// <summary>#252: how long the steps wait for the host's own loading screen before the run fails (bot seconds).</summary>
+        public static float HostLoadingHoldSeconds = 300f;
+        float _hostOutSince = -1, _lastStepsTick;
 
         void HostSteps()
         {
+            float sinceLastSteps = _clock - _lastStepsTick; _lastStepsTick = _clock;   // #252
             if (_markScenario != null) { PollMark(); return; }
             if (_soakPlan != null && !SoakHostTick()) return;   // thread "soak": samples, stop checks
             if (_waitingReply)
@@ -363,8 +367,23 @@ namespace KingmakerCoop
             }
 
             _inbox.Clear();
-            if (_game.InGame) _lastInGame = _clock;
-            else if (_clock - _lastInGame > 60) { Record(false, "the host has been out of the game for a minute before step " + _step); Finish(false); return; }
+            // #252: while the host itself is out of the game (its own loading screen after goto-area, a save loaded on the
+            // host) no step runs: it would hit the loading screen. A host loading screen of 1-2.5 minutes was seen with the
+            // window in the background. The steps are held up to HostLoadingHoldSeconds; a "wait" and a "retry" window do
+            // not count down meanwhile, so "wait 25" after a travel starts counting once the host is back. Past the limit
+            // the run fails and ends as before.
+            if (_game.InGame)
+            {
+                if (_hostOutSince >= 0) { Say("the host is back in the game after " + (_clock - _hostOutSince).ToString("0") + " s; step " + _step + " goes on"); _busySince = _clock; _quietSince = _clock; }
+                _hostOutSince = -1; _lastInGame = _clock;
+            }
+            else
+            {
+                if (_hostOutSince < 0) { _hostOutSince = _clock; Say("holding step " + _step + " (at most " + HostLoadingHoldSeconds.ToString("0") + " s): the host is loading or out of the game"); }
+                if (_clock - _lastInGame > HostLoadingHoldSeconds) { Record(false, "the host has been out of the game for " + HostLoadingHoldSeconds.ToString("0") + " s before step " + _step); Finish(false); return; }
+                if (sinceLastSteps > 0 && sinceLastSteps < 5) { _nextAt += sinceLastSteps; if (_retryStep == _step) _retryUntil += sinceLastSteps; }
+                return;
+            }
             if (_clock < _nextAt) return;
             // Never act while a save is on its way to the client or being loaded there: the step would hit a loading screen.
             // The players' phases also cover a player still loading after the host stopped waiting for their Ready
