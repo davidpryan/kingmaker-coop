@@ -238,7 +238,7 @@ namespace KingmakerCoop
             Directory.CreateDirectory(folder);
             string path = Path.Combine(folder, safe);
             for (int n = 2; File.Exists(path); n++) path = Path.Combine(folder, safe.Substring(0, safe.Length - 4) + "-" + n + ".txt");
-            File.WriteAllText(path, text);
+            File.WriteAllText(path, LogScrub.Clean(text));   // #79: the labels and log lines name players
             return path;
         }
 

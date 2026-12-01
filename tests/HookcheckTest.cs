@@ -66,8 +66,8 @@ static class HookcheckTest
             "foreign: the facts carry owner, kind, method, label and core, in a stable order");
         lines = ForeignRules.LocalLines(v);
         Check(lines.Count == 3 && lines.Count(l => l.Mark == PrecheckLine.Fix) == 2 && lines.Count(l => l.Mark == PrecheckLine.Note) == 1, "foreign: one line per other mod (" + lines.Count + ")");
-        Check(lines.Any(l => l.Mark == PrecheckLine.Fix && l.Short == "other mod BagOfTricks changes co-op's game methods" && l.Text.StartsWith("BagOfTricks also changes 1 method the co-op mod relies on: postfix on UnitCommands.Run (orders), prefix on UnitCommands.Run (orders). Its prefix can skip the game's method")
-            && l.Text.EndsWith("this may break co-op on this copy: try without BagOfTricks")), "foreign: a prefix on a core hook is a line to fix that names the mod, the method and the co-op hook");
+        Check(lines.Any(l => l.Mark == PrecheckLine.Fix && l.Short == "other mod BagOfTricks changes co-op's game methods" && l.Text.StartsWith("BagOfTricks also changes 1 method the co-op mod relies on: prefix on UnitCommands.Run (orders), postfix on UnitCommands.Run (orders). Its prefix can skip the game's method")
+            && l.Text.EndsWith("this may break co-op on this copy: try without BagOfTricks")), "foreign: a prefix on a core hook is a line to fix that names the mod, the method and the co-op hook (the serious patch first, #226)");
         Check(lines.Any(l => l.Mark == PrecheckLine.Fix && l.Text.StartsWith("Rewriter also changes 1 method") && l.Text.Contains("transpiler on RuleSkillCheck.OnTrigger") && l.Text.Contains("which the game build check cannot see")), "foreign: a transpiler is a line to fix, core hook or not");
         Check(lines.Any(l => l.Mark == PrecheckLine.Note && l.Text == "Tweaks also changes 1 method the co-op mod relies on: postfix on Game.PauseBind (turns pause), prefix on Game.PauseBind (turns pause)"), "foreign: a prefix or postfix on a non-core hook is information");
         var cmp = ForeignRules.CompareLines(v, "Bob");
