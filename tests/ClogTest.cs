@@ -9,9 +9,9 @@ static class ClogTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[clog] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { RoundTrip(); Queue(); Wording(); Message(); }
+        try { RoundTrip(); Queue(); Wording(); Floating(); Gate(); Message(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
-        finally { FeatureSwitches.Set(FeatureSwitches.Clog, true); }
+        finally { FeatureSwitches.Set(FeatureSwitches.Clog, true); FeatureSwitches.Set(FeatureSwitches.ClogQuiet, true); }
         Console.WriteLine(failed == 0 ? "CLOG PASSED" : "CLOG: " + failed + " FAILED");
         return failed;
     }
@@ -102,6 +102,51 @@ static class ClogTest {
         Check(Clog.StatName("SkillUseMagicDevice") == "Use Magic Device" && Clog.StatName("Fortitude") == "Fortitude" && Clog.StatName("SaveWill") == "Will" && Clog.StatName("") == "Check" && Clog.StatName("Skill") == "Skill", "skill and save names are made readable");
         Check(Clog.Line(new ClogEntry { Kind = 'Z' }, "a", "b") == null && Clog.Line(null, "a", "b") == null, "an unknown kind has no line");
         Check(s.All(e => Clog.Line(e, "A", "B").EndsWith(Clog.Suffix, StringComparison.Ordinal)), "every line says it is the host's");
+    }
+
+    /// <summary>Step 2 of #41: which of the host's entries get a floating text over the target, and its text.</summary>
+    static void Floating()
+    {
+        List<ClogEntry> s = Sample();
+        Check(ClogFloat.KindOf(s[1]) == ClogFloat.Number && ClogFloat.Text(s[1]) == "9", "damage: the number over the target (" + ClogFloat.Text(s[1]) + ")");
+        Check(ClogFloat.KindOf(s[2]) == ClogFloat.Healed && ClogFloat.Text(s[2]) == "+7", "healing: the number with a plus, the game's own form (" + ClogFloat.Text(s[2]) + ")");
+        Check(ClogFloat.KindOf(new ClogEntry { Kind = Clog.Damage, Amount = 0 }) == ClogFloat.None && ClogFloat.KindOf(new ClogEntry { Kind = Clog.Heal, Amount = 0 }) == ClogFloat.None
+            && ClogFloat.Text(new ClogEntry { Kind = Clog.Damage, Amount = 0 }) == null, "no damage or no healing: no number");
+        Check(ClogFloat.KindOf(s[0]) == ClogFloat.None && ClogFloat.KindOf(new ClogEntry { Kind = Clog.Attack, Result = "crit" }) == ClogFloat.None && ClogFloat.KindOf(new ClogEntry { Kind = Clog.Attack }) == ClogFloat.None,
+            "a hit has no text of its own (its damage entry brings the number)");
+        Check(new[] { "miss", "concealment", "mirror", "parried" }.All(r => ClogFloat.KindOf(new ClogEntry { Kind = Clog.Attack, Result = r }) == ClogFloat.Avoid)
+            && ClogFloat.Text(s[5]) == null, "a miss of any kind gets the game's own 'miss' text (taken from the game, not from here)");
+        Check(ClogFloat.KindOf(s[3]) == ClogFloat.None && ClogFloat.KindOf(s[4]) == ClogFloat.None && ClogFloat.KindOf(null) == ClogFloat.None, "saves and skill checks: log line only");
+        // CombatTextManager.SettingForbids in 2.1.7b: None forbids, Enemies allows enemies only, Party allows non-enemies only, the rest allows.
+        Check(ClogFloat.Forbidden(0, true) && ClogFloat.Forbidden(0, false), "the game's option 'None': never");
+        Check(!ClogFloat.Forbidden(1, true) && ClogFloat.Forbidden(1, false), "'Enemies': over enemies only");
+        Check(ClogFloat.Forbidden(2, true) && !ClogFloat.Forbidden(2, false), "'Party': over non-enemies only");
+        Check(!ClogFloat.Forbidden(3, true) && !ClogFloat.Forbidden(3, false) && !ClogFloat.Forbidden(9, true), "'All' and other values: always");
+    }
+
+    /// <summary>Step 3 of #41: a joined copy holds back its own attack and save texts only while the host is heard from.</summary>
+    static void Gate()
+    {
+        Check(FeatureSwitches.On(FeatureSwitches.ClogQuiet) && FeatureSwitches.All.Any(f => f.Name == FeatureSwitches.ClogQuiet && f.Side == "client" && !f.OptIn),
+            "the switch 'clogquiet' exists, for a joined copy, on by default");
+        Check(HookOwners.Patches.ContainsKey("ClogLogAttackPrefix") && HookOwners.Patches["ClogLogAttackPrefix"] == FeatureSwitches.ClogQuiet
+            && HookOwners.Patches["ClogTextAttackPrefix"] == FeatureSwitches.ClogQuiet && HookOwners.Patches["ClogTextSavePrefix"] == FeatureSwitches.ClogQuiet,
+            "its three prefixes belong to it (a failed hook takes it off)");
+        Check(ClogGate.HeartbeatSeconds * 2 < ClogGate.WindowSeconds, "the host's heartbeat comes at least twice within the window (" + ClogGate.HeartbeatSeconds + " s / " + ClogGate.WindowSeconds + " s)");
+        var g = new ClogGate();
+        Check(!g.HostSends(100) && !g.Hides(100, true, true) && g.LetThrough == 1 && g.LetThroughLogLines == 1 && g.Hidden == 0,
+            "a host never heard from (no clog thread, or its switch off): the local attack line stays, and is counted");
+        Check(!g.Hides(100, false, true) && g.LetThrough == 1, "not a joined copy, or the switch off: shown and not counted");
+        g.Heard(100);
+        Check(g.Hides(101, true, true) && g.Hides(101, true, false) && g.Hidden == 2 && g.HiddenLogLines == 1, "the host heard from: the local line and the local floating text are held back");
+        Check(g.Hides(100 + ClogGate.WindowSeconds, true, true), "still at the end of the window");
+        Check(!g.Hides(100 + ClogGate.WindowSeconds + 0.5, true, false) && g.LetThrough == 2 && g.LetThroughLogLines == 1, "after it (the host stopped sending): shown again");
+        g.Heard(200);
+        Check(!g.Hides(199, true, true), "a clock that went back (a new session's time) does not count as heard");
+        g.Heard(300); g.Forget();
+        Check(!g.Hides(301, true, true), "another area: the host must be heard from again");
+        int skipped;
+        Check(Clog.Decode(Clog.Encode(new List<ClogEntry>()), out skipped).Count == 0 && skipped == 0, "the heartbeat (an empty batch) is read as no entries, also by a client with step 1 only");
     }
 
     /// <summary>The batch as a game message over a session with lag: host to client, whole and in order.</summary>

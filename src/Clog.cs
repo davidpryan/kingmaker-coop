@@ -162,6 +162,99 @@ namespace KingmakerCoop
         static string Cap1(string s) { return s.Length > 0 && char.IsLower(s[0]) ? char.ToUpperInvariant(s[0]) + s.Substring(1) : s; }
     }
 
+    /// <summary>
+    /// Steps 2 and 3 of #41 (game-free part). Step 2: the floating text a joined copy puts over the target for one of
+    /// the host's entries (its own damage and healing rules are skipped there, so the game shows none). Step 3: whether
+    /// the joined copy's own attack and save texts, rolled with dice the host ignores, are held back (ClogGate).
+    /// </summary>
+    public static class ClogFloat
+    {
+        /// <summary>No floating text, a damage number, a healing number ("+7"), the game's "miss" text for the attack's result.</summary>
+        public const char None = '-', Number = 'N', Healed = '+', Avoid = 'V';
+
+        /// <summary>Which floating text an entry gets: damage and healing above 0, and attacks that did not hit
+        /// (miss, concealment, mirror, parried; the game shows those over the target too).</summary>
+        public static char KindOf(ClogEntry e)
+        {
+            if (e == null) return None;
+            if (e.Kind == Clog.Damage) return e.Amount > 0 ? Number : None;
+            if (e.Kind == Clog.Heal) return e.Amount > 0 ? Healed : None;
+            if (e.Kind == Clog.Attack) return e.Result == "" || e.Result == "hit" || e.Result == "crit" ? None : Avoid;
+            return None;
+        }
+
+        /// <summary>The text of a number: "9" for damage, "+7" for healing (the game's own form, UIConsts.GetValueWithSign);
+        /// null for the other kinds (the game's own "miss" text is taken from the game).</summary>
+        public static string Text(ClogEntry e)
+        {
+            char k = KindOf(e);
+            if (k == Number) return e.Amount.ToString(CultureInfo.InvariantCulture);
+            if (k == Healed) return "+" + e.Amount.ToString(CultureInfo.InvariantCulture);
+            return null;
+        }
+
+        /// <summary>
+        /// The game's own test for a floating-text option (CombatTextManager.SettingForbids, 2.1.7b, read from its IL):
+        /// the option's DropdownState None (0) forbids, Enemies (1) forbids unless the unit is an enemy, Party (2)
+        /// forbids for an enemy, every other value allows.
+        /// </summary>
+        public static bool Forbidden(int dropdownState, bool enemy)
+        {
+            switch (dropdownState)
+            {
+                case 0: return true;
+                case 1: return !enemy;
+                case 2: return enemy;
+                default: return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Step 3 of #41: a joined copy holds back its own attack line and its own floating attack and save texts (rolled
+    /// with this copy's dice, which the host ignores) only while the host is known to send its results: a batch or the
+    /// host's heartbeat (an empty batch every HeartbeatSeconds while it listens) came from the same area at most
+    /// WindowSeconds ago. A host without the clog thread, or with its switch off, sends nothing, and the local lines stay.
+    /// </summary>
+    public sealed class ClogGate
+    {
+        public const double HeartbeatSeconds = 10, WindowSeconds = 25;
+        double _heardAt = double.NegativeInfinity;
+
+        /// <summary>Local texts held back, and local texts let through because the host had not been heard from lately.</summary>
+        public int Hidden { get; private set; }
+        public int LetThrough { get; private set; }
+        /// <summary>Of those, attack lines in the combat log only (the bot's "clog-local-attack-lines").</summary>
+        public int HiddenLogLines { get; private set; }
+        public int LetThroughLogLines { get; private set; }
+
+        /// <summary>A batch (or heartbeat) from the host for this copy's area.</summary>
+        public void Heard(double now) { _heardAt = now; }
+
+        /// <summary>The host was heard from within the window.</summary>
+        public bool HostSends(double now) { return now - _heardAt <= WindowSeconds && now >= _heardAt; }
+
+        /// <summary>
+        /// A local attack or save text is about to be shown. <paramref name="applies"/>: this is a joined copy whose
+        /// host decides outcomes and both switches are on (else nothing is counted and the text is shown). True = hold
+        /// it back. <paramref name="logLine"/>: the text is the combat-log attack line (else a floating text).
+        /// </summary>
+        public bool Hides(double now, bool applies, bool logLine)
+        {
+            if (!applies) return false;
+            if (HostSends(now))
+            {
+                Hidden++; if (logLine) HiddenLogLines++;
+                return true;
+            }
+            LetThrough++; if (logLine) LetThroughLogLines++;
+            return false;
+        }
+
+        /// <summary>The session ended or the area changed: the host has to be heard from again.</summary>
+        public void Forget() { _heardAt = double.NegativeInfinity; }
+    }
+
     /// <summary>The host's waiting entries: at most Clog.Cap, the oldest dropped first and counted.</summary>
     public sealed class ClogQueue
     {
