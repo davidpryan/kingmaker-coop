@@ -2729,9 +2729,9 @@ namespace KingmakerCoop
             { string campunits = CampunitsBotAction(w, session); if (campunits != null) return campunits; }   // thread "campunits" (#211)
 #endif
             { string kingdom = KingdomBotAction(w); if (kingdom != null) return kingdom; }
-            { string kingdomview = KingdomviewBotAction(w, session); if (kingdomview != null) return kingdomview; }   // #269
             { string toggles = TogglesBotAction(w); if (toggles != null) return toggles; }
             { string selltable = SelltableBotAction(w); if (selltable != null) return selltable; }
+            { string kingdomview = KingdomviewBotAction(w, session); if (kingdomview != null) return kingdomview; }   // #269
 
             if (w[0] == "take-all")
             {
