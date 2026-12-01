@@ -560,7 +560,7 @@ namespace KingmakerCoop
             if (Mode != SessionMode.Offline) MoveOwnPhase(SessionPhase.Leaving, why);
             foreach (KeyValuePair<int, PhaseMachine> kv in _playerPhases.ToList()) MovePlayerPhase(kv.Key, kv.Value, SessionPhase.Leaving, "the session stopped");
             _playerPhases.Clear(); _reportedPhase.Clear(); _joining.Clear(); _saveDelivered.Clear();
-            _loadingHostSave = false; _phaseSent = "";
+            _loadingHostSave = false; _phaseSent = ""; _loadTimingDue = false; _sendWatch.Clear(); _sendSentAt.Clear(); _sendStartFor.Clear();
             ReleaseLoadPause();
             ReleaseMenuPause("the session ended");   // #251: never left paused for a host that is gone
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
@@ -818,6 +818,68 @@ namespace KingmakerCoop
                 }
             }
             if (_saveQueue.Count == 0 && SaveNotice.StartsWith("Sending") && BulkQueued() == 0) SaveNotice = SaveNotice.Replace("Sending", "Sent");
+            if (_saveQueue.Count == 0 && _sendWatch.Count > 0) NoteSaveSent(lanes);   // #259
+        }
+
+        // ---------------------------------------------------------------- how long a save handoff takes (#259)
+        //
+        // One line each, on both copies, so a long wait in a real session can be put down to the connection, the size
+        // of the save or the game's own loading. Timed with a stopwatch, not the session clock: the session clock
+        // counts at most one second per frame, and a loading screen is one long frame.
+        // Host:   "Sending save ..." (as before); "Co-op: save sent to player <id>: <KB> KB in <s> s (<KB/s>)" once the
+        //         last piece has left this copy for that player; "<name> is back in the game after loading (<s> s after
+        //         the save was sent, <s> s in all)".
+        // Client: "Co-op: receiving the host's save (<KB> KB)"; "Host's save received: <n> bytes in <s> s (<KB/s>), ...";
+        //         "Co-op: the host's save loaded in <s> s (<s> s from its first piece to back in the game)".
+        // No player names are added (#79): the host names the player by id.
+
+        /// <summary>Tests: the wall clock in seconds that times save handoffs (null: a stopwatch).</summary>
+        public Func<double> TransferClock;
+        static readonly System.Diagnostics.Stopwatch _transferWatch = System.Diagnostics.Stopwatch.StartNew();
+        double TransferWall() { Func<double> c = TransferClock; try { if (c != null) return c(); } catch (Exception) { } return _transferWatch.Elapsed.TotalSeconds; }
+        double _sendStartedAt; long _sendBytes;                                    // host: the save being sent
+        readonly HashSet<int> _sendWatch = new HashSet<int>();                      // host: players whose "sent" line is still due
+        readonly Dictionary<int, double> _sendSentAt = new Dictionary<int, double>();   // host: player id -> when the last piece left for them
+        readonly Dictionary<int, double> _sendStartFor = new Dictionary<int, double>(); // host: player id -> when the save they wait for began to go
+        double _recvStartedAt, _recvEndedAt; long _recvBytes; bool _loadTimingDue;   // client
+
+        /// <summary>"1234 KB/s" for so many bytes in so many seconds; "at once" when no time could be measured.</summary>
+        public static string TransferRate(long bytes, double seconds)
+        {
+            if (seconds < 0.0005) return "at once";
+            return (bytes / 1024.0 / seconds).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " KB/s";
+        }
+
+        /// <summary>Seconds with one decimal, the same on every machine.</summary>
+        public static string Secs(double seconds) { return Math.Max(0, seconds).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture); }
+
+        static string Kb(long bytes) { return (bytes / 1024).ToString(System.Globalization.CultureInfo.InvariantCulture); }
+
+        /// <summary>Host: every save piece is out of the queue; a player whose lane is empty now has the whole save.</summary>
+        void NoteSaveSent(ISendLanes lanes)
+        {
+            double now = TransferWall();
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
+            {
+                int id = kv.Value.Id;
+                if (!_sendWatch.Contains(id) || (lanes != null && lanes.BulkBytesWaiting(kv.Key) > 0)) continue;
+                _sendWatch.Remove(id);
+                _sendSentAt[id] = now;
+                double took = now - _sendStartedAt;
+                _game.Log("Co-op: save sent to player " + id + ": " + Kb(_sendBytes) + " KB in " + Secs(took) + " s (" + TransferRate(_sendBytes, took) + ")");
+            }
+        }
+
+        /// <summary>Host: the timing part of "... is back in the game after loading" (empty when the save was not timed).</summary>
+        string ReadyTiming(int playerId)
+        {
+            double sentAt;
+            if (!_sendSentAt.TryGetValue(playerId, out sentAt)) return "";
+            double began;
+            if (!_sendStartFor.TryGetValue(playerId, out began)) began = sentAt;
+            _sendSentAt.Remove(playerId); _sendStartFor.Remove(playerId);
+            double now = TransferWall();
+            return " (" + Secs(now - sentAt) + " s after the save was sent, " + Secs(now - began) + " s in all)";
         }
 
         // ---------------------------------------------------------------- the save is streamed, not buffered (#154)
@@ -862,6 +924,7 @@ namespace KingmakerCoop
                 // Nothing more of this save is read. SaveEnd still goes out: the client's size check then rejects
                 // the short file, removes its partial copy and says so, instead of waiting for pieces that never come.
                 CloseSaveSource();
+                _sendWatch.Clear();   // #259: an incomplete save is not timed
                 SaveNotice = "Could not send save: " + HidePaths(ex.Message ?? ex.GetType().Name) + ". Send it again.";
                 _game.Log("Co-op: the save could not be read to the end while sending (" + HidePaths(ex.Message ?? ex.GetType().Name) + "); the players are told it is incomplete");
                 return _saveQueue.Dequeue();
@@ -880,6 +943,7 @@ namespace KingmakerCoop
         {
             CloseSaveSource();
             _saveQueue.Clear(); _saveBegun = false;
+            _sendWatch.Clear();
         }
 
         /// <summary>Client: forget the save being received, close its partial file and remove it.</summary>
@@ -903,6 +967,12 @@ namespace KingmakerCoop
             if (arrived && Mode == SessionMode.Client)
             {
                 _arrivedAt = _now; _settleDone = false; _resyncAnswerDue = 0; _loadingHostSave = false;
+                if (_loadTimingDue)
+                {
+                    _loadTimingDue = false;   // #259
+                    double now = TransferWall();
+                    _game.Log("Co-op: the host's save loaded in " + Secs(now - _recvEndedAt) + " s (" + Secs(now - _recvStartedAt) + " s from its first piece to back in the game)");
+                }
                 _storyDiffStreak = 0;
                 NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
                 // Just finished loading: take the host's pause state instead of pushing this game's own onto everyone.
@@ -1244,7 +1314,7 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Ready:
-                    if (_awaitingReady.Remove(player.Id)) _game.Log(player.Name + " is back in the game after loading");
+                    if (_awaitingReady.Remove(player.Id)) _game.Log(player.Name + " is back in the game after loading" + ReadyTiming(player.Id));
                     break;
 
                 case MsgType.Bot:
@@ -1411,6 +1481,8 @@ namespace KingmakerCoop
                     catch (Exception ex) { SaveStoreFailed(ex); break; }
                     _incomingSize = m.Size; _incomingBytes = 0; _incomingPercent = 0;
                     SaveNotice = "Receiving the host's save...";
+                    _recvStartedAt = TransferWall(); _recvBytes = m.Size; _loadTimingDue = false;   // #259
+                    _game.Log("Co-op: receiving the host's save (" + Kb(m.Size) + " KB)");
                     break;
 
                 case MsgType.SaveChunk:
@@ -1439,9 +1511,11 @@ namespace KingmakerCoop
                         File.Move(temp, target);
                         SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false;   // #51: stored again, automatic asks may resume
                         _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
-                        _game.Log("Host's save received: " + stored + " bytes, automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
+                        _recvEndedAt = TransferWall();
+                        _game.Log("Host's save received: " + stored + " bytes in " + Secs(_recvEndedAt - _recvStartedAt) + " s (" + TransferRate(stored, _recvEndedAt - _recvStartedAt) + "), automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
                         if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
                         {
+                            _loadTimingDue = true;   // #259
                             SaveNotice = "Loading the host's save..."; SavesLoaded++;
                             _loadingHostSave = true; _loadSeenOut = false; _loadStartedAt = _now;
                         }
@@ -1651,6 +1725,8 @@ namespace KingmakerCoop
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = size, AutoLoad = true }));
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveEnd }));
                 _game.Log("Sending save '" + newest.Name + "' (" + size + " bytes) to " + to.Count + " player(s)" + (to.Count < _connToPlayer.Count ? " of " + _connToPlayer.Count : ""));
+                _sendStartedAt = TransferWall(); _sendBytes = size; _sendWatch.Clear();   // #259
+                foreach (int id in to) { _sendWatch.Add(id); _sendSentAt.Remove(id); _sendStartFor[id] = _sendStartedAt; }
                 _lastHandoffAt = _now;
                 _awaitingSince = _now;
                 _saveFor = to.Count < _connToPlayer.Count ? new HashSet<int>(to) : null;
@@ -3894,6 +3970,7 @@ namespace KingmakerCoop
             _awaitingReady.Remove(gone.Id);   // do not hold the next save for someone who is not there
             _needSave.Remove(gone.Id);
             _joining.Remove(gone.Id); _reportedPhase.Remove(gone.Id); _playerArea.Remove(gone.Id); _saveDelivered.Remove(gone.Id);
+            _sendWatch.Remove(gone.Id); _sendSentAt.Remove(gone.Id); _sendStartFor.Remove(gone.Id);
             PhaseMachine gonePhase;
             if (_playerPhases.TryGetValue(gone.Id, out gonePhase)) { MovePlayerPhase(gone.Id, gonePhase, SessionPhase.Leaving, "left: " + how); _playerPhases.Remove(gone.Id); }
             _lastResync.Remove(gone.Id);

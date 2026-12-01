@@ -827,7 +827,7 @@ static class LanesTest
     static void SaveUnderBandwidth(int port)
     {
         const double latency = 0.1, bandwidth = 1024 * 1024;
-        Func<FakeGame, Session> lagged = g => { var s = new Session(g); s.WrapTransport = t => new LagTransport(t, latency, 0, 0, () => Clock, 9) { BytesPerSecond = bandwidth }; return s; };
+        Func<FakeGame, Session> lagged = g => { var s = new Session(g); s.TransferClock = () => Clock; s.WrapTransport = t => new LagTransport(t, latency, 0, 0, () => Clock, 9) { BytesPerSecond = bandwidth }; return s; };
         var rng = new Random(5); var save = new byte[5 * 1024 * 1024 + 99]; rng.NextBytes(save);
         var hg = new FakeGame("lanes-h"); var ag = new FakeGame("lanes-a"); var bg = new FakeGame("lanes-b");
         File.WriteAllBytes(Path.Combine(hg.SaveFolder, "Big.zks"), save);
@@ -876,6 +876,7 @@ static class LanesTest
         Run(14, host, a, b);
         Check(a.LastStateCheck != null && a.LastStateCheck.StartsWith("State check: in step") && a.StoryResyncs + b.StoryResyncs == resyncsBefore, "after loading, the client is in step (" + a.LastStateCheck + ")");
         Check(host.SaveNotice.StartsWith("Sent"), "the host says the save was sent once the lane is empty (" + host.SaveNotice + ")");
+        SaveTimingLines(hg, ag, bg, a, b, save.Length, bandwidth);
 
         // bulk game messages: to one player or all, in their own lane, in order among themselves
         ag.GameMessages.Clear(); bg.GameMessages.Clear();
@@ -890,6 +891,37 @@ static class LanesTest
         Check(hg.GameMessages.Any(m => m.StartsWith(a.LocalId + ":lanes.up:")), "a client's bulk game message reaches the host");
         Check(!host.SendGameBulk("lanes.huge", new Dictionary<string, string> { { "pad", new string('h', Protocol.MaxMessageBytes) } }) && hg.Logs.Any(x => x.Contains("too large")), "a bulk message over the size limit is refused with a log line");
         host.Stop(); a.Stop(); b.Stop();
+    }
+
+    /// <summary>#259: both sides log the save handoff's size, time and rate, and the joined copies their load time.</summary>
+    static void SaveTimingLines(FakeGame hg, FakeGame ag, FakeGame bg, Session a, Session b, long size, double bandwidth)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        double want = bandwidth / 1024;
+        Func<string, double> rateOf = line =>
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(line ?? "", @"\((\d+) KB/s\)");
+            return m.Success ? double.Parse(m.Groups[1].Value, inv) : -1;
+        };
+        Func<double, bool> near = r => r > 0 && Math.Abs(r - want) <= want * 0.2;
+        foreach (Session s in new[] { a, b })
+        {
+            string sent = hg.Logs.LastOrDefault(l => l.Contains("Co-op: save sent to player " + s.LocalId + ": " + (size / 1024) + " KB in "));
+            Check(sent != null && near(rateOf(sent)), "#259: the host logs the save sent to player " + s.LocalId + " with its size, time and a rate within 20 % of the link's " + want + " KB/s (" + (sent ?? "no line") + ")");
+        }
+        var backs = hg.Logs.Where(l => l.Contains(" is back in the game after loading (")).ToList();
+        Check(backs.Count >= 2 && backs.All(l => l.Contains(" s after the save was sent, ") && l.EndsWith(" s in all)")), "#259: the host logs, for each player, how long after the save was sent they were back in the game (" + string.Join(" | ", backs.ToArray()) + ")");
+        foreach (FakeGame g in new[] { ag, bg })
+        {
+            string begin = g.Logs.LastOrDefault(l => l.Contains("Co-op: receiving the host's save ("));
+            string got = g.Logs.LastOrDefault(l => l.Contains("Host's save received: " + size + " bytes in "));
+            string loaded = g.Logs.LastOrDefault(l => l.Contains("Co-op: the host's save loaded in "));
+            Check(begin != null && begin.Contains("(" + (size / 1024) + " KB)"), "#259: the joined copy logs the save's size when it begins to arrive (" + (begin ?? "no line") + ")");
+            Check(got != null && near(rateOf(got)), "#259: the joined copy logs the transfer time and a rate within 20 % of the link's (" + (got ?? "no line") + ")");
+            Check(loaded != null && loaded.Contains(" s from its first piece to back in the game)"), "#259: the joined copy logs its load time (" + (loaded ?? "no line") + ")");
+        }
+        Check(!hg.Logs.Any(l => l.StartsWith("Co-op: save sent to") && (l.Contains("Alice") || l.Contains("Bob"))), "#259: the new host lines name players by id, not by name (#79)");
+        Check(Session.TransferRate(2 * 1024 * 1024, 2) == "1024 KB/s" && Session.TransferRate(5, 0) == "at once" && Session.Secs(1.26) == "1.3" && Session.Secs(-1) == "0.0", "#259: rate and seconds are written the same on every machine");
     }
 
     /// <summary>The Steam transport's bulk pieces: priority first, paced by what Steam holds.</summary>
