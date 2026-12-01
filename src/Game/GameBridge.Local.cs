@@ -74,6 +74,8 @@ namespace KingmakerCoop
         const string TagPrefix = "mo:";
 
         public int LocalRollsBlocked, ObjectsCorrected, ItemsIdentified, KingdomDaysBlocked, InteractRequests;
+        /// <summary>#263: frames in which this joined copy's world-map reveal controller was skipped (not counted as a roll: it runs every frame).</summary>
+        public int MapRevealTicksSkipped;
 
         readonly Dictionary<string, string> _objSent = new Dictionary<string, string>();   // host: id -> state last sent
         string _objSentArea = "";
@@ -244,6 +246,19 @@ namespace KingmakerCoop
             if (!ClientWaitsForHostRolls || !IsWelcomedClient) return true;
             LocalRollsBlocked++;
             LocalNote("perception", "Co-op: perception rolls for hidden objects are the host's; what it finds is revealed here", 60f);
+            return false;
+        }
+
+        /// <summary>Hook, prefix on LocationRevealController.Tick() (#263; every frame in the world-map mode). On a joined copy
+        /// the game's own reveal of hidden locations is skipped: in 2.1.7b it reads GlobalMapRules.Instance.Pawn.Position
+        /// (which "mappawn" moves), rolls the party's Perception (GameHelper.CheckPartySkillResult) against
+        /// BlueprintLocation.GetPerceptionDC() whenever LocationData.LastPerceptionRolled is below the party's best, and
+        /// calls GlobalMapRules.RevealLocation. The host's reveals arrive with its save. False skips the original.</summary>
+        public bool AllowMapRevealTick()
+        {
+            if (!ClientWaitsForHostRolls || !IsWelcomedClient) return true;
+            MapRevealTicksSkipped++;
+            LocalNote("map-reveal", "Co-op: world-map location reveals (Perception rolls) are the host's; its save brings what it found", 300f);
             return false;
         }
 
@@ -729,7 +744,8 @@ namespace KingmakerCoop
             if (w[0] == "local-stats")
                 return "ok: rolls left to the host=" + LocalRollsBlocked + " objects corrected=" + ObjectsCorrected + " waiting=" + _objPending.Count + " host states known=" + _hostObj.Count
                     + (session.Mode == SessionMode.Client ? " full list " + (_hostObjFull ? "received" : "not yet") : " sent=" + _objSent.Count + " use requests=" + InteractRequests)
-                    + " items identified from host=" + ItemsIdentified + " kingdom days skipped=" + KingdomDaysBlocked;
+                    + " items identified from host=" + ItemsIdentified + " kingdom days skipped=" + KingdomDaysBlocked
+                    + " map reveal frames skipped=" + MapRevealTicksSkipped;
             return null;
         }
         #endregion

@@ -534,7 +534,7 @@ namespace KingmakerCoop
             { "PlayersLoadPrefix", Core }, { "PlayersSetGroupPrefix", Core }, { "PlayersGroupShowPostfix", Core }, { "PlayersDismissPrefix", Core },
             { "PlayersCustomCompanionPrefix", Core }, { "PlayersRespecPrefix", Core }, { "PlayersStealthPrefix", Core }, { "PlayersDropPrefix", Core },
             { "LocalInteractPrefix", Core }, { "LocalTriggerTrapPrefix", Core }, { "LocalPerceptionPrefix", Core }, { "LocalIdentifyPrefix", Core },
-            { "LocalKingdomDayPrefix", Core }, { "LocalKingdomDayPostfix", Core }, { "LeaveLoadGamePrefix", Core }, { "DialogAnsweredPostfix", Core },
+            { "LocalKingdomDayPrefix", Core }, { "LocalMapRevealPrefix", Core }, { "LocalKingdomDayPostfix", Core }, { "LeaveLoadGamePrefix", Core }, { "DialogAnsweredPostfix", Core },
             // the confirm thread's postfix has its own fallback (the deal is sent from the prefix when it is missing)
             { "DealPostfix", Core },
             // the loot window hooks also carry the core fix "another player's chest opened the window on every copy"

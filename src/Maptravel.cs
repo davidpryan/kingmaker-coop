@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace KingmakerCoop
 {
@@ -113,8 +114,19 @@ namespace KingmakerCoop
 
         public void Forget() { Travelling = false; To = ""; _heardAt = -1000; }
 
-        /// <summary>The words for the light while the host travels, else "".</summary>
-        public string LightNote { get { return !Travelling ? "" : "the host is travelling" + (To == "" ? "" : " to " + To); } }
+        bool _noteTravelling; string _noteTo = "", _note = "";
+        /// <summary>The words for the light while the host travels, else "". Read every frame on a joined copy (#264): built
+        /// again only when Travelling or To changed, otherwise the same string instance.</summary>
+        public string LightNote
+        {
+            get
+            {
+                if (Travelling == _noteTravelling && string.Equals(To, _noteTo)) return _note;
+                _noteTravelling = Travelling; _noteTo = To;
+                _note = !Travelling ? "" : "the host is travelling" + (To == "" ? "" : " to " + To);
+                return _note;
+            }
+        }
 
         /// <summary>A map click on this copy: the refusal line when it would turn the travelling host round, else null (send it).</summary>
         public string RefuseClick(bool switchedOn, string kind)
@@ -122,6 +134,57 @@ namespace KingmakerCoop
             if (!switchedOn || !Travelling || !StartsJourney(kind)) return null;
             ClicksRefused++;
             return AlreadyTravelling(To);
+        }
+    }
+    /// <summary>
+    /// #254: which world-map location the test bot's "map-go [name]" travels to. The game part hands in the revealed
+    /// locations other than the party's, each with whether a road to it is known (LocationData.EdgesOpened) and its
+    /// distance from the party's marker. A location without a known road is never taken (the game's own message box
+    /// refuses it). Without a name the nearest with a road is taken, with "far" the farthest (a journey long enough to
+    /// watch); with a name ('|'-separated alternatives tried in
+    /// order, a part of the name, case ignored) the nearest with a road among those named so. Returns the index or -1
+    /// with why ("skip: ..." words: the save has no such place, nothing the mod did).
+    /// </summary>
+    public static class MapGo
+    {
+        public struct Place { public string Name; public bool Road; public float Distance; public Place(string name, bool road, float distance) { Name = name; Road = road; Distance = distance; } }
+
+        public static int Pick(IList<Place> places, string wanted, out string why)
+        {
+            why = null;
+            string listed = string.Join(", ", places.Take(12).Select(p => p.Name + (p.Road ? "" : " (no road)")).ToArray());
+            if (string.IsNullOrEmpty(wanted) || wanted == "far")
+            {
+                int near = wanted == "far" ? Farthest(places) : Nearest(places, i => true);
+                if (near < 0) why = places.Count == 0 ? "no revealed location other than the party's" : "no revealed location with a known road (" + listed + ")";
+                return near;
+            }
+            string noRoad = null;
+            foreach (string alt in wanted.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                Func<int, bool> named = i => places[i].Name != null && places[i].Name.IndexOf(alt, StringComparison.OrdinalIgnoreCase) >= 0;
+                int pick = Nearest(places, named);
+                if (pick >= 0) return pick;
+                if (noRoad == null) for (int i = 0; i < places.Count; i++) if (named(i)) { noRoad = places[i].Name; break; }
+            }
+            why = noRoad != null ? "no known road to " + noRoad : "no revealed location named like '" + wanted + "' (" + listed + ")";
+            return -1;
+        }
+
+        static int Farthest(IList<Place> places)
+        {
+            int best = -1;
+            for (int i = 0; i < places.Count; i++)
+                if (places[i].Road && (best < 0 || places[i].Distance > places[best].Distance)) best = i;
+            return best;
+        }
+
+        static int Nearest(IList<Place> places, Func<int, bool> fits)
+        {
+            int best = -1;
+            for (int i = 0; i < places.Count; i++)
+                if (places[i].Road && fits(i) && (best < 0 || places[i].Distance < places[best].Distance)) best = i;
+            return best;
         }
     }
 }

@@ -2,8 +2,8 @@
 #   in place of a prepared spell, a druid's summon) is cast on the host as the same conversion and spends the same
 #   prepared slot.
 # features: spellcast
-# Needs: a save where party member 1 is controlled by the joined player and has a spellbook that offers spontaneous
-#   conversions (cleric, druid, ...) with a spell prepared and not spent. Change the 1 to that member and "Cure" to
+# Needs: a save where the party member the "pick" line names (#253: the scenario gives it to the joined player first and back to its owner at the end, also when a step skips the rest) has a spellbook that offers spontaneous
+#   conversions (cleric, druid, ...) with a spell prepared and not spent. Change the pick line to that member (name or index, alternatives with |) and "Cure" to
 #   a part of the converted spell's blueprint name (it must be castable on oneself or, with an enemy near, on an
 #   enemy). Switch "Spell casts keep metamagic" on (default) on both copies. Without such a spell cast-converted
 #   answers "skip: ..." and the rest is SKIPped, not failed.
@@ -13,12 +13,16 @@
 #   spontaneous conversion was rebuilt from this copy's own spell or ability" once, the client's "Co-op: casts made
 #   from another spell or ability (variants, spontaneous conversions) name their source to the other copies" once.
 #   A line "Co-op: spell cast: ... was not done on this copy: <reason>" in the host's log is a failure to look at.
-H spell-slots 1
-C spell-slots 1
+H pick caster 1
+H assign {caster} C
+wait 2
+H spell-slots {caster}
+C spell-slots {caster}
 expect-same slots
-C cast-converted 1 Cure
+C cast-converted {caster} Cure
 wait 6
-H spell-slots 1
-C spell-slots 1
+H spell-slots {caster}
+C spell-slots {caster}
 expect-same slots
 expect-instep 20
+always H assign {caster} {caster.owner}

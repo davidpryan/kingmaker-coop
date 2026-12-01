@@ -1,9 +1,9 @@
 # Scenario: spellcast (issue #163, step 2 of #16) - a spell player 2 casts with metamagic is cast on the host with the
 #   same metamagic and spends the same slot.
 # features: spellcast
-# Needs: a save where party member 1 is controlled by the joined player and has a metamagic spell ready: a prepared
+# Needs: a save where the party member the "pick" line names (#253: the scenario gives it to the joined player first and back to its owner at the end, also when a step skips the rest) has a metamagic spell ready: a prepared
 #   metamagic slot (wizard, cleric, ...) or a metamagic spell written in a spontaneous book (sorcerer, bard) with a
-#   slot of its raised level left. Change the 1 to that member and "a" to a part of the spell's blueprint name (a
+#   slot of its raised level left. Change the pick line to that member (name or index, alternatives with |) and "a" to a part of the spell's blueprint name (a
 #   spell that can be cast on oneself or, with an enemy near, on an enemy). Out of combat is enough for a self spell.
 #   Switch "Spell casts keep metamagic" on (default) on both copies. Without such a spell cast-spell answers
 #   "skip: ..." and the rest is SKIPped, not failed; if it answers "(plain: no metamagic version ready)" the run
@@ -16,12 +16,16 @@
 #   with variants) have their own scenarios, spellcast-converted and spellcast-variant, so that a save without a
 #   metamagic spell does not skip them (a "skip:" answer skips the rest of its scenario). Run all three with
 #   "scenarios: spellcast, spellcast-converted, spellcast-variant".
-H spell-slots 1
-C spell-slots 1
+H pick caster Linzi|1
+H assign {caster} C
+wait 2
+H spell-slots {caster}
+C spell-slots {caster}
 expect-same slots
-C cast-spell 1 a
+C cast-spell {caster} a
 wait 6
-H spell-slots 1
-C spell-slots 1
+H spell-slots {caster}
+C spell-slots {caster}
 expect-same slots
 expect-instep 20
+always H assign {caster} {caster.owner}

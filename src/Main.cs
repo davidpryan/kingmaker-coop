@@ -112,6 +112,10 @@ namespace KingmakerCoop
             Hook(harmony, "map-object use (a client would pick locks, disarm traps and search on its own)", typeof(InteractionComponent), "Interact", new[] { typeof(UnitEntityData) }, "LocalInteractPrefix");
             Hook(harmony, "trap trigger (a client's traps would go off on their own)", typeof(TrapObjectView), "TriggerTrap", new[] { typeof(UnitEntityData) }, "LocalTriggerTrapPrefix");
             Hook(harmony, "perception of hidden objects (a client would roll its own)", typeof(Kingmaker.Controllers.MapObjects.PartyPerceptionController), "RollPerception", new[] { typeof(UnitEntityData), typeof(Kingmaker.EntitySystem.StaticEntityData) }, "LocalPerceptionPrefix");
+            // #263: the world map's own reveal rolls (Perception against each hidden location near the marker, and the
+            // reveals by distance). On a joined copy they used its own dice, its own party and the marker "mappawn" moves;
+            // the host's save carries the host's reveals. Not tied to "mappawn": a standing marker rolls as well.
+            Hook(harmony, "world-map location reveals (a client would roll its own)", typeof(Kingmaker.Controllers.GlobalMap.LocationRevealController), "Tick", new Type[0], "LocalMapRevealPrefix");
             Hook(harmony, "item identification (a client would roll its own)", typeof(ItemEntity), "TryIdentify", new[] { typeof(UnitReference), typeof(int) }, "LocalIdentifyPrefix");
             Hook(harmony, "kingdom day (a client would roll its own kingdom events)", typeof(Kingmaker.Kingdom.KingdomTimelineManager), "UpdateTimeline", new Type[0], "LocalKingdomDayPrefix", false, "LocalKingdomDayPostfix");
         }
@@ -1868,6 +1872,11 @@ namespace KingmakerCoop
             long fc = Framecost.Begin();   // #156
             try { return Main.Bridge.AllowPerceptionRoll(); } catch (Exception ex) { Main.Bridge.Log("Perception hook failed: " + ex); return true; }
             finally { Framecost.End(GameBridge.FcHookPerception, fc); }
+        }
+
+        static bool LocalMapRevealPrefix()
+        {
+            try { return Main.Bridge.AllowMapRevealTick(); } catch (Exception ex) { Main.Bridge.Log("World-map reveal hook failed: " + ex); return true; }
         }
 
         static bool LocalIdentifyPrefix(ItemEntity __instance)
