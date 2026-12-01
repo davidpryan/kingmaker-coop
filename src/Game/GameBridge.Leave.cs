@@ -220,7 +220,7 @@ namespace KingmakerCoop
 
             string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
             string target = Path.Combine(logs, "coop-logs-" + stamp + ".zip");
-            about = (about ?? "") + Guard.Book.ReportText() + recordingNotes;
+            about = (about ?? "") + Guard.Book.ReportText() + recordingNotes + LogScrub.AboutNote();
             _logBundleBusy = true;
             Log("Co-op: saving logs (" + sources.Count + " files) to " + target);
             LogfileFlush();   // #153: the log is buffered now; the zip must get every line written so far
@@ -258,12 +258,13 @@ namespace KingmakerCoop
                     using (var stream = new FileStream(s.Value, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                     using (var copy = new MemoryStream()) { stream.CopyTo(copy); data = copy.ToArray(); }
                     total += data.Length;
+                    data = LogScrub.ForBundle(s.Key, data);   // #79: the copy without names, home folder and Steam IDs (never the original)
                     entries.Add(new KeyValuePair<string, byte[]>(s.Key, data));
                     notes.AppendLine("  " + s.Key + " <- " + s.Value + " (" + data.Length + " bytes)");
                 }
                 catch (Exception ex) { notes.AppendLine("  " + s.Key + " <- " + s.Value + ": could not be read (" + ex.Message + ")"); }
             }
-            entries.Insert(0, new KeyValuePair<string, byte[]>("about.txt", System.Text.Encoding.UTF8.GetBytes(notes.ToString())));
+            entries.Insert(0, new KeyValuePair<string, byte[]>("about.txt", System.Text.Encoding.UTF8.GetBytes(LogScrub.Clean(notes.ToString()))));
             try
             {
                 StoredZip.Write(target, entries);

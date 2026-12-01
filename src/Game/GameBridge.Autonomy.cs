@@ -463,7 +463,7 @@ namespace KingmakerCoop
             _autoLastWrite = Time.realtimeSinceStartup;
             if (_autoFile == null || _autoAreas.Count == 0) return;
             string file = _autoFile, text;
-            try { text = AutonomyReport(why); }
+            try { text = LogScrub.Clean(AutonomyReport(why)); }   // #79
             catch (Exception ex) { Once("autonomy-report", "Co-op: could not put the client-autonomy log together: " + ex.Message); return; }
             Action write = () =>
             {
