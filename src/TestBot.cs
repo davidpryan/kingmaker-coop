@@ -37,6 +37,7 @@ namespace KingmakerCoop
     ///          unequip <unit>, reequip, pause, unpause, and for the host only: assign <unit> C|H, handoff.
     ///          phase [expected]: the session's phases (thread "phases"); with a phase name it fails unless this copy
     ///          (a client) or every player as the host sees them (the host; Hosting/HostLoading: the host itself) is in it.
+    ///          save-parts: the last save handoff's breakdown by zip entry (#25; the host; always "ok:").
     /// <unit> is a party member's name or its number in the party list (0 = first).
     /// </summary>
     /// <summary>What the bot needs from the running game. Implemented by GameBridge; faked in the tests.</summary>
@@ -760,6 +761,7 @@ namespace KingmakerCoop
         public static string PhaseAction(string[] w, Session session)
         {
             { string feature = FeatureAction(w, session); if (feature != null) return feature; }   // thread "switches"
+            { string parts = SavePartsAction(w, session); if (parts != null) return parts; }   // #25
             if (w == null || w.Length == 0 || w[0] != "phase") return null;
             string summary = session.PhaseSummary();
             if (w.Length < 2) return "ok: " + summary;
@@ -799,6 +801,18 @@ namespace KingmakerCoop
             if (w[1] == "all") return session.SetAllFeatures(on, "test bot");
             if (w[1] == "safe") return session.SetAllFeatures(!on, "test bot, safe mode " + w[2]);
             return session.SetFeature(w[1], on, "test bot");
+        }
+
+        /// <summary>
+        /// Bot action "save-parts" (#25), on either copy: the host answers with the last save handoff's breakdown (size,
+        /// the share unchanged since the save sent before to the same players, player/party/history/statistic/header and
+        /// every area); before the first handoff, and on a joined copy, it says so. Always "ok:". Null for any other action.
+        /// </summary>
+        public static string SavePartsAction(string[] w, Session session)
+        {
+            if (w == null || w.Length == 0 || w[0] != "save-parts") return null;
+            if (session.Mode != SessionMode.Host) return "ok: only the host measures the saves it sends";
+            return "ok: " + (session.LastSaveParts == "" ? "no save sent in this session yet" : session.LastSaveParts);
         }
 
         // ---------------------------------------------------------------- end
