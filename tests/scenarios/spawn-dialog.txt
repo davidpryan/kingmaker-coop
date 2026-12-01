@@ -19,13 +19,19 @@
 #   has such a conversation the step answers "skip: ..."; to try one that is not plain, on a test copy only, write
 #   "vendor-talker" instead and read what its conversation holds in the answer first.
 #   WHAT IT SAYS is still not known beforehand: an answer may open the trade window on the host (a merchant's
-#   first answer usually does; "H end-dialog" and the next conversation close nothing there: close it by hand if
-#   it stays open) or end the conversation, after which later answers FAIL with "no conversation is open here"
-#   and expect-same cue with "(no 'cue')": that is the content, as in dialog-check.
+#   first answer usually does; "H end-dialog" and the next conversation close nothing there) or end the
+#   conversation, after which later answers FAIL with "no conversation is open here" and expect-same cue with
+#   "(no 'cue')": that is the content, as in dialog-check.
+#   THE TRADE WINDOW (#279): seen in the game, the conversation's trade put both copies in the vendor window (game
+#   mode FullScreenUi), and the next scenario could not spawn. The scenario now ends with "close-trade" on both
+#   copies (the window's own close, as its close button does; "ok: nothing to close" when none is open) and a
+#   "mode-check" until both are back in the normal mode. These lines are "always": they run even when an earlier
+#   step skipped the rest. The bot also checks the mode before every scenario and names a window left open.
 #   SEEN IN THE GAME (#235): the merchant's first answer opened the trade, so the conversation was over after the
 #   crossed pair. The crossed pair still tests #148 (the client's click is refused as "the conversation is over on
-#   the host", which dlgcross-quiet accepts as a crossing); the double click needs an open conversation, so those
-#   two steps are "answer 0 if-open" and are SKIPped when the conversation has ended. After "H end-dialog" the
+#   the host", which dlgcross-quiet accepts as a crossing); the client's click of the pair and the double click
+#   need an open conversation on the client, so those three steps are "answer 0 if-open" and are SKIPped when the
+#   conversation has ended there (#279: the pair's own click had failed with "no conversation is open here"). After "H end-dialog" the
 #   client closes its copy about a second later (it used to sit in it for 4 s; "C dialog-state" then also names
 #   any host step it has not played yet).
 # Passing: every step PASS: `C ids-expect-same 1`; the same cue on both copies after the start and after each
@@ -61,7 +67,7 @@ C dialog-state
 expect-same cue
 C dlgcross-mark
 H answer 0
-C answer 0
+C answer 0 if-open
 wait 4
 C dlgcross-quiet
 H dlgcross-quiet
@@ -77,3 +83,8 @@ H end-dialog
 wait 3
 C dialog-state
 expect-instep 20
+always H close-trade
+always C close-trade
+always wait 2
+always retry 10 H mode-check
+always retry 10 C mode-check
