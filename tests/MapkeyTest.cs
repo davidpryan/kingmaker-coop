@@ -4,15 +4,15 @@ using System.Threading;
 using System.Collections.Generic;
 using KingmakerCoop;
 
-/// <summary>Thread "mapkey" (issue #214): the world map in the state check (story.map). TCP port 48938.</summary>
+/// <summary>Thread "mapkey" (issue #214): the world map in the state check (story.map). TCP port 12938.</summary>
 static class MapkeyTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[mapkey] " + what); if (!ok) failed++; }
-    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
-    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
 
     public static int Run() {
-        try { Rules(); Flow(48938); }
+        try { Rules(); Flow(12938); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.MapCheck, true); }
         Console.WriteLine(failed == 0 ? "MAPKEY PASSED" : "MAPKEY: " + failed + " FAILED");

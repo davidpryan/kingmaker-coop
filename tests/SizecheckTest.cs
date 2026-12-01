@@ -1,6 +1,6 @@
 // Issue #67: a message over Protocol.MaxMessageBytes is not sent (the receiving transport would close the connection),
 // is counted and named in the sender's log, and the session goes on. Not part of the mod. Build together with
-// LoopbackTest.cs. TCP ports 48720-48729.
+// LoopbackTest.cs. TCP ports 12720-12729.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,12 +16,12 @@ static class SizecheckTest
     public static int Run()
     {
         failed = 0;
-        const int port = 48720;
+        const int port = 12720;
         var hg = new FakeGame("size-h"); var cg = new FakeGame("size-c");
         var host = new Session(hg); host.AutoSendSaves = false; host.StartHost(port, "Hosty");
         var c = new Session(cg);
         c.Join("127.0.0.1", port, "Cleo");
-        Action<double> fast = s => { for (double t = 0; t < s; t += 0.25) { host.Update(0.25f); c.Update(0.25f); Thread.Sleep(6); } };
+        Action<double> fast = s => { for (double t = 0; t < s; t += 0.25) { host.Update(0.25f); c.Update(0.25f); TW.Nap(6); } };
         for (int i = 0; i < 80 && !c.Welcomed; i++) fast(0.25);
         Check(c.Welcomed && host.PlayerCount == 2, "joined");
 

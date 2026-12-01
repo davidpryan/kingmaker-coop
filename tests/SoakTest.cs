@@ -1,5 +1,5 @@
 // Thread "soak": the game-free parts of the soak mode (src/Soak.cs) and a short soak of the test bot itself against
-// two fake games. Not part of the mod. Build together with LoopbackTest.cs. TCP ports 48680-48699.
+// two fake games. Not part of the mod. Build together with LoopbackTest.cs. TCP ports 12680-12699.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -302,12 +302,12 @@ static class SoakTest
 
     static void Drop()
     {
-        const int port = 48680;
+        const int port = 12680;
         var hg = new FakeGame("soak-drop-h"); var cg = new FakeGame("soak-drop-c");
         var host = new Session(hg); host.AutoSendSaves = false; host.StartHost(port, "Hosty");
         var c = new Session(cg);
         c.Join("127.0.0.1", port, "Cleo");
-        Action<double> fast = s => { for (double t = 0; t < s; t += 0.25) { host.Update(0.25f); c.Update(0.25f); Thread.Sleep(6); } };
+        Action<double> fast = s => { for (double t = 0; t < s; t += 0.25) { host.Update(0.25f); c.Update(0.25f); TW.Nap(6); } };
         for (int i = 0; i < 80 && !c.Welcomed; i++) fast(0.25);
         Check(c.Welcomed && host.PlayerCount == 2, "joined");
         Check(!new Session(new FakeGame("soak-off")).DropConnectionForTest(), "an offline session has nothing to drop");
@@ -331,7 +331,7 @@ static class SoakTest
         File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
         File.WriteAllText(Path.Combine(auto, "host.txt"), "601");
         int savedPort = TestBot.Port; float savedSample = TestBot.SoakSampleSeconds, savedSettle = TestBot.SoakLoadSettleSeconds;
-        TestBot.Port = 48681; TestBot.SoakSampleSeconds = 10; TestBot.SoakLoadSettleSeconds = 1;
+        TestBot.Port = 12681; TestBot.SoakSampleSeconds = 10; TestBot.SoakLoadSettleSeconds = 1;
         var g1 = new FakeGame("soak-1"); var g2 = new FakeGame("soak-2");
         var s1 = new Session(g1); var s2 = new Session(g2);
         s1.AutoSendSaves = false; s2.AutoSendSaves = false;
@@ -343,7 +343,7 @@ static class SoakTest
         {
             for (double t = 0; t < seconds && !stop(); t += 0.25)
             {
-                s1.Update(0.25f); s2.Update(0.25f); b1.Tick(0.25f); b2.Tick(0.25f); Thread.Sleep(4);
+                s1.Update(0.25f); s2.Update(0.25f); b1.Tick(0.25f); b2.Tick(0.25f); TW.Nap(4);
                 if (s1.Net is LagTransport) lagSeen1++;
                 if (s2.Net is LagTransport) lagSeen2++;
             }

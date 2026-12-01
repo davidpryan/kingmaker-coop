@@ -26,7 +26,7 @@ static class BotTest
         int reloads = 0;
         var b1 = new TestBot(folder, () => reloads++, s1, g1);
         var b2 = new TestBot(folder, () => reloads++, s2, g2);
-        Action<double> run = seconds => { for (double t = 0; t < seconds; t += 0.25) { s1.Update(0.25f); s2.Update(0.25f); b1.Tick(0.25f); b2.Tick(0.25f); Thread.Sleep(8); } };
+        Action<double> run = seconds => { for (double t = 0; t < seconds; t += 0.25) { s1.Update(0.25f); s2.Update(0.25f); b1.Tick(0.25f); b2.Tick(0.25f); TW.Nap(8); } };
 
         File.WriteAllText(Path.Combine(auto, "run.txt"), "t1\nH assign 0 C\nwait 1\nexpect-instep 15\nC move 0 1 0\nC bogus\nH pause\nexpect-instep 15\n");
         run(8);
@@ -95,7 +95,7 @@ static class BotTest
         Func<string, bool> done = id => File.Exists(Path.Combine(auto, "result-" + id + ".txt"));
         Action<double, Func<bool>> runUntil = (seconds, stop) =>
         {
-            for (double t = 0; t < seconds && !stop(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); Thread.Sleep(8); }
+            for (double t = 0; t < seconds && !stop(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(8); }
         };
 
         // (a) the copy that hosted last time hosts again, run after run
@@ -140,7 +140,7 @@ static class BotTest
         Func<string, bool> done = id => File.Exists(Path.Combine(auto, "result-" + id + ".txt"));
         Action<double, Func<bool>> runUntil = (seconds, stop) =>
         {
-            for (double t = 0; t < seconds && !stop(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); Thread.Sleep(8); }
+            for (double t = 0; t < seconds && !stop(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(8); }
         };
         // spawn-check stands for an action whose answer needs a moment: "waiting" twice on each copy, then "here"
         int hostAsked = 0, clientAsked = 0;
@@ -181,7 +181,7 @@ static class BotTest
         Func<string, bool> done = id => File.Exists(Path.Combine(auto, "result-" + id + ".txt"));
         Action<double, Func<bool>> runUntil = (seconds, stop) =>
         {
-            for (double t = 0; t < seconds && !stop(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); clock += 0.25; Thread.Sleep(8); }
+            for (double t = 0; t < seconds && !stop(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); clock += 0.25; TW.Nap(8); }
         };
         File.WriteAllText(Path.Combine(auto, "run.txt"), "f1\nH pause\nwait 2\nH unpause\nC move 0 1 0\nwait 1\nH pause\nexpect-instep 15\nH unpause\n");
         runUntil(90, () => g1.BotDid.Count >= 1);
@@ -227,7 +227,7 @@ static class BotTest
         Func<string, bool> done = id => File.Exists(Path.Combine(auto, "result-" + id + ".txt"));
         Action<double, Func<bool>> runUntil = (seconds, stop) =>
         {
-            for (double t = 0; t < seconds && !stop(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); clock += 0.25; Thread.Sleep(2); }
+            for (double t = 0; t < seconds && !stop(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); clock += 0.25; TW.Nap(2); }
         };
         File.WriteAllText(Path.Combine(auto, "run.txt"), "h1\nH pause\nwait 20\nH unpause\nC move 0 1 0\n");
         runUntil(90, () => g1.BotDid.Count >= 1);
@@ -289,7 +289,7 @@ static class BotTest
         try
         {
             File.WriteAllText(Path.Combine(auto, "run.txt"), "scenarios: p1, p2, p3, p4\n");
-            for (double t = 0; t < 200 && !done(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); Thread.Sleep(2); }
+            for (double t = 0; t < 200 && !done(); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(2); }
         }
         finally { TestBot.ScenarioSettleSeconds = keep; }
         string[] r = done() ? File.ReadAllLines(Directory.GetFiles(auto, "result-scenarios-*.txt")[0]).Where(l => !l.StartsWith("METRICS")).ToArray() : new string[0];
@@ -388,7 +388,7 @@ static class BotTest
         File.WriteAllText(Path.Combine(scen, "outer.txt"), "H pause\ninclude alpha\nH unpause\n");
 
         int savedPort = TestBot.Port; float savedSettle = TestBot.ScenarioSettleSeconds;
-        TestBot.Port = 48351; TestBot.ScenarioSettleSeconds = 2;
+        TestBot.Port = 12351; TestBot.ScenarioSettleSeconds = 2;
         var g1 = new FakeGame("bot3-1"); var g2 = new FakeGame("bot3-2");
         var s1 = new Session(g1); var s2 = new Session(g2);
         s1.AutoSendSaves = false; s2.AutoSendSaves = false;
@@ -397,7 +397,7 @@ static class BotTest
         Func<string, string> resultOf = id => Directory.GetFiles(auto, "result-" + id + "*.txt").FirstOrDefault();
         Action<double, Func<bool>> runUntil = (seconds, stop) =>
         {
-            for (double t = 0; t < seconds && !stop(); t += 0.25) { s1.Update(0.25f); s2.Update(0.25f); b1.Tick(0.25f); b2.Tick(0.25f); Thread.Sleep(8); }
+            for (double t = 0; t < seconds && !stop(); t += 0.25) { s1.Update(0.25f); s2.Update(0.25f); b1.Tick(0.25f); b2.Tick(0.25f); TW.Nap(8); }
         };
         try
         {

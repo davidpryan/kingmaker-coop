@@ -96,6 +96,7 @@ namespace KingmakerCoop.Net
             public long PriorityBytes;   // queued priority bytes not yet written to the socket (Interlocked, #258)
             public int Closed;
             public volatile bool Writing;
+            public string InKey, OutKey;   // tests only (#300): this end's and the other end's key in the in-flight book
         }
 
         readonly ConcurrentQueue<NetEvent> _events = new ConcurrentQueue<NetEvent>();
@@ -135,6 +136,7 @@ namespace KingmakerCoop.Net
         /// <summary>Starts connecting in the background. A Connected or Error event follows.</summary>
         public void Connect(string host, int port)
         {
+            if (TestCounting) Interlocked.Increment(ref _testConnecting);
             StartThread("Coop connect", () =>
             {
                 TcpClient client = null;
@@ -150,13 +152,14 @@ namespace KingmakerCoop.Net
                         return;
                     }
                     client.EndConnect(pending);
-                    Adopt(client);
+                    Adopt(client, true);
                 }
                 catch (Exception ex)
                 {
                     try { if (client != null) client.Close(); } catch { }
                     if (!_disposed) _events.Enqueue(new NetEvent { Kind = NetEventKind.Error, Text = "Could not connect to " + host + ":" + port + ": " + ex.Message });
                 }
+                finally { if (TestCounting) Interlocked.Decrement(ref _testConnecting); }
             });
         }
 
@@ -166,6 +169,7 @@ namespace KingmakerCoop.Net
             if (_conns.TryGetValue(connId, out c) && c.Closed == 0)
             {
                 Interlocked.Add(ref c.PriorityBytes, payload.Length);
+                if (TestCounting) TestBook(c.OutKey, 1);
                 c.Priority.Enqueue(payload);
                 try { c.Wake.Set(); } catch (ObjectDisposedException) { }
             }
@@ -178,6 +182,7 @@ namespace KingmakerCoop.Net
             if (_conns.TryGetValue(connId, out c) && c.Closed == 0)
             {
                 Interlocked.Add(ref c.BulkBytes, payload.Length);
+                if (TestCounting) TestBook(c.OutKey, 1);
                 c.Bulk.Enqueue(payload);
                 try { c.Wake.Set(); } catch (ObjectDisposedException) { }
             }
@@ -205,7 +210,7 @@ namespace KingmakerCoop.Net
         public void Disconnect(int connId)
         {
             Conn c;
-            if (_conns.TryGetValue(connId, out c)) Close(c, true);
+            if (_conns.TryGetValue(connId, out c)) Close(c, true, true);
         }
 
         /// <summary>
@@ -233,14 +238,14 @@ namespace KingmakerCoop.Net
         {
             _disposed = true;
             try { if (_listener != null) _listener.Stop(); } catch { }
-            foreach (var kv in _conns) Close(kv.Value, false);
+            foreach (var kv in _conns) Close(kv.Value, false, true);
         }
 
         void AcceptLoop()
         {
             while (!_disposed)
             {
-                try { Adopt(_listener.AcceptTcpClient()); }
+                try { Adopt(_listener.AcceptTcpClient(), false); }
                 catch (Exception ex)
                 {
                     if (_disposed) return;
@@ -250,12 +255,21 @@ namespace KingmakerCoop.Net
             }
         }
 
-        void Adopt(TcpClient client)
+        void Adopt(TcpClient client, bool outgoing)
         {
             if (_disposed) { client.Close(); return; }
             client.NoDelay = true;
             try { if (SocketSendBufferBytes > 0) client.SendBufferSize = SocketSendBufferBytes; } catch (Exception) { }
             var c = new Conn { Id = Interlocked.Increment(ref _nextId), Client = client };
+            if (TestCounting)
+            {
+                // The joiner's side books the host's Connected event; the host's side marks it arrived.
+                try { string l = client.Client.LocalEndPoint.ToString(), r = client.Client.RemoteEndPoint.ToString(); c.InKey = l + ">" + r; c.OutKey = r + ">" + l; }
+                catch (Exception) { }
+                bool gone;
+                if (c.InKey != null) { _testDead.TryRemove(c.InKey, out gone); _testDead.TryRemove(c.OutKey, out gone); }   // a port used again
+                TestBook(outgoing ? c.OutKey : c.InKey, outgoing ? 1 : -1);
+            }
             _conns[c.Id] = c;
             string remote = "";
             try { remote = client.Client.RemoteEndPoint.ToString(); } catch { }
@@ -288,6 +302,7 @@ namespace KingmakerCoop.Net
                         if ((len & LastFlag) != 0)
                         {
                             _events.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = c.Id, Data = bulk.ToArray() });
+                            if (TestCounting) TestBook(c.InKey, -1);
                             bulk = null;
                         }
                         continue;
@@ -296,6 +311,7 @@ namespace KingmakerCoop.Net
                     var body = new byte[len];
                     if (!ReadExact(stream, body, len)) break;
                     _events.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = c.Id, Data = body });
+                    if (TestCounting) TestBook(c.InKey, -1);
                 }
             }
             catch (IOException) { }
@@ -358,14 +374,87 @@ namespace KingmakerCoop.Net
             return true;
         }
 
-        void Close(Conn c, bool notify)
+        void Close(Conn c, bool notify, bool byThisEnd = false)
         {
             if (Interlocked.Exchange(ref c.Closed, 1) != 0) return;
             Conn removed;
             _conns.TryRemove(c.Id, out removed);
+            if (TestCounting)
+            {
+                // Closed here: the other end will see it go (one more thing in flight to it). Either way nothing
+                // still on its way to this end will be read now.
+                if (byThisEnd) TestBook(c.OutKey, 1); else TestBook(c.InKey, -1);
+                TestDrop(c.InKey);
+            }
             try { c.Wake.Set(); } catch { }
             try { c.Client.Close(); } catch { }
             if (notify && !_disposed) _events.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = c.Id });
+        }
+
+        // ---- Tests only (#300): what is still on its way between the transports of this process ----
+        // The tests run sessions on a fake clock over real sockets. A test step that moves the fake clock on while a
+        // message is still on its way makes the result depend on how busy the machine is. With TestCounting on, every
+        // message, connection and close that one Transport starts is booked, and the receiving end books it off;
+        // Settle waits until nothing is on its way. Off in the game: none of this runs there.
+
+        /// <summary>Tests only: book messages in flight so that Settle can wait for them. Off (false) in the game.</summary>
+        public static bool TestCounting;
+        static int _testConnecting;
+        static readonly ConcurrentDictionary<string, long[]> _testBook = new ConcurrentDictionary<string, long[]>();
+        static readonly ConcurrentDictionary<string, bool> _testDead = new ConcurrentDictionary<string, bool>();
+        /// <summary>Tests only: Settle calls that gave up waiting (something stayed in flight with no progress).</summary>
+        public static int TestSettleGaveUp;
+        static long _testArrived;
+
+        static void TestBook(string key, int delta)
+        {
+            if (key == null || _testDead.ContainsKey(key)) return;
+            long[] n = _testBook.GetOrAdd(key, k => new long[1]);
+            Interlocked.Add(ref n[0], delta);
+            if (delta < 0) Interlocked.Increment(ref _testArrived);
+        }
+
+        /// <summary>Nothing more will be read at this end: whatever was on its way to it no longer counts.</summary>
+        static void TestDrop(string key)
+        {
+            if (key == null) return;
+            _testDead[key] = true;
+            long[] n;
+            if (_testBook.TryRemove(key, out n)) Interlocked.Increment(ref _testArrived);
+        }
+
+        /// <summary>Tests only: connections being made plus messages and closes on their way (0 = all quiet).</summary>
+        public static long TestInFlight()
+        {
+            long total = Math.Max(0, Thread.VolatileRead(ref _testConnecting));
+            foreach (var kv in _testBook) { long v = Interlocked.Read(ref kv.Value[0]); if (v > 0) total += v; }
+            return total;
+        }
+
+        /// <summary>
+        /// Tests only: waits until nothing booked is on its way. Gives up after quietMs without any progress (an end
+        /// that will never read, such as one closed by both sides at once; what is left then stops counting) or after
+        /// maxMs in all. Returns at once when TestCounting is off.
+        /// </summary>
+        public static bool Settle(int quietMs, int maxMs)
+        {
+            if (!TestCounting) return true;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            long seen = Interlocked.Read(ref _testArrived); long lastProgress = 0; int spins = 0;
+            while (true)
+            {
+                if (TestInFlight() == 0) return true;
+                long now = Interlocked.Read(ref _testArrived);
+                if (now != seen) { seen = now; lastProgress = clock.ElapsedMilliseconds; }
+                long el = clock.ElapsedMilliseconds;
+                if (el - lastProgress > quietMs || el > maxMs)
+                {
+                    Interlocked.Increment(ref TestSettleGaveUp);
+                    foreach (var kv in _testBook) { long v = Interlocked.Read(ref kv.Value[0]); if (v > 0) Interlocked.Add(ref kv.Value[0], -v); }
+                    return false;
+                }
+                if (++spins < 20) Thread.Yield(); else Thread.Sleep(1);
+            }
         }
 
         static void StartThread(string name, ThreadStart body)

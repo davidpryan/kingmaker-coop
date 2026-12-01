@@ -1,4 +1,4 @@
-// Thread "hookcheck": the game build check, without the game. Ports 48660-48679.
+// Thread "hookcheck": the game build check, without the game. Ports 12660-12679.
 // - the source scan (on made-up source and on the mod's own src/), with an owner for every hook;
 // - the shipped hook list covers every hook and lookup in the source (else: run tools/hook-inventory/run.sh);
 // - fingerprints and verdicts on stand-in "game" types in this file; the decisions; switches blocked for one run;
@@ -41,7 +41,7 @@ static class HookcheckTest
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[hookcheck] " + what); if (!ok) failed++; }
     static double Clock;
     static readonly List<PrecheckFakeGame> Games = new List<PrecheckFakeGame>();
-    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { Clock += 0.25; foreach (var x in s) x.Update(0.25f); foreach (var g in Games) if (g.Check != null) g.Check.Tick(); Thread.Sleep(5); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { Clock += 0.25; foreach (var x in s) x.Update(0.25f); foreach (var g in Games) if (g.Check != null) g.Check.Tick(); TW.Nap(5); } }
 
     // Issue #44: other mods' patches on the methods co-op hooks (report only).
     static void Foreign()
@@ -413,7 +413,7 @@ class Main {
         foreach (bool lag in new[] { false, true })
         {
             string tag = lag ? "(lag) " : "";
-            int port = lag ? 48661 : 48660;
+            int port = lag ? 12661 : 12660;
             var hg = new PrecheckFakeGame("hch" + port); var cg = new PrecheckFakeGame("hcc" + port);
             Games.Clear(); Games.Add(hg); Games.Add(cg);
             var sh = new Session(hg); var sc = new Session(cg);

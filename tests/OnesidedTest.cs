@@ -4,15 +4,15 @@ using System.Threading;
 using System.Collections.Generic;
 using KingmakerCoop;
 
-/// <summary>Thread "onesided" (issue #194): a living unit that only one copy has counts in the state check once it has lasted; catch-up first, the host's save last. TCP ports 48930, 48931.</summary>
+/// <summary>Thread "onesided" (issue #194): a living unit that only one copy has counts in the state check once it has lasted; catch-up first, the host's save last. TCP ports 12930, 12931.</summary>
 static class OnesidedTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[onesided] " + what); if (!ok) failed++; }
-    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
-    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+    static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
 
     public static int Run() {
-        try { Rules(); Flow(48930); NotFixed(48931); }
+        try { Rules(); Flow(12930); NotFixed(12931); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.Onesided, true); }
         Console.WriteLine(failed == 0 ? "ONESIDED PASSED" : "ONESIDED: " + failed + " FAILED");

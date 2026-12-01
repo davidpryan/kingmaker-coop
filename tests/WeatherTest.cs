@@ -24,14 +24,14 @@ class WeatherFakeGame : FakeGame, IGame {
     }
 }
 
-/// <summary>Thread "weather" (issue #213): the host sends its weather, a joined copy follows and never rolls its own. TCP port 48934.</summary>
+/// <summary>Thread "weather" (issue #213): the host sends its weather, a joined copy follows and never rolls its own. TCP port 12934.</summary>
 static class WeatherTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[weather] " + what); if (!ok) failed++; }
     const long Hour = TimeSpan.TicksPerHour, Minute = TimeSpan.TicksPerMinute;
 
     public static int Run() {
-        try { Rules(); Flow(48934); }
+        try { Rules(); Flow(12934); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.Weather, true); }
         Console.WriteLine(failed == 0 ? "WEATHER PASSED" : "WEATHER: " + failed + " FAILED");
@@ -76,8 +76,8 @@ static class WeatherTest {
         host.StartHost(port, "Hosty"); c.Join("127.0.0.1", port, "Cleo");
         double now = 0;
         // one second of real time is `step` game ticks on both copies
-        Action<int, long> run = (seconds, step) => { for (int i = 0; i < seconds; i++) { now += 1; hg.Second(host, now, step); cg.Second(c, now, step); for (int k = 0; k < 4; k++) { host.Update(0.25f); c.Update(0.25f); Thread.Sleep(3); } } };
-        for (int i = 0; i < 40 && !c.Welcomed; i++) { host.Update(0.25f); c.Update(0.25f); Thread.Sleep(3); }
+        Action<int, long> run = (seconds, step) => { for (int i = 0; i < seconds; i++) { now += 1; hg.Second(host, now, step); cg.Second(c, now, step); for (int k = 0; k < 4; k++) { host.Update(0.25f); c.Update(0.25f); TW.Nap(3); } } };
+        for (int i = 0; i < 40 && !c.Welcomed; i++) { host.Update(0.25f); c.Update(0.25f); TW.Nap(3); }
         run(3, Minute / 10);
         Check(cg.Follow.Known && cg.Weather == 0 && cg.Next == 3 * Hour && cg.OwnRolls == 0, "a joined copy gets the host's weather within seconds and its own next change lies after the host's (" + cg.Weather + ", " + new TimeSpan(cg.Next).TotalHours + " h)");
 
@@ -114,9 +114,9 @@ static class WeatherTest {
         var dg = new WeatherFakeGame("w-d") { Weather = 2, Next = hg.GameTicks + 30 * Minute, GameTicks = hg.GameTicks };
         var d = new Session(dg);
         d.Join("127.0.0.1", port, "Dana");
-        for (int i = 0; i < 60 && !d.Welcomed; i++) { host.Update(0.25f); c.Update(0.25f); d.Update(0.25f); Thread.Sleep(3); }
+        for (int i = 0; i < 60 && !d.Welcomed; i++) { host.Update(0.25f); c.Update(0.25f); d.Update(0.25f); TW.Nap(3); }
         int sent = hg.Follow.Sent;
-        for (int i = 0; i < 3; i++) { now += 1; hg.Second(host, now, 0); cg.Second(c, now, 0); dg.Second(d, now, 0); for (int k = 0; k < 4; k++) { host.Update(0.25f); c.Update(0.25f); d.Update(0.25f); Thread.Sleep(3); } }
+        for (int i = 0; i < 3; i++) { now += 1; hg.Second(host, now, 0); cg.Second(c, now, 0); dg.Second(d, now, 0); for (int k = 0; k < 4; k++) { host.Update(0.25f); c.Update(0.25f); d.Update(0.25f); TW.Nap(3); } }
         Check(d.Welcomed && dg.Follow.Known && dg.Weather == 0 && dg.OwnRolls == 0 && hg.Follow.Sent == sent + 1, "a player who joins later gets the host's weather at once, not after the 20 s resend");
         Check(!hg.Bad && !cg.Bad && !dg.Bad && !hg.Follow.Known, "every message could be read; the host follows nobody");
         d.Stop(); c.Stop(); host.Stop();

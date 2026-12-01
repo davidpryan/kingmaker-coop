@@ -136,7 +136,7 @@ static class WhopausedTest {
     // #217 step 2: three players over loopback: the host passes a client's note on before the pause, named by the sender's id.
     static void AutoRelay()
     {
-        const int port = 47991;
+        const int port = 11991;
         var hg = new FakeGame("host"); var ag = new FakeGame("a"); var bg = new FakeGame("b");
         var host = new Session(hg); var a = new Session(ag); var b = new Session(bg);
         host.AutoSendSaves = false;
@@ -156,5 +156,5 @@ static class WhopausedTest {
         finally { a.Stop(); b.Stop(); host.Stop(); }
     }
 
-    static void Pump(params Session[] s) { for (int i = 0; i < 40; i++) { foreach (var x in s) x.Update(0.05f); Thread.Sleep(10); } }
+    static void Pump(params Session[] s) { for (int i = 0; i < 40; i++) { foreach (var x in s) x.Update(0.05f); TW.Nap(10); } }
 }
