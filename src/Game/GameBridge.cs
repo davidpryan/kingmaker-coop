@@ -205,6 +205,7 @@ namespace KingmakerCoop
             _lastTrace[unit.UniqueId] = line;
             _lastTraceAt[unit.UniqueId] = now;
             Log("Order for " + unit.CharacterName + " - " + line);
+            _orderLog.Add(unit.UniqueId, line, now);   // #218 step 3: the bot's "last-order"
         }
 
         /// <summary>Called every frame: writes the environment once, area changes, and a summary line every five seconds when anything happened.</summary>
@@ -2698,6 +2699,7 @@ namespace KingmakerCoop
             { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
             { string door = DoorBotAction(w, session); if (door != null) return door; }   // thread "door" (#220)
             { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
+            { string confuse = ConfuseBotAction(w, session); if (confuse != null) return confuse; }   // thread "confuse" (#218 step 3)
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
             { string enter = EnterBotAction(w); if (enter != null) return enter; }   // thread "enternow" (#235)
             { string onesided = OnesidedBotAction(w, session); if (onesided != null) return onesided; }   // thread "onesided" (#194)

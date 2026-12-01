@@ -1,10 +1,14 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.UnitLogic.Commands.Base;
 #if !COOP_STUBS
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Parts;
+using Kingmaker.Blueprints;
+using Kingmaker.UnitLogic.Buffs.Blueprints;
 #endif
 using UnityEngine;
 
@@ -84,6 +88,8 @@ namespace KingmakerCoop
             if (Session == null || Session.Mode != SessionMode.Client) return true;
             string hostId; int state; double at;
             if (!Confusewire.Decode(v, out hostId, out state, out at)) { Once("confuse-bad", "Co-op: a confusion round from the host could not be read; ignored"); return true; }
+            if (_confuseHostState.Count > 256) _confuseHostState.Clear();
+            _confuseHostState[hostId] = state;   // #218 step 3: "confusion-state ... follows" compares with it
             UnitEntityData unit = InGame ? FindUnit(hostId) : null;
             string refuse = Confusewire.Refuse(ConfuseHostOn, Session.HostDecidesOutcomes, unit != null, ConfuseHas(unit));
             if (refuse != null) { _confuseRefused++; Once("confuse-refuse-" + refuse, "Co-op: a confusion round from the host was not applied (first time): " + refuse); return true; }
@@ -100,12 +106,83 @@ namespace KingmakerCoop
             return true;
         }
         readonly Dictionary<string, double> _confuseLastAt = new Dictionary<string, double>();
+        readonly Dictionary<string, int> _confuseHostState = new Dictionary<string, int>();
+
+        /// <summary>#218 step 3, test bot (host): buff &lt;member&gt; &lt;name part|guid&gt; [rounds], buff list &lt;name part&gt;.</summary>
+        string ConfuseBotBuff(string[] w, Session session)
+        {
+            // BuffCollection.AddBuff(BlueprintBuff, UnitEntityData caster, TimeSpan? duration, AbilityParams = null)
+            // (2.1.7b, public); the joined copies get the buff with the buff corrections.
+            const string usage = "fail: buff <member> <name part|guid> [rounds]   or   buff list <name part>";
+            if (w.Length < 3) return usage;
+            if (w[1] == "list") return Confusebot.List(ResourcesLibrary.GetBlueprints<BlueprintBuff>().Where(b => b != null).Select(b => b.name), w[2], 12);
+            if (session.Mode == SessionMode.Client) return "fail: only the host adds buffs (the joined copies get them with the buff corrections)";
+            UnitEntityData unit = BotUnit(w[1]);
+            if (unit == null) return "fail: no party member '" + w[1] + "'";
+            int rounds = Confusebot.Rounds(w.Length > 3 ? w[3] : null);
+            if (rounds < 0 || w.Length > 4) return usage + " (rounds 1 to 100)";
+            BlueprintBuff bp = w[2].Length == 32 ? ResourcesLibrary.TryGetBlueprint<BlueprintBuff>(w[2].ToLowerInvariant()) : null;
+            if (bp == null)
+            {
+                List<BlueprintBuff> all = ResourcesLibrary.GetBlueprints<BlueprintBuff>().Where(b => b != null).ToList();
+                string why;
+                int i = Confusebot.Pick(all.Select(b => b.name).ToList(), w[2], out why);
+                if (i < 0) return why;
+                bp = all[i];
+            }
+            var buff = unit.Descriptor.Buffs.AddBuff(bp, (UnitEntityData)null, (TimeSpan?)TimeSpan.FromSeconds(rounds * Confusebot.RoundSeconds));
+            if (buff == null) return "fail: the game did not add " + bp.name + " to " + unit.CharacterName + " (immune, or it does not stack)";
+            Log("Co-op: test bot: buff " + bp.name + " on " + unit.CharacterName + " for " + rounds + " round(s)");
+            return "ok: " + bp.name + " " + bp.AssetGuid + " on " + unit.CharacterName + " for " + rounds + " round(s); confused now " + (ConfuseHas(unit) ? "yes" : "no (a condition from the buff comes on the next tick)");
+        }
+
+        /// <summary>#218 step 3, test bot: confusion-state &lt;member&gt; [follows] (follows: a joined copy is in the host's newest round).</summary>
+        string ConfuseBotState(string[] w, Session session)
+        {
+            if (w.Length < 2 || (w.Length > 2 && w[2] != "follows")) return "fail: confusion-state <member> [follows]";
+            UnitEntityData unit = BotUnit(w[1]);
+            if (unit == null) return "fail: no party member '" + w[1] + "'";
+            UnitPartConfusion part = unit.Get<UnitPartConfusion>();
+            bool confused = ConfuseHas(unit);
+            int state = part != null ? (int)part.State : -1;
+            int prevent = unit.PreventDirectControl != null ? unit.PreventDirectControl.Count : 0;
+            string cmd = part != null && part.Cmd != null ? part.Cmd.GetType().Name : null;
+            bool joined = session.Mode == SessionMode.Client;
+            int hostState;
+            if (!_confuseHostState.TryGetValue(HostId(unit) ?? "", out hostState)) hostState = -1;
+            string line = Confusebot.StateLine(unit.CharacterName, confused, state, prevent, cmd, joined ? (int?)hostState : null);
+            if (w.Length < 3) return "ok: " + line;
+            if (!joined) return "fail: 'follows' is for a joined copy; " + line;
+            string why = Confusebot.Follows(confused, state, prevent, hostState);
+            return (why == null ? "ok: follows the host's round; " : "fail: " + why + "; ") + line;
+        }
 #else
         public static bool ConfuseSkipTick(UnitEntityData unit) { return false; }
         public void ConfuseAfterTick(UnitEntityData unit) { }
         bool ConfuseMessage(string topic, Dictionary<string, string> v, int fromPlayer) { return topic == "confusion.round"; }
         static void ConfuseRead(UnitEntityData unit, UnitCommand cmd, out bool confused, out bool isControllerOrder) { confused = false; isControllerOrder = false; }
+        string ConfuseBotBuff(string[] w, Session session) { return "fail: not in the stand-in build"; }
+        string ConfuseBotState(string[] w, Session session) { return "fail: not in the stand-in build"; }
 #endif
+
+        readonly OrderLog _orderLog = new OrderLog();
+
+        /// <summary>
+        /// #218 step 3, test bot: "buff", "confusion-state" and "last-order &lt;member&gt; [expect &lt;text&gt;]" (the newest
+        /// traced orders of a party member with their verdicts on this copy).
+        /// </summary>
+        string ConfuseBotAction(string[] w, Session session)
+        {
+            if (w.Length == 0) return null;
+            if (w[0] == "buff") return ConfuseBotBuff(w, session);
+            if (w[0] == "confusion-state") return ConfuseBotState(w, session);
+            if (w[0] != "last-order") return null;
+            if (w.Length < 2 || (w.Length > 2 && (w[2] != "expect" || w.Length < 4))) return "fail: last-order <member> [expect <text>]";
+            UnitEntityData unit = BotUnit(w[1]);
+            if (unit == null) return "fail: no party member '" + w[1] + "'";
+            return _orderLog.Answer(unit.UniqueId, unit.CharacterName, w.Length > 3 ? string.Join(" ", w.Skip(3).ToArray()) : null, Time.realtimeSinceStartup);
+        }
+
 
         /// <summary>From OnLocalRun: true when this party member's order is passed to the session as host-decided.</summary>
         bool ConfuseHostDecides(UnitEntityData unit, UnitCommand cmd, bool isParty)

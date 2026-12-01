@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace KingmakerCoop
@@ -47,6 +48,134 @@ namespace KingmakerCoop
             _last[unitId] = now;
             Said++;
             return Confuse.Line(name);
+        }
+    }
+
+    /// <summary>
+    /// #218 step 3, game-free part of the test bot's confusion actions: the newest orders of each party member with
+    /// their verdicts ("last-order"), choosing a buff blueprint by name ("buff"), and the "confusion-state" line.
+    /// </summary>
+    public sealed class OrderLog
+    {
+        public const int Keep = 16;
+        readonly Dictionary<string, List<KeyValuePair<double, string>>> _byUnit = new Dictionary<string, List<KeyValuePair<double, string>>>();
+
+        /// <summary>One traced order of a party member: "UnitAttack: host decides: run and sent".</summary>
+        public void Add(string unitId, string line, double now)
+        {
+            if (string.IsNullOrEmpty(unitId) || line == null) return;
+            List<KeyValuePair<double, string>> l;
+            if (!_byUnit.TryGetValue(unitId, out l))
+            {
+                if (_byUnit.Count > 64) _byUnit.Clear();   // party members only; never grows without bound
+                _byUnit[unitId] = l = new List<KeyValuePair<double, string>>();
+            }
+            l.Add(new KeyValuePair<double, string>(now, line));
+            if (l.Count > Keep) l.RemoveAt(0);
+        }
+
+        public void Clear() { _byUnit.Clear(); }
+
+        /// <summary>
+        /// The bot's answer for "last-order &lt;member&gt; [expect &lt;text&gt;]": the newest order and its verdict, then the
+        /// older ones; with expect, ok only when one of the kept orders (at most <see cref="Keep"/>) contains the text.
+        /// </summary>
+        public string Answer(string unitId, string name, string expect, double now)
+        {
+            List<KeyValuePair<double, string>> l;
+            if (!_byUnit.TryGetValue(unitId ?? "", out l) || l.Count == 0)
+                return (expect == null ? "ok: " : "fail: ") + name + ": no order traced on this copy yet" + (expect == null ? "" : " (wanted '" + expect + "')");
+            var parts = new List<string>();
+            bool found = false;
+            for (int i = l.Count - 1; i >= 0; i--)
+            {
+                double age = now - l[i].Key;
+                parts.Add(l[i].Value + " (" + Math.Max(0, (int)Math.Round(age)) + " s ago)");
+                if (expect != null && l[i].Value.IndexOf(expect, StringComparison.OrdinalIgnoreCase) >= 0) found = true;
+            }
+            string text = name + ": newest " + string.Join(" | ", parts.ToArray());
+            if (expect == null) return "ok: " + text;
+            return (found ? "ok: " : "fail: none of the last " + l.Count + " orders says '" + expect + "': ") + text;
+        }
+    }
+
+    public static class Confusebot
+    {
+        /// <summary>Seconds of one round (the game's 6 s).</summary>
+        public const double RoundSeconds = 6;
+
+        static readonly string[] Words = { "ActNormally", "DoNothing", "SelfHarm", "AttackNearest" };
+
+        /// <summary>The game's ConfusionState name (one word, for expect-same).</summary>
+        public static string Word(int state) { return state >= 0 && state < Words.Length ? Words[state] : "?"; }
+
+        /// <summary>"buff ... [rounds]": 1 to 100 rounds, 10 when left out; -1 when the word is not such a number.</summary>
+        public static int Rounds(string word)
+        {
+            if (word == null) return 10;
+            int n;
+            return int.TryParse(word, out n) && n >= 1 && n <= 100 ? n : -1;
+        }
+
+        /// <summary>
+        /// The buff a name part means among <paramref name="names"/>: an exact name (case ignored) first, otherwise the
+        /// only name that contains it. Returns its index, or -1 with why (none, or several: the first few named).
+        /// </summary>
+        public static int Pick(IList<string> names, string part, out string why)
+        {
+            why = null;
+            if (string.IsNullOrEmpty(part)) { why = "fail: buff <member> <name part|guid> [rounds]"; return -1; }
+            var hits = new List<int>();
+            for (int i = 0; i < names.Count; i++)
+            {
+                if (names[i] == null) continue;
+                if (string.Equals(names[i], part, StringComparison.OrdinalIgnoreCase)) return i;
+                if (names[i].IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0) hits.Add(i);
+            }
+            if (hits.Count == 1) return hits[0];
+            if (hits.Count == 0) { why = "skip: no buff named like '" + part + "' in the game's data"; return -1; }
+            var shown = new List<string>();
+            foreach (int i in hits) { if (shown.Count == 8) break; shown.Add(names[i]); }
+            shown.Sort(StringComparer.Ordinal);
+            why = "fail: " + hits.Count + " buffs are named like '" + part + "' (" + string.Join(", ", shown.ToArray()) + (hits.Count > shown.Count ? ", ..." : "") + "); name one exactly";
+            return -1;
+        }
+
+        /// <summary>"buff list &lt;part&gt;": at most <paramref name="max"/> names containing it, shortest first.</summary>
+        public static string List(IEnumerable<string> names, string part, int max)
+        {
+            var hits = new List<string>();
+            foreach (string n in names) if (n != null && (string.IsNullOrEmpty(part) || n.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0)) hits.Add(n);
+            if (hits.Count == 0) return "skip: no buff named like '" + part + "' in the game's data";
+            hits.Sort((a, b) => a.Length != b.Length ? a.Length.CompareTo(b.Length) : string.CompareOrdinal(a, b));
+            int total = hits.Count;
+            if (hits.Count > max) hits.RemoveRange(max, hits.Count - max);
+            return "ok: " + total + " buff(s) named like '" + part + "': " + string.Join(", ", hits.ToArray()) + (total > max ? ", ..." : "");
+        }
+
+        /// <summary>
+        /// The "confusion-state" line. <paramref name="state"/> -1: no confusion part. <paramref name="hostState"/>: on a
+        /// joined copy the state of the host's newest round for this unit (-1 none yet); null on the host.
+        /// "confused", "state" and "orders" are single words for expect-same.
+        /// </summary>
+        public static string StateLine(string name, bool confused, int state, int preventCount, string cmdType, int? hostState)
+        {
+            return name + ": confused " + (confused ? "yes" : "no") + ", state " + (state < 0 ? "none" : Confusebot.Word(state))
+                + ", orders " + (preventCount > 0 ? "held" : "free") + " (PreventDirectControl " + preventCount + "), order " + (string.IsNullOrEmpty(cmdType) ? "none" : cmdType)
+                + (hostState.HasValue ? ", host round " + (hostState.Value < 0 ? "none yet" : Confusebot.Word(hostState.Value)) : "");
+        }
+
+        /// <summary>
+        /// "confusion-state &lt;member&gt; follows" on a joined copy: null when this copy follows the host's newest round
+        /// (confused, the same state, player orders held exactly when the state is not "act normally"), else why not.
+        /// </summary>
+        public static string Follows(bool confused, int state, int preventCount, int hostState)
+        {
+            if (!confused) return "not confused on this copy";
+            if (hostState < 0) return "no round from the host yet (is confusionhost on on both copies?)";
+            if (state != hostState) return "state " + (state < 0 ? "none" : Confusebot.Word(state)) + ", the host's round " + Confusebot.Word(hostState);
+            if ((preventCount > 0) != (hostState != 0)) return "orders " + (preventCount > 0 ? "held" : "free") + " in a " + Confusebot.Word(hostState) + " round";
+            return null;
         }
     }
 }

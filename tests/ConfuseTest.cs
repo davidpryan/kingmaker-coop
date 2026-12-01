@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Threading;
 using KingmakerCoop;
@@ -11,10 +12,44 @@ static class ConfuseTest {
     static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
 
     public static int Run() {
-        try { Rules(); Notes(); Flow(48957); }
+        try { Rules(); Notes(); Bot(); Flow(48957); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "CONFUSE PASSED" : "CONFUSE: " + failed + " FAILED");
         return failed;
+    }
+
+    /// <summary>#218 step 3: the game-free parts of the bot's buff, last-order and confusion-state actions.</summary>
+    static void Bot()
+    {
+        var log = new OrderLog();
+        Check(log.Answer("u1", "Amiri", null, 0).StartsWith("ok: Amiri: no order traced"), "last-order: no order yet is said, not failed");
+        Check(log.Answer("u1", "Amiri", "host decides", 0).StartsWith("fail: "), "last-order expect: no order yet fails");
+        log.Add("u1", "UnitAttack: host decides: run and sent", 10);
+        log.Add("u1", "UnitAttack: cancelled here: belongs to P2", 12);
+        string a = log.Answer("u1", "Amiri", null, 13);
+        Check(a.StartsWith("ok: Amiri: newest UnitAttack: cancelled here: belongs to P2 (1 s ago) | UnitAttack: host decides: run and sent (3 s ago)"), "last-order: newest first, with the age (" + a + ")");
+        Check(log.Answer("u1", "Amiri", "host decides", 13).StartsWith("ok: "), "last-order expect: an older kept order with the text passes");
+        Check(log.Answer("u1", "Amiri", "the host decides this", 13).StartsWith("fail: none of the last 2 orders"), "last-order expect: text in none of them fails");
+        for (int i = 0; i < 20; i++) log.Add("u1", "UnitMoveTo: run and sent", 20 + i);
+        Check(!log.Answer("u1", "Amiri", null, 40).Contains("host decides") && log.Answer("u1", "Amiri", null, 40).Split('|').Length == OrderLog.Keep, "last-order keeps the newest " + OrderLog.Keep + " only");
+        Check(log.Answer("u2", "Linzi", null, 0).Contains("no order"), "last-order: units are kept apart");
+
+        Check(Confusebot.Rounds(null) == 10 && Confusebot.Rounds("3") == 3 && Confusebot.Rounds("0") == -1 && Confusebot.Rounds("101") == -1 && Confusebot.Rounds("x") == -1, "buff rounds: 10 by default, 1 to 100");
+        var names = new List<string> { "ConfusionBuff", "ConfusionBuffSpell", "HideousLaughterBuff", "Confused" };
+        string why;
+        Check(Confusebot.Pick(names, "confusionbuff", out why) == 0, "buff: an exact name (case ignored) wins over longer names containing it");
+        Check(Confusebot.Pick(names, "Laughter", out why) == 2, "buff: the only name containing the part");
+        Check(Confusebot.Pick(names, "Confus", out why) == -1 && why.StartsWith("fail: 3 buffs are named like 'Confus'"), "buff: several names fail and are listed (" + why + ")");
+        Check(Confusebot.Pick(names, "Nothing", out why) == -1 && why.StartsWith("skip: "), "buff: no such buff skips");
+        string list = Confusebot.List(names, "confus", 2);
+        Check(list == "ok: 3 buff(s) named like 'confus': Confused, ConfusionBuff, ...", "buff list: shortest first, capped (" + list + ")");
+
+        string line = Confusebot.StateLine("Amiri", true, 3, 1, "UnitAttack", 3);
+        Check(line == "Amiri: confused yes, state AttackNearest, orders held (PreventDirectControl 1), order UnitAttack, host round AttackNearest", "confusion-state line (" + line + ")");
+        Check(Confusebot.StateLine("Amiri", false, -1, 0, null, null) == "Amiri: confused no, state none, orders free (PreventDirectControl 0), order none", "confusion-state line without the part, on the host");
+        Check(Confusebot.Follows(true, 3, 1, 3) == null && Confusebot.Follows(true, 0, 0, 0) == null, "follows: same state and orders held exactly when forced");
+        Check(Confusebot.Follows(true, 0, 1, 0) != null && Confusebot.Follows(true, 2, 0, 2) != null, "follows: orders held in an act-normally round, or free in a forced one, fail");
+        Check(Confusebot.Follows(true, 1, 1, 3) != null && Confusebot.Follows(true, 1, 1, -1) != null && Confusebot.Follows(false, 1, 1, 1) != null, "follows: another state, no round yet, or not confused fail");
     }
 
     static void Rules()
