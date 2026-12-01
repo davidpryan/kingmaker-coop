@@ -582,6 +582,7 @@ namespace KingmakerCoop
             _welcomed = false;
             ResetRefusals();
             _playerArea.Clear(); _sentAliveArea = null; _orderNotSentLoggedAt = -1000; _otherAreaLoggedAt.Clear();
+            _snapSentAt.Clear(); _snapHeld.Clear(); SnapshotsHeld.Clear(); _snapHeldSaidAt = -1000;   // #258
             ResetTravel(); ArrivalSavesSent = TravelFollowsAsked = TravelFollowsDone = OrdersKeptFromOtherArea = 0; _ordersKeptSaidAt = -1000;   // #187
             _heldWhileSaving.Clear(); _heldEpisode.Clear();
             SaveStoreProblem = null; _saveFailedSaidAt.Clear();
@@ -781,7 +782,7 @@ namespace KingmakerCoop
                     if (_connToPlayer.Count > 0 && _game.InGame)
                     {
                         long fc = Framecost.Begin();
-                        ToPlayers(Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = _game.Snapshot(), HasClock = true, HostTime = _now, HostGameHours = SafeGameHours() }));
+                        SendSnapshots();   // #258: not to a player who is loading, elsewhere, behind, or getting a save
                         Framecost.End(Framecost.Snapshot, fc);
                     }
                 }
@@ -1070,6 +1071,10 @@ namespace KingmakerCoop
 
                 case NetEventKind.Info:
                     Status = e.Text;
+                    break;
+
+                case NetEventKind.Note:   // #258: a transport's line for the log
+                    _game.Log(e.Text);
                     break;
 
                 case NetEventKind.Connected:
@@ -3354,6 +3359,86 @@ namespace KingmakerCoop
         }
         double _ordersKeptSaidAt = -1000;
 
+        // ---------------------------------------------------------------- snapshots only where they can be used (#258)
+        //
+        // The host used to queue a full snapshot (20-37 KB in a fight) for every player four times a second, whatever
+        // the link still held. On a link slower than that stream every order, pause and keep-alive waited behind more
+        // and more stale snapshots, and a save sent meanwhile crawled (or, with the priority lane always busy, never
+        // left). A snapshot replaces the one before it, so one that cannot leave in time is worth nothing. Now a
+        // player gets none while their copy says it is loading or is in another area (the client would throw it away),
+        // none while more than one snapshot's worth is still waiting in the priority lane to them, and at most one
+        // every SnapshotDuringSaveSeconds (with nothing else waiting) while a save handed out to them is on its way, so
+        // the save gets the link. One log line per OtherAreaLogSeconds says what was held back.
+
+        /// <summary>Host: while a save handed out to a player is on its way to them, at most one snapshot this often.</summary>
+        public const double SnapshotDuringSaveSeconds = 2;
+        /// <summary>Host: snapshots held back since the session began, by reason (loading, elsewhere, behind, save).</summary>
+        public readonly Dictionary<string, int> SnapshotsHeld = new Dictionary<string, int>();
+        /// <summary>Host: snapshots held back in all since the session began.</summary>
+        public int SnapshotsHeldTotal { get { int n = 0; foreach (int v in SnapshotsHeld.Values) n += v; return n; } }
+        readonly Dictionary<int, double> _snapSentAt = new Dictionary<int, double>();   // host: connection -> when it last got a snapshot
+        readonly Dictionary<int, int> _snapHeld = new Dictionary<int, int>();           // host: connection -> held back since the last log line
+        double _snapHeldSaidAt = -1000;
+
+        /// <summary>Host: why the next snapshot is not sent to this player (null: send it). waiting: priority bytes still queued, -1 unknown.</summary>
+        string SnapshotHold(int conn, PlayerInfo player, long size, IPriorityBacklog backlog, ISendLanes lanes, out long waiting)
+        {
+            waiting = -1;
+            bool loading;
+            if (_connLoading.TryGetValue(conn, out loading) && loading) return "loading";
+            string theirs;
+            if (_playerArea.TryGetValue(player.Id, out theirs) && theirs != (_game.AreaId ?? "")) return "elsewhere";
+            if (size < 0) return null;   // the first pass, before the snapshot is made
+            if (backlog != null) waiting = backlog.PriorityBytesWaiting(conn);
+            // A save handed out to them and not yet through, as DerivePlayerPhase judges it (SendingSave). Steam's count
+            // of bulk bytes includes everything it holds, snapshots too, so it is only asked during such a handoff.
+            bool saving = _awaitingReady.Contains(player.Id) && !_saveDelivered.Contains(player.Id)
+                && ((_saveQueue.Count > 0 && (_saveFor == null || _saveFor.Contains(player.Id))) || (lanes != null && lanes.BulkBytesWaiting(conn) > 0));
+            if (saving)
+            {
+                double last;
+                if (waiting > 0 || (_snapSentAt.TryGetValue(conn, out last) && _now - last < SnapshotDuringSaveSeconds)) return "save";
+            }
+            if (waiting > size) return "behind";
+            return null;
+        }
+
+        /// <summary>Host: the snapshot to every player who can use it now; the game's snapshot is made only if someone gets it.</summary>
+        void SendSnapshots()
+        {
+            var net = Blackbox.Inner(_net);
+            var backlog = net as IPriorityBacklog;
+            var lanes = _net as ISendLanes;
+            byte[] data = null;
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
+            {
+                long waiting;
+                string why = SnapshotHold(kv.Key, kv.Value, -1, null, null, out waiting);
+                if (why == null)
+                {
+                    if (data == null) data = Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = _game.Snapshot(), HasClock = true, HostTime = _now, HostGameHours = SafeGameHours() });
+                    why = SnapshotHold(kv.Key, kv.Value, data.Length, backlog, lanes, out waiting);
+                }
+                if (why == null) { NetSend(kv.Key, data); _snapSentAt[kv.Key] = _now; continue; }
+                int n; SnapshotsHeld.TryGetValue(why, out n); SnapshotsHeld[why] = n + 1;
+                _snapHeld.TryGetValue(kv.Key, out n); _snapHeld[kv.Key] = n + 1;
+            }
+            if (_snapHeld.Count == 0 || _now - _snapHeldSaidAt < OtherAreaLogSeconds) return;
+            _snapHeldSaidAt = _now;
+            var parts = new List<string>();
+            foreach (KeyValuePair<int, int> kv in _snapHeld.OrderBy(x => x.Key))
+            {
+                PlayerInfo p;
+                if (!_connToPlayer.TryGetValue(kv.Key, out p)) continue;
+                long w = backlog != null ? backlog.PriorityBytesWaiting(kv.Key) : -1;
+                parts.Add("player " + p.Id + ": " + kv.Value + " held back" + (w >= 0 ? ", " + (w / 1024) + " KB waiting on the link" : ""));
+            }
+            _snapHeld.Clear();
+            if (parts.Count == 0) return;
+            string reasons = string.Join(", ", SnapshotsHeld.OrderBy(x => x.Key).Select(x => x.Key + " " + x.Value).ToArray());
+            _game.Log("Co-op: snapshots not sent in the last " + (int)OtherAreaLogSeconds + " s (" + string.Join("; ", parts.ToArray()) + "); since the start by reason: " + reasons);
+        }
+
         // ---------------------------------------------------------------- size check on every send (issue #67)
         //
         // The receiving transports (TCP and Steam) close the connection on a message over Protocol.MaxMessageBytes, so
@@ -4067,6 +4152,7 @@ namespace KingmakerCoop
             _connToPlayer.Remove(conn);
             _closedConns.Add(conn);
             _connLoading.Remove(conn);
+            _snapSentAt.Remove(conn); _snapHeld.Remove(conn);   // #258
             _peers.Remove(conn);
             double lastHeard;
             bool everHeard = _heardFrom.TryGetValue(conn, out lastHeard);

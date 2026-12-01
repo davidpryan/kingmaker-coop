@@ -55,7 +55,7 @@ namespace KingmakerCoop.Net
     /// travel through Steam's relay, so nobody types addresses or forwards ports.
     /// Created, polled and disposed on the game thread.
     /// </summary>
-    public class P2PTransport : ITransport, ISendLanes
+    public class P2PTransport : ITransport, ISendLanes, IPriorityBacklog
     {
         public const int MaxPlayers = 8;
         /// <summary>Largest piece handed to Steam in one send; bigger messages are split and rejoined.</summary>
@@ -67,6 +67,15 @@ namespace KingmakerCoop.Net
         /// <summary>Most bulk bytes handed to Steam in one Poll (the only limit when the backend cannot tell its queue).</summary>
         public int BulkBytesPerPoll = 64 * 1024;
         const double BulkStallSeconds = 0.5;
+        /// <summary>
+        /// #258: priority bytes waiting for one peer (packets Steam refused for now). Above this, queued snapshots are
+        /// thrown away (each is replaced by the next anyway); still above OutboxCloseBytes after that, the peer is
+        /// dropped, because that queue would otherwise grow without end. A Note line says which happened.
+        /// </summary>
+        public long OutboxTrimBytes = 4L * 1024 * 1024, OutboxCloseBytes = 32L * 1024 * 1024;
+        /// <summary>#258: snapshots thrown out of a too-long outbox (since this transport began).</summary>
+        public int SnapshotsDropped { get; private set; }
+        double _trimSaidAt = -1000;
         const byte KConnect = 0, KAccept = 1, KData = 2, KPart = 3, KLast = 4, KBye = 5, KPing = 6, KBulkPart = 7, KBulkLast = 8;
         const double HousekeepingSeconds = 2, PingSeconds = 1, ConnectTimeoutSeconds = 30;
         /// <summary>Long, because a player sitting in a loading screen sends nothing for a while.</summary>
@@ -83,6 +92,7 @@ namespace KingmakerCoop.Net
             public readonly Queue<byte[]> Outbox = new Queue<byte[]>();       // priority: framed packets
             public readonly Queue<byte[]> BulkOutbox = new Queue<byte[]>();   // bulk: framed pieces, sent when the priority one is empty
             public long BulkBytes;                                            // payload bytes in BulkOutbox
+            public long OutboxBytes;                                          // packet bytes in Outbox (#258)
             public double BulkSentAt;                                         // when a bulk piece last went to Steam
             public MemoryStream Partial, BulkPartial;
         }
@@ -273,7 +283,7 @@ namespace KingmakerCoop.Net
         /// <summary>Priority packets first; bulk pieces only once none is waiting, and only as fast as Steam takes them.</summary>
         void SendQueued(Peer p, double now)
         {
-            while (p.Outbox.Count > 0 && _steam.Send(p.Id, p.Outbox.Peek())) p.Outbox.Dequeue();
+            while (p.Outbox.Count > 0 && _steam.Send(p.Id, p.Outbox.Peek())) p.OutboxBytes -= p.Outbox.Dequeue().Length;
             if (p.Outbox.Count > 0) return;
             var info = _steam as IP2PQueueInfo;
             int sent = 0;
@@ -531,13 +541,72 @@ namespace KingmakerCoop.Net
         {
             Peer p;
             if (_disposed || !_byConn.TryGetValue(connId, out p)) return;
-            if (payload.Length <= PieceBytes) { p.Outbox.Enqueue(Frame(KData, p.Run, payload, 0, payload.Length)); return; }
-            for (int offset = 0; offset < payload.Length; offset += PieceBytes)
+            if (payload.Length <= PieceBytes) { byte[] packet = Frame(KData, p.Run, payload, 0, payload.Length); p.Outbox.Enqueue(packet); p.OutboxBytes += packet.Length; }
+            else
+                for (int offset = 0; offset < payload.Length; offset += PieceBytes)
+                {
+                    int n = Math.Min(PieceBytes, payload.Length - offset);
+                    bool last = offset + n >= payload.Length;
+                    byte[] packet = Frame(last ? KLast : KPart, p.Run, payload, offset, n);
+                    p.Outbox.Enqueue(packet); p.OutboxBytes += packet.Length;
+                }
+            if (p.OutboxBytes > OutboxTrimBytes) TrimOutbox(p);
+        }
+
+        /// <summary>
+        /// #258: the peer's priority queue is too long (Steam keeps refusing: a link far slower than what is sent). Queued
+        /// snapshots go first, all but the newest (the client applies only the newest anyway). If the rest is still
+        /// above OutboxCloseBytes, the peer is dropped (its copy reconnects and gets a save) instead of the host's memory
+        /// growing by the excess every second.
+        /// </summary>
+        void TrimOutbox(Peer p)
+        {
+            byte[] newestSnapshot = null;
+            foreach (byte[] packet in p.Outbox) if (IsSnapshotPacket(packet)) newestSnapshot = packet;
+            int dropped = 0;
+            if (newestSnapshot != null)
             {
-                int n = Math.Min(PieceBytes, payload.Length - offset);
-                bool last = offset + n >= payload.Length;
-                p.Outbox.Enqueue(Frame(last ? KLast : KPart, p.Run, payload, offset, n));
+                var kept = new List<byte[]>(p.Outbox.Count);
+                foreach (byte[] packet in p.Outbox)
+                {
+                    if (packet != newestSnapshot && IsSnapshotPacket(packet)) { dropped++; p.OutboxBytes -= packet.Length; }
+                    else kept.Add(packet);
+                }
+                p.Outbox.Clear();
+                foreach (byte[] packet in kept) p.Outbox.Enqueue(packet);
+                SnapshotsDropped += dropped;
             }
+            double now = Now;
+            if (p.OutboxBytes > OutboxCloseBytes)
+            {
+                Note("Co-op: connection " + p.Conn + " has " + (p.OutboxBytes / 1024) + " KB waiting that Steam will not take (limit " + (OutboxCloseBytes / 1024) + " KB); the connection is closed, the player's copy reconnects");
+                Disconnect(p.Conn);
+                return;
+            }
+            if (dropped > 0 && now - _trimSaidAt >= 10)
+            {
+                _trimSaidAt = now;
+                Note("Co-op: connection " + p.Conn + " is far behind (" + (p.OutboxBytes / 1024) + " KB waiting that Steam has not taken, limit " + (OutboxTrimBytes / 1024) + " KB); " + dropped + " queued snapshots thrown away (" + SnapshotsDropped + " in all)");
+            }
+        }
+
+        static bool IsSnapshotPacket(byte[] packet) { return packet.Length > 5 && packet[0] == KData && packet[5] == (byte)MsgType.Snapshot; }
+
+        void Note(string text) { if (!_disposed) _events.Enqueue(new NetEvent { Kind = NetEventKind.Note, Text = text }); }
+
+        /// <summary>
+        /// #258: priority bytes waiting for this peer: what Steam refused for now, plus Steam's own queue for the peer
+        /// less what bulk may have been handed to it lately (at most BulkInSteamBytes and a piece). -1 for an unknown one.
+        /// </summary>
+        public long PriorityBytesWaiting(int connId)
+        {
+            Peer p;
+            if (!_byConn.TryGetValue(connId, out p)) return -1;
+            var info = _steam as IP2PQueueInfo;
+            int queued = info != null ? info.BytesQueuedForSend(p.Id) : -1;
+            long inSteam = Math.Max(0, queued);
+            if (p.BulkOutbox.Count > 0 || (p.BulkSentAt > 0 && Now - p.BulkSentAt < 5)) inSteam = Math.Max(0, inSteam - BulkInSteamBytes - BulkPieceBytes);
+            return p.OutboxBytes + inSteam;
         }
 
         public void SendBulk(int connId, byte[] payload)
