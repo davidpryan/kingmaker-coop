@@ -7,14 +7,14 @@ using System.Text;
 using System.Threading;
 using KingmakerCoop;
 
-/// <summary>Issue #25 step 1: the save handoff measured by zip entry (SaveDelta) and the host's log line. TCP port 48963.</summary>
+/// <summary>Issue #25 step 1: the save handoff measured by zip entry (SaveDelta) and the host's log line. TCP port 12963.</summary>
 static class SaveDeltaTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[savedelta] " + what); if (!ok) failed++; }
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
 
     public static int Run() {
-        foreach (Action step in new Action[] { Parser, Parts, () => Flow(48963) }) {
+        foreach (Action step in new Action[] { Parser, Parts, () => Flow(12963) }) {
             try { step(); }
             catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         }

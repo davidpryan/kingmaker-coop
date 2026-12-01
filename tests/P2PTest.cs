@@ -657,6 +657,46 @@ static class LagTest
         Check(order.SequenceEqual(Enumerable.Range(0, 400)), "reliable messages all arrive, in order, under loss");
         Check(delays.Min() >= 0.1 - 1e-9 && lag.Resent > 5 && delays.Max() >= 0.15 + lag.RetransmitSeconds - 0.06, "they are delayed by at least latency - jitter, and lost ones by a retransmission (" + lag.Resent + " resent, delay " + delays.Min().ToString("0.000") + ".." + delays.Max().ToString("0.000") + " s)");
 
+        // #345: the two lanes of one connection share one wire (TCP's stream, Steam's reliable channel): once sent,
+        // a later bulk message never arrives before an earlier priority one, and the other way round.
+        for (int seed = 1; seed <= 20; seed++)
+        {
+            now = 0;
+            var mixed = new LaneRecorder { Clock = () => now };
+            var both = new LagTransport(mixed, 0.6, 0.2, 0.1, () => now, seed);
+            var rng = new Random(seed);
+            var sentBulk = new List<bool>();
+            for (int i = 0; i < 300; i++)
+            {
+                bool bulk = rng.Next(2) == 0;
+                sentBulk.Add(bulk);
+                if (bulk) both.SendBulk(1, BitConverter.GetBytes(i)); else both.Send(1, BitConverter.GetBytes(i));
+                now += 0.01; both.Poll();
+            }
+            for (int i = 0; i < 2000; i++) { now += 0.01; both.Poll(); }
+            var arrived = mixed.Out.Select(o => BitConverter.ToInt32(o.Item3, 0)).ToList();
+            bool lanesKept = mixed.Out.All(o => o.Item2 == sentBulk[BitConverter.ToInt32(o.Item3, 0)]);
+            if (!arrived.SequenceEqual(Enumerable.Range(0, 300)) || !lanesKept || both.Resent == 0)
+            { Check(false, "#345 seed " + seed + ": priority and bulk messages of one connection arrive in the order sent, under 600 +/- 200 ms and 10% loss (" + arrived.Count + " arrived, " + both.Resent + " resent)"); break; }
+            if (seed == 20) Check(true, "#345 priority and bulk messages of one connection arrive in the order sent, each in its lane, under 600 +/- 200 ms and 10% loss (20 seeds)");
+        }
+        {
+            // the case from the issue: priority A, then bulk B whose own delay draw is shorter; B is held to A's time
+            now = 0;
+            var rec2 = new LaneRecorder { Clock = () => now };
+            var two = new LagTransport(rec2, 0.6, 0.2, 0, () => now, 418);
+            int tries = 0; bool held = false, wrong = false;
+            for (; tries < 200 && !held && !wrong; tries++)
+            {
+                rec2.Out.Clear();
+                two.Send(1, new byte[] { 1 }); now += 0.001; two.SendBulk(1, new byte[] { 2 });
+                for (int i = 0; i < 200; i++) { now += 0.01; two.Poll(); }
+                wrong = rec2.Out.Count != 2 || rec2.Out[0].Item3[0] != 1 || rec2.Out[0].Item2 || !rec2.Out[1].Item2;
+                held = !wrong && rec2.Out[0].Item1 == rec2.Out[1].Item1;
+            }
+            Check(held && !wrong, "#345 a bulk message whose delay draw is shorter than that of the priority message sent before it waits for it (" + tries + " tries)");
+        }
+
         now = 0; inner.Out.Clear();
         var lossy = new LagTransport(inner, 0.1, 0.1, 0.3, () => now, 7) { Unreliable = b => true };
         for (int i = 0; i < 300; i++) { lossy.Send(1, BitConverter.GetBytes(i)); now += 0.005; lossy.Poll(); }

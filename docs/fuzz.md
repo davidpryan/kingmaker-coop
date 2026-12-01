@@ -14,9 +14,8 @@ threads: a run of about four simulated minutes takes some 60 ms. The method foll
   that players follow, a catch-up that copies the whole world, and orders that change per-character sums in the
   state check). The set of orders a world holds is part of the world: it is saved, loaded and copied by a catch-up.
 - **Network:** every link is the suite's `LagTransport` (latency, jitter, loss as resends) over an in-memory hub.
-  `FuzzOrder` keeps the real transports' order on top of it (nothing overtakes an earlier priority message, and bulk
-  data never overtakes earlier bulk data); `LagTransport` alone lets a later bulk message overtake an earlier priority
-  one under jitter, which neither TCP nor Steam can do (#345). Duplicates are not injected: both real transports deliver a
+  `LagTransport` keeps the real transports' order on each connection: once sent, no reliable message overtakes an
+  earlier one, from either lane (#345; before that fix the fuzzer had its own ordering layer on top). Duplicates are not injected: both real transports deliver a
   reliable message exactly once. What the real network can do is drop or reorder an unreliable message, so one step
   marks snapshots unreliable for the rest of the run.
 - **Steps** (15 to 45, a few seconds apart): orders for own and other players' characters, the host giving a
@@ -65,8 +64,7 @@ with `COOP_FUZZ_STRICT=1`):
     [fuzz] replay: COOP_FUZZ_SEED=78 COOP_FUZZ_RUNS=1 COOP_FUZZ_PLAYERS=1 COOP_FUZZ_STRICT=1 COOP_FUZZ_KEEP=5,7
 
 The coverage line (`info [fuzz] coverage: ...`) counts what the runs caused (orders run, refusals, loads, catch-ups,
-reconnects, snapshots dropped as out of order, story repairs, holds while saving, messages held to keep the
-transport's order). A counter at 0 means that defence was never tried.
+reconnects, snapshots dropped as out of order, story repairs, holds while saving). A counter at 0 means that defence was never tried.
 
 ## The fuzzer fails when the session is broken
 

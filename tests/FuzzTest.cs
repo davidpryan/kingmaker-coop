@@ -147,7 +147,6 @@ class FuzzHub : ITransport
     public readonly Queue<NetEvent> In = new Queue<NetEvent>();
     public readonly Dictionary<int, FuzzEnd> Ends = new Dictionary<int, FuzzEnd>();
     public Action<int, int, byte[]> Tap;   // (from copy, to copy, data) at delivery
-    public FuzzOrder Order;
     int _next = 1;
     public int ConnectionCount { get { return Ends.Values.Count(c => c.Up); } }
     public void Poll() { }
@@ -155,7 +154,8 @@ class FuzzHub : ITransport
     public void Send(int conn, byte[] p)
     {
         FuzzEnd c; if (!Ends.TryGetValue(conn, out c) || !c.Up) return;
-        Order.Arrive("h" + conn, p, () => { if (!c.Up) return; if (Tap != null) Tap(0, c.Who, p); c.In.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = 0, Data = (byte[])p.Clone() }); });
+        if (Tap != null) Tap(0, c.Who, p);
+        c.In.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = 0, Data = (byte[])p.Clone() });
     }
     public void Disconnect(int conn)
     {
@@ -188,7 +188,8 @@ class FuzzEnd : ITransport
     public void Send(int conn, byte[] p)
     {
         if (!Up || HostClosed) return;
-        Hub.Order.Arrive("e" + Conn, p, () => { if (!Up || HostClosed) return; if (Hub.Tap != null) Hub.Tap(Who, 0, p); Hub.In.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = Conn, Data = (byte[])p.Clone() }); });
+        if (Hub.Tap != null) Hub.Tap(Who, 0, p);
+        Hub.In.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = Conn, Data = (byte[])p.Clone() });
     }
     public void Disconnect(int conn)
     {
@@ -200,61 +201,6 @@ class FuzzEnd : ITransport
     public void Dispose() { Disconnect(0); }
     /// <summary>A cable pull on the player's side: the player notices at once, the host only by silence.</summary>
     public void Drop() { if (!Up) return; Up = false; In.Enqueue(new NetEvent { Kind = NetEventKind.Disconnected, ConnId = 0 }); }
-}
-
-/// <summary>The real transports' ordering, which LagTransport with jitter or loss does not keep across its two lanes (#345): a
-/// message never overtakes an earlier priority message on the same connection, and a bulk message never an earlier
-/// bulk one (a priority message may overtake waiting bulk data, as ISendLanes says). Messages the world marks
-/// unreliable (snapshots, when a step says so) are not held: they may be dropped or overtaken.</summary>
-sealed class FuzzOrder
-{
-    sealed class Item { public byte[] Data; public bool Bulk, Arrived, Done; public Action Deliver; }
-    readonly Dictionary<string, List<Item>> _sent = new Dictionary<string, List<Item>>();
-    public int Held;   // deliveries this held back (coverage)
-    public void Sent(string channel, byte[] data, bool bulk)
-    {
-        List<Item> l; if (!_sent.TryGetValue(channel, out l)) _sent[channel] = l = new List<Item>();
-        l.Add(new Item { Data = data, Bulk = bulk });
-    }
-    public void Arrive(string channel, byte[] data, Action deliver)
-    {
-        List<Item> l; Item it = null;
-        if (_sent.TryGetValue(channel, out l)) it = l.FirstOrDefault(x => !x.Arrived && ReferenceEquals(x.Data, data));   // one array may go to several players
-        if (it == null) { deliver(); return; }
-        it.Arrived = true; it.Deliver = deliver;
-        bool moved = true, first = true;
-        while (moved)
-        {
-            moved = false;
-            bool priorityOpen = false, bulkOpen = false;
-            foreach (Item x in l)
-            {
-                if (!x.Done && x.Arrived && !priorityOpen && !(x.Bulk && bulkOpen)) { x.Done = true; x.Deliver(); moved = true; }
-                if (!x.Done) { if (x.Bulk) bulkOpen = true; else priorityOpen = true; }
-            }
-            if (first && !it.Done) Held++;
-            first = false;
-        }
-        l.RemoveAll(x => x.Done);
-    }
-}
-
-/// <summary>Between a Session and its LagTransport: tells FuzzOrder what was sent, in which lane, in what order.</summary>
-sealed class FuzzSendTap : ITransport, ISendLanes, IPriorityBacklog, IBulkUnsent
-{
-    readonly LagTransport _lag; readonly FuzzOrder _order; readonly Func<int, string> _channel; readonly Func<byte[], bool> _unreliable;
-    public FuzzSendTap(LagTransport lag, FuzzOrder order, Func<int, string> channel, Func<byte[], bool> unreliable) { _lag = lag; _order = order; _channel = channel; _unreliable = unreliable; }
-    public LagTransport Lag { get { return _lag; } }
-    public int ConnectionCount { get { return _lag.ConnectionCount; } }
-    public void Poll() { _lag.Poll(); }
-    public bool TryDequeue(out NetEvent e) { return _lag.TryDequeue(out e); }
-    public void Send(int conn, byte[] p) { if (!_unreliable(p)) _order.Sent(_channel(conn), p, false); _lag.Send(conn, p); }
-    public void SendBulk(int conn, byte[] p) { if (p != null && p.Length > 0) _order.Sent(_channel(conn), p, true); _lag.SendBulk(conn, p); }
-    public long BulkBytesWaiting(int conn) { return _lag.BulkBytesWaiting(conn); }
-    public long BulkBytesUnsent(int conn) { return _lag.BulkBytesUnsent(conn); }
-    public long PriorityBytesWaiting(int conn) { return _lag.PriorityBytesWaiting(conn); }
-    public void Disconnect(int conn) { _lag.Disconnect(conn); }
-    public void Dispose() { _lag.Dispose(); }
 }
 
 /// <summary>One step of a schedule: at time At (seconds from the start) copy Who does Kind with A/B.</summary>
@@ -297,7 +243,6 @@ sealed class FuzzWorld
     public readonly List<Session> S = new List<Session>();
     readonly FuzzHub _hub = new FuzzHub();
     readonly LagTransport _hostLag;
-    readonly FuzzOrder _order = new FuzzOrder();
     bool _snapUnreliable;
     bool IsUnreliable(byte[] b) { return _snapUnreliable && b != null && b.Length > 0 && b[0] == (byte)MsgType.Snapshot; }
     readonly List<LagTransport> _lags = new List<LagTransport>();   // [i-1]: player i's current link
@@ -335,9 +280,9 @@ sealed class FuzzWorld
             var s = new Session(g) { ReadySaveMinutes = 0, TransferClock = () => Clock, ReadySaveClock = () => Clock, UtcClock = () => new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(Clock) };
             S.Add(s);
         }
-        _hub.Tap = OnTap; _hub.Order = _order;
+        _hub.Tap = OnTap;
         _hostLag = new LagTransport(_hub, 0.05, 0, 0, () => Clock, seed * 7 + 1) { Unreliable = IsUnreliable };
-        S[0].StartHost(new FuzzSendTap(_hostLag, _order, conn => "h" + conn, IsUnreliable), "H", "hosting");
+        S[0].StartHost(_hostLag, "H", "hosting");
         for (int i = 1; i <= players; i++)
         {
             int who = i;
@@ -353,7 +298,7 @@ sealed class FuzzWorld
         var lag = new LagTransport(end, 0.05, 0, 0, () => Clock, Seed * 7 + 1 + who * 1000 + _rng.Next(1000)) { Unreliable = IsUnreliable };
         if (who - 1 < _lags.Count) { LagTransport old = _lags[who - 1]; lag.SetProfile(old.LatencySeconds, old.JitterSeconds, old.LossFraction); _lags[who - 1] = lag; }
         else _lags.Add(lag);
-        return new FuzzSendTap(lag, _order, conn => "e" + end.Conn, IsUnreliable);
+        return lag;
     }
 
     public void Note(int who, string what) { Trace.Add(Clock.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " " + (who == 0 ? "host" : "P" + who) + ": " + what); }
@@ -545,7 +490,7 @@ sealed class FuzzWorld
             Bad("refusal", "order " + id + " from P" + from + " reached the host at " + at.ToString("0.00") + "; it was not run there and P" + from + " was not told");
         }
         Count("orders given", _orderBy.Count); Count("orders run on the host", _hostRan.Count);
-        Count("refusals delivered", _refusalsDelivered.Sum()); Count("held back to keep the transport's order", _order.Held);
+        Count("refusals delivered", _refusalsDelivered.Sum());
         for (int i = 1; i <= Players; i++)
         {
             Count("player loads", Games[i].Loads); Count("catch-ups applied", Games[i].CatchUpsApplied); Count("reconnect attempts", S[i].RejoinAttempts);

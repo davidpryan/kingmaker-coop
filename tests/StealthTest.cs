@@ -40,14 +40,14 @@ class StealthFakeGame : FakeGame, IGame {
     }
 }
 
-/// <summary>Issue #216 (switch "stealthhost") on the shared "host sends a list of unit ids" helper (src/Unitlist.cs, #266). TCP port 48941.</summary>
+/// <summary>Issue #216 (switch "stealthhost") on the shared "host sends a list of unit ids" helper (src/Unitlist.cs, #266). TCP port 12941.</summary>
 static class StealthTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[stealth] " + what); if (!ok) failed++; }
 
     public static int Run() {
         bool was = FeatureSwitches.On(FeatureSwitches.StealthHost);
-        try { Rules(); FeatureSwitches.Set(FeatureSwitches.StealthHost, true); Flow(48941); }
+        try { Rules(); FeatureSwitches.Set(FeatureSwitches.StealthHost, true); Flow(12941); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.StealthHost, was); }
         Console.WriteLine(failed == 0 ? "STEALTH PASSED" : "STEALTH: " + failed + " FAILED");
