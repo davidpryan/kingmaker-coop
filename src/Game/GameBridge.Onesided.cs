@@ -27,7 +27,10 @@ namespace KingmakerCoop
     //   onesided [expect <n>]     the tracker's picture on this copy; with expect: fail unless exactly n units count
     //   spawn-hide | spawn-show   this copy only: take the unit the bot last spawned out of the game / put it back
     //                             (UnitEntityData.IsInGame, a public property with a public setter in 2.1.7b);
-    //                             makes a one-sided unit on purpose
+    //                             makes a one-sided unit on purpose; spawn-show finds the hidden unit in
+    //                             State.Units.All (walking State.Units skips units out of the game, 2.1.7b)
+    // #284: a unit that a load of the host's save left one-sided is excused from then on (Session.OneSidedNotFixedBySave),
+    // said once; and the save asked for it is made fresh (the one kept ready may predate the unit).
     // No hook, no reflection lookup, no message. Nothing here has run in the game.
     public partial class GameBridge
     {
@@ -65,9 +68,14 @@ namespace KingmakerCoop
             float now = Time.realtimeSinceStartup;
             bool running = !ConfirmPaused && _onesidedPausedAt < _onesidedLookAt;
             _onesidedLookAt = now;
+            _onesided.NotFixedBySave = Session != null ? Session.OneSidedNotFixedBySave : null;   // #284
             _onesided.Observe(now, running, oneSided);
             d[Session.OneSidedKey] = _onesided.Value;
             if (_onesided.Note != "") d["info.units.oneSidedNote"] = _onesided.Note;
+            if (_onesided.Count > 0) d[Session.OneSidedIdsKey] = string.Join(",", _onesided.Counted.ToArray());   // #284: which units a save is asked for
+            foreach (string key in _onesided.NotFixedNow)
+                Once("onesided-notfixed-" + key, "Co-op: a unit only one copy has (" + key + ", " + _onesided.Note + ") was still there after loading the host's save for it; "
+                    + "no further catch-up or save is asked for it this session (press 'Out of step?' if it matters)");
             if (_onesided.Count > 0 && _onesided.Count != before)
                 Once("onesided-" + _onesided.Value, "Co-op: " + _onesided.Count + " living unit(s) on one copy only for " + _onesided.SettleSeconds.ToString("0") + " s or more: " + _onesided.Value
                     + (FeatureSwitches.On(FeatureSwitches.Onesided) ? "; the state check counts it" : "; shown only (the switch 'onesided' is off)"));
@@ -97,7 +105,10 @@ namespace KingmakerCoop
             {
                 if (_botspawnLastId == "") return "skip: nothing was spawned on this copy";
                 bool show = w[0] == "spawn-show";
+                // #284: the game's unit list (EntityPool) skips a unit that is out of the game when walked (its
+                // enumerator reads IsInGame), so the hidden unit is looked up in the pool's whole set (All) as well.
                 UnitEntityData unit = FindUnit(_botspawnLastId);
+                if (unit == null) unit = Game.Instance.State.Units.All.FirstOrDefault(u => u != null && u.UniqueId == _botspawnLastId);
                 if (unit == null) return "fail: the spawned unit " + _botspawnLastId + " is not in this area";
                 if (unit.IsInGame == show) return "ok: " + unit.CharacterName + " was already " + (show ? "in the game" : "out of the game") + " on this copy";
                 unit.IsInGame = show;
