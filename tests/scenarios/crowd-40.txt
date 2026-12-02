@@ -1,0 +1,34 @@
+# Scenario: crowd-40 - forty enemies appear at once in rings around the party; both copies must agree on them
+#   while they fight, and crowd-report prints what the crowd costs (src/Crowd.cs, src/Game/GameBridge.BotCrowd.cs).
+# features: summonids, enternow
+# Needs: any save where the party stands in an area in the normal mode (the early Oleg's Trading Post save does),
+#   and both copies' test bots running (a client makes the host's units only while its own bot runs). The units are
+#   the game's own test enemy ("spawn enemy"); `protect all` keeps the party up; clear-enemies removes the crowd.
+# Passing: every step PASS. Both copies count 40 living hostile units once they have entered, and the same number
+#   after the fight has run 20 s (expect-same living). Read the two crowd-report lines: snapshot KB/s per player
+#   (host) and received (client), the snapshot's size and bytes per unit (budget Crowd.BytesPerUnitBudget), the
+#   mod's frame cost (frames over 4/16 ms), state-check differences, catch-ups and save repairs during the fight.
+H pick mine 0|any
+H assign {mine} C
+H protect all
+H crowd-mark
+C crowd-mark
+H unpause
+wait 2
+H crowd-spawn 40 near {mine} dist 6 gap 2.5
+wait 3
+H unpause
+retry 30 C crowd-count at-least 40
+retry 10 H crowd-count at-least 40
+H spawn-check
+retry 20 C spawn-check
+wait 20
+H crowd-count
+C crowd-count
+expect-same living 1
+H crowd-report
+C crowd-report
+H perf
+C perf
+always H clear-enemies 60
+always H assign {mine} {mine.owner}

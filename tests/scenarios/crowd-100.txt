@@ -1,0 +1,36 @@
+# Scenario: crowd-100 - sixty enemies in rings around the party, then four reinforcement waves of ten on a 15 s
+#   timer (each wave a ring farther out): a hundred hostile units in one fight. crowd-report prints what it costs.
+# features: summonids, enternow
+# Needs: as crowd-40 (any save in an area in the normal mode; both copies' bots running). The waves come while
+#   "retry 75 H crowd-wave-tick" polls (every 2 s); crowd-stop ends them if the scenario stops early.
+# Passing: every step PASS. Both copies count at least 50 of the first 60 (the party may already have killed a
+#   few) and the same living number at the end (expect-same living). Compare the two crowd-report lines with
+#   crowd-40's: the snapshot should grow about linearly with the units (bytes per unit about the same), snapshots
+#   per second to the player should stay near four unless the link is behind ("held back"), and the frame cost's
+#   frames over 16 ms should stay rare. Any state-check difference, catch-up or save repair here is worth an issue.
+H pick mine 0|any
+H assign {mine} C
+H protect all
+H crowd-mark
+C crowd-mark
+H unpause
+wait 2
+H crowd-spawn 60 near {mine} dist 6 gap 2.5
+wait 3
+H unpause
+retry 30 C crowd-count at-least 50
+retry 10 H crowd-count at-least 50
+H crowd-waves 4 10 every 15 near {mine} dist 9 gap 2.5
+retry 75 H crowd-wave-tick
+H unpause
+wait 10
+H crowd-count
+C crowd-count
+expect-same living 1
+H crowd-report
+C crowd-report
+H perf
+C perf
+always H crowd-stop
+always H clear-enemies 60
+always H assign {mine} {mine.owner}
