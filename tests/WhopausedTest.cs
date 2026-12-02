@@ -10,9 +10,9 @@ static class WhopausedTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[whopaused] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Units(); Flow(); AutoFlow(); AutoRelay(); Crossing(); }
+        try { Units(); Flow(); AutoFlow(); AutoRelay(); Crossing(); HoldUnits(); HoldFlow(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
-        finally { FeatureSwitches.Set(FeatureSwitches.WhoPaused, true); }
+        finally { FeatureSwitches.Set(FeatureSwitches.WhoPaused, true); FeatureSwitches.Set(FeatureSwitches.HoldSlow, false); }
         Console.WriteLine(failed == 0 ? "WHOPAUSED PASSED" : "WHOPAUSED: " + failed + " FAILED");
         return failed;
     }
@@ -176,4 +176,69 @@ static class WhopausedTest {
     }
 
     static void Pump(params Session[] s) { for (int i = 0; i < 40; i++) { foreach (var x in s) x.Update(0.05f); TW.Nap(10); } }
+    /// <summary>#380: who holds the hold-to-play key (game-free).</summary>
+    static void HoldUnits()
+    {
+        var h = new HoldSlow();
+        Check(HoldSlow.Scale == 0.6f && HoldSlow.Percent == "60%", "#380: the game's own slowed speed (UnpauseController.Tick in 2.1.7b: 0.6)");
+        Check(h.Note(2, true, 10) && !h.Note(2, true, 11) && h.AnyOther(0, 11) && !h.AnyOther(2, 11) && h.Count(0, 11) == 1, "#380: a hold is noted once, counts for the others, not for the holder itself");
+        Check(h.AnyOther(0, 11 + HoldSlow.ExpireSeconds) && !h.AnyOther(0, 11.1 + HoldSlow.ExpireSeconds), "#380: a hold not repeated is forgotten " + HoldSlow.ExpireSeconds + " s after its last note");
+        Check(h.Note(2, true, 30) && h.Note(3, true, 30) && h.Count(0, 30) == 2 && h.Note(2, false, 31) && h.Count(0, 31) == 1 && !h.Note(2, false, 32), "#380: two holders; one lets go, the other still counts; a second release changes nothing");
+        Check(!h.AnyOther(0, 29), "#380: a clock from before the note (a new session) does not count it");
+        h.Forget(3);
+        Check(!h.AnyOther(0, 31), "#380: a player gone is forgotten");
+        h.Note(4, true, 40); h.Clear();
+        Check(!h.AnyOther(0, 40), "#380: cleared with the session");
+        var v = HoldSlow.Values(7, true);
+        Check(HoldSlow.By(v) == 7 && HoldSlow.Held(v) && !HoldSlow.Held(HoldSlow.Values(7, false)) && !HoldSlow.Held(null) && HoldSlow.By(null) == -1, "#380: the note's values");
+        Check(FeatureSwitches.OptIn.Any(f => f.Name == FeatureSwitches.HoldSlow && f.Side == "both") && !FeatureSwitches.On(FeatureSwitches.HoldSlow), "#380: the switch 'holdslow' is opt-in and off by default");
+    }
+
+    /// <summary>#380: one player holds the key; the other copy runs at the same slowed speed while they do.</summary>
+    static void HoldFlow()
+    {
+        FeatureSwitches.Set(FeatureSwitches.HoldSlow, false);
+        var r = new LifeRig();
+        r.H.ReadySaveMinutes = 0;
+        bool joined = r.Until(() => r.C.Welcomed && r.C.Phase == SessionPhase.InStep, 20);
+        r.Step(2);
+        bool cHold = false, hHold = false;
+        r.EachTick = () => { r.C.NoteOwnHold(cHold); r.H.NoteOwnHold(hHold); };
+        cHold = true; r.Step(2);
+        Check(joined && r.H.HoldScale == 0f && r.C.HoldScale == 0f, "#380: switched off: the client's hold slows nobody else (the old behaviour)");
+        cHold = false; r.Step(1);
+
+        FeatureSwitches.Set(FeatureSwitches.HoldSlow, true);
+        cHold = true; r.Step(1);
+        Check(r.H.HoldScale == HoldSlow.Scale && r.H.HoldersNow == 1 && r.C.HoldScale == 0f, "#380: the client holds the key: the host's copy runs at 0.6, the client's own game sets its own (host " + r.H.HoldScale + ", client " + r.C.HoldScale + ")");
+        Check(r.HG.Logs.Any(l => l.StartsWith("Co-op: C holds the hold-to-play key: this copy plays at 60% speed")), "#380: said in the host's log");
+        r.Step(HoldSlow.ExpireSeconds * 2);
+        Check(r.H.HoldScale == HoldSlow.Scale, "#380: a long hold stays (repeated every " + HoldSlow.RefreshSeconds + " s)");
+        int sent = r.CG.Logs.Count(l => l.Contains("the hold-to-play key; the others are told"));
+        cHold = false; r.Step(1);
+        Check(r.H.HoldScale == 0f && r.H.HoldersNow == 0 && sent == 1, "#380: let go: the host is back to the game's own speed at once");
+
+        hHold = true; r.Step(1);
+        Check(r.C.HoldScale == HoldSlow.Scale && r.H.HoldScale == 0f, "#380: the host holds it: the client's copy runs at 0.6");
+        hHold = false; r.Step(1);
+        Check(r.C.HoldScale == 0f, "#380: and back to full speed on release");
+
+        // a release that never arrives: the hold ends by itself
+        cHold = true; r.Step(1);
+        r.EachTick = null;   // the client's copy says nothing more (a lost connection, a crash)
+        r.Step(HoldSlow.ExpireSeconds + 1);
+        Check(r.H.HoldScale == 0f, "#380: a hold not repeated ends on its own after " + HoldSlow.ExpireSeconds + " s");
+
+        // switched off while held: the hold is ended for the others
+        r.EachTick = () => { r.C.NoteOwnHold(cHold); r.H.NoteOwnHold(hHold); };
+        r.Step(1);
+        Check(r.H.HoldScale == HoldSlow.Scale, "#380: held again");
+        FeatureSwitches.Set(FeatureSwitches.HoldSlow, false);
+        r.Step(1);
+        FeatureSwitches.Set(FeatureSwitches.HoldSlow, true);
+        Check(r.H.HoldersNow == 0, "#380: switched off on the holder's copy: the others are told it let go");
+        FeatureSwitches.Set(FeatureSwitches.HoldSlow, false);
+        r.EachTick = null;
+        r.Stop();
+    }
 }

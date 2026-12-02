@@ -205,6 +205,8 @@ namespace KingmakerCoop
             // #217 step 2: private static bool Pause(bool condition, UnitEntityData unit), the one place the controller pauses
             // (true when it set Game.IsPaused). The postfix tells the others, so their pause line says "auto-pause".
             Hook(harmony, "auto-pause named (the others' pause line will not say it was the game's auto-pause)", typeof(Kingmaker.Controllers.AutoPauseController), "Pause", new[] { typeof(bool), typeof(UnitEntityData) }, "NothingPrefix", false, "AutopausePausePostfix");
+            // #380 (switch "holdslow"): public void Tick(), which sets TimeController.PlayerTimeScale to 0.6 or 1 every tick.
+            Hook(harmony, "hold-to-play speed (another player's hold-to-play key will not slow this copy)", typeof(Kingmaker.Controllers.UnpauseController), "Tick", new Type[0], "NothingPrefix", false, "HoldslowTickPostfix");
         }
 
         /// <summary>
@@ -2203,6 +2205,13 @@ namespace KingmakerCoop
         {
             if (!__result) return;
             try { Session s = Main.Bridge == null ? null : Main.Bridge.Session; if (s != null && s.Mode != SessionMode.Offline) GameBridge.AutopauseNoted(s, unit); } catch (Exception ex) { Main.Bridge.Log("Co-op: auto-pause hook failed: " + ex.Message); }
+        }
+
+        static bool _holdslowFailed;
+        static void HoldslowTickPostfix()
+        {
+            try { GameBridge.HoldslowApply(); }
+            catch (Exception ex) { if (!_holdslowFailed) { _holdslowFailed = true; Main.Bridge.Log("Co-op: hold-to-play speed hook failed: " + ex.Message); } }
         }
 #endif
 

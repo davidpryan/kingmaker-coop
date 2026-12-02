@@ -613,6 +613,7 @@ namespace KingmakerCoop
             ResetRecover();
             ResetLoadPause();
             PauseByNotice = ""; _pauseByAt = -1000;   // thread "whopaused"
+            _hold.Clear(); _holdSent = false; _holdSentAt = -1000;   // #380
             GearNotice = ""; _gearAt = -1000; _gear.Forget();   // thread "gearowner"
             _wearerSeen.Clear(); _wearerAcceptedAt.Clear();   // #382
             ResetTime();
@@ -1453,7 +1454,8 @@ namespace KingmakerCoop
                     if (m.Text == SaveGotTopic) { NoteSaveGot(player, m.Values); break; }   // #332
                     if (m.Text == MarkTopic) { OnMarkMessage(m.Values, player.Id, conn); break; }   // #260
                     if (m.Text == ClockTopic) { OnClockMessage(m.Values, player.Id, conn); break; }
-                    if (m.Text == AutoPauseTopic) { RelayAutoPause(conn, player.Id, AutoPauseNotes.Who(m.Values)); break; }   // #217 step 2: the sender's id, not the one it wrote
+                    if (m.Text == AutoPauseTopic) { RelayAutoPause(conn, player.Id, AutoPauseNotes.Who(m.Values)); break; }
+                    if (m.Text == HoldTopic) { RelayHold(conn, player.Id, HoldSlow.Held(m.Values)); break; }   // #380: the sender's id, not the one it wrote   // #217 step 2: the sender's id, not the one it wrote
                     if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
                     if (HeldGameTopics.ContainsKey(m.Text) && HoldWhileSaving(conn, player, m)) break;   // #106: a request, replayed once the save is written
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
@@ -1625,6 +1627,7 @@ namespace KingmakerCoop
                     if (m.Text == WearerTopic) { if (_welcomed) OnWearerRefused(m.Values); break; }   // #382
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
                     if (m.Text == AutoPauseTopic) { if (_welcomed) OnAutoPauseNote(AutoPauseNotes.By(m.Values), AutoPauseNotes.Who(m.Values)); break; }   // #217 step 2
+                    if (m.Text == HoldTopic) { if (_welcomed) NoteHold(HoldSlow.By(m.Values), HoldSlow.Held(m.Values)); break; }   // #380
                     if (m.Text == TravelTopic) { OnTravelNote(m.Values); break; }   // #187
                     if (m.Text == MixedVersionsTopic) { OnMixedVersions(m.Values); break; }
                     if (m.Text == JoinAskTopic) { OnJoinAsked(m.Values); break; }   // #49
@@ -2224,6 +2227,60 @@ namespace KingmakerCoop
             }
             _autoPauses.Note(playerId, who, _now);
         }
+
+        // ---- hold-to-play speed (#380)
+        //
+        // The game's "play while held" key (Game.InvertPauseButtonPressed) makes UnpauseController.Tick unpause the
+        // game and set TimeController.PlayerTimeScale to 0.6 (1 again on release), every tick. The pause change reaches
+        // the others through the pause relay, the speed did not: the holder's copy ran at 60 % and the others at full
+        // speed. The game layer now reports this copy's key every frame (NoteOwnHold); the state goes to the others
+        // (HoldTopic, through the host, named by the sender's id; repeated every HoldSlow.RefreshSeconds while held and
+        // forgotten HoldSlow.ExpireSeconds after the last word), and while another player holds the key HoldScale tells
+        // the game layer to run this copy at the same slowed speed. Opt-in switch "holdslow".
+
+        public const string HoldTopic = "pause.hold";
+        readonly HoldSlow _hold = new HoldSlow();
+        bool _holdSent;
+        double _holdSentAt = -1000;
+
+        /// <summary>From the game layer, every frame: whether this copy's player holds the hold-to-play key now.</summary>
+        public void NoteOwnHold(bool held)
+        {
+            if (Mode == SessionMode.Offline || (Mode == SessionMode.Client && !_welcomed)) { _holdSent = false; return; }
+            if (!FeatureSwitches.On(FeatureSwitches.HoldSlow)) held = false;   // switched off: a hold already told is ended
+            if (held == _holdSent && (!held || _now - _holdSentAt < HoldSlow.RefreshSeconds)) return;
+            if (held != _holdSent) _game.Log("Co-op: this player " + (held ? "holds" : "let go of") + " the hold-to-play key; the others are told");
+            _holdSent = held;
+            _holdSentAt = _now;
+            byte[] data = Protocol.Encode(new Message { Type = MsgType.Game, Text = HoldTopic, Values = HoldSlow.Values(LocalId, held) });
+            if (Mode == SessionMode.Host) ToPlayers(data);
+            else NetSend(_hostConn, data);
+        }
+
+        /// <summary>Host: a player's hold note. Noted here and passed on to the other players, named by the sender's id.</summary>
+        void RelayHold(int conn, int playerId, bool held)
+        {
+            NoteHold(playerId, held);
+            ToPlayers(Protocol.Encode(new Message { Type = MsgType.Game, Text = HoldTopic, Values = HoldSlow.Values(playerId, held) }), conn);
+        }
+
+        void NoteHold(int playerId, bool held)
+        {
+            if (playerId < 0 || playerId == LocalId) return;
+            if (_hold.Note(playerId, held, _now)) _game.Log("Co-op: " + PlayerName(playerId) + (held ? " holds the hold-to-play key: this copy plays at " + HoldSlow.Percent + " speed while they do" : " let go of the hold-to-play key"));
+        }
+
+        /// <summary>
+        /// For the game layer, after the game's own UnpauseController.Tick: the time scale to set while another player
+        /// holds the hold-to-play key (HoldSlow.Scale), or 0 to leave the game's own value.
+        /// </summary>
+        public float HoldScale
+        {
+            get { return Mode != SessionMode.Offline && FeatureSwitches.On(FeatureSwitches.HoldSlow) && _hold.AnyOther(LocalId, _now) ? HoldSlow.Scale : 0f; }
+        }
+
+        /// <summary>Other players holding the key now (for the bot and the mod window).</summary>
+        public int HoldersNow { get { return _hold.Count(LocalId, _now); } }
 
         // ---- whose gear (thread "gearowner", issue #147)
         //
@@ -7980,6 +8037,59 @@ namespace KingmakerCoop
         public string SideText { get { return Side == "client" ? "joined player's copy only" : Side == "host" ? "host only" : "host and players"; } }
     }
 
+    /// <summary>
+    /// #380 (game-free): who holds the game's hold-to-play key. In 2.1.7b UnpauseController.Tick sets
+    /// TimeController.PlayerTimeScale to 0.6 while Game.InvertPauseButtonPressed is set and to 1 otherwise (float
+    /// constants in its IL). A hold is forgotten <see cref="ExpireSeconds"/> after its last note (a lost release, a
+    /// player gone without a word); the holder repeats it every <see cref="RefreshSeconds"/>.
+    /// </summary>
+    public sealed class HoldSlow
+    {
+        /// <summary>The game's own speed while the key is held (UnpauseController.Tick, 2.1.7b).</summary>
+        public const float Scale = 0.6f;
+        public const string Percent = "60%";
+        public const double RefreshSeconds = 2, ExpireSeconds = 5;
+        readonly Dictionary<int, double> _since = new Dictionary<int, double>();
+
+        /// <summary>A player's note. True when it changed whether that player holds the key.</summary>
+        public bool Note(int player, bool held, double now)
+        {
+            double at;
+            bool was = _since.TryGetValue(player, out at) && now - at <= ExpireSeconds && now >= at;
+#if COOP_MUT
+            if (Mut.On("holdslow_release_ignored") && !held) return false;   // twin: a release is never taken; the hold lasts until it expires
+#endif
+            if (held) _since[player] = now; else _since.Remove(player);
+            return was != held;
+        }
+
+        /// <summary>Players other than <paramref name="local"/> whose hold is still fresh.</summary>
+        public int Count(int local, double now)
+        {
+            int n = 0;
+            foreach (var kv in _since)
+#if COOP_MUT
+                if (Mut.On("holdslow_never_expires") ? kv.Key != local : (kv.Key != local && now - kv.Value <= ExpireSeconds && now >= kv.Value)) n++;
+#else
+                if (kv.Key != local && now - kv.Value <= ExpireSeconds && now >= kv.Value) n++;
+#endif
+            return n;
+        }
+
+        public bool AnyOther(int local, double now) { return Count(local, now) > 0; }
+        public void Forget(int player) { _since.Remove(player); }
+        public void Clear() { _since.Clear(); }
+
+        public static Dictionary<string, string> Values(int by, bool held)
+        {
+            return new Dictionary<string, string> { { "by", by.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "held", held ? "1" : "0" } };
+        }
+
+        public static int By(Dictionary<string, string> v) { return AutoPauseNotes.By(v); }
+
+        public static bool Held(Dictionary<string, string> v) { string s; return v != null && v.TryGetValue("held", out s) && s == "1"; }
+    }
+
     /// <summary>#217 step 2 (game-free): auto-pause notes per player, kept for <see cref="Seconds"/>, and the line's wording.</summary>
     public sealed class AutoPauseNotes
     {
@@ -8080,6 +8190,8 @@ namespace KingmakerCoop
         public const string GearOwner = "gearowner";
         /// <summary>#382: one copy of an item has one wearer; the host decides when two players equip it at once.</summary>
         public const string Wearer = "wearer";
+        /// <summary>#380: while another player holds the hold-to-play key, this copy runs at the game's slowed speed too. An opt-in switch: off by default.</summary>
+        public const string HoldSlow = "holdslow";
         /// <summary>Thread "abil" (#219): ability score damage and drain are the host's (a joined copy rolls none of its own).</summary>
         public const string StatDamage = "statdamage";
         /// <summary>Thread "door" (#220): the death's door mark of a party member is the host's.</summary>
@@ -8219,6 +8331,7 @@ namespace KingmakerCoop
             O(RoundsaveHost, "Host rolls per-round saves", "client", "your copy rolls no save of its own for conditions that end on a save each round (Hold Person) or kill on a failed one; the host's result reaches you with its corrections, so a held unit stays held on your screen until the host's save frees it; off: your copy rolls its own each round against the wrong DC and the unit flickers free; never run in the game yet"),
             O(QuestClock, "Quest deadlines from the host", "client", "your copy runs no quest deadlines of its own (an objective failing when its days run out, a timed story trigger): the host's copy runs them, its quest states are copied in place and the rest comes with its save; off: each copy runs its own deadlines on its own clock (one can fail on your copy only); never run in the game yet"),
             O(StoryBox, "Story questions answered by the host", "both", "a story question in a message box (a yes/no box from a conversation, cutscene or area script, the kingdom's 'spend time' box) is answered by the host: your copy shows the question as a line and does what the host chose when its answer comes; needs it on on both copies; off: each player answers their own box and each copy runs its own branch (the kingdom's 'spend time' answer never runs a kingdom day on your copy either way); never run in the game yet"),
+            O(HoldSlow, "Hold-to-play speed for everyone", "both", "while any player holds the game's hold-to-play key, every copy runs at the game's slowed speed for it (60%), not only the holder's; switch it on on every copy; off: the holder's copy alone runs slowed (the pause change still reaches everyone); never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
