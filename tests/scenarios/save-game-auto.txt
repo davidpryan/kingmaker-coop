@@ -9,11 +9,11 @@
 # How it runs: the host arms its autosave to start 3 s later; player 2's burst starts at once and lasts 10 s (a
 #   move, a toggle switch or a pause every 0.4 s, ending back at the start point, the toggle on and unpaused). The
 #   host's bot holds its own steps while its game saves, so what lands inside the save is the burst.
-# Passing: every step PASS, except as predicted from the 2.1.7b IL (#331 item 1): the game's SaveRoutine runs as a
-#   loading process (InGame false) and the session counts it as "saving" only during the commit at its end, so
-#   "game-save-report nogap" is expected to FAIL (with the seconds of the gap), and "norefused" FAILs if an order
-#   landed in that gap ("order not done: the host was loading"). The first report line gives the figures either way
-#   (out of the game, save process, held, replayed, refused). In step and the same toggle and pause afterwards.
+# Passing: every step PASS. The game's SaveRoutine runs as a loading process (InGame false); since #361 the session
+#   counts the whole of it as "saving" (the loading process is tagged Save), so "game-save-report nogap" must PASS
+#   (before #361 it failed with the seconds of the gap) and "norefused" must PASS (no "order not done: the host was
+#   loading"; orders in the save are held and replayed). The first report line gives the figures either way (out of
+#   the game, save process, held, replayed, refused). In step and the same toggle and pause afterwards.
 #   With the autosave switched off in the host's game options, game-save answers SKIP and the rest is skipped.
 H pick mine este|0 owned H
 H assign {mine} C

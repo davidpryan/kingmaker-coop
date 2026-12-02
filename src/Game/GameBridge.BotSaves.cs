@@ -35,8 +35,9 @@ namespace KingmakerCoop
     //   LoadingProcess.Instance.CurrentProcessTag (LoadingProcessTag.Save = 1: SaveGame starts SaveRoutine as a loading
     //   process with that tag). Read in the IL of SaveManager.<SaveRoutine>d__46.MoveNext: the routine never sets
     //   m_CommitInProgress (it only waits for an earlier commit); SerializeAndSaveThread sets it only around the
-    //   commit at the end. So during the game's own save InGame is false while SaveInProgress is false for most of it
-    //   (the "gap" this part measures; predicted, not seen). No hook, no reflection lookup.
+    //   commit at the end. So during the game's own save InGame was false while SaveInProgress was false for most of
+    //   it (the "gap" this part measures; predicted, not seen). Since #361 SaveInProgress also counts a loading process
+    //   tagged Save (HostSave.Writing), so "game-save-report nogap" should pass. No hook, no reflection lookup.
     public partial class GameBridge
     {
         readonly SaveWatch _bsWatch = new SaveWatch();
@@ -180,7 +181,7 @@ namespace KingmakerCoop
             try
             {
                 var lp = Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance;
-                f.SaveRunning = lp != null && lp.IsLoadingInProcess && lp.CurrentProcessTag == Kingmaker.EntitySystem.Persistence.LoadingProcessTag.Save;
+                f.SaveRunning = lp != null && HostSave.LoadingIsSave(lp.IsLoadingInProcess, (int)lp.CurrentProcessTag);
             }
             catch (Exception) { }
             f.PlayerLoading = session != null && session.AnyPlayerBusyLoading;

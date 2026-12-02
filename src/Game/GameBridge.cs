@@ -1520,7 +1520,18 @@ namespace KingmakerCoop
                     _syncSave = null;
                     Log("The game did not finish the save for the other players; it will be tried again on the next occasion.");
                 }
-                return _saving || Game.Instance.SaveManager.CommitInProgress;
+                return HostSave.Writing(_saving, Game.Instance.SaveManager.CommitInProgress, GameSaveRunning);
+            }
+        }
+
+        /// <summary>#361: the game's loading process is running one of its saves (its own quicksave or autosave, or
+        /// the mod's): Game.SaveGame starts SaveManager.SaveRoutine with LoadingProcessTag.Save (2.1.7b IL).</summary>
+        static bool GameSaveRunning
+        {
+            get
+            {
+                LoadingProcess lp = LoadingProcess.Instance;
+                return lp != null && HostSave.LoadingIsSave(lp.IsLoadingInProcess, (int)lp.CurrentProcessTag);
             }
         }
 
