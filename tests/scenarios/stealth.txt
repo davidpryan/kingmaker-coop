@@ -1,0 +1,47 @@
+# Scenario: stealth (issue #216 step 1) - who is hidden is the host's: a joined copy rolls no stealth or spotting of
+#   its own and puts its units into and out of stealth as the host's list says.
+# features: stealthhost, summonids, enternow
+# Needs: any save where the party stands in an area in the normal mode (the early save does), out of combat; a
+#   party of two or more (one character is given to the joined player and back at the end). Self-sufficient
+#   (#354 E): switches "stealthhost" on on both copies at the start and off at the end. Player 2 presses the stealth
+#   button for their character (the button's own call, which the mod sends to the host), the host for one of its
+#   own; then the game's test enemy is spawned 12 m away, whose perception may spot them on the host.
+# Passing: every step PASS. Both characters are in stealth on the host; the client's hidden units are the host's
+#   list each time ("stealth-state expect-host"), also after the enemy came and after both stop sneaking. Run it once
+#   with the switch off too: then the client rolls its own and "expect-host" fails with "nothing from the host yet".
+H feature stealthhost on
+C feature stealthhost on
+H pick mine 0|any
+H assign {mine} C
+H pick hosts 2|1|any owned H
+wait 2
+H unpause
+C stealth-set {mine} on
+H stealth-set {hosts} on
+wait 4
+retry 10 H stealth-state expect {mine} on
+retry 10 H stealth-state expect {hosts} on
+retry 10 C stealth-state expect-host
+H protect all
+H spawn enemy near {mine} dist 12
+wait 3
+retry 20 C spawn-check
+retry 20 H spawn-check
+H unpause
+wait 6
+H stealth-state
+retry 10 C stealth-state expect-host
+H kill-enemy {hosts}
+wait 4
+H unpause
+C stealth-set {mine} off
+H stealth-set {hosts} off
+wait 3
+retry 10 H stealth-state expect {mine} off
+retry 10 C stealth-state expect-host
+expect-instep 30
+always C stealth-set {mine} off
+always H stealth-set {hosts} off
+always H assign {mine} {mine.owner}
+always H feature stealthhost off
+always C feature stealthhost off

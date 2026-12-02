@@ -1,17 +1,23 @@
 # Scenario: prone (issue #266) - the host decides who is knocked prone; a joined copy lays down and stands up the same
 #   units instead of rolling its own trips.
 # features: pronehost, summonids, enternow
-# Needs: any save where the party stands in an area in the normal mode; "Host decides who is knocked prone" switched on
-#   on BOTH copies first (opt-in). A unit with a trip attack: "wolf" is guessed; if spawn answers skip or the wolf has
-#   no trip, use `H find-unit-bp wolf` and name another blueprint. The fight runs 20 s; `protect all` keeps the party up.
+# Needs: any save where the party stands in an area in the normal mode (the early Oleg's Trading Post save does).
+#   Self-sufficient (#354 E): switches "pronehost" on on both copies at the start and off again at the end, and
+#   spawns its own tripper: "spawn-fact" takes the unit blueprint whose facts hold the tripping bite (feature
+#   f957b4444b6fb404e84ae2a5765797bb, a wolf's name preferred, lowest CR), else the dire wolf (unit
+#   87b83e0e06432a44eb50fb03c71bc8f5). Both guids are ones other Kingmaker mods load (src/Botcombat.cs); the answer
+#   names the blueprint taken. The fight runs 20 s; `protect all` keeps the party up.
 # Passing: every step PASS. Each "C prone-state expect-host" finds the same conscious units prone as the host's last
-#   list. With the switch off the same steps may fail: that is the bug shown.
-H pick mine 0
+#   list. With the switch off the same steps may fail: that is the bug shown. By eye: the host's "prone-state" lines
+#   name a party member at least once (a trip landed); if none ever does, the run proves little: run it again.
+H feature pronehost on
+C feature pronehost on
+H pick mine 0|any
 H assign {mine} C
 H protect all
 H unpause
 wait 2
-H spawn wolf near 0 dist 3
+H spawn-fact f957b4444b6fb404e84ae2a5765797bb else 87b83e0e06432a44eb50fb03c71bc8f5 prefer wolf near {mine} dist 3 enemy
 wait 3
 retry 20 C spawn-check
 retry 20 H spawn-check
@@ -28,3 +34,5 @@ wait 4
 retry 5 C prone-state expect-host
 expect-instep 30
 always H assign {mine} {mine.owner}
+always H feature pronehost off
+always C feature pronehost off

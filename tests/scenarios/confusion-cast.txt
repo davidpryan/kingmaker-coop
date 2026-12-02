@@ -1,0 +1,49 @@
+# Scenario: confusion-cast (issue #218 step 3, #354 E) - as "confusion", but the confusion comes from the spell
+#   itself: one of the host's characters casts Confusion at player 2's character, so the buff, its caster and its
+#   rounds are the game's own.
+# features: confusionhost
+# Needs: any save where the party stands in an area in the normal mode (the early save does), out of combat; a
+#   party of two or more (one character is given to the joined player and back at the end). Self-sufficient:
+#   switches "confusionhost" on on both copies at the start and off at the end; the host's character is given the
+#   spell Confusion as an own ability on both copies (guid cf6c901fb7acc904e85c63b342e9c949, one other Kingmaker
+#   mods load; src/Botcombat.cs) with its save DC set to 60, so the target fails its Will save. Player 2's character
+#   first walks 8 m away so that the burst misses the rest of the party.
+# Passing: every step PASS. "ability-buffs ... expect on" (host): the victim has a buff from the spell. The rest as
+#   in "confusion". GUESSED: that the spell's burst takes friends too; if the buff line fails although the cast
+#   was ordered, the spell picks enemies only: use "confusion" (the buff by guid) instead.
+H feature confusionhost on
+C feature confusionhost on
+H pick victim 0|any
+H assign {victim} C
+H pick hosts 2|1|any owned H
+wait 2
+H unpause
+C move {victim} 8 0
+wait 4
+H ability-add {hosts} cf6c901fb7acc904e85c63b342e9c949 dc 60
+C ability-add {hosts} cf6c901fb7acc904e85c63b342e9c949 dc 60
+H ability-use {hosts} cf6c901fb7acc904e85c63b342e9c949 at {victim}
+wait 6
+retry 10 H ability-buffs {victim} cf6c901fb7acc904e85c63b342e9c949 expect on
+H protect all
+H spawn enemy near {victim} dist 5
+wait 3
+retry 20 C spawn-check
+retry 20 H spawn-check
+H unpause
+wait 15
+H confusion-state {victim}
+C confusion-state {victim}
+retry 20 C confusion-state {victim} follows
+H last-order {victim} expect host decides
+C last-order {victim}
+expect-instep 30
+H kill-enemy {hosts}
+wait 4
+expect-instep 30
+always H ability-add {hosts} cf6c901fb7acc904e85c63b342e9c949 off
+always C ability-add {hosts} cf6c901fb7acc904e85c63b342e9c949 off
+always H ability-buffs {victim} cf6c901fb7acc904e85c63b342e9c949
+always H assign {victim} {victim.owner}
+always H feature confusionhost off
+always C feature confusionhost off
