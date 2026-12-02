@@ -256,6 +256,9 @@ namespace KingmakerCoop
             catch (Exception) { return null; }
         }
 
+        /// <summary>#398: the same, for the session's checks before a save is made, sent or stored.</summary>
+        public static long FreeMbOf(string folder) { return PrecheckFreeMb(folder); }
+
         /// <summary>Free megabytes on the drive holding this folder (the drive with the longest matching root), -1 unknown.</summary>
         static long PrecheckFreeMb(string folder)
         {
