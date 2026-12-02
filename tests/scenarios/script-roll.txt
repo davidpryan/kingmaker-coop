@@ -1,0 +1,25 @@
+# Scenario: script-roll (issues #376, #387, #370) - scripted skill checks and random picks outside conversations are
+#   the host's: a party skill check and a random branch the bot runs on both copies give the same results.
+# features: scriptrolls
+# Needs: any save where the party stands in an area in the normal mode (the Oleg's Trading Post save does).
+#   Self-sufficient: switches "scriptrolls" on on both copies at the start and off at the end. "script-check" makes a
+#   RollPartySkillCheck in code (empty branches) and runs it n times; "script-pick" makes a RandomAction with two equal
+#   empty branches. The host runs first, so its results are waiting when the client runs the same element.
+# Passing: every step PASS: the client's pass count and its picks are the host's. By eye: "script-rolls" on the client
+#   shows "used" 40 and "own rolls" 0; its log has no "this copy rolled its own" line.
+H feature scriptrolls on
+C feature scriptrolls on
+H pause
+wait 1
+H script-check SkillPerception 15 20
+wait 2
+C script-check SkillPerception 15 20
+expect-same ok:
+H script-pick 20
+wait 2
+C script-pick 20
+expect-same picks
+H script-rolls
+C script-rolls
+always H feature scriptrolls off
+always C feature scriptrolls off

@@ -558,6 +558,8 @@ namespace KingmakerCoop
             { "ConfuseTickPrefix", "confusionhost" }, { "ConfuseTickPostfix", "confusionhost" },
             { "PitTickPrefix", "pithost" }, { "PitTickPostfix", "pithost" }, { "PitReflexPrefix", "pithost" }, { "PitClimbPrefix", "pithost" },
             { "HostlistSkillCheckPostfix", "hostlists" }, { "HostlistTrapPostfix", "hostlists" }, { "HostlistDisarmPrefix", "hostlists" }, { "HostlistDisarmPostfix", "hostlists" },
+            { "ScriptCheckPrefix", "scriptrolls" }, { "ScriptPartyActionPrefix", "scriptrolls" }, { "ScriptCheckPostfix", "scriptrolls" }, { "ScriptPartyRulePrefix", "scriptrolls" },
+            { "ScriptPartyRulePostfix", "scriptrolls" }, { "ScriptRandomPrefix", "scriptrolls" }, { "ScriptPartyUnitPrefix", "scriptrolls" }, { "ScriptPartyUnitPostfix", "scriptrolls" },
             { "ClogLogAttackPrefix", "clogquiet" }, { "ClogTextAttackPrefix", "clogquiet" }, { "ClogTextSavePrefix", "clogquiet" },
             { "MirrorAbsorbPrefix", "mirrorhost" },
             { "HealthtrigPrefix", "healthtrig" }, { "HealthtrigPostfix", "healthtrig" }, { "HealthtrigListPrefix", "healthtrig" },

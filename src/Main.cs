@@ -275,6 +275,18 @@ namespace KingmakerCoop
             Hook(harmony, "host lists: skill-check objects (a joined copy would not hear what the host's object did)", typeof(Kingmaker.View.MapObjects.InteractionSkillCheck), "OnInteract", new[] { typeof(UnitEntityData) }, "NothingPrefix", false, "HostlistSkillCheckPostfix");
             Hook(harmony, "host lists: traps going off", typeof(TrapObjectView), "TriggerTrap", new[] { typeof(UnitEntityData) }, "NothingPrefix", false, "HostlistTrapPostfix");
             Hook(harmony, "host lists: traps disarmed", typeof(TrapObjectView), "Interact", new[] { typeof(UnitEntityData) }, "HostlistDisarmPrefix", false, "HostlistDisarmPostfix");
+        /// Thread "scriptroll" (#376, #387, #370 script side; switch "scriptrolls", opt-in), checked in 2.1.7b: the public
+        /// overrides RollSkillCheck.RunAction(), RollPartySkillCheck.RunAction(), RandomAction.RunAction() and
+        /// RandomPartyUnit.GetValue(), and RulePartySkillCheck.OnTrigger(RulebookEventContext context). A RollSkillCheck's
+        /// own RuleSkillCheck goes through the core skill-check hook. All do nothing with the switch off.
+        /// </summary>
+        static void InstallScriptrollHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "scripted skill checks (each copy will roll its own outside conversations)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.RollSkillCheck), "RunAction", new Type[0], "ScriptCheckPrefix", false, "ScriptCheckPostfix");
+            Hook(harmony, "scripted party skill checks (each copy will roll its own outside conversations)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.RollPartySkillCheck), "RunAction", new Type[0], "ScriptPartyActionPrefix", false, "ScriptCheckPostfix");
+            Hook(harmony, "party skill check result (each copy will roll its own outside conversations)", typeof(Kingmaker.RuleSystem.Rules.RulePartySkillCheck), "OnTrigger", new[] { typeof(RulebookEventContext) }, "ScriptPartyRulePrefix", false, "ScriptPartyRulePostfix");
+            Hook(harmony, "scripted random branches (each copy will pick its own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.RandomAction), "RunAction", new Type[0], "ScriptRandomPrefix");
+            Hook(harmony, "random party member in scripts (each copy will pick its own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Evaluators.RandomPartyUnit), "GetValue", new Type[0], "ScriptPartyUnitPrefix", false, "ScriptPartyUnitPostfix");
         }
 
         /// <summary>
@@ -587,6 +599,7 @@ namespace KingmakerCoop
             Safely("InstallPitHooks", () => InstallPitHooks(harmony));
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
+            Safely("InstallScriptrollHooks", () => InstallScriptrollHooks(harmony));
             Safely("InstallClogHooks", () => InstallClogHooks(harmony));
             Safely("InstallCopyitemHooks", () => InstallCopyitemHooks(harmony));
             Safely("InstallSpellprepHooks", () => InstallSpellprepHooks(harmony));
@@ -2406,6 +2419,56 @@ namespace KingmakerCoop
         static void HostlistDisarmPostfix(TrapObjectView __instance, bool __state)
         {
             try { if (Main.Bridge != null) Main.Bridge.HostlistAfterDisarm(__instance, __state); } catch (Exception) { }
+        // Thread "scriptroll" (#376, #387, #370; switch "scriptrolls"). Each does nothing with the switch off.
+        static void ScriptCheckPrefix(Kingmaker.Designers.EventConditionActionSystem.Actions.RollSkillCheck __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ScriptCheckBegin(__instance, Scriptroll.Check); } catch (Exception) { }
+        }
+
+        static void ScriptPartyActionPrefix(Kingmaker.Designers.EventConditionActionSystem.Actions.RollPartySkillCheck __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ScriptCheckBegin(__instance, Scriptroll.Party); } catch (Exception) { }
+        }
+
+        static void ScriptCheckPostfix()
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ScriptCheckEnd(); } catch (Exception) { }
+        }
+
+        static void ScriptPartyRulePrefix(Kingmaker.RuleSystem.Rules.RulePartySkillCheck __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ScriptBeforePartyCheck(__instance); } catch (Exception) { }
+        }
+
+        static void ScriptPartyRulePostfix(Kingmaker.RuleSystem.Rules.RulePartySkillCheck __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ScriptAfterPartyCheck(__instance); } catch (Exception) { }
+        }
+
+        static bool ScriptRandomPrefix(Kingmaker.Designers.EventConditionActionSystem.Actions.RandomAction __instance)
+        {
+            bool ran = false;
+            try { return Main.Bridge == null || Main.Bridge.ScriptRandomAction(__instance, out ran); }
+            catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Co-op: scripted rolls: random branch failed: " + ex.Message); return !ran; }
+        }
+
+        static bool ScriptPartyUnitPrefix(Kingmaker.Designers.EventConditionActionSystem.Evaluators.RandomPartyUnit __instance, ref UnitEntityData __result, out bool __state)
+        {
+            __state = false;
+            try
+            {
+                UnitEntityData host = Main.Bridge != null ? Main.Bridge.ScriptPartyUnitBefore(__instance) : null;
+                if (host == null) return true;
+                __result = host; __state = true;
+                return false;
+            }
+            catch (Exception) { return true; }
+        }
+
+        static void ScriptPartyUnitPostfix(Kingmaker.Designers.EventConditionActionSystem.Evaluators.RandomPartyUnit __instance, UnitEntityData __result, bool __state)
+        {
+            if (__state) return;   // the host's pick was used
+            try { if (Main.Bridge != null) Main.Bridge.ScriptPartyUnitAfter(__instance, __result); } catch (Exception) { }
         }
 
         // Step 3 of #41 (switch "clogquiet"). Display handlers only: holding one back changes no rule. Another mod's

@@ -288,7 +288,7 @@ namespace KingmakerCoop
 #endif
             try { FeedbackTick(dt, session); } catch (Exception ex) { FeedbackSay("tick", "Co-op: position smoothing failed: " + ex.Message); } Framecost.Lap(FcFeedback, ref _fc);
             // Steps the host sent are only for a joined client: after Stop (or as host) they must not touch the game.
-            if (session.Mode != SessionMode.Client) { _dialogSteps.Clear(); _hostChecks.Clear(); }
+            if (session.Mode != SessionMode.Client) { _dialogSteps.Clear(); _hostChecks.Clear(); ScriptForget(); }
             else try { DialogTick(dt); } catch (Exception ex) { Log("Conversation step failed: " + ex); _dialogSteps.Clear(); }
             Framecost.Lap(FcDialog, ref _fc);
             try { TimeTick(session); } catch (Exception ex) { _clockSeenValid = false; TimeSay("clock-failed", "Co-op: game clock follow failed: " + ex.Message); } Framecost.Lap(FcTime, ref _fc);
@@ -1725,7 +1725,8 @@ namespace KingmakerCoop
         public void BeforeSkillCheck(Kingmaker.RuleSystem.Rules.RuleSkillCheck check)
         {
             if (!Mirroring || Session.Mode != SessionMode.Client || check == null) return;
-            if (Game.Instance.CurrentMode != GameModeType.Dialog || _hostChecks.Count == 0) return;
+            if (Game.Instance.CurrentMode != GameModeType.Dialog) { ScriptBeforeSkillCheck(check); return; }   // thread "scriptroll" (#376)
+            if (_hostChecks.Count == 0) return;
             check.EnsureSuccess = _hostChecks.Dequeue();
             ChecksForced++;
             Log("Skill check " + check.StatType + " in the conversation: taking the host's result (" + (check.EnsureSuccess == true ? "passed" : "failed") + ")");
@@ -1734,8 +1735,9 @@ namespace KingmakerCoop
         /// <summary>Hook, after a skill check: the host tells the others how a check inside a conversation went.</summary>
         public void AfterSkillCheck(Kingmaker.RuleSystem.Rules.RuleSkillCheck check)
         {
-            if (!Mirroring || Session.Mode != SessionMode.Host || check == null) return;
-            if (Game.Instance.CurrentMode != GameModeType.Dialog) return;
+            if (!Mirroring || check == null) return;
+            if (Game.Instance.CurrentMode != GameModeType.Dialog) { ScriptAfterSkillCheck(check); return; }   // thread "scriptroll" (#376): host and joined copy
+            if (Session.Mode != SessionMode.Host) return;
             ChecksSent++;
             Log("Skill check " + check.StatType + " in the conversation " + (check.IsPassed ? "passed" : "failed") + "; telling the others");
             Session.SendGame("dialog.check", new Dictionary<string, string> { { "passed", check.IsPassed ? "1" : "0" }, { "stat", check.StatType.ToString() } });
@@ -1777,6 +1779,7 @@ namespace KingmakerCoop
             if (BuffparamsMessage(topic, v, fromPlayer)) return;   // #366
             if (HealthtrigMessage(topic, v, fromPlayer)) return;   // #386
             if (HostlistMessage(topic, v, fromPlayer)) return;   // thread "hostlist" (#388)
+            if (ScriptMessage(topic, v, fromPlayer)) return;   // thread "scriptroll" (#376, #387, #370)
             if (CopyitemMessage(topic, v, fromPlayer)) return;   // thread "copyitem" (#90)
             if (ProneMessage(topic, v, fromPlayer)) return;   // part "prone" (#266)
             if (MirrorMessage(topic, v, fromPlayer)) return;   // part "mirror" (#267)
@@ -2774,6 +2777,7 @@ namespace KingmakerCoop
             { string buffparams = BuffparamsBotAction(w, session); if (buffparams != null) return buffparams; }   // #366
             { string healthtrig = HealthtrigBotAction(w, session); if (healthtrig != null) return healthtrig; }   // #386
             { string hostlist = HostlistBotAction(w, session); if (hostlist != null) return hostlist; }   // thread "hostlist" (#388)
+            { string scriptroll = ScriptBotAction(w, session); if (scriptroll != null) return scriptroll; }   // thread "scriptroll" (#376)
             { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
             { string confuse = ConfuseBotAction(w, session); if (confuse != null) return confuse; }   // thread "confuse" (#218 step 3)
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
