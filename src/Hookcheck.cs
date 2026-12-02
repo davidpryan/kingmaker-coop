@@ -560,6 +560,7 @@ namespace KingmakerCoop
             { "ClogLogAttackPrefix", "clogquiet" }, { "ClogTextAttackPrefix", "clogquiet" }, { "ClogTextSavePrefix", "clogquiet" },
             { "MirrorAbsorbPrefix", "mirrorhost" },
             { "TravelsaveLoadAreaPrefix", "travelsave" }, { "TravelsaveAreaCompletePrefix", "travelsave" },
+            { "OwnsaveSaveGamePrefix", "skipautosave" }, { "OwnsaveLoadAreaPrefix", "skipautosave" },
             { "StashTransferPrefix", "stash" }, { "StashTransferPostfix", "stash" },
             { "AutonomyModeTickPrefix", "autonomy" }, { "AutonomyModeTickPostfix", "autonomy" }, { "AutonomyActionsPrefix", "autonomy" }, { "AutonomyActionsPostfix", "autonomy" },
             { "AutonomyRulePrefix", "autonomy" }, { "RngDicePrefix", "rng" },

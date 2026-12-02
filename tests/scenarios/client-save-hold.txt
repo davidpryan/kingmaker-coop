@@ -1,0 +1,16 @@
+# Scenario: client-save-hold - player 2's own quicksave (what F5 calls) while the host rests the party (#381, #373).
+#   The host's "rested" messages land inside player 2's save; since #381 player 2's copy holds them and hands them on
+#   once its save is written, instead of dropping them (player 2's spell slots stayed spent until the next load).
+# features: ownsavehold
+# Shortcuts: none (the save is started with the game's own call, Game.MakeQuickSave, not by a key press).
+# Needs: any save in the normal mode, outside combat, where the host may rest (the Oleg's Trading Post save does).
+#   Lasting state: one more quicksave in player 2's test save folder; the party has rested one hour.
+# Passing: every step PASS, and player 2's log has "held N message(s) from the host while this copy saved; handed on N".
+#   With "ownsavehold" off there is no such line: the "rested" messages in the save were dropped (before #381).
+wait 2
+expect-instep 30
+C game-save quick 1
+wait 2
+H rest 1
+wait 10
+expect-instep 30

@@ -596,6 +596,7 @@ namespace KingmakerCoop
             _snapSentAt.Clear(); _snapHeld.Clear(); SnapshotsHeld.Clear(); _snapHeldSaidAt = -1000;   // #258
             ResetTravel(); ArrivalSavesSent = TravelFollowsAsked = TravelFollowsDone = OrdersKeptFromOtherArea = 0; _ordersKeptSaidAt = -1000;   // #187
             _heldWhileSaving.Clear(); _heldEpisode.Clear();
+            _clientHeld.Clear(); _clientHeldEpisode = 0; _clientHeldOtherLoading = false;   // #381
             SaveStoreProblem = null; _saveFailedSaidAt.Clear();
             _handlerFailureTimes.Clear(); _handlerFailureLoggedAt.Clear(); _handlerFailureStackShown.Clear();
             _nextPlayerId = 1;
@@ -729,6 +730,7 @@ namespace KingmakerCoop
             Framecost.End(Framecost.Handle, fcMessages);
             if (Mode == SessionMode.Offline || _net == null) return;
             try { HeldWhileSavingTick(); } catch (Exception ex) { _game.Log("Co-op: replaying orders held during a save failed: " + ex.Message); _heldWhileSaving.Clear(); }
+            try { ClientHeldTick(); } catch (Exception ex) { _game.Log("Co-op: handing on the host's messages held during this copy's save failed: " + ex.Message); _clientHeld.Clear(); }   // #381
 
 #if COOP_MUT
             if (Mut.On("snap_other_area") && _latestSnapshot != null) _latestSnapshot.Area = _game.AreaId;   // twin: another area's snapshot is applied here
@@ -1548,6 +1550,7 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Command:
+                    if (_welcomed && m.Command != null && ClientHoldsNow(m)) break;   // #381: this copy is writing its own save
                     if (_welcomed && _game.InGame && m.Command != null && !AreaMismatch) _game.Execute(m.Command);   // #36: not in another area
                     break;
 
@@ -1622,6 +1625,7 @@ namespace KingmakerCoop
                     if (m.Text == JoinAskTopic) { OnJoinAsked(m.Values); break; }   // #49
                     if (m.Text == MarkTopic) { if (_welcomed) OnMarkMessage(m.Values, HostId, _hostConn); break; }   // #260
                     if (m.Text == ClockTopic) { if (_welcomed) OnClockMessage(m.Values, HostId, _hostConn); break; }
+                    if (_welcomed && ClientHoldsNow(m)) break;   // #381, #373: this copy is writing its own save
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
                     break;
 
@@ -2854,6 +2858,72 @@ namespace KingmakerCoop
         public static string NotInGameAnswer(string topic)
         {
             return HeldRequestName(topic) + " not done: the host was saving or loading; try again";
+        }
+
+        // ---------------------------------------------------------------- #381, #373: this joined copy's own save
+
+        /// <summary>Client: the host's orders and game messages that reached this copy while it wrote a save of its own
+        /// (the QuickSave key, the save screen, a scripted autosave); handed on in order once it is back (ClientHold).</summary>
+        readonly List<Message> _clientHeld = new List<Message>();
+        string _clientHeldArea = "";
+        int _clientHeldEpisode;
+        bool _clientHeldOtherLoading, _clientReplaying;
+        /// <summary>Client: host messages held right now while this copy saves.</summary>
+        public int ClientHeldCount { get { return _clientHeld.Count; } }
+        /// <summary>Client: held host messages handed on / dropped since the session started (tests, the mod window).</summary>
+        public int ClientHeldReplayed { get; private set; }
+        public int ClientHeldDropped { get; private set; }
+
+        bool ClientHoldsNow(Message m)
+        {
+            if (_clientReplaying || !FeatureSwitches.On(FeatureSwitches.OwnSaveHold)) return false;
+            // SaveInProgress first: no save and nothing held is the common case, decided without reading InGame
+            bool saving = false;
+            try { saving = _game.SaveInProgress; } catch (Exception) { }
+            if (!saving && _clientHeld.Count == 0) return false;
+            bool inGame = _game.InGame;
+            if (!ClientHold.Holds(true, false, inGame, saving, _clientHeld.Count)) return false;
+            if (_clientHeld.Count >= ClientHold.Max) { ClientHeldDropped++; _clientHeldEpisode++; return true; }   // dropped, as before the hold
+            if (_clientHeld.Count == 0) { _clientHeldArea = _game.AreaId ?? ""; _clientHeldOtherLoading = false; }   // a save keeps the area
+            _clientHeld.Add(m);
+            _clientHeldEpisode++;
+            return true;
+        }
+
+        void ClientHeldTick()
+        {
+            if (_clientHeld.Count == 0) return;
+            if (Mode != SessionMode.Client) { _clientHeld.Clear(); return; }
+            bool inGame = _game.InGame;
+            bool saving = false;
+            if (!inGame) { try { saving = _game.SaveInProgress; } catch (Exception) { } }
+            if (ClientHold.OtherLoading(inGame, saving)) _clientHeldOtherLoading = true;
+            ClientHold.Step step = ClientHold.Next(inGame, saving, _clientHeldOtherLoading, _clientHeldArea, _game.AreaId);
+            if (step == ClientHold.Step.Wait) return;
+            var list = _clientHeld.ToList();
+            _clientHeld.Clear();
+            int replayed = 0, dropped = 0;
+            if (step == ClientHold.Step.Replay)
+            {
+                _clientReplaying = true;
+                try
+                {
+                    foreach (Message h in list)
+                    {
+                        try { ClientReceive(h); replayed++; }
+                        catch (Exception ex) { dropped++; _game.Log("Co-op: a held host message (" + h.Type + (h.Type == MsgType.Game ? " '" + h.Text + "'" : "") + ") failed: " + ex.Message); }
+                    }
+                }
+                finally { _clientReplaying = false; }
+            }
+            else dropped = list.Count;
+            ClientHeldReplayed += replayed; ClientHeldDropped += dropped;
+            int over = _clientHeldEpisode - list.Count;
+            _game.Log("Co-op: held " + _clientHeldEpisode + " message(s) from the host while this copy saved; "
+                + (step == ClientHold.Step.Replay ? "handed on " + replayed + (dropped > 0 ? ", " + dropped + " failed" : "")
+                    : "dropped " + dropped + " (" + (_clientHeldOtherLoading ? "a load or an area change came first" : "another area now") + ")")
+                + (over > 0 ? "; " + over + " more dropped (more than " + ClientHold.Max + ")" : ""));
+            _clientHeldEpisode = 0; _clientHeldOtherLoading = false;
         }
 
         void HeldWhileSavingTick()
@@ -7448,6 +7518,10 @@ namespace KingmakerCoop
             Stash = "stash", Portraits = "portraits", Traps = "traps", Floors = "floors", Turns = "turns", VendorStock = "vendorstock",
             VendorPrice = "vendorprice", DlcItems = "dlcitems", Repair = "repair", Kingdom = "kingdom", Autonomy = "autonomy", SummonIds = "summonids", Recording = "recording",
             Toggles = "toggles", SaveHold = "savehold";
+        /// <summary>#381, #373: a joined copy holds the host's orders and messages while it writes a save of its own.</summary>
+        public const string OwnSaveHold = "ownsavehold";
+        /// <summary>#373: a joined copy skips the game's own autosaves (story, area change, level-up, rest, kingdom day). Opt-in.</summary>
+        public const string SkipAutosave = "skipautosave";
         /// <summary>Thread "framecost" (#28): the frame-cost meter.</summary>
         public const string FrameCost = "framecost";
         /// <summary>Thread "activity" (#55): tell the other copies about this copy's windows and menus.</summary>
@@ -7552,6 +7626,7 @@ namespace KingmakerCoop
             F(SummonIds, "Host's ids for summons", "client", "the host's summons get the host's id here; off: they get their own id and an alias as before"),
             F(Toggles, "Toggle abilities reach the host", "both", "Power Attack, Rage, performances and other toggles a player switches are switched on the host too; off: they stay on your copy only (the host's buffs take them off again)"),
             F(SaveHold, "Hold orders while the host saves", "host", "orders, pick-ups and requests (toggles, vendor deals, exits, level-ups, items put away) that arrive while the host writes a save are carried out once it is back (15 s at most; same area where it matters); off: they are dropped or refused as before"),
+            F(OwnSaveHold, "Hold the host's messages while your copy saves", "client", "the host's orders and messages (a rest, a summon, a door opened) that reach your copy while it writes a save of its own (QuickSave key, save screen, the game's autosave) are carried out once it is back, in the order they came (not after a load or an area change); off: they are dropped as before"),
             F(FrameCost, "Frame cost meter", "both", "times the mod's own work each frame and counts bytes per message type; one log line every 5 minutes, the table in 'Save my logs' (changes nothing in the game; about 1-2 us a frame); off: not measured"),
             F(HostWindows, "Show the other copies' windows", "both", "each copy tells the others when its game stands still in a full-screen window or the Esc menu, or is not in focus; shown on the light and once on screen (this switch pauses nothing; 'Pause with the host's menus' does); off: not sent and not shown"),
             F(MenuPause, "Pause with the host's menus", "client", "while the host is in the inventory, character sheet, level-up, another full-screen window or the Esc menu (its game stands still there), your game pauses too and unpauses when they close it, with a line saying why; Space plays on; needs 'Show the other copies' windows' on both copies; off: your game runs on"),
@@ -7597,6 +7672,7 @@ namespace KingmakerCoop
             O(ConfusionHost, "Host rolls confusion rounds", "both", "a confused character's round (act normally, do nothing, hurt itself, attack the nearest) is rolled by the host's game alone and sent; a joined copy rolls none of its own, so player 2 may give orders exactly in the host's act-normally rounds; needs it on on both copies; off: each copy rolls its own round (only the forced order itself is the host's)"),
             O(PitHost, "Host rolls pit saves and climbs", "both", "a pit spell's Reflex save and the climb out of the pit are rolled by the host's game alone and sent; a joined copy waits up to 3 s for the host's save and climbs out only when the host's creature did, so the same creatures are in the pit on every copy; needs it on on both copies; off: each copy rolls its own"),
             O(MirrorHost, "Mirror Image images from the host", "both", "your copy never uses up a Mirror Image image itself; the host sends which images each unit has left and your copy removes the others (images your copy never had cannot be added); off: each copy picks its own image on every attack and the images differ; never run in the game yet"),
+            O(SkipAutosave, "No game autosaves on a joined copy", "client", "your copy skips the game's own autosaves while joined (after story scenes, on area changes, after level-ups, rests and kingdom days): no hitch and no co-op autosaves in your own save list; the host's saves are the ones that count; your quicksaves and manual saves are kept; off: the game autosaves on your copy as it would alone"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
