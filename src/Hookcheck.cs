@@ -568,6 +568,7 @@ namespace KingmakerCoop
             { "StoryBoxDialogPrefix", "storybox" }, { "StoryBoxMessagePrefix", "storybox" }, { "StoryBoxKingdomPrefix", "storybox" }, { "StoryBoxActionPostfix", "storybox" }, { "StoryBoxShowPrefix", "storybox" },
             { "TravelsaveLoadAreaPrefix", "travelsave" }, { "TravelsaveAreaCompletePrefix", "travelsave" },
             { "OwnsaveSaveGamePrefix", "skipautosave" }, { "OwnsaveLoadAreaPrefix", "skipautosave" },
+            { "ScriptunitsPrefix", "scriptunits" }, { "ScriptunitsPostfix", "scriptunits" },
             { "StashTransferPrefix", "stash" }, { "StashTransferPostfix", "stash" },
             { "AutonomyModeTickPrefix", "autonomy" }, { "AutonomyModeTickPostfix", "autonomy" }, { "AutonomyActionsPrefix", "autonomy" }, { "AutonomyActionsPostfix", "autonomy" },
             { "AutonomyRulePrefix", "autonomy" }, { "RngDicePrefix", "rng" },

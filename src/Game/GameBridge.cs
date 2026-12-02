@@ -235,6 +235,7 @@ namespace KingmakerCoop
             try { MaptravelTick(session); } catch (Exception ex) { Once("maptravel-tick", "Co-op: world-map travel notices failed: " + ex.Message); }   // thread "maptravel" (#149)
             try { CampnoteTick(session); } catch (Exception ex) { Once("campnote-tick", "Co-op: camp notices failed: " + ex.Message); }   // thread "campnote" (#212)
             try { CampunitsTick(); } catch (Exception ex) { Once("campunits-tick", "Co-op: making the host's camp attackers failed: " + ex.Message); }   // thread "campunits" (#211)
+            try { ScriptunitsTick(); } catch (Exception ex) { Once("scriptunits-tick", "Co-op: pairing or making the host's units from scripts failed: " + ex.Message); }   // thread "scriptunits" (#389)
             try { EncounterTick(); } catch (Exception ex) { Once("encounter-tick", "Co-op: following the host into a world-map encounter failed: " + ex.Message); }   // thread "encounter" (#210)
             try { ProneTick(session); } catch (Exception ex) { Once("prone-tick", "Co-op: who is prone is not copied from the host: " + ex.Message); }   // part "prone" (#266)
             try { MirrorTick(session); } catch (Exception ex) { Once("mirror-tick", "Co-op: mirror images are not copied from the host: " + ex.Message); }   // part "mirror" (#267)
@@ -2826,6 +2827,7 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             { string botspawn = BotspawnAction(w, session); if (botspawn != null) return botspawn; }   // thread "botspawn" (#141)
             { string campunits = CampunitsBotAction(w, session); if (campunits != null) return campunits; }   // thread "campunits" (#211)
+            { string scriptunits = ScriptunitsBotAction(w, session); if (scriptunits != null) return scriptunits; }   // thread "scriptunits" (#389)
 #endif
             { string kingdom = KingdomBotAction(w); if (kingdom != null) return kingdom; }
             { string kingdomscreen = KingdomscreenBotAction(w, session); if (kingdomscreen != null) return kingdomscreen; }   // #268
@@ -4193,6 +4195,9 @@ namespace KingmakerCoop
                     return true;
                 case "camp.units":
                     CampunitsOnMessage(v);   // thread "campunits" (#211)
+                    return true;
+                case "script.units":
+                    ScriptunitsOnMessage(v);   // thread "scriptunits" (#389)
                     return true;
                 case "map.encounter":
                     EncounterOnMessage(v);   // thread "encounter" (#210)

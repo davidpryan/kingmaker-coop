@@ -627,6 +627,7 @@ namespace KingmakerCoop
             Safely("InstallLeaveHooks", () => InstallLeaveHooks(harmony));
             Safely("InstallTravelsaveHooks", () => InstallTravelsaveHooks(harmony));
             Safely("InstallOwnsaveHooks", () => InstallOwnsaveHooks(harmony));
+            Safely("InstallScriptunitsHooks", () => InstallScriptunitsHooks(harmony));
             Safely("InstallPrecheckHooks", () => InstallPrecheckHooks(harmony));
             Safely("InstallCoreLateHooks", () => InstallCoreLateHooks(harmony));
 
@@ -1135,6 +1136,16 @@ namespace KingmakerCoop
             Hook(harmony, "the game's area-change autosave on a joined copy (skipped with skipautosave)", typeof(Kingmaker.Game), "LoadArea",
                 new[] { typeof(Kingmaker.Blueprints.Area.BlueprintArea), typeof(Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint), typeof(Kingmaker.EntitySystem.Persistence.AutoSaveMode), typeof(bool), typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) },
                 "OwnsaveLoadAreaPrefix");
+        /// <summary>Thread "scriptunits" (#389): units made by level scripts are named by the host and paired, made or hidden on a joined copy.
+        /// Each is a public override of GameAction.RunAction() in 2.1.7b. Never blocks the call.</summary>
+        static void InstallScriptunitsHooks(HarmonyInstance harmony)
+        {
+#if !COOP_STUBS
+            Hook(harmony, "script spawn (units from a level script get the host's ids)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.Spawn), "RunAction", new Type[0], "ScriptunitsPrefix", false, "ScriptunitsPostfix");
+            Hook(harmony, "script summon (units from a level script get the host's ids)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.Summon), "RunAction", new Type[0], "ScriptunitsPrefix", false, "ScriptunitsPostfix");
+            Hook(harmony, "script unit copy (units from a level script get the host's ids)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.SummonUnitCopy), "RunAction", new Type[0], "ScriptunitsPrefix", false, "ScriptunitsPostfix");
+            Hook(harmony, "script recruit of an inactive companion (paired with the host's id)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.RecruitInactive), "RunAction", new Type[0], "ScriptunitsPrefix", false, "ScriptunitsPostfix");
+            Hook(harmony, "unlinked monster spawn (units from a level script get the host's ids)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnUnlinkedMonster), "RunAction", new Type[0], "ScriptunitsPrefix", false, "ScriptunitsPostfix");
 #endif
         }
 
@@ -2506,6 +2517,17 @@ namespace KingmakerCoop
 #endif
 
 #if !COOP_STUBS
+        // Thread "scriptunits" (#389): GameAction.RunAction() overrides of the script actions that make units. Never block.
+        static void ScriptunitsPrefix(Kingmaker.ElementsSystem.GameAction __instance)
+        {
+            try { Main.Bridge.ScriptunitsBefore(__instance); } catch (Exception ex) { Main.Bridge.Log("Co-op: units-from-scripts hook failed (before): " + ex.Message); }
+        }
+
+        static void ScriptunitsPostfix(Kingmaker.ElementsSystem.GameAction __instance)
+        {
+            try { Main.Bridge.ScriptunitsAfter(__instance); } catch (Exception ex) { Main.Bridge.Log("Co-op: units-from-scripts hook failed (after): " + ex.Message); }
+        }
+
         // Real parameter names: private Game.LoadArea(BlueprintArea area, BlueprintAreaEnterPoint enterPoint,
         // AutoSaveMode autoSaveMode, bool forceUnload, SaveInfo saveInfo). Never blocks the call.
         static void TravelsaveLoadAreaPrefix(Kingmaker.Blueprints.Area.BlueprintArea area, Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint enterPoint, Kingmaker.EntitySystem.Persistence.SaveInfo saveInfo)

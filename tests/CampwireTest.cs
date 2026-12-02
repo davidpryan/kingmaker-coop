@@ -8,7 +8,7 @@ static class CampwireTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[campwire] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Wire(); Pending(); Switch(); }
+        try { Wire(); Pending(); Switch(); Script(); ScriptSwitch(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "CAMPWIRE PASSED" : "CAMPWIRE: " + failed + " FAILED");
         return failed;
@@ -97,5 +97,109 @@ static class CampwireTest {
     {
         FeatureInfo f = FeatureSwitches.Find(FeatureSwitches.CampUnits);
         Check(f != null && FeatureSwitches.CampUnits == "campunits" && !f.OptIn, "the switch 'campunits' exists and is on by default");
+    }
+    // Issue #389: units made by level scripts are paired with this copy's own, made from the host's list, or hidden as twins.
+    static List<ScriptStep> Steps(ScriptMatch m, double now, Func<string, bool> known = null, bool ready = true, string area = "Area")
+    {
+        string dropped;
+        return m.Step(ready, ready ? area : null, known ?? (id => false), now, out dropped);
+    }
+
+    static void Script()
+    {
+        Check(ScriptMatch.Topic == "script.units" && ScriptMatch.Topic != Campwire.Topic, "the topic is script.units");
+        var one = new List<CampUnit> { new CampUnit("h1", A, 10, 0, 10) };
+
+        // the copy's own script made its unit first, the host's list comes after: paired
+        var m = new ScriptMatch();
+        m.LocalMade("Area", "l1", A.ToUpperInvariant(), 12, 0, 10, 0);
+        m.HostSaid("Area", one, "Spawn", true, 0.5);
+        List<ScriptStep> s = Steps(m, 0.5);
+        Check(s.Count == 1 && s[0].Kind == ScriptMatch.Pair && s[0].HostId == "h1" && s[0].LocalId == "l1" && s[0].Via == "Spawn" && m.Paired == 1, "own unit first, then the host's list: paired at once (blueprint case ignored)");
+        Check(Steps(m, 10).Count == 0 && m.Waiting == 0 && m.LocalWaiting == 0, "nothing left after a pair");
+
+        // the host's list first, own unit inside the grace time: paired, not made
+        m = new ScriptMatch();
+        m.HostSaid("Area", one, "Summon", true, 0);
+        Check(Steps(m, 1).Count == 0 && m.Waiting == 1, "within the grace time nothing is made");
+        m.LocalMade("Area", "l1", A, 9, 0, 9, 2);
+        s = Steps(m, 2);
+        Check(s.Count == 1 && s[0].Kind == ScriptMatch.Pair && m.Made == 0, "own unit within the grace time: paired, not made");
+
+        // no own unit: made after the grace time
+        m = new ScriptMatch();
+        m.HostSaid("Area", one, "Spawn", true, 0);
+        s = Steps(m, ScriptMatch.GraceSeconds);
+        Check(s.Count == 1 && s[0].Kind == ScriptMatch.Make && s[0].HostId == "h1" && s[0].X == 10 && s[0].Blueprint == A, "no own unit after " + ScriptMatch.GraceSeconds + " s: made from the host's list at the host's position");
+        m.MadeForHost("h1", A, 10, 0, 10, 3);
+        // the own script runs later: its unit is a twin and is hidden
+        m.LocalMade("Area", "late", A, 15, 0, 10, 5);
+        s = Steps(m, 5);
+        Check(s.Count == 1 && s[0].Kind == ScriptMatch.Hide && s[0].LocalId == "late" && s[0].HostId == "h1" && m.Hidden == 1, "a later own unit next to the one made for the host is a twin: hidden");
+        m.LocalMade("Area", "late2", A, 15, 0, 10, 6);
+        Check(Steps(m, 6).Count == 0, "one made unit hides one twin only");
+
+        // pair only (RecruitInactive): never made
+        m = new ScriptMatch();
+        m.HostSaid("Area", one, "RecruitInactive", false, 0);
+        Check(Steps(m, 10).Count == 0 && m.NotMade == 1 && m.Waiting == 0, "a pair-only unit with no own twin is not made");
+
+        // too far, other blueprint
+        m = new ScriptMatch();
+        m.LocalMade("Area", "far", A, 10 + ScriptMatch.PairRadius + 1, 0, 10, 0);
+        m.LocalMade("Area", "other", B, 10, 0, 10, 0);
+        m.HostSaid("Area", one, "Spawn", true, 0);
+        s = Steps(m, 0);
+        Check(s.Count == 0, "an own unit further than " + ScriptMatch.PairRadius + " m or of another blueprint is not paired");
+        s = Steps(m, 4);
+        Check(s.Count == 1 && s[0].Kind == ScriptMatch.Make, "so the host's unit is made after the grace time");
+
+        // nearest of two
+        m = new ScriptMatch();
+        m.LocalMade("Area", "near", A, 11, 0, 10, 0);
+        m.LocalMade("Area", "less", A, 30, 0, 10, 0);
+        m.HostSaid("Area", one, "Spawn", true, 0);
+        s = Steps(m, 0);
+        Check(s.Count == 1 && s[0].LocalId == "near", "the nearest own unit is paired");
+
+        // known already
+        m = new ScriptMatch();
+        m.HostSaid("Area", one, "Spawn", true, 0);
+        Check(Steps(m, 4, id => id == "h1").Count == 0 && m.Known == 1, "a host id this copy has already (a summon, a pair): nothing done");
+
+        // loading, other area, time limit
+        m = new ScriptMatch();
+        m.HostSaid("Area", one, "Spawn", true, 0);
+        Check(Steps(m, 10, null, false).Count == 0 && m.Waiting == 1, "while loading: kept");
+        s = Steps(m, 11);
+        Check(s.Count == 1 && s[0].Kind == ScriptMatch.Make, "back in the game in the area: made");
+        m = new ScriptMatch();
+        m.HostSaid("Area", one, "Spawn", true, 0);
+        string dropped;
+        s = m.Step(true, "Elsewhere", id => false, 1, out dropped);
+        Check(s.Count == 0 && m.Waiting == 0 && dropped != null && dropped.Contains("Elsewhere"), "in another area: given up with a line: " + dropped);
+        m = new ScriptMatch();
+        m.HostSaid("Area", one, "Spawn", true, 0);
+        s = m.Step(false, null, id => false, ScriptMatch.KeepSeconds + 1, out dropped);
+        Check(s.Count == 0 && m.Waiting == 0 && dropped != null && m.HostDropped == 1, "not back in the game within " + ScriptMatch.KeepSeconds + " s: given up");
+        m = new ScriptMatch();
+        m.LocalMade("Area", "alone", A, 0, 0, 0, 0);
+        Steps(m, ScriptMatch.KeepSeconds + 1);
+        Check(m.LocalWaiting == 0 && m.LocalAlone == 1, "an own unit the host never named is forgotten after " + ScriptMatch.KeepSeconds + " s (left to the one-sided repair)");
+
+        // a list for a new area replaces the old
+        m = new ScriptMatch();
+        m.LocalMade("Area", "l1", A, 10, 0, 10, 0);
+        m.HostSaid("Other", one, "Spawn", true, 1);
+        Check(m.Area == "Other" && m.LocalWaiting == 0 && m.Waiting == 1, "a list for another area forgets what was kept for the old one");
+        m.HostSaid("Other", one, "Spawn", true, 2);
+        Check(m.Waiting == 1, "the same host id twice is kept once");
+        Check(m.Stats().Contains("paired 0") && m.Stats().Contains("waiting 1/0"), "stats: " + m.Stats());
+    }
+
+    static void ScriptSwitch()
+    {
+        FeatureInfo f = FeatureSwitches.Find(FeatureSwitches.ScriptUnits);
+        Check(f != null && FeatureSwitches.ScriptUnits == "scriptunits" && f.OptIn && !f.On, "the switch 'scriptunits' exists and is opt-in (off by default)");
     }
 }
