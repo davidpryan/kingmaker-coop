@@ -8,12 +8,46 @@ namespace KingmakerCoop
     // autosave started on purpose while player 2's orders are in flight, and the client's rescue save (#24).
     // The game part is src/Game/GameBridge.BotSaves.cs; it feeds these classes one frame at a time.
 
+    /// <summary>
+    /// #361: when the host counts as writing a save (IGame.SaveInProgress), for the session's held requests (#23), its
+    /// lobby area (#42) and the loading refusal (#344). The game runs every save, its own quicksave and autosave as
+    /// well as the mod's, as a loading process tagged Save, so InGame is false for its whole length; before #361 only
+    /// the mod's own saves and the game's short commit at the end counted, and orders in the rest were refused.
+    /// An area change, a teleport, a rest or the load of a save runs under another tag and is not a save.
+    /// </summary>
+    public static class HostSave
+    {
+        /// <summary>LoadingProcessTag.Save in 2.1.7b (None=0, Save=1, ReloadMechanics=2, ReloadLight=3, Camping=4,
+        /// TeleportParty=5, ShowCityBuilder=6). Game.SaveGame always starts its routine with this tag.</summary>
+        public const int SaveTag = 1;
+
+        /// <summary>The game's loading process is running and its current process is a save.</summary>
+        public static bool LoadingIsSave(bool loading, int currentTag)
+        {
+#if COOP_MUT
+            if (Mut.On("hostsave_any_loading")) return loading;   // twin: an area change or a load counts as a save
+#endif
+            return loading && currentTag == SaveTag;
+        }
+
+        /// <summary>A save is being written: the mod's own (<paramref name="modSave"/>), the game's commit stage, or
+        /// a save routine running as the game's loading process (<paramref name="gameSaveRunning"/>, LoadingIsSave).</summary>
+        public static bool Writing(bool modSave, bool commit, bool gameSaveRunning)
+        {
+#if COOP_MUT
+            if (Mut.On("hostsave_game_save_missed")) gameSaveRunning = false;   // twin: the game's own save is not counted (#361)
+#endif
+            return modSave || commit || gameSaveRunning;
+        }
+    }
+
     /// <summary>What the game part sees in one frame while a game save is watched.</summary>
     public struct SaveFrame
     {
         /// <summary>IGame.InGame: in an area and no loading process running (a game save runs as a loading process).</summary>
         public bool InGame;
-        /// <summary>IGame.SaveInProgress as the session sees it (the mod's own save, or the game's commit stage).</summary>
+        /// <summary>IGame.SaveInProgress as the session sees it (HostSave.Writing: the mod's own save, the game's own
+        /// save routine, or the game's commit stage; before #361 the game's own routine was missing).</summary>
         public bool SaveInProgress;
         /// <summary>The game's loading process is a save (LoadingProcess.CurrentProcessTag == Save).</summary>
         public bool SaveRunning;

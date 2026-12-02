@@ -67,7 +67,11 @@ class FakeGame : IGame, IBotGame {
     // save handoff
     public int PartyLevelSum { get; set; }
     public double GameHours { get; set; }
-    public int SavesStarted; public bool SaveInProgress { get; set; } public bool CanSave = true; public string Loaded; public byte[] NextSave;
+    public int SavesStarted; public bool CanSave = true;
+    /// <summary>The mod's own save (what tests set); SaveInProgress also counts the game's own save (#361), as GameBridge does.</summary>
+    bool _modSaving; public bool SaveInProgress { get { return HostSave.Writing(_modSaving, false, GameSaveRunning); } set { _modSaving = value; } }
+    /// <summary>#361: the game's own quicksave or autosave is running (its loading process says Save); set InGame false with it.</summary>
+    public bool GameSaveRunning; public string Loaded; public byte[] NextSave;
     public bool BeginSave()
     {
         if (!CanSave) return false;
@@ -3126,6 +3130,23 @@ static class SaveHoldTest {
             a.OnLocalCommand("u-amiri", Move(62)); Fast(1, host, a, b);
             Check(hg.Executed.Count(c => c.X == 62) == 1 && bg.Executed.Count(c => c.X == 62) == 1, "#344: the next order runs on the host and reaches the other player as usual");
             ag.Inv.Items.Remove("ring"); Fast(8, host, a, b);
+
+            // 3h2. #361: the game's own quicksave or autosave (a loading process tagged Save, not the mod's save) is a
+            // save, not a loading screen: an order in it is held and replayed, and the host's lobby keeps its area
+            Fast(2, host, a, b);
+            string areaBefore = a.HostArea;
+            int loadingBefore2 = host.OrdersWhileHostLoading, refusalsBefore2 = a.RefusalsReceived, replayedBefore = host.HeldReplayed;
+            hg.GameSaveRunning = true; hg.InGame = false; Fast(0.5, host, a, b);
+            Check(hg.SaveInProgress, "#361: the fake game counts its own save as a save in progress");
+            a.OnLocalCommand("u-amiri", Move(63)); Fast(1.5, host, a, b);
+            Check(host.HeldWhileSavingCount == 1 && host.OrdersWhileHostLoading == loadingBefore2 && a.RefusalsReceived == refusalsBefore2,
+                "#361: an order during the game's own save is held, not refused as 'the host was loading' (held " + host.HeldWhileSavingCount + ", refused " + (a.RefusalsReceived - refusalsBefore2) + ", " + a.LastRefusal + ")");
+            Check(areaBefore != "" && a.HostArea == areaBefore, "#361: during the game's own save the host's lobby still shows its area ('" + a.HostArea + "')");
+            Check(!hg.Executed.Any(c => c.X == 63) && !bg.Executed.Any(c => c.X == 63), "#361: the held order is not run or relayed during the save");
+            hg.GameSaveRunning = false; hg.InGame = true; Fast(2, host, a, b);
+            Check(hg.Executed.Count(c => c.X == 63) == 1 && bg.Executed.Count(c => c.X == 63) == 1 && host.HeldReplayed == replayedBefore + 1 && host.HeldWhileSavingCount == 0,
+                "#361: after the game's own save the order runs once on the host and reaches the other player");
+            Fast(1, host, a, b);
 
             // 3i. #342: the host holds at most HoldWhileSavingMax requests; the ones past it are dropped and the player told
             int droppedBefore = host.HeldDropped;

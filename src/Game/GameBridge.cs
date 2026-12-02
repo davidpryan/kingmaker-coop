@@ -1520,7 +1520,18 @@ namespace KingmakerCoop
                     _syncSave = null;
                     Log("The game did not finish the save for the other players; it will be tried again on the next occasion.");
                 }
-                return _saving || Game.Instance.SaveManager.CommitInProgress;
+                return HostSave.Writing(_saving, Game.Instance.SaveManager.CommitInProgress, GameSaveRunning);
+            }
+        }
+
+        /// <summary>#361: the game's loading process is running one of its saves (its own quicksave or autosave, or
+        /// the mod's): Game.SaveGame starts SaveManager.SaveRoutine with LoadingProcessTag.Save (2.1.7b IL).</summary>
+        static bool GameSaveRunning
+        {
+            get
+            {
+                LoadingProcess lp = LoadingProcess.Instance;
+                return lp != null && HostSave.LoadingIsSave(lp.IsLoadingInProcess, (int)lp.CurrentProcessTag);
             }
         }
 
@@ -4095,12 +4106,40 @@ namespace KingmakerCoop
                 _hostEndedAt.Remove(kv.Key);
                 string name;
                 if (!_localCutscenes.TryGetValue(kv.Key, out name)) continue;
-                Log("Cutscene '" + name + "' is still playing here " + CutsceneLagSeconds + " s after the host finished it" + (CutsceneCatchUp ? "; stopping it and asking for the host's save" : ""));
+                Log("Cutscene '" + name + "' is still playing here " + CutsceneLagSeconds + " s after the host finished it" + (CutsceneCatchUp ? "; catching up" : ""));
                 if (!CutsceneCatchUp) continue;
-                foreach (CutscenePlayerData playing in CutscenePlayerData.Queue)
-                    if (playing != null && playing.Cutscene != null && playing.Cutscene.AssetGuid == kv.Key) { playing.Stop(); break; }
-                Session.RequestResync();
+                CutsceneCatchUpNow(kv.Key, name);
             }
+        }
+
+        // #364: what the catch-up did since the bot's "cutscene-catchup on" (cutscene-catchup done).
+        int _scenecatchTries, _scenecatchFound;
+        string _scenecatchLast = "";
+
+        /// <summary>
+        /// Client: stop the host's finished cutscene still playing here and ask for the host's state (#364). Walks
+        /// Game.State.Cutscenes (EntityPool&lt;CutscenePlayerData&gt;) as the stop_cutscenes cheat does, matching by
+        /// blueprint; CutscenePlayerData.Queue holds only queued cutscenes. Rule: Scenecatch in src/Scenepick.cs.
+        /// </summary>
+        void CutsceneCatchUpNow(string guid, string name)
+        {
+            List<CutscenePlayerData> all = Game.Instance.State.Cutscenes.ToList();   // Stop may take it out of the pool
+            var seen = new List<Scenecatch.Entry>();
+            foreach (CutscenePlayerData d in all)
+                seen.Add(new Scenecatch.Entry { Guid = d != null && d.Cutscene != null ? d.Cutscene.AssetGuid : "", Finished = d == null || d.IsFinished,
+                    Destroyed = d == null || d.Destroyed, Background = d != null && d.Cutscene != null && d.Cutscene.IsBackground });
+            List<int> toStop = Scenecatch.ToStop(seen, guid);
+            int stopped = 0;
+            foreach (int i in toStop)
+            {
+                try { all[i].Stop(); stopped++; }
+                catch (Exception ex) { Log("Co-op: stopping cutscene '" + name + "' for the catch-up threw " + ex.GetType().Name + ": " + ex.Message); }
+            }
+            if (toStop.Count == 0) _localCutscenes.Remove(guid);   // not playing by the game's own list: its end was missed
+            _scenecatchTries++; _scenecatchFound += toStop.Count;
+            _scenecatchLast = Scenecatch.Outcome(name, toStop.Count, stopped);
+            Log("Co-op: catch-up: " + _scenecatchLast);
+            if (Scenecatch.AskHost(toStop.Count)) Session.RequestResync();
         }
 
         /// <summary>The new game messages. True when the topic was one of them.</summary>

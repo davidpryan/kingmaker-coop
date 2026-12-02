@@ -19,7 +19,8 @@ threads: a run of about four simulated minutes takes some 60 ms. The method foll
   reliable message exactly once. What the real network can do is drop or reorder an unreliable message, so one step
   marks snapshots unreliable for the rest of the run.
 - **Steps** (15 to 45, a few seconds apart): orders for own and other players' characters, the host giving a
-  character to someone, pauses from any copy, host saves, host loads its newest save, a player asking for the host's
+  character to someone, pauses from any copy, host saves, now and then the host's game making its own quicksave
+  (#361; drawn apart, so a seed's other steps are as before), host loads its newest save, a player asking for the host's
   save, host area changes, story changes, an immediate state check, a player's cable pull (the player reconnects by
   itself), the host closing a player's connection, a new lag/jitter/loss profile, snapshots made unreliable.
 - **Heal:** perfect links (50 ms, no jitter, no loss), 150 s with nobody acting, then a 60 s quiet window.

@@ -13,12 +13,24 @@ static class SavepathsTest {
 
     public static int Run() {
         failed = 0;
+        HostSaveRule();
         Watch();
         WatchWhenLoading();
         Burst();
         Later();
         Rescue();
         return failed;
+    }
+
+    /// <summary>#361: which loading processes count as the host saving (2.1.7b LoadingProcessTag values).</summary>
+    static void HostSaveRule() {
+        Check(HostSave.LoadingIsSave(true, 1), "#361: a loading process tagged Save (1) is a save");
+        bool other = false;
+        foreach (int tag in new[] { 0, 2, 3, 4, 5, 6 }) other |= HostSave.LoadingIsSave(true, tag);
+        Check(!other, "#361: an area change (None), a reload, a rest, a teleport or the city builder is not a save");
+        Check(!HostSave.LoadingIsSave(false, 1), "#361: no loading process running: not a save, whatever the last tag");
+        Check(HostSave.Writing(false, false, true) && HostSave.Writing(true, false, false) && HostSave.Writing(false, true, false) && !HostSave.Writing(false, false, false),
+            "#361: the host is saving during the mod's own save, the game's commit or the game's own save routine, and not otherwise");
     }
 
     static void Watch() {

@@ -49,12 +49,13 @@ class FuzzGame : RepairFakeGame, IGame, IRecoverGame, ITravelGame
     bool Loading { get { return _loadEnds >= 0 && W.Clock < _loadEnds; } }
     void Finish()
     {
+        if (_saveEnds >= 0 && W.Clock >= _saveEnds && _gameSave) { _saveEnds = -1; _gameSave = false; }   // the game's own save: no co-op save file
         if (_saveEnds >= 0 && W.Clock >= _saveEnds) { _saveEnds = -1; LastSavePath = Path.Combine(SaveFolder, "Auto_" + SavesStarted + ".zks"); File.WriteAllText(LastSavePath, _saveBody); }
         if (_loadEnds >= 0 && W.Clock >= _loadEnds) { _loadEnds = -1; if (_pendingArea != null) base.AreaId = _pendingArea; _arrivalArea = _travelling ? _pendingArea : null; _travelling = false; _pendingArea = null; }
     }
     public new bool InGame { get { Finish(); return !Saving && !Loading && base.InGame; } }
     public new string AreaId { get { Finish(); return base.AreaId; } }
-    public new bool SaveInProgress { get { Finish(); return Saving; } }
+    public new bool SaveInProgress { get { Finish(); return HostSave.Writing(Saving && !_gameSave, false, Saving && _gameSave); } }
 
     string Body()
     {
@@ -101,6 +102,14 @@ class FuzzGame : RepairFakeGame, IGame, IRecoverGame, ITravelGame
     {
         if (Saving || Loading || !CanSave) return false;
         SavesStarted++; _saveBody = Body(); _saveEnds = W.Clock + SaveSeconds;
+        return true;
+    }
+    /// <summary>#361: the game's own quicksave or autosave: a loading screen as long as a co-op save, but no co-op save file.</summary>
+    bool _gameSave; public int GameSavesMade;
+    public bool GameSave()
+    {
+        if (Saving || Loading || !base.InGame) return false;
+        GameSavesMade++; _gameSave = true; _saveEnds = W.Clock + SaveSeconds;
         return true;
     }
     public new bool LoadSave(string path)
@@ -347,6 +356,7 @@ sealed class FuzzStep
             case "assign": return t + "host gives " + A + " to " + (B == 0 ? "host" : "P" + (int)B);
             case "pause": return t + who + (B > 0 ? " pauses" : " unpauses");
             case "save": return t + "host saves";
+            case "gamesave": return t + "host's game makes its own quicksave";
             case "load": return t + "host loads its newest save";
             case "resync": return t + who + " asks for the host's save";
             case "area": return t + "host goes to area " + A;
@@ -564,6 +574,7 @@ sealed class FuzzWorld
     static List<FuzzStep> PlanBase(int seed, int players)
     {
         var r = new Random(seed ^ 0x5eed);
+        var r2 = new Random(seed ^ 0x361);
         var steps = new List<FuzzStep>();
         int n = 15 + r.Next(30);
         double t = 3;
@@ -589,6 +600,8 @@ sealed class FuzzWorld
                 s.A = lat + "/" + (lat / 3 * r.Next(2)) + "/" + new[] { 0, 0, 1, 5, 10 }[r.Next(5)];
             }
             steps.Add(s);
+            // #361: now and then the host's game makes its own save, drawn apart so the other steps of a seed stay as they were
+            if (r2.Next(10) == 0) steps.Add(new FuzzStep { At = s.At, Kind = "gamesave", Who = 0 });
         }
         return steps;
     }
@@ -613,6 +626,7 @@ sealed class FuzzWorld
             case "assign": S[0].Assign(s.A, s.B == 0 ? Session.HostId : (S[(int)s.B].Welcomed ? S[(int)s.B].LocalId : -1)); break;
             case "pause": g.Paused = s.B > 0; break;
             case "save": Games[0].BeginSave(); break;
+            case "gamesave": Games[0].GameSave(); break;
             case "load": if (Games[0].LastCoopSavePath != null && Games[0].LoadSave(Games[0].LastCoopSavePath)) _hostLoadAt = Clock; break;
             case "resync": me.RequestResync(false, true); break;
             case "area": if (Games[0].InGame) Games[0].ChangeArea(s.A); break;
@@ -794,7 +808,7 @@ sealed class FuzzWorld
             && Coverage.ContainsKey("host-only waves (#389)") && Environment.GetEnvironmentVariable("COOP_FUZZ_STRICT") != "1"
             && Violations[0].Contains(" o0"))
         { Count("KNOWN #389: a host-only wave stayed one-sided", 1); Violations.Clear(); }
-        Count("host loads", Games[0].Loads); Count("host saves", Games[0].SavesStarted); Count("orders held while the host saved, replayed", S[0].HeldReplayed);
+        Count("host loads", Games[0].Loads); Count("host saves", Games[0].SavesStarted); Count("host game saves", Games[0].GameSavesMade); Count("orders held while the host saved, replayed", S[0].HeldReplayed);
         foreach (Session s in S) s.Stop();
         return Violations;
     }

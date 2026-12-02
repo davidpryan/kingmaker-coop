@@ -314,4 +314,62 @@ namespace KingmakerCoop
             return "host: " + HostName + " " + (HostEnded ? "ended" : "playing");
         }
     }
+
+    /// <summary>
+    /// Cutscene catch-up (#364; switch GameBridge.CutsceneCatchUp, off by default). Unlike the rest of this file this
+    /// runs for players too: a joined copy still plays a cutscene CutsceneLagSeconds after the host finished it. The
+    /// game part (GameBridge.GapsTick) reads every entry of Game.State.Cutscenes, the list the game's own
+    /// stop_cutscenes cheat walks (CutscenePlayerData.Queue holds only cutscenes started as queued, so story scenes
+    /// played unqueued were never found). Matched by blueprint, as the cheat does: the host announces only the
+    /// blueprint's guid and name, no start time or entity id. No game or Steam types here.
+    /// </summary>
+    public static class Scenecatch
+    {
+        /// <summary>One entry of Game.State.Cutscenes as the game part saw it.</summary>
+        public class Entry
+        {
+            public string Guid = "";
+            public bool Finished, Destroyed, Background;
+        }
+
+        /// <summary>Indices of the entries to stop: every foreground one with the host's blueprint still playing here.</summary>
+        public static List<int> ToStop(IList<Entry> here, string hostGuid)
+        {
+            var result = new List<int>();
+            if (here == null || string.IsNullOrEmpty(hostGuid)) return result;
+            for (int i = 0; i < here.Count; i++)
+            {
+                Entry e = here[i];
+                if (e != null && !e.Finished && !e.Destroyed && !e.Background && e.Guid == hostGuid) result.Add(i);
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// Ask the host (live catch-up, then its save) only when one was found playing here, stopped or not. Found
+        /// nowhere: it no longer plays here (its end was missed), there is nothing to mend.
+        /// </summary>
+        public static bool AskHost(int found) { return found > 0; }
+
+        /// <summary>The log line and the bot's last outcome.</summary>
+        public static string Outcome(string name, int found, int stopped)
+        {
+            if (found == 0) return "cutscene '" + name + "' is not playing here by the game's own list: nothing stopped, nothing asked";
+            return "cutscene '" + name + "': stopped " + stopped + " of " + found + " playing here; asked for the host's state";
+        }
+
+        /// <summary>
+        /// Bot "cutscene-catchup done", for "retry": ok once a catch-up since "cutscene-catchup on" found the scene;
+        /// fail when it ran and found nothing (#364's fault); skip when the scene here ended by itself first (the
+        /// round cannot show the catch-up); otherwise not yet.
+        /// </summary>
+        public static string DoneAnswer(bool on, int tries, int found, string last, bool playingHere, bool hostEndPending)
+        {
+            if (!on) return "fail: catch-up is off on this copy (cutscene-catchup on first)";
+            if (found > 0) return "ok: " + last;
+            if (tries > 0) return "fail: " + last;
+            if (!playingHere && !hostEndPending) return "skip: no cutscene the host finished is still playing here (it ended by itself before the catch-up's wait)";
+            return "fail: not yet" + (hostEndPending ? " (the host finished it; waiting out the lag)" : " (the host has not finished it)");
+        }
+    }
 }
