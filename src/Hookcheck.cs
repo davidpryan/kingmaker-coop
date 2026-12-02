@@ -552,14 +552,17 @@ namespace KingmakerCoop
             { "SpellprepMemorizePostfix", "spellprep" }, { "SpellprepForgetPostfix", "spellprep" }, { "SpellprepSwapPostfix", "spellprep" },
             { "SpellprepCustomAddPostfix", "spellprep" }, { "SpellprepCustomRemovePostfix", "spellprep" },
             { "CopyitemCopyPrefix", "copyitem" }, { "TogglesClickPrefix", "toggles" }, { "TogglesClickPostfix", "toggles" }, { "TogglesSetPrefix", "toggles" },
-            { "AutopausePausePostfix", "whopaused" },
+            { "AutopausePausePostfix", "whopaused" }, { "HoldslowTickPostfix", "holdslow" },
             { "ProneManeuverPrefix", "pronehost" }, { "ProneKnockdownPrefix", "pronehost" },
             { "AbilOutcomePrefix", "statdamage" }, { "AbilOutcomePostfix", "statdamage" }, { "StealthTickUnitPrefix", "stealthhost" },
             { "ConfuseTickPrefix", "confusionhost" }, { "ConfuseTickPostfix", "confusionhost" },
             { "PitTickPrefix", "pithost" }, { "PitTickPostfix", "pithost" }, { "PitReflexPrefix", "pithost" }, { "PitClimbPrefix", "pithost" },
             { "ClogLogAttackPrefix", "clogquiet" }, { "ClogTextAttackPrefix", "clogquiet" }, { "ClogTextSavePrefix", "clogquiet" },
             { "MirrorAbsorbPrefix", "mirrorhost" },
+            { "HealthtrigPrefix", "healthtrig" }, { "HealthtrigPostfix", "healthtrig" }, { "HealthtrigListPrefix", "healthtrig" },
             { "RoundsaveStatusPrefix", "roundsavehost" }, { "RoundsaveDiePrefix", "roundsavehost" },
+            { "QuestTickPrefix", "questclock" }, { "QuestTickPostfix", "questclock" }, { "QuestFailPostfix", "questclock" }, { "GameOverActionPrefix", "hostgameover" },
+            { "StoryBoxDialogPrefix", "storybox" }, { "StoryBoxMessagePrefix", "storybox" }, { "StoryBoxKingdomPrefix", "storybox" }, { "StoryBoxActionPostfix", "storybox" }, { "StoryBoxShowPrefix", "storybox" },
             { "TravelsaveLoadAreaPrefix", "travelsave" }, { "TravelsaveAreaCompletePrefix", "travelsave" },
             { "ScriptunitsPrefix", "scriptunits" }, { "ScriptunitsPostfix", "scriptunits" },
             { "StashTransferPrefix", "stash" }, { "StashTransferPostfix", "stash" },
@@ -583,7 +586,7 @@ namespace KingmakerCoop
             { "GameBridge.Autonomy.cs", "autonomy" }, { "GameBridge.Rng.cs", "rng" }, { "GameBridge.Rnggen.cs", "rng" }, { "GameBridge.Vendor.cs", "vendorstock" }, { "GameBridge.Traps.cs", "traps" }, { "GameBridge.Stash.cs", "stash" },
             { "GameBridge.Portraits.cs", "portraits" }, { "GameBridge.Parts.cs", "floors" }, { "GameBridge.Ids.cs", "summonids" }, { "GameBridge.Itemstate.cs", "itemstate" },
             { "GameBridge.Vendorprice.cs", "vendorprice" }, { "GameBridge.Dlcsave.cs", "dlcitems" }, { "GameBridge.Lootwin.cs", "lootlists" }, { "GameBridge.Loot.cs", "lootwait" },
-            { "GameBridge.Toggles.cs", "toggles" }, { "GameBridge.Copyitem.cs", "copyitem" }, { "GameBridge.Spellprep.cs", "spellprep" },
+            { "GameBridge.Toggles.cs", "toggles" }, { "GameBridge.Copyitem.cs", "copyitem" }, { "GameBridge.Spellprep.cs", "spellprep" }, { "GameBridge.Buffparams.cs", "buffparams" },
         };
 
         /// <summary>Originals hooked on more than one line of the hook list (its key), each with why that is accepted. UMM 0.33.3's
@@ -599,6 +602,8 @@ namespace KingmakerCoop
                 "PlayersLoadPrefix may block a client's own load; SoakLoadPrefix and LeaveLoadGamePrefix ask GameBridge.LoadBlockedHere and then record nothing (#19)" },
             { "Kingmaker.Items.VendorLogic::Deal()",
                 "DealPrefix, DealPostfix and VendorDealPostfix: checked in #19/#30, host-only or harmless when the deal is blocked" },
+            { "Kingmaker.ElementsSystem.ActionList::Run()",
+                "AutonomyActionsPrefix/Postfix (log only) and HealthtrigListPrefix (#386, notes a list start on the host): both return void, neither stops the original" },
             { "Kingmaker.View.MapObjects.TrapObjectView::TriggerTrap(Kingmaker.EntitySystem.Entities.UnitEntityData)",
                 "LocalTriggerTrapPrefix and TrapsTriggerPrefix/Postfix: checked in #19/#30, host-only or harmless when the trap is blocked" },
         };

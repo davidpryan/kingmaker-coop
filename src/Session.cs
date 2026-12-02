@@ -613,7 +613,9 @@ namespace KingmakerCoop
             ResetRecover();
             ResetLoadPause();
             PauseByNotice = ""; _pauseByAt = -1000;   // thread "whopaused"
+            _hold.Clear(); _holdSent = false; _holdSentAt = -1000;   // #380
             GearNotice = ""; _gearAt = -1000; _gear.Forget();   // thread "gearowner"
+            _wearerSeen.Clear(); _wearerAcceptedAt.Clear();   // #382
             ResetTime();
             HostArea = "";
             Status = "Offline";
@@ -1452,7 +1454,8 @@ namespace KingmakerCoop
                     if (m.Text == SaveGotTopic) { NoteSaveGot(player, m.Values); break; }   // #332
                     if (m.Text == MarkTopic) { OnMarkMessage(m.Values, player.Id, conn); break; }   // #260
                     if (m.Text == ClockTopic) { OnClockMessage(m.Values, player.Id, conn); break; }
-                    if (m.Text == AutoPauseTopic) { RelayAutoPause(conn, player.Id, AutoPauseNotes.Who(m.Values)); break; }   // #217 step 2: the sender's id, not the one it wrote
+                    if (m.Text == AutoPauseTopic) { RelayAutoPause(conn, player.Id, AutoPauseNotes.Who(m.Values)); break; }
+                    if (m.Text == HoldTopic) { RelayHold(conn, player.Id, HoldSlow.Held(m.Values)); break; }   // #380: the sender's id, not the one it wrote   // #217 step 2: the sender's id, not the one it wrote
                     if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
                     if (HeldGameTopics.ContainsKey(m.Text) && HoldWhileSaving(conn, player, m)) break;   // #106: a request, replayed once the save is written
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
@@ -1492,7 +1495,9 @@ namespace KingmakerCoop
                 case MsgType.Equip:
                     if (!SyncBelongings || OwnerOf(m.UnitId) != player.Id) { _game.Log("Ignored equipment for " + m.UnitId + " from " + player.Name); break; }
                     _game.Log("Equipment from " + player.Name + " for " + m.UnitId + ": " + m.Slots.Count(x => x != "") + " items worn");
+                    m.Slots = WearerRefuse(player, m.UnitId, m.Slots);   // #382: an item the host already gives to another character
                     _wantedEquip[m.UnitId] = m.Slots;
+                    _wearerAcceptedAt[m.UnitId] = _now;
                     ToPlayers(Protocol.Encode(m), conn);
                     break;
             }
@@ -1619,8 +1624,10 @@ namespace KingmakerCoop
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { if (_welcomed) OnRecoverMessage(m.Text, m.Values, HostId, _hostConn); break; }
                     if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteAlive(_hostPeer, m.Values); NoteHostActivity(m.Values); break; }
                     if (m.Text == RefusedTopic) { if (!_welcomed || !NoteRefusal(m.Values)) break; }
+                    if (m.Text == WearerTopic) { if (_welcomed) OnWearerRefused(m.Values); break; }   // #382
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
                     if (m.Text == AutoPauseTopic) { if (_welcomed) OnAutoPauseNote(AutoPauseNotes.By(m.Values), AutoPauseNotes.Who(m.Values)); break; }   // #217 step 2
+                    if (m.Text == HoldTopic) { if (_welcomed) NoteHold(HoldSlow.By(m.Values), HoldSlow.Held(m.Values)); break; }   // #380
                     if (m.Text == TravelTopic) { OnTravelNote(m.Values); break; }   // #187
                     if (m.Text == MixedVersionsTopic) { OnMixedVersions(m.Values); break; }
                     if (m.Text == JoinAskTopic) { OnJoinAsked(m.Values); break; }   // #49
@@ -2220,6 +2227,60 @@ namespace KingmakerCoop
             }
             _autoPauses.Note(playerId, who, _now);
         }
+
+        // ---- hold-to-play speed (#380)
+        //
+        // The game's "play while held" key (Game.InvertPauseButtonPressed) makes UnpauseController.Tick unpause the
+        // game and set TimeController.PlayerTimeScale to 0.6 (1 again on release), every tick. The pause change reaches
+        // the others through the pause relay, the speed did not: the holder's copy ran at 60 % and the others at full
+        // speed. The game layer now reports this copy's key every frame (NoteOwnHold); the state goes to the others
+        // (HoldTopic, through the host, named by the sender's id; repeated every HoldSlow.RefreshSeconds while held and
+        // forgotten HoldSlow.ExpireSeconds after the last word), and while another player holds the key HoldScale tells
+        // the game layer to run this copy at the same slowed speed. Opt-in switch "holdslow".
+
+        public const string HoldTopic = "pause.hold";
+        readonly HoldSlow _hold = new HoldSlow();
+        bool _holdSent;
+        double _holdSentAt = -1000;
+
+        /// <summary>From the game layer, every frame: whether this copy's player holds the hold-to-play key now.</summary>
+        public void NoteOwnHold(bool held)
+        {
+            if (Mode == SessionMode.Offline || (Mode == SessionMode.Client && !_welcomed)) { _holdSent = false; return; }
+            if (!FeatureSwitches.On(FeatureSwitches.HoldSlow)) held = false;   // switched off: a hold already told is ended
+            if (held == _holdSent && (!held || _now - _holdSentAt < HoldSlow.RefreshSeconds)) return;
+            if (held != _holdSent) _game.Log("Co-op: this player " + (held ? "holds" : "let go of") + " the hold-to-play key; the others are told");
+            _holdSent = held;
+            _holdSentAt = _now;
+            byte[] data = Protocol.Encode(new Message { Type = MsgType.Game, Text = HoldTopic, Values = HoldSlow.Values(LocalId, held) });
+            if (Mode == SessionMode.Host) ToPlayers(data);
+            else NetSend(_hostConn, data);
+        }
+
+        /// <summary>Host: a player's hold note. Noted here and passed on to the other players, named by the sender's id.</summary>
+        void RelayHold(int conn, int playerId, bool held)
+        {
+            NoteHold(playerId, held);
+            ToPlayers(Protocol.Encode(new Message { Type = MsgType.Game, Text = HoldTopic, Values = HoldSlow.Values(playerId, held) }), conn);
+        }
+
+        void NoteHold(int playerId, bool held)
+        {
+            if (playerId < 0 || playerId == LocalId) return;
+            if (_hold.Note(playerId, held, _now)) _game.Log("Co-op: " + PlayerName(playerId) + (held ? " holds the hold-to-play key: this copy plays at " + HoldSlow.Percent + " speed while they do" : " let go of the hold-to-play key"));
+        }
+
+        /// <summary>
+        /// For the game layer, after the game's own UnpauseController.Tick: the time scale to set while another player
+        /// holds the hold-to-play key (HoldSlow.Scale), or 0 to leave the game's own value.
+        /// </summary>
+        public float HoldScale
+        {
+            get { return Mode != SessionMode.Offline && FeatureSwitches.On(FeatureSwitches.HoldSlow) && _hold.AnyOther(LocalId, _now) ? HoldSlow.Scale : 0f; }
+        }
+
+        /// <summary>Other players holding the key now (for the bot and the mod window).</summary>
+        public int HoldersNow { get { return _hold.Count(LocalId, _now); } }
 
         // ---- whose gear (thread "gearowner", issue #147)
         //
@@ -3367,6 +3428,143 @@ namespace KingmakerCoop
                     }
                 }
             }
+            WearerCheck();   // #382
+        }
+
+        // ---------------------------------------------------------------- one copy, one wearer (#382)
+        //
+        // Two players can put the same single item on two characters at the same moment (the inventory is shared).
+        // The host decides: an owner's list that names an item all of whose copies the host already gives to another
+        // character is accepted with those slots empty, the owner's copy is told to take the item off (WearerTopic) and
+        // the player gets a line. Every copy also looks for the split each second (Wearer.Yield): this player's own
+        // character wearing an item that another character's list needs and cannot get here. The host's own character
+        // then gives it up at once (it was put on after the host had given the item away); a joined copy waits
+        // Wearer.ClientGraceSeconds for the host's refusal or corrected list first. Switch "wearer".
+
+        public const string WearerTopic = "equip.wearer";
+        readonly Dictionary<string, double> _wearerSeen = new Dictionary<string, double>();
+        readonly Dictionary<string, double> _wearerAcceptedAt = new Dictionary<string, double>();   // host: when an owner's list was accepted
+        /// <summary>Owners' lists the host accepted with slots emptied because another character already had the item.</summary>
+        public int WearerRefusals { get; private set; }
+        /// <summary>Times a character of this copy's player took an item off for another character's list (refused on the host, or a split seen here).</summary>
+        public int WearerYields { get; private set; }
+        /// <summary>Splits seen here: an item one of this player's characters wears that another character's list needs ("" for none now).</summary>
+        public string WearerSplit { get; private set; } = "";
+
+        string PartyName(string unitId)
+        {
+            var slot = Party.FirstOrDefault(p => p.UnitId == unitId);
+            return slot != null && !string.IsNullOrEmpty(slot.Name) ? slot.Name : null;
+        }
+
+        /// <summary>Host: the owner's list with the slots it cannot give emptied; the owner is told.</summary>
+        List<string> WearerRefuse(PlayerInfo player, string unitId, List<string> wanted)
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.Wearer) || wanted == null) return wanted;
+            try
+            {
+                InventoryState inv = _game.GetInventory();
+                if (inv == null) return wanted;
+                var others = new Dictionary<string, List<string>>();
+                foreach (PartySlot slot in Party)
+                {
+                    if (slot.UnitId == unitId) continue;
+                    List<string> list;
+                    if (OwnerOf(slot.UnitId) == LocalId || !_wantedEquip.TryGetValue(slot.UnitId, out list)) list = _game.GetEquipment(slot.UnitId);
+                    if (list != null) others[slot.UnitId] = list;
+                }
+                List<Wearer.Pick> refused = Wearer.Contested(unitId, wanted, others, inv.Items);
+                if (refused.Count == 0) return wanted;
+                WearerRefusals++;
+                string items = string.Join(",", refused.Select(p => p.Slot + "=" + p.Item).ToArray());
+                _game.Log("Co-op: " + player.Name + "'s equipment for " + unitId + " names an item the host already gives to another character (" + string.Join(", ", refused.Select(p => p.Item + " on " + p.Other).ToArray()) + "): those slots refused");
+                foreach (var kv in _connToPlayer)
+                    if (kv.Value.Id == player.Id)
+                        NetSend(kv.Key, Protocol.Encode(new Message { Type = MsgType.Game, Text = WearerTopic, Values = new Dictionary<string, string> { { "unit", unitId }, { "slots", items }, { "other", PartyName(refused[0].Other) ?? "" } } }));
+                Refuse(player.Id, Wearer.RefusedLine(PartyName(unitId), PartyName(refused[0].Other)), new Dictionary<string, string> { { "unit", unitId }, { "kind", "equip" } });
+                return Wearer.Without(wanted, refused);
+            }
+            catch (Exception ex) { _game.Log("Co-op: could not check who wears what: " + ex.Message); return wanted; }
+        }
+
+        /// <summary>Owner: the host refused these slots of this character's list; take those items off here.</summary>
+        void OnWearerRefused(Dictionary<string, string> v)
+        {
+            string unit, slots, other;
+            if (v == null || !v.TryGetValue("unit", out unit) || !v.TryGetValue("slots", out slots) || OwnerOf(unit) != LocalId) return;
+            v.TryGetValue("other", out other);
+            var picks = new List<Wearer.Pick>();
+            foreach (string part in (slots ?? "").Split(','))
+            {
+                int cut = part.IndexOf('='), i;
+                if (cut > 0 && int.TryParse(part.Substring(0, cut), out i)) picks.Add(new Wearer.Pick { UnitId = unit, Slot = i, Item = part.Substring(cut + 1), Other = other });
+            }
+            WearerTakeOff(unit, picks, other, false);
+        }
+
+        /// <summary>Takes the picks off this player's own character; false when nothing was still there.</summary>
+        bool WearerTakeOff(string unitId, List<Wearer.Pick> picks, string otherName, bool sayHere)
+        {
+            List<string> here = _game.GetEquipment(unitId);
+            if (here == null || picks.Count == 0) return false;
+            List<string> target = Wearer.Without(here, picks);
+            if (target.SequenceEqual(here)) return false;
+            string name = PartyName(unitId);
+            _game.ApplyEquipment(unitId, target);
+            _sentEquip.Remove(unitId);   // what it wears now goes to the others on the next tick
+            WearerYields++;
+            string line = Wearer.YieldLine(name, otherName);
+            _game.Log("Co-op: " + line);
+            if (!sayHere) return true;   // a refusal from the host carries its own line
+            if (Mode == SessionMode.Client)
+            {
+                var v = new Dictionary<string, string> { { "reason", line }, { "unit", unitId }, { "kind", "equip" } };
+                if (NoteRefusal(v)) { try { _game.OnGameMessage(RefusedTopic, v, HostId); } catch (Exception ex) { _game.Log("Co-op: could not show the line: " + ex.Message); } }
+            }
+            else { GearNotice = line; GearSerial++; _gearAt = _now; }   // the host's own drag: shown like a gear-owner line
+            return true;
+        }
+
+        /// <summary>Every copy, once a second: an item this player's character wears that another character's list needs.</summary>
+        void WearerCheck()
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.Wearer) || _wantedEquip.Count == 0) { _wearerSeen.Clear(); WearerSplit = ""; return; }
+            try
+            {
+                InventoryState inv = _game.GetInventory();
+                if (inv == null) return;
+                var mine = new HashSet<string>();
+                var worn = new Dictionary<string, List<string>>();
+                foreach (PartySlot slot in Party)
+                {
+                    List<string> list = _game.GetEquipment(slot.UnitId);
+                    if (list == null) continue;
+                    worn[slot.UnitId] = list;
+                    if (OwnerOf(slot.UnitId) == LocalId) mine.Add(slot.UnitId);
+                }
+                List<Wearer.Pick> picks = Wearer.Yield(mine, worn, _wantedEquip, inv.Items);
+                var keys = new HashSet<string>(picks.Select(p => p.ToString()));
+                foreach (string k in _wearerSeen.Keys.Where(k => !keys.Contains(k)).ToList()) _wearerSeen.Remove(k);
+                WearerSplit = string.Join("; ", picks.Select(p => p.Item + " on " + (PartyName(p.UnitId) ?? p.UnitId) + " here, wanted by " + (PartyName(p.Other) ?? p.Other)).ToArray());
+                double grace = Mode == SessionMode.Host ? 0 : Wearer.ClientGraceSeconds;
+                var due = new List<Wearer.Pick>();
+                foreach (Wearer.Pick p in picks)
+                {
+                    double since, accepted;
+                    // Host: its own character gives an item up only for a list accepted moments ago (put on in the
+                    // second before that list was applied here); an older split (after a load, say) is only logged.
+                    bool recent = Mode != SessionMode.Host || (_wearerAcceptedAt.TryGetValue(p.Other ?? "", out accepted) && _now - accepted <= Wearer.HostWindowSeconds);
+                    string k = p.ToString();
+                    if (!_wearerSeen.TryGetValue(k, out since)) { _wearerSeen[k] = since = _now; _game.Log("Co-op: wearer differs: " + p.Item + " is on " + (PartyName(p.UnitId) ?? p.UnitId) + " here, and " + (PartyName(p.Other) ?? p.Other) + "'s list from the host names it (no unworn copy here)"); }
+                    if (recent && _now - since >= grace) due.Add(p);
+                }
+                foreach (var g in due.GroupBy(p => p.UnitId))
+                {
+                    var list = g.ToList();
+                    if (WearerTakeOff(g.Key, list, PartyName(list[0].Other), true)) foreach (Wearer.Pick p in list) _wearerSeen.Remove(p.ToString());
+                }
+            }
+            catch (Exception ex) { _game.Log("Co-op: could not check who wears what: " + ex.Message); }
         }
 
         // ---------------------------------------------------------------- automatic save handoff (host)
@@ -7839,6 +8037,59 @@ namespace KingmakerCoop
         public string SideText { get { return Side == "client" ? "joined player's copy only" : Side == "host" ? "host only" : "host and players"; } }
     }
 
+    /// <summary>
+    /// #380 (game-free): who holds the game's hold-to-play key. In 2.1.7b UnpauseController.Tick sets
+    /// TimeController.PlayerTimeScale to 0.6 while Game.InvertPauseButtonPressed is set and to 1 otherwise (float
+    /// constants in its IL). A hold is forgotten <see cref="ExpireSeconds"/> after its last note (a lost release, a
+    /// player gone without a word); the holder repeats it every <see cref="RefreshSeconds"/>.
+    /// </summary>
+    public sealed class HoldSlow
+    {
+        /// <summary>The game's own speed while the key is held (UnpauseController.Tick, 2.1.7b).</summary>
+        public const float Scale = 0.6f;
+        public const string Percent = "60%";
+        public const double RefreshSeconds = 2, ExpireSeconds = 5;
+        readonly Dictionary<int, double> _since = new Dictionary<int, double>();
+
+        /// <summary>A player's note. True when it changed whether that player holds the key.</summary>
+        public bool Note(int player, bool held, double now)
+        {
+            double at;
+            bool was = _since.TryGetValue(player, out at) && now - at <= ExpireSeconds && now >= at;
+#if COOP_MUT
+            if (Mut.On("holdslow_release_ignored") && !held) return false;   // twin: a release is never taken; the hold lasts until it expires
+#endif
+            if (held) _since[player] = now; else _since.Remove(player);
+            return was != held;
+        }
+
+        /// <summary>Players other than <paramref name="local"/> whose hold is still fresh.</summary>
+        public int Count(int local, double now)
+        {
+            int n = 0;
+            foreach (var kv in _since)
+#if COOP_MUT
+                if (Mut.On("holdslow_never_expires") ? kv.Key != local : (kv.Key != local && now - kv.Value <= ExpireSeconds && now >= kv.Value)) n++;
+#else
+                if (kv.Key != local && now - kv.Value <= ExpireSeconds && now >= kv.Value) n++;
+#endif
+            return n;
+        }
+
+        public bool AnyOther(int local, double now) { return Count(local, now) > 0; }
+        public void Forget(int player) { _since.Remove(player); }
+        public void Clear() { _since.Clear(); }
+
+        public static Dictionary<string, string> Values(int by, bool held)
+        {
+            return new Dictionary<string, string> { { "by", by.ToString(System.Globalization.CultureInfo.InvariantCulture) }, { "held", held ? "1" : "0" } };
+        }
+
+        public static int By(Dictionary<string, string> v) { return AutoPauseNotes.By(v); }
+
+        public static bool Held(Dictionary<string, string> v) { string s; return v != null && v.TryGetValue("held", out s) && s == "1"; }
+    }
+
     /// <summary>#217 step 2 (game-free): auto-pause notes per player, kept for <see cref="Seconds"/>, and the line's wording.</summary>
     public sealed class AutoPauseNotes
     {
@@ -7937,6 +8188,10 @@ namespace KingmakerCoop
         public const string ItemAnswers = "itemanswers";
         /// <summary>Thread "gearowner" (#147): say whose character it is when gear put on it here is taken off again.</summary>
         public const string GearOwner = "gearowner";
+        /// <summary>#382: one copy of an item has one wearer; the host decides when two players equip it at once.</summary>
+        public const string Wearer = "wearer";
+        /// <summary>#380: while another player holds the hold-to-play key, this copy runs at the game's slowed speed too. An opt-in switch: off by default.</summary>
+        public const string HoldSlow = "holdslow";
         /// <summary>Thread "abil" (#219): ability score damage and drain are the host's (a joined copy rolls none of its own).</summary>
         public const string StatDamage = "statdamage";
         /// <summary>Thread "door" (#220): the death's door mark of a party member is the host's.</summary>
@@ -7945,6 +8200,10 @@ namespace KingmakerCoop
         public const string ConfusionHost = "confusionhost";
         /// <summary>Thread "pit" (#262): the Reflex save and the climb of a pit spell's creatures are rolled by the host's game alone. An opt-in switch: off by default.</summary>
         public const string PitHost = "pithost";
+        /// <summary>Issue #366: a buff copied from the host carries the host's caster level, DC and spell level.</summary>
+        public const string BuffParams = "buffparams";
+        /// <summary>Issue #386: the host's health and damage triggers (boss phases, breakable walls) run on a joined copy too. Opt-in.</summary>
+        public const string HealthTrig = "healthtrig";
         /// <summary>#24: the client makes one co-op save at the first quiet moment after losing the host without a goodbye.</summary>
         public const string Rescue = "rescue";
         /// <summary>#398: free disk space is looked at before a save is made, sent or stored, and a cut-short save is never sent.</summary>
@@ -7983,6 +8242,12 @@ namespace KingmakerCoop
         public const string ScriptUnits = "scriptunits";
         /// <summary>Issue #365: a joined copy leaves per-round saves of conditions and save-or-die buffs to the host. Opt-in until a game run.</summary>
         public const string RoundsaveHost = "roundsavehost";
+        /// <summary>Issue #372: the story's GameOver action ends a joined copy's game only when the host's game is over.</summary>
+        public const string HostGameOver = "hostgameover";
+        /// <summary>Issue #372: a joined copy runs no quest deadlines of its own; the host's quest states and save decide. Opt-in.</summary>
+        public const string QuestClock = "questclock";
+        /// <summary>Issue #375: story yes/no message boxes are answered by the host; a joined copy follows. Opt-in.</summary>
+        public const string StoryBox = "storybox";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -8027,6 +8292,7 @@ namespace KingmakerCoop
             F(SpellCast, "Spell casts keep metamagic", "both", "a spell cast with metamagic (Empowered, Quickened, ...) is cast on the host with the same metamagic and spends the same prepared slot; off: the host casts the plain spell as before"),
             F(SpellPrep, "Spell preparation goes to the host", "both", "what you prepare for your own characters in the spellbook window (memorize, forget, move, metamagic spells written) is sent to the host, which compares it with its own copy and logs the difference; off: not sent and not compared (and never applied)"),
             F(ItemAnswers, "Explain refused item use", "both", "an item use from the inventory window that the host does not carry out (not your character, no such item left, in combat, the game said no) is answered on the asker's screen, and a use for another player's character is explained at once and not sent; off: dropped with a log line on the host only"),
+            F(Wearer, "One wearer per item (host decides)", "both", "when two players put the same single item on two characters at once, the host's game decides who wears it: the later equip is taken off again with a line on screen, and a copy whose own character wears an item another character's list needs takes it off; off: each copy keeps its own wearer until the next save"),
             F(GearOwner, "Say whose gear it is", "both", "when equipment you changed on another player's character is put back, one line on screen says that only its player can change it (display only; it is put back either way); off: only in the log"),
             F(DiskRoom, "Check disk room for saves", "both", "before the host makes or sends a save and before your copy stores the host's save, free space where saves go is looked at; a save the host's game did not write whole (a full disk) is not sent, and a full disk is named as the cause; off: as before, a cut save is sent and a full disk shows only as a failed write"),
             F(Rescue, "Save this copy when the host is lost", "client", "when the host's game is lost without a goodbye (a crash, a dead connection) while your copy was in step, your copy makes one co-op save at the first quiet moment, so the newest state survives; off: no save is made"),
@@ -8044,6 +8310,8 @@ namespace KingmakerCoop
             F(DeathDoor, "Death's door mark from the host", "client", "a character's death's door mark (the cracked portrait: their next death before a rest is final) is the host's, also after your copy stood them up to match the host; off: your copy's own mark (wiped by that stand-up, not compared)"),
             F(Weather, "Weather from the host", "client", "your copy's weather (and with it the Perception bonus and the party's rain and snow buffs) is the host's, and your copy no longer rolls its own; off: each copy rolls its own weather as before"),
             F(MapCheck, "Compare the world map", "client", "on the world map the state check also compares where the party stands and which locations are revealed, and a difference loads the host's save (not while the party travels); off: shown as a note only, as before only the game clock tells"),
+            F(BuffParams, "Buff caster level and DC from the host", "both", "a buff your copy takes from the host's list (a spell's sleep, stun or entangle, a party member's own spell) gets the host's caster level, DC and spell level, so its round saves and bonuses are the host's; needs it on the host too; off: such a buff has caster level 1 and DC 11 on your copy"),
+            F(HostGameOver, "Game over only with the host", "client", "the story's game-over action (a failed story deadline, a fatal answer) does not end your game unless the host's game is over too; a line says so and your copy follows the host's save; off: it ends your game on its own as before"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>
@@ -8062,7 +8330,11 @@ namespace KingmakerCoop
             O(PitHost, "Host rolls pit saves and climbs", "both", "a pit spell's Reflex save and the climb out of the pit are rolled by the host's game alone and sent; a joined copy waits up to 3 s for the host's save and climbs out only when the host's creature did, so the same creatures are in the pit on every copy; needs it on on both copies; off: each copy rolls its own"),
             O(MirrorHost, "Mirror Image images from the host", "both", "your copy never uses up a Mirror Image image itself; the host sends which images each unit has left and your copy removes the others (images your copy never had cannot be added); off: each copy picks its own image on every attack and the images differ; never run in the game yet"),
             O(ScriptUnits, "Units from scripts get the host's ids", "both", "the host names the units its level scripts make (reinforcement waves, spawned and summoned story characters); your copy pairs each with the one its own script made, makes the ones it did not make under the host's ids, and hides a twin its script made later; switch it on on both copies; off: such units are matched only in a fight, by kind within 20 m, as before; never run in the game yet"),
+            O(HealthTrig, "Health and damage triggers from the host", "client", "when a health or damage trigger fires on the host (a boss below half health calls a second wave, plays a cutscene or turns; a breakable wall gives way), your copy runs the same trigger's actions once, as the game does on the host (your copy never sees these triggers fire itself, because the host deals the damage); off: they happen on the host only and your copy logs each one once; never run in the game yet"),
             O(RoundsaveHost, "Host rolls per-round saves", "client", "your copy rolls no save of its own for conditions that end on a save each round (Hold Person) or kill on a failed one; the host's result reaches you with its corrections, so a held unit stays held on your screen until the host's save frees it; off: your copy rolls its own each round against the wrong DC and the unit flickers free; never run in the game yet"),
+            O(QuestClock, "Quest deadlines from the host", "client", "your copy runs no quest deadlines of its own (an objective failing when its days run out, a timed story trigger): the host's copy runs them, its quest states are copied in place and the rest comes with its save; off: each copy runs its own deadlines on its own clock (one can fail on your copy only); never run in the game yet"),
+            O(StoryBox, "Story questions answered by the host", "both", "a story question in a message box (a yes/no box from a conversation, cutscene or area script, the kingdom's 'spend time' box) is answered by the host: your copy shows the question as a line and does what the host chose when its answer comes; needs it on on both copies; off: each player answers their own box and each copy runs its own branch (the kingdom's 'spend time' answer never runs a kingdom day on your copy either way); never run in the game yet"),
+            O(HoldSlow, "Hold-to-play speed for everyone", "both", "while any player holds the game's hold-to-play key, every copy runs at the game's slowed speed for it (60%), not only the holder's; switch it on on every copy; off: the holder's copy alone runs slowed (the pause change still reaches everyone); never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);

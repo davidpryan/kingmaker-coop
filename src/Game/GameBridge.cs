@@ -226,6 +226,7 @@ namespace KingmakerCoop
             Framecost.Lap(FcOther, ref _fc);
             try { ActivityTick(session); } catch (Exception ex) { Once("activity-tick", "Co-op: window and menu watcher failed: " + ex.Message); }   // thread "activity" (#55)
             try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
+            try { HoldslowTick(session); } catch (Exception ex) { Once("holdslow-tick", "Co-op: the hold-to-play key is not told to the others: " + ex.Message); }   // part "holdslow" (#380)
             try { TravelsaveTick(session); } catch (Exception ex) { Once("travelsave-tick", "Co-op: travel-save line failed: " + ex.Message); }   // thread "travelsave" (#187)
             try { AskjoinTick(session); } catch (Exception ex) { Once("askjoin-tick", "Co-op: the line about a player asking to join failed: " + ex.Message); }   // thread "askjoin" (#49)
             try { DoorTick(session); } catch (Exception ex) { Once("door-tick", "Co-op: the death's door mark is not sent or set: " + ex.Message); }   // thread "door" (#220)
@@ -238,6 +239,7 @@ namespace KingmakerCoop
             try { ProneTick(session); } catch (Exception ex) { Once("prone-tick", "Co-op: who is prone is not copied from the host: " + ex.Message); }   // part "prone" (#266)
             try { MirrorTick(session); } catch (Exception ex) { Once("mirror-tick", "Co-op: mirror images are not copied from the host: " + ex.Message); }   // part "mirror" (#267)
             try { WeatherTick(session); } catch (Exception ex) { Once("weather-tick", "Co-op: weather is not copied from the host: " + ex.Message); }   // thread "weather" (#213)
+            try { StoryboxTick(session); } catch (Exception ex) { Once("storybox-tick", "Co-op: story boxes waiting for the host are not dropped: " + ex.Message); }   // issue #375
             try { StealthTick(session); } catch (Exception ex) { Once("stealth-tick", "Co-op: stealth is not sent or set from the host: " + ex.Message); }   // thread "stealth" (#216)
             OnesidedTick();   // thread "onesided" (#194)
             try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
@@ -742,12 +744,13 @@ namespace KingmakerCoop
                     {
                         if (SkipBuff(buff.Blueprint)) continue;   // AI-only: each copy's own enemy brain keeps its own
                         float left = buff.EndTime == TimeSpan.MaxValue ? -1f : (float)(buff.EndTime - now).TotalSeconds;
-                        if (snap.Buffs.Count < 200) snap.Buffs.Add(new BuffSnapshot { Guid = buff.Blueprint.AssetGuid, SecondsLeft = left });
+                        if (snap.Buffs.Count < 200) { snap.Buffs.Add(new BuffSnapshot { Guid = buff.Blueprint.AssetGuid, SecondsLeft = left }); BuffparamsNote(snap.UnitId, buff); }   // #366
                     }
                 }
                 result.Add(snap);
             }
             FeedbackAddVelocities(result);
+            BuffparamsFlush();   // #366: the caster level, DC and spell level of the buffs listed above
             return result;
         }
 
@@ -1215,7 +1218,7 @@ namespace KingmakerCoop
                 if (!AuditMayTry(key, "buff " + blueprint.name + " on " + unit.CharacterName + " does not stay when added here; the game removes or refuses it")) continue;
                 if (!Guard.Allow("buff.fix", s.UnitId)) continue;
                 TimeSpan? duration = kv.Value < 0 ? (TimeSpan?)null : TimeSpan.FromSeconds(Math.Max(1f, kv.Value));
-                try { unit.Descriptor.Buffs.AddBuff(blueprint, unit, duration); _buffAdds++; Once("buff+" + blueprint.name, "Copied buff from host (first time for this buff): " + blueprint.name + " on " + unit.CharacterName); }
+                try { BuffparamsAdd(unit, blueprint, duration, s.UnitId); _buffAdds++; Once("buff+" + blueprint.name, "Copied buff from host (first time for this buff): " + blueprint.name + " on " + unit.CharacterName); }
                 catch (Exception ex) { Log("Could not add buff " + blueprint.name + " to " + unit.CharacterName + ": " + ex.Message); }
             }
 
@@ -1770,10 +1773,13 @@ namespace KingmakerCoop
             if (DoorMessage(topic, v, fromPlayer)) return;   // thread "door" (#220)
             if (ConfuseMessage(topic, v, fromPlayer)) return;   // thread "confuse" (#218 step 2)
             if (PitMessage(topic, v, fromPlayer)) return;   // thread "pit" (#262)
+            if (BuffparamsMessage(topic, v, fromPlayer)) return;   // #366
+            if (HealthtrigMessage(topic, v, fromPlayer)) return;   // #386
             if (CopyitemMessage(topic, v, fromPlayer)) return;   // thread "copyitem" (#90)
             if (ProneMessage(topic, v, fromPlayer)) return;   // part "prone" (#266)
             if (MirrorMessage(topic, v, fromPlayer)) return;   // part "mirror" (#267)
             if (WeatherMessage(topic, v, fromPlayer)) return;   // thread "weather" (#213)
+            if (StoryboxMessage(topic, v, fromPlayer)) return;   // issue #375
             if (StealthMessage(topic, v, fromPlayer)) return;   // thread "stealth" (#216)
             if (SpellprepMessage(topic, v, fromPlayer)) return;   // thread "spellprep" (#198)
             if (topic == "trade") { if (Session.Mode == SessionMode.Host) ApplyTrade(v, fromPlayer); return; }
@@ -2763,6 +2769,8 @@ namespace KingmakerCoop
             { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
             { string door = DoorBotAction(w, session); if (door != null) return door; }   // thread "door" (#220)
             { string pit = PitBotAction(w, session); if (pit != null) return pit; }   // thread "pit" (#262)
+            { string buffparams = BuffparamsBotAction(w, session); if (buffparams != null) return buffparams; }   // #366
+            { string healthtrig = HealthtrigBotAction(w, session); if (healthtrig != null) return healthtrig; }   // #386
             { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
             { string confuse = ConfuseBotAction(w, session); if (confuse != null) return confuse; }   // thread "confuse" (#218 step 3)
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
@@ -2772,6 +2780,10 @@ namespace KingmakerCoop
             { string mirror = MirrorBotAction(w, session); if (mirror != null) return mirror; }   // part "mirror" (#267)
             { string roundsave = RoundsaveBotAction(w, session); if (roundsave != null) return roundsave; }   // part "roundsave" (#365)
             { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
+#if !COOP_STUBS
+            { string questclock = QuestclockBotAction(w, session); if (questclock != null) return questclock; }   // issue #372
+            { string storybox = StoryboxBotAction(w, session); if (storybox != null) return storybox; }   // issue #375
+#endif
             { string mapkey = MapkeyBotAction(w, session); if (mapkey != null) return mapkey; }   // thread "mapkey" (#214)
             { string dlgcross = DlgcrossBotAction(w, session); if (dlgcross != null) return dlgcross; }   // thread "dlgcross" (#148)
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)

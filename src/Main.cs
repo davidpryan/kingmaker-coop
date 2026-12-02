@@ -205,6 +205,8 @@ namespace KingmakerCoop
             // #217 step 2: private static bool Pause(bool condition, UnitEntityData unit), the one place the controller pauses
             // (true when it set Game.IsPaused). The postfix tells the others, so their pause line says "auto-pause".
             Hook(harmony, "auto-pause named (the others' pause line will not say it was the game's auto-pause)", typeof(Kingmaker.Controllers.AutoPauseController), "Pause", new[] { typeof(bool), typeof(UnitEntityData) }, "NothingPrefix", false, "AutopausePausePostfix");
+            // #380 (switch "holdslow"): public void Tick(), which sets TimeController.PlayerTimeScale to 0.6 or 1 every tick.
+            Hook(harmony, "hold-to-play speed (another player's hold-to-play key will not slow this copy)", typeof(Kingmaker.Controllers.UnpauseController), "Tick", new Type[0], "NothingPrefix", false, "HoldslowTickPostfix");
         }
 
         /// <summary>
@@ -236,6 +238,18 @@ namespace KingmakerCoop
         static void InstallConfuseHooks(HarmonyInstance harmony)
         {
             Hook(harmony, "confusion rounds (each copy will roll its own)", typeof(Kingmaker.Controllers.Units.UnitConfusionController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "ConfuseTickPrefix", false, "ConfuseTickPostfix");
+        }
+
+        static void InstallHealthtrigHooks(HarmonyInstance harmony)
+        {
+            // Issue #386, checked in 2.1.7b: public void HandleDamageDealt(RuleDealDamage dealDamage) on the three unit
+            // triggers, public void DamageToMapObjectTrigger.Trigger(RuleDealDamage dealDamage), public void ActionList.Run().
+            // The host only notes and sends; nothing is skipped (the prefixes return void).
+            Hook(harmony, "health triggers (a boss phase on the host would not happen on the others)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.UnitHealthTrigger), "HandleDamageDealt", new[] { typeof(RuleDealDamage) }, "HealthtrigPrefix", false, "HealthtrigPostfix");
+            Hook(harmony, "health triggers, evaluated unit (a boss phase on the host would not happen on the others)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.EvaluatedUnitHealthTrigger), "HandleDamageDealt", new[] { typeof(RuleDealDamage) }, "HealthtrigPrefix", false, "HealthtrigPostfix");
+            Hook(harmony, "damage type triggers (their actions on the host would not happen on the others)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DamageTypeTrigger), "HandleDamageDealt", new[] { typeof(RuleDealDamage) }, "HealthtrigPrefix", false, "HealthtrigPostfix");
+            Hook(harmony, "damage to map objects (a wall broken on the host would stand on the others)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DamageToMapObjectTrigger), "Trigger", new[] { typeof(RuleDealDamage) }, "HealthtrigPrefix", false, "HealthtrigPostfix");
+            Hook(harmony, "health triggers, their action lists (a boss phase on the host would not happen on the others)", typeof(Kingmaker.ElementsSystem.ActionList), "Run", new Type[0], "HealthtrigListPrefix");
         }
 
         /// <summary>
@@ -282,6 +296,33 @@ namespace KingmakerCoop
         {
             Hook(harmony, "per-round saves of conditions (each copy will roll its own, against DC 11 once the host's buff is copied)", typeof(Kingmaker.Designers.Mechanics.Buffs.BuffStatusCondition), "OnNewRound", new Type[0], "RoundsaveStatusPrefix");
             Hook(harmony, "per-round save-or-die (each copy will roll its own and kill on its own)", typeof(Kingmaker.Designers.Mechanics.Buffs.BuffSaveOrDieEachRound), "OnNewRound", new Type[0], "RoundsaveDiePrefix");
+        }
+
+        /// <summary>
+        /// Issue #372 (switches "questclock", opt-in, and "hostgameover"), checked in 2.1.7b: TimedQuestController.Tick()
+        /// (public; nothing else hooks it), QuestObjective.Fail() (public), and GameOver.RunAction() (public override,
+        /// Kingmaker.Designers.EventConditionActionSystem.Actions). The tick prefix skips a joined copy's quest deadlines
+        /// with "questclock" on; the GameOver prefix keeps a joined copy's game going unless the host's is over.
+        /// </summary>
+        static void InstallQuestclockHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "quest deadlines (each copy will run its own)", typeof(Kingmaker.Controllers.TimedQuestController), "Tick", new Type[0], "QuestTickPrefix", false, "QuestTickPostfix");
+            Hook(harmony, "quest deadline fails (not logged, the host's check not made urgent)", typeof(Kingmaker.AreaLogic.QuestSystem.QuestObjective), "Fail", new Type[0], "NothingPrefix", false, "QuestFailPostfix");
+            Hook(harmony, "story game-over action (a joined copy's game would end on its own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.GameOver), "RunAction", new Type[0], "GameOverActionPrefix");
+        }
+
+        /// <summary>
+        /// Issue #375 (switch "storybox", opt-in; the kingdom box's rule is on with ClientWaitsForHostRolls), checked in
+        /// 2.1.7b: ShowDialogBox.RunAction(), ShowMessageBox.RunAction(), EnterKingdomArea.RunAction() (public overrides,
+        /// Kingmaker.Designers.EventConditionActionSystem.Actions) and the public static UIUtility.ShowMessageBox(string
+        /// messageText, BoxType boxType, Action&lt;BoxButton&gt; onClose, Action&lt;TMP_LinkInfo&gt; onLinkInvoke). Nothing else hooks them.
+        /// </summary>
+        static void InstallStoryboxHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "story yes/no boxes (each player answers their own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.ShowDialogBox), "RunAction", new Type[0], "StoryBoxDialogPrefix", false, "StoryBoxActionPostfix");
+            Hook(harmony, "story message boxes (each player closes their own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.ShowMessageBox), "RunAction", new Type[0], "StoryBoxMessagePrefix", false, "StoryBoxActionPostfix");
+            Hook(harmony, "kingdom 'spend time' box (a joined copy would run a kingdom day by itself)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.EnterKingdomArea), "RunAction", new Type[0], "StoryBoxKingdomPrefix", false, "StoryBoxActionPostfix");
+            Hook(harmony, "message boxes of story actions (not relayed)", typeof(Kingmaker.UI.Common.UIUtility), "ShowMessageBox", new[] { typeof(string), typeof(Kingmaker.UI.DialogMessageBoxBase.BoxType), typeof(Action<Kingmaker.UI.DialogMessageBoxBase.BoxButton>), typeof(Action<TMPro.TMP_LinkInfo>) }, "StoryBoxShowPrefix");
         }
 
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
@@ -520,6 +561,7 @@ namespace KingmakerCoop
             Safely("InstallStealthHooks", () => InstallStealthHooks(harmony));
             Safely("InstallConfuseHooks", () => InstallConfuseHooks(harmony));
             Safely("InstallPitHooks", () => InstallPitHooks(harmony));
+            Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallClogHooks", () => InstallClogHooks(harmony));
             Safely("InstallCopyitemHooks", () => InstallCopyitemHooks(harmony));
             Safely("InstallSpellprepHooks", () => InstallSpellprepHooks(harmony));
@@ -536,6 +578,8 @@ namespace KingmakerCoop
             Safely("InstallProneHooks", () => InstallProneHooks(harmony));
             Safely("InstallMirrorHooks", () => InstallMirrorHooks(harmony));
             Safely("InstallRoundsaveHooks", () => InstallRoundsaveHooks(harmony));
+            Safely("InstallQuestclockHooks", () => InstallQuestclockHooks(harmony));
+            Safely("InstallStoryboxHooks", () => InstallStoryboxHooks(harmony));
 #endif
             Safely("InstallNetHooks", () => InstallNetHooks(harmony));
             Safely("InstallLeaveHooks", () => InstallLeaveHooks(harmony));
@@ -2179,6 +2223,13 @@ namespace KingmakerCoop
             if (!__result) return;
             try { Session s = Main.Bridge == null ? null : Main.Bridge.Session; if (s != null && s.Mode != SessionMode.Offline) GameBridge.AutopauseNoted(s, unit); } catch (Exception ex) { Main.Bridge.Log("Co-op: auto-pause hook failed: " + ex.Message); }
         }
+
+        static bool _holdslowFailed;
+        static void HoldslowTickPostfix()
+        {
+            try { GameBridge.HoldslowApply(); }
+            catch (Exception ex) { if (!_holdslowFailed) { _holdslowFailed = true; Main.Bridge.Log("Co-op: hold-to-play speed hook failed: " + ex.Message); } }
+        }
 #endif
 
 #if !COOP_STUBS
@@ -2202,6 +2253,56 @@ namespace KingmakerCoop
             return false;
         }
 
+        // Issue #372. TimedQuestController.Tick, QuestObjective.Fail and GameOver.RunAction: nothing else hooks them, so no
+        // other prefix's "false" has to be honoured (Harmony 2 runs them all); the tick postfix runs either way.
+        static bool QuestTickPrefix()
+        {
+            GameBridge bridge = Main.Bridge;
+            try { return bridge == null || bridge.QuestTickBegin(); } catch (Exception ex) { if (bridge != null) bridge.Log("Quest deadline hook failed: " + ex); return true; }
+        }
+
+        static void QuestTickPostfix() { GameBridge.QuestTickEnd(); }
+
+        static void QuestFailPostfix(Kingmaker.AreaLogic.QuestSystem.QuestObjective __instance)
+        {
+            GameBridge bridge = Main.Bridge;
+            try { if (bridge != null) bridge.AfterObjectiveFail(__instance); } catch (Exception ex) { if (bridge != null) bridge.Log("Quest fail hook failed: " + ex); }
+        }
+
+        static bool GameOverActionPrefix(Kingmaker.Designers.EventConditionActionSystem.Actions.GameOver __instance)
+        {
+            GameBridge bridge = Main.Bridge;
+            try { return bridge == null || bridge.AllowGameOverAction(__instance); } catch (Exception ex) { if (bridge != null) bridge.Log("Game-over action hook failed: " + ex); return true; }
+        }
+
+        // Issue #375. Real parameter names (2.1.7b): UIUtility.ShowMessageBox(string messageText, BoxType boxType,
+        // Action<BoxButton> onClose, Action<TMPro.TMP_LinkInfo> onLinkInvoke). Nothing else hooks these methods.
+        static void StoryBoxDialogPrefix(Kingmaker.Designers.EventConditionActionSystem.Actions.ShowDialogBox __instance)
+        {
+            GameBridge bridge = Main.Bridge;
+            try { if (bridge != null && __instance != null) bridge.StoryBoxBegin("ShowDialogBox", __instance.Text); } catch (Exception ex) { if (bridge != null) bridge.Log("Story box hook failed: " + ex); }
+        }
+
+        static void StoryBoxMessagePrefix(Kingmaker.Designers.EventConditionActionSystem.Actions.ShowMessageBox __instance)
+        {
+            GameBridge bridge = Main.Bridge;
+            try { if (bridge != null && __instance != null) bridge.StoryBoxBegin("ShowMessageBox", __instance.Text); } catch (Exception ex) { if (bridge != null) bridge.Log("Story box hook failed: " + ex); }
+        }
+
+        static void StoryBoxKingdomPrefix()
+        {
+            GameBridge bridge = Main.Bridge;
+            try { if (bridge != null) bridge.StoryBoxBegin(StoryBoxes.KingdomKey, null); } catch (Exception ex) { if (bridge != null) bridge.Log("Story box hook failed: " + ex); }
+        }
+
+        static void StoryBoxActionPostfix() { GameBridge bridge = Main.Bridge; if (bridge != null) bridge.StoryBoxEnd(); }
+
+        static bool StoryBoxShowPrefix(string messageText, ref Action<Kingmaker.UI.DialogMessageBoxBase.BoxButton> onClose)
+        {
+            GameBridge bridge = Main.Bridge;
+            try { return bridge == null || bridge.StoryBoxShow(messageText, ref onClose); } catch (Exception ex) { if (bridge != null) bridge.Log("Story box hook failed: " + ex); return true; }
+        }
+
         // Thread "confuse" (#218 step 2). Real parameter name: TickOnUnit(UnitEntityData unit).
         static bool ConfuseTickPrefix(UnitEntityData unit)
         {
@@ -2213,6 +2314,19 @@ namespace KingmakerCoop
         {
             GameBridge bridge = Main.Bridge;
             if (bridge != null) bridge.ConfuseAfterTick(unit);
+        }
+
+        // Issue #386. Real parameter name on all four: dealDamage. Each only notes or clears; none stops the original.
+        static void HealthtrigPrefix(Kingmaker.Blueprints.GameLogicComponent __instance, RuleDealDamage dealDamage)
+        {
+            try { GameBridge.HealthtrigBefore(__instance, dealDamage); } catch (Exception) { }
+        }
+
+        static void HealthtrigPostfix() { GameBridge.HealthtrigAfter(); }
+
+        static void HealthtrigListPrefix(Kingmaker.ElementsSystem.ActionList __instance)
+        {
+            try { GameBridge.HealthtrigListRuns(__instance); } catch (Exception) { }
         }
 
         // Thread "pit" (#262). Real parameter names: TickOnUnit(UnitEntityData unit); ReflexCheck / TryClimbOut(UnitPartInPit unitInPit).
