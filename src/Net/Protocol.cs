@@ -14,6 +14,8 @@ namespace KingmakerCoop.Net
     {
         // Orders a player gives: sent by the character's owner.
         Move = 1, Attack = 2, Ability = 3, Interact = 4, LootUnit = 5, ActivateAbility = 6, SwitchWeaponSet = 7, InteractUnit = 8,
+        // #377: the Stop and Hold keys and buttons (SelectionManagerBase.Stop / .Hold), which act on a unit directly
+        Stop = 9, Hold = 10,
         // Things the rules make a unit do: decided by the host for every unit, whoever owns it.
         AttackOfOpportunity = 20, RunAway = 21, SelfHarm = 22, DoNothing = 23
     }
