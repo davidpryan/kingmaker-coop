@@ -118,6 +118,9 @@ namespace KingmakerCoop
             var action = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Designers.EventConditionActionSystem.Actions.TeleportParty>();
             action.exitPositon = blueprints[pick];
             action.AutoSaveMode = Kingmaker.EntitySystem.Persistence.AutoSaveMode.None;
+            // Seen in the game 2026-12-02: without an action list here TeleportParty's loading step threw
+            // (NullReferenceException in RunActions, then LoadGameException) and the host never left the loading screen.
+            action.AfterTeleport = new Kingmaker.ElementsSystem.ActionList { Actions = new Kingmaker.ElementsSystem.GameAction[0] };
             int left = _scriptTravelLeft, own = _scriptTravelOwn;
             string from = AreaId;
             action.RunAction();   // the prefix decides, as for a conversation's or a cutscene's TeleportParty
