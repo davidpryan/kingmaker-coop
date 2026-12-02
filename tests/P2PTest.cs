@@ -133,6 +133,10 @@ static class P2PTest
         // someone who is not in the lobby knocks
         stranger.Send(1, new byte[] { 0, 1, 0, 0, 0 }); Pump(host, a, b);
         Check(host.Players.Count == 3 && stranger.Inbox.Count == 0, "a Steam user outside the lobby is ignored");
+        // #342: even when Steam has a session open with that user (a former member, a session accepted elsewhere), the
+        // transport itself does not let someone outside the lobby connect
+        hs.Accept(9); stranger.Send(1, new byte[] { 0, 2, 0, 0, 0 }); Pump(host, a, b);
+        Check(host.Players.Count == 3 && stranger.Inbox.Count == 0, "#342: a Steam user outside the lobby with an open session is not answered (" + stranger.Inbox.Count + " packets back)");
 
         // orders flow, in order, even when Steam says "not now" on every third send
         hub.FailEvery = 3;
@@ -159,6 +163,15 @@ static class P2PTest
         Check(b2.Status == "Joined" && host.Players.Count == 3 && host.Players.Count(p => p.Name == "Bob") == 1, "a restarted game rejoins under the same Steam account, replacing the old connection");
         host.OnLocalCommand("u-main", new CommandMsg { UnitId = "u-main", Kind = CommandKind.Attack, TargetUnitId = "wolf" }); Pump(host, a, b2);
         Check(b2g.Executed.Count == 1 && bg.Executed.Count == before, "the new run gets orders, the old run gets nothing more");
+        // #342: packets of an earlier run of a game are not read, on either side. The test writes them by hand: kind 2
+        // (data), the run, then a message.
+        Func<uint, byte[], byte[]> frame = (run, msg) => new byte[] { 2 }.Concat(BitConverter.GetBytes(run)).Concat(msg).ToArray();
+        Func<int, byte[]> oldOrder = x => Protocol.Encode(new Message { Type = MsgType.Command, Command = new CommandMsg { UnitId = "u-linzi", Kind = CommandKind.Move, HasPoint = true, X = x } });
+        host.Assign("u-linzi", b2.LocalId); Pump(host, a, b2);
+        bs.Send(1, frame(12345, oldOrder(901))); Pump(host, a, b2);   // Bob's old run, after the new one joined
+        Check(!hg.Executed.Any(o => o.X == 901), "#342: the host does not read a packet from an earlier run of a player's game");
+        hs.Send(2, frame(12345, oldOrder(902))); Pump(host, a, b2);   // the host's packet for a run of Alice's game that is not this one
+        Check(!ag.Executed.Any(o => o.X == 902), "#342: a client does not read a packet meant for another run of its game");
 
         // A drops out of the lobby without saying goodbye
         hub.Remove(ht.LobbyId, 2); Pump(host, b2);

@@ -1834,6 +1834,8 @@ static class FeedbackTest {
         bool atCap = Protocol.Decode(Protocol.Encode(withMods(500))).Mods.Count == 500, overCap = false;
         try { Protocol.Decode(Protocol.Encode(withMods(501))); } catch (InvalidDataException) { overCap = true; }
         Check(atCap && overCap, "#342: a Hello with 500 mods decodes, one with 501 is rejected (" + atCap + ", " + overCap + ")");
+        var withIndex = Protocol.Decode(Protocol.Encode(new Message { Type = MsgType.Command, Command = new CommandMsg { UnitId = "u1", Kind = CommandKind.Ability, AbilityGuid = "g", Index = 7 } })).Command;
+        Check(withIndex.Index == 7 && withIndex.AbilityGuid == "g", "#342: an order's index survives encode/decode (" + withIndex.Index + ")");
     }
 
     static void Flows(double lat, double jit, double loss, int port, string tag) {
