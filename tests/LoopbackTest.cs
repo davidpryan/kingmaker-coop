@@ -1410,7 +1410,7 @@ static class JoinSaveTest
     public static int Run()
     {
         failed = 0;
-        try { ReadyForNewcomer(); CastingSince(); Fallback(true, true); Fallback(false, true); Fallback(false, false); StuckPlayer(); ResyncCooldown(); UnaskedRepair(); }
+        try { ReadyForNewcomer(); CastingSince(); Fallback(true, true); Fallback(false, true); Fallback(false, false); StuckPlayer(); ResyncCooldown(); UnaskedRepair(); SnapshotOrder(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "JOINSAVE PASSED" : "JOINSAVE " + failed + " FAILED");
         return failed;
@@ -1557,6 +1557,26 @@ static class JoinSaveTest
         Check(loaded && r.Game[a].LoadedBytes.SequenceEqual(File.ReadAllBytes(r.HG.LastCoopSavePath)), "#37 stuck player: their urgent ask is answered with the save kept ready once the wait is over (" + loaded + ")");
         Check(r.Game[b].Loads == loadsB && r.End[b].Got(MsgType.SaveBegin) == beginsB, "#37 stuck player: the other player is sent nothing and loads nothing (" + (r.Game[b].Loads - loadsB) + ")");
         r.Stop();
+    }
+
+    /// <summary>#342: a snapshot the host made before one the client already took (overtaken on the way) is dropped.
+    /// The test plays the host by hand over an in-memory link.</summary>
+    static void SnapshotOrder()
+    {
+        var g = new RecoverFakeGame("so-c"); g.Digest["area"] = "Oleg";
+        var c = new Session(g);
+        MemLink[] pair = MemLink.Pair(); MemLink host = pair[0];
+        c.Join(pair[1], "C", "joining");
+        for (int i = 0; i < 10; i++) c.Update(0.05f);
+        host.Send(1, Protocol.Encode(new Message { Type = MsgType.Welcome, PlayerId = 1, Text = "" }));
+        for (int i = 0; i < 10; i++) c.Update(0.05f);
+        Func<double, int, byte[]> snap = (t, x) => Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = "Oleg", HasClock = true, HostTime = t, Units = new List<UnitSnapshot> { new UnitSnapshot { UnitId = "u-amiri", X = x } } });
+        int before = c.SnapshotsOutOfOrder;
+        host.Send(1, snap(100, 1)); c.Update(0.05f);
+        host.Send(1, snap(101, 2)); host.Send(1, snap(100.5, 3)); c.Update(0.05f);
+        host.Send(1, snap(40, 4)); c.Update(0.05f);   // far back: a host that started again, taken
+        Check(c.Welcomed && c.SnapshotsOutOfOrder == before + 1, "#342: a snapshot older than one already taken is dropped, one from a host whose clock started again is not (" + c.Welcomed + ", " + (c.SnapshotsOutOfOrder - before) + " dropped)");
+        c.Stop();
     }
 
     /// <summary>#342: story detail the client did not ask for (or no longer waits for) is not applied: only an answer to
@@ -3242,6 +3262,14 @@ static class HandlerFailureTest {
             raw.Send(rawConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = "Raw", GameVersion = hg.GameVersion, Mods = hg.OtherMods, ModVersion = hg.ModVersion, Dlcs = hg.Dlcs, HasFingerprint = true, PlayerKey = "raw-key" }));
             Fast(2, host);
             bool joined = host.Players.Any(p => p.Name == "Raw");
+            // #342: an order of a kind only the host decides (an attack of opportunity, running away...) is refused even
+            // for the sender's own character; an ordinary order for it runs
+            if (joined) { host.Assign("u-linzi", host.Players.First(p => p.Name == "Raw").Id); Fast(0.5, host); }
+            hg.Executed.Clear();
+            raw.Send(rawConn, Protocol.Encode(new Message { Type = MsgType.Command, Command = new CommandMsg { UnitId = "u-linzi", Kind = CommandKind.RunAway, HasPoint = true, X = 777 } }));
+            raw.Send(rawConn, Protocol.Encode(new Message { Type = MsgType.Command, Command = new CommandMsg { UnitId = "u-linzi", Kind = CommandKind.Move, HasPoint = true, X = 778 } }));
+            Fast(1, host);
+            Check(joined && !hg.Executed.Any(c => c.X == 777) && hg.Executed.Count(c => c.X == 778) == 1, "#342: a host-decided order from a client is not run, even for its own character; its ordinary order is (" + string.Join(",", hg.Executed.Select(c => c.Kind + "/" + c.X).ToArray()) + ")");
             raw.Send(rawConn, new byte[] { 99 }); Fast(2, host);
             Check(joined && !host.Players.Any(p => p.Name == "Raw") && hg.Logs.Any(l => l.StartsWith("Bad network event")), "garbage bytes from a joined player still end that connection (joined first: " + joined + ")");
 
