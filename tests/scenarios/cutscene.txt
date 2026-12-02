@@ -1,6 +1,7 @@
 # Scenario: cutscene (#307, #308) - a cutscene the host's bot starts on purpose: what player 2 sees while it plays
 #   on the host only, the same cutscene on both copies, and the host's refusal of player 2's orders while it plays.
-#   CutsceneCatchUp stays off (cutscene-state says so): a copy that plays it late only logs it.
+#   CutsceneCatchUp stays off in rounds 1-3 (cutscene-state says so): a copy that plays it late only logs it. Round 4
+#   (optional, #364) switches it on for one round on the joined copy only.
 # features: refusals
 # Shortcut: play-cutscene starts a cutscene out of its story place: "pick" takes a short one made only of commands
 #   that move, animate, wait, bark, lock the controls or move the camera, whose units are in the loaded area
@@ -15,7 +16,12 @@
 #   too, both end, and no "still playing here 20 s after the host finished it" line in C's log. Round 3 (#308): while
 #   the host's cutscene locks the controls or holds a party member, C's move is refused with "scripted scene" (a
 #   cutscene that does neither answers "skip:" at "cutscene-state locked"; then only rounds 1-2 count); after it
-#   ends C's move runs. Both copies in step after each round.
+#   ends C's move runs. Round 4 (#364, catch-up on for this round only): C plays it, the host plays it and stops it
+#   at once, so C's is still playing 20 s after the host finished it; "cutscene-catchup done" passes when the
+#   catch-up found it in the game's own list (Game.State.Cutscenes, by blueprint), stopped it and asked for the host's
+#   state (C's log: "catch-up: cutscene '...': stopped 1 of 1"); it fails when it found nothing (the #364 fault) and
+#   answers "skip:" when C's scene ended by itself first (a scene shorter than the wait: rounds 1-3 still count).
+#   Both copies in step after each round.
 H pick mine Linzi|Tartuccio|any owned H
 H assign {mine} C
 wait 2
@@ -46,6 +52,17 @@ retry 90 H cutscene-state none
 C move {mine} -2 0
 wait 3
 expect-instep 30
+C cutscene-catchup on
+C play-cutscene last here
+retry 10 C cutscene-state playing
+H play-cutscene last
+retry 10 H cutscene-state playing
+H cutscene-stop
+retry 45 C cutscene-catchup done
+retry 60 C cutscene-state none
+expect-instep 60
+C cutscene-catchup off
+always C cutscene-catchup off
 always H cutscene-stop all
 always C cutscene-stop all
 always H assign {mine} {mine.owner}
