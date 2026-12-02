@@ -557,6 +557,7 @@ namespace KingmakerCoop
             { "AbilOutcomePrefix", "statdamage" }, { "AbilOutcomePostfix", "statdamage" }, { "StealthTickUnitPrefix", "stealthhost" },
             { "ConfuseTickPrefix", "confusionhost" }, { "ConfuseTickPostfix", "confusionhost" },
             { "PitTickPrefix", "pithost" }, { "PitTickPostfix", "pithost" }, { "PitReflexPrefix", "pithost" }, { "PitClimbPrefix", "pithost" },
+            { "HostlistSkillCheckPostfix", "hostlists" }, { "HostlistTrapPostfix", "hostlists" }, { "HostlistDisarmPrefix", "hostlists" }, { "HostlistDisarmPostfix", "hostlists" },
             { "ClogLogAttackPrefix", "clogquiet" }, { "ClogTextAttackPrefix", "clogquiet" }, { "ClogTextSavePrefix", "clogquiet" },
             { "MirrorAbsorbPrefix", "mirrorhost" },
             { "HealthtrigPrefix", "healthtrig" }, { "HealthtrigPostfix", "healthtrig" }, { "HealthtrigListPrefix", "healthtrig" },

@@ -266,6 +266,18 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// Thread "hostlist" (#388, switch "hostlists", opt-in), checked in 2.1.7b: InteractionSkillCheck.OnInteract(UnitEntityData
+        /// user) (protected override), TrapObjectView.TriggerTrap(UnitEntityData triggeringUnit) (private) and
+        /// TrapObjectView.Interact(UnitEntityData user) (public). Host postfixes only; nothing is skipped.
+        /// </summary>
+        static void InstallHostlistHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "host lists: skill-check objects (a joined copy would not hear what the host's object did)", typeof(Kingmaker.View.MapObjects.InteractionSkillCheck), "OnInteract", new[] { typeof(UnitEntityData) }, "NothingPrefix", false, "HostlistSkillCheckPostfix");
+            Hook(harmony, "host lists: traps going off", typeof(TrapObjectView), "TriggerTrap", new[] { typeof(UnitEntityData) }, "NothingPrefix", false, "HostlistTrapPostfix");
+            Hook(harmony, "host lists: traps disarmed", typeof(TrapObjectView), "Interact", new[] { typeof(UnitEntityData) }, "HostlistDisarmPrefix", false, "HostlistDisarmPostfix");
+        }
+
+        /// <summary>
         /// Step 3 of #41 (switch "clogquiet"): a joined copy's own attack line and floating attack and save texts, rolled
         /// with dice the host ignores, are held back while the host's results arrive. All public in 2.1.7b, parameter
         /// names as in the game: BattleLogManager.HandleAttackHitRoll(RuleAttackRoll rollAttackHit),
@@ -574,6 +586,7 @@ namespace KingmakerCoop
             Safely("InstallConfuseHooks", () => InstallConfuseHooks(harmony));
             Safely("InstallPitHooks", () => InstallPitHooks(harmony));
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
+            Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
             Safely("InstallClogHooks", () => InstallClogHooks(harmony));
             Safely("InstallCopyitemHooks", () => InstallCopyitemHooks(harmony));
             Safely("InstallSpellprepHooks", () => InstallSpellprepHooks(harmony));
@@ -2371,6 +2384,28 @@ namespace KingmakerCoop
             if (host == null) return true;
             __result = host.Value;
             return false;
+        }
+
+        // Thread "hostlist" (#388, switch "hostlists"): host postfixes, each does nothing with the switch off or on a joined copy.
+        static void HostlistSkillCheckPostfix(Kingmaker.View.MapObjects.InteractionSkillCheck __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.HostlistAfterSkillCheck(__instance); } catch (Exception) { }
+        }
+
+        static void HostlistTrapPostfix(TrapObjectView __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.HostlistAfterTrap(__instance); } catch (Exception) { }
+        }
+
+        static void HostlistDisarmPrefix(TrapObjectView __instance, out bool __state)
+        {
+            __state = false;
+            try { __state = __instance != null && __instance.TrapActive; } catch (Exception) { }
+        }
+
+        static void HostlistDisarmPostfix(TrapObjectView __instance, bool __state)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.HostlistAfterDisarm(__instance, __state); } catch (Exception) { }
         }
 
         // Step 3 of #41 (switch "clogquiet"). Display handlers only: holding one back changes no rule. Another mod's

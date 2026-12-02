@@ -1776,6 +1776,7 @@ namespace KingmakerCoop
             if (PitMessage(topic, v, fromPlayer)) return;   // thread "pit" (#262)
             if (BuffparamsMessage(topic, v, fromPlayer)) return;   // #366
             if (HealthtrigMessage(topic, v, fromPlayer)) return;   // #386
+            if (HostlistMessage(topic, v, fromPlayer)) return;   // thread "hostlist" (#388)
             if (CopyitemMessage(topic, v, fromPlayer)) return;   // thread "copyitem" (#90)
             if (ProneMessage(topic, v, fromPlayer)) return;   // part "prone" (#266)
             if (MirrorMessage(topic, v, fromPlayer)) return;   // part "mirror" (#267)
@@ -2772,6 +2773,7 @@ namespace KingmakerCoop
             { string pit = PitBotAction(w, session); if (pit != null) return pit; }   // thread "pit" (#262)
             { string buffparams = BuffparamsBotAction(w, session); if (buffparams != null) return buffparams; }   // #366
             { string healthtrig = HealthtrigBotAction(w, session); if (healthtrig != null) return healthtrig; }   // #386
+            { string hostlist = HostlistBotAction(w, session); if (hostlist != null) return hostlist; }   // thread "hostlist" (#388)
             { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
             { string confuse = ConfuseBotAction(w, session); if (confuse != null) return confuse; }   // thread "confuse" (#218 step 3)
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)

@@ -346,8 +346,8 @@ namespace KingmakerCoop
                 if (_identTimer >= IdentInterval || _identAsked) { _identTimer = 0; HostIdentTick(); }
             }
             else if (Session.Mode != SessionMode.Host) { _objSent.Clear(); _objSentArea = ""; _identSent = ""; }
-            if (Session.Mode == SessionMode.Client && Session.HostDecidesOutcomes && InGame) ClientObjectsTick(dt);
-            else { _hostObj.Clear(); _objPending.Clear(); _hostObjFull = false; _hostObjArea = ""; }
+            if (Session.Mode == SessionMode.Client && Session.HostDecidesOutcomes && InGame) { ClientObjectsTick(dt); HostlistTick(); }
+            else { _hostObj.Clear(); _objPending.Clear(); _hostObjFull = false; _hostObjArea = ""; if (Session.Mode != SessionMode.Client) _hostlistAsk.Forget(); }
         }
 
         void HostObjectsTick(float dt)
@@ -362,8 +362,9 @@ namespace KingmakerCoop
             var send = new Dictionary<string, string>();
             foreach (MapObjectEntityData d in Game.Instance.State.MapObjects)
             {
-                if (d == null || !d.IsInGame || string.IsNullOrEmpty(d.UniqueId) || d.UniqueId.StartsWith("_")) continue;
-                string s = ObjectState(d);
+                if (d == null || string.IsNullOrEmpty(d.UniqueId) || d.UniqueId.StartsWith("_")) continue;
+                if (!d.IsInGame && !HostlistOn) continue;
+                string s = d.IsInGame ? ObjectState(d) : Hostlist.HiddenState;   // #388 ("hostlists"): hidden by a script (HideMapObject)
                 if (s == null) continue;
                 string last;
                 if (!_objSent.TryGetValue(d.UniqueId, out last)) last = "-";
@@ -480,6 +481,7 @@ namespace KingmakerCoop
             ApplyingRemote = true;
             try
             {
+                if (HostlistApplyInGame(d, state)) return true;   // #388 ("hostlists"): shown or hidden as on the host
                 string head = parts[0];
                 if (head.IndexOf('p') >= 0 && !d.IsPerceptionCheckPassed)
                 {
