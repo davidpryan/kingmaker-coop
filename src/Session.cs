@@ -7989,6 +7989,8 @@ namespace KingmakerCoop
         public const string HostGameOver = "hostgameover";
         /// <summary>Issue #372: a joined copy runs no quest deadlines of its own; the host's quest states and save decide. Opt-in.</summary>
         public const string QuestClock = "questclock";
+        /// <summary>Issue #375: story yes/no message boxes are answered by the host; a joined copy follows. Opt-in.</summary>
+        public const string StoryBox = "storybox";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -8072,6 +8074,7 @@ namespace KingmakerCoop
             O(HealthTrig, "Health and damage triggers from the host", "client", "when a health or damage trigger fires on the host (a boss below half health calls a second wave, plays a cutscene or turns; a breakable wall gives way), your copy runs the same trigger's actions once, as the game does on the host (your copy never sees these triggers fire itself, because the host deals the damage); off: they happen on the host only and your copy logs each one once; never run in the game yet"),
             O(RoundsaveHost, "Host rolls per-round saves", "client", "your copy rolls no save of its own for conditions that end on a save each round (Hold Person) or kill on a failed one; the host's result reaches you with its corrections, so a held unit stays held on your screen until the host's save frees it; off: your copy rolls its own each round against the wrong DC and the unit flickers free; never run in the game yet"),
             O(QuestClock, "Quest deadlines from the host", "client", "your copy runs no quest deadlines of its own (an objective failing when its days run out, a timed story trigger): the host's copy runs them, its quest states are copied in place and the rest comes with its save; off: each copy runs its own deadlines on its own clock (one can fail on your copy only); never run in the game yet"),
+            O(StoryBox, "Story questions answered by the host", "both", "a story question in a message box (a yes/no box from a conversation, cutscene or area script, the kingdom's 'spend time' box) is answered by the host: your copy shows the question as a line and does what the host chose when its answer comes; needs it on on both copies; off: each player answers their own box and each copy runs its own branch (the kingdom's 'spend time' answer never runs a kingdom day on your copy either way); never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);

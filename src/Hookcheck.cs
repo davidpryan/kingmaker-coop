@@ -562,6 +562,7 @@ namespace KingmakerCoop
             { "HealthtrigPrefix", "healthtrig" }, { "HealthtrigPostfix", "healthtrig" }, { "HealthtrigListPrefix", "healthtrig" },
             { "RoundsaveStatusPrefix", "roundsavehost" }, { "RoundsaveDiePrefix", "roundsavehost" },
             { "QuestTickPrefix", "questclock" }, { "QuestTickPostfix", "questclock" }, { "QuestFailPostfix", "questclock" }, { "GameOverActionPrefix", "hostgameover" },
+            { "StoryBoxDialogPrefix", "storybox" }, { "StoryBoxMessagePrefix", "storybox" }, { "StoryBoxKingdomPrefix", "storybox" }, { "StoryBoxActionPostfix", "storybox" }, { "StoryBoxShowPrefix", "storybox" },
             { "TravelsaveLoadAreaPrefix", "travelsave" }, { "TravelsaveAreaCompletePrefix", "travelsave" },
             { "StashTransferPrefix", "stash" }, { "StashTransferPostfix", "stash" },
             { "AutonomyModeTickPrefix", "autonomy" }, { "AutonomyModeTickPostfix", "autonomy" }, { "AutonomyActionsPrefix", "autonomy" }, { "AutonomyActionsPostfix", "autonomy" },
