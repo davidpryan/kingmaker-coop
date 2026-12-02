@@ -1,0 +1,51 @@
+# Scenario: cutscene (#307, #308) - a cutscene the host's bot starts on purpose: what player 2 sees while it plays
+#   on the host only, the same cutscene on both copies, and the host's refusal of player 2's orders while it plays.
+#   CutsceneCatchUp stays off (cutscene-state says so): a copy that plays it late only logs it.
+# features: refusals
+# Shortcut: play-cutscene starts a cutscene out of its story place: "pick" takes a short one made only of commands
+#   that move, animate, wait, bark, lock the controls or move the camera, whose units are in the loaded area
+#   (H list-cutscenes all shows them and why the others are left out). A difference seen only after this shortcut
+#   must be checked against a cutscene the story starts before it is called a co-op bug.
+# Needs: any save outside combat in an area in the normal mode (the early Oleg's save), loaded by both copies. No
+#   lasting state changes (no game actions, conversations, time skips or teleports are played), so no backup is
+#   made. A cutscene that does not end is stopped on both copies by the "always" lines, which also clear a lock left
+#   behind. With no playable cutscene in the area, play-cutscene answers "skip:" and the rest is skipped.
+# Passing: every step PASS. Round 1 (host only): H plays, C has nothing playing and names the host's cutscene "not
+#   playing here", C's cutscene-last names it "announced by the host"; the host's ends. Round 2 (both): C plays it
+#   too, both end, and no "still playing here 20 s after the host finished it" line in C's log. Round 3 (#308): while
+#   the host's cutscene locks the controls or holds a party member, C's move is refused with "scripted scene" (a
+#   cutscene that does neither answers "skip:" at "cutscene-state locked"; then only rounds 1-2 count); after it
+#   ends C's move runs. Both copies in step after each round.
+H pick mine Linzi|Tartuccio|any owned H
+H assign {mine} C
+wait 2
+H list-cutscenes
+H play-cutscene pick
+retry 10 H cutscene-state playing
+wait 2
+C cutscene-state none
+C cutscene-last
+retry 90 H cutscene-state none
+wait 3
+C cutscene-state
+expect-instep 30
+C play-cutscene last here
+H play-cutscene last
+retry 10 H cutscene-state playing
+C cutscene-state
+retry 90 H cutscene-state none
+retry 60 C cutscene-state none
+wait 25
+expect-instep 30
+H play-cutscene last
+retry 15 H cutscene-state locked
+C move {mine} 2 0
+wait 3
+C refused scripted scene
+retry 90 H cutscene-state none
+C move {mine} -2 0
+wait 3
+expect-instep 30
+always H cutscene-stop all
+always C cutscene-stop all
+always H assign {mine} {mine.owner}
