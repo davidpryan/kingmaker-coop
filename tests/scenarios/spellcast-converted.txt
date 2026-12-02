@@ -2,6 +2,8 @@
 #   in place of a prepared spell, a druid's summon) is cast on the host as the same conversion and spends the same
 #   prepared slot.
 # features: spellcast
+# shortcuts (#354 A): backup-save, recruit (a cleric joins when neither is there: the game's own Recruit action),
+#   recruit-undo at the end (the recruit goes to the reserve; `H backup-load spellcastconv` goes back fully).
 # Needs: a save where the party member the "pick" line names (#253: the scenario gives it to the joined player first and back to its owner at the end, also when a step skips the rest) has a spellbook that offers spontaneous
 #   conversions (cleric, druid, ...) with a spell prepared and not spent. Change the pick line to that member (name or index, alternatives with |) and "Cure" to
 #   a part of the converted spell's blueprint name (it must be castable on oneself or, with an enemy near, on an
@@ -13,7 +15,10 @@
 #   spontaneous conversion was rebuilt from this copy's own spell or ability" once, the client's "Co-op: casts made
 #   from another spell or ability (variants, spontaneous conversions) name their source to the other copies" once.
 #   A line "Co-op: spell cast: ... was not done on this copy: <reason>" in the host's log is a failure to look at.
-H pick caster 1
+H backup-save spellcastconv
+H recruit Tristian|Harrim prepared
+retry 120 C party-has Tristian|Harrim
+H pick caster Tristian|Harrim
 H assign {caster} C
 wait 2
 H spell-slots {caster}
@@ -26,3 +31,4 @@ C spell-slots {caster}
 expect-same slots
 expect-instep 20
 always H assign {caster} {caster.owner}
+always H recruit-undo

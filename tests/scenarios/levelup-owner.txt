@@ -1,0 +1,50 @@
+# Scenario: levelup-owner (issue #309; #354 A) - player 2's level-up of the host's character is refused by the host
+#   (player 2 sees why and gets the host's save); player 2's level-up of an own character is taken; the host's
+#   level-up of player 2's character is applied there with a line on player 2's screen.
+# shortcuts (#354 A): backup-save; "level-up <member> xp" (the party gets the experience the game asks for the next
+#   level) and "H handoff" (the experience reaches player 2 with the host's save); "level-up <member> window" (the
+#   level-up through LevelUpController.Commit(), the level-up window's confirm, so the mod's relay and #309's owner
+#   check see it; the window itself is not drawn); refusals-mark / refusals-new (lines on player 2's screen).
+# Changes levels for good: `H backup-load levelupowner` goes back. The member given to player 2 goes back at the end.
+# Needs: two party members out of combat below level 20 (the early save: the main character and Linzi or Tartuccio).
+#   Switch "Show refusals on screen" on (default) on player 2's copy.
+# Passing: every step PASS. After player 2's level-up of {mine} the level lines agree with the host's level unchanged
+#   (player 2 loaded the host's save) and one refusal line was shown; after player 2's level-up of {theirs} both
+#   copies show the new level and no save was loaded; after the host's level-up of {theirs} both copies agree again
+#   and one more line was shown. The host's log has "Level-up of <name> to <n> from <player>: refused, it belongs to
+#   <host>; only they can level it up" once and "... applied" once.
+H backup-save levelupowner
+H pick theirs Linzi|Tartuccio|any owned H
+H assign {theirs} C
+H pick mine any owned H
+wait 2
+H level-up {theirs} xp
+H level-up {mine} xp
+H handoff
+retry 120 C level-ready {theirs}
+retry 60 C level-ready {mine}
+C refusals-mark
+H level-print {mine}
+C level-print {mine}
+expect-same level 3
+C level-up {mine} window
+wait 10
+retry 60 C refusals-new 1
+H level-print {mine}
+C level-print {mine}
+expect-same level 3
+retry 120 C level-ready {theirs}
+C level-up {theirs} window
+wait 8
+H level-print {theirs}
+C level-print {theirs}
+expect-same level 3
+C refusals-mark
+H level-up {theirs} window
+wait 8
+retry 30 C refusals-new 1
+H level-print {theirs}
+C level-print {theirs}
+expect-same level 3
+expect-instep 30
+always H assign {theirs} {theirs.owner}

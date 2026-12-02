@@ -2,6 +2,8 @@
 #   character is sent to the host as the spellbook's whole prepared table; the host prepares its copy the same way,
 #   and the preparation is still there after a rest and the save the host sends after it.
 # features: spellprep, spellprepfix
+# shortcuts (#354 A): backup-save, recruit (when no companion who prepares spells is there, one joins: the game's own
+#   Recruit action), recruit-undo at the end (the recruit goes to the reserve; `H backup-load spellprep` goes back fully).
 # Needs: a save where the party member the "pick" line names (#253: the scenario gives it to the joined player first and back to its owner at the end, also when a step skips the rest) PREPARES spells (wizard, cleric, druid,
 #   ranger, paladin, magus, alchemist), knows a spell with "a" in its blueprint name and has a free slot of that
 #   spell's level; out of combat. Change the pick line to that member (name or index, alternatives with |) and "a" to a part of the spell's blueprint name. The
@@ -17,7 +19,10 @@
 #   to the host", the host's "Co-op: spellprep: <name> <book>: 1 slot(s) differ (first: ...)" and "... prepared as
 #   player N has it: 1 change(s) made, 0 not possible, 0 slot(s) still differ".
 # The rest moves the game's clock (and the host sends a save); the memorize is undone by the forget at the end.
-H pick caster 1
+H backup-save spellprep
+H recruit Tristian|Harrim|Octavia|Regongar prepared
+retry 120 C party-has Tristian|Harrim|Octavia|Regongar
+H pick caster Tristian|Harrim|Octavia|Regongar
 H assign {caster} C
 wait 2
 C prep-need {caster}
@@ -46,3 +51,4 @@ C prep-print {caster}
 expect-same prep
 expect-instep 20
 always H assign {caster} {caster.owner}
+always H recruit-undo

@@ -2915,6 +2915,7 @@ namespace KingmakerCoop
             { string botfill = BotfillAction(w, session); if (botfill != null) return botfill; }   // thread "botfill" (#142)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string botkingdom = BotKingdomAction(w, session); if (botkingdom != null) return botkingdom; }   // #354 C: kingdom shortcuts
+            { string botparty = BotPartyAction(w, session); if (botparty != null) return botparty; }   // part "botparty" (#354 A: companions, party, xp, mercenary trace)
             { string lootwin = BotLootwin(w); if (lootwin != null) return lootwin; }
             { string itemstate = BotItemstate(w); if (itemstate != null) return itemstate; }
             { string statehash = BotStatehash(w, session); if (statehash != null) return statehash; }

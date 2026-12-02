@@ -1,0 +1,51 @@
+# Scenario: party-change (issues #310 and #311; #354 A) - a companion recruited on the host reaches player 2 with the
+#   host's save and belongs to the host; the party-select screen the story opens appears on both copies, a pick
+#   player 2 confirms while the host's screen is open is not taken, and one confirmed while the host's is closed is.
+# shortcuts (#354 A): backup-save; recruit (the game's own Recruit action; a companion the game has not made yet is
+#   first made as Owlcat's recruit-companion cheat does); party-screen (the game's own ShowPartySelection action,
+#   which the story runs at Oleg's; toggle and go are the screen's own SwitchCharacter and confirm); recruit-undo.
+#   A shortcut skips the story's set-up: a difference seen only here is checked against a real later save before it
+#   is called a co-op bug.
+# Changes the party: the recruit ends in the reserve (recruit-undo, also after a skip); `H backup-load partychange`
+#   goes back fully. Not covered yet: a recruit into a full party (the game itself opens the party screen then:
+#   recruit until six are in the party, then once more) and #311's lines (not built).
+# Needs: a save out of combat with fewer than six in the party and one of the recruit line's companions not in it
+#   (the early save: any of them). Without one, recruit answers "skip: ..." and the rest is SKIPped, not failed.
+# Passing: every step PASS. The party lines agree after the recruit (the newcomer on both, in the party), after the
+#   race (the host's party stands: the newcomer still in it) and after player 2's own pick (the newcomer in the
+#   reserve on both). "pick newcomer ... owned H" is #311's first half (a newcomer belongs to the host): if it SKIPs, the newcomer
+#   went to player 2 (or another player), which is worth a look. The
+#   host's log has "Co-op: party chosen by <player> not taken: the host has the party screen open itself" and then
+#   "... taken: ...".
+H backup-save partychange
+H companions
+H recruit Amiri|Valerie|Ekundayo|Jaethal|Harrim any
+retry 120 C party-has Amiri|Valerie|Ekundayo|Jaethal|Harrim
+H pick newcomer Amiri|Valerie|Ekundayo|Jaethal|Harrim owned H
+H party-print
+C party-print
+expect-same party 3
+H party-screen open
+C party-screen open
+H party-screen state
+C party-screen state
+C party-screen toggle {newcomer}
+C party-screen go
+wait 10
+H party-screen close
+C party-screen state
+H party-print
+C party-print
+expect-same party 3
+wait 3
+C party-screen open
+C party-screen toggle {newcomer}
+C party-screen go
+wait 10
+H party-print
+C party-print
+expect-same party 3
+expect-instep 30
+always H party-screen close
+always C party-screen close
+always H recruit-undo
