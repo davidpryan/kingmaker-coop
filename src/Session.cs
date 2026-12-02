@@ -700,6 +700,7 @@ namespace KingmakerCoop
 
         public void Update(float dt)
         {
+            try { SleepTick(dt); } catch (Exception) { }   // #391: first, so a loss found in this frame knows the copy was away
             try { RescueTick(dt); } catch (Exception ex) { _rescuePending = false; _rescueSaving = false; _game.Log("Co-op: rescue save step failed: " + ex.Message); }   // #24: offline too
             if (Mode == SessionMode.Offline || _net == null)
             {
@@ -859,7 +860,8 @@ namespace KingmakerCoop
         //         "Co-op: the host's save loaded in <s> s (<s> s from its first piece to back in the game)".
         // No player names are added (#79): the host names the player by id.
 
-        /// <summary>Tests: the wall clock in seconds that times save handoffs (null: a stopwatch).</summary>
+        /// <summary>Tests: the wall clock in seconds that times save handoffs and tells a copy that slept (#391) (null: a stopwatch,
+        /// real time like the transports' own timers).</summary>
         public Func<double> TransferClock;
         static readonly System.Diagnostics.Stopwatch _transferWatch = System.Diagnostics.Stopwatch.StartNew();
         double TransferWall() { Func<double> c = TransferClock; try { if (c != null) return c(); } catch (Exception) { } return _transferWatch.Elapsed.TotalSeconds; }
@@ -4211,6 +4213,8 @@ namespace KingmakerCoop
             StopFor(clean ? "the host left the session" : "lost the host: " + why);   // no more corrections; every order runs here again; the goodbye tells a host that is still there
             LeaveNotice = (clean
                     ? "The host left the session" + (string.IsNullOrEmpty(why) ? "" : " (" + why + ")")
+                    : HostLostAfterSleep   // #391: the host is most likely fine; this copy was away
+                    ? "This computer was asleep or stalled for " + AwaySpan(SleptForSeconds) + " and lost the connection to the host meanwhile — " + (retry ? "reconnecting" : "cannot reconnect automatically; press Rejoin")
                     : "Lost connection to the host — " + (retry ? "trying to reconnect" : "cannot reconnect automatically") + " (" + why + ")")
                 + ". Your characters are under your control again; you can keep playing or save."
                 + (clean && _rejoinFactory != null ? " Press Rejoin when the host is back." : "");
@@ -4278,16 +4282,57 @@ namespace KingmakerCoop
         /// <summary>True while a rescue save is waiting for a quiet moment or being written.</summary>
         public bool RescueBusy { get { return _rescuePending || _rescueSaving; } }
         double _lastCheckAt = -1000, _rescueElapsed, _rescueStartedAfter, _rescueRetryAt;
+        double _lastCheckWall = -1e9;   // #391: real time of the last state check
+
+        // ---------------------------------------------------------------- #391: a copy that slept is not a host that crashed
+        /// <summary>A frame whose real time exceeds its (capped) dt by more than this counts as "this copy was away".</summary>
+        public double SleptGapSeconds = 30;
+        /// <summary>A host loss seen within this many real seconds after such a frame is put down to the sleep.</summary>
+        public double SleptGraceSeconds = 60;
+        /// <summary>Real seconds of the newest gap (0: none seen), and whether the last host loss came just after one.</summary>
+        public double SleptForSeconds { get; private set; }
+        public bool HostLostAfterSleep { get; private set; }
+        double _lastUpdateWall = -1, _wokeAtWall = -1e9;
+
+        static string AwaySpan(double secs) { int s = (int)Math.Round(secs); return s >= 120 ? (s / 60) + " min" : s + " s"; }
+
+        /// <summary>Every frame: compare the frame's dt with the real time since the last frame (#391). Main caps dt at one
+        /// second, so a laptop that slept for ten minutes sees one frame of one second; the transports time out in real time.</summary>
+        void SleepTick(float dt)
+        {
+            double wall = TransferWall();
+            double last = _lastUpdateWall;
+            _lastUpdateWall = wall;
+            if (last < 0) return;
+            double gap = wall - last;
+            if (gap - dt <= SleptGapSeconds) return;
+#if COOP_MUT
+            if (Mut.On("slept_copy_not_noticed")) return;
+#endif
+            SleptForSeconds = gap; _wokeAtWall = wall;
+            _game.Log("Co-op: this copy was away for " + AwaySpan(gap) + " (the computer slept or the game stalled); session timers missed that time");
+        }
         bool _rescuePending, _rescueSaving;
 
         void NoteHostLost(bool clean)
         {
+            HostLostAfterSleep = false;
             if (clean || !_welcomed) return;   // a goodbye is not a crash; a copy that was never let in has nothing in step
             HostLostAt = _now;
-            HostLostInStep = _lastDiffCount >= 0 && _now - _lastCheckAt <= RescueCheckMaxAgeSeconds && (_lastDiffCount == 0 || _lastPersistent == 0)
+            // #391: the check's age in session time and in real time, whichever is longer (the session clock counts at most
+            // one second a frame; tests run it faster than real time). A copy that was just away (asleep, stalled) lost the
+            // host because it slept, not because the host crashed, and its state is stale: never in step.
+            double wall = TransferWall();
+            double checkAge = Math.Max(_now - _lastCheckAt, wall - _lastCheckWall);
+#if COOP_MUT
+            if (Mut.On("rescue_check_age_session_only")) checkAge = _now - _lastCheckAt;
+#endif
+            HostLostAfterSleep = SleptForSeconds > 0 && wall - _wokeAtWall <= SleptGraceSeconds;
+            HostLostInStep = !HostLostAfterSleep && _lastDiffCount >= 0 && checkAge <= RescueCheckMaxAgeSeconds && (_lastDiffCount == 0 || _lastPersistent == 0)
                 && _incomingSave == null && !_loadingHostSave && !AreaMismatch;
             if (_rescueSaving) return;   // one is being written already
             _rescuePending = false; RescueNotice = "";
+            if (HostLostAfterSleep) { _game.Log("Co-op: the host was lost just after this copy was away for " + AwaySpan(SleptForSeconds) + " (asleep or stalled); this copy's state is stale, so no rescue save is made"); return; }
             if (!FeatureSwitches.On(FeatureSwitches.Rescue) || !(_game is IRecoverGame)) return;
             if (!HostLostInStep) { _game.Log("Co-op: the host was lost while this copy was not known to be in step; no rescue save is made"); return; }
             _rescuePending = true; _rescueElapsed = 0; _rescueRetryAt = 0;
@@ -5498,6 +5543,7 @@ namespace KingmakerCoop
             var keys = differences.Select(KeyOf).Distinct().ToList();
             _lastDiffCount = keys.Count;
             _lastCheckAt = _now;   // #24
+            _lastCheckWall = TransferWall();   // #391
             foreach (string k in _keyStreak.Keys.ToList()) if (!keys.Contains(k)) _keyStreak.Remove(k);
             foreach (string k in keys) { int n; _keyStreak.TryGetValue(k, out n); _keyStreak[k] = n + 1; }
             _lastPersistent = keys.Count(k => _keyStreak[k] >= 2);
