@@ -1,0 +1,36 @@
+# Scenario: save-load-cross - a player loading while the host's game saves (#354 F, #331): (1) the host's own
+#   quicksave starts while player 2 is loading the host's handoff save; (2) player 2 asks for the host's save while
+#   the host's own quicksave is running.
+# features: pauseload, savehold
+# Shortcuts: none (game saves started with the game's own call, Game.MakeQuickSave). Needs: any save in the normal
+#   mode, outside combat (the Oleg's Trading Post save does). Lasting state: two more quicksaves in the host's test
+#   save folder; the character is given back at the end.
+# How it runs: (1) the host arms its quicksave to start as soon as a player is loading, then asks for a handoff;
+#   the bot holds its steps while the save is sent and loaded. (2) the host arms a quicksave 2 s ahead and player 2
+#   asks for the host's save 3 s ahead ("later": the host's bot holds its steps while its game saves, so the ask is
+#   timed on player 2's copy). The host's co-op save for that ask waits until the game's save is done (it needs a
+#   quiet moment), and player 2 then loads it.
+# Passing: every step PASS: each game-save-report says the game's save process ran ("tagged") and, for (1), that
+#   it started while a player was loading; both copies are in step afterwards and nobody is left paused.
+#   "retry 240 ... game-save-report" FAILs with "no player started loading" if the handoff was loaded before the
+#   tick saw it (a fast load): then the save in (1) did not overlap a load, and the line says so.
+H pick mine este|0 owned H
+H assign {mine} C
+wait 2
+expect-instep 30
+H game-save quick when-loading
+H handoff
+wait 45
+retry 240 H game-save-report tagged
+expect-instep 60
+H lanes-expect-paused off
+H game-save quick 2
+C later 3 recover-ask-save
+wait 50
+retry 120 H game-save-report tagged
+retry 30 C later-report
+expect-instep 60
+H lanes-expect-paused off
+C lanes-expect-paused off
+C recover-stats
+always H assign {mine} {mine.owner}
