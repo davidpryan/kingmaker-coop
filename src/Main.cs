@@ -273,6 +273,17 @@ namespace KingmakerCoop
             Hook(harmony, "mirror images (each copy will pop its own on every attack)", typeof(Kingmaker.UnitLogic.Parts.UnitPartMirrorImage), "TryAbsorbHit", new[] { typeof(bool) }, "MirrorAbsorbPrefix");
         }
 
+        /// <summary>
+        /// Part "roundsave" (#365, switch "roundsavehost"): a joined copy rolls no per-round save of its own for units the
+        /// host's corrections cover. Both public virtual, no parameters, declared on the type (2.1.7b):
+        /// BuffStatusCondition.OnNewRound() and BuffSaveOrDieEachRound.OnNewRound(). Nothing else hooks them.
+        /// </summary>
+        static void InstallRoundsaveHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "per-round saves of conditions (each copy will roll its own, against DC 11 once the host's buff is copied)", typeof(Kingmaker.Designers.Mechanics.Buffs.BuffStatusCondition), "OnNewRound", new Type[0], "RoundsaveStatusPrefix");
+            Hook(harmony, "per-round save-or-die (each copy will roll its own and kill on its own)", typeof(Kingmaker.Designers.Mechanics.Buffs.BuffSaveOrDieEachRound), "OnNewRound", new Type[0], "RoundsaveDiePrefix");
+        }
+
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
         static void InstallSeenHooks(HarmonyInstance harmony)
         {
@@ -469,8 +480,10 @@ namespace KingmakerCoop
             _session = new Session(_bridge);
             _bridge.Session = _session;
             _session.PartyMemoryFolder = modEntry.Path; _session.CampaignId = GameBridge.CampaignIdOrNull;   // #21
+            _session.FreeMbOf = GameBridge.FreeMbOf;   // #398
             _bridge.SwitchesStart(System.IO.Path.Combine(modEntry.Path, "switches.txt"));   // thread "switches": read before any hook can run
             _bridge.BlackboxStart(modEntry.Path);   // thread "blackbox": session recordings in logs/recordings
+            GameBridge.LogPruneStart();   // #392: old logs, bundles and reports out of logs/, on a worker thread
             GameBridge.GuardSetup(modEntry.Path, _session, text => UmmLog(modEntry, text));
             GameBridge.HookcheckStart(modEntry.Path, text => _bridge.Log(text));   // thread "hookcheck": before any hook, after the switches
             _saveFolderDone = false; GameBridge.SaveFolderOverride = null;
@@ -522,6 +535,7 @@ namespace KingmakerCoop
             Safely("InstallAutopauseHooks", () => InstallAutopauseHooks(harmony));
             Safely("InstallProneHooks", () => InstallProneHooks(harmony));
             Safely("InstallMirrorHooks", () => InstallMirrorHooks(harmony));
+            Safely("InstallRoundsaveHooks", () => InstallRoundsaveHooks(harmony));
 #endif
             Safely("InstallNetHooks", () => InstallNetHooks(harmony));
             Safely("InstallLeaveHooks", () => InstallLeaveHooks(harmony));
@@ -860,6 +874,7 @@ namespace KingmakerCoop
                 if (GUILayout.Button("Out of step? Ask the host for a fresh save", GUILayout.Width(300))) _session.RequestResync(false, true);   // by hand (#112)
             }
             if (!string.IsNullOrEmpty(_session.SaveNotice)) GUILayout.Label(_session.SaveNotice);
+            if (_session.DiskNotice != "" && _session.DiskNotice != _session.SaveNotice) GUILayout.Label(_session.DiskNotice);   // #398
             if (_bridge != null && _bridge.StashStatusLine != "") GUILayout.Label(_bridge.StashStatusLine);
             RecoverGUI();
             LanesGUI();
@@ -1032,7 +1047,8 @@ namespace KingmakerCoop
             {
                 string file = System.IO.Path.Combine(_mod.Path, "keep-coop-saves.txt");
                 int keep;
-                if (System.IO.File.Exists(file) && int.TryParse(System.IO.File.ReadAllText(file).Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out keep) && keep >= 1 && keep <= 100)
+                string kept = SafeFile.Read(file);   // #395
+                if (kept != null && int.TryParse(kept.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out keep) && keep >= 1 && keep <= 100)
                     GameBridge.KeepCoopSaves = keep;
             }
             catch (Exception ex) { UmmLog(_mod, "Could not read keep-coop-saves.txt: " + ex.Message); }
@@ -1068,14 +1084,18 @@ namespace KingmakerCoop
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Save my logs", GUILayout.Width(240)))
             {
-                string about = "Kingmaker Co-op logs, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " (" + Logfile.ZoneText(DateTimeOffset.Now) + ")" + Environment.NewLine
-                    + "Mod " + _mod.Info.Version + ", Unity " + Application.unityVersion + ", " + SystemInfo.operatingSystem + Environment.NewLine
-                    + "Session: " + _session.Mode + " - " + _session.Status + Environment.NewLine
-                    + "Notice: " + _session.LeaveNotice + Environment.NewLine
-                    + "Hooks " + _hooksInstalled + "/" + _hooksWanted + (_hookErrors.Count > 0 ? "; failed: " + string.Join("; ", _hookErrors.ToArray()) : "") + Environment.NewLine
-                    + "Feature switches: " + FeatureSwitches.Summary() + Environment.NewLine + "  " + FeatureSwitches.List() + Environment.NewLine
-                    + GameBridge.FramecostReport();
-                _bridge.SaveLogs(about);
+                try   // #393: a failure here is reported in the log, never in the player's way
+                {
+                    string about = "Kingmaker Co-op logs, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " (" + Logfile.ZoneText(DateTimeOffset.Now) + ")" + Environment.NewLine
+                        + "Mod " + _mod.Info.Version + ", Unity " + Application.unityVersion + ", " + SystemInfo.operatingSystem + Environment.NewLine
+                        + "Session: " + _session.Mode + " - " + _session.Status + Environment.NewLine
+                        + "Notice: " + _session.LeaveNotice + Environment.NewLine
+                        + "Hooks " + _hooksInstalled + "/" + _hooksWanted + (_hookErrors.Count > 0 ? "; failed: " + string.Join("; ", _hookErrors.ToArray()) : "") + Environment.NewLine
+                        + "Feature switches: " + FeatureSwitches.Summary() + Environment.NewLine + "  " + FeatureSwitches.List() + Environment.NewLine
+                        + GameBridge.FramecostReport();
+                    _bridge.SaveLogs(about);
+                }
+                catch (Exception ex) { _bridge.Log("Co-op: Save my logs failed: " + ex.Message); }
             }
             string saved = _bridge.LogBundleResult;
             GUILayout.Label(saved == "" ? "Puts the game's, the mod manager's and this mod's logs into one zip (no saves)." : "Logs: " + saved);
@@ -1093,7 +1113,7 @@ namespace KingmakerCoop
                     if (int.TryParse(text.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out keep) && keep >= 1 && keep <= 100 && keep != GameBridge.KeepCoopSaves)
                     {
                         GameBridge.KeepCoopSaves = keep;
-                        try { System.IO.File.WriteAllText(System.IO.Path.Combine(_mod.Path, "keep-coop-saves.txt"), keep.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+                        try { SafeFile.Write(System.IO.Path.Combine(_mod.Path, "keep-coop-saves.txt"), keep.ToString(System.Globalization.CultureInfo.InvariantCulture)); }   // #395
                         catch (Exception ex) { _bridge.Log("Could not write keep-coop-saves.txt: " + ex.Message); }
                     }
                 }
@@ -2085,6 +2105,30 @@ namespace KingmakerCoop
             GameBridge.ProneSkipped++;
             return false;
         }
+
+#if !COOP_STUBS
+        // Part "roundsave" (#365): the joined copy's own round save is skipped; the host's result comes with its corrections.
+        static bool RoundsaveStatusPrefix(Kingmaker.Designers.Mechanics.Buffs.BuffStatusCondition __instance)
+        {
+            try
+            {
+                if (!__instance.SaveEachRound) return true;   // nothing is rolled then
+                var owner = __instance.Owner;
+                return !GameBridge.RoundsaveLeftToHost(Roundsave.Kind.StatusCondition, true, owner != null && owner.Unit != null ? owner.Unit.UniqueId : null);
+            }
+            catch (Exception) { return true; }
+        }
+
+        static bool RoundsaveDiePrefix(Kingmaker.Designers.Mechanics.Buffs.BuffSaveOrDieEachRound __instance)
+        {
+            try
+            {
+                var owner = __instance.Owner;
+                return !GameBridge.RoundsaveLeftToHost(Roundsave.Kind.SaveOrDie, false, owner != null && owner.Unit != null ? owner.Unit.UniqueId : null);
+            }
+            catch (Exception) { return true; }
+        }
+#endif
 
         // Part "mirror" (#267): 0 is "no image hit" (RuleAttackRoll.OnTrigger tests HitMirrorImageIndex > 0).
         static bool MirrorAbsorbPrefix(ref int __result)

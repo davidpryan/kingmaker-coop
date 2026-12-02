@@ -405,6 +405,8 @@ namespace KingmakerCoop
         public static long MaxTicks(int slot) { return slot >= 0 && slot < MaxSlots ? _max[slot] : 0; }
         public static long Over(int slot, int ms) { return slot < 0 || slot >= MaxSlots ? 0 : ms >= 16 ? _over16[slot] : ms >= 4 ? _over4[slot] : _over1[slot]; }
         public static long WorstFrameTicks { get { return _worstFrame; } }
+        /// <summary>Frames since start or Reset whose mod time was over 1, 4 or 16 ms (the same counts as the report's "frames over 1/4/16 ms").</summary>
+        public static long FramesOver(int ms) { return ms >= 16 ? _framesOver16 : ms >= 4 ? _framesOver4 : _framesOver1; }
         public static string WorstFramePart { get { return Name(_worstFramePart); } }
         /// <summary>#156: the worst frame in play (true) or around loads (false) since start or Reset, its largest part, and whether the collector ran in it.</summary>
         public static long WorstTicks(bool inPlay) { return _worst2[inPlay ? 0 : 1]; }
