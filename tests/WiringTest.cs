@@ -871,9 +871,9 @@ static class WiringTest
         new[] { "GameBridge.Autonomy.cs", "void AutonomyWrite(", "LogScrub.Clean(" },
         new[] { "GameBridge.StateHash.cs", "void ShWriteFile(", "LogScrub.Clean(" },
         new[] { "GameBridge.Precheck.cs", "void PrecheckFinished(", "LogScrub.Clean(" },
-        new[] { "GameBridge.Leave.cs", "static string WriteLogBundle(", "LogScrub.ForBundle(" },
-        new[] { "GameBridge.Leave.cs", "static string WriteLogBundle(", "LogScrub.Clean(notes" },
-        new[] { "GameBridge.Leave.cs", "public void SaveLogs(", "LogScrub.AboutNote()" },
+        new[] { "GameBridge.Leave.cs", "static string WriteLogBundle(", "LogBundle.Write(" },
+        new[] { "GameBridge.Leave.cs", "static string WriteLogBundle(", "LogScrub.Clean)" },   // #393: LogBundle cleans every text copy and about.txt with it (LogBundleTest)
+        new[] { "GameBridge.Leave.cs", "void SaveLogsStart(", "LogScrub.AboutNote()" },
         new[] { "Main.cs", "static bool Load(", "LogScrub.SetHome(" },
         new[] { "Main.cs", "static void TrySteam(", "LogScrub.Learn(_name" },
     };
