@@ -2,6 +2,34 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-12-01 (21:20–23:40) — shortcuts to untested parts, two-account Steam preparation, cloud safety
+
+Nothing here has run in the game; fake-game tests only. Tracking issue #354 lists the areas.
+
+**Bot shortcuts and scenarios from the early save** (each area in its own `GameBridge.Bot<Area>.cs`):
+companions, party screen, level-ups, mercenary trace, and casters recruited for player 2 so the six spell scenarios
+stop skipping (#363); world map, roads, locations, camping, camp jobs, rest encounters (#359); a working kingdom —
+advisors, events, region claims, building, kingdom days — and a kingdom-day scenario (#356); cutscenes, book events
+with the choose-character step, chapter screens (#362); prone, confusion, pit, mirror image, stealth scenarios that
+bring their own enemies and spells (#357); the game's own quicksave/autosave, a load during a host save, the rescue
+save (#360). Shortcuts skip story set-up: a difference seen only after one must be checked on a real later save.
+
+**Two Steam accounts on one Mac:** the bot's Steam mode (#358: `autotest/steam.txt`, host opens a real lobby, the
+other copy joins; joinask/steam-state/steam-drop-lobby/set-name actions; scenarios steam-join, steam-markers,
+steam-public-approval, steam-lobby-recreate) and the owner's setup guide `docs/steam-two-accounts.md` (#353: both
+copies as Spacewar, app 480; second macOS user; shared folder; first-trial checklist; how to undo).
+
+**Steam Cloud (#351):** the game uploads every save to Steam Cloud and may delete the oldest cloud saves when space
+runs short; the test copies ran as Kingmaker (640820), so their co-op saves went to the owner's real cloud. Since
+#355 a test copy (bot enabled or a save-folder override) switches the game's cloud replication off and logs it.
+
+**Found by reading the code, not yet seen:** #361 (the game's own quicksave/autosave is not counted as a host save,
+so player-2 orders in that window are refused instead of held); a cutscene catch-up lookup in the wrong list (in
+PR #362's body; catch-up is off; the owner decides whether to file it).
+
+Tests: full suite 3519 ok, 0 failed (offset 13000). Both builds pass; coretypes ok. Every line each PR added was
+checked against the merged tree.
+
 ## 2026-12-01 (16:25–18:45) — test tooling finished: fuzzer, mutation twins, #344, #345
 
 All test tooling and test-side fixes; no game run. Merged: the sync fuzzer (#347), the mutation-twin harness

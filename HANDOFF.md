@@ -61,6 +61,17 @@ friend find the new lobby?
 - Mutation twins: `tools/mutants/run.sh` (README there). 121 twins across the game-free code, all caught or
   explained (#342 table). Add a twin with every new rule and a check that catches it.
 
+## Shortcuts and the two-account test (added 2026-12-01 night)
+
+- Before any game run: the test copies must have #355 (cloud off). Check the log line "Steam Cloud saving is off".
+- Shortcut scenarios, one area per run, each with its run.txt line in its PR (#356, #357, #359, #360, #362, #363):
+  start with `scenarios: party-change, levelup-owner`, then the six caster scenarios, then camp/world map, combat
+  mechanics, saves (`save-rescue` last), story scenes (`interchapter` last), kingdom (`kingdom-day`, one per session,
+  `H backup-load beforekingdom` to go back).
+- Two Steam accounts on one Mac: follow `docs/steam-two-accounts.md`, then `docs/steam-bot.md` (`steam.txt`
+  `friends` / `public` and the run lines). The first trial decides whether two Steam clients and a background game
+  work under two macOS users.
+
 ## Open work, by kind
 
 Numbers are GitHub issues. List them fresh before starting; this is a snapshot.
