@@ -125,7 +125,7 @@ namespace KingmakerCoop
         void HostlistSend(MapObjectView view, string what, HashSet<string> types)
         {
             if (types.Count == 0 || view == null || view.Data == null) return;
-            Session.SendGame(Hostlist.Topic, Hostlist.Encode(view.Data.UniqueId, what, types));
+            Session.SendGame("local.hostlist", Hostlist.Encode(view.Data.UniqueId, what, types));
             if (_hostlistSent++ < 20) Log("Co-op: host lists: " + what + " on '" + view.name + "' ran " + string.Join(", ", Hostlist.Clean(types).ToArray()) + "; told the others");
         }
 
