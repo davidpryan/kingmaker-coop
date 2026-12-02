@@ -597,6 +597,7 @@ namespace KingmakerCoop
             Safely("InstallNetHooks", () => InstallNetHooks(harmony));
             Safely("InstallLeaveHooks", () => InstallLeaveHooks(harmony));
             Safely("InstallTravelsaveHooks", () => InstallTravelsaveHooks(harmony));
+            Safely("InstallOwnsaveHooks", () => InstallOwnsaveHooks(harmony));
             Safely("InstallPrecheckHooks", () => InstallPrecheckHooks(harmony));
             Safely("InstallCoreLateHooks", () => InstallCoreLateHooks(harmony));
 
@@ -1093,6 +1094,18 @@ namespace KingmakerCoop
                 new[] { typeof(Kingmaker.Blueprints.Area.BlueprintArea), typeof(Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint), typeof(Kingmaker.EntitySystem.Persistence.AutoSaveMode), typeof(bool), typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) },
                 "TravelsaveLoadAreaPrefix");
             Hook(harmony, "area change, last step (travel save in the loading screen)", typeof(Kingmaker.Game), "AreaLoadingComplete", new Type[0], "TravelsaveAreaCompletePrefix");
+#endif
+        }
+
+        /// <summary>#373 (switch "skipautosave", opt-in): a joined copy skips the game's own autosaves (GameBridge.Ownsave.cs).</summary>
+        static void InstallOwnsaveHooks(HarmonyInstance harmony)
+        {
+#if !COOP_STUBS
+            Hook(harmony, "the game's autosaves on a joined copy (skipped with skipautosave)", typeof(Kingmaker.Game), "SaveGame",
+                new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo), typeof(Action) }, "OwnsaveSaveGamePrefix");
+            Hook(harmony, "the game's area-change autosave on a joined copy (skipped with skipautosave)", typeof(Kingmaker.Game), "LoadArea",
+                new[] { typeof(Kingmaker.Blueprints.Area.BlueprintArea), typeof(Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint), typeof(Kingmaker.EntitySystem.Persistence.AutoSaveMode), typeof(bool), typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) },
+                "OwnsaveLoadAreaPrefix");
 #endif
         }
 
@@ -2413,6 +2426,19 @@ namespace KingmakerCoop
         static void TravelsaveAreaCompletePrefix()
         {
             try { Main.Bridge.TravelsaveOnAreaComplete(); } catch (Exception ex) { Main.Bridge.Log("Co-op: travel-save hook failed (last step): " + ex.Message); }
+        }
+
+        // #373: real parameter name Game.SaveGame(SaveInfo saveInfo, Action callback). False skips an autosave on a joined
+        // copy, as the game itself returns for an autosave when its autosave setting is off (no callback either way).
+        static bool OwnsaveSaveGamePrefix(Kingmaker.EntitySystem.Persistence.SaveInfo saveInfo)
+        {
+            try { return Main.Bridge.OwnsaveAllowSave(saveInfo); } catch (Exception ex) { Main.Bridge.Log("Co-op: autosave hook failed: " + ex.Message); return true; }
+        }
+
+        // #373: real parameter name autoSaveMode of the private Game.LoadArea (see TravelsaveLoadAreaPrefix). Never blocks the call.
+        static void OwnsaveLoadAreaPrefix(ref Kingmaker.EntitySystem.Persistence.AutoSaveMode autoSaveMode)
+        {
+            try { Main.Bridge.OwnsaveAreaMode(ref autoSaveMode); } catch (Exception ex) { Main.Bridge.Log("Co-op: area-change autosave hook failed: " + ex.Message); }
         }
 #endif
 
