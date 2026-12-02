@@ -85,6 +85,9 @@ static class ScriptrollTest {
         q.Put("k", "1", 60, out own); q.Forget();
         Check(q.Take("k", 60) == null && q.Waiting == 0, "Forget drops everything");
         Check(q.Put("", "1", 1, out own) == ScriptRollArrival.Dropped && q.Put("k", null, 1, out own) == ScriptRollArrival.Dropped, "no key or no value: not kept");
+        var one = new ScriptRolls();
+        for (int i = 0; i < ScriptRolls.MaxPerKey + 4; i++) one.Put("k", Scriptroll.Index(i), 1, out own);
+        Check(one.Waiting == ScriptRolls.MaxPerKey && one.Take("k", 1) == Scriptroll.Index(4), "one element keeps only its newest " + ScriptRolls.MaxPerKey + " results");
         var big = new ScriptRolls();
         for (int i = 0; i < ScriptRolls.MaxEntries + 10; i++) big.Put("k" + i, "1", 1, out own);
         Check(big.Waiting <= ScriptRolls.MaxEntries, "never more than " + ScriptRolls.MaxEntries + " kept");

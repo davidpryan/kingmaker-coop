@@ -58,7 +58,7 @@ namespace KingmakerCoop
         void ScriptSend(string name, string kind, string value)
         {
             if (!_scriptGate.Allow(ScriptNow)) { Once("script-gate", "Co-op: scripted rolls: more than " + Scriptroll.MaxPerSecond + " in a second; the rest of that second is not sent (the joined copies roll their own)"); return; }
-            Session.SendGame(Scriptroll.Topic, Scriptroll.Encode(Scriptroll.Key(name, kind), kind, value));
+            Session.SendGame("script.roll", Scriptroll.Encode(Scriptroll.Key(name, kind), kind, value));
             if (_scriptSent++ == 0) Log("Co-op: scripted rolls: the host's results are sent to the other players (first: " + kind + " " + name + " = " + value + ")");
         }
 

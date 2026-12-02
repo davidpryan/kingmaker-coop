@@ -118,7 +118,7 @@ namespace KingmakerCoop
         readonly Dictionary<string, Queue<Entry>> _own = new Dictionary<string, Queue<Entry>>();
         int _count;
         public int Received, Used, OwnRolls, LateSame, LateDiffers, Expired;
-        public const int MaxEntries = 512;
+        public const int MaxEntries = 512, MaxPerKey = 16;
 
         /// <summary>
         /// The host's result for an element. When this copy already rolled its own for the same element (within
@@ -171,6 +171,7 @@ namespace KingmakerCoop
         {
             Queue<Entry> q;
             if (!into.TryGetValue(key, out q)) into[key] = q = new Queue<Entry>();
+            if (q.Count >= MaxPerKey) { q.Dequeue(); _count--; }   // an element run every frame keeps only its newest results
             q.Enqueue(new Entry { Value = value, At = now });
             _count++;
         }
