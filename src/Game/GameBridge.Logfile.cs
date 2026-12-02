@@ -49,6 +49,33 @@ namespace KingmakerCoop
         {
             Logfile log = _logfile;
             if (log != null) log.Tick();
+            string pruned = _logPruneNote;
+            if (pruned != null) { _logPruneNote = null; Log(pruned); }
+        }
+
+        static volatile string _logPruneNote;
+
+        /// <summary>
+        /// #392: from Main.Load, once: old logs, bundles and reports in the logs folder are tidied on a worker thread
+        /// (src/Logfile.cs, LogPrune, has the rules); the line saying what went is logged from the next Tick. An empty
+        /// "logs-keep-all.txt" in the mod's folder turns it off.
+        /// </summary>
+        public static void LogPruneStart()
+        {
+            try
+            {
+                string folder = LogFolder;
+                if (string.IsNullOrEmpty(folder)) return;
+                string mod = Path.GetDirectoryName(folder.TrimEnd('/', '\\')) ?? folder;
+                if (File.Exists(Path.Combine(mod, LogPrune.KeepAllFile))) { _logPruneNote = "Co-op: logs folder not tidied: " + LogPrune.KeepAllFile + " is in the mod's folder"; return; }
+                int pid = System.Diagnostics.Process.GetCurrentProcess().Id;
+                System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    try { _logPruneNote = LogPrune.Run(folder, DateTime.UtcNow, pid); }
+                    catch (Exception ex) { _logPruneNote = "Co-op: could not tidy the logs folder: " + ex.Message; }
+                });
+            }
+            catch (Exception ex) { _logPruneNote = "Co-op: could not tidy the logs folder: " + ex.Message; }
         }
 
         /// <summary>Everything logged so far is in the file when this returns: before "Save my logs" collects files, on unload.</summary>
