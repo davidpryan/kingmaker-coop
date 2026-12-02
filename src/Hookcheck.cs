@@ -560,6 +560,7 @@ namespace KingmakerCoop
             { "ClogLogAttackPrefix", "clogquiet" }, { "ClogTextAttackPrefix", "clogquiet" }, { "ClogTextSavePrefix", "clogquiet" },
             { "MirrorAbsorbPrefix", "mirrorhost" },
             { "HealthtrigPrefix", "healthtrig" }, { "HealthtrigPostfix", "healthtrig" }, { "HealthtrigListPrefix", "healthtrig" },
+            { "MirrorAbsorbPrefix", "mirrorhost" }, { "StopholdStopPrefix", "stophold" }, { "StopholdHoldPrefix", "stophold" },
             { "RoundsaveStatusPrefix", "roundsavehost" }, { "RoundsaveDiePrefix", "roundsavehost" },
             { "QuestTickPrefix", "questclock" }, { "QuestTickPostfix", "questclock" }, { "QuestFailPostfix", "questclock" }, { "GameOverActionPrefix", "hostgameover" },
             { "StoryBoxDialogPrefix", "storybox" }, { "StoryBoxMessagePrefix", "storybox" }, { "StoryBoxKingdomPrefix", "storybox" }, { "StoryBoxActionPostfix", "storybox" }, { "StoryBoxShowPrefix", "storybox" },

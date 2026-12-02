@@ -288,6 +288,18 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// #377 (switch "stophold"): the Stop and Hold keys and menu-bar buttons end in SelectionManagerBase.Stop() / .Hold()
+        /// (public, no parameters, 2.1.7b), which act on the selected units without UnitCommands.Run.
+        /// </summary>
+        static void InstallStopholdHooks(HarmonyInstance harmony)
+        {
+#if !COOP_STUBS
+            Hook(harmony, "Stop key and button (would stop a character on this copy only)", typeof(SelectionManagerBase), "Stop", new Type[0], "StopholdStopPrefix");
+            Hook(harmony, "Hold key and button (would hold a character on this copy only)", typeof(SelectionManagerBase), "Hold", new Type[0], "StopholdHoldPrefix");
+#endif
+        }
+
+        /// <summary>
         /// Part "roundsave" (#365, switch "roundsavehost"): a joined copy rolls no per-round save of its own for units the
         /// host's corrections cover. Both public virtual, no parameters, declared on the type (2.1.7b):
         /// BuffStatusCondition.OnNewRound() and BuffSaveOrDieEachRound.OnNewRound(). Nothing else hooks them.
@@ -580,6 +592,7 @@ namespace KingmakerCoop
             Safely("InstallRoundsaveHooks", () => InstallRoundsaveHooks(harmony));
             Safely("InstallQuestclockHooks", () => InstallQuestclockHooks(harmony));
             Safely("InstallStoryboxHooks", () => InstallStoryboxHooks(harmony));
+            Safely("InstallStopholdHooks", () => InstallStopholdHooks(harmony));
 #endif
             Safely("InstallNetHooks", () => InstallNetHooks(harmony));
             Safely("InstallLeaveHooks", () => InstallLeaveHooks(harmony));
@@ -2382,6 +2395,18 @@ namespace KingmakerCoop
         static void TravelsaveLoadAreaPrefix(Kingmaker.Blueprints.Area.BlueprintArea area, Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint enterPoint, Kingmaker.EntitySystem.Persistence.SaveInfo saveInfo)
         {
             try { Main.Bridge.TravelsaveOnLoadArea(area, enterPoint, saveInfo, Main.Bridge.Session); } catch (Exception ex) { Main.Bridge.Log("Co-op: travel-save hook failed (area change begins): " + ex.Message); }
+        }
+
+        // #377: SelectionManagerBase.Stop() / .Hold(). False when the mod did the work itself (or refused it for another
+        // player's character); true (the game's own) when the switch is off, outside a session or in turn-based combat.
+        static bool StopholdStopPrefix(SelectionManagerBase __instance)
+        {
+            try { return Main.Bridge.StopholdOnSelection(__instance, false); } catch (Exception ex) { Main.Bridge.Log("Co-op: Stop hook failed: " + ex.Message); return true; }
+        }
+
+        static bool StopholdHoldPrefix(SelectionManagerBase __instance)
+        {
+            try { return Main.Bridge.StopholdOnSelection(__instance, true); } catch (Exception ex) { Main.Bridge.Log("Co-op: Hold hook failed: " + ex.Message); return true; }
         }
 
         // Game.AreaLoadingComplete() (private, no parameters; returns the last step of the loading process). Never blocks the call.

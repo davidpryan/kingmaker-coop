@@ -8269,6 +8269,8 @@ namespace KingmakerCoop
             Stash = "stash", Portraits = "portraits", Traps = "traps", Floors = "floors", Turns = "turns", VendorStock = "vendorstock",
             VendorPrice = "vendorprice", DlcItems = "dlcitems", Repair = "repair", Kingdom = "kingdom", Autonomy = "autonomy", SummonIds = "summonids", Recording = "recording",
             Toggles = "toggles", SaveHold = "savehold";
+        /// <summary>#377: the Stop and Hold keys and buttons go through the owner check and the host like other orders.</summary>
+        public const string StopHold = "stophold";
         /// <summary>Thread "framecost" (#28): the frame-cost meter.</summary>
         public const string FrameCost = "framecost";
         /// <summary>Thread "activity" (#55): tell the other copies about this copy's windows and menus.</summary>
@@ -8390,6 +8392,7 @@ namespace KingmakerCoop
             F(Autonomy, "Log what this copy runs by itself", "client", "writes logs/autonomy-*.txt (changes nothing in the game); off: no log"),
             F(SummonIds, "Host's ids for summons", "client", "the host's summons get the host's id here; off: they get their own id and an alias as before"),
             F(Toggles, "Toggle abilities reach the host", "both", "Power Attack, Rage, performances and other toggles a player switches are switched on the host too; off: they stay on your copy only (the host's buffs take them off again)"),
+            F(StopHold, "Stop and Hold reach the host", "both", "the Stop and Hold keys and buttons stop or hold your own characters on every copy (sent through the host like other orders) and leave other players' characters alone; not in turn-based combat; off: they act on the selected characters on your copy only, as before"),
             F(SaveHold, "Hold orders while the host saves", "host", "orders, pick-ups and requests (toggles, vendor deals, exits, level-ups, items put away) that arrive while the host writes a save are carried out once it is back (15 s at most; same area where it matters); off: they are dropped or refused as before"),
             F(FrameCost, "Frame cost meter", "both", "times the mod's own work each frame and counts bytes per message type; one log line every 5 minutes, the table in 'Save my logs' (changes nothing in the game; about 1-2 us a frame); off: not measured"),
             F(HostWindows, "Show the other copies' windows", "both", "each copy tells the others when its game stands still in a full-screen window or the Esc menu, or is not in focus; shown on the light and once on screen (this switch pauses nothing; 'Pause with the host's menus' does); off: not sent and not shown"),

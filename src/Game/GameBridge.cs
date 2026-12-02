@@ -569,6 +569,7 @@ namespace KingmakerCoop
                     return;
                 }
             }
+            if (Stophold.IsStopOrHold(msg.Kind)) { StopholdExecute(unit, msg); return; }   // #377: no UnitCommand to run
 #endif
 
             var point = new Vector3(msg.X, msg.Y, msg.Z);

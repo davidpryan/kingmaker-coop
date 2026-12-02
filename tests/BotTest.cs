@@ -350,6 +350,7 @@ static class BotTest
         { "buffparams", "needs a spell whose buff has a DC cast on a unit in combat; 'buff-params <unit id>' lists a unit's buffs with their numbers on each copy" },
         { "healthtrig", "needs a save in an area with a UnitHealthTrigger (a later save); 'healthtrig-state' reports the counters" },
         { "roundsavehost", "needs a caster of a save-each-round condition such as Hold Person; scenario idea in #365" },
+        { "stophold", "no bot action presses Stop or Hold yet (#377: a 'stop <unit>' action calling SelectionManagerBase.Stop with only that unit selected)" },
     };
 
     /// <summary>Issue #54: the "# needs:" and "# features:" lines of the real scenario files, and which switches no scenario covers.</summary>
