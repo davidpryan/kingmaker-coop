@@ -1,6 +1,8 @@
 # Scenario: spellprep-metamagic (issue #223, step 3 of #15) - a metamagic spell the joined player writes into the
 #   spellbook of an own character is written on the host too, and removed there when the player removes it.
 # features: spellprepfix
+# shortcuts (#354 A): backup-save, recruit (a spontaneous caster joins when none of these is there: the game's own Recruit
+#   action), recruit-undo at the end (the recruit goes to the reserve; `H backup-load spellprepmeta` goes back fully).
 # Needs: a save where the party member the "pick" line names (#253: the scenario gives it to the joined player first and back to its owner at the end, also when a step skips the rest) has a spellbook with a known spell of
 #   level 1 or higher with "a" in its blueprint name; out of combat. Any caster will do, the early save's bard
 #   (Linzi) included: the pick line names her. The bot writes the
@@ -14,7 +16,10 @@
 #   spellprep: <name> <book>: metamagic spells written as player N has them: 1 change(s) made (1 to write, 0 to
 #   remove), 0 not possible" and later "(0 to write, 1 to remove)".
 # The written spell is removed again at the end; nothing is left changed.
-H pick caster Linzi|1
+H backup-save spellprepmeta
+H recruit Linzi|Tartuccio|Jaethal spontaneous
+retry 120 C party-has Linzi|Tartuccio|Jaethal
+H pick caster Linzi|Tartuccio|Jaethal
 H assign {caster} C
 wait 2
 H custom-print {caster}
@@ -34,3 +39,4 @@ C custom-print {caster}
 expect-same custom
 expect-instep 20
 always H assign {caster} {caster.owner}
+always H recruit-undo

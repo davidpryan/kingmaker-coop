@@ -2,6 +2,9 @@
 #   choices, such as a protection spell with one entry per energy type, or a class ability with variants) is cast
 #   on the host as the same variant and spends the same slot or resource.
 # features: spellcast
+# shortcuts (#354 A): backup-save, recruit (a cleric joins when neither is there; Linzi when the data has no cleric), recruit-undo at the end (the recruit
+#   goes to the reserve; `H backup-load spellcastvar` goes back fully). Guessed: the cleric's class abilities or
+#   prepared spells offer a variant with "a" in its name; if not, cast-variant still skips and Linzi is the fallback pick.
 # Needs: a save where the party member the "pick" line names (#253: the scenario gives it to the joined player first and back to its owner at the end, also when a step skips the rest) has a ready spell or a class ability
 #   with variants. Change the pick line to that member (name or index, alternatives with |) and "a" to a part of the VARIANT's blueprint name (it must be
 #   castable on oneself or, with an enemy near, on an enemy). Switch "Spell casts keep metamagic" on (default) on
@@ -11,7 +14,10 @@
 #   keys (scenario castcheck) show the ability's uses. Before this step the host refused the cast ("could not find
 #   ability"). The host's log has "Co-op: a relayed variant was rebuilt from this copy's own spell or ability"
 #   once. A line "Co-op: spell cast: ... was not done on this copy: <reason>" in the host's log is a failure.
-H pick caster Linzi|1
+H backup-save spellcastvar
+H recruit Tristian|Harrim|Linzi any
+retry 120 C party-has Tristian|Harrim|Linzi
+H pick caster Tristian|Harrim|Linzi
 H assign {caster} C
 wait 2
 H spell-slots {caster}
@@ -24,3 +30,4 @@ C spell-slots {caster}
 expect-same slots
 expect-instep 20
 always H assign {caster} {caster.owner}
+always H recruit-undo

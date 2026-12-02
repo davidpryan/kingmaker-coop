@@ -1,6 +1,8 @@
 # Scenario: copy-scroll (issue #90, step 1 of #17) - a scroll the joined player copies into a spellbook is copied by
 #   the host's game; the spell is known on both copies and the scroll is used up once.
 # features: copyitem
+# shortcuts (#354 A): backup-save, recruit (a companion whose spellbook copies scrolls joins: the game's own Recruit
+#   action), recruit-undo at the end (the recruit goes to the reserve; `H backup-load copyscroll` goes back fully).
 # Needs: a save with a scroll in the party's inventory that the member the pick line names (index 1 by default; the
 #   scenario gives it to the joined player first and back at the end, #305) can copy (a wizard, magus or alchemist who
 #   does not know the spell yet). Change the pick line to that member (name or index, alternatives with |), "Scroll" to a
@@ -19,7 +21,10 @@
 #   `H give cheapest scroll <part of the spell's name>`).
 H give list scroll
 H give cheapest scroll
-H pick scribe 1
+H backup-save copyscroll
+H recruit Octavia|Regongar scribe
+retry 120 C party-has Octavia|Regongar
+H pick scribe Octavia|Regongar
 H assign {scribe} C
 wait 4
 expect-instep 30
@@ -33,3 +38,4 @@ C expect-count Scroll 0
 H expect-count Scroll 0
 expect-instep 20
 always H assign {scribe} {scribe.owner}
+always H recruit-undo

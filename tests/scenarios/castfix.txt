@@ -2,6 +2,8 @@
 #   uses" on at the joined copy, an ability use that differs from the host's on that player's own character is set
 #   back to the host's figure.
 # features: castfix, castcheck
+# shortcuts (#354 A): backup-save, recruit (a companion with an ability resource joins when none of these is there),
+#   recruit-undo at the end (the recruit goes to the reserve; `H backup-load castfix` goes back fully).
 # Needs: any save where party member 1 has an ability resource with a use left (channel energy, rage, lay on hands,
 #   bardic performance, ...); change the 1 in every line to such a member if not (without one drift-resource answers
 #   "skip: ..." and the rest of the scenario is SKIPped, not failed). Out of combat. "Compare spell slots and ability
@@ -12,7 +14,10 @@
 #   the use back, so the last two casting-print lines agree on "res" again. The joined copy's log has "Co-op: casting:
 #   <name> set to the host's figures: 1 ability use count(s), ..." and its castfix-stats line shows "set 1" or more;
 #   the host's shows "answered 1" or more. Without the switch (scenario castcheck) the difference stays.
-H pick member 1
+H backup-save castfix
+H recruit Linzi|Tartuccio|Tristian|Harrim any
+retry 120 C party-has Linzi|Tartuccio|Tristian|Harrim
+H pick member Linzi|Tartuccio|Tristian|Harrim
 H assign {member} C
 wait 2
 C feature castfix on
@@ -29,3 +34,4 @@ expect-same res 5
 always C feature castfix off
 expect-instep 20
 always H assign {member} {member.owner}
+always H recruit-undo
