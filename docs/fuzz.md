@@ -37,14 +37,78 @@ threads: a run of about four simulated minutes takes some 60 ms. The method foll
 | `quiet` | During the quiet window no orders, saves, resyncs, repair or recover messages on the wire (keep-alives, snapshots, inventory and state checks only). |
 | `refusal` | Every refusal delivered to a player is counted by it; every order that reached the host was run there, or its player was told (within the refusal limits), or its link went. |
 
+Crowd runs (below) add four more:
+
+| Name | Rule |
+|---|---|
+| `onesided` | After the heal and after the quiet window: every living unit the host has in its area is on each player's copy (same id, or paired), and no player has a living unit the host has not. |
+| `pairs` | Each host unit stands for exactly one local unit, of the same blueprint, dead or alive and of the faction as on the host. |
+| `savecap` | No player used all of its loads of the host's save for one-sided units (`Session.MaxOneSidedSaves`, 2 a session) in one scene; and a player that made every unit itself (missed no wave or summon, no host-only wave, no load on either side, no reconnect) spent none: pairing alone must do there. |
+| `traffic` | Snapshot bytes a second delivered to each player stay under `FuzzWorld.SnapBudget(units)`: 4 snapshots a second with a quarter more, each at most 120 bytes plus 140 per unit. Checked in the quiet window (the host's units at the end) and over the whole run (the most units one snapshot carried). |
+
 A known bug may be counted as `KNOWN` in the coverage line instead of failing the run, with `COOP_FUZZ_STRICT=1` failing
-on it instead; when the bug is fixed, remove that exception so the rule is checked again. Today there is none (#344, an
-order reaching the host during its own loading screen, was the first; it is fixed and checked normally).
+on it instead; when the bug is fixed, remove that exception so the rule is checked again. #344, an order reaching the
+host during its own loading screen, was the first; it is fixed and checked normally. Today there is one, in crowd
+runs: **#389**, a `onesided` failure naming a unit of a host-only wave (ids starting with `o`) in a run where a player
+missed units. One host-only wave is mended by a load of the host's save; a second miss in the same scene cannot be
+(the next such load is allowed 600 s later), so its units stay invisible on the player's copy.
+
+## Crowds and spawn waves (round 20)
+
+A crowd run (`COOP_FUZZ_CROWD=1`; 10 fixed seeds in the suite) is a normal run plus non-party units:
+
+- **Crowd at the start:** each area has its own units, placed in the scene and so with the same ids on every copy
+  (Oleg 20 to 120, Woods and Fort 0 to 40, from the seed). Ids, blueprint and faction guids have the game's lengths
+  (36 and 32 characters), so snapshot sizes are close to real ones.
+- **Spawn waves** (2 to 5 a run, 5 to 30 units each, at most 150 units in the area): a level script fires on every
+  copy in the host's area that is not loading (a copy that is saving makes them after its save). Each copy makes the
+  units with its own ids, a player's 0.1 to 1.5 s after the host's; a unit made while paused or loading enters on a
+  later running tick (as `Spawnwatch` describes the game). A player's copy pairs them with the host's units by
+  blueprint when a snapshot names them, as `GameBridge.PairSummons` does (without positions: the first free unit of
+  that blueprint). A copy that is loading or in another area when the wave comes misses it; only a load of the
+  host's save brings those units (the catch-up applies the host's units like a snapshot but makes no unit, as
+  GameBridge's does).
+- **Host-only waves** (one wave in six): the trigger fires on the host only, as #386, #387, #388 describe for health
+  triggers, random branches and host-only object lists. Today only a load of the host's save mends them (#389).
+- **Deaths and faction changes** on the host (1 to 12 units, 1 to 8 units); the players take them from snapshots.
+- **Summons** by any copy: each copy makes its own, with its own id and its own run-out time (up to 0.5 s apart).
+- **Mid-wave trouble:** after half the waves a player asks for the host's save or loses its link within 2.5 s; in a
+  third of the runs the last player joins only mid-scene (it waits at the main menu with the scene's start and joins
+  at a random time between 5 and 60 s).
+- **The state check:** every copy reports `units.crowd` (living units by faction, dead units). A player with a fresh
+  snapshot counts it over the host's units as `GameBridge.Audit` counts `units.dead` and `units.inCombat`: each unit
+  as it is here when this copy has it, as the host has it when not, and units only this copy has not at all. So a
+  missing or extra unit differs only in `units.oneSided`, which a player reports from the real `Onesided` rule over
+  its last snapshot, as `GameBridge.OnesidedKeys` does. (The first version counted this copy's own units; that made
+  a missed wave differ in `units.crowd` too, which the game's keys do not, and led to #402, since withdrawn.) So a
+  lasting difference goes the session's own way: catch-up, then the host's save as the last resort.
+- **The heal unpauses the host** (10 s into it, once a pause on its way has arrived) in crowd runs: a one-sided unit is counted only while the game runs (#194), so a
+  scene left paused would never be mended. The heal is also longer (300 s, `FuzzWorld.CrowdHealSeconds`): when a
+  catch-up was spent shortly before `units.oneSided` is counted, the next one waits
+  `Session.AutoCatchUpGapSeconds` (120 s) before the host's save is asked for.
+
+Typical figures: a crowd run takes about 0.5 s (its heal is 300 s, `CrowdHealSeconds`, see below); with 150 units a player gets about 75 KB of snapshots a second
+(about 120 bytes a unit at 4 snapshots a second). The coverage line adds waves, units spawned, waves missed by a
+player, units killed, faction changes, summons, units paired, one-sided saves, players joining mid-scene and the
+largest snapshot traffic seen.
+
+Self-checks in the suite, on a fixed schedule of two waves of 20 units a minute apart with one player (which passes
+as it is): a planted `no-pairing` bug (a player's copy pairs nothing) must fail `onesided` (the first wave is mended
+by a load of the host's save, the second cannot be: the next such load is allowed only 600 s later), and a planted
+`snap-bloat` bug (every unit carries four buffs nobody asked for, about 150 bytes more) must fail `traffic`.
+
+Two harness rules found on the first long run: a link cut before a player's first Welcome is skipped (the session
+then stops by design, "the host closed the connection before letting this player in", and the player presses Join
+again); and a copy that is saving still makes a wave's units (after the save), since a save only delays the game.
+
+Things the fake does not model: positions (pairing by distance), units leaving an area alive, a host script whose
+outcome differs between copies, corpses being cleared. Whether a copy that loads the host's save mid-wave makes the
+wave again after the load is not known for the game; the fake says it does not.
 
 ## Running it
 
-In the suite (the test command in `AGENTS.md`), `FuzzTest.Run()` runs 100 fixed seeds (a few seconds) and a
-self-check: a planted bug (`COOP_FUZZ_MUTANT=apply-twice`: a player's copy runs a relayed order twice) must be caught
+In the suite (the test command in `AGENTS.md`), `FuzzTest.Run()` runs 100 fixed seeds (a few seconds), 10 crowd
+seeds (about 5 s), two crowd self-checks (above) and a self-check: a planted bug (`COOP_FUZZ_MUTANT=apply-twice`: a player's copy runs a relayed order twice) must be caught
 by the `twice` oracle and shrunk to at most 3 steps.
 
 Long runs and replays use environment variables (on the full suite, or on a build whose `Main` calls only
@@ -55,6 +119,9 @@ Long runs and replays use environment variables (on the full suite, or on a buil
     COOP_FUZZ_SEED=127 COOP_FUZZ_RUNS=1 COOP_FUZZ_KEEP=3,17        # replay a shrunk reproduction exactly
     COOP_FUZZ_MUTANT=apply-twice                                   # the planted bug, to see the fuzzer fail
     COOP_FUZZ_STRICT=1                                             # known bugs fail instead of being counted
+    COOP_FUZZ_CROWD=1                                              # crowd runs (spawn waves, deaths, summons, late joins)
+    COOP_FUZZ_TRACE=1                                              # with a failure: print the shrunk run's steps and every copy's log
+    COOP_FUZZ_HEAL=150                                             # heal seconds (default 150; 300 in crowd runs)
 
 A failure prints the seed, the first broken rule, the shrunk steps and the exact replay line, for example (#344,
 before its fix):

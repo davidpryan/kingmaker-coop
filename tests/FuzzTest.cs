@@ -11,10 +11,18 @@
 //   settle     after converging, no more resyncs, catch-ups, repairs, save requests or handoffs
 //   quiet      in the last quiet window only keep-alive traffic (no orders, saves, repairs, resyncs)
 //   refusal    every refusal the host sends reaches the asker while its link stands
+// Crowd runs (round 20, COOP_FUZZ_CROWD=1; some fixed seeds in the suite) add 20-150 non-party units per area, spawn
+// waves made by each copy with its own ids and paired by blueprint, deaths, faction changes, summons, a player reloading
+// or reconnecting mid-wave and a player joining mid-scene, with four more oracles:
+//   onesided   when quiet, every living host unit is on each player's copy and no player has one the host has not
+//   pairs      each host unit stands for one local unit of its blueprint, with the host's death and faction
+//   savecap    no player used up its loads of the host's save for one-sided units in one scene
+//   traffic    snapshot bytes a second to each player stay under a budget scaled by the units sent
 // On failure the seed is printed and the schedule is shrunk (steps removed while the same oracle still fails) to a
 // short reproduction, printed as readable steps. Default: a fixed set of seeds; COOP_FUZZ_RUNS=N, COOP_FUZZ_SEED=s
 // (first seed), COOP_FUZZ_PLAYERS=1|2, COOP_FUZZ_KEEP=i,j (replay those steps), COOP_FUZZ_MUTANT=<name>,
-// COOP_FUZZ_STRICT=1 (known bugs fail) for long runs, replays and the self-check. See docs/fuzz.md.
+// COOP_FUZZ_STRICT=1 (known bugs fail), COOP_FUZZ_CROWD=1 (crowd runs), COOP_FUZZ_TRACE=1 (print a failure's run) for long
+// runs, replays and the self-check. See docs/fuzz.md.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -56,13 +64,25 @@ class FuzzGame : RepairFakeGame, IGame, IRecoverGame, ITravelGame
         foreach (var kv in Digest.OrderBy(k => k.Key, StringComparer.Ordinal)) sb.Append("d:" + kv.Key + "=" + kv.Value + "\n");
         foreach (var kv in Flags.OrderBy(k => k.Key, StringComparer.Ordinal)) sb.Append("f:" + kv.Key + "=" + kv.Value + "\n");
         sb.Append("held:" + string.Join(",", Held.OrderBy(x => x).Select(x => x.ToString()).ToArray()) + "\n");
+        foreach (var kv in Crowd.OrderBy(k => k.Key, StringComparer.Ordinal))
+            foreach (FuzzUnit u in kv.Value) if (u.Entered) sb.Append("c:" + kv.Key + "|" + u.Id + "|" + u.Bp + "|" + (u.Dead ? 1 : 0) + "|" + u.Faction + "|" + u.ExpiresAt.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + "\n");
         return sb.ToString();
     }
-    void Restore(string body)
+    /// <summary>A save load restores everything, crowd included. A catch-up (units false) makes and removes no unit, as
+    /// GameBridge's does not: it applies the host's units like a snapshot (pairing, deaths, factions) and keeps the crowd.</summary>
+    void Restore(string body, bool units = true)
     {
         var d = new Dictionary<string, string>(); var f = new Dictionary<string, string>(); Held.Clear();
+        var crowd = new Dictionary<string, List<FuzzUnit>>();
         foreach (string line in body.Split('\n'))
         {
+            if (line.StartsWith("c:"))
+            {
+                string[] c = line.Substring(2).Split('|');
+                List<FuzzUnit> l; if (!crowd.TryGetValue(c[0], out l)) crowd[c[0]] = l = new List<FuzzUnit>();
+                l.Add(new FuzzUnit { Id = c[1], Bp = c[2], Dead = c[3] == "1", Faction = c[4], ExpiresAt = double.Parse(c[5], System.Globalization.CultureInfo.InvariantCulture), Entered = true });
+                continue;
+            }
             if (line.StartsWith("area:")) _pendingArea = line.Substring(5);
             else if (line.StartsWith("flag:")) StoryFlag = line.Substring(5);
             else if (line.StartsWith("d:")) { int e = line.IndexOf('='); d[line.Substring(2, e - 2)] = line.Substring(e + 1); }
@@ -70,6 +90,13 @@ class FuzzGame : RepairFakeGame, IGame, IRecoverGame, ITravelGame
             else if (line.StartsWith("held:")) foreach (string x in line.Substring(5).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)) Held.Add(int.Parse(x));
         }
         Digest = d; Flags = f;
+        if (units) { Crowd.Clear(); foreach (var kv in crowd) Crowd[kv.Key] = kv.Value; _alias.Clear(); _picture = null; _onesided.Reset(); }
+        else
+        {
+            List<FuzzUnit> l; string area = _pendingArea ?? base.AreaId;
+            if (area == base.AreaId && crowd.TryGetValue(area, out l))
+                ApplyUnits(l.Select(u => new UnitSnapshot { UnitId = u.Id, BlueprintGuid = u.Bp, Dead = u.Dead, FactionGuid = u.Faction }).ToList(), false);
+        }
     }
     public new bool BeginSave()
     {
@@ -107,12 +134,119 @@ class FuzzGame : RepairFakeGame, IGame, IRecoverGame, ITravelGame
         string k = "party." + unit + ".sum"; string v; Digest.TryGetValue(k, out v);
         Digest[k] = (long.Parse(v ?? "0") + id).ToString();
     }
-    public new List<UnitSnapshot> Snapshot() { SnapSeq++; return new List<UnitSnapshot> { new UnitSnapshot { UnitId = "u-main", X = SnapSeq, Y = 0, Z = 0 } }; }
-    public new void ApplySnapshot(List<UnitSnapshot> u) { W.Snapshot(this, u); }
+    public new List<UnitSnapshot> Snapshot()
+    {
+        SnapSeq++;
+        var list = new List<UnitSnapshot> { new UnitSnapshot { UnitId = "u-main", X = SnapSeq, Y = 0, Z = 0 } };
+        foreach (FuzzUnit u in CrowdHere)
+            if (u.Entered)
+            {
+                var s = new UnitSnapshot { UnitId = u.Id, BlueprintGuid = u.Bp, Dead = u.Dead, FactionGuid = u.Faction, InCombat = u.Faction == FuzzWorld.Enemy && !u.Dead };
+                list.Add(s);
+                if (W.Mutant == "snap-bloat")   // self-check: every unit carries four buffs nobody asked for (the traffic budget must catch it)
+                {
+                    s.HasBuffs = true;
+                    for (int b = 0; b < 4; b++) s.Buffs.Add(new BuffSnapshot { Guid = FuzzWorld.Guid32("buff" + b), SecondsLeft = 10 });
+                }
+            }
+        return list;
+    }
+    public new void ApplySnapshot(List<UnitSnapshot> u) { W.Snapshot(this, u); if (W.Crowded) ApplyUnits(u.Where(x => x.UnitId != "u-main").ToList(), true); }
+
+    // ---------------------------------------------------------------- the crowd (non-party units), round 20
+    // Each area has its own crowd. Units placed in the scene have the same id on every copy (they come from the same
+    // save). Units a level script or a summon makes later get a different id on each copy, as in the game, and a player's
+    // copy pairs them with the host's by blueprint when a snapshot names them (GameBridge.PairSummons; the fake has no
+    // positions, so the first unpaired candidate of that blueprint is taken). A unit made while the game is paused or
+    // loading enters only on a later running tick (Spawnwatch). The host is the truth for deaths and factions.
+    public readonly Dictionary<string, List<FuzzUnit>> Crowd = new Dictionary<string, List<FuzzUnit>>();
+    public List<FuzzUnit> CrowdHere { get { List<FuzzUnit> l; string a = base.AreaId; if (!Crowd.TryGetValue(a, out l)) Crowd[a] = l = new List<FuzzUnit>(); return l; } }
+    readonly Dictionary<string, string> _alias = new Dictionary<string, string>();   // client: host id -> local id
+    string _aliasArea;
+    HashSet<string> _picture, _pictureAll; List<UnitSnapshot> _pictureUnits; string _pictureArea; double _pictureAt = -1000;   // client: the host's units in the last snapshot (alive / all)
+    readonly Onesided _onesided = new Onesided();
+    public int Paired;
+    public IDictionary<string, string> Alias { get { return _alias; } }
+
+    /// <summary>Whether this copy's level scripts run in `area` now: in the game or saving (a save only delays the game's
+    /// tick; what is made then enters after it), not loading, not at the main menu, in that area.</summary>
+    public bool InCrowdScene(string area) { Finish(); return !Loading && base.InGame && base.AreaId == area; }
+
+    /// <summary>Every tick: units waiting to enter do so on a running tick; summons run out on running ticks.</summary>
+    public void CrowdTick()
+    {
+        bool running = !Paused && InGame;
+        if (!running) return;
+        List<FuzzUnit> here = CrowdHere;
+        here.RemoveAll(u => u.Entered && u.ExpiresAt >= 0 && u.ExpiresAt <= W.Clock);
+        foreach (FuzzUnit u in here) if (!u.Entered && u.EntersAt <= W.Clock) u.Entered = true;
+    }
+
+    /// <summary>The local unit standing for host unit `hostId` here (same id, or paired), or null.</summary>
+    public FuzzUnit LocalFor(string hostId, Dictionary<string, FuzzUnit> byId)
+    {
+        FuzzUnit u; string local;
+        if (byId.TryGetValue(hostId, out u)) return u;
+        if (_alias.TryGetValue(hostId, out local) && byId.TryGetValue(local, out u)) return u;
+        return null;
+    }
+
+    void ApplyUnits(List<UnitSnapshot> host, bool picture)
+    {
+        string area = base.AreaId;
+        if (_aliasArea != area) { _alias.Clear(); _aliasArea = area; }
+        List<FuzzUnit> here = CrowdHere;
+        var byId = new Dictionary<string, FuzzUnit>();
+        foreach (FuzzUnit u in here) if (u.Entered) byId[u.Id] = u;
+        foreach (string k in _alias.Where(kv => !byId.ContainsKey(kv.Value)).Select(kv => kv.Key).ToList()) _alias.Remove(k);   // its local unit has gone
+        var hostIds = new HashSet<string>(host.Select(s => s.UnitId));
+        var aliased = new HashSet<string>(_alias.Values);
+        var candidates = here.Where(u => u.Entered && !hostIds.Contains(u.Id) && !aliased.Contains(u.Id)).ToList();
+        foreach (UnitSnapshot s in host)
+        {
+            if (s.BlueprintGuid == "" || byId.ContainsKey(s.UnitId) || _alias.ContainsKey(s.UnitId)) continue;
+            if (W.Mutant == "no-pairing") continue;   // self-check: nothing is paired (the one-sided oracle must catch it)
+            FuzzUnit best = candidates.FirstOrDefault(c => c.Bp == s.BlueprintGuid);
+            if (best == null) continue;
+            candidates.Remove(best); _alias[s.UnitId] = best.Id; Paired++;
+        }
+        foreach (UnitSnapshot s in host)
+        {
+            FuzzUnit u = LocalFor(s.UnitId, byId);
+            if (u == null) continue;
+            u.Dead = s.Dead; u.Faction = s.FactionGuid;
+        }
+        if (picture) { _picture = new HashSet<string>(host.Where(s => !s.Dead).Select(s => s.UnitId)); _pictureAll = hostIds; _pictureUnits = host; _pictureArea = area; _pictureAt = W.Clock; }
+    }
+
+    /// <summary>units.crowd on every copy; units.oneSided as GameBridge.OnesidedKeys makes it (the real Onesided rule).</summary>
+    void CrowdDigest(Dictionary<string, string> d)
+    {
+        var entered = CrowdHere.Where(u => u.Entered).ToList();
+        bool picture = Who != 0 && _picture != null && _pictureArea == base.AreaId && W.Clock - _pictureAt <= 2 && InGame;
+        var byId = entered.ToDictionary(u => u.Id);
+        // As GameBridge.Audit counts units.dead / units.inCombat: with a fresh picture of the host's units, over the host's
+        // list, each unit as it is here when this copy has it and as the host has it when not; a unit only this copy has
+        // is not counted. So a missing or extra unit shows in units.oneSided only. Without a picture: this copy's units.
+        var rows = picture
+            ? _pictureUnits.Select(s => { FuzzUnit u = LocalFor(s.UnitId, byId); return u != null ? new KeyValuePair<bool, string>(u.Dead, u.Faction) : new KeyValuePair<bool, string>(s.Dead, s.FactionGuid); }).ToList()
+            : entered.Select(u => new KeyValuePair<bool, string>(u.Dead, u.Faction)).ToList();
+        d["units.crowd"] = rows.Count(r => !r.Key) + " alive; " + string.Join(",", rows.Where(r => !r.Key).GroupBy(r => r.Value).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => FuzzWorld.FactionName(g.Key) + " " + g.Count()).ToArray()) + "; " + rows.Count(r => r.Key) + " dead";
+        if (!picture) { _onesided.Reset(); d[Session.OneSidedKey] = "0"; return; }
+        var list = new List<OnesidedUnit>(); var matched = new HashSet<string>();
+        foreach (string h in _pictureAll) { FuzzUnit u = LocalFor(h, byId); if (u != null) matched.Add(u.Id); }
+        foreach (string h in _picture) if (LocalFor(h, byId) == null) list.Add(new OnesidedUnit { Id = h, Name = h, HostOnly = true });
+        foreach (FuzzUnit u in entered) if (!u.Dead && !matched.Contains(u.Id)) list.Add(new OnesidedUnit { Id = u.Id, Name = u.Id, HostOnly = false });
+        _onesided.NotFixedBySave = Who < W.S.Count ? W.S[Who].OneSidedNotFixedBySave : null;
+        _onesided.Observe(W.Clock, !Paused, list);
+        d[Session.OneSidedKey] = _onesided.Value;
+        if (_onesided.Count > 0) d[Session.OneSidedIdsKey] = string.Join(",", _onesided.Counted.ToArray());
+    }
     public override Dictionary<string, string> GetDigest()
     {
         var d = base.GetDigest();
         d["story.held"] = Held.Count + ":" + Held.Sum(x => (long)x);   // the orders this world holds (a story key: repaired by a save)
+        if (W.Crowded) CrowdDigest(d);
         return d;
     }
 
@@ -126,7 +260,7 @@ class FuzzGame : RepairFakeGame, IGame, IRecoverGame, ITravelGame
     {
         string area, body;
         if (!InGame || !p.TryGetValue("area", out area) || area != AreaId || !p.TryGetValue("body", out body)) { summary = "refused: busy or another area"; return false; }
-        Restore(body); _pendingArea = null; CatchUpsApplied++;
+        Restore(body, false); _pendingArea = null; CatchUpsApplied++;
         W.Note(Who, "catch-up applied");
         summary = "applied"; return true;
     }
@@ -148,6 +282,12 @@ class FuzzGame : RepairFakeGame, IGame, IRecoverGame, ITravelGame
         ChangeArea(point.Substring(6)); W.Note(Who, "follows the host to " + point.Substring(6));
         return true;
     }
+}
+
+/// <summary>A non-party unit on one copy (round 20: crowds and spawn waves).</summary>
+sealed class FuzzUnit
+{
+    public string Id, Bp, Faction; public bool Dead, Entered; public double EntersAt, ExpiresAt = -1;
 }
 
 /// <summary>The in-memory network: one host end, any number of player ends; every delivery goes through Tap.</summary>
@@ -237,6 +377,11 @@ sealed class FuzzStep
             case "hostcut": return t + "host closes " + who + "'s connection";
             case "lag": return t + who + "'s link: " + A;
             case "snapunreliable": return t + "snapshots may be dropped or overtaken from now on";
+            case "wave": return t + "a level script spawns a wave of " + (int)B + " unit(s) " + (A == "hostonly" ? "on the host only (a trigger player 2's copy does not run, #389)" : "on every copy in the host's area");
+            case "kill": return t + "host: " + (int)B + " unit(s) of the crowd die";
+            case "faction": return t + "host: " + (int)B + " unit(s) of the crowd change faction";
+            case "summon": return t + who + " summons a unit for " + (int)B + " s (each copy makes its own)";
+            case "join": return t + who + " joins the session now (it had loaded the scene's start)";
             default: return t + who + " " + Kind + " " + A;
         }
     }
@@ -246,6 +391,25 @@ sealed class FuzzStep
 sealed class FuzzWorld
 {
     public static readonly string[] Units = { "u-main", "u-amiri", "u-linzi" };
+    // crowds (round 20): ids and guids as long as the game's (a UniqueId is 36 characters, a blueprint or faction guid 32),
+    // so the snapshot traffic budget is measured on messages of the real size
+    public static string Uid(string tag, int n) { return tag + n.ToString("x" + (8 - tag.Length)) + "-0000-4000-8000-" + n.ToString("x12"); }
+    public static string Guid32(string name) { return name.PadRight(32, '0'); }
+    public static readonly string Enemy = Guid32("enemy"), Neutral = Guid32("neutral"), Ally = Guid32("ally");
+    public static string FactionName(string guid) { return guid.TrimEnd('0'); }
+    public static readonly string[] Areas = { "Oleg", "Woods", "Fort" };
+    /// <summary>The non-party units placed in each area at the start (the same on every copy: they come from the save).</summary>
+    public static Dictionary<string, int> CrowdAtStart(int seed)
+    {
+        var r = new Random(seed ^ 0xc40d);
+        return new Dictionary<string, int> { { "Oleg", 20 + r.Next(101) }, { "Woods", r.Next(41) }, { "Fort", r.Next(41) } };
+    }
+    /// <summary>Snapshot traffic budget to one player, in bytes a second, for a snapshot of `units` units: 4 snapshots a
+    /// second (Session.SnapshotInterval 0.25 s) with a quarter more for timing, each at most SnapBase bytes plus
+    /// SnapPerUnit per unit (a crowd unit of the fake encodes to about 125 bytes with real-length ids).</summary>
+    public const int SnapBase = 120, SnapPerUnit = 140;
+    public const double CrowdHealSeconds = 300;
+    public static double SnapBudget(int units) { return 4 * 1.25 * (SnapBase + SnapPerUnit * units); }
     public const double Dt = 0.05;
     public double Clock;
     public readonly int Players, Seed;
@@ -255,7 +419,14 @@ sealed class FuzzWorld
     readonly LagTransport _hostLag;
     bool _snapUnreliable;
     bool IsUnreliable(byte[] b) { return _snapUnreliable && b != null && b.Length > 0 && b[0] == (byte)MsgType.Snapshot; }
-    readonly List<LagTransport> _lags = new List<LagTransport>();   // [i-1]: player i's current link
+    readonly LagTransport[] _lags;   // [i-1]: player i's current link (null before it first joins)
+    public readonly bool Crowded;
+    int _made;                                                           // units made by scripts and summons so far
+    readonly long[] _snapBytes, _quietSnapBytes;                         // snapshot bytes delivered to each player
+    int _snapUnitsMax; double _snapFrom = -1;
+    readonly bool[] _late;
+    readonly bool[] _missed;   // crowds: player i missed a wave or summon (loading, elsewhere, not joined) or a host-only wave came
+    readonly bool[] _everWelcomed;   // a link cut before a player's first Welcome ends its join for good (Session: "the host closed the connection before letting this player in"); such cuts are skipped
     readonly FuzzEnd[] _end;
     readonly Random _rng;
     public readonly string Mutant;
@@ -278,36 +449,47 @@ sealed class FuzzWorld
     public readonly List<string> Trace = new List<string>();
     int _nextId = 1000;
 
-    public FuzzWorld(int seed, int players, string mutant)
+    public FuzzWorld(int seed, int players, string mutant, bool crowd = false)
     {
-        Seed = seed; Players = players; Mutant = mutant; _rng = new Random(seed);
+        Seed = seed; Players = players; Mutant = mutant; _rng = new Random(seed); Crowded = crowd;
+        _lags = new LagTransport[players]; _snapBytes = new long[players + 1]; _quietSnapBytes = new long[players + 1]; _late = new bool[players + 1]; _missed = new bool[players + 1]; _everWelcomed = new bool[players + 1];
         _end = new FuzzEnd[players + 1]; _cutAt = new double[players + 1]; _refusalsDelivered = new int[players + 1]; _refusedAt = new List<double>[players + 1]; _welcomedAt = new double[players + 1];
         for (int i = 0; i <= players; i++) { _cutAt[i] = -1; _refusedAt[i] = new List<double>(); _welcomedAt[i] = -1000; }
         for (int i = 0; i <= players; i++)
         {
             var g = new FuzzGame(this, i, "fz" + i);
             Games.Add(g);
+            int me = i;
+            if (Environment.GetEnvironmentVariable("COOP_FUZZ_TRACE") == "1") g.LogTap = t => Note(me, "log: " + t);
             var s = new Session(g) { ReadySaveMinutes = 0, TransferClock = () => Clock, ReadySaveClock = () => Clock, UtcClock = () => new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(Clock) };
             S.Add(s);
+            if (crowd)
+                foreach (var kv in CrowdAtStart(seed))
+                {
+                    var l = new List<FuzzUnit>(); g.Crowd[kv.Key] = l;
+                    int a = Array.IndexOf(Areas, kv.Key);
+                    for (int k = 0; k < kv.Value; k++) l.Add(new FuzzUnit { Id = Uid("a", a * 1000 + k), Bp = Guid32("bp-a" + k % 7), Faction = k % 3 == 0 ? Enemy : Neutral, Entered = true });
+                }
         }
         _hub.Tap = OnTap;
         _hostLag = new LagTransport(_hub, 0.05, 0, 0, () => Clock, seed * 7 + 1) { Unreliable = IsUnreliable };
         S[0].StartHost(_hostLag, "H", "hosting");
-        for (int i = 1; i <= players; i++)
-        {
-            int who = i;
-            S[i].PlayerKey = "key-" + i;
-            Func<ITransport> again = () => Link(who);
-            S[i].Join(Link(who), "P" + i, "joining", again, "mem");
-        }
+        for (int i = 1; i <= players; i++) S[i].PlayerKey = "key-" + i;
+    }
+
+    void JoinPlayer(int who)
+    {
+        Func<ITransport> again = () => Link(who);
+        S[who].Join(Link(who), "P" + who, "joining", again, "mem");
     }
 
     ITransport Link(int who)
     {
         FuzzEnd end = _hub.Connect(who); _end[who] = end;
         var lag = new LagTransport(end, 0.05, 0, 0, () => Clock, Seed * 7 + 1 + who * 1000 + _rng.Next(1000)) { Unreliable = IsUnreliable };
-        if (who - 1 < _lags.Count) { LagTransport old = _lags[who - 1]; lag.SetProfile(old.LatencySeconds, old.JitterSeconds, old.LossFraction); _lags[who - 1] = lag; }
-        else _lags.Add(lag);
+        LagTransport old = _lags[who - 1];
+        if (old != null) lag.SetProfile(old.LatencySeconds, old.JitterSeconds, old.LossFraction);
+        _lags[who - 1] = lag;
         return lag;
     }
 
@@ -355,7 +537,13 @@ sealed class FuzzWorld
             int by;
             if (_orderBy.TryGetValue((int)m.Command.X, out by) && by == to) Bad("echo", "P" + to + " was sent back its own order " + (int)m.Command.X);
         }
-        if (m.Type == MsgType.Welcome && to != 0) _welcomedAt[to] = Clock;
+        if (m.Type == MsgType.Welcome && to != 0) { _welcomedAt[to] = Clock; _everWelcomed[to] = true; }
+        if (m.Type == MsgType.Snapshot && to != 0)
+        {
+            _snapBytes[to] += data.Length; if (Recording) _quietSnapBytes[to] += data.Length;
+            _snapUnitsMax = Math.Max(_snapUnitsMax, m.Units != null ? m.Units.Count : 0);
+            if (_snapFrom < 0) _snapFrom = Clock;
+        }
         if (m.Type == MsgType.Game && m.Text == Session.RefusedTopic && to != 0) { _refusalsDelivered[to]++; _refusedAt[to].Add(Clock); }
         if (m.Type == MsgType.Command && m.Command != null && to == 0) { int id = (int)m.Command.X; _hostGot.Add(new[] { id, from, Games[0].InGame ? 1 : 0 }); _hostGotAt[id] = Clock; }
         if (Recording)
@@ -367,7 +555,34 @@ sealed class FuzzWorld
 
     // ---------------------------------------------------------------- the schedule
 
-    public static List<FuzzStep> Plan(int seed, int players)
+    public static List<FuzzStep> Plan(int seed, int players, bool crowd = false)
+    {
+        List<FuzzStep> steps = PlanBase(seed, players);
+        if (!crowd) return steps;
+        // crowds (round 20): spawn waves, deaths, faction changes, summons, a player reloading or reconnecting just after
+        // a wave, a player joining mid-scene; the base steps above keep everything else (orders, saves, loss, ...)
+        var r = new Random(seed ^ 0xc40d ^ 0x77);
+        double end = steps.Count > 0 ? steps.Max(x => x.At) + 5 : 60;
+        int room = 150 - CrowdAtStart(seed)["Oleg"];
+        Func<double> when = () => Math.Round(3 + r.NextDouble() * (end - 3), 2);
+        int waves = 2 + r.Next(4);
+        for (int i = 0; i < waves; i++)
+        {
+            int n = Math.Min(5 + r.Next(26), room); if (n <= 0) break;
+            room -= n;
+            var w = new FuzzStep { At = when(), Kind = "wave", Who = 0, B = n, A = r.Next(6) == 0 ? "hostonly" : "" };
+            steps.Add(w);
+            if (r.Next(2) == 0)   // a player reloads the host's save or loses its link while the wave comes in
+                steps.Add(new FuzzStep { At = Math.Round(w.At + r.NextDouble() * 2.5, 2), Kind = r.Next(2) == 0 ? "resync" : "cut", Who = 1 + r.Next(players) });
+        }
+        for (int i = 1 + r.Next(4); i > 0; i--) steps.Add(new FuzzStep { At = when(), Kind = "kill", Who = 0, B = 1 + r.Next(12) });
+        for (int i = r.Next(4); i > 0; i--) steps.Add(new FuzzStep { At = when(), Kind = "faction", Who = 0, B = 1 + r.Next(8) });
+        for (int i = r.Next(4); i > 0; i--) steps.Add(new FuzzStep { At = when(), Kind = "summon", Who = r.Next(players + 1), B = 6 + r.Next(55) });
+        if (r.Next(3) == 0) steps.Add(new FuzzStep { At = Math.Round(5 + r.NextDouble() * 55, 2), Kind = "join", Who = players });
+        return steps.OrderBy(x => x.At).ToList();
+    }
+
+    static List<FuzzStep> PlanBase(int seed, int players)
     {
         var r = new Random(seed ^ 0x5eed);
         var r2 = new Random(seed ^ 0x361);
@@ -428,13 +643,14 @@ sealed class FuzzWorld
             case "area": if (Games[0].InGame) Games[0].ChangeArea(s.A); break;
             case "story": Games[0].StoryFlag = s.A; Games[0].Flags["f-" + s.A] = "1"; S[0].MarkStoryChanged(); break;
             case "check": S[0].SendDigestNow(); break;
-            case "cut": if (_end[s.Who] != null) { _end[s.Who].Drop(); _cutAt[s.Who] = Clock; } break;
-            case "hostcut": if (_end[s.Who] != null) { _hub.Disconnect(_end[s.Who].Conn); _cutAt[s.Who] = Clock; } break;
+            case "cut": if (_end[s.Who] != null && _everWelcomed[s.Who]) { _end[s.Who].Drop(); _cutAt[s.Who] = Clock; } break;
+            case "hostcut": if (_end[s.Who] != null && _everWelcomed[s.Who]) { _hub.Disconnect(_end[s.Who].Conn); _cutAt[s.Who] = Clock; } break;
             case "lag":
             {
                 string[] p = s.A.Split('/');
                 double lat = double.Parse(p[0]) / 1000, jit = double.Parse(p[1]) / 1000, loss = double.Parse(p[2]) / 100;
-                _lags[s.Who - 1].SetProfile(lat, jit, loss); _hostLag.SetProfile(lat, jit, loss);
+                if (_lags[s.Who - 1] != null) _lags[s.Who - 1].SetProfile(lat, jit, loss);
+                _hostLag.SetProfile(lat, jit, loss);
                 break;
             }
             case "snapunreliable":
@@ -442,24 +658,85 @@ sealed class FuzzWorld
                 _snapUnreliable = true;
                 break;
             }
+            case "wave": Wave((int)s.B, s.A == "hostonly"); break;
+            case "summon": Summon(s.Who, s.B); break;
+            case "kill": case "faction":
+            {
+                if (!Games[0].InGame) break;
+                var r = new Random(Seed ^ (int)(s.At * 100));
+                List<FuzzUnit> alive = Games[0].CrowdHere.Where(u => u.Entered && !u.Dead).ToList();
+                string[] factions = { Enemy, Neutral, Ally };
+                for (int k = 0; k < (int)s.B && alive.Count > 0; k++)
+                {
+                    FuzzUnit u = alive[r.Next(alive.Count)]; alive.Remove(u);
+                    if (s.Kind == "kill") { u.Dead = true; Count("units killed", 1); }
+                    else { u.Faction = factions[(Array.IndexOf(factions, u.Faction) + 1 + r.Next(2)) % 3]; Count("faction changes", 1); }
+                }
+                break;
+            }
+            case "join":
+                if (!_late[s.Who] || S[s.Who].Welcomed) break;
+                _late[s.Who] = false; _missed[s.Who] = true; ((FakeGame)Games[s.Who]).InGame = true; JoinPlayer(s.Who); Count("players joining mid-scene", 1);
+                break;
+        }
+    }
+
+    /// <summary>A level script fires on every copy that is in the host's area and not loading (the host's own copy
+    /// first): each copy makes the units with its own ids; a player's units come 0.1 to 1.5 s later. A copy that is
+    /// loading, elsewhere or not in the game misses the wave: only a load of the host's save brings those units.</summary>
+    void Wave(int n, bool hostOnly)
+    {
+        if (!Games[0].InGame) return;
+        string area = Games[0].AreaId;
+        var r = new Random(Seed ^ (_made + 17));
+        int first = _made; _made += n;
+        Count("waves", 1); Count("units spawned in waves", n);
+        if (hostOnly) { Count("host-only waves (#389)", 1); for (int i = 1; i <= Players; i++) _missed[i] = true; }
+        for (int i = 0; i <= Players; i++)
+        {
+            FuzzGame g = Games[i];
+            if (i > 0 && hostOnly) continue;
+            if (!g.InCrowdScene(area)) { if (i > 0) { Count("waves missed by a player", 1); _missed[i] = true; } continue; }
+            for (int k = 0; k < n; k++)
+                g.CrowdHere.Add(new FuzzUnit { Id = Uid(i == 0 ? (hostOnly ? "o" : "h") : "p" + i, first + k), Bp = Guid32("bp-w" + (first + k) % 4), Faction = Enemy, EntersAt = Clock + (i == 0 ? 0 : 0.1 + r.NextDouble() * 1.4) });
+        }
+    }
+
+    /// <summary>A summon: each copy makes its own (the order runs everywhere), with its own id and its own run-out time.</summary>
+    void Summon(int caster, double seconds)
+    {
+        if (!Games[0].InGame) return;
+        string area = Games[0].AreaId;
+        var r = new Random(Seed ^ (_made + 29));
+        int id = _made++;
+        Count("summons", 1);
+        for (int i = 0; i <= Players; i++)
+        {
+            FuzzGame g = Games[i];
+            if (!g.InCrowdScene(area)) { if (i > 0) _missed[i] = true; continue; }
+            double delay = i == 0 ? 0 : 0.1 + r.NextDouble() * 0.4;
+            g.CrowdHere.Add(new FuzzUnit { Id = Uid(i == 0 ? "s" : "q" + i, id), Bp = Guid32("bp-summon"), Faction = Ally, EntersAt = Clock + delay, ExpiresAt = Clock + delay + seconds + (i == 0 ? 0 : r.NextDouble() - 0.5) });
         }
     }
 
     void Tick()
     {
         Clock += Dt;
+        if (Crowded) foreach (FuzzGame g in Games) g.CrowdTick();
         foreach (Session s in S) s.Update((float)Dt);
     }
 
     void Heal()
     {
         _hostLag.SetProfile(0.05, 0, 0); _snapUnreliable = false;
-        foreach (LagTransport l in _lags) l.SetProfile(0.05, 0, 0);
+        foreach (LagTransport l in _lags) if (l != null) l.SetProfile(0.05, 0, 0);
     }
 
     /// <summary>Plays the schedule, heals, waits, checks. Returns the violations (empty: passed).</summary>
     public List<string> Play(List<FuzzStep> steps, double healSeconds = 150, double quietSeconds = 60)
     {
+        foreach (FuzzStep s in steps) if (s.Kind == "join" && s.Who >= 1 && s.Who <= Players) _late[s.Who] = true;
+        for (int i = 1; i <= Players; i++) if (_late[i]) ((FakeGame)Games[i]).InGame = false; else JoinPlayer(i);   // a late joiner waits at the main menu
         while (Clock < 3) Tick();   // everybody joins
         for (int i = 1; i <= Players && i < Units.Length; i++) if (S[i].Welcomed) S[0].Assign(Units[i], S[i].LocalId);   // each player starts with a character
         foreach (FuzzStep s in steps.OrderBy(x => x.At))
@@ -470,8 +747,21 @@ sealed class FuzzWorld
         }
         // heal: perfect links (50 ms, no jitter, no loss, snapshots reliable again), nobody acts
         Heal();
+        // crowds: the scene goes on running (a unit only one copy has is counted only while the game runs: #194's rule,
+        // and units made while paused enter only on a running tick). Done 10 s into the heal, so that a pause still on its
+        // way to the host (seed 155 of the second long run) has arrived; once.
+        double unpauseAt = Clock + 10;
+        // crowds: a one-sided unit can need a catch-up, Session.AutoCatchUpGapSeconds (120 s) before the next one when one
+        // was spent shortly before, then the host's save and a load; the heal leaves room for all of that
+        if (Crowded) healSeconds = Math.Max(healSeconds, CrowdHealSeconds);
+        int heal; if (int.TryParse(Environment.GetEnvironmentVariable("COOP_FUZZ_HEAL"), out heal) && heal > 0) healSeconds = heal;   // replays of a slow mend
         double end = Clock + healSeconds;
-        while (Clock < end && Violations.Count == 0) Tick();
+        while (Clock < end && Violations.Count == 0)
+        {
+            Tick();
+            if (Crowded && unpauseAt >= 0 && Clock >= unpauseAt) { unpauseAt = -1; if (Games[0].Paused) { Note(0, "HEAL the host unpauses"); Games[0].Paused = false; } }
+        }
+        if (Violations.Count == 0) CheckUnits();
         if (Violations.Count == 0) CheckConverged("converge");
         if (Violations.Count == 0)
         {
@@ -484,7 +774,9 @@ sealed class FuzzWorld
             foreach (var kv in after) if (before[kv.Key] != kv.Value) Bad("settle", kv.Key + " went from " + before[kv.Key] + " to " + kv.Value + " after the copies were in step");
             string[] busy = { "Command", "Resync", "SaveBegin", "SaveChunk", "SaveEnd", "Game:" + Session.RepairAskTopic, "Game:" + Session.RepairDataTopic };
             foreach (var kv in QuietTraffic) if (busy.Contains(kv.Key) || kv.Key.StartsWith("Game:" + Session.RecoverPrefix)) Bad("quiet", kv.Value + " x " + kv.Key + " in the quiet window");
+            if (Violations.Count == 0) CheckUnits();
             CheckConverged("converge (end of the quiet window)");
+            if (Crowded && Violations.Count == 0) CheckTraffic(quietSeconds);
         }
         // every refusal the host sent reached the player, and the player counted it
         for (int i = 1; i <= Players; i++)
@@ -508,6 +800,25 @@ sealed class FuzzWorld
             Count("snapshots dropped as out of order", S[i].SnapshotsOutOfOrder); Count("story repairs applied", S[i].StoryRepairsApplied);
             Count("player state checks differing", S[i].StateChecksDiffering);
         }
+        if (Crowded)
+            for (int i = 1; i <= Players; i++)
+            {
+                Count("units paired", Games[i].Paired); Count("one-sided saves", S[i].OneSidedSaves);
+                if (S[i].OneSidedSaves >= S[i].MaxOneSidedSaves && Violations.Count == 0)
+                    Bad("savecap", "P" + i + " used all " + S[i].MaxOneSidedSaves + " loads of the host's save for one-sided units in one scene");
+                // a load of the host's save for one-sided units is for a copy that missed units: a wave or summon it did not
+                // make (loading, elsewhere, not joined, a host-only wave), or any load on either side (a load drops or
+                // brings back units made since that save). Without any of these, pairing alone must have done.
+                bool excused = _missed[i] || Games[i].Loads > 0 || Games[0].Loads > 0 || S[i].RejoinAttempts > 0;
+                if (S[i].OneSidedSaves > 0 && !excused && Violations.Count == 0)
+                    Bad("savecap", "P" + i + " spent " + S[i].OneSidedSaves + " load(s) of the host's save on one-sided units although it made every unit itself and nobody loaded a save");
+            }
+        // #389 (known): a wave only the host spawned is mended only by a load of the host's save, twice a session and
+        // 600 s apart, so a second such miss in a scene stays one-sided. Counted as KNOWN unless COOP_FUZZ_STRICT=1.
+        if (Crowded && Violations.Count > 0 && Violations[0].StartsWith("onesided") && _missed.Skip(1).Any(x => x)
+            && Coverage.ContainsKey("host-only waves (#389)") && Environment.GetEnvironmentVariable("COOP_FUZZ_STRICT") != "1"
+            && Violations[0].Contains(" o0"))
+        { Count("KNOWN #389: a host-only wave stayed one-sided", 1); Violations.Clear(); }
         Count("host loads", Games[0].Loads); Count("host saves", Games[0].SavesStarted); Count("host game saves", Games[0].GameSavesMade); Count("orders held while the host saved, replayed", S[0].HeldReplayed);
         foreach (Session s in S) s.Stop();
         return Violations;
@@ -527,6 +838,50 @@ sealed class FuzzWorld
         }
         c["host.saves"] = Games[0].SavesStarted;
         return c;
+    }
+
+    /// <summary>Crowds: every living unit the host has is on each player's copy and nothing else is (onesided); each
+    /// host unit stands for one local unit of its blueprint, with the host's death and faction (pairs).</summary>
+    void CheckUnits()
+    {
+        if (!Crowded) return;
+        List<FuzzUnit> host = Games[0].CrowdHere.Where(u => u.Entered).ToList();
+        for (int i = 1; i <= Players; i++)
+        {
+            FuzzGame g = Games[i];
+            if (!S[i].Welcomed || g.AreaId != Games[0].AreaId) continue;   // converge says so
+            var byId = g.CrowdHere.Where(u => u.Entered).ToDictionary(u => u.Id);
+            var usedBy = new Dictionary<string, string>();
+            foreach (FuzzUnit h in host)
+            {
+                FuzzUnit l = g.LocalFor(h.Id, byId);
+                if (l == null) { if (!h.Dead) Bad("onesided", "P" + i + " lacks the host's living unit " + h.Id + " (" + FactionName(h.Bp) + ") after the copies were quiet"); continue; }
+                string other;
+                if (usedBy.TryGetValue(l.Id, out other)) Bad("pairs", "P" + i + "'s unit " + l.Id + " stands for two host units, " + other + " and " + h.Id);
+                usedBy[l.Id] = h.Id;
+                if (l.Bp != h.Bp) Bad("pairs", "P" + i + " paired host unit " + h.Id + " (" + FactionName(h.Bp) + ") with " + l.Id + " (" + FactionName(l.Bp) + ")");
+                else if (l.Dead != h.Dead || l.Faction != h.Faction)
+                    Bad("pairs", "P" + i + "'s " + l.Id + " is " + (l.Dead ? "dead" : "alive") + "/" + FactionName(l.Faction) + ", the host's " + h.Id + " " + (h.Dead ? "dead" : "alive") + "/" + FactionName(h.Faction));
+            }
+            foreach (FuzzUnit l in byId.Values)
+                if (!l.Dead && !usedBy.ContainsKey(l.Id)) Bad("onesided", "P" + i + " has living unit " + l.Id + " (" + FactionName(l.Bp) + ") that the host has not, after the copies were quiet");
+        }
+    }
+
+    /// <summary>Crowds: snapshot bytes a second to each player stay under SnapBudget for the units sent, in the quiet
+    /// window (the host's units now) and over the whole run (the most units one snapshot carried).</summary>
+    void CheckTraffic(double quietSeconds)
+    {
+        int now = Games[0].CrowdHere.Count(u => u.Entered) + 1;
+        for (int i = 1; i <= Players; i++)
+        {
+            double quiet = _quietSnapBytes[i] / quietSeconds, budget = SnapBudget(now);
+            if (quiet > budget) Bad("traffic", "P" + i + " got " + quiet.ToString("0") + " snapshot bytes/s in the quiet window for " + now + " units (budget " + budget.ToString("0") + ")");
+            double whole = _snapFrom >= 0 && Clock > _snapFrom ? _snapBytes[i] / (Clock - _snapFrom) : 0, wbudget = SnapBudget(_snapUnitsMax);
+            if (whole > wbudget) Bad("traffic", "P" + i + " got " + whole.ToString("0") + " snapshot bytes/s over the run, at most " + _snapUnitsMax + " units a snapshot (budget " + wbudget.ToString("0") + ")");
+            int k; Coverage.TryGetValue("most snapshot bytes/s to a player (quiet)", out k); Coverage["most snapshot bytes/s to a player (quiet)"] = Math.Max(k, (int)quiet);
+            Coverage.TryGetValue("most units in one snapshot", out k); Coverage["most units in one snapshot"] = Math.Max(k, _snapUnitsMax);
+        }
     }
 
     void CheckConverged(string oracle)
@@ -551,15 +906,15 @@ static class FuzzTest
     /// <summary>The oracle a violation belongs to ("twice", "converge", ...).</summary>
     static string Oracle(List<string> v) { return v.Count == 0 ? "" : v[0].Substring(0, v[0].IndexOf(':')).Split(' ')[0]; }
 
-    public static List<string> RunOne(int seed, int players, List<FuzzStep> steps, string mutant, out FuzzWorld world)
+    public static List<string> RunOne(int seed, int players, List<FuzzStep> steps, string mutant, out FuzzWorld world, bool crowd = false)
     {
-        world = new FuzzWorld(seed, players, mutant);
+        world = new FuzzWorld(seed, players, mutant, crowd);
         try { return world.Play(steps); }
         catch (Exception ex) { return new List<string> { "exception: " + ex.GetType().Name + ": " + ex.Message }; }
     }
 
     /// <summary>Removes steps while the same oracle still fails: halves, then quarters, ... then single steps.</summary>
-    public static List<FuzzStep> Shrink(int seed, int players, List<FuzzStep> steps, string mutant, string oracle, int budget = 200)
+    public static List<FuzzStep> Shrink(int seed, int players, List<FuzzStep> steps, string mutant, string oracle, int budget = 200, bool crowd = false)
     {
         var cur = new List<FuzzStep>(steps);
         int chunk = Math.Max(1, cur.Count / 2), runs = 0;
@@ -570,7 +925,7 @@ static class FuzzTest
             {
                 var trial = new List<FuzzStep>(cur); trial.RemoveRange(at, Math.Min(chunk, cur.Count - at));
                 FuzzWorld w; runs++;
-                if (Oracle(RunOne(seed, players, trial, mutant, out w)) == oracle) { cur = trial; removed = true; }
+                if (Oracle(RunOne(seed, players, trial, mutant, out w, crowd)) == oracle) { cur = trial; removed = true; }
                 else at += chunk;
             }
             if (!removed) chunk /= 2;
@@ -589,36 +944,40 @@ static class FuzzTest
     /// <summary>Runs seeds; prints each failure with its seed and shrunk steps. Returns the number of failing seeds.</summary>
     public static readonly Dictionary<string, int> Covered = new Dictionary<string, int>();
 
-    public static int Campaign(int first, int runs, int players, string mutant, bool print, Action<int, string, List<FuzzStep>> onFail = null)
+    public static int Campaign(int first, int runs, int players, string mutant, bool print, Action<int, string, List<FuzzStep>> onFail = null, bool crowd = false)
     {
         int bad = 0;
         for (int seed = first; seed < first + runs; seed++)
         {
             int p = players > 0 ? players : 1 + seed % 2;
-            List<FuzzStep> plan = FuzzWorld.Plan(seed, p);
+            List<FuzzStep> plan = FuzzWorld.Plan(seed, p, crowd);
             string keep = Environment.GetEnvironmentVariable("COOP_FUZZ_KEEP");   // replay only these steps of the plan (a shrunk reproduction)
             if (!string.IsNullOrEmpty(keep)) { var idx = new HashSet<int>(keep.Split(',').Select(x => int.Parse(x.Trim()))); plan = plan.Where((x, i) => idx.Contains(i)).ToList(); }
             List<FuzzStep> full = plan;
             FuzzWorld w;
-            List<string> v = RunOne(seed, p, plan, mutant, out w);
-            foreach (var kv in w.Coverage) { int k; Covered.TryGetValue(kv.Key, out k); Covered[kv.Key] = k + kv.Value; }
+            List<string> v = RunOne(seed, p, plan, mutant, out w, crowd);
+            foreach (var kv in w.Coverage) { int k; Covered.TryGetValue(kv.Key, out k); Covered[kv.Key] = kv.Key.StartsWith("most ") ? Math.Max(k, kv.Value) : k + kv.Value; }
             if (v.Count == 0) continue;
             bad++;
             string oracle = Oracle(v);
-            List<FuzzStep> small = Shrink(seed, p, plan, mutant, oracle);
-            FuzzWorld again; List<string> v2 = RunOne(seed, p, small, mutant, out again);
+            List<FuzzStep> small = Shrink(seed, p, plan, mutant, oracle, 200, crowd);
+            FuzzWorld again; List<string> v2 = RunOne(seed, p, small, mutant, out again, crowd);
             if (print)
             {
-                Console.WriteLine("      [fuzz] seed " + seed + " (" + p + " player(s)" + (mutant != null ? ", mutant " + mutant : "") + "): " + v[0]);
+                Console.WriteLine("      [fuzz] seed " + seed + " (" + p + " player(s)" + (crowd ? ", crowd" : "") + (mutant != null ? ", mutant " + mutant : "") + "): " + v[0]);
                 Console.WriteLine("      [fuzz] shrunk from " + plan.Count + " to " + small.Count + " step(s) (" + (v2.Count > 0 ? v2[0] : "no longer fails") + "):");
                 foreach (FuzzStep s in small) Console.WriteLine("      [fuzz]   " + s);
-                Console.WriteLine("      [fuzz] replay: COOP_FUZZ_SEED=" + seed + " COOP_FUZZ_RUNS=1 COOP_FUZZ_PLAYERS=" + p + (mutant != null ? " COOP_FUZZ_MUTANT=" + mutant : "") + (Environment.GetEnvironmentVariable("COOP_FUZZ_STRICT") == "1" ? " COOP_FUZZ_STRICT=1" : "")
+                if (Environment.GetEnvironmentVariable("COOP_FUZZ_TRACE") == "1") foreach (string line in again.Trace) Console.WriteLine("      [fuzz trace] " + line);
+                Console.WriteLine("      [fuzz] replay: COOP_FUZZ_SEED=" + seed + " COOP_FUZZ_RUNS=1 COOP_FUZZ_PLAYERS=" + p + (crowd ? " COOP_FUZZ_CROWD=1" : "") + (mutant != null ? " COOP_FUZZ_MUTANT=" + mutant : "") + (Environment.GetEnvironmentVariable("COOP_FUZZ_STRICT") == "1" ? " COOP_FUZZ_STRICT=1" : "")
                     + (string.IsNullOrEmpty(keep) ? " COOP_FUZZ_KEEP=" + string.Join(",", small.Select(x => full.IndexOf(x).ToString()).ToArray()) : ""));
             }
             if (onFail != null) onFail(seed, oracle, small);
         }
         return bad;
     }
+
+    /// <summary>Crowd seeds in the suite (each runs about four simulated minutes with up to 150 units).</summary>
+    public const int CrowdSeedsInSuite = 10;
 
     public static int Run()
     {
@@ -629,10 +988,11 @@ static class FuzzTest
             int runs = EnvInt("COOP_FUZZ_RUNS", 0), first = EnvInt("COOP_FUZZ_SEED", 1), players = EnvInt("COOP_FUZZ_PLAYERS", 0);
             string mutant = Environment.GetEnvironmentVariable("COOP_FUZZ_MUTANT");
             if (string.IsNullOrEmpty(mutant)) mutant = null;
+            bool crowd = Environment.GetEnvironmentVariable("COOP_FUZZ_CROWD") == "1";
             if (runs > 0)
             {
-                int bad = Campaign(first, runs, players, mutant, true);
-                Check(bad == 0, "long run: seeds " + first + ".." + (first + runs - 1) + ", " + bad + " failing");
+                int bad = Campaign(first, runs, players, mutant, true, null, crowd);
+                Check(bad == 0, "long run" + (crowd ? " with crowds" : "") + ": seeds " + first + ".." + (first + runs - 1) + ", " + bad + " failing");
             }
             else
             {
@@ -643,6 +1003,21 @@ static class FuzzTest
                 int caught = 0; int shrunkTo = -1;
                 Campaign(1, 4, 2, "apply-twice", false, (seed, oracle, small) => { if (oracle == "twice") { caught++; if (shrunkTo < 0) shrunkTo = small.Count; } });
                 Check(caught > 0 && shrunkTo > 0 && shrunkTo <= 3, "self-check: the planted 'apply-twice' bug is caught by the 'twice' oracle and shrunk to " + shrunkTo + " step(s) (" + caught + " of 4 seeds)");
+                // crowds and spawn waves (round 20)
+                bad = Campaign(1, CrowdSeedsInSuite, 0, null, true, null, true);
+                Check(bad == 0, CrowdSeedsInSuite + " fixed seeds with crowds and spawn waves: every oracle holds, units and traffic included (" + bad + " failing)");
+                PrintCoverage();
+                // two waves a minute apart: without pairing the first is mended by a load of the host's save (#194's last
+                // resort), the second cannot be (the next such load is allowed 600 s later), so 'onesided' must fail
+                var twoWaves = new List<FuzzStep> { new FuzzStep { At = 5, Kind = "wave", B = 20 }, new FuzzStep { At = 65, Kind = "wave", B = 20 } };
+                { FuzzWorld w; List<string> v = RunOne(1, 1, twoWaves, null, out w, true); Check(v.Count == 0, "the self-checks' two waves pass without a planted bug (" + (v.Count > 0 ? v[0] : "no failure") + ")"); }
+                foreach (string[] m in new[] { new[] { "no-pairing", "onesided" }, new[] { "snap-bloat", "traffic" } })
+                {
+                    // one run each, not shrunk (a crowd run takes some 0.3 s; shrinking is checked by 'apply-twice' above)
+                    FuzzWorld w; List<string> v = RunOne(1, 1, twoWaves, m[0], out w, true);
+                    Check(Oracle(v) == m[1], "self-check: the planted '" + m[0] + "' bug is caught by the '" + m[1] + "' oracle (" + (v.Count > 0 ? v[0] : "no failure") + ")");
+                }
+                Covered.Clear();
             }
         }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
