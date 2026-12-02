@@ -4817,7 +4817,7 @@ namespace KingmakerCoop
                     bool switched = _memoryCampaign != null;   // #158: the host loaded a save of another campaign without stopping hosting
                     if (switched) ForgetOtherCampaign();
                     _memoryCampaign = id;
-                    _memoryText = File.Exists(path) ? File.ReadAllText(path) : "";
+                    _memoryText = SafeFile.Read(path) ?? "";   // #395: the backup when a swap stopped half-way
                     Dictionary<string, List<string>> stored = PartyMemory.Parse(_memoryText);
                     foreach (KeyValuePair<string, List<string>> kv in stored)
                         if (!_departed.ContainsKey(kv.Key) && _departed.Count < MaxRemembered) _departed[kv.Key] = kv.Value;
@@ -4848,7 +4848,7 @@ namespace KingmakerCoop
                     if (!map.ContainsKey(kv.Key) && kv.Value.Count > 0) map[kv.Key] = kv.Value;
                 string text = PartyMemory.Format(map);
                 if (text == _memoryText) return;
-                File.WriteAllText(path, text);
+                SafeFile.Write(path, text);   // #395: never emptied by a crash or a full disk mid-write
                 _memoryText = text;
             }
             catch (Exception ex)
@@ -6828,7 +6828,7 @@ namespace KingmakerCoop
         /// <summary>The save files this mod has noted as made by itself (one full path per line).</summary>
         public static List<string> ReadMade(string ledger)
         {
-            try { return File.Exists(ledger) ? File.ReadAllLines(ledger).Select(l => l.Trim()).Where(l => l.Length > 0).ToList() : new List<string>(); }
+            try { string text = SafeFile.Read(ledger); return text == null ? new List<string>() : text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList(); }   // #395
             catch (Exception) { return new List<string>(); }
         }
 
@@ -6838,7 +6838,7 @@ namespace KingmakerCoop
             List<string> lines = ReadMade(ledger).Where(File.Exists).ToList();
             string full = Full(savePath);
             if (full != null && !lines.Contains(full, StringComparer.OrdinalIgnoreCase)) lines.Add(full);
-            File.WriteAllLines(ledger, lines.ToArray());
+            SafeFile.Write(ledger, string.Join("\n", lines.ToArray()) + "\n");   // #395: a failed write keeps the previous list
         }
 
         static string Full(string path)
@@ -8107,7 +8107,7 @@ namespace KingmakerCoop
         public static void Save()
         {
             if (string.IsNullOrEmpty(FilePath)) return;
-            try { File.WriteAllText(FilePath, Format()); FileProblem = ""; }
+            try { SafeFile.Write(FilePath, Format()); FileProblem = ""; }   // #395
             catch (Exception ex) { FileProblem = "could not write " + FilePath + ": " + ex.Message; }
         }
 
@@ -8117,9 +8117,9 @@ namespace KingmakerCoop
             FilePath = path;
             foreach (FeatureInfo f in _all) f.On = true;
             foreach (FeatureInfo f in _optIn) f.On = false;
-            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return "Co-op: feature switches: all on (no " + (string.IsNullOrEmpty(path) ? "switches.txt" : Path.GetFileName(path)) + " yet)";
+            if (string.IsNullOrEmpty(path) || !SafeFile.Exists(path)) return "Co-op: feature switches: all on (no " + (string.IsNullOrEmpty(path) ? "switches.txt" : Path.GetFileName(path)) + " yet)";
             List<string> problems;
-            try { problems = Parse(File.ReadAllText(path)); }
+            try { problems = Parse(SafeFile.Read(path) ?? ""); }   // #395: the backup when a swap stopped half-way
             catch (Exception ex) { FileProblem = "could not read " + path + ": " + ex.Message; return "Co-op: feature switches: all on (" + FileProblem + ")"; }
             FileProblem = problems.Count > 0 ? string.Join("; ", problems.ToArray()) : "";
             return "Co-op: feature switches read from " + Path.GetFileName(path) + ": " + (OffCount == 0 ? "all on" : "off: " + string.Join(", ", OffNames().ToArray()))
