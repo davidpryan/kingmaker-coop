@@ -561,7 +561,6 @@ namespace KingmakerCoop
             { "ScriptCheckPrefix", "scriptrolls" }, { "ScriptPartyActionPrefix", "scriptrolls" }, { "ScriptCheckPostfix", "scriptrolls" }, { "ScriptPartyRulePrefix", "scriptrolls" },
             { "ScriptPartyRulePostfix", "scriptrolls" }, { "ScriptRandomPrefix", "scriptrolls" }, { "ScriptPartyUnitPrefix", "scriptrolls" }, { "ScriptPartyUnitPostfix", "scriptrolls" },
             { "ClogLogAttackPrefix", "clogquiet" }, { "ClogTextAttackPrefix", "clogquiet" }, { "ClogTextSavePrefix", "clogquiet" },
-            { "MirrorAbsorbPrefix", "mirrorhost" },
             { "HealthtrigPrefix", "healthtrig" }, { "HealthtrigPostfix", "healthtrig" }, { "HealthtrigListPrefix", "healthtrig" },
             { "MirrorAbsorbPrefix", "mirrorhost" }, { "StopholdStopPrefix", "stophold" }, { "StopholdHoldPrefix", "stophold" },
             { "RoundsaveStatusPrefix", "roundsavehost" }, { "RoundsaveDiePrefix", "roundsavehost" },

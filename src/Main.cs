@@ -275,6 +275,9 @@ namespace KingmakerCoop
             Hook(harmony, "host lists: skill-check objects (a joined copy would not hear what the host's object did)", typeof(Kingmaker.View.MapObjects.InteractionSkillCheck), "OnInteract", new[] { typeof(UnitEntityData) }, "NothingPrefix", false, "HostlistSkillCheckPostfix");
             Hook(harmony, "host lists: traps going off", typeof(TrapObjectView), "TriggerTrap", new[] { typeof(UnitEntityData) }, "NothingPrefix", false, "HostlistTrapPostfix");
             Hook(harmony, "host lists: traps disarmed", typeof(TrapObjectView), "Interact", new[] { typeof(UnitEntityData) }, "HostlistDisarmPrefix", false, "HostlistDisarmPostfix");
+        }
+
+        /// <summary>
         /// Thread "scriptroll" (#376, #387, #370 script side; switch "scriptrolls", opt-in), checked in 2.1.7b: the public
         /// overrides RollSkillCheck.RunAction(), RollPartySkillCheck.RunAction(), RandomAction.RunAction() and
         /// RandomPartyUnit.GetValue(), and RulePartySkillCheck.OnTrigger(RulebookEventContext context). A RollSkillCheck's
@@ -2419,6 +2422,8 @@ namespace KingmakerCoop
         static void HostlistDisarmPostfix(TrapObjectView __instance, bool __state)
         {
             try { if (Main.Bridge != null) Main.Bridge.HostlistAfterDisarm(__instance, __state); } catch (Exception) { }
+        }
+
         // Thread "scriptroll" (#376, #387, #370; switch "scriptrolls"). Each does nothing with the switch off.
         static void ScriptCheckPrefix(Kingmaker.Designers.EventConditionActionSystem.Actions.RollSkillCheck __instance)
         {

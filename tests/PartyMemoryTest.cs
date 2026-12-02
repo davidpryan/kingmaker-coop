@@ -39,8 +39,7 @@ static class PartyMemoryTest
     public static int Run()
     {
         failed = 0;
-        try { Format(); Flow(); CampaignSwitch(); SafeFiles(); }
-        try { Format(); Flow(); CampaignSwitch(); Renamed(); SameNameNoKey(); }
+        try { Format(); Flow(); CampaignSwitch(); SafeFiles(); Renamed(); SameNameNoKey(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "PARTYMEMORY PASSED" : "PARTYMEMORY " + failed + " FAILED");
         return failed;
@@ -210,6 +209,8 @@ static class PartyMemoryTest
             r.StopAll();
         }
         finally { SafeFile.Open = was; }
+    }
+
     // #390: a player is filed under their Steam account alone; old "key|name" lines are read by the key.
     static void Renamed()
     {
