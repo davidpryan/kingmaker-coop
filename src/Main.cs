@@ -285,6 +285,17 @@ namespace KingmakerCoop
 #endif
         }
 
+        /// <summary>
+        /// Part "roundsave" (#365, switch "roundsavehost"): a joined copy rolls no per-round save of its own for units the
+        /// host's corrections cover. Both public virtual, no parameters, declared on the type (2.1.7b):
+        /// BuffStatusCondition.OnNewRound() and BuffSaveOrDieEachRound.OnNewRound(). Nothing else hooks them.
+        /// </summary>
+        static void InstallRoundsaveHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "per-round saves of conditions (each copy will roll its own, against DC 11 once the host's buff is copied)", typeof(Kingmaker.Designers.Mechanics.Buffs.BuffStatusCondition), "OnNewRound", new Type[0], "RoundsaveStatusPrefix");
+            Hook(harmony, "per-round save-or-die (each copy will roll its own and kill on its own)", typeof(Kingmaker.Designers.Mechanics.Buffs.BuffSaveOrDieEachRound), "OnNewRound", new Type[0], "RoundsaveDiePrefix");
+        }
+
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
         static void InstallSeenHooks(HarmonyInstance harmony)
         {
@@ -534,6 +545,7 @@ namespace KingmakerCoop
             Safely("InstallAutopauseHooks", () => InstallAutopauseHooks(harmony));
             Safely("InstallProneHooks", () => InstallProneHooks(harmony));
             Safely("InstallMirrorHooks", () => InstallMirrorHooks(harmony));
+            Safely("InstallRoundsaveHooks", () => InstallRoundsaveHooks(harmony));
             Safely("InstallStopholdHooks", () => InstallStopholdHooks(harmony));
 #endif
             Safely("InstallNetHooks", () => InstallNetHooks(harmony));
@@ -2098,6 +2110,30 @@ namespace KingmakerCoop
             GameBridge.ProneSkipped++;
             return false;
         }
+
+#if !COOP_STUBS
+        // Part "roundsave" (#365): the joined copy's own round save is skipped; the host's result comes with its corrections.
+        static bool RoundsaveStatusPrefix(Kingmaker.Designers.Mechanics.Buffs.BuffStatusCondition __instance)
+        {
+            try
+            {
+                if (!__instance.SaveEachRound) return true;   // nothing is rolled then
+                var owner = __instance.Owner;
+                return !GameBridge.RoundsaveLeftToHost(Roundsave.Kind.StatusCondition, true, owner != null && owner.Unit != null ? owner.Unit.UniqueId : null);
+            }
+            catch (Exception) { return true; }
+        }
+
+        static bool RoundsaveDiePrefix(Kingmaker.Designers.Mechanics.Buffs.BuffSaveOrDieEachRound __instance)
+        {
+            try
+            {
+                var owner = __instance.Owner;
+                return !GameBridge.RoundsaveLeftToHost(Roundsave.Kind.SaveOrDie, false, owner != null && owner.Unit != null ? owner.Unit.UniqueId : null);
+            }
+            catch (Exception) { return true; }
+        }
+#endif
 
         // Part "mirror" (#267): 0 is "no image hit" (RuleAttackRoll.OnTrigger tests HitMirrorImageIndex > 0).
         static bool MirrorAbsorbPrefix(ref int __result)
