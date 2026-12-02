@@ -1081,14 +1081,18 @@ namespace KingmakerCoop
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Save my logs", GUILayout.Width(240)))
             {
-                string about = "Kingmaker Co-op logs, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " (" + Logfile.ZoneText(DateTimeOffset.Now) + ")" + Environment.NewLine
-                    + "Mod " + _mod.Info.Version + ", Unity " + Application.unityVersion + ", " + SystemInfo.operatingSystem + Environment.NewLine
-                    + "Session: " + _session.Mode + " - " + _session.Status + Environment.NewLine
-                    + "Notice: " + _session.LeaveNotice + Environment.NewLine
-                    + "Hooks " + _hooksInstalled + "/" + _hooksWanted + (_hookErrors.Count > 0 ? "; failed: " + string.Join("; ", _hookErrors.ToArray()) : "") + Environment.NewLine
-                    + "Feature switches: " + FeatureSwitches.Summary() + Environment.NewLine + "  " + FeatureSwitches.List() + Environment.NewLine
-                    + GameBridge.FramecostReport();
-                _bridge.SaveLogs(about);
+                try   // #393: a failure here is reported in the log, never in the player's way
+                {
+                    string about = "Kingmaker Co-op logs, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " (" + Logfile.ZoneText(DateTimeOffset.Now) + ")" + Environment.NewLine
+                        + "Mod " + _mod.Info.Version + ", Unity " + Application.unityVersion + ", " + SystemInfo.operatingSystem + Environment.NewLine
+                        + "Session: " + _session.Mode + " - " + _session.Status + Environment.NewLine
+                        + "Notice: " + _session.LeaveNotice + Environment.NewLine
+                        + "Hooks " + _hooksInstalled + "/" + _hooksWanted + (_hookErrors.Count > 0 ? "; failed: " + string.Join("; ", _hookErrors.ToArray()) : "") + Environment.NewLine
+                        + "Feature switches: " + FeatureSwitches.Summary() + Environment.NewLine + "  " + FeatureSwitches.List() + Environment.NewLine
+                        + GameBridge.FramecostReport();
+                    _bridge.SaveLogs(about);
+                }
+                catch (Exception ex) { _bridge.Log("Co-op: Save my logs failed: " + ex.Message); }
             }
             string saved = _bridge.LogBundleResult;
             GUILayout.Label(saved == "" ? "Puts the game's, the mod manager's and this mod's logs into one zip (no saves)." : "Logs: " + saved);

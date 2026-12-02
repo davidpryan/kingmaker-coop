@@ -6824,6 +6824,16 @@ namespace KingmakerCoop
             return crc ^ 0xFFFFFFFFu;
         }
 
+        /// <summary>#393: the checksum carried over pieces. Start with 0; the result is the same as Crc32 of all pieces joined.</summary>
+        public static uint Crc32(uint crc, byte[] data, int offset, int count)
+        {
+            if (_table == null) Crc32(new byte[0]);
+            uint[] t = _table;
+            crc ^= 0xFFFFFFFFu;
+            for (int i = offset; i < offset + count; i++) crc = t[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
+            return crc ^ 0xFFFFFFFFu;
+        }
+
         public static void Write(string path, IList<KeyValuePair<string, byte[]>> entries)
         {
             DateTime now = DateTime.Now;
@@ -6856,6 +6866,281 @@ namespace KingmakerCoop
             }
             if (File.Exists(path)) File.Delete(path);
             File.Move(temp, path);
+        }
+    }
+
+    /// <summary>
+    /// #393: a stored zip written entry by entry, so no file has to be held in memory: each entry's bytes are written
+    /// through the stream Begin returns, and End goes back to put its checksum and size into the local header. Written
+    /// to "&lt;path&gt;.part" and moved to the path by Finish; Dispose without Finish deletes the part. Under 4 GB in all.
+    /// </summary>
+    public sealed class StoredZipWriter : IDisposable
+    {
+        readonly string _path, _temp;
+        readonly FileStream _file;
+        readonly MemoryStream _central = new MemoryStream();
+        readonly BinaryWriter _cw;
+        readonly ushort _time, _date;
+        int _count;
+        bool _finished;
+        Entry _open;
+
+        /// <summary>A write to the file failed: the zip cannot be finished.</summary>
+        public bool Broken { get; private set; }
+        public bool InEntry { get { return _open != null; } }
+
+        public StoredZipWriter(string path)
+        {
+            _path = path; _temp = path + ".part";
+            DateTime now = DateTime.Now;
+            _time = (ushort)((now.Hour << 11) | (now.Minute << 5) | (now.Second / 2));
+            _date = (ushort)(((Math.Max(now.Year, 1980) - 1980) << 9) | (now.Month << 5) | now.Day);
+            _cw = new BinaryWriter(_central);
+            _file = new FileStream(_temp, FileMode.Create, FileAccess.Write);
+        }
+
+        sealed class Entry : Stream
+        {
+            readonly StoredZipWriter _zip;
+            public readonly byte[] Name;
+            public readonly long Offset;
+            public uint Crc;
+            public long Written;
+            public Entry(StoredZipWriter zip, byte[] name, long offset) { _zip = zip; Name = name; Offset = offset; }
+            public override void Write(byte[] buffer, int offset, int count)
+            {
+                if (_zip._open != this) throw new InvalidOperationException("this zip entry is closed");
+                if (Written + count > uint.MaxValue - 1 || _zip._file.Position + count > uint.MaxValue - 1) throw new IOException("the zip would pass 4 GB");
+                try { _zip._file.Write(buffer, offset, count); }
+                catch (Exception) { _zip.Broken = true; throw; }
+                Crc = StoredZip.Crc32(Crc, buffer, offset, count);
+                Written += count;
+            }
+            public override bool CanRead { get { return false; } }
+            public override bool CanSeek { get { return false; } }
+            public override bool CanWrite { get { return true; } }
+            public override long Length { get { return Written; } }
+            public override long Position { get { return Written; } set { throw new NotSupportedException(); } }
+            public override void Flush() { }
+            public override int Read(byte[] buffer, int offset, int count) { throw new NotSupportedException(); }
+            public override long Seek(long offset, SeekOrigin origin) { throw new NotSupportedException(); }
+            public override void SetLength(long value) { throw new NotSupportedException(); }
+        }
+
+        void Put(byte[] b) { try { _file.Write(b, 0, b.Length); } catch (Exception) { Broken = true; throw; } }
+
+        /// <summary>Starts an entry; its bytes go through the stream returned. End it with End before the next.</summary>
+        public Stream Begin(string name)
+        {
+            if (_open != null) End();
+            if (Broken || _finished) throw new IOException("the zip cannot take more entries");
+            byte[] n = System.Text.Encoding.UTF8.GetBytes((name ?? "").Replace('\\', '/'));
+            var e = new Entry(this, n, _file.Position);
+            var h = new MemoryStream(30 + n.Length);
+            var w = new BinaryWriter(h);
+            w.Write(0x04034b50u); w.Write((ushort)20); w.Write((ushort)0x0800); w.Write((ushort)0); w.Write(_time); w.Write(_date);
+            w.Write(0u); w.Write(0u); w.Write(0u); w.Write((ushort)n.Length); w.Write((ushort)0); w.Write(n);
+            w.Flush();
+            Put(h.ToArray());
+            _open = e;
+            return e;
+        }
+
+        /// <summary>Closes the open entry: its checksum and size go into its local header and the central directory.</summary>
+        public void End()
+        {
+            Entry e = _open;
+            if (e == null) return;
+            _open = null;
+            long back = _file.Position;
+            var b = new byte[12];
+            BitConverter.GetBytes(e.Crc).CopyTo(b, 0); BitConverter.GetBytes((uint)e.Written).CopyTo(b, 4); BitConverter.GetBytes((uint)e.Written).CopyTo(b, 8);
+            try { _file.Position = e.Offset + 14; _file.Write(b, 0, 12); _file.Position = back; }
+            catch (Exception) { Broken = true; throw; }
+            _cw.Write(0x02014b50u); _cw.Write((ushort)20); _cw.Write((ushort)20); _cw.Write((ushort)0x0800); _cw.Write((ushort)0); _cw.Write(_time); _cw.Write(_date);
+            _cw.Write(e.Crc); _cw.Write((uint)e.Written); _cw.Write((uint)e.Written); _cw.Write((ushort)e.Name.Length); _cw.Write((ushort)0); _cw.Write((ushort)0);
+            _cw.Write((ushort)0); _cw.Write((ushort)0); _cw.Write(0u); _cw.Write((uint)e.Offset); _cw.Write(e.Name);
+            _count++;
+        }
+
+        /// <summary>Writes the central directory and moves the zip into place.</summary>
+        public void Finish()
+        {
+            End();
+            if (Broken) throw new IOException("the zip is broken");
+            _cw.Flush();
+            uint centralAt = (uint)_file.Position;
+            Put(_central.ToArray());
+            var t = new MemoryStream(22);
+            var w = new BinaryWriter(t);
+            w.Write(0x06054b50u); w.Write((ushort)0); w.Write((ushort)0); w.Write((ushort)_count); w.Write((ushort)_count);
+            w.Write((uint)_central.Length); w.Write(centralAt); w.Write((ushort)0);
+            w.Flush();
+            Put(t.ToArray());
+            _file.Dispose();
+            _finished = true;
+            if (File.Exists(_path)) File.Delete(_path);
+            File.Move(_temp, _path);
+        }
+
+        public void Dispose()
+        {
+            try { _file.Dispose(); } catch (Exception) { }
+            if (!_finished) try { File.Delete(_temp); } catch (Exception) { }
+        }
+    }
+
+    /// <summary>
+    /// #393: "Save my logs" without holding the files in memory. Each file is copied into the zip in pieces of
+    /// <see cref="PieceBytes"/> cut at line ends, so at most about one piece (and its cleaned copy) is in memory at a
+    /// time, whatever the files' sizes. Limits: <see cref="MaxFileBytes"/> per file (a longer .log or .txt keeps its
+    /// end, from a line start, with a line saying how much was left out; a longer recording is skipped) and
+    /// <see cref="MaxTotalBytes"/> in all (files that no longer fit are cut or skipped the same way). Text files and
+    /// about.txt go through `clean` (#79, #277: LogScrub.Clean, so no copy keeps player names, the home folder or Steam
+    /// IDs); recordings (.bbx) are copied as they are (the recorder hides names itself). When the zip cannot be
+    /// written, the same copies go into a folder. Never throws: a failure comes back as the result text.
+    /// Game-free (tests/LoopbackTest.cs, LogBundleTest).
+    /// </summary>
+    public static class LogBundle
+    {
+        public const long MaxFileBytes = 64L * 1024 * 1024;
+        public const long MaxTotalBytes = 512L * 1024 * 1024;
+        public const int PieceBytes = 256 * 1024;
+        /// <summary>Less room than this left in the total: the file is skipped rather than cut to a stub.</summary>
+        public const long MinPartBytes = 64L * 1024;
+
+        public static string Write(string logs, string target, string stamp, IList<KeyValuePair<string, string>> sources, string about, Func<string, string> clean)
+        {
+            return Write(logs, target, stamp, sources, about, clean, MaxFileBytes, MaxTotalBytes);
+        }
+
+        public static string Write(string logs, string target, string stamp, IList<KeyValuePair<string, string>> sources, string about, Func<string, string> clean, long maxFile, long maxTotal)
+        {
+            try
+            {
+                Directory.CreateDirectory(logs);
+                string zipFailed;
+                try
+                {
+                    using (var zip = new StoredZipWriter(target))
+                    {
+                        string notes = CopyAll(sources, about, clean, maxFile, maxTotal, name => zip.Begin(name), s => zip.End(), () => zip.Broken);
+                        Stream a = zip.Begin("about.txt");
+                        byte[] text = System.Text.Encoding.UTF8.GetBytes(Clean(clean, notes));
+                        a.Write(text, 0, text.Length);
+                        zip.Finish();
+                    }
+                    long zipBytes = 0;
+                    try { zipBytes = new FileInfo(target).Length; } catch (Exception) { }
+                    return target + " (" + SizeText(zipBytes) + ")";
+                }
+                catch (Exception ex) { zipFailed = ex.Message; }
+                // No zip: a folder of plain copies instead, under the same limits.
+                string folder = Path.Combine(logs, "coop-logs-" + stamp);
+                Directory.CreateDirectory(folder);
+                Func<string, Stream> open = name => new FileStream(Path.Combine(folder, name.Replace('/', '_')), FileMode.Create, FileAccess.Write);
+                string fnotes = CopyAll(sources, about, clean, maxFile, maxTotal, open, s => s.Dispose(), () => false);
+                File.WriteAllText(Path.Combine(folder, "about.txt"), Clean(clean, fnotes));
+                return folder + " (a folder: the zip failed - " + zipFailed + ")";
+            }
+            catch (Exception ex) { return "Could not save the logs: " + ex.Message; }
+        }
+
+        static string Clean(Func<string, string> clean, string text) { return clean == null ? text : clean(text); }
+
+        static string CopyAll(IList<KeyValuePair<string, string>> sources, string about, Func<string, string> clean, long maxFile, long maxTotal,
+            Func<string, Stream> begin, Action<Stream> end, Func<bool> broken)
+        {
+            var notes = new System.Text.StringBuilder(about ?? "");
+            notes.AppendLine().AppendLine("Files:");
+            long total = 0;
+            foreach (KeyValuePair<string, string> s in sources ?? new List<KeyValuePair<string, string>>())
+            {
+                Stream into = null;
+                try
+                {
+                    long size = new FileInfo(s.Value).Length;
+                    string ext = Path.GetExtension(s.Key ?? "").ToLowerInvariant();
+                    bool text = ext == ".log" || ext == ".txt";
+                    long room = Math.Min(maxFile, maxTotal - total);
+                    if (size > room && (!text || room < Math.Min(MinPartBytes, size)))
+                    {
+                        notes.AppendLine("  " + s.Key + " <- " + s.Value + ": skipped, " + size + " bytes is too large" + (room < maxFile ? " (the bundle's limit of " + maxTotal + " bytes is reached)" : ""));
+                        continue;
+                    }
+                    into = begin(s.Key);
+                    long dropped;
+                    long written = CopyOne(s.Value, into, size, room, text ? clean : null, text, out dropped);
+                    end(into); into = null;
+                    total += written;
+                    notes.AppendLine("  " + s.Key + " <- " + s.Value + " (" + written + " bytes" + (dropped > 0 ? "; the first " + dropped + " bytes left out, the end kept" : "") + ")");
+                }
+                catch (Exception ex)
+                {
+                    if (broken()) throw;
+                    if (into != null) try { end(into); } catch (Exception) { if (broken()) throw; }
+                    notes.AppendLine("  " + s.Key + " <- " + s.Value + ": could not be read (" + ex.Message + ")");
+                }
+            }
+            return notes.ToString();
+        }
+
+        /// <summary>Copies at most `room` bytes of the file's first `size` (its end when it is longer), cleaning text piece by piece. Returns the bytes written.</summary>
+        static long CopyOne(string path, Stream into, long size, long room, Func<string, string> clean, bool text, out long dropped)
+        {
+            var utf8 = new System.Text.UTF8Encoding(false);
+            long written = 0;
+            dropped = 0;
+            using (var from = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096))
+            {
+                long start = size > room ? size - room : 0;
+                long remaining = size - start;
+                if (start > 0)
+                {
+                    from.Position = start;
+                    dropped = start;
+                }
+                var buf = new byte[PieceBytes];
+                int have = 0;
+                bool first = true;
+                while (true)
+                {
+                    int n = 1;
+                    while (have < buf.Length && remaining > 0 && (n = from.Read(buf, have, (int)Math.Min(buf.Length - have, remaining))) > 0) { have += n; remaining -= n; }
+                    bool last = remaining <= 0 || n <= 0;
+                    if (have == 0) break;
+                    int cut = have;
+                    if (!last && text) { int nl = Array.LastIndexOf(buf, (byte)'\n', have - 1, have); if (nl >= 0) cut = nl + 1; }
+                    int skip = 0;
+                    if (first && start > 0 && text)
+                    {
+                        int nl0 = Array.IndexOf(buf, (byte)'\n', 0, cut);
+                        if (nl0 >= 0 && nl0 + 1 < cut) { skip = nl0 + 1; dropped += skip; }
+                        byte[] head = utf8.GetBytes("(the first " + dropped + " bytes of this " + size + "-byte file were left out by Save my logs; the end is kept)\n");
+                        into.Write(head, 0, head.Length); written += head.Length;
+                    }
+                    first = false;
+                    if (clean != null)
+                    {
+                        string piece = utf8.GetString(buf, skip, cut - skip);
+                        string cleaned = clean(piece);
+                        if (ReferenceEquals(cleaned, piece) || cleaned == piece) { into.Write(buf, skip, cut - skip); written += cut - skip; }
+                        else { byte[] b = utf8.GetBytes(cleaned ?? ""); into.Write(b, 0, b.Length); written += b.Length; }
+                    }
+                    else { into.Write(buf, skip, cut - skip); written += cut - skip; }
+                    Buffer.BlockCopy(buf, cut, buf, 0, have - cut);
+                    have -= cut;
+                    if (last && have == 0) break;
+                }
+            }
+            return written;
+        }
+
+        /// <summary>"3.4 MB", "820 KB": the zip's size for the mod window (issue #3).</summary>
+        public static string SizeText(long bytes)
+        {
+            if (bytes >= 1024L * 1024) return (bytes / (1024.0 * 1024)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB";
+            return Math.Max(1L, (bytes + 1023) / 1024) + " KB";
         }
     }
 
