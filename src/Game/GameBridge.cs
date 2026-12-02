@@ -81,7 +81,12 @@ namespace KingmakerCoop
             SoakLog.Note(text);   // thread "soak": counts problem lines while a soak runs
             WriteOwnLog(text);
             RecoverRemember(text);
+            Action<string> tap = LogTap;
+            if (tap != null) { try { tap(text); } catch (Exception) { } }
         }
+
+        /// <summary>Receives every cleaned log line (Main: the test bot's log-seen and marker-seen actions). Null: none.</summary>
+        public Action<string> LogTap;
 
         readonly HashSet<string> _saidOnce = new HashSet<string>();
 

@@ -42,6 +42,8 @@ namespace KingmakerCoop
     ///          (a client) or every player as the host sees them (the host; Hosting/HostLoading: the host itself) is in it.
     ///          save-parts: the last save handoff's breakdown by zip entry (#25; the host; always "ok:").
     /// <unit> is a party member's name or its number in the party list (0 = first).
+    /// Steam mode: with autotest/steam.txt ("friends" or "public") the copies meet in a Steam lobby instead of on
+    /// 127.0.0.1 (src/Botsteam.cs: the files, the shared folder for two macOS users, and the Steam actions).
     /// </summary>
     /// <summary>What the bot needs from the running game. Implemented by GameBridge; faked in the tests.</summary>
     public interface IBotGame
@@ -223,6 +225,7 @@ namespace KingmakerCoop
             if (soak) SoakAppend(SoakGenerator.Preamble());
             _scenarioOrder.Clear(); _scenarioCounts.Clear(); _marks.Clear(); _markScenario = null; _finishing = false; _lastH = null; _lastC = null; _vars.Clear();
             _step = 0; _passed = 0; _failed = 0; _skipped = 0; _skipScenarios.Clear(); _results.Clear(); _waitingReply = false; _loadAsked = false; _clientAnnounced = false; _checkStep = -1;
+            SteamModeForRun();   // Steam or TCP (autotest/steam.txt); a session of the other kind is left first
 
             if (_session.Mode == SessionMode.Host)
             {
@@ -244,7 +247,7 @@ namespace KingmakerCoop
                 }
                 try { using (new FileStream(Path.Combine(_folder, id + ".hostlock"), FileMode.CreateNew)) { } _role = Role.Host; }
                 catch (IOException) { _role = Role.Client; }
-                if (_role == Role.Host) { try { File.WriteAllText(Path.Combine(_folder, "host.txt"), _pid.ToString()); } catch (Exception) { } }
+                if (_role == Role.Host) { try { SharedWrite(Path.Combine(_folder, "host.txt"), _pid.ToString()); } catch (Exception) { } }   // (replaced, not written over: two macOS users may share the folder)
             }
             if (_soakPlan != null && _role == Role.Host && !SoakClaim()) { _runId = null; _role = Role.None; SoakClear(); return; }   // thread "soak"
             bool again = SoakRestartSession();   // thread "soak": a session started before the soak has no simulated network under it
@@ -257,7 +260,7 @@ namespace KingmakerCoop
 
         void Run()
         {
-            if (_role == Role.Host) RunHost(); else RunClient();
+            if (_role == Role.Host) { SteamLobbyKeep(); RunHost(); } else RunClient();
         }
 
         // ---------------------------------------------------------------- host
@@ -279,12 +282,14 @@ namespace KingmakerCoop
                     break;
 
                 case "host":
-                    if (_session.Mode == SessionMode.Offline) _session.StartHost(Port, "Host bot");
+                    if (SteamHostPhase(inPhase)) break;   // Steam mode: a lobby instead of a port
+                    if (_session.Mode == SessionMode.Offline) _session.StartHost(Port, HostBotName);
                     if (_session.Mode == SessionMode.Host) { Say("hosting; waiting for the other copy"); Enter("await-client"); }
                     else if (inPhase > 20) { Say("could not host: " + _session.Status); Finish(false); }
                     break;
 
                 case "await-client":
+                    SteamLetInOwnClient();   // a public Steam lobby asks the host first (#278)
                     while (_inbox.Count > 0) if (_inbox.Dequeue().Value == "ready") { Say("the client is in the game; starting the script"); _lastInGame = _clock; _busySince = _clock; _quietSince = _clock; Enter("steps"); BeginMark(ScenarioOf(0)); return; }
                     if (inPhase > 600) { Say("no client became ready in ten minutes"); Finish(false); }
                     break;
@@ -346,6 +351,7 @@ namespace KingmakerCoop
                         if (p[0] == "done" && RetryAgain(retryC, p[2])) { _waitingReply = false; return; }
                         bool ok = p[0] == "done" ? p[2].StartsWith("ok") : p[2] == "ok";
                         if (p[0] == "done") _lastC = string.Join(" ", p.Skip(2).ToArray());
+                        if (p[0] == "done") SteamClientAnswered(_script[_step], _lastC);   // a client away on purpose (Steam mode)
                         if (p[0] == "done" && IsSkip(p[2])) RecordSkip(_script[_step] + " -> " + string.Join(" ", p.Skip(2).ToArray()), SkipReason(p[2]));
                         else Record(ok, _script[_step] + " -> " + string.Join(" ", p.Skip(2).ToArray()) + RetryNote(retryC));
                         _waitingReply = false; _step++; _nextAt = _clock + 0.5f;
@@ -404,7 +410,7 @@ namespace KingmakerCoop
             if (_clock - _quietSince < 3) return;
             _busySince = _clock;
             if (_step >= _script.Count && !SoakRefill()) { _finishing = true; BeginMark(null); return; }
-            if (_session.PlayerCount < 2) { Record(false, "the client left before step " + _step); Finish(false); return; }
+            if (_session.PlayerCount < 2 && !ClientAwayAllowed) { Record(false, "the client left before step " + _step); Finish(false); return; }
 
             string line = FillVars(FillNames(_script[_step], _session.PlayerName(Session.HostId),
                 _session.Players.Where(p => p.Id != Session.HostId).Select(p => p.Name).FirstOrDefault()));
@@ -434,6 +440,7 @@ namespace KingmakerCoop
                 try { result = _game.BotAction(new[] { "fresh-counters", name }, _session); }
                 catch (Exception ex) { result = "fail: " + ex.Message; }
                 if (result != null && result.IndexOf("left behind", StringComparison.Ordinal) >= 0) Say("scenario " + name + ": " + result);
+                MarkHeard();   // log-seen and marker-seen look from here
                 _session.SendBot("begin|" + _step + "|" + name);
                 _step++;
                 return;
@@ -554,7 +561,7 @@ namespace KingmakerCoop
                 return "ok: {" + w[1] + "} = " + index + " (" + slot.Name + ", controlled by " + _session.PlayerName(OwnerOfSlot(slot)) + ", " + owner + ")";
             }
             if (w[0] == "handoff") { _session.RequestHandoff("the test asked for it"); return "ok: save requested"; }
-            return PhaseAction(w, _session) ?? SoakAction(w) ?? _game.BotAction(w, _session);
+            return PhaseAction(w, _session) ?? SoakAction(w) ?? SteamAction(w) ?? _game.BotAction(w, _session);
         }
 
         int OwnerOfSlot(Net.PartySlot slot) { return _session.OwnerOf(slot.UnitId); }
@@ -747,10 +754,9 @@ namespace KingmakerCoop
             float inPhase = _clock - _phaseSince;
             if (_phase == "boot")
             {
-                if (_session.Mode == SessionMode.Offline && _clock >= _nextAt)
+                if (_session.Mode == SessionMode.Offline && !(_steamKind != null && _session.Rejoining) && _clock >= _nextAt)
                 {
-                    _nextAt = _clock + 8;
-                    _session.Join("127.0.0.1", Port, "Client bot");
+                    _nextAt = _clock + (ClientJoinNow() ? JoinEvery : 2);   // by TCP, or (Steam mode) through the lobby in steam-lobby.txt
                 }
                 if (_session.Mode == SessionMode.Client && _session.Welcomed && _game.InGame && !_session.AreaMismatch) { Say("joined and in the game"); Enter("serve"); }
                 else if (inPhase > 900) { Say("could not join and get into the game in fifteen minutes"); Finish(false); }
@@ -762,7 +768,7 @@ namespace KingmakerCoop
             {
                 if (_clock < _rejoinAt) return;
                 // (a dropped connection reconnects by itself: Rejoining; joining anew then would cut that short)
-                if (_session.Mode == SessionMode.Offline && !_session.Rejoining && _clock >= _nextAt) { _nextAt = _clock + 8; _session.Join("127.0.0.1", Port, "Client bot"); }
+                if (_session.Mode == SessionMode.Offline && !_session.Rejoining && _clock >= _nextAt) _nextAt = _clock + (ClientJoinNow() ? JoinEvery : 2);
                 if (_session.Mode == SessionMode.Client && _session.Welcomed && _game.InGame && !_session.AreaMismatch)
                 {
                     _session.SendBot("done|" + _rejoinStep + "|ok: left and rejoined");
@@ -772,6 +778,8 @@ namespace KingmakerCoop
                 else if (_clock - _rejoinAt > 300) { Say("could not rejoin in five minutes"); _rejoinStep = null; Finish(false); }
                 return;
             }
+
+            if (ClientAwayTick()) return;   // Steam mode: away from the session on purpose (steam-expect-drop, steam-ask-again)
 
             // Tell the host we are ready until it starts giving orders.
             if (!_clientAnnounced && _clock >= _nextAt) { _nextAt = _clock + 3; _session.SendBot("ready"); }
@@ -792,6 +800,7 @@ namespace KingmakerCoop
                 {
                     // #190: the host's bot starts a scenario; this copy's counters start anew too. No answer is sent.
                     try { _game.BotAction(new[] { "fresh-counters", p[2] }, _session); } catch (Exception) { }
+                    MarkHeard();   // log-seen and marker-seen look from here
                     continue;
                 }
                 if (p[0] == "do" && p[2].StartsWith("soak-drop"))
@@ -814,7 +823,7 @@ namespace KingmakerCoop
                 if (p[0] == "do")
                 {
                     string result;
-                    try { string[] words = p[2].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); result = PhaseAction(words, _session) ?? SoakAction(words) ?? _game.BotAction(words, _session); }
+                    try { string[] words = p[2].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); result = PhaseAction(words, _session) ?? SoakAction(words) ?? SteamAction(words) ?? _game.BotAction(words, _session); }
                     catch (Exception ex) { result = "fail: " + ex.Message; }
                     Say("step " + p[1] + ": " + p[2] + " -> " + result);
                     _session.SendBot("done|" + p[1] + "|" + result);
@@ -931,7 +940,7 @@ namespace KingmakerCoop
             if (soakRun) SoakEnd();
             Say(summary);
             try { File.WriteAllText(Path.Combine(_folder, "done-" + _runId + "-" + _pid + ".txt"), LogScrub.Clean(summary)); } catch (Exception) { }
-            _runId = null; _role = Role.None; _phase = ""; _markScenario = null; _finishing = false;
+            _runId = null; _role = Role.None; _phase = ""; _markScenario = null; _finishing = false; _away = null;
             if (soakRun) SoakClear();
         }
 

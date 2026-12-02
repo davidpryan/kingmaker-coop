@@ -85,6 +85,7 @@ static class BotTest
         PickByNameAndOwner();
         ScenariosAndMetrics();
         ScenarioHeaders();
+        SteamMode();
         Console.WriteLine(failed == 0 ? "BOT ALL PASSED" : "BOT " + failed + " FAILED");
         return failed;
     }
@@ -366,6 +367,7 @@ static class BotTest
                 foreach (string need in TestBot.HeaderList(line, "needs") ?? new List<string>())
                 {
                     needLines++;
+                    if (TestBot.IsBotNeed(need)) continue;   // "steam [friends|public]": the bot answers it itself, no radius
                     string[] w = need.Split(' '); float r;
                     if (w.Length != 2 || !TestBot.NeedKinds.Contains(w[0]) || !float.TryParse(w[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out r) || r <= 0) badNeeds.Add(name + ": '" + need + "'");
                 }
@@ -378,7 +380,7 @@ static class BotTest
                 }
             }
         }
-        Check(files >= 20 && needLines >= 5 && badNeeds.Count == 0, "#54: every '# needs:' item in tests/scenarios is '<kind> <radius>' with a kind the bot knows (" + string.Join(", ", TestBot.NeedKinds) + "); " + needLines + " in " + files + " files" + (badNeeds.Count > 0 ? "; wrong: " + string.Join(", ", badNeeds.ToArray()) : ""));
+        Check(files >= 20 && needLines >= 5 && badNeeds.Count == 0, "#54: every '# needs:' item in tests/scenarios is '<kind> <radius>' with a kind the bot knows (" + string.Join(", ", TestBot.NeedKinds) + ") or 'steam [friends|public]'; " + needLines + " in " + files + " files" + (badNeeds.Count > 0 ? "; wrong: " + string.Join(", ", badNeeds.ToArray()) : ""));
         Check(coveredBy.Count >= 15 && badFeatures.Count == 0, "#54: every '# features:' name in tests/scenarios is a feature switch, spelled as the switch is (" + coveredBy.Count + " switches named)" + (badFeatures.Count > 0 ? "; wrong: " + string.Join(", ", badFeatures.ToArray()) : ""));
         var gaps = FeatureSwitches.All.Where(s => !s.OptIn && !coveredBy.ContainsKey(s.Name) && !NoScenarioYet.ContainsKey(s.Name)).Select(s => s.Name).ToList();
         Check(gaps.Count == 0, "#54: every feature switch (the opt-in diagnostics aside) is named by a scenario's '# features:' line or listed in BotTest.NoScenarioYet with the reason" + (gaps.Count > 0 ? "; neither: " + string.Join(", ", gaps.ToArray()) : ""));
@@ -433,6 +435,113 @@ static class BotTest
         Check(leftOpen.Count == 0, "#323: scenarios put back what they open or change with 'always' lines, and wait for a travel with a condition" + (leftOpen.Count > 0 ? "; found: " + string.Join(", ", leftOpen.ToArray()) : ""));
         var open = NoScenarioYet.Where(kv => FeatureSwitches.Find(kv.Key) != null).ToList();
         Console.WriteLine("      #54: " + open.Count + " of " + FeatureSwitches.All.Count(s => !s.OptIn) + " feature switches have no scenario yet: " + string.Join("; ", open.Select(kv => kv.Key + " (" + kv.Value + ")").ToArray()));
+    }
+
+    /// <summary>
+    /// The bot's Steam mode (autotest/steam.txt) against the fake game and the fake Steam: the real scenario files
+    /// tests/scenarios/steam-*.txt run through a friends-only and a public lobby, with the lobby dropped by the host
+    /// (#293), a joiner whose reconnect cannot read the host's presence (#327), and the public lobby's questions
+    /// (#278, #306). Not a run on Steam.
+    /// </summary>
+    static void SteamMode()
+    {
+        // the files
+        Check(TestBot.SteamKindOf(null) == null && TestBot.SteamKindOf("friends\n") == "friends" && TestBot.SteamKindOf(" PUBLIC ") == "public" && TestBot.SteamKindOf("") == "friends"
+            && TestBot.SteamKindOf("# which lobby\npublic") == "public" && TestBot.SteamKindOf("lan") == "bad:lan", "steam: steam.txt says friends or public; no file is a TCP run; anything else is named");
+        string run, kind; ulong lobby, host;
+        Check(TestBot.ParseSteamLobby(TestBot.SteamLobbyText("r9", 109775241063874561UL, 7001, "public"), out run, out lobby, out host, out kind) && run == "r9" && lobby == 109775241063874561UL && host == 7001 && kind == "public"
+            && !TestBot.ParseSteamLobby("run r9\nhost 7001\n", out run, out lobby, out host, out kind) && !TestBot.ParseSteamLobby(null, out run, out lobby, out host, out kind),
+            "steam: steam-lobby.txt reads back; one without a lobby is not taken");
+        Check(TestBot.IsBotNeed("steam") && TestBot.IsBotNeed("steam public") && TestBot.IsBotNeed("steam friends") && !TestBot.IsBotNeed("steam 40") && !TestBot.IsBotNeed("vendor 300") && !TestBot.IsBotNeed(""),
+            "steam: '# needs: steam [friends|public]' is a need the bot answers itself");
+        string shared = TestTemp.New("botsteam-shared");
+        Directory.CreateDirectory(shared);
+        string sf = Path.Combine(shared, "host.txt");
+        File.WriteAllText(sf, "101"); TestBot.SharedWrite(sf, "202"); TestBot.SharedWrite(Path.Combine(shared, "new.txt"), "x");
+        Check(File.ReadAllText(sf) == "202" && File.ReadAllText(Path.Combine(shared, "new.txt")) == "x" && Directory.GetFiles(shared).Length == 2, "steam: a shared file is replaced whole, and no temporary file is left");
+
+        // the sessions
+        string repo = Directory.GetCurrentDirectory();
+        for (int i = 0; i < 4 && repo != null && !Directory.Exists(Path.Combine(repo, "tests/scenarios")); i++) repo = Path.GetDirectoryName(repo);
+        if (repo == null) { Check(false, "steam: tests/scenarios not found (run the tests from the repository)"); return; }
+        string folder = TestTemp.New("botsteam");
+        string auto = Path.Combine(folder, "autotest"), scen = Path.Combine(folder, "scenarios");
+        Directory.CreateDirectory(auto); Directory.CreateDirectory(scen);
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "steam-*.txt")) File.Copy(f, Path.Combine(scen, Path.GetFileName(f)));
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        File.WriteAllText(Path.Combine(auto, "steam.txt"), "friends\n");
+        var hub = new FakeSteamHub();
+        var f1 = new FakeBotSteam(hub, 7001); var f2 = new FakeBotSteam(hub, 7002);
+        var g1 = new FakeGame("botsteam-1"); var g2 = new FakeGame("botsteam-2");
+        var s1 = new Session(g1); var s2 = new Session(g2);
+        var b1 = new TestBot(folder, null, s1, g1, 101) { Steam = f1 };
+        var b2 = new TestBot(folder, null, s2, g2, 202) { Steam = f2 };
+        g1.LogTap = b1.Heard; g2.LogTap = b2.Heard;
+        Func<string, string> resultOf = prefix => Directory.GetFiles(auto, "result-" + prefix + "*.txt").OrderBy(x => File.GetLastWriteTimeUtc(x)).LastOrDefault();
+        Action<double, Func<bool>> runUntil = (seconds, stop) =>
+        {
+            // (the fake Steam's transport counts real time, 2 s per housekeeping round: about 10 bot seconds per real second here)
+            for (double t = 0; t < seconds && !stop(); t += 0.25) { s1.Update(0.25f); s2.Update(0.25f); b1.Tick(0.25f); b2.Tick(0.25f); TW.Nap(20); }
+        };
+        Func<string, string[]> lines = file => file != null ? File.ReadAllLines(file).Where(l => !l.StartsWith("METRICS")).ToArray() : new string[0];
+        float keep = TestBot.ScenarioSettleSeconds; TestBot.ScenarioSettleSeconds = 1;
+        try
+        {
+            // (a) a friends-only lobby: join, handoff timing lines, markers and the clock line, the host's lobby dropped
+            // (the run's own lines at the end: a client is not back while the host still has its old lobby)
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "steam-a\ninclude steam-join\ninclude steam-markers\ninclude steam-lobby-recreate\n"
+                + "C steam-expect-drop 60\nH steam-drop-lobby 60\nH steam-back\nretry 120 H steam-relobbied\nretry 300 H steam-back\n");
+            runUntil(3000, () => resultOf("steam-a") != null);
+            string[] r = lines(resultOf("steam-a"));
+            string all = string.Join("\n      ", r);
+            P2PTransport ht = s1.Net as P2PTransport;
+            Check(r.Length > 0 && r[0].Contains("finished") && r[0].Contains(" 1 failed") && !r.Any(l => l.StartsWith("SKIP")) && r.Count(l => l.StartsWith("FAIL")) == 1, "steam: a friends-only Steam run of steam-join, steam-markers and steam-lobby-recreate passes on the fake Steam (" + (r.Length > 0 ? all : "no result; " + b1.Status + " / " + b2.Status) + ")");
+            Check(ht != null && s2.Net is P2PTransport && f1.Hosts == 1 && !s1.AskBeforeLettingIn, "steam: the host bot hosted once through the Steam side, a friends-only lobby, and the client joined through it (" + f1.Hosts + " hosts, " + f2.Joins + " joins)");
+            string lobbyText = File.Exists(Path.Combine(auto, "steam-lobby.txt")) ? File.ReadAllText(Path.Combine(auto, "steam-lobby.txt")) : "";
+            Check(TestBot.ParseSteamLobby(lobbyText, out run, out lobby, out host, out kind) && run == "steam-a" && ht != null && lobby == ht.LobbyId && host == 7001 && kind == "friends" && ht.Relobbies == 2,
+                "steam: steam-lobby.txt names this run, the lobby the host hosts now (the new one after the drop), the host's Steam id and the kind (" + lobbyText.Replace("\n", " ") + ")");
+            Check(r.Any(l => l.StartsWith("PASS") && l.Contains("log-seen save sent to player")) && r.Any(l => l.StartsWith("PASS") && l.Contains("log-seen the host's save loaded in")),
+                "steam: the #288 timing lines are found in the two copies' logs after the handoff");
+            Check(r.Count(l => l.StartsWith("PASS") && l.Contains("expect-same marker")) == 2 && r.Any(l => l.StartsWith("PASS") && l.Contains("log-seen Co-op: clocks: the host's UTC clock is")),
+                "steam: a marker pressed on either copy is in the other's log under the same name, and the clock line follows the rejoin (#292)");
+            Check(r.Any(l => l.StartsWith("PASS") && l.Contains("steam-relobbied -> ok: new lobby") && l.Contains("names the new lobby")) && r.Any(l => l.StartsWith("PASS") && l.Contains("steam-came-back -> ok: came back by itself")),
+                "steam: after the host drops its lobby the transport opens a new one with its presence, and the client's own reconnect finds it (#293)");
+            Check(r.Any(l => l.StartsWith("FAIL") && l.Contains("[main:") && l.Contains("H steam-back -> fail: no new lobby yet")) && r.Count(l => l.StartsWith("PASS") && l.Contains("[main:") && l.Contains("steam-back -> ok")) == 1,
+                "steam: right after the drop the client does not count as back while the host still has its old lobby; it does once the new lobby is there");
+
+            // (b) a public lobby, and a joiner who cannot read the host's presence (#327)
+            File.WriteAllText(Path.Combine(auto, "steam.txt"), "public\n");
+            f2.CannotSeePresence = true;
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "steam-b\ninclude steam-public-approval\ninclude steam-lobby-recreate\n");
+            runUntil(3000, () => resultOf("steam-b") != null);
+            r = lines(resultOf("steam-b"));
+            all = string.Join("\n      ", r);
+            if (r.Length == 0 || !r[0].Contains("finished")) Console.WriteLine("      host bot: " + string.Join("\n      host bot: ", g1.Logs.Where(l => l.StartsWith("BOT")).Reverse().Take(25).Reverse().ToArray()) + "\n      client bot: " + string.Join("\n      client bot: ", g2.Logs.Where(l => l.StartsWith("BOT")).Reverse().Take(25).Reverse().ToArray()));
+            var approval = r.Where(l => l.Contains("[steam-public-approval:")).ToList();
+            Check(s1.AskBeforeLettingIn && f1.Hosts == 2 && approval.Count > 0 && approval.All(l => l.StartsWith("PASS")), "steam: the host re-hosts as a public lobby and steam-public-approval passes: refused, refused again from memory under the old and a new name, then let in (" + (r.Length > 0 ? all : "no result; " + b1.Status + " / " + b2.Status) + ")");
+            Check(s1.JoinsRefused == 1 && s1.JoinsRefusedRemembered >= 2 && s1.JoinsLetIn >= 2 && r.Any(l => l.Contains("joinask remembered 2 -> ok:") && l.Contains("none asked again")),
+                "steam: one refusal by the host, at least two attempts refused from memory without asking it, and its own client let in at the start (" + s1.JoinsRefused + ", " + s1.JoinsRefusedRemembered + ", " + s1.JoinsLetIn + ")");
+            Check(r.Any(l => l.StartsWith("FAIL") && l.Contains("steam-came-back -> fail: came back only through the bot's steam-lobby.txt")) && r.Any(l => l.StartsWith("FAIL") && l.Contains("steam-find-host -> fail: a reconnect would look up no lobby"))
+                && r.Count(l => l.StartsWith("FAIL")) == 3 && r.Any(l => l.StartsWith("PASS") && l.Contains("[steam-lobby-recreate:") && l.Contains("steam-back -> ok")),
+                "steam: a joiner that cannot read the host's presence is said to have come back only through the bot's file, and the run goes on (#327)");
+            Check(s2.Mode == SessionMode.Client && s2.Welcomed, "steam: the client is in the session at the end (" + s2.Mode + ")");
+
+            // (c) a TCP run skips the Steam scenarios
+            File.Delete(Path.Combine(auto, "steam.txt"));
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "steam-c\ninclude steam-markers\n");
+            runUntil(300, () => resultOf("steam-c") != null);
+            r = lines(resultOf("steam-c"));
+            Check(r.Length > 0 && r[0].Contains(" 0 passed, 0 failed") && r.Any(l => l.StartsWith("SKIP") && l.Contains("not a Steam run")), "steam: without steam.txt a '# needs: steam' scenario is skipped (" + (r.Length > 0 ? r[0] : "no result") + ")");
+
+            // (d) steam.txt with something else in it
+            File.WriteAllText(Path.Combine(auto, "steam.txt"), "lan\n");
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "steam-d\nH pause\n");
+            runUntil(300, () => resultOf("steam-d") != null);
+            r = lines(resultOf("steam-d"));
+            Check(r.Length > 0 && r[0].Contains("stopped early") && g1.Logs.Any(l => l.Contains("steam.txt says 'lan': write friends or public")), "steam: a steam.txt that says neither friends nor public stops the run and says so (" + string.Join(" | ", r) + ")");
+        }
+        finally { TestBot.ScenarioSettleSeconds = keep; s1.Stop(); s2.Stop(); }
     }
 
     /// <summary>run.txt "scenarios: a,b,c" and "include x": scenario files one after another, a combined result, metrics per scenario.</summary>
@@ -567,4 +676,47 @@ static class BotTest
             TestBot.Port = savedPort; TestBot.ScenarioSettleSeconds = savedSettle;
         }
     }
+}
+
+/// <summary>The bot's Steam side over the fake Steam, as Main's BotSteam is over SteamGlue and SteamBackend.</summary>
+class FakeBotSteam : IBotSteam
+{
+    readonly FakeSteamHub _hub;
+    public readonly FakeSteam Me;
+    public string Problem { get; set; }
+    /// <summary>#327: this account cannot read another account's presence (not a friend, no lobby shared).</summary>
+    public bool CannotSeePresence;
+    public int Hosts, Joins;
+    P2PRejoin _rejoin;
+    public FakeBotSteam(FakeSteamHub hub, ulong id) { _hub = hub; Me = new FakeSteam(hub, id); }
+    public ulong MyId { get { return Me.Id; } }
+    public void Host(Session session, string name, bool publicLobby)
+    {
+        Hosts++;
+        session.AskBeforeLettingIn = publicLobby;
+        session.StartHost(P2PTransport.Host(Me, "TestMod"), name, "Opening a Steam lobby...");
+    }
+    public void Join(Session session, string name, ulong lobby)
+    {
+        Joins++;
+        _rejoin = new P2PRejoin(() => Me, FriendLobby, "TestMod", "", lobby);
+        session.PlayerKey = Me.Id.ToString();
+        session.Join(_rejoin.First(), name, "Joining through Steam...", () => _rejoin.Next(), "the Steam lobby " + lobby);
+    }
+    public ulong LobbyOwner(ulong lobby) { return Me.LobbyOwner(lobby); }
+    public List<ulong> LobbyMembers(ulong lobby) { return Me.LobbyMembers(lobby); }
+    public string Presence(ulong user)
+    {
+        FakeSteam f;
+        if (user != Me.Id && CannotSeePresence) return "";
+        return _hub.Users.TryGetValue(user, out f) ? f.Presence : "";
+    }
+    public ulong FriendLobby(ulong user)
+    {
+        string[] parts = Presence(user).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        ulong lobby;
+        for (int i = 0; i + 1 < parts.Length; i++) if (parts[i] == "+connect_lobby" && ulong.TryParse(parts[i + 1], out lobby)) return lobby;
+        return 0;
+    }
+    public void LeaveLobby(ulong lobby) { Me.LeaveLobby(lobby); }
 }

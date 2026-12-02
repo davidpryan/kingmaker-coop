@@ -4405,6 +4405,17 @@ namespace KingmakerCoop
         public int JoinsLetIn { get; private set; }
         public int JoinsRefused { get; private set; }
         public int JoinsUnanswered { get; private set; }
+        /// <summary>Host: joiners refused without asking the host, because the host refused that account in the last JoinRefusedRememberSeconds (#306; the test bot counts them).</summary>
+        public int JoinsRefusedRemembered { get; private set; }
+
+        /// <summary>Host: forget every refusal now (the test bot's way to end a refusal test without waiting ten minutes). Returns how many were forgotten.</summary>
+        public int ForgetJoinRefusals()
+        {
+            int n = _joinRefused.Count;
+            _joinRefused.Clear();
+            if (n > 0) _game.Log("Co-op: the host forgot " + n + " refused " + (n == 1 ? "player" : "players") + " (test bot)");
+            return n;
+        }
 
         /// <summary>Host: who waits for an answer now, oldest first (a copy: the window may act on it).</summary>
         public List<JoinAsk> JoinAsks { get { return _asking.Values.OrderBy(a => a.Since).ThenBy(a => a.Conn).ToList(); } }
@@ -4454,6 +4465,7 @@ namespace KingmakerCoop
 #endif
             if (_joinRefused.TryGetValue(account, out refusedAt) && _now - refusedAt < JoinRefusedRememberSeconds)
             {
+                JoinsRefusedRemembered++;
                 RejectAsker(conn, JoinRefusedText);
                 RefusalLog("refused connection " + conn + " without asking again: the host refused that player " + (int)(_now - refusedAt) + " s ago");
                 return;
@@ -4549,7 +4561,7 @@ namespace KingmakerCoop
             _asking.Clear(); _letInIdentities.Clear(); _joinRefused.Clear(); _connPeerKey.Clear();
             _hostAskedUntil = 0;
             JoinAskNotice = ""; JoinAskSerial = 0;
-            JoinsLetIn = JoinsRefused = JoinsUnanswered = 0;
+            JoinsLetIn = JoinsRefused = JoinsUnanswered = JoinsRefusedRemembered = 0;
         }
 
         /// <summary>Client: the host is being asked to let this player in.</summary>

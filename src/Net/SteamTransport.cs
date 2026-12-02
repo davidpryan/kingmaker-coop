@@ -80,6 +80,18 @@ namespace KingmakerCoop.Net
             return 0;
         }
 
+        /// <summary>
+        /// Test bot (steam-state): a user's "connect" rich presence as Steam reports it now, "" when none. Asked for
+        /// first, as FriendLobby does; for a user who is neither a friend nor in a shared lobby Steam may answer later
+        /// or not at all (#327).
+        /// </summary>
+        public static string Presence(ulong user)
+        {
+            var id = new CSteamID(user);
+            SteamFriends.RequestFriendRichPresence(id);
+            return SteamFriends.GetFriendRichPresence(id, "connect") ?? "";
+        }
+
         public ulong MyId { get { return SteamUser.GetSteamID().m_SteamID; } }
 
         public void Pump()

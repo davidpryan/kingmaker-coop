@@ -274,7 +274,7 @@ static class WiringChecks
             }
         var bad = used.Where(u => !known.Contains(u.Key) && !BotKeywords.Contains(u.Key)).ToList();
         foreach (var g in bad.GroupBy(u => u.Key))
-            problems.Add(g.First().Value + ": the bot action '" + g.Key + "' is handled nowhere (no w[0] == \"" + g.Key + "\" or case \"" + g.Key + "\": in src/Game, src/TestBot.cs, src/Soak.cs, src/Main.cs)"
+            problems.Add(g.First().Value + ": the bot action '" + g.Key + "' is handled nowhere (no w[0] == \"" + g.Key + "\" or case \"" + g.Key + "\": in src/Game, src/TestBot.cs, src/Botsteam.cs, src/Soak.cs, src/Main.cs)"
                 + (g.Count() > 1 ? " - also " + string.Join(", ", g.Skip(1).Take(4).Select(u => u.Value).ToArray()) : "") + ": fix the spelling or add the action to a BotAction part");
         count = used.Select(u => u.Key).Distinct().Count();
         return problems;
@@ -695,7 +695,8 @@ static class WiringTest
         var t = new Tree();
         t.Game.Add(new WiringFile("Main.cs", File.ReadAllText(Path.Combine(repo, "src/Main.cs"))));
         foreach (string f in Directory.GetFiles(Path.Combine(repo, "src/Game"), "*.cs").OrderBy(f => f, StringComparer.Ordinal)) t.Game.Add(new WiringFile(Path.GetFileName(f), File.ReadAllText(f)));
-        t.TestBot = new WiringFile("TestBot.cs", File.ReadAllText(Path.Combine(repo, "src/TestBot.cs")));
+        t.TestBot = new WiringFile("TestBot.cs", File.ReadAllText(Path.Combine(repo, "src/TestBot.cs"))
+            + (File.Exists(Path.Combine(repo, "src/Botsteam.cs")) ? "\n" + File.ReadAllText(Path.Combine(repo, "src/Botsteam.cs")) : ""));   // the bot's Steam-mode actions (partial TestBot)
         t.Soak = new WiringFile("Soak.cs", File.ReadAllText(Path.Combine(repo, "src/Soak.cs")));
         t.Session = new WiringFile("Session.cs", File.ReadAllText(Path.Combine(repo, "src/Session.cs")));
         foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(f => f, StringComparer.Ordinal)) t.Scenarios.Add(new WiringFile(Path.GetFileName(f), File.ReadAllText(f)));

@@ -1,0 +1,23 @@
+# Scenario: steam-public-approval - a public Steam lobby asks the host before each new player (#278): refuse, the
+#   ten-minute memory, a name change still refused (#306), then let in.
+# needs: steam public
+# Run with autotest/steam.txt saying "public" (docs/steam-bot.md). The two Steam accounts need not be friends. At the
+#   start of the run the host bot lets its own client in (name "Client bot"); here the client leaves and asks again
+#   as "Stranger", a name the host has not let in, so it is asked about. After the host refuses, the client asks once
+#   more as "Stranger" and then as "Stranger Two", every 10 s: both must be refused without asking the host again
+#   (the refusal is remembered by Steam account, not by name). The host then forgets its refusals (a test aid
+#   instead of waiting ten minutes), and the next attempt is asked about and let in.
+# Passing: every step PASS. "joinask remembered 2" FAILs with "the host was asked again after the refusal" if #306's
+#   rule does not hold over real Steam. steam-came-back says under which name the client came back.
+C set-name Stranger
+C steam-ask-again 400 Stranger Two
+retry 90 H joinask list Stranger
+H joinask refuse Stranger
+retry 60 H joinask remembered 2
+H joinask forget
+retry 90 H joinask list Stranger Two
+H joinask let-in Stranger Two
+retry 240 H steam-back
+C steam-came-back
+expect-instep 45
+always C set-name default

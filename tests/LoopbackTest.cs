@@ -34,7 +34,8 @@ class FakeGame : IGame, IBotGame {
     public void Execute(CommandMsg c) { if (ThrowOnExecute > 0) { ThrowOnExecute--; throw new InvalidOperationException("fake game failure"); } Executed.Add(c); }
     public List<UnitSnapshot> Snapshot() { return new List<UnitSnapshot> { new UnitSnapshot { UnitId = "u-amiri", X = 1, Y = 2, Z = 3, Damage = 7, HasBuffs = true, Buffs = new List<BuffSnapshot> { new BuffSnapshot { Guid = "stunned", SecondsLeft = 5.5f }, new BuffSnapshot { Guid = "aura", SecondsLeft = -1 } } }, new UnitSnapshot { UnitId = "wolf", Damage = 30, Dead = true, BlueprintGuid = "wolf-bp" }, new UnitSnapshot { UnitId = "u-gone", Dead = true, FinallyDead = true } }; }
     public void ApplySnapshot(List<UnitSnapshot> u) { Applied = u; }
-    public void Log(string t) { Logs.Add(t); }
+    public Action<string> LogTap;   // the test bot's log-seen (Main wires GameBridge.LogTap the same way)
+    public void Log(string t) { Logs.Add(t); if (LogTap != null) LogTap(t); }
 
     // belongings
     public InventoryState Inv = new InventoryState { Gold = 100, Xp = 500, Items = new Dictionary<string, int> { { "potion", 3 }, { "sword", 1 } } };

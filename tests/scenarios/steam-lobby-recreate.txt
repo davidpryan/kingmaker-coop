@@ -1,0 +1,23 @@
+# Scenario: steam-lobby-recreate - the host loses its own Steam lobby and opens a new one (#293); player 2 finds the
+#   new lobby by itself. With accounts that are not Steam friends this answers #327.
+# needs: steam
+# Run with autotest/steam.txt ("public" answers #327: the two accounts need not be friends; with "friends" they must
+#   be friends, and this checks #293 only; docs/steam-bot.md). The host bot leaves its own lobby at Steam, as when
+#   Steam takes a host out of it; the transport must open a new lobby with the same "Join Game" presence, and the
+#   client's own reconnect must look the host's presence up and join the new lobby. If it has not got back in
+#   180 s, the client bot joins from autotest/steam-lobby.txt instead (another 180 s at most) so the run can go on,
+#   and steam-came-back FAILs.
+# Passing: every step PASS. steam-find-host before the drop says whether this account can read the host's presence
+#   at all; after it, steam-came-back "by itself" is #327's answer "yes", "only through the bot's steam-lobby.txt"
+#   is "no" (then see the fallback proposed on #327).
+H steam-state
+C steam-state
+C steam-find-host
+C steam-expect-drop 180
+H steam-drop-lobby 180
+retry 120 H steam-relobbied
+retry 420 H steam-back
+C steam-came-back
+C steam-state
+C steam-find-host
+expect-instep 45
