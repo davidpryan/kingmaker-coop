@@ -161,6 +161,12 @@ namespace KingmakerCoop
         public void SaveLogs(string about)
         {
             if (_logBundleBusy) return;
+            try { SaveLogsStart(about); }
+            catch (Exception ex) { _logBundleBusy = false; _logBundle = "Could not save the logs: " + ex.Message; }   // #393: never in the player's way
+        }
+
+        void SaveLogsStart(string about)
+        {
             string logs = LeaveModFolder != null ? Path.Combine(LeaveModFolder, "logs") : LogFolder;
             if (logs == null) { _logBundle = "Could not save the logs: the mod's folder is not known"; return; }
             var sources = new List<KeyValuePair<string, string>>();   // name in the zip -> file
@@ -232,58 +238,13 @@ namespace KingmakerCoop
             });
         }
 
-        /// <summary>"3.4 MB", "820 KB": the zip's size for the mod window (issue #3).</summary>
-        static string SizeText(long bytes)
-        {
-            if (bytes >= 1024L * 1024) return (bytes / (1024.0 * 1024)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB";
-            return Math.Max(1L, (bytes + 1023) / 1024) + " KB";
-        }
-
-        /// <summary>Worker thread: no game or Unity calls here.</summary>
+        /// <summary>
+        /// Worker thread: no game or Unity calls here. #393: streamed into the zip a piece at a time, with limits per file
+        /// and in all (LogBundle in src/Session.cs); never throws. #79/#277: every text copy and about.txt through LogScrub.Clean.
+        /// </summary>
         static string WriteLogBundle(string logs, string target, string stamp, List<KeyValuePair<string, string>> sources, string about)
         {
-            const long MaxFileBytes = 300L * 1024 * 1024;
-            Directory.CreateDirectory(logs);
-            var notes = new System.Text.StringBuilder(about ?? "");
-            notes.AppendLine().AppendLine("Files:");
-            var entries = new List<KeyValuePair<string, byte[]>>();
-            long total = 0;
-            foreach (KeyValuePair<string, string> s in sources)
-            {
-                try
-                {
-                    long size = new FileInfo(s.Value).Length;
-                    if (size > MaxFileBytes || total + size > 3L * 1024 * 1024 * 1024) { notes.AppendLine("  " + s.Key + " <- " + s.Value + ": skipped, " + size + " bytes is too large"); continue; }
-                    byte[] data;
-                    using (var stream = new FileStream(s.Value, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                    using (var copy = new MemoryStream()) { stream.CopyTo(copy); data = copy.ToArray(); }
-                    total += data.Length;
-                    data = LogScrub.ForBundle(s.Key, data);   // #79: the copy without names, home folder and Steam IDs (never the original)
-                    entries.Add(new KeyValuePair<string, byte[]>(s.Key, data));
-                    notes.AppendLine("  " + s.Key + " <- " + s.Value + " (" + data.Length + " bytes)");
-                }
-                catch (Exception ex) { notes.AppendLine("  " + s.Key + " <- " + s.Value + ": could not be read (" + ex.Message + ")"); }
-            }
-            entries.Insert(0, new KeyValuePair<string, byte[]>("about.txt", System.Text.Encoding.UTF8.GetBytes(LogScrub.Clean(notes.ToString()))));
-            try
-            {
-                StoredZip.Write(target, entries);
-                long zipBytes = 0;
-                try { zipBytes = new FileInfo(target).Length; } catch (Exception) { }
-                return target + " (" + SizeText(zipBytes) + ")";
-            }
-            catch (Exception zipFailed)
-            {
-                // No zip: a folder of plain copies instead.
-                string folder = Path.Combine(logs, "coop-logs-" + stamp);
-                Directory.CreateDirectory(folder);
-                foreach (KeyValuePair<string, byte[]> e in entries)
-                {
-                    string file = Path.Combine(folder, e.Key.Replace('/', '_'));
-                    File.WriteAllBytes(file, e.Value);
-                }
-                return folder + " (a folder: the zip failed - " + zipFailed.Message + ")";
-            }
+            return LogBundle.Write(logs, target, stamp, sources, about, LogScrub.Clean);
         }
         #endregion
     }

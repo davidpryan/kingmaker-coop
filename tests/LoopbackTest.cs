@@ -1177,11 +1177,158 @@ static class LeaveTest {
             Check(wait.Poll(700, false, look) == CoopSaveWait.Step.Ready && looks == 1, "Begin starts afresh: a file already there is found on the first look");
         }
 
+        Bundle();   // #393
+
         Console.WriteLine(failed == 0 ? "LEAVE ALL PASSED" : "LEAVE " + failed + " FAILED");
         return failed;
     }
 
     static ITransport Connect(int port) { var t = new Transport(); t.Connect("127.0.0.1", port); return t; }
+
+    /// <summary>The entries of a stored zip, read the plain way (local headers, then the central directory's count); null when anything is off.</summary>
+    static List<KeyValuePair<string, byte[]>> ReadZip(string path, out string problem)
+    {
+        problem = null;
+        var list = new List<KeyValuePair<string, byte[]>>();
+        byte[] z = File.ReadAllBytes(path);
+        int at = 0;
+        while (at + 30 <= z.Length && BitConverter.ToUInt32(z, at) == 0x04034b50u)
+        {
+            uint crc = BitConverter.ToUInt32(z, at + 14), size = BitConverter.ToUInt32(z, at + 18), size2 = BitConverter.ToUInt32(z, at + 22);
+            int nameLen = BitConverter.ToUInt16(z, at + 26), extra = BitConverter.ToUInt16(z, at + 28);
+            string name = System.Text.Encoding.UTF8.GetString(z, at + 30, nameLen);
+            var data = new byte[size];
+            Array.Copy(z, at + 30 + nameLen + extra, data, 0, size);
+            if (size != size2 || StoredZip.Crc32(data) != crc) { problem = name + ": size or checksum wrong"; return null; }
+            list.Add(new KeyValuePair<string, byte[]>(name, data));
+            at += 30 + nameLen + extra + (int)size;
+        }
+        if (at + 4 > z.Length || BitConverter.ToUInt32(z, at) != 0x02014b50u) { problem = "no central directory after the entries"; return null; }
+        if (BitConverter.ToUInt32(z, z.Length - 22) != 0x06054b50u || BitConverter.ToUInt16(z, z.Length - 12) != list.Count || BitConverter.ToUInt32(z, z.Length - 6) != at) { problem = "end record wrong"; return null; }
+        for (int i = 0, c = at; i < list.Count; i++)
+        {
+            int nameLen = BitConverter.ToUInt16(z, c + 28);
+            if (BitConverter.ToUInt32(z, c) != 0x02014b50u || System.Text.Encoding.UTF8.GetString(z, c + 46, nameLen) != list[i].Key || BitConverter.ToUInt32(z, c + 16) != StoredZip.Crc32(list[i].Value)) { problem = "central record " + i + " wrong"; return null; }
+            c += 46 + nameLen;
+        }
+        return list;
+    }
+
+    static string Text(byte[] b) { return System.Text.Encoding.UTF8.GetString(b); }
+
+    /// <summary>Lines "line 000123 <name> ..." up to `bytes` long, the name on every 50th line.</summary>
+    static void TextFile(string path, int bytes, string name)
+    {
+        using (var w = new StreamWriter(path, false, new System.Text.UTF8Encoding(false)))
+        {
+            long n = 0;
+            for (int i = 0; n < bytes; i++)
+            {
+                string line = "line " + i.ToString("000000") + (i % 50 == 7 ? " joined: " + name : " nothing to see here") + " " + new string('x', 40);
+                w.Write(line + "\n"); n += line.Length + 1;
+            }
+        }
+    }
+
+    /// <summary>#393: "Save my logs" streams each file into the zip, with limits per file and in all; names cleaned (#79, #277); never throws.</summary>
+    static void Bundle()
+    {
+        const string Secret = "Zanthor Quillbeak";
+        string dir = TestTemp.New("bundle");
+        string logs = Path.Combine(dir, "logs");
+        Directory.CreateDirectory(logs);
+        LogScrub.Reset(); LogScrub.Enabled = true;
+        try
+        {
+            LogScrub.Learn(Secret);
+            string alias = LogScrub.Clean(Secret);
+
+            // the streamed writer gives the same zip as the old one, and the running checksum is the whole one's
+            byte[] hello = System.Text.Encoding.ASCII.GetBytes("hello");
+            uint run = StoredZip.Crc32(0, hello, 0, 2); run = StoredZip.Crc32(run, hello, 2, 3);
+            Check(run == StoredZip.Crc32(hello) && run == 0x3610A686u, "the checksum carried over pieces equals the whole file's");
+            string z1 = Path.Combine(dir, "one.zip");
+            using (var w = new StoredZipWriter(z1)) { Stream e = w.Begin("a/Player.log"); e.Write(hello, 0, 2); e.Write(hello, 2, 3); w.Begin("empty.txt"); w.Finish(); }
+            string z2 = Path.Combine(dir, "two.zip");
+            StoredZip.Write(z2, new List<KeyValuePair<string, byte[]>> { new KeyValuePair<string, byte[]>("a/Player.log", hello), new KeyValuePair<string, byte[]>("empty.txt", new byte[0]) });
+            byte[] b1 = File.ReadAllBytes(z1), b2 = File.ReadAllBytes(z2);
+            Check(b1.Length == b2.Length && b1.Skip(14).Take(16).SequenceEqual(b2.Skip(14).Take(16)), "the streamed zip has the same layout and header sizes as the one written from memory (" + b1.Length + " and " + b2.Length + " bytes)");
+            string why; var got = ReadZip(z1, out why);
+            Check(got != null && got.Count == 2 && Text(got[0].Value) == "hello" && got[1].Value.Length == 0 && !File.Exists(z1 + ".part"), "the streamed zip reads back with its checksums and sizes (" + why + ")");
+            string z3 = Path.Combine(dir, "dropped.zip");
+            using (var w = new StoredZipWriter(z3)) { w.Begin("x.txt").Write(hello, 0, 5); }
+            Check(!File.Exists(z3) && !File.Exists(z3 + ".part"), "a zip not finished leaves neither the zip nor its part");
+
+            // the limits: 1 MB a file, 2.5 MB in all
+            const long MB = 1024 * 1024;
+            string a = Path.Combine(dir, "a.log"); TextFile(a, 600 * 1024, Secret);
+            string big = Path.Combine(dir, "big.log"); TextFile(big, 5 * 1024 * 1024, Secret);
+            string rec = Path.Combine(dir, "rec.bbx"); File.WriteAllBytes(rec, new byte[2 * MB]);
+            string small = Path.Combine(dir, "small.bbx"); byte[] raw = System.Text.Encoding.UTF8.GetBytes("BBX " + Secret); File.WriteAllBytes(small, raw);
+            string c = Path.Combine(dir, "c.txt"); TextFile(c, 2 * 1024 * 1024, Secret);
+            string d = Path.Combine(dir, "d.txt"); TextFile(d, 1024 * 1024, Secret);
+            var sources = new List<KeyValuePair<string, string>>
+            {
+                new KeyValuePair<string, string>("mod/a.log", a), new KeyValuePair<string, string>("game/big.log", big),
+                new KeyValuePair<string, string>("recordings/rec.bbx", rec), new KeyValuePair<string, string>("recordings/small.bbx", small),
+                new KeyValuePair<string, string>("diffs/c.txt", c), new KeyValuePair<string, string>("diffs/d.txt", d),
+                new KeyValuePair<string, string>("mod/gone.log", Path.Combine(dir, "gone.log")),
+            };
+            string target = Path.Combine(logs, "coop-logs-1.zip");
+            string result = LogBundle.Write(logs, target, "1", sources, "About " + Secret, LogScrub.Clean, MB, 5 * MB / 2);
+            got = ReadZip(target, out why);
+            Check(result.StartsWith(target) && got != null, "the bundle is a readable zip (" + result + "; " + why + ")");
+            if (got != null)
+            {
+                var byName = got.ToDictionary(x => x.Key, x => x.Value);
+                Check(string.Join(",", got.Select(x => x.Key).ToArray()) == "mod/a.log,game/big.log,recordings/small.bbx,diffs/c.txt,about.txt", "the files that fit are in, about.txt last (" + string.Join(",", got.Select(x => x.Key).ToArray()) + ")");
+                Check(got.All(x => x.Key.EndsWith(".bbx") || Text(x.Value).IndexOf(Secret, StringComparison.Ordinal) < 0) && Text(byName["mod/a.log"]).Contains(alias), "#79/#277: no text copy and not about.txt keeps the player's name; the alias stands in");
+                Check(byName["recordings/small.bbx"].SequenceEqual(raw), "a recording is copied as it is");
+                string a2 = File.ReadAllText(a).Replace(Secret, alias);
+                Check(Text(byName["mod/a.log"]) == a2, "a file under the limits is copied whole, cleaned line for line, across pieces");
+                string bigText = Text(byName["game/big.log"]), bigOrig = File.ReadAllText(big).Replace(Secret, alias);
+                string firstKept = bigText.Split('\n')[1];
+                Check(bigText.StartsWith("(the first ") && bigText.Split('\n')[0].Contains("left out") && firstKept.StartsWith("line ") && bigOrig.EndsWith(bigText.Substring(bigText.IndexOf('\n') + 1)) && bigOrig.Contains("\n" + firstKept + "\n"),
+                    "a log over the per-file limit keeps its end, from the start of a line, after a line saying what was left out (" + firstKept.Substring(0, 11) + ")");
+                Check(byName["game/big.log"].Length <= MB + 200 && byName["game/big.log"].Length > MB * 98 / 100, "... and is about the per-file limit long (names cleaned to shorter aliases) (" + byName["game/big.log"].Length + " bytes)");
+                long sum = got.Where(x => x.Key != "about.txt").Sum(x => (long)x.Value.Length);
+                Check(sum <= 5 * MB / 2 + 1024 && byName["diffs/c.txt"].Length < MB && Text(byName["diffs/c.txt"]).StartsWith("(the first "), "the total limit holds: the file that no longer fits whole keeps its end (" + sum + " bytes in all)");
+                string about = Text(byName["about.txt"]);
+                Check(about.StartsWith("About " + alias) && about.Contains("recordings/rec.bbx") && about.Contains("rec.bbx: skipped") && about.Contains("diffs/d.txt") && about.Contains("limit of") && about.Contains("gone.log") && about.Contains("could not be read") && about.Contains("left out, the end kept"),
+                    "about.txt says what was skipped, cut short or unreadable, and why");
+            }
+
+            // memory: a 32 MB log is never held whole (sampled with full collections while the bundle runs)
+            string huge = Path.Combine(dir, "huge.log"); TextFile(huge, 32 * 1024 * 1024, Secret);
+            long baseline = GC.GetTotalMemory(true), peak = baseline;
+            string hugeResult = null;
+            var worker = new System.Threading.Thread(() => hugeResult = LogBundle.Write(logs, Path.Combine(logs, "coop-logs-2.zip"), "2", new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("mod/huge.log", huge) }, "about", LogScrub.Clean));
+            worker.Start();
+            while (!worker.Join(20)) peak = Math.Max(peak, GC.GetTotalMemory(true));
+            long grew = peak - baseline;
+            got = ReadZip(Path.Combine(logs, "coop-logs-2.zip"), out why);
+            Check(got != null && got.Count == 2 && got[0].Value.Length > 30 * MB, "a 32 MB log goes into the zip whole, under the default limits (" + hugeResult + ")");
+            Check(grew < 12 * MB, "... while the memory in use grows by at most a few pieces, not by the file (" + (grew / 1024) + " KB above the start, pieces of " + (LogBundle.PieceBytes / 1024) + " KB; the old way held 64 MB+)");
+            got = null; try { File.Delete(huge); File.Delete(Path.Combine(logs, "coop-logs-2.zip")); } catch (Exception) { }
+
+            // no zip: a folder of cleaned copies; no folder either: a sentence, never an exception
+            string blocked = Path.Combine(logs, "coop-logs-3.zip");
+            Directory.CreateDirectory(blocked + ".part");
+            string fell = LogBundle.Write(logs, blocked, "3", sources.Take(2).ToList(), "About " + Secret, LogScrub.Clean, MB, 5 * MB / 2);
+            string folder = Path.Combine(logs, "coop-logs-3");
+            Check(fell.Contains("a folder: the zip failed") && File.Exists(Path.Combine(folder, "mod_a.log")) && File.ReadAllText(Path.Combine(folder, "mod_a.log")) == File.ReadAllText(a).Replace(Secret, alias)
+                && new FileInfo(Path.Combine(folder, "game_big.log")).Length <= MB + 200 && !File.ReadAllText(Path.Combine(folder, "about.txt")).Contains(Secret), "when the zip cannot be written, the same cleaned and capped copies go into a folder (" + fell + ")");
+            string asFile = Path.Combine(dir, "a-file"); File.WriteAllText(asFile, "x");
+            string none = null; bool threw = false;
+            try { none = LogBundle.Write(Path.Combine(asFile, "logs"), Path.Combine(asFile, "logs", "z.zip"), "4", sources, "about", LogScrub.Clean); } catch (Exception) { threw = true; }
+            Check(!threw && none != null && none.StartsWith("Could not save the logs"), "a logs folder that cannot be made: a sentence for the window, no exception (" + none + ")");
+            threw = false;
+            try { none = LogBundle.Write(logs, Path.Combine(logs, "coop-logs-5.zip"), "5", null, null, null); } catch (Exception) { threw = true; }
+            Check(!threw && none != null && File.Exists(Path.Combine(logs, "coop-logs-5.zip")), "no sources and no cleaner: an empty bundle with about.txt");
+        }
+        catch (Exception ex) { Check(false, "bundle: unexpected exception " + ex); }
+        finally { LogScrub.Reset(); LogScrub.Enabled = true; try { Directory.Delete(dir, true); } catch (Exception) { } }
+    }
 }
 
 /// <summary>Rules for copying custom portraits (thread "portraits"), and portrait-sized game messages. Ports 12200-12209.</summary>
