@@ -576,7 +576,7 @@ namespace KingmakerCoop
             ReleaseMenuPause("the session ended");   // #251: never left paused for a host that is gone
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
             _byeReason = "";
-            _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _memoryCampaign = null; _memoryText = null; _memoryCheckAt = 0; _helloAt.Clear(); _strangers.Clear(); _closedConns.Clear();
+            _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _sharedIdentities.Clear(); _memoryCampaign = null; _memoryText = null; _memoryCheckAt = 0; _helloAt.Clear(); _strangers.Clear(); _closedConns.Clear();
             ResetJoinAsks();   // #49
             _bothTheirs.Clear(); _bothSent = null; _bothCheckAt = 0;   // #394
             _hostLoading = false; _hostAwaySince = -1; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
@@ -1341,6 +1341,7 @@ namespace KingmakerCoop
                 _connToPlayer[conn] = player;
                 Players.Add(player);
                 _playerKeys[player.Id] = identity;
+                NoteSharedIdentity(player, identity);   // #390
                 _letInIdentities.Add(identity);   // #49: comes back without asking again this session
                 if (!string.IsNullOrEmpty(m.Area)) _playerArea[player.Id] = m.Area; else _playerArea.Remove(player.Id);   // #36
                 _heardFrom[conn] = _now;
@@ -5038,12 +5039,15 @@ namespace KingmakerCoop
                 _sentEquip.Remove(key); _wantedEquip.Remove(key);
             }
             string identity;
+            bool told = true;   // #390: false when their characters are not kept for them (a name two key-less players share)
             if (_playerKeys.TryGetValue(gone.Id, out identity))
             {
                 _playerKeys.Remove(gone.Id);
                 List<string> before;
-                if (_departed.TryGetValue(identity, out before)) units = units.Union(before).ToList();   // #21: those remembered but not in the party now
-                if (_departed.ContainsKey(identity) || _departed.Count < MaxRemembered) _departed[identity] = units;
+                string kept = MemoryKey(identity);   // #390
+                if (_departed.TryGetValue(kept, out before)) units = units.Union(before).ToList();   // #21: those remembered but not in the party now
+                if (_sharedIdentities.Contains(kept)) told = false;
+                else if (_departed.ContainsKey(kept) || _departed.Count < MaxRemembered) _departed[kept] = units;
             }
             PlayerInfo heir = identity != null && everHeard ? SameCopyBackAlready(identity, lastHeard) : null;
             _awaitingReady.Remove(gone.Id);   // do not hold the next save for someone who is not there
@@ -5057,7 +5061,7 @@ namespace KingmakerCoop
             if (_bothTheirs.Remove(gone.Id)) BothSwitchesWarn(gone.Name, null);   // #394
             _lobbyDirty = true;
             LeaveNotice = gone.Name + " left the session (" + how + "). "
-                + (units.Count > 0 ? UnitNames(units) + (units.Count == 1 ? " is" : " are") + " under your control again; if " + gone.Name + " rejoins, they get " + (units.Count == 1 ? "it" : "them") + " back." : "They had no characters.");
+                + (units.Count > 0 ? UnitNames(units) + (units.Count == 1 ? " is" : " are") + " under your control again" + (told ? "; if " + gone.Name + " rejoins, they get " + (units.Count == 1 ? "it" : "them") + " back." : " (another player has the same name, so they are not kept for them).") : "They had no characters.");
             _game.Log(gone.Name + " left - " + LeaveNotice);
             if (heir != null) AdoptOldCopy(heir, gone, identity, how);
         }
@@ -5085,7 +5089,7 @@ namespace KingmakerCoop
             string was = heir.Name;
             if (heir.Name != gone.Name && !Players.Any(p => p.Name == gone.Name)) heir.Name = gone.Name;
             GiveBackCharacters(heir, identity);
-            _departed.Remove(identity);
+            _departed.Remove(MemoryKey(identity));   // #390
             _lobbyDirty = true;
             if (LeaveNotice == null || !LeaveNotice.Contains(" is back: "))
                 LeaveNotice = heir.Name + "'s old connection was closed (" + how + "); they are in on the new one.";
@@ -5123,6 +5127,7 @@ namespace KingmakerCoop
 #if COOP_MUT
             if (Mut.On("rejoin_no_giveback")) return;   // twin: a player who comes back gets none of their characters
 #endif
+            identity = MemoryKey(identity);   // #390: by the account, whatever the name
             if (!_departed.TryGetValue(identity, out units)) return;
             _departed.Remove(identity);
             // #21: a character that is not in the party now (a companion left at the capital) is not handed out; it
@@ -5172,13 +5177,13 @@ namespace KingmakerCoop
                     _memoryText = SafeFile.Read(path) ?? "";   // #395: the backup when a swap stopped half-way
                     Dictionary<string, List<string>> stored = PartyMemory.Parse(_memoryText);
                     foreach (KeyValuePair<string, List<string>> kv in stored)
-                        if (!_departed.ContainsKey(kv.Key) && _departed.Count < MaxRemembered) _departed[kv.Key] = kv.Value;
+                        if (!_departed.ContainsKey(kv.Key) && _departed.Count < MaxRemembered && !_sharedIdentities.Contains(kv.Key)) _departed[kv.Key] = kv.Value;
                     if (stored.Count > 0) _game.Log("Co-op: remembered characters for " + stored.Count + " player(s) of this campaign");
                     // Players who were let in before the campaign was known (the host loaded its save afterwards).
                     foreach (PlayerInfo p in Players.ToList())
                     {
                         string identity;
-                        if (p.Id == HostId || !_playerKeys.TryGetValue(p.Id, out identity) || !stored.ContainsKey(identity)) continue;
+                        if (p.Id == HostId || !_playerKeys.TryGetValue(p.Id, out identity) || !stored.ContainsKey(MemoryKey(identity))) continue;
                         if (switched)
                         {
                             // #158: what this campaign's file says comes before what the player held in the other campaign.
@@ -5191,13 +5196,16 @@ namespace KingmakerCoop
                 var map = new Dictionary<string, List<string>>();
                 foreach (KeyValuePair<int, string> kv in _playerKeys)
                 {
+                    string kept = MemoryKey(kv.Value);   // #390
+                    if (_sharedIdentities.Contains(kept)) continue;
                     List<string> units = _owners.Where(o => o.Value == kv.Key).Select(o => o.Key).ToList();
-                    List<string> away;
-                    if (_departed.TryGetValue(kv.Value, out away)) units = units.Union(away).ToList();
-                    if (units.Count > 0) map[kv.Value] = units;
+                    List<string> away, other;
+                    if (_departed.TryGetValue(kept, out away)) units = units.Union(away).ToList();
+                    if (map.TryGetValue(kept, out other)) units = other.Union(units).ToList();   // one account on two copies
+                    if (units.Count > 0) map[kept] = units;
                 }
                 foreach (KeyValuePair<string, List<string>> kv in _departed)
-                    if (!map.ContainsKey(kv.Key) && kv.Value.Count > 0) map[kv.Key] = kv.Value;
+                    if (!map.ContainsKey(kv.Key) && kv.Value.Count > 0 && !_sharedIdentities.Contains(kv.Key)) map[kv.Key] = kv.Value;
                 string text = PartyMemory.Format(map);
                 if (text == _memoryText) return;
                 SafeFile.Write(path, text);   // #395: never emptied by a crash or a full disk mid-write
@@ -5213,6 +5221,21 @@ namespace KingmakerCoop
         /// <summary>Host (#158): the campaign changed inside one hosting session. What was remembered belongs to the other
         /// campaign's file (which already holds it) and must not reach this one's: players who left are forgotten here, and
         /// a joined player keeps only characters that are in the party now.</summary>
+        /// <summary>Host (#390): a player without a key whose name (and so identity) another player in the session has too.
+        /// From then on that identity is left out of party memory for the session, and its old line is dropped.</summary>
+        void NoteSharedIdentity(PlayerInfo player, string identity)
+        {
+            if (!identity.StartsWith("|", StringComparison.Ordinal) || _sharedIdentities.Contains(identity)) return;
+            string other;
+            if (!Players.Any(p => p.Id != player.Id && p.Id != HostId && _playerKeys.TryGetValue(p.Id, out other) && other == identity)) return;
+#if COOP_MUT
+            if (Mut.On("pm_shared_identity_kept")) return;   // twin: two key-less players of one name share one line again (#390)
+#endif
+            _sharedIdentities.Add(identity);
+            _departed.Remove(identity);
+            _game.Log("Co-op: two players without a Steam account have the same name (" + player.Name + "); who controls whom is not remembered for them (give one another name)");
+        }
+
         void ForgetOtherCampaign()
         {
             int forgotten = _departed.Count;
@@ -5229,6 +5252,23 @@ namespace KingmakerCoop
         }
 
         static string Identity(string key, string name) { return (key ?? "").Trim() + "|" + Clean(name); }
+
+        /// <summary>#390: whose characters are kept for whom (the departed list, giving back, party memory): with a key (the
+        /// Steam account, or the key a joiner sends when the transport vouches for none) the key alone, "&lt;key&gt;|", so a
+        /// new display name is the same player; without a key the identity itself, "|&lt;name&gt;". Who is asked about in
+        /// a public lobby still goes by the full identity (#49, #306: a new name is asked about once, a refusal is kept
+        /// by account).</summary>
+        static string MemoryKey(string identity)
+        {
+#if COOP_MUT
+            if (Mut.On("ident_with_name")) return identity;   // twin: a new display name makes a stranger again (#390)
+#endif
+            return PartyMemory.Current(identity);
+        }
+
+        /// <summary>#390: key-less identities ("|Player") that two players held at once this hosting session: a bare name
+        /// does not tell them apart, so party memory writes no line for them and gives nothing back by them.</summary>
+        readonly HashSet<string> _sharedIdentities = new HashSet<string>();
 
         string UnitNames(IEnumerable<string> units)
         {
