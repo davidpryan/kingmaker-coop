@@ -482,6 +482,7 @@ namespace KingmakerCoop
                 else UmmLog(modEntry, "Cannot reload: the mod manager has no Reload method");
             }, _session, _bridge);
             GameBridge.BotRunning = () => _bot != null && _bot.Running;   // thread "botspawn" (#141): a client makes the host bot's test units only then
+            _bridge.CloudoffTick(modEntry.Path, 99f);   // #351: a test copy's saves stay out of the Steam account's cloud (first check at once)
             _enabled = true;
 
             // Each hook is installed on its own, so one wrong name does not take the others down,
@@ -773,6 +774,7 @@ namespace KingmakerCoop
             }
             try { _bot.Tick(dt); }
             catch (Exception ex) { UmmLog(modEntry, "Test bot failed: " + ex.Message); }
+            _bridge.CloudoffTick(modEntry.Path, dt);   // #351: on a test copy the game's Steam Cloud copy of saves is off
         }
 
         /// <summary>True when this machine must leave damage and healing to the host.</summary>
