@@ -484,6 +484,7 @@ namespace KingmakerCoop
             _bot.Steam = new BotSteam();   // the bot's Steam mode (autotest/steam.txt) hosts and joins through SteamGlue
             TestBot bot = _bot; _bridge.LogTap = bot.Heard;   // log-seen, marker-seen
             GameBridge.BotRunning = () => _bot != null && _bot.Running;   // thread "botspawn" (#141): a client makes the host bot's test units only then
+            _bridge.CloudoffTick(modEntry.Path, 99f);   // #351: a test copy's saves stay out of the Steam account's cloud (first check at once)
             _enabled = true;
 
             // Each hook is installed on its own, so one wrong name does not take the others down,
@@ -782,6 +783,7 @@ namespace KingmakerCoop
             }
             try { _bot.Tick(dt); }
             catch (Exception ex) { UmmLog(modEntry, "Test bot failed: " + ex.Message); }
+            _bridge.CloudoffTick(modEntry.Path, dt);   // #351: on a test copy the game's Steam Cloud copy of saves is off
         }
 
         /// <summary>True when this machine must leave damage and healing to the host.</summary>
