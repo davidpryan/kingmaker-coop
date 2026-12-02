@@ -2317,6 +2317,63 @@ static class PrecheckTest {
 
     static bool Has(List<PrecheckLine> lines, int mark, string text) { return lines.Any(l => l.Mark == mark && l.Text.Contains(text)); }
 
+    // #394: the opt-in switches that need both copies are compared in the check and at join.
+    static void RunBothSwitches()
+    {
+        Check(FeatureSwitches.BothCopies.Length == 6 && FeatureSwitches.BothCopies.All(n => FeatureSwitches.Find(n) != null && FeatureSwitches.Find(n).OptIn),
+            "bothsw: six known opt-in switches need both copies");
+        Check(FeatureSwitches.BothCopiesState() == "-", "bothsw: none on by default ('-'; " + FeatureSwitches.BothCopiesState() + ")");
+        FeatureSwitches.Set(FeatureSwitches.PitHost, true); FeatureSwitches.Set(FeatureSwitches.ConfusionHost, true);
+        try { Check(FeatureSwitches.BothCopiesState() == "confusionhost,pithost", "bothsw: the ones on, sorted (" + FeatureSwitches.BothCopiesState() + ")"); }
+        finally { FeatureSwitches.Set(FeatureSwitches.PitHost, false); FeatureSwitches.Set(FeatureSwitches.ConfusionHost, false); }
+        Check(FeatureSwitches.BothCopiesDiffer("", "pithost") == null && FeatureSwitches.BothCopiesDiffer("pithost", "") == null && FeatureSwitches.BothCopiesDiffer("-", "-").Count == 0,
+            "bothsw: an older build that sends nothing is not compared; none on both sides is the same");
+        var d = FeatureSwitches.BothCopiesDiffer("mirrorhost,pithost", "pithost,stealthhost");
+        Check(d.Count == 2 && d[0].Key == "mirrorhost" && d[0].Value && d[1].Key == "stealthhost" && !d[1].Value, "bothsw: the differences, each with the side it is on");
+
+        var mine = Facts(); var theirs = Facts();
+        Check(!PrecheckRules.Compare(mine, theirs, "Bob").Any(l => l.Text.Contains("need both copies") || l.Text.Contains("Switch '")), "bothsw: two older builds get no line");
+        mine[PrecheckRules.BothSwitchesKey] = "pithost"; theirs[PrecheckRules.BothSwitchesKey] = "-";
+        var cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(cmp.Count(l => l.Mark == PrecheckLine.Fix) == 1 && Has(cmp, PrecheckLine.Fix, "Switch 'Host rolls pit saves and climbs' (pithost) is on here, off for Bob")
+            && PrecheckRules.Summary(cmp) == "Fix: switch pithost differs", "bothsw: pithost on here only is one line to fix, named in the summary (" + PrecheckRules.Summary(cmp) + ")");
+        var back = PrecheckRules.Compare(theirs, mine, "Ann");
+        Check(Has(back, PrecheckLine.Fix, "(pithost) is off here, on for Ann"), "bothsw: and the same on the other copy");
+        theirs[PrecheckRules.BothSwitchesKey] = "pithost";
+        cmp = PrecheckRules.Compare(mine, theirs, "Bob");
+        Check(cmp.All(l => l.Mark != PrecheckLine.Fix) && Has(cmp, PrecheckLine.Fine, "Same switches that need both copies as Bob (pithost)"), "bothsw: the same set is fine");
+        theirs.Remove(PrecheckRules.BothSwitchesKey);
+        Check(!PrecheckRules.Compare(mine, theirs, "Bob").Any(l => l.Text.Contains("need both copies") || l.Text.Contains("Switch '")), "bothsw: one older build: no line");
+
+        // at join and on change, without ports
+        var hub = new ManyHost();
+        string hostOn = "pithost", clientOn = "-";
+        var hg = new FakeGame("bsw-h"); var cg = new FakeGame("bsw-c");
+        var h = new Session(hg) { AutoSendSaves = false, BothSwitchesState = () => hostOn };
+        var c = new Session(cg) { BothSwitchesState = () => clientOn };
+        h.StartHost(hub, "H", "hosting");
+        c.Join(hub.Connect(), "Cleo", "joining");
+        Action<double> step = secs => { for (double t = 0; t < secs; t += 0.25) { h.Update(0.25f); c.Update(0.25f); } };
+        step(3);
+        Check(c.Welcomed, "bothsw: joined");
+        Check(h.Warnings.Any(w => w.StartsWith("Switches that need both copies differ from Cleo:") && w.Contains("(pithost) is on here, off for Cleo"))
+            && c.Warnings.Any(w => w.StartsWith("Switches that need both copies differ from the host:") && w.Contains("(pithost) is off here, on for the host")),
+            "bothsw: at join both copies warn, naming the switch (host: " + string.Join(" | ", h.Warnings.ToArray()) + "; client: " + string.Join(" | ", c.Warnings.ToArray()) + ")");
+        Check(h.SwitchNoticeSerial == 1 && c.SwitchNoticeSerial == 1 && c.SwitchNotice.Contains("pithost") && h.SwitchesDiffering == 1 && c.SwitchesDiffering == 1,
+            "bothsw: one on-screen notice each (" + h.SwitchNoticeSerial + ", " + c.SwitchNoticeSerial + ")");
+        Check(hg.Logs.Any(l => l.StartsWith("Co-op: WARNING Switches that need both copies differ from Cleo")) && cg.Logs.Any(l => l.StartsWith("Co-op: WARNING Switches that need both copies differ from the host")), "bothsw: and a log line each");
+        clientOn = "pithost"; step(3);
+        Check(!h.Warnings.Any(w => w.StartsWith("Switches that need both copies")) && !c.Warnings.Any(w => w.StartsWith("Switches that need both copies")) && h.SwitchesDiffering == 0 && c.SwitchesDiffering == 0
+            && h.SwitchNotice == "" && c.SwitchNotice == "",
+            "bothsw: the client switches it on too: both warnings go (host: " + string.Join(" | ", h.Warnings.ToArray()) + "; client: " + string.Join(" | ", c.Warnings.ToArray()) + ")");
+        hostOn = "mirrorhost,pithost"; step(3);
+        Check(c.Warnings.Any(w => w.Contains("(mirrorhost) is off here, on for the host")) && h.Warnings.Any(w => w.Contains("(mirrorhost) is on here, off for Cleo")) && c.SwitchNoticeSerial == 2,
+            "bothsw: the host switches another on during the session: both warn again");
+        c.Stop(); step(2);
+        Check(h.Players.Count == 1 && !h.Warnings.Any(w => w.StartsWith("Switches that need both copies")), "bothsw: the player leaves: the host's warning goes");
+        h.Stop();
+    }
+
     // Issue #217 step 3: each copy's auto-pause options, report only (an option on for one player stops both games).
     static void RunAutopause()
     {
@@ -2520,6 +2577,7 @@ static class PrecheckTest {
         RunContent();   // issue #43
         RunDifficulty(); RunLong();   // issue #150
         RunAutopause();   // issue #217 step 3
+        RunBothSwitches();   // #394
 
         // ---- offline: local only, at once
         var lone = new PrecheckExchange(new Session(new FakeGame("pl")), () => Clock) { LocalFacts = () => Facts() };
@@ -2580,6 +2638,15 @@ static class PrecheckTest {
                 && Has(hg.Check.Lines, PrecheckLine.Note, "Other mod SomeContent 1.2: C only") && Has(cg.Check.Lines, PrecheckLine.Note, "Other mod SomeContent 1.2: here only"),
                 tag + "both copies report the different game content first and name the mod (host: " + hg.Check.Summary + " | client: " + cg.Check.Summary + ")");
             foreach (var d in new[] { hostFacts, clientFacts }) { d.Remove("bp"); d.Remove("modsn"); d.Remove("mods"); }
+
+            // #394: an opt-in that needs both copies is on on the host only
+            hostFacts[PrecheckRules.BothSwitchesKey] = "pithost"; clientFacts[PrecheckRules.BothSwitchesKey] = "-";
+            Check(hg.Check.Start(lag), tag + "the host starts a check with pithost on the host only");
+            Fast(4, sh, sc);
+            Check(hg.Check.Summary.Contains("switch pithost differs") && cg.Check.Summary.Contains("switch pithost differs")
+                && Has(hg.Check.Lines, PrecheckLine.Fix, "is on here, off for C") && Has(cg.Check.Lines, PrecheckLine.Fix, "is off here, on for H"),
+                tag + "both copies name the switch that differs (host: " + hg.Check.Summary + " | client: " + cg.Check.Summary + ")");
+            foreach (var d in new[] { hostFacts, clientFacts }) d.Remove(PrecheckRules.BothSwitchesKey);
 
             // an older client that does not answer
             cg.Check = null;
