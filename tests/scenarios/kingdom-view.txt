@@ -1,18 +1,34 @@
 # Scenario: kingdom-view (#269) - on a joined copy the kingdom screen is view only: a region claim, taking back an
 #   ignored event and renaming a settlement are refused there like every other kingdom change.
 # features: kingdom
+# shortcuts: kingdom-found (a bare kingdom by the game's founding call) and kingdom-setup (#354 C: advisors by
+#   the game's kingdom AI, build points to 150, a building by the kingdom AI, one region claimed through its claim
+#   project, a second claim project left running); both need `H backup-save beforekingdom` first. A difference
+#   seen only after these shortcuts must be checked against a real later save before it is called a co-op bug.
+#   kingdom-setup answers "skip:" for a step the early save cannot do (no advisor in the party, no region with a
+#   claim project) and "fail:" only when a game call threw or did not do what it says.
 # Needs: as the "kingdom" scenario (any save outside combat, in an area in the normal mode). Not part of "all".
 #   IT CHANGES THE STORY STATE FOR GOOD on a save without a kingdom: run it as the LAST scenario of a run, on test
 #   copies only, and go back afterwards with `H backup-load beforekingdom` (see kingdom.txt).
 #   claim and unignore call the hooked UI methods on an empty view object: the hook refuses them before the game's
 #   code runs. rename is refused only in the kingdom screen, so it answers "skip:" here; try it by hand: player 2
 #   opens the kingdom from the world map (one "view only" line), renames the capital: refused with the line.
-# Passing: every step PASS (rename: SKIP); the client's kingdom prints the same as the host's afterwards.
+#   kingdom-poke advisor / start call the hooked game method on the client's real kingdom (re-choose an appointed
+#   advisor; start an event's task): SKIP when kingdom-setup could appoint nobody or left no event.
+# Passing: every step PASS (rename: SKIP); the pokes answer "ok: refused here"; the client's kingdom prints the same
+#   as the host's afterwards.
 H backup-save beforekingdom
 wait 15
 H kingdom-found
 wait 30
 expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
+H kingdom-state
+C kingdom-state
+C kingdom-poke advisor
+C kingdom-poke start
 C kingdom-try claim
 C kingdom-try unignore
 C kingdom-try rename

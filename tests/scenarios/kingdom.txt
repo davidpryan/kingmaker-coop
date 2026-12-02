@@ -1,6 +1,12 @@
 # Scenario: kingdom - a host kingdom change in plain values (build points) is copied to the client in place. On a
 #   save without a kingdom the host's bot first founds a bare one with the game's own founding call (#145).
 # features: kingdom
+# shortcuts: kingdom-found (a bare kingdom by the game's founding call) and kingdom-setup (#354 C: advisors by
+#   the game's kingdom AI, build points to 150, a building by the kingdom AI, one region claimed through its claim
+#   project, a second claim project left running); both need `H backup-save beforekingdom` first. A difference
+#   seen only after these shortcuts must be checked against a real later save before it is called a co-op bug.
+#   kingdom-setup answers "skip:" for a step the early save cannot do (no advisor in the party, no region with a
+#   claim project) and "fail:" only when a game call threw or did not do what it says.
 # Needs: any save outside combat, in an area in the normal mode, loaded by both copies. Not part of "all".
 #   IT CHANGES THE STORY STATE FOR GOOD on a save without a kingdom (the early Oleg's save): run it as the LAST
 #   scenario of a run, on test copies only. The first step makes a named save on the host, "Coop backup
@@ -27,6 +33,11 @@ wait 15
 H kingdom-found
 wait 30
 expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
+H kingdom-state
+C kingdom-state
 H kingdom-print
 C kingdom-print
 expect-same print
