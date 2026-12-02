@@ -143,7 +143,11 @@ class FuzzGame : RepairFakeGame, IGame, IRecoverGame, ITravelGame
             {
                 var s = new UnitSnapshot { UnitId = u.Id, BlueprintGuid = u.Bp, Dead = u.Dead, FactionGuid = u.Faction, InCombat = u.Faction == FuzzWorld.Enemy && !u.Dead };
                 list.Add(s);
-                if (W.Mutant == "snap-twice") list.Add(s);   // self-check: every unit is sent twice (the traffic budget must catch it)
+                if (W.Mutant == "snap-bloat")   // self-check: every unit carries four buffs nobody asked for (the traffic budget must catch it)
+                {
+                    s.HasBuffs = true;
+                    for (int b = 0; b < 4; b++) s.Buffs.Add(new BuffSnapshot { Guid = FuzzWorld.Guid32("buff" + b), SecondsLeft = 10 });
+                }
             }
         return list;
     }
@@ -159,7 +163,7 @@ class FuzzGame : RepairFakeGame, IGame, IRecoverGame, ITravelGame
     public List<FuzzUnit> CrowdHere { get { List<FuzzUnit> l; string a = base.AreaId; if (!Crowd.TryGetValue(a, out l)) Crowd[a] = l = new List<FuzzUnit>(); return l; } }
     readonly Dictionary<string, string> _alias = new Dictionary<string, string>();   // client: host id -> local id
     string _aliasArea;
-    HashSet<string> _picture, _pictureAll; string _pictureArea; double _pictureAt = -1000;   // client: the host's units in the last snapshot (alive / all)
+    HashSet<string> _picture, _pictureAll; List<UnitSnapshot> _pictureUnits; string _pictureArea; double _pictureAt = -1000;   // client: the host's units in the last snapshot (alive / all)
     readonly Onesided _onesided = new Onesided();
     public int Paired;
     public IDictionary<string, string> Alias { get { return _alias; } }
@@ -212,16 +216,23 @@ class FuzzGame : RepairFakeGame, IGame, IRecoverGame, ITravelGame
             if (u == null) continue;
             u.Dead = s.Dead; u.Faction = s.FactionGuid;
         }
-        if (picture) { _picture = new HashSet<string>(host.Where(s => !s.Dead).Select(s => s.UnitId)); _pictureAll = hostIds; _pictureArea = area; _pictureAt = W.Clock; }
+        if (picture) { _picture = new HashSet<string>(host.Where(s => !s.Dead).Select(s => s.UnitId)); _pictureAll = hostIds; _pictureUnits = host; _pictureArea = area; _pictureAt = W.Clock; }
     }
 
     /// <summary>units.crowd on every copy; units.oneSided as GameBridge.OnesidedKeys makes it (the real Onesided rule).</summary>
     void CrowdDigest(Dictionary<string, string> d)
     {
         var entered = CrowdHere.Where(u => u.Entered).ToList();
-        d["units.crowd"] = entered.Count(u => !u.Dead) + " alive; " + string.Join(",", entered.Where(u => !u.Dead).GroupBy(u => u.Faction).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => FuzzWorld.FactionName(g.Key) + " " + g.Count()).ToArray()) + "; " + entered.Count(u => u.Dead) + " dead";
-        if (Who == 0 || _picture == null || _pictureArea != base.AreaId || W.Clock - _pictureAt > 2 || !InGame) { _onesided.Reset(); d[Session.OneSidedKey] = "0"; return; }
+        bool picture = Who != 0 && _picture != null && _pictureArea == base.AreaId && W.Clock - _pictureAt <= 2 && InGame;
         var byId = entered.ToDictionary(u => u.Id);
+        // As GameBridge.Audit counts units.dead / units.inCombat: with a fresh picture of the host's units, over the host's
+        // list, each unit as it is here when this copy has it and as the host has it when not; a unit only this copy has
+        // is not counted. So a missing or extra unit shows in units.oneSided only. Without a picture: this copy's units.
+        var rows = picture
+            ? _pictureUnits.Select(s => { FuzzUnit u = LocalFor(s.UnitId, byId); return u != null ? new KeyValuePair<bool, string>(u.Dead, u.Faction) : new KeyValuePair<bool, string>(s.Dead, s.FactionGuid); }).ToList()
+            : entered.Select(u => new KeyValuePair<bool, string>(u.Dead, u.Faction)).ToList();
+        d["units.crowd"] = rows.Count(r => !r.Key) + " alive; " + string.Join(",", rows.Where(r => !r.Key).GroupBy(r => r.Value).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => FuzzWorld.FactionName(g.Key) + " " + g.Count()).ToArray()) + "; " + rows.Count(r => r.Key) + " dead";
+        if (!picture) { _onesided.Reset(); d[Session.OneSidedKey] = "0"; return; }
         var list = new List<OnesidedUnit>(); var matched = new HashSet<string>();
         foreach (string h in _pictureAll) { FuzzUnit u = LocalFor(h, byId); if (u != null) matched.Add(u.Id); }
         foreach (string h in _picture) if (LocalFor(h, byId) == null) list.Add(new OnesidedUnit { Id = h, Name = h, HostOnly = true });
@@ -740,8 +751,8 @@ sealed class FuzzWorld
         // and units made while paused enter only on a running tick). Done 10 s into the heal, so that a pause still on its
         // way to the host (seed 155 of the second long run) has arrived; once.
         double unpauseAt = Clock + 10;
-        // crowds: a one-sided unit can need a catch-up, then Session.AutoCatchUpGapSeconds (120 s) before the next, then the
-        // host's save (#402: seed 494 of the first long run took 150 s after the heal began); the heal leaves room for that
+        // crowds: a one-sided unit can need a catch-up, Session.AutoCatchUpGapSeconds (120 s) before the next one when one
+        // was spent shortly before, then the host's save and a load; the heal leaves room for all of that
         if (Crowded) healSeconds = Math.Max(healSeconds, CrowdHealSeconds);
         int heal; if (int.TryParse(Environment.GetEnvironmentVariable("COOP_FUZZ_HEAL"), out heal) && heal > 0) healSeconds = heal;   // replays of a slow mend
         double end = Clock + healSeconds;
@@ -1000,7 +1011,7 @@ static class FuzzTest
                 // resort), the second cannot be (the next such load is allowed 600 s later), so 'onesided' must fail
                 var twoWaves = new List<FuzzStep> { new FuzzStep { At = 5, Kind = "wave", B = 20 }, new FuzzStep { At = 65, Kind = "wave", B = 20 } };
                 { FuzzWorld w; List<string> v = RunOne(1, 1, twoWaves, null, out w, true); Check(v.Count == 0, "the self-checks' two waves pass without a planted bug (" + (v.Count > 0 ? v[0] : "no failure") + ")"); }
-                foreach (string[] m in new[] { new[] { "no-pairing", "onesided" }, new[] { "snap-twice", "traffic" } })
+                foreach (string[] m in new[] { new[] { "no-pairing", "onesided" }, new[] { "snap-bloat", "traffic" } })
                 {
                     // one run each, not shrunk (a crowd run takes some 0.3 s; shrinking is checked by 'apply-twice' above)
                     FuzzWorld w; List<string> v = RunOne(1, 1, twoWaves, m[0], out w, true);

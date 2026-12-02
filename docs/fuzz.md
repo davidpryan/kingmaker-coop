@@ -75,13 +75,17 @@ A crowd run (`COOP_FUZZ_CROWD=1`; 10 fixed seeds in the suite) is a normal run p
 - **Mid-wave trouble:** after half the waves a player asks for the host's save or loses its link within 2.5 s; in a
   third of the runs the last player joins only mid-scene (it waits at the main menu with the scene's start and joins
   at a random time between 5 and 60 s).
-- **The state check:** every copy reports `units.crowd` (living units by faction, dead units); a player reports
-  `units.oneSided` from the real `Onesided` rule over its last snapshot, as `GameBridge.OnesidedKeys` does. So a
+- **The state check:** every copy reports `units.crowd` (living units by faction, dead units). A player with a fresh
+  snapshot counts it over the host's units as `GameBridge.Audit` counts `units.dead` and `units.inCombat`: each unit
+  as it is here when this copy has it, as the host has it when not, and units only this copy has not at all. So a
+  missing or extra unit differs only in `units.oneSided`, which a player reports from the real `Onesided` rule over
+  its last snapshot, as `GameBridge.OnesidedKeys` does. (The first version counted this copy's own units; that made
+  a missed wave differ in `units.crowd` too, which the game's keys do not, and led to #402, since withdrawn.) So a
   lasting difference goes the session's own way: catch-up, then the host's save as the last resort.
 - **The heal unpauses the host** (10 s into it, once a pause on its way has arrived) in crowd runs: a one-sided unit is counted only while the game runs (#194), so a
   scene left paused would never be mended. The heal is also longer (300 s, `FuzzWorld.CrowdHealSeconds`): when a
-  catch-up was spent on another key before `units.oneSided` settled, the next one waits
-  `Session.AutoCatchUpGapSeconds` (120 s) before the host's save is asked for (#402).
+  catch-up was spent shortly before `units.oneSided` is counted, the next one waits
+  `Session.AutoCatchUpGapSeconds` (120 s) before the host's save is asked for.
 
 Typical figures: a crowd run takes about 0.5 s (its heal is 300 s, `CrowdHealSeconds`, see below); with 150 units a player gets about 75 KB of snapshots a second
 (about 120 bytes a unit at 4 snapshots a second). The coverage line adds waves, units spawned, waves missed by a
@@ -91,7 +95,7 @@ largest snapshot traffic seen.
 Self-checks in the suite, on a fixed schedule of two waves of 20 units a minute apart with one player (which passes
 as it is): a planted `no-pairing` bug (a player's copy pairs nothing) must fail `onesided` (the first wave is mended
 by a load of the host's save, the second cannot be: the next such load is allowed only 600 s later), and a planted
-`snap-twice` bug (every unit sent twice in a snapshot) must fail `traffic`.
+`snap-bloat` bug (every unit carries four buffs nobody asked for, about 150 bytes more) must fail `traffic`.
 
 Two harness rules found on the first long run: a link cut before a player's first Welcome is skipped (the session
 then stops by design, "the host closed the connection before letting this player in", and the player presses Join
