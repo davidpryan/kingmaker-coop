@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace KingmakerCoop
@@ -279,5 +280,156 @@ namespace KingmakerCoop
             if (items.Count > NamedMax) sb.Append(", ...");
             return sb.Append(')').ToString();
         }
+    }
+
+    /// <summary>
+    /// Issue #392: the mod's logs folder (Mods/KingmakerCoop/logs) is tidied once at start, on a worker thread. Only
+    /// the mod's own files at the top of the folder are looked at: process logs (coop-&lt;date&gt;-&lt;time&gt;-&lt;pid&gt;.log with
+    /// their "-2", "-3" parts, as one), "Save my logs" bundles (coop-logs-&lt;stamp&gt;.zip, a coop-logs-&lt;stamp&gt; folder, a
+    /// left-over .zip.part) and the diff-, precheck-, autonomy- and statehash- reports. Anything else, recordings/
+    /// included (Blackbox.Prune keeps those), is never touched.
+    ///
+    /// Rules, in this order:
+    /// - never deleted: anything written in the last <see cref="SpareHours"/> hours (this session, and another copy
+    ///   running from the same folder), this process's own log, and the newest bundle;
+    /// - by age: of each kind the newest <see cref="KeepNewestPerKind"/> stay whatever their age; the others go once
+    ///   older than <see cref="MaxAgeDays"/> days;
+    /// - by size: while what is left is larger than <see cref="MaxTotalBytes"/>, the oldest that may go goes, of any kind.
+    /// Game-free (tests/LogfileTest.cs). Nothing here throws out of <see cref="Run"/>.
+    /// </summary>
+    public static class LogPrune
+    {
+        public const int MaxAgeDays = 14;
+        public const int KeepNewestPerKind = 5;
+        public const long MaxTotalBytes = 1024L * 1024 * 1024;
+        public const double SpareHours = 24;
+        /// <summary>An empty file of this name in the mod's folder (beside logs/) turns the tidying off.</summary>
+        public const string KeepAllFile = "logs-keep-all.txt";
+
+        static readonly System.Text.RegularExpressions.Regex ProcessLog = new System.Text.RegularExpressions.Regex(@"^coop-(\d{8}-\d{6}-(\d+))(?:-\d+)?\.log$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        static readonly System.Text.RegularExpressions.Regex Bundle = new System.Text.RegularExpressions.Regex(@"^coop-logs-([0-9-]+)(\.zip|\.zip\.part)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        static readonly System.Text.RegularExpressions.Regex Report = new System.Text.RegularExpressions.Regex(@"^(diff|precheck|autonomy|statehash)-.*\.txt$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>One thing that is kept or deleted whole: a process log with its parts, a bundle, a report.</summary>
+        public sealed class Group
+        {
+            public string Kind = "", Key = "";
+            public int Pid = -1;
+            /// <summary>A bundle that is a folder (Paths holds the folder).</summary>
+            public bool Folder;
+            public readonly List<string> Paths = new List<string>();
+            public long Bytes;
+            public int Files;
+            public DateTime NewestUtc = DateTime.MinValue;
+            public override string ToString() { return Kind + ":" + Key; }
+        }
+
+        /// <summary>The mod's own files at the top of the folder, grouped. Unreadable entries are left out (so never deleted).</summary>
+        public static List<Group> Scan(string folder)
+        {
+            var groups = new Dictionary<string, Group>(StringComparer.OrdinalIgnoreCase);
+            var dir = new DirectoryInfo(folder);
+            if (!dir.Exists) return new List<Group>();
+            foreach (FileSystemInfo e in dir.GetFileSystemInfos())
+            {
+                try
+                {
+                    string name = e.Name, kind, key; int pid = -1;
+                    bool isDir = (e.Attributes & FileAttributes.Directory) != 0;
+                    System.Text.RegularExpressions.Match m;
+                    if (!isDir && (m = ProcessLog.Match(name)).Success) { kind = "log"; key = m.Groups[1].Value; int.TryParse(m.Groups[2].Value, out pid); }
+                    else if ((m = Bundle.Match(name)).Success)
+                    {
+                        string ext = m.Groups[2].Value.ToLowerInvariant();
+                        if (isDir ? ext != "" : ext == "") continue;   // a folder named like a zip, or a file without .zip: not ours
+                        kind = ext == ".zip.part" ? "part" : "bundle"; key = name;
+                    }
+                    else if (!isDir && (m = Report.Match(name)).Success) { kind = m.Groups[1].Value.ToLowerInvariant(); key = name; }
+                    else continue;
+                    Group g;
+                    if (!groups.TryGetValue(kind + "|" + key, out g)) groups[kind + "|" + key] = g = new Group { Kind = kind, Key = key, Pid = pid, Folder = isDir };
+                    g.Paths.Add(e.FullName);
+                    if (isDir)
+                    {
+                        foreach (FileInfo f in ((DirectoryInfo)e).GetFiles("*", SearchOption.AllDirectories))
+                        {
+                            g.Bytes += f.Length; g.Files++;
+                            if (f.LastWriteTimeUtc > g.NewestUtc) g.NewestUtc = f.LastWriteTimeUtc;
+                        }
+                        if (e.LastWriteTimeUtc > g.NewestUtc) g.NewestUtc = e.LastWriteTimeUtc;
+                    }
+                    else
+                    {
+                        g.Bytes += ((FileInfo)e).Length; g.Files++;
+                        if (e.LastWriteTimeUtc > g.NewestUtc) g.NewestUtc = e.LastWriteTimeUtc;
+                    }
+                }
+                catch (Exception) { }
+            }
+            return groups.Values.ToList();
+        }
+
+        /// <summary>Which groups go, by the rules above. `pid`: this process (its log is kept).</summary>
+        public static List<Group> ToRemove(List<Group> groups, DateTime nowUtc, int pid)
+        {
+            return ToRemove(groups, nowUtc, pid, MaxAgeDays, KeepNewestPerKind, MaxTotalBytes, SpareHours);
+        }
+
+        public static List<Group> ToRemove(List<Group> groups, DateTime nowUtc, int pid, int maxAgeDays, int keepNewest, long maxTotal, double spareHours)
+        {
+            var spared = new HashSet<Group>();
+            foreach (Group g in groups)
+                if (g.NewestUtc > nowUtc.AddHours(-spareHours) || (g.Kind == "log" && g.Pid == pid)) spared.Add(g);
+            Group newestBundle = groups.Where(g => g.Kind == "bundle").OrderByDescending(g => g.NewestUtc).ThenByDescending(g => g.Key, StringComparer.Ordinal).FirstOrDefault();
+            if (newestBundle != null) spared.Add(newestBundle);
+
+            var gone = new List<Group>();
+            foreach (var kind in groups.GroupBy(g => g.Kind))
+            {
+                int n = 0;
+                foreach (Group g in kind.OrderByDescending(g => g.NewestUtc).ThenByDescending(g => g.Key, StringComparer.Ordinal))
+                {
+                    if (n++ < Math.Max(0, keepNewest) || spared.Contains(g)) continue;
+                    if (g.NewestUtc < nowUtc.AddDays(-maxAgeDays)) gone.Add(g);
+                }
+            }
+            long left = groups.Sum(g => g.Bytes) - gone.Sum(g => g.Bytes);
+            foreach (Group g in groups.Where(g => !spared.Contains(g) && !gone.Contains(g)).OrderBy(g => g.NewestUtc).ThenBy(g => g.Key, StringComparer.Ordinal))
+            {
+                if (left <= maxTotal) break;
+                gone.Add(g); left -= g.Bytes;
+            }
+            return gone;
+        }
+
+        /// <summary>
+        /// Tidies the folder and returns one line for the log: what was removed and what is left. Never throws.
+        /// </summary>
+        public static string Run(string folder, DateTime nowUtc, int pid)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return null;
+                List<Group> groups = Scan(folder);
+                int files = 0, failed = 0; long freed = 0;
+                foreach (Group g in ToRemove(groups, nowUtc, pid))
+                {
+                    bool ok = true;
+                    foreach (string p in g.Paths)
+                    {
+                        try { if (g.Folder) Directory.Delete(p, true); else File.Delete(p); }
+                        catch (Exception) { ok = false; }
+                    }
+                    if (ok) { files += g.Files; freed += g.Bytes; } else failed++;
+                }
+                long total = groups.Sum(g => g.Bytes) - freed;
+                return "Co-op: logs folder tidied (#392): " + files + " old files removed (" + Mb(freed) + "), " + Mb(total) + " of the mod's logs and reports kept"
+                    + (failed > 0 ? "; " + failed + " could not be removed" : "")
+                    + " (keeping " + KeepNewestPerKind + " of each kind, anything younger than " + MaxAgeDays + " days, at most " + Mb(MaxTotalBytes) + ")";
+            }
+            catch (Exception ex) { return "Co-op: could not tidy the logs folder: " + ex.Message; }
+        }
+
+        static string Mb(long bytes) { return (bytes / (1024.0 * 1024)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB"; }
     }
 }

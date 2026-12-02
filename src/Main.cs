@@ -482,6 +482,7 @@ namespace KingmakerCoop
             _session.PartyMemoryFolder = modEntry.Path; _session.CampaignId = GameBridge.CampaignIdOrNull;   // #21
             _bridge.SwitchesStart(System.IO.Path.Combine(modEntry.Path, "switches.txt"));   // thread "switches": read before any hook can run
             _bridge.BlackboxStart(modEntry.Path);   // thread "blackbox": session recordings in logs/recordings
+            GameBridge.LogPruneStart();   // #392: old logs, bundles and reports out of logs/, on a worker thread
             GameBridge.GuardSetup(modEntry.Path, _session, text => UmmLog(modEntry, text));
             GameBridge.HookcheckStart(modEntry.Path, text => _bridge.Log(text));   // thread "hookcheck": before any hook, after the switches
             _saveFolderDone = false; GameBridge.SaveFolderOverride = null;
