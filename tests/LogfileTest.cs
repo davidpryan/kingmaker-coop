@@ -11,7 +11,7 @@ static class LogfileTest {
 
     public static int Run() {
         string folder = TestTemp.New("logfile");
-        try { Lines(folder); FlushRules(folder); Parts(folder); Failures(folder); Batch(); Cost(folder); }
+        try { Lines(folder); FlushRules(folder); Parts(folder); Failures(folder); Batch(); Cost(folder); Prune(folder); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { try { Directory.Delete(folder, true); } catch (Exception) { } }
         Console.WriteLine(failed == 0 ? "LOGFILE PASSED" : "LOGFILE: " + failed + " FAILED");
@@ -179,6 +179,82 @@ static class LogfileTest {
         Check(line == "Story flags copied from host: 37 (first: F0=0, F1=1, F2=2, F3=3, F4=4, F5=5, F6=6, F7=7, ...)", "37 flags: one line with the count and the first " + LogBatch.NamedMax + " (" + line.Length + " characters)");
         many.RemoveRange(8, 29);
         Check(LogBatch.Line("Story flags cleared to match host", many).EndsWith("F7=7)") && !LogBatch.Line("x", many).Contains("first"), "exactly " + LogBatch.NamedMax + " are all named");
+    }
+
+    static void Touch(string path, int bytes, DateTime utc)
+    {
+        File.WriteAllBytes(path, new byte[bytes]);
+        File.SetLastWriteTimeUtc(path, utc);
+    }
+
+    /// <summary>#392: the logs folder is tidied by age and by size; this session's files, this process's log and the newest bundle stay.</summary>
+    static void Prune(string folder)
+    {
+        string dir = Path.Combine(folder, "prune");
+        Directory.CreateDirectory(dir);
+        DateTime now = new DateTime(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
+        const int Me = 4242;
+        // 50 process logs, one a day, some with parts; the one of this process (pid 4242) is 40 days old.
+        for (int d = 1; d <= 50; d++)
+        {
+            int pid = d == 40 ? Me : 1000 + d;
+            string name = "coop-" + now.AddDays(-d).ToString("yyyyMMdd-HHmmss") + "-" + pid;
+            Touch(Path.Combine(dir, name + ".log"), 100, now.AddDays(-d).AddMinutes(-30));
+            if (d % 3 == 0) { Touch(Path.Combine(dir, name + "-2.log"), 100, now.AddDays(-d).AddMinutes(-20)); Touch(Path.Combine(dir, name + "-3.log"), 100, now.AddDays(-d)); }
+        }
+        // 8 zips 20..27 days old, a fallback folder 30 days old, a left-over .part
+        for (int i = 0; i < 8; i++) Touch(Path.Combine(dir, "coop-logs-" + (20261111 - i) + "-100000.zip"), 1000, now.AddDays(-20 - i));
+        Directory.CreateDirectory(Path.Combine(dir, "coop-logs-20261031-100000"));
+        Touch(Path.Combine(dir, "coop-logs-20261031-100000", "game_Player.log"), 1000, now.AddDays(-30));
+        Directory.SetLastWriteTimeUtc(Path.Combine(dir, "coop-logs-20261031-100000"), now.AddDays(-30));
+        Touch(Path.Combine(dir, "coop-logs-20261020-100000.zip.part"), 1000, now.AddDays(-41));
+        // 60 diff reports, one a day from today; a few precheck/autonomy/statehash reports
+        for (int d = 0; d < 60; d++) Touch(Path.Combine(dir, "diff-" + d + ".txt"), 10, now.AddDays(-d).AddHours(-1));
+        Touch(Path.Combine(dir, "precheck-old.txt"), 10, now.AddDays(-100));
+        Touch(Path.Combine(dir, "autonomy-old.txt"), 10, now.AddDays(-100));
+        for (int i = 0; i < 7; i++) Touch(Path.Combine(dir, "statehash-" + i + ".txt"), 10, now.AddDays(-20 - i));
+        // not the mod's to tidy
+        Directory.CreateDirectory(Path.Combine(dir, "recordings"));
+        Touch(Path.Combine(dir, "recordings", "coop-20200101-000000-1.log"), 10, now.AddDays(-400));
+        Touch(Path.Combine(dir, "notes.txt"), 10, now.AddDays(-400));
+        Touch(Path.Combine(dir, "coop-something.log"), 10, now.AddDays(-400));
+        Touch(Path.Combine(dir, "diff-x.log"), 10, now.AddDays(-400));
+        // just written (this session)
+        Touch(Path.Combine(dir, "coop-" + now.ToString("yyyyMMdd-HHmmss") + "-7777.log"), 100, now.AddMinutes(-5));
+
+        List<LogPrune.Group> groups = LogPrune.Scan(dir);
+        Check(groups.Count(g => g.Kind == "log") == 51 && groups.Where(g => g.Kind == "log").Sum(g => g.Files) == 51 + 2 * 16, "a process log and its parts are one group (" + groups.Count(g => g.Kind == "log") + " logs)");
+        Check(groups.Count(g => g.Kind == "bundle") == 9 && groups.Count(g => g.Kind == "part") == 1 && groups.Count(g => g.Kind == "diff") == 60 && groups.Count(g => g.Kind == "statehash") == 7, "bundles (zips and a folder), a left-over part and the reports are found");
+        Check(!groups.Any(g => g.Paths.Any(p => p.Contains("recordings") || p.EndsWith("notes.txt") || p.EndsWith("coop-something.log") || p.EndsWith("diff-x.log"))), "recordings and files that are not the mod's logs are never looked at");
+
+        Func<List<LogPrune.Group>, string, int> stay = (gone, kind) => groups.Count(g => g.Kind == kind && !gone.Contains(g));
+        List<LogPrune.Group> byAge = LogPrune.ToRemove(groups, now, Me, LogPrune.MaxAgeDays, LogPrune.KeepNewestPerKind, long.MaxValue, LogPrune.SpareHours);
+        // logs: the one of today, days 1..13 (younger than 14 days), plus the one of this process
+        Check(stay(byAge, "log") == 15 && !byAge.Any(g => g.Pid == Me), "by age: process logs younger than " + LogPrune.MaxAgeDays + " days stay, and this process's own log at any age (" + stay(byAge, "log") + " stay)");
+        Check(stay(byAge, "bundle") == LogPrune.KeepNewestPerKind && !byAge.Any(g => g.Key == "coop-logs-20261111-100000.zip") && byAge.Any(g => g.Folder), "by age: the newest " + LogPrune.KeepNewestPerKind + " bundles stay however old, older ones go, a fallback folder too (" + stay(byAge, "bundle") + ")");
+        Check(stay(byAge, "diff") == 14 && stay(byAge, "statehash") == LogPrune.KeepNewestPerKind && stay(byAge, "precheck") == 1 && stay(byAge, "part") == 1, "by age: reports younger than " + LogPrune.MaxAgeDays + " days or among the newest " + LogPrune.KeepNewestPerKind + " of their kind stay (" + stay(byAge, "diff") + " diffs, " + stay(byAge, "statehash") + " statehash)");
+
+        // by size: a cap far below what is there removes the oldest first, but never the spared ones
+        List<LogPrune.Group> bySize = LogPrune.ToRemove(groups, now, Me, 1000, LogPrune.KeepNewestPerKind, 0, LogPrune.SpareHours);
+        var left = groups.Where(g => !bySize.Contains(g)).ToList();
+        Check(left.Any(g => g.Pid == Me) && left.Any(g => g.Key == "coop-logs-20261111-100000.zip") && left.Any(g => g.Pid == 7777) && left.Any(g => g.Key == "diff-0.txt"),
+            "by size: this process's log, the newest bundle and everything of the last " + LogPrune.SpareHours + " hours stay over the cap (" + string.Join(",", left.Select(g => g.ToString()).ToArray()) + ")");
+        Check(left.Count == 4, "by size: everything else goes when the cap is too small for it (" + left.Count + " left)");
+        List<LogPrune.Group> some = LogPrune.ToRemove(groups, now, Me, 1000, LogPrune.KeepNewestPerKind, groups.Sum(g => g.Bytes) - 150, LogPrune.SpareHours);
+        long removed = some.Sum(g => g.Bytes);
+        DateTime newestGone = some.Max(g => g.NewestUtc), oldestKept = groups.Where(g => !some.Contains(g)).Min(g => g.NewestUtc);
+        Check(removed >= 150 && removed - some[some.Count - 1].Bytes < 150 && newestGone <= oldestKept,
+            "by size: just over the cap, only the oldest go, and no more than needed (" + some.Count + " groups, " + removed + " bytes)");
+
+        // the run itself deletes, says what it did, and never throws
+        string line = LogPrune.Run(dir, now, Me);
+        Check(line != null && line.Contains("old files removed"), "the run reports one line (" + line + ")");
+        Check(File.Exists(Path.Combine(dir, "recordings", "coop-20200101-000000-1.log")) && File.Exists(Path.Combine(dir, "notes.txt")) && File.Exists(Path.Combine(dir, "coop-something.log")), "the run leaves other files alone");
+        Check(!Directory.Exists(Path.Combine(dir, "coop-logs-20261031-100000")) && !File.Exists(Path.Combine(dir, "diff-59.txt")) && File.Exists(Path.Combine(dir, "diff-3.txt")), "the run deletes old bundles (folders too) and old reports, keeps recent ones");
+        string me = Directory.GetFiles(dir, "coop-*-" + Me + "*.log").FirstOrDefault();
+        Check(me != null && !File.Exists(Path.Combine(dir, "coop-" + now.AddDays(-45).ToString("yyyyMMdd-HHmmss") + "-1045-2.log")) && !Directory.GetFiles(dir, "coop-*-1045*.log").Any(), "the run removes a process log with all its parts, and keeps this process's");
+        Check(LogPrune.Run(Path.Combine(dir, "missing"), now, Me) == null && LogPrune.Run(null, now, Me) == null, "a missing folder: nothing to do, no exception");
+        Check(LogPrune.Scan(dir).Count == LogPrune.Scan(dir).Count && LogPrune.ToRemove(LogPrune.Scan(dir), now, Me).Count == 0, "a second run removes nothing more");
     }
 
     /// <summary>Not a check of speed (machines differ): prints what the two ways cost here, and checks only that the open writer allocates less.</summary>

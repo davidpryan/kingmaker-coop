@@ -700,6 +700,7 @@ namespace KingmakerCoop
 
         public void Update(float dt)
         {
+            try { SleepTick(dt); } catch (Exception) { }   // #391: first, so a loss found in this frame knows the copy was away
             try { RescueTick(dt); } catch (Exception ex) { _rescuePending = false; _rescueSaving = false; _game.Log("Co-op: rescue save step failed: " + ex.Message); }   // #24: offline too
             if (Mode == SessionMode.Offline || _net == null)
             {
@@ -859,7 +860,8 @@ namespace KingmakerCoop
         //         "Co-op: the host's save loaded in <s> s (<s> s from its first piece to back in the game)".
         // No player names are added (#79): the host names the player by id.
 
-        /// <summary>Tests: the wall clock in seconds that times save handoffs (null: a stopwatch).</summary>
+        /// <summary>Tests: the wall clock in seconds that times save handoffs and tells a copy that slept (#391) (null: a stopwatch,
+        /// real time like the transports' own timers).</summary>
         public Func<double> TransferClock;
         static readonly System.Diagnostics.Stopwatch _transferWatch = System.Diagnostics.Stopwatch.StartNew();
         double TransferWall() { Func<double> c = TransferClock; try { if (c != null) return c(); } catch (Exception) { } return _transferWatch.Elapsed.TotalSeconds; }
@@ -1622,6 +1624,7 @@ namespace KingmakerCoop
                     if (m.Text == TravelTopic) { OnTravelNote(m.Values); break; }   // #187
                     if (m.Text == MixedVersionsTopic) { OnMixedVersions(m.Values); break; }
                     if (m.Text == JoinAskTopic) { OnJoinAsked(m.Values); break; }   // #49
+                    if (m.Text == SaveNotSentTopic) { OnSaveNotSent(m.Values); break; }   // #398
                     if (m.Text == MarkTopic) { if (_welcomed) OnMarkMessage(m.Values, HostId, _hostConn); break; }   // #260
                     if (m.Text == ClockTopic) { if (_welcomed) OnClockMessage(m.Values, HostId, _hostConn); break; }
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
@@ -1636,6 +1639,15 @@ namespace KingmakerCoop
                     _incomingAuto = m.AutoLoad;
                     DropIncomingSave();   // a newer save replaces one still arriving
                     if (m.Size <= 0 || m.Size > Protocol.MaxSaveBytes) { SaveNotice = "Host offered a save of an invalid size; ignored."; break; }
+                    if (FeatureSwitches.On(FeatureSwitches.DiskRoom))   // #398: no room: say so before writing a part of it
+                    {
+                        long free = FreeMb();
+#if COOP_MUT
+                        if (Mut.On("save_no_room_written")) free = -1;   // twin: the room is not looked at
+#endif
+                        _lastSaveBytes = m.Size;
+                        if (Saveroom.TooLittle(free, m.Size)) { SaveStoreFailed(new IOException("not enough disk space: " + free + " MB free where saves go, the host's save needs about " + Saveroom.NeedMb(m.Size) + " MB")); break; }
+                    }
                     try
                     {
                         // Always the same fixed file name inside the game's own save folder. #154: the pieces go
@@ -1678,6 +1690,7 @@ namespace KingmakerCoop
                         if (File.Exists(target)) File.Delete(target);
                         File.Move(temp, target);
                         SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false;   // #51: stored again, automatic asks may resume
+                        DiskNotice = "";   // #398
                         _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
                         _recvEndedAt = TransferWall();
                         _game.Log("Host's save received: " + stored + " bytes in " + Secs(_recvEndedAt - _recvStartedAt) + " s (" + TransferRate(stored, _recvEndedAt - _recvStartedAt) + "), automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
@@ -1702,6 +1715,58 @@ namespace KingmakerCoop
             }
         }
 
+        // ---------------------------------------------------------------- room on the disk for saves (#398)
+        /// <summary>Free MB on the drive holding a folder, -1 when not known (the game layer sets it; null: never known).</summary>
+        public Func<string, long> FreeMbOf;
+        public const string SaveNotSentTopic = "save.notsent";
+        /// <summary>The last disk line said (host: before a save; both: when a save was not sent or stored), "" none.</summary>
+        public string DiskNotice { get; private set; } = "";
+        long _lastSaveBytes;
+        double _diskLowSaidAt = -1e9;
+        const double DiskLowRepeatSeconds = 600;
+
+        long FreeMb()
+        {
+            Func<string, long> f = FreeMbOf;
+            if (f == null) return -1;
+            try { return f(_game.SaveFolder); } catch (Exception) { return -1; }
+        }
+
+        /// <summary>Host, before a save is made: under max(1 GB, three saves) one line in the log and the window, at most every 10 min.</summary>
+        void DiskLowSay()
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.DiskRoom)) return;
+            long free = FreeMb();
+            if (!Saveroom.Low(free, _lastSaveBytes)) { if (DiskNotice.StartsWith("Only ")) DiskNotice = ""; return; }
+            DiskNotice = "Only " + free + " MB free for saves on the host's computer: co-op saves need room (the last one was " + Saveroom.Mb(_lastSaveBytes) + " MB). Free some disk space.";
+            if (_now - _diskLowSaidAt < DiskLowRepeatSeconds) return;
+            _diskLowSaidAt = _now;
+            _game.Log("Co-op: " + DiskNotice);
+        }
+
+        /// <summary>Host: the save file is not whole; it is not sent, the host is told why, and so are the players it was for.</summary>
+        void SaveNotSent(string file, string cut, List<int> to)
+        {
+            long free = FreeMb();
+            bool full = Saveroom.Low(free, _lastSaveBytes);
+            string why = "the host's save '" + file + "' was not written completely (" + cut + ")" + (full ? "; only " + free + " MB are free on the host's computer, the disk is probably full" : "; a full disk is the usual cause");
+            DiskNotice = "Not sent: " + why + ". Free some disk space, then save again.";
+            SaveNotice = DiskNotice;
+            _game.Log("Co-op: " + DiskNotice);
+            byte[] note = Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveNotSentTopic, Values = new Dictionary<string, string> { { "why", why } } });
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList()) if (to.Contains(kv.Value.Id)) NetSend(kv.Key, note);
+        }
+
+        /// <summary>Client: the host did not send a save because its file was cut short.</summary>
+        void OnSaveNotSent(Dictionary<string, string> v)
+        {
+            string why; if (v == null || !v.TryGetValue("why", out why)) why = "the host's save was not written completely";
+            if (why.Length > 300) why = why.Substring(0, 300);
+            DiskNotice = "The host could not send a save: " + why + ". Your copy goes on without it; the host frees disk space and saves again.";
+            SaveNotice = DiskNotice;
+            _game.Log("Co-op: " + DiskNotice);
+        }
+
         // ---------------------------------------------------------------- a client that cannot store the host's save (#51)
         //
         // A full disk, a read-only or missing save folder, or a file a cloud-sync tool holds open used to leave only a
@@ -1721,6 +1786,12 @@ namespace KingmakerCoop
         {
             string why = HidePaths(ex.Message ?? ex.GetType().Name);
             if (why.Length > 200) why = why.Substring(0, 200);
+            if (ex is IOException && !why.StartsWith("not enough disk space") && FeatureSwitches.On(FeatureSwitches.DiskRoom))
+            {
+                // #398: a write that failed on a nearly full disk is put down to the disk, in so many words
+                long free = FreeMb();
+                if (Saveroom.TooLittle(free, Math.Max(0, _incomingSize - _incomingBytes))) why = "the disk is full (" + free + " MB free where saves go): " + why;
+            }
             DropIncomingSave();   // #154: closes the partial file before removing it
             try { string part = Path.Combine(_game.SaveFolder, ReceivedSaveFile) + ".part"; if (File.Exists(part)) File.Delete(part); } catch { }
             SaveStoreProblem = why; _saveProblemIsLoad = false; _saveProblemSaid = false;
@@ -1889,6 +1960,17 @@ namespace KingmakerCoop
                 long size;
                 try { size = source.Length; if (size > Protocol.MaxSaveBytes) { source.Dispose(); SaveNotice = "Newest save is too large to send."; return; } }
                 catch { source.Dispose(); throw; }
+                if (FeatureSwitches.On(FeatureSwitches.DiskRoom))
+                {
+                    string cut = null;
+                    try { cut = Saveroom.Incomplete(source); } catch (Exception) { }
+#if COOP_MUT
+                    if (Mut.On("save_cut_sent")) cut = null;   // twin: a save cut short is sent
+#endif
+                    if (cut != null) { source.Dispose(); SaveNotSent(newest.Name, cut, to); return; }   // #398: never a short save
+                    _lastSaveBytes = size;
+                    if (DiskNotice.StartsWith("Not sent")) DiskNotice = "";
+                }
                 _saveSource = source; _saveLeft = size; _saveBegun = false;
                 _saveSourcePath = newest.FullName; _saveSourceStamp = File.GetLastWriteTimeUtc(newest.FullName);
                 if (size == 0) CloseSaveSource();
@@ -3355,6 +3437,7 @@ namespace KingmakerCoop
                 // (which the game refuses when the party arrived in a fight, a conversation or a cutscene).
                 if (TrySendArrivalSave(false)) return;
                 if (_travelDue && _game.SaveInProgress) { SaveNotice = "The save made on arrival is still being written..."; return; }
+                DiskLowSay();   // #398: a line only; the save is still made (the check after it decides whether it is sent)
                 if (_game.BeginSave())
                 {
                     _game.Log("Saving for the others: " + _handoffReason);
@@ -4211,6 +4294,8 @@ namespace KingmakerCoop
             StopFor(clean ? "the host left the session" : "lost the host: " + why);   // no more corrections; every order runs here again; the goodbye tells a host that is still there
             LeaveNotice = (clean
                     ? "The host left the session" + (string.IsNullOrEmpty(why) ? "" : " (" + why + ")")
+                    : HostLostAfterSleep   // #391: the host is most likely fine; this copy was away
+                    ? "This computer was asleep or stalled for " + AwaySpan(SleptForSeconds) + " and lost the connection to the host meanwhile — " + (retry ? "reconnecting" : "cannot reconnect automatically; press Rejoin")
                     : "Lost connection to the host — " + (retry ? "trying to reconnect" : "cannot reconnect automatically") + " (" + why + ")")
                 + ". Your characters are under your control again; you can keep playing or save."
                 + (clean && _rejoinFactory != null ? " Press Rejoin when the host is back." : "");
@@ -4278,16 +4363,57 @@ namespace KingmakerCoop
         /// <summary>True while a rescue save is waiting for a quiet moment or being written.</summary>
         public bool RescueBusy { get { return _rescuePending || _rescueSaving; } }
         double _lastCheckAt = -1000, _rescueElapsed, _rescueStartedAfter, _rescueRetryAt;
+        double _lastCheckWall = -1e9;   // #391: real time of the last state check
+
+        // ---------------------------------------------------------------- #391: a copy that slept is not a host that crashed
+        /// <summary>A frame whose real time exceeds its (capped) dt by more than this counts as "this copy was away".</summary>
+        public double SleptGapSeconds = 30;
+        /// <summary>A host loss seen within this many real seconds after such a frame is put down to the sleep.</summary>
+        public double SleptGraceSeconds = 60;
+        /// <summary>Real seconds of the newest gap (0: none seen), and whether the last host loss came just after one.</summary>
+        public double SleptForSeconds { get; private set; }
+        public bool HostLostAfterSleep { get; private set; }
+        double _lastUpdateWall = -1, _wokeAtWall = -1e9;
+
+        static string AwaySpan(double secs) { int s = (int)Math.Round(secs); return s >= 120 ? (s / 60) + " min" : s + " s"; }
+
+        /// <summary>Every frame: compare the frame's dt with the real time since the last frame (#391). Main caps dt at one
+        /// second, so a laptop that slept for ten minutes sees one frame of one second; the transports time out in real time.</summary>
+        void SleepTick(float dt)
+        {
+            double wall = TransferWall();
+            double last = _lastUpdateWall;
+            _lastUpdateWall = wall;
+            if (last < 0) return;
+            double gap = wall - last;
+            if (gap - dt <= SleptGapSeconds) return;
+#if COOP_MUT
+            if (Mut.On("slept_copy_not_noticed")) return;
+#endif
+            SleptForSeconds = gap; _wokeAtWall = wall;
+            _game.Log("Co-op: this copy was away for " + AwaySpan(gap) + " (the computer slept or the game stalled); session timers missed that time");
+        }
         bool _rescuePending, _rescueSaving;
 
         void NoteHostLost(bool clean)
         {
+            HostLostAfterSleep = false;
             if (clean || !_welcomed) return;   // a goodbye is not a crash; a copy that was never let in has nothing in step
             HostLostAt = _now;
-            HostLostInStep = _lastDiffCount >= 0 && _now - _lastCheckAt <= RescueCheckMaxAgeSeconds && (_lastDiffCount == 0 || _lastPersistent == 0)
+            // #391: the check's age in session time and in real time, whichever is longer (the session clock counts at most
+            // one second a frame; tests run it faster than real time). A copy that was just away (asleep, stalled) lost the
+            // host because it slept, not because the host crashed, and its state is stale: never in step.
+            double wall = TransferWall();
+            double checkAge = Math.Max(_now - _lastCheckAt, wall - _lastCheckWall);
+#if COOP_MUT
+            if (Mut.On("rescue_check_age_session_only")) checkAge = _now - _lastCheckAt;
+#endif
+            HostLostAfterSleep = SleptForSeconds > 0 && wall - _wokeAtWall <= SleptGraceSeconds;
+            HostLostInStep = !HostLostAfterSleep && _lastDiffCount >= 0 && checkAge <= RescueCheckMaxAgeSeconds && (_lastDiffCount == 0 || _lastPersistent == 0)
                 && _incomingSave == null && !_loadingHostSave && !AreaMismatch;
             if (_rescueSaving) return;   // one is being written already
             _rescuePending = false; RescueNotice = "";
+            if (HostLostAfterSleep) { _game.Log("Co-op: the host was lost just after this copy was away for " + AwaySpan(SleptForSeconds) + " (asleep or stalled); this copy's state is stale, so no rescue save is made"); return; }
             if (!FeatureSwitches.On(FeatureSwitches.Rescue) || !(_game is IRecoverGame)) return;
             if (!HostLostInStep) { _game.Log("Co-op: the host was lost while this copy was not known to be in step; no rescue save is made"); return; }
             _rescuePending = true; _rescueElapsed = 0; _rescueRetryAt = 0;
@@ -4772,7 +4898,7 @@ namespace KingmakerCoop
                     bool switched = _memoryCampaign != null;   // #158: the host loaded a save of another campaign without stopping hosting
                     if (switched) ForgetOtherCampaign();
                     _memoryCampaign = id;
-                    _memoryText = File.Exists(path) ? File.ReadAllText(path) : "";
+                    _memoryText = SafeFile.Read(path) ?? "";   // #395: the backup when a swap stopped half-way
                     Dictionary<string, List<string>> stored = PartyMemory.Parse(_memoryText);
                     foreach (KeyValuePair<string, List<string>> kv in stored)
                         if (!_departed.ContainsKey(kv.Key) && _departed.Count < MaxRemembered) _departed[kv.Key] = kv.Value;
@@ -4803,7 +4929,7 @@ namespace KingmakerCoop
                     if (!map.ContainsKey(kv.Key) && kv.Value.Count > 0) map[kv.Key] = kv.Value;
                 string text = PartyMemory.Format(map);
                 if (text == _memoryText) return;
-                File.WriteAllText(path, text);
+                SafeFile.Write(path, text);   // #395: never emptied by a crash or a full disk mid-write
                 _memoryText = text;
             }
             catch (Exception ex)
@@ -5498,6 +5624,7 @@ namespace KingmakerCoop
             var keys = differences.Select(KeyOf).Distinct().ToList();
             _lastDiffCount = keys.Count;
             _lastCheckAt = _now;   // #24
+            _lastCheckWall = TransferWall();   // #391
             foreach (string k in _keyStreak.Keys.ToList()) if (!keys.Contains(k)) _keyStreak.Remove(k);
             foreach (string k in keys) { int n; _keyStreak.TryGetValue(k, out n); _keyStreak[k] = n + 1; }
             _lastPersistent = keys.Count(k => _keyStreak[k] >= 2);
@@ -6782,7 +6909,7 @@ namespace KingmakerCoop
         /// <summary>The save files this mod has noted as made by itself (one full path per line).</summary>
         public static List<string> ReadMade(string ledger)
         {
-            try { return File.Exists(ledger) ? File.ReadAllLines(ledger).Select(l => l.Trim()).Where(l => l.Length > 0).ToList() : new List<string>(); }
+            try { string text = SafeFile.Read(ledger); return text == null ? new List<string>() : text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList(); }   // #395
             catch (Exception) { return new List<string>(); }
         }
 
@@ -6792,7 +6919,7 @@ namespace KingmakerCoop
             List<string> lines = ReadMade(ledger).Where(File.Exists).ToList();
             string full = Full(savePath);
             if (full != null && !lines.Contains(full, StringComparer.OrdinalIgnoreCase)) lines.Add(full);
-            File.WriteAllLines(ledger, lines.ToArray());
+            SafeFile.Write(ledger, string.Join("\n", lines.ToArray()) + "\n");   // #395: a failed write keeps the previous list
         }
 
         static string Full(string path)
@@ -6821,6 +6948,16 @@ namespace KingmakerCoop
             }
             uint crc = 0xFFFFFFFFu;
             foreach (byte b in data) crc = _table[(crc ^ b) & 0xFF] ^ (crc >> 8);
+            return crc ^ 0xFFFFFFFFu;
+        }
+
+        /// <summary>#393: the checksum carried over pieces. Start with 0; the result is the same as Crc32 of all pieces joined.</summary>
+        public static uint Crc32(uint crc, byte[] data, int offset, int count)
+        {
+            if (_table == null) Crc32(new byte[0]);
+            uint[] t = _table;
+            crc ^= 0xFFFFFFFFu;
+            for (int i = offset; i < offset + count; i++) crc = t[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
             return crc ^ 0xFFFFFFFFu;
         }
 
@@ -6856,6 +6993,281 @@ namespace KingmakerCoop
             }
             if (File.Exists(path)) File.Delete(path);
             File.Move(temp, path);
+        }
+    }
+
+    /// <summary>
+    /// #393: a stored zip written entry by entry, so no file has to be held in memory: each entry's bytes are written
+    /// through the stream Begin returns, and End goes back to put its checksum and size into the local header. Written
+    /// to "&lt;path&gt;.part" and moved to the path by Finish; Dispose without Finish deletes the part. Under 4 GB in all.
+    /// </summary>
+    public sealed class StoredZipWriter : IDisposable
+    {
+        readonly string _path, _temp;
+        readonly FileStream _file;
+        readonly MemoryStream _central = new MemoryStream();
+        readonly BinaryWriter _cw;
+        readonly ushort _time, _date;
+        int _count;
+        bool _finished;
+        Entry _open;
+
+        /// <summary>A write to the file failed: the zip cannot be finished.</summary>
+        public bool Broken { get; private set; }
+        public bool InEntry { get { return _open != null; } }
+
+        public StoredZipWriter(string path)
+        {
+            _path = path; _temp = path + ".part";
+            DateTime now = DateTime.Now;
+            _time = (ushort)((now.Hour << 11) | (now.Minute << 5) | (now.Second / 2));
+            _date = (ushort)(((Math.Max(now.Year, 1980) - 1980) << 9) | (now.Month << 5) | now.Day);
+            _cw = new BinaryWriter(_central);
+            _file = new FileStream(_temp, FileMode.Create, FileAccess.Write);
+        }
+
+        sealed class Entry : Stream
+        {
+            readonly StoredZipWriter _zip;
+            public readonly byte[] Name;
+            public readonly long Offset;
+            public uint Crc;
+            public long Written;
+            public Entry(StoredZipWriter zip, byte[] name, long offset) { _zip = zip; Name = name; Offset = offset; }
+            public override void Write(byte[] buffer, int offset, int count)
+            {
+                if (_zip._open != this) throw new InvalidOperationException("this zip entry is closed");
+                if (Written + count > uint.MaxValue - 1 || _zip._file.Position + count > uint.MaxValue - 1) throw new IOException("the zip would pass 4 GB");
+                try { _zip._file.Write(buffer, offset, count); }
+                catch (Exception) { _zip.Broken = true; throw; }
+                Crc = StoredZip.Crc32(Crc, buffer, offset, count);
+                Written += count;
+            }
+            public override bool CanRead { get { return false; } }
+            public override bool CanSeek { get { return false; } }
+            public override bool CanWrite { get { return true; } }
+            public override long Length { get { return Written; } }
+            public override long Position { get { return Written; } set { throw new NotSupportedException(); } }
+            public override void Flush() { }
+            public override int Read(byte[] buffer, int offset, int count) { throw new NotSupportedException(); }
+            public override long Seek(long offset, SeekOrigin origin) { throw new NotSupportedException(); }
+            public override void SetLength(long value) { throw new NotSupportedException(); }
+        }
+
+        void Put(byte[] b) { try { _file.Write(b, 0, b.Length); } catch (Exception) { Broken = true; throw; } }
+
+        /// <summary>Starts an entry; its bytes go through the stream returned. End it with End before the next.</summary>
+        public Stream Begin(string name)
+        {
+            if (_open != null) End();
+            if (Broken || _finished) throw new IOException("the zip cannot take more entries");
+            byte[] n = System.Text.Encoding.UTF8.GetBytes((name ?? "").Replace('\\', '/'));
+            var e = new Entry(this, n, _file.Position);
+            var h = new MemoryStream(30 + n.Length);
+            var w = new BinaryWriter(h);
+            w.Write(0x04034b50u); w.Write((ushort)20); w.Write((ushort)0x0800); w.Write((ushort)0); w.Write(_time); w.Write(_date);
+            w.Write(0u); w.Write(0u); w.Write(0u); w.Write((ushort)n.Length); w.Write((ushort)0); w.Write(n);
+            w.Flush();
+            Put(h.ToArray());
+            _open = e;
+            return e;
+        }
+
+        /// <summary>Closes the open entry: its checksum and size go into its local header and the central directory.</summary>
+        public void End()
+        {
+            Entry e = _open;
+            if (e == null) return;
+            _open = null;
+            long back = _file.Position;
+            var b = new byte[12];
+            BitConverter.GetBytes(e.Crc).CopyTo(b, 0); BitConverter.GetBytes((uint)e.Written).CopyTo(b, 4); BitConverter.GetBytes((uint)e.Written).CopyTo(b, 8);
+            try { _file.Position = e.Offset + 14; _file.Write(b, 0, 12); _file.Position = back; }
+            catch (Exception) { Broken = true; throw; }
+            _cw.Write(0x02014b50u); _cw.Write((ushort)20); _cw.Write((ushort)20); _cw.Write((ushort)0x0800); _cw.Write((ushort)0); _cw.Write(_time); _cw.Write(_date);
+            _cw.Write(e.Crc); _cw.Write((uint)e.Written); _cw.Write((uint)e.Written); _cw.Write((ushort)e.Name.Length); _cw.Write((ushort)0); _cw.Write((ushort)0);
+            _cw.Write((ushort)0); _cw.Write((ushort)0); _cw.Write(0u); _cw.Write((uint)e.Offset); _cw.Write(e.Name);
+            _count++;
+        }
+
+        /// <summary>Writes the central directory and moves the zip into place.</summary>
+        public void Finish()
+        {
+            End();
+            if (Broken) throw new IOException("the zip is broken");
+            _cw.Flush();
+            uint centralAt = (uint)_file.Position;
+            Put(_central.ToArray());
+            var t = new MemoryStream(22);
+            var w = new BinaryWriter(t);
+            w.Write(0x06054b50u); w.Write((ushort)0); w.Write((ushort)0); w.Write((ushort)_count); w.Write((ushort)_count);
+            w.Write((uint)_central.Length); w.Write(centralAt); w.Write((ushort)0);
+            w.Flush();
+            Put(t.ToArray());
+            _file.Dispose();
+            _finished = true;
+            if (File.Exists(_path)) File.Delete(_path);
+            File.Move(_temp, _path);
+        }
+
+        public void Dispose()
+        {
+            try { _file.Dispose(); } catch (Exception) { }
+            if (!_finished) try { File.Delete(_temp); } catch (Exception) { }
+        }
+    }
+
+    /// <summary>
+    /// #393: "Save my logs" without holding the files in memory. Each file is copied into the zip in pieces of
+    /// <see cref="PieceBytes"/> cut at line ends, so at most about one piece (and its cleaned copy) is in memory at a
+    /// time, whatever the files' sizes. Limits: <see cref="MaxFileBytes"/> per file (a longer .log or .txt keeps its
+    /// end, from a line start, with a line saying how much was left out; a longer recording is skipped) and
+    /// <see cref="MaxTotalBytes"/> in all (files that no longer fit are cut or skipped the same way). Text files and
+    /// about.txt go through `clean` (#79, #277: LogScrub.Clean, so no copy keeps player names, the home folder or Steam
+    /// IDs); recordings (.bbx) are copied as they are (the recorder hides names itself). When the zip cannot be
+    /// written, the same copies go into a folder. Never throws: a failure comes back as the result text.
+    /// Game-free (tests/LoopbackTest.cs, LogBundleTest).
+    /// </summary>
+    public static class LogBundle
+    {
+        public const long MaxFileBytes = 64L * 1024 * 1024;
+        public const long MaxTotalBytes = 512L * 1024 * 1024;
+        public const int PieceBytes = 256 * 1024;
+        /// <summary>Less room than this left in the total: the file is skipped rather than cut to a stub.</summary>
+        public const long MinPartBytes = 64L * 1024;
+
+        public static string Write(string logs, string target, string stamp, IList<KeyValuePair<string, string>> sources, string about, Func<string, string> clean)
+        {
+            return Write(logs, target, stamp, sources, about, clean, MaxFileBytes, MaxTotalBytes);
+        }
+
+        public static string Write(string logs, string target, string stamp, IList<KeyValuePair<string, string>> sources, string about, Func<string, string> clean, long maxFile, long maxTotal)
+        {
+            try
+            {
+                Directory.CreateDirectory(logs);
+                string zipFailed;
+                try
+                {
+                    using (var zip = new StoredZipWriter(target))
+                    {
+                        string notes = CopyAll(sources, about, clean, maxFile, maxTotal, name => zip.Begin(name), s => zip.End(), () => zip.Broken);
+                        Stream a = zip.Begin("about.txt");
+                        byte[] text = System.Text.Encoding.UTF8.GetBytes(Clean(clean, notes));
+                        a.Write(text, 0, text.Length);
+                        zip.Finish();
+                    }
+                    long zipBytes = 0;
+                    try { zipBytes = new FileInfo(target).Length; } catch (Exception) { }
+                    return target + " (" + SizeText(zipBytes) + ")";
+                }
+                catch (Exception ex) { zipFailed = ex.Message; }
+                // No zip: a folder of plain copies instead, under the same limits.
+                string folder = Path.Combine(logs, "coop-logs-" + stamp);
+                Directory.CreateDirectory(folder);
+                Func<string, Stream> open = name => new FileStream(Path.Combine(folder, name.Replace('/', '_')), FileMode.Create, FileAccess.Write);
+                string fnotes = CopyAll(sources, about, clean, maxFile, maxTotal, open, s => s.Dispose(), () => false);
+                File.WriteAllText(Path.Combine(folder, "about.txt"), Clean(clean, fnotes));
+                return folder + " (a folder: the zip failed - " + zipFailed + ")";
+            }
+            catch (Exception ex) { return "Could not save the logs: " + ex.Message; }
+        }
+
+        static string Clean(Func<string, string> clean, string text) { return clean == null ? text : clean(text); }
+
+        static string CopyAll(IList<KeyValuePair<string, string>> sources, string about, Func<string, string> clean, long maxFile, long maxTotal,
+            Func<string, Stream> begin, Action<Stream> end, Func<bool> broken)
+        {
+            var notes = new System.Text.StringBuilder(about ?? "");
+            notes.AppendLine().AppendLine("Files:");
+            long total = 0;
+            foreach (KeyValuePair<string, string> s in sources ?? new List<KeyValuePair<string, string>>())
+            {
+                Stream into = null;
+                try
+                {
+                    long size = new FileInfo(s.Value).Length;
+                    string ext = Path.GetExtension(s.Key ?? "").ToLowerInvariant();
+                    bool text = ext == ".log" || ext == ".txt";
+                    long room = Math.Min(maxFile, maxTotal - total);
+                    if (size > room && (!text || room < Math.Min(MinPartBytes, size)))
+                    {
+                        notes.AppendLine("  " + s.Key + " <- " + s.Value + ": skipped, " + size + " bytes is too large" + (room < maxFile ? " (the bundle's limit of " + maxTotal + " bytes is reached)" : ""));
+                        continue;
+                    }
+                    into = begin(s.Key);
+                    long dropped;
+                    long written = CopyOne(s.Value, into, size, room, text ? clean : null, text, out dropped);
+                    end(into); into = null;
+                    total += written;
+                    notes.AppendLine("  " + s.Key + " <- " + s.Value + " (" + written + " bytes" + (dropped > 0 ? "; the first " + dropped + " bytes left out, the end kept" : "") + ")");
+                }
+                catch (Exception ex)
+                {
+                    if (broken()) throw;
+                    if (into != null) try { end(into); } catch (Exception) { if (broken()) throw; }
+                    notes.AppendLine("  " + s.Key + " <- " + s.Value + ": could not be read (" + ex.Message + ")");
+                }
+            }
+            return notes.ToString();
+        }
+
+        /// <summary>Copies at most `room` bytes of the file's first `size` (its end when it is longer), cleaning text piece by piece. Returns the bytes written.</summary>
+        static long CopyOne(string path, Stream into, long size, long room, Func<string, string> clean, bool text, out long dropped)
+        {
+            var utf8 = new System.Text.UTF8Encoding(false);
+            long written = 0;
+            dropped = 0;
+            using (var from = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096))
+            {
+                long start = size > room ? size - room : 0;
+                long remaining = size - start;
+                if (start > 0)
+                {
+                    from.Position = start;
+                    dropped = start;
+                }
+                var buf = new byte[PieceBytes];
+                int have = 0;
+                bool first = true;
+                while (true)
+                {
+                    int n = 1;
+                    while (have < buf.Length && remaining > 0 && (n = from.Read(buf, have, (int)Math.Min(buf.Length - have, remaining))) > 0) { have += n; remaining -= n; }
+                    bool last = remaining <= 0 || n <= 0;
+                    if (have == 0) break;
+                    int cut = have;
+                    if (!last && text) { int nl = Array.LastIndexOf(buf, (byte)'\n', have - 1, have); if (nl >= 0) cut = nl + 1; }
+                    int skip = 0;
+                    if (first && start > 0 && text)
+                    {
+                        int nl0 = Array.IndexOf(buf, (byte)'\n', 0, cut);
+                        if (nl0 >= 0 && nl0 + 1 < cut) { skip = nl0 + 1; dropped += skip; }
+                        byte[] head = utf8.GetBytes("(the first " + dropped + " bytes of this " + size + "-byte file were left out by Save my logs; the end is kept)\n");
+                        into.Write(head, 0, head.Length); written += head.Length;
+                    }
+                    first = false;
+                    if (clean != null)
+                    {
+                        string piece = utf8.GetString(buf, skip, cut - skip);
+                        string cleaned = clean(piece);
+                        if (ReferenceEquals(cleaned, piece) || cleaned == piece) { into.Write(buf, skip, cut - skip); written += cut - skip; }
+                        else { byte[] b = utf8.GetBytes(cleaned ?? ""); into.Write(b, 0, b.Length); written += b.Length; }
+                    }
+                    else { into.Write(buf, skip, cut - skip); written += cut - skip; }
+                    Buffer.BlockCopy(buf, cut, buf, 0, have - cut);
+                    have -= cut;
+                    if (last && have == 0) break;
+                }
+            }
+            return written;
+        }
+
+        /// <summary>"3.4 MB", "820 KB": the zip's size for the mod window (issue #3).</summary>
+        public static string SizeText(long bytes)
+        {
+            if (bytes >= 1024L * 1024) return (bytes / (1024.0 * 1024)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB";
+            return Math.Max(1L, (bytes + 1023) / 1024) + " KB";
         }
     }
 
@@ -7537,6 +7949,8 @@ namespace KingmakerCoop
         public const string HostLists = "hostlists";
         /// <summary>#24: the client makes one co-op save at the first quiet moment after losing the host without a goodbye.</summary>
         public const string Rescue = "rescue";
+        /// <summary>#398: free disk space is looked at before a save is made, sent or stored, and a cut-short save is never sent.</summary>
+        public const string DiskRoom = "diskroom";
         /// <summary>Thread "dlgcross" (#148): crossed or repeated conversation clicks are not answered with a warning.</summary>
         public const string DlgCross = "dlgcross";
         /// <summary>Thread "enternow" (#235): a unit made for the host (a summon) enters the area at once on a paused joined copy.</summary>
@@ -7614,6 +8028,7 @@ namespace KingmakerCoop
             F(SpellPrep, "Spell preparation goes to the host", "both", "what you prepare for your own characters in the spellbook window (memorize, forget, move, metamagic spells written) is sent to the host, which compares it with its own copy and logs the difference; off: not sent and not compared (and never applied)"),
             F(ItemAnswers, "Explain refused item use", "both", "an item use from the inventory window that the host does not carry out (not your character, no such item left, in combat, the game said no) is answered on the asker's screen, and a use for another player's character is explained at once and not sent; off: dropped with a log line on the host only"),
             F(GearOwner, "Say whose gear it is", "both", "when equipment you changed on another player's character is put back, one line on screen says that only its player can change it (display only; it is put back either way); off: only in the log"),
+            F(DiskRoom, "Check disk room for saves", "both", "before the host makes or sends a save and before your copy stores the host's save, free space where saves go is looked at; a save the host's game did not write whole (a full disk) is not sent, and a full disk is named as the cause; off: as before, a cut save is sent and a full disk shows only as a failed write"),
             F(Rescue, "Save this copy when the host is lost", "client", "when the host's game is lost without a goodbye (a crash, a dead connection) while your copy was in step, your copy makes one co-op save at the first quiet moment, so the newest state survives; off: no save is made"),
             F(EnterNow, "Host's summons appear while paused", "client", "a unit the host's game made (a summon) is added to your area at once when your game is paused; off: the game adds it when unpaused, and until then it cannot be seen or targeted"),
             F(DlgCross, "Quiet crossed conversation clicks", "both", "a 'continue' a joined player clicks for a line the host has already left is dropped without a warning, a real answer that came too late is refused as 'the host had already answered this line', and a second click at the same line within 2 s is not sent; off: each is refused with a warning as before"),
@@ -7779,7 +8194,7 @@ namespace KingmakerCoop
         public static void Save()
         {
             if (string.IsNullOrEmpty(FilePath)) return;
-            try { File.WriteAllText(FilePath, Format()); FileProblem = ""; }
+            try { SafeFile.Write(FilePath, Format()); FileProblem = ""; }   // #395
             catch (Exception ex) { FileProblem = "could not write " + FilePath + ": " + ex.Message; }
         }
 
@@ -7789,9 +8204,9 @@ namespace KingmakerCoop
             FilePath = path;
             foreach (FeatureInfo f in _all) f.On = true;
             foreach (FeatureInfo f in _optIn) f.On = false;
-            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return "Co-op: feature switches: all on (no " + (string.IsNullOrEmpty(path) ? "switches.txt" : Path.GetFileName(path)) + " yet)";
+            if (string.IsNullOrEmpty(path) || !SafeFile.Exists(path)) return "Co-op: feature switches: all on (no " + (string.IsNullOrEmpty(path) ? "switches.txt" : Path.GetFileName(path)) + " yet)";
             List<string> problems;
-            try { problems = Parse(File.ReadAllText(path)); }
+            try { problems = Parse(SafeFile.Read(path) ?? ""); }   // #395: the backup when a swap stopped half-way
             catch (Exception ex) { FileProblem = "could not read " + path + ": " + ex.Message; return "Co-op: feature switches: all on (" + FileProblem + ")"; }
             FileProblem = problems.Count > 0 ? string.Join("; ", problems.ToArray()) : "";
             return "Co-op: feature switches read from " + Path.GetFileName(path) + ": " + (OffCount == 0 ? "all on" : "off: " + string.Join(", ", OffNames().ToArray()))
