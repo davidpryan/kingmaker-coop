@@ -4,7 +4,7 @@ using System.Threading;
 using KingmakerCoop;
 using KingmakerCoop.Net;
 
-/// <summary>Thread "confuse" (issue #218 step 1): a confused character's forced order is the host's call. TCP port 48957.</summary>
+/// <summary>Thread "confuse" (issue #218 step 1): a confused character's forced order is the host's call. TCP port 12957.</summary>
 static class ConfuseTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[confuse] " + what); if (!ok) failed++; }
@@ -12,7 +12,7 @@ static class ConfuseTest {
     static void Fast(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
 
     public static int Run() {
-        try { Rules(); Notes(); Bot(); Flow(48957); }
+        try { Rules(); Notes(); Bot(); Flow(12957); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "CONFUSE PASSED" : "CONFUSE: " + failed + " FAILED");
         return failed;

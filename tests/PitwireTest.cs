@@ -4,14 +4,14 @@ using System.Linq;
 using System.Threading;
 using KingmakerCoop;
 
-/// <summary>Thread "pit" (issue #262, switch "pithost"): the host's pit saves and climbs. TCP port 48959.</summary>
+/// <summary>Thread "pit" (issue #262, switch "pithost"): the host's pit saves and climbs. TCP port 12959.</summary>
 static class PitwireTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[pit] " + what); if (!ok) failed++; }
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
 
     public static int Run() {
-        try { Wire(); HostSteps(); Results(); Hold(); Switch(); Flow(48959); }
+        try { Wire(); HostSteps(); Results(); Hold(); Switch(); Flow(12959); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.PitHost, false); }
         Console.WriteLine(failed == 0 ? "PIT PASSED" : "PIT: " + failed + " FAILED");

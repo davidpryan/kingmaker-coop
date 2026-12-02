@@ -1394,7 +1394,17 @@ namespace KingmakerCoop
 #if COOP_MUT
                     if (Mut.On("host_order_echo")) { if (_game.InGame) _game.Execute(m.Command); ToPlayers(Protocol.Encode(m)); break; }   // twin: the sender gets its own order back
 #endif
-                    if (_game.InGame) _game.Execute(m.Command);
+                    if (!_game.InGame)
+                    {
+                        // #344: the host is in a loading screen (an area change or a load), not saving: the order cannot be
+                        // run here, so it is not relayed either (every copy that runs an order has had it run on the host
+                        // first) and the player is told. Holding does not fit: after the loading screen the host is in
+                        // another area or another world, where held orders are refused anyway (see HeldWhileSavingTick).
+                        OrdersWhileHostLoading++;
+                        RefuseHeld(player.Id, m, LoadingRefusal);
+                        return;
+                    }
+                    _game.Execute(m.Command);
                     ToPlayers(Protocol.Encode(m), conn);
                     break;
 
@@ -1415,6 +1425,7 @@ namespace KingmakerCoop
                     // A client picked something up. The host takes the same things out of its own copy of
                     // the loot, so nothing is created from thin air; the next inventory message confirms it.
                     if (SyncBelongings && m.Inventory != null && HoldWhileSaving(conn, player, m)) break;   // #23
+                    if (SyncBelongings && m.Inventory != null && !_game.InGame) { RefuseHeld(player.Id, m, LoadingRefusal); break; }   // #344: not taken on the host; the player is told
                     if (!SyncBelongings || !_game.InGame || m.Inventory == null) break;
                     foreach (var kv in m.Inventory.Items)
                         if (kv.Value > 0 && kv.Value <= 10000)
@@ -2676,6 +2687,10 @@ namespace KingmakerCoop
         double _orderNotSentLoggedAt = -1000;
         /// <summary>Client: orders kept on this copy because the host was in another area. Host: orders from another area refused.</summary>
         public int OrdersAcrossAreas { get; private set; }
+        /// <summary>Host (#344): orders that arrived while the host was in a loading screen (not saving); refused, not relayed.</summary>
+        public int OrdersWhileHostLoading { get; private set; }
+        /// <summary>Host (#344): why such an order was not done (the refusal says "order not done: " and this).</summary>
+        public const string LoadingRefusal = "the host was loading";
 
         void NoteOrderNotSent()
         {

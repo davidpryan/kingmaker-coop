@@ -4,14 +4,14 @@ using System.Linq;
 using System.Threading;
 using KingmakerCoop;
 
-/// <summary>Thread "confuse" (issue #218 step 2, switch "confusionhost"): the host's confusion rounds. TCP port 48958.</summary>
+/// <summary>Thread "confuse" (issue #218 step 2, switch "confusionhost"): the host's confusion rounds. TCP port 12958.</summary>
 static class ConfusewireTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[confusewire] " + what); if (!ok) failed++; }
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
 
     public static int Run() {
-        try { Wire(); Rules(); Rounds(); Switch(); Flow(48958); }
+        try { Wire(); Rules(); Rounds(); Switch(); Flow(12958); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.ConfusionHost, false); }
         Console.WriteLine(failed == 0 ? "CONFUSEWIRE PASSED" : "CONFUSEWIRE: " + failed + " FAILED");

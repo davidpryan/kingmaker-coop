@@ -487,7 +487,9 @@ namespace KingmakerCoop.Net
     /// (none, unless a test sets it) are really dropped or reordered.
     /// With BytesPerSecond set, each connection is also a link of that upload speed: a message leaves only when the
     /// link has sent what was before it. Like the real transports, priority messages go before waiting bulk data
-    /// (ISendLanes), which is sent in slices of Transport.SliceBytes. Order is kept within each lane.
+    /// (ISendLanes), which is sent in slices of Transport.SliceBytes. Once a message has left the link (or, with no
+    /// BytesPerSecond, once it is sent), it is on the wire: reliable messages of one connection then arrive in the
+    /// order they left, whatever lane they came from, as on TCP's one stream and Steam's one reliable channel (#345).
     /// Not thread-safe: Send, Poll and Disconnect come from one thread (the game thread), as with the real transports.
     /// </summary>
     public class LagTransport : ITransport, ISendLanes, IPriorityBacklog, IBulkUnsent
@@ -524,7 +526,7 @@ namespace KingmakerCoop.Net
             public bool Idle { get { return Priority.Count == 0 && Bulk.Count == 0 && Current == null; } }
         }
         readonly List<Pending> _queue = new List<Pending>();
-        readonly Dictionary<int, double> _lastDue = new Dictionary<int, double>();   // key: connection * 2 + lane
+        readonly Dictionary<int, double> _lastDue = new Dictionary<int, double>();   // key: connection (#345: both lanes)
         readonly Dictionary<int, Link> _links = new Dictionary<int, Link>();
         readonly Func<double> _clock;
         readonly Random _random;
@@ -541,7 +543,7 @@ namespace KingmakerCoop.Net
 
         /// <summary>
         /// Changes the simulated network from now on (thread "soak": a soak switches profiles while it runs). Messages
-        /// already on their way keep the delay they were given; order within a lane is still kept.
+        /// already on their way keep the delay they were given; order on each connection is still kept.
         /// </summary>
         public void SetProfile(double latencySeconds, double jitterSeconds, double lossFraction)
         {
@@ -719,11 +721,12 @@ namespace KingmakerCoop.Net
             double due = sentAt + Math.Max(0, delay);
             if (!unreliable)
             {
-                // Reliable means in order: nothing overtakes a message of the same lane that is still on its way.
-                int key = connId * 2 + (bulk ? 1 : 0);
+                // Reliable means in order: nothing overtakes an earlier reliable message of the same connection that
+                // is still on its way, from either lane (#345: a bulk save must not arrive before the priority Welcome
+                // sent before it). Equal due times keep the order they were scheduled in (the insert below).
                 double last;
-                if (_lastDue.TryGetValue(key, out last) && last > due) due = last;
-                _lastDue[key] = due;
+                if (_lastDue.TryGetValue(connId, out last) && last > due) due = last;
+                _lastDue[connId] = due;
             }
             var item = new Pending { Due = due, Order = _order++, Conn = connId, Data = payload, Bulk = bulk };
             int at = _queue.Count;
@@ -778,7 +781,7 @@ namespace KingmakerCoop.Net
         public void Disconnect(int connId)
         {
             _queue.RemoveAll(p => p.Conn == connId);
-            _lastDue.Remove(connId * 2); _lastDue.Remove(connId * 2 + 1);
+            _lastDue.Remove(connId);
             _links.Remove(connId);
             Inner.Disconnect(connId);
         }
