@@ -336,6 +336,7 @@ static class BotTest
     static readonly Dictionary<string, string> NoScenarioYet = new Dictionary<string, string>
     {
         { "glide", "no bot action looks at how a correction moved" },
+        { "diskroom", "no bot action fakes a full disk; SaveroomTest covers it with an injected free-space reader" },
         { "settle", "part of every state check; no scenario switches it" },
         { "quietsample", "only how often the state summary is read; no bot action counts the readings" },
         { "itemstate", "itemstate-* actions exist, no scenario uses them" },

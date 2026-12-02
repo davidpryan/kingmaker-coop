@@ -469,6 +469,7 @@ namespace KingmakerCoop
             _session = new Session(_bridge);
             _bridge.Session = _session;
             _session.PartyMemoryFolder = modEntry.Path; _session.CampaignId = GameBridge.CampaignIdOrNull;   // #21
+            _session.FreeMbOf = GameBridge.FreeMbOf;   // #398
             _bridge.SwitchesStart(System.IO.Path.Combine(modEntry.Path, "switches.txt"));   // thread "switches": read before any hook can run
             _bridge.BlackboxStart(modEntry.Path);   // thread "blackbox": session recordings in logs/recordings
             GameBridge.GuardSetup(modEntry.Path, _session, text => UmmLog(modEntry, text));
@@ -860,6 +861,7 @@ namespace KingmakerCoop
                 if (GUILayout.Button("Out of step? Ask the host for a fresh save", GUILayout.Width(300))) _session.RequestResync(false, true);   // by hand (#112)
             }
             if (!string.IsNullOrEmpty(_session.SaveNotice)) GUILayout.Label(_session.SaveNotice);
+            if (_session.DiskNotice != "" && _session.DiskNotice != _session.SaveNotice) GUILayout.Label(_session.DiskNotice);   // #398
             if (_bridge != null && _bridge.StashStatusLine != "") GUILayout.Label(_bridge.StashStatusLine);
             RecoverGUI();
             LanesGUI();

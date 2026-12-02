@@ -108,6 +108,8 @@ namespace KingmakerCoop
                 string ledger = CoopSaveLedger;
                 if (ledger == null) return;
                 CoopSaveRules.NoteMade(ledger, path);
+                string cut = FeatureSwitches.On(FeatureSwitches.DiskRoom) ? Saveroom.Incomplete(path) : null;
+                if (cut != null) { Log("Co-op: the new co-op save was not written completely (" + cut + "; a full disk?); no old co-op save removed"); return; }   // #398
                 if (!CoopSaveRules.IsOwnName(made.Name) || !CoopSaveRules.IsOwnFileName(Path.GetFileName(path)))
                 {
                     Once("leave.pattern", "Co-op: the new co-op save is named '" + made.Name + "' (" + Path.GetFileName(path) + "), not the expected pattern; no old co-op save removed");
