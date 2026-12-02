@@ -1,17 +1,27 @@
 # Scenario: mirror (issue #267) - Mirror Image images are the host's: a joined copy pops none of its own and removes
 #   the ones the host no longer has.
 # features: mirrorhost, refusals, summonids, enternow
-# Needs: any save where the party stands in an area in the normal mode (the Oleg's Trading Post save does); the
-#   switch "Mirror Image images from the host" on on BOTH copies first (it is opt-in). Run it once with the switch off
-#   too: then "C mirror-state expect-host" fails once images were hit (the bug shown).
-# Passing: every step PASS. A party member gets the Mirror Image buff from the host (the buff comes to the client
-#   through the buff corrections, which rolls its own images there); an enemy attacks it for a while; the client shows
-#   the host's images. A client whose own roll was lower passes while it shows a part of the host's images.
-H mirror-give 0
+# Needs: any save where the party stands in an area in the normal mode (the Oleg's Trading Post save does).
+#   Self-sufficient (#354 E): switches "mirrorhost" on on both copies at the start and off at the end; one of the
+#   host's characters is given the spell Mirror Image as an own ability on both copies (guid
+#   3e4ab69ada402d145a5e0ad3ad4b8564, one other Kingmaker mods load; src/Botcombat.cs) and casts it on itself, so
+#   the images come from the game's own cast, not from a buff put on by hand. Run it once with the switch off too:
+#   then "C mirror-state expect-host" fails once images were hit (the bug shown).
+# Passing: every step PASS. The cast lands ("ability-buffs ... expect on" on the host); the buff comes to the client
+#   through the buff corrections, which rolls its own images there; an enemy attacks the caster for a while; the
+#   client shows the host's images. A client whose own roll was lower passes while it shows a part of the host's.
+H feature mirrorhost on
+C feature mirrorhost on
+H pick caster 0|any owned H
+H ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564
+C ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564
+H unpause
+H ability-use {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
 wait 6
+retry 10 H ability-buffs {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 expect on
 H mirror-state
 retry 20 C mirror-state expect-host
-H spawn enemy near 0 dist 4
+H spawn enemy near {caster} dist 4
 wait 3
 retry 20 C spawn-check
 retry 20 H spawn-check
@@ -24,5 +34,9 @@ H pick killer 2|1|any owned H
 H kill-enemy {killer}
 wait 4
 H unpause
-always H mirror-give 0 off
+always H ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 off
+always C ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 off
+always H mirror-give {caster} off
 expect-instep 30
+always H feature mirrorhost off
+always C feature mirrorhost off

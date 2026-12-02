@@ -413,7 +413,8 @@ static class BotTest
         var leftOpen = new List<string>();
         var closers = new[] {
             new[] { "tb-set", "tb-set restore" }, new[] { "autopause-set", "autopause-set restore" }, new[] { "fullscreen", "fullscreen off if-open" },
-            new[] { "kingdom-enter", "kingdom-leave if-open" }, new[] { "sell-put", "close-trade" }, new[] { "mirror-give", "mirror-give" } };
+            new[] { "kingdom-enter", "kingdom-leave if-open" }, new[] { "sell-put", "close-trade" }, new[] { "mirror-give", "mirror-give" },
+            new[] { "ability-add", "ability-add" }, new[] { "stealth-set", "stealth-set" } };   // #354 E
         foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
         {
             string name = Path.GetFileNameWithoutExtension(f);

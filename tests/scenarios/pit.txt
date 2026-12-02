@@ -1,0 +1,45 @@
+# Scenario: pit (issue #262) - a pit spell's Reflex save and the climb out are the host's rolls: a joined copy has
+#   the same creatures in the pit as the host.
+# features: pithost, summonids, enternow
+# Needs: any save where the party stands in an area in the normal mode (the Oleg's Trading Post save does).
+#   Self-sufficient (#354 E): switches "pithost" on on both copies at the start and off at the end; one of the
+#   host's characters is given the spell Create Pit as an own ability on both copies (guid
+#   29ccc62632178d344ad0be0865fd3113, one other Kingmaker mods load; src/Botcombat.cs) and casts it at the ground
+#   under a spawned enemy (the game's test enemy, as spawn-fight), 8 m away from the caster.
+# Passing: every step PASS. The host and the client each have the enemy in the pit (or evading at its edge) and the
+#   same number of units in a pit ("expect-same ok:" compares the two pit-state counts). By eye: the client's log
+#   has no "this copy rolls its own" line for the pit; "pit-state" on the client shows "received" above 0. A Reflex
+#   save that the enemy makes leaves nobody in the pit: "pit-count 1" then fails on both copies; run it again.
+H feature pithost on
+C feature pithost on
+H pick caster 2|1|any owned H
+H ability-add {caster} 29ccc62632178d344ad0be0865fd3113
+C ability-add {caster} 29ccc62632178d344ad0be0865fd3113
+H protect all
+H unpause
+wait 2
+H spawn enemy near {caster} dist 8
+wait 3
+retry 20 C spawn-check
+retry 20 H spawn-check
+H unpause
+H ability-use {caster} 29ccc62632178d344ad0be0865fd3113 at enemy
+wait 6
+retry 10 H pit-count 1
+retry 10 C pit-count 1
+H pit-state
+C pit-state
+expect-same ok:
+wait 12
+H pit-state
+C pit-state
+expect-same ok:
+H pick killer 2|1|any owned H
+H kill-enemy {killer}
+wait 4
+H unpause
+always H ability-add {caster} 29ccc62632178d344ad0be0865fd3113 off
+always C ability-add {caster} 29ccc62632178d344ad0be0865fd3113 off
+expect-instep 30
+always H feature pithost off
+always C feature pithost off
