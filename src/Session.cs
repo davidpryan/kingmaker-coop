@@ -594,6 +594,7 @@ namespace KingmakerCoop
             ResetRefusals();
             _playerArea.Clear(); _sentAliveArea = null; _orderNotSentLoggedAt = -1000; _otherAreaLoggedAt.Clear();
             _snapSentAt.Clear(); _snapHeld.Clear(); SnapshotsHeld.Clear(); _snapHeldSaidAt = -1000;   // #258
+            ResetSnapshotCounters();   // crowd-report
             ResetTravel(); ArrivalSavesSent = TravelFollowsAsked = TravelFollowsDone = OrdersKeptFromOtherArea = 0; _ordersKeptSaidAt = -1000;   // #187
             _heldWhileSaving.Clear(); _heldEpisode.Clear();
             SaveStoreProblem = null; _saveFailedSaidAt.Clear();
@@ -1223,6 +1224,7 @@ namespace KingmakerCoop
                     else _lastHeardHost = _now;
                     Framecost.Received(e.Data);   // thread "framecost": bytes per message type
                     var m = Protocol.Decode(e.Data);   // malformed bytes still end the connection (the catch in Update)
+                    if (m.Type == MsgType.Snapshot && Mode == SessionMode.Client) NoteSnapshotReceived(e.Data.Length, m);   // crowd-report
                     if (m.Type == MsgType.Hello) { if (Mode == SessionMode.Host) HostReceive(e.ConnId, m); else ClientReceive(m); break; }
                     try
                     {
@@ -3760,6 +3762,44 @@ namespace KingmakerCoop
         readonly Dictionary<int, int> _snapHeld = new Dictionary<int, int>();           // host: connection -> held back since the last log line
         double _snapHeldSaidAt = -1000;
 
+        // ---- snapshot traffic counters (crowd stress test): game-free, read by the bot's crowd-report (src/Crowd.cs)
+        /// <summary>Host: snapshot bytes and snapshots sent to each player (player id) since the session began.</summary>
+        public readonly Dictionary<int, long> SnapshotBytesTo = new Dictionary<int, long>();
+        public readonly Dictionary<int, int> SnapshotsSentTo = new Dictionary<int, int>();
+        /// <summary>Client: snapshot bytes and snapshots received from the host since the session began.</summary>
+        public long SnapshotBytesReceived { get; private set; }
+        public int SnapshotsReceived { get; private set; }
+        /// <summary>The newest snapshot this copy made (host) or received (client): its encoded bytes and units; and the largest so far.</summary>
+        public int LastSnapshotBytes { get; private set; }
+        public int LastSnapshotUnits { get; private set; }
+        public int MaxSnapshotBytes { get; private set; }
+        public int MaxSnapshotUnits { get; private set; }
+
+        void NoteSnapshotMade(int bytes, int units)
+        {
+            LastSnapshotBytes = bytes; LastSnapshotUnits = units;
+            if (bytes > MaxSnapshotBytes) MaxSnapshotBytes = bytes;
+            if (units > MaxSnapshotUnits) MaxSnapshotUnits = units;
+        }
+
+        void NoteSnapshotTo(int playerId, int bytes)
+        {
+            long b; SnapshotBytesTo.TryGetValue(playerId, out b); SnapshotBytesTo[playerId] = b + bytes;
+            int n; SnapshotsSentTo.TryGetValue(playerId, out n); SnapshotsSentTo[playerId] = n + 1;
+        }
+
+        void NoteSnapshotReceived(int bytes, Message m)
+        {
+            SnapshotBytesReceived += bytes; SnapshotsReceived++;
+            NoteSnapshotMade(bytes, m.Units == null ? 0 : m.Units.Count);
+        }
+
+        void ResetSnapshotCounters()
+        {
+            SnapshotBytesTo.Clear(); SnapshotsSentTo.Clear(); SnapshotBytesReceived = 0; SnapshotsReceived = 0;
+            LastSnapshotBytes = 0; LastSnapshotUnits = 0; MaxSnapshotBytes = 0; MaxSnapshotUnits = 0;
+        }
+
         /// <summary>Host: why the next snapshot is not sent to this player (null: send it). waiting: priority bytes still queued, -1 unknown.</summary>
         string SnapshotHold(int conn, PlayerInfo player, long size, IPriorityBacklog backlog, ISendLanes lanes, out long waiting)
         {
@@ -3805,10 +3845,15 @@ namespace KingmakerCoop
                 string why = SnapshotHold(kv.Key, kv.Value, -1, null, null, out waiting);
                 if (why == null)
                 {
-                    if (data == null) data = Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = _game.Snapshot(), HasClock = true, HostTime = _now, HostGameHours = SafeGameHours() });
+                    if (data == null)
+                    {
+                        List<UnitSnapshot> units = _game.Snapshot();
+                        data = Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = units, HasClock = true, HostTime = _now, HostGameHours = SafeGameHours() });
+                        NoteSnapshotMade(data.Length, units == null ? 0 : units.Count);
+                    }
                     why = SnapshotHold(kv.Key, kv.Value, data.Length, backlog, lanes, out waiting);
                 }
-                if (why == null) { NetSend(kv.Key, data); _snapSentAt[kv.Key] = _now; continue; }
+                if (why == null) { NetSend(kv.Key, data); _snapSentAt[kv.Key] = _now; NoteSnapshotTo(kv.Value.Id, data.Length); continue; }
                 int n; SnapshotsHeld.TryGetValue(why, out n); SnapshotsHeld[why] = n + 1;
                 _snapHeld.TryGetValue(kv.Key, out n); _snapHeld[kv.Key] = n + 1;
             }

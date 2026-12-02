@@ -2777,6 +2777,7 @@ namespace KingmakerCoop
             { string spellprep = SpellprepBotAction(w, session); if (spellprep != null) return spellprep; }   // thread "spellprep" (#198)
             { string botcombat = BotcombatAction(w, session); if (botcombat != null) return botcombat; }   // part "botcombat" (#354 E)
             { string botsaves = BotsavesAction(w, session); if (botsaves != null) return botsaves; }   // #354 F: the game's own saves, the rescue save (#331)
+            { string botcrowd = BotcrowdAction(w, session); if (botcrowd != null) return botcrowd; }   // part "botcrowd": crowd stress test (src/Crowd.cs)
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;
