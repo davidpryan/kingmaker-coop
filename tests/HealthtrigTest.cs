@@ -11,7 +11,7 @@ static class HealthtrigTest {
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
 
     public static int Run() {
-        try { Wire(); Match(); Switch(); Flow(12973); }
+        try { Wire(); Match(); Switch(); Flow(12983); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "HEALTHTRIG PASSED" : "HEALTHTRIG: " + failed + " FAILED");
         return failed;

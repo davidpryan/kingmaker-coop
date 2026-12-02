@@ -11,7 +11,7 @@ static class BuffparamsTest {
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
 
     public static int Run() {
-        try { Pack(); Wire(); Host(); Table(); Switch(); Flow(12971); }
+        try { Pack(); Wire(); Host(); Table(); Switch(); Flow(12981); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "BUFFPARAMS PASSED" : "BUFFPARAMS: " + failed + " FAILED");
         return failed;

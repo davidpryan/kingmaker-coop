@@ -309,6 +309,9 @@ namespace KingmakerCoop
             Hook(harmony, "quest deadlines (each copy will run its own)", typeof(Kingmaker.Controllers.TimedQuestController), "Tick", new Type[0], "QuestTickPrefix", false, "QuestTickPostfix");
             Hook(harmony, "quest deadline fails (not logged, the host's check not made urgent)", typeof(Kingmaker.AreaLogic.QuestSystem.QuestObjective), "Fail", new Type[0], "NothingPrefix", false, "QuestFailPostfix");
             Hook(harmony, "story game-over action (a joined copy's game would end on its own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.GameOver), "RunAction", new Type[0], "GameOverActionPrefix");
+        }
+
+        /// <summary>
         /// Issue #375 (switch "storybox", opt-in; the kingdom box's rule is on with ClientWaitsForHostRolls), checked in
         /// 2.1.7b: ShowDialogBox.RunAction(), ShowMessageBox.RunAction(), EnterKingdomArea.RunAction() (public overrides,
         /// Kingmaker.Designers.EventConditionActionSystem.Actions) and the public static UIUtility.ShowMessageBox(string
@@ -2256,6 +2259,8 @@ namespace KingmakerCoop
         {
             GameBridge bridge = Main.Bridge;
             try { return bridge == null || bridge.AllowGameOverAction(__instance); } catch (Exception ex) { if (bridge != null) bridge.Log("Game-over action hook failed: " + ex); return true; }
+        }
+
         // Issue #375. Real parameter names (2.1.7b): UIUtility.ShowMessageBox(string messageText, BoxType boxType,
         // Action<BoxButton> onClose, Action<TMPro.TMP_LinkInfo> onLinkInvoke). Nothing else hooks these methods.
         static void StoryBoxDialogPrefix(Kingmaker.Designers.EventConditionActionSystem.Actions.ShowDialogBox __instance)
