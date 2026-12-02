@@ -1,0 +1,30 @@
+# Scenario: save-rescue - the client's rescue save after losing the host without a goodbye (#24, #331 item 3), then
+#   the host loads that save and the client follows.
+# features: rescue
+# Shortcuts: the loss is made on player 2's side: "C soak-drop" closes its connection the way a failure would, so
+#   its session sees the same unclean loss as when the host's game crashes (LoseHost without a goodbye), and it
+#   reconnects by itself 2 s later. The rescue save is made at the first quiet moment after the loss, normally
+#   before the reconnect; if the reconnect wins, the client logs "back with the host before a quiet moment came"
+#   and rescue-report FAILs saying no save was made. The state check just before makes this copy "known in step".
+# Needs: any save in the normal mode, outside combat (the Oleg's Trading Post save does), the switch "rescue" on
+#   (default), test copies with savefolder.txt (rescue-load refuses elsewhere) sharing the autotest folder.
+# Lasting state: one rescue save in the client's test save folder, a copy of it in the shared autotest folder
+#   (rescue-save.zks) and in the host's test save folder (bot-rescue-test.zks); the host then plays on from that
+#   save, which is the state both copies had seconds earlier. To go back anyway: load the host's previous co-op save.
+# Passing: every step PASS: rescue-report "ok: rescue save made (1 since the mark), file present ...", the client's
+#   log has "Co-op: the host's game was lost; this copy saved its in-step state as ..."; after the host loads it the
+#   client is in the host's area and in step.
+H pick mine este|0 owned H
+H assign {mine} C
+wait 2
+expect-instep 30
+C rescue-mark
+C soak-drop
+wait 5
+retry 60 C rescue-report
+C rescue-share
+H rescue-load
+wait 40
+retry 120 C expect-with-host
+expect-instep 90
+always H assign {mine} {mine.owner}
