@@ -1137,6 +1137,9 @@ namespace KingmakerCoop
             Hook(harmony, "the game's area-change autosave on a joined copy (skipped with skipautosave)", typeof(Kingmaker.Game), "LoadArea",
                 new[] { typeof(Kingmaker.Blueprints.Area.BlueprintArea), typeof(Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint), typeof(Kingmaker.EntitySystem.Persistence.AutoSaveMode), typeof(bool), typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) },
                 "OwnsaveLoadAreaPrefix");
+#endif
+        }
+
         /// <summary>Thread "scriptunits" (#389): units made by level scripts are named by the host and paired, made or hidden on a joined copy.
         /// Each is a public override of GameAction.RunAction() in 2.1.7b. Never blocks the call.</summary>
         static void InstallScriptunitsHooks(HarmonyInstance harmony)
@@ -1147,6 +1150,9 @@ namespace KingmakerCoop
             Hook(harmony, "script unit copy (units from a level script get the host's ids)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.SummonUnitCopy), "RunAction", new Type[0], "ScriptunitsPrefix", false, "ScriptunitsPostfix");
             Hook(harmony, "script recruit of an inactive companion (paired with the host's id)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.RecruitInactive), "RunAction", new Type[0], "ScriptunitsPrefix", false, "ScriptunitsPostfix");
             Hook(harmony, "unlinked monster spawn (units from a level script get the host's ids)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnUnlinkedMonster), "RunAction", new Type[0], "ScriptunitsPrefix", false, "ScriptunitsPostfix");
+#endif
+        }
+
         /// <summary>Thread "scripttravel" (#371): a joined copy leaves a story script's change to another area to the host's save.
         /// Each is a public override of GameAction.RunAction() in 2.1.7b.</summary>
         static void InstallScripttravelHooks(HarmonyInstance harmony)
@@ -2538,6 +2544,10 @@ namespace KingmakerCoop
         static void ScriptunitsPostfix(Kingmaker.ElementsSystem.GameAction __instance)
         {
             try { Main.Bridge.ScriptunitsAfter(__instance); } catch (Exception ex) { Main.Bridge.Log("Co-op: units-from-scripts hook failed (after): " + ex.Message); }
+        }
+#endif
+
+#if !COOP_STUBS
         // Thread "scripttravel" (#371): GameAction.RunAction() overrides of the story actions that change area. False skips
         // the action on a joined copy (switch on, another area); any failure lets it run.
         static bool ScripttravelPrefix(Kingmaker.ElementsSystem.GameAction __instance)
