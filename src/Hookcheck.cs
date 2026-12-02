@@ -594,6 +594,8 @@ namespace KingmakerCoop
         /// patch on such a method must check for itself whether to act. tests/WiringTest.cs fails on one that is not listed here.</summary>
         public static readonly Dictionary<string, string> MultiHooked = new Dictionary<string, string>
         {
+            { "Kingmaker.Designers.EventConditionActionSystem.Actions.EnterKingdomArea::RunAction()",
+                "StoryBoxKingdomPrefix only notes the box key and StoryBoxActionPostfix clears it (both run either way, #19); ScripttravelPrefix may skip the action on a joined copy (#371), then no box opens and the postfix clears the unused key" },
             { "Kingmaker.Controllers.Dialog.DialogController::SelectAnswer(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer,Kingmaker.EntitySystem.Entities.UnitEntityData)",
                 "DialogAnswerPrefix and DialogAnsweredPostfix: checked under the all-prefixes-run rule in #19/#30, harmless when the answer is blocked" },
             { "Kingmaker.Controllers.EntityCreationController::SpawnEntityWithView(Kingmaker.View.EntityViewBase,Kingmaker.EntitySystem.SceneEntitiesState)",
