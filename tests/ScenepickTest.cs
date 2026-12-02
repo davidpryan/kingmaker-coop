@@ -10,7 +10,7 @@ static class ScenepickTest {
 
     public static int Run() {
         failed = 0;
-        try { Commands(); Scenes(); Picking(); Kinds(); Talks(); Answers(); Weary(); Memory(); }
+        try { Commands(); Scenes(); Picking(); Kinds(); Talks(); Answers(); Weary(); Memory(); Catch(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "SCENEPICK PASSED" : "SCENEPICK: " + failed + " FAILED");
         return failed;
@@ -150,5 +150,26 @@ static class ScenepickTest {
         Check(m.LastGuid == "g4" && m.LastFrom == "host", "a later announcement from the host becomes the last");
         m.Heard("cutscene.start", "", "x", 30); m.StartedHere(null, "x", 31);
         Check(m.LastGuid == "g4", "a message without a guid changes nothing");
+    }
+
+    static Scenecatch.Entry E(string guid, bool finished = false, bool destroyed = false, bool background = false) {
+        return new Scenecatch.Entry { Guid = guid, Finished = finished, Destroyed = destroyed, Background = background };
+    }
+
+    /// <summary>#364: the cutscene catch-up looks through every cutscene entry (Game.State.Cutscenes), by blueprint.</summary>
+    static void Catch() {
+        var here = new List<Scenecatch.Entry> { E("other"), E("g1"), E("g1", finished: true), E("g1", destroyed: true), E("g1", background: true), null, E("g1") };
+        var stop = Scenecatch.ToStop(here, "g1");
+        Check(stop.SequenceEqual(new[] { 1, 6 }), "#364: every foreground entry with the host's blueprint still playing is stopped, as the stop_cutscenes cheat matches");
+        Check(Scenecatch.ToStop(here, "nope").Count == 0 && Scenecatch.ToStop(here, "").Count == 0 && Scenecatch.ToStop(null, "g1").Count == 0, "no match, no guid or no list: nothing stopped");
+        Check(Scenecatch.ToStop(new List<Scenecatch.Entry> { E("g1", finished: true) }, "g1").Count == 0, "a finished entry of the same blueprint is left alone");
+        Check(Scenecatch.AskHost(1) && !Scenecatch.AskHost(0), "the host is asked only when the scene was found playing here (not a save for a scene already over)");
+        Check(Scenecatch.Outcome("Intro", 0, 0).Contains("not playing here") && Scenecatch.Outcome("Intro", 2, 1).Contains("stopped 1 of 2"), "the outcome says what was found and stopped");
+        Check(Scenecatch.DoneAnswer(false, 0, 0, "", true, true).StartsWith("fail: catch-up is off"), "done: off is a failure that says so");
+        Check(Scenecatch.DoneAnswer(true, 1, 1, "x stopped", false, false) == "ok: x stopped", "done: ok once one was found and stopped");
+        Check(Scenecatch.DoneAnswer(true, 1, 0, "not playing here", false, false) == "fail: not playing here", "done: a catch-up that found nothing fails (the #364 fault)");
+        Check(TestBot.IsSkip(Scenecatch.DoneAnswer(true, 0, 0, "", false, false)), "done: the scene here ended by itself first: skip (the round cannot show it)");
+        Check(Scenecatch.DoneAnswer(true, 0, 0, "", true, false).StartsWith("fail: not yet") && Scenecatch.DoneAnswer(true, 0, 0, "", true, true).Contains("waiting out the lag")
+            && Scenecatch.DoneAnswer(true, 0, 0, "", false, true).StartsWith("fail: not yet"), "done: still playing or the lag still running: not yet (for retry)");
     }
 }

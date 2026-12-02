@@ -48,6 +48,10 @@ namespace KingmakerCoop
     //   cutscene-stop [all]           stops the cutscene the bot started on this copy (all: every foreground one, as
     //                                 the game's own "stop_cutscenes" cheat does) and clears a lock left behind with
     //                                 Game.CheatResetCutsceneLock. For "always" lines; never fails.
+    //   cutscene-catchup on|off|done  (#364) switches CutsceneCatchUp on this copy (off by default; for one round, with
+    //                                 "always ... off"); "done" is a check for "retry": ok once a catch-up since "on"
+    //                                 found the host's finished cutscene still playing here, fail if it ran and found
+    //                                 none, "skip:" when the scene here ended by itself first. Rule: Scenecatch.
     // Book events and chapter screens (#314):
     //   list-dialogs <book|interchapter|common|any> [name part]
     //                                 conversations of that DialogType, those that can start now first, with how many
@@ -105,6 +109,7 @@ namespace KingmakerCoop
                 case "cutscene-state": return BotsceneState(w, session);
                 case "cutscene-last": { string last = _botsceneMemory.Last(Time.realtimeSinceStartup); return last == null ? "skip: no foreground cutscene started here or announced by the host yet" : "ok: " + last; }
                 case "cutscene-stop": return BotsceneStop(w);
+                case "cutscene-catchup": return BotsceneCatchUp(w);
                 case "list-dialogs": return BotsceneListDialogs(w);
                 case "book-start": return BotsceneBookStart(w, session);
                 case "book-state": return BotsceneBookState();
@@ -224,6 +229,27 @@ namespace KingmakerCoop
             bool reset = false;
             if (Game.Instance.CutsceneLock && BotsceneLib.PlayingHere().Count == 0) { Game.Instance.CheatResetCutsceneLock(); reset = true; }
             return "ok: " + (stopped.Count == 0 ? "nothing to stop" : "stopped " + string.Join(", ", stopped.ToArray())) + (reset ? "; a lock left behind was cleared" : "") + "; lock " + Game.Instance.CutsceneLock;
+        }
+
+        /// <summary>"cutscene-catchup on|off|done" (#364): switches CutsceneCatchUp on this copy for one round, or checks it.</summary>
+        string BotsceneCatchUp(string[] w)
+        {
+            string word = w.Length > 1 ? w[1] : "";
+            if (word == "on" || word == "off")
+            {
+                bool was = CutsceneCatchUp;
+                CutsceneCatchUp = word == "on";
+                if (CutsceneCatchUp) { _scenecatchTries = 0; _scenecatchFound = 0; _scenecatchLast = ""; }
+                Log("Co-op: test bot: cutscene catch-up " + word + " on this copy (was " + (was ? "on" : "off") + ")");
+                return "ok: cutscene catch-up " + word + " (was " + (was ? "on" : "off") + ")";
+            }
+            if (word == "done")
+            {
+                string host = _botsceneMemory.HostGuid;
+                bool playing = host != "" ? _localCutscenes.ContainsKey(host) : _localCutscenes.Count > 0;
+                return Scenecatch.DoneAnswer(CutsceneCatchUp, _scenecatchTries, _scenecatchFound, _scenecatchLast, playing, _hostEndedAt.Count > 0);
+            }
+            return "fail: cutscene-catchup on|off|done";
         }
 
         string BotsceneListDialogs(string[] w)
