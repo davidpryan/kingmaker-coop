@@ -229,6 +229,7 @@ namespace KingmakerCoop
             try { HoldslowTick(session); } catch (Exception ex) { Once("holdslow-tick", "Co-op: the hold-to-play key is not told to the others: " + ex.Message); }   // part "holdslow" (#380)
             try { TravelsaveTick(session); } catch (Exception ex) { Once("travelsave-tick", "Co-op: travel-save line failed: " + ex.Message); }   // thread "travelsave" (#187)
             try { AskjoinTick(session); } catch (Exception ex) { Once("askjoin-tick", "Co-op: the line about a player asking to join failed: " + ex.Message); }   // thread "askjoin" (#49)
+            try { BothswitchTick(session); } catch (Exception ex) { Once("bothswitch-tick", "Co-op: the line about switches that differ between copies failed: " + ex.Message); }   // #394
             try { DoorTick(session); } catch (Exception ex) { Once("door-tick", "Co-op: the death's door mark is not sent or set: " + ex.Message); }   // thread "door" (#220)
             try { AbilTick(session); } catch (Exception ex) { Once("abil-tick", "Co-op: ability damage is not sent or set: " + ex.Message); }   // thread "abil" (#219)
             try { MaptravelTick(session); } catch (Exception ex) { Once("maptravel-tick", "Co-op: world-map travel notices failed: " + ex.Message); }   // thread "maptravel" (#149)

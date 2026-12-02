@@ -578,6 +578,7 @@ namespace KingmakerCoop
             _byeReason = "";
             _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _memoryCampaign = null; _memoryText = null; _memoryCheckAt = 0; _helloAt.Clear(); _strangers.Clear(); _closedConns.Clear();
             ResetJoinAsks();   // #49
+            _bothTheirs.Clear(); _bothSent = null; _bothCheckAt = 0;   // #394
             _hostLoading = false; _hostAwaySince = -1; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
             ResetActivity();   // thread "activity"
             _unknownTopics.Clear(); MixedVersions = false; HostModVersion = "";   // issue #50
@@ -755,6 +756,7 @@ namespace KingmakerCoop
             LeaveTick(dt);
             if (Mode == SessionMode.Offline || _net == null) return;
             try { RecoverTick(); } catch (Exception ex) { _game.Log("Co-op: catch-up or ready-save step failed: " + ex.Message); }
+            BothSwitchesTick();   // #394
             _belongingsTimer += dt;
             if (_belongingsTimer >= BelongingsInterval)
             {
@@ -1347,6 +1349,7 @@ namespace KingmakerCoop
                 string differences = Compare(player.Name, m);
                 NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Welcome, PlayerId = player.Id, Text = differences }));
                 TellMixedVersions(conn, player, m);   // issue #50: another mod version let in on purpose
+                SendBothSwitches(conn);   // #394
                 NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Pause, Paused = _lastPaused, PlayerId = HostId }));
                 _lobbyDirty = true;
                 _hostInventory = null;   // resend belongings to the newcomer
@@ -1452,6 +1455,7 @@ namespace KingmakerCoop
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { OnRecoverMessage(m.Text, m.Values, player.Id, conn); break; }
                     if (m.Text == SaveFailedTopic) { NoteSaveFailed(player, m.Values); break; }
                     if (m.Text == SaveGotTopic) { NoteSaveGot(player, m.Values); break; }   // #332
+                    if (m.Text == SwitchesTopic) { OnBothSwitches(player.Id, player.Name, m.Values); break; }   // #394
                     if (m.Text == MarkTopic) { OnMarkMessage(m.Values, player.Id, conn); break; }   // #260
                     if (m.Text == ClockTopic) { OnClockMessage(m.Values, player.Id, conn); break; }
                     if (m.Text == AutoPauseTopic) { RelayAutoPause(conn, player.Id, AutoPauseNotes.Who(m.Values)); break; }
@@ -1527,6 +1531,7 @@ namespace KingmakerCoop
                     Status = "Joined";
                     _game.Log("Joined as player " + LocalId + (string.IsNullOrEmpty(m.Text) ? "" : " - " + m.Text));
                     SendClockAsk();   // #260: both logs get the difference between the two UTC clocks
+                    SendBothSwitches(_hostConn);   // #394
                     break;
 
                 case MsgType.Reject:
@@ -1632,6 +1637,7 @@ namespace KingmakerCoop
                     if (m.Text == MixedVersionsTopic) { OnMixedVersions(m.Values); break; }
                     if (m.Text == JoinAskTopic) { OnJoinAsked(m.Values); break; }   // #49
                     if (m.Text == SaveNotSentTopic) { OnSaveNotSent(m.Values); break; }   // #398
+                    if (m.Text == SwitchesTopic) { if (_welcomed) OnBothSwitches(HostId, "the host", m.Values); break; }   // #394
                     if (m.Text == MarkTopic) { if (_welcomed) OnMarkMessage(m.Values, HostId, _hostConn); break; }   // #260
                     if (m.Text == ClockTopic) { if (_welcomed) OnClockMessage(m.Values, HostId, _hostConn); break; }
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
@@ -2063,6 +2069,72 @@ namespace KingmakerCoop
             if (mine == "" || theirs == mine) return;
             NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Game, Text = MixedVersionsTopic, Values = new Dictionary<string, string> { { "host", mine }, { "yours", theirs } } }));
             _game.Log("Co-op: " + player.Name + " runs co-op mod " + ShownVersion(theirs) + ", this host " + mine + " (let in because other versions are allowed): values and messages only one version knows are reported, not corrected");
+        }
+
+        // ---------------------------------------------------------------- #394: switches that need both copies
+        // Each copy keeps its switches in its own switches.txt. The opt-ins in FeatureSwitches.BothCopies work only when
+        // they are the same on the host and the joined copy, so each side sends which of them are on (after Welcome, and
+        // again when one changes) and warns when the other's differ. Report only: nothing is switched for the player.
+
+        public const string SwitchesTopic = "session.switches";
+        /// <summary>#394: this copy's both-copies switches that are on (FeatureSwitches.BothCopiesState; tests give each session its own).</summary>
+        public Func<string> BothSwitchesState = FeatureSwitches.BothCopiesState;
+        /// <summary>#394: the newest line about a difference ("" when none now), and a counter the game layer shows each new one by.</summary>
+        public string SwitchNotice { get; private set; } = "";
+        public int SwitchNoticeSerial { get; private set; }
+        /// <summary>#394: players (host) or the host (client) whose both-copies switches differ from this copy's now.</summary>
+        public int SwitchesDiffering { get { string mine = BothSwitchesNow(); return _bothTheirs.Values.Count(t => { var d = FeatureSwitches.BothCopiesDiffer(mine, t); return d != null && d.Count > 0; }); } }
+        const string BothSwitchesWarning = "Switches that need both copies differ";
+        readonly Dictionary<int, string> _bothTheirs = new Dictionary<int, string>();   // host: player id -> their state; client: HostId -> the host's
+        string _bothSent;
+        double _bothCheckAt;
+
+        string BothSwitchesNow() { string s = null; try { s = BothSwitchesState != null ? BothSwitchesState() : null; } catch (Exception) { } return string.IsNullOrEmpty(s) ? "-" : s; }
+
+        void SendBothSwitches(int conn)
+        {
+            _bothSent = BothSwitchesNow();
+            NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SwitchesTopic, Values = new Dictionary<string, string> { { "on", _bothSent } } }));
+        }
+
+        /// <summary>Once a second: a switch changed here, so the others are told and the comparisons are made again.</summary>
+        void BothSwitchesTick()
+        {
+            if (_now < _bothCheckAt || (Mode == SessionMode.Client && !_welcomed)) return;
+            _bothCheckAt = _now + 1;
+            string mine = BothSwitchesNow();
+            if (_bothSent == null || mine == _bothSent) return;
+            _bothSent = mine;
+            SendGame(SwitchesTopic, new Dictionary<string, string> { { "on", mine } });
+            foreach (KeyValuePair<int, string> kv in _bothTheirs.ToList()) BothSwitchesWarn(kv.Key == HostId && Mode == SessionMode.Client ? "the host" : PlayerName(kv.Key), kv.Value);
+        }
+
+        void OnBothSwitches(int from, string who, Dictionary<string, string> v)
+        {
+            string theirs;
+            if (v == null || !v.TryGetValue("on", out theirs) || string.IsNullOrEmpty(theirs) || theirs.Length > 400) return;
+            _bothTheirs[from] = theirs;
+            BothSwitchesWarn(who, theirs);
+        }
+
+        /// <summary>Puts the warning for one other copy in Warnings (the mod window), the log and SwitchNotice, or takes it out (theirs null or the same).</summary>
+        void BothSwitchesWarn(string who, string theirs)
+        {
+            string tag = BothSwitchesWarning + " from " + who + ":";
+            bool had = Warnings.RemoveAll(w => w != null && w.StartsWith(tag, StringComparison.Ordinal)) > 0;
+            List<KeyValuePair<string, bool>> differ = theirs == null ? null : FeatureSwitches.BothCopiesDiffer(BothSwitchesNow(), theirs);
+            if (differ == null || differ.Count == 0)
+            {
+                if (had && differ != null) _game.Log("Co-op: the switches that need both copies are the same here and for " + who + " now");
+                if (had && SwitchNotice.StartsWith(tag, StringComparison.Ordinal)) SwitchNotice = "";
+                return;
+            }
+            string text = tag + " " + string.Join("; ", differ.Select(d => FeatureSwitches.Shown(d.Key) + " is " + (d.Value ? "on here, off for " + who : "off here, on for " + who)).ToArray())
+                + ". Each works only when it is the same on both copies: switch it the same on both (mod window > feature switches).";
+            if (Warnings.Count < 20) Warnings.Add(text);
+            _game.Log("Co-op: WARNING " + text);
+            SwitchNotice = text;
+            SwitchNoticeSerial++;
         }
 
         void OnMixedVersions(Dictionary<string, string> v)
@@ -4982,6 +5054,7 @@ namespace KingmakerCoop
             PhaseMachine gonePhase;
             if (_playerPhases.TryGetValue(gone.Id, out gonePhase)) { MovePlayerPhase(gone.Id, gonePhase, SessionPhase.Leaving, "left: " + how); _playerPhases.Remove(gone.Id); }
             _lastResync.Remove(gone.Id);
+            if (_bothTheirs.Remove(gone.Id)) BothSwitchesWarn(gone.Name, null);   // #394
             _lobbyDirty = true;
             LeaveNotice = gone.Name + " left the session (" + how + "). "
                 + (units.Count > 0 ? UnitNames(units) + (units.Count == 1 ? " is" : " are") + " under your control again; if " + gone.Name + " rejoins, they get " + (units.Count == 1 ? "it" : "them") + " back." : "They had no characters.");
@@ -8339,6 +8412,36 @@ namespace KingmakerCoop
         public static IList<FeatureInfo> OptIn { get { return _optIn.AsReadOnly(); } }
         public static List<string> OptInOnNames() { return _optIn.Where(f => f.On && f.Blocked == null).Select(f => f.Name).ToList(); }   // a blocked one is off for this run (#66)
 
+        /// <summary>#394: opt-in switches whose rule needs the same setting on the host and every joined copy (the host
+        /// rolls and sends, a joined copy rolls none of its own and waits for it). Compared at join and in "Check before
+        /// playing". Names this build does not know are skipped. Not here: client-only opt-ins (castfix, and roundsavehost
+        /// of #403, which needs only the host's corrections that are always sent).</summary>
+        public static readonly string[] BothCopies = { SpellPrepFix, ProneHost, StealthHost, ConfusionHost, PitHost, MirrorHost };
+
+        /// <summary>#394: the both-copies switches on here (and not blocked for this run), sorted, comma-separated; "-" when none.</summary>
+        public static string BothCopiesState()
+        {
+            List<string> on = BothCopies.Where(n => Find(n) != null && On(n)).OrderBy(n => n, StringComparer.Ordinal).ToList();
+            return on.Count == 0 ? "-" : string.Join(",", on.ToArray());
+        }
+
+        /// <summary>#394: the names on one side and not the other, sorted: (on here, off there) and (off here, on there).
+        /// Null when either side sent nothing (an older build).</summary>
+        public static List<KeyValuePair<string, bool>> BothCopiesDiffer(string mine, string theirs)
+        {
+            if (string.IsNullOrEmpty(mine) || string.IsNullOrEmpty(theirs)) return null;
+            Func<string, HashSet<string>> set = t => new HashSet<string>(t.Split(',').Select(x => x.Trim()).Where(x => x != "" && x != "-" && x.Length <= 40), StringComparer.Ordinal);
+            HashSet<string> a = set(mine), b = set(theirs);
+#if COOP_MUT
+            if (Mut.On("bothsw_not_compared")) return new List<KeyValuePair<string, bool>>();   // twin: switches that need both copies are never compared (#394)
+#endif
+            return a.Except(b).Select(n => new KeyValuePair<string, bool>(n, true)).Concat(b.Except(a).Select(n => new KeyValuePair<string, bool>(n, false)))
+                .OrderBy(kv => kv.Key, StringComparer.Ordinal).Take(12).ToList();
+        }
+
+        /// <summary>#394: one switch's name for a line: its label and name, or the name alone when this build does not know it.</summary>
+        public static string Shown(string name) { FeatureInfo f = Find(name); return f == null ? "'" + name + "'" : "'" + f.Label + "' (" + f.Name + ")"; }
+
         static FeatureInfo F(string name, string label, string side, string description) { return new FeatureInfo { Name = name, Label = label, Side = side, Description = description }; }
 
         /// <summary>Raised after a switch changed (name, now on). The game layer drops or re-asks what that part holds.</summary>
@@ -9066,6 +9169,7 @@ namespace KingmakerCoop
             Same(lines, "auto end turn", Get(mine, "autoend"), Get(theirs, "autoend"), who, "Options > Game > Auto end turn");
             lines.AddRange(DifficultyRules.CompareLines(mine, theirs, who));   // issue #150
             lines.AddRange(AutopauseRules.CompareLines(mine, theirs, who));   // issue #217 step 3
+            lines.AddRange(BothSwitchLines(mine, theirs, who));   // #394
 
             lines.AddRange(HookcheckRules.CompareLines(mine, theirs, who));   // thread "hookcheck"
             // #226: what this copy's own comparison (or its own list of other mods) already calls a problem is not listed
@@ -9075,6 +9179,27 @@ namespace KingmakerCoop
                 if (!said.Contains(ProblemKey(f))) lines.Add(PrecheckLine.ToFix(who + ": " + f, who + "'s copy: " + f));
             lines.AddRange(ForeignRules.CompareLines(theirs, who));   // issue #44
             return Capped(lines);
+        }
+
+        /// <summary>#394: the fact key of the both-copies switches that are on (FeatureSwitches.BothCopiesState; "" from an older build).</summary>
+        public const string BothSwitchesKey = "bothsw";
+
+        /// <summary>#394: one line to fix per switch that needs both copies and is on on one of them only; one fine line when they match.</summary>
+        public static List<PrecheckLine> BothSwitchLines(IDictionary<string, string> mine, IDictionary<string, string> theirs, string who)
+        {
+            var lines = new List<PrecheckLine>();
+            List<KeyValuePair<string, bool>> differ = FeatureSwitches.BothCopiesDiffer(Get(mine, BothSwitchesKey), Get(theirs, BothSwitchesKey));
+            if (differ == null) return lines;   // an older build sends nothing
+            foreach (KeyValuePair<string, bool> d in differ)
+                lines.Add(PrecheckLine.ToFix("switch " + d.Key + " differs",
+                    "Switch " + FeatureSwitches.Shown(d.Key) + " is " + (d.Value ? "on" : "off") + " here, " + (d.Value ? "off" : "on") + " for " + who
+                    + ": it works only when it is the same on both copies (mod window > feature switches); switch it the same on both"));
+            if (differ.Count == 0)
+            {
+                string on = Get(mine, BothSwitchesKey);
+                lines.Add(PrecheckLine.Ok("Same switches that need both copies as " + who + (on == "-" ? " (none on)" : " (" + on.Replace(",", ", ") + ")")));
+            }
+            return lines;
         }
 
         /// <summary>#226: no line of the check is longer than this (the mod window and the log show one line each).</summary>
@@ -9285,6 +9410,7 @@ namespace KingmakerCoop
             facts = facts ?? new Dictionary<string, string>();
             if (PrecheckRules.Get(facts, "protocol") == "") facts["protocol"] = Protocol.Version.ToString(Inv);
             facts["joiner"] = _session != null && _session.Mode == SessionMode.Host ? "0" : "1";
+            if (PrecheckRules.Get(facts, PrecheckRules.BothSwitchesKey) == "") facts[PrecheckRules.BothSwitchesKey] = _session != null ? _session.BothSwitchesState() : FeatureSwitches.BothCopiesState();   // #394
             _local = PrecheckRules.Local(facts, BotRun);
             return facts;
         }
@@ -9298,6 +9424,7 @@ namespace KingmakerCoop
             foreach (string k in HookcheckRules.FactKeys) v[k] = PrecheckRules.Get(_mine, k);   // thread "hookcheck"
             foreach (string k in ContentRules.FactKeys) v[k] = PrecheckRules.Get(_mine, k);   // issue #43
             v["fix"] = PrecheckRules.FixList(_local);
+            v[PrecheckRules.BothSwitchesKey] = PrecheckRules.Get(_mine, PrecheckRules.BothSwitchesKey);   // #394
             foreach (string k in ForeignRules.FactKeys) v[k] = PrecheckRules.Get(_mine, k);   // issue #44
             v["phase"] = _session.Phase.ToString();
             v["lag"] = PrecheckRules.Get(_mine, "lag") != "" ? "1" : "";
