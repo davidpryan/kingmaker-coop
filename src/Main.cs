@@ -273,6 +273,19 @@ namespace KingmakerCoop
             Hook(harmony, "mirror images (each copy will pop its own on every attack)", typeof(Kingmaker.UnitLogic.Parts.UnitPartMirrorImage), "TryAbsorbHit", new[] { typeof(bool) }, "MirrorAbsorbPrefix");
         }
 
+        /// <summary>
+        /// Issue #372 (switches "questclock", opt-in, and "hostgameover"), checked in 2.1.7b: TimedQuestController.Tick()
+        /// (public; nothing else hooks it), QuestObjective.Fail() (public), and GameOver.RunAction() (public override,
+        /// Kingmaker.Designers.EventConditionActionSystem.Actions). The tick prefix skips a joined copy's quest deadlines
+        /// with "questclock" on; the GameOver prefix keeps a joined copy's game going unless the host's is over.
+        /// </summary>
+        static void InstallQuestclockHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "quest deadlines (each copy will run its own)", typeof(Kingmaker.Controllers.TimedQuestController), "Tick", new Type[0], "QuestTickPrefix", false, "QuestTickPostfix");
+            Hook(harmony, "quest deadline fails (not logged, the host's check not made urgent)", typeof(Kingmaker.AreaLogic.QuestSystem.QuestObjective), "Fail", new Type[0], "NothingPrefix", false, "QuestFailPostfix");
+            Hook(harmony, "story game-over action (a joined copy's game would end on its own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.GameOver), "RunAction", new Type[0], "GameOverActionPrefix");
+        }
+
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
         static void InstallSeenHooks(HarmonyInstance harmony)
         {
@@ -522,6 +535,7 @@ namespace KingmakerCoop
             Safely("InstallAutopauseHooks", () => InstallAutopauseHooks(harmony));
             Safely("InstallProneHooks", () => InstallProneHooks(harmony));
             Safely("InstallMirrorHooks", () => InstallMirrorHooks(harmony));
+            Safely("InstallQuestclockHooks", () => InstallQuestclockHooks(harmony));
 #endif
             Safely("InstallNetHooks", () => InstallNetHooks(harmony));
             Safely("InstallLeaveHooks", () => InstallLeaveHooks(harmony));
@@ -2142,6 +2156,28 @@ namespace KingmakerCoop
             if (!GameBridge.StealthLeftToHost()) return true;
             GameBridge.StealthSkipped++;
             return false;
+        }
+
+        // Issue #372. TimedQuestController.Tick, QuestObjective.Fail and GameOver.RunAction: nothing else hooks them, so no
+        // other prefix's "false" has to be honoured (Harmony 2 runs them all); the tick postfix runs either way.
+        static bool QuestTickPrefix()
+        {
+            GameBridge bridge = Main.Bridge;
+            try { return bridge == null || bridge.QuestTickBegin(); } catch (Exception ex) { if (bridge != null) bridge.Log("Quest deadline hook failed: " + ex); return true; }
+        }
+
+        static void QuestTickPostfix() { GameBridge.QuestTickEnd(); }
+
+        static void QuestFailPostfix(Kingmaker.AreaLogic.QuestSystem.QuestObjective __instance)
+        {
+            GameBridge bridge = Main.Bridge;
+            try { if (bridge != null) bridge.AfterObjectiveFail(__instance); } catch (Exception ex) { if (bridge != null) bridge.Log("Quest fail hook failed: " + ex); }
+        }
+
+        static bool GameOverActionPrefix(Kingmaker.Designers.EventConditionActionSystem.Actions.GameOver __instance)
+        {
+            GameBridge bridge = Main.Bridge;
+            try { return bridge == null || bridge.AllowGameOverAction(__instance); } catch (Exception ex) { if (bridge != null) bridge.Log("Game-over action hook failed: " + ex); return true; }
         }
 
         // Thread "confuse" (#218 step 2). Real parameter name: TickOnUnit(UnitEntityData unit).

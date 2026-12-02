@@ -2769,6 +2769,9 @@ namespace KingmakerCoop
             { string prone = ProneBotAction(w, session); if (prone != null) return prone; }   // part "prone" (#266)
             { string mirror = MirrorBotAction(w, session); if (mirror != null) return mirror; }   // part "mirror" (#267)
             { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
+#if !COOP_STUBS
+            { string questclock = QuestclockBotAction(w, session); if (questclock != null) return questclock; }   // issue #372
+#endif
             { string mapkey = MapkeyBotAction(w, session); if (mapkey != null) return mapkey; }   // thread "mapkey" (#214)
             { string dlgcross = DlgcrossBotAction(w, session); if (dlgcross != null) return dlgcross; }   // thread "dlgcross" (#148)
             { string whopaused = WhopausedBotAction(w, session); if (whopaused != null) return whopaused; }   // thread "whopaused" (#35)
