@@ -39,7 +39,7 @@ static class PartyMemoryTest
     public static int Run()
     {
         failed = 0;
-        try { Format(); Flow(); CampaignSwitch(); }
+        try { Format(); Flow(); CampaignSwitch(); SafeFiles(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "PARTYMEMORY PASSED" : "PARTYMEMORY " + failed + " FAILED");
         return failed;
@@ -123,6 +123,92 @@ static class PartyMemoryTest
         }
         finally { FeatureSwitches.Set(FeatureSwitches.PartyMemory, true); }
         r.StopAll();
+    }
+
+    /// <summary>A file that takes only so many bytes, then fails as a full disk does.</summary>
+    sealed class FullDisk : Stream
+    {
+        readonly Stream _inner; long _room;
+        public FullDisk(Stream inner, long room) { _inner = inner; _room = room; }
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            int n = (int)Math.Min(count, Math.Max(0, _room));
+            _inner.Write(buffer, offset, n); _room -= n;
+            if (n < count) throw new IOException("Disk full");
+        }
+        public override void Flush() { _inner.Flush(); }
+        protected override void Dispose(bool disposing) { if (disposing) _inner.Dispose(); base.Dispose(disposing); }
+        public override bool CanRead { get { return false; } }
+        public override bool CanSeek { get { return false; } }
+        public override bool CanWrite { get { return true; } }
+        public override long Length { get { return _inner.Length; } }
+        public override long Position { get { return _inner.Position; } set { throw new NotSupportedException(); } }
+        public override int Read(byte[] buffer, int offset, int count) { throw new NotSupportedException(); }
+        public override long Seek(long offset, SeekOrigin origin) { throw new NotSupportedException(); }
+        public override void SetLength(long value) { throw new NotSupportedException(); }
+    }
+
+    // #395: the small state files are replaced whole; a write that fails half-way leaves the previous file.
+    static void SafeFiles()
+    {
+        Func<string, Stream> was = SafeFile.Open;
+        try
+        {
+            string dir = TestTemp.New("safefile"); Directory.CreateDirectory(dir);
+            string f = Path.Combine(dir, "switches.txt");
+            SafeFile.Write(f, "old=on\n");
+            Check(File.ReadAllText(f) == "old=on\n" && !File.Exists(f + ".tmp") && SafeFile.Read(f) == "old=on\n", "a new file is written whole, with nothing left beside it");
+            SafeFile.Write(f, "new=off\n");
+            Check(File.ReadAllText(f) == "new=off\n" && File.Exists(f + ".bak") && File.ReadAllText(f + ".bak") == "old=on\n" && !File.Exists(f + ".tmp"), "a rewrite puts the new text in place and keeps the previous file as .bak");
+            SafeFile.Open = p => new FullDisk(SafeFile.DefaultOpen(p), 10);
+            bool threw = false;
+            try { SafeFile.Write(f, "a much longer text that does not fit on the disk\n"); } catch (IOException) { threw = true; }
+            SafeFile.Open = was;
+            Check(threw && File.ReadAllText(f) == "new=off\n" && !File.Exists(f + ".tmp"), "the disk fills half-way: the caller hears of it, the previous text is still there, no temporary file is left (" + File.ReadAllText(f).Trim() + ")");
+            File.Delete(f); File.WriteAllText(f + ".tmp", "new");
+            Check(SafeFile.Exists(f) && SafeFile.Read(f) == "old=on\n", "the file missing beside its temporary file (a swap stopped half-way): its backup is read");
+            File.Delete(f + ".tmp");
+            Check(!SafeFile.Exists(f) && SafeFile.Read(f) == null, "the file deleted by the player (no temporary file): nothing is read, the backup is not brought back");
+            File.Delete(f + ".bak");
+            Check(!SafeFile.Exists(f) && SafeFile.Read(f) == null, "neither file: nothing is read");
+            SafeFile.Write(f, "");
+            Check(File.Exists(f) && SafeFile.Read(f) == "", "an empty text is a valid file, read as empty");
+
+            // the co-op save ledger
+            string ledger = Path.Combine(dir, "coop-saves-made.txt");
+            string s1 = Path.Combine(dir, "Coop_1.zks"), s2 = Path.Combine(dir, "Coop_2.zks");
+            File.WriteAllText(s1, "x"); File.WriteAllText(s2, "x");
+            CoopSaveRules.NoteMade(ledger, s1);
+            SafeFile.Open = p => new FullDisk(SafeFile.DefaultOpen(p), 3);
+            threw = false;
+            try { CoopSaveRules.NoteMade(ledger, s2); } catch (IOException) { threw = true; }
+            SafeFile.Open = was;
+            List<string> made = CoopSaveRules.ReadMade(ledger);
+            Check(threw && made.Count == 1 && made[0] == Path.GetFullPath(s1), "the save ledger: a failed write keeps the saves noted before (" + made.Count + ")");
+            CoopSaveRules.NoteMade(ledger, s2);
+            Check(CoopSaveRules.ReadMade(ledger).Count == 2, "and the next write adds the new one");
+
+            // party memory: written, then a write fails; the next session still gives the character back
+            string folder = Path.Combine(TestTemp.New("game"), "pm-full");
+            Directory.CreateDirectory(folder);
+            var r = new Rig(folder);
+            Session c = r.Client("Cleo", "steam-7");
+            r.Until(() => c.Welcomed, 10); r.Step(1);
+            r.H.Assign("u-amiri", c.LocalId); r.Step(3);
+            string file = Path.Combine(folder, "party-camp-1.txt");
+            bool first = File.Exists(file) && PartyMemory.Parse(File.ReadAllText(file)).Values.Single().SequenceEqual(new[] { "u-amiri" });
+            SafeFile.Open = p => new FullDisk(SafeFile.DefaultOpen(p), 5);
+            r.H.Assign("u-linzi", c.LocalId); r.Step(3);
+            SafeFile.Open = was;
+            Check(first && PartyMemory.Parse(File.ReadAllText(file)).Values.Single().SequenceEqual(new[] { "u-amiri" }) && r.HG.Logs.Any(l => l.StartsWith("Co-op: could not read or write who controls whom") && l.Contains("Disk full")),
+                "party memory: a write that fails half-way leaves the previous file whole, and the log says why");
+            r.StopAll(); r.Host(); r.Step(3);
+            c = r.Client("Cleo", "steam-7");
+            r.Until(() => c.Welcomed, 10); r.Step(2);
+            Check(r.H.OwnerOf("u-amiri") == c.LocalId, "the next session still gives the player their character back (owner " + r.H.OwnerOf("u-amiri") + ")");
+            r.StopAll();
+        }
+        finally { SafeFile.Open = was; }
     }
 
     // #158: the host loads a save of another campaign without stopping hosting.

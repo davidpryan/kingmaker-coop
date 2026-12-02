@@ -1032,7 +1032,8 @@ namespace KingmakerCoop
             {
                 string file = System.IO.Path.Combine(_mod.Path, "keep-coop-saves.txt");
                 int keep;
-                if (System.IO.File.Exists(file) && int.TryParse(System.IO.File.ReadAllText(file).Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out keep) && keep >= 1 && keep <= 100)
+                string kept = SafeFile.Read(file);   // #395
+                if (kept != null && int.TryParse(kept.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out keep) && keep >= 1 && keep <= 100)
                     GameBridge.KeepCoopSaves = keep;
             }
             catch (Exception ex) { UmmLog(_mod, "Could not read keep-coop-saves.txt: " + ex.Message); }
@@ -1093,7 +1094,7 @@ namespace KingmakerCoop
                     if (int.TryParse(text.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out keep) && keep >= 1 && keep <= 100 && keep != GameBridge.KeepCoopSaves)
                     {
                         GameBridge.KeepCoopSaves = keep;
-                        try { System.IO.File.WriteAllText(System.IO.Path.Combine(_mod.Path, "keep-coop-saves.txt"), keep.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+                        try { SafeFile.Write(System.IO.Path.Combine(_mod.Path, "keep-coop-saves.txt"), keep.ToString(System.Globalization.CultureInfo.InvariantCulture)); }   // #395
                         catch (Exception ex) { _bridge.Log("Could not write keep-coop-saves.txt: " + ex.Message); }
                     }
                 }
