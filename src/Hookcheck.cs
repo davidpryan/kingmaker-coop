@@ -595,6 +595,8 @@ namespace KingmakerCoop
                 "DialogAnswerPrefix and DialogAnsweredPostfix: checked under the all-prefixes-run rule in #19/#30, harmless when the answer is blocked" },
             { "Kingmaker.Controllers.EntityCreationController::SpawnEntityWithView(Kingmaker.View.EntityViewBase,Kingmaker.EntitySystem.SceneEntitiesState)",
                 "IdsSpawnViewPrefix (summons) and LootwinSpawnViewPrefix (loot bags): checked in #19/#30, harmless together" },
+            { "Kingmaker.Game::LoadArea(Kingmaker.Blueprints.Area.BlueprintArea,Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint,Kingmaker.EntitySystem.Persistence.AutoSaveMode,System.Boolean,Kingmaker.EntitySystem.Persistence.SaveInfo)",
+                "TravelsaveLoadAreaPrefix (host: notes the area change) and OwnsaveLoadAreaPrefix (joined copy: autoSaveMode to None, #373): neither blocks the call, and the travel save does not read autoSaveMode" },
             { "Kingmaker.Game::LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo)",
                 "PlayersLoadPrefix may block a client's own load; SoakLoadPrefix and LeaveLoadGamePrefix ask GameBridge.LoadBlockedHere and then record nothing (#19)" },
             { "Kingmaker.Items.VendorLogic::Deal()",
