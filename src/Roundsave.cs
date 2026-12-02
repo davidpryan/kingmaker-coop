@@ -1,0 +1,80 @@
+using System;
+using System.Collections.Generic;
+
+namespace KingmakerCoop
+{
+    /// <summary>
+    /// Issue #365 (switch "roundsavehost", opt-in until a game run), game-free. Buffs with a new saving throw every round
+    /// (BuffStatusCondition with SaveEachRound, e.g. Hold Person; BuffSaveOrDieEachRound) roll that save on every copy. On
+    /// a joined copy the outcome is already carried by the host's corrections: a buff the host's save removed is removed
+    /// by MatchBuffs, a death the host's save caused comes with the snapshot's Dead. And a buff MatchBuffs copied has an
+    /// empty context (DC 11), so the joined copy's own round save nearly always passes and frees the unit every round.
+    /// Here: which round saves a joined copy leaves to the host, and which units the host's corrections cover.
+    /// </summary>
+    public sealed class Roundsave
+    {
+        /// <summary>The two components whose round save may be left to the host.</summary>
+        public enum Kind { StatusCondition, SaveOrDie }
+
+        /// <summary>A unit counts as covered for this long after the last correction that named it.</summary>
+        public const double CoveredSeconds = 2.0;
+        /// <summary>Entries kept at most; older ones are dropped first (no table that climbs for a whole session, #272).</summary>
+        public const int MaxUnits = 512;
+
+        readonly Dictionary<string, double> _seen = new Dictionary<string, double>(StringComparer.Ordinal);
+        readonly Dictionary<string, double> _buffs = new Dictionary<string, double>(StringComparer.Ordinal);
+
+        /// <summary>Round saves left to the host so far (by kind), for the log and the bot.</summary>
+        public int SkippedStatus, SkippedDie;
+
+        /// <summary>Client: a correction named this unit (local id) at <paramref name="now"/>; withBuffs: it carried its buffs.</summary>
+        public void Note(string unitId, double now, bool withBuffs)
+        {
+            if (string.IsNullOrEmpty(unitId)) return;
+            if (_seen.Count >= MaxUnits && !_seen.ContainsKey(unitId)) Trim(now);
+            _seen[unitId] = now;
+            if (withBuffs) _buffs[unitId] = now;
+            else _buffs.Remove(unitId);
+        }
+
+        /// <summary>The host's corrections carry this unit's life state (it was in a correction in the last <see cref="CoveredSeconds"/>).</summary>
+        public bool Seen(string unitId, double now) { return Fresh(_seen, unitId, now); }
+
+        /// <summary>The host's corrections carry this unit's buffs.</summary>
+        public bool BuffsCovered(string unitId, double now) { return Fresh(_buffs, unitId, now); }
+
+        public int Count { get { return _seen.Count; } }
+
+        public void Reset() { _seen.Clear(); _buffs.Clear(); SkippedStatus = SkippedDie = 0; }
+
+        static bool Fresh(Dictionary<string, double> d, string id, double now)
+        {
+            double at;
+            return id != null && d.TryGetValue(id, out at) && now >= at && now - at <= CoveredSeconds;
+        }
+
+        void Trim(double now)
+        {
+            var old = new List<string>();
+            foreach (var kv in _seen) if (!(now >= kv.Value && now - kv.Value <= CoveredSeconds)) old.Add(kv.Key);
+            foreach (string id in old) { _seen.Remove(id); _buffs.Remove(id); }
+            if (_seen.Count < MaxUnits) return;
+            // All fresh (a huge fight): drop the oldest half.
+            var all = new List<KeyValuePair<string, double>>(_seen);
+            all.Sort((a, b) => a.Value != b.Value ? a.Value.CompareTo(b.Value) : string.CompareOrdinal(a.Key, b.Key));
+            for (int i = 0; i < all.Count / 2; i++) { _seen.Remove(all[i].Key); _buffs.Remove(all[i].Key); }
+        }
+
+        /// <summary>
+        /// Whether this copy leaves a round save to the host. Only a joined copy whose host decides outcomes, with the
+        /// switch on. A status condition only when it saves each round and the unit's buffs are carried (else the save here
+        /// is the only way the buff ends); a save-or-die when the unit's life state is carried.
+        /// </summary>
+        public static bool LeaveToHost(bool client, bool hostDecides, bool switchOn, Kind kind, bool saveEachRound, bool buffsCovered, bool seen)
+        {
+            if (!client || !hostDecides || !switchOn) return false;
+            if (kind == Kind.StatusCondition) return saveEachRound && buffsCovered;
+            return seen;
+        }
+    }
+}
