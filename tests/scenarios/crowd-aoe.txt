@@ -1,0 +1,53 @@
+# Scenario: crowd-aoe - an area spell on a packed group: a Fireball from the host's character, then a lingering
+#   Stinking Cloud from player 2's, on twelve enemies standing close together. Both copies must show the same hurt,
+#   dead and clouded units; crowd-report prints what it cost.
+# features: summonids, enternow, refusals
+# Needs: as crowd-40. The spells are given as own abilities on both copies (ability-add, #354 E), by guid:
+#   Fireball 2d81362af43aeac4387a3d4fced489c3 and Stinking Cloud 68a9e6d7256f1354289a39003a46d826 (both loaded by
+#   another Kingmaker mod with a strict lookup; src/Crowd.cs). "ability-use ... at enemy" aims at the ground under
+#   the nearest enemy when the spell takes a point; the cluster is 3 m across, inside both spells' areas.
+# Passing: every step PASS. After the Fireball at least four of the twelve are hurt or dead on both copies, and the
+#   counts agree (expect-same living); after the cloud both copies count the same units carrying its buff
+#   (expect-same with-buff), also 10 s later while it lingers. If the caster's level is too low to hurt the test
+#   enemy, the hurt-at-least steps fail on both copies alike: that is the script, not the mod.
+H pick caster 0|any owned H
+H pick mine 1|any
+H assign {mine} C
+H protect all
+H ability-add {caster} 2d81362af43aeac4387a3d4fced489c3
+C ability-add {caster} 2d81362af43aeac4387a3d4fced489c3
+H ability-add {mine} 68a9e6d7256f1354289a39003a46d826
+C ability-add {mine} 68a9e6d7256f1354289a39003a46d826
+H crowd-mark
+C crowd-mark
+H unpause
+wait 2
+H crowd-spawn 12 cluster near {caster} dist 12 gap 1.5
+wait 3
+H unpause
+retry 30 C crowd-count at-least 12
+retry 10 H crowd-count at-least 12
+H ability-use {caster} 2d81362af43aeac4387a3d4fced489c3 at enemy
+wait 6
+retry 10 H crowd-count hurt-at-least 4
+retry 10 C crowd-count hurt-at-least 4
+H crowd-count
+C crowd-count
+expect-same living 1
+C ability-use {mine} 68a9e6d7256f1354289a39003a46d826 at enemy
+wait 6
+H crowd-count from 68a9e6d7256f1354289a39003a46d826
+C crowd-count from 68a9e6d7256f1354289a39003a46d826
+expect-same with-buff 1
+wait 10
+H crowd-count from 68a9e6d7256f1354289a39003a46d826
+C crowd-count from 68a9e6d7256f1354289a39003a46d826
+expect-same with-buff 1
+H crowd-report
+C crowd-report
+always H ability-add {caster} 2d81362af43aeac4387a3d4fced489c3 off
+always C ability-add {caster} 2d81362af43aeac4387a3d4fced489c3 off
+always H ability-add {mine} 68a9e6d7256f1354289a39003a46d826 off
+always C ability-add {mine} 68a9e6d7256f1354289a39003a46d826 off
+always H clear-enemies 60
+always H assign {mine} {mine.owner}

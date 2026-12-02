@@ -346,6 +346,7 @@ static class BotTest
         { "framecost", "report only; no scenario reads the meter" },
         { "partymemory", "needs the host to stop hosting and host again" },
         { "healthtrig", "needs a save in an area with a UnitHealthTrigger (a later save); 'healthtrig-state' reports the counters" },
+        { "roundsavehost", "needs a caster of a save-each-round condition such as Hold Person; scenario idea in #365" },
     };
 
     /// <summary>Issue #54: the "# needs:" and "# features:" lines of the real scenario files, and which switches no scenario covers.</summary>
@@ -415,7 +416,8 @@ static class BotTest
         var closers = new[] {
             new[] { "tb-set", "tb-set restore" }, new[] { "autopause-set", "autopause-set restore" }, new[] { "fullscreen", "fullscreen off if-open" },
             new[] { "kingdom-enter", "kingdom-leave if-open" }, new[] { "sell-put", "close-trade" }, new[] { "mirror-give", "mirror-give" },
-            new[] { "ability-add", "ability-add" }, new[] { "stealth-set", "stealth-set" } };   // #354 E
+            new[] { "ability-add", "ability-add" }, new[] { "stealth-set", "stealth-set" },   // #354 E
+            new[] { "crowd-waves", "crowd-stop" } };   // crowd stress test
         foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
         {
             string name = Path.GetFileNameWithoutExtension(f);
