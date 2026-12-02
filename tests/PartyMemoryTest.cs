@@ -39,7 +39,7 @@ static class PartyMemoryTest
     public static int Run()
     {
         failed = 0;
-        try { Format(); Flow(); CampaignSwitch(); }
+        try { Format(); Flow(); CampaignSwitch(); Renamed(); SameNameNoKey(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "PARTYMEMORY PASSED" : "PARTYMEMORY " + failed + " FAILED");
         return failed;
@@ -47,10 +47,10 @@ static class PartyMemoryTest
 
     static void Format()
     {
-        var map = new Dictionary<string, List<string>> { { "765|Cleo", new List<string> { "u-b", "u-a", "u-a" } }, { "|Tab\there, 100%\nline", new List<string> { "u,1", "u%2" } }, { "|Nobody", new List<string>() } };
+        var map = new Dictionary<string, List<string>> { { "765|", new List<string> { "u-b", "u-a", "u-a" } }, { "|Tab\there, 100%\nline", new List<string> { "u,1", "u%2" } }, { "|Nobody", new List<string>() } };
         string text = PartyMemory.Format(map);
         Dictionary<string, List<string>> back = PartyMemory.Parse(text);
-        Check(back.Count == 2 && back["765|Cleo"].SequenceEqual(new[] { "u-a", "u-b" }) && back["|Tab\there, 100%\nline"].SequenceEqual(new[] { "u%2", "u,1" }),
+        Check(back.Count == 2 && back["765|"].SequenceEqual(new[] { "u-a", "u-b" }) && back["|Tab\there, 100%\nline"].SequenceEqual(new[] { "u%2", "u,1" }),
             "format and parse round-trip, with tabs, commas, newlines and % in names; a player with no characters is not written (" + back.Count + ")");
         Check(text.Split('\n').Length == 3 && PartyMemory.Format(back) == text, "one line per player, and the same content gives the same text");
         var many = new Dictionary<string, List<string>>();
@@ -106,7 +106,7 @@ static class PartyMemoryTest
         r.Host();
         c = r.Client("Cleo", "steam-7");
         r.Until(() => c.Welcomed, 10); r.Step(3);
-        Check(r.H.OwnerOf("u-amiri") == c.LocalId && r.H.OwnerOf("u-valerie") == Session.HostId && PartyMemory.Parse(File.ReadAllText(file))["steam-7|Cleo"].SequenceEqual(new[] { "u-amiri", "u-valerie" }),
+        Check(r.H.OwnerOf("u-amiri") == c.LocalId && r.H.OwnerOf("u-valerie") == Session.HostId && PartyMemory.Parse(File.ReadAllText(file))["steam-7|"].SequenceEqual(new[] { "u-amiri", "u-valerie" }),
             "a remembered character who is not in the party now is not handed out and stays in the file (" + File.ReadAllText(file).Trim() + ")");
 
         // switched off: neither read nor written
@@ -125,14 +125,83 @@ static class PartyMemoryTest
         r.StopAll();
     }
 
+    // #390: a player is filed under their Steam account alone; old "key|name" lines are read by the key.
+    static void Renamed()
+    {
+        Check(PartyMemory.Current("steam-7|Cleo") == "steam-7|" && PartyMemory.Current("steam-7|") == "steam-7|" && PartyMemory.Current("|Player") == "|Player" && PartyMemory.Current("") == "",
+            "an old key|name identity reads as the key alone; key-less and current ones are unchanged");
+        var old = PartyMemory.Parse("steam-7|Cleo\tu-amiri\nsteam-7|Cleo the Bold\tu-linzi\n|Player\tu-main\n");
+        Check(old.Count == 2 && old["steam-7|"].OrderBy(u => u).SequenceEqual(new[] { "u-amiri", "u-linzi" }) && old["|Player"].Single() == "u-main",
+            "an old file with one account under two names reads as one player with both lines' characters (" + string.Join(" / ", old.Keys.ToArray()) + ")");
+
+        string folder = Path.Combine(TestTemp.New("game"), "pm-rename");
+        Directory.CreateDirectory(folder);
+        string file = Path.Combine(folder, "party-camp-1.txt");
+        var r = new Rig(folder);
+        Session c = r.Client("Cleo", "steam-7");
+        r.Until(() => c.Welcomed, 10); r.Step(1);
+        r.H.Assign("u-amiri", c.LocalId); r.Step(3);
+        Check(File.Exists(file) && File.ReadAllText(file) == "steam-7|\tu-amiri\n", "evening 1: the player is written under the Steam account alone (" + (File.Exists(file) ? File.ReadAllText(file).Trim() : "no file") + ")");
+
+        r.StopAll(); r.Host();
+        c = r.Client("Cleo the Bold", "steam-7");
+        r.Until(() => c.Welcomed, 10); r.Step(3);
+        Check(r.H.OwnerOf("u-amiri") == c.LocalId, "evening 2: the same Steam account under a new name gets Amiri back (owner " + r.H.OwnerOf("u-amiri") + ")");
+        Check(File.ReadAllText(file) == "steam-7|\tu-amiri\n", "and the file still has one line for them (" + File.ReadAllText(file).Trim() + ")");
+        Session d = r.Client("Cleo", "steam-9");
+        r.Until(() => d.Welcomed, 10); r.Step(2);
+        Check(!r.H.Party.Any(s => r.H.OwnerOf(s.UnitId) == d.LocalId), "another account using the old name gets nothing by it");
+
+        // an old-format line is honoured for its key under any name, and rewritten in the new form
+        r.StopAll();
+        File.WriteAllText(file, "steam-7|Cleo\tu-linzi\n");
+        r.Host();
+        c = r.Client("Somebody Else", "steam-7");
+        r.Until(() => c.Welcomed, 10); r.Step(3);
+        Check(r.H.OwnerOf("u-linzi") == c.LocalId && File.ReadAllText(file) == "steam-7|\tu-linzi\n",
+            "an old steam-7|Cleo line gives Linzi to steam-7 under another name, and the file is rewritten by the key (" + File.ReadAllText(file).Trim() + ")");
+        r.StopAll();
+    }
+
+    // #390: without a Steam account two players called "Player" are not told apart; neither inherits the other's characters.
+    static void SameNameNoKey()
+    {
+        string folder = Path.Combine(TestTemp.New("game"), "pm-samename");
+        Directory.CreateDirectory(folder);
+        string file = Path.Combine(folder, "party-camp-1.txt");
+        File.WriteAllText(file, "|Player\tu-valerie\n|Solo\tu-main\n");
+        var r = new Rig(folder);
+        r.Step(3);
+        Session a = r.Client("Player", "");
+        r.Until(() => a.Welcomed, 10); r.Step(1);
+        Session b = r.Client("Player", "");
+        r.Until(() => b.Welcomed, 10); r.Step(1);
+        r.H.Assign("u-amiri", a.LocalId); r.H.Assign("u-linzi", b.LocalId); r.Step(3);
+        Dictionary<string, List<string>> now = PartyMemory.Parse(File.ReadAllText(file));
+        Check(!now.ContainsKey("|Player") && now.ContainsKey("|Solo") && r.HG.Logs.Any(l => l.Contains("two players without a Steam account have the same name")),
+            "two key-less players of one name: no line is written for that name (the old one is dropped), others stay, and the log says why (" + File.ReadAllText(file).Trim().Replace("\n", " / ") + ")");
+        Check(r.H.OwnerOf("u-valerie") == Session.HostId || r.H.OwnerOf("u-valerie") == a.LocalId, "the second Player got nothing from the old line");
+        b.Stop(); r.All.Remove(b);
+        r.Until(() => r.H.Players.Count == 2, 30); r.Step(3);
+        Check(r.H.OwnerOf("u-linzi") == Session.HostId && r.H.OwnerOf("u-amiri") == a.LocalId && !PartyMemory.Parse(File.ReadAllText(file)).ContainsKey("|Player"),
+            "one of them leaves: their character returns to the host and is not filed under the other's name (" + File.ReadAllText(file).Trim().Replace("\n", " / ") + ")");
+        Check(r.H.LeaveNotice.Contains("another player has the same name"), "the leave notice does not promise it back (" + r.H.LeaveNotice + ")");
+
+        r.StopAll(); r.Host();
+        Session first = r.Client("Player", "");
+        r.Until(() => first.Welcomed, 10); r.Step(3);
+        Check(r.H.OwnerOf("u-amiri") == Session.HostId && r.H.OwnerOf("u-linzi") == Session.HostId, "next session: the first Player to join gets neither one's characters");
+        r.StopAll();
+    }
+
     // #158: the host loads a save of another campaign without stopping hosting.
     static void CampaignSwitch()
     {
         string folder = Path.Combine(TestTemp.New("game"), "pm-switch");
         Directory.CreateDirectory(folder);
         string one = Path.Combine(folder, "party-sw-1.txt"), two = Path.Combine(folder, "party-sw-2.txt");
-        string firstText = PartyMemory.Format(new Dictionary<string, List<string>> { { "k-p|Pat", new List<string> { "u-amiri" } }, { "k-q|Quin", new List<string> { "u-valerie" } } });
-        string secondText = PartyMemory.Format(new Dictionary<string, List<string>> { { "k-p|Pat", new List<string> { "u-linzi" } } });
+        string firstText = PartyMemory.Format(new Dictionary<string, List<string>> { { "k-p|", new List<string> { "u-amiri" } }, { "k-q|", new List<string> { "u-valerie" } } });
+        string secondText = PartyMemory.Format(new Dictionary<string, List<string>> { { "k-p|", new List<string> { "u-linzi" } } });
         File.WriteAllText(one, firstText); File.WriteAllText(two, secondText);
         var r = new Rig(folder) { Campaign = "sw-1" };
         r.Step(4);
@@ -155,9 +224,9 @@ static class PartyMemoryTest
         r.H.Assign("u-main", d.LocalId); r.Step(3);
         d.Stop(); r.All.Remove(d);
         r.Until(() => r.H.Players.Count == 2, 30); r.Step(3);
-        bool kept = PartyMemory.Parse(File.ReadAllText(one)).ContainsKey("k-d|Dana");
+        bool kept = PartyMemory.Parse(File.ReadAllText(one)).ContainsKey("k-d|");
         r.Campaign = "sw-2"; r.Step(4);
-        Check(kept && !PartyMemory.Parse(File.ReadAllText(two)).ContainsKey("k-d|Dana") && PartyMemory.Parse(File.ReadAllText(one)).ContainsKey("k-d|Dana"),
+        Check(kept && !PartyMemory.Parse(File.ReadAllText(two)).ContainsKey("k-d|") && PartyMemory.Parse(File.ReadAllText(one)).ContainsKey("k-d|"),
             "a player who left in one campaign stays in that campaign's file and is not carried into the other (" + kept + ")");
         r.StopAll();
     }

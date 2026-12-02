@@ -51,12 +51,26 @@ namespace KingmakerCoop
                 string line = raw.TrimEnd('\r');
                 int tab = line.IndexOf('\t');
                 if (tab <= 0 || tab > MaxIdLength * 3) continue;
-                string identity = Unescape(line.Substring(0, tab));
+                string identity = Current(Unescape(line.Substring(0, tab)));
                 List<string> units = line.Substring(tab + 1).Split(',').Select(Unescape).Where(u => u.Length > 0 && u.Length <= MaxIdLength).Distinct().Take(MaxUnitsEach).ToList();
-                if (identity.Length == 0 || units.Count == 0 || result.ContainsKey(identity)) continue;
+                if (identity.Length == 0 || units.Count == 0) continue;
+                List<string> before;
+                if (result.TryGetValue(identity, out before)) { result[identity] = before.Union(units).Take(MaxUnitsEach).ToList(); continue; }   // #390: one account under two old names
                 result[identity] = units;
             }
             return result;
+        }
+
+        /// <summary>#390: an identity as older files wrote it, "&lt;key&gt;|&lt;name&gt;", read by its key alone
+        /// ("&lt;key&gt;|"); key-less identities ("|&lt;name&gt;") and current ones are returned as they are.</summary>
+        public static string Current(string identity)
+        {
+            if (string.IsNullOrEmpty(identity)) return identity ?? "";
+            int bar = identity.IndexOf('|');
+#if COOP_MUT
+            if (Mut.On("pm_old_lines_by_name")) return identity;   // twin: old key|name lines are not read by their key (#390)
+#endif
+            return bar > 0 ? identity.Substring(0, bar + 1) : identity;
         }
 
         static string Escape(string s)
