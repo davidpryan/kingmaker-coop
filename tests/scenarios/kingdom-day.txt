@@ -1,0 +1,62 @@
+# Scenario: kingdom-day (#268, #269, #354 C) - the host works its kingdom in the kingdom screen (an advisor takes the
+#   claim project, a kingdom day passes, the claim is resolved) while player 2 stays in the area and watches: player 2
+#   loads no save while the host is in the screens, one at most when it is back, and every kingdom change player 2
+#   tries meanwhile is refused (view only).
+# features: kingdomhold, hostwindows, kingdom
+# shortcuts: kingdom-found (a bare kingdom by the game's founding call) and kingdom-setup (#354 C: advisors by
+#   the game's kingdom AI, build points to 150, a building by the kingdom AI, one region claimed through its claim
+#   project, a second claim project left running); both need `H backup-save beforekingdom` first. In the screen:
+#   kingdom-assign (the event window's assign), kingdom-day (the screen's skip-day button: one game day passes for
+#   the whole party), kingdom-resolve claim (resolved with success, as the k_resolve_event cheat does it). A
+#   difference seen only after these shortcuts must be checked against a real later save before it is called a
+#   co-op bug.
+# Needs: as the "kingdom" scenario: any save outside combat, in an area in the normal mode, loaded by both copies.
+#   Not part of "all". IT CHANGES THE STORY STATE FOR GOOD: run it as the LAST scenario of a run, on test copies
+#   only, and go back afterwards with `H backup-load beforekingdom` (see kingdom.txt).
+#   kingdom-day answers SKIP when the game passes no kingdom day here (KingdomTimelineManager.CanAdvanceTime: the
+#   party must be at a world-map place); kingdom-assign and kingdom-resolve SKIP when kingdom-setup left no advisor
+#   or no claim project. The kingdom-poke lines SKIP when this copy has nothing to poke (no advisor, no event).
+# Passing: every step PASS or SKIP as above. While the host is in the screens: the client's activity line says
+#   "kingdom", "kingdom-loads at-most 0" passes twice (no save during the assign, the day and the resolve), the
+#   client's pokes and tries answer "ok: refused here" / "ok: refused". After kingdom-leave: in step, at most one save
+#   loaded since the mark (#268: one save on return), the kingdom prints the same, and the client's kingdom-state
+#   shows the claimed region and the day the host passed.
+H backup-save beforekingdom
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
+H kingdom-state
+C kingdom-state
+C kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-loads
+H kingdom-assign claim
+H kingdom-day 1
+wait 5
+C kingdom-poke advisor
+C kingdom-poke start
+C kingdom-poke day
+C kingdom-try claim
+C kingdom-try unignore
+C refusals-shown 1
+C kingdom-loads at-most 0
+H kingdom-resolve claim
+H kingdom-state
+wait 15
+C kingdom-loads at-most 0
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+H kingdom-loads
+C kingdom-loads at-most 1
+H kingdom-print
+C kingdom-print
+expect-same print
+H kingdom-state
+C kingdom-state

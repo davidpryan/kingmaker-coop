@@ -1,6 +1,12 @@
 # Scenario: kingdom-screen (#268) - the host's kingdom screens are not followed: player 2 loads no save while the
 #   host is in them and at most one when it is back in the area it left from.
 # features: kingdomhold, hostwindows, kingdom
+# shortcuts: kingdom-found (a bare kingdom by the game's founding call) and kingdom-setup (#354 C: advisors by
+#   the game's kingdom AI, build points to 150, a building by the kingdom AI, one region claimed through its claim
+#   project, a second claim project left running); both need `H backup-save beforekingdom` first. A difference
+#   seen only after these shortcuts must be checked against a real later save before it is called a co-op bug.
+#   kingdom-setup answers "skip:" for a step the early save cannot do (no advisor in the party, no region with a
+#   claim project) and "fail:" only when a game call threw or did not do what it says.
 # Needs: as the "kingdom" scenario: any save outside combat, in an area in the normal mode (or the world map), loaded
 #   by both copies. Not part of "all". IT CHANGES THE STORY STATE FOR GOOD on a save without a kingdom: run it as
 #   the LAST scenario of a run, on test copies only, and go back afterwards with `H backup-load beforekingdom`
@@ -18,6 +24,11 @@ wait 15
 H kingdom-found
 wait 30
 expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
+H kingdom-state
+C kingdom-state
 C kingdom-loads mark
 H kingdom-enter
 wait 5
