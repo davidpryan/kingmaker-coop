@@ -10,6 +10,16 @@
 #   `expect-instep` passes only when the client has loaded the host's world-map save if anything differed, and
 #   `expect-same key` shows the same place and fingerprints on both copies. If the party enters the location
 #   (an area loads) the map-key lines answer "skip" and the usual area path applies: that is not this scenario.
+# Shortcut (#354 B): "map-ready road" sets the scenario up from the early save: it leaves the area for the
+#   world map (the area's own exit to it, or the game's tp2globalmap route), each try answering "fail: on the way"
+#   until the party is on the map and not travelling;
+#   then, if no revealed location has a known road yet, it opens one (the nearest location the party can reach, with
+#   the steps of the game's RevealReachableLocations cheat for that one location). Lasting change: the host's save keeps
+#   the opened road and the world map as its place; restore the test copies' save to undo. On a world-map save that
+#   already has a road it changes nothing.
+retry 300 H map-ready road
+retry 120 C expect-with-host
+expect-instep 120
 H map-state
 H map-key
 C map-key

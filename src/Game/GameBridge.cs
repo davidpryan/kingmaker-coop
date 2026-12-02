@@ -2765,6 +2765,7 @@ namespace KingmakerCoop
             { string maptravel = MaptravelBotAction(w, session); if (maptravel != null) return maptravel; }   // thread "maptravel" (#149)
             { string campnote = CampnoteBotAction(w, session); if (campnote != null) return campnote; }   // thread "campnote" (#212)
             { string encounter = EncounterBotAction(w, session); if (encounter != null) return encounter; }   // thread "encounter" (#210)
+            { string botmap = BotmapBotAction(w, session); if (botmap != null) return botmap; }   // #354 B: world-map and camp shortcuts
             { string localrefuse = LocalRefuseBotAction(w, session); if (localrefuse != null) return localrefuse; }   // thread "localrefuse" (#38)
             { string copyitem = CopyitemBotAction(w, session); if (copyitem != null) return copyitem; }   // thread "copyitem" (#90)
             { string castfix = CastfixBotAction(w, session); if (castfix != null) return castfix; }   // thread "castfix" (#208)

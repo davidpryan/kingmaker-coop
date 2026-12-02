@@ -1,0 +1,126 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace KingmakerCoop
+{
+    /// <summary>
+    /// Game-free rules for the test bot's world-map and camping shortcuts (#354 section B): from the early save the bot
+    /// leaves the area for the world map, opens a road to a location when none is known, picks an area where camping is
+    /// allowed, and says which camp job each character has. The game part is src/Game/GameBridge.BotMap.cs.
+    /// </summary>
+    public static class BotMap
+    {
+        /// <summary>
+        /// The road the bot opens on the world map when the party knows none (the game's own RevealReachableLocations
+        /// cheat walks the same graph, but opens every reachable location; this opens one). Breadth first from
+        /// <paramref name="start"/> over the given edges (locked ones already left out by the caller); a location is
+        /// passed through only when it may be revealed. The target is the first location reached that is named like
+        /// <paramref name="wanted"/> (any when empty, "any" or "far"). Returns the locations on the way, the start left
+        /// out and the target last, and in <paramref name="edgePath"/> the indices of the edges used; null with
+        /// <paramref name="why"/> when nothing can be reached.
+        /// </summary>
+        public static List<int> RoadTo(int count, IList<KeyValuePair<int, int>> edges, IList<bool> revealable, IList<string> names,
+            int start, string wanted, out List<int> edgePath, out string why)
+        {
+            edgePath = null; why = null;
+            if (start < 0 || start >= count) { why = "the party is not at a location"; return null; }
+            bool any = string.IsNullOrEmpty(wanted) || wanted == "any" || wanted == "far";
+            string[] alts = any ? new string[0] : wanted.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries);
+            var from = new int[count]; var via = new int[count];
+            for (int i = 0; i < count; i++) { from[i] = -2; via[i] = -1; }
+            from[start] = -1;
+            var queue = new Queue<int>();
+            queue.Enqueue(start);
+            while (queue.Count > 0)
+            {
+                int at = queue.Dequeue();
+                for (int e = 0; e < edges.Count; e++)
+                {
+                    int next;
+                    if (edges[e].Key == at) next = edges[e].Value;
+                    else if (edges[e].Value == at) next = edges[e].Key;
+                    else continue;
+                    if (next < 0 || next >= count || from[next] != -2 || !revealable[next]) continue;
+                    from[next] = at; via[next] = e;
+                    string name = names[next] ?? "";
+                    if (any || alts.Any(a => name.IndexOf(a, StringComparison.OrdinalIgnoreCase) >= 0))
+                    {
+                        var path = new List<int>(); var used = new List<int>();
+                        for (int n = next; n != start; n = from[n]) { path.Insert(0, n); used.Insert(0, via[n]); }
+                        edgePath = used;
+                        return path;
+                    }
+                    queue.Enqueue(next);
+                }
+            }
+            why = any ? "no location can be reached from " + (names[start] ?? "the party's location") + " by an open road"
+                      : "no location named like '" + wanted + "' can be reached from " + (names[start] ?? "the party's location") + " by an open road";
+            return null;
+        }
+
+        /// <summary>An area the bot might camp in, as the game's data describes it.</summary>
+        public struct CampArea
+        {
+            public string Name; public bool Allowed; public bool Dungeon; public bool Tags; public bool Revealed;
+            public CampArea(string name, bool allowed, bool dungeon, bool tags, bool revealed) { Name = name; Allowed = allowed; Dungeon = dungeon; Tags = tags; Revealed = revealed; }
+        }
+
+        /// <summary>Camping is allowed and it is not a dungeon (the camp screen hunts there); for an ambush the area's
+        /// data must also name camp encounters (RandomEncounterSettings.Tags).</summary>
+        public static bool Fits(CampArea a, bool ambush) { return a.Allowed && !a.Dungeon && (!ambush || a.Tags); }
+
+        /// <summary>Which area to go to: a fitting one whose world-map location is revealed first (the story has shown
+        /// it), then by name, so every run takes the same. -1 with <paramref name="why"/> when none fits.</summary>
+        public static int PickCampArea(IList<CampArea> areas, bool ambush, string here, out string why)
+        {
+            why = null;
+            int best = -1;
+            for (int i = 0; i < areas.Count; i++)
+            {
+                if (!Fits(areas[i], ambush) || areas[i].Name == here) continue;
+                if (best < 0 || (areas[i].Revealed && !areas[best].Revealed)
+                    || (areas[i].Revealed == areas[best].Revealed && string.CompareOrdinal(areas[i].Name, areas[best].Name) < 0)) best = i;
+            }
+            if (best < 0) why = "no world-map location leads to an area where camping is allowed" + (ambush ? " and camp encounters are set" : "") + " (" + areas.Count + " locations with an area looked at)";
+            return best;
+        }
+
+        /// <summary>What a staged shortcut does next (each "retry" try does one stage): "here" the goal is reached,
+        /// "wait" a load it started is still under way, "combat" it cannot leave, "to-map" leave the area for the world map,
+        /// "enter" enter the chosen location from the world map, "stopped" the party is travelling on the map.</summary>
+        public static string Stage(bool hereFits, bool onMap, bool travelling, bool inCombat, bool waiting)
+        {
+            if (waiting) return "wait";
+            if (hereFits && !onMap) return "here";
+            if (onMap) return travelling ? "stopped" : "enter";
+            return inCombat ? "combat" : "to-map";
+        }
+
+        /// <summary>One character's camp jobs as a line, e.g. "Linzi (Bob): hunts, guard watch 2, 5 spell slots".</summary>
+        public static string JobLine(string name, string owner, bool hunts, bool cooks, bool builds, bool special, int watch, int slots)
+        {
+            var jobs = new List<string>();
+            if (hunts) jobs.Add("hunts");
+            if (cooks) jobs.Add("cooks");
+            if (builds) jobs.Add("builds");
+            if (special) jobs.Add("special");
+            if (watch > 0) jobs.Add("guard watch " + watch);
+            if (jobs.Count == 0) jobs.Add("no job");
+            return (name ?? "?") + (string.IsNullOrEmpty(owner) ? "" : " (" + owner + ")") + ": " + string.Join(", ", jobs.ToArray()) + (slots >= 0 ? ", " + slots + " spell slots" : "");
+        }
+
+        /// <summary>A short fingerprint of job lines (for "expect-same jobs"): the same on every copy with the same camp
+        /// state, whatever order the lines came in. Give it lines made without owner and slots (JobLine(name, null, ..., -1)).</summary>
+        public static string JobPrint(IEnumerable<string> lines)
+        {
+            uint h = 2166136261;
+            foreach (string line in lines.Where(x => x != null).OrderBy(x => x, StringComparer.Ordinal))
+            {
+                foreach (char c in line) { h ^= c; h *= 16777619; }
+                h ^= '\n'; h *= 16777619;
+            }
+            return h.ToString("x8");
+        }
+    }
+}

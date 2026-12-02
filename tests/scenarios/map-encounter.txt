@@ -11,6 +11,13 @@
 #   living enemies. Both copies are in step during the fight (the enemies are paired by kind and distance:
 #   "C ids-stats" shows the pairs) and after the host has killed one. The game refuses to save for the whole stay,
 #   so no save is expected before the party is back on the map.
+# Shortcut (#354 B): "map-ready" sets the scenario up from the early save: it leaves the area for the
+#   world map (the area's own exit to it, or the game's tp2globalmap route), each try answering "fail: on the way"
+#   until the party is on the map and not travelling.
+#   Lasting change: the host's save has the world map as its place; restore the test copies' save to undo.
+retry 300 H map-ready
+retry 120 C expect-with-host
+expect-instep 120
 H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H
