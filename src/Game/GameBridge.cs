@@ -868,6 +868,7 @@ namespace KingmakerCoop
                     continue;
                 }
 
+                RoundsaveNote(unit.UniqueId, SyncBuffs && s.HasBuffs);   // part "roundsave" (#365): what the corrections carry for this unit
                 MatchCombat(unit, s, stillPending);
                 MatchAttackFactions(unit, s, stillPending);
 
@@ -2770,6 +2771,7 @@ namespace KingmakerCoop
             { string onesided = OnesidedBotAction(w, session); if (onesided != null) return onesided; }   // thread "onesided" (#194)
             { string prone = ProneBotAction(w, session); if (prone != null) return prone; }   // part "prone" (#266)
             { string mirror = MirrorBotAction(w, session); if (mirror != null) return mirror; }   // part "mirror" (#267)
+            { string roundsave = RoundsaveBotAction(w, session); if (roundsave != null) return roundsave; }   // part "roundsave" (#365)
             { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
 #if !COOP_STUBS
             { string storybox = StoryboxBotAction(w, session); if (storybox != null) return storybox; }   // issue #375
@@ -2793,6 +2795,7 @@ namespace KingmakerCoop
             { string spellprep = SpellprepBotAction(w, session); if (spellprep != null) return spellprep; }   // thread "spellprep" (#198)
             { string botcombat = BotcombatAction(w, session); if (botcombat != null) return botcombat; }   // part "botcombat" (#354 E)
             { string botsaves = BotsavesAction(w, session); if (botsaves != null) return botsaves; }   // #354 F: the game's own saves, the rescue save (#331)
+            { string botcrowd = BotcrowdAction(w, session); if (botcrowd != null) return botcrowd; }   // part "botcrowd": crowd stress test (src/Crowd.cs)
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
             Game game = Game.Instance;
