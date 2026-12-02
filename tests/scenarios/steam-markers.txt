@@ -1,0 +1,19 @@
+# Scenario: steam-markers - shared log markers (#292) and the clock line, over Steam.
+# needs: steam
+# Run with autotest/steam.txt ("friends" or "public"; docs/steam-bot.md). The client leaves and rejoins through Steam
+#   first, so the clock exchange that follows a join is in this scenario's part of both logs.
+# Passing: every step PASS. After the rejoin the client's log has "Co-op: clocks: the host's UTC clock is ..." and the
+#   host's "Co-op: clocks: player ...". A marker pressed on the client is written in the host's log under the same
+#   name (expect-same marker), and one pressed on the host in the client's log. Compare the clock lines and the
+#   markers' times in the two logs by hand: that is what #292 is for.
+C rejoin 5
+wait 5
+expect-instep 45
+retry 30 C log-seen Co-op: clocks: the host's UTC clock is
+retry 30 H log-seen Co-op: clocks: player
+C mark
+retry 15 H marker-seen 1
+expect-same marker
+H mark
+retry 15 C marker-seen 2
+expect-same marker

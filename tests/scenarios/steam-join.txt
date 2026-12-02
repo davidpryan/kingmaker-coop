@@ -1,0 +1,29 @@
+# Scenario: steam-join - the two copies meet over real Steam: a friends-only lobby, the join, a character for player 2,
+#   the state check, a save handoff and its timing lines (#288).
+# needs: steam friends
+# Run with autotest/steam.txt saying "friends" (docs/steam-bot.md). The two copies run under two Steam accounts that
+#   are Steam friends: a friends-only lobby lets in only friends and invited players. The host bot opens the lobby
+#   through the mod's own Steam host and writes autotest/steam-lobby.txt; the client bot joins through the mod's own
+#   Steam join. Needs a save with no fight going on.
+# Passing: every step PASS. steam-state on each copy names the same lobby, owned by the host, with two members.
+#   The log-seen steps find the #288 lines of this scenario's handoff: "save sent to player" on the host, "Host's
+#   save received:" and "the host's save loaded in" on the client, and the host's "is back in the game after loading".
+#   Read the numbers in them (KB, seconds, KB/s): over Steam they are the first real figures for #288.
+H steam-state
+C steam-state
+H pick mine any owned H
+H assign {mine} C
+wait 3
+expect-instep 30
+C move {mine} 2 0
+wait 5
+expect-instep 20
+H handoff
+wait 10
+retry 120 C log-seen the host's save loaded in
+C log-seen Host's save received:
+retry 30 H log-seen save sent to player
+retry 30 H log-seen is back in the game after loading
+expect-instep 45
+H save-parts
+always H assign {mine} {mine.owner}

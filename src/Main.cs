@@ -481,6 +481,8 @@ namespace KingmakerCoop
                 if (reload != null) reload.Invoke(modEntry, null);
                 else UmmLog(modEntry, "Cannot reload: the mod manager has no Reload method");
             }, _session, _bridge);
+            _bot.Steam = new BotSteam();   // the bot's Steam mode (autotest/steam.txt) hosts and joins through SteamGlue
+            TestBot bot = _bot; _bridge.LogTap = bot.Heard;   // log-seen, marker-seen
             GameBridge.BotRunning = () => _bot != null && _bot.Running;   // thread "botspawn" (#141): a client makes the host bot's test units only then
             _enabled = true;
 
@@ -704,6 +706,13 @@ namespace KingmakerCoop
                 SteamFailed(ex.GetType().Name);
                 UmmLog(_mod, "Steam invites unavailable: " + ex.Message);
             }
+        }
+
+        /// <summary>The test bot's Steam mode: null when Steam is signed in, else why not (yet).</summary>
+        internal static string SteamProblemForBot()
+        {
+            if (_steam == SteamState.Ready) return null;
+            return _steam == SteamState.Waiting ? "the game has not started Steam yet" : "Steam is not available (" + _steamProblem + ")";
         }
 
         static void SteamFailed(string why)
@@ -1438,6 +1447,36 @@ namespace KingmakerCoop
             ulong lobby = SteamBackend.TakePendingLobby();
             if (lobby != 0) Join(session, name, lobby);
         }
+#endif
+    }
+
+    /// <summary>
+    /// The test bot's Steam side (autotest/steam.txt): the mod's own Steam host and join (SteamGlue) and a few reads
+    /// of Steam's lobby and presence state. Every Steamworks call goes through SteamBackend; until Main has seen Steam
+    /// signed in, Problem says so and nothing is called.
+    /// </summary>
+    sealed class BotSteam : IBotSteam
+    {
+        public string Problem { get { return Main.SteamProblemForBot(); } }
+#if NO_STEAM
+        public ulong MyId { get { return 0; } }
+        public void Host(Session session, string name, bool publicLobby) { }
+        public void Join(Session session, string name, ulong lobby) { }
+        public ulong LobbyOwner(ulong lobby) { return 0; }
+        public List<ulong> LobbyMembers(ulong lobby) { return new List<ulong>(); }
+        public string Presence(ulong user) { return ""; }
+        public ulong FriendLobby(ulong user) { return 0; }
+        public void LeaveLobby(ulong lobby) { }
+#else
+        public ulong MyId { get { try { return Id(); } catch (Exception) { return 0; } } }
+        [MethodImpl(MethodImplOptions.NoInlining)] static ulong Id() { return new SteamBackend().MyId; }
+        public void Host(Session session, string name, bool publicLobby) { SteamGlue.Host(session, name, publicLobby); }
+        public void Join(Session session, string name, ulong lobby) { SteamGlue.Join(session, name, lobby); }
+        [MethodImpl(MethodImplOptions.NoInlining)] public ulong LobbyOwner(ulong lobby) { return new SteamBackend().LobbyOwner(lobby); }
+        [MethodImpl(MethodImplOptions.NoInlining)] public List<ulong> LobbyMembers(ulong lobby) { return new SteamBackend().LobbyMembers(lobby); }
+        [MethodImpl(MethodImplOptions.NoInlining)] public string Presence(ulong user) { return SteamBackend.Presence(user); }
+        [MethodImpl(MethodImplOptions.NoInlining)] public ulong FriendLobby(ulong user) { return SteamBackend.FriendLobby(user); }
+        [MethodImpl(MethodImplOptions.NoInlining)] public void LeaveLobby(ulong lobby) { new SteamBackend().LeaveLobby(lobby); }
 #endif
     }
 
