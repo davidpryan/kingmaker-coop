@@ -345,6 +345,7 @@ static class BotTest
         { "autonomy", "the autonomy action exists, no scenario uses it" },
         { "framecost", "report only; no scenario reads the meter" },
         { "partymemory", "needs the host to stop hosting and host again" },
+        { "roundsavehost", "needs a caster of a save-each-round condition such as Hold Person; scenario idea in #365" },
     };
 
     /// <summary>Issue #54: the "# needs:" and "# features:" lines of the real scenario files, and which switches no scenario covers.</summary>
