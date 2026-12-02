@@ -1,0 +1,53 @@
+# Scenario: book-event (#314) - a book event (the illustrated story page) opened by the host's bot: both copies
+#   show the same page, player 2 makes the choose-character step with one of the party, the host's check uses that
+#   character, and after the event the chapter, the day and each member's weariness agree on both copies.
+# features: clock
+# Shortcut: book-start opens a book event out of its story place: "pick" takes one of DialogType Book whose
+#   conditions hold now, that starts no fight or trade, with a choose-character answer if any has one
+#   (H list-dialogs book shows them). A difference seen only after this shortcut must be checked against a book
+#   event the story opens before it is called a co-op bug.
+# Needs: the early Oleg's save (any save outside combat, no conversation open), loaded by both copies.
+#   IT CHANGES THE STORY STATE (flags, the clock): the host first makes the save "Coop backup beforebook"
+#   (book-start refuses without it), and the "always" lines load it again at the end (book-undo; the joined copy
+#   follows with the host's next co-op save). By hand: load "Coop backup beforebook" on the host and host again.
+#   With no book event that can start here, book-start answers "skip:"; with none that has a choose-character step
+#   reachable, book-to-choose answers "skip:" (the rest is skipped, the backup is still loaded).
+# Passing: every step PASS: the same type and cue on both copies; C's choose-character answer reaches the host
+#   ("acting" names the member on both); book-through closes the event; chapter, day and weary are the same on both
+#   (weary: stacks and whole fatigue hours per member); both copies in step. A time skip that ran on one copy only
+#   or twice shows as a different day or weary.
+H pick mine Linzi|Tartuccio|any owned H
+H assign {mine} C
+H list-dialogs book
+H book-state
+H backup-save beforebook
+wait 15
+H book-start book pick beforebook
+wait 5
+H book-state
+C book-state
+expect-same type
+expect-same cue
+retry 60 H book-to-choose
+wait 3
+H book-state
+C book-state
+expect-same cue
+C book-answer choose {mine}
+wait 5
+H book-state
+C book-state
+expect-same acting
+retry 120 H book-through {mine}
+wait 5
+H book-state
+C book-state
+expect-same type
+expect-same chapter
+expect-same day
+expect-same weary
+expect-instep 30
+always H book-undo
+always wait 40
+always expect-instep 90
+always H assign {mine} {mine.owner}

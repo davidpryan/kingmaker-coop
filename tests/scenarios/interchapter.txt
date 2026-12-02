@@ -1,0 +1,41 @@
+# Scenario: interchapter (#314) - a chapter-transition screen (the "weeks pass" pages between chapters, DialogType
+#   Interchapter, usually with TimeSkip and SwitchChapter) opened by the host's bot: both copies show it, it is
+#   answered through on the host, and the clock, the chapter, the weariness and the area agree on both copies.
+# features: clock
+# Shortcut: book-start opens a chapter screen out of its story place: "pick" takes one whose conditions hold now,
+#   that starts no fight or trade, preferring one that switches the chapter or skips time (H list-dialogs
+#   interchapter shows them). Out of its story context it may need etude state it lacks: then it cannot start
+#   ("skip:"). A difference seen only after this shortcut must be checked against a real chapter change.
+# Needs: the early Oleg's save, loaded by both copies; no conversation open. Not part of "all": run it as the LAST
+#   scenario of a session, on test copies only. IT MOVES THE CHAPTER FOR GOOD: the host first makes the save
+#   "Coop backup beforechapter" (book-start refuses without it), and the "always" lines load it again at the end
+#   (book-undo; the joined copy follows with the host's next co-op save). By hand: load "Coop backup
+#   beforechapter" on the host and host again, or restore the test copies' save folder.
+# Passing: every step PASS: the same type and cue on both copies when it opens; book-through closes it; chapter,
+#   day and weary the same on both, and both in the same area (H where / C where, expect-same area); both copies in
+#   step. A chapter or time skip that ran on one copy only or twice shows as a different chapter, day or weary.
+H book-state
+H list-dialogs interchapter
+H backup-save beforechapter
+wait 15
+H book-start interchapter pick beforechapter
+wait 5
+H book-state
+C book-state
+expect-same type
+expect-same cue
+retry 180 H book-through
+wait 10
+H book-state
+C book-state
+expect-same type
+expect-same chapter
+expect-same day
+expect-same weary
+H where
+C where
+expect-same area
+expect-instep 60
+always H book-undo
+always wait 40
+always expect-instep 90

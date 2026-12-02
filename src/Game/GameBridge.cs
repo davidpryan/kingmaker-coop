@@ -2908,6 +2908,7 @@ namespace KingmakerCoop
             { string lootwin = BotLootwin(w); if (lootwin != null) return lootwin; }
             { string itemstate = BotItemstate(w); if (itemstate != null) return itemstate; }
             { string statehash = BotStatehash(w, session); if (statehash != null) return statehash; }
+            { string botscene = BotsceneAction(w, session); if (botscene != null) return botscene; }   // thread "botscene" (#307, #314)
             if (w[0] == "units")
             {
                 UnitEntityData me = game.Player.MainCharacter.Value;
@@ -4045,6 +4046,7 @@ namespace KingmakerCoop
             if (!Mirroring || !Foreground(data)) return;
             string guid = data.Cutscene.AssetGuid;
             _localCutscenes[guid] = data.Cutscene.name;
+            _botsceneMemory.StartedHere(guid, data.Cutscene.name, Time.realtimeSinceStartup);   // bot: cutscene-last
             if (Session.Mode == SessionMode.Host) Session.SendGame("cutscene.start", new Dictionary<string, string> { { "guid", guid }, { "name", data.Cutscene.name } });
             Log("Cutscene started here: " + data.Cutscene.name);
         }
@@ -4123,10 +4125,12 @@ namespace KingmakerCoop
                     EncounterOnMessage(v);   // thread "encounter" (#210)
                     return true;
                 case "cutscene.start":
+                    BotsceneHeard(topic, v);   // bot: cutscene-last, cutscene-state
                     if (Session.Mode == SessionMode.Client)
                         Log("Host started cutscene " + Value(v, "name") + (_localCutscenes.ContainsKey(Value(v, "guid")) ? " (playing here too)" : " (not playing here yet)"));
                     return true;
                 case "cutscene.end":
+                    BotsceneHeard(topic, v);
                     if (Session.Mode == SessionMode.Client && _localCutscenes.ContainsKey(Value(v, "guid")))
                         _hostEndedAt[Value(v, "guid")] = Time.realtimeSinceStartup;
                     return true;
