@@ -1,0 +1,25 @@
+# Scenario: script-teleport - a story script that takes the party to another area runs on both copies, as a
+#   conversation answer or a cutscene would (#371). With "scripttravel" on, player 2's copy does not load the area by
+#   itself and follows the host's save from its loading screen (one load instead of two).
+# features: scripttravel
+# Needs: the early save at Oleg's Trading Post (any save outside combat in an area with the bandit camp's enter
+#   point known will do). "script-teleport" builds the game's own TeleportParty action (AutoSaveMode.None) to the
+#   first enter point matching the name and runs it on that copy; a teleport inside the copy's own area always runs.
+# Changes the test copy: both copies end in the destination area (the host's co-op save there); restore the copies'
+#   save afterwards if later runs must start from the old state.
+# Passing: every step PASS. The client's "script-teleport" answers "left to the host (this copy stays in ...)", and
+#   "C travel-stats" afterwards shows the client in the host's area. In the client's log: one area load (the host's
+#   save), not its own load first. Run it once with the client's switch off for comparison: then the client's answer
+#   is "this copy changes area by itself" and its log shows two loads.
+C feature scripttravel on
+H goto-area list Thorn|Bandit|Camp
+C script-travel-stats
+H script-teleport ThornRiver|BanditCamp|BanditsCamp|Kressle|Thorn
+C script-teleport ThornRiver|BanditCamp|BanditsCamp|Kressle|Thorn
+wait 5
+retry 120 C expect-with-host
+expect-instep 60
+C script-travel-stats
+C travel-stats
+H travel-stats
+always C feature scripttravel off

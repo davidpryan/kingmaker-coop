@@ -7520,6 +7520,8 @@ namespace KingmakerCoop
         public const string StealthHost = "stealthhost";
         /// <summary>Issue #267: the host decides which Mirror Image images are left. Opt-in until a game run.</summary>
         public const string MirrorHost = "mirrorhost";
+        /// <summary>Thread "scripttravel" (#371): a joined copy leaves a story script's area change to the host's save. Opt-in until a game run.</summary>
+        public const string ScriptTravel = "scripttravel";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
         public const string Rng = "rng", StateHash = "statehash";
 
@@ -7597,6 +7599,7 @@ namespace KingmakerCoop
             O(ConfusionHost, "Host rolls confusion rounds", "both", "a confused character's round (act normally, do nothing, hurt itself, attack the nearest) is rolled by the host's game alone and sent; a joined copy rolls none of its own, so player 2 may give orders exactly in the host's act-normally rounds; needs it on on both copies; off: each copy rolls its own round (only the forced order itself is the host's)"),
             O(PitHost, "Host rolls pit saves and climbs", "both", "a pit spell's Reflex save and the climb out of the pit are rolled by the host's game alone and sent; a joined copy waits up to 3 s for the host's save and climbs out only when the host's creature did, so the same creatures are in the pit on every copy; needs it on on both copies; off: each copy rolls its own"),
             O(MirrorHost, "Mirror Image images from the host", "both", "your copy never uses up a Mirror Image image itself; the host sends which images each unit has left and your copy removes the others (images your copy never had cannot be added); off: each copy picks its own image on every attack and the images differ; never run in the game yet"),
+            O(ScriptTravel, "Story travel waits for the host", "client", "when a conversation, cutscene or trigger takes the party to another area (a story teleport, the kingdom, leaving the capital, the dungeon), your copy does not load that area by itself but waits for the host's save from its loading screen, so you see one loading screen instead of two; teleports inside the area still run; off: your copy loads the area itself and then the host's save once more, as before; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);

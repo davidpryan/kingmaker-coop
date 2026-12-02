@@ -2803,6 +2803,7 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             { string botspawn = BotspawnAction(w, session); if (botspawn != null) return botspawn; }   // thread "botspawn" (#141)
             { string campunits = CampunitsBotAction(w, session); if (campunits != null) return campunits; }   // thread "campunits" (#211)
+            { string scripttravel = ScripttravelBotAction(w, session); if (scripttravel != null) return scripttravel; }   // thread "scripttravel" (#371)
 #endif
             { string kingdom = KingdomBotAction(w); if (kingdom != null) return kingdom; }
             { string kingdomscreen = KingdomscreenBotAction(w, session); if (kingdomscreen != null) return kingdomscreen; }   // #268

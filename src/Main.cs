@@ -526,6 +526,7 @@ namespace KingmakerCoop
             Safely("InstallNetHooks", () => InstallNetHooks(harmony));
             Safely("InstallLeaveHooks", () => InstallLeaveHooks(harmony));
             Safely("InstallTravelsaveHooks", () => InstallTravelsaveHooks(harmony));
+            Safely("InstallScripttravelHooks", () => InstallScripttravelHooks(harmony));
             Safely("InstallPrecheckHooks", () => InstallPrecheckHooks(harmony));
             Safely("InstallCoreLateHooks", () => InstallCoreLateHooks(harmony));
 
@@ -1021,6 +1022,20 @@ namespace KingmakerCoop
                 new[] { typeof(Kingmaker.Blueprints.Area.BlueprintArea), typeof(Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint), typeof(Kingmaker.EntitySystem.Persistence.AutoSaveMode), typeof(bool), typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) },
                 "TravelsaveLoadAreaPrefix");
             Hook(harmony, "area change, last step (travel save in the loading screen)", typeof(Kingmaker.Game), "AreaLoadingComplete", new Type[0], "TravelsaveAreaCompletePrefix");
+#endif
+        }
+
+        /// <summary>Thread "scripttravel" (#371): a joined copy leaves a story script's change to another area to the host's save.
+        /// Each is a public override of GameAction.RunAction() in 2.1.7b.</summary>
+        static void InstallScripttravelHooks(HarmonyInstance harmony)
+        {
+#if !COOP_STUBS
+            bool a = Hook(harmony, "story teleport to another area (a joined copy waits for the host's save)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.TeleportParty), "RunAction", new Type[0], "ScripttravelPrefix");
+            bool b = Hook(harmony, "story entry to the kingdom (a joined copy waits for the host)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.EnterKingdomArea), "RunAction", new Type[0], "ScripttravelPrefix");
+            bool c = Hook(harmony, "story exit from the capital (a joined copy waits for the host's save)", typeof(Kingmaker.Designers.TempMapCode.Capital.CapitalExit), "RunAction", new Type[0], "ScripttravelPrefix");
+            bool d = Hook(harmony, "story entry to the dungeon (a joined copy waits for the host's save)", typeof(Kingmaker.Dungeon.Actions.ActionEnterToDungeon), "RunAction", new Type[0], "ScripttravelPrefix");
+            bool e = Hook(harmony, "story step deeper into the dungeon (a joined copy waits for the host's save)", typeof(Kingmaker.Dungeon.Actions.ActionGoDeeperIntoDungeon), "RunAction", new Type[0], "ScripttravelPrefix");
+            GameBridge.ScripttravelHooked = a || b || c || d || e;
 #endif
         }
 
@@ -2219,6 +2234,14 @@ namespace KingmakerCoop
 #endif
 
 #if !COOP_STUBS
+        // Thread "scripttravel" (#371): GameAction.RunAction() overrides of the story actions that change area. False skips
+        // the action on a joined copy (switch on, another area); any failure lets it run.
+        static bool ScripttravelPrefix(Kingmaker.ElementsSystem.GameAction __instance)
+        {
+            try { return Main.Bridge.ScripttravelAllow(__instance); }
+            catch (Exception ex) { Main.Bridge.Log("Co-op: story-travel hook failed (the area change runs here): " + ex.Message); return true; }
+        }
+
         // Real parameter names: private Game.LoadArea(BlueprintArea area, BlueprintAreaEnterPoint enterPoint,
         // AutoSaveMode autoSaveMode, bool forceUnload, SaveInfo saveInfo). Never blocks the call.
         static void TravelsaveLoadAreaPrefix(Kingmaker.Blueprints.Area.BlueprintArea area, Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint enterPoint, Kingmaker.EntitySystem.Persistence.SaveInfo saveInfo)

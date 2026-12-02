@@ -9,7 +9,7 @@ static class MaptravelTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[maptravel] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Rules(); Host(); Client(); Light(); MapGoPick(); NoteCache(); }
+        try { Rules(); Host(); Client(); Light(); MapGoPick(); NoteCache(); ScriptTravelRules(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "MAPTRAVEL PASSED" : "MAPTRAVEL: " + failed + " FAILED");
         return failed;
@@ -154,5 +154,20 @@ static class MaptravelTest {
         Check(notes[frames / 2] == 0 && notes[frames - 2] == 0, "#264: the light notes and SetHostDoing allocate nothing per frame without a change (median " + notes[frames / 2] + ", max " + notes[frames - 1] + " bytes)");
         Check(tinted[frames / 2] <= plain[frames / 2], "#264: reading the light with the host's doings costs no more than without them (median " + tinted[frames / 2] + " vs " + plain[frames / 2] + " bytes)");
         r.C.SetHostDoing("map", ""); r.C.SetHostDoing("camp", "");
+    }
+    // #371: a story script's area change is left to the host on a joined copy (switch on); same-area teleports run.
+    static void ScriptTravelRules()
+    {
+        Check(ScriptTravel.LeftToHost(true, true, true), "#371: joined, switch on, another area: left to the host (not run here)");
+        Check(!ScriptTravel.LeftToHost(true, true, false), "#371: a teleport inside this copy's area always runs");
+        Check(!ScriptTravel.LeftToHost(true, false, true), "#371: switch off: runs here as before");
+        Check(!ScriptTravel.LeftToHost(false, true, true), "#371: the host, a solo game or a copy not yet welcomed: runs");
+        string on = ScriptTravel.Line("TeleportParty", "Oleg's", true, true, true), off = ScriptTravel.Line("TeleportParty", "Oleg's", true, false, true);
+        Check(on != null && on.Contains("TeleportParty") && on.Contains("Oleg's") && on.Contains("waits for the host's save"), "#371: the line when left to the host: " + on);
+        Check(off != null && off.Contains("by itself") && off.Contains("off"), "#371: the report line with the switch off: " + off);
+        Check(ScriptTravel.Line("TeleportParty", "X", true, true, false) == null && ScriptTravel.Line("TeleportParty", "X", false, true, true) == null, "#371: nothing to say for a same-area teleport or on the host");
+        Check(ScriptTravel.Line(null, null, true, true, true).Contains("another area") && ScriptTravel.Screen("").Contains("another area") && ScriptTravel.Screen("the kingdom").Contains("the kingdom"), "#371: names left out are said plainly");
+        FeatureInfo f = FeatureSwitches.Find(FeatureSwitches.ScriptTravel);
+        Check(f != null && FeatureSwitches.ScriptTravel == "scripttravel" && f.OptIn && !f.On && f.Side == "client", "#371: the switch 'scripttravel' exists, is for the joined copy and is opt-in (off by default)");
     }
 }
