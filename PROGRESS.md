@@ -2,6 +2,29 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-12-01 (16:25–18:45) — test tooling finished: fuzzer, mutation twins, #344, #345
+
+All test tooling and test-side fixes; no game run. Merged: the sync fuzzer (#347), the mutation-twin harness
+(#343), 59 twins for the game-free files (#346), 62 twins for `src/Session.cs` and `src/Net/` (#350, fixes #342):
+every twin is caught by a check or explained, after 16 new checks in the tests (one twin removed as unable to
+change behaviour; `menu_pause_others_unpause` guards a sender that does not exist yet). Rows in the #342 table say
+whether a twin was judged by a whole-suite or a single-suite run.
+
+Mod fix from the fuzzer: **#344** (#349) — an order or pick-up that reaches the host during its own loading screen
+is now refused ("order not done: the host was loading") instead of being relayed without running on the host.
+Behaviour change: with `savehold` off, an order during a host save is now refused and not relayed. Seen only in
+fake-game tests; in the game: player 2 orders a move while the host changes area.
+
+Test-side fix: **#345** (#348) — `LagTransport` keeps reliable messages in order per connection like TCP and Steam;
+the fuzzer's workarounds are gone. Test ports StealthTest, ConfuseTest, ConfusewireTest, PitwireTest and
+SaveDeltaTest moved below 32768.
+
+Run the fuzzer long with `COOP_FUZZ_RUNS=3000` (see `docs/fuzz.md`); run the twins with `tools/mutants/run.sh`
+(README there; group by `--suites` for speed). On the cloud machine use test offsets up to 15000.
+
+Tests: full suite 3307 ok, 0 failed (offset 13000) on the merged tree; both builds pass, coretypes ok; every line
+each PR added checked against the merged tree. Fuzzer: 3000+ seeds with 0 failures on each fix branch.
+
 ## 2026-12-01 (15:25–16:20) — test tooling from the coop-anything playbook review (stopped, handed over)
 
 The owner had the playbook (cranebeaker/coop-anything, unchanged at 836ec31) reviewed for gaps and chose two to start:

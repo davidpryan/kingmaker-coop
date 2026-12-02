@@ -1,4 +1,4 @@
-# Hand-off for the next round (written 2026-11-30, 20:00, at 0.8.5; updated 2026-12-01 for 0.8.6)
+# Hand-off for the next round (written 2026-11-30, 20:00, at 0.8.5; updated 2026-12-01 for 0.8.6 and the test tooling)
 
 Read `AGENTS.md` first (it is the rule book), then the top entry of `PROGRESS.md`, then this file.
 `docs/agent-briefing.md` holds the working rules for helper agents (researchers, finders, solvers) in one place.
@@ -54,17 +54,12 @@ moment" on each copy), slow-link behaviour (#295). Save my logs on both computer
 Open question from the review (#321): after the host re-creates its lobby, can a joiner who is not the host's Steam
 friend find the new lobby?
 
-## Open pull requests to merge first (test tooling, 2026-12-01)
+## Test tooling (added 2026-12-01)
 
-Merge in this order, running the full suite after each and checking every added line survived:
-1. **#347** sync fuzzer (independent of the others).
-2. **#343** mutation-twin harness, then **#346** (twins for the game-free files; it targets #343's branch).
-3. Then finish **#342**: run the session/network twins on branch `wip/342-session-twins`
-   (`COOP_TEST_PORT_OFFSET=2000 tools/mutants/run.sh --scan "src/Session.cs src/Net/*.cs" --offsets 2000,6500,10500`),
-   add tests for each MISSED twin, open the PR.
-Then fix **#344** (order during the host's loading screen; the fuzzer counts it as KNOWN until then) and **#345**
-(LagTransport ordering), and move StealthTest/ConfuseTest ports below 32768. All of this needs no game.
-
+- Sync fuzzer: `tests/FuzzTest.cs` runs 100 seeds in the suite; long runs with `COOP_FUZZ_RUNS`/`COOP_FUZZ_SEED`
+  (`docs/fuzz.md`). Run it long after any change to the session layer.
+- Mutation twins: `tools/mutants/run.sh` (README there). 121 twins across the game-free code, all caught or
+  explained (#342 table). Add a twin with every new rule and a check that catches it.
 
 ## Open work, by kind
 
