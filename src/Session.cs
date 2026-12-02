@@ -1624,6 +1624,7 @@ namespace KingmakerCoop
                     if (m.Text == TravelTopic) { OnTravelNote(m.Values); break; }   // #187
                     if (m.Text == MixedVersionsTopic) { OnMixedVersions(m.Values); break; }
                     if (m.Text == JoinAskTopic) { OnJoinAsked(m.Values); break; }   // #49
+                    if (m.Text == SaveNotSentTopic) { OnSaveNotSent(m.Values); break; }   // #398
                     if (m.Text == MarkTopic) { if (_welcomed) OnMarkMessage(m.Values, HostId, _hostConn); break; }   // #260
                     if (m.Text == ClockTopic) { if (_welcomed) OnClockMessage(m.Values, HostId, _hostConn); break; }
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
@@ -1638,6 +1639,15 @@ namespace KingmakerCoop
                     _incomingAuto = m.AutoLoad;
                     DropIncomingSave();   // a newer save replaces one still arriving
                     if (m.Size <= 0 || m.Size > Protocol.MaxSaveBytes) { SaveNotice = "Host offered a save of an invalid size; ignored."; break; }
+                    if (FeatureSwitches.On(FeatureSwitches.DiskRoom))   // #398: no room: say so before writing a part of it
+                    {
+                        long free = FreeMb();
+#if COOP_MUT
+                        if (Mut.On("save_no_room_written")) free = -1;   // twin: the room is not looked at
+#endif
+                        _lastSaveBytes = m.Size;
+                        if (Saveroom.TooLittle(free, m.Size)) { SaveStoreFailed(new IOException("not enough disk space: " + free + " MB free where saves go, the host's save needs about " + Saveroom.NeedMb(m.Size) + " MB")); break; }
+                    }
                     try
                     {
                         // Always the same fixed file name inside the game's own save folder. #154: the pieces go
@@ -1680,6 +1690,7 @@ namespace KingmakerCoop
                         if (File.Exists(target)) File.Delete(target);
                         File.Move(temp, target);
                         SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false;   // #51: stored again, automatic asks may resume
+                        DiskNotice = "";   // #398
                         _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
                         _recvEndedAt = TransferWall();
                         _game.Log("Host's save received: " + stored + " bytes in " + Secs(_recvEndedAt - _recvStartedAt) + " s (" + TransferRate(stored, _recvEndedAt - _recvStartedAt) + "), automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
@@ -1704,6 +1715,58 @@ namespace KingmakerCoop
             }
         }
 
+        // ---------------------------------------------------------------- room on the disk for saves (#398)
+        /// <summary>Free MB on the drive holding a folder, -1 when not known (the game layer sets it; null: never known).</summary>
+        public Func<string, long> FreeMbOf;
+        public const string SaveNotSentTopic = "save.notsent";
+        /// <summary>The last disk line said (host: before a save; both: when a save was not sent or stored), "" none.</summary>
+        public string DiskNotice { get; private set; } = "";
+        long _lastSaveBytes;
+        double _diskLowSaidAt = -1e9;
+        const double DiskLowRepeatSeconds = 600;
+
+        long FreeMb()
+        {
+            Func<string, long> f = FreeMbOf;
+            if (f == null) return -1;
+            try { return f(_game.SaveFolder); } catch (Exception) { return -1; }
+        }
+
+        /// <summary>Host, before a save is made: under max(1 GB, three saves) one line in the log and the window, at most every 10 min.</summary>
+        void DiskLowSay()
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.DiskRoom)) return;
+            long free = FreeMb();
+            if (!Saveroom.Low(free, _lastSaveBytes)) { if (DiskNotice.StartsWith("Only ")) DiskNotice = ""; return; }
+            DiskNotice = "Only " + free + " MB free for saves on the host's computer: co-op saves need room (the last one was " + Saveroom.Mb(_lastSaveBytes) + " MB). Free some disk space.";
+            if (_now - _diskLowSaidAt < DiskLowRepeatSeconds) return;
+            _diskLowSaidAt = _now;
+            _game.Log("Co-op: " + DiskNotice);
+        }
+
+        /// <summary>Host: the save file is not whole; it is not sent, the host is told why, and so are the players it was for.</summary>
+        void SaveNotSent(string file, string cut, List<int> to)
+        {
+            long free = FreeMb();
+            bool full = Saveroom.Low(free, _lastSaveBytes);
+            string why = "the host's save '" + file + "' was not written completely (" + cut + ")" + (full ? "; only " + free + " MB are free on the host's computer, the disk is probably full" : "; a full disk is the usual cause");
+            DiskNotice = "Not sent: " + why + ". Free some disk space, then save again.";
+            SaveNotice = DiskNotice;
+            _game.Log("Co-op: " + DiskNotice);
+            byte[] note = Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveNotSentTopic, Values = new Dictionary<string, string> { { "why", why } } });
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList()) if (to.Contains(kv.Value.Id)) NetSend(kv.Key, note);
+        }
+
+        /// <summary>Client: the host did not send a save because its file was cut short.</summary>
+        void OnSaveNotSent(Dictionary<string, string> v)
+        {
+            string why; if (v == null || !v.TryGetValue("why", out why)) why = "the host's save was not written completely";
+            if (why.Length > 300) why = why.Substring(0, 300);
+            DiskNotice = "The host could not send a save: " + why + ". Your copy goes on without it; the host frees disk space and saves again.";
+            SaveNotice = DiskNotice;
+            _game.Log("Co-op: " + DiskNotice);
+        }
+
         // ---------------------------------------------------------------- a client that cannot store the host's save (#51)
         //
         // A full disk, a read-only or missing save folder, or a file a cloud-sync tool holds open used to leave only a
@@ -1723,6 +1786,12 @@ namespace KingmakerCoop
         {
             string why = HidePaths(ex.Message ?? ex.GetType().Name);
             if (why.Length > 200) why = why.Substring(0, 200);
+            if (ex is IOException && !why.StartsWith("not enough disk space") && FeatureSwitches.On(FeatureSwitches.DiskRoom))
+            {
+                // #398: a write that failed on a nearly full disk is put down to the disk, in so many words
+                long free = FreeMb();
+                if (Saveroom.TooLittle(free, Math.Max(0, _incomingSize - _incomingBytes))) why = "the disk is full (" + free + " MB free where saves go): " + why;
+            }
             DropIncomingSave();   // #154: closes the partial file before removing it
             try { string part = Path.Combine(_game.SaveFolder, ReceivedSaveFile) + ".part"; if (File.Exists(part)) File.Delete(part); } catch { }
             SaveStoreProblem = why; _saveProblemIsLoad = false; _saveProblemSaid = false;
@@ -1891,6 +1960,17 @@ namespace KingmakerCoop
                 long size;
                 try { size = source.Length; if (size > Protocol.MaxSaveBytes) { source.Dispose(); SaveNotice = "Newest save is too large to send."; return; } }
                 catch { source.Dispose(); throw; }
+                if (FeatureSwitches.On(FeatureSwitches.DiskRoom))
+                {
+                    string cut = null;
+                    try { cut = Saveroom.Incomplete(source); } catch (Exception) { }
+#if COOP_MUT
+                    if (Mut.On("save_cut_sent")) cut = null;   // twin: a save cut short is sent
+#endif
+                    if (cut != null) { source.Dispose(); SaveNotSent(newest.Name, cut, to); return; }   // #398: never a short save
+                    _lastSaveBytes = size;
+                    if (DiskNotice.StartsWith("Not sent")) DiskNotice = "";
+                }
                 _saveSource = source; _saveLeft = size; _saveBegun = false;
                 _saveSourcePath = newest.FullName; _saveSourceStamp = File.GetLastWriteTimeUtc(newest.FullName);
                 if (size == 0) CloseSaveSource();
@@ -3357,6 +3437,7 @@ namespace KingmakerCoop
                 // (which the game refuses when the party arrived in a fight, a conversation or a cutscene).
                 if (TrySendArrivalSave(false)) return;
                 if (_travelDue && _game.SaveInProgress) { SaveNotice = "The save made on arrival is still being written..."; return; }
+                DiskLowSay();   // #398: a line only; the save is still made (the check after it decides whether it is sent)
                 if (_game.BeginSave())
                 {
                     _game.Log("Saving for the others: " + _handoffReason);
@@ -7866,6 +7947,8 @@ namespace KingmakerCoop
         public const string PitHost = "pithost";
         /// <summary>#24: the client makes one co-op save at the first quiet moment after losing the host without a goodbye.</summary>
         public const string Rescue = "rescue";
+        /// <summary>#398: free disk space is looked at before a save is made, sent or stored, and a cut-short save is never sent.</summary>
+        public const string DiskRoom = "diskroom";
         /// <summary>Thread "dlgcross" (#148): crossed or repeated conversation clicks are not answered with a warning.</summary>
         public const string DlgCross = "dlgcross";
         /// <summary>Thread "enternow" (#235): a unit made for the host (a summon) enters the area at once on a paused joined copy.</summary>
@@ -7943,6 +8026,7 @@ namespace KingmakerCoop
             F(SpellPrep, "Spell preparation goes to the host", "both", "what you prepare for your own characters in the spellbook window (memorize, forget, move, metamagic spells written) is sent to the host, which compares it with its own copy and logs the difference; off: not sent and not compared (and never applied)"),
             F(ItemAnswers, "Explain refused item use", "both", "an item use from the inventory window that the host does not carry out (not your character, no such item left, in combat, the game said no) is answered on the asker's screen, and a use for another player's character is explained at once and not sent; off: dropped with a log line on the host only"),
             F(GearOwner, "Say whose gear it is", "both", "when equipment you changed on another player's character is put back, one line on screen says that only its player can change it (display only; it is put back either way); off: only in the log"),
+            F(DiskRoom, "Check disk room for saves", "both", "before the host makes or sends a save and before your copy stores the host's save, free space where saves go is looked at; a save the host's game did not write whole (a full disk) is not sent, and a full disk is named as the cause; off: as before, a cut save is sent and a full disk shows only as a failed write"),
             F(Rescue, "Save this copy when the host is lost", "client", "when the host's game is lost without a goodbye (a crash, a dead connection) while your copy was in step, your copy makes one co-op save at the first quiet moment, so the newest state survives; off: no save is made"),
             F(EnterNow, "Host's summons appear while paused", "client", "a unit the host's game made (a summon) is added to your area at once when your game is paused; off: the game adds it when unpaused, and until then it cannot be seen or targeted"),
             F(DlgCross, "Quiet crossed conversation clicks", "both", "a 'continue' a joined player clicks for a line the host has already left is dropped without a warning, a real answer that came too late is refused as 'the host had already answered this line', and a second click at the same line within 2 s is not sent; off: each is refused with a warning as before"),
