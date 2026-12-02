@@ -3224,7 +3224,11 @@ namespace KingmakerCoop
             if (w.Length < 2) return "fail: '" + w[0] + "' needs a party member";
             UnitEntityData unit = BotUnit(w[1]);
             if (unit == null) return "fail: no party member '" + w[1] + "'";
-            if (w[0] != "stock" && session.Mode != SessionMode.Offline && session.OwnerOf(HostId(unit)) != session.LocalId) return "fail: " + unit.CharacterName + " does not belong to this player";
+            // level-up xp (the host hands out experience for anyone) and level-up window (a joined copy trying another
+            // player's character, which the mod itself must refuse) skip the owner check: seen in the game 2026-12-02,
+            // the bot refused both itself and levelup-owner never reached the mod's refusal.
+            bool levelUpAny = w[0] == "level-up" && w.Length > 2 && (w[2] == "xp" || w[2] == "window");
+            if (w[0] != "stock" && !levelUpAny && session.Mode != SessionMode.Offline && session.OwnerOf(HostId(unit)) != session.LocalId) return "fail: " + unit.CharacterName + " does not belong to this player";
 
             switch (w[0])
             {
