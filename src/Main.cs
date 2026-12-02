@@ -273,6 +273,20 @@ namespace KingmakerCoop
             Hook(harmony, "mirror images (each copy will pop its own on every attack)", typeof(Kingmaker.UnitLogic.Parts.UnitPartMirrorImage), "TryAbsorbHit", new[] { typeof(bool) }, "MirrorAbsorbPrefix");
         }
 
+        /// <summary>
+        /// Issue #375 (switch "storybox", opt-in; the kingdom box's rule is on with ClientWaitsForHostRolls), checked in
+        /// 2.1.7b: ShowDialogBox.RunAction(), ShowMessageBox.RunAction(), EnterKingdomArea.RunAction() (public overrides,
+        /// Kingmaker.Designers.EventConditionActionSystem.Actions) and the public static UIUtility.ShowMessageBox(string
+        /// messageText, BoxType boxType, Action&lt;BoxButton&gt; onClose, Action&lt;TMP_LinkInfo&gt; onLinkInvoke). Nothing else hooks them.
+        /// </summary>
+        static void InstallStoryboxHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "story yes/no boxes (each player answers their own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.ShowDialogBox), "RunAction", new Type[0], "StoryBoxDialogPrefix", false, "StoryBoxActionPostfix");
+            Hook(harmony, "story message boxes (each player closes their own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.ShowMessageBox), "RunAction", new Type[0], "StoryBoxMessagePrefix", false, "StoryBoxActionPostfix");
+            Hook(harmony, "kingdom 'spend time' box (a joined copy would run a kingdom day by itself)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.EnterKingdomArea), "RunAction", new Type[0], "StoryBoxKingdomPrefix", false, "StoryBoxActionPostfix");
+            Hook(harmony, "message boxes of story actions (not relayed)", typeof(Kingmaker.UI.Common.UIUtility), "ShowMessageBox", new[] { typeof(string), typeof(Kingmaker.UI.DialogMessageBoxBase.BoxType), typeof(Action<Kingmaker.UI.DialogMessageBoxBase.BoxButton>), typeof(Action<TMPro.TMP_LinkInfo>) }, "StoryBoxShowPrefix");
+        }
+
         /// <summary>Fixes from the first two-computer session (2026-11-29): a loot window opening on every copy.</summary>
         static void InstallSeenHooks(HarmonyInstance harmony)
         {
@@ -522,6 +536,7 @@ namespace KingmakerCoop
             Safely("InstallAutopauseHooks", () => InstallAutopauseHooks(harmony));
             Safely("InstallProneHooks", () => InstallProneHooks(harmony));
             Safely("InstallMirrorHooks", () => InstallMirrorHooks(harmony));
+            Safely("InstallStoryboxHooks", () => InstallStoryboxHooks(harmony));
 #endif
             Safely("InstallNetHooks", () => InstallNetHooks(harmony));
             Safely("InstallLeaveHooks", () => InstallLeaveHooks(harmony));
@@ -2142,6 +2157,34 @@ namespace KingmakerCoop
             if (!GameBridge.StealthLeftToHost()) return true;
             GameBridge.StealthSkipped++;
             return false;
+        }
+
+        // Issue #375. Real parameter names (2.1.7b): UIUtility.ShowMessageBox(string messageText, BoxType boxType,
+        // Action<BoxButton> onClose, Action<TMPro.TMP_LinkInfo> onLinkInvoke). Nothing else hooks these methods.
+        static void StoryBoxDialogPrefix(Kingmaker.Designers.EventConditionActionSystem.Actions.ShowDialogBox __instance)
+        {
+            GameBridge bridge = Main.Bridge;
+            try { if (bridge != null && __instance != null) bridge.StoryBoxBegin("ShowDialogBox", __instance.Text); } catch (Exception ex) { if (bridge != null) bridge.Log("Story box hook failed: " + ex); }
+        }
+
+        static void StoryBoxMessagePrefix(Kingmaker.Designers.EventConditionActionSystem.Actions.ShowMessageBox __instance)
+        {
+            GameBridge bridge = Main.Bridge;
+            try { if (bridge != null && __instance != null) bridge.StoryBoxBegin("ShowMessageBox", __instance.Text); } catch (Exception ex) { if (bridge != null) bridge.Log("Story box hook failed: " + ex); }
+        }
+
+        static void StoryBoxKingdomPrefix()
+        {
+            GameBridge bridge = Main.Bridge;
+            try { if (bridge != null) bridge.StoryBoxBegin(StoryBoxes.KingdomKey, null); } catch (Exception ex) { if (bridge != null) bridge.Log("Story box hook failed: " + ex); }
+        }
+
+        static void StoryBoxActionPostfix() { GameBridge bridge = Main.Bridge; if (bridge != null) bridge.StoryBoxEnd(); }
+
+        static bool StoryBoxShowPrefix(string messageText, ref Action<Kingmaker.UI.DialogMessageBoxBase.BoxButton> onClose)
+        {
+            GameBridge bridge = Main.Bridge;
+            try { return bridge == null || bridge.StoryBoxShow(messageText, ref onClose); } catch (Exception ex) { if (bridge != null) bridge.Log("Story box hook failed: " + ex); return true; }
         }
 
         // Thread "confuse" (#218 step 2). Real parameter name: TickOnUnit(UnitEntityData unit).
