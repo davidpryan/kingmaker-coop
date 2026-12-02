@@ -2,6 +2,37 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-12-02 (10:50–15:00) — game test pass on 0.8.7 (two copies, one Mac)
+
+**First, a correction.** The first batch this morning ran 0.8.5. The copies were open before 0.8.7 was copied in, and
+the bot did not reload the DLL. After a restart both copies ran 0.8.7 (host refused the mismatch, as it should).
+From 12:35 the copies were started with `Start test copy.command` (in the test folder, not in the repo), which gives
+each copy its own Unity log through `-logFile`. Before that, both copies shared `Player.log` and each launch wiped it.
+
+**Seen in the game (0.8.7):**
+- Passed: spawn-onesided (repair by fresh save, #298), spawn-dialog, gear-owner, deaths-door, spawn-fight (except
+  the "no enemy left" step), spellprep 29/29 and spellprep-metamagic 21/21 with `spellprepfix` on, castfix,
+  spellcast-converted, prone, mirror, stealth, autopause-name, precheck-autopause, map-encounter (a real random
+  encounter, both copies followed), save-game-quick, save-game-auto, save-load-cross, client-save-hold, save-parts
+  (78% of a save unchanged between hand-offs), save-rescue, cutscene, book-event, story-box, menu-pause,
+  kingdom-view, kingdom-screen, kingdom-day (the parts that ran; no advisor could be appointed, so 30 steps skipped).
+- Crashes: player 2's copy crashed twice while loading the host's save: 11:12 in Mono's garbage collector on a
+  thread-pool thread (crash report), 12:17 with no report. The Mac was at 14 of 16 GB with 11 GB swap. A load took
+  927 s. After the owner freed memory, loads took 40–65 s and there were no more crashes (#424).
+- Bugs found: #425 a refused party-screen confirm stays on the joined copy (whole save follows); #426 the joined
+  copy's game clock stays minutes behind after a slow load; #428 the host cancels a confused character's AI attacks
+  when another player owns the character; #429 scripted random picks shift by one after the joined copy rolls its own;
+  camp ask threw a NullReferenceException on the host when the fire was placed while paused (fixed, `e85673d`).
+- Bot and script fixes: level-up xp/window skipped the owner check (`3c3ad49`); script-teleport built a TeleportParty
+  without an AfterTeleport list and left the host in the loading screen (`cbb1b24`). Script problems are listed on
+  #427 (deaths-door leaves a fight behind, `expect-same ok:` never matches, `expect-paused-by none` reads unpause
+  lines, camp-ambush leaves a CR5 boar fighting, map-travel/map-hop/spellcast-variant/copy-scroll/quest-deadline
+  need content the early save does not have).
+- The three fixes above are on main but have **not** run in the game: the copies still had the 0.8.7 DLL.
+
+Tests: each commit ran the full suite (AGENTS.md command): 4003 ok, 0 failed; `tools/build-mcs.sh` ended
+`coretypes: ok`.
+
 ## 2026-12-01 (21:20–23:40) — shortcuts to untested parts, two-account Steam preparation, cloud safety
 
 Nothing here has run in the game; fake-game tests only. Tracking issue #354 lists the areas.
