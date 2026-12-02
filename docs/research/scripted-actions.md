@@ -88,7 +88,7 @@ Found as every caller of `ActionList.Run` and every type with an `ActionList` fi
 | `ScriptZone.OnUnitEnter/OnUnitExit`, `ScriptZoneTrigger`, `BlueprintScriptZone.EnterActions/ExitActions` | yes, from that copy's own unit positions | positions are close but not equal; an edge crossed only on one copy fires only there |
 | `AreaDidLoadTrigger.OnAreaActivated`, `BlueprintAreaPreset.StartGameActions` | yes, on player 2's own area load or save load | |
 | `UnitDeathTrigger`, `AnyUnitDeathTrigger`, `EvaluatedUnitDeathTrigger`, `CompanionUnrecruitTrigger`, `DeathActions`, `UnitPartEndlessDungeon` | yes, a little later: the death comes from the host's correction | |
-| **`UnitHealthTrigger`, `EvaluatedUnitHealthTrigger`, `DamageTypeTrigger`, `DamageToMapObjectTrigger` (via `InvisibleKittenComponent`)** | **never** | #386 |
+| **`UnitHealthTrigger`, `EvaluatedUnitHealthTrigger`, `DamageTypeTrigger`, `DamageToMapObjectTrigger` (via `InvisibleKittenComponent`)** | **never** on their own; with the opt-in switch `healthtrig` the host's firing (`trigger.fired`) runs the same list here once | #386 |
 | `EvaluatedUnitCombatTrigger`, `CombatStateTrigger` | yes, when `MatchCombat` or the game puts the unit into or out of combat | |
 | `ActivateTrigger`, `DeactivateTrigger`, `CustomEventTrigger`, `UIEventTrigger`, `TimeOfDayChangedTrigger`, `SummonPoolTrigger`, `CompanionRecruitTrigger` | yes | |
 | `ItemTrigger`, `ItemInContainerTrigger`, `LootComponent.HandleItemsRemoved/OnLootClosed` | yes; on player 2's copy also when the inventory copy adds or removes items | |

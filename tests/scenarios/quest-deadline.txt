@@ -1,0 +1,35 @@
+# Scenario: quest-deadline (issue #372) - quest deadlines are run on each copy's own clock. A started objective with a
+#   deadline (AutoFailDays) is given 20 game seconds on both copies, then 10 seconds on player 2's copy only (what a
+#   kingdom-time start a day early or a clock a little ahead does). With "questclock" on, player 2's copy runs no
+#   deadline of its own: the host's fail reaches it by the state check, and player 2's 10-second deadline never fails
+#   there. Then a game-over action made in code is run on player 2's copy: "hostgameover" keeps its game going.
+# features: questclock, hostgameover
+# Needs: a save with a started quest objective that has a deadline (AutoFailDays > 0); "objective-deadline" answers
+#   SKIP when there is none (the early Oleg's Trading Post save may have none: then the deadline steps prove nothing
+#   and only gameover-try is real). IT FAILS A QUEST OBJECTIVE FOR GOOD on the host, with whatever its fail actions do
+#   (in the worst case a game over on the host): test copies only; the script goes back with
+#   `H backup-load questdeadline`. Not part of "all".
+# Passing: every step PASS or SKIP as above. "C quest-clock expect-fails 0" passes (no deadline failed on player 2's
+#   copy by itself); the host's quest-clock shows one deadline fail; expect-instep passes after it (the host's quest
+#   state copied). "C gameover-try" answers "ok: ... refused". With "questclock" off the second "C quest-clock
+#   expect-fails 0" fails: that is the bug shown.
+H backup-save questdeadline
+wait 15
+H feature questclock on
+C feature questclock on
+H unpause
+C quest-clock
+H objective-deadline 20
+C objective-deadline 20
+wait 40
+H quest-clock
+C quest-clock expect-fails 0
+expect-instep 60
+C objective-deadline 10
+wait 30
+C quest-clock expect-fails 0
+expect-instep 60
+C gameover-try
+always H feature questclock off
+always C feature questclock off
+always H backup-load questdeadline

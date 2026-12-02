@@ -63,7 +63,25 @@ class FakeGame : IGame, IBotGame {
     }
     public long TakeGold(long amount) { long n = Math.Min(ChestGold, amount); ChestGold -= n; Inv.Gold += n; return n; }
     public List<string> GetEquipment(string unitId) { List<string> w; return Worn.TryGetValue(unitId, out w) ? new List<string>(w) : new List<string> { "", "" }; }
-    public void ApplyEquipment(string unitId, List<string> slots) { Worn[unitId] = new List<string>(slots); }
+    /// <summary>#382: like the game, an item goes on only while an unworn copy is in the party inventory (off: any list is taken as it is).</summary>
+    public bool EquipNeedsCopy;
+    /// <summary>#382 tests: the game applies no list for now (the second before the session's next equipment tick).</summary>
+    public bool EquipHeld;
+    public void ApplyEquipment(string unitId, List<string> slots)
+    {
+        if (EquipHeld) return;
+        if (!EquipNeedsCopy) { Worn[unitId] = new List<string>(slots); return; }
+        List<string> here = GetEquipment(unitId);
+        if (here.Count != slots.Count) return;
+        for (int i = 0; i < here.Count; i++) if (here[i] != "" && here[i] != slots[i]) here[i] = "";
+        Worn[unitId] = here;
+        for (int i = 0; i < here.Count; i++)
+        {
+            if (slots[i] == "" || here[i] != "") continue;
+            int total; Inv.Items.TryGetValue(slots[i], out total);
+            if (Worn.Values.Sum(l => l.Count(g => g == slots[i])) < total) here[i] = slots[i];
+        }
+    }
 
     // save handoff
     public int PartyLevelSum { get; set; }
@@ -826,7 +844,7 @@ static class LoopbackTest {
         int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + RescueTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
         return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run() + GuardTest.Run()
             + HookcheckTest.Run() + RngTest.Run() + StateHashTest.Run()
-            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + FlagsigTest.Run() + AreaOrdersTest.Run() + SaveHoldTest.Run() + HandlerFailureTest.Run() + SaveStoreTest.Run() + FramecostTest.Run() + ActivityTest.Run() + WhopausedTest.Run() + PartyMemoryTest.Run() + LocalrefuseTest.Run() + SpelltagTest.Run() + CastprintTest.Run() + ClogTest.Run() + AutosampleTest.Run() + ItemuseTest.Run() + GearownerTest.Run() + FieldtripTest.Run() + DlgcrossTest.Run() + LogfileTest.Run() + PortraitHashTest.Run() + LootbookTest.Run() + BotpickTest.Run() + QuietAllocTest.Run() + SpawnwatchTest.Run() + CastfixTest.Run() + OnesidedTest.Run() + AbilTest.Run() + CampnoteTest.Run() + MaptravelTest.Run() + CampwireTest.Run() + EncounterwireTest.Run() + DoorTest.Run() + WeatherTest.Run() + MapkeyTest.Run() + UnitlistTest.Run() + StealthTest.Run() + ConfuseTest.Run() + ConfusewireTest.Run() + PitwireTest.Run() + SaveDeltaTest.Run() + MirrorwireTest.Run() + FuzzTest.Run() + KingdomstepsTest.Run() + BotcombatTest.Run() + BotmapTest.Run() + SavepathsTest.Run() + ScenepickTest.Run() + PartybotTest.Run() + CrowdTest.Run() + RoundsaveTest.Run() + SaveroomTest.Run();
+            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + FlagsigTest.Run() + AreaOrdersTest.Run() + SaveHoldTest.Run() + HandlerFailureTest.Run() + SaveStoreTest.Run() + FramecostTest.Run() + ActivityTest.Run() + WhopausedTest.Run() + PartyMemoryTest.Run() + LocalrefuseTest.Run() + SpelltagTest.Run() + CastprintTest.Run() + ClogTest.Run() + AutosampleTest.Run() + ItemuseTest.Run() + GearownerTest.Run() + FieldtripTest.Run() + DlgcrossTest.Run() + LogfileTest.Run() + PortraitHashTest.Run() + LootbookTest.Run() + BotpickTest.Run() + QuietAllocTest.Run() + SpawnwatchTest.Run() + CastfixTest.Run() + OnesidedTest.Run() + AbilTest.Run() + CampnoteTest.Run() + MaptravelTest.Run() + CampwireTest.Run() + EncounterwireTest.Run() + DoorTest.Run() + WeatherTest.Run() + MapkeyTest.Run() + UnitlistTest.Run() + StealthTest.Run() + ConfuseTest.Run() + ConfusewireTest.Run() + PitwireTest.Run() + SaveDeltaTest.Run() + MirrorwireTest.Run() + FuzzTest.Run() + KingdomstepsTest.Run() + BotcombatTest.Run() + BotmapTest.Run() + SavepathsTest.Run() + ScenepickTest.Run() + PartybotTest.Run() + CrowdTest.Run() + RoundsaveTest.Run() + SaveroomTest.Run() + BuffparamsTest.Run() + HealthtrigTest.Run() + QuestclockTest.Run() + StoryboxTest.Run();
     }
 }
 

@@ -1,0 +1,30 @@
+# Scenario: story-box (issue #375) - a story question in a message box (the ShowDialogBox game action) is answered
+#   by the host. Both copies run a box made in code whose OnAccept and OnCancel lists each hold one counting action;
+#   the host presses Yes (accept), player 2 presses No (cancel). With "storybox" on, player 2's copy shows no box,
+#   its press is refused ("the host decides") and the host's answer runs OnAccept there too. Run twice: player 2's
+#   box first (it waits for the host), then the host's first (its answer is kept until player 2's box asks).
+# features: storybox
+# Needs: any save where the party stands in an area in the normal mode, loaded by both copies (the early Oleg's
+#   Trading Post save does). Changes nothing in the story: the counting action only counts.
+# Passing: every step PASS. Each "box-count expect accept" passes on both copies; the client's script-box answers
+#   say "the press was refused". With the switch off the client's "box-count expect accept" fails (cancel ran
+#   there): that is the bug shown.
+H feature storybox on
+C feature storybox on
+H box-count reset
+C box-count reset
+C script-box cancel
+H script-box accept
+wait 3
+H box-count expect accept
+retry 10 C box-count expect accept
+H box-count reset
+C box-count reset
+H script-box accept
+wait 3
+C script-box cancel
+H box-count expect accept
+retry 10 C box-count expect accept
+C box-count
+always H feature storybox off
+always C feature storybox off
