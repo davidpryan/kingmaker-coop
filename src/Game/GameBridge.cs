@@ -741,12 +741,13 @@ namespace KingmakerCoop
                     {
                         if (SkipBuff(buff.Blueprint)) continue;   // AI-only: each copy's own enemy brain keeps its own
                         float left = buff.EndTime == TimeSpan.MaxValue ? -1f : (float)(buff.EndTime - now).TotalSeconds;
-                        if (snap.Buffs.Count < 200) snap.Buffs.Add(new BuffSnapshot { Guid = buff.Blueprint.AssetGuid, SecondsLeft = left });
+                        if (snap.Buffs.Count < 200) { snap.Buffs.Add(new BuffSnapshot { Guid = buff.Blueprint.AssetGuid, SecondsLeft = left }); BuffparamsNote(snap.UnitId, buff); }   // #366
                     }
                 }
                 result.Add(snap);
             }
             FeedbackAddVelocities(result);
+            BuffparamsFlush();   // #366: the caster level, DC and spell level of the buffs listed above
             return result;
         }
 
@@ -1213,7 +1214,7 @@ namespace KingmakerCoop
                 if (!AuditMayTry(key, "buff " + blueprint.name + " on " + unit.CharacterName + " does not stay when added here; the game removes or refuses it")) continue;
                 if (!Guard.Allow("buff.fix", s.UnitId)) continue;
                 TimeSpan? duration = kv.Value < 0 ? (TimeSpan?)null : TimeSpan.FromSeconds(Math.Max(1f, kv.Value));
-                try { unit.Descriptor.Buffs.AddBuff(blueprint, unit, duration); _buffAdds++; Once("buff+" + blueprint.name, "Copied buff from host (first time for this buff): " + blueprint.name + " on " + unit.CharacterName); }
+                try { BuffparamsAdd(unit, blueprint, duration, s.UnitId); _buffAdds++; Once("buff+" + blueprint.name, "Copied buff from host (first time for this buff): " + blueprint.name + " on " + unit.CharacterName); }
                 catch (Exception ex) { Log("Could not add buff " + blueprint.name + " to " + unit.CharacterName + ": " + ex.Message); }
             }
 
@@ -1768,6 +1769,7 @@ namespace KingmakerCoop
             if (DoorMessage(topic, v, fromPlayer)) return;   // thread "door" (#220)
             if (ConfuseMessage(topic, v, fromPlayer)) return;   // thread "confuse" (#218 step 2)
             if (PitMessage(topic, v, fromPlayer)) return;   // thread "pit" (#262)
+            if (BuffparamsMessage(topic, v, fromPlayer)) return;   // #366
             if (CopyitemMessage(topic, v, fromPlayer)) return;   // thread "copyitem" (#90)
             if (ProneMessage(topic, v, fromPlayer)) return;   // part "prone" (#266)
             if (MirrorMessage(topic, v, fromPlayer)) return;   // part "mirror" (#267)
@@ -2761,6 +2763,7 @@ namespace KingmakerCoop
             { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
             { string door = DoorBotAction(w, session); if (door != null) return door; }   // thread "door" (#220)
             { string pit = PitBotAction(w, session); if (pit != null) return pit; }   // thread "pit" (#262)
+            { string buffparams = BuffparamsBotAction(w, session); if (buffparams != null) return buffparams; }   // #366
             { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
             { string confuse = ConfuseBotAction(w, session); if (confuse != null) return confuse; }   // thread "confuse" (#218 step 3)
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
