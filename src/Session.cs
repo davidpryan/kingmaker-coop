@@ -613,6 +613,7 @@ namespace KingmakerCoop
             ResetLoadPause();
             PauseByNotice = ""; _pauseByAt = -1000;   // thread "whopaused"
             GearNotice = ""; _gearAt = -1000; _gear.Forget();   // thread "gearowner"
+            _wearerSeen.Clear(); _wearerAcceptedAt.Clear();   // #382
             ResetTime();
             HostArea = "";
             Status = "Offline";
@@ -1488,7 +1489,9 @@ namespace KingmakerCoop
                 case MsgType.Equip:
                     if (!SyncBelongings || OwnerOf(m.UnitId) != player.Id) { _game.Log("Ignored equipment for " + m.UnitId + " from " + player.Name); break; }
                     _game.Log("Equipment from " + player.Name + " for " + m.UnitId + ": " + m.Slots.Count(x => x != "") + " items worn");
+                    m.Slots = WearerRefuse(player, m.UnitId, m.Slots);   // #382: an item the host already gives to another character
                     _wantedEquip[m.UnitId] = m.Slots;
+                    _wearerAcceptedAt[m.UnitId] = _now;
                     ToPlayers(Protocol.Encode(m), conn);
                     break;
             }
@@ -1615,6 +1618,7 @@ namespace KingmakerCoop
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { if (_welcomed) OnRecoverMessage(m.Text, m.Values, HostId, _hostConn); break; }
                     if (m.Text == AliveTopic) { string here; _hostLoading = m.Values.TryGetValue("ingame", out here) && here == "0"; if (!_hostLoading) _hostAwaySince = -1; else if (_hostAwaySince < 0) _hostAwaySince = _now; NoteAlive(_hostPeer, m.Values); NoteHostActivity(m.Values); break; }
                     if (m.Text == RefusedTopic) { if (!_welcomed || !NoteRefusal(m.Values)) break; }
+                    if (m.Text == WearerTopic) { if (_welcomed) OnWearerRefused(m.Values); break; }   // #382
                     if (m.Text == LoadPauseTopic) { OnLoadPauseNote(m.Values); break; }
                     if (m.Text == AutoPauseTopic) { if (_welcomed) OnAutoPauseNote(AutoPauseNotes.By(m.Values), AutoPauseNotes.Who(m.Values)); break; }   // #217 step 2
                     if (m.Text == TravelTopic) { OnTravelNote(m.Values); break; }   // #187
@@ -3283,6 +3287,143 @@ namespace KingmakerCoop
                     }
                 }
             }
+            WearerCheck();   // #382
+        }
+
+        // ---------------------------------------------------------------- one copy, one wearer (#382)
+        //
+        // Two players can put the same single item on two characters at the same moment (the inventory is shared).
+        // The host decides: an owner's list that names an item all of whose copies the host already gives to another
+        // character is accepted with those slots empty, the owner's copy is told to take the item off (WearerTopic) and
+        // the player gets a line. Every copy also looks for the split each second (Wearer.Yield): this player's own
+        // character wearing an item that another character's list needs and cannot get here. The host's own character
+        // then gives it up at once (it was put on after the host had given the item away); a joined copy waits
+        // Wearer.ClientGraceSeconds for the host's refusal or corrected list first. Switch "wearer".
+
+        public const string WearerTopic = "equip.wearer";
+        readonly Dictionary<string, double> _wearerSeen = new Dictionary<string, double>();
+        readonly Dictionary<string, double> _wearerAcceptedAt = new Dictionary<string, double>();   // host: when an owner's list was accepted
+        /// <summary>Owners' lists the host accepted with slots emptied because another character already had the item.</summary>
+        public int WearerRefusals { get; private set; }
+        /// <summary>Times a character of this copy's player took an item off for another character's list (refused on the host, or a split seen here).</summary>
+        public int WearerYields { get; private set; }
+        /// <summary>Splits seen here: an item one of this player's characters wears that another character's list needs ("" for none now).</summary>
+        public string WearerSplit { get; private set; } = "";
+
+        string PartyName(string unitId)
+        {
+            var slot = Party.FirstOrDefault(p => p.UnitId == unitId);
+            return slot != null && !string.IsNullOrEmpty(slot.Name) ? slot.Name : null;
+        }
+
+        /// <summary>Host: the owner's list with the slots it cannot give emptied; the owner is told.</summary>
+        List<string> WearerRefuse(PlayerInfo player, string unitId, List<string> wanted)
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.Wearer) || wanted == null) return wanted;
+            try
+            {
+                InventoryState inv = _game.GetInventory();
+                if (inv == null) return wanted;
+                var others = new Dictionary<string, List<string>>();
+                foreach (PartySlot slot in Party)
+                {
+                    if (slot.UnitId == unitId) continue;
+                    List<string> list;
+                    if (OwnerOf(slot.UnitId) == LocalId || !_wantedEquip.TryGetValue(slot.UnitId, out list)) list = _game.GetEquipment(slot.UnitId);
+                    if (list != null) others[slot.UnitId] = list;
+                }
+                List<Wearer.Pick> refused = Wearer.Contested(unitId, wanted, others, inv.Items);
+                if (refused.Count == 0) return wanted;
+                WearerRefusals++;
+                string items = string.Join(",", refused.Select(p => p.Slot + "=" + p.Item).ToArray());
+                _game.Log("Co-op: " + player.Name + "'s equipment for " + unitId + " names an item the host already gives to another character (" + string.Join(", ", refused.Select(p => p.Item + " on " + p.Other).ToArray()) + "): those slots refused");
+                foreach (var kv in _connToPlayer)
+                    if (kv.Value.Id == player.Id)
+                        NetSend(kv.Key, Protocol.Encode(new Message { Type = MsgType.Game, Text = WearerTopic, Values = new Dictionary<string, string> { { "unit", unitId }, { "slots", items }, { "other", PartyName(refused[0].Other) ?? "" } } }));
+                Refuse(player.Id, Wearer.RefusedLine(PartyName(unitId), PartyName(refused[0].Other)), new Dictionary<string, string> { { "unit", unitId }, { "kind", "equip" } });
+                return Wearer.Without(wanted, refused);
+            }
+            catch (Exception ex) { _game.Log("Co-op: could not check who wears what: " + ex.Message); return wanted; }
+        }
+
+        /// <summary>Owner: the host refused these slots of this character's list; take those items off here.</summary>
+        void OnWearerRefused(Dictionary<string, string> v)
+        {
+            string unit, slots, other;
+            if (v == null || !v.TryGetValue("unit", out unit) || !v.TryGetValue("slots", out slots) || OwnerOf(unit) != LocalId) return;
+            v.TryGetValue("other", out other);
+            var picks = new List<Wearer.Pick>();
+            foreach (string part in (slots ?? "").Split(','))
+            {
+                int cut = part.IndexOf('='), i;
+                if (cut > 0 && int.TryParse(part.Substring(0, cut), out i)) picks.Add(new Wearer.Pick { UnitId = unit, Slot = i, Item = part.Substring(cut + 1), Other = other });
+            }
+            WearerTakeOff(unit, picks, other, false);
+        }
+
+        /// <summary>Takes the picks off this player's own character; false when nothing was still there.</summary>
+        bool WearerTakeOff(string unitId, List<Wearer.Pick> picks, string otherName, bool sayHere)
+        {
+            List<string> here = _game.GetEquipment(unitId);
+            if (here == null || picks.Count == 0) return false;
+            List<string> target = Wearer.Without(here, picks);
+            if (target.SequenceEqual(here)) return false;
+            string name = PartyName(unitId);
+            _game.ApplyEquipment(unitId, target);
+            _sentEquip.Remove(unitId);   // what it wears now goes to the others on the next tick
+            WearerYields++;
+            string line = Wearer.YieldLine(name, otherName);
+            _game.Log("Co-op: " + line);
+            if (!sayHere) return true;   // a refusal from the host carries its own line
+            if (Mode == SessionMode.Client)
+            {
+                var v = new Dictionary<string, string> { { "reason", line }, { "unit", unitId }, { "kind", "equip" } };
+                if (NoteRefusal(v)) { try { _game.OnGameMessage(RefusedTopic, v, HostId); } catch (Exception ex) { _game.Log("Co-op: could not show the line: " + ex.Message); } }
+            }
+            else { GearNotice = line; GearSerial++; _gearAt = _now; }   // the host's own drag: shown like a gear-owner line
+            return true;
+        }
+
+        /// <summary>Every copy, once a second: an item this player's character wears that another character's list needs.</summary>
+        void WearerCheck()
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.Wearer) || _wantedEquip.Count == 0) { _wearerSeen.Clear(); WearerSplit = ""; return; }
+            try
+            {
+                InventoryState inv = _game.GetInventory();
+                if (inv == null) return;
+                var mine = new HashSet<string>();
+                var worn = new Dictionary<string, List<string>>();
+                foreach (PartySlot slot in Party)
+                {
+                    List<string> list = _game.GetEquipment(slot.UnitId);
+                    if (list == null) continue;
+                    worn[slot.UnitId] = list;
+                    if (OwnerOf(slot.UnitId) == LocalId) mine.Add(slot.UnitId);
+                }
+                List<Wearer.Pick> picks = Wearer.Yield(mine, worn, _wantedEquip, inv.Items);
+                var keys = new HashSet<string>(picks.Select(p => p.ToString()));
+                foreach (string k in _wearerSeen.Keys.Where(k => !keys.Contains(k)).ToList()) _wearerSeen.Remove(k);
+                WearerSplit = string.Join("; ", picks.Select(p => p.Item + " on " + (PartyName(p.UnitId) ?? p.UnitId) + " here, wanted by " + (PartyName(p.Other) ?? p.Other)).ToArray());
+                double grace = Mode == SessionMode.Host ? 0 : Wearer.ClientGraceSeconds;
+                var due = new List<Wearer.Pick>();
+                foreach (Wearer.Pick p in picks)
+                {
+                    double since, accepted;
+                    // Host: its own character gives an item up only for a list accepted moments ago (put on in the
+                    // second before that list was applied here); an older split (after a load, say) is only logged.
+                    bool recent = Mode != SessionMode.Host || (_wearerAcceptedAt.TryGetValue(p.Other ?? "", out accepted) && _now - accepted <= Wearer.HostWindowSeconds);
+                    string k = p.ToString();
+                    if (!_wearerSeen.TryGetValue(k, out since)) { _wearerSeen[k] = since = _now; _game.Log("Co-op: wearer differs: " + p.Item + " is on " + (PartyName(p.UnitId) ?? p.UnitId) + " here, and " + (PartyName(p.Other) ?? p.Other) + "'s list from the host names it (no unworn copy here)"); }
+                    if (recent && _now - since >= grace) due.Add(p);
+                }
+                foreach (var g in due.GroupBy(p => p.UnitId))
+                {
+                    var list = g.ToList();
+                    if (WearerTakeOff(g.Key, list, PartyName(list[0].Other), true)) foreach (Wearer.Pick p in list) _wearerSeen.Remove(p.ToString());
+                }
+            }
+            catch (Exception ex) { _game.Log("Co-op: could not check who wears what: " + ex.Message); }
         }
 
         // ---------------------------------------------------------------- automatic save handoff (host)
@@ -7480,6 +7621,8 @@ namespace KingmakerCoop
         public const string ItemAnswers = "itemanswers";
         /// <summary>Thread "gearowner" (#147): say whose character it is when gear put on it here is taken off again.</summary>
         public const string GearOwner = "gearowner";
+        /// <summary>#382: one copy of an item has one wearer; the host decides when two players equip it at once.</summary>
+        public const string Wearer = "wearer";
         /// <summary>Thread "abil" (#219): ability score damage and drain are the host's (a joined copy rolls none of its own).</summary>
         public const string StatDamage = "statdamage";
         /// <summary>Thread "door" (#220): the death's door mark of a party member is the host's.</summary>
@@ -7564,6 +7707,7 @@ namespace KingmakerCoop
             F(SpellCast, "Spell casts keep metamagic", "both", "a spell cast with metamagic (Empowered, Quickened, ...) is cast on the host with the same metamagic and spends the same prepared slot; off: the host casts the plain spell as before"),
             F(SpellPrep, "Spell preparation goes to the host", "both", "what you prepare for your own characters in the spellbook window (memorize, forget, move, metamagic spells written) is sent to the host, which compares it with its own copy and logs the difference; off: not sent and not compared (and never applied)"),
             F(ItemAnswers, "Explain refused item use", "both", "an item use from the inventory window that the host does not carry out (not your character, no such item left, in combat, the game said no) is answered on the asker's screen, and a use for another player's character is explained at once and not sent; off: dropped with a log line on the host only"),
+            F(Wearer, "One wearer per item (host decides)", "both", "when two players put the same single item on two characters at once, the host's game decides who wears it: the later equip is taken off again with a line on screen, and a copy whose own character wears an item another character's list needs takes it off; off: each copy keeps its own wearer until the next save"),
             F(GearOwner, "Say whose gear it is", "both", "when equipment you changed on another player's character is put back, one line on screen says that only its player can change it (display only; it is put back either way); off: only in the log"),
             F(Rescue, "Save this copy when the host is lost", "client", "when the host's game is lost without a goodbye (a crash, a dead connection) while your copy was in step, your copy makes one co-op save at the first quiet moment, so the newest state survives; off: no save is made"),
             F(EnterNow, "Host's summons appear while paused", "client", "a unit the host's game made (a summon) is added to your area at once when your game is paused; off: the game adds it when unpaused, and until then it cannot be seen or targeted"),

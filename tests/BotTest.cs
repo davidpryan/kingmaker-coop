@@ -339,6 +339,7 @@ static class BotTest
         { "settle", "part of every state check; no scenario switches it" },
         { "quietsample", "only how often the state summary is read; no bot action counts the readings" },
         { "itemstate", "itemstate-* actions exist, no scenario uses them" },
+        { "wearer", "no bot action puts one chosen item on two characters in the same second yet (#382 has the scenario idea)" },
         { "portraits", "the portraits action exists, no scenario uses it" },
         { "dlcitems", "needs two copies with different DLC" },
         { "repair", "no scenario changes a story flag on one copy" },
