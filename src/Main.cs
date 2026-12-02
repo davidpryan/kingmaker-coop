@@ -238,6 +238,18 @@ namespace KingmakerCoop
             Hook(harmony, "confusion rounds (each copy will roll its own)", typeof(Kingmaker.Controllers.Units.UnitConfusionController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "ConfuseTickPrefix", false, "ConfuseTickPostfix");
         }
 
+        static void InstallHealthtrigHooks(HarmonyInstance harmony)
+        {
+            // Issue #386, checked in 2.1.7b: public void HandleDamageDealt(RuleDealDamage dealDamage) on the three unit
+            // triggers, public void DamageToMapObjectTrigger.Trigger(RuleDealDamage dealDamage), public void ActionList.Run().
+            // The host only notes and sends; nothing is skipped (the prefixes return void).
+            Hook(harmony, "health triggers (a boss phase on the host would not happen on the others)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.UnitHealthTrigger), "HandleDamageDealt", new[] { typeof(RuleDealDamage) }, "HealthtrigPrefix", false, "HealthtrigPostfix");
+            Hook(harmony, "health triggers, evaluated unit (a boss phase on the host would not happen on the others)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.EvaluatedUnitHealthTrigger), "HandleDamageDealt", new[] { typeof(RuleDealDamage) }, "HealthtrigPrefix", false, "HealthtrigPostfix");
+            Hook(harmony, "damage type triggers (their actions on the host would not happen on the others)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DamageTypeTrigger), "HandleDamageDealt", new[] { typeof(RuleDealDamage) }, "HealthtrigPrefix", false, "HealthtrigPostfix");
+            Hook(harmony, "damage to map objects (a wall broken on the host would stand on the others)", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DamageToMapObjectTrigger), "Trigger", new[] { typeof(RuleDealDamage) }, "HealthtrigPrefix", false, "HealthtrigPostfix");
+            Hook(harmony, "health triggers, their action lists (a boss phase on the host would not happen on the others)", typeof(Kingmaker.ElementsSystem.ActionList), "Run", new Type[0], "HealthtrigListPrefix");
+        }
+
         /// <summary>
         /// Thread "pit" (#262, switch "pithost"), checked in 2.1.7b: UnitInPitController's protected override
         /// TickOnUnit(UnitEntityData unit) and its private statics ReflexCheck(UnitPartInPit unitInPit) and
@@ -507,6 +519,7 @@ namespace KingmakerCoop
             Safely("InstallStealthHooks", () => InstallStealthHooks(harmony));
             Safely("InstallConfuseHooks", () => InstallConfuseHooks(harmony));
             Safely("InstallPitHooks", () => InstallPitHooks(harmony));
+            Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallClogHooks", () => InstallClogHooks(harmony));
             Safely("InstallCopyitemHooks", () => InstallCopyitemHooks(harmony));
             Safely("InstallSpellprepHooks", () => InstallSpellprepHooks(harmony));
@@ -2155,6 +2168,19 @@ namespace KingmakerCoop
         {
             GameBridge bridge = Main.Bridge;
             if (bridge != null) bridge.ConfuseAfterTick(unit);
+        }
+
+        // Issue #386. Real parameter name on all four: dealDamage. Each only notes or clears; none stops the original.
+        static void HealthtrigPrefix(Kingmaker.Blueprints.GameLogicComponent __instance, RuleDealDamage dealDamage)
+        {
+            try { GameBridge.HealthtrigBefore(__instance, dealDamage); } catch (Exception) { }
+        }
+
+        static void HealthtrigPostfix() { GameBridge.HealthtrigAfter(); }
+
+        static void HealthtrigListPrefix(Kingmaker.ElementsSystem.ActionList __instance)
+        {
+            try { GameBridge.HealthtrigListRuns(__instance); } catch (Exception) { }
         }
 
         // Thread "pit" (#262). Real parameter names: TickOnUnit(UnitEntityData unit); ReflexCheck / TryClimbOut(UnitPartInPit unitInPit).

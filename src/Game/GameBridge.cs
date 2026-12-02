@@ -1768,6 +1768,7 @@ namespace KingmakerCoop
             if (DoorMessage(topic, v, fromPlayer)) return;   // thread "door" (#220)
             if (ConfuseMessage(topic, v, fromPlayer)) return;   // thread "confuse" (#218 step 2)
             if (PitMessage(topic, v, fromPlayer)) return;   // thread "pit" (#262)
+            if (HealthtrigMessage(topic, v, fromPlayer)) return;   // #386
             if (CopyitemMessage(topic, v, fromPlayer)) return;   // thread "copyitem" (#90)
             if (ProneMessage(topic, v, fromPlayer)) return;   // part "prone" (#266)
             if (MirrorMessage(topic, v, fromPlayer)) return;   // part "mirror" (#267)
@@ -2761,6 +2762,7 @@ namespace KingmakerCoop
             { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
             { string door = DoorBotAction(w, session); if (door != null) return door; }   // thread "door" (#220)
             { string pit = PitBotAction(w, session); if (pit != null) return pit; }   // thread "pit" (#262)
+            { string healthtrig = HealthtrigBotAction(w, session); if (healthtrig != null) return healthtrig; }   // #386
             { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
             { string confuse = ConfuseBotAction(w, session); if (confuse != null) return confuse; }   // thread "confuse" (#218 step 3)
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)

@@ -559,6 +559,7 @@ namespace KingmakerCoop
             { "PitTickPrefix", "pithost" }, { "PitTickPostfix", "pithost" }, { "PitReflexPrefix", "pithost" }, { "PitClimbPrefix", "pithost" },
             { "ClogLogAttackPrefix", "clogquiet" }, { "ClogTextAttackPrefix", "clogquiet" }, { "ClogTextSavePrefix", "clogquiet" },
             { "MirrorAbsorbPrefix", "mirrorhost" },
+            { "HealthtrigPrefix", "healthtrig" }, { "HealthtrigPostfix", "healthtrig" }, { "HealthtrigListPrefix", "healthtrig" },
             { "TravelsaveLoadAreaPrefix", "travelsave" }, { "TravelsaveAreaCompletePrefix", "travelsave" },
             { "StashTransferPrefix", "stash" }, { "StashTransferPostfix", "stash" },
             { "AutonomyModeTickPrefix", "autonomy" }, { "AutonomyModeTickPostfix", "autonomy" }, { "AutonomyActionsPrefix", "autonomy" }, { "AutonomyActionsPostfix", "autonomy" },
@@ -597,6 +598,8 @@ namespace KingmakerCoop
                 "PlayersLoadPrefix may block a client's own load; SoakLoadPrefix and LeaveLoadGamePrefix ask GameBridge.LoadBlockedHere and then record nothing (#19)" },
             { "Kingmaker.Items.VendorLogic::Deal()",
                 "DealPrefix, DealPostfix and VendorDealPostfix: checked in #19/#30, host-only or harmless when the deal is blocked" },
+            { "Kingmaker.ElementsSystem.ActionList::Run()",
+                "AutonomyActionsPrefix/Postfix (log only) and HealthtrigListPrefix (#386, notes a list start on the host): both return void, neither stops the original" },
             { "Kingmaker.View.MapObjects.TrapObjectView::TriggerTrap(Kingmaker.EntitySystem.Entities.UnitEntityData)",
                 "LocalTriggerTrapPrefix and TrapsTriggerPrefix/Postfix: checked in #19/#30, host-only or harmless when the trap is blocked" },
         };
