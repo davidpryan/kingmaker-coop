@@ -193,4 +193,38 @@ namespace KingmakerCoop
             return best;
         }
     }
+    /// <summary>
+    /// Thread "scripttravel" (issue #371), the game-free part. A story script that takes the party to another area
+    /// (TeleportParty to an enter point of another area, EnterKingdomArea, CapitalExit, the dungeon's entry and
+    /// next-stage actions) runs on every copy that runs its conversation, cutscene or trigger, so a joined copy
+    /// loaded the area by itself and then once more from the host's arrival save. With the switch on, a joined copy
+    /// does not start such an area change and waits for the host's save (or, when the host's game refuses that save,
+    /// for the host's enter point to follow by). A teleport inside this copy's area always runs. Report only with the
+    /// switch off: the line says this copy changes area by itself.
+    /// </summary>
+    public static class ScriptTravel
+    {
+        /// <summary>True when a joined copy leaves this scripted area change to the host (its run is skipped here).</summary>
+        public static bool LeftToHost(bool joinedClient, bool switchOn, bool otherArea)
+        {
+            return joinedClient && switchOn && otherArea;
+        }
+
+        /// <summary>The log line for a scripted area change, or null when there is nothing to say (not joined, or the
+        /// same area: the teleport runs here as on the host).</summary>
+        public static string Line(string action, string to, bool joinedClient, bool switchOn, bool otherArea)
+        {
+            if (!joinedClient || !otherArea) return null;
+            string what = "the story (" + (string.IsNullOrEmpty(action) ? "a script" : action) + ") takes the party to " + (string.IsNullOrEmpty(to) ? "another area" : to);
+            return LeftToHost(joinedClient, switchOn, otherArea)
+                ? what + "; this copy does not load it by itself and waits for the host's save"
+                : what + "; this copy loads it by itself and then loads the host's save once more ('Story travel waits for the host' is off)";
+        }
+
+        /// <summary>The line on screen when the change is left to the host.</summary>
+        public static string Screen(string to)
+        {
+            return "the host's story takes the party to " + (string.IsNullOrEmpty(to) ? "another area" : to) + "; waiting for the host's save";
+        }
+    }
 }

@@ -235,6 +235,12 @@ hook   | scriptunits | Main.cs:1094                  | Kingmaker.Designers.Event
 hook   | scriptunits | Main.cs:1095                  | Kingmaker.Designers.EventConditionActionSystem.Actions.RecruitInactive::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
 hook   | scriptunits | Main.cs:1096                  | Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnUnlinkedMonster::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
 hook   | core        | Main.cs:1102                  | Kingmaker.Game::LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo) | LeaveLoadGamePrefix                   | yes
+hook   | scripttravel | Main.cs:1092                  | Kingmaker.Designers.EventConditionActionSystem.Actions.TeleportParty::RunAction() | ScripttravelPrefix                    | yes
+hook   | scripttravel | Main.cs:1093                  | Kingmaker.Designers.EventConditionActionSystem.Actions.EnterKingdomArea::RunAction() | ScripttravelPrefix                    | yes
+hook   | scripttravel | Main.cs:1094                  | Kingmaker.Designers.TempMapCode.Capital.CapitalExit::RunAction() | ScripttravelPrefix                    | yes
+hook   | scripttravel | Main.cs:1095                  | Kingmaker.Dungeon.Actions.ActionEnterToDungeon::RunAction()     | ScripttravelPrefix                    | yes
+hook   | scripttravel | Main.cs:1096                  | Kingmaker.Dungeon.Actions.ActionGoDeeperIntoDungeon::RunAction() | ScripttravelPrefix                    | yes
+hook   | core        | Main.cs:1103                  | Kingmaker.Game::LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo) | LeaveLoadGamePrefix                   | yes
 patch  | autonomy    | Main.cs:360                   | (manual Patch: own)                                             | -                                     | skipped: the autonomy loop (listed as A lines, one per rule type)
 patch  | core        | Main.cs:488                   | (manual Patch: original)                                        | -                                     | skipped: Hook()'s own Patch call (its hooks are listed one by one)
 patch  | core        | Main.cs:732                   | (manual Patch: original)                                        | -                                     | skipped: Hook()'s own Patch call (its hooks are listed one by one)
@@ -296,6 +302,15 @@ lookup | core        | GameBridge.cs:2256            | =Kingmaker.Dungeon.Units.
 lookup | core        | GameBridge.cs:2330            | SaveManager::m_SavePath                                         | SavePathField                         | yes
 lookup | core        | GameBridge.cs:2489            | Kingmaker.UI.GlobalMap.Teleport.TeleportModel::m_Destination    | TeleportDestination                   | yes
 lookup | core        | GameBridge.cs:3615            | Kingmaker.UnitLogic.Parts.UnitPartInteractions::m_Interactions  | InteractionsField                     | yes
+lookup | core        | GameBridge.cs:1315            | UnitProgressionData::Experience                                 | ExperienceSetter                      | yes
+lookup | core        | GameBridge.cs:1966            | Kingmaker.Controllers.Dialog.DialogController::StartDialog      | StartDialogExact                      | yes
+lookup | core        | GameBridge.cs:2078            | LevelUpController::m_PlanChanged                                | PlanChangedField                      | yes
+lookup | core        | GameBridge.cs:2252            | =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Kingmaker.Dungeon.Units.UnitPartImportableCompanion | ImportableCompanionType               | yes
+lookup | core        | GameBridge.cs:2254            | UnitDescriptor::Get()                                           | ImportableCompanionGet                | yes
+lookup | core        | GameBridge.cs:2255            | =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Levels    | ImportableCompanionLevels             | yes
+lookup | core        | GameBridge.cs:2329            | SaveManager::m_SavePath                                         | SavePathField                         | yes
+lookup | core        | GameBridge.cs:2488            | Kingmaker.UI.GlobalMap.Teleport.TeleportModel::m_Destination    | TeleportDestination                   | yes
+lookup | core        | GameBridge.cs:3614            | Kingmaker.UnitLogic.Parts.UnitPartInteractions::m_Interactions  | InteractionsField                     | yes
 lookup | toggles     | Main.cs:180                   | Kingmaker.UI.ActionBar.QuickBarButton+<>c__DisplayClass20_0::<>c__DisplayClass20_0 | togglesQuickBar                       | yes
 lookup | core        | Main.cs:392                   | Hooks::AutonomyRulePrefix                                       | prefix                                | skipped: not a game type (Hooks is not in the game's Managed folder)
 lookup | core        | Main.cs:396                   | (dynamic)::OnTrigger(RulebookEventContext)                      | own                                   | skipped: the receiver is not a type the source names (dynamic)

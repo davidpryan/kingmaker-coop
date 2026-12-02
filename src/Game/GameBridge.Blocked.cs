@@ -109,10 +109,12 @@ namespace KingmakerCoop
             return false;
         }
 
-        /// <summary>True when this scripted action's own run is skipped here by the mod (summons on a joined client).</summary>
+        /// <summary>True when this scripted action's own run is skipped here by the mod (summons on a joined client; with
+        /// "scripttravel", a story script's change to another area).</summary>
         bool ActionLeftToHost(Kingmaker.ElementsSystem.GameAction act)
         {
             if (act is Kingmaker.UnitLogic.Mechanics.Actions.ContextActionKnockdownTarget) return ProneKnockdownHooked && ProneLeftToHost();   // #266: ProneKnockdownPrefix
+            if (ScripttravelLeftToHost(act)) return true;   // #371: ScripttravelPrefix
             return act is Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnMonster && SpawnLeftToHost();
         }
 #endif
