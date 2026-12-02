@@ -52,6 +52,9 @@ namespace KingmakerCoop
                 int tab = line.IndexOf('\t');
                 if (tab <= 0 || tab > MaxIdLength * 3) continue;
                 string identity = Current(Unescape(line.Substring(0, tab)));
+#if COOP_MUT
+                if (Mut.On("pm_old_lines_by_name")) identity = Unescape(line.Substring(0, tab));   // twin: old key|name lines are not read by their key (#390)
+#endif
                 List<string> units = line.Substring(tab + 1).Split(',').Select(Unescape).Where(u => u.Length > 0 && u.Length <= MaxIdLength).Distinct().Take(MaxUnitsEach).ToList();
                 if (identity.Length == 0 || units.Count == 0) continue;
                 List<string> before;
@@ -61,15 +64,13 @@ namespace KingmakerCoop
             return result;
         }
 
-        /// <summary>#390: an identity as older files wrote it, "&lt;key&gt;|&lt;name&gt;", read by its key alone
-        /// ("&lt;key&gt;|"); key-less identities ("|&lt;name&gt;") and current ones are returned as they are.</summary>
+        /// <summary>#390: what a player's characters are kept under: "&lt;key&gt;|&lt;name&gt;" (a session's identity, and
+        /// every line of older files) by its key alone ("&lt;key&gt;|"); key-less identities ("|&lt;name&gt;") and keys
+        /// alone are returned as they are.</summary>
         public static string Current(string identity)
         {
             if (string.IsNullOrEmpty(identity)) return identity ?? "";
             int bar = identity.IndexOf('|');
-#if COOP_MUT
-            if (Mut.On("pm_old_lines_by_name")) return identity;   // twin: old key|name lines are not read by their key (#390)
-#endif
             return bar > 0 ? identity.Substring(0, bar + 1) : identity;
         }
 
