@@ -841,7 +841,7 @@ class MuteNet : ITransport {
     public void Dispose() { Inner.Dispose(); }
 }
 
-/// <summary>Issue #24: after losing the host without a goodbye, the client saves its in-step state once. Ports 12910-12917.</summary>
+/// <summary>Issue #24: after losing the host without a goodbye, the client saves its in-step state once. Ports 12910-12920.</summary>
 static class RescueTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
@@ -849,10 +849,11 @@ static class RescueTest {
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
 
     class Pair { public RecoverFakeGame HG, CG; public Session Host, C; public MuteNet HostNet; }
-    static Pair Joined(int port, string tag, bool wrap = true)
+    static Pair Joined(int port, string tag, bool wrap = true, Func<double> clientClock = null)
     {
         var r = new Pair { HG = new RecoverFakeGame("rs-host" + port), CG = new RecoverFakeGame("rs-c" + port) };
         r.Host = new Session(r.HG); r.C = new Session(r.CG);
+        if (clientClock != null) r.C.TransferClock = clientClock;
         r.Host.ReadySaveMinutes = 0; r.Host.AutoSendSaves = false; r.C.AutoCatchUp = false; r.C.AutoLoadSaves = false;
         if (wrap) r.Host.WrapTransport = t => r.HostNet = new MuteNet(t);   // (a wrapped transport is not flushed for the goodbye)
         r.Host.StartHost(port, "Hosty"); r.C.Join("127.0.0.1", port, "Cleo");
@@ -955,6 +956,46 @@ static class RescueTest {
             Until(() => r.C.HostLostAt >= 0, 60, r.Host, r.C); Fast(3, r.C);
             Check(r.C.HostLostAt >= 0 && !r.C.HostLostInStep && r.CG.SavesStarted == 0, "8: lost after a long silence, the last check older than allowed: not counted as in step, no save");
             r.Host.Stop(); r.C.Stop();
+        }
+
+        // 9. #391: the client's computer sleeps for ten minutes while the host plays on. The host drops it after 45 s; on
+        // waking, one capped frame of 1 s finds the connection closed. The host is fine: no rescue save, a line that says
+        // this computer was away, and it reconnects.
+        {
+            double jump = 0; var sw = System.Diagnostics.Stopwatch.StartNew();
+            var r = Joined(12918, "9: ", false, () => sw.Elapsed.TotalSeconds + jump);
+            Fast(600, r.Host);
+            jump = 600;
+            r.C.Update(1f); Fast(1, r.C);
+            Check(r.C.HostLostAt >= 0 && r.C.HostLostAfterSleep && !r.C.HostLostInStep && r.CG.SavesStarted == 0 && r.C.RescueSavesMade == 0 && r.C.RescueNotice == "",
+                "9: lost on waking from a 10-minute sleep: put down to the sleep, not in step, no rescue save (" + r.CG.SavesStarted + " saves)");
+            Check(r.C.LeaveNotice.StartsWith("This computer was asleep or stalled for 10 min") && r.C.LeaveNotice.Contains("reconnecting") && !r.C.LeaveNotice.Contains("host's game was lost"),
+                "9: the window line says this computer was away and that it reconnects (" + r.C.LeaveNotice + ")");
+            Check(r.CG.Logs.Any(l => l.StartsWith("Co-op: this copy was away for 10 min")) && r.CG.Logs.Any(l => l.Contains("this copy's state is stale, so no rescue save is made")), "9: the log says it was away and why no rescue save is made");
+            Until(() => r.C.Welcomed, 40, r.Host, r.C);
+            Check(r.C.Welcomed && r.C.Mode == SessionMode.Client && r.CG.SavesStarted == 0, "9: and it reconnects to the host that was fine all along");
+            r.Host.Stop(); r.C.Stop(); Fast(1, r.C);
+        }
+
+        // 11. #391: the same sleep with the gap test out of reach: the state check is 10 min old in real time, so not in step
+        {
+            double jump = 0; var sw = System.Diagnostics.Stopwatch.StartNew();
+            var r = Joined(12920, "11: ", true, () => sw.Elapsed.TotalSeconds + jump);
+            r.C.SleptGapSeconds = 1e9;
+            r.HostNet.Muted = true;   // no state check waits in the connection for the client to read on waking
+            Fast(600, r.Host);
+            jump = 600;
+            r.C.Update(1f); Fast(1, r.C);
+            Check(r.C.HostLostAt >= 0 && !r.C.HostLostAfterSleep && !r.C.HostLostInStep && r.CG.SavesStarted == 0, "11: the last check's age counts in real time too: not in step, no rescue save");
+            r.Host.Stop(); r.C.Stop(); Fast(1, r.C);
+        }
+
+        // 10. #391: a crash after normal frames on the same injected clock still makes the save (the clock alone changes nothing)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var r = Joined(12919, "10: ", true, () => sw.Elapsed.TotalSeconds);
+            Crash(r); Fast(1, r.C);
+            Check(!r.C.HostLostAfterSleep && r.C.HostLostInStep && r.CG.SavesStarted == 1 && r.C.SleptForSeconds == 0, "10: no gap in the frames: a crash is a crash, one rescue save");
         }
         FeatureSwitches.Set(FeatureSwitches.Rescue, was);
         Console.WriteLine(failed == 0 ? "RESCUE ALL PASSED" : "RESCUE " + failed + " FAILED");
