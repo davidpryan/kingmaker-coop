@@ -1,0 +1,41 @@
+# Scenario: rest-encounter - the camp's own night roll brings enemies (RestController.TryRollRandomEncounter in the
+#   sleep phase): the joined copy hears that the host's camp was attacked and makes the attackers under the host's
+#   ids (#211, #212), and both copies are in step through the fight and after it. camp-ambush makes the same attack
+#   by hand; this one lets the camp itself roll it.
+# features: campnote, campunits
+# Shortcuts (#354 B): "camp-area ambush" (to the world map and into the first area whose data names camp encounters,
+#   when the host's area has none), "camp-chance always" (RandomEncountersRoot.ChanceOnCamp and ChanceOnCampSecondTime
+#   set to 2, so the night's roll always hits; it lives in the loaded game data, not in a save, and "camp-chance
+#   restore" puts it back), "camp-start", "camp-go 8" (the camp screen's rest button), "camp-end". Nothing here takes
+#   a backup: the camp moves the host's clock and rations and the fight leaves bodies; restore the test copies' save
+#   to undo.
+# Needs: the early save is enough (both copies joined; a party of two or more).
+# Not part of "all": the camp window opens, the night passes and a fight starts on the host.
+# Passing: every step PASS. "C camp-note expect attacked" shows the client heard of the attack; "C camp-check" says
+#   every announced attacker is here under the host's id (0 missing; "under an own id" is tolerated). The camp's
+#   roll can also be taken by a camping encounter of the story (CampingState.ExtraEncounters) or stopped by a guard's
+#   Perception: then the attack-check steps fail and the log line "Try roll camping RE" on the host tells why.
+retry 300 H camp-area ambush
+retry 120 C expect-with-host
+expect-instep 120
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H camp-chance always
+H camp-start
+retry 60 H camp-go 8
+retry 300 C camp-note expect attacked
+H camp-check
+C camp-check
+C camp-stats
+C ids-stats
+expect-instep 60
+H clear-enemies 60
+wait 6
+always H camp-end
+always H camp-chance restore
+retry 120 C expect-with-host
+expect-instep 120
+H camp-stats
+always H assign {mine} {mine.owner}

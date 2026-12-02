@@ -14,6 +14,17 @@
 #   the host's, ...", the marker moving along the road, the light "| the host is travelling to <place>", and after
 #   "C map-go" the line "Co-op: the party is already travelling to <place>; stop the journey first" while the
 #   host's "H map-state" still names the same journey. After arrival the host's save loads on the client.
+# Shortcut (#354 B): "map-ready road" sets the scenario up from the early save: it leaves the area for the
+#   world map (the area's own exit to it, or the game's tp2globalmap route), each try answering "fail: on the way"
+#   until the party is on the map and not travelling;
+#   then, if no revealed location has a known road yet, it opens one (the nearest location the party can reach, with
+#   the steps of the game's RevealReachableLocations cheat for that one location). Lasting change: the host's save keeps
+#   the opened road and the world map as its place; restore the test copies' save to undo. On a world-map save that
+#   already has a road it changes nothing.
+#   A journey to the opened location may be shorter than the steps below; then name a farther one: "H map-road <name>".
+retry 300 H map-ready road
+retry 120 C expect-with-host
+expect-instep 120
 expect-instep 30
 H map-state
 C map-note

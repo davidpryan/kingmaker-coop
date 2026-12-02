@@ -1,0 +1,100 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using KingmakerCoop;
+
+/// <summary>#354 section B: the game-free rules of the bot's world-map and camping shortcuts (src/Botmap.cs). No ports.</summary>
+static class BotmapTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[botmap] " + what); if (!ok) failed++; }
+
+    public static int Run() {
+        try { Road(); CampArea(); Stage(); Jobs(); }
+        catch (Exception ex) { Check(false, "unexpected exception " + ex); }
+        Console.WriteLine(failed == 0 ? "BOTMAP PASSED" : "BOTMAP: " + failed + " FAILED");
+        return failed;
+    }
+
+    static KeyValuePair<int, int> E(int a, int b) { return new KeyValuePair<int, int>(a, b); }
+
+    static void Road()
+    {
+        // 0 Oleg - 1 Thicket - 2 Hut;  0 - 3 Camp (may not be revealed);  2 - 4 Tree;  5 Lone (no edge)
+        string[] names = { "Oleg", "Thicket", "Hut", "Camp", "Tree", "Lone" };
+        var edges = new List<KeyValuePair<int, int>> { E(1, 0), E(1, 2), E(0, 3), E(4, 2) };
+        var all = new List<bool> { true, true, true, true, true, true };
+        List<int> used; string why;
+        List<int> path = BotMap.RoadTo(6, edges, all, names, 0, null, out used, out why);
+        Check(path != null && path.SequenceEqual(new[] { 1 }) && used.SequenceEqual(new[] { 0 }) && why == null, "no name: the first location one road away, with the road used (" + Show(path) + ")");
+        path = BotMap.RoadTo(6, edges, all, names, 0, "tree", out used, out why);
+        Check(path != null && path.SequenceEqual(new[] { 1, 2, 4 }) && used.SequenceEqual(new[] { 0, 1, 3 }), "a name: every location and road on the way, the target last, edges either way round (" + Show(path) + " / " + Show(used) + ")");
+        path = BotMap.RoadTo(6, edges, all, names, 0, "Nope|Hut", out used, out why);
+        Check(path != null && path.Last() == 2, "alternatives joined with | (" + Show(path) + ")");
+        var noCamp = new List<bool> { true, true, true, false, true, true };
+        path = BotMap.RoadTo(6, edges, noCamp, names, 0, "camp", out used, out why);
+        Check(path == null && used == null && why.Contains("'camp'") && why.Contains("Oleg"), "a location that may not be revealed is not reached (" + why + ")");
+        var noThicket = new List<bool> { true, false, true, true, true, true };
+        path = BotMap.RoadTo(6, edges, noThicket, names, 0, "tree", out used, out why);
+        Check(path == null, "nor is anything behind it: the road does not pass through it");
+        path = BotMap.RoadTo(6, edges, all, names, 0, "lone", out used, out why);
+        Check(path == null && why.StartsWith("no location named like 'lone'"), "a location with no road is not reached");
+        path = BotMap.RoadTo(6, edges, all, names, 0, "far", out used, out why);
+        Check(path != null && path.Count == 1, "'far' and 'any' mean any location (map-go chooses the far one among the known roads)");
+        path = BotMap.RoadTo(6, edges, all, names, -1, null, out used, out why);
+        Check(path == null && why == "the party is not at a location", "a party between places: no road");
+        path = BotMap.RoadTo(6, edges, all, names, 0, "oleg", out used, out why);
+        Check(path == null, "the party's own location is not a target");
+        path = BotMap.RoadTo(1, new List<KeyValuePair<int, int>>(), new List<bool> { true }, new List<string> { null }, 0, null, out used, out why);
+        Check(path == null && why.Contains("the party's location"), "a nameless start is said in words, not thrown on");
+    }
+
+    static void CampArea()
+    {
+        var areas = new List<BotMap.CampArea> {
+            new BotMap.CampArea("Town", false, false, false, true),
+            new BotMap.CampArea("Dungeon", true, true, true, true),
+            new BotMap.CampArea("Zeta", true, false, false, true),
+            new BotMap.CampArea("Alpha", true, false, false, false),
+            new BotMap.CampArea("Wild", true, false, true, false),
+        };
+        string why;
+        int i = BotMap.PickCampArea(areas, false, null, out why);
+        Check(i == 2 && why == null, "a revealed location's area before a hidden one, even when its name sorts later (" + (i >= 0 ? areas[i].Name : why) + ")");
+        i = BotMap.PickCampArea(areas, true, null, out why);
+        Check(i == 4, "ambush: only an area whose data names camp encounters, and never a dungeon (" + (i >= 0 ? areas[i].Name : why) + ")");
+        i = BotMap.PickCampArea(areas, false, "Zeta", out why);
+        Check(i == 3, "not the area the party is in already");
+        areas.Add(new BotMap.CampArea("Beta", true, false, false, true));
+        i = BotMap.PickCampArea(areas, false, null, out why);
+        Check(i == 5, "among revealed ones, by name, so every run takes the same (" + (i >= 0 ? areas[i].Name : why) + ")");
+        i = BotMap.PickCampArea(new List<BotMap.CampArea> { areas[0], areas[1] }, true, null, out why);
+        Check(i < 0 && why.Contains("camp encounters") && why.Contains("2 locations"), "none fits: said, with how many were looked at (" + why + ")");
+        Check(BotMap.Fits(new BotMap.CampArea("x", true, false, false, false), false) && !BotMap.Fits(new BotMap.CampArea("x", true, false, false, false), true)
+            && !BotMap.Fits(new BotMap.CampArea("x", false, false, true, true), false), "Fits: allowed and not a dungeon; ambush also needs encounters");
+    }
+
+    static void Stage()
+    {
+        Check(BotMap.Stage(true, false, false, false, false) == "here", "the area fits: done");
+        Check(BotMap.Stage(true, false, false, true, true) == "wait", "a load under way: wait first, whatever else");
+        Check(BotMap.Stage(false, false, false, false, false) == "to-map" && BotMap.Stage(false, false, false, true, false) == "combat", "in another area: to the world map, unless in combat");
+        Check(BotMap.Stage(false, true, false, false, false) == "enter" && BotMap.Stage(false, true, true, false, false) == "stopped", "on the world map: enter a location, unless travelling");
+        Check(BotMap.Stage(true, true, false, false, false) == "enter", "the world map itself never counts as the area");
+    }
+
+    static void Jobs()
+    {
+        string a = BotMap.JobLine("Linzi", "Bob", true, false, false, false, 2, 5);
+        Check(a == "Linzi (Bob): hunts, guard watch 2, 5 spell slots", "a line names the jobs, the watch, the slots (" + a + ")");
+        Check(BotMap.JobLine("Valerie", "", false, false, false, false, 0, -1) == "Valerie: no job", "no owner, no spellbook, no job");
+        Check(BotMap.JobLine(null, null, true, true, true, true, 0, 0) == "?: hunts, cooks, builds, special, 0 spell slots", "every job, a null name");
+        var one = new[] { BotMap.JobLine("A", null, true, false, false, false, 1, -1), BotMap.JobLine("B", null, false, true, false, false, 0, -1) };
+        var other = new[] { one[1], one[0] };
+        var changed = new[] { one[0], BotMap.JobLine("B", null, false, false, false, false, 2, -1) };
+        Check(BotMap.JobPrint(one) == BotMap.JobPrint(other) && BotMap.JobPrint(one) != BotMap.JobPrint(changed) && BotMap.JobPrint(one).Length == 8,
+            "the print ignores the order of the lines and changes with a job (" + BotMap.JobPrint(one) + ")");
+        Check(BotMap.JobPrint(new string[0]) == BotMap.JobPrint(new string[] { null }), "an empty party and a null line give the same print");
+    }
+
+    static string Show(List<int> l) { return l == null ? "null" : string.Join(",", l.Select(x => x.ToString()).ToArray()); }
+}

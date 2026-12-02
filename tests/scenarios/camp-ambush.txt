@@ -9,6 +9,14 @@
 # Passing: every step PASS. "C camp-check" says every announced unit is here "under the host's id" (0 missing;
 #   "under an own id" is tolerated: the alias carries it). The client's attack order is carried out by the host,
 #   and both copies are in step while the fight goes on and after the host has killed an attacker.
+# Shortcut (#354 B): "camp-area ambush" sets the scenario up from the early save: when camping is not allowed
+#   in the host's area or its data names no camp encounters, it leaves for the world map and enters the first world-map location whose
+#   area fits (revealed locations first, then by name), each try answering "fail: on the way" until the party is
+#   there. If the party arrives in a fight, that try fails and the retry runs out: clear it by hand or pick another save.
+#   Lasting change: the host's save has the new area (and its world-map place); restore the test copies' save to undo.
+retry 300 H camp-area ambush
+retry 120 C expect-with-host
+expect-instep 120
 H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H

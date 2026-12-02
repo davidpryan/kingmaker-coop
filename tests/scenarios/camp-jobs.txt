@@ -1,0 +1,43 @@
+# Scenario: camp-jobs (issue #313) - who gets which camp job and whether healers' spells are used, as the host's camp
+#   screen decides them for every character (player 2's too), and what the joined copy knows of it before and after.
+#   The co-op line #313 asks for ("Camp: Linzi guards (2nd watch); your spells will be used to heal") is not built yet:
+#   this scenario records the facts it would say, so a run shows what player 2 is not told today.
+# features: campnote
+# Shortcuts (#354 B): "camp-area" (see camp-ask: to the world map and into the first area where camping is allowed,
+#   when the host's is not), "camp-start" (a camp fire next to the leader, who walks to it: the camp screen opens on the
+#   host), "camp-go 8 spells" (the camp screen's rest button: CampingState.UseSpells on, RestController.StartCamp for
+#   8 hours), "camp-end" (RestController.Stop() if the camp is still open). Nothing here takes a backup: the camp moves
+#   the host's clock and rations, spends healers' spells and the jobs stay in CampingState; restore the test copies'
+#   save to undo.
+# Needs: the early save is enough (both copies joined; a party of two or more: the second character is given to the
+#   joined player and back at the end).
+# Not part of "all": the camp window opens and the night passes on the host.
+# Passing: every step PASS. Read in the result: the host's "camp-jobs" while the camp is open names each character's
+#   job(s), guard watch and spell slots, with its owner; the client's at the same time shows what player 2 knows (its
+#   own copy's old camp state: that difference is #313). After the camp the client has loaded the host's save, so
+#   "expect-same jobs" and "expect-same slots" PASS (same jobs and the same spell slots left as on the host). The
+#   host's "slots" before and after the night say whether the healers' spells were spent. If the camp window stays open
+#   on the host, close it by hand and say so in the result.
+retry 300 H camp-area
+retry 120 C expect-with-host
+expect-instep 120
+H pick member 1
+H assign {member} C
+wait 2
+H camp-jobs
+C camp-jobs
+H camp-start
+retry 60 H camp-go 8 spells
+wait 3
+H camp-jobs
+C camp-jobs
+C camp-note
+retry 300 H camp-jobs over
+always H camp-end
+retry 120 C camp-note expect host camping no
+expect-instep 120
+H camp-jobs
+C camp-jobs
+expect-same jobs
+expect-same slots
+always H assign {member} {member.owner}

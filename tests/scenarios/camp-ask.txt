@@ -10,6 +10,14 @@
 #   "Co-op: Camp is over; loading the host's save" and the host's save loads.
 # camp-stop ends the host's camp with the game's RestController.Stop(); if the camp window stays open on the host,
 #   close it by hand and say so in the result.
+# Shortcut (#354 B): "camp-area" sets the scenario up from the early save: when camping is not allowed
+#   in the host's area, it leaves for the world map and enters the first world-map location whose
+#   area fits (revealed locations first, then by name), each try answering "fail: on the way" until the party is
+#   there. If the party arrives in a fight, that try fails and the retry runs out: clear it by hand or pick another save.
+#   Lasting change: the host's save has the new area (and its world-map place); restore the test copies' save to undo.
+retry 300 H camp-area
+retry 120 C expect-with-host
+expect-instep 120
 expect-instep 30
 H pick member 1
 H assign {member} C
