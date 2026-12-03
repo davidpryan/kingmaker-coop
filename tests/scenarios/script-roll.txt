@@ -4,19 +4,22 @@
 # Needs: any save where the party stands in an area in the normal mode (the Oleg's Trading Post save does).
 #   Self-sufficient: switches "scriptrolls" on on both copies at the start and off at the end. "script-check" makes a
 #   RollPartySkillCheck in code (empty branches) and runs it n times; "script-pick" makes a RandomAction with two equal
-#   empty branches. The host runs first, so its results are waiting when the client runs the same element.
-# Passing: every step PASS: the client's pass count and its picks are the host's. By eye: "script-rolls" on the client
-#   shows "used" 40 and "own rolls" 0; its log has no "this copy rolled its own" line.
+#   empty branches. The host runs first; "retry ... C script-ready" waits until the host's results for all n runs are
+#   on the client (#429: the bot runs the n runs in one frame, which cannot wait for the network).
+# Passing: every step PASS: the client's pass count and its picks are the host's ("expect-same ok:" compares the pass
+#   counts). By eye: "script-rolls" on the client shows "used" 40, "own rolls" 0 and "came after the run" 0; the
+#   client's script-check and script-pick answers end "all 20 from the host"; its log has no "this copy rolled its
+#   own" line. If a run rolls its own anyway, the picks after it must still be the host's (no shift, #429).
 H feature scriptrolls on
 C feature scriptrolls on
 H pause
 wait 1
 H script-check SkillPerception 15 20
-wait 2
+retry 10 C script-ready check SkillPerception 15 20
 C script-check SkillPerception 15 20
 expect-same ok:
 H script-pick 20
-wait 2
+retry 10 C script-ready pick 20
 C script-pick 20
 expect-same picks
 H script-rolls

@@ -1009,9 +1009,14 @@ namespace KingmakerCoop
 
         void Add(string line, string scenario, int index) { _script.Add(line); _lineScenario.Add(scenario); _lineIndex.Add(index); }
 
-        /// <summary>The <paramref name="count"/> words after the word <paramref name="word"/> in a result, or null.</summary>
+        /// <summary>
+        /// The <paramref name="count"/> words after the word <paramref name="word"/> in a result, or null. The result's
+        /// words lose a ';', ',' or ':' at their ends, and so does <paramref name="word"/>: "expect-same ok:" reads the
+        /// word after "ok:" (#427/#429: it compared "ok:" with "ok" and never matched).
+        /// </summary>
         public static string WordsAfter(string text, string word, int count)
         {
+            word = (word ?? "").Trim(';', ',', ':');
             string[] t = (text ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim(';', ',', ':')).ToArray();
             for (int i = 0; i < t.Length; i++)
                 if (t[i] == word) return i + 1 < t.Length ? string.Join(" ", t.Skip(i + 1).Take(Math.Max(1, count)).ToArray()) : "";
