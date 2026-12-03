@@ -16,7 +16,7 @@ static class DecisionsTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[decisions] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Wire(); HostBatch(); Pairing(); Issue429(); Late(); Waits(); Epochs(); SeqCheck(); Drift(); Logs(); Dialog(); Fuzz(); SessionFlow(12991); }
+        try { Wire(); HostBatch(); Pairing(); Issue429(); Late(); Waits(); Epochs(); OlderSave(); SeqCheck(); Drift(); Logs(); Dialog(); Fuzz(); SessionFlow(12991); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "DECISIONS PASSED" : "DECISIONS: " + failed + " FAILED");
         return failed;
@@ -170,6 +170,78 @@ static class DecisionsTest {
         Check(s.Waiting(null) == 0 && s.Next("script", "b") == 1 && s.Counters("script").Expired == 3, "the host's own load: results from before it (new6, new7, b0) go as expired, and the copy takes the host's counts (" + s.Counters("script").Report() + ", waiting " + s.Waiting(null) + ", next b " + s.Next("script", "b") + ")");
         s.Forget();
         Check(s.Waiting(null) == 0 && s.Epoch == 0 && !s.Domains.Any(), "Forget clears everything");
+    }
+
+    /// <summary>
+    /// An older save sent because the game would not save now (a fallback, the save kept ready) goes with the table
+    /// kept when it was made; when none was kept it says the table is unknown and the joined copy rolls its own,
+    /// without counting drift, until a save with a table is loaded.
+    /// </summary>
+    static void OlderSave()
+    {
+        var h = new DecisionHost(); var s = new DecisionStore();
+        long e, ns; string loads; Dictionary<string, long> t; bool cut;
+        Decisions.DecodeEpoch(h.EpochMessage(""), out e, out ns, out loads, out t, out cut);
+        s.Announce(e, ns, t, cut, true, true); s.Loaded();
+        for (int i = 0; i < 3; i++) h.Decide("script", "a", "x" + i, 0);
+        h.NoteSave("old.zks|1", h.Table());   // a co-op save made at count 3
+        for (int i = 3; i < 7; i++) h.Decide("script", "a", "x" + i, 0);
+        Fed(h, s, 0);
+        for (int i = 0; i < 7; i++) s.Ask("script", "a", false, 0, 0.5);
+        // that older save is sent now (the game will not save): its own table goes with it, not the count now (7)
+        var v = h.NewEpochFor(h.SavedTable("old.zks|1"), "1");
+        Check(!Decisions.EpochUnknown(v), "an older save whose table was kept: the epoch carries it");
+        Decisions.DecodeEpoch(v, out e, out ns, out loads, out t, out cut);
+        s.Announce(e, ns, t, cut, true, false, Decisions.EpochUnknown(v)); s.Loaded();
+        Check(s.Next("script", "a") == 3 && !s.Unsynced, "the joined copy that loads it counts from the save's table (3), not from the host's count now (7): next " + s.Next("script", "a"));
+        // it runs again the 4 events since the save (no host result comes for those) and then is in step with the host
+        for (int i = 3; i < 7; i++) s.Ask("script", "a", false, 0, 1);
+        h.Decide("script", "a", "x7", 1); Fed(h, s, 1);
+        var a = s.Ask("script", "a", false, 0, 1.5);
+        Check(a.Verdict == DecisionVerdict.Use && a.Value == "x7" && a.Occ == 7, "after running the events since the save again, the host's next result pairs (" + a.Verdict + " " + a.Value + " #" + a.Occ + ")");
+        Check(s.Counters("script").DriftSeen == 0 && s.Counters("script").Rebased == 0, "no drift counted");
+
+        // an older save whose table was not kept: the epoch says so and carries none
+        h.Decide("script", "a", "x8", 2); Fed(h, s, 2);
+        v = h.NewEpochFor(h.SavedTable("never-noted"), "1");
+        Check(Decisions.EpochUnknown(v) && v["n"] == "0", "an older save with no table kept: the epoch says 'unknown' and carries no table");
+        Decisions.DecodeEpoch(v, out e, out ns, out loads, out t, out cut);
+        s.Announce(e, ns, t, cut, true, false, Decisions.EpochUnknown(v)); s.Loaded();
+        Check(s.Unsynced && s.Waiting("script") == 0 && s.Epoch == e, "loaded: this copy is unsynced and drops what waited (" + s.Counters("script").Report() + ")");
+        for (int i = 0; i < 4; i++) h.Decide("script", "a", "y" + i, 3);
+        Fed(h, s, 3);
+        int usedBefore = s.Counters("script").Used;
+        var own = s.Ask("script", "a", true, 30, 3.5);
+        Check(own.Verdict == DecisionVerdict.RollOwn && own.Why == "unsynced", "unsynced: an event rolls its own at once, even where the site could wait");
+        var c = s.Counters("script");
+        Check(c.Unsynced == 4 && c.Used == usedBefore && c.LateDiffers == 0 && c.DriftSeen == 0 && c.Rebased == 0 && s.Waiting("script") == 0, "unsynced: the host's results are dropped and counted as unsynced, never as late or drift (" + c.Report() + ")");
+        // the next save with a table pairs again
+        v = h.NewEpoch("1");
+        Decisions.DecodeEpoch(v, out e, out ns, out loads, out t, out cut);
+        s.Announce(e, ns, t, cut, true, false, Decisions.EpochUnknown(v)); s.Loaded();
+        h.Decide("script", "a", "z", 4); Fed(h, s, 4);
+        a = s.Ask("script", "a", false, 0, 4.5);
+        Check(!s.Unsynced && a.Verdict == DecisionVerdict.Use && a.Value == "z" && a.Occ == h.Occurrences("script", "a") - 1, "a save with a table: in step again (" + a.Verdict + " " + a.Value + " #" + a.Occ + ")");
+        // a cancelled load of an unknown-table save leaves the copy as it was
+        v = h.NewEpochFor(null, "1");
+        Decisions.DecodeEpoch(v, out e, out ns, out loads, out t, out cut);
+        s.Announce(e, ns, t, cut, true, false, true); s.CancelLoad();
+        Check(!s.Unsynced, "an unknown-table save that is not loaded changes nothing");
+        // the host keeps at most MaxSaveTables tables
+        var h2 = new DecisionHost();
+        for (int i = 0; i < DecisionHost.MaxSaveTables + 3; i++) h2.NoteSave("s" + i, h2.Table());
+        Check(h2.SavedTable("s0") == null && h2.SavedTable("s" + (DecisionHost.MaxSaveTables + 2)) != null, "the host keeps the newest " + DecisionHost.MaxSaveTables + " save tables");
+        s.Forget();
+        Check(!s.Unsynced, "Forget clears unsynced");
+
+        // wiring: every older save the host sends goes through the save's own table
+        string root = System.IO.Directory.GetCurrentDirectory();
+        while (root != null && !System.IO.File.Exists(System.IO.Path.Combine(root, "AGENTS.md"))) root = System.IO.Path.GetDirectoryName(root);
+        if (root == null) { Check(false, "no repository folder"); return; }
+        string src = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "src/Session.cs"));
+        Check(src.Contains("SendSaveFile(new FileInfo(path), only, true)") && src.Contains("SendSaveFile(new FileInfo(_readyPath), only, true)") && src.Contains("SendSaveFile(new FileInfo(_partsLastPath), only, true)")
+            && src.Contains("SendSaveFile(new FileInfo(path), null, true)") && src.Contains("DecideEpochForSave(to, DecideTableFor(") && src.Contains("DecideNoteSave(path, table)")
+            && src.Contains("Decisions.EpochUnknown(m.Values)"), "fallback, ready, arrival and parts resends are sent as older saves; co-op saves note their table; the joined copy reads 'unknown'");
     }
 
     static void SeqCheck()
@@ -418,7 +490,7 @@ static class DecisionsTest {
             foreach (string d in host.Domains)
             {
                 var hc_ = host.Counters(d); var c = store.Counters(d); int l; lost.TryGetValue(d, out l);
-                int sum = c.Used + c.LateSame + c.LateDiffers + c.LateUnseen + c.HostSkipped + c.Expired + c.Evicted + c.Stale + c.Dup + store.Waiting(d) + l;
+                int sum = c.Used + c.LateSame + c.LateDiffers + c.LateUnseen + c.HostSkipped + c.Expired + c.Evicted + c.Stale + c.Dup + c.Unsynced + store.Waiting(d) + l;
                 if (hc_.Sent != sum) { fail = "ledger: " + d + " sent " + hc_.Sent + " but " + sum + " accounted (" + c.Report() + ", lost " + l + ", waiting " + store.Waiting(d) + ")"; break; }
             }
         coverage = "uses " + uses + " own " + owns + " holds " + holds + " cuts " + cuts + " loads " + loads + " hostLoads " + hostLoads + " drifts " + drifts;

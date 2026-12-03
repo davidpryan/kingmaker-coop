@@ -1364,7 +1364,7 @@ namespace KingmakerCoop
             var only = new HashSet<int>(_partsResend.Where(id => _connToPlayer.Values.Any(p => p.Id == id)));
             _partsResend.Clear();
             if (only.Count == 0) return;
-            if (_partsLastPath != null && File.Exists(_partsLastPath)) { SendSaveFile(new FileInfo(_partsLastPath), only); return; }
+            if (_partsLastPath != null && File.Exists(_partsLastPath)) { SendSaveFile(new FileInfo(_partsLastPath), only, true); return; }
             foreach (int id in only) _needSave.Add(id);
             _newcomerWaiting = true;
             RequestHandoff("a player could not rebuild the save from its parts and the file is gone");
@@ -2449,7 +2449,7 @@ namespace KingmakerCoop
                 string path = FallbackSavePath(out why);
                 if (path == null) { SaveNotice = "No save files found in " + _game.SaveFolder; _game.Log("Co-op: " + SaveNotice); return; }
                 _game.Log("Co-op: sending " + why + ": " + Path.GetFileName(path) + ", only to " + string.Join(", ", only.Select(PlayerName).ToArray()));
-                SendSaveFile(new FileInfo(path), only);
+                SendSaveFile(new FileInfo(path), only, true);   // an older save: it goes with its own decision table, or none
             }
             catch (Exception ex) { SaveNotice = "Could not send save: " + ex.Message; }
         }
@@ -2459,6 +2459,10 @@ namespace KingmakerCoop
 
         /// <summary>Host: SendSaveFile, with the players' automatic load on or off (#396: the hand-over save is kept, not loaded).</summary>
         void SendSaveFileAs(FileInfo newest, HashSet<int> only, bool autoLoad)
+        /// <summary>Host only: send this save file to every joined player (or, #37, only to these), who load it automatically.
+        /// <paramref name="older"/>: the save was not made just now (a fallback, the save kept ready, the arrival save, a
+        /// resend); the host-decision epoch goes with the table kept when it was made, or says the table is unknown.</summary>
+        void SendSaveFile(FileInfo newest, HashSet<int> only = null, bool older = false)
         {
             try
             {
@@ -2501,6 +2505,8 @@ namespace KingmakerCoop
                 if (sendSize == 0) CloseSaveSource();
                 DecideEpochForSave(to);   // #433: before the save, on the game lane
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = sendSize, AutoLoad = autoLoad }));
+                DecideEpochForSave(to, DecideTableFor(newest.FullName, stamp, older));   // #433: before the save, on the game lane
+                _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = sendSize, AutoLoad = true }));
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveEnd }));
                 _game.Log("Sending save '" + newest.Name + "' (" + size + " bytes) to " + to.Count + " player(s)" + (to.Count < _connToPlayer.Count ? " of " + _connToPlayer.Count : ""));
                 if (partsLine != null) _game.Log(partsLine);
@@ -3517,10 +3523,39 @@ namespace KingmakerCoop
             NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Game, Text = Decisions.EpochTopic, Values = v }));
         }
 
-        /// <summary>Host: a save goes out for loading: a new epoch, announced to each player who loads it.</summary>
-        void DecideEpochForSave(List<int> to)
+        static string DecideSaveKey(string path, DateTime stamp)
         {
-            Dictionary<string, string> ep = DecideHost.NewEpoch("");
+            string full = path ?? "";
+            try { if (full != "") full = Path.GetFullPath(full); } catch (Exception) { }
+            return full + "|" + stamp.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// Host: the decision table that belongs to a save being sent. The table kept when that save was made (a co-op save,
+        /// the arrival save, an earlier send of the same file) wins; else a save made just now goes with the count now, and
+        /// an older one (<paramref name="older"/>) with none (null: unknown, so the joined copy does not drift on it).
+        /// </summary>
+        Dictionary<string, long> DecideTableFor(string path, DateTime stamp, bool older)
+        {
+            string key = DecideSaveKey(path, stamp);
+            Dictionary<string, long> t = DecideHost.SavedTable(key);
+            if (t == null && !older) { t = DecideHost.Table(); DecideHost.NoteSave(key, t); }
+            return t;
+        }
+
+        /// <summary>Host: note the decision table of a save file that was just written (or is about to be sent).</summary>
+        void DecideNoteSave(string path, Dictionary<string, long> table)
+        {
+            if (table == null || string.IsNullOrEmpty(path)) return;
+            try { if (File.Exists(path)) DecideHost.NoteSave(DecideSaveKey(path, File.GetLastWriteTimeUtc(path)), table); }
+            catch (Exception) { }
+        }
+
+        /// <summary>Host: a save goes out for loading: a new epoch, announced to each player who loads it, with that save's
+        /// own table (null: not known, said as such).</summary>
+        void DecideEpochForSave(List<int> to, Dictionary<string, long> table)
+        {
+            Dictionary<string, string> ep = DecideHost.NewEpochFor(table, "");
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
             {
                 if (!to.Contains(kv.Value.Id)) continue;
@@ -3528,7 +3563,7 @@ namespace KingmakerCoop
                 v["for"] = kv.Value.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 SendDecideEpoch(kv.Key, v, false);
             }
-            _game.Log("Co-op: host decisions: epoch " + DecideHost.Epoch + " goes with this save (" + to.Count + " player(s) load it)");
+            _game.Log("Co-op: host decisions: epoch " + DecideHost.Epoch + " goes with this save (" + to.Count + " player(s) load it)" + (table == null ? "; its table is not known (an older save), so the joined copy rolls its own until the next save with one" : ""));
         }
 
         void OnDecideMessage(Message m)
@@ -3544,7 +3579,7 @@ namespace KingmakerCoop
             if (!Decisions.DecodeEpoch(m.Values, out e, out next, out loads, out table, out cut)) { DecideStore.Counters("").Refused++; return; }
             bool welcome = m.Values.ContainsKey("w");
             bool willLoad = loads == "all" || loads == LocalId.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            DecideStore.Announce(e, next, table, cut, willLoad, welcome);
+            DecideStore.Announce(e, next, table, cut, willLoad, welcome, Decisions.EpochUnknown(m.Values));
             if (willLoad || welcome) _game.Log("Co-op: host decisions: the host's epoch " + e + (willLoad ? " comes with the save this copy is about to load" : " (joined; this copy is in " + DecideStore.Epoch + ")"));
         }
 
@@ -3583,7 +3618,7 @@ namespace KingmakerCoop
             }
             else
             {
-                parts.Add("joined epoch " + DecideStore.Epoch + (DecideStore.PendingEpoch >= 0 ? " (loading " + DecideStore.PendingEpoch + ")" : "") + ", waiting " + DecideStore.Waiting(null));
+                parts.Add("joined epoch " + DecideStore.Epoch + (DecideStore.PendingEpoch >= 0 ? " (loading " + DecideStore.PendingEpoch + ")" : "") + (DecideStore.Unsynced ? " (no table: rolls own)" : "") + ", waiting " + DecideStore.Waiting(null));
                 foreach (string dom in DecideStore.Domains.OrderBy(x => x, StringComparer.Ordinal)) if (domain == null || dom == domain) parts.Add((dom == "" ? "link" : dom) + ": " + DecideStore.Counters(dom).Report());
             }
             if (domain != null && parts.Count == 1) parts.Add(domain + ": " + new DecisionCounters().Report());
@@ -4690,6 +4725,7 @@ namespace KingmakerCoop
 
         bool _travelDue, _travelSaid, _travelFollowSent;
         double _travelBlocked, _travelSeenAt = -1000;
+        Dictionary<string, long> _arrivalTable;
         string _followPoint, _followArea;
         double _followUntil;
 
@@ -4705,6 +4741,7 @@ namespace KingmakerCoop
             if (_handoff == Handoff.Idle) return;   // no save is due (nobody joined, or automatic saves are off: RequestHandoff did nothing)
             if (_travelSaid) TravelSay("", null, null);   // a line about the previous arrival
             _travelDue = true; _travelSaid = false; _travelFollowSent = false; _travelBlocked = 0; _travelSeenAt = _now;
+            _arrivalTable = DecideHost != null ? DecideHost.Table() : null;   // the arrival save's decision table (made in the loading screen)
         }
 
         /// <summary>Host: the travel save is under way or sent (or nobody is left to send it to): nothing more to wait for.</summary>
@@ -4740,7 +4777,8 @@ namespace KingmakerCoop
             string path = null;
             try { path = tg.ArrivalSavePath; } catch (Exception ex) { _game.Log("Co-op: the save made on arrival could not be looked up: " + ex.Message); }
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
-            SendSaveFile(new FileInfo(path));
+            if (_arrivalTable != null) { DecideNoteSave(path, _arrivalTable); _arrivalTable = null; }   // made in the loading screen
+            SendSaveFile(new FileInfo(path), null, true);
             if (_saveQueue.Count == 0) return false;   // could not be read: a fresh one as before
             _game.Log("Co-op: the party travelled; sending the save made in the loading screen on arrival (" + Path.GetFileName(path) + ", " + (int)(_now - _travelSeenAt) + " s after arriving)"
                 + (evenIfOld ? ": the game will not save now (combat, conversation or cutscene)" : ", no second save needed"));
@@ -7436,19 +7474,24 @@ namespace KingmakerCoop
         void RecoverSaveStarted()
         {
             _savingStory = _game is IRecoverGame ? StoryPart(SafeDigest()) : null;
+            _savingTable = DecideHost != null ? DecideHost.Table() : null;   // the decision table as it is in this save
         }
+        Dictionary<string, long> _savingTable;
 
         /// <summary>Host: a co-op save has been written; it is the one kept ready from now on.</summary>
         void RecoverSaveFinished()
         {
             var rg = _game as IRecoverGame;
             Dictionary<string, string> story = _savingStory;
-            _savingStory = null;
+            Dictionary<string, long> table = _savingTable;
+            _savingStory = null; _savingTable = null;
             if (ReadySaveMinutes > 0) _readyDueAt = _now + ReadySaveMinutes * 60;
-            if (rg == null || story == null) return;
+            if (rg == null) return;
             string path = null;
             try { path = rg.LastCoopSavePath; } catch (Exception) { }
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+            DecideNoteSave(path, table);
+            if (story == null) return;
             _readyPath = path; _readyStory = story; _readyAt = _now; _readySkipSaid = false;
         }
 
@@ -7542,7 +7585,7 @@ namespace KingmakerCoop
 #if COOP_MUT
             if (Mut.On("save_ready_to_all")) only = null;   // twin: everyone loads the ready save, not only the newcomer (#37)
 #endif
-            SendSaveFile(new FileInfo(_readyPath), only);
+            SendSaveFile(new FileInfo(_readyPath), only, true);   // made minutes ago: its own decision table
             if (_saveQueue.Count == 0) return false;   // could not be read: make a fresh one as before
             ReadySavesSent++;
             _digestUrgent = true;

@@ -123,6 +123,12 @@ not pair anything.
 - A joined copy holds the host's game messages while it writes its own save (#381, `ClientHoldsNow`,
   src/Session.cs:1647). `host.decide` should be **exempt**: the store is game-free data and touches no game state,
   so taking it in during a save is safe, and it avoids late results right after the save.
+- **Older saves** (a fallback when the game will not save, the save kept ready, the arrival save, a resend): the
+  table that goes with the epoch is the one kept when that save was made (`DecisionHost.NoteSave`, keyed by file and
+  write time; co-op saves note it when they start), never the host's count now, which would put the joined copy ahead
+  by every event since the save. When no table was kept, the epoch says `u` (unknown) and carries none; the copy that
+  loads it is `Unsynced`: it rolls its own for every event at once and drops the host's results (counted `unsynced`,
+  not as late or drift) until a save with a table is loaded.
 - On a joined copy's `LoadSave`, the store drops everything older than the loaded epoch. This also fixes the
   scriptroll and pit leftovers noted in the survey.
 
