@@ -723,6 +723,11 @@ namespace KingmakerCoop
             // LevelUpController.Commit() is the level-up window's "done" (CharacterBuildController.Commit calls it).
             // Prefix: Commit's ApplyLevelup empties LevelUpActions, so the plan must be read before it runs.
             Hook(harmony, "level-ups (a client's level-up will be replaced by the host's save)", typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), "Commit", new Type[0], "LevelUpCommitPrefix", false, "LevelUpCommitPostfix");
+            // #430 step 3: the level-up window's opening (the event handler). Its JToken parameter is from Newtonsoft.Json,
+            // which the build does not reference: it is looked up by name (the hook scanner reads `Type x = Type.GetType("...")`).
+            Type jtoken = Type.GetType("Newtonsoft.Json.Linq.JToken, Newtonsoft.Json");
+            Hook(harmony, "level-up check (a joined player could open the level-up window for a level-up the host refuses)", typeof(Kingmaker.UI.LevelUp.CharacterBuildController), "HandleLevelUpStart",
+                new[] { typeof(Kingmaker.UnitLogic.UnitDescriptor), jtoken, typeof(Action), typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState.CharBuildMode) }, "LevelCheckPrefix");
 #endif
 #if !COOP_STUBS
             // World map: the clicks a player's travel ends in. On a client they are cancelled and sent to the host,
@@ -1970,6 +1975,12 @@ namespace KingmakerCoop
         static void LevelUpCommitPrefix(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController __instance)
         {
             try { Main.Bridge.BeforeLevelUpCommit(__instance); } catch (Exception ex) { Main.Bridge.Log("Level-up hook failed: " + ex); }
+        }
+
+        // Real parameter names: CharacterBuildController.HandleLevelUpStart(UnitDescriptor unit, JToken unitJson, Action onSuccess, CharBuildMode mode).
+        static bool LevelCheckPrefix(Kingmaker.UnitLogic.UnitDescriptor unit, Kingmaker.UnitLogic.Class.LevelUp.LevelUpState.CharBuildMode mode)
+        {
+            try { return Main.Bridge.BeforeLevelUpWindow(unit, mode); } catch (Exception ex) { Main.Bridge.Log("Level-up check hook failed: " + ex); return true; }
         }
 
         static void LevelUpCommitPostfix(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController __instance)
