@@ -52,7 +52,10 @@ static class AreadecideTest {
         string other = Areadecide.Subject(Areadecide.AreaKey("g", "h1", 5, 5), "u2");
         DecisionAnswer b = store.Ask(Areadecide.Domain, other, true, Areadecide.WaitSeconds, 1.0);
         Check(b.Verdict == DecisionVerdict.Hold, "no result yet for another unit: held (it stays outside this tick)");
-        DecisionAnswer c = store.Ask(Areadecide.Domain, other, true, Areadecide.WaitSeconds, 1.0 + Areadecide.WaitSeconds + 0.1);
+        // The site asks every tick while it holds (since #486 a hold whose site stopped asking for longer than the wait starts afresh).
+        DecisionAnswer c = b;
+        for (double at = 1.0 + 0.25; c.Verdict == DecisionVerdict.Hold && at <= 1.0 + Areadecide.WaitSeconds + 0.5; at += 0.25)
+            c = store.Ask(Areadecide.Domain, other, true, Areadecide.WaitSeconds, at);
         Check(c.Verdict == DecisionVerdict.RollOwn, "after the wait it rolls its own");
         store.Own(Areadecide.Domain, other, c.Occ, Areadecide.Value(true));
         host.Decide(Areadecide.Domain, other, Areadecide.Value(false), 3);
