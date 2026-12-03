@@ -32,6 +32,9 @@ namespace KingmakerCoop
     // host-decided order: the host runs and sends it, joined copies cancel their own (Orderorigin.Route). Confusion's
     // narrow rule (#428, Confuse.HostDecides) is the subset of this for confusion; it stays as the fallback while
     // "orderhost" is off or the facts cannot be read.
+    // Step 4 (same switch): an order made inside ActionList.Run or by a cutscene command (UnitCommand.Cutscene) is the
+    // host's for every unit (#444: a background cutscene's move for player 2's character was cancelled on the host and
+    // CommandMoveUnit.IsFinished then saw it as done, so the scene went on without it).
     public partial class GameBridge
     {
         /// <summary>From the hooks (Main.cs): enter or leave a scope. Never throws.</summary>
@@ -89,7 +92,8 @@ namespace KingmakerCoop
         /// <summary>The rows of the design's table switched on now (steps 3-6).</summary>
         static RouteSwitches OrderRouteSwitches()
         {
-            return new RouteSwitches { HostControlLost = OrderHostOn };
+            bool host = OrderHostOn;
+            return new RouteSwitches { HostControlLost = host, HostScripts = host };
         }
 
         /// <summary>
@@ -101,7 +105,7 @@ namespace KingmakerCoop
         {
             tag = null; route = OrderRoute.AsToday;
             RouteSwitches switches = OrderRouteSwitches();
-            if (!OrderOriginOn && !switches.HostControlLost) return;
+            if (!OrderOriginOn && !switches.HostControlLost && !switches.HostScripts) return;
 #if !COOP_STUBS
             try
             {
@@ -116,9 +120,36 @@ namespace KingmakerCoop
 #endif
         }
 
+        /// <summary>
+        /// Bot: "script-move &lt;member&gt; &lt;dx&gt; &lt;dz&gt;": a move for any party member (another player's too) given inside the
+        /// script scope, as a story script's RunCommand would give it (design #436 step 4). It checks the routing, not
+        /// the ActionList hook itself.
+        /// </summary>
+        string OrderoriginScriptMove(string[] w)
+        {
+#if !COOP_STUBS
+            if (w.Length < 2) return "fail: script-move <member> [dx] [dz]";
+            if (!InGame) return "fail: not in a game";
+            UnitEntityData unit = BotUnit(w[1]);
+            if (unit == null) return "fail: no party member '" + w[1] + "'";
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            float dx = 0, dz = 0;
+            if (w.Length > 2) float.TryParse(w[2], System.Globalization.NumberStyles.Float, inv, out dx);
+            if (w.Length > 3) float.TryParse(w[3], System.Globalization.NumberStyles.Float, inv, out dz);
+            Vector3 target = unit.Position + new Vector3(dx, 0, dz);
+            OrderScopes.Enter(OrderScopes.Kind.Script);
+            try { unit.Commands.Run(new Kingmaker.UnitLogic.Commands.UnitMoveTo(target, 0.3f)); }
+            finally { OrderScopes.Exit(OrderScopes.Kind.Script); }
+            return "ok: " + unit.CharacterName + " given a script move to " + target.x.ToString("0.0", inv) + "," + target.z.ToString("0.0", inv);
+#else
+            return "fail: not in the stand-in build";
+#endif
+        }
+
         /// <summary>Bot: "order-origins [no-unknown] [clear]" (party members' orders classified on this copy).</summary>
         string OrderoriginBotAction(string[] w)
         {
+            if (w.Length > 0 && w[0] == "script-move") return OrderoriginScriptMove(w);
             if (w.Length == 0 || w[0] != "order-origins") return null;
             bool noUnknown = false, clear = false;
             for (int i = 1; i < w.Length; i++)

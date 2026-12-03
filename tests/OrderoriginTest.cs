@@ -144,6 +144,13 @@ static class OrderoriginTest {
         Check(R(confusedAi, false, on) == OrderRoute.AsToday, "non-party units: the host's already, not routed");
         Check(R(new OrderFacts { Remote = true, Confused = true, NotDirectlyControllable = true }, true, on) == OrderRoute.AsToday, "a replayed order is never routed");
         Check(R(new OrderFacts { HostDecidedType = true, Panicked = true }, true, on) == OrderRoute.AsToday, "a host-decided kind: today's rule already makes it the host's");
+        var scripts = new RouteSwitches { HostControlLost = true, HostScripts = true };
+        Check(R(new OrderFacts { InScript = true }, true, on) == OrderRoute.AsToday, "step 4 off: a script's order follows today's rule");
+        Check(R(new OrderFacts { InScript = true }, true, scripts) == OrderRoute.HostDecides, "S1: an ActionList's RunCommand for P2's character is the host's");
+        Check(R(new OrderFacts { Cutscene = true }, true, scripts) == OrderRoute.HostDecides, "S2 (#444): a background cutscene's move for P2's character is the host's");
+        Check(R(new OrderFacts { InScript = true, CreatedByPlayer = true, InClickScope = true }, true, scripts) == OrderRoute.HostDecides, "a script run by a click (a lever's action list) is the host's, not the clicker's");
+        Check(R(new OrderFacts { Cutscene = true }, false, scripts) == OrderRoute.AsToday, "a script's order for an NPC: the host's already");
+        Check(R(new OrderFacts { InScript = true, Remote = true }, true, scripts) == OrderRoute.AsToday, "the host's script order replayed on a joined copy runs (remote)");
         var info = FeatureSwitches.Find(FeatureSwitches.OrderHost);
         Check(info != null && info.OptIn && !FeatureSwitches.On(FeatureSwitches.OrderHost) && info.Side == "both" && FeatureSwitches.BothCopies.Contains(FeatureSwitches.OrderHost), "switch 'orderhost': opt-in, off by default, both copies, in BothCopies");
     }

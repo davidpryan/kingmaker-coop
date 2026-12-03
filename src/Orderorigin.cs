@@ -72,13 +72,15 @@ namespace KingmakerCoop
     {
         /// <summary>Step 3 ("orderhost"): the game's orders for a party member whose control the rules took away.</summary>
         public bool HostControlLost;
+        /// <summary>Step 4 ("orderhost"): orders a story script (ActionList) or a cutscene command gives a party member.</summary>
+        public bool HostScripts;
     }
 
     public static class Orderorigin
     {
         /// <summary>
         /// Design section 3, the rows built so far. Only party members are routed: everything else is the host's
-        /// already. Rows: step 3, GameAi with control lost -> host.
+        /// already. Rows: step 3, GameAi with control lost -> host; step 4, Script -> host.
         /// </summary>
         public static OrderRoute Route(OrderOrigin origin, OrderFacts f, bool isParty, RouteSwitches s)
         {
@@ -87,6 +89,8 @@ namespace KingmakerCoop
             if (Mut.On("route_ai_any")) { if (s.HostControlLost && origin == OrderOrigin.GameAi) return OrderRoute.HostDecides; }
 #endif
             if (s.HostControlLost && origin == OrderOrigin.GameAi && ControlLost(f)) return OrderRoute.HostDecides;
+            // Step 4: a story script's or a background cutscene's order is the host's, like an area change (#371) (#444).
+            if (s.HostScripts && origin == OrderOrigin.Script) return OrderRoute.HostDecides;
             return OrderRoute.AsToday;
         }
 

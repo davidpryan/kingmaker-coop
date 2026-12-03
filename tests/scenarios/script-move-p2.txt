@@ -1,0 +1,25 @@
+# Scenario: script-move-p2 (design #436 step 4, #444) - a story script's move for player 2's character is the host's
+#   with switch "orderhost": the host runs it and sends it, the joined copy cancels its own.
+# features: orderorigin, orderhost
+# Needs: any save, party of two or more, normal mode, out of combat, both bots running.
+# Passing: every step PASS. The host's last-order for the member reads "UnitMoveTo [script]: host decides: run and
+#   sent"; the joined copy's "UnitMoveTo [script]: cancelled here: the host decides this" (its own script move) and
+#   "from another player: Move" (the host's). "script-move" gives the move inside the mod's script scope, as an
+#   ActionList's RunCommand would; whether real scripts are seen as scripts is in the "order-origins" lines of other runs.
+H feature orderhost on
+C feature orderhost on
+H pick mover 0|any
+H assign {mover} C
+wait 2
+H script-move {mover} 3 0
+C script-move {mover} 3 0
+wait 4
+H last-order {mover} expect [script]: host decides
+C last-order {mover} expect [script]: cancelled here
+H order-origins
+C order-origins
+expect-instep 30
+always H assign {mover} {mover.owner}
+always H feature orderhost off
+always C feature orderhost off
+always H cleanup
