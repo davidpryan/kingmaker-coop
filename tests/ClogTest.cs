@@ -100,6 +100,13 @@ static class ClogTest {
         Check(Clog.Line(new ClogEntry { Kind = Clog.Attack, From = "x", To = "y", Roll = 3, Bonus = 1, Against = 12, Result = "miss" }, "", null) == "Someone misses someone (3+1=4 vs AC 12) - on the host", "a unit this copy does not know is 'someone'");
         Check(Clog.Line(new ClogEntry { Kind = Clog.Skill, Roll = 9, Bonus = 11, Against = 18, Result = "pass", Stat = "SkillLoreNature" }, "Linzi", "") == "Linzi: Lore Nature 9+11=20 vs DC 18, passed - on the host", "a passed check, a two-word skill");
         Check(Clog.StatName("SkillUseMagicDevice") == "Use Magic Device" && Clog.StatName("Fortitude") == "Fortitude" && Clog.StatName("SaveWill") == "Will" && Clog.StatName("") == "Check" && Clog.StatName("Skill") == "Skill", "skill and save names are made readable");
+        var conc = new ClogEntry { Kind = Clog.Concentration, From = "linzi-id", Roll = 4, Bonus = 7, Against = 17, Result = "fail", Stat = "MagicMissile" };
+        Check(Clog.Line(conc, "Linzi", "") == "Linzi: concentration 4+7=11 vs DC 17, failed: Magic Missile is lost - on the host", "#324 item 3: a failed concentration check names the lost spell (" + Clog.Line(conc, "Linzi", "") + ")");
+        conc.Result = "pass"; conc.Roll = 15;
+        Check(Clog.Line(conc, "Linzi", "") == "Linzi: concentration 15+7=22 vs DC 17, passed - on the host", "a passed one");
+        int sk;
+        var back = Clog.Decode(Clog.Encode(new List<ClogEntry> { conc }), out sk);
+        Check(sk == 0 && back.Count == 1 && back[0].Kind == Clog.Concentration && back[0].Stat == "MagicMissile" && back[0].Against == 17, "a concentration entry survives the batch");
         Check(Clog.Line(new ClogEntry { Kind = 'Z' }, "a", "b") == null && Clog.Line(null, "a", "b") == null, "an unknown kind has no line");
         Check(s.All(e => Clog.Line(e, "A", "B").EndsWith(Clog.Suffix, StringComparison.Ordinal)), "every line says it is the host's");
     }

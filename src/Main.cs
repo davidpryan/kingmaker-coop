@@ -329,6 +329,15 @@ namespace KingmakerCoop
         static void InstallArealistHooks(HarmonyInstance harmony)
         {
             Hook(harmony, "who is inside area effects (each copy will decide from its own positions)", typeof(AreaEffectEntityData), "ShouldUnitBeInside", new[] { typeof(UnitEntityData) }, "NothingPrefix", false, "AreaInsidePostfix");
+        /// Thread "fizzle" (#324 item 3, switch "fizzlehost", opt-in), checked in 2.1.7b: UnitUseAbility.
+        /// MakeConcentrationCheck(RuleDealDamage damage) (public) and MakeConcentrationCheckIfCastingIsDifficult()
+        /// (private). The prefixes skip them on a joined copy only, with the switch on: the host's result is used.
+        /// </summary>
+        static void InstallFizzleHooks(HarmonyInstance harmony)
+        {
+            Type cast = typeof(Kingmaker.UnitLogic.Commands.UnitUseAbility);
+            Hook(harmony, "concentration while casting (each copy will roll its own)", cast, "MakeConcentrationCheck", new[] { typeof(RuleDealDamage) }, "FizzleCheckPrefix");
+            Hook(harmony, "concentration for a difficult cast (each copy will roll its own)", cast, "MakeConcentrationCheckIfCastingIsDifficult", new Type[0], "FizzleDifficultPrefix");
         }
 
         static void InstallPitHooks(HarmonyInstance harmony)
@@ -724,6 +733,7 @@ namespace KingmakerCoop
             Safely("InstallDlcimportHooks", () => InstallDlcimportHooks(harmony));   // issue #374
             Safely("InstallAreadecideHooks", () => InstallAreadecideHooks(harmony));
             Safely("InstallArealistHooks", () => InstallArealistHooks(harmony));
+            Safely("InstallFizzleHooks", () => InstallFizzleHooks(harmony));   // #324 item 3
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
             Safely("InstallScriptrollHooks", () => InstallScriptrollHooks(harmony));
@@ -2717,6 +2727,15 @@ namespace KingmakerCoop
         static void AreaInsidePostfix(AreaEffectEntityData __instance, UnitEntityData unit, ref bool __result)
         {
             try { if (Main.Bridge != null) __result = Main.Bridge.AreaInside(__instance, unit, __result); } catch (Exception) { }
+        // Thread "fizzle" (#324 item 3). Real parameter name: MakeConcentrationCheck(RuleDealDamage damage).
+        static bool FizzleCheckPrefix()
+        {
+            try { return GameBridge.FizzleAllowOwnCheck(); } catch (Exception) { return true; }
+        }
+
+        static bool FizzleDifficultPrefix()
+        {
+            try { return GameBridge.FizzleAllowOwnCheck(); } catch (Exception) { return true; }
         }
 
         // Thread "pit" (#262). Real parameter names: TickOnUnit(UnitEntityData unit); ReflexCheck / TryClimbOut(UnitPartInPit unitInPit).

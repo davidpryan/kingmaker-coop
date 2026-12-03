@@ -272,6 +272,7 @@ namespace KingmakerCoop
             try { FeedbackLinesTick(); } catch (Exception ex) { Once("feedback-lines-tick", "Co-op: a line waiting for the screen was not shown: " + ex.Message); }   // #160
             try { SpellprepTick(session); } catch (Exception ex) { Once("spellprep-tick", "Co-op: spellprep: your prepared spells are not sent to the host: " + ex.Message); }   // thread "spellprep" (#198)
             try { CastfixTick(session); } catch (Exception ex) { Once("castfix-tick", "Co-op: casting: the watcher for the host's ability uses and spell slots failed: " + ex.Message); }   // thread "castfix" (#208)
+            try { FizzleTick(session); } catch (Exception ex) { Once("fizzle-tick", "Co-op: lost spells from the host: " + ex.Message); }   // thread "fizzle" (#324 item 3)
             try { ClogTick(session); } catch (Exception ex) { Once("clog-tick", "Co-op: clog: the host's results are not sent to the others' combat log: " + ex.Message); }   // thread "clog" (#91)
             try { BotsavesTick(session, dt); } catch (Exception ex) { Once("botsaves-tick", "Co-op: test bot: the game-save and burst steps failed: " + ex.Message); }   // #354 F: nothing unless the bot asked
             Framecost.Lap(FcNotices, ref _fc);   // #156: the notice lines have their own slot
@@ -944,6 +945,7 @@ namespace KingmakerCoop
                     }
                 }
 
+                CombatcheckLeave(unit, s.UnitId, s.InCombat);   // #324 item 2, report only: this copy left a fight the host is still in
                 if (s.InCombat && !unit.IsInCombat)
                 {
                     unit.JoinCombat();
@@ -1831,6 +1833,7 @@ namespace KingmakerCoop
             if (CastfixMessage(topic, v, fromPlayer)) return;   // thread "castfix" (#208)
             if (AbilMessage(topic, v, fromPlayer)) return;   // thread "abil" (#219)
             if (DoorMessage(topic, v, fromPlayer)) return;   // thread "door" (#220)
+            if (FizzleMessage(topic, v, fromPlayer)) return;   // thread "fizzle" (#324 item 3)
             if (ConfuseMessage(topic, v, fromPlayer)) return;   // thread "confuse" (#218 step 2)
             if (PitMessage(topic, v, fromPlayer)) return;   // thread "pit" (#262)
             if (BuffparamsMessage(topic, v, fromPlayer)) return;   // #366
@@ -2880,6 +2883,7 @@ namespace KingmakerCoop
             { string copyitem = CopyitemBotAction(w, session); if (copyitem != null) return copyitem; }   // thread "copyitem" (#90)
             { string castfix = CastfixBotAction(w, session); if (castfix != null) return castfix; }   // thread "castfix" (#208)
             { string castcheck = CastcheckBotAction(w, session); if (castcheck != null) return castcheck; }   // thread "castcheck" (#89)
+            { string fizzle = FizzleBotAction(w, session); if (fizzle != null) return fizzle; }   // thread "fizzle" (#324 item 3)
             { string combatcheck = CombatcheckBotAction(w, session); if (combatcheck != null) return combatcheck; }   // thread "combatcheck" (#368, #324, #216)
             { string clog = ClogBotAction(w, session); if (clog != null) return clog; }   // thread "clog" (#91)
             { string logfile = LogfileBotAction(w); if (logfile != null) return logfile; }   // thread "logfile" (#153)
