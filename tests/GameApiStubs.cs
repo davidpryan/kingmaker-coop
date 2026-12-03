@@ -80,7 +80,7 @@ namespace Kingmaker.Blueprints.Root { using Kingmaker.DialogSystem.Blueprints; p
 namespace Kingmaker.RuleSystem.Rules.Damage { public class RuleDealDamage { } }
 namespace Kingmaker.UnitLogic.Buffs.Blueprints { public class BlueprintBuff : Kingmaker.Blueprints.BlueprintScriptableObject { } }
 namespace Kingmaker.UnitLogic.Buffs { using Kingmaker.UnitLogic.Buffs.Blueprints; using Kingmaker.EntitySystem.Entities;
-    public class Buff { public BlueprintBuff Blueprint; public TimeSpan EndTime; public void Remove() { } }
+    public class Buff { public BlueprintBuff Blueprint; public TimeSpan EndTime; public TimeSpan TimeLeft { get { return TimeSpan.Zero; } } public bool IsPermanent { get { return false; } } public void RemoveAfterDelay(TimeSpan delay) { } public void Remove() { } }
     public class BuffCollection { public IEnumerable<Buff> Enumerable; public Buff AddBuff(BlueprintBuff b, UnitEntityData caster, TimeSpan? duration, object abilityParams = null) { return null; } } }
 namespace Kingmaker.Blueprints.Area { public class BlueprintArea : BlueprintScriptableObject { } }
 namespace Kingmaker.View.MapObjects { public class MapObjectView : UnityEngine.MonoBehaviour { } public class InteractionComponent : UnityEngine.MonoBehaviour { } public class LootComponent : InteractionComponent { public Kingmaker.Items.ItemsCollection Loot; } }

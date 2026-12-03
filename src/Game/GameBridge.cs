@@ -1249,6 +1249,7 @@ namespace KingmakerCoop
             var localBuffs = new Dictionary<string, Buff>();
             foreach (Buff buff in unit.Descriptor.Buffs.Enumerable) if (!SkipBuff(buff.Blueprint)) localBuffs[buff.Blueprint.AssetGuid] = buff;
             if (AiOnlyBuffNote != null && !_aiNoteLogged) { _aiNoteLogged = true; Log(AiOnlyBuffNote); }
+            BuffendsMatch(unit, s.UnitId, hostBuffs, localBuffs);   // #324 item 1: a buff both have ends when the host's does (opt-in "buffends")
 
             foreach (var kv in hostBuffs)
             {
