@@ -2,6 +2,23 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-12-02 (19:20–20:00) — 0.9.2: player orders, level-up check, requests, attack rolls, changes-only snapshots, Windows
+
+**Merged** (fake-game tests only, none has run in the game): order origin steps 3–7 (#477 orderhost for characters
+the rules took over, #482 script and cutscene orders, #492 charge and touch follow-ups, #498 owneraway default-on:
+the host fights for an away player (#378), #500 summonowner (#445)); client requests steps 3–4 (#480 level-up check
+before the window opens, #493 the state check skips keys a pending request will change, #499 tracked requests with
+`req.ack`); #497 host attack rolls (`attackhost`) and the visible hold (`visiblehold`); #501 changes-only snapshots
+(`snapdelta`, 10 B/unit against 286 in the fake game) and paced script units; #485 Windows installer (never run on
+Windows); #487 setup guide; #494 everything player 2 must change, listed at join; #496 lobby search for non-friends
+(#327); #495 log-seen skips the bot's own lines.
+
+**Merge repairs by hand:** one BothCopies list (eleven switches: motion, attackhost, orderhost, summonowner added);
+one OrderHost entry; click-feel and local-refuse read the new `hostDecides`; WinInstall.cs back in the test command.
+
+Tests: merged tree, full suite (AGENTS.md command): 4963 ok, 0 failed; `tools/build-mcs.sh` ends `coretypes: ok`; stub
+build compiles; hook inventory 185/185 hooks, 47/47 rule hooks, 56/56 lookups.
+
 ## 2026-12-02 (18:20–19:30) — 0.9.1: eighteen pull requests merged; 0.9.0 confirmed in the game
 
 **Game run on 0.9.0** (`check90`, 201 passed, 1 failed): player 2's mod time in crowds of 46–158 units is now
