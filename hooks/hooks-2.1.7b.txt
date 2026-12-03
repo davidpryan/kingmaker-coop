@@ -2,7 +2,7 @@
 # Made by tools/hook-inventory (do not edit by hand). At load the mod compares each line with the running game.
 format	1
 game	2.1.7b
-made	2026-12-02 by tools/hook-inventory
+made	2026-12-03 by tools/hook-inventory
 il	normalized: opcodes, operands that are tokens written as the names they stand for, locals; SHA-1, first 16 hex digits
 asm	Assembly-CSharp	3e9e31ac-0a2a-4a4f-aaff-18be5a4ce5be
 asm	UnityEngine.CoreModule	85e95b79-8863-453b-88e0-49d814b8d0cb
