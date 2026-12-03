@@ -17,7 +17,8 @@ namespace KingmakerCoop
     // queued and made by SpawnpaceTick in the bridge's own frame: at most Spawnpace.MaxPerFrame per frame and none
     // after Spawnpace.BudgetMs (at least one per frame). Each is checked again when it is made (already here, another
     // area, loading), as the immediate path checked when the message came. Units from level scripts (part
-    // "scriptunits") keep their own step-by-step pairing and are not paced here.
+    // "scriptunits") keep their own step-by-step pairing and queue; with this switch on, ScriptMatch.Step hands out at
+    // most Spawnpace.MaxPerFrame of them to make per frame (the rest wait in its list, and may still be paired).
     //
     // Bot: "spawnpace" (the counters). Game members used: none beyond those MakeHostUnit, InGame and AreaId already use.
     public partial class GameBridge

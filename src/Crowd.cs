@@ -173,6 +173,8 @@ namespace KingmakerCoop
             public long Frames, FramesOver4, FramesOver16, WorstFrameTicks, SnapCalls, SnapTicks;
             public double FrameMsTotal;
             public long TicksPerSecond = 1;
+            /// <summary>#26: the snapshot-delta counters of this copy (switch "snapdelta"), "" when none were sent or received.</summary>
+            public string Deltas = "";
 
             public static Sample Take(Session s, double now)
             {
@@ -189,6 +191,7 @@ namespace KingmakerCoop
                     x.CatchUpsAsked = s.CatchUpsAsked; x.CatchUpsApplied = s.CatchUpsApplied; x.CatchUpsFixed = s.CatchUpsFixed; x.CatchUpFallbacks = s.CatchUpFallbacks;
                     x.RepairsAsked = s.StoryRepairsAsked; x.RepairsApplied = s.StoryRepairsApplied; x.StoryResyncs = s.StoryResyncs;
                     x.SavesLoaded = s.SavesLoaded; x.OneSidedSaves = s.OneSidedSaves;
+                    if (x.Host ? s.SnapHost.Acks > 0 : s.SnapClient.Keys + s.SnapClient.Deltas > 0) x.Deltas = x.Host ? s.SnapHost.Stats() : s.SnapClient.Stats();
                 }
                 x.Frames = Framecost.Frames; x.FrameMsTotal = Framecost.AverageFrameMs * Framecost.Frames;
                 x.FramesOver4 = Framecost.FramesOver(4); x.FramesOver16 = Framecost.FramesOver(16); x.WorstFrameTicks = Framecost.WorstFrameTicks;
@@ -248,6 +251,7 @@ namespace KingmakerCoop
             sb.Append("; save repairs: in place ").Append(Up(a.RepairsApplied, b.RepairsApplied)).Append('/').Append(Up(a.RepairsAsked, b.RepairsAsked))
               .Append(", story saves ").Append(Up(a.StoryResyncs, b.StoryResyncs)).Append(", saves loaded ").Append(Up(a.SavesLoaded, b.SavesLoaded))
               .Append(", one-sided saves ").Append(Up(a.OneSidedSaves, b.OneSidedSaves));
+            if (b.Deltas != "") sb.Append("; snapshot deltas since the start: ").Append(b.Deltas);   // #26
             return sb.ToString();
         }
 

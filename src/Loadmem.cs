@@ -212,7 +212,7 @@ namespace KingmakerCoop
         /// Only the newest is ever applied, and none while this copy is not in a game; the host sends fresh ones after.</summary>
         public static bool Droppable(byte[] data)
         {
-            return data != null && data.Length > 0 && data[0] == (byte)MsgType.Snapshot;
+            return data != null && data.Length > 0 && (data[0] == (byte)MsgType.Snapshot || data[0] == (byte)MsgType.SnapDelta);   // #26: a delta too (the host sends a keyframe after the load)
         }
     }
 }

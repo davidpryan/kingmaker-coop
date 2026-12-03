@@ -1,0 +1,375 @@
+// Issue #26: snapshots as a baseline plus changes (src/Snapdelta.cs, switch "snapdelta"). The codec, the host's keyframe
+// rules, a fuzz that sends a changing fake-game world over a link with loss, reordering and delay in both directions and
+// holds every rebuilt frame to the host's whole snapshot of the same number, and a loopback session with 100 moving
+// units: bytes per unit and the joined copy's decode-and-rebuild time with whole snapshots and with deltas.
+// Not part of the mod. Build together with LoopbackTest.cs. TCP ports 12994-12995.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
+using KingmakerCoop;
+using KingmakerCoop.Net;
+
+static class SnapdeltaTest
+{
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; }
+    static string N(double v) { return v.ToString("0.0", CultureInfo.InvariantCulture); }
+
+    // ---------------------------------------------------------------- a changing world (the fake game's units)
+
+    sealed class Buff { public string Guid; public double End; }   // End: game seconds, or < 0 for permanent
+    sealed class Unit
+    {
+        public string Id, Bp, Faction;
+        public float X, Y, Z, VX, VZ;
+        public bool Moving, Dead, Final, InCombat, HasAttack, HasBuffs;
+        public int Damage;
+        public List<string> Attack = new List<string>();
+        public List<Buff> Buffs = new List<Buff>();
+        // thread "motion" (#452): 0 stand, 1 move to (MX, MZ), 2 engage EngageId
+        public int Intent; public float MX, MZ, Speed; public int Walk; public string EngageId;
+    }
+
+    sealed class World
+    {
+        public readonly Random R;
+        public readonly List<Unit> Units = new List<Unit>();
+        public double GameSeconds = 3600 * 100;
+        public string Area = "area-1";
+        public bool Paused, Quiet, Motion = true, Reorder = true;
+        int _made;
+        public World(int seed, int n) { R = new Random(seed); for (int i = 0; i < n; i++) Units.Add(NewUnit()); }
+        string G() { return "g" + R.Next(40).ToString("00") + new string('x', 30); }
+        Unit NewUnit()
+        {
+            var u = new Unit { Id = Guid.NewGuid().ToString() + "-" + (_made++), Bp = G(), Faction = G(), X = R.Next(100), Y = 1, Z = R.Next(100), Damage = R.Next(20) };
+            u.InCombat = R.NextDouble() < 0.5; u.HasAttack = u.InCombat; if (u.HasAttack) u.Attack.Add(G());
+            u.HasBuffs = R.NextDouble() < 0.6;
+            if (u.HasBuffs) for (int b = R.Next(4); b > 0; b--) u.Buffs.Add(new Buff { Guid = G(), End = R.NextDouble() < 0.3 ? -1 : GameSeconds + R.Next(5, 120) });
+            return u;
+        }
+        public void Step(double dt)
+        {
+            if (!Paused) GameSeconds += dt;
+            if (Quiet || Paused) { foreach (Unit u in Units) u.Moving = false; return; }
+            foreach (Unit u in Units)
+            {
+                if (R.NextDouble() < 0.1) { u.Moving = !u.Moving; double speed = R.NextDouble() < 0.2 ? R.NextDouble() * 0.06 : 1 + R.NextDouble() * 4; u.VX = (float)speed; u.VZ = (float)(R.NextDouble() - 0.5); }
+                if (u.Moving) { u.X += u.VX * (float)dt; u.Z += u.VZ * (float)dt; }
+                if (R.NextDouble() < 0.08) u.Damage += R.Next(1, 9);
+                if (R.NextDouble() < 0.01) { u.Dead = !u.Dead; u.Final = u.Dead && R.NextDouble() < 0.3; }
+                if (R.NextDouble() < 0.02) { u.InCombat = !u.InCombat; u.Faction = G(); }
+                if (R.NextDouble() < 0.02) { u.HasAttack = !u.HasAttack; u.Attack = u.HasAttack ? new List<string> { G(), G() } : new List<string>(); }
+                if (R.NextDouble() < 0.03) { u.HasBuffs = true; u.Buffs.Add(new Buff { Guid = G(), End = R.NextDouble() < 0.3 ? -1 : GameSeconds + R.Next(1, 60) }); }
+                if (R.NextDouble() < 0.02 && u.Buffs.Count > 0) u.Buffs.RemoveAt(R.Next(u.Buffs.Count));
+                if (R.NextDouble() < 0.01) u.Bp = G();
+                if (R.NextDouble() < 0.06)
+                {
+                    u.Intent = R.Next(3); u.MX = u.X + R.Next(-30, 30) + (float)R.NextDouble(); u.MZ = u.Z + R.Next(-30, 30); u.Walk = R.Next(4); u.Speed = R.NextDouble() < 0.5 ? 0 : (float)(R.NextDouble() * 6);
+                    u.EngageId = Units[R.Next(Units.Count)].Id;
+                }
+                else if (u.Intent == 1 && R.NextDouble() < 0.1) u.MX += 0.01f;   // a destination nudged under 5 cm: not resent
+                u.Buffs.RemoveAll(b => b.End >= 0 && b.End <= GameSeconds);   // a timed buff ends on the host
+            }
+            if (R.NextDouble() < 0.05 && Units.Count > 5) Units.RemoveAt(R.Next(Units.Count));
+            if (R.NextDouble() < 0.05) Units.Add(NewUnit());
+            if (Reorder && R.NextDouble() < 0.02 && Units.Count > 2) { int a = R.Next(Units.Count), b = R.Next(Units.Count); Unit t = Units[a]; Units[a] = Units[b]; Units[b] = t; }   // another order: keyframe
+        }
+        /// <summary>A fresh list, as GameBridge.Snapshot() makes one each time.</summary>
+        public List<UnitSnapshot> Snapshot()
+        {
+            var list = new List<UnitSnapshot>();
+            foreach (Unit u in Units)
+            {
+                var s = new UnitSnapshot { UnitId = u.Id, X = u.X, Y = u.Y, Z = u.Z, Damage = u.Damage, Dead = u.Dead, FinallyDead = u.Final, BlueprintGuid = u.Bp,
+                    InCombat = u.InCombat, FactionGuid = u.InCombat ? u.Faction : "", HasAttackFactions = u.HasAttack, AttackFactions = new List<string>(u.Attack),
+                    HasBuffs = u.HasBuffs && !u.Dead, HasVelocity = u.Moving, VX = u.Moving ? u.VX : 0, VZ = u.Moving ? u.VZ : 0 };
+                if (Motion) s.Motion = u.Intent == 1 ? new MotionIntent { Kind = MotionKind.Move, X = u.MX, Y = 1, Z = u.MZ, Walk = u.Walk, Speed = u.Speed, Approach = 0.3f }
+                    : u.Intent == 2 ? new MotionIntent { Kind = MotionKind.Engage, TargetId = u.EngageId } : MotionIntent.Standing;
+                if (s.HasBuffs) foreach (Buff b in u.Buffs) s.Buffs.Add(new BuffSnapshot { Guid = b.Guid, SecondsLeft = b.End < 0 ? -1f : (float)(b.End - GameSeconds) });
+                list.Add(s);
+            }
+            // as GameBridge.Motion does: an engage names its target's index in this list, or stands when it is not there
+            for (int i = 0; i < list.Count; i++)
+            {
+                MotionIntent m = list[i].Motion;
+                if (m == null || m.Kind != MotionKind.Engage) continue;
+                int t = list.FindIndex(x => x.UnitId == m.TargetId);
+                if (t < 0 || t == i) list[i].Motion = MotionIntent.Standing; else m.TargetIndex = t;
+            }
+            return list;
+        }
+    }
+
+    /// <summary>Null when b (rebuilt) is a's whole snapshot: exact, except a moving unit's position (PosMetres) and timed buffs (BuffSeconds).</summary>
+    static string Differ(List<UnitSnapshot> a, List<UnitSnapshot> b, bool exact)
+    {
+        if (a.Count != b.Count) return "count " + a.Count + " vs " + b.Count;
+        for (int i = 0; i < a.Count; i++)
+        {
+            UnitSnapshot x = a[i], y = b[i];
+            string at = "unit " + i + " ";
+            if (x.UnitId != y.UnitId) return at + "id";
+            double d = Math.Sqrt((x.X - y.X) * (x.X - y.X) + (x.Y - y.Y) * (x.Y - y.Y) + (x.Z - y.Z) * (x.Z - y.Z));
+            if (exact || !x.HasVelocity ? d != 0 : d > Snapdelta.PosMetres + 1e-4) return at + "position off by " + d;
+            if (x.Damage != y.Damage || x.Dead != y.Dead || x.FinallyDead != y.FinallyDead || x.BlueprintGuid != y.BlueprintGuid || x.InCombat != y.InCombat || x.FactionGuid != y.FactionGuid) return at + "fields";
+            if (x.HasAttackFactions != y.HasAttackFactions || !x.AttackFactions.SequenceEqual(y.AttackFactions)) return at + "attack factions";
+            if (x.HasVelocity != y.HasVelocity || x.VX != y.VX || x.VZ != y.VZ) return at + "velocity";
+            if (!Snapdelta.SameMotion(x.Motion, y.Motion)) return at + "motion " + x.Motion + " vs " + y.Motion;
+            if (x.HasBuffs != y.HasBuffs || x.Buffs.Count != y.Buffs.Count) return at + "buff list";
+            for (int k = 0; k < x.Buffs.Count; k++)
+            {
+                BuffSnapshot p = x.Buffs[k], q = y.Buffs[k];
+                if (p.Guid != q.Guid || (p.SecondsLeft < 0) != (q.SecondsLeft < 0)) return at + "buff " + k;
+                if (exact ? p.SecondsLeft != q.SecondsLeft : Math.Abs(p.SecondsLeft - q.SecondsLeft) > Snapdelta.BuffSeconds + 1e-3) return at + "buff time " + p.SecondsLeft + " vs " + q.SecondsLeft;
+            }
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------- the lossy link
+
+    sealed class Packet { public double At; public long Order; public byte[] Data; }
+    sealed class Link
+    {
+        readonly Random _r; readonly double _loss, _minDelay, _maxDelay; long _n;
+        public readonly List<Packet> Queue = new List<Packet>();
+        public Link(Random r, double loss, double minDelay, double maxDelay) { _r = r; _loss = loss; _minDelay = minDelay; _maxDelay = maxDelay; }
+        public bool Lossless;
+        public void Send(double now, byte[] data)
+        {
+            if (!Lossless && _r.NextDouble() < _loss) return;
+            Queue.Add(new Packet { At = now + (Lossless ? _minDelay : _minDelay + _r.NextDouble() * (_maxDelay - _minDelay)), Order = _n++, Data = data });
+        }
+        public List<byte[]> Due(double now)
+        {
+            var due = Queue.Where(p => p.At <= now).OrderBy(p => p.At).ThenBy(p => p.Order).ToList();
+            foreach (Packet p in due) Queue.Remove(p);
+            return due.Select(p => p.Data).ToList();
+        }
+    }
+
+    /// <summary>One run: host and joined copy over the lossy link. Returns (frames checked, problems).</summary>
+    static void Fuzz(int seed, double loss, double maxDelay, out int checkedFrames, out int keys, out int deltas, out string problem, out string finalProblem)
+    {
+        var w = new World(seed, 40);
+        var r = new Random(seed * 7 + 1);
+        var down = new Link(r, loss, 0.02, maxDelay); var up = new Link(r, loss, 0.02, maxDelay);
+        var host = new SnapdeltaHost(); var client = new SnapdeltaClient();
+        var frames = new Dictionary<int, List<UnitSnapshot>>();
+        const int conn = 1;
+        double now = 0;
+        checkedFrames = 0; problem = null; finalProblem = null;
+        List<UnitSnapshot> lastApplied = null; int lastAppliedSeq = 0;
+        for (int tick = 0; tick < 600; tick++)
+        {
+            now += 0.25;
+            if (tick == 300) { w.Area = "area-2"; w.Units.RemoveRange(0, w.Units.Count / 2); }   // a load: another area
+            if (tick >= 200 && tick < 220) w.Paused = true; else w.Paused = false;
+            if (tick >= 540) { w.Quiet = true; w.Paused = true; down.Lossless = up.Lossless = true; }   // the end: everything stands, nothing lost
+            w.Step(0.25);
+            var f = new SnapFrame { Seq = host.NextSeq(), Area = w.Area, HostTime = now, GameHours = w.GameSeconds / 3600.0, Units = w.Snapshot() };
+            frames[f.Seq] = f.Units;
+            bool isKey;
+            byte[] keyBytes = Protocol.Encode(Snapdelta.AsSnapshot(f));
+            down.Send(now, host.For(conn, f, () => keyBytes, now, out isKey));
+            foreach (byte[] data in up.Due(now))
+            {
+                Message m = Protocol.Decode(data);
+                if (m.Text == Session.SnapAckTopic) host.Ack(conn, int.Parse(m.Values["s"]), now);
+                else if (m.Text == Session.SnapKeyTopic) host.AskedKey(conn);
+            }
+            foreach (byte[] data in down.Due(now))
+            {
+                Message m = Protocol.Decode(data);
+                SnapFrame got = null;
+                if (m.Type == MsgType.Snapshot)
+                {
+                    if (m.Seq <= 0) { problem = problem ?? "a keyframe without a number"; continue; }
+                    if (client.OnKey(m)) got = new SnapFrame { Seq = m.Seq, Units = m.Units };
+                }
+                else
+                {
+                    bool ask;
+                    got = client.OnDelta(m, out ask);
+                    if (ask) up.Send(now, Protocol.Encode(new Message { Type = MsgType.Game, Text = Session.SnapKeyTopic }));
+                }
+                if (got == null) continue;
+                up.Send(now, Protocol.Encode(new Message { Type = MsgType.Game, Text = Session.SnapAckTopic, Values = new Dictionary<string, string> { { "s", got.Seq.ToString() } } }));
+                string d = Differ(frames[got.Seq], got.Units, false);
+                checkedFrames++;
+                if (d != null && problem == null) problem = "seed " + seed + " frame " + got.Seq + ": " + d;
+                if (got.Seq > lastAppliedSeq) { lastAppliedSeq = got.Seq; lastApplied = got.Units; }
+            }
+        }
+        // drain: what is still on its way arrives
+        now += 5;
+        foreach (byte[] data in down.Due(now))
+        {
+            Message m = Protocol.Decode(data); bool ask;
+            SnapFrame got = m.Type == MsgType.Snapshot ? (client.OnKey(m) ? new SnapFrame { Seq = m.Seq, Units = m.Units } : null) : client.OnDelta(m, out ask);
+            if (got != null && got.Seq > lastAppliedSeq) { lastAppliedSeq = got.Seq; lastApplied = got.Units; }
+        }
+        int newest = frames.Keys.Max();
+        finalProblem = lastAppliedSeq != newest ? "the newest frame applied is " + lastAppliedSeq + ", the host's " + newest : Differ(frames[newest], lastApplied, true);
+        keys = host.Keys; deltas = host.Deltas;
+    }
+
+    public static int Run()
+    {
+        failed = 0;
+        bool was = FeatureSwitches.On(FeatureSwitches.SnapDelta);
+
+        // ---- the wire: a numbered keyframe and a delta survive the trip; the number block is the last
+        {
+            var w = new World(5, 20) { Reorder = false };
+            var a = new SnapFrame { Seq = 7, Area = "A", HostTime = 1, GameHours = w.GameSeconds / 3600, Units = w.Snapshot() };
+            a.Units[0].HasVelocity = true; a.Units[0].VX = 2;
+            Message k = Protocol.Decode(Protocol.Encode(Snapdelta.AsSnapshot(a)));
+            Check(k.Seq == 7 && k.HasClock && k.Units.Count == 20 && k.Units[0].HasVelocity && k.Units[0].VX == 2 && Differ(a.Units, k.Units, true) == null, "wire: a keyframe carries its number after the velocities, and the units whole");
+            Message plain = Protocol.Decode(Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = "A", Units = w.Snapshot(), HasClock = true }));
+            Check(plain.Seq == 0 && plain.Units.Count == 20, "wire: a snapshot without a number (switch off, older host) reads as before");
+            w.Step(0.25); w.Step(0.25);
+            var b = new SnapFrame { Seq = 8, Area = "A", HostTime = 1.5, GameHours = w.GameSeconds / 3600, Units = w.Snapshot() };
+            DeltaBody d = Snapdelta.Make(a, b);
+            Message dm = Protocol.Decode(Protocol.Encode(new Message { Type = MsgType.SnapDelta, Area = "A", Seq = 8, BaseSeq = 7, HostTime = 1.5, HostGameHours = b.GameHours, Delta = d }));
+            List<UnitSnapshot> merged = Snapdelta.Merge(a, dm.Delta, dm.HostGameHours);
+            Check(dm.Seq == 8 && dm.BaseSeq == 7 && dm.HasClock && Differ(b.Units, merged, false) == null, "wire: a delta rebuilds the next frame (" + d.Units.Count + " of " + b.Units.Count + " units changed, " + d.Removed.Count + " removed)");
+            var same = new SnapFrame { Seq = 9, Area = "A", GameHours = b.GameHours, Units = w.Snapshot() };
+            DeltaBody none = Snapdelta.Make(new SnapFrame { Seq = 8, Area = "A", GameHours = b.GameHours, Units = merged }, same);
+            Check(none.Units.Count == 0 && none.Removed.Count == 0, "wire: nothing changed, nothing sent but the header");
+            var swapped = new SnapFrame { Seq = 10, Area = "A", Units = new List<UnitSnapshot>(same.Units) };
+            swapped.Units.Reverse();
+            Check(Snapdelta.Make(same, swapped) == null, "wire: another order of units makes no delta (a keyframe goes)");
+        }
+
+        // ---- thresholds: a moving unit under 2 cm is not resent; a standing one always is; buff times by their end
+        {
+            var u = new UnitSnapshot { UnitId = "u", X = 1, HasVelocity = true, VX = 1, HasBuffs = true, Buffs = new List<BuffSnapshot> { new BuffSnapshot { Guid = "b", SecondsLeft = 10 } } };
+            var v = new UnitSnapshot { UnitId = "u", X = 1.01f, HasVelocity = true, VX = 1, HasBuffs = true, Buffs = new List<BuffSnapshot> { new BuffSnapshot { Guid = "b", SecondsLeft = 9 } } };
+            Check(Snapdelta.Diff(u, 100, v, 100 + 1 / 3600.0) == 0, "diff: moved 1 cm while moving, buff a second nearer its unchanged end: unchanged");
+            v.HasVelocity = false; v.VX = 0;
+            Check((Snapdelta.Diff(u, 100, v, 100 + 1 / 3600.0) & Snapdelta.FPos) != 0, "diff: a unit that stopped gets its exact position");
+            v.Buffs[0].SecondsLeft = 12;
+            Check((Snapdelta.Diff(u, 100, v, 100 + 1 / 3600.0) & Snapdelta.FBuffs) != 0, "diff: a buff whose end moved (cast again) is resent");
+            var go = new MotionIntent { Kind = MotionKind.Move, X = 5, Z = 5, Walk = 1, Approach = 0.3f };
+            var u2 = new UnitSnapshot { UnitId = "u", Motion = go };
+            var v2 = new UnitSnapshot { UnitId = "u", Motion = new MotionIntent { Kind = MotionKind.Move, X = 5.01f, Z = 5, Walk = 1, Approach = 0.3f } };
+            Check(Snapdelta.Diff(u2, 1, v2, 1) == 0, "diff (motion #452): the same move intent (destination within 5 cm) is not resent");
+            v2.Motion = new MotionIntent { Kind = MotionKind.Move, X = 7, Z = 5, Walk = 1, Approach = 0.3f };
+            Check(Snapdelta.Diff(u2, 1, v2, 1) == Snapdelta.FMotion, "diff (motion): a new destination is resent, and only the intent");
+            v2.Motion = new MotionIntent { Kind = MotionKind.Engage, TargetId = "t" };
+            u2.Motion = new MotionIntent { Kind = MotionKind.Engage, TargetId = "t2" };
+            Check(Snapdelta.Diff(u2, 1, v2, 1) == Snapdelta.FMotion && Snapdelta.Diff(v2, 1, v2, 1) == 0, "diff (motion): another engaged unit is resent, the same one is not");
+            Check(Snapdelta.Carry(0.2f, 100, 100 + 1 / 3600.0) == 0 && Snapdelta.Carry(-1, 1, 2) == -1, "carry: a timed buff never turns permanent, a permanent one stays");
+        }
+
+        // ---- the host's keyframe rules
+        {
+            var w = new World(9, 30);
+            var h = new SnapdeltaHost();
+            bool key = false;
+            Func<int, double, byte[]> send = (conn, t) => { w.Step(0.25); var f = new SnapFrame { Seq = h.NextSeq(), Area = w.Area, HostTime = t, GameHours = w.GameSeconds / 3600, Units = w.Snapshot() }; byte[] kb = Protocol.Encode(Snapdelta.AsSnapshot(f)); return h.For(conn, f, () => kb, t, out key); };
+            send(1, 0.25); Check(key, "host: the first snapshot to a player is a keyframe");
+            send(1, 0.5); Check(key, "host: a player that never acknowledged (older build, switch off) keeps getting keyframes, numbered");
+            h.Ack(1, 2, 0.6);
+            byte[] d = send(1, 0.75);
+            Check(!key && d[0] == (byte)MsgType.SnapDelta, "host: after an acknowledgement, a delta (" + d.Length + " B)");
+            h.Ack(1, 3, 0.8);
+            send(1, 1.0); Check(!key, "host: deltas go on while acknowledgements come");
+            send(1, 3.5); Check(key && h.AckWindowKeys == 1, "host: no acknowledgement for more than " + Snapdelta.AckWindowSeconds + " s: a keyframe");
+            h.Ack(1, 5, 3.6); send(1, 3.75); Check(!key, "host: deltas again after it is acknowledged");
+            h.ForceKey(1); send(1, 4.0); Check(key, "host: a keyframe when asked (join, after a load, a missing base)");
+            h.Ack(1, 7, 4.1); w.Area = "other"; send(1, 4.25); Check(key, "host: a keyframe after an area change");
+            h.Ack(1, 8, 4.3); send(1, 4.5); Check(!key, "host: then deltas again");
+            double t2 = 4.5; for (int i = 0; i < 45; i++) { t2 += 0.25; h.Ack(1, 8 + i, t2 - 0.1); send(1, t2); }
+            Check(h.Keys >= 6, "host: a keyframe at least every " + Snapdelta.KeyEverySeconds + " s as a safety net (" + h.Stats() + ")");
+            send(2, 15); Check(key, "host: each player has its own baseline");
+        }
+
+        // ---- the fuzz: loss, reorder and delay both ways; every rebuilt frame equals the host's whole one
+        {
+            var runs = new[] { new { Loss = 0.0, Delay = 0.1 }, new { Loss = 0.05, Delay = 0.6 }, new { Loss = 0.2, Delay = 1.5 }, new { Loss = 0.4, Delay = 3.0 } };
+            int seed = 0;
+            foreach (var run in runs)
+            {
+                int total = 0, keys = 0, deltas = 0; string first = null, finalFirst = null;
+                for (int s = 0; s < 6; s++)
+                {
+                    int c, k, dl; string p, fp;
+                    Fuzz(1000 + seed++, run.Loss, run.Delay, out c, out k, out dl, out p, out fp);
+                    total += c; keys += k; deltas += dl;
+                    if (p != null && first == null) first = p;
+                    if (fp != null && finalFirst == null) finalFirst = fp;
+                }
+                Check(first == null && total > 100, "fuzz loss " + (int)(run.Loss * 100) + "%, delay up to " + N(run.Delay) + " s: every rebuilt frame (" + total + ") is the host's whole snapshot of the same number, within 2 cm for moving units and 0.5 s for buff times (" + keys + " keyframes, " + deltas + " deltas)" + (first != null ? "; " + first : ""));
+                Check(finalFirst == null, "fuzz loss " + (int)(run.Loss * 100) + "%: after the world stands still, the joined copy ends exactly where whole snapshots leave it" + (finalFirst != null ? "; " + finalFirst : ""));
+            }
+        }
+
+        // ---- a loopback session, 100 units: whole snapshots, then deltas (bytes per unit, the joined copy's cost)
+        {
+            double fullPerUnit, deltaPerUnit, fullUs, deltaUs; bool same;
+            Session100(false, 12994, out fullPerUnit, out fullUs, out same);
+            Check(same, "session, switch off: the joined copy applies the host's units as whole snapshots");
+            string stats;
+            Session100(true, 12995, out deltaPerUnit, out deltaUs, out same, out stats);
+            Check(same, "session, switch on: the joined copy applies the same units, rebuilt from deltas (" + stats + ")");
+            Console.WriteLine("info snapdelta 100 fight units, half of them moving: whole snapshots " + N(fullPerUnit) + " B/unit, joined copy " + N(fullUs) + " us per snapshot (decode)"
+                + "; with deltas " + N(deltaPerUnit) + " B/unit, " + N(deltaUs) + " us per snapshot (decode and rebuild)");
+            Check(deltaPerUnit < fullPerUnit * 0.5, "session: deltas need less than half the bytes per unit (" + N(deltaPerUnit) + " vs " + N(fullPerUnit) + ")");
+        }
+
+        FeatureSwitches.Set(FeatureSwitches.SnapDelta, was);
+        Console.WriteLine(failed == 0 ? "SNAPDELTA ALL PASSED" : "SNAPDELTA " + failed + " FAILED");
+        return failed;
+    }
+
+    static void Session100(bool on, int port, out double perUnit, out double usPerSnapshot, out bool same)
+    {
+        string stats; Session100(on, port, out perUnit, out usPerSnapshot, out same, out stats);
+    }
+
+    /// <summary>100 fight units (CrowdTest's shape), the even ones walking, a few hit each snapshot; 5 s measured.</summary>
+    static void Session100(bool on, int port, out double perUnit, out double usPerSnapshot, out bool same, out string stats)
+    {
+        FeatureSwitches.Set(FeatureSwitches.SnapDelta, on);
+        var hg = new FakeGame("sd-h"); var cg = new FakeGame("sd-c");
+        var w = new World(77, 100);
+        foreach (Unit u in w.Units) { u.InCombat = true; u.HasAttack = true; if (u.Attack.Count == 0) u.Attack.Add("f" + new string('a', 31)); u.HasBuffs = true; while (u.Buffs.Count < 3) u.Buffs.Add(new Buff { Guid = "b" + u.Buffs.Count + new string('c', 31), End = u.Buffs.Count == 0 ? -1 : w.GameSeconds + 60 }); }
+        List<UnitSnapshot> last = null;
+        hg.SnapshotOverride = () =>
+        {
+            for (int i = 0; i < w.Units.Count; i++)
+            {
+                Unit u = w.Units[i];
+                u.Moving = i % 2 == 0; u.VX = 2; u.VZ = 1;
+                if (u.Moving) { u.X += 0.5f; u.Z += 0.25f; }
+                if (i % 13 == (int)(w.GameSeconds * 4) % 13) u.Damage++;
+            }
+            w.GameSeconds += 0.25;
+            hg.GameHours = w.GameSeconds / 3600;
+            return last = w.Snapshot();
+        };
+        hg.GameHours = w.GameSeconds / 3600;
+        var host = new Session(hg); host.AutoSendSaves = false; host.StartHost(port, "Hosty");
+        var c = new Session(cg);
+        c.Join("127.0.0.1", port, "Cleo");
+        Action<double> run = s => { for (double t = 0; t < s; t += 0.25) { host.Update(0.25f); c.Update(0.25f); TW.Nap(6); } };
+        for (int i = 0; i < 80 && !c.Welcomed; i++) run(0.25);
+        run(2);
+        long bytes0 = c.SnapshotBytesReceived; int n0 = c.SnapshotsReceived; long ticks0 = c.SnapshotDecodeTicks;
+        run(5);
+        int n = c.SnapshotsReceived - n0;
+        perUnit = n == 0 ? 0 : (double)(c.SnapshotBytesReceived - bytes0) / n / 100.0;
+        usPerSnapshot = n == 0 ? 0 : (c.SnapshotDecodeTicks - ticks0) * 1e6 / Stopwatch.Frequency / n;
+        // stop the world and let the last one arrive: the joined copy's units are the host's last whole list
+        hg.SnapshotOverride = () => { hg.GameHours = w.GameSeconds / 3600; foreach (Unit u in w.Units) u.Moving = false; return last = w.Snapshot(); };
+        run(2);
+        same = cg.Applied != null && last != null && Differ(last, cg.Applied, true) == null;
+        stats = host.SnapHost.Stats() + "; joined copy: " + c.SnapClient.Stats();
+        host.Stop(); c.Stop();
+    }
+}
