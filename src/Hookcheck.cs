@@ -526,12 +526,77 @@ namespace KingmakerCoop
         public static List<PrecheckLine> CompareLines(IDictionary<string, string> theirs, string who) { return OwnerLines(theirs, who + "'s copy: ", false); }
     }
 
-    public static class HookOwners
+    /// <summary>
+    /// A table of HookOwners (key to owner). Unlike a Dictionary initializer, a key given twice does not throw in the
+    /// static constructor (which stopped every hook check, and the mod with it, after a merge doubled an entry): the
+    /// first entry is kept and the second is noted in <see cref="Duplicates"/> with both owners and where each came from.
+    /// tests/HookcheckTest.cs fails on any note.
+    /// </summary>
+    public sealed class OwnerTable : Dictionary<string, string>
+    {
+        public readonly string Name;
+        readonly Dictionary<string, string> _from = new Dictionary<string, string>(StringComparer.Ordinal);
+        /// <summary>"Patches 'PitTickPrefix': pithost (src/Hookcheck.cs) and core (src/Pitwire.cs)", one per key given twice.</summary>
+        public readonly List<string> Duplicates = new List<string>();
+        public OwnerTable(string name) : base(StringComparer.Ordinal) { Name = name; }
+        /// <summary>For the collection initializers in src/Hookcheck.cs.</summary>
+        public new void Add(string key, string owner) { Add(key, owner, "src/Hookcheck.cs"); }
+        public void Add(string key, string owner, string from)
+        {
+            string had;
+            if (TryGetValue(key, out had)) { Duplicates.Add(Name + " '" + key + "': " + had + " (" + _from[key] + ") and " + owner + " (" + from + ")"); return; }
+            base.Add(key, owner); _from[key] = from;
+        }
+        /// <summary>Where a key's entry came from (src/Hookcheck.cs or a part's file); null when it has none.</summary>
+        public string From(string key) { string f; return _from.TryGetValue(key, out f) ? f : null; }
+    }
+
+    /// <summary>
+    /// One feature's own HookOwners entries, declared next to its game-free rule instead of in the shared tables below,
+    /// so parallel changes do not edit the same lines. Declare it in that file as a static field of a
+    /// <c>static partial class HookOwners</c> (src/Pitwire.cs is the example):
+    /// <code>static readonly OwnerPart PitwireOwners = new OwnerPart(FeatureSwitches.PitHost, "src/Pitwire.cs").Patches("PitTickPrefix", ...);</code>
+    /// (add <c>.Files("GameBridge.&lt;Part&gt;.cs")</c> or <c>.Lookups(...)</c> for its reflection lookups).
+    /// HookOwners' static constructor adds every such field to the tables (by field name), after all field initializers
+    /// of every part have run. A key that is also in the tables or in another part is a test failure naming both.
+    /// </summary>
+    public sealed class OwnerPart
+    {
+        public readonly string Owner, From;
+        public readonly List<string> PatchNames = new List<string>(), LookupNames = new List<string>(), FileNames = new List<string>();
+        public OwnerPart(string owner, string from) { Owner = owner; From = from; }
+        /// <summary>Patch method names (prefix or postfix) of this owner.</summary>
+        public OwnerPart Patches(params string[] names) { PatchNames.AddRange(names); return this; }
+        /// <summary>Reflection lookups (kept field or member name) of this owner, where their file's default is another.</summary>
+        public OwnerPart Lookups(params string[] names) { LookupNames.AddRange(names); return this; }
+        /// <summary>GameBridge.&lt;Part&gt;.cs files whose lookups belong to this owner by default.</summary>
+        public OwnerPart Files(params string[] names) { FileNames.AddRange(names); return this; }
+    }
+
+    public static partial class HookOwners
     {
         public const string Core = "core";
 
+        /// <summary>Adds the parts' entries (see <see cref="OwnerPart"/>). Runs after every field initializer of every part.</summary>
+        static HookOwners()
+        {
+            var parts = typeof(HookOwners).GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                .Where(f => f.FieldType == typeof(OwnerPart)).OrderBy(f => f.Name, StringComparer.Ordinal).ToList();
+            foreach (FieldInfo f in parts)
+            {
+                var p = (OwnerPart)f.GetValue(null);
+                if (p == null) continue;
+                foreach (string n in p.PatchNames) Patches.Add(n, p.Owner, p.From);
+                foreach (string n in p.LookupNames) Lookups.Add(n, p.Owner, p.From);
+                foreach (string n in p.FileNames) FileDefaults.Add(n, p.Owner, p.From);
+            }
+        }
+
+        /// <summary>Every key given twice, in any table or part (empty when none; tests/HookcheckTest.cs insists).</summary>
+        public static List<string> Duplicates() { return Patches.Duplicates.Concat(Lookups.Duplicates).Concat(FileDefaults.Duplicates).Concat(MultiHooked.Duplicates).ToList(); }
+
         /// <summary>Patch method names (prefix or postfix, never NothingPrefix) to their feature.</summary>
-        public static readonly Dictionary<string, string> Patches = new Dictionary<string, string>
+        public static readonly OwnerTable Patches = new OwnerTable("Patches")
         {
             // core: orders, outcomes, conversations, vendors, saves, camp, cutscenes, rests, summons, level-ups, world map, kingdom actions, players, local rolls, leave
             { "RunPrefix", Core }, { "OutcomePrefix", Core }, { "DialogStartPrefix", Core }, { "GameOverPrefix", Core }, { "DialogBeganPostfix", Core },
@@ -571,7 +636,7 @@ namespace KingmakerCoop
             { "AbilOutcomePrefix", "statdamage" }, { "AbilOutcomePostfix", "statdamage" }, { "StealthTickUnitPrefix", "stealthhost" },
             { "ConfuseTickPrefix", "confusionhost" }, { "ConfuseTickPostfix", "confusionhost" },
             { "OrderoriginFearPrefix", "orderorigin" }, { "OrderoriginFearPostfix", "orderorigin" }, { "OrderoriginClickPrefix", "orderorigin" }, { "OrderoriginClickPostfix", "orderorigin" }, { "OrderoriginFollowUpPrefix", "orderorigin" },
-            { "PitTickPrefix", "pithost" }, { "PitTickPostfix", "pithost" }, { "PitReflexPrefix", "pithost" }, { "PitClimbPrefix", "pithost" },
+            // pithost: src/Pitwire.cs (OwnerPart)
             { "AreaSrPrefix", "areahost" }, { "AreaSrPostfix", "areahost" },
             { "HostlistSkillCheckPostfix", "hostlists" }, { "HostlistTrapPostfix", "hostlists" }, { "HostlistDisarmPrefix", "hostlists" }, { "HostlistDisarmPostfix", "hostlists" },
             { "ScriptCheckPrefix", "scriptrolls" }, { "ScriptPartyActionPrefix", "scriptrolls" }, { "ScriptCheckPostfix", "scriptrolls" }, { "ScriptPartyRulePrefix", "scriptrolls" },
@@ -593,7 +658,7 @@ namespace KingmakerCoop
         };
 
         /// <summary>Reflection lookups by the field they are kept in (or the member name when not kept), where the file's default is wrong.</summary>
-        public static readonly Dictionary<string, string> Lookups = new Dictionary<string, string>
+        public static readonly OwnerTable Lookups = new OwnerTable("Lookups")
         {
             { "LootwinRefreshAllSlots", "lootrefresh" }, { "LootwinCollectorField", "lootrefresh" }, { "LootwinUnitField", "lootlists" },
             { "DlcsaveEnabledField", "dlcitems" }, { "_atkSetResult", "attackhost" }, { "DlcsaveSteamInstance", Core },
@@ -601,7 +666,7 @@ namespace KingmakerCoop
         };
 
         /// <summary>Lookups in GameBridge.&lt;Part&gt;.cs belong to that part's switch unless listed above.</summary>
-        public static readonly Dictionary<string, string> FileDefaults = new Dictionary<string, string>
+        public static readonly OwnerTable FileDefaults = new OwnerTable("FileDefaults")
         {
             { "GameBridge.Turns.cs", "turns" }, { "GameBridge.Tbmore.cs", "turns" }, { "GameBridge.Repair.cs", "repair" }, { "GameBridge.Kingdom.cs", "kingdom" },
             { "GameBridge.Autonomy.cs", "autonomy" }, { "GameBridge.Attackroll.cs", "attackhost" }, { "GameBridge.Rng.cs", "rng" }, { "GameBridge.Rnggen.cs", "rng" }, { "GameBridge.Vendor.cs", "vendorstock" }, { "GameBridge.Traps.cs", "traps" }, { "GameBridge.Stash.cs", "stash" },
@@ -618,7 +683,7 @@ namespace KingmakerCoop
         /// <summary>Originals hooked on more than one line of the hook list (its key), each with why that is accepted. UMM 0.33.3's
         /// Harmony12 runs on Harmony 2: when one prefix returns false every other prefix and postfix still runs (#19), so each
         /// patch on such a method must check for itself whether to act. tests/WiringTest.cs fails on one that is not listed here.</summary>
-        public static readonly Dictionary<string, string> MultiHooked = new Dictionary<string, string>
+        public static readonly OwnerTable MultiHooked = new OwnerTable("MultiHooked")
         {
             { "Kingmaker.Controllers.AutoPauseController::Pause(System.Boolean,Kingmaker.EntitySystem.Entities.UnitEntityData)",
                 "AutopauseHostPrefix (#450, switch autopausehost) may skip the pause on a joined copy and sets __result false; AutopausePausePostfix (whopaused) runs either way and sends a note only when __result is true, so a skipped pause sends none" },

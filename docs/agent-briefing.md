@@ -53,11 +53,20 @@ Issue sections: Summary / Evidence / Impact / Proposed change / How to verify / 
 - Tests get temp folders from `TestTemp.New("<tag>")`, never from the system temp path directly.
 - Bot actions may answer `skip: <reason>`; scripts use `{host}`/`{client}`, `retry <seconds> H|C <action>`, and
   `# needs:` / `# features:` headers. Pick characters by ownership, not by index.
+- New files need no list: `tools/test-files.sh` builds every game-free `src/*.cs` and every `tests/*Test.cs`, and the
+  suite runs every class `<Name>Test` with a `public static int Run()` (order: `Suites.First`, then by name). Do not
+  call another suite's `Run()` from yours (make it `internal` if you must, as `JoinSaveTest`'s).
+- Put a new hook's owner in an `OwnerPart` beside the feature's rule (example: `src/Pitwire.cs`) rather than in the
+  shared `HookOwners` tables, and mark a switch that must match on every copy with `.MustMatch()` on its own entry
+  (there is no separate `BothCopies` list any more).
 - Before opening a pull request: merge current main into the branch (no force-push), run both builds (the build
-  script also runs the coretypes check) and the full suite once with your own `COOP_TEST_PORT_OFFSET`. Iterate with
+  script also regenerates the hook list and inventory and runs the coretypes check) and the full suite once with
+  your own `COOP_TEST_PORT_OFFSET` (`COOP_TEST_PORT_OFFSET=<offset> tools/test.sh`). Iterate with
   single suites. Never `git add -A`: test outputs must not be committed.
 - When resolving a conflict keep both sides' logic, and check that merged tables, methods and test classes are
-  still closed exactly once.
+  still closed exactly once. Never hand-merge `hooks/hooks-*.txt` or `tools/hook-inventory/inventory.txt`: take
+  either side and run `tools/regen.sh "<Managed>"` (the build does it too). A key or switch given twice by a merge
+  shows as a named test failure (HookOwners, FeatureSwitches), not as a crash: remove one of the two.
 - Do not bump versions, do not edit `PROGRESS.md` or `NOTES.md`, do not merge to main: the coordinator does.
 - Issues that need a run in the game get `needs-game-test` and the `run.txt` line in the pull request. Never write
   that something works in the game.
@@ -74,7 +83,10 @@ final report lists issues filed, pull requests opened, hand-overs, and anything 
 ## For the coordinator
 
 - Review each pull request (privacy check, builds, suite), merge in batches, fix conflicts by hand, rerun the
-  suite on the merged tree, then push. Only then bump the version and write `PROGRESS.md` and `NOTES.md`.
+  suite on the merged tree, then push. The test file list, the suite run line and `BothCopies` are no longer
+  hand-kept, so they no longer conflict; for the two generated hook files, resolve to either side and run
+  `tools/regen.sh` (or the build) on the merged tree, then commit them. Most remaining conflicts are adjacent
+  additions to `FeatureSwitches`, `HookOwners` or `Main.cs`: keep both lines. Only then bump the version and write `PROGRESS.md` and `NOTES.md`.
 - A machine with few cores runs about three or four suites at once before timing checks start to flake.
 - Game runs: install the build on both test copies, write `autotest/run.txt` on the host copy, read
   `autotest/result-*.txt` and the logs, file one issue per cause. Switch the bot off (`enable.off`) when done.

@@ -19,6 +19,9 @@ for f in "$MANAGED"/UnityEngine*.dll; do ARGS+=("-r:$f"); done
 # The windowless level-up call used by the test bot has a JToken parameter.
 [ -f "$MANAGED/Newtonsoft.Json.dll" ] && ARGS+=("-r:$MANAGED/Newtonsoft.Json.dll")
 cd "$(dirname "$0")/.."
+# The generated files (hook list and hook inventory) are made again first, so a merge never leaves them stale.
+# COOP_SKIP_REGEN=1 skips it (a build against another game version than the hook list's, for instance).
+if [ "${COOP_SKIP_REGEN:-}" != "1" ]; then tools/regen.sh "$MANAGED" | tail -n 2; fi
 # The game build check's hook list (thread "hookcheck"; made by tools/hook-inventory), built into the dll.
 for f in hooks/hooks-*.txt; do [ -f "$f" ] && HOOKLIST="$f"; done
 [ -n "${HOOKLIST:-}" ] && ARGS+=("-resource:$HOOKLIST,KingmakerCoop.hooks.txt")

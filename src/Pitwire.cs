@@ -2,6 +2,13 @@ using System.Collections.Generic;
 
 namespace KingmakerCoop
 {
+    public static partial class HookOwners
+    {
+        /// <summary>The pit hooks (src/Game/GameBridge.Pit.cs) belong to the switch "pithost" (see OwnerPart).</summary>
+        static readonly OwnerPart PitwireOwners = new OwnerPart(FeatureSwitches.PitHost, "src/Pitwire.cs")
+            .Patches("PitTickPrefix", "PitTickPostfix", "PitReflexPrefix", "PitClimbPrefix");
+    }
+
     /// <summary>
     /// Thread "pit" (issue #262, switch "pithost"), free of game types. A pit spell's creatures are run by the game's
     /// UnitInPitController on every copy (UnitPartInPit.State, 2.1.7b: ReadyToEvade 0, Evading 1, ReadyToStepOnEdge 2,
