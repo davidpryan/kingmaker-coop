@@ -35,15 +35,17 @@ namespace KingmakerCoop
 
 #if !COOP_STUBS
         /// <summary>The unit has either confusion condition; the order is the one in its UnitPartConfusion.Cmd.</summary>
-        static void ConfuseRead(UnitEntityData unit, UnitCommand cmd, out bool confused, out bool isControllerOrder)
+        /// <summary>#428: controlHeld: the unit's PreventDirectControl is retained (a forced round), so no player can order it.</summary>
+        static void ConfuseRead(UnitEntityData unit, UnitCommand cmd, out bool confused, out bool isControllerOrder, out bool controlHeld)
         {
-            confused = false; isControllerOrder = false;
+            confused = false; isControllerOrder = false; controlHeld = false;
             if (unit == null || cmd == null || unit.Descriptor == null) return;
             UnitState state = unit.Descriptor.State;
             confused = state.HasCondition(UnitCondition.Confusion) || state.HasCondition(UnitCondition.AttackNearest);
             if (!confused) return;
             UnitPartConfusion part = unit.Get<UnitPartConfusion>();
             isControllerOrder = part != null && ReferenceEquals(part.Cmd, cmd);
+            controlHeld = unit.PreventDirectControl != null && unit.PreventDirectControl.Count > 0;
         }
         static bool ConfuseHas(UnitEntityData unit)
         {
@@ -160,7 +162,7 @@ namespace KingmakerCoop
         public static bool ConfuseSkipTick(UnitEntityData unit) { return false; }
         public void ConfuseAfterTick(UnitEntityData unit) { }
         bool ConfuseMessage(string topic, Dictionary<string, string> v, int fromPlayer) { return topic == "confusion.round"; }
-        static void ConfuseRead(UnitEntityData unit, UnitCommand cmd, out bool confused, out bool isControllerOrder) { confused = false; isControllerOrder = false; }
+        static void ConfuseRead(UnitEntityData unit, UnitCommand cmd, out bool confused, out bool isControllerOrder, out bool controlHeld) { confused = false; isControllerOrder = false; controlHeld = false; }
         string ConfuseBotBuff(string[] w, Session session) { return "fail: not in the stand-in build"; }
         string ConfuseBotState(string[] w, Session session) { return "fail: not in the stand-in build"; }
 #endif
@@ -188,10 +190,11 @@ namespace KingmakerCoop
         bool ConfuseHostDecides(UnitEntityData unit, UnitCommand cmd, bool isParty)
         {
             if (!isParty) return false;
-            bool confused, isControllerOrder;
-            try { ConfuseRead(unit, cmd, out confused, out isControllerOrder); }
+            bool confused, isControllerOrder, controlHeld;
+            try { ConfuseRead(unit, cmd, out confused, out isControllerOrder, out controlHeld); }
             catch (System.Exception ex) { Once("confuse-read", "Co-op: could not read a confused character's state; their orders follow ownership: " + ex.Message); return false; }
-            if (!Confuse.HostDecides(isParty, confused, isControllerOrder)) return false;
+            // #428: with "confusionhost" on, also the game's other orders (its AI's attacks) in a forced round.
+            if (!Confuse.HostDecides(isParty, confused, isControllerOrder, controlHeld, ConfuseHostOn)) return false;
             string line = _confuseNotes.Offer(unit.UniqueId, unit.CharacterName, Time.realtimeSinceStartup);
             if (line != null) Log(line);
             return true;

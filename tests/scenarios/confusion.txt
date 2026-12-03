@@ -16,6 +16,11 @@
 #   do" and "confusion rounds are sent"; the client's "confusion rounds come from the host".
 #   Ten rounds (60 s) of confusion: three or more rounds pass before the checks, so at least one forced round is all
 #   but certain (each round is "act normally" one time in four).
+#   #428 (game run 2026-12-02): the host's "confusion-state" showed "state none" (no UnitPartConfusion): the game's
+#   UnitConfusionController ticks in the Default game mode only (GameModesFactory, 2.1.7b), so while the spawned
+#   enemy's auto-pause held the host, no round was rolled or sent. The "H unpause" lines below let the rounds run.
+#   With the fix the host's AI attacks for the held character read "host decides: run and sent" too (not "belongs to").
+#   "clear-enemies" (ok with none left) instead of "kill-enemy", which fails when the fight already killed it.
 H feature confusionhost on
 C feature confusionhost on
 H pick victim 0|any
@@ -25,8 +30,11 @@ wait 2
 H protect all
 H spawn enemy near {victim} dist 5
 wait 3
+retry 20 C spawn-check
+retry 20 H spawn-check
 H buff list confus
 H buff {victim} 886c7407dc629dc499b9f1465ff382df 10
+H unpause
 wait 20
 H confusion-state {victim}
 C confusion-state {victim}
@@ -34,9 +42,11 @@ retry 20 C confusion-state {victim} follows
 H last-order {victim} expect host decides
 C last-order {victim}
 expect-instep 30
+H unpause
 wait 10
 retry 20 C confusion-state {victim} follows
-H kill-enemy {hosts}
+H clear-enemies 40
+H unpause
 wait 4
 expect-instep 30
 always H assign {victim} {victim.owner}

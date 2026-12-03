@@ -11,6 +11,11 @@
 # Passing: every step PASS. "ability-buffs ... expect on" (host): the victim has a buff from the spell. The rest as
 #   in "confusion". GUESSED: that the spell's burst takes friends too; if the buff line fails although the cast
 #   was ordered, the spell picks enemies only: use "confusion" (the buff by guid) instead.
+#   #428 (game run 2026-12-02): the buff line failed with 0 buffs once. Now the spell is cast twice (a second cast
+#   on an already confused target only renews it), the check waits 30 s, and "ability-add" records the spell's
+#   targets ("friends" or "point" in its answer). If both casts leave 0 buffs, the burst does not take friends (or
+#   the victim is immune): read "ability-add ... targets" and "confusion-state" in the result file.
+#   "clear-enemies" (ok with none left) instead of "kill-enemy", which failed when the fight had killed the enemy.
 H feature confusionhost on
 C feature confusionhost on
 H pick victim 0|any
@@ -23,8 +28,13 @@ wait 4
 H ability-add {hosts} cf6c901fb7acc904e85c63b342e9c949 dc 60
 C ability-add {hosts} cf6c901fb7acc904e85c63b342e9c949 dc 60
 H ability-use {hosts} cf6c901fb7acc904e85c63b342e9c949 at {victim}
+wait 8
+H ability-buffs {victim} cf6c901fb7acc904e85c63b342e9c949
+H unpause
+H ability-use {hosts} cf6c901fb7acc904e85c63b342e9c949 at {victim}
 wait 6
-retry 10 H ability-buffs {victim} cf6c901fb7acc904e85c63b342e9c949 expect on
+retry 30 H ability-buffs {victim} cf6c901fb7acc904e85c63b342e9c949 expect on
+H confusion-state {victim}
 H protect all
 H spawn enemy near {victim} dist 5
 wait 3
@@ -38,7 +48,8 @@ retry 20 C confusion-state {victim} follows
 H last-order {victim} expect host decides
 C last-order {victim}
 expect-instep 30
-H kill-enemy {hosts}
+H clear-enemies 40
+H unpause
 wait 4
 expect-instep 30
 always H ability-add {hosts} cf6c901fb7acc904e85c63b342e9c949 off

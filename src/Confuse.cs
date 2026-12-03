@@ -23,10 +23,29 @@ namespace KingmakerCoop
         /// </summary>
         public static bool HostDecides(bool isParty, bool confused, bool isControllerOrder)
         {
+            return HostDecides(isParty, confused, isControllerOrder, false, false);
+        }
+
+        /// <summary>
+        /// #428: as above, and with switch "confusionhost" on (<paramref name="hostRounds"/>) also every other order the
+        /// game gives a confused party member while its control is held (<paramref name="controlHeld"/>: the unit's
+        /// PreventDirectControl is retained, which UnitPartConfusion.RetainControl does in each forced round). Read in
+        /// 2.1.7b: in real time AiBrainController.ForceTick ticks the brain of every unit of a group in combat, party
+        /// members included, and TickBrain gives an idle unit the AI's order (UnitAttack) through UnitCommands.Run. So
+        /// a confused character also gets AI attacks besides the controller's order; the host's were cancelled as
+        /// another player's ("belongs to"), and the joined copy sent its own as the player's. No player can order the
+        /// character in such a round (a unit with PreventDirectControl is not directly controllable), so these are game
+        /// orders and the host's. Kept to confusion on purpose: the general "player order or game order" rule (design 1)
+        /// would take "control held" (PreventDirectControl, IsDirectlyControllable false) for any unit as a game order;
+        /// this check is the confused case of it and is the place to call that rule instead.
+        /// </summary>
+        public static bool HostDecides(bool isParty, bool confused, bool isControllerOrder, bool controlHeld, bool hostRounds)
+        {
 #if COOP_MUT
             if (Mut.On("confuse_any_order")) return isParty && confused;
+            if (Mut.On("confuse_held_without_switch")) return isParty && confused && (isControllerOrder || controlHeld);
 #endif
-            return isParty && confused && isControllerOrder;
+            return isParty && confused && (isControllerOrder || (hostRounds && controlHeld));
         }
 
         public static string Line(string name)
