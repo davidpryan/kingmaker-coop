@@ -1,0 +1,48 @@
+# Scenario: snap-age - eight enemies appear 14 m from the party and walk to it; the joined copy moves them by glides
+#   only (switch motion off on both copies). First half with switch "snapage" off on the joined copy (glides aim at
+#   where the host's unit was when the snapshot was made, and stop), second half on (the glide leads by the host's
+#   velocity x the snapshot's real age and keeps moving by the velocity until the next snapshot). #452 follow-up.
+# features: snapage, summonids, enternow
+# Needs: any save where the party stands in an area in the normal mode (the early Oleg's Trading Post save does),
+#   and both copies' test bots running (a client makes the host's units only while its own bot runs). Real-time
+#   mode. `protect all` keeps the party up. Lag makes the difference larger: lag.txt "150 50 0" on the joined copy
+#   is a fair test, no lag works too.
+# Passing: every step PASS. Read the two "C glides" lines after each walk: the first (off) says "0 led by the
+#   snapshot's age"; the second (on) at least one ("C glides led" fails otherwise) and should show fewer glides
+#   started than the first for the same walk (a unit that keeps moving needs no new glide). Both lines end with the
+#   snapshot age figures: "avg" should be about half the round trip in "C net-stats" plus a frame or two, never
+#   above 1000 ms. Look at the client's screen in the second half: the enemies move steadily, without the short
+#   stop between glides; they may slide (no walk animation: that is switch motion's part). No more teleports in
+#   the second half than in the first.
+H pick mine 0|any
+H protect all
+H feature motion off
+C feature motion off
+C feature snapage off
+C glides
+H unpause
+wait 2
+H crowd-spawn 8 near {mine} dist 14 gap 3
+wait 3
+H unpause
+retry 30 C crowd-count at-least 8
+wait 8
+C glides
+H clear-enemies 60
+wait 3
+C feature snapage on
+C glides
+H unpause
+H crowd-spawn 8 near {mine} dist 14 gap 3
+wait 3
+H unpause
+retry 30 C crowd-count at-least 8
+wait 8
+C glides led
+C net-stats
+H crowd-count
+C crowd-count
+expect-same living 1
+always H clear-enemies 60
+always C feature snapage off
+always H cleanup

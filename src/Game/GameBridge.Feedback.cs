@@ -233,18 +233,26 @@ namespace KingmakerCoop
         /// <summary>Host: velocities above this (m/s) are a teleport or a load, not walking.</summary>
         const float VelocityMax = 20f, VelocityMin = 0.3f;
 
-        class Glide { public UnitEntityData Unit; public Vector3 HostPos; public float VX, VZ; public float ArrivedAt, EndsAt; }
+        class Glide { public UnitEntityData Unit; public Vector3 HostPos; public float VX, VZ; public float ArrivedAt, EndsAt, FollowUntil; }
         readonly Dictionary<string, Glide> _glides = new Dictionary<string, Glide>();
         readonly List<string> _glideIds = new List<string>();   // FeedbackTick's reused list (#152)
         int _glidesStarted, _glidesFinished, _glidesDropped, _glidesTeleported;
         int _glidesStartedSaid, _glidesSaidAtCount;
+        /// <summary>Switch snapage: glides started with a lead (velocity x age), snapshots that refreshed a unit still
+        /// following its velocity, and frames in which a unit was moved on by its velocity after its glide.</summary>
+        int _glidesExtrapolated, _glidesRefreshed, _glideFollowFrames;
 
         /// <summary>
-        /// How old the snapshot being applied is, in seconds, when the sender says when it was taken. 0 until then:
-        /// the helper "time" adds a timestamp to snapshots; the merger can return its age here, and the glide then
-        /// aims at hostPos + velocity * age.
+        /// How old the snapshot being applied is, in seconds (0..1): the session works it out from the host's clock in
+        /// each snapshot and delta and the round trip (src/Snapage.cs). 0 with switch "snapage" off (as before) and
+        /// whenever the estimate is not good; the glide then aims at hostPos + velocity * age.
         /// </summary>
-        float FeedbackSnapshotAge() { return 0f; }
+        float FeedbackSnapshotAge()
+        {
+            if (Session == null || !FeatureSwitches.On(FeatureSwitches.SnapAge)) return 0f;
+            double age = Session.LatestSnapshotAge;
+            return double.IsNaN(age) || age <= 0 ? 0f : (float)Math.Min(age, Snapage.MaxAge);
+        }
 
         // Host: the last snapshot's positions, to measure velocity by.
         Dictionary<string, Vector3> _velPrevPos = new Dictionary<string, Vector3>();
@@ -289,9 +297,11 @@ namespace KingmakerCoop
                     if (_glides.Remove(s.UnitId)) _glidesDropped++;
                     return false;
                 }
-                float age = Math.Min(FeedbackSnapshotAge(), ExtrapolateMaxSeconds);
+                bool walked = MotionFollowing(s.UnitId);   // #452: walked here by its own order: no lead, the rule as before
+                bool lead = FeatureSwitches.On(FeatureSwitches.SnapAge) && !own && !walked;
+                float age = lead ? Snapage.LeadSeconds(FeedbackSnapshotAge(), 0f, ExtrapolateMaxSeconds) : 0f;
                 Vector3 aim = hostPos;
-                if (s.HasVelocity) aim += new Vector3(s.VX, 0f, s.VZ) * age;
+                if (s.HasVelocity) { aim.x = Snapage.Aim(hostPos.x, s.VX, age, 0f, ExtrapolateMaxSeconds); aim.z = Snapage.Aim(hostPos.z, s.VZ, age, 0f, ExtrapolateMaxSeconds); }
                 Vector3 off = aim - unit.Position; off.y = 0f;
                 float distance = off.magnitude;
                 Glide glide;
@@ -325,13 +335,26 @@ namespace KingmakerCoop
                     }
                     _glideFails[s.UnitId] = fails;
                 }
-                if ((own ? distance > tolerance : Motion.CorrectionDue(distance, tolerance, s.HasVelocity, FollowMinMetres, MotionFollowing(s.UnitId))) || (gliding && now < glide.EndsAt))   // #472: an own unit is not pulled toward a host still walking it; #452: a unit a relayed order is walking is not glided for being 0.75 m behind
+                bool due = own ? distance > tolerance : Motion.CorrectionDue(distance, tolerance, s.HasVelocity, FollowMinMetres, walked);   // #472: an own unit is not pulled toward a host still walking it; #452: a unit a relayed order is walking is not glided for being 0.75 m behind
+                // snapage: a unit still moving on by its velocity after its glide takes this snapshot's position and
+                // velocity without a new glide (no stop until the next correction); one the host reports standing
+                // settles on the host's position in a short glide (no overshoot).
+                bool trailing = lead && gliding && now >= glide.EndsAt && now < glide.FollowUntil;
+                if (due || (gliding && now < glide.EndsAt) || trailing)
                 {
-                    if ((!gliding || now >= glide.EndsAt) && !Guard.Allow("pos.glide", s.UnitId)) { if (gliding) _glides.Remove(s.UnitId); return false; }
+                    bool fresh = !gliding || now >= glide.EndsAt;
+                    if (trailing && !due) fresh = false;
+                    if (fresh && !Guard.Allow("pos.glide", s.UnitId)) { if (gliding) _glides.Remove(s.UnitId); return false; }
                     if (!gliding) { glide = new Glide { Unit = unit }; _glides[s.UnitId] = glide; }
-                    // A new correction moves the aim; a glide already under way keeps its end (no endless chasing).
-                    if (!gliding || now >= glide.EndsAt)
+                    if (trailing && !due)
                     {
+                        _glidesRefreshed++;
+                        if (!s.HasVelocity) glide.EndsAt = now + Math.Max(SmoothMinSeconds, Math.Min(SmoothMaxSeconds, distance / SmoothMetresPerSecond));
+                    }
+                    // A new correction moves the aim; a glide already under way keeps its end (no endless chasing).
+                    if (fresh)
+                    {
+                        if (lead && s.HasVelocity && age > 0f) _glidesExtrapolated++;
                         glide.EndsAt = now + Math.Max(SmoothMinSeconds, Math.Min(SmoothMaxSeconds, distance / SmoothMetresPerSecond));
                         _glidesStarted++;
                         if (own) _clicks.PositionCorrected(s.UnitId, true);   // #472
@@ -341,6 +364,7 @@ namespace KingmakerCoop
                     glide.Unit = unit;
                     glide.HostPos = hostPos; glide.VX = s.HasVelocity ? s.VX : 0f; glide.VZ = s.HasVelocity ? s.VZ : 0f;
                     glide.ArrivedAt = now - age;
+                    glide.FollowUntil = lead && s.HasVelocity ? glide.ArrivedAt + ExtrapolateMaxSeconds : 0f;   // snapage: keep moving on by the velocity until then
                     return true;
                 }
             }
@@ -372,11 +396,18 @@ namespace KingmakerCoop
                 if (unit == null || !unit.IsInGame || unit.View == null || unit.Descriptor.State.IsDead || (Session.OwnerOf(id) == Session.LocalId && !ClickfeelMayGlide(unit)))   // #472
                 { _glides.Remove(id); _glidesDropped++; continue; }
                 float left = g.EndsAt - now;
-                if (left <= 0f) { _glides.Remove(id); _glidesFinished++; continue; }
-                float since = Math.Min(Math.Max(0f, now - g.ArrivedAt), ExtrapolateMaxSeconds);
-                Vector3 aim = g.HostPos + new Vector3(g.VX, 0f, g.VZ) * since;
+                // snapage: after the glide, a unit the host reports moving keeps moving by its velocity until the next
+                // snapshot (at most ExtrapolateMaxSeconds after the host's position was true), unless something here
+                // walks it (a relayed order or a motion order: its own walk moves it, #452).
+                bool follow = left <= 0f && now < g.FollowUntil && (g.VX != 0f || g.VZ != 0f) && FeatureSwitches.On(FeatureSwitches.SnapAge)
+                    && !MotionFollowing(id) && !(unit.View.MovementAgent != null && unit.View.MovementAgent.IsReallyMoving);
+                if (left <= 0f && !follow) { _glides.Remove(id); _glidesFinished++; continue; }
+                // ArrivedAt is "arrival minus the snapshot's age", so this is age + time since arrival, capped
+                Vector3 aim = g.HostPos;
+                aim.x = Snapage.Aim(g.HostPos.x, g.VX, 0f, now - g.ArrivedAt, ExtrapolateMaxSeconds); aim.z = Snapage.Aim(g.HostPos.z, g.VZ, 0f, now - g.ArrivedAt, ExtrapolateMaxSeconds);
                 Vector3 off = aim - unit.Position; off.y = 0f;
-                Vector3 step = off * Math.Min(1f, dt / left);
+                Vector3 step = follow ? off : off * Math.Min(1f, dt / left);
+                if (follow) _glideFollowFrames++;
                 if (step.sqrMagnitude < 1e-6f) continue;
                 if (step.magnitude > 1f) step = step.normalized * 0.9f;   // the game treats a jump of 1 m or more as a teleport
 
@@ -398,20 +429,30 @@ namespace KingmakerCoop
             if (_glidesStarted - _glidesSaidAtCount >= 50)
             {
                 _glidesSaidAtCount = _glidesStarted;
-                FeedbackSay("glide-stats", "Co-op: position glides so far: " + _glidesStarted + " started, " + _glidesFinished + " finished, " + _glidesDropped + " dropped; " + _glidesTeleported + " differences too large (teleported)");
+                FeedbackSay("glide-stats", "Co-op: position glides so far: " + _glidesStarted + " started, " + _glidesFinished + " finished, " + _glidesDropped + " dropped; " + _glidesTeleported + " differences too large (teleported)" + FeedbackLeadText());
             }
 #endif
         }
 
+        /// <summary>snapage counters for the glide lines: "" with the switch off and nothing counted.</summary>
+        string FeedbackLeadText()
+        {
+            bool on = FeatureSwitches.On(FeatureSwitches.SnapAge);
+            if (!on && _glidesExtrapolated == 0 && _glidesRefreshed == 0) return "";
+            return "; snapage " + (on ? "on" : "off") + ": " + _glidesExtrapolated + " led by the snapshot's age, " + _glidesRefreshed + " refreshed while moving on, " + _glideFollowFrames + " frames moved on by velocity, "
+                + (Session != null ? Session.SnapAges.Counters() : "no session");
+        }
+
         // ---------------------------------------------------------------- bot actions
 
-        int _botGlidesAt, _botTeleportsAt;
+        int _botGlidesAt, _botTeleportsAt, _botExtrapAt;
 
         /// <summary>
         /// attack-dead [who]         this player's character attacks the nearest dead creature (on a client: the host refuses)
         /// refused [words...]        ok if the host's newest refusal (within 20 s) contains the words
         /// nudge who metres          host: shift a unit sideways by that many metres (its copies then glide or jump)
-        /// glides [smoothed|teleported]  client: glides and teleports since the last call; with a word, fail if none of that kind
+        /// glides [smoothed|teleported|led]  client: glides and teleports since the last call; with a word, fail if none of that kind
+        ///                           (led: glides that led by velocity x the snapshot's age, switch snapage)
         /// </summary>
         string BotFeedback(string[] w, Session session)
         {
@@ -454,9 +495,11 @@ namespace KingmakerCoop
             }
             if (w[0] == "glides")
             {
-                int glides = _glidesStarted - _botGlidesAt, jumps = _glidesTeleported - _botTeleportsAt;
-                _botGlidesAt = _glidesStarted; _botTeleportsAt = _glidesTeleported;
-                string text = glides + " glide(s) and " + jumps + " teleport(s) since the last ask (gliding now: " + _glides.Count + ")";
+                int glides = _glidesStarted - _botGlidesAt, jumps = _glidesTeleported - _botTeleportsAt, led = _glidesExtrapolated - _botExtrapAt;
+                _botGlidesAt = _glidesStarted; _botTeleportsAt = _glidesTeleported; _botExtrapAt = _glidesExtrapolated;
+                string text = glides + " glide(s) and " + jumps + " teleport(s) since the last ask (gliding now: " + _glides.Count + "); snapage "
+                    + (FeatureSwitches.On(FeatureSwitches.SnapAge) ? "on" : "off") + ": " + led + " led by the snapshot's age; " + session.SnapAges.Counters();
+                if (w.Length > 1 && w[1] == "led" && led == 0) return "fail: no glide led by the snapshot's age; " + text;
                 if (w.Length > 1 && w[1] == "smoothed" && glides == 0) return "fail: no glide; " + text;
                 if (w.Length > 1 && w[1] == "teleported" && jumps == 0) return "fail: no teleport; " + text;
                 return "ok: " + text;

@@ -805,6 +805,8 @@ namespace KingmakerCoop
             if (_latestSnapshot != null && _welcomed && _game.InGame && _latestSnapshot.Area == _game.AreaId)
             {
                 long fc = Framecost.Begin();
+                // #452 follow-up: the age now, at apply (it arrived in an earlier frame: this frame's dt has passed since)
+                LatestSnapshotAge = _snapAgeOnArrival > 0 ? Math.Min(Snapage.MaxAge, _snapAgeOnArrival + Math.Max(0, _now + dt - _snapAgeNotedAt)) : 0;
                 _game.ApplySnapshot(_latestSnapshot.Units);
                 Framecost.End(Framecost.Apply, fc);
                 _latestSnapshot = null;
@@ -1970,7 +1972,7 @@ namespace KingmakerCoop
                     if (!string.IsNullOrEmpty(m.Text)) Warnings.Add(m.Text);
                     _lastPaused = _game.Paused;
                     _lastHeardHost = _now;
-                    _lastSnapshotHostTime = double.MinValue; _clock.Reset();
+                    _lastSnapshotHostTime = double.MinValue; _clock.Reset(); SnapAges.Reset(); LatestSnapshotAge = 0; _snapAgeOnArrival = 0;   // a new host session: its clock is another
                     if (Rejoining)
                     {
                         Rejoining = false;
@@ -2041,6 +2043,7 @@ namespace KingmakerCoop
                     if (!SnapshotInOrder(m)) break;
                     _latestSnapshot = m;   // applied once per frame, newest only
                     NoteHostClock(m);
+                    NoteSnapshotAge(m);   // #452 follow-up (switch snapage)
                     break;
 
                 case MsgType.SnapDelta:
@@ -2061,6 +2064,7 @@ namespace KingmakerCoop
                     if (!SnapshotInOrder(whole)) break;
                     _latestSnapshot = whole;
                     NoteHostClock(whole);
+                    NoteSnapshotAge(whole);   // #452 follow-up: a delta carries the host's clock too
                     break;
                 }
 
@@ -7246,7 +7250,7 @@ namespace KingmakerCoop
 
         void ResetTime()
         {
-            _peers.Clear(); _hostPeer = new Peer(); _clock.Reset(); _lastSnapshotHostTime = double.MinValue;
+            _peers.Clear(); _hostPeer = new Peer(); _clock.Reset(); _lastSnapshotHostTime = double.MinValue; SnapAges.Reset(); LatestSnapshotAge = 0; _snapAgeOnArrival = 0;
             _lastSample = null; _sampledAt = -1000; _sampleMovedAt = -1000; _keyChangedAt.Clear(); _unsettledStreak.Clear();
             LastUnsettledSkipped = 0; UnsettledSkippedTotal = 0; SnapshotsOutOfOrder = 0; _rttLogged = -1;
         }
@@ -7367,6 +7371,20 @@ namespace KingmakerCoop
             if (!m.HasClock) return;
             if (!_welcomed || !_game.InGame || m.Area != _game.AreaId) { _clock.Reset(); return; }
             _clock.Add(m.HostTime, m.HostGameHours * 3600, _now, SafeGameHours() * 3600, RoundTripSeconds / 2);
+        }
+
+        /// <summary>#452 follow-up (switch "snapage"): the age of the host's snapshots on arrival here (game-free rule in src/Snapage.cs).</summary>
+        public readonly Snapage SnapAges = new Snapage();
+        /// <summary>Client: the age in seconds of the snapshot waiting to be applied (or applied last), 0..1; 0 when the
+        /// estimate is not good. The game layer leads its glides by velocity x this age when "snapage" is on.</summary>
+        public double LatestSnapshotAge { get; private set; }
+        double _snapAgeOnArrival, _snapAgeNotedAt;
+
+        void NoteSnapshotAge(Message m)
+        {
+            _snapAgeNotedAt = _now;
+            _snapAgeOnArrival = m.HasClock ? SnapAges.Note(m.HostTime, _now, _hostPeer.Rtt.Samples > 0 ? RoundTripSeconds : -1) : 0;
+            LatestSnapshotAge = _snapAgeOnArrival;
         }
 
         /// <summary>Client: this copy's game clock is known relative to the host's (GameClockOffsetSeconds).</summary>
@@ -7797,7 +7815,8 @@ namespace KingmakerCoop
             text += " settle-window=" + SettleWindow.ToString("0.0", inv) + "s";
             if (Mode == SessionMode.Client)
                 text += " clock-offset=" + (GameClockKnown ? GameClockOffsetSeconds.ToString("+0.00;-0.00;0.00", inv) + "s" : "unknown")
-                      + " unsettled-last=" + LastUnsettledSkipped + " unsettled-total=" + UnsettledSkippedTotal + " snapshots-out-of-order=" + SnapshotsOutOfOrder;
+                      + " unsettled-last=" + LastUnsettledSkipped + " unsettled-total=" + UnsettledSkippedTotal + " snapshots-out-of-order=" + SnapshotsOutOfOrder
+                      + " snapshot-age=" + Math.Round(SnapAges.Average * 1000).ToString(inv) + "ms(" + SnapAges.Good + "/" + (SnapAges.Good + SnapAges.Bad) + ")";
             Clickfeel clicks = Clickfeel.Current;   // #472: click-to-start delay of this copy's own orders
             if (clicks != null && clicks.Orders > 0) text += " click-delay=[" + clicks.DelayText(20) + "; " + clicks.Counters() + "]";
             return text;
@@ -9178,6 +9197,8 @@ namespace KingmakerCoop
         public const string MotionFollow = "motion";
         /// <summary>#26: snapshots as changes since the last one the player acknowledged. Opt-in until a game run.</summary>
         public const string SnapDelta = "snapdelta";
+        /// <summary>#452 follow-up: glides on a joined copy lead by the host's velocity x the snapshot's real age and follow the velocity until the next one. Opt-in.</summary>
+        public const string SnapAge = "snapage";
         /// <summary>Thread "framecost" (#28): the frame-cost meter.</summary>
         public const string FrameCost = "framecost";
         /// <summary>Thread "activity" (#55): tell the other copies about this copy's windows and menus.</summary>
@@ -9432,6 +9453,7 @@ namespace KingmakerCoop
             O(OrderHost, "Host runs the game's orders for characters it took over", "both", "when the rules take a party member away from its player (confused, charmed, dominated, frightened: not directly controllable), every order the game gives it is run by the host's game and sent to the others, and the other copies cancel their own, whoever owns the character; the same for orders a story script or a cutscene gives a party member; needs it on on both copies; off: such orders follow the owner like a click (only confusion's own forced order is the host's); never run in the game yet"),
             O(SummonOwner, "Summons obey their summoner's player", "both", "a creature a party member summoned (one the game lets you control) obeys the player who controls the summoner: that player's clicks move it and make it attack, the host's game runs them, and other players' clicks for it are refused like clicks for another player's character; its own AI follows the same player (and the host while that player is away); needs it on on both copies; off: summons are the host's, and a joined player's clicks on their own summon are cancelled; never run in the game yet"),
             O(SnapDelta, "Send only what changed in snapshots", "both", "the host sends each player only the units that changed since the last snapshot that player's copy confirmed, with a whole snapshot on join, after a load, when a confirmation is missing and every 10 s; your copy rebuilds the whole list from it, so what it corrects is the same; far fewer bytes in big fights; needs it on on both copies (with it off on either, whole snapshots as before); never run in the game yet"),
+            O(SnapAge, "Glides lead by the snapshot's age", "client", "your copy works out how old each of the host's position snapshots is when it arrives (from the host's clock in each snapshot and the round trip) and glides a moving enemy, neutral or summon to where the host's unit is by now (its position moved on by its velocity), then keeps it moving at that velocity until the next snapshot, instead of aiming at where it was and stopping; at most 0.5 s ahead; units your copy walks by an order of its own (switch motion, relayed orders) are corrected only as before; off: glides aim at the snapshot's position as before; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
