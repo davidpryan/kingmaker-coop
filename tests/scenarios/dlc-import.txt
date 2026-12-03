@@ -1,0 +1,24 @@
+# Scenario: dlc-import (issue #374) - a DLC import (Varnhold's Lot into the main campaign) is the host's: a joined
+#   copy opens no import window of its own and makes no import from its own saves.
+# features: dlcimporthost
+# Needs: any main-campaign save, in an area, out of combat. No Varnhold's Lot save is needed: "dlc-import-offer"
+#   raises the game's own import event (the one Game.MaybeSuggestDLCImport raises after an area load when it finds
+#   an importable DLC save) with an empty save list on the client only. Switch "DLC imports are the host's" on
+#   (default) on the client.
+# Passing: every step PASS. Both "dlc-import-state" lines print this copy's imported DLC and, per DLC, whether it
+#   is on, importable, its condition met and how many importable saves this copy has (a difference between the two
+#   copies is information, not a failure). "dlc-import-offer" on the client answers "ok: the Varnhold import window
+#   was refused here", no import window opens on the client's screen, the warning line shows "Co-op: the host
+#   decides DLC imports: ...", and the client's log has it. The imported lists of both copies stay the same.
+# A full check by hand (needs the owner): put a finished Varnhold's Lot save only into the client's test copy's save
+#   folder, load a main-campaign save from the chapter where the game offers the import, change area: the client
+#   shows the line and no window; the host is offered nothing.
+H dlc-import-state
+C dlc-import-state
+C dlc-import-offer Varnhold
+retry 10 C log-seen the host decides DLC imports
+C refusals-shown 1
+H dlc-import-state
+C dlc-import-state
+expect-same imported 1
+expect-instep 20

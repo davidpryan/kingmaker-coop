@@ -304,6 +304,21 @@ namespace KingmakerCoop
             Hook(harmony, "area spell resistance (each copy will roll its own)", typeof(AreaEffectEntityData), "TryOvercomeSpellResistance", new[] { typeof(UnitEntityData) }, "AreaSrPrefix", false, "AreaSrPostfix");
         }
 
+        /// <summary>
+        /// Issue #374 (switch "dlcimporthost"), checked in 2.1.7b: SaveInjectorInGameViewModel.HandleImportFromDLC(DlcType
+        /// dlc, List&lt;SaveInfo&gt; saves) and InGameUiStaticPartContext.HandleImportFromDLC(DlcType dlc, List&lt;SaveInfo&gt;
+        /// possibleSaves) (both public virtual, the handlers of the event Game.MaybeSuggestDLCImport raises);
+        /// DlcRoot.DlcImportSettings.DoImport(SaveInfo save) and CancelImport() (public). Skipped on a joined copy only.
+        /// </summary>
+        static void InstallDlcimportHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "DLC import window (player 2 could import from their own saves alone)", typeof(Kingmaker.UI.SaveLoadWindow.SaveInjectorInGameViewModel), "HandleImportFromDLC", new[] { typeof(Kingmaker.Blueprints.Root.DlcType), typeof(List<Kingmaker.EntitySystem.Persistence.SaveInfo>) }, "DlcOfferPrefix");
+            Hook(harmony, "DLC import window, console layout (player 2 could import from their own saves alone)", typeof(Kingmaker.UI._ConsoleUI.Context.InGame.InGameUiStaticPartContext), "HandleImportFromDLC", new[] { typeof(Kingmaker.Blueprints.Root.DlcType), typeof(List<Kingmaker.EntitySystem.Persistence.SaveInfo>) }, "DlcOfferPrefix", true);
+            Type settings = typeof(Kingmaker.Blueprints.Root.DlcRoot.DlcImportSettings);
+            Hook(harmony, "DLC import (player 2 could import from their own saves alone)", settings, "DoImport", new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "DlcDoImportPrefix");
+            Hook(harmony, "DLC import declined (player 2's copy alone would remember it)", settings, "CancelImport", new Type[0], "DlcCancelImportPrefix");
+        }
+
         static void InstallPitHooks(HarmonyInstance harmony)
         {
             Type pit = typeof(Kingmaker.Controllers.Units.UnitInPitController);
@@ -693,6 +708,7 @@ namespace KingmakerCoop
             Safely("InstallStealthHooks", () => InstallStealthHooks(harmony));
             Safely("InstallConfuseHooks", () => InstallConfuseHooks(harmony));
             Safely("InstallPitHooks", () => InstallPitHooks(harmony));
+            Safely("InstallDlcimportHooks", () => InstallDlcimportHooks(harmony));   // issue #374
             Safely("InstallAreadecideHooks", () => InstallAreadecideHooks(harmony));
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
@@ -2652,6 +2668,22 @@ namespace KingmakerCoop
         static void AreaSrPostfix(AreaEffectEntityData __instance, UnitEntityData unit, bool __result)
         {
             try { if (Main.Bridge != null) Main.Bridge.AreaSrAfter(__instance, unit, __result); } catch (Exception) { }
+        }
+
+        // Issue #374. Real parameter names: HandleImportFromDLC(DlcType dlc, ...); DoImport(SaveInfo save); CancelImport().
+        static bool DlcOfferPrefix(Kingmaker.Blueprints.Root.DlcType dlc)
+        {
+            try { return Main.Bridge == null || Main.Bridge.DlcimportAllow(Dlcimport.Step.Offer, dlc.ToString()); } catch (Exception) { return true; }
+        }
+
+        static bool DlcDoImportPrefix(Kingmaker.Blueprints.Root.DlcRoot.DlcImportSettings __instance)
+        {
+            try { return Main.Bridge == null || Main.Bridge.DlcimportAllow(Dlcimport.Step.Import, __instance != null ? __instance.Dlc.ToString() : ""); } catch (Exception) { return true; }
+        }
+
+        static bool DlcCancelImportPrefix(Kingmaker.Blueprints.Root.DlcRoot.DlcImportSettings __instance)
+        {
+            try { return Main.Bridge == null || Main.Bridge.DlcimportAllow(Dlcimport.Step.Decline, __instance != null ? __instance.Dlc.ToString() : ""); } catch (Exception) { return true; }
         }
 
         // Thread "pit" (#262). Real parameter names: TickOnUnit(UnitEntityData unit); ReflexCheck / TryClimbOut(UnitPartInPit unitInPit).
