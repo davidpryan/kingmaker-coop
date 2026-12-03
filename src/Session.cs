@@ -7355,10 +7355,12 @@ namespace KingmakerCoop
         {
             var set = new HashSet<string>();
             LastUnsettledSkipped = 0;
-            if (!SettleOn) return set;
+            PendingSkip(host, mine, set);   // #430: before the settle switch, which is about timing, not requests
+            if (!SettleOn) { LastUnsettledSkipped = set.Count; UnsettledSkippedTotal += set.Count; return set; }
             double window = SettleWindow;
             foreach (string key in host.Keys.Concat(mine.Keys).Distinct().ToList())
             {
+                if (set.Contains(key)) continue;
                 if (IsReportOnly(key) || key.StartsWith(StoryPrefix)) continue;
                 float hostAge; double at;
                 bool recent = (from != null && from.Ages != null && from.Ages.TryGetValue(key, out hostAge) && hostAge < window)
@@ -7376,6 +7378,32 @@ namespace KingmakerCoop
             LastUnsettledSkipped = set.Count;
             UnsettledSkippedTotal += set.Count;
             return set;
+        }
+
+        /// <summary>
+        /// #430 (design 3.4): the game layer's answer to "will a request still waiting for the host change this state-check
+        /// key?" (Hostask.Touches; null: none). Such a key is not compared while the request waits, story keys included,
+        /// so the state check does not ask for the host's save while the answer is on its way. Bounded: a request is
+        /// dropped by its own deadline (at most 30 s).
+        /// </summary>
+        public Func<string, bool> PendingRequestTouches;
+        /// <summary>Client: differing keys skipped because a request touches them, since the session started.</summary>
+        public int PendingSkipped { get; private set; }
+
+        void PendingSkip(Dictionary<string, string> host, Dictionary<string, string> mine, HashSet<string> set)
+        {
+            Func<string, bool> touches = PendingRequestTouches;
+            if (touches == null) return;
+            foreach (string key in host.Keys.Concat(mine.Keys).Distinct())
+            {
+                string hv, mv;
+                host.TryGetValue(key, out hv); mine.TryGetValue(key, out mv);
+                if (hv == mv) continue;
+                bool pending;
+                try { pending = touches(key); } catch (Exception) { pending = false; }
+                if (!pending) continue;
+                set.Add(key); PendingSkipped++;
+            }
         }
 
         // ---------------------------------------------------------------- feature switches (thread "switches")

@@ -503,6 +503,7 @@ namespace KingmakerCoop
                     session.RequestHandoff("the host loaded a save");
                 }
             }
+            if (session.PendingRequestTouches == null) session.PendingRequestTouches = _requests.Touches;   // #430: not compared while asked
             RequestsTick(session);   // #430
             if (!inGame) return;
             if (session.Mode == SessionMode.Host && _hostPartyDoneDue) SendPartyDone("the host's party screen");   // #447

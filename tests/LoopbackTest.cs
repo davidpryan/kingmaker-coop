@@ -1640,7 +1640,7 @@ static class JoinSaveTest
     public static int Run()
     {
         failed = 0;
-        try { ReadyForNewcomer(); CastingSince(); Fallback(true, true); Fallback(false, true); Fallback(false, false); StuckPlayer(); ResyncCooldown(); UnaskedRepair(); SnapshotOrder(); }
+        try { ReadyForNewcomer(); CastingSince(); Fallback(true, true); Fallback(false, true); Fallback(false, false); StuckPlayer(); ResyncCooldown(); UnaskedRepair(); SnapshotOrder(); PendingRequestSkip(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "JOINSAVE PASSED" : "JOINSAVE " + failed + " FAILED");
         return failed;
@@ -1768,6 +1768,25 @@ static class JoinSaveTest
         Check(line.Contains(ready ? "the save kept ready" : loadedKnown ? "the save the host loaded" : "not known to be this campaign's") && line.Contains("only to Dee"), tag + "the log names the choice and the reason (" + line + ")");
         Check(r.Game[a].Loads == loadsA && r.Game[b].Loads == loadsB && r.End[a].Got(MsgType.SaveBegin) == beginsA && r.End[b].Got(MsgType.SaveBegin) == beginsB,
             "#37 " + tag + "the players in step mid-fight are sent nothing and load nothing (" + (r.Game[a].Loads - loadsA) + ", " + (r.Game[b].Loads - loadsB) + ")");
+        r.Stop();
+    }
+
+    /// <summary>#430: a story key that a request still waiting for the host will change is not compared meanwhile, so no
+    /// save is asked for it; once nothing waits, the same difference asks for the host's save as before.</summary>
+    static void PendingRequestSkip()
+    {
+        var r = new Rig(10);
+        Session a = r.Client("Ann", false);
+        r.Until(() => a.Welcomed, 10); r.Step(3);
+        bool waiting = true;
+        a.PendingRequestTouches = k => waiting && (k == "story.party" || k == "story.levels");
+        r.HG.Digest["story.party"] = "main,linzi,harrim"; r.Game[a].Digest["story.party"] = "main,linzi";
+        int asks = a.SaveAsks.Total;
+        r.Step(30);
+        Check(a.SaveAsks.Total == asks && a.PendingSkipped > 0, "#430: while a party pick waits for the host, story.party is not compared and no save is asked (" + a.PendingSkipped + " skipped, " + (a.SaveAsks.Total - asks) + " asks)");
+        waiting = false;
+        r.Until(() => a.SaveAsks.Total > asks, 40);
+        Check(a.SaveAsks.Total > asks && a.SaveAsks.Summary().Contains("story.party"), "#430: once nothing waits, the same difference asks for the host's save (" + a.SaveAsks.Summary() + ")");
         r.Stop();
     }
 
