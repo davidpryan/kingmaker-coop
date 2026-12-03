@@ -97,85 +97,86 @@ hook   | core        | Main.cs:373                   | Kingmaker.UI.Loot.LootWin
 hook   | orderorigin | Main.cs:392                   | Kingmaker.Controllers.Units.UnitFearController::TickOnUnit(UnitEntityData) | OrderoriginFearPrefix / OrderoriginFearPostfix (quiet) | yes
 hook   | orderorigin | Main.cs:393                   | Kingmaker.Controllers.Clicks.Handlers.ClickWithSelectedAbilityHandler::OnClick(UnityEngine.GameObject, UnityEngine.Vector3, int, bool, bool) | OrderoriginClickPrefix / OrderoriginClickPostfix (quiet) | yes
 hook   | orderorigin | Main.cs:395                   | Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController::OnClick() | OrderoriginClickPrefix / OrderoriginClickPostfix (quiet) | yes
-hook   | orderorigin | Main.cs:397                   | Kingmaker.UI.UnitSettings.MechanicActionBarSlot::OnClick()      | OrderoriginClickPrefix / OrderoriginClickPostfix (quiet) | yes
-hook   | orderorigin | Main.cs:398                   | Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility::OnClick() | OrderoriginClickPrefix / OrderoriginClickPostfix (quiet) | yes
-hook   | orderorigin | Main.cs:399                   | Kingmaker.UI.UnitSettings.MechanicActionBarSlotItem::OnClick()  | OrderoriginClickPrefix / OrderoriginClickPostfix (quiet) | yes
-hook   | orderorigin | Main.cs:400                   | Kingmaker.UI.UnitSettings.MechanicActionBarSlotMemorizedSpell::OnClick() | OrderoriginClickPrefix / OrderoriginClickPostfix (quiet) | yes
-hook   | orderorigin | Main.cs:401                   | Kingmaker.UI.UnitSettings.MechanicActionBarSlotSpontaneusSpell::OnClick() | OrderoriginClickPrefix / OrderoriginClickPostfix (quiet) | yes
-hook   | orderorigin | Main.cs:402                   | Kingmaker.UI.UnitSettings.MechanicActionBarSlotSpontaneusConvertedSpell::OnClick() | OrderoriginClickPrefix / OrderoriginClickPostfix (quiet) | yes
-hook   | autonomy    | Main.cs:407                   | Kingmaker.GameModes.GameMode::Tick()                            | AutonomyModeTickPrefix / AutonomyModeTickPostfix (quiet) | yes
-hook   | autonomy    | Main.cs:408                   | Kingmaker.ElementsSystem.ActionList::Run()                      | AutonomyActionsPrefix / AutonomyActionsPostfix (quiet) | yes
-hook   | summonids   | Main.cs:433                   | Kingmaker.Controllers.EntityCreationController::SpawnEntityWithView(Kingmaker.View.EntityViewBase, Kingmaker.EntitySystem.SceneEntitiesState) | IdsSpawnViewPrefix                    | yes
-hook   | turns       | Main.cs:443                   | TurnBased.Controllers.CombatController::HandleDelayTurn(UnitEntityData, UnitEntityData) | NothingPrefix / TbmoreDelayDonePostfix | yes
-hook   | turns       | Main.cs:445                   | Kingmaker.Controllers.Brain.AiBrainController::TickBrain(UnitEntityData) | TbmoreTickBrainPrefix (quiet)         | yes
-hook   | lootlists   | Main.cs:453                   | UnitEntityData::DropLootToGround(bool, Vector3?)                | LootwinDropLootPrefix / LootwinDropLootPostfix | yes
-hook   | lootlists   | Main.cs:455                   | Kingmaker.Controllers.EntityCreationController::SpawnEntityWithView(Kingmaker.View.EntityViewBase, Kingmaker.EntitySystem.SceneEntitiesState) | LootwinSpawnViewPrefix                | yes
-hook   | core        | Main.cs:491                   | Kingmaker.Controllers.Dialog.DialogController::SelectAnswer(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer, UnitEntityData) | NothingPrefix / DialogAnsweredPostfix | yes
-hook   | core        | Main.cs:698                   | UnitCommands::Run(UnitCommand, bool, bool)                      | RunPrefix (quiet)                     | yes
-hook   | core        | Main.cs:699                   | UnitCommands::Run(UnitCommand)                                  | RunPrefix                             | yes
-hook   | core        | Main.cs:700                   | RuleDealDamage::OnTrigger(RulebookEventContext)                 | OutcomePrefix                         | yes
-hook   | core        | Main.cs:701                   | RuleHealDamage::OnTrigger(RulebookEventContext)                 | OutcomePrefix                         | yes
-hook   | core        | Main.cs:703                   | Kingmaker.Controllers.Dialog.DialogController::StartDialog(Kingmaker.DialogSystem.Blueprints.BlueprintDialog, UnitEntityData, UnitEntityData, Kingmaker.View.MapObjects.MapObjectView, Kingmaker.Localization.LocalizedString) | DialogStartPrefix                     | yes
-hook   | core        | Main.cs:704                   | Kingmaker.Controllers.Combat.GameOverController::Tick()         | GameOverPrefix                        | yes
-hook   | core        | Main.cs:705                   | Kingmaker.Controllers.Dialog.DialogController::StartScheduledDialogImmediately() | NothingPrefix / DialogBeganPostfix    | yes
-hook   | core        | Main.cs:706                   | Kingmaker.Controllers.Dialog.DialogController::SelectAnswer(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer, UnitEntityData) | DialogAnswerPrefix                    | yes
-hook   | core        | Main.cs:707                   | Kingmaker.Controllers.Dialog.DialogController::StopDialog()     | DialogStopPrefix                      | yes
-hook   | core        | Main.cs:708                   | Kingmaker.RuleSystem.Rules.RuleSkillCheck::OnTrigger(RulebookEventContext) | SkillCheckPrefix / SkillCheckPostfix  | yes
-hook   | core        | Main.cs:709                   | Kingmaker.Items.VendorLogic::Deal()                             | DealPrefix                            | yes
-hook   | core        | Main.cs:711                   | Kingmaker.EntitySystem.Persistence.SaveManager::UpdateSaveListAsync() | NothingPrefix / SaveListFix (quiet)   | yes
-hook   | core        | Main.cs:712                   | Kingmaker.EntitySystem.Persistence.SaveManager::UpdateSaveListTask() | SaveListFix (quiet)                   | yes
-hook   | core        | Main.cs:713                   | Kingmaker.EntitySystem.Persistence.SaveManager::PrepareSave(Kingmaker.EntitySystem.Persistence.SaveInfo) | NothingPrefix / NewSaveFix (quiet)    | yes
-hook   | core        | Main.cs:719                   | Kingmaker.Controllers.Rest.RestController::ApplyRest(Kingmaker.UnitLogic.UnitDescriptor) | NothingPrefix / RestPostfix           | yes
-hook   | core        | Main.cs:721                   | Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnMonster::RunAction() | SpawnMonsterPrefix                    | yes
-hook   | core        | Main.cs:722                   | Kingmaker.RuleSystem.Rules.RuleSummonUnit::OnTrigger(RulebookEventContext) | NothingPrefix / SummonPostfix         | yes
-hook   | core        | Main.cs:725                   | Kingmaker.UnitLogic.Class.LevelUp.LevelUpController::Commit()   | LevelUpCommitPrefix / LevelUpCommitPostfix | yes
-hook   | core        | Main.cs:731                   | Kingmaker.Globalmap.GlobalMapRules::GoToLocationRevealed(Kingmaker.Globalmap.GlobalMapLocation) | MapGoToLocationPrefix                 | yes
-hook   | core        | Main.cs:732                   | Kingmaker.Globalmap.GlobalMapRules::GoToMarker(Kingmaker.Globalmap.GlobalMapUiDirectionMarker) | MapGoToMarkerPrefix                   | yes
-hook   | core        | Main.cs:733                   | Kingmaker.Globalmap.GlobalMapRules::TravelByDirection(Kingmaker.Globalmap.GlobalMapLocation) | MapDirectionPrefix                    | yes
-hook   | core        | Main.cs:734                   | Kingmaker.Globalmap.GlobalMapRules::TravelToMapPosition(Kingmaker.Globalmap.State.MapPosition) | MapPositionPrefix (quiet)             | yes
-hook   | core        | Main.cs:735                   | Kingmaker.Globalmap.GlobalMapRules::OnBreak()                   | MapBreakPrefix                        | yes
-hook   | core        | Main.cs:736                   | Kingmaker.Globalmap.GlobalMapUI::OnStop()                       | MapStopPrefix (quiet)                 | yes
-hook   | core        | Main.cs:737                   | Kingmaker.Globalmap.GlobalMapRules::EnterLocation()             | MapEnterPrefix                        | yes
-hook   | core        | Main.cs:738                   | Kingmaker.Globalmap.GlobalMapRules::EnterEncounter()            | MapEncounterPrefix                    | yes
-hook   | core        | Main.cs:739                   | Kingmaker.UI.GlobalMap.Teleport.TeleportModel::Go()             | MapTeleportPrefix (quiet)             | yes
-hook   | core        | Main.cs:740                   | Kingmaker.Globalmap.State.LocationData::ClaimResource()         | MapClaimPrefix                        | yes
-hook   | core        | Main.cs:746                   | Kingmaker.Kingdom.Tasks.KingdomTask::Start(bool)                | KingdomAlwaysPrefix                   | yes
-hook   | core        | Main.cs:747                   | Kingmaker.Kingdom.Tasks.KingdomTaskEvent::Start(bool)           | KingdomAlwaysPrefix                   | yes
-hook   | core        | Main.cs:748                   | Kingmaker.Kingdom.Tasks.KingdomTask::HandleByLeader(Kingmaker.Kingdom.LeaderState) | KingdomScreenPrefix                   | yes
-hook   | core        | Main.cs:749                   | Kingmaker.Kingdom.Tasks.KingdomTask::CancelLeader(bool)         | KingdomScreenPrefix                   | yes
-hook   | core        | Main.cs:750                   | Kingmaker.Kingdom.Tasks.KingdomTask::Cancel()                   | KingdomScreenPrefix                   | yes
-hook   | core        | Main.cs:751                   | Kingmaker.Kingdom.Tasks.KingdomTask::IgnoreTask(bool)           | KingdomAlwaysPrefix                   | yes
-hook   | core        | Main.cs:752                   | Kingmaker.Kingdom.Tasks.KingdomTaskEvent::IgnoreTask(bool)      | KingdomAlwaysPrefix                   | yes
-hook   | core        | Main.cs:753                   | Kingmaker.Kingdom.LeaderState::SetLeaderSelection(Kingmaker.Kingdom.LeaderState.Leader) | KingdomAlwaysPrefix                   | yes
-hook   | core        | Main.cs:754                   | Kingmaker.Kingdom.Settlements.SettlementState::Build(Kingmaker.Kingdom.Settlements.BlueprintSettlementBuilding, Kingmaker.Kingdom.Settlements.SettlementGridTopology.Slot, bool) | KingdomScreenPrefix                   | yes
-hook   | core        | Main.cs:755                   | Kingmaker.Kingdom.Settlements.SettlementState::Sell(Kingmaker.Kingdom.Settlements.SettlementBuilding) | KingdomAlwaysPrefix                   | yes
-hook   | core        | Main.cs:756                   | Kingmaker.Kingdom.Settlements.SettlementState::UpgradeBuilding(Kingmaker.Kingdom.Settlements.SettlementBuilding) | KingdomAlwaysPrefix                   | yes
-hook   | core        | Main.cs:757                   | Kingmaker.Kingdom.Settlements.SettlementState::LevelUp()        | KingdomScreenPrefix                   | yes
-hook   | core        | Main.cs:758                   | Kingmaker.Kingdom.RegionState::FoundSettlement(Kingmaker.Kingdom.RegionSettlementLocation, string) | KingdomAlwaysPrefix                   | yes
-hook   | core        | Main.cs:759                   | Kingmaker.Kingdom.KingdomState::SkipTime()                      | KingdomAlwaysPrefix                   | yes
-hook   | core        | Main.cs:760                   | Kingmaker.Kingdom.KingdomState::SetKingdomName(string)          | KingdomAlwaysPrefix                   | yes
-hook   | core        | Main.cs:761                   | Kingmaker.UI.Kingdom.KingdomPurchaseBuildPoint::OnConfirmClick() | KingdomAlwaysPrefix (quiet)           | yes
-hook   | core        | Main.cs:765                   | Kingmaker.Kingdom.UI.KingdomRegionUIView::StartClaimProject()   | KingdomAlwaysPrefix                   | yes
-hook   | core        | Main.cs:766                   | Kingmaker.Kingdom.UI.KingdomEventUIView::UnignoreTask(bool)     | KingdomAlwaysPrefix                   | yes
-hook   | core        | Main.cs:767                   | Kingmaker.Kingdom.Settlements.SettlementState::set_Name(string) | KingdomRenamePrefix                   | yes
-hook   | travelsave  | Main.cs:1152                  | Kingmaker.Game::LoadArea(Kingmaker.Blueprints.Area.BlueprintArea, Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint, Kingmaker.EntitySystem.Persistence.AutoSaveMode, bool, Kingmaker.EntitySystem.Persistence.SaveInfo) | TravelsaveLoadAreaPrefix              | yes
-hook   | travelsave  | Main.cs:1155                  | Kingmaker.Game::AreaLoadingComplete()                           | TravelsaveAreaCompletePrefix          | yes
-hook   | skipautosave | Main.cs:1163                  | Kingmaker.Game::SaveGame(Kingmaker.EntitySystem.Persistence.SaveInfo, Action) | OwnsaveSaveGamePrefix                 | yes
-hook   | skipautosave | Main.cs:1165                  | Kingmaker.Game::LoadArea(Kingmaker.Blueprints.Area.BlueprintArea, Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint, Kingmaker.EntitySystem.Persistence.AutoSaveMode, bool, Kingmaker.EntitySystem.Persistence.SaveInfo) | OwnsaveLoadAreaPrefix                 | yes
-hook   | scriptunits | Main.cs:1176                  | Kingmaker.Designers.EventConditionActionSystem.Actions.Spawn::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
-hook   | scriptunits | Main.cs:1177                  | Kingmaker.Designers.EventConditionActionSystem.Actions.Summon::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
-hook   | scriptunits | Main.cs:1178                  | Kingmaker.Designers.EventConditionActionSystem.Actions.SummonUnitCopy::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
-hook   | scriptunits | Main.cs:1179                  | Kingmaker.Designers.EventConditionActionSystem.Actions.RecruitInactive::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
-hook   | scriptunits | Main.cs:1180                  | Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnUnlinkedMonster::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
-hook   | scripttravel | Main.cs:1189                  | Kingmaker.Designers.EventConditionActionSystem.Actions.TeleportParty::RunAction() | ScripttravelPrefix                    | yes
-hook   | scripttravel | Main.cs:1190                  | Kingmaker.Designers.EventConditionActionSystem.Actions.EnterKingdomArea::RunAction() | ScripttravelPrefix                    | yes
-hook   | scripttravel | Main.cs:1191                  | Kingmaker.Designers.TempMapCode.Capital.CapitalExit::RunAction() | ScripttravelPrefix                    | yes
-hook   | scripttravel | Main.cs:1192                  | Kingmaker.Dungeon.Actions.ActionEnterToDungeon::RunAction()     | ScripttravelPrefix                    | yes
-hook   | scripttravel | Main.cs:1193                  | Kingmaker.Dungeon.Actions.ActionGoDeeperIntoDungeon::RunAction() | ScripttravelPrefix                    | yes
-hook   | core        | Main.cs:1200                  | Kingmaker.Game::LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo) | LeaveLoadGamePrefix                   | yes
-patch  | autonomy    | Main.cs:421                   | (manual Patch: own)                                             | -                                     | skipped: the autonomy loop (listed as A lines, one per rule type)
-patch  | core        | Main.cs:549                   | (manual Patch: original)                                        | -                                     | skipped: Hook()'s own Patch call (its hooks are listed one by one)
-patch  | core        | Main.cs:799                   | (manual Patch: original)                                        | -                                     | skipped: Hook()'s own Patch call (its hooks are listed one by one)
+hook   | orderorigin | Main.cs:397                   | Kingmaker.UnitLogic.Commands.UnitCommands::AddToQueueFirst(Kingmaker.UnitLogic.Commands.Base.UnitCommand) | OrderoriginFollowUpPrefix (quiet)     | yes
+hook   | orderorigin | Main.cs:399                   | Kingmaker.UI.UnitSettings.MechanicActionBarSlot::OnClick()      | OrderoriginClickPrefix / OrderoriginClickPostfix (quiet) | yes
+hook   | orderorigin | Main.cs:400                   | Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility::OnClick() | OrderoriginClickPrefix / OrderoriginClickPostfix (quiet) | yes
+hook   | orderorigin | Main.cs:401                   | Kingmaker.UI.UnitSettings.MechanicActionBarSlotItem::OnClick()  | OrderoriginClickPrefix / OrderoriginClickPostfix (quiet) | yes
+hook   | orderorigin | Main.cs:402                   | Kingmaker.UI.UnitSettings.MechanicActionBarSlotMemorizedSpell::OnClick() | OrderoriginClickPrefix / OrderoriginClickPostfix (quiet) | yes
+hook   | orderorigin | Main.cs:403                   | Kingmaker.UI.UnitSettings.MechanicActionBarSlotSpontaneusSpell::OnClick() | OrderoriginClickPrefix / OrderoriginClickPostfix (quiet) | yes
+hook   | orderorigin | Main.cs:404                   | Kingmaker.UI.UnitSettings.MechanicActionBarSlotSpontaneusConvertedSpell::OnClick() | OrderoriginClickPrefix / OrderoriginClickPostfix (quiet) | yes
+hook   | autonomy    | Main.cs:409                   | Kingmaker.GameModes.GameMode::Tick()                            | AutonomyModeTickPrefix / AutonomyModeTickPostfix (quiet) | yes
+hook   | autonomy    | Main.cs:410                   | Kingmaker.ElementsSystem.ActionList::Run()                      | AutonomyActionsPrefix / AutonomyActionsPostfix (quiet) | yes
+hook   | summonids   | Main.cs:435                   | Kingmaker.Controllers.EntityCreationController::SpawnEntityWithView(Kingmaker.View.EntityViewBase, Kingmaker.EntitySystem.SceneEntitiesState) | IdsSpawnViewPrefix                    | yes
+hook   | turns       | Main.cs:445                   | TurnBased.Controllers.CombatController::HandleDelayTurn(UnitEntityData, UnitEntityData) | NothingPrefix / TbmoreDelayDonePostfix | yes
+hook   | turns       | Main.cs:447                   | Kingmaker.Controllers.Brain.AiBrainController::TickBrain(UnitEntityData) | TbmoreTickBrainPrefix (quiet)         | yes
+hook   | lootlists   | Main.cs:455                   | UnitEntityData::DropLootToGround(bool, Vector3?)                | LootwinDropLootPrefix / LootwinDropLootPostfix | yes
+hook   | lootlists   | Main.cs:457                   | Kingmaker.Controllers.EntityCreationController::SpawnEntityWithView(Kingmaker.View.EntityViewBase, Kingmaker.EntitySystem.SceneEntitiesState) | LootwinSpawnViewPrefix                | yes
+hook   | core        | Main.cs:493                   | Kingmaker.Controllers.Dialog.DialogController::SelectAnswer(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer, UnitEntityData) | NothingPrefix / DialogAnsweredPostfix | yes
+hook   | core        | Main.cs:700                   | UnitCommands::Run(UnitCommand, bool, bool)                      | RunPrefix (quiet)                     | yes
+hook   | core        | Main.cs:701                   | UnitCommands::Run(UnitCommand)                                  | RunPrefix                             | yes
+hook   | core        | Main.cs:702                   | RuleDealDamage::OnTrigger(RulebookEventContext)                 | OutcomePrefix                         | yes
+hook   | core        | Main.cs:703                   | RuleHealDamage::OnTrigger(RulebookEventContext)                 | OutcomePrefix                         | yes
+hook   | core        | Main.cs:705                   | Kingmaker.Controllers.Dialog.DialogController::StartDialog(Kingmaker.DialogSystem.Blueprints.BlueprintDialog, UnitEntityData, UnitEntityData, Kingmaker.View.MapObjects.MapObjectView, Kingmaker.Localization.LocalizedString) | DialogStartPrefix                     | yes
+hook   | core        | Main.cs:706                   | Kingmaker.Controllers.Combat.GameOverController::Tick()         | GameOverPrefix                        | yes
+hook   | core        | Main.cs:707                   | Kingmaker.Controllers.Dialog.DialogController::StartScheduledDialogImmediately() | NothingPrefix / DialogBeganPostfix    | yes
+hook   | core        | Main.cs:708                   | Kingmaker.Controllers.Dialog.DialogController::SelectAnswer(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer, UnitEntityData) | DialogAnswerPrefix                    | yes
+hook   | core        | Main.cs:709                   | Kingmaker.Controllers.Dialog.DialogController::StopDialog()     | DialogStopPrefix                      | yes
+hook   | core        | Main.cs:710                   | Kingmaker.RuleSystem.Rules.RuleSkillCheck::OnTrigger(RulebookEventContext) | SkillCheckPrefix / SkillCheckPostfix  | yes
+hook   | core        | Main.cs:711                   | Kingmaker.Items.VendorLogic::Deal()                             | DealPrefix                            | yes
+hook   | core        | Main.cs:713                   | Kingmaker.EntitySystem.Persistence.SaveManager::UpdateSaveListAsync() | NothingPrefix / SaveListFix (quiet)   | yes
+hook   | core        | Main.cs:714                   | Kingmaker.EntitySystem.Persistence.SaveManager::UpdateSaveListTask() | SaveListFix (quiet)                   | yes
+hook   | core        | Main.cs:715                   | Kingmaker.EntitySystem.Persistence.SaveManager::PrepareSave(Kingmaker.EntitySystem.Persistence.SaveInfo) | NothingPrefix / NewSaveFix (quiet)    | yes
+hook   | core        | Main.cs:721                   | Kingmaker.Controllers.Rest.RestController::ApplyRest(Kingmaker.UnitLogic.UnitDescriptor) | NothingPrefix / RestPostfix           | yes
+hook   | core        | Main.cs:723                   | Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnMonster::RunAction() | SpawnMonsterPrefix                    | yes
+hook   | core        | Main.cs:724                   | Kingmaker.RuleSystem.Rules.RuleSummonUnit::OnTrigger(RulebookEventContext) | NothingPrefix / SummonPostfix         | yes
+hook   | core        | Main.cs:727                   | Kingmaker.UnitLogic.Class.LevelUp.LevelUpController::Commit()   | LevelUpCommitPrefix / LevelUpCommitPostfix | yes
+hook   | core        | Main.cs:733                   | Kingmaker.Globalmap.GlobalMapRules::GoToLocationRevealed(Kingmaker.Globalmap.GlobalMapLocation) | MapGoToLocationPrefix                 | yes
+hook   | core        | Main.cs:734                   | Kingmaker.Globalmap.GlobalMapRules::GoToMarker(Kingmaker.Globalmap.GlobalMapUiDirectionMarker) | MapGoToMarkerPrefix                   | yes
+hook   | core        | Main.cs:735                   | Kingmaker.Globalmap.GlobalMapRules::TravelByDirection(Kingmaker.Globalmap.GlobalMapLocation) | MapDirectionPrefix                    | yes
+hook   | core        | Main.cs:736                   | Kingmaker.Globalmap.GlobalMapRules::TravelToMapPosition(Kingmaker.Globalmap.State.MapPosition) | MapPositionPrefix (quiet)             | yes
+hook   | core        | Main.cs:737                   | Kingmaker.Globalmap.GlobalMapRules::OnBreak()                   | MapBreakPrefix                        | yes
+hook   | core        | Main.cs:738                   | Kingmaker.Globalmap.GlobalMapUI::OnStop()                       | MapStopPrefix (quiet)                 | yes
+hook   | core        | Main.cs:739                   | Kingmaker.Globalmap.GlobalMapRules::EnterLocation()             | MapEnterPrefix                        | yes
+hook   | core        | Main.cs:740                   | Kingmaker.Globalmap.GlobalMapRules::EnterEncounter()            | MapEncounterPrefix                    | yes
+hook   | core        | Main.cs:741                   | Kingmaker.UI.GlobalMap.Teleport.TeleportModel::Go()             | MapTeleportPrefix (quiet)             | yes
+hook   | core        | Main.cs:742                   | Kingmaker.Globalmap.State.LocationData::ClaimResource()         | MapClaimPrefix                        | yes
+hook   | core        | Main.cs:748                   | Kingmaker.Kingdom.Tasks.KingdomTask::Start(bool)                | KingdomAlwaysPrefix                   | yes
+hook   | core        | Main.cs:749                   | Kingmaker.Kingdom.Tasks.KingdomTaskEvent::Start(bool)           | KingdomAlwaysPrefix                   | yes
+hook   | core        | Main.cs:750                   | Kingmaker.Kingdom.Tasks.KingdomTask::HandleByLeader(Kingmaker.Kingdom.LeaderState) | KingdomScreenPrefix                   | yes
+hook   | core        | Main.cs:751                   | Kingmaker.Kingdom.Tasks.KingdomTask::CancelLeader(bool)         | KingdomScreenPrefix                   | yes
+hook   | core        | Main.cs:752                   | Kingmaker.Kingdom.Tasks.KingdomTask::Cancel()                   | KingdomScreenPrefix                   | yes
+hook   | core        | Main.cs:753                   | Kingmaker.Kingdom.Tasks.KingdomTask::IgnoreTask(bool)           | KingdomAlwaysPrefix                   | yes
+hook   | core        | Main.cs:754                   | Kingmaker.Kingdom.Tasks.KingdomTaskEvent::IgnoreTask(bool)      | KingdomAlwaysPrefix                   | yes
+hook   | core        | Main.cs:755                   | Kingmaker.Kingdom.LeaderState::SetLeaderSelection(Kingmaker.Kingdom.LeaderState.Leader) | KingdomAlwaysPrefix                   | yes
+hook   | core        | Main.cs:756                   | Kingmaker.Kingdom.Settlements.SettlementState::Build(Kingmaker.Kingdom.Settlements.BlueprintSettlementBuilding, Kingmaker.Kingdom.Settlements.SettlementGridTopology.Slot, bool) | KingdomScreenPrefix                   | yes
+hook   | core        | Main.cs:757                   | Kingmaker.Kingdom.Settlements.SettlementState::Sell(Kingmaker.Kingdom.Settlements.SettlementBuilding) | KingdomAlwaysPrefix                   | yes
+hook   | core        | Main.cs:758                   | Kingmaker.Kingdom.Settlements.SettlementState::UpgradeBuilding(Kingmaker.Kingdom.Settlements.SettlementBuilding) | KingdomAlwaysPrefix                   | yes
+hook   | core        | Main.cs:759                   | Kingmaker.Kingdom.Settlements.SettlementState::LevelUp()        | KingdomScreenPrefix                   | yes
+hook   | core        | Main.cs:760                   | Kingmaker.Kingdom.RegionState::FoundSettlement(Kingmaker.Kingdom.RegionSettlementLocation, string) | KingdomAlwaysPrefix                   | yes
+hook   | core        | Main.cs:761                   | Kingmaker.Kingdom.KingdomState::SkipTime()                      | KingdomAlwaysPrefix                   | yes
+hook   | core        | Main.cs:762                   | Kingmaker.Kingdom.KingdomState::SetKingdomName(string)          | KingdomAlwaysPrefix                   | yes
+hook   | core        | Main.cs:763                   | Kingmaker.UI.Kingdom.KingdomPurchaseBuildPoint::OnConfirmClick() | KingdomAlwaysPrefix (quiet)           | yes
+hook   | core        | Main.cs:767                   | Kingmaker.Kingdom.UI.KingdomRegionUIView::StartClaimProject()   | KingdomAlwaysPrefix                   | yes
+hook   | core        | Main.cs:768                   | Kingmaker.Kingdom.UI.KingdomEventUIView::UnignoreTask(bool)     | KingdomAlwaysPrefix                   | yes
+hook   | core        | Main.cs:769                   | Kingmaker.Kingdom.Settlements.SettlementState::set_Name(string) | KingdomRenamePrefix                   | yes
+hook   | travelsave  | Main.cs:1154                  | Kingmaker.Game::LoadArea(Kingmaker.Blueprints.Area.BlueprintArea, Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint, Kingmaker.EntitySystem.Persistence.AutoSaveMode, bool, Kingmaker.EntitySystem.Persistence.SaveInfo) | TravelsaveLoadAreaPrefix              | yes
+hook   | travelsave  | Main.cs:1157                  | Kingmaker.Game::AreaLoadingComplete()                           | TravelsaveAreaCompletePrefix          | yes
+hook   | skipautosave | Main.cs:1165                  | Kingmaker.Game::SaveGame(Kingmaker.EntitySystem.Persistence.SaveInfo, Action) | OwnsaveSaveGamePrefix                 | yes
+hook   | skipautosave | Main.cs:1167                  | Kingmaker.Game::LoadArea(Kingmaker.Blueprints.Area.BlueprintArea, Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint, Kingmaker.EntitySystem.Persistence.AutoSaveMode, bool, Kingmaker.EntitySystem.Persistence.SaveInfo) | OwnsaveLoadAreaPrefix                 | yes
+hook   | scriptunits | Main.cs:1178                  | Kingmaker.Designers.EventConditionActionSystem.Actions.Spawn::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
+hook   | scriptunits | Main.cs:1179                  | Kingmaker.Designers.EventConditionActionSystem.Actions.Summon::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
+hook   | scriptunits | Main.cs:1180                  | Kingmaker.Designers.EventConditionActionSystem.Actions.SummonUnitCopy::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
+hook   | scriptunits | Main.cs:1181                  | Kingmaker.Designers.EventConditionActionSystem.Actions.RecruitInactive::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
+hook   | scriptunits | Main.cs:1182                  | Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnUnlinkedMonster::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
+hook   | scripttravel | Main.cs:1191                  | Kingmaker.Designers.EventConditionActionSystem.Actions.TeleportParty::RunAction() | ScripttravelPrefix                    | yes
+hook   | scripttravel | Main.cs:1192                  | Kingmaker.Designers.EventConditionActionSystem.Actions.EnterKingdomArea::RunAction() | ScripttravelPrefix                    | yes
+hook   | scripttravel | Main.cs:1193                  | Kingmaker.Designers.TempMapCode.Capital.CapitalExit::RunAction() | ScripttravelPrefix                    | yes
+hook   | scripttravel | Main.cs:1194                  | Kingmaker.Dungeon.Actions.ActionEnterToDungeon::RunAction()     | ScripttravelPrefix                    | yes
+hook   | scripttravel | Main.cs:1195                  | Kingmaker.Dungeon.Actions.ActionGoDeeperIntoDungeon::RunAction() | ScripttravelPrefix                    | yes
+hook   | core        | Main.cs:1202                  | Kingmaker.Game::LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo) | LeaveLoadGamePrefix                   | yes
+patch  | autonomy    | Main.cs:423                   | (manual Patch: own)                                             | -                                     | skipped: the autonomy loop (listed as A lines, one per rule type)
+patch  | core        | Main.cs:551                   | (manual Patch: original)                                        | -                                     | skipped: Hook()'s own Patch call (its hooks are listed one by one)
+patch  | core        | Main.cs:801                   | (manual Patch: original)                                        | -                                     | skipped: Hook()'s own Patch call (its hooks are listed one by one)
 lookup | autonomy    | GameBridge.Autonomy.cs:234    | Kingmaker.GameModes.GameMode::m_Controllers                     | _autoControllersField                 | yes
 lookup | buffparams  | GameBridge.Buffparams.cs:51   | MechanicsContext::m_Params                                      | _buffparamsParamsField                | yes
 lookup | buffparams  | GameBridge.Buffparams.cs:52   | MechanicsContext::SpellLevel                                    | _buffparamsSpellLevel                 | yes
@@ -216,17 +217,17 @@ lookup | turns       | GameBridge.Turns.cs:80        | TurnBased.Controllers.Com
 lookup | turns       | GameBridge.Turns.cs:81        | TurnBased.Controllers.CombatController+TBUnitInfo::InitiativeOverride | TbInfoOverride                        | yes
 lookup | turns       | GameBridge.Turns.cs:82        | TurnBased.Controllers.CombatController+TBUnitInfo::InitiativeSequence | TbInfoSequence                        | yes
 lookup | vendorstock | GameBridge.Vendor.cs:308      | Kingmaker.UI.Vendor.VendorUI::UpdatePlayerMoneyAndInventoryWeight | money                                 | yes
-lookup | core        | GameBridge.cs:1326            | UnitProgressionData::Experience                                 | ExperienceSetter                      | yes
-lookup | core        | GameBridge.cs:1983            | Kingmaker.Controllers.Dialog.DialogController::StartDialog      | StartDialogExact                      | yes
-lookup | core        | GameBridge.cs:2095            | LevelUpController::m_PlanChanged                                | PlanChangedField                      | yes
-lookup | core        | GameBridge.cs:2269            | =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Kingmaker.Dungeon.Units.UnitPartImportableCompanion | ImportableCompanionType               | yes
-lookup | core        | GameBridge.cs:2271            | UnitDescriptor::Get()                                           | ImportableCompanionGet                | yes
-lookup | core        | GameBridge.cs:2272            | =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Levels    | ImportableCompanionLevels             | yes
-lookup | core        | GameBridge.cs:2346            | SaveManager::m_SavePath                                         | SavePathField                         | yes
-lookup | core        | GameBridge.cs:2505            | Kingmaker.UI.GlobalMap.Teleport.TeleportModel::m_Destination    | TeleportDestination                   | yes
-lookup | core        | GameBridge.cs:3645            | Kingmaker.UnitLogic.Parts.UnitPartInteractions::m_Interactions  | InteractionsField                     | yes
+lookup | core        | GameBridge.cs:1336            | UnitProgressionData::Experience                                 | ExperienceSetter                      | yes
+lookup | core        | GameBridge.cs:1993            | Kingmaker.Controllers.Dialog.DialogController::StartDialog      | StartDialogExact                      | yes
+lookup | core        | GameBridge.cs:2105            | LevelUpController::m_PlanChanged                                | PlanChangedField                      | yes
+lookup | core        | GameBridge.cs:2279            | =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Kingmaker.Dungeon.Units.UnitPartImportableCompanion | ImportableCompanionType               | yes
+lookup | core        | GameBridge.cs:2281            | UnitDescriptor::Get()                                           | ImportableCompanionGet                | yes
+lookup | core        | GameBridge.cs:2282            | =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Levels    | ImportableCompanionLevels             | yes
+lookup | core        | GameBridge.cs:2356            | SaveManager::m_SavePath                                         | SavePathField                         | yes
+lookup | core        | GameBridge.cs:2515            | Kingmaker.UI.GlobalMap.Teleport.TeleportModel::m_Destination    | TeleportDestination                   | yes
+lookup | core        | GameBridge.cs:3655            | Kingmaker.UnitLogic.Parts.UnitPartInteractions::m_Interactions  | InteractionsField                     | yes
 lookup | toggles     | Main.cs:180                   | Kingmaker.UI.ActionBar.QuickBarButton+<>c__DisplayClass20_0::<>c__DisplayClass20_0 | togglesQuickBar                       | yes
-lookup | core        | Main.cs:414                   | Hooks::AutonomyRulePrefix                                       | prefix                                | skipped: not a game type (Hooks is not in the game's Managed folder)
-lookup | core        | Main.cs:418                   | (dynamic)::OnTrigger(RulebookEventContext)                      | own                                   | skipped: the receiver is not a type the source names (dynamic)
-lookup | core        | Main.cs:549                   | Main::ForeignFakePostfix                                        | -                                     | skipped: not a game type (Main is not in the game's Managed folder)
-lookup | core        | Main.cs:595                   | (dynamic)::Reload                                               | reload                                | skipped: the receiver is not a type the source names (dynamic)
+lookup | core        | Main.cs:416                   | Hooks::AutonomyRulePrefix                                       | prefix                                | skipped: not a game type (Hooks is not in the game's Managed folder)
+lookup | core        | Main.cs:420                   | (dynamic)::OnTrigger(RulebookEventContext)                      | own                                   | skipped: the receiver is not a type the source names (dynamic)
+lookup | core        | Main.cs:551                   | Main::ForeignFakePostfix                                        | -                                     | skipped: not a game type (Main is not in the game's Managed folder)
+lookup | core        | Main.cs:597                   | (dynamic)::Reload                                               | reload                                | skipped: the receiver is not a type the source names (dynamic)

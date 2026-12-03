@@ -175,6 +175,13 @@ namespace KingmakerCoop
             // host's call for the game's orders of a character the rules took over (step 3; folds in #428's rule).
             string originTag; OrderRoute route;
             OrderoriginDecide(unit, cmd, described != null && described.HostDecided, isParty, cmd.GetType().Name, out originTag, out route);
+            if (route == OrderRoute.LocalOnly)   // step 5 (#443): a follow-up of an order this copy ran: run here, not sent
+            {
+                const string localVerdict = "run here: a follow-up of an order run here, not sent";
+                TraceOrder(unit, Orderorigin.Typed(cmd.GetType().Name, originTag), localVerdict, isParty, true, described != null);
+                BlackboxOrder(HostId(unit), cmd.GetType().Name, localVerdict, isParty, true, originTag);
+                return true;
+            }
             bool hostDecides = forcedByConfusion || route == OrderRoute.HostDecides;
             bool allowed = session.OnLocalCommand(HostId(unit), described, isParty && !hostDecides);
             TraceOrder(unit, Orderorigin.Typed(cmd.GetType().Name, originTag), session.LastVerdict, isParty, allowed, described != null);

@@ -393,6 +393,8 @@ namespace KingmakerCoop
             Hook(harmony, "order origin: ability click", typeof(Kingmaker.Controllers.Clicks.Handlers.ClickWithSelectedAbilityHandler), "OnClick",
                 new[] { typeof(UnityEngine.GameObject), typeof(UnityEngine.Vector3), typeof(int), typeof(bool), typeof(bool) }, "OrderoriginClickPrefix", true, "OrderoriginClickPostfix");
             Hook(harmony, "order origin: map object click", typeof(Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController), "OnClick", new Type[0], "OrderoriginClickPrefix", true, "OrderoriginClickPostfix");
+            // Step 5 (#443): orders a running order queues first. Real parameter name: AddToQueueFirst(UnitCommand cmd).
+            Hook(harmony, "order origin: follow-up orders", typeof(Kingmaker.UnitLogic.Commands.UnitCommands), "AddToQueueFirst", new[] { typeof(Kingmaker.UnitLogic.Commands.Base.UnitCommand) }, "OrderoriginFollowUpPrefix", true);
             // One line each (not a loop), so tools/hook-inventory lists every one.
             Hook(harmony, "order origin: action bar click (MechanicActionBarSlot)", typeof(Kingmaker.UI.UnitSettings.MechanicActionBarSlot), "OnClick", new Type[0], "OrderoriginClickPrefix", true, "OrderoriginClickPostfix");
             Hook(harmony, "order origin: action bar click (MechanicActionBarSlotAbility)", typeof(Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility), "OnClick", new Type[0], "OrderoriginClickPrefix", true, "OrderoriginClickPostfix");
@@ -2422,6 +2424,11 @@ namespace KingmakerCoop
         // only counts up and returns void; each postfix counts down (both run even when another prefix skipped the original).
         static void OrderoriginFearPrefix() { GameBridge.OrderScopeEnter(OrderScopes.Kind.Ai); }
         static void OrderoriginFearPostfix() { GameBridge.OrderScopeExit(OrderScopes.Kind.Ai); }
+        static void OrderoriginFollowUpPrefix(Kingmaker.UnitLogic.Commands.Base.UnitCommand cmd)
+        {
+            GameBridge bridge = Main.Bridge;
+            try { if (bridge != null) bridge.OrderoriginMarkFollowUp(cmd); } catch (Exception) { }
+        }
         static void OrderoriginClickPrefix() { GameBridge.OrderScopeEnter(OrderScopes.Kind.Click); }
         static void OrderoriginClickPostfix() { GameBridge.OrderScopeExit(OrderScopes.Kind.Click); }
 
