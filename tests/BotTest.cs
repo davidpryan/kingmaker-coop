@@ -83,6 +83,7 @@ static class BotTest
         StepsDuringARefusedSave();
         StepsWhileTheHostLoads();
         PickByNameAndOwner();
+        CleanupAndVersions();
         ScenariosAndMetrics();
         ScenarioHeaders();
         SteamMode();
@@ -321,6 +322,122 @@ static class BotTest
         s1.Stop(); s2.Stop();
     }
 
+    /// <summary>
+    /// #427: the "cleanup" step (game part asked, members given back to their owners at the steps' start), "pick ...
+    /// not-main", "expect-paused-by none" against an unpause line, both copies' builds on the result's first line, and
+    /// a run refused for an old DLL or two different builds.
+    /// </summary>
+    static void CleanupAndVersions()
+    {
+        // ---- rules (src/Botcleanup.cs)
+        var now = new List<KeyValuePair<string, int>> { new KeyValuePair<string, int>("a", 2), new KeyValuePair<string, int>("b", 2), new KeyValuePair<string, int>("c", 1), new KeyValuePair<string, int>("d", 3) };
+        var start = new Dictionary<string, int> { { "a", 1 }, { "b", 2 }, { "c", 1 }, { "d", 3 } };
+        var back = Botcleanup.GiveBack(now, start, new HashSet<int> { 1, 2 }, 1);
+        Check(back.Count == 2 && back["a"] == 1 && back["d"] == 1 && !back.ContainsKey("b") && !back.ContainsKey("c"),
+            "#427: cleanup gives a member back to its owner at the start, keeps one that is there, and gives one whose owner left to the host (" + string.Join(", ", back.Select(kv => kv.Key + "=" + kv.Value).ToArray()) + ")");
+        var none = Botcleanup.GiveBack(now, null, new HashSet<int> { 1, 2, 3 }, 1);
+        Check(none.Count == 3 && none.Values.All(v => v == 1), "#427: without a start list every member goes to the host");
+        Check(Botcleanup.EndCombat(true, 0) && !Botcleanup.EndCombat(true, 1) && !Botcleanup.EndCombat(false, 0), "#427: the fight is ended only when the party is in it and no enemy is left");
+        bool fight;
+        Check(Botcleanup.ParseWords(new[] { "cleanup" }, out fight) == null && !fight && Botcleanup.ParseWords(new[] { "cleanup", "fight" }, out fight) == null && fight
+            && Botcleanup.ParseWords(new[] { "cleanup", "bogus" }, out fight).StartsWith("fail"), "#427: cleanup takes 'fight' and nothing else");
+        Check(Botcleanup.Answer("fail: unknown action 'bot-cleanup'", 0, null, false).StartsWith("ok: the game part is not in this build")
+            && Botcleanup.Answer("fail: still loading", 1, new[] { "x to H" }, false).StartsWith("fail: still loading; gave back 1 (x to H)")
+            && Botcleanup.Answer("ok: killed 2", 0, null, true) == "ok: killed 2", "#427: the cleanup's answer: an older game build is no failure, the game's failure is");
+        Botcleanup.Copy h = Botcleanup.Parse(Botcleanup.Describe("0.8.8", 17, false)), c = Botcleanup.Parse(Botcleanup.Describe("0.8.8", 17, false));
+        Check(h.Known && h.Mod == "0.8.8" && h.Protocol == 17 && !h.DllChanged && Botcleanup.VersionRefusal(h, c) == null, "#427: two copies of one build may run");
+        Check(Botcleanup.VersionRefusal(h, Botcleanup.Parse(Botcleanup.Describe("0.8.7", 17, false))) != null && Botcleanup.VersionRefusal(h, Botcleanup.Parse(Botcleanup.Describe("0.8.8", 16, false))) != null,
+            "#427: another mod version or protocol on the joined copy refuses the run");
+        Check(Botcleanup.VersionRefusal(h, Botcleanup.Parse("")) != null && Botcleanup.VersionRefusal(Botcleanup.Parse(Botcleanup.Describe("0.8.8", 17, true)), c).Contains("host")
+            && Botcleanup.VersionRefusal(h, Botcleanup.Parse(Botcleanup.Describe("0.8.8", 17, true))).Contains("joined copy runs an older DLL"),
+            "#427: a joined copy that does not say its build, or a copy on an older DLL than the one on disk, refuses the run");
+        Check(Botcleanup.VersionLine(h, c) == " | host 0.8.8 (protocol 17); client 0.8.8 (protocol 17)" && Botcleanup.VersionLine(h, null).EndsWith("client (not joined)"), "#427: the version words of the result's first line (" + Botcleanup.VersionLine(h, c) + ")");
+        // ---- expect-paused-by (AutoPauseNotes.Expect)
+        Check(AutoPauseNotes.Expect("", "none", false).StartsWith("ok") && AutoPauseNotes.Expect("Unpaused by P2", "none", false).StartsWith("ok")
+            && AutoPauseNotes.Expect("Paused by P2", "none", false).StartsWith("fail") && AutoPauseNotes.Expect("Paused by P2's auto-pause (Valerie)", "none", false).StartsWith("fail"),
+            "#427: expect-paused-by none passes on no line and on an unpause line, fails on a pause line");
+        Check(AutoPauseNotes.Expect("Paused by P2", "P2", false).StartsWith("ok") && AutoPauseNotes.Expect("Paused by P2's auto-pause", "P2", true).StartsWith("ok")
+            && AutoPauseNotes.Expect("Paused by P2", "P2", true).StartsWith("fail") && AutoPauseNotes.Expect("Paused by P3", "P2", false).StartsWith("fail"),
+            "#427: expect-paused-by <name> [auto] as before");
+
+        // ---- in a run: cleanup gives back, pick not-main, the version line
+        string folder = TestTemp.New("bot427");
+        string auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(Path.Combine(auto, "scenarios"));
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        File.WriteAllText(Path.Combine(auto, "scenarios", "c1.txt"), "H pick fallen any owned H not-main\nH assign {fallen} C\nH assign 0 C\nH cleanup fight\nalways H cleanup\n");
+        var g1 = new FakeGame("bot427-1"); var g2 = new FakeGame("bot427-2");
+        g1.BotAnswer = w => w[0] == "main-character" ? "ok: u-main Baron" : w[0] == "bot-cleanup" ? "ok: killed 1 (Enemy); fight ended" : null;
+        var s1 = new Session(g1); var s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        var b1 = new TestBot(folder, null, s1, g1, 101);
+        var b2 = new TestBot(folder, null, s2, g2, 202);
+        Func<string, string[]> result = id => { var f = Directory.GetFiles(auto, "result-" + id + "*.txt"); return f.Length > 0 ? File.ReadAllLines(f[0]).Where(l => !l.StartsWith("METRICS")).ToArray() : new string[0]; };
+        Action<string, double> runUntil = (id, seconds) => { for (double t = 0; t < seconds && result(id).Length == 0; t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(2); } };
+        float keep = TestBot.ScenarioSettleSeconds; TestBot.ScenarioSettleSeconds = 1;
+        try
+        {
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "scenarios: c1\n");
+            runUntil("scenarios-", 200);
+            string[] r = result("scenarios-");
+            string all = string.Join(" | ", r);
+            Check(r.Length > 0 && r[0].Contains("finished") && r[0].Contains(" | host 0.9.0 (protocol " + Protocol.Version + "); client 0.9.0 (protocol " + Protocol.Version + ")"),
+                "#427: the result's first line names both copies' mod version and protocol (" + (r.Length > 0 ? r[0] : "no result; " + b1.Status) + ")");
+            Check(r.Any(l => l.StartsWith("PASS") && l.Contains("pick fallen any owned H not-main -> ok: {fallen} = 1 (Amiri")),
+                "#427: pick ... not-main passes over the main character while another host member fits (" + all + ")");
+            Check(g1.BotDid.Contains("bot-cleanup fight") && g1.BotDid.Contains("bot-cleanup") && r.Any(l => l.StartsWith("PASS") && l.Contains("H cleanup -> ok: killed 1 (Enemy); fight ended; gave back 2")),
+                "#427: cleanup asks the host's game, then gives both members back (" + all + ")");
+            Check(s1.OwnerOf("u-main") == Session.HostId && s1.OwnerOf("u-amiri") == Session.HostId, "#427: after the cleanup every member is the host's again, as at the start");
+            Check(r.Any(l => l.StartsWith("PASS") && l.Contains("H cleanup fight -> ok: killed 1 (Enemy); fight ended")) && !r.Any(l => l.Contains("cleanup fight -> ok") && l.Contains("gave back")),
+                "#427: cleanup fight gives nobody back");
+
+            // the main character alone fits: taken all the same
+            File.WriteAllText(Path.Combine(auto, "scenarios", "c2.txt"), "H pick fallen Baron owned H not-main\n");
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "c2run\nscenarios: c2\n");
+            File.SetLastWriteTimeUtc(Path.Combine(auto, "run.txt"), DateTime.UtcNow);
+            runUntil("c2run", 120);
+            string[] r2 = result("c2run");
+            Check(r2.Any(l => l.StartsWith("PASS") && l.Contains("{fallen} = 0 (Baron")), "#427: not-main still takes the main character when nobody else fits (" + string.Join(" | ", r2) + ")");
+
+            // two different builds: the run is refused with one line (a joined copy changed under the session: the session
+            // itself refuses a new join of another version unless the host allows it)
+            for (double t = 0; t < 30 && (b1.Running || b2.Running); t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(2); }
+            s1.AllowOtherModVersions = true;
+            g2.ModVersion = "0.8.7";
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "c3run\nH pause\n");
+            runUntil("c3run", 120);
+            string[] r3 = result("c3run");
+            Check(r3.Length > 0 && r3[0].Contains("stopped early: 0 passed, 1 failed") && r3.Any(l => l.StartsWith("FAIL") && l.Contains("run refused: the two copies run different builds")) && !g1.BotDid.Contains("pause"),
+                "#427: two different builds refuse the run before any step (" + string.Join(" | ", r3) + ")");
+            g2.ModVersion = g1.ModVersion;
+        }
+        finally { TestBot.ScenarioSettleSeconds = keep; s1.Stop(); s2.Stop(); }
+
+        // a copy whose DLL on disk changed after it loaded (no reload possible): the run is refused
+        string folder2 = TestTemp.New("bot427dll");
+        string auto2 = Path.Combine(folder2, "autotest");
+        Directory.CreateDirectory(auto2);
+        File.WriteAllText(Path.Combine(auto2, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto2, "host.txt"), "101");
+        File.WriteAllText(Path.Combine(folder2, "KingmakerCoop.dll"), "old");
+        var h1 = new FakeGame("bot427d-1"); var h2 = new FakeGame("bot427d-2");
+        var t1 = new Session(h1); var t2 = new Session(h2);
+        t1.AutoSendSaves = false; t2.AutoSendSaves = false;
+        var c1 = new TestBot(folder2, null, t1, h1, 101);
+        var c2 = new TestBot(folder2, null, t2, h2, 202);
+        File.WriteAllText(Path.Combine(folder2, "KingmakerCoop.dll"), "new build");
+        File.SetLastWriteTimeUtc(Path.Combine(folder2, "KingmakerCoop.dll"), DateTime.UtcNow.AddMinutes(-1));
+        Check(c1.DllChanged && c2.DllChanged, "#427: each bot sees that the DLL on disk is not the one it runs");
+        File.WriteAllText(Path.Combine(auto2, "run.txt"), "d1\nH pause\n");
+        string rf = Path.Combine(auto2, "result-d1.txt");
+        for (double t = 0; t < 120 && !File.Exists(rf); t += 0.25) { t2.Update(0.25f); t1.Update(0.25f); c2.Tick(0.25f); c1.Tick(0.25f); TW.Nap(2); }
+        string[] rd = File.Exists(rf) ? File.ReadAllLines(rf) : new string[0];
+        Check(rd.Any(l => l.StartsWith("FAIL") && l.Contains("run refused: the host's copy runs an older DLL than the one on disk")) && rd[0].Contains("with a newer DLL on disk") && !h1.BotDid.Contains("pause"),
+            "#427: a copy on an older DLL than the one on disk refuses the run and the first line says so (" + string.Join(" | ", rd.Where(l => !l.StartsWith("METRICS")).ToArray()) + ")");
+        t1.Stop(); t2.Stop();
+    }
+
     static double MetricValue(string line, string key)
     {
         foreach (string part in line.Split(' '))
@@ -430,6 +547,11 @@ static class BotTest
                 foreach (string side in new[] { "H", "C" })
                     if (lines.Any(l => l.StartsWith(side + " " + pair[0] + " ")) && !lines.Any(l => l.StartsWith("always " + side + " " + pair[1])))
                         leftOpen.Add(name + ": '" + side + " " + pair[0] + "' without 'always " + side + " " + pair[1] + "'");
+            // #427: a scenario that spawns, downs or brings on a fight ends with "always H cleanup" (kills what is left,
+            // ends the fight, clears the death's door marks, gives members back)
+            var makers = new[] { "spawn", "spawn-first", "spawn-fact", "crowd-spawn", "crowd-waves", "camp-ambush", "map-encounter", "down" };
+            string maker = lines.Select(l => l.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)).Where(w => w.Length > 1 && w[0] == "H" && makers.Contains(w[1])).Select(w => w[1]).FirstOrDefault();
+            if (maker != null && !lines.Contains("always H cleanup")) leftOpen.Add(name + ": 'H " + maker + "' without 'always H cleanup'");
             for (int i = 0; i < lines.Length; i++)
             {
                 string[] w = lines[i].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);

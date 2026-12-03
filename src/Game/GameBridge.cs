@@ -2827,6 +2827,7 @@ namespace KingmakerCoop
 #endif
 #if !COOP_STUBS
             { string botspawn = BotspawnAction(w, session); if (botspawn != null) return botspawn; }   // thread "botspawn" (#141)
+            { string cleanup = BotcleanupAction(w, session); if (cleanup != null) return cleanup; }   // #427: the bot's "cleanup" step
             { string campunits = CampunitsBotAction(w, session); if (campunits != null) return campunits; }   // thread "campunits" (#211)
             { string scriptunits = ScriptunitsBotAction(w, session); if (scriptunits != null) return scriptunits; }   // thread "scriptunits" (#389)
             { string scripttravel = ScripttravelBotAction(w, session); if (scripttravel != null) return scripttravel; }   // thread "scripttravel" (#371)
@@ -3352,14 +3353,17 @@ namespace KingmakerCoop
                 }
                 case "kill-enemy":
                 {
-                    // usage: kill-enemy <party member>     (kills the living enemy nearest to that member)
+                    // usage: kill-enemy <party member> [hard] [if-any]     (kills the living enemy nearest to that member)
+                    //   if-any (#427): no living enemy left is fine ("ok: ..."): the party may have killed it already
+                    bool ifAny = w.Skip(2).Contains("if-any");
                     UnitEntityData enemy = Nearest(unit, u => !u.Descriptor.State.IsDead && unit.IsEnemy(u), 120f);
+                    if (enemy == null && ifAny) return "ok: no living enemy within 120 m of " + unit.CharacterName + " (if-any: already dead)";
                     if (enemy == null) return "fail: no living enemy within 120 m of " + unit.CharacterName;
                     // The game's own "Kill" action and kill cheat: sets State.ForceKill (and LastHandledDamage, with
                     // the killer). The life controller then raises Damage to at least HP+Con, sets LifeState Dead,
                     // gives experience, sets IsFinallyDead and raises the death events on its next tick.
                     GameHelper.KillUnit(enemy, unit, false);
-                    if (w.Length > 2 && w[2] == "hard")
+                    if (w.Skip(2).Contains("hard"))
                     {
                         // For units the life controller leaves standing (seen: a kobold leader with a conversation):
                         // set the outcome directly. Test use only.
@@ -3379,6 +3383,7 @@ namespace KingmakerCoop
                     //   dead  State.MarkedForDeath: dead by the normal rules (what death effects do); for a party
                     //         member that is final only on "true death" difficulty settings
                     //   final GameHelper.KillUnit: ForceKill, always IsFinallyDead
+                    BotcleanupDowned(unit);   // #427: "cleanup" clears this member's death's door mark and stands them up
                     bool lastOk = w.Length > 2 && w[w.Length - 1] == "last-ok";
                     string how = w.Length > 2 && w[2] != "last-ok" ? w[2] : "out";
                     if (lastOk && session.Mode == SessionMode.Client) return "fail: last-ok is for the host (a joined copy's own game-over check is switched off)";

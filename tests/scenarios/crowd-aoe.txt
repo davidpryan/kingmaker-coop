@@ -51,3 +51,4 @@ always H ability-add {mine} 68a9e6d7256f1354289a39003a46d826 off
 always C ability-add {mine} 68a9e6d7256f1354289a39003a46d826 off
 always H clear-enemies 60
 always H assign {mine} {mine.owner}
+always H cleanup

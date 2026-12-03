@@ -32,7 +32,8 @@ C ids-stats
 expect-instep 60
 C attack {mine}
 wait 6
-H kill-enemy {hosts}
+H kill-enemy {hosts} if-any
 wait 4
 expect-instep 30
 always H assign {mine} {mine.owner}
+always H cleanup

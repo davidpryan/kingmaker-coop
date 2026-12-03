@@ -32,3 +32,4 @@ H perf
 C perf
 always H clear-enemies 60
 always H assign {mine} {mine.owner}
+always H cleanup

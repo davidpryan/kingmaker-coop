@@ -57,3 +57,4 @@ H spawn-check
 C spawn-check
 expect-same state
 always H assign {mine} {mine.owner}
+always H cleanup

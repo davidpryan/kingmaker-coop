@@ -25,9 +25,10 @@ wait 8
 C autopause-state
 H expect-paused-by none
 H pick killer 2|1|any owned H
-H kill-enemy {killer}
+H kill-enemy {killer} if-any
 wait 4
 always C autopause-set restore
 always H autopause-set restore
 expect-instep 30
 always H assign {mine} {mine.owner}
+always H cleanup

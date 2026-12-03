@@ -158,6 +158,7 @@ namespace KingmakerCoop
                 if (unit == null) { failed++; continue; }
                 if (o.Hp > 0 && unit.MaxHP > o.Hp) unit.Damage = unit.MaxHP - o.Hp;
                 made++; _crowdMade++; last = unit;
+                BotcleanupSpawned(unit);   // #427: "cleanup" kills it if still alive
                 if (session.Mode == SessionMode.Host)
                     Session.SendGame("botspawn", new Dictionary<string, string>
                     {

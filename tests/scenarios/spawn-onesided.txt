@@ -30,3 +30,4 @@ C onesided expect 0
 expect-instep 60
 C onesided after-save repaired
 C recover-stats
+always H cleanup

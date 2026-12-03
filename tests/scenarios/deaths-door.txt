@@ -13,7 +13,11 @@
 # #305: the host downs a character the HOST controls ("down" refuses another player's character), picked by owner
 #   with "pick ... owned H"; before, member 0 was given to the joined player first and the host's "down 0" failed.
 #   The joined copy stands the character up all the same (its revive is for every party member).
-H pick fallen any owned H
+# #427: the fallen one is not the main character while the host has another member ("not-main"): a mark left on the
+#   main character ended the game in a later scenario. "H cleanup fight" before the rest kills what earlier scenarios
+#   left fighting ("the party is in combat" refused the rest); "always H cleanup" at the end takes off a mark the rest
+#   did not, stands the fallen one up and gives every member back to its owner at the run's start.
+H pick fallen any owned H not-main
 H pick killer 2|1|any owned H
 H precheck
 wait 2
@@ -23,13 +27,15 @@ H down {fallen} dead
 wait 3
 H life {fallen}
 C life {fallen}
-H kill-enemy {killer}
+H kill-enemy {killer} if-any
 wait 6
 H life {fallen}
 C life {fallen}
 expect-instep 30
+H cleanup fight
 H rest
 wait 5
 H life {fallen}
 C life {fallen}
 expect-instep 30
+always H cleanup

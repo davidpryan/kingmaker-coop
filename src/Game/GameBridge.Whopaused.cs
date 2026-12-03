@@ -22,7 +22,7 @@ namespace KingmakerCoop
             FeedbackShow("Co-op: " + session.PauseByNotice, ScreenLines.Notice, "pause");   // #225: a newer pause line takes a waiting one's place
         }
 
-        /// <summary>Bot: "expect-paused-by <name|none> [auto]" (the newest "Paused by"/"Unpaused by" line names that player;
+        /// <summary>Bot: "expect-paused-by <name|none> [auto]" (the newest "Paused by"/"Unpaused by" line names that player; "none": no line, or an unpause line (#427);
         /// with "auto" it must be that player's auto-pause, #217).</summary>
         string WhopausedBotAction(string[] w, Session session)
         {
@@ -30,11 +30,7 @@ namespace KingmakerCoop
             if (session == null || session.Mode == SessionMode.Offline) return "fail: no session";
             bool auto = w.Length > 2 && w[w.Length - 1] == "auto";   // #217: "expect-paused-by <name> auto" wants the auto-pause wording
             string want = w.Length > 1 ? string.Join(" ", w, 1, w.Length - 1 - (auto ? 1 : 0)) : "none";
-            string now = session.PauseByNotice;
-            if (want == "none") return now == "" ? "ok: nobody else paused" : "fail: " + now;
-            bool isAuto = now.StartsWith("Paused by " + want + "'s auto-pause", StringComparison.Ordinal);
-            if (auto) return isAuto ? "ok: " + now : "fail: newest is '" + now + "', not " + want + "'s auto-pause";
-            return now.EndsWith(" by " + want, StringComparison.Ordinal) || isAuto ? "ok: " + now : "fail: newest is '" + now + "'";
+            return AutoPauseNotes.Expect(session.PauseByNotice, want, auto);   // #427: "Unpaused by X" counts as none
         }
     }
 }

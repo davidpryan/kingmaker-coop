@@ -35,7 +35,7 @@ H pit-state
 C pit-state
 expect-same ok:
 H pick killer 2|1|any owned H
-H kill-enemy {killer}
+H kill-enemy {killer} if-any
 wait 4
 H unpause
 always H ability-add {caster} 29ccc62632178d344ad0be0865fd3113 off
@@ -43,3 +43,4 @@ always C ability-add {caster} 29ccc62632178d344ad0be0865fd3113 off
 expect-instep 30
 always H feature pithost off
 always C feature pithost off
+always H cleanup

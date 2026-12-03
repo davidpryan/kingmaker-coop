@@ -29,10 +29,11 @@ wait 6
 H prone-state
 retry 3 C prone-state expect-host
 H pick killer 2|1|any owned H
-H kill-enemy {killer}
+H kill-enemy {killer} if-any
 wait 4
 retry 5 C prone-state expect-host
 expect-instep 30
 always H assign {mine} {mine.owner}
 always H feature pronehost off
 always C feature pronehost off
+always H cleanup

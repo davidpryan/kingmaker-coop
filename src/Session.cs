@@ -2053,6 +2053,8 @@ namespace KingmakerCoop
         public bool MixedVersions { get; private set; }
         /// <summary>Client: the host's mod version, when the host said it differs ("" otherwise).</summary>
         public string HostModVersion { get; private set; } = "";
+        /// <summary>This copy's own mod version (from its Info.json when the mod loaded), trimmed; for the test bot's version line (#427).</summary>
+        public string LocalModVersion { get { return (_game.ModVersion ?? "").Trim(); } }
 
         static string ShownVersion(string v) { return string.IsNullOrEmpty(v) ? "(unknown)" : v; }
         static string ModVersionOf(Message hello) { return hello.HasFingerprint ? (hello.ModVersion ?? "").Trim() : ""; }
@@ -8294,6 +8296,26 @@ namespace KingmakerCoop
             if (now - n.Key > Seconds || now < n.Key) return false;
             who = n.Value;
             return true;
+        }
+
+        /// <summary>
+        /// The test bot's "expect-paused-by &lt;name|none&gt; [auto]" against the newest line (<paramref name="newest"/>, "" for
+        /// none). #427: "none" means nobody else's pause holds the game, so an "Unpaused by X" line counts as none (seen: the
+        /// client's attack unpaused the game and the step failed on that line).
+        /// </summary>
+        public static string Expect(string newest, string want, bool auto)
+        {
+            string now = newest ?? "";
+            if (want == "none")
+            {
+#if COOP_MUT
+                if (Mut.On("whopaused_unpause_not_none")) return now == "" ? "ok: nobody else paused" : "fail: " + now;
+#endif
+                return now == "" ? "ok: nobody else paused" : now.StartsWith("Unpaused by ", StringComparison.Ordinal) ? "ok: nobody else's pause holds the game (newest: " + now + ")" : "fail: " + now;
+            }
+            bool isAuto = now.StartsWith("Paused by " + want + "'s auto-pause", StringComparison.Ordinal);
+            if (auto) return isAuto ? "ok: " + now : "fail: newest is '" + now + "', not " + want + "'s auto-pause";
+            return now.EndsWith(" by " + want, StringComparison.Ordinal) || isAuto ? "ok: " + now : "fail: newest is '" + now + "'";
         }
 
         /// <summary>"Paused by Bob", "Paused by Bob's auto-pause", "Paused by Bob's auto-pause (Valerie)", "Unpaused by Bob".</summary>

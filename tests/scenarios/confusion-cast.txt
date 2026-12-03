@@ -58,3 +58,4 @@ always H ability-buffs {victim} cf6c901fb7acc904e85c63b342e9c949
 always H assign {victim} {victim.owner}
 always H feature confusionhost off
 always C feature confusionhost off
+always H cleanup

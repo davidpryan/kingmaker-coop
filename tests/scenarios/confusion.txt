@@ -52,3 +52,4 @@ expect-instep 30
 always H assign {victim} {victim.owner}
 always H feature confusionhost off
 always C feature confusionhost off
+always H cleanup
