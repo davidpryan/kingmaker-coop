@@ -7218,6 +7218,8 @@ namespace KingmakerCoop
             if (Mode == SessionMode.Client)
                 text += " clock-offset=" + (GameClockKnown ? GameClockOffsetSeconds.ToString("+0.00;-0.00;0.00", inv) + "s" : "unknown")
                       + " unsettled-last=" + LastUnsettledSkipped + " unsettled-total=" + UnsettledSkippedTotal + " snapshots-out-of-order=" + SnapshotsOutOfOrder;
+            Clickfeel clicks = Clickfeel.Current;   // #472: click-to-start delay of this copy's own orders
+            if (clicks != null && clicks.Orders > 0) text += " click-delay=[" + clicks.DelayText(20) + "; " + clicks.Counters() + "]";
             return text;
         }
     }
@@ -8573,6 +8575,8 @@ namespace KingmakerCoop
         public const string SkipAutosave = "skipautosave";
         /// <summary>#435: a frame spends at most Session.MessageBudgetMs on waiting messages; the rest wait for the next frame.</summary>
         public const string MsgBudget = "msgbudget";
+        /// <summary>#472: after this player's own orders a joined copy corrects them only where the host disagrees, and gently. Opt-in.</summary>
+        public const string ClickFeel = "clickfeel";
         /// <summary>#435: units the host made by itself (camp attackers, the test bot's crowds) are made on a joined copy a few per frame.</summary>
         public const string SpawnPace = "spawnpace";
         /// <summary>Thread "framecost" (#28): the frame-cost meter.</summary>
@@ -8778,6 +8782,7 @@ namespace KingmakerCoop
             O(HoldSlow, "Hold-to-play speed for everyone", "both", "while any player holds the game's hold-to-play key, every copy runs at the game's slowed speed for it (60%), not only the holder's; switch it on on every copy; off: the holder's copy alone runs slowed (the pause change still reaches everyone); never run in the game yet"),
             O(SkipAutosave, "No game autosaves on a joined copy", "client", "your copy skips the game's own autosaves while joined (after story scenes, on area changes, after level-ups, rests and kingdom days): no hitch and no co-op autosaves in your own save list; the host's saves are the ones that count; your quicksaves and manual saves are kept; off: the game autosaves on your copy as it would alone"),
             O(PartyAsk, "Party screen asks the host", "both", "confirming the party screen on your copy changes nothing there: it asks the host, and the party changes on your copy when the host's party comes back (one round trip later); a party the host does not take leaves yours as it was, with a line saying why; every party change the host makes, its own or yours, is sent to every copy, so none of them loads the host's save for it; needs it on on both copies; off: your pick is made at once and put back if the host refuses (partyundo), and the host's own changes reach you by its save; never run in the game yet"),
+            O(ClickFeel, "Your own moves: glide, not jump", "client", "after you order your own characters to move (they start at once on your copy either way), your copy corrects them only where the host disagrees, and gently: while the host still walks the character a round trip behind, no correction pulls it back; a difference on a character that stands glides instead of jumping; a move the host refused stops on your copy too; attacks, spells, items and interactions are unchanged; off: own characters jump to the host's position beyond the allowance and a refused move walks on; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
