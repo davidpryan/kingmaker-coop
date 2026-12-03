@@ -186,8 +186,17 @@ class Main {
         // Counted another way: lines holding "Hook(harmony," that are not comments.
         int lines = files.Sum(f => f.Value.Split('\n').Count(l => l.Contains("Hook(harmony,") && !l.TrimStart().StartsWith("//")));
         Check(hooks.Count >= 80 && hooks.Count == lines, "every Hook(harmony, ...) call in src/ is found (" + hooks.Count + " found, " + lines + " lines)");
+        // a key given twice in HookOwners (two merged changes, or a table and a part) is named with both owners, not a crash
+        List<string> dups = HookOwners.Duplicates();
+        Check(dups.Count == 0, "HookOwners: no key is given twice (Patches, Lookups, FileDefaults, MultiHooked and the OwnerPart fields): " + string.Join("; ", dups.ToArray()));
+        var ot = new OwnerTable("Patches") { { "APrefix", "turns" }, { "BPrefix", HookOwners.Core } };
+        ot.Add("APrefix", "traps", "src/Traps.cs");
+        Check(ot["APrefix"] == "turns" && ot.Count == 2 && ot.Duplicates.Count == 1 && ot.Duplicates[0] == "Patches 'APrefix': turns (src/Hookcheck.cs) and traps (src/Traps.cs)",
+            "HookOwners: a doubled key keeps the first owner and is noted with both (" + string.Join("; ", ot.Duplicates.ToArray()) + ")");
+        Check(HookOwners.Patches["PitTickPrefix"] == FeatureSwitches.PitHost && HookOwners.Patches.From("PitTickPrefix") == "src/Pitwire.cs" && HookOwners.Patches.From("RunPrefix") == "src/Hookcheck.cs",
+            "HookOwners: a part's entries (OwnerPart in src/Pitwire.cs) are in the tables, with where they came from");
         var noOwner = sites.Where(s => s.Kind == HookSite.HookKind && s.Owner == "").Select(s => s.Where + " " + s.Prefix + "/" + s.Postfix).ToList();
-        Check(noOwner.Count == 0, "every hook has an owner: a feature switch or core (add new patch names to HookOwners.Patches in src/Hookcheck.cs): " + string.Join("; ", noOwner.ToArray()));
+        Check(noOwner.Count == 0, "every hook has an owner: a feature switch or core (add new patch names to an OwnerPart beside the feature's rule, or to HookOwners.Patches in src/Hookcheck.cs): " + string.Join("; ", noOwner.ToArray()));
         var owners = sites.Select(s => s.Owner).Where(o => o != "" && o != HookOwners.Core).Distinct().ToList();
         var unknown = owners.Where(o => FeatureSwitches.Find(o) == null).ToList();
         Check(unknown.Count == 0 && owners.Count >= 8, "every owner is a real feature switch (" + string.Join(", ", owners.OrderBy(o => o).ToArray()) + (unknown.Count > 0 ? "; unknown: " + string.Join(", ", unknown.ToArray()) : "") + ")");

@@ -107,7 +107,7 @@ wave again after the load is not known for the game; the fake says it does not.
 
 ## Running it
 
-In the suite (the test command in `AGENTS.md`), `FuzzTest.Run()` runs 100 fixed seeds (a few seconds), 10 crowd
+In the suite (`tools/test.sh`), `FuzzTest.Run()` runs 100 fixed seeds (a few seconds), 10 crowd
 seeds (about 5 s), two crowd self-checks (above) and a self-check: a planted bug (`COOP_FUZZ_MUTANT=apply-twice`: a player's copy runs a relayed order twice) must be caught
 by the `twice` oracle and shrunk to at most 3 steps.
 

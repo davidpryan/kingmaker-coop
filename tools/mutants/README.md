@@ -66,7 +66,7 @@ COOP_TEST_PORT_OFFSET=<your offset> tools/mutants/run.sh --suites FeedbackTest h
 
 What it does, in order:
 
-1. Reads the test command's file list from `AGENTS.md` (so the twin build always matches the real suite) and checks
+1. Reads the test build's file list from `tools/test-files.sh` (so the twin build always matches the real suite) and checks
    that the normal build, without `COOP_MUT`, still compiles.
 2. Builds the suite once with `-d:COOP_MUT` plus `tools/mutants/Mut.cs` and `tools/mutants/Suites.cs` (an entry point
    that runs the whole suite exactly as `test.exe` does, or with `--suites` only the named suite classes).

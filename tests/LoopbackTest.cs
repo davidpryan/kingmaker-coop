@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using KingmakerCoop;
 using KingmakerCoop.Net;
@@ -859,10 +860,45 @@ static class LoopbackTest {
         }
 
         Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
-        int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + RescueTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
-        return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run() + GuardTest.Run()
-            + HookcheckTest.Run() + RngTest.Run() + StateHashTest.Run()
-            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + FlagsigTest.Run() + AreaOrdersTest.Run() + SaveHoldTest.Run() + HandlerFailureTest.Run() + SaveStoreTest.Run() + FramecostTest.Run() + ActivityTest.Run() + WhopausedTest.Run() + PartyMemoryTest.Run() + LocalrefuseTest.Run() + SpelltagTest.Run() + CastprintTest.Run() + ClogTest.Run() + AutosampleTest.Run() + ItemuseTest.Run() + GearownerTest.Run() + FieldtripTest.Run() + DlgcrossTest.Run() + LogfileTest.Run() + PortraitHashTest.Run() + LootbookTest.Run() + BotpickTest.Run() + QuietAllocTest.Run() + SpawnwatchTest.Run() + CastfixTest.Run() + OnesidedTest.Run() + AbilTest.Run() + CampnoteTest.Run() + MaptravelTest.Run() + CampwireTest.Run() + EncounterwireTest.Run() + DoorTest.Run() + WeatherTest.Run() + MapkeyTest.Run() + UnitlistTest.Run() + StealthTest.Run() + ConfuseTest.Run() + ConfusewireTest.Run() + PitwireTest.Run() + SaveDeltaTest.Run() + MirrorwireTest.Run() + FuzzTest.Run() + KingdomstepsTest.Run() + BotcombatTest.Run() + BotmapTest.Run() + SavepathsTest.Run() + ScenepickTest.Run() + PartybotTest.Run() + CrowdTest.Run() + RoundsaveTest.Run() + SaveroomTest.Run() + BuffparamsTest.Run() + HealthtrigTest.Run() + QuestclockTest.Run() + StoryboxTest.Run() + StopholdTest.Run() + OwnsaveTest.Run() + HostlistTest.Run() + ScriptrollTest.Run() + PartyaskTest.Run() + ClockjumpTest.Run() + SpawnpaceTest.Run() + PartyxpTest.Run() + DecisionsTest.Run() + OrderoriginTest.Run() + SaveasksTest.Run() + HostaskTest.Run() + LoadlimitTest.Run() + PartywatchTest.Run() + TbhostTest.Run() + InspectwireTest.Run() + KillhostTest.Run() + SavebuffTest.Run() + StoryfixTest.Run() + ClickfeelTest.Run() + LoadmemTest.Run() + MotionTest.Run() + WininstallTest.Run() + JoincheckTest.Run() + AttackrollTest.Run() + LevelcheckTest.Run() + SnapdeltaTest.Run();
+        return failed + Suites.RunAll();   // every other suite, found by name (class Suites below)
+    }
+}
+
+/// <summary>
+/// The suites after LoopbackTest's own checks, found by reflection instead of a hand-kept "+ XTest.Run()" line: every
+/// class in test.exe whose name ends in "Test" and that has a <c>public static int Run()</c>. Each runs once, in the
+/// order of <see cref="First"/> and then by name (ordinal). A suite that another suite runs itself (JoinSaveTest, run
+/// by RecoverTest) makes its Run internal so it is not found here. tests/TestfilesTest.cs checks that every
+/// tests/*Test.cs file has its suite here and that no suite is also called by name from another one.
+/// </summary>
+static class Suites {
+    /// <summary>Suites that run before the others, in this order: the network flows that ran first when the list was
+    /// kept by hand (they use the fixed ports and timings the later suites assume are quiet). Others need nothing here.</summary>
+    public static readonly string[] First = { "P2PTest", "BotTest", "LagTest", "LeaveTest", "RescueTest", "PortraitTest", "RecoverTest", "FeedbackTest", "LanesTest", "TimeTest" };
+
+    public static MethodInfo RunOf(Type t) {
+        MethodInfo m = t.GetMethod("Run", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
+        return m != null && m.ReturnType == typeof(int) ? m : null;
+    }
+
+    /// <summary>The suites in the order they run (LoopbackTest itself is not one: its Main runs them).</summary>
+    public static List<Type> Discover() {
+        var found = typeof(Suites).Assembly.GetTypes().Where(t => t.Name.EndsWith("Test", StringComparison.Ordinal) && t.DeclaringType == null && t != typeof(LoopbackTest) && RunOf(t) != null).ToList();
+        Func<Type, int> rank = t => { int i = Array.IndexOf(First, t.Name); return i < 0 ? First.Length : i; };
+        return found.OrderBy(rank).ThenBy(t => t.Name, StringComparer.Ordinal).ToList();
+    }
+
+    public static int RunAll() {
+        int bad = 0;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Type t in Discover()) {
+            if (!seen.Add(t.Name)) { Console.WriteLine("FAIL [suites] " + t.Name + " was found twice"); bad++; continue; }
+            try { bad += (int)RunOf(t).Invoke(null, null); }
+            catch (TargetInvocationException ex) { Console.WriteLine("FAIL [suites] " + t.Name + " threw: " + ex.InnerException); bad++; }
+        }
+        foreach (string f in First) if (!seen.Contains(f)) { Console.WriteLine("FAIL [suites] Suites.First names '" + f + "', which is no suite"); bad++; }
+        Console.WriteLine("info [suites] " + seen.Count + " suites ran after LoopbackTest's own checks");
+        return bad;
     }
 }
 
@@ -1637,7 +1673,7 @@ static class JoinSaveTest
         public void Stop() { foreach (Session s in All) s.Stop(); }
     }
 
-    public static int Run()
+    internal static int Run()   // not public: RecoverTest runs it, so the suite discovery (Suites) must not
     {
         failed = 0;
         try { ReadyForNewcomer(); CastingSince(); Fallback(true, true); Fallback(false, true); Fallback(false, false); StuckPlayer(); ResyncCooldown(); UnaskedRepair(); SnapshotOrder(); PendingRequestSkip(); RequestAcks(); }
@@ -2587,8 +2623,14 @@ static class PrecheckTest {
     // #394: the opt-in switches that need both copies are compared in the check and at join.
     static void RunBothSwitches()
     {
-        Check(FeatureSwitches.BothCopies.Length == 11 && FeatureSwitches.BothCopies.All(n => FeatureSwitches.Find(n) != null && FeatureSwitches.Find(n).OptIn),
-            "bothsw: eleven known opt-in switches need both copies (partyask, motion #452, attackhost #369, orderhost and summonowner #436)");
+        // a list check, not a count: the switches marked .MustMatch() on their entry, each once, each a known opt-in, and at
+        // least the eleven of 2026-12-02 (a new one needs only its mark; a lost mark fails here by name)
+        string[] both = FeatureSwitches.BothCopies;
+        var bothKnown = new[] { "spellprepfix", "pronehost", "stealthhost", "confusionhost", "pithost", "mirrorhost", "partyask", "motion", "attackhost", "orderhost", "summonowner" };
+        Check(both.Distinct(StringComparer.OrdinalIgnoreCase).Count() == both.Length && both.All(n => FeatureSwitches.Find(n) != null && FeatureSwitches.Find(n).OptIn && FeatureSwitches.Find(n).MustMatchOnAll),
+            "bothsw: the both-copies switches are known opt-ins, each once, each marked on its own entry (" + string.Join(",", both) + ")");
+        Check(bothKnown.All(n => both.Contains(n)), "bothsw: none of the eleven of 2026-12-02 lost its mark (partyask, motion #452, attackhost #369, orderhost and summonowner #436): missing "
+            + string.Join(",", bothKnown.Where(n => !both.Contains(n)).ToArray()));
         Check(FeatureSwitches.BothCopiesState() == "-", "bothsw: none on by default ('-'; " + FeatureSwitches.BothCopiesState() + ")");
         FeatureSwitches.Set(FeatureSwitches.PitHost, true); FeatureSwitches.Set(FeatureSwitches.ConfusionHost, true);
         try { Check(FeatureSwitches.BothCopiesState() == "confusionhost,pithost", "bothsw: the ones on, sorted (" + FeatureSwitches.BothCopiesState() + ")"); }
@@ -2937,6 +2979,7 @@ static class SwitchesTest {
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); TW.Nap(3); } }
 
     public static int Run() {
+        Check(FeatureSwitches.DuplicateNames.Count == 0, "switches: no switch name is given twice in FeatureSwitches' lists: " + string.Join(", ", FeatureSwitches.DuplicateNames.ToArray()));
         string saved = FeatureSwitches.FilePath;
         try { Rules(); CatchUpAndReadySave(12450); Repair(12452); }
         finally { FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); FeatureSwitches.FilePath = saved; }

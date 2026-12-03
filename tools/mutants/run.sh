@@ -38,11 +38,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-# The test command's files, read from AGENTS.md so the twin build always matches the real suite.
-CMDLINE=$(grep -o 'mcs -out:test.exe[^`]*' AGENTS.md | head -1)
-[ -n "$CMDLINE" ] || { echo "mutants: no 'mcs -out:test.exe' line in AGENTS.md" >&2; exit 2; }
-FILES=(); for w in $CMDLINE; do case "$w" in *.cs) FILES+=("$w");; esac; done
-[ ${#FILES[@]} -gt 0 ] || { echo "mutants: no .cs files in the test command" >&2; exit 2; }
+# The test build's files (tools/test-files.sh, as tools/test.sh builds them), so the twin build always matches the real suite.
+mapfile -t FILES < <(tools/test-files.sh)
+[ ${#FILES[@]} -gt 0 ] || { echo "mutants: tools/test-files.sh listed no files" >&2; exit 2; }
 
 if [ -z "$SCAN" ]; then SCANFILES=(); for f in "${FILES[@]}"; do case "$f" in src/*) SCANFILES+=("$f");; esac; done
 else SCANFILES=($SCAN); fi
