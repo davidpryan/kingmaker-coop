@@ -170,10 +170,13 @@ namespace KingmakerCoop
         /// sent). <paramref name="applied"/>: the intent of this copy's last own order for the unit (null: none).
         /// <paramref name="running"/>: that order is still running; <paramref name="finished"/>: the game ended it (arrived).
         /// <paramref name="allowed"/>: this copy may give the unit a move now (alive, can move, not turn-based, not
-        /// paused, guard not tripped). Only Start, Replace, Stop, Face or Nothing: never an attack or anything else.
+        /// paused, guard not tripped). <paramref name="relayed"/>: another command (an order the host relayed) is walking
+        /// or engaging the unit here right now: this copy then leaves it alone (never fights a relayed order).
+        /// Only Start, Replace, Stop, Face or Nothing: never an attack or anything else.
         /// </summary>
-        public static MotionStep Decide(MotionIntent want, MotionIntent applied, bool running, bool finished, bool allowed, float localX, float localZ)
+        public static MotionStep Decide(MotionIntent want, MotionIntent applied, bool running, bool finished, bool allowed, float localX, float localZ, bool relayed = false)
         {
+            if (relayed && !running) return MotionStep.Nothing;
             if (want == null || want.Kind == MotionKind.Stand) return running ? MotionStep.Stop : MotionStep.Nothing;
             if (want.Kind == MotionKind.Engage)
             {
@@ -201,7 +204,7 @@ namespace KingmakerCoop
         /// <summary>The joined copy's counters (bot action "motion").</summary>
         public sealed class Counters
         {
-            public int Started, Replaced, Arrived, Stopped, Lost, Faced, DriftGlides, Teleports, Refused, Failed;
+            public int Started, Replaced, Arrived, Stopped, Lost, Faced, Relayed, DriftGlides, Teleports, Refused, Failed;
             /// <summary>Host: snapshots with the block, and listed moving and engaged units in them.</summary>
             public int Sent, SentMoving, SentEngaged;
 
@@ -213,7 +216,7 @@ namespace KingmakerCoop
                 return new Counters
                 {
                     Started = Started - before.Started, Replaced = Replaced - before.Replaced, Arrived = Arrived - before.Arrived,
-                    Stopped = Stopped - before.Stopped, Lost = Lost - before.Lost, Faced = Faced - before.Faced,
+                    Stopped = Stopped - before.Stopped, Lost = Lost - before.Lost, Faced = Faced - before.Faced, Relayed = Relayed - before.Relayed,
                     DriftGlides = DriftGlides - before.DriftGlides, Teleports = Teleports - before.Teleports,
                     Refused = Refused - before.Refused, Failed = Failed - before.Failed,
                     Sent = Sent - before.Sent, SentMoving = SentMoving - before.SentMoving, SentEngaged = SentEngaged - before.SentEngaged,
@@ -223,7 +226,7 @@ namespace KingmakerCoop
             public override string ToString()
             {
                 return "moves started " + Started + ", replaced " + Replaced + ", arrived " + Arrived + ", stopped " + Stopped + ", lost " + Lost
-                    + ", faced " + Faced + "; drift glides " + DriftGlides + ", teleports " + Teleports + "; guard refusals " + Refused + ", failures " + Failed
+                    + ", faced " + Faced + ", left to a relayed order " + Relayed + "; drift glides " + DriftGlides + ", teleports " + Teleports + "; guard refusals " + Refused + ", failures " + Failed
                     + "; host: snapshots with intent " + Sent + " (moving " + SentMoving + ", engaged " + SentEngaged + ")";
             }
         }

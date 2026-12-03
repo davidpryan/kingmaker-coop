@@ -109,11 +109,16 @@ static class MotionTest
         Check(Motion.Decide(fight, null, false, false, true, 5, 0) == MotionStep.Face && Motion.Decide(fight, fight, false, false, true, 5, 0) == MotionStep.Nothing,
             "decide: engaged and standing: face the target once");
 
+        Check(Motion.Decide(to, null, false, false, true, 0, 0, true) == MotionStep.Nothing && Motion.Decide(fight, null, false, false, true, 0, 0, true) == MotionStep.Nothing
+            && Motion.Decide(MotionIntent.Standing, null, false, false, true, 0, 0, true) == MotionStep.Nothing,
+            "decide: a relayed order walks or engages the unit here: no local order of ours, whatever the intent");
+        Check(Motion.Decide(walk, to, true, false, true, 5, 0, true) == MotionStep.Replace, "decide: ours running (it is the unit's move here, so not relayed): the rules as before");
+
         // Never anything but a move, a stop, a turn or nothing, whatever comes in (the game part maps only these).
         var kinds = new[] { null, MotionIntent.Standing, to, nudged, walk, fight, new MotionIntent { Kind = MotionKind.Engage, TargetId = "q" } };
         var steps = new HashSet<MotionStep>();
-        foreach (var want in kinds) foreach (var applied in kinds) foreach (bool running in new[] { false, true }) foreach (bool finished in new[] { false, true }) foreach (bool allowed in new[] { false, true })
-            steps.Add(Motion.Decide(want, applied, running, finished, allowed, 3, 0));
+        foreach (var want in kinds) foreach (var applied in kinds) foreach (bool running in new[] { false, true }) foreach (bool finished in new[] { false, true }) foreach (bool allowed in new[] { false, true }) foreach (bool relayed in new[] { false, true })
+            steps.Add(Motion.Decide(want, applied, running, finished, allowed, 3, 0, relayed));
         Check(steps.SetEquals(new[] { MotionStep.Nothing, MotionStep.Start, MotionStep.Replace, MotionStep.Stop, MotionStep.Face }), "decide: every combination ends in nothing, start, replace, stop or face (" + string.Join(", ", steps.Select(x => x.ToString()).ToArray()) + ")");
 
         // ---- drift rule
