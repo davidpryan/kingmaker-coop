@@ -1,0 +1,92 @@
+using System;
+using System.Linq;
+using KingmakerCoop;
+
+/// <summary>Design #436 (docs/design/order-origin.md): where an order came from. No TCP port.</summary>
+static class OrderoriginTest {
+    static int failed;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[orderorigin] " + what); if (!ok) failed++; }
+
+    public static int Run() {
+        try { Classify(); Tags(); Counts(); Switch(); }
+        catch (Exception ex) { Check(false, "unexpected exception " + ex); }
+        Console.WriteLine(failed == 0 ? "ORDERORIGIN PASSED" : "ORDERORIGIN: " + failed + " FAILED");
+        return failed;
+    }
+
+    static OrderOrigin C(OrderFacts f) { return Orderorigin.Classify(f); }
+
+    /// <summary>One row per order source of the design's section 2 (U1-M1), with the facts each one has.</summary>
+    static void Classify()
+    {
+        Check(C(new OrderFacts()) == OrderOrigin.Unknown, "no fact: unknown (treated as today)");
+        Check(C(new OrderFacts { CreatedByPlayer = true }) == OrderOrigin.PlayerUi, "U1 click on the ground, a unit or an object: player");
+        Check(C(new OrderFacts { InClickScope = true }) == OrderOrigin.PlayerUi, "U2 ability or action-bar click (UI scope, step 2): player");
+        Check(C(new OrderFacts { SelectedWithInput = true }) == OrderOrigin.PlayerUi, "U2 without the scope: selected + input this frame, player (guessed)");
+        Check(C(new OrderFacts { AiAction = true }) == OrderOrigin.GameAi, "A1 the AI brain's order: game AI");
+        Check(C(new OrderFacts { ConfusionOrder = true, Confused = true, NotDirectlyControllable = true }) == OrderOrigin.GameAi, "A2 confusion's forced order: game AI");
+        Check(C(new OrderFacts { AiAction = true, Confused = true, NotDirectlyControllable = true }) == OrderOrigin.GameAi, "A2 the brain's attack in a forced round (#428): game AI");
+        Check(C(new OrderFacts { Panicked = true, NotDirectlyControllable = true }) == OrderOrigin.GameAi, "A3 fear's flee move (not directly controllable): game AI");
+        Check(C(new OrderFacts { InAiScope = true, Panicked = true }) == OrderOrigin.GameAi, "A3 inside the fear controller (scope, step 2): game AI");
+        Check(C(new OrderFacts { AiAction = true, NotDirectlyControllable = true }) == OrderOrigin.GameAi, "A4 a dominated companion's brain order: game AI");
+        Check(C(new OrderFacts { NotDirectlyControllable = true }) == OrderOrigin.GameAi, "A5 a summon's follow-master move or an enemy's roaming: game AI");
+        Check(C(new OrderFacts { InScript = true }) == OrderOrigin.Script, "S1 an ActionList's RunCommand (scope, step 2): script");
+        Check(C(new OrderFacts { Cutscene = true }) == OrderOrigin.Script, "S2 a cutscene command's move: script");
+        Check(C(new OrderFacts { HostDecidedType = true }) == OrderOrigin.Reaction, "R1 an attack of opportunity: reaction");
+        Check(C(new OrderFacts { FollowUp = true }) == OrderOrigin.Reaction, "R2 a charge's attack or a touch queued by the running order (step 2+): reaction");
+        Check(C(new OrderFacts { CreatedByPlayer = true }) == OrderOrigin.PlayerUi, "R3 a camp move from a click: player");
+        Check(C(new OrderFacts { Remote = true, CreatedByPlayer = true }) == OrderOrigin.Remote, "M1 the mod's own replay: remote");
+
+        // Precedence (design section 5).
+        Check(C(new OrderFacts { Remote = true, HostDecidedType = true, InScript = true, AiAction = true }) == OrderOrigin.Remote, "remote beats every other fact");
+        Check(C(new OrderFacts { HostDecidedType = true, Cutscene = true, AiAction = true }) == OrderOrigin.Reaction, "a host-decided kind beats script and AI");
+        Check(C(new OrderFacts { InScript = true, AiAction = true, Confused = true, NotDirectlyControllable = true }) == OrderOrigin.Script, "a confused unit's click-free AI order inside an ActionList is script");
+        Check(C(new OrderFacts { AiAction = true, CreatedByPlayer = true }) == OrderOrigin.GameAi, "AI beats a click flag");
+        Check(C(new OrderFacts { NotDirectlyControllable = true, CreatedByPlayer = true }) == OrderOrigin.GameAi, "a unit the rules took away is never a player's, even with a click flag");
+        Check(C(new OrderFacts { Confused = true, CreatedByPlayer = true }) == OrderOrigin.PlayerUi, "a confused character in an act-normally round (controllable): the player's click stays the player's");
+        Check(C(new OrderFacts { Confused = true }) == OrderOrigin.Unknown, "being confused alone names no origin");
+    }
+
+    static void Tags()
+    {
+        Func<OrderFacts, string> T = f => Orderorigin.Tag(Orderorigin.Classify(f), f);
+        Check(T(new OrderFacts { CreatedByPlayer = true }) == "player", "tag: player");
+        Check(T(new OrderFacts { SelectedWithInput = true }) == "player, guessed", "tag: a click known only from the input guess is marked guessed");
+        Check(T(new OrderFacts { AiAction = true }) == "ai", "tag: party AI helping its owner");
+        Check(T(new OrderFacts { AiAction = true, Confused = true }) == "ai, control lost", "tag: confused is control lost");
+        Check(T(new OrderFacts { AiAction = true, Panicked = true }) == "ai, control lost", "tag: panicked is control lost");
+        Check(T(new OrderFacts { NotDirectlyControllable = true }) == "ai, control lost", "tag: not directly controllable is control lost");
+        Check(T(new OrderFacts { Cutscene = true }) == "script, cutscene" && T(new OrderFacts { InScript = true, Cutscene = true }) == "script", "tag: cutscene and script");
+        Check(T(new OrderFacts { HostDecidedType = true }) == "reaction" && T(new OrderFacts { FollowUp = true }) == "reaction, follow-up", "tag: reaction and follow-up");
+        Check(T(new OrderFacts { Remote = true }) == "remote" && T(new OrderFacts()) == "unknown", "tag: remote and unknown");
+        Check(Orderorigin.Typed("UnitAttack", "ai, control lost") == "UnitAttack [ai, control lost]" && Orderorigin.Typed("UnitAttack", null) == "UnitAttack", "the log line's type part, and as before without a tag");
+        Check(!Orderorigin.ControlLost(new OrderFacts { AiAction = true }) && Orderorigin.ControlLost(new OrderFacts { Confused = true }), "control lost only from the unit's state");
+        // The bot's last-order still finds the verdicts it looked for before (e.g. "host decides").
+        var log = new OrderLog();
+        log.Add("u1", Orderorigin.Typed("UnitAttack", "ai, control lost") + ": host decides: run and sent", 1);
+        Check(log.Answer("u1", "A", "host decides", 2).StartsWith("ok: ") && log.Answer("u1", "A", "[ai, control lost]", 2).StartsWith("ok: "), "last-order expect matches the verdict and the tag");
+    }
+
+    static void Counts()
+    {
+        var c = new OrderOriginCounts();
+        Check(c.Answer(true) == "ok: 0 orders classified", "counts: none yet passes no-unknown");
+        c.Add("ai", "UnitAttack"); c.Add("ai", "UnitAttack"); c.Add("player", "UnitMoveTo"); c.Add("unknown", "UnitUseAbility");
+        Check(c.Total == 4 && c.Unknown == 1, "counts: total and unknown");
+        Check(c.Line() == "4 orders: ai 2, player 1, unknown 1 (unknown: UnitUseAbility 1)", "counts line (" + c.Line() + ")");
+        Check(c.Answer(false).StartsWith("ok: ") && c.Answer(true).StartsWith("fail: 1 unknown, "), "no-unknown fails when one was unknown");
+        c.Add(null, "x"); c.Add("", "x");
+        Check(c.Total == 4, "an order without a tag (switch off, read failed) is not counted");
+        for (int i = 0; i < 200; i++) c.Add("t" + i, "T" + i);
+        Check(c.Line().Split(',').Length <= OrderOriginCounts.MaxKeys + 2 && c.Total == 204, "counts stay bounded, totals keep counting");
+        c.Clear();
+        Check(c.Total == 0 && c.Line() == "0 orders classified", "clear");
+    }
+
+    static void Switch()
+    {
+        var info = FeatureSwitches.Find(FeatureSwitches.OrderOrigin);
+        Check(info != null && !info.OptIn && FeatureSwitches.On(FeatureSwitches.OrderOrigin) && info.Side == "both", "switch 'orderorigin' exists, default on (log only), both copies");
+        Check(!FeatureSwitches.BothCopies.Contains(FeatureSwitches.OrderOrigin), "log only: not a switch both copies must agree on");
+    }
+}
