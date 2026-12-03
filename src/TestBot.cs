@@ -45,6 +45,8 @@ namespace KingmakerCoop
     ///          the death's door marks the bot made and gives every party member back to its owner at the steps' start
     ///          ("fight": only the kills and the end of the fight). Every scenario that spawns, downs or assigns ends
     ///          with "always H cleanup". pick ... not-main passes over the main character while another member fits.
+    ///          #450: a cleanup that killed something answers only after the deaths are applied and sent (at least 2 s,
+    ///          at most 15 s); a paused game is unpaused for that time and paused again.
     /// #427: the result file's first line names both copies' mod version and protocol. The client's "ready" carries its
     /// build; the host refuses the run (one FAIL line "run refused: ...") when a copy runs an older DLL than the one on
     /// disk (the mod was not reloaded) or the two copies run different builds.
@@ -587,6 +589,7 @@ namespace KingmakerCoop
                     _step++; _nextAt = _clock;
                     return;
                 }
+                if (_stepHeld) { _stepHeld = false; _nextAt = _clock + 0.25f; return; }   // #450: the action is not done yet (cleanup letting deaths settle)
                 if (RetryAgain(retry, result)) return;
                 _lastH = result;
                 if (IsSkip(result)) RecordSkip(line + " -> " + result, SkipReason(result));
@@ -655,6 +658,8 @@ namespace KingmakerCoop
             bool fightOnly;
             string bad = Botcleanup.ParseWords(w, out fightOnly);
             if (bad != null) return bad;
+            if (_settle != null && _settle.Step == _step) return CleanupSettle();
+            _settle = null;
             string game;
             try { game = _game.BotAction(fightOnly ? new[] { "bot-cleanup", "fight" } : new[] { "bot-cleanup" }, _session); }
             catch (Exception ex) { game = "fail: " + ex.GetType().Name + ": " + ex.Message; }
@@ -672,7 +677,45 @@ namespace KingmakerCoop
                     names.Add((slot != null ? slot.Name : kv.Key) + " to " + _session.PlayerName(kv.Value));
                 }
             }
-            return Botcleanup.Answer(game, given, names, fightOnly);
+            string answer = Botcleanup.Answer(game, given, names, fightOnly);
+            if (Botcleanup.Killed(game) <= 0 || _session.Mode != SessionMode.Host) return answer;
+            // #450: the host's game applies the deaths on its next unpaused tick and the joined copy follows two
+            // corrections later. A cleanup made while paused (deaths-door) left the joined copy with a living enemy in a
+            // fight. Let the game run until the deaths are applied and sent, then pause it again if it was paused.
+            _settle = new CleanupWait { Step = _step, Answer = answer, Since = _clock, WasPaused = GamePaused };
+            if (_settle.WasPaused) { GamePaused = false; Say("cleanup: unpausing while the deaths are applied and sent"); }
+            _stepHeld = true;
+            return "";
+        }
+
+        sealed class CleanupWait { public int Step; public string Answer; public float Since; public bool WasPaused; }
+        /// <summary>#450: the game's pause, through the session's game interface (false and unchanged when it has none).</summary>
+        bool GamePaused
+        {
+            get { var g = _game as IGame; return g != null && g.Paused; }
+            set { var g = _game as IGame; if (g != null && g.Paused != value) g.Paused = value; }
+        }
+        CleanupWait _settle;   // #450: a cleanup letting its kills settle
+        bool _stepHeld;        // #450: the H action is not done yet; the same step runs again shortly
+
+        /// <summary>#450: one look while the cleanup lets the game run; the step's answer when done.</summary>
+        string CleanupSettle()
+        {
+            string waitingAnswer;
+            try { waitingAnswer = _game.BotAction(new[] { "bot-cleanup-waiting" }, _session); }
+            catch (Exception ex) { waitingAnswer = "fail: " + ex.Message; }
+            bool failed;
+            string note = Botcleanup.Settle(_clock - _settle.Since, Botcleanup.Waiting(waitingAnswer), _settle.WasPaused, out failed);
+            if (note == null)
+            {
+                if (_settle.WasPaused && GamePaused) GamePaused = false;   // paused again meanwhile: the deaths still need a tick
+                _stepHeld = true;
+                return "";
+            }
+            if (_settle.WasPaused) GamePaused = true;
+            string answer = Botcleanup.WithSettle(_settle.Answer, note, failed);
+            _settle = null;
+            return answer;
         }
 
         /// <summary>
@@ -1035,6 +1078,7 @@ namespace KingmakerCoop
 
         void Finish(bool completed)
         {
+            if (_settle != null) { if (_settle.WasPaused) GamePaused = true; _settle = null; _stepHeld = false; }   // #450: a run ended during a cleanup's wait leaves the pause as it found it
             string summary = "run " + _runId + (completed ? " finished" : " stopped early") + ": " + _passed + " passed, " + _failed + " failed" + (_skipped > 0 ? ", " + _skipped + " skipped" : "");
             bool soakRun = _soakPlan != null;   // thread "soak": its own result file
             if (_role == Role.Host)

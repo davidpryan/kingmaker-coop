@@ -25,6 +25,9 @@ namespace KingmakerCoop
     //       from the game's own encounters); ends the fight on the party when no enemy is left fighting; and, without
     //       "fight", takes the death's door mark off the members the bot downed ("down") and stands them up.
     //   main-character          the main character's unit id and name ("pick ... not-main")
+    //   bot-cleanup-waiting     (#450) how many of the last cleanup's kills the game has not applied yet ("ok: N ..."):
+    //       the bot's cleanup unpauses a paused game after killing, waits until this is 0 and the corrections have gone
+    //       out, then pauses again (src/TestBot.cs Cleanup, rules Botcleanup.Settle).
     //
     // Kills as kill-enemy hard does: GameHelper.KillUnit (the game's own kill: death events and experience on the next
     // unpaused tick) and the outcome set at once (Damage, LifeState Dead), so the "no enemy left" test and the end of
@@ -36,6 +39,9 @@ namespace KingmakerCoop
     //   UnitState.IsDead, IsConscious, LifeState, RemoveConditionAll(UnitCondition.DeathDoor) (via DoorPut);
     //   UnitDescriptor.ResurrectAndFullRestore(); UnitReturnToConsciousController.MakeUnitConscious(unit);
     //   GameHelper.KillUnit(unit, killer, false); LoadingProcess.Instance.IsLoadingInProcess.
+    //   #450, read from the 2.1.7b IL: GameHelper.KillUnit sets only State.ForceKill (and LastHandledDamage);
+    //   UnitLifeController.TickOnUnit applies it on the next unpaused tick and sets ForceKill and MarkedForDeath back
+    //   to false; SetLifeState(Dead) runs OnUnitDeath even when LifeState is already Dead.
     // Guessed: that LeaveCombat on every party member and UpdateIsInCombat clear Player.IsInCombat until a new enemy
     // joins; the answer says "still in combat" when they do not.
     // No hook, no reflection.
@@ -44,6 +50,7 @@ namespace KingmakerCoop
 #if !COOP_STUBS
         readonly List<UnitEntityData> _botcleanupSpawned = new List<UnitEntityData>();   // units the bot made on this copy (host)
         readonly List<UnitEntityData> _botcleanupDowned = new List<UnitEntityData>();    // members the bot downed
+        readonly List<UnitEntityData> _botcleanupKilled = new List<UnitEntityData>();    // #450: what the last cleanup killed
         const int BotcleanupKeep = 2000;
 
         /// <summary>The bot made this unit (host): "cleanup" kills it if it is still alive.</summary>
@@ -68,6 +75,16 @@ namespace KingmakerCoop
                 UnitEntityData main = game.Player.MainCharacter.Value;
                 return main == null ? "fail: no main character" : "ok: " + main.UniqueId + " " + main.CharacterName;
             }
+            if (w[0] == "bot-cleanup-waiting")
+            {
+                // #450: the deaths of the last cleanup the game has not applied yet. GameHelper.KillUnit only sets
+                // UnitState.ForceKill; UnitLifeController.TickOnUnit (unpaused ticks only) applies the death and sets
+                // ForceKill back to false.
+                int waiting = 0;
+                foreach (UnitEntityData u in _botcleanupKilled)
+                    if (u != null && !u.Destroyed && u.Descriptor != null && u.IsInGame && u.Descriptor.State.ForceKill) waiting++;
+                return "ok: " + waiting + " of " + _botcleanupKilled.Count + " deaths not applied yet" + (game.IsPaused ? " (paused)" : "");
+            }
             if (w[0] != "bot-cleanup") return null;
             bool fightOnly = w.Length > 1 && w[1] == "fight";
             if (session != null && session.Mode == SessionMode.Client) return "fail: only the host cleans up (its rules decide)";
@@ -77,13 +94,14 @@ namespace KingmakerCoop
             UnitEntityData killer = game.Player.MainCharacter.Value ?? party.FirstOrDefault();
             var killed = new List<string>();
             int gone = 0;
+            _botcleanupKilled.Clear();
 
             // 1. the bot's own units, wherever they are (one made while paused may not be among the area's units yet)
             foreach (UnitEntityData u in _botcleanupSpawned.ToList())
             {
                 if (u == null || u.Destroyed || u.Descriptor == null) { _botcleanupSpawned.Remove(u); gone++; continue; }
                 if (u.Descriptor.State.IsDead) { _botcleanupSpawned.Remove(u); continue; }
-                BotcleanupKill(u, killer); killed.Add(u.CharacterName);
+                BotcleanupKill(u, killer); killed.Add(u.CharacterName); _botcleanupKilled.Add(u);
                 _botcleanupSpawned.Remove(u);
             }
             // 2. enemies still fighting the party (the game's own encounters: camp-ambush, map-encounter)
@@ -91,7 +109,7 @@ namespace KingmakerCoop
             {
                 if (u == null || !u.IsInGame || u.Descriptor == null || u.Descriptor.State.IsDead || party.Contains(u)) continue;
                 if (!u.IsInCombat || !u.IsPlayersEnemy) continue;
-                BotcleanupKill(u, killer); killed.Add(u.CharacterName);
+                BotcleanupKill(u, killer); killed.Add(u.CharacterName); _botcleanupKilled.Add(u);
             }
 
             // 3. the fight: over when no living enemy is left in combat
@@ -126,7 +144,7 @@ namespace KingmakerCoop
                 + (gone > 0 ? ", " + gone + " already gone" : "")
                 + "; " + (left > 0 ? left + " enemies still fighting" : ended ? "fight ended" : game.Player.IsInCombat ? "still in combat" : "no fight")
                 + (fightOnly ? "" : "; death's door marks cleared " + marks + ", stood up " + stood)
-                + (game.IsPaused ? " (game is paused: the deaths' events come when it is unpaused)" : "");
+                + (game.IsPaused ? " (game is paused)" : "");   // #450: the bot then lets it run until the deaths are applied and sent
         }
 
         /// <summary>kill-enemy hard: the game's own kill, and the outcome set now.</summary>

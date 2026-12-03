@@ -204,7 +204,11 @@ namespace KingmakerCoop
             Hook(harmony, "auto-pause on damage (a joined player's 'weapon is ineffective' pause would stop everyone on every hit)", typeof(Kingmaker.Controllers.AutoPauseController), "OnEventDidTrigger", new[] { typeof(RuleDealDamage) }, "AutopauseDamagePrefix");
             // #217 step 2: private static bool Pause(bool condition, UnitEntityData unit), the one place the controller pauses
             // (true when it set Game.IsPaused). The postfix tells the others, so their pause line says "auto-pause".
+            // #450 item 3 (switch "autopausehost"): the same method's prefix keeps a joined copy from pausing on events that
+            // are copies of the host's; OnApplicationFocusChanged(bool) (public) marks the one pause that is this player's own.
             Hook(harmony, "auto-pause named (the others' pause line will not say it was the game's auto-pause)", typeof(Kingmaker.Controllers.AutoPauseController), "Pause", new[] { typeof(bool), typeof(UnitEntityData) }, "NothingPrefix", false, "AutopausePausePostfix");
+            Hook(harmony, "auto-pause from the host's game (a joined copy's own auto-pause options would pause everyone on copies of the host's events)", typeof(Kingmaker.Controllers.AutoPauseController), "Pause", new[] { typeof(bool), typeof(UnitEntityData) }, "AutopauseHostPrefix");
+            Hook(harmony, "auto-pause on focus loss kept as the player's own (with 'Auto-pause from the host's game' on, a joined player's window losing focus would no longer pause)", typeof(Kingmaker.Controllers.AutoPauseController), "OnApplicationFocusChanged", new[] { typeof(bool) }, "AutopauseFocusPrefix");
             // #380 (switch "holdslow"): public void Tick(), which sets TimeController.PlayerTimeScale to 0.6 or 1 every tick.
             Hook(harmony, "hold-to-play speed (another player's hold-to-play key will not slow this copy)", typeof(Kingmaker.Controllers.UnpauseController), "Tick", new Type[0], "NothingPrefix", false, "HoldslowTickPostfix");
         }
@@ -2283,6 +2287,22 @@ namespace KingmakerCoop
         {
             if (!Main.HostDecidesOutcomes) return true;
             GameBridge.AutopauseSkipped++; GameBridge.AutopauseSkippedTotal++;
+            return false;
+        }
+
+        // #450 item 3, #217 step 4 (switch "autopausehost"). AutoPauseController.Pause(bool condition, UnitEntityData unit)
+        // is the one place the game's auto-pause sets Game.IsPaused (all its handlers call it, 2.1.7b IL). On a joined copy
+        // (same condition as OutcomePrefix) every such event is a copy of the host's, so the host's game decides the pause;
+        // only OnApplicationFocusChanged is this player's own (marked for the frame by AutopauseFocusPrefix). __result false:
+        // AutopausePausePostfix then sends no auto-pause note.
+        static int _autopauseFocusFrame = -1;
+        static void AutopauseFocusPrefix() { _autopauseFocusFrame = UnityEngine.Time.frameCount; }
+        static bool AutopauseHostPrefix(bool condition, ref bool __result)
+        {
+            bool focus = _autopauseFocusFrame == UnityEngine.Time.frameCount;
+            if (!AutopauseRules.LeaveToHost(Main.HostDecidesOutcomes, FeatureSwitches.On(FeatureSwitches.AutopauseHost), focus, condition)) return true;
+            GameBridge.AutopauseHostSkippedTotal++;
+            __result = false;
             return false;
         }
 
