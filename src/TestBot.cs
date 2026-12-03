@@ -325,7 +325,7 @@ namespace KingmakerCoop
                         _loadAsked = true;
                         Say("at the main menu: " + _game.LoadLatestCoopSave());
                     }
-                    if (inPhase > 300) { Say("gave up waiting to be in a game"); Finish(false); }
+                    if (inPhase > HoldLimit(300)) { Say("gave up waiting to be in a game after " + HoldLimit(300).ToString("0") + " s"); Finish(false); }   // #397
                     break;
 
                 case "host":
@@ -385,6 +385,11 @@ namespace KingmakerCoop
         bool _saidRefused; float _saidHeldAt = -1000;
         /// <summary>#252: how long the steps wait for the host's own loading screen before the run fails (bot seconds).</summary>
         public static float HostLoadingHoldSeconds = 300f;
+        /// <summary>How long the steps wait for a save handoff or a loading player before going on (bot seconds), before scaling.</summary>
+        public const float BusyHoldSeconds = 240f;
+        /// <summary>#397: a hold limit scaled like the session's loading limits (twice the longest recent load on either
+        /// copy, never below the fixed value, at most Loadlimit.Ceiling).</summary>
+        float HoldLimit(float floor) { try { return (float)_session.Loads.Scale(floor); } catch (Exception) { return floor; } }
         float _hostOutSince = -1, _lastStepsTick;
 
         void HostSteps()
@@ -447,8 +452,9 @@ namespace KingmakerCoop
             }
             else
             {
-                if (_hostOutSince < 0) { _hostOutSince = _clock; Say("holding step " + _step + " (at most " + HostLoadingHoldSeconds.ToString("0") + " s): the host is loading or out of the game"); }
-                if (_clock - _lastInGame > HostLoadingHoldSeconds) { Record(false, "the host has been out of the game for " + HostLoadingHoldSeconds.ToString("0") + " s before step " + _step); Finish(false); return; }
+                float hostHold = HoldLimit(HostLoadingHoldSeconds);   // #397
+                if (_hostOutSince < 0) { _hostOutSince = _clock; Say("holding step " + _step + " (at most " + hostHold.ToString("0") + " s): the host is loading or out of the game"); }
+                if (_clock - _lastInGame > hostHold) { Record(false, "the host has been out of the game for " + hostHold.ToString("0") + " s before step " + _step); Finish(false); return; }
                 if (sinceLastSteps > 0 && sinceLastSteps < 5) { _nextAt += sinceLastSteps; if (_retryStep == _step) _retryUntil += sinceLastSteps; }
                 return;
             }
@@ -462,10 +468,11 @@ namespace KingmakerCoop
             bool refused = _session.HandoffRefusedSeconds >= SaveRefusedGraceSeconds && !_session.AnyPlayerBusyLoading;
             if (!refused) _saidRefused = false;
             else if (!_saidRefused) { _saidRefused = true; Say("a save for the others is due but the host's game will not save now (fight, conversation or cutscene); the steps go on without waiting for it"); }
-            if (!refused && (_session.HandoffPending || _session.AnyPlayerBusyLoading) && _clock - _busySince < 240)
+            float busyHold = HoldLimit(BusyHoldSeconds);   // #397
+            if (!refused && (_session.HandoffPending || _session.AnyPlayerBusyLoading) && _clock - _busySince < busyHold)
             {
                 _quietSince = _clock;
-                if (_clock - _busySince > 20 && _clock - _saidHeldAt > 60) { _saidHeldAt = _clock; Say("holding step " + _step + " (at most 240 s): " + (_session.AnyPlayerBusyLoading ? "a player is joining, getting a save or loading" : "a save for the others is being made, sent or loaded") + "; " + _session.PhaseSummary()); }
+                if (_clock - _busySince > 20 && _clock - _saidHeldAt > 60) { _saidHeldAt = _clock; Say("holding step " + _step + " (at most " + busyHold.ToString("0") + " s): " + (_session.AnyPlayerBusyLoading ? "a player is joining, getting a save or loading" : "a save for the others is being made, sent or loaded") + "; " + _session.PhaseSummary()); }
                 return;
             }
             if (_clock - _quietSince < 3) return;
@@ -892,7 +899,7 @@ namespace KingmakerCoop
                     Say("step " + _rejoinStep + ": rejoined");
                     _rejoinStep = null; _phaseSince = _clock;
                 }
-                else if (_clock - _rejoinAt > 300) { Say("could not rejoin in five minutes"); _rejoinStep = null; Finish(false); }
+                else if (_clock - _rejoinAt > HoldLimit(300)) { Say("could not rejoin in " + HoldLimit(300).ToString("0") + " s"); _rejoinStep = null; Finish(false); }   // #397
                 return;
             }
 
