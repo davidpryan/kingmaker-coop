@@ -29,6 +29,8 @@ Otherwise, by hand:
   - Mac: the `Mods` folder sits next to `Kingmaker.app`, not inside it.
   - Windows: the `Mods` folder sits next to `Kingmaker.exe`.
 - The same build of the mod as the host, and either the same other mods as the host or none.
+- Cheat or tweak mods (Bag of Tricks and the like): use them on the host's copy only. On the joined player's copy
+  their changes are undone at the next reload of the host's save.
 - **Before playing, delete `Mods/KingmakerCoop/autotest/enable.txt` if it exists.** It switches on the test bot.
 
 The mod window opens with Ctrl+F10 (on a Mac laptop keyboard: Fn+Ctrl+F10).

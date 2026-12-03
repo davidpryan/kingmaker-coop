@@ -1032,6 +1032,7 @@ namespace KingmakerCoop
     public sealed class GameState
     {
         public double SessionTime;
+        /// <summary>Paused: recorded for reading only; a replay does not play it back (see BlackboxReplay, #329 item 2).</summary>
         public bool InGame = true, Saving, Story, Paused;
         public string Area = "";
         /// <summary>False for a state taken from a keep-alive (older recordings): only InGame is known.</summary>
@@ -1126,7 +1127,26 @@ namespace KingmakerCoop
         /// The periodic ones (snapshots, state summaries, keep-alives...) are left out. The state is the one in force
         /// where the message stands in the recording.
         /// </summary>
-        public static Dictionary<string, int> ReceivedOutOfGame(Recording rec)
+        public static Dictionary<string, int> ReceivedOutOfGame(Recording rec) { return ReceivedOutOfGame(rec, null); }
+
+        /// <summary>
+        /// Low-rate status lines (#329 item 3): what the other copy reports about itself (catch-up light, experience,
+        /// clocks, weather, settings, acks). They are not orders or requests, so a few arriving while not in a game is
+        /// expected; they are counted in <paramref name="status"/> (when given), not with the orders and requests.
+        /// </summary>
+        internal static readonly HashSet<string> StatusTopics = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "recover.light", "recover.report", "party.xp", Session.MarkTopic, Session.ClockTopic, "weather", Session.SnapAckTopic, Session.SnapKeyTopic,
+            Session.LoadPauseTopic, Session.SwitchesTopic, Session.TravelTopic, Session.SaveGotTopic, "precheck.info", "precheck.done",
+        };
+
+        internal static bool IsStatus(string kind)
+        {
+            return kind != null && kind.StartsWith("Game ", StringComparison.Ordinal) && StatusTopics.Contains(kind.Substring(5));
+        }
+
+        /// <summary>As above; low-rate status lines go to <paramref name="status"/> (null: left out).</summary>
+        public static Dictionary<string, int> ReceivedOutOfGame(Recording rec, Dictionary<string, int> status)
         {
             var counts = new Dictionary<string, int>(StringComparer.Ordinal);
             bool notes = rec.Entries.Any(e => e.Kind == RecKind.Note && e.Msg != null && e.Msg.Text == Topic);
@@ -1139,7 +1159,9 @@ namespace KingmakerCoop
                 string kind = e.Elided ? MsgType.SaveChunk.ToString() : BlackboxReplay.KindOf(e.Payload);
                 if (BlackboxReplay.IsPeriodic(kind)) continue;
                 string key = kind + " (" + cur.Cause + ")";
-                int n; counts.TryGetValue(key, out n); counts[key] = n + 1;
+                Dictionary<string, int> into = IsStatus(kind) ? status : counts;
+                if (into == null) continue;
+                int n; into.TryGetValue(key, out n); into[key] = n + 1;
             }
             return counts;
         }
@@ -1153,11 +1175,12 @@ namespace KingmakerCoop
             lines.Add(t.FromAlive
                 ? "game-state track: none (an older build); 'in a game or not' taken from " + t.States.Count + " change(s) in the own keep-alives"
                 : "game-state track: " + t.States.Count + " state(s), not in a game " + t.States.Count(s => !s.InGame) + " time(s)");
-            var counts = ReceivedOutOfGame(rec);
-            if (counts.Count == 0) lines.Add("received while not in a game: nothing (periodic messages not counted)");
+            var status = new Dictionary<string, int>(StringComparer.Ordinal);
+            var counts = ReceivedOutOfGame(rec, status);
+            if (counts.Count == 0) lines.Add("received while not in a game: nothing (periodic messages and status lines not counted)");
             else
             {
-                lines.Add("received while not in a game: " + counts.Values.Sum() + " message(s) (periodic ones not counted)");
+                lines.Add("received while not in a game: " + counts.Values.Sum() + " message(s) (periodic ones and status lines not counted)");
                 // "Command 2 (saving)"
                 foreach (var kv in counts.OrderByDescending(k => k.Value).ThenBy(k => k.Key, StringComparer.Ordinal))
                 {
@@ -1165,6 +1188,8 @@ namespace KingmakerCoop
                     lines.Add("  " + kv.Key.Substring(0, at) + " " + kv.Value + kv.Key.Substring(at));
                 }
             }
+            if (status.Count > 0)
+                lines.Add("status lines while not in a game (expected, not counted above): " + status.Values.Sum() + " (" + string.Join(", ", status.OrderByDescending(k => k.Value).ThenBy(k => k.Key, StringComparer.Ordinal).Take(6).Select(k => k.Key + " " + k.Value).ToArray()) + ")");
             int frames = 0, capped = 0; double sum = 0, max = 0;
             var inv = CultureInfo.InvariantCulture;
             foreach (RecEntry e in rec.Entries)
@@ -1417,6 +1442,10 @@ namespace KingmakerCoop
             else s.Join(net, "Replay client", "replaying");
             // Local inputs are given to the fresh session again at their times: what the game layer sent (SendGame,
             // orders, bot lines), the host's character assignments, and this copy's own pause presses.
+            // Pause source (#329 item 2): the replayed game's pause comes only from this copy's own recorded Pause sends.
+            // The game-state track's "paused" is not played back: it is the outcome, which also holds pauses the other
+            // copy asked for (they arrive again as recorded messages and the session applies them) and the game's own
+            // auto-pauses; playing it back as well would pause the replay twice and hide a pause the session missed.
             int me = host ? Session.HostId : rec.WelcomedAs();
             var actions = rec.Entries.Where(e => (e.Kind == RecKind.Input && e.Msg != null)
                 || (e.Kind == RecKind.Note && e.Msg != null && e.Msg.Text == "assign")

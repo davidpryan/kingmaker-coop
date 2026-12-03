@@ -24,6 +24,8 @@ Plan about two hours. Talk over voice chat while you play.
 Both computers must use the **same zip**. A different version is turned away when joining. Leave other mods out
 for tonight. After a Steam update of the game, run the installer again.
 
+If you play on a custom difficulty, set the same options on both computers. **Check before playing** compares them.
+
 ## 2. Host and join
 
 **Host:**
