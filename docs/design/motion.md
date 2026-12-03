@@ -6,12 +6,25 @@ Game version read: 2.1.7b (member names and call sites read from `Assembly-CShar
 
 ## 1. Today
 
-A joined copy runs no orders for units that are not the party's (enemies, neutral NPCs, summons): `OnLocalRun`
-cancels them (`Session.OnLocalCommand`, "host decides"). They move only by the snapshot's corrections: about two a
-second, with each moving unit's velocity (`Protocol.WriteVelocities`); `FeedbackSmooth` glides a unit toward the
-host's position for 0.25-0.5 s once it is `FollowMinMetres` (0.75 m) off while moving, or beyond its tolerance, and
-teleports beyond twice the tolerance (switch `glide`, guard rules `pos.glide`, `pos.glide.stuck`). The unit stands
-between glides: short slides with pauses, the walk animation mostly not playing.
+A joined copy does not decide orders for units that are not the party's (enemies, neutral NPCs, summons):
+`OnLocalRun` cancels the ones its own copy makes ("cancelled here: the host decides this"). The host runs its own
+and **relays** every sendable one (`Session.OnLocalCommand`: "host decides: run and sent"), and the joined copy runs
+the relayed order (`Execute`), so a relayed MoveTo or Attack already walks the unit with the game's own pathing.
+What is not relayed: kinds the mod cannot describe (`Describe` returns null: continuous moves, cutscene moves in the
+normal mode, approach parts of some orders), orders that reached a joined copy before it had the unit, orders lost
+while it loaded, and units whose relayed order ended early here (blocked path, different target position). Those
+units move only by the snapshot's corrections: about two a second, with each moving unit's velocity
+(`Protocol.WriteVelocities`); `FeedbackSmooth` glides a unit toward the host's position for 0.25-0.5 s once it is
+`FollowMinMetres` (0.75 m) off while moving, or beyond its tolerance, and teleports beyond twice the tolerance
+(switch `glide`, guard rules `pos.glide`, `pos.glide.stuck`). Two things make the stop-and-go look (solver-435,
+#455): the 0.75 m clause also glides units that a relayed order is already walking (the network delay alone puts
+them that far behind), and `FeedbackSnapshotAge()` returns 0, so a glide aims at where the host's unit was, not
+where it is by now. #455 fixes the age and keeps the velocity until the next snapshot; this design does not touch
+that and is rebased on it.
+
+So this design: (a) never fights a relayed order: a unit that a relayed command is walking or engaging gets no local
+order, and counts as "followed" for the drift rule (no 0.75 m glides, corrections only beyond the tolerance);
+(b) gives a local move only to a unit the host reports walking while no command walks it here.
 
 ## 2. What the game offers (2.1.7b)
 
@@ -67,7 +80,8 @@ path -> move to the path's last point; else a running command with a `TargetUnit
   "motion". The mod keeps a reference to the command to recognise its own order later (arrived, replaced by the game).
 - Never an attack, ability, interaction or any other command: the game part builds only `UnitMoveTo`; a source
   check in the tests holds it to that. Engage only turns the unit (`DesiredOrientation`) toward its target.
-- Rules (game-free `Motion.Decide`): stand/engage -> stop our move; move, none running -> start unless already
+- Rules (game-free `Motion.Decide`): another command running here (a relayed order) -> nothing, the unit counts as
+  followed; stand/engage -> stop our move; move, none running -> start unless already
   within approach + 0.3 m, or the same intent already arrived; move, ours running -> replace only when the
   destination moved by more than max(0.75 m, 20% of the distance left), or the walk type or speed changed. An order
   the game ended (`IsFinished`) with an unchanged intent counts as arrived and is not restarted. Guard rule
@@ -76,11 +90,11 @@ path -> move to the path's last point; else a running command with a `TargetUnit
 
 ## 5. Drift policy
 
-While our order is running for a unit, `FeedbackSmooth` no longer glides it just for being 0.75 m off while the
+While our order or a relayed order is running for a unit, `FeedbackSmooth` no longer glides it just for being 0.75 m off while the
 host reports it moving (that clause is what makes today's stop-and-go); it corrects only beyond the unit's tolerance
 (already widened for moving units by `MovingTolerance`: half the round trip plus a snapshot interval of travel).
 Beyond twice the tolerance it teleports as today. Counters: moves started, replaced, arrived, stopped, lost (ended
-by something else), drift glides while following, teleports while following.
+by something else), relayed (snapshots where a relayed order already walked the unit), drift glides while following, teleports while following.
 
 ## 6. Turn-based mode
 
