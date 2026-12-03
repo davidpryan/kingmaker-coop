@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using KingmakerCoop;
 
 /// <summary>Issue #211: the "camp.units" wire format and the list a client keeps through a loading screen. No ports.</summary>
@@ -186,6 +187,23 @@ static class CampwireTest {
         m.LocalMade("Area", "alone", A, 0, 0, 0, 0);
         Steps(m, ScriptMatch.KeepSeconds + 1);
         Check(m.LocalWaiting == 0 && m.LocalAlone == 1, "an own unit the host never named is forgotten after " + ScriptMatch.KeepSeconds + " s (left to the one-sided repair)");
+
+        // paced (switch "spawnpace" on a joined copy): at most maxMakes units made per call, the rest in later calls
+        m = new ScriptMatch();
+        var ten = new List<CampUnit>();
+        for (int k = 0; k < 10; k++) ten.Add(new CampUnit("p" + k, A, 10 + k * 5, 0, 10));
+        m.HostSaid("Area", ten, "Spawn", true, 0);
+        var made = new List<int>();
+        for (int f = 0; f < 5; f++) { s = m.Step(true, "Area", id => false, ScriptMatch.GraceSeconds + 1 + f * 0.02, out dropped, 4); made.Add(s.Count(x => x.Kind == ScriptMatch.Make)); }
+        Check(string.Join(",", made.Select(x => x.ToString()).ToArray()) == "4,4,2,0,0" && m.Waiting == 0 && m.PacedFrames == 2 && m.Stats().Contains("frames that left units for later 2"),
+            "paced: ten units due at once are made 4, 4, 2 over three frames (" + string.Join(",", made.Select(x => x.ToString()).ToArray()) + ")");
+        m = new ScriptMatch();
+        m.HostSaid("Area", ten, "Spawn", true, 0);
+        s = m.Step(true, "Area", id => false, ScriptMatch.GraceSeconds + 1, out dropped, 4);
+        m.LocalMade("Area", "mine9", A, 55, 0, 10, ScriptMatch.GraceSeconds + 1.01);
+        s = m.Step(true, "Area", id => false, ScriptMatch.GraceSeconds + 1.02, out dropped, 4);
+        Check(s.Any(x => x.Kind == ScriptMatch.Pair && x.LocalId == "mine9") && s.Count(x => x.Kind == ScriptMatch.Make) == 4,
+            "paced: a unit left for a later frame is still paired when this copy's own script makes its twin meanwhile");
 
         // a list for a new area replaces the old
         m = new ScriptMatch();

@@ -8,7 +8,10 @@ namespace KingmakerCoop.Net
 {
     public enum MsgType : byte { Hello = 1, Welcome = 2, Reject = 3, Lobby = 4, Command = 5, Pause = 6, Snapshot = 7, SaveBegin = 8, SaveChunk = 9, SaveEnd = 10, Inventory = 11, LootTake = 12, Equip = 13, Resync = 14, Digest = 15, Bot = 16, Ready = 17, Flags = 18, Game = 19,
         /// <summary>Goodbye: the sender is leaving on purpose (Text = why). Optional: a peer that never says it is noticed by silence or by the transport.</summary>
-        Bye = 20 }
+        Bye = 20,
+        /// <summary>#26 (switch "snapdelta"): a snapshot as the changes since a frame the player acknowledged (Snapdelta).
+        /// Sent only to a player whose copy acknowledged a numbered snapshot, so an older build never gets one.</summary>
+        SnapDelta = 21 }
 
     public enum CommandKind : byte
     {
@@ -181,6 +184,12 @@ namespace KingmakerCoop.Net
         /// <summary>Digest, after the clock: keys whose value changed on the host recently, with how many seconds before
         /// the digest was made (keys not listed have been stable for longer, or the sender did not say).</summary>
         public Dictionary<string, float> Ages = new Dictionary<string, float>();
+
+        /// <summary>#26: Snapshot (optional block, 0 when absent) and SnapDelta: the host's snapshot number.</summary>
+        public int Seq;
+        /// <summary>SnapDelta: the acknowledged frame the delta is based on, and the changes.</summary>
+        public int BaseSeq;
+        public DeltaBody Delta;
     }
 
     public static class Protocol
@@ -353,8 +362,15 @@ namespace KingmakerCoop.Net
                         }
                         // optional trailing blocks, in this order: the host's clock (time), then velocities (feedback)
                         bool moving = m.Units != null && m.Units.Exists(u => u.HasVelocity);
-                        if (m.HasClock || moving) { w.Write(m.HasClock ? m.HostTime : 0.0); w.Write(m.HasClock ? m.HostGameHours : 0.0); }
+                        if (m.HasClock || moving || m.Seq > 0) { w.Write(m.HasClock ? m.HostTime : 0.0); w.Write(m.HasClock ? m.HostGameHours : 0.0); }
                         if (moving) WriteVelocities(w, m.Units);   // after the clock block, so the reader never mistakes one for the other
+                        if (m.Seq > 0) { w.Write(Snapdelta.SeqBlockTag); w.Write(m.Seq); }   // #26: last, tagged; older readers stop before it
+                        break;
+                    case MsgType.SnapDelta:
+                        w.Write(m.Area ?? "");
+                        w.Write(m.Seq); w.Write(m.BaseSeq);
+                        w.Write(m.HostTime); w.Write(m.HostGameHours);
+                        Snapdelta.WriteBody(w, m.Delta ?? new DeltaBody());
                         break;
                     case MsgType.SaveBegin:
                         w.Write(m.Text ?? "");
@@ -531,7 +547,15 @@ namespace KingmakerCoop.Net
                             m.Units.Add(u);
                         }
                         if (r.BaseStream.Length - r.BaseStream.Position >= 16) { m.HasClock = true; m.HostTime = r.ReadDouble(); m.HostGameHours = r.ReadDouble(); }
-                        if (m.HasClock) ReadVelocities(r, m.Units);
+                        if (m.HasClock) { ReadVelocities(r, m.Units); ReadSeq(r, m); }
+                        break;
+                    }
+                    case MsgType.SnapDelta:
+                    {
+                        m.Area = ReadPooled(r, data);
+                        m.Seq = r.ReadInt32(); m.BaseSeq = r.ReadInt32();
+                        m.HasClock = true; m.HostTime = r.ReadDouble(); m.HostGameHours = r.ReadDouble();
+                        m.Delta = Snapdelta.ReadBody(r, () => ReadPooled(r, data));
                         break;
                     }
                     case MsgType.SaveBegin:
@@ -589,6 +613,16 @@ namespace KingmakerCoop.Net
             w.Write(moving);
             for (int i = 0; i < units.Count; i++)
                 if (units[i].HasVelocity) { w.Write(i); w.Write(units[i].VX); w.Write(units[i].VZ); }
+        }
+
+        /// <summary>#26: the keyframe number block, if it is next (it is the last block); otherwise rewinds.</summary>
+        static void ReadSeq(BinaryReader r, Message m)
+        {
+            Stream s = r.BaseStream;
+            if (s.Length - s.Position < 5) return;
+            long start = s.Position;
+            if (r.ReadByte() != Snapdelta.SeqBlockTag) { s.Position = start; return; }
+            m.Seq = r.ReadInt32();
         }
 
         static void ReadVelocities(BinaryReader r, List<UnitSnapshot> units)

@@ -188,6 +188,8 @@ namespace KingmakerCoop
         readonly List<Entry> _host = new List<Entry>(), _local = new List<Entry>(), _madeForHost = new List<Entry>();
 
         public int Paired, Made, Hidden, Known, NotMade, LocalAlone, HostDropped;
+        /// <summary>Frames in which units due to be made waited for a later frame (maxMakes, switch "spawnpace").</summary>
+        public int PacedFrames;
         public int Waiting { get { return _host.Count; } }
         public int LocalWaiting { get { return _local.Count; } }
         public string Area { get { return _area; } }
@@ -247,10 +249,14 @@ namespace KingmakerCoop
         /// <summary>
         /// Every frame while anything is kept. ready: this copy is in the game and not loading; areaNow: its area then;
         /// known: true for a host id this copy already has (a unit with that id, or a pair). Returns what to do now;
-        /// dropped is a line to log when kept units were given up, otherwise null.
+        /// dropped is a line to log when kept units were given up, otherwise null. maxMakes: at most this many Make steps
+        /// in one call (the joined copy passes Spawnpace.MaxPerFrame with switch "spawnpace" on); the rest stay and come
+        /// in later calls, still paired instead if this copy's own script makes their twin meanwhile.
         /// </summary>
-        public List<ScriptStep> Step(bool ready, string areaNow, Func<string, bool> known, double now, out string dropped)
+        public List<ScriptStep> Step(bool ready, string areaNow, Func<string, bool> known, double now, out string dropped, int maxMakes = int.MaxValue)
         {
+            int makes = 0;
+            bool paced = false;
             dropped = null;
             var steps = new List<ScriptStep>();
             int gone = 0;
@@ -281,6 +287,8 @@ namespace KingmakerCoop
                 }
                 if (now - h.Since >= GraceSeconds)
                 {
+                    if (h.Makeable && makes >= maxMakes) { paced = true; i++; continue; }   // paced: a later frame
+                    if (h.Makeable) makes++;
                     if (h.Makeable) steps.Add(new ScriptStep { Kind = Make, HostId = h.Id, Blueprint = h.Blueprint, Via = h.Via, X = h.X, Y = h.Y, Z = h.Z });
                     else NotMade++;
                     _host.RemoveAt(i); continue;
@@ -298,6 +306,7 @@ namespace KingmakerCoop
                 }
                 i++;
             }
+            if (paced) PacedFrames++;
             return steps;
         }
 
@@ -305,7 +314,8 @@ namespace KingmakerCoop
         public string Stats()
         {
             return "paired " + Paired + ", made here " + Made + ", local twins hidden " + Hidden + ", here already " + Known + ", not made " + NotMade
-                + ", own units the host never named " + LocalAlone + ", host units given up " + HostDropped + ", waiting " + _host.Count + "/" + _local.Count;
+                + ", own units the host never named " + LocalAlone + ", host units given up " + HostDropped + ", waiting " + _host.Count + "/" + _local.Count
+                + (PacedFrames > 0 ? ", frames that left units for later " + PacedFrames : "");
         }
     }
 }

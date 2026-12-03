@@ -335,6 +335,7 @@ namespace KingmakerCoop
                 case MsgType.Command: return "Command " + m.Command.Kind + " " + m.Command.UnitId + (m.Command.HasPoint ? " at " + F(m.Command.X) + "," + F(m.Command.Y) + "," + F(m.Command.Z) : "") + (m.Command.TargetUnitId != "" ? " -> " + m.Command.TargetUnitId : "");
                 case MsgType.Pause: return "Pause " + (m.Paused ? "on" : "off") + " by " + m.PlayerId;
                 case MsgType.Snapshot: return "Snapshot " + m.Area + " " + m.Units.Count + " units" + (m.HasClock ? " t=" + F(m.HostTime) : "");
+                case MsgType.SnapDelta: return "SnapDelta " + m.Area + " #" + m.Seq + " on #" + m.BaseSeq + " " + (m.Delta != null ? m.Delta.Units.Count + " changed, " + m.Delta.Removed.Count + " gone" : "") + " t=" + F(m.HostTime);   // #26
                 case MsgType.SaveBegin: return "SaveBegin " + m.Text + " " + m.Size + " bytes" + (m.AutoLoad ? " autoload" : "");
                 case MsgType.SaveChunk: return "SaveChunk " + (m.Bytes != null ? m.Bytes.Length : 0) + " bytes";
                 case MsgType.SaveEnd: return "SaveEnd";
@@ -1196,7 +1197,7 @@ namespace KingmakerCoop
 
     public static class BlackboxTimeline
     {
-        static readonly HashSet<string> NoisyTopics = new HashSet<string> { Session.AliveTopic };
+        static readonly HashSet<string> NoisyTopics = new HashSet<string> { Session.AliveTopic, Session.SnapAckTopic };
 
         public static bool Noisy(RecEntry e)
         {
@@ -1204,7 +1205,7 @@ namespace KingmakerCoop
             if (e.Kind == RecKind.Note && e.Msg != null && e.Msg.Text == GameTrack.FramesTopic) return true;   // #56: every 10 s ("game" notes are always shown)
             if (!e.IsMessage) return false;
             MsgType? t = e.Type;
-            return t == MsgType.Snapshot || t == MsgType.SaveChunk || (t == MsgType.Game && NoisyTopics.Contains(e.Topic));
+            return t == MsgType.Snapshot || t == MsgType.SnapDelta || t == MsgType.SaveChunk || (t == MsgType.Game && NoisyTopics.Contains(e.Topic));
         }
 
         public static List<string> Lines(Recording r, TimelineFilter f = null)
@@ -1349,7 +1350,7 @@ namespace KingmakerCoop
     public static class BlackboxReplay
     {
         public const double MaxStep = 0.05;   // seconds per replayed Update, like a slow frame
-        static readonly HashSet<MsgType> Periodic = new HashSet<MsgType> { MsgType.Snapshot, MsgType.Digest, MsgType.Inventory, MsgType.Flags, MsgType.Lobby, MsgType.Equip, MsgType.SaveChunk };
+        static readonly HashSet<MsgType> Periodic = new HashSet<MsgType> { MsgType.Snapshot, MsgType.SnapDelta, MsgType.Digest, MsgType.Inventory, MsgType.Flags, MsgType.Lobby, MsgType.Equip, MsgType.SaveChunk };
 
         public static DigestFeed FeedFor(Recording r) { return new DigestFeed(r.OwnDigests()); }
 

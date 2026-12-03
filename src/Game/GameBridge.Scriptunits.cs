@@ -146,7 +146,8 @@ namespace KingmakerCoop
             bool ready = InGame;
             string dropped;
             List<ScriptStep> steps = _scriptMatch.Step(ready, ready ? AreaId : null,
-                id => _aliasToLocal.ContainsKey(id) || Game.Instance.State.Units.Any(x => x.UniqueId == id), Time.realtimeSinceStartup, out dropped);
+                id => _aliasToLocal.ContainsKey(id) || Game.Instance.State.Units.Any(x => x.UniqueId == id), Time.realtimeSinceStartup, out dropped,
+                FeatureSwitches.On(FeatureSwitches.SpawnPace) ? _spawnpace.MaxPerFrame : int.MaxValue);   // a few per frame, as spawnpace does for bot and camp units
             if (dropped != null) Log("Co-op: " + dropped);
             foreach (ScriptStep s in steps)
             {

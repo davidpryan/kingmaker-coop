@@ -743,7 +743,7 @@ namespace KingmakerCoop
             while (_net != null && (handled == 0 || !budget || !OverMessageBudget(batchStart, handled)) && _net.TryDequeue(out e))
             {
                 _handledType = 0; _handledTopic = null;
-                int fcPart = e.Kind != NetEventKind.Data || e.Data == null || e.Data.Length == 0 ? -1 : e.Data[0] == (byte)MsgType.Game ? FcGameMessages : e.Data[0] == (byte)MsgType.Command ? FcCommandMessages : e.Data[0] == (byte)MsgType.Snapshot ? FcSnapshotMessages : -1;
+                int fcPart = e.Kind != NetEventKind.Data || e.Data == null || e.Data.Length == 0 ? -1 : e.Data[0] == (byte)MsgType.Game ? FcGameMessages : e.Data[0] == (byte)MsgType.Command ? FcCommandMessages : e.Data[0] == (byte)MsgType.Snapshot || e.Data[0] == (byte)MsgType.SnapDelta ? FcSnapshotMessages : -1;
                 long fcGame = fcPart >= 0 ? Framecost.Begin() : Framecost.Off;
                 try { Handle(e); }
                 catch (Exception ex)
@@ -1310,9 +1310,12 @@ namespace KingmakerCoop
                     if (Mode == SessionMode.Host) _heardFrom[e.ConnId] = _now;
                     else _lastHeardHost = _now;
                     Framecost.Received(e.Data);   // thread "framecost": bytes per message type
+                    bool snapMsg = Mode == SessionMode.Client && e.Data.Length > 0 && (e.Data[0] == (byte)MsgType.Snapshot || e.Data[0] == (byte)MsgType.SnapDelta);
+                    long decodeAt = snapMsg ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
                     var m = Protocol.Decode(e.Data);   // malformed bytes still end the connection (the catch in Update)
+                    if (snapMsg) SnapshotDecodeTicks += System.Diagnostics.Stopwatch.GetTimestamp() - decodeAt;   // #26: the joined copy's cost per snapshot
                     _handledType = (byte)m.Type; _handledTopic = m.Type == MsgType.Game || m.Type == MsgType.Bot ? m.Text : null;   // #435
-                    if (m.Type == MsgType.Snapshot && Mode == SessionMode.Client) NoteSnapshotReceived(e.Data.Length, m);   // crowd-report
+                    if ((m.Type == MsgType.Snapshot || m.Type == MsgType.SnapDelta) && Mode == SessionMode.Client) NoteSnapshotReceived(e.Data.Length, m);   // crowd-report (a delta's unit count is set once it is rebuilt)
                     if (m.Type == MsgType.Hello) { if (Mode == SessionMode.Host) HostReceive(e.ConnId, m); else ClientReceive(m); break; }
                     try
                     {
@@ -1544,7 +1547,9 @@ namespace KingmakerCoop
                     if (m.Text == ClockTopic) { OnClockMessage(m.Values, player.Id, conn); break; }
                     if (m.Text == AutoPauseTopic) { RelayAutoPause(conn, player.Id, AutoPauseNotes.Who(m.Values)); break; }
                     if (m.Text == HoldTopic) { RelayHold(conn, player.Id, HoldSlow.Held(m.Values)); break; }   // #380: the sender's id, not the one it wrote   // #217 step 2: the sender's id, not the one it wrote
-                    if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
+                    if (m.Text == SnapAckTopic) { int seq; string v; if (m.Values.TryGetValue("s", out v) && int.TryParse(v, out seq)) SnapHost.Ack(conn, seq, _now); break; }   // #26
+                    if (m.Text == SnapKeyTopic) { SnapHost.AskedKey(conn); break; }   // #26
+                    if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; bool wasLoading; _connLoading.TryGetValue(conn, out wasLoading); _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; if (wasLoading && !_connLoading[conn]) SnapHost.ForceKey(conn); NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
                     if (HeldGameTopics.ContainsKey(m.Text) && HoldWhileSaving(conn, player, m)) break;   // #106: a request, replayed once the save is written
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
                     break;
@@ -1598,6 +1603,7 @@ namespace KingmakerCoop
                 case MsgType.Welcome:
                     LocalId = m.PlayerId;
                     _welcomed = true;
+                    SnapClient.Clear();   // #26: a new session's numbers
                     MixedVersions = false; HostModVersion = "";   // the host says so after each Welcome (issue #50)
                     Warnings.Clear();
                     if (!string.IsNullOrEmpty(m.Text)) Warnings.Add(m.Text);
@@ -1670,10 +1676,32 @@ namespace KingmakerCoop
                     break;
 
                 case MsgType.Snapshot:
+                    if (m.Seq > 0 && SnapClient.OnKey(m)) SnapAck(m.Seq);   // #26: a numbered snapshot is a base for deltas
                     if (!SnapshotInOrder(m)) break;
                     _latestSnapshot = m;   // applied once per frame, newest only
                     NoteHostClock(m);
                     break;
+
+                case MsgType.SnapDelta:
+                {
+                    // #26: rebuild the whole list from the acknowledged base, then on as a whole snapshot
+                    bool askKey;
+                    long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    SnapFrame f = SnapClient.OnDelta(m, out askKey);
+                    SnapshotDecodeTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+                    if (f == null)
+                    {
+                        if (askKey && _welcomed && _now - _snapKeyAskedAt >= 1) { _snapKeyAskedAt = _now; NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SnapKeyTopic })); }
+                        break;
+                    }
+                    SnapAck(f.Seq);
+                    Message whole = Snapdelta.AsSnapshot(f);
+                    NoteSnapshotMade(LastSnapshotBytes, f.Units.Count);
+                    if (!SnapshotInOrder(whole)) break;
+                    _latestSnapshot = whole;
+                    NoteHostClock(whole);
+                    break;
+                }
 
                 case MsgType.Inventory:
                     if (_welcomed && m.Inventory != null)
@@ -4381,6 +4409,13 @@ namespace KingmakerCoop
         /// <summary>Host: snapshots held back in all since the session began.</summary>
         public int SnapshotsHeldTotal { get { int n = 0; foreach (int v in SnapshotsHeld.Values) n += v; return n; } }
         readonly Dictionary<int, double> _snapSentAt = new Dictionary<int, double>();   // host: connection -> when it last got a snapshot
+        /// <summary>#26: the host's per-player baselines and the joined copy's rebuilt frames (switch "snapdelta").</summary>
+        public readonly SnapdeltaHost SnapHost = new SnapdeltaHost();
+        public readonly SnapdeltaClient SnapClient = new SnapdeltaClient();
+        public const string SnapAckTopic = "snap.ack", SnapKeyTopic = "snap.key";
+        double _snapKeyAskedAt = -1000;
+        /// <summary>Client (#26): time spent decoding and rebuilding snapshot messages, in ticks of Stopwatch, and how many.</summary>
+        public long SnapshotDecodeTicks { get; private set; }
         readonly Dictionary<int, int> _snapHeld = new Dictionary<int, int>();           // host: connection -> held back since the last log line
         double _snapHeldSaidAt = -1000;
 
@@ -4416,10 +4451,19 @@ namespace KingmakerCoop
             NoteSnapshotMade(bytes, m.Units == null ? 0 : m.Units.Count);
         }
 
+        /// <summary>Client (#26): confirm a frame to the host, so its next delta can build on it (only with "snapdelta" on here).</summary>
+        void SnapAck(int seq)
+        {
+            if (!_welcomed || !FeatureSwitches.On(FeatureSwitches.SnapDelta)) return;
+            var v = new Dictionary<string, string>(); v["s"] = seq.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SnapAckTopic, Values = v }));
+        }
+
         void ResetSnapshotCounters()
         {
             SnapshotBytesTo.Clear(); SnapshotsSentTo.Clear(); SnapshotBytesReceived = 0; SnapshotsReceived = 0;
             LastSnapshotBytes = 0; LastSnapshotUnits = 0; MaxSnapshotBytes = 0; MaxSnapshotUnits = 0;
+            SnapHost.Clear(); SnapClient.Clear(); SnapshotDecodeTicks = 0;   // #26
         }
 
         /// <summary>Host: why the next snapshot is not sent to this player (null: send it). waiting: priority bytes still queued, -1 unknown.</summary>
@@ -4461,6 +4505,7 @@ namespace KingmakerCoop
             var backlog = net as IPriorityBacklog;
             var lanes = _net as ISendLanes;
             byte[] data = null;
+            SnapFrame frame = null;
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
             {
                 long waiting;
@@ -4470,12 +4515,19 @@ namespace KingmakerCoop
                     if (data == null)
                     {
                         List<UnitSnapshot> units = _game.Snapshot();
-                        data = Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = units, HasClock = true, HostTime = _now, HostGameHours = SafeGameHours() });
+                        // #26: with "snapdelta" on, each snapshot is numbered; a player whose copy confirms them gets deltas
+                        if (FeatureSwitches.On(FeatureSwitches.SnapDelta)) frame = new SnapFrame { Seq = SnapHost.NextSeq(), Area = _game.AreaId ?? "", HostTime = _now, GameHours = SafeGameHours(), Units = units ?? new List<UnitSnapshot>() };
+                        data = Protocol.Encode(frame != null ? Snapdelta.AsSnapshot(frame) : new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = units, HasClock = true, HostTime = _now, HostGameHours = SafeGameHours() });
                         NoteSnapshotMade(data.Length, units == null ? 0 : units.Count);
                     }
                     why = SnapshotHold(kv.Key, kv.Value, data.Length, backlog, lanes, out waiting);
                 }
-                if (why == null) { NetSend(kv.Key, data); _snapSentAt[kv.Key] = _now; NoteSnapshotTo(kv.Value.Id, data.Length); continue; }
+                if (why == null)
+                {
+                    byte[] mine = data;
+                    if (frame != null) { bool key; byte[] whole = data; mine = SnapHost.For(kv.Key, frame, () => whole, _now, out key); }
+                    NetSend(kv.Key, mine); _snapSentAt[kv.Key] = _now; NoteSnapshotTo(kv.Value.Id, mine.Length); continue;
+                }
                 int n; SnapshotsHeld.TryGetValue(why, out n); SnapshotsHeld[why] = n + 1;
                 _snapHeld.TryGetValue(kv.Key, out n); _snapHeld[kv.Key] = n + 1;
             }
@@ -5294,6 +5346,7 @@ namespace KingmakerCoop
             _closedConns.Add(conn);
             _connLoading.Remove(conn);
             _snapSentAt.Remove(conn); _snapHeld.Remove(conn);   // #258
+            SnapHost.Drop(conn);   // #26
             _peers.Remove(conn);
             double lastHeard;
             bool everHeard = _heardFrom.TryGetValue(conn, out lastHeard);
@@ -8575,6 +8628,8 @@ namespace KingmakerCoop
         public const string MsgBudget = "msgbudget";
         /// <summary>#435: units the host made by itself (camp attackers, the test bot's crowds) are made on a joined copy a few per frame.</summary>
         public const string SpawnPace = "spawnpace";
+        /// <summary>#26: snapshots as changes since the last one the player acknowledged. Opt-in until a game run.</summary>
+        public const string SnapDelta = "snapdelta";
         /// <summary>Thread "framecost" (#28): the frame-cost meter.</summary>
         public const string FrameCost = "framecost";
         /// <summary>Thread "activity" (#55): tell the other copies about this copy's windows and menus.</summary>
@@ -8778,6 +8833,7 @@ namespace KingmakerCoop
             O(HoldSlow, "Hold-to-play speed for everyone", "both", "while any player holds the game's hold-to-play key, every copy runs at the game's slowed speed for it (60%), not only the holder's; switch it on on every copy; off: the holder's copy alone runs slowed (the pause change still reaches everyone); never run in the game yet"),
             O(SkipAutosave, "No game autosaves on a joined copy", "client", "your copy skips the game's own autosaves while joined (after story scenes, on area changes, after level-ups, rests and kingdom days): no hitch and no co-op autosaves in your own save list; the host's saves are the ones that count; your quicksaves and manual saves are kept; off: the game autosaves on your copy as it would alone"),
             O(PartyAsk, "Party screen asks the host", "both", "confirming the party screen on your copy changes nothing there: it asks the host, and the party changes on your copy when the host's party comes back (one round trip later); a party the host does not take leaves yours as it was, with a line saying why; every party change the host makes, its own or yours, is sent to every copy, so none of them loads the host's save for it; needs it on on both copies; off: your pick is made at once and put back if the host refuses (partyundo), and the host's own changes reach you by its save; never run in the game yet"),
+            O(SnapDelta, "Send only what changed in snapshots", "both", "the host sends each player only the units that changed since the last snapshot that player's copy confirmed, with a whole snapshot on join, after a load, when a confirmation is missing and every 10 s; your copy rebuilds the whole list from it, so what it corrects is the same; far fewer bytes in big fights; needs it on on both copies (with it off on either, whole snapshots as before); never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);

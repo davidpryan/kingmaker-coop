@@ -1,0 +1,41 @@
+# Scenario: crowd-delta - crowd-100's fight with switch "snapdelta" on both copies (#26): snapshots go as the changes
+#   since the last one the joined copy confirmed. crowd-report prints the bytes and the delta counters.
+# features: snapdelta, summonids, enternow, spawnpace, msgbudget
+# Needs: as crowd-100 (any save in an area in the normal mode; both copies' bots running).
+# Passing: every step PASS, and expect-same living. Compare the crowd-report lines with crowd-100's: the host's
+#   "snapshots sent per player" KB/s should fall to a small share of crowd-100's (fake-game test: 10 B/unit against
+#   286 with half the units walking); "snapshot deltas since the start" on the host should show mostly deltas, a
+#   keyframe about every 10 s, and few "keys after a missed ack"; on the joined copy "base missing" should stay 0
+#   or near it. The state checks should differ no more than in crowd-100, and enemies should stand where the host
+#   has them (look at a few by eye).
+H feature snapdelta on
+C feature snapdelta on
+H pick mine 0|any
+H assign {mine} C
+H protect all
+H crowd-mark
+C crowd-mark
+H unpause
+wait 2
+H crowd-spawn 60 near {mine} dist 6 gap 2.5
+wait 3
+H unpause
+retry 30 C crowd-count at-least 50
+retry 10 H crowd-count at-least 50
+H crowd-waves 4 10 every 15 near {mine} dist 9 gap 2.5
+retry 75 H crowd-wave-tick
+H unpause
+wait 10
+H crowd-count
+C crowd-count
+expect-same living 1
+H crowd-report
+C crowd-report
+H perf
+C perf
+always H crowd-stop
+always H clear-enemies 60
+always H assign {mine} {mine.owner}
+always H cleanup
+always H feature snapdelta off
+always C feature snapdelta off
