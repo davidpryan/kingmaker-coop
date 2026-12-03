@@ -1,0 +1,72 @@
+# Scenario: combat-check (step 1 of #368, #324 item 1, #216 step 3) - lingering area effects, party buffs' ends and
+#   casters, and party stealth are compared in the state check, report only (info.areas, info.party.<who>.bufft,
+#   .buffc, .stealth). It measures; it does not judge: what each copy rolls by itself may differ, and that is what
+#   the run is for.
+# features: combatcheck, summonids, enternow
+# Needs: any save where the party stands in an area in the normal mode (the early save does), out of combat; a party
+#   of two or more (one character is given to the joined player and back at the end). Self-sufficient (#354 E): the
+#   host decisions this measures are switched off on both copies ("stealthhost", "pithost"), one of the host's
+#   characters gets Mirror Image and Create Pit as own abilities on both copies (guids in src/Botcombat.cs), player 2
+#   presses the stealth button for their character, the game's test enemy is spawned 8 m from the caster, the caster
+#   casts Mirror Image on itself and Create Pit under the enemy.
+# Passing: every step PASS (the expect-same lines only compare what both copies decide the same way: stealth before
+#   any enemy is near, and how many area effects there are right after the cast). What to read in the result file:
+#   the "combat-print" lines of both copies, side by side, and "combat-notes" (per kind, how many keys differed in
+#   the joined copy's newest state check and how many of those only by one round of clock). The client's log has
+#   "State check note (report only, never reloads): info.areas: host=... here=..." lines for each that lasted two
+#   checks. A difference is never a FAIL here, and the state check stays "in step" (expect-instep).
+H feature stealthhost off
+C feature stealthhost off
+H feature pithost off
+C feature pithost off
+H pick mine 0|any
+H assign {mine} C
+H pick caster 2|1|any owned H
+H ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564
+C ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564
+H ability-add {caster} 29ccc62632178d344ad0be0865fd3113
+C ability-add {caster} 29ccc62632178d344ad0be0865fd3113
+H protect all
+wait 2
+H unpause
+C stealth-set {mine} on
+wait 4
+retry 10 C stealth-state expect {mine} on
+H combat-print {mine}
+C combat-print {mine}
+expect-same stealth
+H spawn enemy near {caster} dist 8
+wait 3
+retry 20 C spawn-check
+retry 20 H spawn-check
+H unpause
+H ability-use {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+wait 4
+H unpause
+H ability-use {caster} 29ccc62632178d344ad0be0865fd3113 at enemy
+wait 3
+H combat-print areas
+C combat-print areas
+expect-same areas
+wait 8
+H combat-print areas
+C combat-print areas
+H combat-print {caster}
+C combat-print {caster}
+H combat-print {mine}
+C combat-print {mine}
+wait 12
+C combat-notes
+H pick killer 2|1|any owned H
+H kill-enemy {killer} if-any
+wait 4
+H unpause
+C combat-notes
+expect-instep 30
+always C stealth-set {mine} off
+always H ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 off
+always C ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 off
+always H ability-add {caster} 29ccc62632178d344ad0be0865fd3113 off
+always C ability-add {caster} 29ccc62632178d344ad0be0865fd3113 off
+always H assign {mine} {mine.owner}
+always H cleanup
