@@ -415,7 +415,7 @@ namespace KingmakerCoop
                         if (w.Length < 2) return "fail: " + w[0] + " <text>";
                         string text = string.Join(" ", w.Skip(1).ToArray());
                         long mark; lock (_heardGate) mark = w[0] == "log-seen" ? _heardMark : _heardRunMark;
-                        string hit = HeardSince(mark).LastOrDefault(l => l.IndexOf(text, StringComparison.Ordinal) >= 0);
+                        string hit = HeardSince(mark).LastOrDefault(l => !OwnBotLine(l) && l.IndexOf(text, StringComparison.Ordinal) >= 0);   // #495: never its own echo
                         return hit != null ? "ok: " + Cut(hit, 220) : "fail: no log line with '" + text + "' since this " + (w[0] == "log-seen" ? "scenario" : "run") + " began";
                     }
                 case "log-unseen":
@@ -425,11 +425,19 @@ namespace KingmakerCoop
                         if (w.Length < 2) return "fail: log-unseen <text>";
                         string text = string.Join(" ", w.Skip(1).ToArray());
                         long mark; lock (_heardGate) mark = _heardMark;
-                        string hit = HeardSince(mark).FirstOrDefault(l => l.IndexOf(text, StringComparison.Ordinal) >= 0);
+                        string hit = HeardSince(mark).FirstOrDefault(l => !OwnBotLine(l) && l.IndexOf(text, StringComparison.Ordinal) >= 0);   // #495
                         return hit == null ? "ok: no log line with '" + text + "' since this scenario began" : "fail: " + Cut(hit, 220);
                     }
             }
             return null;
+        }
+
+        /// <summary>#495: the bot's own lines (its steps, their answers and the texts they searched for) are never evidence.</summary>
+        internal static bool OwnBotLine(string l)
+        {
+            if (l == null) return true;
+            int at = l.IndexOf("BOT ", StringComparison.Ordinal);
+            return at >= 0 && at <= 16;   // "BOT ..." or "hh:mm:ss.fff BOT ..."
         }
 
         static string Cut(string s, int n) { return s.Length > n ? s.Substring(0, n) + "..." : s; }

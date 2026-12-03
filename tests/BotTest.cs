@@ -18,6 +18,11 @@ static class BotTest
         // #325: result files are cleaned of player names; forget those learned by earlier suites (players named "H" and
         // "C" there would turn the scripts' role letters into aliases in these files)
         LogScrub.Reset();
+        // #495: log-seen must not find its own failure line, which contains the text it looked for
+        Check(TestBot.OwnBotLine("18:58:41.175 BOT step 92: log-seen the host's party -> fail: no log line with 'the host's party'")
+            && TestBot.OwnBotLine("BOT step 3: x") && !TestBot.OwnBotLine("18:58:41.175 Co-op: the host's party is on this copy now")
+            && !TestBot.OwnBotLine("18:58:41.175 Co-op: a long line that mentions the BOT word much later on"),
+            "[#495] log-seen and log-unseen skip the bot's own lines");
         string folder = TestTemp.New("bot");
         string auto = Path.Combine(folder, "autotest");
         Directory.CreateDirectory(auto);
