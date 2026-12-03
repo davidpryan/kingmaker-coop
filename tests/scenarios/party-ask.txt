@@ -40,8 +40,10 @@ H party-print
 C party-print
 expect-same party 3
 wait 3
+# #495: after the taken pick the newcomer is in the reserve, so its party index is gone: the host changes another member
+H pick other 2|1|any owned H
 H party-screen open
-H party-screen toggle {newcomer}
+H party-screen toggle {other}
 H party-screen go
 retry 15 C log-seen the host's party is on this copy now (the host's party changed)
 H party-print
