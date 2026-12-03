@@ -171,9 +171,11 @@ namespace KingmakerCoop
             bool forcedByConfusion = ConfuseHostDecides(unit, cmd, isParty);
             if (!forcedByConfusion && CampnoteHoldOrder(session, HostId(unit), isParty)) return false;   // thread "campnote" (#212): the host is camping
             CommandMsg described = Describe(unit, cmd);
+            // Design #436 step 1 (switch "orderorigin", log only): where the order came from, before the session decides.
+            string originTag = OrderoriginTag(unit, cmd, described != null && described.HostDecided, isParty, cmd.GetType().Name);
             bool allowed = session.OnLocalCommand(HostId(unit), described, isParty && !forcedByConfusion);
-            TraceOrder(unit, cmd.GetType().Name, session.LastVerdict, isParty, allowed, described != null);
-            BlackboxOrder(HostId(unit), cmd.GetType().Name, session.LastVerdict, isParty, allowed);   // thread "blackbox"
+            TraceOrder(unit, Orderorigin.Typed(cmd.GetType().Name, originTag), session.LastVerdict, isParty, allowed, described != null);
+            BlackboxOrder(HostId(unit), cmd.GetType().Name, session.LastVerdict, isParty, allowed, originTag);   // thread "blackbox"
             if (!allowed) LocalRefuseOrder(HostId(unit), unit.CharacterName, unit, isParty && !forcedByConfusion, session.LastVerdict);   // thread "localrefuse" (#38): silent for a forced order
             return allowed;
         }
@@ -219,6 +221,7 @@ namespace KingmakerCoop
         public void Tick(float dt, Session session)
         {
             _fc = Framecost.Begin();   // thread "framecost": each part's time is one lap (src/Game/GameBridge.Framecost.cs)
+            OrderScopes.FrameStart();   // design #436 step 2: no order scope outlives its frame
             LogfileTick();   // thread "logfile" (#153): buffered log lines reach the disk within a second
             LeaveTick(); Framecost.Lap(FcLeave, ref _fc);
             PrecheckTick(); Framecost.Lap(FcPrecheck, ref _fc);
@@ -240,6 +243,7 @@ namespace KingmakerCoop
             try { ProneTick(session); } catch (Exception ex) { Once("prone-tick", "Co-op: who is prone is not copied from the host: " + ex.Message); }   // part "prone" (#266)
             try { MirrorTick(session); } catch (Exception ex) { Once("mirror-tick", "Co-op: mirror images are not copied from the host: " + ex.Message); }   // part "mirror" (#267)
             try { WeatherTick(session); } catch (Exception ex) { Once("weather-tick", "Co-op: weather is not copied from the host: " + ex.Message); }   // thread "weather" (#213)
+            try { PartyxpTick(session); } catch (Exception ex) { Once("partyxp-tick", "Co-op: each character's experience is not sent or set: " + ex.Message); }   // #432
             try { StoryboxTick(session); } catch (Exception ex) { Once("storybox-tick", "Co-op: story boxes waiting for the host are not dropped: " + ex.Message); }   // issue #375
             try { StealthTick(session); } catch (Exception ex) { Once("stealth-tick", "Co-op: stealth is not sent or set from the host: " + ex.Message); }   // thread "stealth" (#216)
             OnesidedTick();   // thread "onesided" (#194)
@@ -263,7 +267,7 @@ namespace KingmakerCoop
             {
                 _lastGameOverAsk = Time.realtimeSinceStartup;
                 Log("This copy is on the game-over screen while the host plays on; asking for the host's save");
-                session.RequestResync(true);
+                session.RequestResync(true, false, "gameover");
             }
             Framecost.Lap(FcOther, ref _fc);
 #if !COOP_STUBS
@@ -280,6 +284,9 @@ namespace KingmakerCoop
             try { PartsTick(session); } catch (Exception ex) { PartsSay("tick-failed", "Co-op: area part watcher failed: " + ex.Message); } Framecost.Lap(FcParts, ref _fc);
             try { DlcsaveTick(session); } catch (Exception ex) { Once("dlcsave-tick", "Co-op: DLC comparison failed: " + ex.Message); } Framecost.Lap(FcDlcsave, ref _fc);
             try { AutonomyTick(); } catch (Exception ex) { Once("autonomy-tick", "Co-op: client-autonomy log failed: " + ex.Message); } Framecost.Lap(FcAutonomy, ref _fc);
+            Framecost.Lap(FcOther, ref _fc);
+            try { SpawnpaceTick(); } catch (Exception ex) { Once("spawnpace-tick", "Co-op: making the host's new units a few per frame failed: " + ex.Message); }   // #435
+            Framecost.Lap(FcSpawnpace, ref _fc);
             try { EnterTick(); } catch (Exception) { }   // #235: a unit made for the host enters the area while paused too
             try { BotspawnTick(); } catch (Exception) { }   // test bot only (#179): nothing unless the bot spawned a unit
             try { LootTick(dt); } catch (Exception ex) { LootSay("tick", "loot list watcher failed: " + ex.Message); } Framecost.Lap(FcLoot, ref _fc);
@@ -1299,7 +1306,8 @@ namespace KingmakerCoop
             long goldDiff = host.Gold - player.Money;
             if (goldDiff > 0 || (goldDiff < 0 && !keepGoldSurplus)) { player.GainMoney(goldDiff); Log("Gold: changed by " + goldDiff + " to match the host's " + host.Gold); }
 
-            if (host.Xp != local.Xp && local.Xp >= 0)
+            // #432: while the host sends each character's own figure (GameBridge.Partyxp.cs), that is used instead.
+            if (host.Xp != local.Xp && local.Xp >= 0 && PartyxpSpreadMain)
             {
                 // Move every party member by the same amount, written directly. GainPartyExperience would scale it by
                 // the experience-rate setting and share it out differently, and so overshoot (seen: 2477 against 2288);
@@ -1787,6 +1795,7 @@ namespace KingmakerCoop
             if (ProneMessage(topic, v, fromPlayer)) return;   // part "prone" (#266)
             if (MirrorMessage(topic, v, fromPlayer)) return;   // part "mirror" (#267)
             if (WeatherMessage(topic, v, fromPlayer)) return;   // thread "weather" (#213)
+            if (PartyxpMessage(topic, v, fromPlayer)) return;   // #432
             if (StoryboxMessage(topic, v, fromPlayer)) return;   // issue #375
             if (StealthMessage(topic, v, fromPlayer)) return;   // thread "stealth" (#216)
             if (SpellprepMessage(topic, v, fromPlayer)) return;   // thread "spellprep" (#198)
@@ -2188,13 +2197,13 @@ namespace KingmakerCoop
                     Log("The host applied the level-up of " + mine.Name + (Value(v, "skipped") != "0" ? " (" + Value(v, "skipped") + " choice(s) refused there; asking for its save)" : ""));
                     int refusedPicks; int.TryParse(Value(v, "skipped"), out refusedPicks);
                     if (refusedPicks > 0) LocalRefuseShow("levelup-" + token, LocalRefusals.LevelUpLine(mine.Name, "", refusedPicks, false), LocalRefusals.DefaultSeconds, true);   // #38: before the loading screen
-                    if (Value(v, "skipped") != "0") Session.RequestResync();   // the level matches but some pick differs: take the host's version
+                    if (Value(v, "skipped") != "0") Session.RequestResync(false, false, "levelup-picks-refused");   // the level matches but some pick differs: take the host's version
                 }
                 else
                 {
                     Log("The host refused the level-up of " + mine.Name + ": " + Value(v, "why") + ". Loading the host's save; the choices made here are lost.");
                     LocalRefuseShow("levelup-" + token, LocalRefusals.LevelUpLine(mine.Name, Value(v, "why"), 0, false), LocalRefusals.DefaultSeconds, true);   // #38: before the loading screen
-                    Session.RequestResync();
+                    Session.RequestResync(false, false, "levelup-refused");
                 }
                 return;
             }
@@ -2783,6 +2792,7 @@ namespace KingmakerCoop
             { string scriptroll = ScriptBotAction(w, session); if (scriptroll != null) return scriptroll; }   // thread "scriptroll" (#376)
             { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
             { string confuse = ConfuseBotAction(w, session); if (confuse != null) return confuse; }   // thread "confuse" (#218 step 3)
+            { string origins = OrderoriginBotAction(w); if (origins != null) return origins; }   // design #436 "orderorigin"
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
             { string enter = EnterBotAction(w); if (enter != null) return enter; }   // thread "enternow" (#235)
             { string onesided = OnesidedBotAction(w, session); if (onesided != null) return onesided; }   // thread "onesided" (#194)
@@ -2830,6 +2840,7 @@ namespace KingmakerCoop
             { string botspawn = BotspawnAction(w, session); if (botspawn != null) return botspawn; }   // thread "botspawn" (#141)
             { string cleanup = BotcleanupAction(w, session); if (cleanup != null) return cleanup; }   // #427: the bot's "cleanup" step
             { string campunits = CampunitsBotAction(w, session); if (campunits != null) return campunits; }   // thread "campunits" (#211)
+            { string spawnpace = SpawnpaceBotAction(w); if (spawnpace != null) return spawnpace; }   // #435
             { string scriptunits = ScriptunitsBotAction(w, session); if (scriptunits != null) return scriptunits; }   // thread "scriptunits" (#389)
             { string scripttravel = ScripttravelBotAction(w, session); if (scripttravel != null) return scripttravel; }   // thread "scripttravel" (#371)
 #endif
@@ -4181,7 +4192,7 @@ namespace KingmakerCoop
             _scenecatchTries++; _scenecatchFound += toStop.Count;
             _scenecatchLast = Scenecatch.Outcome(name, toStop.Count, stopped);
             Log("Co-op: catch-up: " + _scenecatchLast);
-            if (Scenecatch.AskHost(toStop.Count)) Session.RequestResync();
+            if (Scenecatch.AskHost(toStop.Count)) Session.RequestResync(false, false, "cutscene-catchup");
         }
 
         /// <summary>The new game messages. True when the topic was one of them.</summary>

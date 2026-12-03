@@ -1,6 +1,6 @@
 # Scenario: crowd-100 - sixty enemies in rings around the party, then four reinforcement waves of ten on a 15 s
 #   timer (each wave a ring farther out): a hundred hostile units in one fight. crowd-report prints what it costs.
-# features: summonids, enternow
+# features: summonids, enternow, spawnpace, msgbudget
 # Needs: as crowd-40 (any save in an area in the normal mode; both copies' bots running). The waves come while
 #   "retry 75 H crowd-wave-tick" polls (every 2 s); crowd-stop ends them if the scenario stops early.
 # Passing: every step PASS. Both copies count at least 50 of the first 60 (the party may already have killed a

@@ -1,7 +1,7 @@
 # Scenario: confusion-cast (issue #218 step 3, #354 E) - as "confusion", but the confusion comes from the spell
 #   itself: one of the host's characters casts Confusion at player 2's character, so the buff, its caster and its
 #   rounds are the game's own.
-# features: confusionhost
+# features: confusionhost, orderorigin
 # Needs: any save where the party stands in an area in the normal mode (the early save does), out of combat; a
 #   party of two or more (one character is given to the joined player and back at the end). Self-sufficient:
 #   switches "confusionhost" on on both copies at the start and off at the end; the host's character is given the
@@ -16,6 +16,9 @@
 #   targets ("friends" or "point" in its answer). If both casts leave 0 buffs, the burst does not take friends (or
 #   the victim is immune): read "ability-add ... targets" and "confusion-state" in the result file.
 #   "clear-enemies" (ok with none left) instead of "kill-enemy", which failed when the fight had killed the enemy.
+#   Design #436 step 1 (switch "orderorigin", log only): each "last-order" line names the origin, e.g. "UnitAttack
+#   [ai, control lost]: host decides: run and sent"; "order-origins" counts them per copy (report only; "unknown"
+#   should be 0 or close to it, and the game run records which orders were unknown).
 H feature confusionhost on
 C feature confusionhost on
 H pick victim 0|any
@@ -47,6 +50,8 @@ C confusion-state {victim}
 retry 20 C confusion-state {victim} follows
 H last-order {victim} expect host decides
 C last-order {victim}
+H order-origins
+C order-origins
 expect-instep 30
 H clear-enemies 40
 H unpause
