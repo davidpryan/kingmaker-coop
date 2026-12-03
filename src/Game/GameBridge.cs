@@ -187,8 +187,7 @@ namespace KingmakerCoop
             bool allowed = session.OnLocalCommand(HostId(unit), described, isParty && !hostDecides);
             TraceOrder(unit, Orderorigin.Typed(cmd.GetType().Name, originTag), session.LastVerdict, isParty, allowed, described != null);
             BlackboxOrder(HostId(unit), cmd.GetType().Name, session.LastVerdict, isParty, allowed, originTag);   // thread "blackbox"
-            ClickfeelBegin(session, unit, cmd, described, isParty && !forcedByConfusion, allowed);   // #472: click-to-start delay of this player's own orders
-            if (!allowed) LocalRefuseOrder(HostId(unit), unit.CharacterName, unit, isParty && !forcedByConfusion, session.LastVerdict);   // thread "localrefuse" (#38): silent for a forced order
+            ClickfeelBegin(session, unit, cmd, described, isParty && !hostDecides, allowed);   // #472: click-to-start delay of this player's own orders
             if (!allowed) LocalRefuseOrder(HostId(unit), unit.CharacterName, unit, isParty && !hostDecides, session.LastVerdict);   // thread "localrefuse" (#38): silent for a forced order
             return allowed;
         }
