@@ -978,6 +978,7 @@ namespace KingmakerCoop
         {
             { string feature = FeatureAction(w, session); if (feature != null) return feature; }   // thread "switches"
             { string parts = SavePartsAction(w, session); if (parts != null) return parts; }   // #25
+            if (w != null && w.Length > 0 && w[0] == "decisions") return "ok: " + session.DecisionsReport(w.Length > 1 ? w[1] : null);   // #433: the host decision channel's counters
             if (w == null || w.Length == 0 || w[0] != "phase") return null;
             string summary = session.PhaseSummary();
             if (w.Length < 2) return "ok: " + summary;

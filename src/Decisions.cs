@@ -133,11 +133,11 @@ namespace KingmakerCoop
     /// <summary>The counters of one domain (both sides; the host fills only Sent and Skipped).</summary>
     public sealed class DecisionCounters
     {
-        public int Sent, Skipped, Received, Used, Held, Own, TimedOut, LateSame, LateDiffers, LateUnseen, Early, Expired, Evicted, Stale, Dup, Gaps, HostSkipped, Unforced, Rebased, DriftSeen;
+        public int Sent, Skipped, Refused, Received, Used, Held, Own, TimedOut, LateSame, LateDiffers, LateUnseen, Early, Expired, Evicted, Stale, Dup, Gaps, HostSkipped, Unforced, Rebased, DriftSeen;
         /// <summary>The bot's answer: "name value" pairs.</summary>
         public string Report()
         {
-            return "sent " + Sent + " skipped " + Skipped + " received " + Received + " used " + Used + " held " + Held + " own " + Own + " timedOut " + TimedOut
+            return "sent " + Sent + " skipped " + Skipped + " refused " + Refused + " received " + Received + " used " + Used + " held " + Held + " own " + Own + " timedOut " + TimedOut
                 + " lateSame " + LateSame + " lateDiffers " + LateDiffers + " lateUnseen " + LateUnseen + " early " + Early + " expired " + Expired + " evicted " + Evicted
                 + " stale " + Stale + " dup " + Dup + " gaps " + Gaps + " hostSkipped " + HostSkipped + " unforced " + Unforced + " rebased " + Rebased + " driftSeen " + DriftSeen;
         }
@@ -584,6 +584,14 @@ namespace KingmakerCoop
                 if (old == null) continue;
                 foreach (long o in old) { s.Early.Remove(o); Add(_waiting, s.Domain, -1); Counters(s.Domain).Expired++; }
             }
+        }
+
+        /// <summary>The save announced for loading will not be loaded now: results of its epoch are no longer held back.</summary>
+        public void CancelLoad()
+        {
+            if (PendingEpoch < 0) return;
+            if (Log != null) Log("Co-op: host decisions: the save of epoch " + PendingEpoch + " is not loaded now; this copy stays in epoch " + Epoch);
+            PendingEpoch = -1; _pendingTable = null;
         }
 
         /// <summary>Session stopped: everything goes, counters too.</summary>
