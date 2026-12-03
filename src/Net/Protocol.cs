@@ -504,11 +504,13 @@ namespace KingmakerCoop.Net
                         break;
                     case MsgType.Snapshot:
                     {
-                        m.Area = r.ReadString();
+                        // #435: the ids and guids repeat in every snapshot; ReadPooled hands out the string from the
+                        // last snapshot instead of a new one each time (same text, less garbage for the collector).
+                        m.Area = ReadPooled(r, data);
                         int units = ReadCount(r, 20000);
                         for (int i = 0; i < units; i++)
                         {
-                            string id = r.ReadString();
+                            string id = ReadPooled(r, data);
                             float x = r.ReadSingle(), y = r.ReadSingle(), z = r.ReadSingle();
                             int damage = r.ReadInt32();
                             byte life = r.ReadByte();
@@ -516,22 +518,22 @@ namespace KingmakerCoop.Net
                             {
                                 UnitId = id, X = x, Y = y, Z = z, Damage = damage,
                                 Dead = life != 0, FinallyDead = life == 2,
-                                BlueprintGuid = r.ReadString(),
+                                BlueprintGuid = ReadPooled(r, data),
                                 InCombat = r.ReadBoolean(),
-                                FactionGuid = r.ReadString()
+                                FactionGuid = ReadPooled(r, data)
                             };
                             u.HasAttackFactions = r.ReadBoolean();
                             if (u.HasAttackFactions)
                             {
                                 int count = r.ReadUInt16();
-                                for (int f = 0; f < count; f++) u.AttackFactions.Add(r.ReadString());
+                                for (int f = 0; f < count; f++) u.AttackFactions.Add(ReadPooled(r, data));
                             }
                             u.HasBuffs = r.ReadBoolean();
                             if (u.HasBuffs)
                             {
                                 int buffs = r.ReadUInt16();
                                 for (int b = 0; b < buffs; b++)
-                                    u.Buffs.Add(new BuffSnapshot { Guid = r.ReadString(), SecondsLeft = r.ReadSingle() });
+                                    u.Buffs.Add(new BuffSnapshot { Guid = ReadPooled(r, data), SecondsLeft = r.ReadSingle() });
                             }
                             m.Units.Add(u);
                         }
@@ -610,6 +612,69 @@ namespace KingmakerCoop.Net
                 if (i < 0 || i >= units.Count) throw new InvalidDataException("Bad unit index " + i + " in velocities");
                 units[i].HasVelocity = true; units[i].VX = vx; units[i].VZ = vz;
             }
+        }
+
+        // ---------------------------------------------------------------- #435: pooled snapshot strings
+        //
+        // A 160-unit snapshot carries about 1100 short ids and guids (unit ids, blueprints, factions, buffs), the same
+        // ones snapshot after snapshot. Read as new strings each time they were most of the ~160 KB a snapshot left for
+        // the collector. ReadPooled reads the same bytes BinaryWriter.Write(string) wrote, and when the text is plain
+        // ASCII and short, it returns the string kept in a small table (two slots per hash, the newest text in the
+        // first) if that string has the same characters; otherwise it makes one and keeps it. The table is
+        // fixed in size (PoolSlots strings) and per thread, so nothing grows and no lock is needed. Anything else
+        // (longer, non-ASCII, no array to look at) is read by BinaryReader.ReadString as before. Errors are the same:
+        // a string past the end throws EndOfStreamException, a bad length FormatException.
+
+        public const int PoolSlots = 8192;
+        public const int PoolMaxLength = 64;
+        [ThreadStatic] static string[] _pool;
+        /// <summary>Tests: strings ReadPooled made and strings it handed out again (this thread).</summary>
+        [ThreadStatic] public static long PoolMade, PoolReused;
+
+        static string ReadPooled(BinaryReader r, byte[] data)
+        {
+            Stream s = r.BaseStream;
+            if (data == null || s.Length != data.Length) return r.ReadString();
+            long start = s.Position;
+            int len = 0, shift = 0;
+            byte b;
+            do
+            {
+                if (shift == 35) throw new FormatException("Bad 7-bit encoded string length");
+                b = r.ReadByte();
+                len |= (b & 0x7F) << shift;
+                shift += 7;
+            } while ((b & 0x80) != 0);
+            if (len < 0) throw new IOException("Bad string length " + len);
+            if (len == 0) return string.Empty;
+            long at = s.Position;
+            if (len > PoolMaxLength) { s.Position = start; return r.ReadString(); }
+            if (at + len > data.Length) throw new EndOfStreamException("Unable to read beyond the end of the stream.");
+            int o = (int)at;
+            uint h = 2166136261;
+            for (int i = 0; i < len; i++)
+            {
+                byte c = data[o + i];
+                if (c >= 0x80) { s.Position = start; return r.ReadString(); }
+                h = (h ^ c) * 16777619;
+            }
+            string[] pool = _pool ?? (_pool = new string[PoolSlots]);
+            int slot = (int)((h ^ (h >> 15)) & (PoolSlots - 2));   // two slots per hash: the newest text first
+            s.Position = at + len;
+            if (SameText(pool[slot], data, o, len)) { PoolReused++; return pool[slot]; }
+            if (SameText(pool[slot + 1], data, o, len)) { PoolReused++; return pool[slot + 1]; }
+            string made = Encoding.ASCII.GetString(data, o, len);
+            pool[slot + 1] = pool[slot];
+            pool[slot] = made;
+            PoolMade++;
+            return made;
+        }
+
+        static bool SameText(string kept, byte[] data, int o, int len)
+        {
+            if (kept == null || kept.Length != len) return false;
+            for (int i = 0; i < len; i++) if (kept[i] != data[o + i]) return false;
+            return true;
         }
 
         static int ReadCount(BinaryReader r, int max)

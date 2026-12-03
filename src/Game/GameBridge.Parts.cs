@@ -327,7 +327,7 @@ namespace KingmakerCoop
             if (_partResyncAsked) { PartsSay("fallback-again", "Co-op: still not on the host's area part (" + why + "); the host's save was already asked for once, not again", 60f); return; }
             _partResyncAsked = true; _partResyncs++;
             Log("Co-op: could not follow the host's area part change (" + why + "); asking for the host's save");
-            try { session.SendResync(false); } catch (Exception ex) { Log("Co-op: could not ask for the host's save: " + ex.Message); }
+            try { session.SendResync(false, false, "area-part"); } catch (Exception ex) { Log("Co-op: could not ask for the host's save: " + ex.Message); }
         }
 
         string BotParts(string[] w, Session session)

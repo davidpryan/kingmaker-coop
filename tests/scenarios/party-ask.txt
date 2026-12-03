@@ -1,0 +1,55 @@
+# Scenario: party-ask (#430 step 2, #446, #447) - with "partyask" on both copies the joined copy's party screen asks
+#   the host and changes nothing by itself: a pick refused because the host's own party screen is open leaves the
+#   joined copy's party as it was; a pick the host takes reaches the joined copy from the host; a pick the host
+#   makes in its own screen reaches the joined copy too. None of these loads the host's save.
+# shortcuts (#354 A): as party-change (backup-save, recruit, party-screen open/toggle/go/close, recruit-undo).
+# Changes the party: the recruit ends in the reserve (recruit-undo); `H backup-load partyask` goes back fully.
+# Needs: as party-change: a save out of combat with fewer than six in the party and one of the recruit line's
+#   companions not in it. Without one, recruit answers "skip: ..." and the rest is SKIPped.
+# Passing: every step PASS. The joined copy's log has "asked the host: your party pick", then "the host did not take
+#   your party pick (the host has the party screen open itself)" with no party change, then "the host's party is on
+#   this copy now (the host took your pick)", and "the host's party is on this copy now (the host's party changed)"
+#   after the host's own pick. The host's log has "the host's party sent to every copy" twice. Neither log has
+#   "asked for a fresh save" / "Co-op: save ask" after the recruit has arrived.
+# features: partyask
+H feature partyask on
+C feature partyask on
+H backup-save partyask
+H companions
+H recruit Amiri|Valerie|Ekundayo|Jaethal|Harrim any
+retry 120 C party-has Amiri|Valerie|Ekundayo|Jaethal|Harrim
+H pick newcomer Amiri|Valerie|Ekundayo|Jaethal|Harrim owned H
+H party-print
+C party-print
+expect-same party 3
+H party-screen open
+C party-screen open
+C party-screen toggle {newcomer}
+C party-screen go
+retry 15 C log-seen the host did not take your party pick
+H party-screen close
+C party-print
+H party-print
+expect-same party 3
+wait 3
+C party-screen open
+C party-screen toggle {newcomer}
+C party-screen go
+retry 15 C log-seen the host's party is on this copy now (the host took your pick)
+H party-print
+C party-print
+expect-same party 3
+wait 3
+H party-screen open
+H party-screen toggle {newcomer}
+H party-screen go
+retry 15 C log-seen the host's party is on this copy now (the host's party changed)
+H party-print
+C party-print
+expect-same party 3
+expect-instep 30
+always H party-screen close
+always C party-screen close
+always H recruit-undo
+always H feature partyask off
+always C feature partyask off
