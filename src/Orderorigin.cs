@@ -56,6 +56,9 @@ namespace KingmakerCoop
         public bool InClickScope;
         /// <summary>Last resort: the unit is selected and a key or mouse button went down or up this frame.</summary>
         public bool SelectedWithInput;
+        /// <summary>Step 6: the unit's owner is a player whose copy stands still or is in the background (a window, the
+        /// Esc menu, out of focus; not the game-over screen), as Orderorigin.OwnerAwayFor says.</summary>
+        public bool OwnerAway;
     }
 
     /// <summary>What OnLocalRun does with an order after its origin is known (design section 3).</summary>
@@ -78,13 +81,15 @@ namespace KingmakerCoop
         public bool HostScripts;
         /// <summary>Step 5 ("orderhost"): a follow-up a running order queued runs where its parent ran, unsent.</summary>
         public bool LocalFollowUps;
+        /// <summary>Step 6 ("owneraway", #378): the party AI's orders for an away owner's characters are the host's.</summary>
+        public bool OwnerAway;
     }
 
     public static class Orderorigin
     {
         /// <summary>
         /// Design section 3, the rows built so far. Only party members are routed: everything else is the host's
-        /// already. Rows: step 3, GameAi with control lost -> host; step 4, Script -> host; step 5, follow-ups run locally (any unit).
+        /// already. Rows: step 3, GameAi with control lost -> host; step 4, Script -> host; step 5, follow-ups run locally (any unit); step 6, the AI of an away owner's characters -> host.
         /// </summary>
         public static OrderRoute Route(OrderOrigin origin, OrderFacts f, bool isParty, RouteSwitches s)
         {
@@ -99,6 +104,9 @@ namespace KingmakerCoop
             if (s.HostControlLost && origin == OrderOrigin.GameAi && ControlLost(f)) return OrderRoute.HostDecides;
             // Step 4: a story script's or a background cutscene's order is the host's, like an area change (#371) (#444).
             if (s.HostScripts && origin == OrderOrigin.Script) return OrderRoute.HostDecides;
+            // Step 6 (#378): the party AI helping a character whose owner is in a window, the Esc menu or alt-tabbed is the
+            // host's until the owner is back (the owner's own copy cancels its brain's orders meanwhile).
+            if (s.OwnerAway && origin == OrderOrigin.GameAi && f.OwnerAway) return OrderRoute.HostDecides;
             return OrderRoute.AsToday;
         }
 
@@ -140,6 +148,27 @@ namespace KingmakerCoop
                 case OrderOrigin.PlayerUi: return f.CreatedByPlayer || f.InClickScope ? "player" : "player, guessed";
                 default: return "unknown";
             }
+        }
+
+        /// <summary>An activity code (src/Activity.cs) that counts as "away" for step 6: anything but none and game over.</summary>
+        public static bool IsAwayCode(string code)
+        {
+            code = Activity.Clean(code);
+#if COOP_MUT
+            if (Mut.On("away_gameover")) return code != Activity.None;
+#endif
+            return code != Activity.None && !Activity.IsGameOver(code);
+        }
+
+        /// <summary>
+        /// Step 6: is the unit's owner away, as this copy can tell? The host knows each player's activity from the
+        /// keep-alive (ownerActOnHost); every copy knows its own (localAct). A joined copy does not know a third
+        /// player's activity and answers false (that order is cancelled there as another player's anyway).
+        /// </summary>
+        public static bool OwnerAwayFor(bool isHost, int owner, int localId, string localAct, string ownerActOnHost)
+        {
+            if (owner == localId) return IsAwayCode(localAct);
+            return isHost && IsAwayCode(ownerActOnHost);
         }
 
         /// <summary>The order log line's type part: "UnitAttack [ai, control lost]" (or "UnitAttack" without a tag).</summary>

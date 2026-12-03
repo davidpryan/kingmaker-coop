@@ -8,7 +8,7 @@ static class OrderoriginTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[orderorigin] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Classify(); Tags(); Counts(); Switch(); Scopes(); Routes(); FollowUps(); }
+        try { Classify(); Tags(); Counts(); Switch(); Scopes(); Routes(); FollowUps(); Away(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { OrderScopes.ResetForTests(); }
         Console.WriteLine(failed == 0 ? "ORDERORIGIN PASSED" : "ORDERORIGIN: " + failed + " FAILED");
@@ -178,5 +178,24 @@ static class OrderoriginTest {
         Check(R(new OrderFacts { FollowUp = true, Confused = true, NotDirectlyControllable = true, AiAction = true }, true, on) == OrderRoute.LocalOnly, "a follow-up beats control lost (its parent was already the host's call)");
         Check(R(new OrderFacts { FollowUp = true, Remote = true }, true, on) == OrderRoute.AsToday, "a replayed order is never routed");
         Check(HookOwners.Patches["OrderoriginFollowUpPrefix"] == FeatureSwitches.OrderOrigin, "the follow-up hook belongs to orderorigin");
+    }
+    /// <summary>Step 6 (#378, switch "owneraway"): the party AI of an away owner's characters is the host's.</summary>
+    static void Away()
+    {
+        Check(!Orderorigin.IsAwayCode("") && Orderorigin.IsAwayCode(Activity.Window) && Orderorigin.IsAwayCode(Activity.Esc) && Orderorigin.IsAwayCode(Activity.Away), "away: a window, the Esc menu, out of focus");
+        Check(!Orderorigin.IsAwayCode(Activity.GameOver) && !Orderorigin.IsAwayCode(Activity.GameOverMain), "away: not the game-over screen (player 2 plays on there)");
+        Check(Orderorigin.OwnerAwayFor(true, 2, 1, "", Activity.Window), "host: P2 is in the inventory (keep-alive)");
+        Check(!Orderorigin.OwnerAwayFor(true, 2, 1, Activity.Window, ""), "host: the host's own window says nothing about P2");
+        Check(Orderorigin.OwnerAwayFor(false, 2, 2, Activity.Away, ""), "P2's copy: its own window or background");
+        Check(!Orderorigin.OwnerAwayFor(false, 3, 2, "", Activity.Window), "a joined copy cannot tell a third player's activity");
+
+        var s = new RouteSwitches { OwnerAway = true };
+        Check(R(new OrderFacts { AiAction = true, OwnerAway = true }, true, s) == OrderRoute.HostDecides, "#378: the party AI's attack for an away P2's character is the host's");
+        Check(R(new OrderFacts { AiAction = true }, true, s) == OrderRoute.AsToday, "owner back: the owner's copy again");
+        Check(R(new OrderFacts { AiAction = true, OwnerAway = true }, true, new RouteSwitches()) == OrderRoute.AsToday, "switch off: today's rule (the characters stand still on the host)");
+        Check(R(new OrderFacts { CreatedByPlayer = true, OwnerAway = true }, true, s) == OrderRoute.AsToday, "a click is never taken over");
+        Check(R(new OrderFacts { InScript = true, OwnerAway = true }, true, s) == OrderRoute.AsToday, "a script order is not the party AI (step 4 decides it)");
+        var info = FeatureSwitches.Find(FeatureSwitches.OwnerAway);
+        Check(info != null && !info.OptIn && FeatureSwitches.On(FeatureSwitches.OwnerAway) && info.Side == "both", "switch 'owneraway': default on (the owner's decision), both copies");
     }
 }
