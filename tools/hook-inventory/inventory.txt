@@ -158,21 +158,21 @@ hook   | core        | Main.cs:761                   | Kingmaker.UI.Kingdom.King
 hook   | core        | Main.cs:765                   | Kingmaker.Kingdom.UI.KingdomRegionUIView::StartClaimProject()   | KingdomAlwaysPrefix                   | yes
 hook   | core        | Main.cs:766                   | Kingmaker.Kingdom.UI.KingdomEventUIView::UnignoreTask(bool)     | KingdomAlwaysPrefix                   | yes
 hook   | core        | Main.cs:767                   | Kingmaker.Kingdom.Settlements.SettlementState::set_Name(string) | KingdomRenamePrefix                   | yes
-hook   | travelsave  | Main.cs:1147                  | Kingmaker.Game::LoadArea(Kingmaker.Blueprints.Area.BlueprintArea, Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint, Kingmaker.EntitySystem.Persistence.AutoSaveMode, bool, Kingmaker.EntitySystem.Persistence.SaveInfo) | TravelsaveLoadAreaPrefix              | yes
-hook   | travelsave  | Main.cs:1150                  | Kingmaker.Game::AreaLoadingComplete()                           | TravelsaveAreaCompletePrefix          | yes
-hook   | skipautosave | Main.cs:1158                  | Kingmaker.Game::SaveGame(Kingmaker.EntitySystem.Persistence.SaveInfo, Action) | OwnsaveSaveGamePrefix                 | yes
-hook   | skipautosave | Main.cs:1160                  | Kingmaker.Game::LoadArea(Kingmaker.Blueprints.Area.BlueprintArea, Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint, Kingmaker.EntitySystem.Persistence.AutoSaveMode, bool, Kingmaker.EntitySystem.Persistence.SaveInfo) | OwnsaveLoadAreaPrefix                 | yes
-hook   | scriptunits | Main.cs:1171                  | Kingmaker.Designers.EventConditionActionSystem.Actions.Spawn::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
-hook   | scriptunits | Main.cs:1172                  | Kingmaker.Designers.EventConditionActionSystem.Actions.Summon::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
-hook   | scriptunits | Main.cs:1173                  | Kingmaker.Designers.EventConditionActionSystem.Actions.SummonUnitCopy::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
-hook   | scriptunits | Main.cs:1174                  | Kingmaker.Designers.EventConditionActionSystem.Actions.RecruitInactive::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
-hook   | scriptunits | Main.cs:1175                  | Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnUnlinkedMonster::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
-hook   | scripttravel | Main.cs:1184                  | Kingmaker.Designers.EventConditionActionSystem.Actions.TeleportParty::RunAction() | ScripttravelPrefix                    | yes
-hook   | scripttravel | Main.cs:1185                  | Kingmaker.Designers.EventConditionActionSystem.Actions.EnterKingdomArea::RunAction() | ScripttravelPrefix                    | yes
-hook   | scripttravel | Main.cs:1186                  | Kingmaker.Designers.TempMapCode.Capital.CapitalExit::RunAction() | ScripttravelPrefix                    | yes
-hook   | scripttravel | Main.cs:1187                  | Kingmaker.Dungeon.Actions.ActionEnterToDungeon::RunAction()     | ScripttravelPrefix                    | yes
-hook   | scripttravel | Main.cs:1188                  | Kingmaker.Dungeon.Actions.ActionGoDeeperIntoDungeon::RunAction() | ScripttravelPrefix                    | yes
-hook   | core        | Main.cs:1195                  | Kingmaker.Game::LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo) | LeaveLoadGamePrefix                   | yes
+hook   | travelsave  | Main.cs:1152                  | Kingmaker.Game::LoadArea(Kingmaker.Blueprints.Area.BlueprintArea, Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint, Kingmaker.EntitySystem.Persistence.AutoSaveMode, bool, Kingmaker.EntitySystem.Persistence.SaveInfo) | TravelsaveLoadAreaPrefix              | yes
+hook   | travelsave  | Main.cs:1155                  | Kingmaker.Game::AreaLoadingComplete()                           | TravelsaveAreaCompletePrefix          | yes
+hook   | skipautosave | Main.cs:1163                  | Kingmaker.Game::SaveGame(Kingmaker.EntitySystem.Persistence.SaveInfo, Action) | OwnsaveSaveGamePrefix                 | yes
+hook   | skipautosave | Main.cs:1165                  | Kingmaker.Game::LoadArea(Kingmaker.Blueprints.Area.BlueprintArea, Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint, Kingmaker.EntitySystem.Persistence.AutoSaveMode, bool, Kingmaker.EntitySystem.Persistence.SaveInfo) | OwnsaveLoadAreaPrefix                 | yes
+hook   | scriptunits | Main.cs:1176                  | Kingmaker.Designers.EventConditionActionSystem.Actions.Spawn::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
+hook   | scriptunits | Main.cs:1177                  | Kingmaker.Designers.EventConditionActionSystem.Actions.Summon::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
+hook   | scriptunits | Main.cs:1178                  | Kingmaker.Designers.EventConditionActionSystem.Actions.SummonUnitCopy::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
+hook   | scriptunits | Main.cs:1179                  | Kingmaker.Designers.EventConditionActionSystem.Actions.RecruitInactive::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
+hook   | scriptunits | Main.cs:1180                  | Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnUnlinkedMonster::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
+hook   | scripttravel | Main.cs:1189                  | Kingmaker.Designers.EventConditionActionSystem.Actions.TeleportParty::RunAction() | ScripttravelPrefix                    | yes
+hook   | scripttravel | Main.cs:1190                  | Kingmaker.Designers.EventConditionActionSystem.Actions.EnterKingdomArea::RunAction() | ScripttravelPrefix                    | yes
+hook   | scripttravel | Main.cs:1191                  | Kingmaker.Designers.TempMapCode.Capital.CapitalExit::RunAction() | ScripttravelPrefix                    | yes
+hook   | scripttravel | Main.cs:1192                  | Kingmaker.Dungeon.Actions.ActionEnterToDungeon::RunAction()     | ScripttravelPrefix                    | yes
+hook   | scripttravel | Main.cs:1193                  | Kingmaker.Dungeon.Actions.ActionGoDeeperIntoDungeon::RunAction() | ScripttravelPrefix                    | yes
+hook   | core        | Main.cs:1200                  | Kingmaker.Game::LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo) | LeaveLoadGamePrefix                   | yes
 patch  | autonomy    | Main.cs:421                   | (manual Patch: own)                                             | -                                     | skipped: the autonomy loop (listed as A lines, one per rule type)
 patch  | core        | Main.cs:549                   | (manual Patch: original)                                        | -                                     | skipped: Hook()'s own Patch call (its hooks are listed one by one)
 patch  | core        | Main.cs:799                   | (manual Patch: original)                                        | -                                     | skipped: Hook()'s own Patch call (its hooks are listed one by one)
@@ -189,7 +189,7 @@ lookup | core        | GameBridge.Local.cs:97        | HiddenComponent::SetHidde
 lookup | lootrefresh | GameBridge.Lootwin.cs:125     | Kingmaker.UI.Loot.LootWindowController::RefreshAllSlots()       | LootwinRefreshAllSlots                | yes
 lookup | lootrefresh | GameBridge.Lootwin.cs:127     | Kingmaker.UI.Loot.LootWindowController::m_Collector             | LootwinCollectorField                 | yes
 lookup | lootlists   | GameBridge.Lootwin.cs:320     | LootComponent.LootPersistentData::Unit                          | LootwinUnitField                      | yes
-lookup | core        | GameBridge.Players.cs:262     | Kingmaker.UI.ActionBar.StealthSwitchButton::SetStealthEnabled   | StealthSetter                         | yes
+lookup | core        | GameBridge.Players.cs:344     | Kingmaker.UI.ActionBar.StealthSwitchButton::SetStealthEnabled   | StealthSetter                         | yes
 lookup | repair      | GameBridge.Repair.cs:72       | Kingmaker.AreaLogic.QuestSystem.Quest::m_State                  | QuestStateField                       | yes
 lookup | repair      | GameBridge.Repair.cs:73       | Kingmaker.AreaLogic.QuestSystem.Quest::m_NextObjectiveOrder     | QuestNextOrderField                   | yes
 lookup | repair      | GameBridge.Repair.cs:74       | Kingmaker.AreaLogic.QuestSystem.QuestObjective::m_State         | ObjectiveStateField                   | yes
@@ -216,15 +216,15 @@ lookup | turns       | GameBridge.Turns.cs:80        | TurnBased.Controllers.Com
 lookup | turns       | GameBridge.Turns.cs:81        | TurnBased.Controllers.CombatController+TBUnitInfo::InitiativeOverride | TbInfoOverride                        | yes
 lookup | turns       | GameBridge.Turns.cs:82        | TurnBased.Controllers.CombatController+TBUnitInfo::InitiativeSequence | TbInfoSequence                        | yes
 lookup | vendorstock | GameBridge.Vendor.cs:308      | Kingmaker.UI.Vendor.VendorUI::UpdatePlayerMoneyAndInventoryWeight | money                                 | yes
-lookup | core        | GameBridge.cs:1321            | UnitProgressionData::Experience                                 | ExperienceSetter                      | yes
-lookup | core        | GameBridge.cs:1977            | Kingmaker.Controllers.Dialog.DialogController::StartDialog      | StartDialogExact                      | yes
-lookup | core        | GameBridge.cs:2089            | LevelUpController::m_PlanChanged                                | PlanChangedField                      | yes
-lookup | core        | GameBridge.cs:2263            | =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Kingmaker.Dungeon.Units.UnitPartImportableCompanion | ImportableCompanionType               | yes
-lookup | core        | GameBridge.cs:2265            | UnitDescriptor::Get()                                           | ImportableCompanionGet                | yes
-lookup | core        | GameBridge.cs:2266            | =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Levels    | ImportableCompanionLevels             | yes
-lookup | core        | GameBridge.cs:2340            | SaveManager::m_SavePath                                         | SavePathField                         | yes
-lookup | core        | GameBridge.cs:2499            | Kingmaker.UI.GlobalMap.Teleport.TeleportModel::m_Destination    | TeleportDestination                   | yes
-lookup | core        | GameBridge.cs:3638            | Kingmaker.UnitLogic.Parts.UnitPartInteractions::m_Interactions  | InteractionsField                     | yes
+lookup | core        | GameBridge.cs:1326            | UnitProgressionData::Experience                                 | ExperienceSetter                      | yes
+lookup | core        | GameBridge.cs:1983            | Kingmaker.Controllers.Dialog.DialogController::StartDialog      | StartDialogExact                      | yes
+lookup | core        | GameBridge.cs:2095            | LevelUpController::m_PlanChanged                                | PlanChangedField                      | yes
+lookup | core        | GameBridge.cs:2269            | =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Kingmaker.Dungeon.Units.UnitPartImportableCompanion | ImportableCompanionType               | yes
+lookup | core        | GameBridge.cs:2271            | UnitDescriptor::Get()                                           | ImportableCompanionGet                | yes
+lookup | core        | GameBridge.cs:2272            | =Kingmaker.Dungeon.Units.UnitPartImportableCompanion::Levels    | ImportableCompanionLevels             | yes
+lookup | core        | GameBridge.cs:2346            | SaveManager::m_SavePath                                         | SavePathField                         | yes
+lookup | core        | GameBridge.cs:2505            | Kingmaker.UI.GlobalMap.Teleport.TeleportModel::m_Destination    | TeleportDestination                   | yes
+lookup | core        | GameBridge.cs:3645            | Kingmaker.UnitLogic.Parts.UnitPartInteractions::m_Interactions  | InteractionsField                     | yes
 lookup | toggles     | Main.cs:180                   | Kingmaker.UI.ActionBar.QuickBarButton+<>c__DisplayClass20_0::<>c__DisplayClass20_0 | togglesQuickBar                       | yes
 lookup | core        | Main.cs:414                   | Hooks::AutonomyRulePrefix                                       | prefix                                | skipped: not a game type (Hooks is not in the game's Managed folder)
 lookup | core        | Main.cs:418                   | (dynamic)::OnTrigger(RulebookEventContext)                      | own                                   | skipped: the receiver is not a type the source names (dynamic)
