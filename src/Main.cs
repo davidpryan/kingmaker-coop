@@ -1603,7 +1603,7 @@ namespace KingmakerCoop
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Join(Session session, string name, ulong lobby)
         {
-            _rejoin = new P2PRejoin(NewBackend, FriendLobby, Main.ModTag, GameBridge.ModVersionText ?? "", lobby) { Log = RejoinLog };
+            _rejoin = new P2PRejoin(NewBackend, FriendLobby, Main.ModTag, GameBridge.ModVersionText ?? "", lobby) { Log = RejoinLog, SearchLobby = SearchLobby };   // #327
             ITransport first = _rejoin.First();
             try { session.PlayerKey = SteamBackend.MyKey(); } catch (Exception) { }
             session.Join(first, name, "Joining through Steam...", Reconnect, "the Steam lobby " + lobby);
@@ -1614,6 +1614,9 @@ namespace KingmakerCoop
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         static ulong FriendLobby(ulong host) { return SteamBackend.FriendLobby(host); }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static ulong SearchLobby(ulong host, string modTag) { return SteamBackend.LobbyOfHost(host, modTag); }
 
         static void RejoinLog(string line) { Main.Bridge.Log(line); }
 
@@ -1645,6 +1648,7 @@ namespace KingmakerCoop
         public string Presence(ulong user) { return ""; }
         public ulong FriendLobby(ulong user) { return 0; }
         public void LeaveLobby(ulong lobby) { }
+        public ulong SearchLobby(ulong host) { return 0; }
 #else
         public ulong MyId { get { try { return Id(); } catch (Exception) { return 0; } } }
         [MethodImpl(MethodImplOptions.NoInlining)] static ulong Id() { return new SteamBackend().MyId; }
@@ -1655,6 +1659,7 @@ namespace KingmakerCoop
         [MethodImpl(MethodImplOptions.NoInlining)] public string Presence(ulong user) { return SteamBackend.Presence(user); }
         [MethodImpl(MethodImplOptions.NoInlining)] public ulong FriendLobby(ulong user) { return SteamBackend.FriendLobby(user); }
         [MethodImpl(MethodImplOptions.NoInlining)] public void LeaveLobby(ulong lobby) { new SteamBackend().LeaveLobby(lobby); }
+        [MethodImpl(MethodImplOptions.NoInlining)] public ulong SearchLobby(ulong host) { return SteamBackend.LobbyOfHost(host, Main.ModTag); }
 #endif
     }
 

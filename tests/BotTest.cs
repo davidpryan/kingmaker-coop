@@ -625,7 +625,7 @@ static class BotTest
             string[] r = lines(resultOf("steam-a"));
             string all = string.Join("\n      ", r);
             P2PTransport ht = s1.Net as P2PTransport;
-            Check(r.Length > 0 && r[0].Contains("finished") && r[0].Contains(" 1 failed") && !r.Any(l => l.StartsWith("SKIP")) && r.Count(l => l.StartsWith("FAIL")) == 1, "steam: a friends-only Steam run of steam-join, steam-markers and steam-lobby-recreate passes on the fake Steam (" + (r.Length > 0 ? all : "no result; " + b1.Status + " / " + b2.Status) + ")");
+            Check(r.Length > 0 && r[0].Contains("finished") && r[0].Contains(" 1 failed") && !r.Any(l => l.StartsWith("SKIP") && !l.Contains("steam-search-host -> skip: a friends-only lobby")) && r.Count(l => l.StartsWith("FAIL")) == 1, "steam: a friends-only Steam run of steam-join, steam-markers and steam-lobby-recreate passes on the fake Steam (" + (r.Length > 0 ? all : "no result; " + b1.Status + " / " + b2.Status) + ")");
             Check(ht != null && s2.Net is P2PTransport && f1.Hosts == 1 && !s1.AskBeforeLettingIn, "steam: the host bot hosted once through the Steam side, a friends-only lobby, and the client joined through it (" + f1.Hosts + " hosts, " + f2.Joins + " joins)");
             string lobbyText = File.Exists(Path.Combine(auto, "steam-lobby.txt")) ? File.ReadAllText(Path.Combine(auto, "steam-lobby.txt")) : "";
             Check(TestBot.ParseSteamLobby(lobbyText, out run, out lobby, out host, out kind) && run == "steam-a" && ht != null && lobby == ht.LobbyId && host == 7001 && kind == "friends" && ht.Relobbies == 2,
@@ -651,9 +651,10 @@ static class BotTest
             Check(s1.AskBeforeLettingIn && f1.Hosts == 2 && approval.Count > 0 && approval.All(l => l.StartsWith("PASS")), "steam: the host re-hosts as a public lobby and steam-public-approval passes: refused, refused again from memory under the old and a new name, then let in (" + (r.Length > 0 ? all : "no result; " + b1.Status + " / " + b2.Status) + ")");
             Check(s1.JoinsRefused == 1 && s1.JoinsRefusedRemembered >= 2 && s1.JoinsLetIn >= 2 && r.Any(l => l.Contains("joinask remembered 2 -> ok:") && l.Contains("none asked again")),
                 "steam: one refusal by the host, at least two attempts refused from memory without asking it, and its own client let in at the start (" + s1.JoinsRefused + ", " + s1.JoinsRefusedRemembered + ", " + s1.JoinsLetIn + ")");
-            Check(r.Any(l => l.StartsWith("FAIL") && l.Contains("steam-came-back -> fail: came back only through the bot's steam-lobby.txt")) && r.Any(l => l.StartsWith("FAIL") && l.Contains("steam-find-host -> fail: a reconnect would look up no lobby"))
-                && r.Count(l => l.StartsWith("FAIL")) == 3 && r.Any(l => l.StartsWith("PASS") && l.Contains("[steam-lobby-recreate:") && l.Contains("steam-back -> ok")),
-                "steam: a joiner that cannot read the host's presence is said to have come back only through the bot's file, and the run goes on (#327)");
+            Check(r.Any(l => l.StartsWith("PASS") && l.Contains("steam-came-back -> ok: came back by itself")) && r.Count(l => l.StartsWith("FAIL") && l.Contains("steam-find-host -> fail: a reconnect would look up no lobby")) == 2
+                && r.Count(l => l.StartsWith("PASS") && l.Contains("steam-search-host -> ok: a lobby search finds the host's lobby")) == 2
+                && r.Count(l => l.StartsWith("FAIL")) == 2 && r.Any(l => l.StartsWith("PASS") && l.Contains("[steam-lobby-recreate:") && l.Contains("steam-back -> ok")),
+                "steam: a joiner that cannot read the host's presence finds the host's new public lobby by the lobby search and comes back by itself (#327; " + all + ")");
             Check(s2.Mode == SessionMode.Client && s2.Welcomed, "steam: the client is in the session at the end (" + s2.Mode + ")");
 
             // (c) a TCP run skips the Steam scenarios
@@ -823,12 +824,13 @@ class FakeBotSteam : IBotSteam
     {
         Hosts++;
         session.AskBeforeLettingIn = publicLobby;
+        _hub.PublicLobbies = publicLobby;   // #327: only a public lobby is found by a search
         session.StartHost(P2PTransport.Host(Me, "TestMod"), name, "Opening a Steam lobby...");
     }
     public void Join(Session session, string name, ulong lobby)
     {
         Joins++;
-        _rejoin = new P2PRejoin(() => Me, FriendLobby, "TestMod", "", lobby);
+        _rejoin = new P2PRejoin(() => Me, FriendLobby, "TestMod", "", lobby) { SearchLobby = (h, tag) => NoSearch ? 0UL : SearchLobby(h) };
         session.PlayerKey = Me.Id.ToString();
         session.Join(_rejoin.First(), name, "Joining through Steam...", () => _rejoin.Next(), "the Steam lobby " + lobby);
     }
@@ -848,4 +850,14 @@ class FakeBotSteam : IBotSteam
         return 0;
     }
     public void LeaveLobby(ulong lobby) { Me.LeaveLobby(lobby); }
+    /// <summary>#327: the reconnect does not search (the behaviour before the search was added).</summary>
+    public bool NoSearch;
+    bool _searching; ulong _searchFor;
+    /// <summary>#327: as SteamBackend.LobbyOfHost: the first call starts a search and answers 0, the next reads the answer.</summary>
+    public ulong SearchLobby(ulong host)
+    {
+        if (!_searching || _searchFor != host) { _searching = true; _searchFor = host; return 0; }
+        _searching = false;
+        return _hub.FindByHost(host, "TestMod");
+    }
 }
