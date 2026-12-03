@@ -124,6 +124,11 @@ namespace KingmakerCoop.Net
         /// </summary>
         public bool HasVelocity;
         public float VX, VZ;
+        /// <summary>
+        /// Thread "motion" (#452): the host's movement intent for a unit whose orders run only there (null: not sent, the
+        /// host's switch "motion" is off or an older host). Travels in an optional block after the velocities (Motion).
+        /// </summary>
+        public MotionIntent Motion;
     }
 
     public class Message
@@ -362,8 +367,10 @@ namespace KingmakerCoop.Net
                         }
                         // optional trailing blocks, in this order: the host's clock (time), then velocities (feedback)
                         bool moving = m.Units != null && m.Units.Exists(u => u.HasVelocity);
-                        if (m.HasClock || moving || m.Seq > 0) { w.Write(m.HasClock ? m.HostTime : 0.0); w.Write(m.HasClock ? m.HostGameHours : 0.0); }
+                        bool intents = Motion.Any(m.Units);   // thread "motion" (#452)
+                        if (m.HasClock || moving || intents || m.Seq > 0) { w.Write(m.HasClock ? m.HostTime : 0.0); w.Write(m.HasClock ? m.HostGameHours : 0.0); }
                         if (moving) WriteVelocities(w, m.Units);   // after the clock block, so the reader never mistakes one for the other
+                        if (intents) Motion.WriteBlock(w, m.Units);   // after the velocities; tagged, so a reader without it stops before it
                         if (m.Seq > 0) { w.Write(Snapdelta.SeqBlockTag); w.Write(m.Seq); }   // #26: last, tagged; older readers stop before it
                         break;
                     case MsgType.SnapDelta:
@@ -547,7 +554,7 @@ namespace KingmakerCoop.Net
                             m.Units.Add(u);
                         }
                         if (r.BaseStream.Length - r.BaseStream.Position >= 16) { m.HasClock = true; m.HostTime = r.ReadDouble(); m.HostGameHours = r.ReadDouble(); }
-                        if (m.HasClock) { ReadVelocities(r, m.Units); ReadSeq(r, m); }
+                        if (m.HasClock) { ReadVelocities(r, m.Units); Motion.ReadBlock(r, m.Units); ReadSeq(r, m); }
                         break;
                     }
                     case MsgType.SnapDelta:

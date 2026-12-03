@@ -27,6 +27,8 @@ static class ClockjumpTest {
 
     static void Rule()
     {
+        Check(ClockJump.OffsetWithin(16.7, 5, 60) && ClockJump.OffsetWithin(-4, 5, 60) && !ClockJump.OffsetWithin(-6, 5, 60) && !ClockJump.OffsetWithin(61, 5, 60)
+            && !ClockJump.OffsetWithin(16.7, 5, 5) && ClockJump.OffsetWithin(-5, 5, 5), "#450: clock-offset within 5 ahead 60 lets the joined copy start up to a minute ahead, not more than 5 s behind");
         double t = 0, at;
         Check(Feed(new ClockJump(), ref t, 20, true, -30, true, out at) == 0, "30 s behind: left to the easing");
         Check(Feed(new ClockJump(), ref t, 20, true, -ClockJump.MinSeconds, true, out at) == 0, "exactly a minute behind: still the easing's");

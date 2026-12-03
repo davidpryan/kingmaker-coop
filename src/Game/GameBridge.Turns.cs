@@ -462,6 +462,7 @@ namespace KingmakerCoop
         {
             if (Session == null) return;
             TurnsSettingTick();
+            try { TbhostTick(); } catch (Exception ex) { TurnsNote("tbhost-failed", "Co-op: the host's turn-based setting was not set here: " + ex.Message, 30f); }   // #379
             TbmoreTick();
             if (Session.Mode == SessionMode.Host) TurnsHostTick();
             else { _tbHostTurn = null; _tbHostWasOn = false; }
@@ -535,10 +536,13 @@ namespace KingmakerCoop
                 {
                     var turn = cc.CurrentTurn;
                     sb.Append(", round " + cc.RoundNumber + ", current " + (turn != null && turn.Unit != null ? turn.Unit.CharacterName + " (" + turn.Status + (TurnsOwnedHere(turn.Unit) ? ", mine" : ", owner " + session.PlayerName(session.OwnerOf(HostId(turn.Unit)))) + ")" : "none"));
-                    sb.Append(", order " + string.Join(",", cc.SortedUnits.Where(u => u != null).Select(u => u.CharacterName + ":" + u.CombatState.Initiative).ToArray()));
                 }
                 if (session.Mode == SessionMode.Host) sb.Append(", host turn " + _tbSeq);
-                if (session.Mode == SessionMode.Client) sb.Append(", host " + (_tbHostOn ? "in" : "not in") + " turn-based combat, host turn " + _tbHostSeq + " (" + TurnsHostUnitName() + ", round " + _tbHostRound + "), started here " + _tbStartedSeq + ", following " + (TurnsFollowing ? "yes" : "no") + ", corrections " + TurnsCorrections + ", host setting " + (_tbHostSetting == null ? "unknown" : TurnsYesNo(_tbHostSetting.Value)));
+                if (session.Mode == SessionMode.Client) sb.Append(", host " + (_tbHostOn ? "in" : "not in") + " turn-based combat, host turn " + _tbHostSeq + " (" + TurnsHostUnitName() + ", round " + _tbHostRound + "), started here " + _tbStartedSeq + ", following " + (TurnsFollowing ? "yes" : "no") + ", corrections " + TurnsCorrections + ", host setting " + (_tbHostSetting == null ? "unknown" : TurnsYesNo(_tbHostSetting.Value))
+                    + ", host decides " + (TbhostDecides ? "yes" : "no") + ", own setting kept " + (_tbhost.Own == null ? "none" : TurnsYesNo(_tbhost.Own.Value)));
+                // The order comes last: "expect-same order N" reads the N words after "order", and words that differ per copy
+                // ("host turn" on the host, "host in ..." on a joined copy) must not follow it (game run 2026-12-02, #379).
+                if (inTb && cc != null) sb.Append(", order " + string.Join(",", cc.SortedUnits.Where(u => u != null).Select(u => u.CharacterName + ":" + u.CombatState.Initiative).ToArray()));
                 return sb.ToString();
             }
             if (w[0] == "tb-end")

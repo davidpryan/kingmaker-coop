@@ -28,6 +28,8 @@ static class SnapdeltaTest
         public int Damage;
         public List<string> Attack = new List<string>();
         public List<Buff> Buffs = new List<Buff>();
+        // thread "motion" (#452): 0 stand, 1 move to (MX, MZ), 2 engage EngageId
+        public int Intent; public float MX, MZ, Speed; public int Walk; public string EngageId;
     }
 
     sealed class World
@@ -36,7 +38,7 @@ static class SnapdeltaTest
         public readonly List<Unit> Units = new List<Unit>();
         public double GameSeconds = 3600 * 100;
         public string Area = "area-1";
-        public bool Paused, Quiet;
+        public bool Paused, Quiet, Motion = true, Reorder = true;
         int _made;
         public World(int seed, int n) { R = new Random(seed); for (int i = 0; i < n; i++) Units.Add(NewUnit()); }
         string G() { return "g" + R.Next(40).ToString("00") + new string('x', 30); }
@@ -63,11 +65,17 @@ static class SnapdeltaTest
                 if (R.NextDouble() < 0.03) { u.HasBuffs = true; u.Buffs.Add(new Buff { Guid = G(), End = R.NextDouble() < 0.3 ? -1 : GameSeconds + R.Next(1, 60) }); }
                 if (R.NextDouble() < 0.02 && u.Buffs.Count > 0) u.Buffs.RemoveAt(R.Next(u.Buffs.Count));
                 if (R.NextDouble() < 0.01) u.Bp = G();
+                if (R.NextDouble() < 0.06)
+                {
+                    u.Intent = R.Next(3); u.MX = u.X + R.Next(-30, 30) + (float)R.NextDouble(); u.MZ = u.Z + R.Next(-30, 30); u.Walk = R.Next(4); u.Speed = R.NextDouble() < 0.5 ? 0 : (float)(R.NextDouble() * 6);
+                    u.EngageId = Units[R.Next(Units.Count)].Id;
+                }
+                else if (u.Intent == 1 && R.NextDouble() < 0.1) u.MX += 0.01f;   // a destination nudged under 5 cm: not resent
                 u.Buffs.RemoveAll(b => b.End >= 0 && b.End <= GameSeconds);   // a timed buff ends on the host
             }
             if (R.NextDouble() < 0.05 && Units.Count > 5) Units.RemoveAt(R.Next(Units.Count));
             if (R.NextDouble() < 0.05) Units.Add(NewUnit());
-            if (R.NextDouble() < 0.02 && Units.Count > 2) { int a = R.Next(Units.Count), b = R.Next(Units.Count); Unit t = Units[a]; Units[a] = Units[b]; Units[b] = t; }   // another order: keyframe
+            if (Reorder && R.NextDouble() < 0.02 && Units.Count > 2) { int a = R.Next(Units.Count), b = R.Next(Units.Count); Unit t = Units[a]; Units[a] = Units[b]; Units[b] = t; }   // another order: keyframe
         }
         /// <summary>A fresh list, as GameBridge.Snapshot() makes one each time.</summary>
         public List<UnitSnapshot> Snapshot()
@@ -78,8 +86,18 @@ static class SnapdeltaTest
                 var s = new UnitSnapshot { UnitId = u.Id, X = u.X, Y = u.Y, Z = u.Z, Damage = u.Damage, Dead = u.Dead, FinallyDead = u.Final, BlueprintGuid = u.Bp,
                     InCombat = u.InCombat, FactionGuid = u.InCombat ? u.Faction : "", HasAttackFactions = u.HasAttack, AttackFactions = new List<string>(u.Attack),
                     HasBuffs = u.HasBuffs && !u.Dead, HasVelocity = u.Moving, VX = u.Moving ? u.VX : 0, VZ = u.Moving ? u.VZ : 0 };
+                if (Motion) s.Motion = u.Intent == 1 ? new MotionIntent { Kind = MotionKind.Move, X = u.MX, Y = 1, Z = u.MZ, Walk = u.Walk, Speed = u.Speed, Approach = 0.3f }
+                    : u.Intent == 2 ? new MotionIntent { Kind = MotionKind.Engage, TargetId = u.EngageId } : MotionIntent.Standing;
                 if (s.HasBuffs) foreach (Buff b in u.Buffs) s.Buffs.Add(new BuffSnapshot { Guid = b.Guid, SecondsLeft = b.End < 0 ? -1f : (float)(b.End - GameSeconds) });
                 list.Add(s);
+            }
+            // as GameBridge.Motion does: an engage names its target's index in this list, or stands when it is not there
+            for (int i = 0; i < list.Count; i++)
+            {
+                MotionIntent m = list[i].Motion;
+                if (m == null || m.Kind != MotionKind.Engage) continue;
+                int t = list.FindIndex(x => x.UnitId == m.TargetId);
+                if (t < 0 || t == i) list[i].Motion = MotionIntent.Standing; else m.TargetIndex = t;
             }
             return list;
         }
@@ -99,6 +117,7 @@ static class SnapdeltaTest
             if (x.Damage != y.Damage || x.Dead != y.Dead || x.FinallyDead != y.FinallyDead || x.BlueprintGuid != y.BlueprintGuid || x.InCombat != y.InCombat || x.FactionGuid != y.FactionGuid) return at + "fields";
             if (x.HasAttackFactions != y.HasAttackFactions || !x.AttackFactions.SequenceEqual(y.AttackFactions)) return at + "attack factions";
             if (x.HasVelocity != y.HasVelocity || x.VX != y.VX || x.VZ != y.VZ) return at + "velocity";
+            if (!Snapdelta.SameMotion(x.Motion, y.Motion)) return at + "motion " + x.Motion + " vs " + y.Motion;
             if (x.HasBuffs != y.HasBuffs || x.Buffs.Count != y.Buffs.Count) return at + "buff list";
             for (int k = 0; k < x.Buffs.Count; k++)
             {
@@ -205,7 +224,7 @@ static class SnapdeltaTest
 
         // ---- the wire: a numbered keyframe and a delta survive the trip; the number block is the last
         {
-            var w = new World(5, 20);
+            var w = new World(5, 20) { Reorder = false };
             var a = new SnapFrame { Seq = 7, Area = "A", HostTime = 1, GameHours = w.GameSeconds / 3600, Units = w.Snapshot() };
             a.Units[0].HasVelocity = true; a.Units[0].VX = 2;
             Message k = Protocol.Decode(Protocol.Encode(Snapdelta.AsSnapshot(a)));
@@ -235,6 +254,15 @@ static class SnapdeltaTest
             Check((Snapdelta.Diff(u, 100, v, 100 + 1 / 3600.0) & Snapdelta.FPos) != 0, "diff: a unit that stopped gets its exact position");
             v.Buffs[0].SecondsLeft = 12;
             Check((Snapdelta.Diff(u, 100, v, 100 + 1 / 3600.0) & Snapdelta.FBuffs) != 0, "diff: a buff whose end moved (cast again) is resent");
+            var go = new MotionIntent { Kind = MotionKind.Move, X = 5, Z = 5, Walk = 1, Approach = 0.3f };
+            var u2 = new UnitSnapshot { UnitId = "u", Motion = go };
+            var v2 = new UnitSnapshot { UnitId = "u", Motion = new MotionIntent { Kind = MotionKind.Move, X = 5.01f, Z = 5, Walk = 1, Approach = 0.3f } };
+            Check(Snapdelta.Diff(u2, 1, v2, 1) == 0, "diff (motion #452): the same move intent (destination within 5 cm) is not resent");
+            v2.Motion = new MotionIntent { Kind = MotionKind.Move, X = 7, Z = 5, Walk = 1, Approach = 0.3f };
+            Check(Snapdelta.Diff(u2, 1, v2, 1) == Snapdelta.FMotion, "diff (motion): a new destination is resent, and only the intent");
+            v2.Motion = new MotionIntent { Kind = MotionKind.Engage, TargetId = "t" };
+            u2.Motion = new MotionIntent { Kind = MotionKind.Engage, TargetId = "t2" };
+            Check(Snapdelta.Diff(u2, 1, v2, 1) == Snapdelta.FMotion && Snapdelta.Diff(v2, 1, v2, 1) == 0, "diff (motion): another engaged unit is resent, the same one is not");
             Check(Snapdelta.Carry(0.2f, 100, 100 + 1 / 3600.0) == 0 && Snapdelta.Carry(-1, 1, 2) == -1, "carry: a timed buff never turns permanent, a permanent one stays");
         }
 

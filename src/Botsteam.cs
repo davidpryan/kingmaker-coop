@@ -374,7 +374,7 @@ namespace KingmakerCoop
         ///                                   name, then as name2 (#306), every AskAgainEverySeconds until let in or s seconds are over
         ///   set-name &lt;name|default&gt;        client: the name its next joins use
         ///   joinask list|let-in|refuse [name], joinask remembered &lt;n&gt;, joinask forget     host: the public lobby's questions (#278, #306)
-        ///   mark, marker-seen &lt;n&gt;, log-seen &lt;text&gt;, log-seen-run &lt;text&gt;     shared log markers and log lines (#292, #288)
+        ///   mark, marker-seen &lt;n&gt;, log-seen &lt;text&gt;, log-seen-run &lt;text&gt;, log-unseen &lt;text&gt;     shared log markers and log lines (#292, #288)
         /// </summary>
         string SteamAction(string[] w)
         {
@@ -417,6 +417,16 @@ namespace KingmakerCoop
                         long mark; lock (_heardGate) mark = w[0] == "log-seen" ? _heardMark : _heardRunMark;
                         string hit = HeardSince(mark).LastOrDefault(l => l.IndexOf(text, StringComparison.Ordinal) >= 0);
                         return hit != null ? "ok: " + Cut(hit, 220) : "fail: no log line with '" + text + "' since this " + (w[0] == "log-seen" ? "scenario" : "run") + " began";
+                    }
+                case "log-unseen":
+                    {
+                        // The opposite of log-seen: ok while no log line since this scenario began has the text
+                        // (for example "asked for a fresh save" after a difference that should be corrected in place).
+                        if (w.Length < 2) return "fail: log-unseen <text>";
+                        string text = string.Join(" ", w.Skip(1).ToArray());
+                        long mark; lock (_heardGate) mark = _heardMark;
+                        string hit = HeardSince(mark).FirstOrDefault(l => l.IndexOf(text, StringComparison.Ordinal) >= 0);
+                        return hit == null ? "ok: no log line with '" + text + "' since this scenario began" : "fail: " + Cut(hit, 220);
                     }
             }
             return null;

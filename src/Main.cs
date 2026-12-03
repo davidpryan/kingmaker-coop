@@ -76,6 +76,7 @@ namespace KingmakerCoop
             Hook(harmony, "turn-based: turn end (a client would end the host's turns on its own)", turn, "ToEnd", new Type[0], "TurnsToEndPrefix");
             Hook(harmony, "turn-based: end-turn key (a player could end another player's turn)", typeof(Kingmaker.Game), "PauseBind", new Type[0], "TurnsPauseBindPrefix");
             Hook(harmony, "turn-based: delay (a delay would change the order on one copy only)", turn, "DelayInitiaive", new[] { typeof(UnitEntityData) }, "TurnsDelayPrefix");
+            Hook(harmony, "turn-based: mode button and key (a joined player would switch only their own copy's mode mid-fight)", typeof(Kingmaker.UI.IngameMenu.IngameMenuController), "OnTBMToggle", new Type[0], "TbhostTogglePrefix");   // #379
         }
         /// <summary>Hooks from the relay audit (thread "confirm").</summary>
         static void InstallConfirmHooks(HarmonyInstance harmony)
@@ -204,7 +205,11 @@ namespace KingmakerCoop
             Hook(harmony, "auto-pause on damage (a joined player's 'weapon is ineffective' pause would stop everyone on every hit)", typeof(Kingmaker.Controllers.AutoPauseController), "OnEventDidTrigger", new[] { typeof(RuleDealDamage) }, "AutopauseDamagePrefix");
             // #217 step 2: private static bool Pause(bool condition, UnitEntityData unit), the one place the controller pauses
             // (true when it set Game.IsPaused). The postfix tells the others, so their pause line says "auto-pause".
+            // #450 item 3 (switch "autopausehost"): the same method's prefix keeps a joined copy from pausing on events that
+            // are copies of the host's; OnApplicationFocusChanged(bool) (public) marks the one pause that is this player's own.
             Hook(harmony, "auto-pause named (the others' pause line will not say it was the game's auto-pause)", typeof(Kingmaker.Controllers.AutoPauseController), "Pause", new[] { typeof(bool), typeof(UnitEntityData) }, "NothingPrefix", false, "AutopausePausePostfix");
+            Hook(harmony, "auto-pause from the host's game (a joined copy's own auto-pause options would pause everyone on copies of the host's events)", typeof(Kingmaker.Controllers.AutoPauseController), "Pause", new[] { typeof(bool), typeof(UnitEntityData) }, "AutopauseHostPrefix");
+            Hook(harmony, "auto-pause on focus loss kept as the player's own (with 'Auto-pause from the host's game' on, a joined player's window losing focus would no longer pause)", typeof(Kingmaker.Controllers.AutoPauseController), "OnApplicationFocusChanged", new[] { typeof(bool) }, "AutopauseFocusPrefix");
             // #380 (switch "holdslow"): public void Tick(), which sets TimeController.PlayerTimeScale to 0.6 or 1 every tick.
             Hook(harmony, "hold-to-play speed (another player's hold-to-play key will not slow this copy)", typeof(Kingmaker.Controllers.UnpauseController), "Tick", new Type[0], "NothingPrefix", false, "HoldslowTickPostfix");
         }
@@ -218,6 +223,38 @@ namespace KingmakerCoop
         {
             GameBridge.ProneManeuverHooked = Hook(harmony, "trips and combat maneuvers (each copy will roll its own, a character can be prone on one copy only)", typeof(Kingmaker.RuleSystem.Rules.RuleCombatManeuver), "OnTrigger", new[] { typeof(RulebookEventContext) }, "ProneManeuverPrefix");
             GameBridge.ProneKnockdownHooked = Hook(harmony, "knockdowns (each copy will knock down on its own)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionKnockdownTarget), "RunAction", new Type[0], "ProneKnockdownPrefix");
+        }
+
+        /// <summary>
+        /// Issue #384 (switch "inspecthost"): a joined copy rolls no knowledge check on monsters of its own once the host
+        /// sends its values. Checked signature (2.1.7b): InspectUnitsManager.TryMakeKnowledgeCheck(UnitEntityData unit),
+        /// public, not virtual; called by InspectUnitsController.Tick and DescriptionBuilder.UnitInspect. Nothing else hooks it.
+        /// </summary>
+        static void InstallInspectHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "knowledge checks on monsters (each copy will roll its own and show different enemy info)", typeof(Kingmaker.Inspect.InspectUnitsManager), "TryMakeKnowledgeCheck", new[] { typeof(UnitEntityData) }, "InspectPrefix");
+        }
+
+        /// <summary>
+        /// Issue #367 (switch "killhost"): a joined copy leaves save-or-die kills to the host. Checked signature (2.1.7b):
+        /// ContextActionKillTarget.RunAction(), public override, no parameters. Nothing else hooks it (the autonomy log asks
+        /// ActionLeftToHost, which asks the same rule).
+        /// </summary>
+        static void InstallKillhostHooks(HarmonyInstance harmony)
+        {
+            GameBridge.KillhostHooked = Hook(harmony, "save-or-die kills (each copy will kill by its own save, a unit can die on one copy only)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionKillTarget), "RunAction", new Type[0], "KillhostPrefix");
+        }
+
+        /// <summary>
+        /// Issue #366 (switch "savebuffhost"): a joined copy leaves buffs its own saving throw decides to the host. Checked
+        /// signatures (2.1.7b), all public override, no parameters: ContextActionConditionalSaved.RunAction(),
+        /// ContextActionApplyBuff.RunAction(), ContextActionRemoveBuff.RunAction(). Nothing else hooks them.
+        /// </summary>
+        static void InstallSavebuffHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "save branches (buffs a saving throw decides cannot be told apart)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionConditionalSaved), "RunAction", new Type[0], "SavebuffBranchPrefix", false, "SavebuffBranchPostfix");
+            GameBridge.SavebuffApplyHooked = Hook(harmony, "buffs applied (each copy will apply its own save's buffs)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionApplyBuff), "RunAction", new Type[0], "SavebuffApplyPrefix");
+            GameBridge.SavebuffRemoveHooked = Hook(harmony, "buffs removed (each copy will remove by its own save)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionRemoveBuff), "RunAction", new Type[0], "SavebuffRemovePrefix");
         }
 
         /// <summary>
@@ -582,7 +619,10 @@ namespace KingmakerCoop
             _session = new Session(_bridge);
             _bridge.Session = _session;
             _session.PartyMemoryFolder = modEntry.Path; _session.CampaignId = GameBridge.CampaignIdOrNull;   // #21
+            _session.LoadTimesFile = System.IO.Path.Combine(modEntry.Path, "load-times.txt");   // #397: the last few load times, kept between sessions
             _session.FreeMbOf = GameBridge.FreeMbOf;   // #398
+            _session.SaveBaseFolder = System.IO.Path.Combine(modEntry.Path, "session");   // #25 step 2: the kept copy of the host's last save
+            _session.MemReader = GameBridge.ReadMemory;   // #424
             _bridge.SwitchesStart(System.IO.Path.Combine(modEntry.Path, "switches.txt"));   // thread "switches": read before any hook can run
             _bridge.BlackboxStart(modEntry.Path);   // thread "blackbox": session recordings in logs/recordings
             GameBridge.LogPruneStart();   // #392: old logs, bundles and reports out of logs/, on a worker thread
@@ -640,6 +680,9 @@ namespace KingmakerCoop
             Safely("InstallSoakHooks", () => InstallSoakHooks(harmony));
             Safely("InstallAutopauseHooks", () => InstallAutopauseHooks(harmony));
             Safely("InstallProneHooks", () => InstallProneHooks(harmony));
+            Safely("InstallInspectHooks", () => InstallInspectHooks(harmony));
+            Safely("InstallKillhostHooks", () => InstallKillhostHooks(harmony));
+            Safely("InstallSavebuffHooks", () => InstallSavebuffHooks(harmony));
             Safely("InstallMirrorHooks", () => InstallMirrorHooks(harmony));
             Safely("InstallRoundsaveHooks", () => InstallRoundsaveHooks(harmony));
             Safely("InstallQuestclockHooks", () => InstallQuestclockHooks(harmony));
@@ -1766,6 +1809,11 @@ namespace KingmakerCoop
             try { return Main.Bridge.TurnsAllowEndTurnKey(); } catch (Exception ex) { Main.Bridge.Log("Co-op: turn-based end-turn key hook failed: " + ex.Message); return true; }
         }
 
+        static bool TbhostTogglePrefix()
+        {
+            try { return Main.Bridge.TbhostAllowToggle(); } catch (Exception ex) { Main.Bridge.Log("Co-op: turn-based mode button hook failed: " + ex.Message); return true; }
+        }
+
         static bool TurnsDelayPrefix(TurnBased.Controllers.TurnController __instance, UnitEntityData delayTarget)
         {
             try { return Main.Bridge.TurnsAllowDelay(__instance, delayTarget); } catch (Exception ex) { Main.Bridge.Log("Co-op: turn-based delay hook failed: " + ex.Message); return true; }
@@ -2249,6 +2297,37 @@ namespace KingmakerCoop
         }
 #endif
 
+        // Issue #384: the joined copy's own knowledge check is skipped; the host's values come on "inspect.known".
+        static bool InspectPrefix()
+        {
+            try { return !GameBridge.InspectLeftToHost(); }
+            catch (Exception) { return true; }
+        }
+#if !COOP_STUBS
+        // Issue #367. Keep in step with GameBridge.ActionLeftToHost (it asks KillhostLeftToHost too).
+        static bool KillhostPrefix(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionKillTarget __instance)
+        {
+            try { return !GameBridge.KillhostLeftToHost(__instance, true); }
+            catch (Exception) { return true; }
+        }
+#endif
+        // Issue #366. The branch prefix/postfix only count; keep the two buff prefixes in step with GameBridge.ActionLeftToHost.
+        static void SavebuffBranchPrefix() { GameBridge.SavebuffRule.Enter(); }
+        static void SavebuffBranchPostfix() { GameBridge.SavebuffRule.Leave(); }
+#if !COOP_STUBS
+        static bool SavebuffApplyPrefix(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionApplyBuff __instance)
+        {
+            try { return !GameBridge.SavebuffLeftToHost(__instance, __instance.ToCaster, false, true); }
+            catch (Exception) { return true; }
+        }
+
+        static bool SavebuffRemovePrefix(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionRemoveBuff __instance)
+        {
+            try { return !GameBridge.SavebuffLeftToHost(__instance, __instance.ToCaster, true, true); }
+            catch (Exception) { return true; }
+        }
+#endif
+
         // Part "prone" (#266). Keep in step with GameBridge.OutcomeLeftToHost / ActionLeftToHost (they ask ProneLeftToHost too).
         static bool ProneManeuverPrefix()
         {
@@ -2313,6 +2392,22 @@ namespace KingmakerCoop
         {
             if (!Main.HostDecidesOutcomes) return true;
             GameBridge.AutopauseSkipped++; GameBridge.AutopauseSkippedTotal++;
+            return false;
+        }
+
+        // #450 item 3, #217 step 4 (switch "autopausehost"). AutoPauseController.Pause(bool condition, UnitEntityData unit)
+        // is the one place the game's auto-pause sets Game.IsPaused (all its handlers call it, 2.1.7b IL). On a joined copy
+        // (same condition as OutcomePrefix) every such event is a copy of the host's, so the host's game decides the pause;
+        // only OnApplicationFocusChanged is this player's own (marked for the frame by AutopauseFocusPrefix). __result false:
+        // AutopausePausePostfix then sends no auto-pause note.
+        static int _autopauseFocusFrame = -1;
+        static void AutopauseFocusPrefix() { _autopauseFocusFrame = UnityEngine.Time.frameCount; }
+        static bool AutopauseHostPrefix(bool condition, ref bool __result)
+        {
+            bool focus = _autopauseFocusFrame == UnityEngine.Time.frameCount;
+            if (!AutopauseRules.LeaveToHost(Main.HostDecidesOutcomes, FeatureSwitches.On(FeatureSwitches.AutopauseHost), focus, condition)) return true;
+            GameBridge.AutopauseHostSkippedTotal++;
+            __result = false;
             return false;
         }
 
@@ -2446,7 +2541,7 @@ namespace KingmakerCoop
             catch (Exception) { return true; }
         }
 
-        // Runs whether or not the original ran; only the host sends (it never holds a tick).
+        // Runs whether or not the original ran; the host sends, a joined copy that rolled its own keeps its result (#433).
         static void PitTickPostfix(UnitEntityData unit, object __state)
         {
             if (__state != null && Main.Bridge != null) Main.Bridge.PitAfterTick(unit, __state);

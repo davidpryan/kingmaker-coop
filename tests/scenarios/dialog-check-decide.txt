@@ -1,0 +1,48 @@
+# Scenario: dialog-check-decide - (#433 step 4, switch "dlgdecide") a conversation run by the host, mirrored on the client, with a skill check and a
+#   client's answer.
+# features: dlgdecide
+# needs: talker 300
+# Needs: the Oleg's Trading Post save, and someone here with a conversation to offer (`H people` lists them;
+#   Oleg and Svetlana normally do). The conversation picked is the nearest one; if it has no skill check, "answer
+#   seek check" just picks the answer nearest to one. If the conversation ends early, later answers FAIL with
+#   "no conversation is open here" and expect-same cue FAILs with "(no 'cue')".
+# Same steps as dialog-check, with "dlgdecide" on on both copies: the check result goes on the host decision
+#   channel, keyed by conversation, cue and skill. By eye: "C decisions dlgcheck" shows used 1 or more, own 0,
+#   lateDiffers 0; the client log says "taking the host's result for run 0 of this cue".
+# Passing: every step PASS: both copies show the same cue after each answer (expect-same cue), the skill check's
+#   result comes from the host ("checks sent" on the host, "forced" on the client in dialog-state), the client's
+#   answer is carried out (as a request to the host), and the client METRICS dialog.outofstep stays 0.
+H feature dlgdecide on
+C feature dlgdecide on
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H people
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer seek check
+wait 3
+H answer check
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+expect-instep 20
+C answer 0
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H end-dialog
+wait 3
+C dialog-state
+expect-instep 20
+H decisions dlgcheck
+C decisions dlgcheck
+always H assign {mine} {mine.owner}
+always H feature dlgdecide off
+always C feature dlgdecide off

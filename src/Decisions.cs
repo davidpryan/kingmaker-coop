@@ -113,6 +113,16 @@ namespace KingmakerCoop
             return true;
         }
 
+        /// <summary>
+        /// Domain "dlgcheck" (#433 step 4): a skill check in a conversation is the same event on both copies when it is in
+        /// the same conversation, at the same cue, for the same skill. Empty parts stay empty (no conversation or cue known).
+        /// </summary>
+        public static string DialogSubject(string dialogGuid, string cueGuid, string stat)
+        {
+            string s = (dialogGuid ?? "") + "|" + (cueGuid ?? "") + "|" + (stat ?? "");
+            return s.Length > MaxSubject ? s.Substring(0, MaxSubject) : s;
+        }
+
         /// <summary>The table key of a subject in a domain.</summary>
         public static string TableKey(string domain, string subject) { return domain + "|" + subject; }
 
@@ -192,6 +202,12 @@ namespace KingmakerCoop
             _pending.Add(x);
             return occ;
         }
+
+        /// <summary>
+        /// The host ran an event of a subject without deciding for the others (its feature switch is off): the occurrence is
+        /// counted all the same, so a copy that counts its own runs stays in step when the switch is turned on.
+        /// </summary>
+        public long Count(string domain, string subject) { return NextOcc(domain, subject); }
 
         /// <summary>The host decided but will not send a value (its site could not read it): a skip, so the joined copy rolls its own at once.</summary>
         public long DecideSkip(string domain, string subject, double now)
@@ -280,7 +296,7 @@ namespace KingmakerCoop
         {
             public string Domain, Subject;
             public long Next;
-            public long HeldOcc = -1; public double HeldSince;
+            public long HeldOcc = -1; public double HeldSince, HeldLast;
             public int LateDiffRun;
             public long LastLateOcc = -1;
             public readonly SortedDictionary<long, Res> Early = new SortedDictionary<long, Res>();
@@ -473,7 +489,9 @@ namespace KingmakerCoop
             }
             if (canWait && waitSeconds > 0)
             {
-                if (s.HeldOcc != occ) { s.HeldOcc = occ; s.HeldSince = now; }
+                // A hold whose site stopped asking for longer than the wait (the event went away and came back) starts afresh.
+                if (s.HeldOcc != occ || now - s.HeldLast > waitSeconds || now < s.HeldLast) { s.HeldOcc = occ; s.HeldSince = now; }
+                s.HeldLast = now;
                 if (now - s.HeldSince < waitSeconds) { c.Held++; return new DecisionAnswer { Verdict = DecisionVerdict.Hold, Occ = occ }; }
                 c.TimedOut++;
             }
@@ -482,6 +500,43 @@ namespace KingmakerCoop
             KeepOwn(s, occ, null, false);
             Say(domain, subject, occ, canWait ? "no host result after " + waitSeconds.ToString("0.#", CultureInfo.InvariantCulture) + " s: this copy rolls its own" : "no host result yet: this copy rolls its own");
             return new DecisionAnswer { Verdict = DecisionVerdict.RollOwn, Occ = occ, Why = canWait ? "waited" : "cannot wait" };
+        }
+
+        /// <summary>
+        /// This copy ran an event of a subject without asking (its feature switch is off): the occurrence is counted, and a
+        /// host result for it is dropped unused (counted as expired). No log line, no own roll kept.
+        /// </summary>
+        public void Pass(string domain, string subject)
+        {
+            Subj s = Get(domain, subject);
+            Res r;
+            if (s.Early.TryGetValue(s.Next, out r)) { s.Early.Remove(s.Next); Add(_waiting, domain, -1); Counters(domain).Expired++; }
+            s.Next++; s.HeldOcc = -1;
+        }
+
+        /// <summary>How many of this copy's next runs of a subject have their host result here, in a row (a skip ends the row).</summary>
+        public int ReadyFor(string domain, string subject)
+        {
+            Subj s;
+            if (!_s.TryGetValue(Decisions.TableKey(domain, subject), out s)) return 0;
+            int n = 0; Res r;
+            for (long o = s.Next; s.Early.TryGetValue(o, out r) && Usable(r) && !r.Skip; o++) n++;
+            return n;
+        }
+
+        /// <summary>
+        /// This copy loaded a save no epoch was announced for (not the host's save sent for loading): results waiting from
+        /// before and its own rolls belong to the world before, so they go (#429: cleared on load). Counts stay: there is
+        /// no table to take; the next save from the host brings one.
+        /// </summary>
+        public void LoadedUnannounced()
+        {
+            foreach (var s in _s.Values)
+            {
+                Add(_owns, s.Domain, -s.Own.Count); s.Own.Clear(); s.HeldOcc = -1; s.LateDiffRun = 0;
+                if (s.Early.Count == 0) continue;
+                Counters(s.Domain).Expired += s.Early.Count; Add(_waiting, s.Domain, -s.Early.Count); s.Early.Clear();
+            }
         }
 
         bool Usable(Res r) { return PendingEpoch < 0 || r.Epoch < PendingEpoch; }

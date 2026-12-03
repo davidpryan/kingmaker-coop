@@ -1,0 +1,33 @@
+# Scenario: repair-roster (switches "repairroster", "repairparty") - a companion the host has but the joined copy has
+#   only on its lost list (the game's ExCompanions, same unit id) is recruited on the joined copy in place with the
+#   game's own Recruit action (no story actions, no party screen), and the party list follows from the host's,
+#   without loading the host's save.
+# shortcuts: "story-break roster <member>" makes the member leave the story's way on the joined copy only (the game's
+#   own Unrecruit action, onto the lost list) and sends nothing, so story.roster and story.party differ.
+# Changes nothing on the host. On failure the joined copy loads the host's save, which also brings the member back.
+# Needs: a save out of combat with a companion in the party besides the main character (the early save: Linzi or
+#   Tartuccio). Without one, pick answers "skip: ..." and the rest is SKIPped. If the member is no companion the
+#   game's Unrecruit knows, story-break answers "fail: ..." (worth a look; try another member).
+# Passing: every step PASS. The joined copy's log has "Co-op: recruits corrected in place to the host's roster (the
+#   game's Recruit action, no story actions): <name>" and "Co-op: party corrected in place to the host's: ...".
+#   Neither copy logs "asked for a fresh save" / "Co-op: save ask". METRICS: storyfix.roster.done >= 1 and
+#   storyfix.roster.fallback 0 on the joined copy.
+# features: repairroster, repairparty
+C feature repairroster on
+C feature repairparty on
+C feature repairlevels on
+H pick gone Linzi|Tartuccio|any not-main
+C story-break roster {gone}
+C party-print
+retry 60 C storyfix-done roster
+retry 30 C storyfix-done party
+C storyfix-print
+H party-print
+C party-print
+expect-same party 3
+H log-unseen asked for a fresh save
+C log-unseen Co-op: save ask
+expect-instep 30
+always C feature repairroster off
+always C feature repairparty off
+always C feature repairlevels off

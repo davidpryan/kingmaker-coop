@@ -114,6 +114,11 @@ namespace KingmakerCoop
         bool ActionLeftToHost(Kingmaker.ElementsSystem.GameAction act)
         {
             if (act is Kingmaker.UnitLogic.Mechanics.Actions.ContextActionKnockdownTarget) return ProneKnockdownHooked && ProneLeftToHost();   // #266: ProneKnockdownPrefix
+            if (act is Kingmaker.UnitLogic.Mechanics.Actions.ContextActionKillTarget) return KillhostHooked && KillhostLeftToHost(act, false);   // #367: KillhostPrefix
+            var apply = act as Kingmaker.UnitLogic.Mechanics.Actions.ContextActionApplyBuff;   // #366: SavebuffApplyPrefix
+            if (apply != null) return SavebuffApplyHooked && SavebuffLeftToHost(apply, apply.ToCaster, false, false);
+            var remove = act as Kingmaker.UnitLogic.Mechanics.Actions.ContextActionRemoveBuff;   // #366: SavebuffRemovePrefix
+            if (remove != null) return SavebuffRemoveHooked && SavebuffLeftToHost(remove, remove.ToCaster, true, false);
             if (ScripttravelLeftToHost(act)) return true;   // #371: ScripttravelPrefix
             return act is Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnMonster && SpawnLeftToHost();
         }

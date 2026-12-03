@@ -2,6 +2,34 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-12-02 (18:20–19:30) — 0.9.1: eighteen pull requests merged; 0.9.0 confirmed in the game
+
+**Game run on 0.9.0** (`check90`, 201 passed, 1 failed): player 2's mod time in crowds of 46–158 units is now
+1.0–1.7 ms per frame (was 45–70 ms) and the worst frame 447 ms (was 6.9 s), so #435 is confirmed. `levelup-owner` 34/34,
+so experience matches (#432). `decide-epoch` 6/6, `confusion` 29/29, `script-roll` 15/15, `party-change` 30/30,
+`party-ask` 38/39 (a fixed party index in the script; and `log-seen` matched its own failure line, #495).
+
+**Owner decisions:** #378 the host fights with player 2's characters while player 2 is in a menu; #379 the host's
+turn-based setting wins; #445 a summon follows its summoner's owner; level-up stays applied at once with a check
+before the window opens (decided by the coordinator at the owner's request, on #430).
+
+**Merged into 0.9.1** (fake-game tests only): #462 load limits scale with measured loads (#397); #465 castfix level
+(#459); #461 camp jobs told to player 2 (#313); #478 party notices (#311); #464 player 2's own layout (#383, opt-in);
+#479 the host's turn-based setting wins (#379); host decisions steps 3–5 (#460 scripted rolls, #468 dialog checks
+opt-in, #486 pit with a 30 s wait, #450 item 1); #463 monster knowledge from the host (#384); #467 save-or-die kills
+left to the host (#367); #481 buffs from one-shot saves (#366, opt-in); #484 in-place repairs of story.party, roster
+and levels (opt-in); #488 partial saves (#25 step 2, opt-in); #489 deaths while paused, bot cleanup waits, joined
+copy's auto-pauses left to the host (#450, #217); #490 click-to-start measurement and smoother corrections of player
+2's own characters (#472, opt-in); #491 memory around loads, quiet loads (#424, opt-in); #473–#476 movement intent for
+host-run units (#452, opt-in `motion`).
+
+**Merge repairs by hand:** two method endings in `src/Main.cs`; the roundsave gate now reads RoundsaveHost, KillHost
+and SaveBuffHost together; one correction rule in `FeedbackSmooth` for own units (#472) and others (#452); doubled
+HookOwners and FileDefaults entries.
+
+Tests: merged tree, full suite (AGENTS.md command): 4739 ok, 0 failed; `tools/build-mcs.sh` ends `coretypes: ok`;
+stub build compiles; hook inventory 179/179 hooks, 47/47 rule hooks, 55/55 lookups.
+
 ## 2026-12-02 (17:10–18:30) — 0.9.0: frame cost, experience, and the first steps of the three designs
 
 **Game run on 0.8.9 first** (#450): confirmed in the game: confusion 27/27 (#428), script-roll 15/15 (#429),

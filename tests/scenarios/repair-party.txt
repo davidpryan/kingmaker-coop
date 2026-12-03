@@ -1,0 +1,30 @@
+# Scenario: repair-party (switch "repairparty") - a party difference that the state check finds is corrected on the
+#   joined copy in place from the host's party list (the game's own Player.ReInitPartyCharacters, as the party
+#   screen does), without loading the host's save.
+# shortcuts: "story-break party <member>" sends the member to the reserve on the joined copy only and sends nothing
+#   (Player.RemoveCompanion, as the party screen does), so story.party (and story.levels) differ until corrected.
+# Changes nothing on the host. On failure the joined copy loads the host's save, which also puts the party back.
+# Needs: a save out of combat with at least two in the party (the early save: the main character and Linzi or
+#   Tartuccio). Without a second member, pick answers "skip: ..." and the rest is SKIPped.
+# Passing: every step PASS. The joined copy's log has "Co-op: story state differs (story.levels,story.party); asking
+#   the host for the detail", then "Co-op: party corrected in place to the host's: ..." and "story corrected in place
+#   from the host's detail: story.levels, story.party" (story.levels has nothing left to do once the party is back).
+#   Neither copy logs "asked for a fresh save" / "Co-op: save ask". METRICS: storyfix.party.done >= 1,
+#   storyfix.party.fallback 0 on the joined copy.
+# features: repairparty
+C feature repairparty on
+C feature repairlevels on
+H pick out Linzi|Tartuccio|any not-main
+C party-print
+C story-break party {out}
+C party-print
+retry 60 C storyfix-done party
+C storyfix-print
+H party-print
+C party-print
+expect-same party 3
+H log-unseen asked for a fresh save
+C log-unseen Co-op: save ask
+expect-instep 30
+always C feature repairparty off
+always C feature repairlevels off

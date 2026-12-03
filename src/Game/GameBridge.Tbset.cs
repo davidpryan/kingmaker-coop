@@ -44,6 +44,8 @@ namespace KingmakerCoop
             if (option == null) return "fail: the game's settings are not there yet";
             bool was = option.CurrentValue;
             string combat = ", in turn-based combat " + (InTurnBasedCombat() ? "yes" : "no");
+            if (TbhostDecides)   // #379: on a joined copy the host's setting wins (put back on leaving); the button is refused the same way
+                return "ok: turn-based setting " + TurnsYesNo(was) + " (not changed: " + TbhostRule.RefuseLine + "; host " + (_tbHostSetting == null ? "not heard yet" : TurnsYesNo(_tbHostSetting.Value)) + ")" + combat;
             if (how == "restore" && _tbsetBefore == null) return "ok: turn-based setting " + TurnsYesNo(was) + " (tb-set has not changed it on this copy, nothing to put back)" + combat;
             bool target = how == "on" ? true : how == "off" ? false : how == "toggle" ? !was : _tbsetBefore.Value;
             if (how != "restore" && _tbsetBefore == null) _tbsetBefore = was;

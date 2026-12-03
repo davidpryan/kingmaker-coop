@@ -11,21 +11,21 @@ static class PitwireTest {
     static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
 
     public static int Run() {
-        try { Wire(); HostSteps(); Results(); Hold(); Switch(); Flow(12959); }
+        try { Wire(); HostSteps(); Results(); Hold(); Issue450(); Switch(); Flow(12959); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.PitHost, false); }
         Console.WriteLine(failed == 0 ? "PIT PASSED" : "PIT: " + failed + " FAILED");
         return failed;
     }
 
+    const string D = Decisions.Pit;
+    static string Ev(string unit) { return Pitwire.Subject(unit, Pitwire.Evade); }
+    static string Cl(string unit) { return Pitwire.Subject(unit, Pitwire.Climb); }
+    static void Feed(DecisionHost h, DecisionStore s, double now) { long e; List<DecisionItem> got; foreach (var m in h.Flush(now, int.MaxValue)) { Decisions.Decode(m, out e, out got); s.Arrive(e, got); } }
+
     static void Wire()
     {
-        string u, k; bool ok;
-        Check(Pitwire.Decode(Pitwire.Encode("wolf", Pitwire.Evade, true), out u, out k, out ok) && u == "wolf" && k == Pitwire.Evade && ok, "a made Reflex save goes through");
-        Check(Pitwire.Decode(Pitwire.Encode("wolf", Pitwire.Climb, false), out u, out k, out ok) && k == Pitwire.Climb && !ok, "a failed climb goes through");
-        Check(!Pitwire.Decode(Pitwire.Encode("", Pitwire.Evade, true), out u, out k, out ok) && !Pitwire.Decode(null, out u, out k, out ok), "no unit or no message: refused");
-        Check(!Pitwire.Decode(Pitwire.Encode("wolf", "jump", true), out u, out k, out ok), "an unknown kind: refused");
-        Check(!Pitwire.Decode(new Dictionary<string, string> { { "unit", "wolf" }, { "kind", "evade" }, { "ok", "yes" } }, out u, out k, out ok), "an 'ok' that is not 0 or 1: refused");
+        Check(Pitwire.Subject("wolf", Pitwire.Evade) == "wolf|evade" && Ev("wolf") != Cl("wolf") && Ev("wolf") != Ev("bear"), "a pit subject: the host's unit id and the kind");
     }
 
     static void HostSteps()
@@ -43,30 +43,68 @@ static class PitwireTest {
 
     static void Results()
     {
-        var r = new PitResults();
-        Check(r.Take("wolf", Pitwire.Evade, 10) == null, "nothing received: no answer (this copy rolls)");
-        r.Put("wolf", Pitwire.Evade, false, 10);
-        Check(r.Has("wolf", Pitwire.Evade, 10.5) && !r.Has("wolf", Pitwire.Climb, 10.5) && !r.Has("bear", Pitwire.Evade, 10.5), "kept per unit and kind");
-        Check(r.Take("wolf", Pitwire.Evade, 11) == false && r.Take("wolf", Pitwire.Evade, 11) == null && r.Used == 1, "the host's answer is used once");
-        r.Put("wolf", Pitwire.Climb, true, 20);
-        Check(r.Take("wolf", Pitwire.Climb, 20 + Pitwire.KeepSeconds + 1) == null && r.Expired == 1, "an answer nobody asked for within " + Pitwire.KeepSeconds + " s is dropped (old news)");
-        r.Put("", Pitwire.Evade, true, 30); r.Put("x", null, true, 30);
-        Check(r.Received == 2, "no unit or no kind: not kept");
-        r.Put("bear", Pitwire.Evade, true, 40); r.Forget();
-        Check(!r.Has("bear", Pitwire.Evade, 40), "Forget drops everything");
+        var h = new DecisionHost(); var r = new DecisionStore();
+        var none = r.Ask(D, Ev("wolf"), false, 0, 10);
+        Check(none.Verdict == DecisionVerdict.RollOwn, "nothing received and no wait: this copy rolls");
+        h.Count(D, Ev("wolf"));   // the host's run of that save (counted, as when its result is lost)
+        h.Decide(D, Ev("wolf"), "1", 11); h.Decide(D, Ev("wolf"), "0", 11); h.Decide(D, Cl("wolf"), "1", 11);
+        Feed(h, r, 11);
+        Check(r.ReadyFor(D, Ev("wolf")) == 2 && r.ReadyFor(D, Cl("wolf")) == 1 && r.ReadyFor(D, Ev("bear")) == 0, "kept per unit and kind, and two saves of one creature are two results (the one slot that was overwritten is gone)");
+        var a = r.Ask(D, Ev("wolf"), true, Pitwire.WaitSeconds, 12); var b = r.Ask(D, Ev("wolf"), true, Pitwire.WaitSeconds, 12);
+        Check(a.Value == "1" && b.Value == "0" && r.Counters(D).Used == 2, "each save takes its own result, used once");
+        var c = r.Ask(D, Cl("wolf"), false, 0, 12);
+        Check(c.Verdict == DecisionVerdict.Use && c.Value == "1" && r.ReadyFor(D, Cl("wolf")) == 0, "a climb is taken once when it is there");
     }
 
     static void Hold()
     {
-        var r = new PitResults();
-        Check(r.HoldEvade("wolf", 100) && r.HoldEvade("wolf", 101) && r.HoldEvade("wolf", 100 + Pitwire.WaitSeconds - 0.1), "no host result yet: the creature waits at the pit's edge");
-        Check(!r.HoldEvade("wolf", 100 + Pitwire.WaitSeconds + 0.1) && r.TimedOut == 1, "after " + Pitwire.WaitSeconds + " s it is let go once (this copy rolls) and counted");
-        Check(r.HoldEvade("wolf", 200), "a later entry waits again");
-        r.Put("wolf", Pitwire.Evade, true, 200.4);
-        Check(!r.HoldEvade("wolf", 200.5) && r.Take("wolf", Pitwire.Evade, 200.5) == true && r.TimedOut == 1, "the host's result came: let go, and the save answers with it");
-        r.Put("bear", Pitwire.Evade, false, 300);
-        Check(!r.HoldEvade("bear", 300.1), "a result that came before the creature reached the step: not held at all");
-        Check(!r.HoldEvade("", 1) && !r.HoldEvade(null, 1), "no id: never held");
+        var h = new DecisionHost(); var r = new DecisionStore();
+        bool held = true;
+        for (double t = 100; t < 100 + Pitwire.WaitSeconds - 0.05; t += 0.05) held &= r.Ask(D, Ev("wolf"), true, Pitwire.WaitSeconds, t).Verdict == DecisionVerdict.Hold;
+        Check(held, "no host result yet: the creature waits at the pit's edge for up to " + Pitwire.WaitSeconds + " s");
+        var after = r.Ask(D, Ev("wolf"), true, Pitwire.WaitSeconds, 100 + Pitwire.WaitSeconds + 0.01);
+        Check(after.Verdict == DecisionVerdict.RollOwn && after.Why == "waited" && r.Counters(D).TimedOut == 1, "after the wait it is let go once (this copy rolls) and counted");
+        r.Own(D, Ev("wolf"), after.Occ, "0");
+        h.Decide(D, Ev("wolf"), "1", 140); Feed(h, r, 140);
+        Check(r.Counters(D).LateDiffers == 1 && r.ReadyFor(D, Ev("wolf")) == 0, "the host's result after that is compared and dropped, never kept for the creature's next save");
+        Check(r.Ask(D, Ev("wolf"), true, Pitwire.WaitSeconds, 200).Verdict == DecisionVerdict.Hold, "the next save of that creature waits again");
+        Check(r.Ask(D, Ev("bear"), true, Pitwire.WaitSeconds, 300).Verdict == DecisionVerdict.Hold && r.Ask(D, Ev("bear"), true, Pitwire.WaitSeconds, 300 + Pitwire.WaitSeconds + 5).Verdict == DecisionVerdict.Hold,
+            "a creature that left the edge and came back after longer than the wait waits afresh (no old timer)");
+    }
+
+    /// <summary>
+    /// #450 item 1 (game run 2026-12-02, 0.8.9): three creatures reached the pit's edge on the joined copy before the
+    /// host's Reflex results came; the old 3 s wait ran out, the joined copy rolled its own three times and put a
+    /// character in the pit that the host did not ("received 3, used 2, held past the wait 3, own Reflex rolls 3").
+    /// Required: a result that comes late must not let the joined copy decide by itself.
+    /// </summary>
+    static void Issue450()
+    {
+        string[] units = { "este", "kobold-1", "kobold-2" };
+        double[] hostAt = { 4.0, 5.5, 8.0 };   // the host's creatures reach the edge 4 to 8 s after the joined copy's
+        foreach (double wait in new[] { 3.0, Pitwire.WaitSeconds })
+        {
+            var h = new DecisionHost(); var r = new DecisionStore();
+            var hostSays = new Dictionary<string, string> { { "este", "1" }, { "kobold-1", "0" }, { "kobold-2", "0" } };
+            var decided = new Dictionary<string, string>(); int own = 0;
+            for (double t = 0; t < 40; t += 0.05)
+            {
+                for (int i = 0; i < units.Length; i++) if (Math.Abs(t - hostAt[i]) < 0.025) h.Decide(D, Ev(units[i]), hostSays[units[i]], t);
+                Feed(h, r, t + 0.1);   // a link of 0.1 s
+                foreach (string u in units)
+                {
+                    if (decided.ContainsKey(u)) continue;
+                    var a = r.Ask(D, Ev(u), true, wait, t);
+                    if (a.Verdict == DecisionVerdict.Hold) continue;
+                    if (a.Verdict == DecisionVerdict.Use) decided[u] = a.Value;
+                    else { own++; decided[u] = "1"; r.Own(D, Ev(u), a.Occ, "own"); }   // the own roll: this copy decided by itself
+                }
+            }
+            for (double t = 40; t < 41; t += 0.05) Feed(h, r, t);
+            bool same = units.All(u => decided.ContainsKey(u) && decided[u] == hostSays[u]);
+            if (wait < 4) Check(own == 3 && !same && r.Counters(D).LateSame + r.Counters(D).LateDiffers == 3, "#450 reproduced with the old 3 s wait: all three roll their own and the host's results come late (own " + own + ", " + r.Counters(D).Report() + ")");
+            else Check(own == 0 && same && r.Counters(D).Used == 3 && r.Counters(D).LateSame + r.Counters(D).LateDiffers == 0, "#450: with a " + Pitwire.WaitSeconds + " s wait the late results are used for their own saves; the joined copy decides none by itself (own " + own + ", used " + r.Counters(D).Used + ")");
+        }
     }
 
     static void Switch()
@@ -85,10 +123,10 @@ static class PitwireTest {
         {
             host.StartHost(port, "Hosty"); c.Join("127.0.0.1", port, "Cleo");
             Until(() => c.Welcomed, 20, host, c);
-            host.SendGame(Pitwire.Topic, Pitwire.Encode("wolf", Pitwire.Evade, false));
-            Until(() => cg.GameMessages.Any(m => m.Contains(Pitwire.Topic)), 10, host, c);
-            string got = cg.GameMessages.FirstOrDefault(m => m.Contains(Pitwire.Topic));
-            Check(got != null && got.Contains("unit=wolf") && got.Contains("kind=evade") && got.Contains("ok=0"), "the host's roll reaches the joined copy as a game message (" + (got ?? "none") + ")");
+            host.DecideHost.Decide(D, Ev("wolf"), "0", 0);
+            Until(() => c.DecideStore.Waiting(D) == 1, 10, host, c);
+            var got = c.DecideStore.Ask(D, Ev("wolf"), true, Pitwire.WaitSeconds, 0);
+            Check(got.Verdict == DecisionVerdict.Use && got.Value == "0", "the host's Reflex result reaches the joined copy on the decision channel and answers its creature's save");
         }
         finally { c.Stop(); host.Stop(); }
     }

@@ -22,9 +22,15 @@ namespace UnityEngine {
         public static GUILayoutOption Width(float w) { return null; }
         public static bool Toggle(bool v, string t, params GUILayoutOption[] o) { return v; } }
     public static class Application { public static string persistentDataPath; public static string version; public static string unityVersion; public static bool runInBackground; public static string consoleLogPath; public static string companyName; public static string productName; public static event Action quitting; static void NoWarn() { quitting(); } }
-    public static class SystemInfo { public static string operatingSystem; }
+    public static class SystemInfo { public static string operatingSystem; public static int systemMemorySize; }
     public static class GUIUtility { public static string systemCopyBuffer; }
     public static class Time { public static float unscaledDeltaTime; public static float realtimeSinceStartup; public static int frameCount; }
+}
+namespace UnityEngine.Profiling {
+    // #424: as in UnityEngine.CoreModule.dll of 2.1.7b (checked by reflection); what they return in a release player is a guess.
+    public static class Profiler {
+        public static long GetTotalAllocatedMemoryLong() { return 0; } public static long GetTotalReservedMemoryLong() { return 0; }
+        public static long GetMonoHeapSizeLong() { return 0; } public static long GetMonoUsedSizeLong() { return 0; } }
 }
 namespace UnityModManagerNet {
     [AttributeUsage(AttributeTargets.Class)] public class EnableReloadingAttribute : Attribute { }
@@ -49,7 +55,7 @@ namespace Kingmaker {
     public class TimeController { public TimeSpan GameTime; }
     public class GameState { public IEnumerable<UnitEntityData> Units; }
     public class UnitReference { public UnitEntityData Value; }
-    public class Player { public bool SpendMoney(long amount) { return true; } public List<UnitEntityData> AllCharacters; public int Chapter; public Kingmaker.AreaLogic.QuestSystem.QuestBook QuestBook; public Kingmaker.AreaLogic.QuestSystem.UnlockableFlagsManager UnlockableFlags; public Kingmaker.Items.ItemsCollection SharedStash; public IEnumerable<UnitEntityData> ControllableCharacters; public long Money; public UnitReference MainCharacter; public Kingmaker.Items.ItemsCollection Inventory; public bool IsInCombat;
+    public class Player { public bool SpendMoney(long amount) { return true; } public List<UnitEntityData> AllCharacters; public List<UnitEntityData> Party; public int Chapter; public Kingmaker.AreaLogic.QuestSystem.QuestBook QuestBook; public Kingmaker.AreaLogic.QuestSystem.UnlockableFlagsManager UnlockableFlags; public Kingmaker.Items.ItemsCollection SharedStash; public IEnumerable<UnitEntityData> ControllableCharacters; public long Money; public UnitReference MainCharacter; public Kingmaker.Items.ItemsCollection Inventory; public bool IsInCombat;
         public void GainMoney(long n) { } public void GainPartyExperience(int n) { } }
 }
 namespace Kingmaker.Blueprints { public class BlueprintUnlockableFlag : BlueprintScriptableObject { } public class BlueprintScriptableObject : UnityEngine.Object { public string AssetGuid; }
@@ -127,7 +133,7 @@ namespace Kingmaker.UnitLogic.Abilities {
 }
 namespace Kingmaker.UnitLogic.Commands.Base {
     using Kingmaker.EntitySystem.Entities; using Kingmaker.Utility;
-    public class UnitCommand { public TargetWrapper Target; public UnitEntityData TargetUnit; public float ApproachRadius; }
+    public class UnitCommand { public TargetWrapper Target; public UnitEntityData TargetUnit; public float ApproachRadius; public bool IsStarted { get; set; } public bool IsFinished { get; set; } }   // IsStarted/IsFinished: read from the 2.1.7b library (#472)
 }
 namespace Kingmaker.UnitLogic.Commands {
     using Kingmaker.UnitLogic.Commands.Base; using Kingmaker.EntitySystem.Entities; using Kingmaker.UnitLogic.Abilities; using Kingmaker.Utility;

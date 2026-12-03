@@ -41,10 +41,15 @@ namespace KingmakerCoop
     ///          phase [expected]: the session's phases (thread "phases"); with a phase name it fails unless this copy
     ///          (a client) or every player as the host sees them (the host; Hosting/HostLoading: the host itself) is in it.
     ///          save-parts: the last save handoff's breakdown by zip entry (#25; the host; always "ok:").
+    ///          save-delta [parts|whole]: #25 step 2's counters (switch "savedelta"); "parts" fails unless the last save
+    ///          went (host) or came (joined copy) as changed parts, "whole" unless it went or came whole; "skip:" while
+    ///          the switch is off on this copy.
     ///          cleanup [fight] (#427, host): kills what the bot spawned and enemies still fighting, ends the fight, clears
     ///          the death's door marks the bot made and gives every party member back to its owner at the steps' start
     ///          ("fight": only the kills and the end of the fight). Every scenario that spawns, downs or assigns ends
     ///          with "always H cleanup". pick ... not-main passes over the main character while another member fits.
+    ///          #450: a cleanup that killed something answers only after the deaths are applied and sent (at least 2 s,
+    ///          at most 15 s); a paused game is unpaused for that time and paused again.
     /// #427: the result file's first line names both copies' mod version and protocol. The client's "ready" carries its
     /// build; the host refuses the run (one FAIL line "run refused: ...") when a copy runs an older DLL than the one on
     /// disk (the mod was not reloaded) or the two copies run different builds.
@@ -325,7 +330,7 @@ namespace KingmakerCoop
                         _loadAsked = true;
                         Say("at the main menu: " + _game.LoadLatestCoopSave());
                     }
-                    if (inPhase > 300) { Say("gave up waiting to be in a game"); Finish(false); }
+                    if (inPhase > HoldLimit(300)) { Say("gave up waiting to be in a game after " + HoldLimit(300).ToString("0") + " s"); Finish(false); }   // #397
                     break;
 
                 case "host":
@@ -385,6 +390,11 @@ namespace KingmakerCoop
         bool _saidRefused; float _saidHeldAt = -1000;
         /// <summary>#252: how long the steps wait for the host's own loading screen before the run fails (bot seconds).</summary>
         public static float HostLoadingHoldSeconds = 300f;
+        /// <summary>How long the steps wait for a save handoff or a loading player before going on (bot seconds), before scaling.</summary>
+        public const float BusyHoldSeconds = 240f;
+        /// <summary>#397: a hold limit scaled like the session's loading limits (twice the longest recent load on either
+        /// copy, never below the fixed value, at most Loadlimit.Ceiling).</summary>
+        float HoldLimit(float floor) { try { return (float)_session.Loads.Scale(floor); } catch (Exception) { return floor; } }
         float _hostOutSince = -1, _lastStepsTick;
 
         void HostSteps()
@@ -447,8 +457,9 @@ namespace KingmakerCoop
             }
             else
             {
-                if (_hostOutSince < 0) { _hostOutSince = _clock; Say("holding step " + _step + " (at most " + HostLoadingHoldSeconds.ToString("0") + " s): the host is loading or out of the game"); }
-                if (_clock - _lastInGame > HostLoadingHoldSeconds) { Record(false, "the host has been out of the game for " + HostLoadingHoldSeconds.ToString("0") + " s before step " + _step); Finish(false); return; }
+                float hostHold = HoldLimit(HostLoadingHoldSeconds);   // #397
+                if (_hostOutSince < 0) { _hostOutSince = _clock; Say("holding step " + _step + " (at most " + hostHold.ToString("0") + " s): the host is loading or out of the game"); }
+                if (_clock - _lastInGame > hostHold) { Record(false, "the host has been out of the game for " + hostHold.ToString("0") + " s before step " + _step); Finish(false); return; }
                 if (sinceLastSteps > 0 && sinceLastSteps < 5) { _nextAt += sinceLastSteps; if (_retryStep == _step) _retryUntil += sinceLastSteps; }
                 return;
             }
@@ -462,10 +473,11 @@ namespace KingmakerCoop
             bool refused = _session.HandoffRefusedSeconds >= SaveRefusedGraceSeconds && !_session.AnyPlayerBusyLoading;
             if (!refused) _saidRefused = false;
             else if (!_saidRefused) { _saidRefused = true; Say("a save for the others is due but the host's game will not save now (fight, conversation or cutscene); the steps go on without waiting for it"); }
-            if (!refused && (_session.HandoffPending || _session.AnyPlayerBusyLoading) && _clock - _busySince < 240)
+            float busyHold = HoldLimit(BusyHoldSeconds);   // #397
+            if (!refused && (_session.HandoffPending || _session.AnyPlayerBusyLoading) && _clock - _busySince < busyHold)
             {
                 _quietSince = _clock;
-                if (_clock - _busySince > 20 && _clock - _saidHeldAt > 60) { _saidHeldAt = _clock; Say("holding step " + _step + " (at most 240 s): " + (_session.AnyPlayerBusyLoading ? "a player is joining, getting a save or loading" : "a save for the others is being made, sent or loaded") + "; " + _session.PhaseSummary()); }
+                if (_clock - _busySince > 20 && _clock - _saidHeldAt > 60) { _saidHeldAt = _clock; Say("holding step " + _step + " (at most " + busyHold.ToString("0") + " s): " + (_session.AnyPlayerBusyLoading ? "a player is joining, getting a save or loading" : "a save for the others is being made, sent or loaded") + "; " + _session.PhaseSummary()); }
                 return;
             }
             if (_clock - _quietSince < 3) return;
@@ -587,6 +599,7 @@ namespace KingmakerCoop
                     _step++; _nextAt = _clock;
                     return;
                 }
+                if (_stepHeld) { _stepHeld = false; _nextAt = _clock + 0.25f; return; }   // #450: the action is not done yet (cleanup letting deaths settle)
                 if (RetryAgain(retry, result)) return;
                 _lastH = result;
                 if (IsSkip(result)) RecordSkip(line + " -> " + result, SkipReason(result));
@@ -655,6 +668,8 @@ namespace KingmakerCoop
             bool fightOnly;
             string bad = Botcleanup.ParseWords(w, out fightOnly);
             if (bad != null) return bad;
+            if (_settle != null && _settle.Step == _step) return CleanupSettle();
+            _settle = null;
             string game;
             try { game = _game.BotAction(fightOnly ? new[] { "bot-cleanup", "fight" } : new[] { "bot-cleanup" }, _session); }
             catch (Exception ex) { game = "fail: " + ex.GetType().Name + ": " + ex.Message; }
@@ -672,7 +687,45 @@ namespace KingmakerCoop
                     names.Add((slot != null ? slot.Name : kv.Key) + " to " + _session.PlayerName(kv.Value));
                 }
             }
-            return Botcleanup.Answer(game, given, names, fightOnly);
+            string answer = Botcleanup.Answer(game, given, names, fightOnly);
+            if (Botcleanup.Killed(game) <= 0 || _session.Mode != SessionMode.Host) return answer;
+            // #450: the host's game applies the deaths on its next unpaused tick and the joined copy follows two
+            // corrections later. A cleanup made while paused (deaths-door) left the joined copy with a living enemy in a
+            // fight. Let the game run until the deaths are applied and sent, then pause it again if it was paused.
+            _settle = new CleanupWait { Step = _step, Answer = answer, Since = _clock, WasPaused = GamePaused };
+            if (_settle.WasPaused) { GamePaused = false; Say("cleanup: unpausing while the deaths are applied and sent"); }
+            _stepHeld = true;
+            return "";
+        }
+
+        sealed class CleanupWait { public int Step; public string Answer; public float Since; public bool WasPaused; }
+        /// <summary>#450: the game's pause, through the session's game interface (false and unchanged when it has none).</summary>
+        bool GamePaused
+        {
+            get { var g = _game as IGame; return g != null && g.Paused; }
+            set { var g = _game as IGame; if (g != null && g.Paused != value) g.Paused = value; }
+        }
+        CleanupWait _settle;   // #450: a cleanup letting its kills settle
+        bool _stepHeld;        // #450: the H action is not done yet; the same step runs again shortly
+
+        /// <summary>#450: one look while the cleanup lets the game run; the step's answer when done.</summary>
+        string CleanupSettle()
+        {
+            string waitingAnswer;
+            try { waitingAnswer = _game.BotAction(new[] { "bot-cleanup-waiting" }, _session); }
+            catch (Exception ex) { waitingAnswer = "fail: " + ex.Message; }
+            bool failed;
+            string note = Botcleanup.Settle(_clock - _settle.Since, Botcleanup.Waiting(waitingAnswer), _settle.WasPaused, out failed);
+            if (note == null)
+            {
+                if (_settle.WasPaused && GamePaused) GamePaused = false;   // paused again meanwhile: the deaths still need a tick
+                _stepHeld = true;
+                return "";
+            }
+            if (_settle.WasPaused) GamePaused = true;
+            string answer = Botcleanup.WithSettle(_settle.Answer, note, failed);
+            _settle = null;
+            return answer;
         }
 
         /// <summary>
@@ -892,7 +945,7 @@ namespace KingmakerCoop
                     Say("step " + _rejoinStep + ": rejoined");
                     _rejoinStep = null; _phaseSince = _clock;
                 }
-                else if (_clock - _rejoinAt > 300) { Say("could not rejoin in five minutes"); _rejoinStep = null; Finish(false); }
+                else if (_clock - _rejoinAt > HoldLimit(300)) { Say("could not rejoin in " + HoldLimit(300).ToString("0") + " s"); _rejoinStep = null; Finish(false); }   // #397
                 return;
             }
 
@@ -1027,15 +1080,31 @@ namespace KingmakerCoop
         /// </summary>
         public static string SavePartsAction(string[] w, Session session)
         {
+            if (w != null && w.Length > 0 && w[0] == "save-delta") return SaveDeltaAction(w, session);
             if (w == null || w.Length == 0 || w[0] != "save-parts") return null;
             if (session.Mode != SessionMode.Host) return "ok: only the host measures the saves it sends";
             return "ok: " + (session.LastSaveParts == "" ? "no save sent in this session yet" : session.LastSaveParts);
+        }
+
+        /// <summary>Bot action "save-delta [parts|whole]" (#25 step 2), on either copy: the counters of the changed-parts handoff.</summary>
+        public static string SaveDeltaAction(string[] w, Session session)
+        {
+            if (session.Mode == SessionMode.Offline) return "skip: not in a session";
+            if (!FeatureSwitches.On(FeatureSwitches.SaveParts)) return "skip: switch savedelta is off on this copy";
+            string report = session.PartsReport();
+            if (w.Length < 2) return "ok: " + report;
+            if (w[1] != "parts" && w[1] != "whole") return "fail: save-delta takes 'parts' or 'whole', not '" + w[1] + "'";
+            bool parts = session.Mode == SessionMode.Host ? session.LastPartsNote.StartsWith("parts:", StringComparison.Ordinal) : session.LastReceivedAsParts;
+            if (session.Mode == SessionMode.Host && session.LastPartsNote == "") return "fail: no save sent with the switch on yet; " + report;
+            if (session.Mode != SessionMode.Host && session.PartsRebuilt + session.PartsRebuildMisses == 0 && w[1] == "parts") return "fail: no save came as parts yet; " + report;
+            return (parts == (w[1] == "parts") ? "ok: " : "fail: expected the last save " + w[1] + "; ") + report;
         }
 
         // ---------------------------------------------------------------- end
 
         void Finish(bool completed)
         {
+            if (_settle != null) { if (_settle.WasPaused) GamePaused = true; _settle = null; _stepHeld = false; }   // #450: a run ended during a cleanup's wait leaves the pause as it found it
             string summary = "run " + _runId + (completed ? " finished" : " stopped early") + ": " + _passed + " passed, " + _failed + " failed" + (_skipped > 0 ? ", " + _skipped + " skipped" : "");
             bool soakRun = _soakPlan != null;   // thread "soak": its own result file
             if (_role == Role.Host)
@@ -1155,6 +1224,7 @@ namespace KingmakerCoop
             foreach (var kv in _session.SaveAsks.Counts()) m["saveask." + kv.Key] = kv.Value;
             m["story.repairs.asked"] = _session.StoryRepairsAsked;
             m["story.repairs.applied"] = _session.StoryRepairsApplied;
+            foreach (var kv in _session.StoryFixes.Metrics()) m[kv.Key] = kv.Value;   // storyfix.<key>.tried|done|fallback
             m["catchup.asked"] = _session.CatchUpsAsked;
             m["catchup.applied"] = _session.CatchUpsApplied;
             m["catchup.fallback"] = _session.CatchUpFallbacks;

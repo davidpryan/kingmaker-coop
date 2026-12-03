@@ -176,6 +176,7 @@ namespace KingmakerCoop
             bool allowed = session.OnLocalCommand(HostId(unit), described, isParty && !forcedByConfusion);
             TraceOrder(unit, Orderorigin.Typed(cmd.GetType().Name, originTag), session.LastVerdict, isParty, allowed, described != null);
             BlackboxOrder(HostId(unit), cmd.GetType().Name, session.LastVerdict, isParty, allowed, originTag);   // thread "blackbox"
+            ClickfeelBegin(session, unit, cmd, described, isParty && !forcedByConfusion, allowed);   // #472: click-to-start delay of this player's own orders
             if (!allowed) LocalRefuseOrder(HostId(unit), unit.CharacterName, unit, isParty && !forcedByConfusion, session.LastVerdict);   // thread "localrefuse" (#38): silent for a forced order
             return allowed;
         }
@@ -223,6 +224,7 @@ namespace KingmakerCoop
             _fc = Framecost.Begin();   // thread "framecost": each part's time is one lap (src/Game/GameBridge.Framecost.cs)
             OrderScopes.FrameStart();   // design #436 step 2: no order scope outlives its frame
             LogfileTick();   // thread "logfile" (#153): buffered log lines reach the disk within a second
+            LoadmemTick();   // #424
             LeaveTick(); Framecost.Lap(FcLeave, ref _fc);
             PrecheckTick(); Framecost.Lap(FcPrecheck, ref _fc);
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
@@ -237,9 +239,13 @@ namespace KingmakerCoop
             try { AbilTick(session); } catch (Exception ex) { Once("abil-tick", "Co-op: ability damage is not sent or set: " + ex.Message); }   // thread "abil" (#219)
             try { MaptravelTick(session); } catch (Exception ex) { Once("maptravel-tick", "Co-op: world-map travel notices failed: " + ex.Message); }   // thread "maptravel" (#149)
             try { CampnoteTick(session); } catch (Exception ex) { Once("campnote-tick", "Co-op: camp notices failed: " + ex.Message); }   // thread "campnote" (#212)
+            try { PartywatchTick(session); } catch (Exception ex) { Once("partywatch-tick", "Co-op: party change notices failed: " + ex.Message); }   // #311
+            try { OwnlayoutTick(session); } catch (Exception ex) { Once("ownlayout-tick", "Co-op: own action bar layout is not put back: " + ex.Message); }   // #383
             try { CampunitsTick(); } catch (Exception ex) { Once("campunits-tick", "Co-op: making the host's camp attackers failed: " + ex.Message); }   // thread "campunits" (#211)
             try { ScriptunitsTick(); } catch (Exception ex) { Once("scriptunits-tick", "Co-op: pairing or making the host's units from scripts failed: " + ex.Message); }   // thread "scriptunits" (#389)
             try { EncounterTick(); } catch (Exception ex) { Once("encounter-tick", "Co-op: following the host into a world-map encounter failed: " + ex.Message); }   // thread "encounter" (#210)
+            try { InspectTick(session); } catch (Exception ex) { Once("inspect-tick", "Co-op: monster knowledge is not sent or taken from the host: " + ex.Message); }   // issue #384
+            SavebuffTick();   // issue #366: the save-branch depth is 0 between frames
             try { ProneTick(session); } catch (Exception ex) { Once("prone-tick", "Co-op: who is prone is not copied from the host: " + ex.Message); }   // part "prone" (#266)
             try { MirrorTick(session); } catch (Exception ex) { Once("mirror-tick", "Co-op: mirror images are not copied from the host: " + ex.Message); }   // part "mirror" (#267)
             try { WeatherTick(session); } catch (Exception ex) { Once("weather-tick", "Co-op: weather is not copied from the host: " + ex.Message); }   // thread "weather" (#213)
@@ -294,6 +300,7 @@ namespace KingmakerCoop
             try { ItemstateTick(dt); } catch (Exception ex) { Once("itemstate-tick", "Co-op: item state watcher failed: " + ex.Message); } Framecost.Lap(FcItemstate, ref _fc);
             try { StatehashTick(dt, session); } catch (Exception ex) { Once("statehash-tick", "Co-op: state hash failed (report only, nothing changed): " + ex.Message); } Framecost.Lap(FcStatehash, ref _fc);
 #endif
+            try { ClickfeelTick(session); } catch (Exception ex) { Once("clickfeel-tick", "Co-op: click-to-start measurement failed: " + ex.Message); }   // #472
             try { FeedbackTick(dt, session); } catch (Exception ex) { FeedbackSay("tick", "Co-op: position smoothing failed: " + ex.Message); } Framecost.Lap(FcFeedback, ref _fc);
             // Steps the host sent are only for a joined client: after Stop (or as host) they must not touch the game.
             if (session.Mode != SessionMode.Client) { _dialogSteps.Clear(); _hostChecks.Clear(); ScriptForget(); }
@@ -759,6 +766,7 @@ namespace KingmakerCoop
                 result.Add(snap);
             }
             FeedbackAddVelocities(result);
+            MotionAddIntents(result, party);   // thread "motion" (#452): host-run units' move intent, switch on
             BuffparamsFlush();   // #366: the caster level, DC and spell level of the buffs listed above
             return result;
         }
@@ -840,8 +848,9 @@ namespace KingmakerCoop
                     continue;
                 }
 
+                MotionApply(unit, s, local);   // thread "motion" (#452): walk a host-run unit by the host's intent (switch motion)
                 var hostPos = new Vector3(s.X, s.Y, s.Z);
-                float tolerance = PositionToleranceFor(unit, s.UnitId);
+                float tolerance = ClickfeelTolerance(unit, s, PositionToleranceFor(unit, s.UnitId));   // #472: own units: host position noted; wider while the host still walks it (switch clickfeel)
                 if (!FeedbackSmooth(unit, s, hostPos, tolerance) && (unit.Position - hostPos).magnitude > tolerance && Guard.Allow("pos.teleport", s.UnitId))
                 {
                     // Same two lines the game's own teleport effects use.
@@ -849,6 +858,7 @@ namespace KingmakerCoop
                     SeenNoteOwnMoved(unit, unit.Position, hostPos);
                     unit.Position = hostPos;
                     _snapPos++;
+                    ClickfeelJumped(s.UnitId);   // #472
                 }
 
                 // The host's hit points are the truth: this machine no longer applies damage or healing itself.
@@ -873,8 +883,17 @@ namespace KingmakerCoop
                         unit.GiveExperienceOnDeath = false;
                         if (s.FinallyDead || !unit.IsPlayerFaction) Kingmaker.Designers.GameHelper.KillUnit(unit, null, false);
                         else unit.Descriptor.State.MarkedForDeath = true;
+                        // #450: both of those are settled on the game's next unpaused tick. While paused (a kill the host
+                        // made paused, or the host's auto-pause came first) the unit would stand and fight on here until
+                        // someone unpauses: dead now, as the host has it; the tick still runs the game's death.
+                        bool now = Pausedeath.DeadNow(FeatureSwitches.On(FeatureSwitches.PauseDeath), Game.Instance.IsPaused, unit.IsPlayerFaction);
+                        if (now)
+                        {
+                            unit.Descriptor.State.LifeState = UnitLifeState.Dead;
+                            if (unit.IsInCombat) unit.LeaveCombat();
+                        }
                         _snapDeaths++;
-                        Log("Killed " + unit.CharacterName + " to match the host (dead there" + (s.FinallyDead ? " for good" : "") + ", alive here)");
+                        Log("Killed " + unit.CharacterName + " to match the host (dead there" + (s.FinallyDead ? " for good" : "") + ", alive here" + (now ? "; set dead at once: the game is paused" : "") + ")");
                     }
                     else stillPending.Add(key);
                     continue;
@@ -1736,6 +1755,7 @@ namespace KingmakerCoop
         {
             if (!Mirroring || Session.Mode != SessionMode.Client || check == null) return;
             if (Game.Instance.CurrentMode != GameModeType.Dialog) { ScriptBeforeSkillCheck(check); return; }   // thread "scriptroll" (#376)
+            if (DlgDecideBefore(check)) return;   // #433 step 4, switch "dlgdecide"
             if (_hostChecks.Count == 0) return;
             check.EnsureSuccess = _hostChecks.Dequeue();
             ChecksForced++;
@@ -1747,7 +1767,9 @@ namespace KingmakerCoop
         {
             if (!Mirroring || check == null) return;
             if (Game.Instance.CurrentMode != GameModeType.Dialog) { ScriptAfterSkillCheck(check); return; }   // thread "scriptroll" (#376): host and joined copy
+            if (Session.Mode == SessionMode.Client) { DlgDecideAfterClient(check); return; }   // #433 step 4
             if (Session.Mode != SessionMode.Host) return;
+            if (DlgDecideAfterHost(check)) return;   // #433 step 4, switch "dlgdecide"
             ChecksSent++;
             Log("Skill check " + check.StatType + " in the conversation " + (check.IsPassed ? "passed" : "failed") + "; telling the others");
             Session.SendGame("dialog.check", new Dictionary<string, string> { { "passed", check.IsPassed ? "1" : "0" }, { "stat", check.StatType.ToString() } });
@@ -1791,6 +1813,7 @@ namespace KingmakerCoop
             if (HostlistMessage(topic, v, fromPlayer)) return;   // thread "hostlist" (#388)
             if (ScriptMessage(topic, v, fromPlayer)) return;   // thread "scriptroll" (#376, #387, #370)
             if (CopyitemMessage(topic, v, fromPlayer)) return;   // thread "copyitem" (#90)
+            if (InspectMessage(topic, v, fromPlayer)) return;   // issue #384
             if (ProneMessage(topic, v, fromPlayer)) return;   // part "prone" (#266)
             if (MirrorMessage(topic, v, fromPlayer)) return;   // part "mirror" (#267)
             if (WeatherMessage(topic, v, fromPlayer)) return;   // thread "weather" (#213)
@@ -2145,6 +2168,8 @@ namespace KingmakerCoop
             else if (Session.Mode == SessionMode.Host)
             {
                 v["ok"] = "1";
+                _planBook.Record(unit.Unit.UniqueId, plan.Level, _commitDropsPlans, json);   // story.levels repair (src/Storyfix.cs)
+                if (_storyfixHoldLevelUp) { _storyfixHoldLevelUp = false; Log("Bot: level-up of " + unit.CharacterName + " to " + plan.Level + " here; not sent (story-break levels)"); return; }
                 Log("Level-up of " + unit.CharacterName + " to " + plan.Level + " here; telling the others");
                 Session.SendGame("levelup.done", v);
             }
@@ -2172,6 +2197,7 @@ namespace KingmakerCoop
             {
                 skipped = ApplyLevelPlan(unit.Descriptor, plan, Value(v, "dropPlans") == "1");
                 if (unit.Descriptor.Progression.CharacterLevel != level) why = "the game did not take the level on the host (" + skipped + " choice(s) refused)";
+                else _planBook.Record(unit.UniqueId, level, Value(v, "dropPlans") == "1", Value(v, "plan"));   // story.levels repair (src/Storyfix.cs)
             }
 
             var answer = new Dictionary<string, string>(v);   // same unit, level and plan, so the other clients can replay it
@@ -2781,6 +2807,7 @@ namespace KingmakerCoop
             { string foreign = BotForeign(w); if (foreign != null) return foreign; }   // issue #44
             { string blackbox = BlackboxBotAction(w, session); if (blackbox != null) return blackbox; }
             { string perf = FramecostBotAction(w, session); if (perf != null) return perf; }   // thread "framecost"
+            { string mem = LoadmemBotAction(w, session); if (mem != null) return mem; }   // #424
             { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
             { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
             { string door = DoorBotAction(w, session); if (door != null) return door; }   // thread "door" (#220)
@@ -2795,8 +2822,11 @@ namespace KingmakerCoop
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
             { string enter = EnterBotAction(w); if (enter != null) return enter; }   // thread "enternow" (#235)
             { string onesided = OnesidedBotAction(w, session); if (onesided != null) return onesided; }   // thread "onesided" (#194)
+            { string inspect = InspectBotAction(w, session); if (inspect != null) return inspect; }   // issue #384
             { string prone = ProneBotAction(w, session); if (prone != null) return prone; }   // part "prone" (#266)
             { string mirror = MirrorBotAction(w, session); if (mirror != null) return mirror; }   // part "mirror" (#267)
+            { string killhost = KillhostBotAction(w, session); if (killhost != null) return killhost; }   // issue #367
+            { string savebuff = SavebuffBotAction(w, session); if (savebuff != null) return savebuff; }   // issue #366
             { string roundsave = RoundsaveBotAction(w, session); if (roundsave != null) return roundsave; }   // part "roundsave" (#365)
             { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
 #if !COOP_STUBS
@@ -2810,6 +2840,8 @@ namespace KingmakerCoop
             { string travelsave = TravelsaveBotAction(w, session); if (travelsave != null) return travelsave; }   // thread "travelsave" (#187)
             { string maptravel = MaptravelBotAction(w, session); if (maptravel != null) return maptravel; }   // thread "maptravel" (#149)
             { string campnote = CampnoteBotAction(w, session); if (campnote != null) return campnote; }   // thread "campnote" (#212)
+            { string partynote = PartywatchBotAction(w, session); if (partynote != null) return partynote; }   // #311
+            { string ownlayout = OwnlayoutBotAction(w, session); if (ownlayout != null) return ownlayout; }   // #383
             { string encounter = EncounterBotAction(w, session); if (encounter != null) return encounter; }   // thread "encounter" (#210)
             { string botmap = BotmapBotAction(w, session); if (botmap != null) return botmap; }   // #354 B: world-map and camp shortcuts
             { string localrefuse = LocalRefuseBotAction(w, session); if (localrefuse != null) return localrefuse; }   // thread "localrefuse" (#38)
@@ -2954,8 +2986,11 @@ namespace KingmakerCoop
             { string portraits = BotPortraits(w); if (portraits != null) return portraits; }
             { string stash = BotStash(w); if (stash != null) return stash; }
             { string feedback = BotFeedback(w, session); if (feedback != null) return feedback; }
+            { string clickfeel = BotClickfeel(w, session); if (clickfeel != null) return clickfeel; }   // #472
+            { string motion = BotMotion(w, session); if (motion != null) return motion; }   // #452
             { string turns = BotTurns(w, session); if (turns != null) return turns; }
             { string tbset = BotTbset(w, session); if (tbset != null) return tbset; }   // tb-set, tb-end-mine (#143)
+            { string tbhost = TbhostBotAction(w, session); if (tbhost != null) return tbhost; }   // tb-toggle (#379)
             { string tbmore = BotTbmore(w, session); if (tbmore != null) return tbmore; }
             { string traps = BotTraps(w, session); if (traps != null) return traps; }
             { string needs = BotNeeds(w); if (needs != null) return needs; }   // #54
@@ -2966,6 +3001,7 @@ namespace KingmakerCoop
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string botkingdom = BotKingdomAction(w, session); if (botkingdom != null) return botkingdom; }   // #354 C: kingdom shortcuts
             { string botparty = BotPartyAction(w, session); if (botparty != null) return botparty; }   // part "botparty" (#354 A: companions, party, xp, mercenary trace)
+            { string storyfix = BotStoryfix(w, session); if (storyfix != null) return storyfix; }   // part "storyfix": story-break, storyfix-print, storyfix-done
             { string lootwin = BotLootwin(w); if (lootwin != null) return lootwin; }
             { string itemstate = BotItemstate(w); if (itemstate != null) return itemstate; }
             { string statehash = BotStatehash(w, session); if (statehash != null) return statehash; }
@@ -4218,7 +4254,11 @@ namespace KingmakerCoop
                     return true;
                 case "camp.answer":
                 case "camp.phase":   // thread "campnote" (#212)
+                case "camp.roles":   // #313
                     if (Session.Mode == SessionMode.Client) CampnoteHeard(topic, v);
+                    return true;
+                case "party.note":   // #311
+                    if (Session.Mode == SessionMode.Client) PartywatchHeard(v);
                     return true;
                 case "camp.units":
                     CampunitsOnMessage(v);   // thread "campunits" (#211)

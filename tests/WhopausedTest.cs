@@ -10,11 +10,22 @@ static class WhopausedTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[whopaused] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Units(); Flow(); AutoFlow(); AutoRelay(); Crossing(); HoldUnits(); HoldFlow(); }
+        try { HostOnly(); Units(); Flow(); AutoFlow(); AutoRelay(); Crossing(); HoldUnits(); HoldFlow(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.WhoPaused, true); FeatureSwitches.Set(FeatureSwitches.HoldSlow, false); }
         Console.WriteLine(failed == 0 ? "WHOPAUSED PASSED" : "WHOPAUSED: " + failed + " FAILED");
         return failed;
+    }
+
+    /// <summary>#450 item 3, #217 step 4 (switch "autopausehost"): which of a joined copy's own auto-pauses are left to the host.</summary>
+    static void HostOnly()
+    {
+        Check(AutopauseRules.LeaveToHost(true, true, false, true), "#450: a joined copy's auto-pause on a fight event (a copy of the host's) is left to the host");
+        Check(!AutopauseRules.LeaveToHost(true, true, true, true), "#450: the joined player's own window losing focus still pauses");
+        Check(!AutopauseRules.LeaveToHost(false, true, false, true), "#450: the host's own auto-pause pauses everyone as before");
+        Check(!AutopauseRules.LeaveToHost(true, false, false, true), "#450: with autopausehost off the joined copy's auto-pause pauses as before");
+        Check(!AutopauseRules.LeaveToHost(true, true, false, false), "#450: a check whose option is off is not counted (nothing would pause)");
+        Check(FeatureSwitches.All.Any(f => f.Name == FeatureSwitches.AutopauseHost && f.On && !f.OptIn && f.Side == "client"), "#450: switch autopausehost is there, on by default, a joined copy's");
     }
 
     /// <summary>#342 (#35, order of events): the host pauses and unpauses at once while the client's own pause is on its

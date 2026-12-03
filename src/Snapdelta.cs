@@ -62,8 +62,10 @@ namespace KingmakerCoop
 
         public const int NewSlot = 0xFFFF;
         public const ushort FPos = 1, FDamage = 2, FLife = 4, FBlueprint = 8, FSide = 16, FAttack = 32, FBuffs = 64, FVelocity = 128;
-        /// <summary>Reserved for the move intent of thread "motion" (#452).</summary>
+        /// <summary>The move intent of thread "motion" (#452): kind, destination, walk type, approach and speed as the
+        /// motion block quantizes them, or the engaged unit (by its index in the new frame).</summary>
         public const ushort FMotion = 256;
+        const byte NoMotion = 0xFF;
 
         // ---------------------------------------------------------------- comparing
 
@@ -97,6 +99,19 @@ namespace KingmakerCoop
             return true;
         }
 
+        static byte Q(float v) { return (byte)Math.Max(0, Math.Min(255, (int)Math.Round(v / 0.1f))); }
+
+        /// <summary>Thread "motion": the same intent as far as the joined copy can tell (destination within Motion.Step).</summary>
+        public static bool SameMotion(MotionIntent a, MotionIntent b)
+        {
+            if (a == null || b == null) return a == null && b == null;
+            if (a.Kind != b.Kind) return false;
+            if (a.Kind == MotionKind.Engage) return (a.TargetId ?? "") == (b.TargetId ?? "");
+            if (a.Kind != MotionKind.Move) return true;
+            float dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z;
+            return (a.Walk & 3) == (b.Walk & 3) && Q(a.Approach) == Q(b.Approach) && Q(a.Speed) == Q(b.Speed) && dx * dx + dy * dy + dz * dz <= Motion.Step * Motion.Step;
+        }
+
         /// <summary>The fields of c (at game hours ch) that differ from b (what the joined copy has, at bh).</summary>
         public static ushort Diff(UnitSnapshot b, double bh, UnitSnapshot c, double ch)
         {
@@ -113,6 +128,7 @@ namespace KingmakerCoop
             if (b.HasAttackFactions != c.HasAttackFactions || !SameList(b.AttackFactions, c.AttackFactions)) m |= FAttack;
             if (!SameBuffs(b, bh, c, ch)) m |= FBuffs;
             if (b.HasVelocity != c.HasVelocity || (c.HasVelocity && (b.VX != c.VX || b.VZ != c.VZ))) m |= FVelocity;
+            if (!SameMotion(b.Motion, c.Motion)) m |= FMotion;
             return m;
         }
 
@@ -136,11 +152,19 @@ namespace KingmakerCoop
                 if (u.HasBuffs) { w.Write((ushort)u.Buffs.Count); foreach (BuffSnapshot b in u.Buffs) { w.Write(b.Guid ?? ""); w.Write(b.SecondsLeft); } }
             }
             if ((mask & FVelocity) != 0) { w.Write(u.HasVelocity); if (u.HasVelocity) { w.Write(u.VX); w.Write(u.VZ); } }
+            if ((mask & FMotion) != 0)
+            {
+                MotionIntent m = u.Motion;
+                if (m == null || (m.Kind == MotionKind.Engage && (m.TargetIndex < 0 || m.TargetIndex >= NewSlot))) { w.Write(m == null ? NoMotion : (byte)MotionKind.Stand); return; }
+                w.Write((byte)m.Kind);
+                if (m.Kind == MotionKind.Engage) w.Write((ushort)m.TargetIndex);
+                else if (m.Kind == MotionKind.Move) { w.Write(m.X); w.Write(m.Y); w.Write(m.Z); w.Write((byte)(m.Walk & 3)); w.Write(Q(m.Approach)); w.Write(Q(m.Speed)); }
+            }
         }
 
         static void ReadFields(BinaryReader r, ushort mask, UnitSnapshot u, Func<string> readText)
         {
-            if ((mask & ~(FPos | FDamage | FLife | FBlueprint | FSide | FAttack | FBuffs | FVelocity)) != 0) throw new InvalidDataException("Unknown snapshot delta fields " + mask);
+            if ((mask & ~AllFields) != 0) throw new InvalidDataException("Unknown snapshot delta fields " + mask);
             if ((mask & FPos) != 0) { u.X = r.ReadSingle(); u.Y = r.ReadSingle(); u.Z = r.ReadSingle(); }
             if ((mask & FDamage) != 0) u.Damage = r.ReadInt32();
             if ((mask & FLife) != 0) { byte life = r.ReadByte(); u.Dead = life != 0; u.FinallyDead = life == 2; }
@@ -157,9 +181,18 @@ namespace KingmakerCoop
                 if (u.HasBuffs) { int n = r.ReadUInt16(); for (int i = 0; i < n; i++) u.Buffs.Add(new BuffSnapshot { Guid = readText(), SecondsLeft = r.ReadSingle() }); }
             }
             if ((mask & FVelocity) != 0) { u.HasVelocity = r.ReadBoolean(); if (u.HasVelocity) { u.VX = r.ReadSingle(); u.VZ = r.ReadSingle(); } }
+            if ((mask & FMotion) != 0)
+            {
+                byte k = r.ReadByte();
+                if (k == NoMotion) u.Motion = null;
+                else if (k == (byte)MotionKind.Stand) u.Motion = MotionIntent.Standing;
+                else if (k == (byte)MotionKind.Engage) u.Motion = new MotionIntent { Kind = MotionKind.Engage, TargetIndex = r.ReadUInt16() };   // TargetId: set by Merge
+                else if (k == (byte)MotionKind.Move) u.Motion = new MotionIntent { Kind = MotionKind.Move, X = r.ReadSingle(), Y = r.ReadSingle(), Z = r.ReadSingle(), Walk = r.ReadByte(), Approach = r.ReadByte() * 0.1f, Speed = r.ReadByte() * 0.1f };
+                else throw new InvalidDataException("Bad motion kind " + k + " in snapshot delta");
+            }
         }
 
-        const ushort AllFields = FPos | FDamage | FLife | FBlueprint | FSide | FAttack | FBuffs | FVelocity;
+        const ushort AllFields = FPos | FDamage | FLife | FBlueprint | FSide | FAttack | FBuffs | FVelocity | FMotion;
 
         public static void WriteBody(BinaryWriter w, DeltaBody d)
         {
@@ -246,7 +279,7 @@ namespace KingmakerCoop
                 UnitId = b.UnitId, X = b.X, Y = b.Y, Z = b.Z, Damage = b.Damage, Dead = b.Dead, FinallyDead = b.FinallyDead,
                 BlueprintGuid = b.BlueprintGuid, InCombat = b.InCombat, FactionGuid = b.FactionGuid,
                 HasAttackFactions = b.HasAttackFactions, AttackFactions = lists ? new List<string>(b.AttackFactions) : b.AttackFactions,
-                HasBuffs = b.HasBuffs, Buffs = b.Buffs, HasVelocity = b.HasVelocity, VX = b.VX, VZ = b.VZ,
+                HasBuffs = b.HasBuffs, Buffs = b.Buffs, HasVelocity = b.HasVelocity, VX = b.VX, VZ = b.VZ, Motion = b.Motion,
             };
         }
 
@@ -277,9 +310,18 @@ namespace KingmakerCoop
                 if ((m & FAttack) != 0) { u.HasAttackFactions = v.HasAttackFactions; u.AttackFactions = v.AttackFactions; }
                 if ((m & FBuffs) != 0) { u.HasBuffs = v.HasBuffs; u.Buffs = v.Buffs; }
                 if ((m & FVelocity) != 0) { u.HasVelocity = v.HasVelocity; u.VX = v.VX; u.VZ = v.VZ; }
+                if ((m & FMotion) != 0) u.Motion = v.Motion;
                 result.Add(u);
             }
             foreach (DeltaUnit du in d.Units) if (du.Slot == NewSlot) result.Add(du.Values);
+            // an engage sent in this delta names its target by its place in the new frame (an unchanged one keeps its id)
+            foreach (DeltaUnit du in d.Units)
+            {
+                MotionIntent mi = du.Values.Motion;
+                if ((du.Mask & FMotion) == 0 || mi == null || mi.Kind != MotionKind.Engage) continue;
+                if (mi.TargetIndex >= result.Count) throw new InvalidDataException("Bad engage target " + mi.TargetIndex + " in snapshot delta");
+                mi.TargetId = result[mi.TargetIndex].UnitId;
+            }
             return result;
         }
 
@@ -307,6 +349,8 @@ namespace KingmakerCoop
 
         readonly Dictionary<int, Link> _links = new Dictionary<int, Link>();
         int _seq;
+        int _keyDecodedSeq = -1;
+        SnapFrame _keyDecoded;
         public int Keys, Deltas, Acks, KeysAsked, AckWindowKeys;
         public long KeyBytes, DeltaBytes;
 
@@ -359,6 +403,9 @@ namespace KingmakerCoop
             if (sendKey)
             {
                 data = key();
+                // what the player will have: the keyframe as it decodes (the motion block quantizes destinations)
+                if (_keyDecodedSeq != f.Seq) { Message back = Protocol.Decode(data); _keyDecodedSeq = f.Seq; _keyDecoded = new SnapFrame { Seq = f.Seq, Area = back.Area ?? "", HostTime = back.HostTime, GameHours = back.HostGameHours, Units = back.Units }; }
+                keep = _keyDecoded;
                 l.ForceKey = false; l.LastKeyAt = now;
                 Keys++; KeyBytes += data.Length;
             }
