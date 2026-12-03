@@ -29,7 +29,8 @@ namespace KingmakerCoop
     //   only where the same spell is in the same slot on both copies (preparation is #15's business); spontaneous
     //   casts up with Spellbook.RestoreSpontaneousSlots(level, count), down with the book's own Spend of a known
     //   spell of that level (for a spontaneous book that is one decrement of the level's count: IL of
-    //   Spellbook.SpendInternal). So no private field is touched and no reflection lookup is needed (the plan on
+    //   Spellbook.SpendInternal; #459: of the level GetSpellLevel gives the spell, so only a spell recorded at that
+    //   level is used). So no private field is touched and no reflection lookup is needed (the plan on
     //   #18 expected one for lowering). Whatever one copy lacks is left alone and counted in the log line.
     // Known spells are not corrected here (#17 carries them).
     //
@@ -184,7 +185,14 @@ namespace KingmakerCoop
                             else
                             {
                                 AbilityData any = null;
-                                foreach (AbilityData known in book.GetKnownSpells(level)) if (known != null && known.Blueprint != null) { any = new AbilityData(known.Blueprint, book); break; }
+                                // #459: Spend lowers the level the book records for the spell (GetSpellLevel), not this one:
+                                // only a known spell recorded at this level lowers this level.
+                                foreach (AbilityData known in book.GetKnownSpells(level))
+                                {
+                                    if (known == null || known.Blueprint == null) continue;
+                                    var candidate = new AbilityData(known.Blueprint, book);
+                                    if (book.GetSpellLevel(candidate) == level) { any = candidate; break; }
+                                }
                                 for (int k = 0; any != null && k < -delta[level]; k++) if (!book.Spend(any, false)) break;
                             }
                             casts++;
