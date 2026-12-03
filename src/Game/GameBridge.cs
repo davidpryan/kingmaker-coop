@@ -237,6 +237,7 @@ namespace KingmakerCoop
             try { CampunitsTick(); } catch (Exception ex) { Once("campunits-tick", "Co-op: making the host's camp attackers failed: " + ex.Message); }   // thread "campunits" (#211)
             try { ScriptunitsTick(); } catch (Exception ex) { Once("scriptunits-tick", "Co-op: pairing or making the host's units from scripts failed: " + ex.Message); }   // thread "scriptunits" (#389)
             try { EncounterTick(); } catch (Exception ex) { Once("encounter-tick", "Co-op: following the host into a world-map encounter failed: " + ex.Message); }   // thread "encounter" (#210)
+            try { InspectTick(session); } catch (Exception ex) { Once("inspect-tick", "Co-op: monster knowledge is not sent or taken from the host: " + ex.Message); }   // issue #384
             try { ProneTick(session); } catch (Exception ex) { Once("prone-tick", "Co-op: who is prone is not copied from the host: " + ex.Message); }   // part "prone" (#266)
             try { MirrorTick(session); } catch (Exception ex) { Once("mirror-tick", "Co-op: mirror images are not copied from the host: " + ex.Message); }   // part "mirror" (#267)
             try { WeatherTick(session); } catch (Exception ex) { Once("weather-tick", "Co-op: weather is not copied from the host: " + ex.Message); }   // thread "weather" (#213)
@@ -1783,6 +1784,7 @@ namespace KingmakerCoop
             if (HostlistMessage(topic, v, fromPlayer)) return;   // thread "hostlist" (#388)
             if (ScriptMessage(topic, v, fromPlayer)) return;   // thread "scriptroll" (#376, #387, #370)
             if (CopyitemMessage(topic, v, fromPlayer)) return;   // thread "copyitem" (#90)
+            if (InspectMessage(topic, v, fromPlayer)) return;   // issue #384
             if (ProneMessage(topic, v, fromPlayer)) return;   // part "prone" (#266)
             if (MirrorMessage(topic, v, fromPlayer)) return;   // part "mirror" (#267)
             if (WeatherMessage(topic, v, fromPlayer)) return;   // thread "weather" (#213)
@@ -2785,6 +2787,7 @@ namespace KingmakerCoop
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
             { string enter = EnterBotAction(w); if (enter != null) return enter; }   // thread "enternow" (#235)
             { string onesided = OnesidedBotAction(w, session); if (onesided != null) return onesided; }   // thread "onesided" (#194)
+            { string inspect = InspectBotAction(w, session); if (inspect != null) return inspect; }   // issue #384
             { string prone = ProneBotAction(w, session); if (prone != null) return prone; }   // part "prone" (#266)
             { string mirror = MirrorBotAction(w, session); if (mirror != null) return mirror; }   // part "mirror" (#267)
             { string roundsave = RoundsaveBotAction(w, session); if (roundsave != null) return roundsave; }   // part "roundsave" (#365)

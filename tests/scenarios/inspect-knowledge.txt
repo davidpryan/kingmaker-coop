@@ -1,0 +1,40 @@
+# Scenario: inspect-knowledge (issue #384) - knowledge checks on monsters are the host's: the joined copy rolls none
+#   of its own and its table of what the party knows about each enemy type is the host's.
+# features: inspecthost
+# Needs: any save where the party stands in an area in the normal mode (the early save does), out of combat, and
+#   both copies' test bots running. "enemy" is the game's own test enemy (see spawn-fight). A knowledge check is made
+#   when a unit is revealed, so the table changes only for an enemy type the party has not fully identified yet; if
+#   "H inspect-info" shows the same table before and after the spawn, name another blueprint
+#   (`H find-unit-bp goblin`, then `H spawn <name|guid> near {mine} dist 10 enemy`).
+# Passing: every step PASS. After the spawn, "expect-same table" (the hash over every enemy type with a check value)
+#   is the same on both copies, and "C inspect-info" says "host sends yes" and "own checks skipped" above 0 once the
+#   enemy was seen. With the switch off (by hand: "H feature inspecthost off", "C feature inspecthost off") the
+#   tables can differ: that is the bug shown (about as often as one roll beats the DC and the other does not).
+#   By eye: the enemy's inspect tooltip shows the same on both screens, and player 2's combat log has no Knowledge
+#   line of its own.
+H feature inspecthost on
+C feature inspecthost on
+H pick mine 0
+wait 3
+H inspect-info
+C inspect-info
+expect-same table
+H unpause
+H spawn enemy near {mine} dist 10
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+wait 5
+H inspect-info
+C inspect-info
+expect-same table
+H spawn enemy near {mine} dist 12
+wait 3
+H unpause
+retry 20 C spawn-check
+wait 5
+H inspect-info
+C inspect-info
+expect-same table
+always H cleanup
