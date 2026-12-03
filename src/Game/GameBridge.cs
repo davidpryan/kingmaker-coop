@@ -2837,6 +2837,7 @@ namespace KingmakerCoop
             { string roundsave = RoundsaveBotAction(w, session); if (roundsave != null) return roundsave; }   // part "roundsave" (#365)
             { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
 #if !COOP_STUBS
+            { string levelcheck = LevelcheckBotAction(w, session); if (levelcheck != null) return levelcheck; }   // #430 step 3
             { string questclock = QuestclockBotAction(w, session); if (questclock != null) return questclock; }   // issue #372
             { string storybox = StoryboxBotAction(w, session); if (storybox != null) return storybox; }   // issue #375
 #endif

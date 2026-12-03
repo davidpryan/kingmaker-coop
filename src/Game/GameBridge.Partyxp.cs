@@ -45,7 +45,7 @@ namespace KingmakerCoop
             if (session == null || session.Mode == SessionMode.Offline)
             {
                 if (_partyxpSent.Count > 0) _partyxpSent.Forget();
-                _partyxpWanted.Clear(); _partyxpHeardAt = -1;
+                _partyxpWanted.Clear(); _partyxpHeardAt = -1; _hostXp.Clear();
                 return;
             }
             float now = Time.realtimeSinceStartup;
@@ -88,6 +88,7 @@ namespace KingmakerCoop
             _partyxpHeardAt = Time.realtimeSinceStartup;
             _partyxpMessages++;
             foreach (var kv in v) _partyxpWanted[kv.Key] = kv.Value ?? "";
+            LevelcheckNoteXp(v);   // #430 step 3: the host's figures for the level-up check
             _partyxpAt = -100f;   // set them at the next tick
             return true;
         }

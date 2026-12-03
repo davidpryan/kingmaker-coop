@@ -213,6 +213,12 @@ namespace KingmakerCoop
                 else if (asm.Success) map[m.Groups[1].Value] = "=" + asm.Groups[1].Value;
                 else if (Regex.IsMatch(rest, @"^\s*;")) map[m.Groups[1].Value] = t;
             }
+            // #430 step 3: `Type x = Type.GetType("Full.Name, Assembly");` (a type from an assembly the build does not reference)
+            foreach (Match m in Regex.Matches(s, @"\bType\s+(\w+)\s*=\s*Type\s*\.\s*GetType\s*\(\s*""([^"",]+)(?:,[^""]*)?""\s*\)\s*;"))
+            {
+                if (m.Index >= before) break;
+                map[m.Groups[1].Value] = "=" + m.Groups[2].Value.Trim();
+            }
             return map;
         }
 
@@ -243,7 +249,7 @@ namespace KingmakerCoop
             foreach (string a in SplitArgs(args, open, close))
             {
                 Match t = Regex.Match(a, @"^typeof\s*\((.*)\)$", RegexOptions.Singleline);
-                list.Add(t.Success ? Regex.Replace(t.Groups[1].Value.Trim(), @"\s+", "") : "?" + a);
+                list.Add(t.Success ? Regex.Replace(t.Groups[1].Value.Trim(), @"\s+", "") : "?" + a.Trim());
             }
             return list;
         }
@@ -261,6 +267,11 @@ namespace KingmakerCoop
                 site.TypeExpr = Resolve(a[2], s, m.Index, globals);
                 site.Member = Unquote(a[3]) ?? a[3];
                 site.Args = TypeList(a[4]) ?? new List<string> { "?" + a[4] };
+                if (site.Args.Any(x => x.StartsWith("?")))   // #430 step 3: a Type variable in the list (Type.GetType("..."))
+                {
+                    var vars = TypeVariables(s, m.Index);
+                    site.Args = site.Args.Select(x => { string v; return x.StartsWith("?") && vars.TryGetValue(x.Substring(1), out v) ? v : x; }).ToList();
+                }
                 site.Prefix = Unquote(a[5]) ?? a[5];
                 site.Quiet = a.Count > 6 && a[6].Trim() == "true";
                 site.Postfix = a.Count > 7 ? (Unquote(a[7]) ?? "") : "";
@@ -531,6 +542,7 @@ namespace KingmakerCoop
             { "SummonPostfix", Core }, { "LevelUpCommitPrefix", Core }, { "LevelUpCommitPostfix", Core }, { "MapGoToLocationPrefix", Core }, { "MapGoToMarkerPrefix", Core },
             { "MapDirectionPrefix", Core }, { "MapPositionPrefix", Core }, { "MapBreakPrefix", Core }, { "MapStopPrefix", Core }, { "MapEnterPrefix", Core },
             { "MapEncounterPrefix", Core }, { "MapTeleportPrefix", Core }, { "MapClaimPrefix", Core }, { "KingdomAlwaysPrefix", Core }, { "KingdomScreenPrefix", Core }, { "KingdomRenamePrefix", Core },
+            { "LevelCheckPrefix", "levelcheck" },   // #430 step 3
             { "PlayersLoadPrefix", Core }, { "PlayersSetGroupPrefix", Core }, { "PlayersGroupShowPostfix", Core }, { "PlayersDismissPrefix", Core },
             { "PlayersCustomCompanionPrefix", Core }, { "PlayersRespecPrefix", Core }, { "PlayersStealthPrefix", Core }, { "PlayersDropPrefix", Core },
             { "LocalInteractPrefix", Core }, { "LocalTriggerTrapPrefix", Core }, { "LocalPerceptionPrefix", Core }, { "LocalIdentifyPrefix", Core },

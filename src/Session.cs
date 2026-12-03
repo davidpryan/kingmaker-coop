@@ -9033,6 +9033,8 @@ namespace KingmakerCoop
         public const string RepairParty = "repairparty", RepairLevels = "repairlevels", RepairRoster = "repairroster";
         /// <summary>#25 step 2: a save handed to a joined player is sent as its changed parts when that player keeps the save before it. Opt-in.</summary>
         public const string SaveParts = "savedelta";
+        /// <summary>#430 step 3: a joined copy does not open the level-up window for a level-up the host would refuse.</summary>
+        public const string LevelCheck = "levelcheck";
         /// <summary>#373: a joined copy skips the game's own autosaves (story, area change, level-up, rest, kingdom day). Opt-in.</summary>
         public const string SkipAutosave = "skipautosave";
         /// <summary>#435: a frame spends at most Session.MessageBudgetMs on waiting messages; the rest wait for the next frame.</summary>
@@ -9247,6 +9249,7 @@ namespace KingmakerCoop
             F(PartyXp, "Experience per character from the host", "client", "each character's experience is set to the host's own figure for that character, and the state check compares it per party member; off: the difference of the main character's experience is added to every party member as before (a character that gained more or less than the main character on the host keeps a different figure)"),
             F(SaveAsks, "Count why the host's save was asked for", "client", "each time your copy asks for the host's whole save, one log line names the cause (which state-check keys, a refused level-up, the button, ...) and the last request your copy sent within 10 s before; the counts go into the bot's result file (report only: changes nothing in the game); off: not counted"),
             F(TbHost, "Host decides turn-based mode", "client", "your copy uses the host's turn-based mode setting while joined (set at join and whenever the host changes it, the way the game's own button does) and puts your own back when you leave; the turn-based button and key on your copy are refused with a line; off: each copy keeps its own setting and the mod only warns when they differ"),
+            F(LevelCheck, "Check a level-up before its window opens", "client", "before the level-up window opens on your copy, the cases the host would refuse are checked (another player's character, a fight here or on the host, dead, another level or too little experience on the host); then the window does not open and a line says why, so no choice is lost and no host save follows; off: the window opens, and a level-up the host refuses after you confirm it loads the host's save"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>

@@ -1,0 +1,26 @@
+# Scenario: levelup-check (#430 step 3) - before the level-up window opens on player 2's copy, the cases the host
+#   would refuse are checked: the host's character is refused (it belongs to the host), player 2's own character with
+#   the experience for the next level is not; player 2's own character without the host's experience for it is refused.
+# shortcuts (#354 A): backup-save; "level-up <member> xp" (the party gets the experience for the next level) and
+#   "H handoff". "level-check <member> open|refused" asks the same check the window's opening asks (the window is not
+#   drawn); the hook on CharacterBuildController.HandleLevelUpStart itself needs the portrait's level-up button by hand.
+# features: levelcheck
+# Changes levels for good: `H backup-load levelupcheck` goes back. The member given to player 2 goes back at the end.
+# Needs: two party members out of combat below level 20 (the early save: the main character and Linzi or Tartuccio).
+# Passing: every step PASS. By hand afterwards (optional): on player 2's copy click the level-up button of the host's
+#   character: no window, one line "you cannot level up ... it belongs to ...".
+H backup-save levelupcheck
+H pick theirs Linzi|Tartuccio|any owned H
+H assign {theirs} C
+H pick mine any owned H
+wait 2
+retry 30 C level-check {theirs} refused
+H level-up {theirs} xp
+H level-up {mine} xp
+H handoff
+retry 120 C level-ready {theirs}
+retry 60 C level-ready {mine}
+retry 30 C level-check {mine} refused
+retry 30 C level-check {theirs} open
+expect-instep 30
+always H assign {theirs} {theirs.owner}
