@@ -361,7 +361,7 @@ namespace KingmakerCoop
         // SaveBegin and SaveEnd messages wait here; the pieces between them are read from _saveSource one at a time
         // when the lane has room, so _saveQueue.Count > 0 still means "a save is being sent".
         readonly Queue<byte[]> _saveQueue = new Queue<byte[]>();
-        FileStream _saveSource;       // host only: the save file being sent, open for reading
+        Stream _saveSource;           // host only: the save file being sent, open for reading (#25: or the parts built from it, in memory)
         long _saveLeft;               // bytes of it not yet read
         bool _saveBegun;              // SaveBegin has gone out
         string _saveSourcePath; DateTime _saveSourceStamp;
@@ -585,6 +585,7 @@ namespace KingmakerCoop
             _playerPhases.Clear(); _reportedPhase.Clear(); _joining.Clear(); _saveDelivered.Clear();
             _loadingHostSave = false; _phaseSent = ""; _loadTimingDue = false; _sendWatch.Clear(); _sendSentAt.Clear(); _sendStartFor.Clear();
             _savePartsHave.Clear(); _savePartsSending = null; LastSaveParts = "";   // #25
+            PartsReset();   // #25 step 2: what each player keeps is forgotten; this copy's kept save is removed
             ReleaseLoadPause();
             ReleaseMenuPause("the session ended");   // #251: never left paused for a host that is gone
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
@@ -931,6 +932,7 @@ namespace KingmakerCoop
             }
             if (_saveQueue.Count == 0 && SaveNotice.StartsWith("Sending") && SaveLeftForAll(lanes)) SaveNotice = SaveNotice.Replace("Sending", "Sent");
             if (_saveQueue.Count == 0 && _sendWatch.Count > 0) NoteSaveSent(lanes);   // #259
+            if (_saveQueue.Count == 0 && _partsResend.Count > 0) PartsResendTick();   // #25 step 2
         }
 
         // ---------------------------------------------------------------- how long a save handoff takes (#259)
@@ -1073,6 +1075,241 @@ namespace KingmakerCoop
             catch (Exception ex) { _savePartsSending = null; _game.Log("Co-op: save parts could not be measured (" + HidePaths(ex.Message ?? ex.GetType().Name) + ")"); }
         }
 
+        // ---------------------------------------------------------------- only the changed parts of a save (#25 step 2)
+        //
+        // Opt-in switch "savedelta". A joined copy with it on keeps a copy of the last host's save it stored (whole or
+        // rebuilt) in SaveBaseFolder and tells the host its SHA-256 ("savedelta.have"). The host remembers the zip
+        // directory of each save it sends to each player; when every player a save goes to has confirmed the same
+        // earlier save, it sends a payload of the new save's changed parts instead (SaveDelta.BuildParts), on the same
+        // SaveBegin/SaveChunk/SaveEnd messages. The joined copy rebuilds the file from the payload and its kept copy and
+        // uses it only when its length and SHA-256 are the host's; otherwise it says so ("savedelta.miss") and the host
+        // sends that save whole. The whole save goes whenever a player has no confirmed copy: new, back after a
+        // reconnect (the host forgets a player who leaves; a joined copy removes its kept copy when its session ends or
+        // it joins again), different copies among the recipients, a save that is not a readable zip, or parts that would
+        // save less than a tenth. Players are named by id only (#79).
+
+        public const string PartsHaveTopic = "savedelta.have", PartsMissTopic = "savedelta.miss";
+        /// <summary>Joined copy: the folder for the kept copy of the host's last save (the game layer sets it to the mod's
+        /// "session" folder; null: no copy is kept and the host sends whole saves).</summary>
+        public string SaveBaseFolder;
+        public const string SaveBaseFile = "kept-host-save.bin";
+
+        sealed class PartsKnown { public byte[] Sha; public List<ZipEntryInfo> Dir; }
+        /// <summary>Host: the save last sent to each player, whole or in parts (player id -&gt; hash and directory).</summary>
+        readonly Dictionary<int, PartsKnown> _partsSentTo = new Dictionary<int, PartsKnown>();
+        /// <summary>Host: the save each player confirmed it keeps (one of _partsSentTo's).</summary>
+        readonly Dictionary<int, PartsKnown> _partsBaseOf = new Dictionary<int, PartsKnown>();
+        /// <summary>Host: players whose rebuild failed while another save was still going out; sent the whole save after it.</summary>
+        readonly HashSet<int> _partsResend = new HashSet<int>();
+        string _partsLastPath;
+        bool _partsHaveSent;
+
+        /// <summary>Host: handoffs sent as parts, and handoffs sent whole with the switch on (fallbacks).</summary>
+        public int PartsSends { get; private set; }
+        public int PartsFallbacks { get; private set; }
+        /// <summary>Host: a joined copy could not rebuild a save from its parts.</summary>
+        public int PartsMisses { get; private set; }
+        /// <summary>Host, with the switch on: save bytes sent (one count per recipient), and bytes not sent thanks to parts.</summary>
+        public long PartsBytesSent { get; private set; }
+        public long PartsBytesSaved { get; private set; }
+        /// <summary>Host: how the last save went with the switch on ("" before one).</summary>
+        public string LastPartsNote { get; private set; } = "";
+        /// <summary>Joined copy: saves rebuilt from parts, and parts that could not be used.</summary>
+        public int PartsRebuilt { get; private set; }
+        public int PartsRebuildMisses { get; private set; }
+        /// <summary>Joined copy: the last save stored came as parts.</summary>
+        public bool LastReceivedAsParts { get; private set; }
+
+        string PartsBasePath { get { return string.IsNullOrEmpty(SaveBaseFolder) ? null : Path.Combine(SaveBaseFolder, SaveBaseFile); } }
+        /// <summary>Joined copy: a kept copy is on disk.</summary>
+        public bool HasPartsBase { get { string p = PartsBasePath; return p != null && File.Exists(p); } }
+
+        void PartsReset()
+        {
+            _partsSentTo.Clear(); _partsBaseOf.Clear(); _partsResend.Clear(); _partsLastPath = null; _partsHaveSent = false;
+            PartsSends = PartsFallbacks = PartsMisses = PartsRebuilt = PartsRebuildMisses = 0; PartsBytesSent = PartsBytesSaved = 0;
+            LastPartsNote = ""; LastReceivedAsParts = false;
+            DeletePartsBase();
+        }
+
+        void DeletePartsBase()
+        {
+            string p = PartsBasePath;
+            if (p == null) return;
+            foreach (string f in new[] { p, p + ".tmp" })
+            {
+                try { if (File.Exists(f)) File.Delete(f); }
+                catch (Exception ex) { _game.Log("Co-op: save parts: the kept copy could not be removed (" + HidePaths(ex.Message ?? ex.GetType().Name) + ")"); }
+            }
+        }
+
+        /// <summary>
+        /// Host: what to send for this save: the payload of its changed parts, or the file as read (in memory, so its
+        /// hash is that of the bytes sent), or the open file itself when it is too large or could not be read whole.
+        /// </summary>
+        Stream PartsPlan(FileStream source, long size, string path, List<int> to, out long sendSize, out string line)
+        {
+            sendSize = size; line = null;
+            _partsLastPath = path;
+            if (size > SaveDelta.MaxDeltaFileBytes)
+            {
+                foreach (int id in to) _partsSentTo.Remove(id);
+                return PartsWhole(source, size, to, "the save is larger than " + (SaveDelta.MaxDeltaFileBytes >> 20) + " MB", out line);
+            }
+            byte[] bytes = new byte[size];
+            try
+            {
+                source.Position = 0;
+                int got = 0;
+                while (got < size) { int r = source.Read(bytes, got, (int)(size - got)); if (r <= 0) break; got += r; }
+                if (got != size) throw new IOException("read " + got + " of " + size + " bytes");
+            }
+            catch (Exception ex)
+            {
+                foreach (int id in to) _partsSentTo.Remove(id);
+                try { source.Position = 0; } catch (Exception) { }
+                return PartsWhole(source, size, to, "the file could not be read whole (" + HidePaths(ex.Message ?? ex.GetType().Name) + ")", out line);
+            }
+            source.Dispose();
+            var known = new PartsKnown { Sha = SaveDelta.Sha256(bytes), Dir = SaveDelta.ReadCentralDirectory(bytes) };
+            string why = null;
+            PartsKnown basis = null;
+            foreach (int id in to)
+            {
+                PartsKnown b;
+                if (!_partsBaseOf.TryGetValue(id, out b)) { why = "player " + id + " keeps no earlier save the host knows of (new, back after a reconnect, or not confirmed)"; break; }
+                if (basis == null) basis = b;
+                else if (!b.Sha.SequenceEqual(basis.Sha)) { why = "the players keep different earlier saves"; break; }
+            }
+            if (why == null && known.Dir == null) why = "its zip directory could not be read";
+            if (why == null && basis.Dir == null) why = "the earlier save's zip directory is not known";
+            foreach (int id in to) _partsSentTo[id] = known;
+            byte[] payload = null;
+            SaveDelta.PartsStats st = null;
+            if (why == null)
+            {
+                payload = SaveDelta.BuildParts(bytes, basis.Sha, basis.Dir, out st);
+                if (payload == null) why = "the parts could not be built";
+                else if (!SaveDelta.Worth(payload.Length, size)) { why = "the changed parts are " + Kb(payload.Length) + " KB of " + Kb(size) + " KB"; payload = null; }
+            }
+            if (payload == null) return PartsWhole(new MemoryStream(bytes, false), size, to, why, out line);
+            PartsSends++;
+            PartsBytesSent += (long)payload.Length * to.Count;
+            PartsBytesSaved += (size - payload.Length) * to.Count;
+            sendSize = payload.Length;
+            LastPartsNote = "parts: " + Kb(payload.Length) + " KB of " + Kb(size) + " KB, " + st.Copies + " entries (" + Kb(st.CopiedBytes) + " KB) from the kept copy";
+            line = "Co-op: save parts: sending only the changed parts: " + Kb(payload.Length) + " KB instead of " + Kb(size) + " KB; " + st.Copies + " unchanged entries (" + Kb(st.CopiedBytes) + " KB) come from the copy each player keeps";
+            return new MemoryStream(payload, false);
+        }
+
+        Stream PartsWhole(Stream send, long size, List<int> to, string why, out string line)
+        {
+            PartsFallbacks++;
+            PartsBytesSent += size * to.Count;
+            LastPartsNote = "whole: " + why;
+            line = "Co-op: save parts: sending the whole save (" + why + ")";
+            return send;
+        }
+
+        /// <summary>Host: a joined copy says which save it keeps (its SHA-256; "" none).</summary>
+        void NotePartsHave(PlayerInfo player, Dictionary<string, string> v)
+        {
+            string sha; PartsKnown sent;
+#if COOP_MUT
+            if (Mut.On("savedelta_have_unchecked") && v != null && v.ContainsKey("sha") && _partsSentTo.TryGetValue(player.Id, out sent)) { _partsBaseOf[player.Id] = sent; return; }   // twin: any answer counts as the save sent
+#endif
+            if (v == null || !v.TryGetValue("sha", out sha) || string.IsNullOrEmpty(sha) || !_partsSentTo.TryGetValue(player.Id, out sent) || SaveDelta.Hex(sent.Sha) != sha)
+            {
+                _partsBaseOf.Remove(player.Id);
+                return;
+            }
+            _partsBaseOf[player.Id] = sent;
+        }
+
+        /// <summary>Host: a joined copy could not rebuild the save from its parts: it gets that save whole.</summary>
+        void NotePartsMiss(PlayerInfo player, Dictionary<string, string> v)
+        {
+            string why;
+            if (v == null || !v.TryGetValue("why", out why) || string.IsNullOrEmpty(why)) why = "no reason given";
+            if (why.Length > 200) why = why.Substring(0, 200);
+            PartsMisses++;
+            _partsBaseOf.Remove(player.Id);
+            _game.Log("Co-op: save parts: player " + player.Id + " could not rebuild the save from its parts (" + why + "); it gets the whole save");
+            _partsResend.Add(player.Id);
+            PartsResendTick();
+        }
+
+        void PartsResendTick()
+        {
+            if (_partsResend.Count == 0 || _saveQueue.Count > 0) return;
+            var only = new HashSet<int>(_partsResend.Where(id => _connToPlayer.Values.Any(p => p.Id == id)));
+            _partsResend.Clear();
+            if (only.Count == 0) return;
+            if (_partsLastPath != null && File.Exists(_partsLastPath)) { SendSaveFile(new FileInfo(_partsLastPath), only); return; }
+            foreach (int id in only) _needSave.Add(id);
+            _newcomerWaiting = true;
+            RequestHandoff("a player could not rebuild the save from its parts and the file is gone");
+        }
+
+        /// <summary>Joined copy: the host's save from the payload in <paramref name="partsFile"/> and the kept copy; null and why when it cannot be.</summary>
+        byte[] RebuildFromParts(string partsFile, out string why)
+        {
+            string basePath = PartsBasePath;
+            if (basePath == null || !File.Exists(basePath)) { why = "no copy of the last save is kept here"; return null; }
+            byte[] payload, kept;
+            try { payload = File.ReadAllBytes(partsFile); kept = File.ReadAllBytes(basePath); }
+            catch (Exception ex) { why = "could not read the parts or the kept copy (" + HidePaths(ex.Message ?? ex.GetType().Name) + ")"; return null; }
+            return SaveDelta.Rebuild(payload, kept, Protocol.MaxSaveBytes, out why);
+        }
+
+        /// <summary>Joined copy: the parts could not be used. Nothing is stored or loaded; the host is asked for the whole save.</summary>
+        void PartsMissed(string partsFile, string why)
+        {
+            try { if (File.Exists(partsFile)) File.Delete(partsFile); } catch (Exception) { }
+            DeletePartsBase();
+            _partsHaveSent = false;
+            PartsRebuildMisses++;
+            SaveNotice = "The host's save came as changed parts that could not be used here; the whole save is on its way.";
+            _game.Log("Co-op: save parts: the host's save came as changed parts but could not be rebuilt here (" + why + "); asking the host for the whole save");
+            DecideStore.CancelLoad();   // #433: this save is not loaded; the whole one comes with its own epoch
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = PartsMissTopic, Values = new Dictionary<string, string> { { "why", why } } }));
+        }
+
+        /// <summary>Joined copy: keep a copy of the save just stored and tell the host its hash (switch on), or drop it.</summary>
+        void KeepPartsBase(string stored)
+        {
+            string basePath = PartsBasePath;
+            string sha = "";
+            if (basePath != null && FeatureSwitches.On(FeatureSwitches.SaveParts))
+            {
+                try
+                {
+                    byte[] bytes = File.ReadAllBytes(stored);
+                    Directory.CreateDirectory(SaveBaseFolder);
+                    File.WriteAllBytes(basePath + ".tmp", bytes);
+                    if (File.Exists(basePath)) File.Delete(basePath);
+                    File.Move(basePath + ".tmp", basePath);
+                    sha = SaveDelta.Hex(SaveDelta.Sha256(bytes));
+                }
+                catch (Exception ex) { sha = ""; DeletePartsBase(); _game.Log("Co-op: save parts: no copy of the host's save could be kept here (" + HidePaths(ex.Message ?? ex.GetType().Name) + "); the next save comes whole"); }
+            }
+            else DeletePartsBase();
+            if (sha == "" && !_partsHaveSent) return;   // nothing was said before: nothing to take back
+            _partsHaveSent = sha != "";
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = PartsHaveTopic, Values = new Dictionary<string, string> { { "sha", sha } } }));
+        }
+
+        /// <summary>Bot "save-delta": the counters on either copy.</summary>
+        public string PartsReport()
+        {
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            if (Mode == SessionMode.Host)
+                return "host: " + PartsSends.ToString(ci) + " sent as parts, " + PartsFallbacks.ToString(ci) + " whole (fallbacks), " + PartsMisses.ToString(ci) + " rebuild misses; "
+                    + Kb(PartsBytesSent) + " KB sent, " + Kb(PartsBytesSaved) + " KB saved" + (LastPartsNote != "" ? "; last " + LastPartsNote : "");
+            return "joined: " + PartsRebuilt.ToString(ci) + " rebuilt from parts, " + PartsRebuildMisses.ToString(ci) + " misses; last save " + (LastReceivedAsParts ? "came as parts" : "came whole")
+                + "; kept copy " + (HasPartsBase ? "yes" : "no");
+        }
+
         // ---------------------------------------------------------------- the save is streamed, not buffered (#154)
         //
         // The host used to read the whole save, cut it into pieces and encode every piece in the frame the save was
@@ -1104,7 +1341,7 @@ namespace KingmakerCoop
             {
                 // The file is not locked against the game (a lock could make the game's own save fail), so a save
                 // written over while it is being sent is noticed here instead.
-                if (File.GetLastWriteTimeUtc(_saveSourcePath) != _saveSourceStamp) throw new IOException("the file changed while it was being sent");
+                if (_saveSourcePath != null && File.GetLastWriteTimeUtc(_saveSourcePath) != _saveSourceStamp) throw new IOException("the file changed while it was being sent");
                 byte[] piece = Protocol.EncodeSaveChunk(_saveSource, (int)Math.Min(Protocol.SaveChunkBytes, _saveLeft));
                 _saveLeft -= piece.Length - Protocol.SaveChunkHeaderBytes;
                 if (_saveLeft <= 0) CloseSaveSource();
@@ -1124,7 +1361,7 @@ namespace KingmakerCoop
 
         void CloseSaveSource()
         {
-            FileStream source = _saveSource;
+            Stream source = _saveSource;
             _saveSource = null; _saveLeft = 0; _saveSourcePath = null;
             if (source != null) { try { source.Dispose(); } catch { } }
         }
@@ -1539,6 +1776,8 @@ namespace KingmakerCoop
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { OnRecoverMessage(m.Text, m.Values, player.Id, conn); break; }
                     if (m.Text == SaveFailedTopic) { NoteSaveFailed(player, m.Values); break; }
                     if (m.Text == SaveGotTopic) { NoteSaveGot(player, m.Values); break; }   // #332
+                    if (m.Text == PartsHaveTopic) { NotePartsHave(player, m.Values); break; }   // #25 step 2
+                    if (m.Text == PartsMissTopic) { NotePartsMiss(player, m.Values); break; }   // #25 step 2
                     if (m.Text == SwitchesTopic) { OnBothSwitches(player.Id, player.Name, m.Values); break; }   // #394
                     if (m.Text == MarkTopic) { OnMarkMessage(m.Values, player.Id, conn); break; }   // #260
                     if (m.Text == ClockTopic) { OnClockMessage(m.Values, player.Id, conn); break; }
@@ -1787,6 +2026,17 @@ namespace KingmakerCoop
                         _incomingSave = null; _incomingBytes = 0;
                         try { written.Flush(); if (written.Length != stored) throw new IOException("the stored file has " + written.Length + " of " + stored + " bytes"); }
                         finally { written.Dispose(); }
+                        string rebuiltLine = null;
+                        if (SaveDelta.IsPartsFile(temp))   // #25 step 2: only the changed parts came; the rest is in the kept copy
+                        {
+                            string why;
+                            byte[] full = RebuildFromParts(temp, out why);
+                            if (full == null) { PartsMissed(temp, why); break; }
+                            File.WriteAllBytes(temp, full);
+                            PartsRebuilt++; LastReceivedAsParts = true;
+                            rebuiltLine = "Co-op: save parts: the host's save (" + Kb(full.Length) + " KB) rebuilt from " + Kb(stored) + " KB of changed parts and the copy kept here; its SHA-256 is the host's";
+                        }
+                        else LastReceivedAsParts = false;
                         if (File.Exists(target)) File.Delete(target);
                         File.Move(temp, target);
                         SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false;   // #51: stored again, automatic asks may resume
@@ -1794,6 +2044,8 @@ namespace KingmakerCoop
                         _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
                         _recvEndedAt = TransferWall();
                         _game.Log("Host's save received: " + stored + " bytes in " + Secs(_recvEndedAt - _recvStartedAt) + " s (" + TransferRate(stored, _recvEndedAt - _recvStartedAt) + "), automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
+                        if (rebuiltLine != null) _game.Log(rebuiltLine);
+                        KeepPartsBase(target);   // #25 step 2: the base for the next save's parts, and the host is told which it is
                         NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveGotTopic, Values = new Dictionary<string, string> { { "bytes", stored.ToString(System.Globalization.CultureInfo.InvariantCulture) } } }));   // #332
                         if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
                         {
@@ -2073,14 +2325,21 @@ namespace KingmakerCoop
                     _lastSaveBytes = size;
                     if (DiskNotice.StartsWith("Not sent")) DiskNotice = "";
                 }
-                _saveSource = source; _saveLeft = size; _saveBegun = false;
-                _saveSourcePath = newest.FullName; _saveSourceStamp = File.GetLastWriteTimeUtc(newest.FullName);
-                if (size == 0) CloseSaveSource();
+                DateTime stamp = File.GetLastWriteTimeUtc(newest.FullName);
+                // #25 step 2: with "savedelta" on, the file is read once into memory and either sent from there whole
+                // or replaced by the payload of its changed parts; the messages around it are the same.
+                Stream send = source; long sendSize = size; string partsLine = null;
+                if (FeatureSwitches.On(FeatureSwitches.SaveParts) && size > 0) send = PartsPlan(source, size, newest.FullName, to, out sendSize, out partsLine);
+                else { _partsLastPath = null; foreach (int id in to) _partsSentTo.Remove(id); }
+                _saveSource = send; _saveLeft = sendSize; _saveBegun = false;
+                _saveSourcePath = send is FileStream ? newest.FullName : null; _saveSourceStamp = stamp;
+                if (sendSize == 0) CloseSaveSource();
                 DecideEpochForSave(to);   // #433: before the save, on the game lane
-                _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = size, AutoLoad = true }));
+                _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = sendSize, AutoLoad = true }));
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveEnd }));
                 _game.Log("Sending save '" + newest.Name + "' (" + size + " bytes) to " + to.Count + " player(s)" + (to.Count < _connToPlayer.Count ? " of " + _connToPlayer.Count : ""));
-                _sendStartedAt = TransferWall(); _sendBytes = size; _sendWatch.Clear();   // #259
+                if (partsLine != null) _game.Log(partsLine);
+                _sendStartedAt = TransferWall(); _sendBytes = sendSize; _sendWatch.Clear();   // #259
                 NoteSaveParts(newest.FullName, size, to);   // #25
                 foreach (int id in to) { _sendWatch.Add(id); _sendSentAt.Remove(id); _sendStartFor[id] = _sendStartedAt; }
                 _lastHandoffAt = _now;
@@ -5323,6 +5582,7 @@ namespace KingmakerCoop
             _joining.Remove(gone.Id); _reportedPhase.Remove(gone.Id); _playerArea.Remove(gone.Id); _saveDelivered.Remove(gone.Id);
             _sendWatch.Remove(gone.Id); _sendSentAt.Remove(gone.Id); _sendStartFor.Remove(gone.Id);
             _savePartsHave.Remove(gone.Id);   // #25
+            _partsSentTo.Remove(gone.Id); _partsBaseOf.Remove(gone.Id);   // #25 step 2: a player back after this gets the whole save
             PhaseMachine gonePhase;
             if (_playerPhases.TryGetValue(gone.Id, out gonePhase)) { MovePlayerPhase(gone.Id, gonePhase, SessionPhase.Leaving, "left: " + how); _playerPhases.Remove(gone.Id); }
             _lastResync.Remove(gone.Id);
@@ -8569,6 +8829,8 @@ namespace KingmakerCoop
         public const string SaveAsks = "saveasks";
         /// <summary>#430 step 2: the party screen on a joined copy is a request; the host's party reaches every copy as players.party.done. Opt-in.</summary>
         public const string PartyAsk = "partyask";
+        /// <summary>#25 step 2: a save handed to a joined player is sent as its changed parts when that player keeps the save before it. Opt-in.</summary>
+        public const string SaveParts = "savedelta";
         /// <summary>#373: a joined copy skips the game's own autosaves (story, area change, level-up, rest, kingdom day). Opt-in.</summary>
         public const string SkipAutosave = "skipautosave";
         /// <summary>#435: a frame spends at most Session.MessageBudgetMs on waiting messages; the rest wait for the next frame.</summary>
@@ -8778,6 +9040,7 @@ namespace KingmakerCoop
             O(HoldSlow, "Hold-to-play speed for everyone", "both", "while any player holds the game's hold-to-play key, every copy runs at the game's slowed speed for it (60%), not only the holder's; switch it on on every copy; off: the holder's copy alone runs slowed (the pause change still reaches everyone); never run in the game yet"),
             O(SkipAutosave, "No game autosaves on a joined copy", "client", "your copy skips the game's own autosaves while joined (after story scenes, on area changes, after level-ups, rests and kingdom days): no hitch and no co-op autosaves in your own save list; the host's saves are the ones that count; your quicksaves and manual saves are kept; off: the game autosaves on your copy as it would alone"),
             O(PartyAsk, "Party screen asks the host", "both", "confirming the party screen on your copy changes nothing there: it asks the host, and the party changes on your copy when the host's party comes back (one round trip later); a party the host does not take leaves yours as it was, with a line saying why; every party change the host makes, its own or yours, is sent to every copy, so none of them loads the host's save for it; needs it on on both copies; off: your pick is made at once and put back if the host refuses (partyundo), and the host's own changes reach you by its save; never run in the game yet"),
+            O(SaveParts, "Send only the changed parts of a save", "both", "a joined copy keeps a copy of the host's last save it loaded, and the host then sends only the parts of the next save that changed (areas not visited since stay out); your copy rebuilds the whole save from them and uses it only when it is byte for byte the host's (SHA-256), else the host sends it whole; the first save after joining or reconnecting always comes whole; switch it on on both copies; off: every save is sent whole; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);

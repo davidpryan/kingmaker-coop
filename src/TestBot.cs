@@ -41,6 +41,9 @@ namespace KingmakerCoop
     ///          phase [expected]: the session's phases (thread "phases"); with a phase name it fails unless this copy
     ///          (a client) or every player as the host sees them (the host; Hosting/HostLoading: the host itself) is in it.
     ///          save-parts: the last save handoff's breakdown by zip entry (#25; the host; always "ok:").
+    ///          save-delta [parts|whole]: #25 step 2's counters (switch "savedelta"); "parts" fails unless the last save
+    ///          went (host) or came (joined copy) as changed parts, "whole" unless it went or came whole; "skip:" while
+    ///          the switch is off on this copy.
     ///          cleanup [fight] (#427, host): kills what the bot spawned and enemies still fighting, ends the fight, clears
     ///          the death's door marks the bot made and gives every party member back to its owner at the steps' start
     ///          ("fight": only the kills and the end of the fight). Every scenario that spawns, downs or assigns ends
@@ -1027,9 +1030,24 @@ namespace KingmakerCoop
         /// </summary>
         public static string SavePartsAction(string[] w, Session session)
         {
+            if (w != null && w.Length > 0 && w[0] == "save-delta") return SaveDeltaAction(w, session);
             if (w == null || w.Length == 0 || w[0] != "save-parts") return null;
             if (session.Mode != SessionMode.Host) return "ok: only the host measures the saves it sends";
             return "ok: " + (session.LastSaveParts == "" ? "no save sent in this session yet" : session.LastSaveParts);
+        }
+
+        /// <summary>Bot action "save-delta [parts|whole]" (#25 step 2), on either copy: the counters of the changed-parts handoff.</summary>
+        public static string SaveDeltaAction(string[] w, Session session)
+        {
+            if (session.Mode == SessionMode.Offline) return "skip: not in a session";
+            if (!FeatureSwitches.On(FeatureSwitches.SaveParts)) return "skip: switch savedelta is off on this copy";
+            string report = session.PartsReport();
+            if (w.Length < 2) return "ok: " + report;
+            if (w[1] != "parts" && w[1] != "whole") return "fail: save-delta takes 'parts' or 'whole', not '" + w[1] + "'";
+            bool parts = session.Mode == SessionMode.Host ? session.LastPartsNote.StartsWith("parts:", StringComparison.Ordinal) : session.LastReceivedAsParts;
+            if (session.Mode == SessionMode.Host && session.LastPartsNote == "") return "fail: no save sent with the switch on yet; " + report;
+            if (session.Mode != SessionMode.Host && session.PartsRebuilt + session.PartsRebuildMisses == 0 && w[1] == "parts") return "fail: no save came as parts yet; " + report;
+            return (parts == (w[1] == "parts") ? "ok: " : "fail: expected the last save " + w[1] + "; ") + report;
         }
 
         // ---------------------------------------------------------------- end
