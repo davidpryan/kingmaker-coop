@@ -20,6 +20,8 @@ mkdir -p "$B/payload/UnityModManager" "$B/payload/loader" "$B/payload/KingmakerC
 cp "$SRC/Install Kingmaker Co-op.command" "$SRC/Uninstall Kingmaker Co-op.command" "$B/"
 cp "$SRC/READ ME FIRST.txt" "$B/"
 cp "$REPO/PLAYING.md" "$REPO/FIRST-SESSION.md" "$B/"
+# the one-page setup guide (#470), its links pointing at the files beside it in the bundle
+[ -f "$REPO/docs/SETUP.md" ] && sed 's#](\.\./#](#g' "$REPO/docs/SETUP.md" > "$B/SETUP.md"
 # the same files, from the same places, as the manager's own installer copies for this game
 for f in 0Harmony.dll UnityModManager.dll UnityModManager.xml dnlib.dll; do cp "$UMM/$f" "$B/payload/UnityModManager/"; done
 cp "$UMM/Harmony/1.2/0Harmony12.dll" "$UMM/Harmony/1.2/0Harmony-1.2.dll" "$B/payload/UnityModManager/"
