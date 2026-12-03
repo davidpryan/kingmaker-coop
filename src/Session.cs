@@ -9210,6 +9210,8 @@ namespace KingmakerCoop
         public const string PauseDeath = "pausedeath";
         /// <summary>Design #436 step 1: each party member's order is classified by where it came from (player, game AI, script, reaction) and the origin is named in the log. Log only.</summary>
         public const string OrderOrigin = "orderorigin";
+        /// <summary>Design #436 steps 3-5: orders the game gives a party member it took over (confusion, charm, fear) are the host's. Opt-in, both copies.</summary>
+        public const string OrderHost = "orderhost";
         /// <summary>Issue #375: story yes/no message boxes are answered by the host; a joined copy follows. Opt-in.</summary>
         public const string StoryBox = "storybox";
         /// <summary>Issue #384: knowledge checks on monsters are the host's; a joined copy rolls none of its own and takes the host's values.</summary>
@@ -9340,6 +9342,7 @@ namespace KingmakerCoop
             O(ClickFeel, "Your own moves: glide, not jump", "client", "after you order your own characters to move (they start at once on your copy either way), your copy corrects them only where the host disagrees, and gently: while the host still walks the character a round trip behind, no correction pulls it back; a difference on a character that stands glides instead of jumping; a move the host refused stops on your copy too; attacks, spells, items and interactions are unchanged; off: own characters jump to the host's position beyond the allowance and a refused move walks on; never run in the game yet"),
             O(LoadQuietSwitch, "Quiet loads", "both", "while your copy loads a save (the host's, or the host's own), the mod does less: the host's position corrections that arrive are dropped unread (only the newest would be used, and none during a load), and its own background work (the 5-minute client-autonomy log write, portrait hashing) waits until the load is over; memory before, during and after each load is logged either way; off: everything runs during the load as before; never run in the game yet"),
             O(MotionFollow, "Host's enemies walk on your copy", "both", "the host sends where each enemy, neutral and summon it runs is walking to; your copy gives the unit its own move order there, so the game walks and animates it instead of sliding it in short glides with pauses; position corrections only step in when it drifts beyond the allowance; never an attack or spell on your copy; not in turn-based fights; switch it on on both copies (the host sends, your copy follows); off: glides as before; never run in the game yet"),
+            O(OrderHost, "Host runs the game's orders for characters it took over", "both", "when the rules take a party member away from its player (confused, charmed, dominated, frightened: not directly controllable), every order the game gives it is run by the host's game and sent to the others, and the other copies cancel their own, whoever owns the character; needs it on on both copies; off: such orders follow the owner like a click (only confusion's own forced order is the host's); never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
@@ -9352,6 +9355,7 @@ namespace KingmakerCoop
         /// playing". Names this build does not know are skipped. Not here: client-only opt-ins (castfix, and roundsavehost
         /// of #403, which needs only the host's corrections that are always sent).</summary>
         public static readonly string[] BothCopies = { SpellPrepFix, ProneHost, StealthHost, ConfusionHost, PitHost, MirrorHost, PartyAsk, MotionFollow, AttackHost };
+        public static readonly string[] BothCopies = { SpellPrepFix, ProneHost, StealthHost, ConfusionHost, PitHost, MirrorHost, PartyAsk, OrderHost };
 
         /// <summary>#394: the both-copies switches on here (and not blocked for this run), sorted, comma-separated; "-" when none.</summary>
         public static string BothCopiesState()

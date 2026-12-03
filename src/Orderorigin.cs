@@ -58,8 +58,38 @@ namespace KingmakerCoop
         public bool SelectedWithInput;
     }
 
+    /// <summary>What OnLocalRun does with an order after its origin is known (design section 3).</summary>
+    public enum OrderRoute
+    {
+        /// <summary>Today's rule: by unit (party or not) and order type, the owner for a party member.</summary>
+        AsToday,
+        /// <summary>The host runs and sends it, joined copies cancel their own, whoever owns the unit.</summary>
+        HostDecides,
+    }
+
+    /// <summary>Which rows of the design's table are switched on (each migration step adds one).</summary>
+    public struct RouteSwitches
+    {
+        /// <summary>Step 3 ("orderhost"): the game's orders for a party member whose control the rules took away.</summary>
+        public bool HostControlLost;
+    }
+
     public static class Orderorigin
     {
+        /// <summary>
+        /// Design section 3, the rows built so far. Only party members are routed: everything else is the host's
+        /// already. Rows: step 3, GameAi with control lost -> host.
+        /// </summary>
+        public static OrderRoute Route(OrderOrigin origin, OrderFacts f, bool isParty, RouteSwitches s)
+        {
+            if (!isParty || origin == OrderOrigin.Remote) return OrderRoute.AsToday;
+#if COOP_MUT
+            if (Mut.On("route_ai_any")) { if (s.HostControlLost && origin == OrderOrigin.GameAi) return OrderRoute.HostDecides; }
+#endif
+            if (s.HostControlLost && origin == OrderOrigin.GameAi && ControlLost(f)) return OrderRoute.HostDecides;
+            return OrderRoute.AsToday;
+        }
+
         /// <summary>The first rule that matches wins (design section 3): remote, reaction, script, game AI, player, unknown.</summary>
         public static OrderOrigin Classify(OrderFacts f)
         {

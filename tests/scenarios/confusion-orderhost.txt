@@ -1,0 +1,46 @@
+# Scenario: confusion-orderhost (design #436 step 3) - as "confusion", with switch "orderhost" on on both copies: every
+#   order the game gives player 2's confused character (the controller's forced order and its AI's attacks) is the
+#   host's, by the general rule (control lost) instead of confusion's own (#428).
+# features: confusionhost, orderorigin, orderhost
+# Needs: as "confusion" (any save, party of two or more, normal mode, out of combat, both bots running).
+# Passing: every step PASS. The host's "last-order" for the victim names "[ai, control lost]: host decides"; the
+#   client's says "[ai, control lost]: cancelled here: the host decides this" for its own AI orders, or "from another
+#   player" for the host's; "order-origins" on both copies is recorded (report only).
+H feature orderhost on
+C feature orderhost on
+H feature confusionhost on
+C feature confusionhost on
+H pick victim 0|any
+H assign {victim} C
+H pick hosts 2|1|any owned H
+wait 2
+H protect all
+H spawn enemy near {victim} dist 5
+wait 3
+retry 20 C spawn-check
+retry 20 H spawn-check
+H buff list confus
+H buff {victim} 886c7407dc629dc499b9f1465ff382df 10
+H unpause
+wait 20
+H confusion-state {victim}
+C confusion-state {victim}
+retry 20 C confusion-state {victim} follows
+H last-order {victim} expect [ai, control lost]: host decides
+C last-order {victim}
+H order-origins
+C order-origins
+expect-instep 30
+H unpause
+wait 10
+retry 20 C confusion-state {victim} follows
+H clear-enemies 40
+H unpause
+wait 4
+expect-instep 30
+always H assign {victim} {victim.owner}
+always H feature confusionhost off
+always C feature confusionhost off
+always H feature orderhost off
+always C feature orderhost off
+always H cleanup

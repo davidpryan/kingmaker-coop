@@ -171,13 +171,17 @@ namespace KingmakerCoop
             bool forcedByConfusion = ConfuseHostDecides(unit, cmd, isParty);
             if (!forcedByConfusion && CampnoteHoldOrder(session, HostId(unit), isParty)) return false;   // thread "campnote" (#212): the host is camping
             CommandMsg described = Describe(unit, cmd);
-            // Design #436 step 1 (switch "orderorigin", log only): where the order came from, before the session decides.
-            string originTag = OrderoriginTag(unit, cmd, described != null && described.HostDecided, isParty, cmd.GetType().Name);
-            bool allowed = session.OnLocalCommand(HostId(unit), described, isParty && !forcedByConfusion);
+            // Design #436: where the order came from (step 1, "orderorigin", log only) and, with "orderhost", the
+            // host's call for the game's orders of a character the rules took over (step 3; folds in #428's rule).
+            string originTag; OrderRoute route;
+            OrderoriginDecide(unit, cmd, described != null && described.HostDecided, isParty, cmd.GetType().Name, out originTag, out route);
+            bool hostDecides = forcedByConfusion || route == OrderRoute.HostDecides;
+            bool allowed = session.OnLocalCommand(HostId(unit), described, isParty && !hostDecides);
             TraceOrder(unit, Orderorigin.Typed(cmd.GetType().Name, originTag), session.LastVerdict, isParty, allowed, described != null);
             BlackboxOrder(HostId(unit), cmd.GetType().Name, session.LastVerdict, isParty, allowed, originTag);   // thread "blackbox"
             ClickfeelBegin(session, unit, cmd, described, isParty && !forcedByConfusion, allowed);   // #472: click-to-start delay of this player's own orders
             if (!allowed) LocalRefuseOrder(HostId(unit), unit.CharacterName, unit, isParty && !forcedByConfusion, session.LastVerdict);   // thread "localrefuse" (#38): silent for a forced order
+            if (!allowed) LocalRefuseOrder(HostId(unit), unit.CharacterName, unit, isParty && !hostDecides, session.LastVerdict);   // thread "localrefuse" (#38): silent for a forced order
             return allowed;
         }
 
