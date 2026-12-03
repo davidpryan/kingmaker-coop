@@ -1126,6 +1126,7 @@ static class LanesTest
             Check(begin != null && begin.Contains("(" + (size / 1024) + " KB)"), "#259: the joined copy logs the save's size when it begins to arrive (" + (begin ?? "no line") + ")");
             Check(got != null && near(rateOf(got)), "#259: the joined copy logs the transfer time and a rate within 20 % of the link's (" + (got ?? "no line") + ")");
             Check(loaded != null && loaded.Contains(" s from its first piece to back in the game)"), "#259: the joined copy logs its load time (" + (loaded ?? "no line") + ")");
+            Check(loaded != null && loaded.Contains(" s from its first piece to back in the game); memory before/peak/after: managed "), "#424: the load line carries the memory before, at the peak and after the load");
         }
         Check(!hg.Logs.Any(l => l.StartsWith("Co-op: save sent to") && (l.Contains("Alice") || l.Contains("Bob"))), "#259: the new host lines name players by id, not by name (#79)");
         Check(Session.TransferRate(2 * 1024 * 1024, 2) == "1024 KB/s" && Session.TransferRate(5, 0) == "at once" && Session.Secs(1.26) == "1.3" && Session.Secs(-1) == "0.0", "#259: rate and seconds are written the same on every machine");

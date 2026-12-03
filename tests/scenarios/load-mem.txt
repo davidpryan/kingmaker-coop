@@ -1,0 +1,20 @@
+# Scenario: load-mem (#424) - memory on both copies before and after a save handoff, and the joined copy's load line.
+# Run it twice if you can: once with "loadquiet" off (the default) and once with it on in both copies' switches,
+#   then compare the "mem" answers and the "save loaded in" lines of the two runs.
+# Needs: a joined client in the host's area, out of combat and out of a conversation; any save.
+# Passing: every step PASS. Each "mem" answers "ok: memory now: managed ... MB, collections ..." (and, where Unity
+#   gives them, "Unity allocated", "reserved", "Mono heap", "process"); the joined copy's log has
+#   "the host's save loaded in ... ; memory before/peak/after: ..." and its second "mem" names "last load (n measured)".
+#   The host's log has "back in the game after a load or the menu" only when the host itself loaded.
+#   With "loadquiet" on, the joined copy's second "mem" may name "snapshot(s) dropped undecoded" (none is a pass:
+#   the host already holds snapshots back from a player it knows is loading).
+# Report: the before/peak/after figures and the collections of the load line, with the machine's free memory.
+H mem
+C mem
+expect-instep 30
+H handoff
+wait 45
+retry 60 C log-seen the host's save loaded in
+expect-instep 45
+H mem
+C mem

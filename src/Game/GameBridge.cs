@@ -224,6 +224,7 @@ namespace KingmakerCoop
             _fc = Framecost.Begin();   // thread "framecost": each part's time is one lap (src/Game/GameBridge.Framecost.cs)
             OrderScopes.FrameStart();   // design #436 step 2: no order scope outlives its frame
             LogfileTick();   // thread "logfile" (#153): buffered log lines reach the disk within a second
+            LoadmemTick();   // #424
             LeaveTick(); Framecost.Lap(FcLeave, ref _fc);
             PrecheckTick(); Framecost.Lap(FcPrecheck, ref _fc);
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
@@ -2804,6 +2805,7 @@ namespace KingmakerCoop
             { string foreign = BotForeign(w); if (foreign != null) return foreign; }   // issue #44
             { string blackbox = BlackboxBotAction(w, session); if (blackbox != null) return blackbox; }
             { string perf = FramecostBotAction(w, session); if (perf != null) return perf; }   // thread "framecost"
+            { string mem = LoadmemBotAction(w, session); if (mem != null) return mem; }   // #424
             { string activity = ActivityBotAction(w, session); if (activity != null) return activity; }   // thread "activity" (#55)
             { string itemuse = ItemuseBotAction(w, session); if (itemuse != null) return itemuse; }   // thread "itemuse" (#146)
             { string door = DoorBotAction(w, session); if (door != null) return door; }   // thread "door" (#220)
