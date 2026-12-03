@@ -47,7 +47,7 @@ namespace KingmakerCoop
     // inv.remove), ItemstateMatchGroup (itemstate.fix), StashMatch (container.match: loot, bags and the stash),
     // LootwinOnBag / LootwinClientTick (bag.make, bag.remove), ApplyObject / Corrected (object.fix), PartsRunFollow
     // (part.follow), RepairKingdom (kingdom.patch), the dialog step tick / OutOfStep (dialog.outofstep),
-    // SendVendorStock (vendor.stock), PortraitsAsk (portrait.ask), TimeTick (clock.follow); and in Session:
+    // SendVendorStock (vendor.stock), PortraitsAsk (portrait.ask), TimeTick (clock.follow, clock.jump); and in Session:
     // save.ask, repair.ask, catchup.auto, refusal.
     public partial class GameBridge
     {

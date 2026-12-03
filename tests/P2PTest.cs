@@ -1391,8 +1391,14 @@ static class TimeTest
             hg.GameHours += Dt / 3600.0;
             cg.GameHours += Dt / 3600.0 * _clientRate;
             host.Update(Dt); client.Update(Dt);
-            if (_follow && client.GameClockKnown)
+            if (_follow && client.GameClockKnown && _jumper != null && Math.Abs(client.GameClockOffsetSeconds) > ClockFollow.MaxSeconds)
             {
+                double j = _jumper.Decide(Clock, true, client.GameClockOffsetSeconds, true);   // #426, as GameBridge.TimeTick
+                if (j > 0) { cg.GameHours += j / 3600.0; client.NoteGameClockStep(j); }
+            }
+            else if (_follow && client.GameClockKnown)
+            {
+                if (_jumper != null) _jumper.Reset();
                 double step = ClockFollow.Step(client.GameClockOffsetSeconds, Dt * _clientRate, ref _following);
                 if (step != 0) { cg.GameHours += step / 3600.0; client.NoteGameClockStep(step); }
             }
@@ -1404,6 +1410,7 @@ static class TimeTest
         }
     }
     static bool _follow, _following, _wentBack;
+    static ClockJump _jumper;
     static double _clientRate = 1, _lastClientHours;
 
     public static int Run()
@@ -1504,6 +1511,15 @@ static class TimeTest
             Run(8, host, c, hg, cg);
             off = (cg.GameHours - hg.GameHours) * 3600;
             Check(Math.Abs(off + 300) < 0.5, "five minutes behind is not eased (" + off.ToString("0.0") + " s)");
+            // #426: the jump sets it to the host's within seconds, through the session's own estimate over the network
+            _jumper = new ClockJump();
+            Run(15, host, c, hg, cg);
+            off = (cg.GameHours - hg.GameHours) * 3600;
+            Check(_jumper.Jumps == 1 && Math.Abs(off) < 0.5 + rtt && !_wentBack, "#426: five minutes behind, one jump brings it to the host's (" + off.ToString("0.00") + " s)");
+            Run(10, host, c, hg, cg);
+            off = (cg.GameHours - hg.GameHours) * 3600;
+            Check(_jumper.Jumps == 1 && Math.Abs(off) < 0.3, "#426: and the easing keeps it there, no second jump (" + off.ToString("0.00") + " s)");
+            _jumper = null;
             _follow = false;
             host.Stop(); c.Stop();
         }
