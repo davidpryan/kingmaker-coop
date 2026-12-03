@@ -18,6 +18,22 @@ class FakeSteamHub
     public int MaxPacket = 250 * 1024;    // real Steam refuses reliable sends over 1 MB; smaller here to force splitting
     public int FailEvery = 0;             // every Nth send says "not now"
     public int Sends;
+    /// <summary>#327: lobbies are public, so a lobby search (FindByHost) sees them; friends-only ones are never found.</summary>
+    public bool PublicLobbies;
+
+    /// <summary>#327: what Steam's lobby search by the host-id lobby data answers (the newest such lobby, 0 when none or not public).</summary>
+    public ulong FindByHost(ulong host, string modTag)
+    {
+        if (!PublicLobbies) return 0;
+        string want = host.ToString();
+        ulong found = 0;
+        foreach (var kv in Data)
+        {
+            string h, m;
+            if (kv.Value.TryGetValue("hostid", out h) && h == want && (!kv.Value.TryGetValue("mod", out m) || m == modTag) && kv.Key > found) found = kv.Key;
+        }
+        return found;
+    }
 
     /// <summary>
     /// Steam takes a member out of a lobby (they left, or their connection was lost: #256). As on real Steam, the
@@ -263,6 +279,7 @@ static class P2PTest
         Check(b2.Mode == SessionMode.Offline && !(hub.Lobbies.ContainsKey(ht.LobbyId) && hub.Lobbies[ht.LobbyId].Contains(1)) && b2.LeaveNotice.StartsWith("The host left the session") && !b2.Rejoining, "host leaving closes the session and leaves the lobby; its goodbye arrives before Steam's (" + b2.LeaveNotice + ")");
 
         LobbyOwnerMoves();
+        SearchFallback();   // #327
         ModVersions();
         JoinAsks();
         Console.WriteLine(failed == 0 ? "P2P ALL PASSED" : "P2P " + failed + " FAILED");
@@ -287,6 +304,39 @@ static class P2PTest
         rejoin = r;
         s.Join(r.First(), name, "Joining...", r.Next, "the Steam lobby " + lobby);
         return s;
+    }
+
+    /// <summary>#327: a reconnect that cannot read the host's presence finds its new public lobby by a lobby search.</summary>
+    static void SearchFallback()
+    {
+        var hub = new FakeSteamHub { PublicLobbies = true };
+        var hs = new FakeSteam(hub, 41); var js = new FakeSteam(hub, 42);
+        var host = P2PTransport.Host(hs, "TestMod"); host.Poll();
+        ulong first = host.LobbyId;
+        Check(hub.Data[first]["hostid"] == "41", "#327: the host's lobby carries its Steam id (" + hub.Data[first]["hostid"] + ")");
+        hs.CreateLobby(8); ulong second = hs.LobbyResult; hub.Data[second]["mod"] = "TestMod"; hub.Data[second]["hostid"] = "41";   // the lobby the host opened after losing the first
+        int searches = 0;
+        var r = new P2PRejoin(() => js, id => 0UL, "TestMod", "", first) { SearchLobby = (h, tag) => { searches++; return hub.FindByHost(h, tag); } };
+        var t1 = r.First();
+        for (int i = 0; i < 400 && t1.HostSteamId == 0; i++) { t1.Poll(); host.Poll(); TW.Nap(20); t1.Poll(); }
+        // the host's id is known once it answered; a reconnect without its presence searches and goes to the newer lobby
+        var n1 = r.Next();
+        Check(r.Host == 41 && r.Lobby == second && r.FoundBy == "search" && searches == 1, "#327: no presence: the reconnect's lobby search finds the host's new lobby (" + r.Lobby + ", by " + r.FoundBy + ", " + searches + " searches)");
+        n1.Dispose(); t1.Dispose();
+        var friends = new P2PRejoin(() => js, id => second, "TestMod", "", first) { SearchLobby = (h, tag) => { searches++; return 0UL; } };
+        var t2 = friends.First();
+        for (int i = 0; i < 400 && t2.HostSteamId == 0; i++) { t2.Poll(); host.Poll(); TW.Nap(20); t2.Poll(); }
+        var n2 = friends.Next();
+        n2.Dispose(); t2.Dispose();
+        Check(friends.Lobby == second && friends.FoundBy == "presence" && searches == 1, "#327: when the presence names another lobby, no search is needed (" + friends.FoundBy + ")");
+        hub.PublicLobbies = false;
+        var priv = new P2PRejoin(() => js, id => 0UL, "TestMod", "", first) { SearchLobby = (h, tag) => hub.FindByHost(h, tag) };
+        var t3 = priv.First();
+        for (int i = 0; i < 400 && t3.HostSteamId == 0; i++) { t3.Poll(); host.Poll(); TW.Nap(20); t3.Poll(); }
+        var n3 = priv.Next();
+        n3.Dispose(); t3.Dispose();
+        Check(priv.Lobby == first && priv.FoundBy == "last", "#327: a friends-only lobby is not found by a search: the reconnect tries the last lobby, as before (" + priv.FoundBy + ")");
+        host.Dispose();
     }
 
     static void LobbyOwnerMoves()

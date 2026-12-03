@@ -30,6 +30,9 @@ namespace KingmakerCoop
         ulong FriendLobby(ulong user);
         /// <summary>Leaves a lobby at Steam only (the transport is not told), as when Steam takes a host out of its lobby (#293).</summary>
         void LeaveLobby(ulong lobby);
+        /// <summary>#327: the lobby a lobby search finds for this host (the same call P2PRejoin.SearchLobby uses); 0 while it
+        /// runs or when none is found. A search finds public lobbies only.</summary>
+        ulong SearchLobby(ulong host);
     }
 
     // The test bot's Steam mode. With autotest/steam.txt ("friends" or "public") the host bot opens a Steam lobby through
@@ -370,6 +373,7 @@ namespace KingmakerCoop
         ///   steam-expect-drop [s]           client: the host will drop its lobby; wait s seconds for the mod's own reconnect
         ///   steam-came-back                 client: ok when it came back by the mod's own reconnect, fail when only through steam-lobby.txt (#327)
         ///   steam-find-host                 client: does the host's presence name the lobby the host is in (what a reconnect looks up)
+        ///   steam-search-host               client: does a lobby search by the host's id find the lobby the host is in (#327; public lobbies only)
         ///   steam-ask-again [s] [name2]     client: leave and ask to join again (public lobby): after a refusal once more under the same
         ///                                   name, then as name2 (#306), every AskAgainEverySeconds until let in or s seconds are over
         ///   set-name &lt;name|default&gt;        client: the name its next joins use
@@ -399,6 +403,7 @@ namespace KingmakerCoop
                     if (_cameBack == "") return "fail: this copy has not been away since the run began";
                     return (_cameBack == "by itself" || _cameBack.StartsWith("let in", StringComparison.Ordinal) ? "ok: came back " : "fail: came back only ") + _cameBack;
                 case "steam-find-host": return SteamFindHost();
+                case "steam-search-host": return SteamSearchHost();
                 case "set-name":
                     if (w.Length < 2) return "fail: set-name <name|default>";
                     _joinName = w.Length == 2 && w[1] == "default" ? ClientBotName : string.Join(" ", w.Skip(1).ToArray());
@@ -541,6 +546,25 @@ namespace KingmakerCoop
             string presence = Steam.Presence(host);
             if (found != 0 && found == fileLobby) return "ok: the host's presence names its lobby " + P2PTransport.LobbyCode(found) + " (presence '" + presence + "')";
             return "fail: a reconnect would look up " + (found == 0 ? "no lobby" : "lobby " + P2PTransport.LobbyCode(found)) + "; the host's lobby is " + (fileLobby == 0 ? "not known" : P2PTransport.LobbyCode(fileLobby)) + " (presence '" + presence + "')";
+        }
+
+        /// <summary>#327: the reconnect's fallback when the host's presence cannot be read. Steam answers a search later, so
+        /// the first call starts it ("fail: ... searching"); use it with retry.</summary>
+        string SteamSearchHost()
+        {
+            if (_role != Role.Client) return "fail: steam-search-host is a client action";
+            if (_steamKind == null) return "skip: not a Steam run (no autotest/" + SteamModeFile + ")";
+            // not a skip: a skip ends the scenario, and the rest of steam-lobby-recreate still applies to a friends-only run
+            if (_steamKind == "friends") return "ok: not searched: a friends-only lobby is not found by a lobby search (friends find the host by its presence)";
+            string problem = SteamProblem();
+            if (problem != null) return "fail: Steam: " + problem;
+            ulong fileHost, fileLobby = SteamLobbyForRun(out fileHost);
+            P2PTransport p = SteamTransportOf(_session);
+            ulong host = p != null && p.HostSteamId != 0 ? p.HostSteamId : fileHost;
+            if (host == 0) return "fail: the host's Steam id is not known";
+            ulong found = Steam.SearchLobby(host);
+            if (found != 0 && found == fileLobby) return "ok: a lobby search finds the host's lobby " + P2PTransport.LobbyCode(found);
+            return "fail: a lobby search " + (found == 0 ? "found nothing (yet: the first call starts it)" : "found lobby " + P2PTransport.LobbyCode(found)) + "; the host's lobby is " + (fileLobby == 0 ? "not known" : P2PTransport.LobbyCode(fileLobby));
         }
 
         string JoinAskAction(string[] w)

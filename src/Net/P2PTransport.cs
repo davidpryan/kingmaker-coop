@@ -144,6 +144,12 @@ namespace KingmakerCoop.Net
         readonly string _modVersion;
         bool _allowOtherVersions;
         public const string LobbyVersionKey = "modversion", LobbyOtherVersionsKey = "othermods", LobbyProtocolKey = "protocol";
+        /// <summary>
+        /// #327: the host's Steam id as lobby data, so a joiner who is not the host's Steam friend can find the host's new
+        /// lobby by a lobby search after the host had to open one (a search sees public lobbies only; friends find it
+        /// through the host's "Join Game" presence as before).
+        /// </summary>
+        public const string LobbyHostKey = "hostid";
 
         /// <summary>
         /// Host: other versions of the mod are let in (the host's tick box, which can change while hosting). Written
@@ -344,6 +350,7 @@ namespace KingmakerCoop.Net
                 _steam.SetLobbyData(_lobby, LobbyProtocolKey, Protocol.Version.ToString());
                 if (_modVersion != "") _steam.SetLobbyData(_lobby, LobbyVersionKey, _modVersion);
                 _steam.SetLobbyData(_lobby, LobbyOtherVersionsKey, _allowOtherVersions ? "1" : "0");
+                _steam.SetLobbyData(_lobby, LobbyHostKey, _steam.MyId.ToString(System.Globalization.CultureInfo.InvariantCulture));   // #327
                 _steam.SetJoinable(_lobby);
                 _events.Enqueue(new NetEvent { Kind = NetEventKind.Info, Text = _relobbying
                     ? "Hosting through Steam in a new lobby (Steam had taken this computer out of the old one) - players reconnect by themselves"
@@ -701,6 +708,15 @@ namespace KingmakerCoop.Net
         P2PTransport _last;
         /// <summary>Receives one line when the host is found in another lobby.</summary>
         public Action<string> Log;
+        /// <summary>
+        /// #327: a lobby search for the host's lobby (lobby data LobbyHostKey = the host's id, "mod" = the mod tag), asked
+        /// when the host's presence names no other lobby: a joiner who is not the host's Steam friend may never get that
+        /// presence once the two no longer share a lobby. Answers 0 while a search runs or when none is found (Steam's
+        /// search is asynchronous: the first call starts it, a later reconnect attempt reads the answer). Null: no search.
+        /// </summary>
+        public Func<ulong, string, ulong> SearchLobby;
+        /// <summary>#327: how the lobby of the last attempt was found: "first", "presence", "search" or "last" (the old lobby again).</summary>
+        public string FoundBy { get; private set; } = "first";
         /// <summary>The lobby the next attempt goes to.</summary>
         public ulong Lobby { get; private set; }
         /// <summary>The host's Steam id once it has answered (0 before).</summary>
@@ -728,8 +744,16 @@ namespace KingmakerCoop.Net
             if (_last != null && _last.HostSteamId != 0) Host = _last.HostSteamId;
             ulong lobby = 0;
             if (Host != 0 && _friendLobby != null) { try { lobby = _friendLobby(Host); } catch (Exception) { } }
-            if (lobby != 0 && lobby != Lobby && Log != null) Log("Co-op: the host is in another Steam lobby now (" + lobby + "); joining that one");
+            string by = lobby != 0 && lobby != Lobby ? "presence" : "last";
+            if ((lobby == 0 || lobby == Lobby) && Host != 0 && SearchLobby != null)
+            {
+                ulong found = 0;
+                try { found = SearchLobby(Host, _modTag); } catch (Exception) { }
+                if (found != 0 && found != Lobby) { lobby = found; by = "search"; }
+            }
+            if (lobby != 0 && lobby != Lobby && Log != null) Log("Co-op: the host is in another Steam lobby now (" + lobby + ", found by its " + (by == "search" ? "lobby search" : "presence") + "); joining that one");
             if (lobby != 0) Lobby = lobby;
+            FoundBy = by;
             _last = P2PTransport.Join(_backend(), Lobby, _modTag, _modVersion, Host);
             return _last;
         }

@@ -92,6 +92,44 @@ namespace KingmakerCoop.Net
             return SteamFriends.GetFriendRichPresence(id, "connect") ?? "";
         }
 
+        // #327: a lobby search for a host's lobby, by its lobby data "hostid" (P2PTransport.LobbyHostKey). Steam answers a
+        // search later (a call result, polled here like the lobby calls), so the first call starts it and returns 0, and
+        // a later call (the next reconnect attempt) reads the answer. Only public lobbies are found by a search.
+        static SteamAPICall_t _searchCall = SteamAPICall_t.Invalid;
+        static ulong _searchFor, _foundFor, _foundLobby;
+        static DateTime _searchStarted;
+
+        /// <summary>The lobby a search found for this host (0 while searching or when none), starting a search when none runs.</summary>
+        public static ulong LobbyOfHost(ulong host, string modTag)
+        {
+            if (_searchCall != SteamAPICall_t.Invalid)
+            {
+                bool failed;
+                bool done = SteamUtils.IsAPICallCompleted(_searchCall, out failed);
+                if (!done && (DateTime.UtcNow - _searchStarted).TotalSeconds < 60) return _foundFor == host ? _foundLobby : 0;
+                ulong found = 0;
+                LobbyMatchList_t list;
+                if (done && !failed && TryResult(_searchCall, LobbyMatchList_t.k_iCallback, out list))
+                {
+                    string want = _searchFor.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    for (int i = 0; i < (int)list.m_nLobbiesMatching && found == 0; i++)
+                    {
+                        CSteamID l = SteamMatchmaking.GetLobbyByIndex(i);
+                        if (SteamMatchmaking.GetLobbyData(l, P2PTransport.LobbyHostKey) == want) found = l.m_SteamID;
+                    }
+                }
+                _foundFor = _searchFor; _foundLobby = found;
+                _searchCall = SteamAPICall_t.Invalid;
+                if (_foundFor == host && found != 0) return found;
+            }
+            SteamMatchmaking.AddRequestLobbyListStringFilter(P2PTransport.LobbyHostKey, host.ToString(System.Globalization.CultureInfo.InvariantCulture), ELobbyComparison.k_ELobbyComparisonEqual);
+            if (!string.IsNullOrEmpty(modTag)) SteamMatchmaking.AddRequestLobbyListStringFilter("mod", modTag, ELobbyComparison.k_ELobbyComparisonEqual);
+            SteamMatchmaking.AddRequestLobbyListDistanceFilter(ELobbyDistanceFilter.k_ELobbyDistanceFilterWorldwide);
+            _searchCall = SteamMatchmaking.RequestLobbyList();
+            _searchFor = host; _searchStarted = DateTime.UtcNow;
+            return _foundFor == host ? _foundLobby : 0;
+        }
+
         public ulong MyId { get { return SteamUser.GetSteamID().m_SteamID; } }
 
         public void Pump()

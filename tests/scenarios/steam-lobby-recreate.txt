@@ -9,10 +9,14 @@
 #   and steam-came-back FAILs.
 # Passing: every step PASS. steam-find-host before the drop says whether this account can read the host's presence
 #   at all; after it, steam-came-back "by itself" is #327's answer "yes", "only through the bot's steam-lobby.txt"
-#   is "no" (then see the fallback proposed on #327).
+#   is "no" (then see the fallback proposed on #327). Since #327's fallback, a reconnect that cannot read the presence
+#   searches for a public lobby carrying the host's id: steam-search-host says whether that search finds the host's
+#   lobby (public runs; "ok: not searched" in friends-only runs), and steam-came-back "by itself" in a public run with accounts
+#   that are not friends then answers whether the search brought player 2 back.
 H steam-state
 C steam-state
 C steam-find-host
+retry 30 C steam-search-host
 C steam-expect-drop 180
 H steam-drop-lobby 180
 retry 120 H steam-relobbied
@@ -20,4 +24,5 @@ retry 420 H steam-back
 C steam-came-back
 C steam-state
 C steam-find-host
+retry 30 C steam-search-host
 expect-instep 45

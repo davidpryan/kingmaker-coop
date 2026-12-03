@@ -81,7 +81,11 @@ Both copies need the bot on (`autotest/enable.txt`) and Steam signed in (the mod
   without the host being asked, then let in.
 - `steam-lobby-recreate` (#293, #327): the host leaves its own lobby at Steam; its transport must open a new lobby,
   and the client's own reconnect must find it. If it has not in 180 s the client bot joins from `steam-lobby.txt` and
-  `steam-came-back` FAILs: with accounts that are not Steam friends that is #327's answer "no".
+  `steam-came-back` FAILs: with accounts that are not Steam friends that is #327's answer "no". Since #327's
+  fallback the reconnect also searches for a public lobby carrying the host's Steam id (lobby data `hostid`) when the
+  host's presence names no other lobby; `steam-search-host` says whether that search finds the host's lobby. In a
+  public run with two accounts that are not friends: `steam-find-host` FAIL with `steam-search-host` PASS and
+  `steam-came-back` "by itself" means the search brought player 2 back.
 
 ## Bot actions of the Steam mode
 
@@ -94,6 +98,7 @@ Both copies need the bot on (`autotest/enable.txt`) and Steam signed in (the mod
 | `steam-expect-drop [s]` | client | waits s seconds for the mod's own reconnect, then joins from `steam-lobby.txt` |
 | `steam-came-back` | client | ok "by itself" or "let in as ..."; fail "only through the bot's steam-lobby.txt" |
 | `steam-find-host` | client | what a reconnect would look up from the host's presence, against the host's lobby |
+| `steam-search-host` | client | whether a lobby search by the host's id finds the host's lobby (#327; "ok: not searched" in a friends-only run; the first call starts the search: use `retry`) |
 | `steam-ask-again [s] [name2]` | client | leaves, asks to join again; after a refusal once more under its name, then as name2, every 10 s |
 | `set-name <name or default>` | client | the name its next joins use |
 | `joinask list / let-in / refuse [name]` | host | the public lobby's waiting players; `list` fails while nobody waits (use `retry`) |
