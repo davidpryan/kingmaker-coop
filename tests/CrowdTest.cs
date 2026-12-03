@@ -18,7 +18,7 @@ static class CrowdTest
     /// <summary>
     /// One unit as the host's Snapshot() sends it in a fight (GameBridge.Snapshot): a game unique id (a 36-character
     /// guid), position, damage, blueprint guid and faction (sent while in combat), the attack factions, three timed
-    /// buffs, and a velocity while it moves. Deliberately on the heavy side of a typical enemy.
+    /// buffs, and a velocity and a move intent (#452) while it moves. Deliberately on the heavy side of a typical enemy.
     /// </summary>
     static UnitSnapshot FightUnit(int i)
     {
@@ -34,6 +34,8 @@ static class CrowdTest
             HasBuffs = true,
             HasVelocity = i % 2 == 0, VX = (float)r.NextDouble() * 4, VZ = (float)r.NextDouble() * 4,
         };
+        // #452: a moving unit also carries its move intent (switch "motion" on the host), relative and with a speed.
+        if (u.HasVelocity) u.Motion = new MotionIntent { Kind = MotionKind.Move, X = u.X + 12.3f, Y = u.Y, Z = u.Z - 7.1f, Walk = 1, Speed = 4.5f, Approach = 1.2f };
         for (int b = 0; b < 3; b++) u.Buffs.Add(new BuffSnapshot { Guid = guid32(), SecondsLeft = b == 0 ? -1f : (float)(r.NextDouble() * 60) });
         return u;
     }

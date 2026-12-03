@@ -752,6 +752,7 @@ namespace KingmakerCoop
                 result.Add(snap);
             }
             FeedbackAddVelocities(result);
+            MotionAddIntents(result, party);   // thread "motion" (#452): host-run units' move intent, switch on
             BuffparamsFlush();   // #366: the caster level, DC and spell level of the buffs listed above
             return result;
         }

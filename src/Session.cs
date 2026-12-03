@@ -8369,6 +8369,8 @@ namespace KingmakerCoop
         public const string PartyUndo = "partyundo";
         /// <summary>#373: a joined copy skips the game's own autosaves (story, area change, level-up, rest, kingdom day). Opt-in.</summary>
         public const string SkipAutosave = "skipautosave";
+        /// <summary>#452: host-run units walk on a joined copy by local move orders from the host's intent (both copies). Opt-in.</summary>
+        public const string MotionFollow = "motion";
         /// <summary>Thread "framecost" (#28): the frame-cost meter.</summary>
         public const string FrameCost = "framecost";
         /// <summary>Thread "activity" (#55): tell the other copies about this copy's windows and menus.</summary>
@@ -8564,6 +8566,7 @@ namespace KingmakerCoop
             O(StoryBox, "Story questions answered by the host", "both", "a story question in a message box (a yes/no box from a conversation, cutscene or area script, the kingdom's 'spend time' box) is answered by the host: your copy shows the question as a line and does what the host chose when its answer comes; needs it on on both copies; off: each player answers their own box and each copy runs its own branch (the kingdom's 'spend time' answer never runs a kingdom day on your copy either way); never run in the game yet"),
             O(HoldSlow, "Hold-to-play speed for everyone", "both", "while any player holds the game's hold-to-play key, every copy runs at the game's slowed speed for it (60%), not only the holder's; switch it on on every copy; off: the holder's copy alone runs slowed (the pause change still reaches everyone); never run in the game yet"),
             O(SkipAutosave, "No game autosaves on a joined copy", "client", "your copy skips the game's own autosaves while joined (after story scenes, on area changes, after level-ups, rests and kingdom days): no hitch and no co-op autosaves in your own save list; the host's saves are the ones that count; your quicksaves and manual saves are kept; off: the game autosaves on your copy as it would alone"),
+            O(MotionFollow, "Host's enemies walk on your copy", "both", "the host sends where each enemy, neutral and summon it runs is walking to; your copy gives the unit its own move order there, so the game walks and animates it instead of sliding it in short glides with pauses; position corrections only step in when it drifts beyond the allowance; never an attack or spell on your copy; not in turn-based fights; switch it on on both copies (the host sends, your copy follows); off: glides as before; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
@@ -8575,7 +8578,7 @@ namespace KingmakerCoop
         /// rolls and sends, a joined copy rolls none of its own and waits for it). Compared at join and in "Check before
         /// playing". Names this build does not know are skipped. Not here: client-only opt-ins (castfix, and roundsavehost
         /// of #403, which needs only the host's corrections that are always sent).</summary>
-        public static readonly string[] BothCopies = { SpellPrepFix, ProneHost, StealthHost, ConfusionHost, PitHost, MirrorHost };
+        public static readonly string[] BothCopies = { SpellPrepFix, ProneHost, StealthHost, ConfusionHost, PitHost, MirrorHost, MotionFollow };
 
         /// <summary>#394: the both-copies switches on here (and not blocked for this run), sorted, comma-separated; "-" when none.</summary>
         public static string BothCopiesState()
@@ -9732,6 +9735,7 @@ namespace KingmakerCoop
         {
             { "pos.teleport",     new Rule(12,  "unit",      "a unit more than twice its tolerance off: after a load, a blink or a knock-back; a few a minute in a fight", "that unit's teleports are skipped (it stays where this copy has it; the state check and catch-up decide)") },
             { "pos.glide",        new Rule(240, "unit",      "a glide starts at most every 0.25 s per unit while the host reports it moving (bounded by the code)", "corrections teleport as before") },
+            { "motion.order",     new Rule(150, "unit",      "#452: a local move order for a host-run unit starts or is replaced at most once per snapshot (about two a second)", "no local move orders for that unit: corrections glide as before") },
             { "pos.glide.stuck",  new Rule(2,   "unit",      "a glide that ended still beyond the tolerance twice in a row (path blocked); rare", "no glides for that unit: corrections teleport as before") },
             { "buff.fix",         new Rule(12,  "unit",      "a buff added or removed to match the host after two snapshots; a few per round in a fight", "that unit's buff differences are left alone") },
             { "inv.add",          new Rule(6,   "item",      "belongings are matched at most once a second, normally only after loot, trade or crafting", "the item is not added here") },
