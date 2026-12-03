@@ -294,6 +294,16 @@ namespace KingmakerCoop
         /// TickOnUnit(UnitEntityData unit) and its private statics ReflexCheck(UnitPartInPit unitInPit) and
         /// TryClimbOut(UnitPartInPit unitInPit). All do nothing with the switch off.
         /// </summary>
+        /// <summary>
+        /// Part "areahost" (#368 step 2, switch "areahost", opt-in), checked in 2.1.7b: AreaEffectEntityData.
+        /// TryOvercomeSpellResistance(UnitEntityData unit) (private, bool). The prefix skips it on a joined copy only when
+        /// it forces the host's result (or holds the unit outside); the postfix runs on both copies.
+        /// </summary>
+        static void InstallAreadecideHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "area spell resistance (each copy will roll its own)", typeof(AreaEffectEntityData), "TryOvercomeSpellResistance", new[] { typeof(UnitEntityData) }, "AreaSrPrefix", false, "AreaSrPostfix");
+        }
+
         static void InstallPitHooks(HarmonyInstance harmony)
         {
             Type pit = typeof(Kingmaker.Controllers.Units.UnitInPitController);
@@ -683,6 +693,7 @@ namespace KingmakerCoop
             Safely("InstallStealthHooks", () => InstallStealthHooks(harmony));
             Safely("InstallConfuseHooks", () => InstallConfuseHooks(harmony));
             Safely("InstallPitHooks", () => InstallPitHooks(harmony));
+            Safely("InstallAreadecideHooks", () => InstallAreadecideHooks(harmony));
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
             Safely("InstallScriptrollHooks", () => InstallScriptrollHooks(harmony));
@@ -2625,6 +2636,22 @@ namespace KingmakerCoop
         static void HealthtrigListPrefix(Kingmaker.ElementsSystem.ActionList __instance)
         {
             try { GameBridge.HealthtrigListRuns(__instance); } catch (Exception) { }
+        }
+
+        // Part "areahost" (#368). Real parameter name: TryOvercomeSpellResistance(UnitEntityData unit). Harmony 2 runs this
+        // postfix also after another prefix skipped the method; AreaSrAfter acts only on a pair it has not settled yet.
+        static bool AreaSrPrefix(AreaEffectEntityData __instance, UnitEntityData unit, ref bool __result)
+        {
+            bool? host = null;
+            try { if (Main.Bridge != null) host = Main.Bridge.AreaSrAnswer(__instance, unit); } catch (Exception) { }
+            if (host == null) return true;
+            __result = host.Value;
+            return false;
+        }
+
+        static void AreaSrPostfix(AreaEffectEntityData __instance, UnitEntityData unit, bool __result)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.AreaSrAfter(__instance, unit, __result); } catch (Exception) { }
         }
 
         // Thread "pit" (#262). Real parameter names: TickOnUnit(UnitEntityData unit); ReflexCheck / TryClimbOut(UnitPartInPit unitInPit).
