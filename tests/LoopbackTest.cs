@@ -2626,7 +2626,7 @@ static class PrecheckTest {
         // a list check, not a count: the switches marked .MustMatch() on their entry, each once, each a known opt-in, and at
         // least the eleven of 2026-12-02 (a new one needs only its mark; a lost mark fails here by name)
         string[] both = FeatureSwitches.BothCopies;
-        var bothKnown = new[] { "spellprepfix", "pronehost", "stealthhost", "confusionhost", "pithost", "mirrorhost", "partyask", "motion", "attackhost", "orderhost", "summonowner", "areahost" };
+        var bothKnown = new[] { "spellprepfix", "pronehost", "stealthhost", "confusionhost", "pithost", "mirrorhost", "partyask", "motion", "attackhost", "orderhost", "summonowner", "areahost", "areafollow" };
         Check(both.Distinct(StringComparer.OrdinalIgnoreCase).Count() == both.Length && both.All(n => FeatureSwitches.Find(n) != null && FeatureSwitches.Find(n).OptIn && FeatureSwitches.Find(n).MustMatchOnAll),
             "bothsw: the both-copies switches are known opt-ins, each once, each marked on its own entry (" + string.Join(",", both) + ")");
         Check(bothKnown.All(n => both.Contains(n)), "bothsw: none of the eleven of 2026-12-02 lost its mark (partyask, motion #452, attackhost #369, orderhost and summonowner #436): missing "

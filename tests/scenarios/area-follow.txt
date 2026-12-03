@@ -1,0 +1,66 @@
+# Scenario: area-follow (issue #368, switch "areafollow") - who is inside a lingering area spell is the host's on the
+#   joined copy, an area on the joined copy only is ended, and an area the joined copy lacks is reported.
+# features: areafollow, areahost, summonids, enternow
+# Needs: any save where the party stands in an area in the normal mode (the early save does), out of combat.
+#   Self-sufficient (#354 E): switches "areafollow" and "areahost" on on both copies and "savebuffhost" on on the
+#   joined copy at the start (the round saves and buffs inside the area are that switch's, #366), all off at the
+#   end; one of the host's characters gets the spell Web as an own ability on both copies (guid
+#   134cb6d492269aa4f8662700ef57449f: GUESSED from another Kingmaker mod's strict lookup, not read from the game's data;
+#   src/Botcombat.cs; Grease 95851f6e85fe87d4190675db0419d112 would do too) and casts it at a spawned enemy 8 m away.
+#   The joined copy then makes a copy of that area 6 m away on its own copy only ("area-stray": the stray of an
+#   interrupted cast), which must be ended within the grace (3 s and two host lists), and then ends its own Web
+#   ("area-end-local"), which the host still has: reported as missing, its look shown.
+# Passing: every step PASS. "area-list expect-host" on the joined copy compares, for each area, the units inside
+#   here with the host's last list (of the units this copy knows) and fails on any area not paired with a host one.
+#   By eye: the joined copy's log has "who is inside each lingering area spell follows the host", then "exists only
+#   on this copy ... ended here" once, then "the host has area effect ... that this copy does not" once; the enemy
+#   stands in the web on both screens, and the stray copy shows nobody caught for its 3 s.
+H feature areafollow on
+C feature areafollow on
+H feature areahost on
+C feature areahost on
+C feature savebuffhost on
+H pick caster 2|1|any owned H
+H ability-add {caster} 134cb6d492269aa4f8662700ef57449f
+C ability-add {caster} 134cb6d492269aa4f8662700ef57449f
+H protect all
+H unpause
+wait 2
+H spawn enemy near {caster} dist 8
+wait 3
+retry 20 C spawn-check
+retry 20 H spawn-check
+H unpause
+H ability-use {caster} 134cb6d492269aa4f8662700ef57449f at enemy
+wait 5
+H area-list
+retry 20 C area-list expect-host
+H area-notes
+C area-notes
+C area-stray
+wait 1
+C area-list
+retry 15 C area-list expect-host
+C area-notes expect-ended 1
+wait 6
+retry 10 C area-list expect-host
+C area-end-local
+wait 2
+retry 15 C area-notes expect-missing 1
+H area-list
+C area-list
+H pick killer 2|1|any owned H
+H kill-enemy {killer} if-any
+wait 4
+H unpause
+expect-instep 30
+always H area-end-all
+always C area-end-all
+always H ability-add {caster} 134cb6d492269aa4f8662700ef57449f off
+always C ability-add {caster} 134cb6d492269aa4f8662700ef57449f off
+always H feature areafollow off
+always C feature areafollow off
+always H feature areahost off
+always C feature areahost off
+always C feature savebuffhost off
+always H cleanup

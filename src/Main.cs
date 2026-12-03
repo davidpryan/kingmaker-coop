@@ -304,6 +304,16 @@ namespace KingmakerCoop
             Hook(harmony, "area spell resistance (each copy will roll its own)", typeof(AreaEffectEntityData), "TryOvercomeSpellResistance", new[] { typeof(UnitEntityData) }, "AreaSrPrefix", false, "AreaSrPostfix");
         }
 
+        /// <summary>
+        /// Part "areafollow" (#368, switch "areafollow", opt-in), checked in 2.1.7b: AreaEffectEntityData.ShouldUnitBeInside(UnitEntityData
+        /// unit) (private, bool; only UpdateSingleUnit calls it). A postfix only: on a joined copy it replaces the answer with
+        /// the host's for an area paired with one of the host's (src/Arealist.cs); nothing is skipped.
+        /// </summary>
+        static void InstallArealistHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "who is inside area effects (each copy will decide from its own positions)", typeof(AreaEffectEntityData), "ShouldUnitBeInside", new[] { typeof(UnitEntityData) }, "NothingPrefix", false, "AreaInsidePostfix");
+        }
+
         static void InstallPitHooks(HarmonyInstance harmony)
         {
             Type pit = typeof(Kingmaker.Controllers.Units.UnitInPitController);
@@ -694,6 +704,7 @@ namespace KingmakerCoop
             Safely("InstallConfuseHooks", () => InstallConfuseHooks(harmony));
             Safely("InstallPitHooks", () => InstallPitHooks(harmony));
             Safely("InstallAreadecideHooks", () => InstallAreadecideHooks(harmony));
+            Safely("InstallArealistHooks", () => InstallArealistHooks(harmony));
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
             Safely("InstallScriptrollHooks", () => InstallScriptrollHooks(harmony));
@@ -2652,6 +2663,12 @@ namespace KingmakerCoop
         static void AreaSrPostfix(AreaEffectEntityData __instance, UnitEntityData unit, bool __result)
         {
             try { if (Main.Bridge != null) Main.Bridge.AreaSrAfter(__instance, unit, __result); } catch (Exception) { }
+        }
+
+        // Part "areafollow" (#368). Real parameter name: ShouldUnitBeInside(UnitEntityData unit).
+        static void AreaInsidePostfix(AreaEffectEntityData __instance, UnitEntityData unit, ref bool __result)
+        {
+            try { if (Main.Bridge != null) __result = Main.Bridge.AreaInside(__instance, unit, __result); } catch (Exception) { }
         }
 
         // Thread "pit" (#262). Real parameter names: TickOnUnit(UnitEntityData unit); ReflexCheck / TryClimbOut(UnitPartInPit unitInPit).
