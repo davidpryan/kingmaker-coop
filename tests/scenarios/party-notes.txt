@@ -1,0 +1,28 @@
+# Scenario: party-notes (issue #311) - a party change outside the party screen is said: a newcomer is the host's until
+#   handed on (a line for the host's player), and a joined player whose party members all left is told so.
+# features: partynote
+# shortcuts (#354 A): backup-save; recruit (the game's own Recruit action, see party-change); dismiss (the game's own
+#   Player.RemoveCompanion: the member goes to the reserve). A shortcut skips the story's set-up.
+# Changes the party: `H backup-load partynotes` at the end goes back fully (the recruit and the dismissed member).
+# Needs: a save out of combat with fewer than six in the party and one of the recruit line's companions not in it
+#   (the early save: any of them); both copies joined; player 2 owns no party member but the one picked here (hand
+#   any other back to the host first). Without a companion to recruit, recruit answers "skip: ..." and the newcomer
+#   steps are SKIPped.
+# Passing: every step PASS. Watch on the host's screen: "Co-op: <name> joined the party (yours; hand it to a player in
+#   the mod window)", later "Co-op: <player> has no character in the party now; hand them one in the mod window"; on
+#   player 2's screen: "Co-op: none of your characters is in the party now; ask the host to hand you one (mod window)".
+#   No line on either copy while the host's save loads on player 2's copy (the rebuilt party list says nothing).
+H backup-save partynotes
+H pick member 1 not-main
+H assign {member} C
+wait 7
+H party-note
+H recruit Amiri|Valerie|Ekundayo|Jaethal|Harrim any
+retry 10 H party-note expect joined the party (yours
+expect-instep 120
+H dismiss {member}
+retry 10 C party-note expect none of your characters is in the party now
+H party-note expect has no character in the party now
+expect-instep 120
+always H assign {member} {member.owner}
+always H backup-load partynotes
