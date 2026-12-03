@@ -678,6 +678,27 @@ namespace KingmakerCoop
             _summoners[summonId] = summonerId;
         }
 
+        /// <summary>
+        /// Step 7 (#445), host: the game layer's answer to "whose summon is this unit?" (the summoner's host id when the
+        /// unit is a directly controllable summon of a party member, else null). Asked only when a player's order for a
+        /// unit that is not theirs comes in and the unit was never noted: a summon the host did not see being made (one
+        /// in a loaded save, or one forgotten when the list was full) would otherwise refuse that player's first order.
+        /// </summary>
+        public Func<string, string> SummonerLookup;
+        /// <summary>Summons noted from SummonerLookup at the host's order check (#445).</summary>
+        public int SummonersLookedUp;
+
+        /// <summary>Host: note the unit's summoner from the game when it is not noted yet (switch "summonowner" on).</summary>
+        void NoteSummonerFromGame(string unitId)
+        {
+            if (string.IsNullOrEmpty(unitId) || SummonerLookup == null || !FeatureSwitches.On(FeatureSwitches.SummonOwner) || _summoners.ContainsKey(unitId)) return;
+            string summoner = null;
+            try { summoner = SummonerLookup(unitId); } catch (Exception) { summoner = null; }
+            if (string.IsNullOrEmpty(summoner) || summoner == unitId) return;
+            NoteSummoner(unitId, summoner);
+            if (SummonersLookedUp++ == 0) _game.Log("Co-op: a player's order for a summon nobody had noted here; its summoner was read from the game (" + unitId + ", summoner " + summoner + ")");
+        }
+
         /// <summary>The party member a summon belongs to (host id), or null.</summary>
         public string SummonerOf(string unitId)
         {
@@ -1840,6 +1861,7 @@ namespace KingmakerCoop
             switch (m.Type)
             {
                 case MsgType.Command:
+                    if (m.Command != null && !m.Command.HostDecided && OwnerOf(m.Command.UnitId) != player.Id) NoteSummonerFromGame(m.Command.UnitId);   // #445: a summon not noted yet
 #if COOP_MUT
                     if (!(Mut.On("host_order_owner") && m.Command != null && !m.Command.HostDecided))   // twin: the owner is not checked
 #endif

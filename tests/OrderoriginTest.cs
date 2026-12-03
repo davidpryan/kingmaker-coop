@@ -236,6 +236,38 @@ static class OrderoriginTest {
             Check(host.SummonerOf("s-x") == null, "a unit is not its own summoner");
             for (int i = 0; i < Session.MaxSummoners + 5; i++) host.NoteSummoner("s-" + i, "u-amiri");
             Check(host.SummonerOf("s-" + (Session.MaxSummoners + 4)) == "u-amiri", "the list stays bounded and keeps the newest");
+
+            // #445, the case builder-orders left open: a summon the host never noted (in a loaded save, or forgotten when
+            // the list was full) is looked up in the game at the host's order check, so the first click is not refused.
+            int asked = 0;
+            c.NoteSummoner("s-old", "u-amiri");   // the joined copy notes it when its player clicks (the game layer)
+            hb = hg.Executed.Count;
+            Check(c.OnLocalCommand("s-old", Move("s-old"), true), "player 2's click on a summon the host never noted runs there and is sent");
+            Until(() => hg.Executed.Count > hb, 3, host, c);
+            Check(hg.Executed.Count == hb, "no lookup: the host refuses that first order (the gap)");
+            host.SummonerLookup = id => { asked++; return id == "s-old" ? "u-amiri" : id == "s-self" ? "s-self" : null; };
+            hb = hg.Executed.Count;
+            Check(c.OnLocalCommand("s-old", Move("s-old"), true), "player 2 clicks again");
+            Until(() => hg.Executed.Count > hb, 10, host, c);
+            Check(hg.Executed.Count == hb + 1 && hg.Executed[hg.Executed.Count - 1].UnitId == "s-old" && host.SummonerOf("s-old") == "u-amiri" && host.SummonersLookedUp == 1,
+                "with the lookup the host reads the summoner from the game and runs the order (" + host.SummonersLookedUp + " looked up)");
+            int askedNow = asked;
+            hb = hg.Executed.Count;
+            c.OnLocalCommand("s-old", Move("s-old"), true);
+            Until(() => hg.Executed.Count > hb, 10, host, c);
+            Check(asked == askedNow && hg.Executed.Count == hb + 1, "once noted, the game is not asked again");
+            hb = hg.Executed.Count;
+            c.NoteSummoner("s-enemy", "u-amiri"); c.OnLocalCommand("s-enemy", Move("s-enemy"), true);
+            c.NoteSummoner("s-self", "u-amiri"); c.OnLocalCommand("s-self", Move("s-self"), true);
+            Until(() => false, 2, host, c);
+            Check(hg.Executed.Count == hb && host.OwnerOf("s-enemy") == host.LocalId && host.SummonerOf("s-self") == null, "a unit the game names no party summoner for (or itself) stays the host's: refused");
+            FeatureSwitches.Set(FeatureSwitches.SummonOwner, false);
+            askedNow = asked;
+            c.OnLocalCommand("s-old2", Move("s-old2"), true);
+            Until(() => false, 2, host, c);
+            Check(asked == askedNow, "switch off: the game is never asked");
+            FeatureSwitches.Set(FeatureSwitches.SummonOwner, true);
+
             var info = FeatureSwitches.Find(FeatureSwitches.SummonOwner);
             Check(info != null && info.OptIn && info.Side == "both" && FeatureSwitches.BothCopies.Contains(FeatureSwitches.SummonOwner), "switch 'summonowner': opt-in, both copies, in BothCopies");
         }

@@ -81,19 +81,51 @@ namespace KingmakerCoop
         bool OrderoriginPartySummon(UnitEntityData unit, Session session)
         {
             if (!SummonOwnerOn || unit == null || session == null) return false;
+            UnitEntityData summoner = OrderoriginSummonerOfUnit(unit);
+            if (summoner == null) return false;
+            session.NoteSummoner(HostId(unit), HostId(summoner));
+            return true;
+        }
+
+        /// <summary>The party member whose directly controllable summon this unit is, or null (never throws).</summary>
+        UnitEntityData OrderoriginSummonerOfUnit(UnitEntityData unit)
+        {
             try
             {
                 UnitPartSummonedMonster part = unit.Get<UnitPartSummonedMonster>();
-                if (part == null || !unit.IsDirectlyControllable) return false;
+                if (part == null || !unit.IsDirectlyControllable) return null;
                 UnitEntityData summoner = part.Summoner;
-                if (summoner == null || !Kingmaker.Game.Instance.Player.ControllableCharacters.Contains(summoner)) return false;
-                session.NoteSummoner(HostId(unit), HostId(summoner));
-                return true;
+                if (summoner == null || summoner == unit || !Kingmaker.Game.Instance.Player.ControllableCharacters.Contains(summoner)) return null;
+                return summoner;
             }
-            catch (Exception ex) { Once("orderorigin-summon", "Co-op: could not tell who a summon belongs to; it stays the host's: " + ex.Message); return false; }
+            catch (Exception ex) { Once("orderorigin-summon", "Co-op: could not tell who a summon belongs to; it stays the host's: " + ex.Message); return null; }
+        }
+
+        /// <summary>
+        /// Step 7 (#445), Session.SummonerLookup (set by Main): the summoner's host id of the unit with this host id when
+        /// it is a directly controllable summon of a party member, else null. The host asks it when a player's order for
+        /// a summon it never noted comes in (a summon already there when a save was loaded, or one forgotten when the
+        /// list was full). Never throws.
+        /// Why not from the scripts (Spawnwatch, "scriptunits"): in 2.1.7b only RuleSummonUnit.OnTrigger calls
+        /// UnitPartSummonedMonster.Init with a caster and a controllable flag (IL: its only other caller, the story
+        /// action Summon.RunAction with AddSummonMechanics, passes the summoned unit itself as summoner and false), and
+        /// the host's AfterSummonRule already notes every summon that rule makes, whether a spell or a script ran it.
+        /// So a script never makes a summon a player can order; what was left open is a summon the host did not see made.
+        /// </summary>
+        public string OrderoriginSummonerOf(string hostId)
+        {
+            if (!SummonOwnerOn || string.IsNullOrEmpty(hostId) || !InGame) return null;
+            try
+            {
+                UnitEntityData unit = FindUnit(hostId);
+                UnitEntityData summoner = unit != null ? OrderoriginSummonerOfUnit(unit) : null;
+                return summoner != null ? HostId(summoner) : null;
+            }
+            catch (Exception ex) { Once("orderorigin-summon-lookup", "Co-op: could not look up a summon's summoner; its orders stay the host's: " + ex.Message); return null; }
         }
 #else
         bool OrderoriginPartySummon(object unit, Session session) { return false; }
+        public string OrderoriginSummonerOf(string hostId) { return null; }
 #endif
 
         /// <summary>Prefix on UnitCommands.AddToQueueFirst (via Hooks, step 5): marks the order as a follow-up.</summary>

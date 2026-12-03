@@ -680,6 +680,7 @@ namespace KingmakerCoop
             _session.SaveBaseFolder = System.IO.Path.Combine(modEntry.Path, "session");   // #25 step 2: the kept copy of the host's last save
             _session.MemReader = GameBridge.ReadMemory;   // #424
             _session.LocalOs = GameBridge.OsWord();   // #471: told to the host at join
+            _session.SummonerLookup = _bridge.OrderoriginSummonerOf;   // #445: a summon the host did not see made (design #436 step 7)
             _bridge.SwitchesStart(System.IO.Path.Combine(modEntry.Path, "switches.txt"));   // thread "switches": read before any hook can run
             _bridge.BlackboxStart(modEntry.Path);   // thread "blackbox": session recordings in logs/recordings
             GameBridge.LogPruneStart();   // #392: old logs, bundles and reports out of logs/, on a worker thread
