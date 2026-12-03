@@ -8,6 +8,8 @@ namespace KingmakerCoop
     // own settings. Step 1 (the hook is AutopauseDamagePrefix in src/Main.cs): on a joined copy the auto-pause on
     // damage is skipped together with the damage itself. Step 2 (AutopausePausePostfix): when this copy's game pauses
     // itself, Session.NoteOwnAutoPause tells the others, whose pause line then says "Paused by <player>'s auto-pause".
+    // Step 4 (#450 item 3, switch "autopausehost", AutopauseHostPrefix in src/Main.cs): on a joined copy every other
+    // auto-pause is skipped too (all read events that are copies of the host's), except focus loss.
     // Here: that call, and the test bot's actions to set this copy's options.
     //
     //   autopause-set <name|all> on|off|restore   sets one of the game's auto-pause options on THIS copy (each copy has
@@ -27,6 +29,8 @@ namespace KingmakerCoop
     {
         /// <summary>Damage auto-pause checks skipped on this copy since the mod was loaded (the bot's count; AutopauseSkipped is the 5 s log's).</summary>
         public static int AutopauseSkippedTotal;
+        /// <summary>#450 item 3: the game's other auto-pauses this copy left to the host (switch "autopausehost").</summary>
+        public static int AutopauseHostSkippedTotal;
 
         /// <summary>The short names autopause-set takes, in the order autopause-state lists them.</summary>
         internal static readonly string[] AutopauseNames = { "ineffective", "lowhealth", "engagement", "meleeengagement", "attacked", "enemyspotted",
@@ -142,7 +146,7 @@ namespace KingmakerCoop
                 var root = Kingmaker.UI.SettingsUI.SettingsRoot.Instance;   // #217 step 3: the two drop-downs too (read only)
                 foreach (string d in new[] { AutopauseDropdown("spellstarted", root.PauseSpellcastStarted), AutopauseDropdown("spellinterrupted", root.PauseSpellInterrupted) }) if (!string.IsNullOrEmpty(d)) on.Add(d); }
             catch (Exception ex) { return "fail: the game's settings cannot be read (" + ex.GetType().Name + ")"; }
-            return "ok: on here: " + (on.Count == 0 ? "none" : string.Join(", ", on.ToArray())) + "; damage auto-pause checks left to the host: " + AutopauseSkippedTotal
+            return "ok: on here: " + (on.Count == 0 ? "none" : string.Join(", ", on.ToArray())) + "; damage auto-pause checks left to the host: " + AutopauseSkippedTotal + "; other auto-pauses left to the host: " + AutopauseHostSkippedTotal
                 + (session != null && session.HostDecidesOutcomes ? "" : " (this copy decides its own damage)");
         }
 

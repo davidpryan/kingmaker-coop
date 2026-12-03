@@ -84,6 +84,7 @@ static class BotTest
         StepsWhileTheHostLoads();
         PickByNameAndOwner();
         CleanupAndVersions();
+        CleanupWhilePaused();
         ScenariosAndMetrics();
         ScenarioHeaders();
         SteamMode();
@@ -320,6 +321,70 @@ static class BotTest
         Check(g2.BotDid.Contains("spellmark {caster}"), "#253: a picked name holds only in its own scenario");
         Check(g2.BotDid.Contains("drink 1") && g2.BotDid.Contains("drink 0"), "#245: pick ... owned H|C chooses by who controls the member, not by index (" + string.Join(", ", g2.BotDid.ToArray()) + ")");
         s1.Stop(); s2.Stop();
+    }
+
+    /// <summary>
+    /// #450: a cleanup that killed something while the game is paused unpauses it until the deaths are applied and sent
+    /// (at least Botcleanup.SettleMinSeconds, until "bot-cleanup-waiting" says 0, at most SettleMaxSeconds), then
+    /// pauses again; and the joined copy's rule for setting a host kill dead at once while paused (src/Pausedeath.cs).
+    /// </summary>
+    static void CleanupWhilePaused()
+    {
+        // ---- rules
+        Check(Botcleanup.Killed("ok: killed 2 (A, B); fight ended (game is paused)") == 2 && Botcleanup.Killed("ok: killed 0; no fight") == 0
+            && Botcleanup.Killed("fail: still loading") == 0 && Botcleanup.Killed(null) == 0, "#450: the number of kills is read from the game's answer");
+        Check(Botcleanup.Waiting("ok: 3 of 4 deaths not applied yet") == 3 && Botcleanup.Waiting("ok: did bot-cleanup-waiting") == 0 && Botcleanup.Waiting("fail: x") == 0,
+            "#450: deaths not applied yet; an older game build that does not know the question counts as none");
+        bool failed;
+        Check(Botcleanup.Settle(0.5, 0, true, out failed) == null && Botcleanup.Settle(Botcleanup.SettleMinSeconds - 0.1, 0, true, out failed) == null,
+            "#450: the cleanup waits at least the minimum even when the host's game applied the deaths at once (the joined copy needs two corrections)");
+        Check(Botcleanup.Settle(Botcleanup.SettleMinSeconds + 1, 2, true, out failed) == null, "#450: deaths not applied yet keep it waiting past the minimum");
+        string done = Botcleanup.Settle(Botcleanup.SettleMinSeconds, 0, true, out failed);
+        Check(done != null && !failed && done.Contains("unpaused 2.0 s") && done.Contains("paused again"), "#450: done after the minimum with nothing waiting (" + done + ")");
+        string late = Botcleanup.Settle(Botcleanup.SettleMaxSeconds, 1, true, out failed);
+        Check(late != null && failed && late.Contains("1 deaths still not applied"), "#450: past the maximum the cleanup fails and says how many are left (" + late + ")");
+        string run = Botcleanup.Settle(Botcleanup.SettleMinSeconds, 0, false, out failed);
+        Check(run != null && run.StartsWith("; waited") && !run.Contains("paused again"), "#450: a game that was running is only waited for, not paused (" + run + ")");
+        Check(Botcleanup.WithSettle("ok: killed 1", "; x", true) == "fail: killed 1; x" && Botcleanup.WithSettle("ok: killed 1", "; x", false) == "ok: killed 1; x", "#450: a failed settle fails the step");
+        Check(Pausedeath.DeadNow(true, true, false) && !Pausedeath.DeadNow(true, false, false) && !Pausedeath.DeadNow(true, true, true) && !Pausedeath.DeadNow(false, true, false),
+            "#450: the joined copy sets a host kill dead at once only while paused, only outside the party, only with the switch on");
+        Check(FeatureSwitches.All.Any(f => f.Name == FeatureSwitches.PauseDeath && f.On && !f.OptIn), "#450: switch pausedeath is there and on by default");
+
+        // ---- in a run: paused cleanup lets the game run, then pauses again
+        string folder = TestTemp.New("bot450");
+        string auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(Path.Combine(auto, "scenarios"));
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        var g1 = new FakeGame("bot450-1"); var g2 = new FakeGame("bot450-2");
+        int asked = 0, cleanups = 0; var pausedWhenAsked = new List<bool>();
+        g1.BotAnswer = w =>
+        {
+            if (w[0] == "pause") { g1.Paused = true; return "ok: paused"; }
+            if (w[0] == "bot-cleanup") return ++cleanups == 1 && g1.Paused ? "ok: killed 1 (Enemy); fight ended (game is paused)" : "ok: killed 0; no fight";
+            if (w[0] != "bot-cleanup-waiting") return null;
+            pausedWhenAsked.Add(g1.Paused);
+            return "ok: " + (++asked < 4 ? 1 : 0) + " of 1 deaths not applied yet";
+        };
+        var s1 = new Session(g1); var s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        var b1 = new TestBot(folder, null, s1, g1, 101);
+        var b2 = new TestBot(folder, null, s2, g2, 202);
+        Func<string, string[]> result = id => { var f = Directory.GetFiles(auto, "result-" + id + "*.txt"); return f.Length > 0 ? File.ReadAllLines(f[0]).Where(l => !l.StartsWith("METRICS")).ToArray() : new string[0]; };
+        float keep = TestBot.ScenarioSettleSeconds; TestBot.ScenarioSettleSeconds = 1;
+        try
+        {
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "p450\nH pause\nH cleanup fight\nH cleanup fight\n");
+            for (double t = 0; t < 200 && result("p450").Length == 0; t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(2); }
+            string[] r = result("p450");
+            string all = string.Join(" | ", r);
+            Check(r.Any(l => l.StartsWith("PASS") && l.Contains("H cleanup fight -> ok: killed 1 (Enemy); fight ended (game is paused); unpaused") && l.Contains("paused again")),
+                "#450: a cleanup that killed while paused answers after letting the game run, and says so (" + all + ")");
+            Check(asked >= 4 && pausedWhenAsked.Count > 0 && pausedWhenAsked.All(p => !p), "#450: the game ran while the cleanup waited for the deaths (" + asked + " looks)");
+            Check(g1.Paused, "#450: the game is paused again after the cleanup, as it was");
+            Check(r.Any(l => l.StartsWith("PASS") && l.Contains("H cleanup fight -> ok: killed 0; no fight") && !l.Contains("unpaused")), "#450: a cleanup that killed nothing answers at once");
+        }
+        finally { TestBot.ScenarioSettleSeconds = keep; s1.Stop(); s2.Stop(); }
     }
 
     /// <summary>

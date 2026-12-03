@@ -877,8 +877,17 @@ namespace KingmakerCoop
                         unit.GiveExperienceOnDeath = false;
                         if (s.FinallyDead || !unit.IsPlayerFaction) Kingmaker.Designers.GameHelper.KillUnit(unit, null, false);
                         else unit.Descriptor.State.MarkedForDeath = true;
+                        // #450: both of those are settled on the game's next unpaused tick. While paused (a kill the host
+                        // made paused, or the host's auto-pause came first) the unit would stand and fight on here until
+                        // someone unpauses: dead now, as the host has it; the tick still runs the game's death.
+                        bool now = Pausedeath.DeadNow(FeatureSwitches.On(FeatureSwitches.PauseDeath), Game.Instance.IsPaused, unit.IsPlayerFaction);
+                        if (now)
+                        {
+                            unit.Descriptor.State.LifeState = UnitLifeState.Dead;
+                            if (unit.IsInCombat) unit.LeaveCombat();
+                        }
                         _snapDeaths++;
-                        Log("Killed " + unit.CharacterName + " to match the host (dead there" + (s.FinallyDead ? " for good" : "") + ", alive here)");
+                        Log("Killed " + unit.CharacterName + " to match the host (dead there" + (s.FinallyDead ? " for good" : "") + ", alive here" + (now ? "; set dead at once: the game is paused" : "") + ")");
                     }
                     else stillPending.Add(key);
                     continue;

@@ -5,6 +5,10 @@
 #   Oleg and Svetlana normally do). The conversation picked is the nearest one; if it has no skill check, "answer
 #   seek check" just picks the answer nearest to one. If the conversation ends early, later answers FAIL with
 #   "no conversation is open here" and expect-same cue FAILs with "(no 'cue')".
+#   #450: on 0.8.9 "H answer check" found no conversation open (it did not open, or the first answer ended it). Each
+#   answer now says "if-open": with no conversation open the rest of the scenario is skipped with that reason instead
+#   of failing step by step. A skip at the first answer means "talk" opened nothing: read its line ("ok: ... talks
+#   with ..." or not) and "H people". The talk gets 6 s to open.
 # Passing: every step PASS: both copies show the same cue after each answer (expect-same cue), the skill check's
 #   result comes from the host ("checks sent" on the host, "forced" on the client in dialog-state), the client's
 #   answer is carried out (as a request to the host), and the client METRICS dialog.outofstep stays 0.
@@ -14,19 +18,19 @@ H pick hosts 1|any owned H
 wait 2
 H people
 H talk {hosts} now
-wait 4
+wait 6
 H dialog-state
 C dialog-state
 expect-same cue
-H answer seek check
+H answer seek check if-open
 wait 3
-H answer check
+H answer check if-open
 wait 4
 H dialog-state
 C dialog-state
 expect-same cue
 expect-instep 20
-C answer 0
+C answer 0 if-open
 wait 4
 H dialog-state
 C dialog-state

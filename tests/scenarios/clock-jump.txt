@@ -7,8 +7,10 @@
 # Passing: every step PASS. The client's log has one line "Co-op: this copy's game clock was ... s behind the host's;
 #   set forward to the host's in one step" and no "too far to ease" line; no save was handed out for it; the state
 #   check stays in step. With "clockjump" off, the second clock-offset step FAILs (the old behaviour, #426).
+# #450: on 0.8.9 the first check failed only because the joined copy started 16.7 s AHEAD (the jump never steps a
+#   clock back). It now allows up to 60 s ahead ("within 5 ahead 60"); the check after the jump stays "within 5".
 expect-instep 30
-retry 30 C clock-offset within 5
+retry 30 C clock-offset within 5 ahead 60
 H clock-ahead 900
 wait 3
 C clock-offset

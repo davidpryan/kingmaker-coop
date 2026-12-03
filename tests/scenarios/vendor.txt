@@ -2,7 +2,8 @@
 # needs: vendor 300
 # features: vendorstock
 # Needs: the Oleg's Trading Post save and a vendor with goods here (Oleg; `H people` lists vendors as stock=N).
-#   If the vendor's name differs, change "Oleg" below. Enough gold for the cheapest item.
+#   Enough gold for the cheapest item. #450: "vendor-stock nearest" is the vendor "buy" and "sell" trade with (the one
+#   "# needs: vendor" found); on 0.8.9 "vendor-stock Oleg" found nobody: the game shows Oleg under another name.
 # Passing: every step PASS: both copies show the same stock fingerprint before and after each deal
 #   (expect-same fingerprint), gold and inventory are in step after each deal (expect-instep), and the client's
 #   deal is checked by the host (no refusal; client METRICS refusals.received stays 0).
@@ -10,25 +11,25 @@ H pick mine 0
 H assign {mine} C
 wait 2
 H people
-H vendor-stock Oleg
-C vendor-stock Oleg
+H vendor-stock nearest
+C vendor-stock nearest
 expect-same fingerprint
 C buy
 wait 5
 expect-instep 30
-H vendor-stock Oleg
-C vendor-stock Oleg
+H vendor-stock nearest
+C vendor-stock nearest
 expect-same fingerprint
 C sell
 wait 5
 expect-instep 30
-H vendor-stock Oleg
-C vendor-stock Oleg
+H vendor-stock nearest
+C vendor-stock nearest
 expect-same fingerprint
 H buy
 wait 5
 expect-instep 30
-H vendor-stock Oleg
-C vendor-stock Oleg
+H vendor-stock nearest
+C vendor-stock nearest
 expect-same fingerprint
 always H assign {mine} {mine.owner}

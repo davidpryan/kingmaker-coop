@@ -9007,6 +9007,10 @@ namespace KingmakerCoop
         public const string QuestClock = "questclock";
         /// <summary>Issue #426: a joined copy's game clock a minute to an hour behind the host's is set to the host's in one step.</summary>
         public const string ClockJump = "clockjump";
+        /// <summary>Issue #450 item 3, #217 step 4: a joined copy leaves the game's auto-pauses (focus loss aside) to the host.</summary>
+        public const string AutopauseHost = "autopausehost";
+        /// <summary>Issue #450: a joined copy sets a unit the host killed dead at once while the game is paused.</summary>
+        public const string PauseDeath = "pausedeath";
         /// <summary>Design #436 step 1: each party member's order is classified by where it came from (player, game AI, script, reaction) and the origin is named in the log. Log only.</summary>
         public const string OrderOrigin = "orderorigin";
         /// <summary>Issue #375: story yes/no message boxes are answered by the host; a joined copy follows. Opt-in.</summary>
@@ -9025,6 +9029,8 @@ namespace KingmakerCoop
             F(Glide, "Glide small corrections", "client", "small position differences glide over half a second; off: they jump (teleport) as before"),
             F(Refusals, "Show refusals on screen", "client", "the host's 'not done' reasons appear on screen and stop your own refused order; off: only in this window"),
             F(Clock, "Game clock follows the host", "client", "your game clock eases towards the host's; off: left alone (the state check still compares it)"),
+            F(PauseDeath, "Deaths reach you while paused", "client", "a creature the host's game killed while the game is paused (a script, or the host's auto-pause came first) is dead on your copy at once and out of the fight; off: it stands and fights on here until someone unpauses"),
+            F(AutopauseHost, "Auto-pause from the host's game", "client", "your copy's game no longer pauses everyone by itself on fight events (combat start, enemy spotted, spell cast or ended, ally down, low health, end of round and the rest): those events are copies of the host's, and the host's game pauses for them with the host's auto-pause options; pausing when your window loses focus stays yours; off: your copy's auto-pause options pause everyone too, from your copy's own timing"),
             F(ClockJump, "Game clock catches up after a slow load", "client", "when your game clock is a minute to an hour behind the host's (after a slow load, the host played on), it is set to the host's in one step, outside fights; off: it stays behind until the host's next save"),
             F(Settle, "Skip values still settling", "both", "the state check skips values that changed in the last second or two; off: every value is judged at once"),
             F(QuietSample, "Read the state summary less often while nothing changes", "both", "the once-a-second reading that dates changes drops to once per check while the last one showed no change; off: every second (a difference that appears after a quiet stretch is then judged one check sooner)"),
@@ -9677,6 +9683,24 @@ namespace KingmakerCoop
     /// </summary>
     public static class AutopauseRules
     {
+        /// <summary>
+        /// #450 item 3, #217 step 4 (switch "autopausehost"): true when a joined copy's own auto-pause must not pause the
+        /// game. Every auto-pause the game's AutoPauseController makes reads an event that on a joined copy is a copy
+        /// of the host's: combat starting, a unit joining or engaged, a new round, an attack on the party, damage and
+        /// low health (already skipped with the damage, #217 step 1), a spell or ability starting, finishing or being
+        /// interrupted, a buff or summon ending, a unit going down, an enemy spotted, a trap or hidden object found, a
+        /// toggle running out. The host's game sees the same event and pauses everyone by the host's options. Only the
+        /// window losing focus (<paramref name="fromFocus"/>) is this player's own. <paramref name="condition"/>: the
+        /// option said pause (when false nothing would pause anyway).
+        /// </summary>
+        public static bool LeaveToHost(bool joined, bool switchOn, bool fromFocus, bool condition)
+        {
+#if COOP_MUT
+            if (Mut.On("autopausehost_focus")) fromFocus = false;
+#endif
+            return joined && switchOn && condition && !fromFocus;
+        }
+
         public const string ValuesKey = "autopause", DefaultsKey = "autopausedef", None = "none";
         /// <summary>Lines stay short (#226): at most this many options named, within this many characters.</summary>
         public const int ListShown = 6, ListChars = 140;

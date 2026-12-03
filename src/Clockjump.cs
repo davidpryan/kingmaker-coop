@@ -30,6 +30,20 @@ namespace KingmakerCoop
 
         public ClockJump() { Why = ""; }
 
+        /// <summary>
+        /// The bot's "clock-offset within &lt;behind&gt; [ahead &lt;ahead&gt;]" (#450): true when this copy's clock is at most
+        /// <paramref name="behind"/> seconds behind the host's and at most <paramref name="ahead"/> ahead (offset: this
+        /// copy minus the host, positive ahead). A joined copy may start a little ahead after a load (16.7 s was seen);
+        /// the jump only ever moves a clock forward, and the easing brings it back slowly.
+        /// </summary>
+        public static bool OffsetWithin(double offset, double behind, double ahead)
+        {
+#if COOP_MUT
+            if (Mut.On("clockjump_offset_ahead_ignored")) ahead = behind;
+#endif
+            return offset >= -behind && offset <= ahead;
+        }
+
         /// <summary>An offset this rule acts on (a minute to an hour behind).</summary>
         public static bool Covers(double offset) { return offset < -MinSeconds && offset >= -MaxSeconds; }
 

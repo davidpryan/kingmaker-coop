@@ -77,6 +77,60 @@ namespace KingmakerCoop
             return (gameFailed ? "fail: " : "ok: ") + gamePart + back;
         }
 
+        // ---- #450: deaths made while the game is paused
+
+        /// <summary>The least time a cleanup that killed something waits before it answers: the host's game applies the
+        /// deaths on its next unpaused tick, and the joined copy kills a unit only after two corrections in a row
+        /// (0.25 s apart) say it is dead. Two seconds is eight corrections.</summary>
+        public static double SettleMinSeconds = 2.0;
+        /// <summary>The most it waits for the host's game to apply the deaths; past it the cleanup fails and says how many are left.</summary>
+        public static double SettleMaxSeconds = 15.0;
+
+        /// <summary>How many units the game part of a cleanup killed ("ok: killed N ..."); 0 when none or not said.</summary>
+        public static int Killed(string game)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(game ?? "", @"^ok: killed (\d+)");
+            int n;
+            return m.Success && int.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n) ? n : 0;
+        }
+
+        /// <summary>The deaths the game has not applied yet, from "bot-cleanup-waiting" ("ok: N"); 0 for any other answer
+        /// (an older game build without the action: the minimum wait alone).</summary>
+        public static int Waiting(string answer)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(answer ?? "", @"^ok: (\d+)\b");
+            int n;
+            return m.Success && int.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n) ? n : 0;
+        }
+
+        /// <summary>
+        /// One look while a cleanup that killed something lets the game run (#450): null while it must go on waiting;
+        /// else the words added to its answer. <paramref name="failed"/>: the host's game had not applied every death by
+        /// <see cref="SettleMaxSeconds"/>. <paramref name="wasPaused"/>: the cleanup unpaused the game for this and pauses
+        /// it again now.
+        /// </summary>
+        public static string Settle(double elapsed, int waiting, bool wasPaused, out bool failed)
+        {
+            failed = false;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+#if COOP_MUT
+            if (Mut.On("botcleanup_settle_none")) return "";
+#endif
+            if (waiting > 0 && elapsed < SettleMaxSeconds) return null;
+            if (waiting <= 0 && elapsed < SettleMinSeconds) return null;
+            string run = (wasPaused ? "; unpaused " : "; waited ") + elapsed.ToString("0.0", inv) + " s";
+            if (waiting > 0) { failed = true; return run + ": " + waiting + " deaths still not applied by the host's game" + (wasPaused ? ", paused again" : ""); }
+            return run + " for the deaths to be applied and sent" + (wasPaused ? ", paused again" : "");
+        }
+
+        /// <summary>The cleanup's answer with the words of <see cref="Settle"/>: a failed settle makes it a failure.</summary>
+        public static string WithSettle(string answer, string settle, bool failed)
+        {
+            string a = answer ?? "";
+            if (failed && a.StartsWith("ok: ", StringComparison.Ordinal)) a = "fail: " + a.Substring(4);
+            return a + (settle ?? "");
+        }
+
         // ---- the run's version line
 
         /// <summary>What a bot says about its own copy in its "ready" message: "mod=0.8.8;protocol=17;dll=fresh|changed".</summary>

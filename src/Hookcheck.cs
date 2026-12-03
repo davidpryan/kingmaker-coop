@@ -556,6 +556,7 @@ namespace KingmakerCoop
             { "InspectPrefix", "inspecthost" }, { "ProneManeuverPrefix", "pronehost" }, { "ProneKnockdownPrefix", "pronehost" },
             { "KillhostPrefix", "killhost" }, { "ProneManeuverPrefix", "pronehost" }, { "ProneKnockdownPrefix", "pronehost" },
             { "SavebuffBranchPrefix", "savebuffhost" }, { "SavebuffBranchPostfix", "savebuffhost" }, { "SavebuffApplyPrefix", "savebuffhost" }, { "SavebuffRemovePrefix", "savebuffhost" },
+            { "AutopausePausePostfix", "whopaused" }, { "AutopauseHostPrefix", "autopausehost" }, { "AutopauseFocusPrefix", "autopausehost" }, { "HoldslowTickPostfix", "holdslow" },
             { "ProneManeuverPrefix", "pronehost" }, { "ProneKnockdownPrefix", "pronehost" },
             { "AbilOutcomePrefix", "statdamage" }, { "AbilOutcomePostfix", "statdamage" }, { "StealthTickUnitPrefix", "stealthhost" },
             { "ConfuseTickPrefix", "confusionhost" }, { "ConfuseTickPostfix", "confusionhost" },
@@ -607,6 +608,8 @@ namespace KingmakerCoop
         /// patch on such a method must check for itself whether to act. tests/WiringTest.cs fails on one that is not listed here.</summary>
         public static readonly Dictionary<string, string> MultiHooked = new Dictionary<string, string>
         {
+            { "Kingmaker.Controllers.AutoPauseController::Pause(System.Boolean,Kingmaker.EntitySystem.Entities.UnitEntityData)",
+                "AutopauseHostPrefix (#450, switch autopausehost) may skip the pause on a joined copy and sets __result false; AutopausePausePostfix (whopaused) runs either way and sends a note only when __result is true, so a skipped pause sends none" },
             { "Kingmaker.Designers.EventConditionActionSystem.Actions.EnterKingdomArea::RunAction()",
                 "StoryBoxKingdomPrefix only notes the box key and StoryBoxActionPostfix clears it (both run either way, #19); ScripttravelPrefix may skip the action on a joined copy (#371), then no box opens and the postfix clears the unused key" },
             { "Kingmaker.Controllers.Dialog.DialogController::SelectAnswer(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer,Kingmaker.EntitySystem.Entities.UnitEntityData)",
