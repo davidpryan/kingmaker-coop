@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using KingmakerCoop.Net;
 
 namespace KingmakerCoop
 {
@@ -22,8 +24,11 @@ namespace KingmakerCoop
             public int LevelHere;
             /// <summary>The host's state summary for this character: party.&lt;who&gt;.level and .dead (null: not in it).</summary>
             public string HostLevel, HostDead;
-            /// <summary>The host's units.inCombat (-1: unknown).</summary>
-            public int HostInCombat = -1;
+            /// <summary>Whether the host has this character in combat, from its unit snapshots (1 yes, 0 no, -1: unknown).
+            /// Only this character and the party count: a fight elsewhere in the area on the host is no reason.</summary>
+            public int HostUnitInCombat = -1;
+            /// <summary>Whether the host has any party member in combat, from its unit snapshots (1 yes, 0 no, -1: unknown).</summary>
+            public int HostPartyInCombat = -1;
             /// <summary>The host's experience for this character from party.xp (-1: none heard).</summary>
             public int HostXp = -1;
             /// <summary>Experience the next level needs (the game's XP table at LevelHere + 1; -1: unknown or none).</summary>
@@ -36,7 +41,8 @@ namespace KingmakerCoop
             if (f == null) return null;
             if (f.Owner != f.LocalId) return LocalRefusals.LevelUpOwnerWhy(f.Owner, f.LocalId, f.OwnerName);
             if (f.CombatHere) return "not during a fight";
-            if (f.HostInCombat > 0) return "the host is in a fight";
+            if (f.HostUnitInCombat > 0) return "it is in a fight on the host";
+            if (f.HostPartyInCombat > 0) return "the party is in a fight on the host";
             if (f.DeadHere || string.Equals(f.HostDead, "True", StringComparison.OrdinalIgnoreCase)) return "it is dead" + (f.DeadHere ? "" : " on the host");
             int hostLevel;
             if (f.HostLevel != null && int.TryParse(f.HostLevel, NumberStyles.Integer, CultureInfo.InvariantCulture, out hostLevel) && hostLevel != f.LevelHere)
@@ -44,6 +50,25 @@ namespace KingmakerCoop
             if (f.HostXp >= 0 && f.XpNeeded > 0 && f.HostXp < f.XpNeeded)
                 return "the host has " + f.HostXp.ToString(CultureInfo.InvariantCulture) + " experience for it; level " + (f.LevelHere + 1) + " needs " + f.XpNeeded.ToString(CultureInfo.InvariantCulture);
             return null;
+        }
+
+        /// <summary>
+        /// The host's combat state for one character and for the party, from the host's latest unit snapshot (each unit
+        /// carries InCombat). unitInCombat: 1/0 when the host listed that unit, else -1. partyInCombat: 1 when any listed
+        /// party member is in combat, 0 when the snapshot is known and none is, -1 when there is no snapshot. Units that
+        /// are not in the party (enemies, neutrals, a fight elsewhere in the area) never count.
+        /// </summary>
+        public static void HostCombat(IList<UnitSnapshot> hostUnits, string unitId, ICollection<string> partyIds, out int unitInCombat, out int partyInCombat)
+        {
+            unitInCombat = -1; partyInCombat = -1;
+            if (hostUnits == null) return;
+            partyInCombat = 0;
+            foreach (UnitSnapshot s in hostUnits)
+            {
+                if (s == null) continue;
+                if (unitId != null && s.UnitId == unitId) unitInCombat = s.InCombat ? 1 : 0;
+                if (s.InCombat && ((partyIds != null && partyIds.Contains(s.UnitId)) || (unitId != null && s.UnitId == unitId))) partyInCombat = 1;
+            }
         }
 
         /// <summary>The line shown on the joined copy (Localrefuse) when the window is not opened.</summary>

@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using KingmakerCoop;
+using KingmakerCoop.Net;
 
 /// <summary>#430 step 3: the check before the level-up window opens on a joined copy (src/Levelcheck.cs). Every case
 /// the host's OnLevelUpAsked refuses is refused here first; an unknown host figure is never a reason. No game.</summary>
@@ -16,7 +18,7 @@ static class LevelcheckTest {
     }
 
     static Levelcheck.Facts Mine() {
-        return new Levelcheck.Facts { Name = "Linzi", Owner = 2, LocalId = 2, LevelHere = 3, HostLevel = "3", HostDead = "False", HostInCombat = 0, HostXp = 6000, XpNeeded = 6000 };
+        return new Levelcheck.Facts { Name = "Linzi", Owner = 2, LocalId = 2, LevelHere = 3, HostLevel = "3", HostDead = "False", HostUnitInCombat = 0, HostPartyInCombat = 0, HostXp = 6000, XpNeeded = 6000 };
     }
 
     static void Rules() {
@@ -25,17 +27,39 @@ static class LevelcheckTest {
         string why = Levelcheck.Why(f);
         Check(why != null && why.Contains("belongs to Host") && why == LocalRefusals.LevelUpOwnerWhy(0, 2, "Host"), "another player's character: the host's own owner wording (" + why + ")");
         f = Mine(); f.CombatHere = true; Check(Levelcheck.Why(f) == "not during a fight", "a fight here");
-        f = Mine(); f.HostInCombat = 3; Check(Levelcheck.Why(f) == "the host is in a fight", "a fight on the host");
+        f = Mine(); f.HostUnitInCombat = 1; Check(Levelcheck.Why(f) == "it is in a fight on the host", "this character in a fight on the host");
+        f = Mine(); f.HostPartyInCombat = 1; Check(Levelcheck.Why(f) == "the party is in a fight on the host", "the party in a fight on the host");
+        HostCombat();
         f = Mine(); f.DeadHere = true; Check(Levelcheck.Why(f) == "it is dead", "dead here");
         f = Mine(); f.HostDead = "True"; Check(Levelcheck.Why(f) == "it is dead on the host", "dead on the host");
         f = Mine(); f.HostLevel = "4"; Check(Levelcheck.Why(f) != null && Levelcheck.Why(f).Contains("level 4 on the host"), "another level on the host");
         f = Mine(); f.HostXp = 5999; Check(Levelcheck.Why(f) != null && Levelcheck.Why(f).Contains("5999") && Levelcheck.Why(f).Contains("level 4 needs 6000"), "too little experience on the host (" + Levelcheck.Why(f) + ")");
-        f = Mine(); f.HostXp = -1; f.HostLevel = null; f.HostDead = null; f.HostInCombat = -1; f.XpNeeded = -1;
+        f = Mine(); f.HostXp = -1; f.HostLevel = null; f.HostDead = null; f.HostUnitInCombat = -1; f.HostPartyInCombat = -1; f.XpNeeded = -1;
         Check(Levelcheck.Why(f) == null, "unknown host figures are never a reason to refuse");
         f = Mine(); f.HostLevel = "x"; Check(Levelcheck.Why(f) == null, "an unreadable host level is not a reason either");
         Check(Levelcheck.Why(null) == null, "no facts: open");
         string line = Levelcheck.Line("Linzi", "the host is in a fight");
         Check(line.Contains("Linzi") && line.Contains("the host is in a fight") && line.Contains("not opened"), "the line names the character, the reason and that the window was not opened");
+    }
+
+    static UnitSnapshot U(string id, bool combat) { return new UnitSnapshot { UnitId = id, InCombat = combat }; }
+
+    /// <summary>The host's combat state comes from its unit snapshots and counts only this character and the party.</summary>
+    static void HostCombat() {
+        var party = new HashSet<string> { "me", "pal" };
+        int u, p;
+        Levelcheck.HostCombat(null, "me", party, out u, out p);
+        Check(u == -1 && p == -1, "no host snapshot: both unknown, never a reason");
+        Levelcheck.HostCombat(new List<UnitSnapshot> { U("me", false), U("pal", false), U("wolf", true), U("bandit", true) }, "me", party, out u, out p);
+        Check(u == 0 && p == 0, "a fight elsewhere in the area on the host (enemies in combat, the party not): no reason (" + u + "/" + p + ")");
+        var f = Mine(); f.HostUnitInCombat = u; f.HostPartyInCombat = p;
+        Check(Levelcheck.Why(f) == null, "so the window opens during a fight in the area the party is not in");
+        Levelcheck.HostCombat(new List<UnitSnapshot> { U("me", false), U("pal", true), U("wolf", true) }, "me", party, out u, out p);
+        Check(u == 0 && p == 1, "another party member fighting on the host: the party is in combat");
+        Levelcheck.HostCombat(new List<UnitSnapshot> { U("me", true) }, "me", new HashSet<string>(), out u, out p);
+        Check(u == 1 && p == 1, "this character fighting on the host counts even when the party list is empty");
+        Levelcheck.HostCombat(new List<UnitSnapshot> { U("wolf", true) }, "me", party, out u, out p);
+        Check(u == -1 && p == 0, "this character not in the host's snapshot: its own state unknown, the party not fighting");
     }
 
     /// <summary>The hook scanner reads a parameter type given as `Type x = Type.GetType("Full, Asm")` (JToken here).</summary>
@@ -64,6 +88,7 @@ static class LevelcheckTest {
         // The host's refusals in OnLevelUpAsked that a joined copy can know before the window opens are all in the rule.
         Check(bridge.Contains("LocalRefusals.LevelUpOwnerWhy(") && bridge.Contains("CharacterLevel + 1 != level") && bridge.Contains("LevelUpController.CanLevelUp(unit.Descriptor)"),
             "the host still checks owner, level and CanLevelUp (combat, death, experience), which the rule mirrors");
+        Check(part.Contains("Levelcheck.HostCombat(AuditHostUnits()") && !part.Contains("\"units.inCombat\""), "the host's combat figure is per unit from its snapshots, not the area count units.inCombat");
         Check(bridge.Contains("LevelcheckBotAction(w, session)") && File.ReadAllText(Path.Combine(root, "tests/scenarios/levelup-check.txt")).Contains("# features: levelcheck"), "bot action and scenario");
     }
 }
