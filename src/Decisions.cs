@@ -113,6 +113,16 @@ namespace KingmakerCoop
             return true;
         }
 
+        /// <summary>
+        /// Domain "dlgcheck" (#433 step 4): a skill check in a conversation is the same event on both copies when it is in
+        /// the same conversation, at the same cue, for the same skill. Empty parts stay empty (no conversation or cue known).
+        /// </summary>
+        public static string DialogSubject(string dialogGuid, string cueGuid, string stat)
+        {
+            string s = (dialogGuid ?? "") + "|" + (cueGuid ?? "") + "|" + (stat ?? "");
+            return s.Length > MaxSubject ? s.Substring(0, MaxSubject) : s;
+        }
+
         /// <summary>The table key of a subject in a domain.</summary>
         public static string TableKey(string domain, string subject) { return domain + "|" + subject; }
 

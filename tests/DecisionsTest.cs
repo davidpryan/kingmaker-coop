@@ -16,7 +16,7 @@ static class DecisionsTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[decisions] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Wire(); HostBatch(); Pairing(); Issue429(); Late(); Waits(); Epochs(); SeqCheck(); Drift(); Logs(); Fuzz(); SessionFlow(12991); }
+        try { Wire(); HostBatch(); Pairing(); Issue429(); Late(); Waits(); Epochs(); SeqCheck(); Drift(); Logs(); Dialog(); Fuzz(); SessionFlow(12991); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "DECISIONS PASSED" : "DECISIONS: " + failed + " FAILED");
         return failed;
@@ -219,6 +219,29 @@ static class DecisionsTest {
         string line = s.Summary(last);
         Check(line != null && line.Contains("lateDiffers 1") && s.Summary(last) == null, "a summary when lateDiffers grew, once");
         Check(new DecisionCounters().Report().Contains("lateDiffers 0") && new DecisionCounters().Report().Contains("rebased 0"), "the report names every counter");
+    }
+
+    /// <summary>Step 4 (#433, switch "dlgdecide"): conversation checks keyed by conversation, cue and skill.</summary>
+    static void Dialog()
+    {
+        string a = Decisions.DialogSubject("dlg1", "cueA", "SkillPersuasion"), b = Decisions.DialogSubject("dlg1", "cueB", "SkillPersuasion"), c = Decisions.DialogSubject("dlg1", "cueA", "SkillDiplomacy");
+        Check(a != b && a != c && a == "dlg1|cueA|SkillPersuasion" && Decisions.DialogSubject(null, null, null) == "||", "a conversation check's subject: conversation, cue, skill");
+        Check(Decisions.DialogSubject(new string('d', 150), new string('c', 150), "x").Length == Decisions.MaxSubject, "an overlong subject is cut to fit the wire");
+        // The old FIFO: the host's result for cue A is late, this copy rolled its own for A; A's result then answers B.
+        var fifo = new Queue<string>();
+        string ownA = null;                          // cue A: nothing there yet, rolled its own
+        fifo.Enqueue("A:pass");                      // A's result comes late
+        string usedForB = fifo.Count > 0 ? fifo.Dequeue() : null;
+        Check(ownA == null && usedForB == "A:pass", "the old FIFO reproduced: a late result for cue A is used for cue B");
+        var h = new DecisionHost(); var st = new DecisionStore();
+        var askA = st.Ask(Decisions.DlgCheck, a, false, 0, 0); st.Own(Decisions.DlgCheck, a, askA.Occ, "0");
+        h.Decide(Decisions.DlgCheck, a, "1", 0); h.Decide(Decisions.DlgCheck, b, "0", 0);
+        foreach (var m in h.Flush(0, int.MaxValue)) { long e; List<DecisionItem> got; Decisions.Decode(m, out e, out got); st.Arrive(e, got); }
+        var askB = st.Ask(Decisions.DlgCheck, b, false, 0, 1);
+        Check(askA.Verdict == DecisionVerdict.RollOwn && st.Counters(Decisions.DlgCheck).LateDiffers == 1 && askB.Verdict == DecisionVerdict.Use && askB.Value == "0" && st.Counters(Decisions.DlgCheck).Own == 1,
+            "on the channel: A's late result is compared and dropped, B gets B's result, and the own roll is counted (it was silent before)");
+        var info = FeatureSwitches.Find(FeatureSwitches.DialogDecide);
+        Check(info != null && info.OptIn && info.Side == "both" && !FeatureSwitches.On(FeatureSwitches.DialogDecide) && FeatureSwitches.OptIn.Any(f => f.Name == FeatureSwitches.DialogDecide), "the switch 'dlgdecide' exists, opt-in, off by default, both copies");
     }
 
     // ---------------------------------------------------------------------------------------------------------------
