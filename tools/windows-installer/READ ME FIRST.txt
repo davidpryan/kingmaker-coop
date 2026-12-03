@@ -1,0 +1,31 @@
+KINGMAKER CO-OP FOR WINDOWS
+
+To install: quit Pathfinder: Kingmaker, unzip this whole folder (for example to the Desktop; do not run it from
+inside the zip), then double-click "Install Kingmaker Co-op.bat".
+A black window shows what it does; a message says when it is done. Steam and GOG copies are found by themselves;
+if yours is not, a window asks for the game folder (the one with Kingmaker.exe; in Steam: right-click the game >
+Manage > Browse local files; in GOG Galaxy: the game > Manage installation > Show folder).
+
+If Windows says "Windows protected your PC": click "More info", then "Run anyway".
+If the game is under C:\Program Files and the installer says it cannot change the folder: right-click
+"Install Kingmaker Co-op.bat" > "Run as administrator".
+
+Then start the game from Steam or GOG as usual. In the game, press Ctrl+F10 to open the mod window.
+How to set up a session with a friend: SETUP.md (if it is in this folder), then FIRST-SESSION.md; how to play
+together: PLAYING.md.
+
+What the installer changes (and the uninstaller undoes), only inside the game's folder:
+- adds Unity Mod Manager 0.33.3 in Kingmaker_Data\Managed\UnityModManager
+- adds its loader next to Kingmaker.exe: winhttp.dll and doorstop_config.ini (Unity Mod Manager's "Doorstop" method:
+  no game file is changed)
+- adds the mod in Mods\KingmakerCoop
+- writes kingmaker-coop-install.txt there, so the uninstaller removes only what the installer added
+Nothing is downloaded: everything comes from this folder. Saves are not touched.
+If Unity Mod Manager was already installed (by its own installer), it is kept as it is and only the mod is added.
+If another mod loader already uses winhttp.dll, the installer stops and changes nothing.
+
+To remove everything: double-click "Uninstall Kingmaker Co-op.bat".
+A record of what was done is written to install-log.txt (uninstall-log.txt) next to the installer.
+
+Installing by hand instead: install Unity Mod Manager with its own installer (UnityModManager.exe, game
+"Pathfinder: Kingmaker"), then copy the folder payload\KingmakerCoop into the game's Mods folder.
