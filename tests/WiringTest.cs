@@ -918,6 +918,11 @@ static class WiringTest
         // #367: the kill prefix and what the autonomy prefix asks read one rule
         new[] { "Main.cs", "static bool KillhostPrefix(", "GameBridge.KillhostLeftToHost(__instance, true)" },
         new[] { "GameBridge.Blocked.cs", "bool ActionLeftToHost(", "KillhostHooked && KillhostLeftToHost(act, false)" },
+        // #366: the buff prefixes and what the autonomy prefix asks read one rule
+        new[] { "Main.cs", "static bool SavebuffApplyPrefix(", "GameBridge.SavebuffLeftToHost(__instance, __instance.ToCaster, false, true)" },
+        new[] { "Main.cs", "static bool SavebuffRemovePrefix(", "GameBridge.SavebuffLeftToHost(__instance, __instance.ToCaster, true, true)" },
+        new[] { "GameBridge.Blocked.cs", "bool ActionLeftToHost(", "SavebuffApplyHooked && SavebuffLeftToHost(apply, apply.ToCaster, false, false)" },
+        new[] { "GameBridge.Blocked.cs", "bool ActionLeftToHost(", "SavebuffRemoveHooked && SavebuffLeftToHost(remove, remove.ToCaster, true, false)" },
     };
 
     static List<string> BlockedAsks(Tree t)

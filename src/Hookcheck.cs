@@ -555,6 +555,8 @@ namespace KingmakerCoop
             { "AutopausePausePostfix", "whopaused" }, { "HoldslowTickPostfix", "holdslow" },
             { "InspectPrefix", "inspecthost" }, { "ProneManeuverPrefix", "pronehost" }, { "ProneKnockdownPrefix", "pronehost" },
             { "KillhostPrefix", "killhost" }, { "ProneManeuverPrefix", "pronehost" }, { "ProneKnockdownPrefix", "pronehost" },
+            { "SavebuffBranchPrefix", "savebuffhost" }, { "SavebuffBranchPostfix", "savebuffhost" }, { "SavebuffApplyPrefix", "savebuffhost" }, { "SavebuffRemovePrefix", "savebuffhost" },
+            { "ProneManeuverPrefix", "pronehost" }, { "ProneKnockdownPrefix", "pronehost" },
             { "AbilOutcomePrefix", "statdamage" }, { "AbilOutcomePostfix", "statdamage" }, { "StealthTickUnitPrefix", "stealthhost" },
             { "ConfuseTickPrefix", "confusionhost" }, { "ConfuseTickPostfix", "confusionhost" },
             { "OrderoriginFearPrefix", "orderorigin" }, { "OrderoriginFearPostfix", "orderorigin" }, { "OrderoriginClickPrefix", "orderorigin" }, { "OrderoriginClickPostfix", "orderorigin" },
@@ -597,6 +599,7 @@ namespace KingmakerCoop
             { "GameBridge.Campnote.cs", "campnote" },
             { "GameBridge.Toggles.cs", "toggles" }, { "GameBridge.Copyitem.cs", "copyitem" }, { "GameBridge.Spellprep.cs", "spellprep" }, { "GameBridge.Buffparams.cs", "buffparams" }, { "GameBridge.Inspect.cs", "inspecthost" },
             { "GameBridge.Toggles.cs", "toggles" }, { "GameBridge.Copyitem.cs", "copyitem" }, { "GameBridge.Spellprep.cs", "spellprep" }, { "GameBridge.Buffparams.cs", "buffparams" }, { "GameBridge.Killhost.cs", "killhost" },
+            { "GameBridge.Toggles.cs", "toggles" }, { "GameBridge.Copyitem.cs", "copyitem" }, { "GameBridge.Spellprep.cs", "spellprep" }, { "GameBridge.Buffparams.cs", "buffparams" }, { "GameBridge.Savebuff.cs", "savebuffhost" },
         };
 
         /// <summary>Originals hooked on more than one line of the hook list (its key), each with why that is accepted. UMM 0.33.3's

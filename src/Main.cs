@@ -236,6 +236,15 @@ namespace KingmakerCoop
         static void InstallKillhostHooks(HarmonyInstance harmony)
         {
             GameBridge.KillhostHooked = Hook(harmony, "save-or-die kills (each copy will kill by its own save, a unit can die on one copy only)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionKillTarget), "RunAction", new Type[0], "KillhostPrefix");
+        /// Issue #366 (switch "savebuffhost"): a joined copy leaves buffs its own saving throw decides to the host. Checked
+        /// signatures (2.1.7b), all public override, no parameters: ContextActionConditionalSaved.RunAction(),
+        /// ContextActionApplyBuff.RunAction(), ContextActionRemoveBuff.RunAction(). Nothing else hooks them.
+        /// </summary>
+        static void InstallSavebuffHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "save branches (buffs a saving throw decides cannot be told apart)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionConditionalSaved), "RunAction", new Type[0], "SavebuffBranchPrefix", false, "SavebuffBranchPostfix");
+            GameBridge.SavebuffApplyHooked = Hook(harmony, "buffs applied (each copy will apply its own save's buffs)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionApplyBuff), "RunAction", new Type[0], "SavebuffApplyPrefix");
+            GameBridge.SavebuffRemoveHooked = Hook(harmony, "buffs removed (each copy will remove by its own save)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionRemoveBuff), "RunAction", new Type[0], "SavebuffRemovePrefix");
         }
 
         /// <summary>
@@ -661,6 +670,7 @@ namespace KingmakerCoop
             Safely("InstallProneHooks", () => InstallProneHooks(harmony));
             Safely("InstallInspectHooks", () => InstallInspectHooks(harmony));
             Safely("InstallKillhostHooks", () => InstallKillhostHooks(harmony));
+            Safely("InstallSavebuffHooks", () => InstallSavebuffHooks(harmony));
             Safely("InstallMirrorHooks", () => InstallMirrorHooks(harmony));
             Safely("InstallRoundsaveHooks", () => InstallRoundsaveHooks(harmony));
             Safely("InstallQuestclockHooks", () => InstallQuestclockHooks(harmony));
@@ -2286,6 +2296,19 @@ namespace KingmakerCoop
         static bool KillhostPrefix(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionKillTarget __instance)
         {
             try { return !GameBridge.KillhostLeftToHost(__instance, true); }
+        // Issue #366. The branch prefix/postfix only count; keep the two buff prefixes in step with GameBridge.ActionLeftToHost.
+        static void SavebuffBranchPrefix() { GameBridge.SavebuffRule.Enter(); }
+        static void SavebuffBranchPostfix() { GameBridge.SavebuffRule.Leave(); }
+#if !COOP_STUBS
+        static bool SavebuffApplyPrefix(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionApplyBuff __instance)
+        {
+            try { return !GameBridge.SavebuffLeftToHost(__instance, __instance.ToCaster, false, true); }
+            catch (Exception) { return true; }
+        }
+
+        static bool SavebuffRemovePrefix(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionRemoveBuff __instance)
+        {
+            try { return !GameBridge.SavebuffLeftToHost(__instance, __instance.ToCaster, true, true); }
             catch (Exception) { return true; }
         }
 #endif

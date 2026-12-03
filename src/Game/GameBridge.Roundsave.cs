@@ -30,6 +30,7 @@ namespace KingmakerCoop
         static void RoundsaveNote(string localUnitId, bool withBuffs)
         {
             if (!FeatureSwitches.On(FeatureSwitches.RoundsaveHost) && !FeatureSwitches.On(FeatureSwitches.KillHost)) return;   // #367 reads Seen too
+            if (!FeatureSwitches.On(FeatureSwitches.RoundsaveHost) && !FeatureSwitches.On(FeatureSwitches.SaveBuffHost)) return;   // #366 reads BuffsCovered too
             RoundsaveRule.Note(localUnitId, Time.realtimeSinceStartup, withBuffs);
         }
 
