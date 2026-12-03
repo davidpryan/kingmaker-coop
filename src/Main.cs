@@ -384,6 +384,28 @@ namespace KingmakerCoop
         /// Checked signatures: GameMode.Tick(), ActionList.Run() (both no parameters, each step inside its own try/catch, so
         /// the postfixes always run), RulebookEvent.OnTrigger(RulebookEventContext context) overridden in 47 rule types.
         /// </summary>
+        /// <summary>
+        /// Design #436 step 2 (switch "orderorigin"): scope hooks for telling a player's ability click and the fear
+        /// controller's orders. Signatures read in the 2.1.7b IL: UnitFearController.TickOnUnit(UnitEntityData);
+        /// ClickWithSelectedAbilityHandler.OnClick(GameObject, Vector3, int, bool, bool); MechanicActionBarSlot.OnClick()
+        /// and its own override in five subclasses; InteractiveObjectOvertipController.OnClick(). The ActionList and
+        /// confusion scopes ride on the existing autonomy and confusion pairs.
+        /// </summary>
+        static void InstallOrderoriginHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "order origin: fear controller", typeof(Kingmaker.Controllers.Units.UnitFearController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "OrderoriginFearPrefix", true, "OrderoriginFearPostfix");
+            Hook(harmony, "order origin: ability click", typeof(Kingmaker.Controllers.Clicks.Handlers.ClickWithSelectedAbilityHandler), "OnClick",
+                new[] { typeof(UnityEngine.GameObject), typeof(UnityEngine.Vector3), typeof(int), typeof(bool), typeof(bool) }, "OrderoriginClickPrefix", true, "OrderoriginClickPostfix");
+            Hook(harmony, "order origin: map object click", typeof(Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController), "OnClick", new Type[0], "OrderoriginClickPrefix", true, "OrderoriginClickPostfix");
+            // One line each (not a loop), so tools/hook-inventory lists every one.
+            Hook(harmony, "order origin: action bar click (MechanicActionBarSlot)", typeof(Kingmaker.UI.UnitSettings.MechanicActionBarSlot), "OnClick", new Type[0], "OrderoriginClickPrefix", true, "OrderoriginClickPostfix");
+            Hook(harmony, "order origin: action bar click (MechanicActionBarSlotAbility)", typeof(Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility), "OnClick", new Type[0], "OrderoriginClickPrefix", true, "OrderoriginClickPostfix");
+            Hook(harmony, "order origin: action bar click (MechanicActionBarSlotItem)", typeof(Kingmaker.UI.UnitSettings.MechanicActionBarSlotItem), "OnClick", new Type[0], "OrderoriginClickPrefix", true, "OrderoriginClickPostfix");
+            Hook(harmony, "order origin: action bar click (MechanicActionBarSlotMemorizedSpell)", typeof(Kingmaker.UI.UnitSettings.MechanicActionBarSlotMemorizedSpell), "OnClick", new Type[0], "OrderoriginClickPrefix", true, "OrderoriginClickPostfix");
+            Hook(harmony, "order origin: action bar click (MechanicActionBarSlotSpontaneusSpell)", typeof(Kingmaker.UI.UnitSettings.MechanicActionBarSlotSpontaneusSpell), "OnClick", new Type[0], "OrderoriginClickPrefix", true, "OrderoriginClickPostfix");
+            Hook(harmony, "order origin: action bar click (MechanicActionBarSlotSpontaneusConvertedSpell)", typeof(Kingmaker.UI.UnitSettings.MechanicActionBarSlotSpontaneusConvertedSpell), "OnClick", new Type[0], "OrderoriginClickPrefix", true, "OrderoriginClickPostfix");
+        }
+
         static void InstallAutonomyHooks(HarmonyInstance harmony)
         {
             GameBridge.AutonomyModeHooked = Hook(harmony, "client-autonomy log: controller loop", typeof(Kingmaker.GameModes.GameMode), "Tick", new Type[0], "AutonomyModeTickPrefix", true, "AutonomyModeTickPostfix");
@@ -593,6 +615,7 @@ namespace KingmakerCoop
             Safely("InstallGapHooks", () => InstallGapHooks(harmony));
             Safely("InstallRngHooks", () => InstallRngHooks(harmony));
             Safely("InstallAutonomyHooks", () => InstallAutonomyHooks(harmony));
+            Safely("InstallOrderoriginHooks", () => InstallOrderoriginHooks(harmony));   // design #436 step 2
             Safely("InstallVendorHooks", () => InstallVendorHooks(harmony));
             Safely("InstallRecoverHooks", () => InstallRecoverHooks(harmony));
             Safely("InstallTurnsHooks", () => InstallTurnsHooks(harmony));
@@ -837,6 +860,9 @@ namespace KingmakerCoop
             return true;
         }
 
+        /// <summary>#435: the test bot's tick, timed outside the mod's frame total (the host's crowd-spawn was not counted anywhere).</summary>
+        static readonly int FcBot = Framecost.RegisterHook("bot.tick");
+
         static void OnUpdate(UnityModManager.ModEntry modEntry, float dt)
         {
             // The mod manager passes game time, which stands still while the game is paused. The session's timers
@@ -888,8 +914,10 @@ namespace KingmakerCoop
                 }
                 catch (Exception ex) { _bridge.Log("Could not switch the save folder: " + ex.Message); }
             }
+            long fcBot = Framecost.Begin();   // #435: the test bot's own steps (a crowd-spawn on the host), listed apart from the mod's frame
             try { _bot.Tick(dt); }
             catch (Exception ex) { UmmLog(modEntry, "Test bot failed: " + ex.Message); }
+            Framecost.End(FcBot, fcBot);
             _bridge.CloudoffTick(modEntry.Path, dt);   // #351: on a test copy the game's Steam Cloud copy of saves is off
         }
 
@@ -1771,9 +1799,9 @@ namespace KingmakerCoop
             try { return Main.Bridge.OnGameLoad(saveInfo); } catch (Exception ex) { Main.Bridge.Log("Load hook failed: " + ex); return true; }
         }
 
-        static void PlayersSetGroupPrefix(List<Kingmaker.EntitySystem.Entities.UnitReference> newCompanions)
+        static bool PlayersSetGroupPrefix(List<Kingmaker.EntitySystem.Entities.UnitReference> newCompanions)
         {
-            try { Main.Bridge.OnPartyChosen(newCompanions); } catch (Exception ex) { Main.Bridge.Log("Party screen hook failed: " + ex); }
+            try { return Main.Bridge.OnPartyChosen(newCompanions); } catch (Exception ex) { Main.Bridge.Log("Party screen hook failed: " + ex); return true; }   // #430: false with "partyask" on a joined copy
         }
 
         static void PlayersGroupShowPostfix(bool state)
@@ -1849,12 +1877,14 @@ namespace KingmakerCoop
 
         static void AutonomyActionsPrefix(Kingmaker.ElementsSystem.ActionList __instance)
         {
+            GameBridge.OrderScopeEnter(OrderScopes.Kind.Script);   // design #436 step 2: orders made by a script
             if (!GameBridge.AutonomyActive || __instance == null) return;
             try { Main.Bridge.AutonomyActions(__instance); } catch (Exception) { }
         }
 
         static void AutonomyActionsPostfix()
         {
+            GameBridge.OrderScopeExit(OrderScopes.Kind.Script);
             if (!GameBridge.AutonomyActive) return;
             GameBridge.AutonomyActionsDone();
         }
@@ -2396,15 +2426,24 @@ namespace KingmakerCoop
         // Thread "confuse" (#218 step 2). Real parameter name: TickOnUnit(UnitEntityData unit).
         static bool ConfuseTickPrefix(UnitEntityData unit)
         {
+            GameBridge.OrderScopeEnter(OrderScopes.Kind.Ai);   // design #436 step 2: closed in the postfix, which runs either way
             return !GameBridge.ConfuseSkipTick(unit);
         }
 
         // Runs whether or not the original ran; only the host sends.
         static void ConfuseTickPostfix(UnitEntityData unit)
         {
+            GameBridge.OrderScopeExit(OrderScopes.Kind.Ai);
             GameBridge bridge = Main.Bridge;
             if (bridge != null) bridge.ConfuseAfterTick(unit);
         }
+
+        // Design #436 step 2 (switch "orderorigin", log only): scopes around game code that makes orders. Each prefix
+        // only counts up and returns void; each postfix counts down (both run even when another prefix skipped the original).
+        static void OrderoriginFearPrefix() { GameBridge.OrderScopeEnter(OrderScopes.Kind.Ai); }
+        static void OrderoriginFearPostfix() { GameBridge.OrderScopeExit(OrderScopes.Kind.Ai); }
+        static void OrderoriginClickPrefix() { GameBridge.OrderScopeEnter(OrderScopes.Kind.Click); }
+        static void OrderoriginClickPostfix() { GameBridge.OrderScopeExit(OrderScopes.Kind.Click); }
 
         // Issue #386. Real parameter name on all four: dealDamage. Each only notes or clears; none stops the original.
         static void HealthtrigPrefix(Kingmaker.Blueprints.GameLogicComponent __instance, RuleDealDamage dealDamage)

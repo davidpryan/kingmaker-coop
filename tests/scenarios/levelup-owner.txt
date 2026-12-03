@@ -5,6 +5,9 @@
 #   level) and "H handoff" (the experience reaches player 2 with the host's save); "level-up <member> window" (the
 #   level-up through LevelUpController.Commit(), the level-up window's confirm, so the mod's relay and #309's owner
 #   check see it; the window itself is not drawn); refusals-mark / refusals-new (lines on player 2's screen).
+# #432: the "level-print" lines carry the experience too, so "expect-same level 3" also compares each character's
+#   experience, which the host sends per character (switch "partyxp"); the last steps compare the main character too.
+# features: partyxp
 # Changes levels for good: `H backup-load levelupowner` goes back. The member given to player 2 goes back at the end.
 # Needs: two party members out of combat below level 20 (the early save: the main character and Linzi or Tartuccio).
 #   Switch "Show refusals on screen" on (default) on player 2's copy.
@@ -45,6 +48,9 @@ wait 8
 retry 30 C refusals-new 1
 H level-print {theirs}
 C level-print {theirs}
+expect-same level 3
+H level-print {mine}
+C level-print {mine}
 expect-same level 3
 expect-instep 30
 always H assign {theirs} {theirs.owner}

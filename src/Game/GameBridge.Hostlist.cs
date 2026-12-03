@@ -56,7 +56,7 @@ namespace KingmakerCoop
             if (_hostlistAsk.Due(quiet, Time.realtimeSinceStartup))
             {
                 Log("Co-op: host lists: asking for the host's save (" + _hostlistAsk.Why + ")");
-                Session.SendResync();
+                Session.SendResync(false, false, "hostlists");
             }
             else if (_hostlistAsk.Dropped != dropped) Log("Co-op: host lists: no quiet moment within " + Hostlist.AskWithinSeconds + " s; the host's save is not asked for (" + _hostlistAsk.Why + ")");
         }

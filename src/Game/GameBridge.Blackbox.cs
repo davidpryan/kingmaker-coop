@@ -70,10 +70,15 @@ namespace KingmakerCoop
         }
 
         /// <summary>From OnLocalRun: this copy's own order for a party member, with the session's verdict.</summary>
-        void BlackboxOrder(string unitId, string command, string verdict, bool isParty, bool allowed)
+        void BlackboxOrder(string unitId, string command, string verdict, bool isParty, bool allowed, string origin = null)
         {
             if (!isParty || Blackbox.Current == null) return;
-            try { Blackbox.NoteLocal("order", new Dictionary<string, string> { { "unit", unitId ?? "" }, { "cmd", command ?? "" }, { "verdict", verdict ?? "" }, { "run", allowed ? "1" : "0" } }); }
+            try
+            {
+                var fields = new Dictionary<string, string> { { "unit", unitId ?? "" }, { "cmd", command ?? "" }, { "verdict", verdict ?? "" }, { "run", allowed ? "1" : "0" } };
+                if (!string.IsNullOrEmpty(origin)) fields["origin"] = origin;   // design #436 step 1
+                Blackbox.NoteLocal("order", fields);
+            }
             catch (Exception) { }
         }
 
