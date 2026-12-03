@@ -536,7 +536,7 @@ static class BotTest
         // travel is followed by a condition ("retry ... C expect-with-host"), not only by a fixed wait.
         var leftOpen = new List<string>();
         var closers = new[] {
-            new[] { "tb-set", "tb-set restore" }, new[] { "autopause-set", "autopause-set restore" }, new[] { "fullscreen", "fullscreen off if-open" },
+            new[] { "tb-set", "tb-set restore" }, new[] { "tb-toggle", "tb-set restore" }, new[] { "autopause-set", "autopause-set restore" }, new[] { "fullscreen", "fullscreen off if-open" },
             new[] { "kingdom-enter", "kingdom-leave if-open" }, new[] { "sell-put", "close-trade" }, new[] { "mirror-give", "mirror-give" },
             new[] { "ability-add", "ability-add" }, new[] { "stealth-set", "stealth-set" },   // #354 E
             new[] { "crowd-waves", "crowd-stop" } };   // crowd stress test
