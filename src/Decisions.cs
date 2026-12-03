@@ -95,6 +95,13 @@ namespace KingmakerCoop
             return v;
         }
 
+        /// <summary>
+        /// An epoch message whose save's occurrence table is not known (an older save sent because the game would not
+        /// save now, made before this host kept its table): it carries no table, and the joined copy that loads it rolls
+        /// its own for every event until a save with a table comes (see DecisionStore.Unsynced).
+        /// </summary>
+        public static bool EpochUnknown(Dictionary<string, string> v) { return v != null && v.ContainsKey("u"); }
+
         public static bool DecodeEpoch(Dictionary<string, string> v, out long epoch, out long nextSeq, out string loads, out Dictionary<string, long> table, out bool cut)
         {
             epoch = 0; nextSeq = 0; loads = null; table = null; cut = false;
@@ -143,13 +150,13 @@ namespace KingmakerCoop
     /// <summary>The counters of one domain (both sides; the host fills only Sent and Skipped).</summary>
     public sealed class DecisionCounters
     {
-        public int Sent, Skipped, Refused, Received, Used, Held, Own, TimedOut, LateSame, LateDiffers, LateUnseen, Early, Expired, Evicted, Stale, Dup, Gaps, HostSkipped, Unforced, Rebased, DriftSeen;
+        public int Sent, Skipped, Refused, Received, Used, Held, Own, TimedOut, LateSame, LateDiffers, LateUnseen, Early, Expired, Evicted, Stale, Dup, Gaps, HostSkipped, Unforced, Rebased, DriftSeen, Unsynced;
         /// <summary>The bot's answer: "name value" pairs.</summary>
         public string Report()
         {
             return "sent " + Sent + " skipped " + Skipped + " refused " + Refused + " received " + Received + " used " + Used + " held " + Held + " own " + Own + " timedOut " + TimedOut
                 + " lateSame " + LateSame + " lateDiffers " + LateDiffers + " lateUnseen " + LateUnseen + " early " + Early + " expired " + Expired + " evicted " + Evicted
-                + " stale " + Stale + " dup " + Dup + " gaps " + Gaps + " hostSkipped " + HostSkipped + " unforced " + Unforced + " rebased " + Rebased + " driftSeen " + DriftSeen;
+                + " stale " + Stale + " dup " + Dup + " gaps " + Gaps + " hostSkipped " + HostSkipped + " unforced " + Unforced + " rebased " + Rebased + " driftSeen " + DriftSeen + " unsynced " + Unsynced;
         }
     }
 
@@ -266,6 +273,47 @@ namespace KingmakerCoop
         }
 
         public long Occurrences(string domain, string subject) { long n; _occ.TryGetValue(Decisions.TableKey(domain, subject), out n); return n; }
+
+        /// <summary>A copy of the occurrence table as it is now (kept with a save made now).</summary>
+        public Dictionary<string, long> Table() { return new Dictionary<string, long>(_occ); }
+
+        readonly Dictionary<string, Dictionary<string, long>> _saveTables = new Dictionary<string, Dictionary<string, long>>();
+        readonly List<string> _saveOrder = new List<string>();
+        public const int MaxSaveTables = 16;
+
+        /// <summary>
+        /// The occurrence table of a save file as it was when that save was made (key: the file and its write time). An
+        /// older save sent later (a fallback, the save kept ready) goes with this table, not with the host's count now:
+        /// the joined copy that loads it runs again the events since, and counts them from the save's table.
+        /// </summary>
+        public void NoteSave(string key, Dictionary<string, long> table)
+        {
+            if (string.IsNullOrEmpty(key) || table == null) return;
+            if (!_saveTables.ContainsKey(key)) _saveOrder.Add(key);
+            _saveTables[key] = new Dictionary<string, long>(table);
+            while (_saveOrder.Count > MaxSaveTables) { _saveTables.Remove(_saveOrder[0]); _saveOrder.RemoveAt(0); }
+        }
+
+        /// <summary>The table kept for a save file, or null when none was kept.</summary>
+        public Dictionary<string, long> SavedTable(string key)
+        {
+            Dictionary<string, long> t;
+            return key != null && _saveTables.TryGetValue(key, out t) ? t : null;
+        }
+
+        /// <summary>
+        /// A save goes out for loading: the epoch goes up and the message carries <paramref name="table"/> (the save's
+        /// own table). Null: the save's table is not known; the message says so ("u") and carries none, so the joined copy
+        /// does not take a table that does not belong to the save it loads.
+        /// </summary>
+        public Dictionary<string, string> NewEpochFor(Dictionary<string, long> table, string loads)
+        {
+            Epoch++;
+            long next = _pending.Count > 0 ? _pending[0].Seq : NextSeq;
+            Dictionary<string, string> v = Decisions.EncodeEpoch(Epoch, next, loads, table);
+            if (table == null) v["u"] = "1";
+            return v;
+        }
     }
 
     /// <summary>What a joined copy does with an event it reached.</summary>
@@ -314,7 +362,13 @@ namespace KingmakerCoop
         /// <summary>An epoch announced for a save this copy will load: results from it wait until <see cref="Loaded"/>.</summary>
         public long PendingEpoch { get; private set; }
         Dictionary<string, long> _pendingTable;
-        bool _pendingCut;
+        bool _pendingCut, _pendingUnknown;
+        /// <summary>
+        /// This copy loaded a save whose occurrence table the host did not know (an older save sent as a fallback): its
+        /// counts cannot be paired with the host's, so until a save with a table is loaded every event rolls its own at
+        /// once and the host's results are dropped (counted as unsynced, not as late or drift).
+        /// </summary>
+        public bool Unsynced { get; private set; }
 
         /// <summary>
         /// Drift rule (design 3.2): this many late-differs in a row for a subject make the copy take the host's count.
@@ -382,6 +436,7 @@ namespace KingmakerCoop
             _lastSeq = x.Seq; _seqKnown = true;
             c.Received++;
             if (x.Epoch < Epoch) { c.Stale++; Say(x.Domain, x.Subject, x.Occ, "from epoch " + x.Epoch + " (this copy is in " + Epoch + "): dropped"); return; }
+            if (Unsynced && (PendingEpoch < 0 || x.Epoch < PendingEpoch)) { c.Unsynced++; return; }
             Subj s = Get(x.Domain, x.Subject);
             if (x.Occ < s.Next && (PendingEpoch < 0 || x.Epoch < PendingEpoch))
             {
@@ -470,6 +525,13 @@ namespace KingmakerCoop
 #if COOP_MUT
             if (Mut.On("decide_fifo")) fifo = true;
 #endif
+            if (Unsynced)
+            {
+                s.Next++; s.HeldOcc = -1;
+                c.Own++;   // Unsynced counts the host's results dropped (it stays in the sent-ledger)
+                Say(domain, subject, occ, "this copy loaded a save without the host's table: it rolls its own until the next save with one");
+                return new DecisionAnswer { Verdict = DecisionVerdict.RollOwn, Occ = occ, Why = "unsynced" };
+            }
             long at = occ;
             if (fifo) { foreach (var kv in s.Early) if (Usable(kv.Value)) { at = kv.Key; break; } }
             if (s.Early.TryGetValue(at, out r) && !Usable(r)) r = null;
@@ -577,20 +639,20 @@ namespace KingmakerCoop
         /// <see cref="Loaded"/>, results of that epoch wait. Otherwise nothing changes (occurrence counts go on across
         /// epochs, so results stay paired); on a Welcome in the same epoch the table is compared for the report only.
         /// </summary>
-        public void Announce(long epoch, long nextSeq, Dictionary<string, long> table, bool cut, bool willLoad, bool welcome)
+        public void Announce(long epoch, long nextSeq, Dictionary<string, long> table, bool cut, bool willLoad, bool welcome, bool unknown = false)
         {
             if (welcome)
             {
                 // A new link: a save that was on its way with the old one will not be loaded.
-                PendingEpoch = -1; _pendingTable = null;
+                PendingEpoch = -1; _pendingTable = null; _pendingUnknown = false;
                 // A new link: results sent while there was none are gaps; the host's seq goes on from here.
                 if (_seqKnown && nextSeq > _lastSeq + 1) Counters("").Gaps += (int)System.Math.Min(int.MaxValue, nextSeq - _lastSeq - 1);
                 _lastSeq = nextSeq - 1; _seqKnown = true;
             }
-            if (willLoad) { PendingEpoch = epoch; _pendingTable = table; _pendingCut = cut; return; }
+            if (willLoad) { PendingEpoch = epoch; _pendingTable = unknown ? null : table; _pendingCut = cut; _pendingUnknown = unknown; return; }
             // Not loading: occurrence counts go on across epochs and this copy's world did not change, so its waiting
             // results stay good; the epoch is taken when it loads one.
-            if (table != null && welcome && epoch == Epoch)
+            if (table != null && welcome && epoch == Epoch && !Unsynced)
                 foreach (var kv in table)
                 {
                     Subj s;
@@ -619,9 +681,24 @@ namespace KingmakerCoop
         {
             foreach (var s in _s.Values) { Add(_owns, s.Domain, -s.Own.Count); s.Own.Clear(); s.HeldOcc = -1; s.LateDiffRun = 0; }
             if (PendingEpoch < 0) return;
-            long e = PendingEpoch; var table = _pendingTable; bool cut = _pendingCut;
-            PendingEpoch = -1; _pendingTable = null;
+            long e = PendingEpoch; var table = _pendingTable; bool cut = _pendingCut, unknown = _pendingUnknown;
+            PendingEpoch = -1; _pendingTable = null; _pendingUnknown = false;
             Raise(e);
+            if (unknown)
+            {
+                // The save's table is not known: no count here can be paired with the host's. Results waiting go
+                // (expired); every event rolls its own until a save with a table is loaded.
+                foreach (var s in _s.Values)
+                {
+                    if (s.Early.Count == 0) continue;
+                    Counters(s.Domain).Expired += s.Early.Count; Add(_waiting, s.Domain, -s.Early.Count); s.Early.Clear();
+                }
+                if (!Unsynced && Log != null) Log("Co-op: host decisions: the save of epoch " + e + " came without its table (an older save): this copy rolls its own until the next save with one");
+                Unsynced = true;
+                return;
+            }
+            if (Unsynced && Log != null) Log("Co-op: host decisions: the save of epoch " + e + " brings the host's table: results are paired again");
+            Unsynced = false;
             if (table != null)
             {
                 foreach (var kv in table)
@@ -646,14 +723,14 @@ namespace KingmakerCoop
         {
             if (PendingEpoch < 0) return;
             if (Log != null) Log("Co-op: host decisions: the save of epoch " + PendingEpoch + " is not loaded now; this copy stays in epoch " + Epoch);
-            PendingEpoch = -1; _pendingTable = null;
+            PendingEpoch = -1; _pendingTable = null; _pendingUnknown = false;
         }
 
         /// <summary>Session stopped: everything goes, counters too.</summary>
         public void Forget()
         {
             _s.Clear(); _c.Clear(); _waiting.Clear(); _owns.Clear();
-            _seqKnown = false; _lastSeq = -1; Epoch = 0; PendingEpoch = -1; _pendingTable = null;
+            _seqKnown = false; _lastSeq = -1; Epoch = 0; PendingEpoch = -1; _pendingTable = null; _pendingUnknown = false; Unsynced = false;
         }
 
         /// <summary>The summary line when lateDiffers, rebased, stale or gaps grew since the last call (once a minute by the caller), else null.</summary>
