@@ -8699,6 +8699,8 @@ namespace KingmakerCoop
         public const string Onesided = "onesided";
         /// <summary>Thread "campnote" (#212): camp requests are answered, the host's camp is said on screen, orders wait meanwhile.</summary>
         public const string CampNote = "campnote";
+        /// <summary>Issue #311: the host's player is told of a newcomer in the party, and a player whose party members all left is told so.</summary>
+        public const string PartyNote = "partynote";
         /// <summary>Thread "maptravel" (#149): the host's world-map journey is said on the joined copies; a click that would turn it round is refused.</summary>
         public const string MapTravel = "maptravel";
         /// <summary>Thread "maptravel" (#149): a joined copy's world-map marker is put where the host's is while the host travels (display only).</summary>
@@ -8793,6 +8795,7 @@ namespace KingmakerCoop
             F(Onesided, "Count units only one copy has", "client", "a living unit that only the host or only your copy has counts as a difference in the state check once it has lasted about 10 s of running game: a catch-up from the host's state is tried first, and only when that leaves it the host's save is loaded (twice a session at most); off: it is shown as a note and nothing is done"),
             F(StatDamage, "Ability damage from the host", "client", "ability score damage and drain (poison, a shadow's touch, restoration) are the host's: your copy rolls none of its own and sets the host's numbers; off: your copy rolls its own as before (not compared)"),
             F(CampNote, "Camp answers and notices", "both", "a camp request is answered on screen, the host's camp (setting up, sleeping, over) is said on the joined copies and on their light, and orders for your characters wait while the host camps; off: only in the log as before, and orders are sent"),
+            F(PartyNote, "Party change notices", "both", "when a companion joins the party outside the party screen, the host is told it is the host's until handed on, and a player whose characters all left the party is told so (the host too); off: nothing is said, as before"),
             F(MapTravel, "World-map travel notices", "both", "the host's journey on the world map (where to, stopped) is said on the joined copies and on their light, and a map click that would turn the travelling party round is refused with a line; off: nothing is said and such a click redirects the host as before"),
             F(MapPawn, "World-map marker follows the host", "client", "while the host travels on the world map your marker is put where the host's is (display only; needs 'World-map travel notices' on the host); off: your marker stays where it was until the host's save loads"),
             F(CampUnits, "Camp attackers from the host", "client", "when the host's camp inside an area is attacked at night, the attackers are made on your copy too, under the host's ids, so you can see and fight them; off: they are not on your copy until the host's save after the fight"),
