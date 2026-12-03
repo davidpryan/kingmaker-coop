@@ -83,5 +83,97 @@ namespace KingmakerCoop
         {
             return (s ?? "").Replace("%2C", ",").Replace("%0D", "\r").Replace("%0A", "\n").Replace("%09", "\t").Replace("%25", "%");
         }
+
+    /// <summary>
+    /// Issue #383: what player 2 set up for their own characters on their own copy (action bar order, helmet and
+    /// backpack shown, the party formation) is stored in the save, so each host save they load put back the host's
+    /// copy of it. The joined copy writes down its own before a load and puts it back after. Game-free: the book of
+    /// layouts (per unit id; slot keys, not slot objects, so nothing of the old world is kept) and the rule that
+    /// rearranges the slots the loaded save brought into the remembered order. Kept in memory on the joined copy only.
+    /// </summary>
+    public sealed class LayoutBook
+    {
+        public sealed class Unit
+        {
+            /// <summary>One key per action bar slot ("" an empty slot): kind and blueprint, made by the game layer.</summary>
+            public string[] Slots = new string[0];
+            public bool ShowHelm, ShowBackpack;
+        }
+
+        readonly Dictionary<string, Unit> _units = new Dictionary<string, Unit>(StringComparer.Ordinal);
+        /// <summary>The formation index chosen on this copy (-1: none written down).</summary>
+        public int Formation = -1;
+        /// <summary>True between a write-down before a load and the put-back after it.</summary>
+        public bool Pending { get; private set; }
+        public int Restores { get; private set; }
+
+        public int Count { get { return _units.Count; } }
+
+        /// <summary>Before a load: the layouts of this player's own characters now (replaces what was written before
+        /// for those ids; others are kept, so a character handed away and back still has its layout).</summary>
+        public void Remember(string unitId, Unit layout)
+        {
+            if (string.IsNullOrEmpty(unitId) || layout == null) return;
+            _units[unitId] = layout;
+        }
+
+        public void MarkPending() { Pending = true; }
+
+        public Unit Find(string unitId)
+        {
+            Unit u;
+            return unitId != null && _units.TryGetValue(unitId, out u) ? u : null;
+        }
+
+        /// <summary>After the put-back.</summary>
+        public void Done() { Pending = false; Restores++; }
+
+        /// <summary>Left the session or a new campaign: nothing is kept.</summary>
+        public void Forget() { _units.Clear(); Formation = -1; Pending = false; }
+
+        /// <summary>
+        /// The new order of the action bar. <paramref name="wanted"/>: the remembered keys per position;
+        /// <paramref name="current"/>: the keys of the slots the loaded save has, per position ("" empty). Returns, per
+        /// position, the index of the current slot to put there, or -1 for an empty slot. Each remembered key takes the
+        /// first unused current slot with that key. A current slot the remembered bar did not have (a spell or item
+        /// gained since) keeps its own position if that is free, else takes the first free one; one that finds no room
+        /// is counted in <paramref name="dropped"/> (the caller then leaves the bar as it is).
+        /// </summary>
+        public static int[] Arrange(IList<string> wanted, IList<string> current, out int dropped)
+        {
+            dropped = 0;
+            int n = current == null ? 0 : current.Count;
+            var result = new int[n];
+            for (int i = 0; i < n; i++) result[i] = -1;
+            var used = new bool[n];
+            for (int i = 0; i < n && wanted != null && i < wanted.Count; i++)
+            {
+                if (string.IsNullOrEmpty(wanted[i])) continue;
+                for (int j = 0; j < n; j++)
+                    if (!used[j] && current[j] == wanted[i]) { result[i] = j; used[j] = true; break; }
+            }
+            for (int j = 0; j < n; j++)
+            {
+                if (used[j] || string.IsNullOrEmpty(current[j])) continue;
+                int at = -1;
+                if (result[j] == -1 && !WantedAt(wanted, j)) at = j;
+                for (int i = 0; at < 0 && i < n; i++) if (result[i] == -1 && !WantedAt(wanted, i)) at = i;
+                for (int i = 0; at < 0 && i < n; i++) if (result[i] == -1) at = i;
+                if (at < 0) { dropped++; continue; }
+                result[at] = j; used[j] = true;
+            }
+            return result;
+        }
+
+        static bool WantedAt(IList<string> wanted, int i) { return wanted != null && i < wanted.Count && !string.IsNullOrEmpty(wanted[i]); }
+
+        /// <summary>True when the arrangement changes nothing (every position keeps its own slot or stays empty).</summary>
+        public static bool Unchanged(int[] order, IList<string> current)
+        {
+            for (int i = 0; i < order.Length; i++)
+                if (order[i] != i && !(order[i] == -1 && string.IsNullOrEmpty(current[i]))) return false;
+            return true;
+        }
+    }
     }
 }
