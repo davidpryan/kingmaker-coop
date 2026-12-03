@@ -611,6 +611,7 @@ namespace KingmakerCoop
             { "GameBridge.Inspect.cs", "inspecthost" },
             { "GameBridge.Killhost.cs", "killhost" },
             { "GameBridge.Savebuff.cs", "savebuffhost" },
+            { "GameBridge.Combatcheck.cs", "combatcheck" },
         };
 
         /// <summary>Originals hooked on more than one line of the hook list (its key), each with why that is accepted. UMM 0.33.3's

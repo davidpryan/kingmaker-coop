@@ -9194,6 +9194,8 @@ namespace KingmakerCoop
         public const string PartyMemory = "partymemory";
         /// <summary>Thread "castcheck" (#89, step 1 of #18): compare spell slots, ability uses and known spells (report only).</summary>
         public const string CastCheck = "castcheck";
+        /// <summary>Thread "combatcheck" (step 1 of #368, #324, #216): compare area effects, party buffs' ends and casters, and stealth (report only).</summary>
+        public const string CombatCheck = "combatcheck";
         /// <summary>Thread "castfix" (#208, step 2 of #18): the host's ability uses and spell slots win on a joined copy. An opt-in switch: off by default.</summary>
         public const string CastFix = "castfix";
         /// <summary>Thread "clog" (#91): the host's attack, damage, healing, save and skill-check results in the joined players' combat log.</summary>
@@ -9353,6 +9355,7 @@ namespace KingmakerCoop
             F(CopyItem, "Copy scrolls and recipes on the host", "both", "a scroll you copy into a spellbook, or a recipe you learn, is copied by the host's game and the learned spell is sent back, so it survives the host's saves and the scroll is used up once; off: copied on your copy only as before (lost with the host's next save)"),
             F(PartyMemory, "Remember who controls whom", "host", "the host keeps a small file per campaign of which player had which characters, and gives them back when that player joins a later session; off: forgotten when hosting stops"),
             F(CastCheck, "Compare spell slots and ability uses", "both", "the state check also lists, per party member, ability uses left, spell slots and known spells that differ from the host's (report only: nothing is corrected or reloaded); off: not compared"),
+            F(CombatCheck, "Compare areas, buffs and stealth", "both", "the state check also lists lingering area effects (Grease, Web, pits: kind, caster, end, units inside), each party member's buffs with their end and caster, and who of the party is in stealth, where they differ from the host's (report only: nothing is corrected or reloaded); off: not compared"),
             F(Clog, "Host's combat log", "both", "the host's attack, damage, healing, saving-throw and skill-check results are written into the joined players' combat log, marked 'on the host', with the host's damage and healing numbers over the units (display only); off: not sent and not written"),
             F(ClogQuiet, "Hide your own dice in the combat log", "client", "while the host's combat results arrive (needs 'Host's combat log' on both copies), your copy's own attack lines and its floating miss and saving-throw texts, rolled with dice the host ignores, are not shown, and the host's misses are shown over the units instead (display only); off: both are shown"),
             F(SpellCast, "Spell casts keep metamagic", "both", "a spell cast with metamagic (Empowered, Quickened, ...) is cast on the host with the same metamagic and spends the same prepared slot; off: the host casts the plain spell as before"),
