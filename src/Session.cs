@@ -560,7 +560,10 @@ namespace KingmakerCoop
         public BlackboxRecorder Recorder { get { return Blackbox.Of(_net); } }
         int BlackboxPlayer(int conn) { PlayerInfo p; return Mode == SessionMode.Host ? (_connToPlayer.TryGetValue(conn, out p) ? p.Id : -1) : (conn == _hostConn ? HostId : -1); }
 
-        public void Stop() { StopFor("stopped"); }
+        /// <summary>Stop the session on purpose (the Leave button, the mod switched off in the mod manager, a reload):
+        /// automatic reconnect attempts end too, or they would start again once the copy runs (#328 item 4).
+        /// Internal restarts (BeginJoin) use StopFor and keep them.</summary>
+        public void Stop() { CancelRejoin(); StopFor("stopped"); }
 
         /// <summary>
         /// Test aid (thread "soak"): closes this copy's connections at the network, the way a failure would (no
