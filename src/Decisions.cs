@@ -193,6 +193,12 @@ namespace KingmakerCoop
             return occ;
         }
 
+        /// <summary>
+        /// The host ran an event of a subject without deciding for the others (its feature switch is off): the occurrence is
+        /// counted all the same, so a copy that counts its own runs stays in step when the switch is turned on.
+        /// </summary>
+        public long Count(string domain, string subject) { return NextOcc(domain, subject); }
+
         /// <summary>The host decided but will not send a value (its site could not read it): a skip, so the joined copy rolls its own at once.</summary>
         public long DecideSkip(string domain, string subject, double now)
         {
@@ -482,6 +488,43 @@ namespace KingmakerCoop
             KeepOwn(s, occ, null, false);
             Say(domain, subject, occ, canWait ? "no host result after " + waitSeconds.ToString("0.#", CultureInfo.InvariantCulture) + " s: this copy rolls its own" : "no host result yet: this copy rolls its own");
             return new DecisionAnswer { Verdict = DecisionVerdict.RollOwn, Occ = occ, Why = canWait ? "waited" : "cannot wait" };
+        }
+
+        /// <summary>
+        /// This copy ran an event of a subject without asking (its feature switch is off): the occurrence is counted, and a
+        /// host result for it is dropped unused (counted as expired). No log line, no own roll kept.
+        /// </summary>
+        public void Pass(string domain, string subject)
+        {
+            Subj s = Get(domain, subject);
+            Res r;
+            if (s.Early.TryGetValue(s.Next, out r)) { s.Early.Remove(s.Next); Add(_waiting, domain, -1); Counters(domain).Expired++; }
+            s.Next++; s.HeldOcc = -1;
+        }
+
+        /// <summary>How many of this copy's next runs of a subject have their host result here, in a row (a skip ends the row).</summary>
+        public int ReadyFor(string domain, string subject)
+        {
+            Subj s;
+            if (!_s.TryGetValue(Decisions.TableKey(domain, subject), out s)) return 0;
+            int n = 0; Res r;
+            for (long o = s.Next; s.Early.TryGetValue(o, out r) && Usable(r) && !r.Skip; o++) n++;
+            return n;
+        }
+
+        /// <summary>
+        /// This copy loaded a save no epoch was announced for (not the host's save sent for loading): results waiting from
+        /// before and its own rolls belong to the world before, so they go (#429: cleared on load). Counts stay: there is
+        /// no table to take; the next save from the host brings one.
+        /// </summary>
+        public void LoadedUnannounced()
+        {
+            foreach (var s in _s.Values)
+            {
+                Add(_owns, s.Domain, -s.Own.Count); s.Own.Clear(); s.HeldOcc = -1; s.LateDiffRun = 0;
+                if (s.Early.Count == 0) continue;
+                Counters(s.Domain).Expired += s.Early.Count; Add(_waiting, s.Domain, -s.Early.Count); s.Early.Clear();
+            }
         }
 
         bool Usable(Res r) { return PendingEpoch < 0 || r.Epoch < PendingEpoch; }
