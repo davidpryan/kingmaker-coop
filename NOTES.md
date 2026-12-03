@@ -29,9 +29,9 @@ Read from the owner's macOS Steam install (a copy made for testing) on 2026-11-2
 
 ## Checks that ran
 
-- 64 session checks over localhost TCP and 13 over a fake Steam (`tests/`), all passing: join, version/mod warnings,
-  ownership, order relay, host-run enemies, pause, corrections, save transfer and automatic handoff, inventory/loot/gold,
-  equipment, resync requests, restart under the same Steam account, lobby failures, disconnects.
+- The fake-game suite (`tests/`, the AGENTS.md command): 4963 checks, 0 failed at 0.9.2 (2026-12-02), over localhost
+  TCP and a fake Steam, plus the sync fuzzer, the decision-channel fuzz case and the mutation twins (`tools/mutants`).
+  It started on 2026-11-27 with 64 session checks and 13 over a fake Steam.
 - Type-check of the whole mod against `tests/GameApiStubs.cs` (stand-ins written by hand) and against current
   Steamworks.NET source. This proves the code is consistent with its own assumptions, nothing more.
 
@@ -53,7 +53,8 @@ Read from the owner's macOS Steam install (a copy made for testing) on 2026-11-2
 
 ## Checks that did not run
 
-- No real Steam session. No test across two computers. No observation yet of orders or state staying in step.
+- Two computers have joined over Steam only once (2026-11-29 evening, with a join code); nothing since then has run on two
+  computers, over Steam, or on Windows. Everything else in the game ran as two copies on one Mac over 127.0.0.1.
 - A compile proves names, types and visibility. It does not prove behaviour: none of the "does the game react the way
   the mod expects" questions below are answered yet.
 
@@ -270,8 +271,8 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   one-sided unit (#284). Guessed from the code, not seen: a freshly made save contains bot-spawned units.
 - Player 2's pause while the host is in a full-screen window, weather following the host, ability damage
   following the host: seen working.
-- Unknown: everything merged after 3d70259 (opt-in host decisions, damage numbers, save parts, mirror images,
-  confusion bot, suite timing).
+- Unknown then: everything merged after 3d70259. Since seen on 2026-12-02: prone, mirror, stealth and confusion
+  with their host switches, save parts (see that date below); damage numbers on player 2 (#317) not yet.
 
 ## Observed in the game on 2026-11-30 afternoon (bot runs on builds of e237e02 and 1296f22; two copies on one Mac)
 
@@ -289,9 +290,9 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Conversations: same cue on both, the client's answer advanced the host's conversation, and a conversation that
   opens a trade window opened it on both. The joined copy keeps an ended conversation open for 4 s by design.
 - `castcheck` and `spellcast` scenarios passed (15 and 8 steps).
-- Guessed, not seen: everything merged in batches 8 to 10 (spell preparation applied on the host, castfix, weather,
-  ability damage, death's door, game over, one-sided units, map key, camp notices and ambush units, map travel
-  shown, map encounter follow, held item use, screen-line queue, enternow).
+- Guessed then: everything merged in batches 8 to 10. Since seen on 2026-12-02: spell preparation applied on the
+  host, castfix, death's door, one-sided units, map encounter follow, enternow. Still not seen: game over, map key,
+  camp ambush units, map travel shown, held item use.
 - Unknown: whether real summons hang on a paused joined copy the way the bot's spawn did; whether `onesided` and
   `mapcheck` give false alarms in real play; whether weather written on the joined copy eases cleanly.
 
@@ -321,6 +322,169 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   save (about 4 s seen in an earlier game run); this caused #42 and #23.
 - Observed (Mono 6.8, offline): a missing type in a class-level field or an mcs lambda cache field makes the whole
   class fail to load; guessed that Unity 2018.4's Mono behaves the same.
+
+## Observed in the game on 2026-12-02 (0.8.5 to 0.9.0; two test copies on one Mac, driven by the bot)
+
+Runs: morning pass 10:50–15:00 (first batch on 0.8.5 by mistake, then 0.8.7); 16:12–16:20 on 0.8.8; 17:10 on 0.8.9
+(#450: 236 passed, 22 failed, 9 skipped); 19:00 run `check90` on 0.9.0 (#495: 201 passed, 1 failed).
+
+Test set-up:
+- A copy that is open when a newer DLL is copied in keeps running the old one; the bot's reload on a changed DLL did
+  not happen (0.8.5 ran with 0.8.7 on disk, #427). Since #441 the result file's first line names both builds: seen on 0.8.9.
+- Two copies started the plain way share one Unity `Player.log`, and each launch wipes it. Started with the test
+  folder's `Start test copy.command`, each copy writes its own Unity log (`-logFile`); used from 12:35.
+
+Seen working:
+- 0.8.7: spawn-onesided (a fresh save repaired a one-sided unit, #298), spawn-dialog, gear-owner, deaths-door,
+  spawn-fight (one step aside), castfix, spellcast-converted, autopause-name, precheck-autopause, cutscene, book-event,
+  menu-pause, save-game-quick, save-game-auto, save-load-cross, client-save-hold, save-rescue, kingdom-view, kingdom-screen.
+- 0.8.7, opt-in switches on: spellprep 29/29 and spellprep-metamagic 21/21 (`spellprepfix`), prone (`pronehost`),
+  mirror (`mirrorhost`), stealth (`stealthhost`), story-box (`storybox`).
+- 0.8.7: map-encounter: a real random encounter on the world map; both copies entered it.
+- 0.8.7: save-parts: 78% of a save is unchanged (name, CRC, size) between hand-offs (#25 step 1).
+- 0.8.7: kingdom-day ran in part: no advisor could be appointed from the early save, 30 steps skipped.
+- 0.8.8: script-teleport 11/11 (cbb1b24), camp-ask answers player 2 (e85673d), loot-chest, loot-differs, stash-put,
+  toggles, who-paused, host-windows, join-handoff-rejoin, pause-load, fight (one timing step aside).
+- 0.8.8: crowd-40, crowd-aoe, crowd-100: 82/82, in step with every unit present, 213–241 B/unit (budget 320); 45.6 KB/s
+  of snapshots per player at 158 units.
+- 0.8.9, fixes confirmed: confusion 27/27 (#428, #438), script-roll 15/15 with every pick the host's (#429, #442),
+  party-change 30/30 with no whole save after a refused pick (#425, #439: `ReInitPartyCharacters` on the joined copy
+  puts the host's party back), spawn-fight 30/30 with `cleanup` and `kill-enemy ... if-any` (#427, #441).
+- 0.8.9: clock-jump: one jump of +857 s, then 0.5 s from the host (#426, #440); the copy had started 16.7 s ahead.
+- 0.9.0, #435 confirmed (#455): in crowds of 46–158 units player 2's mod time is 1.0–1.7 ms per frame (was 45–70 ms),
+  worst frame 447 ms (was 6932 ms).
+- 0.9.0: levelup-owner 34/34, experience equal on both copies (#432, #456); decide-epoch 6/6 (#454); confusion 29/29;
+  script-roll 15/15; party-change 30/30; party-ask 38/39 with `partyask` (the failure is a script index, #495).
+
+Problems seen (each has its issue):
+- #424 (0.8.5/0.8.7): player 2's copy crashed twice while loading the host's save, on a 16 GB Mac at 14.4 GB used and
+  11 GB swap (each copy about 4 GB): 11:12 SIGSEGV in Mono's collector (`GC_mark_some`) on a thread-pool worker, the
+  crash report written about an hour later; 12:17 the connection closed 4 s into a load, no report.
+- #424: one load took 927 s under that memory pressure; after memory was freed loads took 40–65 s and no crash followed.
+- #425 (0.8.7): a refused party-screen confirm stayed on the joined copy (story.party, story.levels) and cost a whole save.
+- #426 (0.8.7): after the 927 s load the joined copy's clock stayed 976–1053 s behind while the state check said in
+  step (46 values); the host had played on after "still loading after 240 s".
+- #428 (0.8.7): the host cancelled a confused player-2 character's AI `UnitAttack` as another player's order; the
+  host's confusion state stayed "none".
+- #429 (0.8.7): scripted picks shifted: received 40, used 32, own 8, three own rolls in one frame; client[1..] == host[5..].
+- #432 (0.8.8): after a level-up a player-2 companion had 21000 experience there and 15000 on the host.
+- #435 (0.8.8): player 2's mod time 45–70 ms per frame at 46–158 units (host 5.4–23 ms, mostly snapshot building);
+  worst frame 6932 ms in `session.messages` during play; the collector ran in 2 frames for 3033 ms; 94% of incoming
+  bytes were snapshots.
+- 0.8.7: the camp ask threw a NullReferenceException on the host when the fire was placed while paused (e85673d).
+- 0.8.7: a `TeleportParty` built without an `AfterTeleport` list leaves the host in the loading screen (bot, cbb1b24).
+- 0.8.7: pit counts ended equal (3 and 3), but on the way the joined copy had 5 in the pit, one a kobold the host lacked.
+- #450 (0.8.9): pit: player 2's copy put a character in the pit that the host did not; received 3, used 2, held past
+  the 3 s wait 3, own Reflex rolls 3: the host's results came after the wait.
+- #450 (0.8.9): a kill made while paused (bot cleanup) never reached the joined copy: units.dead 15/14, inCombat 0/1,
+  combatDamage 0/68; the state check did not repair units.dead.
+- #450 (0.8.9): an auto-pause from player 2's copy still stopped everyone, with its damage checks left to the host.
+- #450 (0.8.9): the game's name for Oleg is not "Oleg"; no trap lies within 40 m at Oleg's.
+- #495 (0.9.0): the bot's `log-seen` matched its own failure line.
+
+## Read from the game's code on 2026-12-01 and 2026-12-02 (2.1.7b IL, reflection, member lists; not run)
+
+Lines marked "fits" agree with a game observation above; the rest has not been seen.
+
+Death, AI and orders:
+- `GameHelper.KillUnit` only sets `UnitState.ForceKill`; `UnitLifeController.TickOnUnit` makes the death on the next
+  unpaused tick and clears it; `SetLifeState(Dead)` calls `OnUnitDeath` even when already Dead (#489). Fits #450.
+- `ContextActionKillTarget.RunAction()` only sets `MarkedForDeath` (returns early with no target or when
+  `GameHelper.IsAttackingGreenNPC`) (#467).
+- `UnitConfusionController` is registered for `GameModeType.Default` only: confusion rounds never tick while paused
+  (#438). Fits #428's "state none".
+- `AiBrainController.ForceTick` ticks every fighting unit's brain, party members too, without checking
+  `IsDirectlyControllable`; `UnitPartConfusion.RetainControl` keeps `PreventDirectControl` in each forced round (#438).
+- `UnitCommand.CreatedByPlayer` is set by `ClickGroundHandler.RunCommand`, `ClickUnitHandler.OnClick` and
+  `ClickMapObjectHandler.TryInteract`, not by ability or action-bar clicks; `AiAction` by `AiBrainController.SelectAction`;
+  `Cutscene` in the order's constructor (#436, #449).
+- Follow-up orders (charge attack with `IsCharge` and `IgnoreCooldown`, sticky touch, Fast Bombs, eldritch archer) are
+  queued by `UnitCommands.AddToQueueFirst`; when the queue is busy `AddToQueueOrRun` only queues them and
+  `RemoveFinishedAndUpdateQueue` starts them later (#443, #492).
+- `CommandMoveUnit.IsFinished` is `!unit.Commands.Contains(cmd)`: a cutscene move the mod cancelled counts as done and the
+  scene goes on; background cutscenes (`Cutscene.IsBackground`) tick outside Cutscene mode (#444).
+- A summon is directly controllable when its spell says so (`RuleSummonUnit.IsDirectlyControllable` ->
+  `UnitPartSummonedMonster.Init`) (#445).
+- `WalkSpeedType`: Slow 0, Normal 1, Charge 2, Stealth 3 (#474).
+
+Rolls:
+- Every die of an attack (miss chance, concealment and its reroll, the d20, confirmation, fortification) comes from
+  private static `RulebookEvent.Dice.D`; the attack d20 is not a `RuleRollD20` pre-roll, so `m_PreRolledResult` cannot
+  set it; `RuleAttackRoll.Result` has a non-public setter (#497).
+- Both `BuffCollection.AddBuff` overloads go through private `TriggerRuleApplyBuff(BlueprintBuff, MechanicsContext,
+  TimeSpan?)` (#497).
+- `ContextActionConditionalSaved` runs its `Succeed` or `Failed` list by each copy's own save;
+  `WeaponDebuffOnAttack.OnEventDidTrigger` rolls a save and adds its buff without such a branch (#481).
+- `InspectUnitsManager.TryMakeKnowledgeCheck(UnitEntityData)` (public, not virtual) is called by
+  `InspectUnitsController.Tick` and `DescriptionBuilder.UnitInspect`; `UnitInfo.SetCheck` keeps the highest value and
+  unlocks parts; `UnitPartInspectedBuffs.MakeCheck` is a separate roll per copy (#463).
+- `Kingmaker.ElementsSystem.Element` has no reference to its owning blueprint (#460).
+
+Party, levels, experience, spells, camp:
+- `Player.GainPartyExperience` shares 6 × the gain among the active party; `AdvanceExperienceTo` / `GainExperience` top
+  up one character, scaled by the experience rate (#456). Fits #432.
+- `LevelUpController.Commit()` disposes the preview unit, stops `LevelUpPreviewThread`, may call `DropLevelPlans` and
+  `SetupNewCharacher`, and invokes `m_OnSuccess`; `CharacterBuildController.Commit()` reopens the window for the same
+  level while `CanLevelUp` is still true. Skipping `Commit` is not safe (#430).
+- `CharacterBuildController.HandleLevelUpStart(UnitDescriptor, JToken, Action, CharBuildMode)` returns at once when
+  `LevelUpController.CanLevelUp` is false (in combat, dead, level 20, too little experience), else `Start` then
+  `Show(true)`; `Commit` raises it again for a second level in a row (#480).
+- `GroupManager.SetGroup` only calls `Player.ReInitPartyCharacters(list)` and `SetFakeGroup()`; `GroupManager.Go` then
+  closes the screen and runs `m_GoAction` (`ChangePartyOnMap` on the world map) (#439, #458).
+- `EntityCreationController.RecruitNPC` takes the single `ExCompanions` unit of the blueprint and keeps its id; with none
+  it calls `ChangeUnitBlueprint`, which writes `Guid.NewGuid()`; two lost units of one blueprint throw (#484).
+- Pets and animal companions made at a level-up get a new random id on each copy (#484).
+- `Spellbook.Spend` lowers the slot at the level `GetSpellLevel(AbilityData)` records for the spell (one level per
+  blueprint, plus metamagic), not the level of the `GetKnownSpells(L)` list, and spends nothing when the casting stat
+  is below 10 + level (#459, #465).
+- `Player.Camping` (`CampingState`): `Hunters`, `Cookers`, `Builders`, `Special` (`UniRx.ReactiveCollection<UnitReference>`
+  fields), `Guards` (one list per watch), `UseSpells`, `HasHealers` (#461).
+- `UnitDescriptor.UISettings`: `UnitUISettings.Slots` (`MechanicActionBarSlot[]`), `ShowHelm`, `ShowBackpack`,
+  `SetDirty()`; `Player.CurrentFormationIndex`, `FormationSetCount` (#464).
+- `Player.Party` is a `List<UnitEntityData>` with a public getter (#478).
+
+Modes, settings, clock, saves:
+- `AutoPauseController`: every auto-pause goes through private static `Pause(bool, UnitEntityData)`; focus loss enters
+  through public `OnApplicationFocusChanged(bool)` (#489).
+- `IngameMenuController.OnTBMToggle` (HUD button and key) has no combat or turn check; setting `EnableTurnBasedMode`
+  (`SettingsEntityBool.CurrentValue`) runs `CombatController.Enable()` / `Disable()` at once and writes the settings file (#479).
+- `Player.GameTime` is a public field (#440). `UnitCombatState.LeaveCombat()`, `Player.UpdateIsInCombat()`,
+  `UnitDescriptor.ResurrectAndFullRestore()` are public (#441).
+- `SteamSavesReplicator` uploads every save the game writes, from any folder, to Steam Cloud, deletes the oldest cloud
+  files when the quota is short, and `PullUpdates` downloads into the real save folder (#351).
+- `UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong`, `GetTotalReservedMemoryLong`, `GetMonoHeapSizeLong`,
+  `GetMonoUsedSizeLong` and `SystemInfo.systemMemorySize` exist (#491).
+- Unity Mod Manager 0.33.3's download carries `winhttp_x64.dll` / `winhttp_x86.dll`, and its installer writes
+  `doorstop_config.ini` (`[General]`, `enabled = true`, `target_assembly`) (#485; files read, nothing run on Windows).
+
+## Guessed after 2026-12-02 (each names the PR whose game run settles it)
+
+- The pit's 30 s hold at the edge (`ReadyToEvade`) is harmless (#486).
+- `DialogController.CurrentCue` is the same on both copies when a conversation check rolls (#468).
+- Both copies draw the same dice for the same attack when their state matches, and the host's result usually arrives
+  before the joined copy replays the enemy's swing (#497).
+- Holding a life tick while a death mark is set has no other effect; callers of `AddBuff` cope with a null buff (#497).
+- Which spells use `ContextActionKillTarget` and `ContextActionConditionalSaved`, the blueprint names `PhantasmalKiller`
+  and `Sleep`, and that Sleep's burst takes friends (#467, #481).
+- Skipping a save-decided buff change on the joined copy has no other effect (#481).
+- Adding a `UnitInfo` without raising `IKnowledgeHandler` leaves no stale inspect window (#463).
+- The action bar shows a new slot order after `SetDirty()` without a reselect, and the game's own slot additions after
+  a load run before the 2 s put-back (#464).
+- The host's `CurrentSpeedMps` is the right speed for the joined copy's local move, and `OverrideSpeed` does not make
+  feet slide (#474–#476).
+- `UnitCommand.IsStarted` turns true in or right after the frame of the click (#490).
+- One `SpawnUnit` with its view costs about 115 ms in the game (#455, from the worst frames).
+- DotNetZip writes unchanged save entries byte for byte the same from save to save (#488; the SHA-256 check makes a
+  wrong guess safe).
+- A party screen the story opens continues its script with the old party until the host's `.done` arrives (#458).
+- A recruit made in place appears at the main character as after the game's own recruit (#484).
+- Both copies agree when the rules take a character's control away (a buff on one copy only would split them) (#477).
+- The party AI fights for every idle party member, so the host can fight for an away player (#378, #498).
+- The player's summon spells set `IsDirectlyControllable`, and summons are not in `ControllableCharacters` (#445, #500).
+- The camp jobs are final when the camp leaves the `Manage` phase (#461).
+- `RequestLobbyList` with the `hostid` and `mod` filters returns the host's public lobby to a non-friend (#496).
+- On Windows: `target_assembly` takes a full path, Steam app 640820 and the folder `Pathfinder Kingmaker`, a 64-bit
+  `Kingmaker.exe` (#485).
 
 ## Guesses still open (behaviour, not names)
 
@@ -352,13 +516,22 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Why macOS stamped two quit-time crash reports of older game processes 22:48:51 on 2026-11-27, when no copy was being closed.
 - Which story flag a client sets by opening a container that the host does not set.
 - Why loading one save crashed the test copy on 2026-11-27 with the mod idle, and why that save then disappeared from its slot.
-- How to give the test copy a save folder of its own.
 - Whether Steam allows lobbies and peer-to-peer sessions under this game's app id.
 - Whether the Steam overlay opens on macOS for this game.
 - Whether Windows and macOS builds of the game are the same version and load each other's saves.
 - Whether a save reused through one `SaveInfo` overwrites cleanly each time.
 - Whether skipping damage rules on clients has side effects (on-damage triggers, concentration checks).
 - Whether a copy started outside Steam stays a separate game or hands over to the Steam install.
+- Whether the game's own load ran the collection that crashed player 2's copy, and whether the mod adds to it (#424).
+- Whether the `Profiler` memory figures are real in a release player or 0 (#491).
+- Whether scripted element names are unique in the shipped blueprints (#460; `H script-names` counts them in a run).
+- Why the host's pit results reached the joined copy after its 3 s wait (#450).
+- How often decision counts drift between copies, and so the drift threshold (#433; counted only, rule off).
+- Whether a non-friend can read the host's Steam presence in a shared lobby (#327).
+- The share of orders that classify as `[unknown]` in real play (#449).
+- Whether relayed enemy orders (`session.messages.orders`) cost much in big fights (#455, #501).
+- Whether the "Steam Cloud saving is off" line (#355) appears on the test copies.
+- Anything on Windows: the installer, and a Mac and a Windows copy in one session (#485, #494).
 
 ## Techniques taken from coop-anything's playbook
 
@@ -380,4 +553,5 @@ keeps playing and corrections cover the difference; if joins start out of step, 
 ## Not done from AGENTS.md
 
 - No fork, claim issue, directory entry or pull request: those publish under the owner's account and need their say-so.
-- No in-game bot yet. The isolated test install now exists (a copy of the owner's install, made by the owner).
+- The in-game test bot and two isolated test copies (copies of the owner's install, made by the owner) exist; the
+  owner's real install and saves are never used.

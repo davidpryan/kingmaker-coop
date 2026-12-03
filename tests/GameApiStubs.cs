@@ -55,7 +55,8 @@ namespace Kingmaker {
     public class TimeController { public TimeSpan GameTime; }
     public class GameState { public IEnumerable<UnitEntityData> Units; }
     public class UnitReference { public UnitEntityData Value; }
-    public class Player { public bool SpendMoney(long amount) { return true; } public List<UnitEntityData> AllCharacters; public List<UnitEntityData> Party; public int Chapter; public Kingmaker.AreaLogic.QuestSystem.QuestBook QuestBook; public Kingmaker.AreaLogic.QuestSystem.UnlockableFlagsManager UnlockableFlags; public Kingmaker.Items.ItemsCollection SharedStash; public IEnumerable<UnitEntityData> ControllableCharacters; public long Money; public UnitReference MainCharacter; public Kingmaker.Items.ItemsCollection Inventory; public bool IsInCombat;
+    // Player.Party: a public getter in 2.1.7b (reflection, #478).
+    public class Player { public bool SpendMoney(long amount) { return true; } public List<UnitEntityData> AllCharacters; public List<UnitEntityData> Party { get { return null; } } public int Chapter; public Kingmaker.AreaLogic.QuestSystem.QuestBook QuestBook; public Kingmaker.AreaLogic.QuestSystem.UnlockableFlagsManager UnlockableFlags; public Kingmaker.Items.ItemsCollection SharedStash; public IEnumerable<UnitEntityData> ControllableCharacters; public long Money; public UnitReference MainCharacter; public Kingmaker.Items.ItemsCollection Inventory; public bool IsInCombat;
         public void GainMoney(long n) { } public void GainPartyExperience(int n) { } }
 }
 namespace Kingmaker.Blueprints { public class BlueprintUnlockableFlag : BlueprintScriptableObject { } public class BlueprintScriptableObject : UnityEngine.Object { public string AssetGuid; }
