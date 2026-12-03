@@ -2,6 +2,27 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-12-02 (17:10–18:30) — 0.9.0: frame cost, experience, and the first steps of the three designs
+
+**Game run on 0.8.9 first** (#450): confirmed in the game: confusion 27/27 (#428), script-roll 15/15 (#429),
+party-change 30/30 (#425), spawn-fight 30/30 with the cleanup (#427), clock-jump (+857 s in one step, ends 0.5 s from
+the host, #426). Still failing: pit (late host Reflex results, joined copy rolls its own), a kill made while paused never
+reached the joined copy, auto-pause from the joined copy still stops everyone (#217), and script problems.
+
+**Merged into 0.9.0** (fake-game tests only, nothing of this has run in the game):
+#455 (#435) the joined copy makes the host's new units a few per frame and spreads a message backlog over frames
+(switches `spawnpace`, `msgbudget`; the 5–7 s frames were unit creation); #456 (#432) each character's experience is
+the host's figure (`partyxp`); host decisions steps 1–2 (#453 core store and fuzz case, #454 epoch and occurrence
+table; no behaviour change); order origin steps 1–2 (#449, #457: every order logged with its origin, log only); client
+requests steps 0–2 (#448 save asks counted by cause, #451 request table, #458 party pick as a request behind opt-in
+`partyask`, fixes #446/#447).
+
+**Owner decisions taken:** dialog.check moves to the host-decisions channel (opt-in first); the drift rule stays count
+only. Waiting: #378, #379, #445 (summon follows its summoner's owner), level-up as a request (three options on #430).
+
+Tests: merged tree, full suite (AGENTS.md command): 4367 ok, 0 failed; `tools/build-mcs.sh` ends `coretypes: ok`; stub
+build compiles; hook inventory 171/171 hooks, 47/47 rule hooks, 48/48 lookups.
+
 ## 2026-12-02 (16:07–17:00) — 0.8.9: five fixes merged, three designs waiting for the owner, more game runs on 0.8.8
 
 **Merged** (fake-game tests only, none has run in the game yet): #438 confused characters owned by a joined player

@@ -978,6 +978,7 @@ namespace KingmakerCoop
         {
             { string feature = FeatureAction(w, session); if (feature != null) return feature; }   // thread "switches"
             { string parts = SavePartsAction(w, session); if (parts != null) return parts; }   // #25
+            if (w != null && w.Length > 0 && w[0] == "decisions") return "ok: " + session.DecisionsReport(w.Length > 1 ? w[1] : null);   // #433: the host decision channel's counters
             if (w == null || w.Length == 0 || w[0] != "phase") return null;
             string summary = session.PhaseSummary();
             if (w.Length < 2) return "ok: " + summary;
@@ -1150,6 +1151,8 @@ namespace KingmakerCoop
             catch (Exception ex) { _game.Log("BOT could not read the game's counters: " + ex.Message); }
             m["saves.loaded"] = _session.SavesLoaded;
             m["story.resyncs"] = _session.StoryResyncs;
+            m["saveask.total"] = _session.SaveAsks.Total;   // #430 step 0: whole-save asks by cause
+            foreach (var kv in _session.SaveAsks.Counts()) m["saveask." + kv.Key] = kv.Value;
             m["story.repairs.asked"] = _session.StoryRepairsAsked;
             m["story.repairs.applied"] = _session.StoryRepairsApplied;
             m["catchup.asked"] = _session.CatchUpsAsked;
