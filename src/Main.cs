@@ -317,6 +317,13 @@ namespace KingmakerCoop
             Type settings = typeof(Kingmaker.Blueprints.Root.DlcRoot.DlcImportSettings);
             Hook(harmony, "DLC import (player 2 could import from their own saves alone)", settings, "DoImport", new[] { typeof(Kingmaker.EntitySystem.Persistence.SaveInfo) }, "DlcDoImportPrefix");
             Hook(harmony, "DLC import declined (player 2's copy alone would remember it)", settings, "CancelImport", new Type[0], "DlcCancelImportPrefix");
+        /// Part "areafollow" (#368, switch "areafollow", opt-in), checked in 2.1.7b: AreaEffectEntityData.ShouldUnitBeInside(UnitEntityData
+        /// unit) (private, bool; only UpdateSingleUnit calls it). A postfix only: on a joined copy it replaces the answer with
+        /// the host's for an area paired with one of the host's (src/Arealist.cs); nothing is skipped.
+        /// </summary>
+        static void InstallArealistHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "who is inside area effects (each copy will decide from its own positions)", typeof(AreaEffectEntityData), "ShouldUnitBeInside", new[] { typeof(UnitEntityData) }, "NothingPrefix", false, "AreaInsidePostfix");
         }
 
         static void InstallPitHooks(HarmonyInstance harmony)
@@ -710,6 +717,7 @@ namespace KingmakerCoop
             Safely("InstallPitHooks", () => InstallPitHooks(harmony));
             Safely("InstallDlcimportHooks", () => InstallDlcimportHooks(harmony));   // issue #374
             Safely("InstallAreadecideHooks", () => InstallAreadecideHooks(harmony));
+            Safely("InstallArealistHooks", () => InstallArealistHooks(harmony));
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
             Safely("InstallScriptrollHooks", () => InstallScriptrollHooks(harmony));
@@ -2690,6 +2698,10 @@ namespace KingmakerCoop
         static bool DlcCancelImportPrefix(Kingmaker.Blueprints.Root.DlcRoot.DlcImportSettings __instance)
         {
             try { return Main.Bridge == null || Main.Bridge.DlcimportAllow(Dlcimport.Step.Decline, __instance != null ? __instance.Dlc.ToString() : ""); } catch (Exception) { return true; }
+        // Part "areafollow" (#368). Real parameter name: ShouldUnitBeInside(UnitEntityData unit).
+        static void AreaInsidePostfix(AreaEffectEntityData __instance, UnitEntityData unit, ref bool __result)
+        {
+            try { if (Main.Bridge != null) __result = Main.Bridge.AreaInside(__instance, unit, __result); } catch (Exception) { }
         }
 
         // Thread "pit" (#262). Real parameter names: TickOnUnit(UnitEntityData unit); ReflexCheck / TryClimbOut(UnitPartInPit unitInPit).

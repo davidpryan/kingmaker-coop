@@ -24,6 +24,9 @@ namespace KingmakerCoop
         public const string MirrorImage = "3e4ab69ada402d145a5e0ad3ad4b8564";
         /// <summary>Spell Create Pit (BlueprintAbility; CotW FixFlying.cs "//create pit").</summary>
         public const string CreatePit = "29ccc62632178d344ad0be0865fd3113";
+        /// <summary>Spell Web (BlueprintAbility; CotW Rebalance.cs library.Get "var web", spell lists "//web"). Grease is
+        /// 95851f6e85fe87d4190675db0419d112 (CotW "grease_spell"). Neither read from the game's own data.</summary>
+        public const string Web = "134cb6d492269aa4f8662700ef57449f";
         /// <summary>Spell Confusion (BlueprintAbility; CotW, many spell lists, "//confusion").</summary>
         public const string Confusion = "cf6c901fb7acc904e85c63b342e9c949";
         /// <summary>The confusion buff (BlueprintBuff; CotW confusion_buff, the gunslinger mod's "ConfusionSpell" exclusion).</summary>
