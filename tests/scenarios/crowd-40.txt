@@ -1,6 +1,6 @@
 # Scenario: crowd-40 - forty enemies appear at once in rings around the party; both copies must agree on them
 #   while they fight, and crowd-report prints what the crowd costs (src/Crowd.cs, src/Game/GameBridge.BotCrowd.cs).
-# features: summonids, enternow
+# features: summonids, enternow, spawnpace, msgbudget
 # Needs: any save where the party stands in an area in the normal mode (the early Oleg's Trading Post save does),
 #   and both copies' test bots running (a client makes the host's units only while its own bot runs). The units are
 #   the game's own test enemy ("spawn enemy"); `protect all` keeps the party up; clear-enemies removes the crowd.

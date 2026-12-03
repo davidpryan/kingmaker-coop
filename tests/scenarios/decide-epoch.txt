@@ -1,0 +1,14 @@
+# Scenario: decide-epoch (#433, design docs/design/host-decisions.md step 2) - the host's decision epoch goes with
+#   each save it sends for loading, and the joined copy takes it over when it loads that save.
+# Needs: any save in the normal mode, outside combat (the Oleg's Trading Post save does). No feature sends decisions
+#   at this step, so every counter stays 0; only the epochs move. Lasting state: one more co-op save.
+# Passing: every step PASS. By eye: the first "H decisions" says "host epoch E"; after the handoff "H decisions"
+#   says "host epoch E+1" and "C decisions" says "joined epoch E+1" with no "(loading ...)"; the client's log has
+#   "Co-op: host decisions: the host's epoch E+1 comes with the save this copy is about to load".
+H decisions
+C decisions
+H handoff
+wait 2
+expect-instep 60
+H decisions
+C decisions

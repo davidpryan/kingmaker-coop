@@ -163,6 +163,7 @@ namespace KingmakerCoop
                 bool dead = unit.Descriptor.State.IsDead;
                 d[key + "dead"] = dead.ToString();
                 d[key + "level"] = unit.Descriptor.Progression.CharacterLevel.ToString(invariant);
+                d[key + "xp"] = unit.Descriptor.Progression.Experience.ToString(invariant);   // #432: report-only while "partyxp" is off
                 d[key + "pos"] = dead ? "dead" : unit.Position.x.ToString("0.0", invariant) + "," + unit.Position.z.ToString("0.0", invariant);
                 d[key + "damage"] = dead ? "dead" : unit.Damage.ToString(invariant);
                 d["info." + key + "maxHp"] = unit.MaxHP.ToString(invariant);

@@ -110,6 +110,9 @@ namespace KingmakerCoop
                 List<string> worn = GetEquipment(slot.UnitId);
                 if (worn != null) p["eq:" + slot.UnitId] = string.Join("|", worn.ToArray());
             }
+#if !COOP_STUBS
+            PartyxpCatchUp(p);   // #432: "xp:<unit>"
+#endif
             foreach (var kv in GetFlags()) p["f:" + kv.Key] = kv.Value;
             p["flags"] = "1";
             var keys = (storyKeys ?? new List<string>()).Where(k => PatchableStoryKeys.Contains(k)).ToList();
@@ -149,6 +152,10 @@ namespace KingmakerCoop
                 }
                 catch (Exception ex) { Log("Co-op: catch-up: the units could not be applied: " + ex.Message); }
             }
+#if !COOP_STUBS
+            string partyxp = PartyxpFromCatchUp(p);   // #432: before the inventory, so the main character matches there
+            if (partyxp != null) done.Add(partyxp);
+#endif
             if (p.TryGetValue("inv", out text))
             {
                 try
