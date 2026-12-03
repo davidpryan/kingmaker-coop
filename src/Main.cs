@@ -222,6 +222,16 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// Issue #384 (switch "inspecthost"): a joined copy rolls no knowledge check on monsters of its own once the host
+        /// sends its values. Checked signature (2.1.7b): InspectUnitsManager.TryMakeKnowledgeCheck(UnitEntityData unit),
+        /// public, not virtual; called by InspectUnitsController.Tick and DescriptionBuilder.UnitInspect. Nothing else hooks it.
+        /// </summary>
+        static void InstallInspectHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "knowledge checks on monsters (each copy will roll its own and show different enemy info)", typeof(Kingmaker.Inspect.InspectUnitsManager), "TryMakeKnowledgeCheck", new[] { typeof(UnitEntityData) }, "InspectPrefix");
+        }
+
+        /// <summary>
         /// Thread "stealth" (#216, switch "stealthhost"): who is hidden is the host's. Checked signature (2.1.7b):
         /// UnitStealthController.TickUnit(UnitEntityData unit), public, not virtual, the only place that rolls stealth and
         /// spotting. The prefix skips it on a joined copy that has a fresh set from the host; nothing else hooks it.
@@ -642,6 +652,7 @@ namespace KingmakerCoop
             Safely("InstallSoakHooks", () => InstallSoakHooks(harmony));
             Safely("InstallAutopauseHooks", () => InstallAutopauseHooks(harmony));
             Safely("InstallProneHooks", () => InstallProneHooks(harmony));
+            Safely("InstallInspectHooks", () => InstallInspectHooks(harmony));
             Safely("InstallMirrorHooks", () => InstallMirrorHooks(harmony));
             Safely("InstallRoundsaveHooks", () => InstallRoundsaveHooks(harmony));
             Safely("InstallQuestclockHooks", () => InstallQuestclockHooks(harmony));
@@ -2255,6 +2266,13 @@ namespace KingmakerCoop
             try { GameBridge.TogglesBeforeSet(__instance); } catch (Exception) { }
         }
 #endif
+
+        // Issue #384: the joined copy's own knowledge check is skipped; the host's values come on "inspect.known".
+        static bool InspectPrefix()
+        {
+            try { return !GameBridge.InspectLeftToHost(); }
+            catch (Exception) { return true; }
+        }
 
         // Part "prone" (#266). Keep in step with GameBridge.OutcomeLeftToHost / ActionLeftToHost (they ask ProneLeftToHost too).
         static bool ProneManeuverPrefix()
