@@ -21,7 +21,8 @@ namespace KingmakerCoop
     // CharacterBuildController.Commit for the next level). Read from IL (2.1.7b): it returns at once when
     // LevelUpController.CanLevelUp(unit) is false, else calls LevelUpController.Start and Show(true); returning false
     // here is the same as the game's own "cannot level up". Only mode LevelUp is checked (character creation and respec
-    // have their own refusals). Host figures: its state summary (party.<who>.level/.dead, units.inCombat) and its
+    // have their own refusals). Host figures: its state summary (party.<who>.level/.dead), its latest unit snapshot (InCombat
+    // per unit: this character or a party member in combat; a fight elsewhere in the area is no reason) and its
     // per-character experience (party.xp, #432). The XP table: BlueprintRoot.Progression.XPTable.GetBonus(level).
     public partial class GameBridge
     {
@@ -70,9 +71,10 @@ namespace KingmakerCoop
                     if (host.TryGetValue("party." + who + ".level", out s)) f.HostLevel = s;
                     if (host.TryGetValue("party." + who + ".dead", out s)) f.HostDead = s;
                 }
-                int n;
-                if (host.TryGetValue("units.inCombat", out s) && int.TryParse(s, out n)) f.HostInCombat = n;
             }
+            // Only this character and the party: the host's units.inCombat counts every fighting unit in the area.
+            var partyIds = new HashSet<string>(Game.Instance.Player.ControllableCharacters.Select(u => HostId(u)));
+            Levelcheck.HostCombat(AuditHostUnits(), id, partyIds, out f.HostUnitInCombat, out f.HostPartyInCombat);
             int xp;
             if (FeatureSwitches.On(FeatureSwitches.PartyXp) && Partyxp.HostSends(_partyxpHeardAt, Time.realtimeSinceStartup) && _hostXp.TryGetValue(id, out xp)) f.HostXp = xp;
             try
