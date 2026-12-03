@@ -545,6 +545,7 @@ static class LoopbackTest {
         ag.OnLoad = () => { copyHost(ag); ag.StoryFlag = "stubborn"; };
         hg.StoryFlag = "changed again"; Fast(400, host, a, b);
         Check(ag.Loads - loads == 3 && a.SaveNotice.StartsWith("Still out of step"), "a client that stays different after three reloads stops reloading and says so (" + (ag.Loads - loads) + ")");
+        Check(a.SaveAsks.Counts().Any(kv => kv.Key.StartsWith("story:story.") && kv.Value >= 3), "#430 step 0: the story check's save asks are counted under their keys (" + a.SaveAsks.Summary() + ")");
         ag.OnLoad = () => copyHost(ag);
         loads = ag.Loads; a.RequestResync(); Fast(40, host, a, b);
         Check(ag.Loads == loads + 1 && a.LastStateCheck.StartsWith("State check: in step"), "the manual button still works, and being in step again re-arms the automatic one");
@@ -844,7 +845,7 @@ static class LoopbackTest {
         int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + RescueTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
         return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run() + GuardTest.Run()
             + HookcheckTest.Run() + RngTest.Run() + StateHashTest.Run()
-            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + FlagsigTest.Run() + AreaOrdersTest.Run() + SaveHoldTest.Run() + HandlerFailureTest.Run() + SaveStoreTest.Run() + FramecostTest.Run() + ActivityTest.Run() + WhopausedTest.Run() + PartyMemoryTest.Run() + LocalrefuseTest.Run() + SpelltagTest.Run() + CastprintTest.Run() + ClogTest.Run() + AutosampleTest.Run() + ItemuseTest.Run() + GearownerTest.Run() + FieldtripTest.Run() + DlgcrossTest.Run() + LogfileTest.Run() + PortraitHashTest.Run() + LootbookTest.Run() + BotpickTest.Run() + QuietAllocTest.Run() + SpawnwatchTest.Run() + CastfixTest.Run() + OnesidedTest.Run() + AbilTest.Run() + CampnoteTest.Run() + MaptravelTest.Run() + CampwireTest.Run() + EncounterwireTest.Run() + DoorTest.Run() + WeatherTest.Run() + MapkeyTest.Run() + UnitlistTest.Run() + StealthTest.Run() + ConfuseTest.Run() + ConfusewireTest.Run() + PitwireTest.Run() + SaveDeltaTest.Run() + MirrorwireTest.Run() + FuzzTest.Run() + KingdomstepsTest.Run() + BotcombatTest.Run() + BotmapTest.Run() + SavepathsTest.Run() + ScenepickTest.Run() + PartybotTest.Run() + CrowdTest.Run() + RoundsaveTest.Run() + SaveroomTest.Run() + BuffparamsTest.Run() + HealthtrigTest.Run() + QuestclockTest.Run() + StoryboxTest.Run() + StopholdTest.Run() + OwnsaveTest.Run() + HostlistTest.Run() + ScriptrollTest.Run() + PartyaskTest.Run() + ClockjumpTest.Run() + MotionTest.Run();
+            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + FlagsigTest.Run() + AreaOrdersTest.Run() + SaveHoldTest.Run() + HandlerFailureTest.Run() + SaveStoreTest.Run() + FramecostTest.Run() + ActivityTest.Run() + WhopausedTest.Run() + PartyMemoryTest.Run() + LocalrefuseTest.Run() + SpelltagTest.Run() + CastprintTest.Run() + ClogTest.Run() + AutosampleTest.Run() + ItemuseTest.Run() + GearownerTest.Run() + FieldtripTest.Run() + DlgcrossTest.Run() + LogfileTest.Run() + PortraitHashTest.Run() + LootbookTest.Run() + BotpickTest.Run() + QuietAllocTest.Run() + SpawnwatchTest.Run() + CastfixTest.Run() + OnesidedTest.Run() + AbilTest.Run() + CampnoteTest.Run() + MaptravelTest.Run() + CampwireTest.Run() + EncounterwireTest.Run() + DoorTest.Run() + WeatherTest.Run() + MapkeyTest.Run() + UnitlistTest.Run() + StealthTest.Run() + ConfuseTest.Run() + ConfusewireTest.Run() + PitwireTest.Run() + SaveDeltaTest.Run() + MirrorwireTest.Run() + FuzzTest.Run() + KingdomstepsTest.Run() + BotcombatTest.Run() + BotmapTest.Run() + SavepathsTest.Run() + ScenepickTest.Run() + PartybotTest.Run() + CrowdTest.Run() + RoundsaveTest.Run() + SaveroomTest.Run() + BuffparamsTest.Run() + HealthtrigTest.Run() + QuestclockTest.Run() + StoryboxTest.Run() + StopholdTest.Run() + OwnsaveTest.Run() + HostlistTest.Run() + ScriptrollTest.Run() + PartyaskTest.Run() + ClockjumpTest.Run() + SpawnpaceTest.Run() + PartyxpTest.Run() + DecisionsTest.Run() + OrderoriginTest.Run() + SaveasksTest.Run() + HostaskTest.Run() + MotionTest.Run();
     }
 }
 
@@ -2527,8 +2528,8 @@ static class PrecheckTest {
     // #394: the opt-in switches that need both copies are compared in the check and at join.
     static void RunBothSwitches()
     {
-        Check(FeatureSwitches.BothCopies.Length == 7 && FeatureSwitches.BothCopies.All(n => FeatureSwitches.Find(n) != null && FeatureSwitches.Find(n).OptIn),
-            "bothsw: seven known opt-in switches need both copies (motion, #452)");
+        Check(FeatureSwitches.BothCopies.Length == 8 && FeatureSwitches.BothCopies.All(n => FeatureSwitches.Find(n) != null && FeatureSwitches.Find(n).OptIn),
+            "bothsw: eight known opt-in switches need both copies (partyask, motion #452)");
         Check(FeatureSwitches.BothCopiesState() == "-", "bothsw: none on by default ('-'; " + FeatureSwitches.BothCopiesState() + ")");
         FeatureSwitches.Set(FeatureSwitches.PitHost, true); FeatureSwitches.Set(FeatureSwitches.ConfusionHost, true);
         try { Check(FeatureSwitches.BothCopiesState() == "confusionhost,pithost", "bothsw: the ones on, sorted (" + FeatureSwitches.BothCopiesState() + ")"); }

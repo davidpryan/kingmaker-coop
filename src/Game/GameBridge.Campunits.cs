@@ -136,19 +136,28 @@ namespace KingmakerCoop
             string dropped;
             List<CampUnit> units = _campPending.Take(ready, ready ? AreaId : null, Time.realtimeSinceStartup, out dropped);
             if (dropped != null) Log("Co-op: " + dropped);
-            int made = 0;
+            int made = 0, paced = 0;
             foreach (CampUnit u in units)
             {
-                string hostId = u.Id;
-                if (_aliasToLocal.ContainsKey(hostId) || Game.Instance.State.Units.Any(x => x.UniqueId == hostId) || !ConfirmFirstSummonSeen(hostId)) { _campKnown++; continue; }
-                var bp = ResourcesLibrary.TryGetBlueprint<BlueprintUnit>(u.Blueprint);
-                if (bp == null) { _campFailed++; Log("Co-op: the host's camp attacker " + hostId + " is of a kind this copy does not have (" + u.Blueprint + "); not made here"); continue; }
-                string why;
-                UnitEntityData unit = MakeHostUnit(hostId, bp, new Vector3(u.X, u.Y, u.Z), "asis", out why);
-                if (unit == null) { _campFailed++; Log("Co-op: camp attackers: " + why); continue; }
-                _campMade++; made++;
+                if (SpawnpaceAdd(u.Id, new PaceItem { IsCamp = true, Camp = u })) { paced++; continue; }   // #435: a few per frame
+                if (CampunitMakeNow(u)) made++;
             }
-            if (units.Count > 0) Log("Co-op: made " + made + " of the host's " + units.Count + " camp attacker(s) here under the host's ids; positions, hit points and combat follow from the host");
+            if (units.Count > 0 && paced == 0) Log("Co-op: made " + made + " of the host's " + units.Count + " camp attacker(s) here under the host's ids; positions, hit points and combat follow from the host");
+            else if (paced > 0) Log("Co-op: making the host's " + units.Count + " camp attacker(s) here under the host's ids, a few per frame; positions, hit points and combat follow from the host");
+        }
+
+        /// <summary>Client: make one announced camp attacker now (from the pacer, or at once with switch "spawnpace" off).</summary>
+        bool CampunitMakeNow(CampUnit u)
+        {
+            string hostId = u.Id;
+            if (_aliasToLocal.ContainsKey(hostId) || Game.Instance.State.Units.Any(x => x.UniqueId == hostId) || !ConfirmFirstSummonSeen(hostId)) { _campKnown++; return false; }
+            var bp = ResourcesLibrary.TryGetBlueprint<BlueprintUnit>(u.Blueprint);
+            if (bp == null) { _campFailed++; Log("Co-op: the host's camp attacker " + hostId + " is of a kind this copy does not have (" + u.Blueprint + "); not made here"); return false; }
+            string why;
+            UnitEntityData unit = MakeHostUnit(hostId, bp, new Vector3(u.X, u.Y, u.Z), "asis", out why);
+            if (unit == null) { _campFailed++; Log("Co-op: camp attackers: " + why); return false; }
+            _campMade++;
+            return true;
         }
 
         /// <summary>Bot actions of this part; null when the words are not one of them.</summary>

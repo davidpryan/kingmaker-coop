@@ -1,7 +1,7 @@
 # Scenario: confusion (issue #218 step 3) - player 2's confused character is steered by the host's rolls alone: the
 #   host runs and sends the confusion controller's forced orders (#287), and the joined copy rolls no d100 of its own
 #   but follows the host's rounds, so player 2 may give orders exactly in the host's "act normally" rounds (#297).
-# features: confusionhost
+# features: confusionhost, orderorigin
 # Needs: any save where the party stands in an area in the normal mode (the early save does), out of combat; both
 #   copies' test bots running; a party of two or more (one character is given to the joined player and back at the
 #   end). Self-sufficient (#354 E): switches "confusionhost" on on both copies at the start and off at the end, and
@@ -21,6 +21,9 @@
 #   enemy's auto-pause held the host, no round was rolled or sent. The "H unpause" lines below let the rounds run.
 #   With the fix the host's AI attacks for the held character read "host decides: run and sent" too (not "belongs to").
 #   "clear-enemies" (ok with none left) instead of "kill-enemy", which fails when the fight already killed it.
+#   Design #436 step 1 (switch "orderorigin", log only): each "last-order" line names the origin, e.g. "UnitAttack
+#   [ai, control lost]: host decides: run and sent"; "order-origins" counts them per copy (report only; "unknown"
+#   should be 0 or close to it, and the game run records which orders were unknown).
 H feature confusionhost on
 C feature confusionhost on
 H pick victim 0|any
@@ -41,6 +44,8 @@ C confusion-state {victim}
 retry 20 C confusion-state {victim} follows
 H last-order {victim} expect host decides
 C last-order {victim}
+H order-origins
+C order-origins
 expect-instep 30
 H unpause
 wait 10
