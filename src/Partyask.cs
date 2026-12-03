@@ -30,6 +30,51 @@ namespace KingmakerCoop
         int _counter;
         string _pending;   // the number of the ask whose answer is awaited; null: none
 
+        /// <summary>The ids of the last ask (#430 step 2: applied here when the host takes it).</summary>
+        public List<string> AskedIds { get; private set; }
+
+        /// <summary>#430 step 2: the answer field naming the asker (the host's game messages go to every joined copy).</summary>
+        public const string ForField = "for";
+
+        /// <summary>#430 step 2: whether an answer is for this copy. An answer without "for" (an older host) is taken as ours.</summary>
+        public static bool ForMe(Dictionary<string, string> answer, int localId)
+        {
+            string f;
+            return answer == null || !answer.TryGetValue(ForField, out f) || string.IsNullOrEmpty(f) || f == localId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>#430 step 2: the host's party after a change (its own screen, or a joined player's pick it took), for
+        /// players.party.done: the whole list, a target state, never a delta.</summary>
+        public static Dictionary<string, string> MakeDone(IEnumerable<string> hostParty)
+        {
+            return new Dictionary<string, string> { { "party", JoinIds(hostParty) } };
+        }
+
+        /// <summary>
+        /// #430 step 2: what to do with a party list the host says is its own (a .done, or a refusal's list): Restore
+        /// when it is usable, this copy has every character in it and its party differs; Nothing when it already has
+        /// it; LeaveToCheck when it cannot be made here (the state check decides, as before).
+        /// </summary>
+        public static Plan TargetPlan(string party, IEnumerable<string> hereParty, Func<string, bool> known, string why)
+        {
+            var plan = new Plan();
+            if (string.IsNullOrEmpty(party)) { plan.Step = Step.LeaveToCheck; plan.Why = "the host sent no party list (an older version?)"; return plan; }
+            List<string> ids = SplitIds(party);
+            if (ids.Count == 0 || ids.Count > MaxParty || ids.Distinct().Count() != ids.Count)
+            {
+                plan.Step = Step.LeaveToCheck; plan.Why = "the host's party list is not usable (" + ids.Count + " ids)"; return plan;
+            }
+            string missing = ids.FirstOrDefault(id => known == null || !known(id));
+            if (missing != null)
+            {
+                plan.Step = Step.LeaveToCheck; plan.Why = "this copy does not have one of the host's party (" + missing + ")"; return plan;
+            }
+            var here = (hereParty ?? new string[0]).ToList();
+            if (here.SequenceEqual(ids)) { plan.Why = "this copy already has the host's party"; return plan; }
+            plan.Step = Step.Restore; plan.Ids = ids; plan.Why = why ?? "the host's party";
+            return plan;
+        }
+
         /// <summary>The ask that is out, or null.</summary>
         public string Pending { get { return _pending; } }
 
@@ -48,6 +93,7 @@ namespace KingmakerCoop
         {
             _counter++;
             _pending = _counter.ToString();
+            AskedIds = SplitIds(JoinIds(ids));
             return new Dictionary<string, string> { { "ids", JoinIds(ids) }, { "area", area ?? "" }, { "map", onMap ? "1" : "0" }, { "n", _pending } };
         }
 
@@ -61,6 +107,17 @@ namespace KingmakerCoop
             string n;
             if (ask != null && ask.TryGetValue("n", out n) && !string.IsNullOrEmpty(n)) v["n"] = n;
             if (why != null) v["party"] = JoinIds(hostParty);
+            return v;
+        }
+
+        /// <summary>#430 step 2: the answer to one asker. With "partyask" the ask carries Hostask's key, number and epoch,
+        /// and the answer carries them back with the asker's id, so another joined copy does not take it as its own.</summary>
+        public static Dictionary<string, string> MakeAnswerFor(Dictionary<string, string> ask, string why, IEnumerable<string> hostParty, int forPlayer)
+        {
+            var v = MakeAnswer(ask, why, hostParty);
+            if (ask != null && ask.ContainsKey(Hostask.KeyField))
+                foreach (var kv in Hostask.MakeAnswer(ask, why)) v[kv.Key] = kv.Value;
+            v[ForField] = forPlayer.ToString(System.Globalization.CultureInfo.InvariantCulture);
             return v;
         }
 
