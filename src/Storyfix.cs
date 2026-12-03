@@ -148,8 +148,6 @@ namespace KingmakerCoop
             // save brings it.
             List<string> extra = hereById.Values.Where(e => !e.Pet && !e.Lost && (!hostById.ContainsKey(e.Id) || hostById[e.Id].Lost))
                 .Select(e => e.Id).OrderBy(id => id, StringComparer.Ordinal).ToList();
-            var hostIds = new HashSet<string>(host.Select(e => e.Id), StringComparer.Ordinal);
-            List<string> extra = (here ?? new List<string>()).Where(id => !hostIds.Contains(id)).OrderBy(id => id, StringComparer.Ordinal).ToList();
 #if COOP_MUT
             if (Mut.On("storyfix_extra_companion_ok")) extra.Clear();
 #endif
@@ -178,12 +176,10 @@ namespace KingmakerCoop
                 }
                 if (mine.Blueprint != e.Blueprint) { plan.Why = "the companion " + e.Id + " has another blueprint here (" + mine.Blueprint + ") than on the host (" + e.Blueprint + ")"; return plan; }
                 int n = lostOfBlueprint(mine.Blueprint);
-                if (n != 1) { plan.Why = "this copy's lost list has " + n + " companions of blueprint " + mine.Blueprint + " (the game's recruit takes exactly one)"; return plan; }
-                if (bp != e.Blueprint) { plan.Why = "the companion " + e.Id + " has another blueprint here (" + bp + ") than on the host (" + e.Blueprint + ")"; return plan; }
 #if COOP_MUT
-                if (!Mut.On("storyfix_lost_twice_ok"))
+                if (Mut.On("storyfix_lost_twice_ok")) n = 1;
 #endif
-                if (lostOfBlueprint(bp) != 1) { plan.Why = "this copy's lost list has " + lostOfBlueprint(bp) + " companions of blueprint " + bp + " (the game's recruit takes exactly one)"; return plan; }
+                if (n != 1) { plan.Why = "this copy's lost list has " + n + " companions of blueprint " + mine.Blueprint + " (the game's recruit takes exactly one)"; return plan; }
                 plan.Recruit.Add(e);
             }
             if (plan.Recruit.Count > MaxRecruits) { plan.Why = plan.Recruit.Count + " companions to recruit (more than " + MaxRecruits + ")"; plan.Recruit.Clear(); }

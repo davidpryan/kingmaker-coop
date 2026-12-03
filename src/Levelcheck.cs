@@ -41,12 +41,13 @@ namespace KingmakerCoop
             if (f == null) return null;
             if (f.Owner != f.LocalId) return LocalRefusals.LevelUpOwnerWhy(f.Owner, f.LocalId, f.OwnerName);
             if (f.CombatHere) return "not during a fight";
-            if (f.HostUnitInCombat > 0) return "it is in a fight on the host";
-            if (f.HostPartyInCombat > 0) return "the party is in a fight on the host";
 #if COOP_MUT
             if (!Mut.On("levelcheck_host_fight_ignored"))
 #endif
-            if (f.HostInCombat > 0) return "the host is in a fight";
+            {
+                if (f.HostUnitInCombat > 0) return "it is in a fight on the host";
+                if (f.HostPartyInCombat > 0) return "the party is in a fight on the host";
+            }
             if (f.DeadHere || string.Equals(f.HostDead, "True", StringComparison.OrdinalIgnoreCase)) return "it is dead" + (f.DeadHere ? "" : " on the host");
             int hostLevel;
 #if COOP_MUT
