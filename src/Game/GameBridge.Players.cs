@@ -73,6 +73,7 @@ namespace KingmakerCoop
             _playersOwnLoadUntil = Time.realtimeSinceStartup + 60f;
             _wantedWeaponSet.Clear(); _sentWeaponSet.Clear();
             _partyAsk.Forget();   // #425: the host's save brings its party; an answer still on its way changes nothing
+            MercReset(false);   // #312: the hire's window and request end with the load
             foreach (Hostask.Pending p in _requests.NewEpoch()) Log("Co-op: a load replaced this copy's game; the request about " + p.What + " is dropped (a late answer is ignored)");   // #430 §3.3
         }
 
@@ -264,6 +265,7 @@ namespace KingmakerCoop
             foreach (Hostask.Pending p in _requests.Expire(Time.realtimeSinceStartup))
             {
                 if (p.Key == "party") _partyAsk.Forget();
+                if (p.Key == Mercask.RequestKey) _mercClient.Reset();   // #312
                 Log("Co-op: the host did not answer the request about " + p.What + " in time; nothing was changed here");
                 LocalRefuseShow(p.Key, Hostask.NoAnswerLine(p.What), LocalRefusals.DefaultSeconds, false);   // #430 §3.6
             }
@@ -312,8 +314,10 @@ namespace KingmakerCoop
 
         /// <summary>Hook, prefix on Player.CreateCustomCompanion(successCallback, xp, importable): a mercenary's
         /// character creation, started by a conversation that runs on every copy. Only the host's copy creates it.</summary>
-        public bool OnCreateCustomCompanion()
+        public bool OnCreateCustomCompanion(Action successCallback, int? xp, bool importable)
         {
+            bool? merc = MercOnHire(successCallback, xp, importable);   // #312, switch "mercask" (GameBridge.Mercask.cs)
+            if (merc.HasValue) return merc.Value;
             if (ApplyingRemote || !IsWelcomedClient) return true;
             PlayersSay("mercenary", "the host creates the new mercenary; it reaches you with the host's save afterwards");
             LocalRefuseShow("mercenary", "the host creates the new mercenary; it reaches you with the host's save");   // #38
@@ -484,6 +488,7 @@ namespace KingmakerCoop
             {
                 _sentWeaponSet.Clear(); _wantedWeaponSet.Clear(); _hostLoadPending = false; _playersLastTick = -1f;
                 if (_requestsLive) { _requests.Clear(); _requestsLive = false; _hostPartyDoneDue = false; }   // #430: a new session starts with nothing pending
+                if (_mercBook.Count > 0 || _mercClient.WindowOpen || _mercClient.Asked) MercReset(true);   // #312
                 return;
             }
             float now = Time.realtimeSinceStartup;

@@ -29,6 +29,7 @@ in `GameBridge.Confirm.cs` is a different thing.
 | Party change made by the host itself | not sent | **Whole save** on every joined copy: the host only records the time | `GameBridge.Players.cs:136` (read from code, guess that every host change costs a save) |
 | Level-up window (Commit) | **B** | **Whole save** when refused, partly applied, or not answered within 30 s | `GameBridge.cs:2107-2140` (send after the local commit), `:2176-2197` (`RequestResync`), `:2066-2077` (timeout); seen applied with no save on 2026-11-28 (PROGRESS) |
 | Character creation / respec / mercenary / dismiss | **X** | nothing changes; a line on screen | `GameBridge.Players.cs:203-230`; #312 |
+| Mercenary, with opt-in `mercask` (#312) | **A** | the window is closed the game's own way and nothing is made or paid on the asker; the host checks gold, combat and its own window, makes the unit from the plan as `Player.CreateImportedCompanion` does, pays and sends its save; a refusal is a line (`merc.answer`) | `GameBridge.Mercask.cs`, `src/Mercask.cs` |
 | Drop item on the ground | **X** | line on screen | `GameBridge.Players.cs:349-357` |
 | Equip, own character | **B** (owner decides) | host empties contested slots and the owner takes the item off; no save | `Session.cs:1502-1509`, `:3604-3650` (#382) |
 | Equip, another player's character | **B** | put back within 1 s by the owner's list (Gearowner); no save | `Session.cs:3543-3575`; gear-owner passed in the game 2026-12-02 |

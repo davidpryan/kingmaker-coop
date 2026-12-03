@@ -1730,6 +1730,7 @@ namespace KingmakerCoop
             var d = Dialogs;
             if (d.Dialog == null || d.Dialog == _announcedDialog) return;
             _announcedDialog = d.Dialog;
+            _mercLastChooser = -1;   // #312: a new conversation, no answer chosen yet
             var v = new Dictionary<string, string> { { "dialog", d.Dialog.AssetGuid }, { "name", d.Dialog.name } };
             if (d.Initiator != null) v["initiator"] = HostId(d.Initiator);
             if (d.FirstSpeaker != null) v["unit"] = HostId(d.FirstSpeaker);
@@ -1757,6 +1758,7 @@ namespace KingmakerCoop
                 SendRequest("dialog.ask", "dialog", "your conversation answer", 15, v);   // the host decides; its answer comes back to everyone (#430 step 4: tracked)
                 return false;
             }
+            MercNoteAnswer();   // #312: who chose this answer (a joined player through dialog.ask, else the host)
             v["answered"] = "1";   // a "dialog.answered" follows once the game has run it (see AfterDialogAnswer)
             Session.SendGame("dialog.answer", v);
             return true;
@@ -1821,6 +1823,7 @@ namespace KingmakerCoop
                 if (_restsCopied++ == 0) Log("Rest copied from host (first time): " + rested.CharacterName);
                 return;
             }
+            if (MercMessage(topic, v, fromPlayer)) return;   // #312 (GameBridge.Mercask.cs)
             if (PrecheckMessage(topic, v, fromPlayer)) return;
             if (RngMessage(topic, v, fromPlayer)) return;
             if (FeedbackMessage(topic, v, fromPlayer)) return;
@@ -1908,7 +1911,9 @@ namespace KingmakerCoop
                     return;
                 }
                 Log("Answer '" + answer.name + "' chosen by " + Session.PlayerName(fromPlayer));
-                dialogs.SelectAnswer(answer, v.ContainsKey("unit") ? FindUnit(v["unit"]) : null);   // goes through the hook, so everyone hears it
+                _mercAskFrom = fromPlayer;   // #312: a hire this answer leads to is that player's
+                try { dialogs.SelectAnswer(answer, v.ContainsKey("unit") ? FindUnit(v["unit"]) : null); }   // goes through the hook, so everyone hears it
+                finally { _mercAskFrom = -1; }
                 return;
             }
 
@@ -3028,7 +3033,8 @@ namespace KingmakerCoop
             { string botfill = BotfillAction(w, session); if (botfill != null) return botfill; }   // thread "botfill" (#142)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string botkingdom = BotKingdomAction(w, session); if (botkingdom != null) return botkingdom; }   // #354 C: kingdom shortcuts
-            { string botparty = BotPartyAction(w, session); if (botparty != null) return botparty; }   // part "botparty" (#354 A: companions, party, xp, mercenary trace)
+            { string botparty = BotPartyAction(w, session); if (botparty != null) return botparty; }
+            { string botmerc = BotMercAction(w, session); if (botmerc != null) return botmerc; }   // #312: merc-turn, merc-fill, merc-state   // part "botparty" (#354 A: companions, party, xp, mercenary trace)
             { string storyfix = BotStoryfix(w, session); if (storyfix != null) return storyfix; }   // part "storyfix": story-break, storyfix-print, storyfix-done
             { string lootwin = BotLootwin(w); if (lootwin != null) return lootwin; }
             { string itemstate = BotItemstate(w); if (itemstate != null) return itemstate; }

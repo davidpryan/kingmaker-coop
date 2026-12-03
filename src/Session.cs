@@ -3736,7 +3736,9 @@ namespace KingmakerCoop
               // checks the user again at replay), a camp request and the use of a door or lever (both name a place)
               { "item.use", false }, { "camp.ask", true }, { "local.interact", true },
               // #446: a party-screen pick names its area; held like the others instead of reaching a host that is saving
-              { "players.party", true } };
+              { "players.party", true },
+              // #312: a joined player's finished mercenary (not tied to an area: the reserve is the same everywhere)
+              { "merc.ask", false } };
         /// <summary>Of these held requests only the newest per player and per these values is kept (on, off, on = on; a prepared
         /// table of a spellbook is the whole table, #199).</summary>
         static readonly Dictionary<string, string[]> HeldLatest = new Dictionary<string, string[]>
@@ -3813,7 +3815,7 @@ namespace KingmakerCoop
         {
             return topic == "toggles.set" ? "toggle" : topic == "trade" ? "deal with the vendor" : topic == "exit" ? "exit"
                 : topic == "levelup" ? "level-up" : topic == "stash.put" ? "putting the item away" : topic == "item.copy" ? "copying the scroll" : topic == "spellprep.book" ? "spell preparation"
-                : topic == "item.use" ? "item use" : topic == "camp.ask" ? "camping" : topic == "local.interact" ? "using that object" : topic == "players.party" ? "party change" : "request";
+                : topic == "item.use" ? "item use" : topic == "camp.ask" ? "camping" : topic == "local.interact" ? "using that object" : topic == "players.party" ? "party change" : topic == "merc.ask" ? "mercenary" : "request";
         }
 
         /// <summary>
@@ -9541,6 +9543,8 @@ namespace KingmakerCoop
         public const string SaveAsks = "saveasks";
         /// <summary>#430 step 2: the party screen on a joined copy is a request; the host's party reaches every copy as players.party.done. Opt-in.</summary>
         public const string PartyAsk = "partyask";
+        /// <summary>#312: a joined player makes a mercenary on their own copy; the host pays, makes it from the plan and hands it over. Opt-in, both copies.</summary>
+        public const string MercAsk = "mercask";
         /// <summary>#397: the loading limits (player lost, host lost, loading pause, waiting for Ready) scale with measured loads.</summary>
         public const string LoadScale = "loadscale";
         /// <summary>Story keys corrected in place from the host's detail (src/Storyfix.cs): the party list, character levels
@@ -9838,6 +9842,7 @@ namespace KingmakerCoop
             O(AreaHost, "Host rolls area spells' spell resistance", "both", "when a creature with spell resistance walks into a lingering area spell (Web, Stinking Cloud, Cloudkill, an enemy's aura), whether the spell gets through is rolled by the host's game alone and sent; your copy keeps the creature outside the area for up to 1.5 s until the host's result is there and then uses it for the rest of that spell, so the same creatures are caught on every copy (rolls its own, logged, when nothing comes in time); needs it on on both copies; off: each copy rolls its own; never run in the game yet").MustMatch(),
             O(HostTurns, "Taking turns at hosting", "both", "host: an 'End session and hand over' button saves once more and sends that save, with who controls whom, to everyone joined before the session ends; your copy: keeps such a save as a file of its own in your saves folder ('Coop handed over <date> <time>.zks', never replaced or removed by the mod) and who controls whom in the mod's folder, so when you host from that save the others get their characters back; off: the button is not offered, and a handed-over save is only the received save that the next one replaces; never run in the game yet"),
             O(AreaFollow, "Lingering area spells follow the host", "both", "the host sends every 0.25-1 s which lingering area spells (Grease, Web, Stinking Cloud, pits, enemy auras) it has and who stands in each; on your copy a creature is inside an area exactly when it is inside on the host, so the area's effects run for the same creatures (the saves and buffs themselves stay with savebuffhost and roundsavehost); an area your copy has and the host does not (a cast interrupted on the host) keeps everyone out and is ended after 3 s; an area the host has and your copy does not is logged and its look is shown on the ground, without its effects; needs it on on both copies; off: each copy decides who is inside from its own positions; never run in the game yet").MustMatch(),
+            O(MercAsk, "Player 2 makes their own mercenary", "both", "when a joined player chose the conversation answer that hires a mercenary, the character window opens on that player's copy instead of the host's; its finished choices (the same plan a level-up sends, plus the look and birthday) go to the host, which checks the gold, makes the character the way the game makes imported companions, pays, hands it to that player and sends its save; a refusal (not enough gold, combat, the host's own character window open) changes nothing and says why; off: only the host makes mercenaries, as before; never run in the game yet").MustMatch(),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         /// <summary>Switch names given twice in the lists above (a merge that doubled an entry): the first entry is kept and
