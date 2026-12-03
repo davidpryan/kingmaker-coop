@@ -144,6 +144,7 @@ class RepairFakeGame : FakeGame, IStoryRepair {
         var d = new Dictionary<string, string>();
         if (keys.Contains("story.flag")) d["flag"] = StoryFlag;
         if (keys.Contains("story.hours")) d["hours"] = GameHours.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        if (keys.Contains("story.levels")) d["levels"] = PartyLevelSum.ToString(System.Globalization.CultureInfo.InvariantCulture);   // as repairlevels would
         if (keys.Contains("story.flag") && HugeDetail) for (int i = 0; i < 6000; i++) d["pad" + i] = "x";
         return d;
     }
@@ -157,6 +158,7 @@ class RepairFakeGame : FakeGame, IStoryRepair {
             if (Stubborn) continue;
             if (k == "story.flag") StoryFlag = v["flag"];
             if (k == "story.hours") GameHours = double.Parse(v["hours"], System.Globalization.CultureInfo.InvariantCulture);
+            if (k == "story.levels") PartyLevelSum = int.Parse(v["levels"], System.Globalization.CultureInfo.InvariantCulture);
         }
         return refused;
     }
@@ -755,6 +757,8 @@ static class LoopbackTest {
             Check(rc.StoryFlag == "met Linzi" && rc.Loads == 0 && rh.SavesStarted == 0 && sc.StoryRepairsAsked == 1 && sc.StoryRepairsApplied == 1 && rh.DetailsGiven == 1,
                 "repair: a story difference the game can patch is corrected in place, with no save and no loading screen (asked " + sc.StoryRepairsAsked + ", loads " + rc.Loads + ")");
             Check(sc.LastStateCheck.StartsWith("State check: in step") && rc.Logs.Any(l => l.StartsWith("Co-op: story corrected in place from the host's detail: story.flag")), "repair: and the client is in step again and says what it corrected (" + sc.LastStateCheck + ")");
+            Check(sc.StoryFixes.TriedOf("story.flag") == 1 && sc.StoryFixes.DoneOf("story.flag") == 1 && sc.StoryFixes.FellBackOf("story.flag") == 0,
+                "storyfix counters: a key corrected in place counts one try and one done, no fallback (" + sc.StoryFixes.Line() + ")");
 
             rh.GameHours += 2; Fast(30, sh, sc);
             Check(rc.GameHours == rh.GameHours && rc.Loads == 0 && rh.SavesStarted == 0, "repair: the clock is corrected the same way (" + rc.GameHours + " vs " + rh.GameHours + ")");
@@ -763,6 +767,8 @@ static class LoopbackTest {
             int asked = sc.StoryRepairsAsked;
             rh.PartyLevelSum = 13; Fast(40, sh, sc);
             Check(rc.Loads == 1 && sc.StoryRepairsAsked == asked && rc.Logs.Any(l => l.StartsWith("Co-op: story.levels cannot be corrected in place")), "repair: an unpatchable key (story.levels) loads the host's save at once (" + rc.Loads + " load, " + (sc.StoryRepairsAsked - asked) + " asks)");
+            Check(sc.StoryFixes.FellBackOf("story.levels") == 1 && sc.StoryFixes.TriedOf("story.levels") == 0 && sc.StoryFixes.Metrics()["storyfix.levels.fallback"] == 1,
+                "storyfix counters: a key that cannot be corrected in place counts one fallback to the host's save and no try (" + sc.StoryFixes.Line() + ")");
             Fast(20, sh, sc);
 
             // patched but still different: two tries, then the save, within about twenty seconds
@@ -793,6 +799,7 @@ static class LoopbackTest {
             asked = sc.StoryRepairsAsked; rloads = rc.Loads;
             rc.Refuse.Add("story.flag"); rh.StoryFlag = "refused"; Fast(40, sh, sc);
             Check(sc.StoryRepairsAsked - asked == 1 && rc.Loads == rloads + 1 && rc.StoryFlag == "refused" && rc.Logs.Any(l => l.Contains("refused here, so the host's save will be loaded: story.flag")), "repair: a correction the client refuses goes to the save after one ask (" + (sc.StoryRepairsAsked - asked) + " asks, " + (rc.Loads - rloads) + " load)");
+            Check(sc.StoryFixes.FellBackOf("story.flag") >= 1, "storyfix counters: a refused correction counts as a fallback (" + sc.StoryFixes.Line() + ")");
             rc.Refuse.Clear(); Fast(20, sh, sc);
 
             // a stuck client is never held up by a repair in progress
@@ -804,6 +811,16 @@ static class LoopbackTest {
             sc.RequestResync(true); Fast(30, sh, sc);
             Check(midRepair && rc.Loads == rloads + 1 && rh.SavesStarted == savesNow, "repair: a stuck request during a repair attempt still gets the newest existing save, as without a repair (" + (rc.Loads - rloads) + " load)");
             rh.CanSave = true; rc.Stubborn = false;
+            Fast(40, sh, sc);
+
+            // repairlevels-like: once the client can correct story.levels in place, a level difference costs no save
+            rloads = rc.Loads; int levelsDone = sc.StoryFixes.DoneOf("story.levels"), levelsBack = sc.StoryFixes.FellBackOf("story.levels");
+            int freshAsks = rh.Logs.Count(l => l.Contains("asked for a fresh save"));
+            rc.Patchable.Add("story.levels"); rh.PartyLevelSum += 2; Fast(40, sh, sc);
+            Check(rc.PartyLevelSum == rh.PartyLevelSum && rc.Loads == rloads && sc.StoryFixes.DoneOf("story.levels") == levelsDone + 1 && sc.StoryFixes.FellBackOf("story.levels") == levelsBack
+                && rh.Logs.Count(l => l.Contains("asked for a fresh save")) == freshAsks,
+                "storyfix: a story.levels difference the client can correct in place is corrected without a save (" + rc.Loads + " vs " + rloads + " loads; " + sc.StoryFixes.Line() + ")");
+            rc.Patchable.Remove("story.levels");
             sh.Stop(); sc.Stop();
         }
 
@@ -845,7 +862,7 @@ static class LoopbackTest {
         int rest = failed + P2PTest.Run() + BotTest.Run() + LagTest.Run() + LeaveTest.Run() + RescueTest.Run() + PortraitTest.Run() + RecoverTest.Run() + FeedbackTest.Run() + LanesTest.Run() + TimeTest.Run();
         return rest + PhaseTest.Run() + KingdomTest.Run() + PrecheckTest.Run() + SwitchesTest.Run() + GuardTest.Run()
             + HookcheckTest.Run() + RngTest.Run() + StateHashTest.Run()
-            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + FlagsigTest.Run() + AreaOrdersTest.Run() + SaveHoldTest.Run() + HandlerFailureTest.Run() + SaveStoreTest.Run() + FramecostTest.Run() + ActivityTest.Run() + WhopausedTest.Run() + PartyMemoryTest.Run() + LocalrefuseTest.Run() + SpelltagTest.Run() + CastprintTest.Run() + ClogTest.Run() + AutosampleTest.Run() + ItemuseTest.Run() + GearownerTest.Run() + FieldtripTest.Run() + DlgcrossTest.Run() + LogfileTest.Run() + PortraitHashTest.Run() + LootbookTest.Run() + BotpickTest.Run() + QuietAllocTest.Run() + SpawnwatchTest.Run() + CastfixTest.Run() + OnesidedTest.Run() + AbilTest.Run() + CampnoteTest.Run() + MaptravelTest.Run() + CampwireTest.Run() + EncounterwireTest.Run() + DoorTest.Run() + WeatherTest.Run() + MapkeyTest.Run() + UnitlistTest.Run() + StealthTest.Run() + ConfuseTest.Run() + ConfusewireTest.Run() + PitwireTest.Run() + SaveDeltaTest.Run() + MirrorwireTest.Run() + FuzzTest.Run() + KingdomstepsTest.Run() + BotcombatTest.Run() + BotmapTest.Run() + SavepathsTest.Run() + ScenepickTest.Run() + PartybotTest.Run() + CrowdTest.Run() + RoundsaveTest.Run() + SaveroomTest.Run() + BuffparamsTest.Run() + HealthtrigTest.Run() + QuestclockTest.Run() + StoryboxTest.Run() + StopholdTest.Run() + OwnsaveTest.Run() + HostlistTest.Run() + ScriptrollTest.Run() + PartyaskTest.Run() + ClockjumpTest.Run() + SpawnpaceTest.Run() + PartyxpTest.Run() + DecisionsTest.Run() + OrderoriginTest.Run() + SaveasksTest.Run() + HostaskTest.Run();
+            + BlackboxTest.Run() + SoakTest.Run() + SaveOwnersTest.Run() + WiringTest.Run() + SizecheckTest.Run() + LifeTest.Run() + FlagsigTest.Run() + AreaOrdersTest.Run() + SaveHoldTest.Run() + HandlerFailureTest.Run() + SaveStoreTest.Run() + FramecostTest.Run() + ActivityTest.Run() + WhopausedTest.Run() + PartyMemoryTest.Run() + LocalrefuseTest.Run() + SpelltagTest.Run() + CastprintTest.Run() + ClogTest.Run() + AutosampleTest.Run() + ItemuseTest.Run() + GearownerTest.Run() + FieldtripTest.Run() + DlgcrossTest.Run() + LogfileTest.Run() + PortraitHashTest.Run() + LootbookTest.Run() + BotpickTest.Run() + QuietAllocTest.Run() + SpawnwatchTest.Run() + CastfixTest.Run() + OnesidedTest.Run() + AbilTest.Run() + CampnoteTest.Run() + MaptravelTest.Run() + CampwireTest.Run() + EncounterwireTest.Run() + DoorTest.Run() + WeatherTest.Run() + MapkeyTest.Run() + UnitlistTest.Run() + StealthTest.Run() + ConfuseTest.Run() + ConfusewireTest.Run() + PitwireTest.Run() + SaveDeltaTest.Run() + MirrorwireTest.Run() + FuzzTest.Run() + KingdomstepsTest.Run() + BotcombatTest.Run() + BotmapTest.Run() + SavepathsTest.Run() + ScenepickTest.Run() + PartybotTest.Run() + CrowdTest.Run() + RoundsaveTest.Run() + SaveroomTest.Run() + BuffparamsTest.Run() + HealthtrigTest.Run() + QuestclockTest.Run() + StoryboxTest.Run() + StopholdTest.Run() + OwnsaveTest.Run() + HostlistTest.Run() + ScriptrollTest.Run() + PartyaskTest.Run() + ClockjumpTest.Run() + SpawnpaceTest.Run() + PartyxpTest.Run() + DecisionsTest.Run() + OrderoriginTest.Run() + SaveasksTest.Run() + HostaskTest.Run() + StoryfixTest.Run();
     }
 }
 

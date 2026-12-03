@@ -1,0 +1,33 @@
+# Scenario: repair-levels (switch "repairlevels") - a level-up the joined copy missed is replayed there in place from
+#   the host's own level-up choices (kept by the host for the level-ups of this session), without loading the host's
+#   save.
+# shortcuts: backup-save; "level-up <member> xp" and "H handoff" (as levelup-owner); "story-break levels" (host: the
+#   next level-up made here is applied and kept, but not sent to the others), then "level-up <member> window" (the
+#   level-up window's confirm, LevelUpController.Commit()), so story.levels differs on the joined copy.
+# features: repairlevels, partyxp
+# Changes levels for good: `H backup-load repairlevels` goes back.
+# Needs: a party member besides the main character, out of combat, below level 20 (the early save: Linzi or
+#   Tartuccio).
+# Passing: every step PASS. The host's log has "Bot: level-up of <name> to <n> here; not sent (story-break levels)".
+#   The joined copy's log has "Co-op: story state differs (story.levels); asking the host for the detail" and
+#   "Co-op: <name> levelled in place to the host's level <n> from the host's level-up choices". Neither copy logs
+#   "asked for a fresh save" / "Co-op: save ask" after the handoff. METRICS: storyfix.levels.done >= 1 and
+#   storyfix.levels.fallback 0 on the joined copy.
+H backup-save repairlevels
+C feature repairlevels on
+H pick lv Linzi|Tartuccio|any owned H not-main
+H level-up {lv} xp
+H handoff
+retry 120 C level-ready {lv}
+wait 5
+H story-break levels
+H level-up {lv} window
+retry 60 C storyfix-done levels
+C storyfix-print
+H level-print {lv}
+C level-print {lv}
+expect-same level 3
+H log-unseen asked for a fresh save
+C log-unseen Co-op: save ask
+expect-instep 30
+always C feature repairlevels off
