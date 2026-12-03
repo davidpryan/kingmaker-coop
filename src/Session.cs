@@ -1286,7 +1286,7 @@ namespace KingmakerCoop
                     {
                         _hostConn = e.ConnId;
                         Status = "Connected, joining...";
-                        NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = HelloArea(), ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = PlayerKey ?? "", RejoinOf = Rejoining ? _rejoinOfId : 0 }));
+                        NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Hello, ProtocolVersion = Protocol.Version, Text = _localName, GameVersion = _game.GameVersion, Mods = _game.OtherMods, Area = HelloArea(), ModVersion = _game.ModVersion ?? "", Dlcs = _game.Dlcs ?? new List<string>(), HasFingerprint = true, PlayerKey = PlayerKey ?? "", RejoinOf = Rejoining ? _rejoinOfId : 0, JoinFacts = JoinCheck.Encode(LocalOs, BothSwitchesNow()) }));
                     }
                     break;
 
@@ -1390,19 +1390,22 @@ namespace KingmakerCoop
                     RefusalLog("refused connection " + conn + ": " + protoRefusal.Replace("your copy", "their copy"));
                     return;
                 }
+                List<string> mustChange = JoinChanges(m);   // #471: everything player 2 must change, listed in one go
                 string refusal = GameVersionRefusal(Clean(m.Text), m.GameVersion);
                 if (refusal != null)
                 {
-                    NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = refusal }));
+                    NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = RefusalWithChanges(refusal, mustChange) }));
                     if (Warnings.Count < 20) Warnings.Add("Refused " + Clean(m.Text) + ": " + refusal);
+                    TellJoinChanges(Clean(m.Text), m, mustChange);
                     _game.Log("Co-op: refused " + Clean(m.Text) + ": " + refusal);
                     return;
                 }
                 string modRefusal = ModVersionRefusal(m);
                 if (modRefusal != null)
                 {
-                    NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = modRefusal }));
+                    NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Reject, Text = RefusalWithChanges(modRefusal, mustChange) }));
                     if (Warnings.Count < 20) Warnings.Add("Refused " + Clean(m.Text) + ": " + modRefusal);
+                    TellJoinChanges(Clean(m.Text), m, mustChange);
                     RefusalLog("refused " + Clean(m.Text) + " (connection " + conn + "): " + modRefusal);
                     return;
                 }
@@ -1430,6 +1433,8 @@ namespace KingmakerCoop
                 if (keptLiveCopy) _helloAt[player.Id] = _now;   // #107: may yet turn out to be that copy reconnecting
                 GiveBackCharacters(player, identity);
                 string differences = Compare(player.Name, m);
+                string toChange = TellJoinChanges(player.Name, m, mustChange);   // #471
+                if (toChange != "") differences = (differences == "" ? "" : differences + " ") + toChange;
                 NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Welcome, PlayerId = player.Id, Text = differences }));
                 TellMixedVersions(conn, player, m);   // issue #50: another mod version let in on purpose
                 SendBothSwitches(conn);   // #394
@@ -2155,6 +2160,50 @@ namespace KingmakerCoop
             return Protocol.ModVersionRefusalText(mine, theirs);   // the same words a Steam joiner reads from the lobby (issue #121)
         }
 
+        // ---------------------------------------------------------------- #471: everything player 2 must change, at join
+        /// <summary>This computer's system ("mac", "windows", "linux" or ""), set by the game layer; told to the host in the Hello.</summary>
+        public string LocalOs = "";
+
+        /// <summary>Host: what a joiner must change to play with this copy (JoinCheck.MustChange), from its Hello.</summary>
+        List<string> JoinChanges(Message hello)
+        {
+            try { return JoinCheck.MustChange(HostJoinFacts(), JoinerFacts(hello), Clean(hello.Text), AllowOtherModVersions); }
+            catch (Exception ex) { _game.Log("Co-op: the join check failed: " + ex.Message); return new List<string>(); }
+        }
+
+        JoinFacts HostJoinFacts()
+        {
+            return new JoinFacts { Game = _game.GameVersion ?? "", Mod = (_game.ModVersion ?? "").Trim(), Os = LocalOs ?? "", Dlcs = _game.Dlcs ?? new List<string>(), Switches = BothSwitchesNow() };
+        }
+
+        static JoinFacts JoinerFacts(Message hello)
+        {
+            Dictionary<string, string> f = JoinCheck.Decode(hello.JoinFacts);
+            string os, sw;
+            f.TryGetValue(JoinCheck.OsKey, out os);
+            f.TryGetValue(JoinCheck.SwitchesKey, out sw);
+            return new JoinFacts { Game = hello.GameVersion ?? "", Mod = ModVersionOf(hello), Os = os ?? "", Dlcs = hello.HasFingerprint ? hello.Dlcs : null, Switches = string.IsNullOrEmpty(sw) ? null : sw };
+        }
+
+        /// <summary>The refusal, and when there is more to change than its own reason, the whole list.</summary>
+        static string RefusalWithChanges(string refusal, List<string> items)
+        {
+            return items == null || items.Count < 2 ? refusal : refusal + " " + JoinCheck.JoinerLine(items, false);
+        }
+
+        /// <summary>Host: puts the list (and a note when the two systems differ) in the window and the log; returns the joiner's line.</summary>
+        string TellJoinChanges(string who, Message hello, List<string> items)
+        {
+            string systems = JoinCheck.SystemsNote(HostJoinFacts(), JoinerFacts(hello), who);
+            if (systems != "") _game.Log("Co-op: " + systems);
+            string line = JoinCheck.HostLine(who, items);
+            if (line == "") return "";
+            if (systems != "") line += " (" + systems + ")";
+            if (Warnings.Count < 20 && !Warnings.Contains(line)) Warnings.Add(line);
+            _game.Log("Co-op: " + line);
+            return JoinCheck.JoinerLine(items, true);
+        }
+
         void TellMixedVersions(int conn, PlayerInfo player, Message hello)
         {
             string mine = (_game.ModVersion ?? "").Trim(), theirs = ModVersionOf(hello);
@@ -2264,7 +2313,7 @@ namespace KingmakerCoop
             var notes = new List<string>();
             string mine = _game.GameVersion ?? "";
             if (!string.IsNullOrEmpty(theirVersion) && theirVersion != mine)
-                notes.Add("game version " + theirVersion + " vs host " + mine);
+                notes.Add("game version " + theirVersion + " vs host " + mine + (ReleaseOf(theirVersion) != "" && ReleaseOf(theirVersion) == ReleaseOf(mine) ? " (the same release " + ReleaseOf(mine) + ", e.g. a Mac and a Windows build)" : ""));   // #471
             if (hello.HasFingerprint)
             {
                 // Older builds do not send these; then nothing is said about them.
@@ -9520,6 +9569,8 @@ namespace KingmakerCoop
             if (Get(mine, "protocol") != Get(theirs, "protocol"))
                 lines.Add(PrecheckLine.ToFix("different protocol", "Different network protocol: " + Shown(Get(mine, "protocol")) + " here, " + Shown(Get(theirs, "protocol")) + " for " + who, true));
 
+            lines.AddRange(GameLines(mine, theirs, who));   // #471
+
             List<string> myDlc = DlcList(mine), theirDlc = DlcList(theirs);
             var differ = myDlc.Except(theirDlc).Concat(theirDlc.Except(myDlc)).OrderBy(d => d, StringComparer.Ordinal).ToList();
             foreach (string d in differ)
@@ -9553,6 +9604,24 @@ namespace KingmakerCoop
                 if (!said.Contains(ProblemKey(f))) lines.Add(PrecheckLine.ToFix(who + ": " + f, who + "'s copy: " + f));
             lines.AddRange(ForeignRules.CompareLines(theirs, who));   // issue #44
             return Capped(lines);
+        }
+
+        /// <summary>
+        /// #471: the game release (fact "game": the game's version string; "" from an older build or when not read) and
+        /// the two systems. Only the release number counts: a Mac and a Windows build of one release may end differently.
+        /// </summary>
+        public static List<PrecheckLine> GameLines(IDictionary<string, string> mine, IDictionary<string, string> theirs, string who)
+        {
+            var lines = new List<PrecheckLine>();
+            string a = Get(mine, "game"), b = Get(theirs, "game");
+            string ra = Session.ReleaseOf(a), rb = Session.ReleaseOf(b);
+            string sa = JoinCheck.OsName(Get(mine, "os")), sb = JoinCheck.OsName(Get(theirs, "os"));
+            string systems = sa != "" && sb != "" && sa != sb ? "; this copy on " + sa + ", " + who + " on " + sb : "";
+            if (ra == "" || rb == "") { if (systems != "") lines.Add(PrecheckLine.Info("Systems differ" + systems + " (fine)")); return lines; }
+            if (ra != rb)
+                lines.Add(PrecheckLine.ToFix("game versions differ (" + ra + " / " + rb + ")", "Game versions differ: " + a + " here, " + b + " for " + who + systems + ". Update the older game so both have the same release (Steam updates by itself; GOG: GOG Galaxy)", true));
+            else lines.Add(PrecheckLine.Ok("Same game release as " + who + " (" + ra + (a != b ? "; " + a + " / " + b + ", the same release" : "") + ")" + (systems == "" ? "" : systems.Replace("; ", ", "))));
+            return lines;
         }
 
         /// <summary>#394: the fact key of the both-copies switches that are on (FeatureSwitches.BothCopiesState; "" from an older build).</summary>

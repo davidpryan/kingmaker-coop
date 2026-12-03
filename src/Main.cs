@@ -583,6 +583,7 @@ namespace KingmakerCoop
             _bridge.Session = _session;
             _session.PartyMemoryFolder = modEntry.Path; _session.CampaignId = GameBridge.CampaignIdOrNull;   // #21
             _session.FreeMbOf = GameBridge.FreeMbOf;   // #398
+            _session.LocalOs = GameBridge.OsWord();   // #471: told to the host at join
             _bridge.SwitchesStart(System.IO.Path.Combine(modEntry.Path, "switches.txt"));   // thread "switches": read before any hook can run
             _bridge.BlackboxStart(modEntry.Path);   // thread "blackbox": session recordings in logs/recordings
             GameBridge.LogPruneStart();   // #392: old logs, bundles and reports out of logs/, on a worker thread
