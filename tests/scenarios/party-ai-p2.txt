@@ -1,0 +1,41 @@
+# Scenario: party-ai-p2 (design #436 step 6, #378) - while player 2 is in the inventory, the host's game makes player
+#   2's character fight: the party AI's orders for it are the host's ("owneraway", default on) until player 2 is back.
+# features: owneraway, orderorigin, hostwindows
+# Needs: any save where the party stands in an area in the normal mode, out of combat; both bots running; a party of
+#   two or more. Uses the game's test enemy as spawn-fight does (see there if it is too strong: add "hp 8").
+# Passing: every step PASS. While "C fullscreen inventory" is open the host's "last-order" for {mine} shows a
+#   "[ai]: host decides: run and sent" order (the party AI fighting for player 2); the joined copy's own AI orders,
+#   if any (its world stands still in the window), read "cancelled here: the host decides this". After "fullscreen
+#   off" the next AI orders are the owner's again ("[ai]: run and sent" on the joined copy). If the host shows no
+#   "[ai]" order at all, the game's party AI may be switched off for that character (the AI button on the portrait):
+#   record it; the guess in #378 is that the brain fights for every idle party member in combat.
+H pick mine 0
+H assign {mine} C
+H pick hosts 2|any owned H
+wait 2
+H protect all
+H unpause
+H spawn enemy near {mine} dist 3
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+C fullscreen inventory
+wait 2
+H unpause
+wait 15
+H last-order {mine} expect [ai]: host decides
+C last-order {mine}
+C fullscreen off
+H unpause
+wait 10
+C last-order {mine}
+H order-origins
+C order-origins
+H clear-enemies 40
+H unpause
+wait 4
+expect-instep 30
+always C fullscreen off if-open
+always H assign {mine} {mine.owner}
+always H cleanup

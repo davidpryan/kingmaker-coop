@@ -41,6 +41,10 @@ namespace KingmakerCoop
     // Before, the host cancelled the follow-up of a player 2 character as "belongs to", and player 2's copy sent a
     // plain Attack or Ability that the host rebuilt without the game's flags. No wire field is needed: the mark is the
     // order object on this copy.
+    // Step 6 (switch "owneraway", default on after the owner's decision on #378): the party AI's order (origin GameAi,
+    // control not lost) for a character whose owner is away - the activity code on the keep-alive (window, Esc menu,
+    // background; src/Activity.cs) - is host-decided: the host's brain fights for them, the owner's copy cancels its own
+    // brain's orders until the activity clears. Needs "hostwindows" on every copy (it carries the activity).
     public partial class GameBridge
     {
         /// <summary>From the hooks (Main.cs): enter or leave a scope. Never throws.</summary>
@@ -49,6 +53,18 @@ namespace KingmakerCoop
 
         readonly OrderOriginCounts _originCounts = new OrderOriginCounts();
         readonly FollowUpMarks _followUps = new FollowUpMarks();
+
+#if !COOP_STUBS
+        /// <summary>Step 6: the unit's owner is away (a window, the Esc menu, out of focus), as this copy can tell.</summary>
+        bool OrderoriginOwnerAway(UnitEntityData unit)
+        {
+            Session session = Session;
+            if (unit == null || session == null || session.Mode == SessionMode.Offline) return false;
+            int owner = session.OwnerOf(HostId(unit));
+            bool isHost = session.Mode == SessionMode.Host;
+            return Orderorigin.OwnerAwayFor(isHost, owner, session.LocalId, session.LocalActivity, isHost ? session.PlayerActivity(owner) : "");
+        }
+#endif
 
         /// <summary>Prefix on UnitCommands.AddToQueueFirst (via Hooks, step 5): marks the order as a follow-up.</summary>
         public void OrderoriginMarkFollowUp(object cmd)
@@ -108,7 +124,7 @@ namespace KingmakerCoop
         static RouteSwitches OrderRouteSwitches()
         {
             bool host = OrderHostOn;
-            return new RouteSwitches { HostControlLost = host, HostScripts = host, LocalFollowUps = host };
+            return new RouteSwitches { HostControlLost = host, HostScripts = host, LocalFollowUps = host, OwnerAway = FeatureSwitches.On(FeatureSwitches.OwnerAway) };
         }
 
         /// <summary>
@@ -120,11 +136,12 @@ namespace KingmakerCoop
         {
             tag = null; route = OrderRoute.AsToday;
             RouteSwitches switches = OrderRouteSwitches();
-            if (!OrderOriginOn && !switches.HostControlLost && !switches.HostScripts && !switches.LocalFollowUps) return;
+            if (!OrderOriginOn && !switches.HostControlLost && !switches.HostScripts && !switches.LocalFollowUps && !switches.OwnerAway) return;
 #if !COOP_STUBS
             try
             {
                 OrderFacts f = OrderoriginRead(unit as UnitEntityData, cmd as UnitCommand, hostDecidedType, isParty);
+                if (isParty && switches.OwnerAway) f.OwnerAway = OrderoriginOwnerAway(unit as UnitEntityData);   // step 6 (#378)
                 OrderOrigin origin = Orderorigin.Classify(f);
                 route = Orderorigin.Route(origin, f, isParty, switches);
                 if (!OrderOriginOn) return;

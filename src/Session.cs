@@ -9210,6 +9210,8 @@ namespace KingmakerCoop
         public const string PauseDeath = "pausedeath";
         /// <summary>Design #436 step 1: each party member's order is classified by where it came from (player, game AI, script, reaction) and the origin is named in the log. Log only.</summary>
         public const string OrderOrigin = "orderorigin";
+        /// <summary>Design #436 step 6 (#378, the owner's decision): the host fights with a player's characters while that player is in a window, the menu or alt-tabbed.</summary>
+        public const string OwnerAway = "owneraway";
         /// <summary>Design #436 steps 3-5: orders the game gives a party member it took over (confusion, charm, fear) and script or cutscene orders are the host's. Opt-in, both copies.</summary>
         public const string OrderHost = "orderhost";
         /// <summary>Issue #375: story yes/no message boxes are answered by the host; a joined copy follows. Opt-in.</summary>
@@ -9253,6 +9255,7 @@ namespace KingmakerCoop
             F(Kingdom, "Kingdom repair in place", "client", "plain kingdom values are corrected without a reload; off: a kingdom difference loads the host's save"),
             F(KingdomHold, "Kingdom screens without loads", "both", "while the host is in the kingdom and settlement screens your copy stays where it is and loads nothing; the kingdom's changes reach you when the host is back (in place, or one save); off: every kingdom screen change and most kingdom clicks load the host's save"),
             F(OrderOrigin, "Name where orders come from in the log", "both", "each order for a party member is classified as a player's click, the game's AI (and whether the rules took the character away), a script or cutscene, or a reaction, and the order lines in the log and the recording say which (changes nothing in the game; a few field reads per order); off: the lines are as before"),
+            F(OwnerAway, "Host fights for players who are away", "both", "while a player's copy is in a full-screen window (inventory, character sheet, vendor...), the Esc menu or in the background, the game's party AI on the host's copy makes that player's characters fight (attack the enemy next to them) and the player's own copy leaves it to the host until the player is back; needs 'Show the other copies' windows' on every copy and this switch the same on every copy; off: those characters stand still on the host until their player is back"),
             F(Autonomy, "Log what this copy runs by itself", "client", "writes logs/autonomy-*.txt (changes nothing in the game); off: no log"),
             F(SummonIds, "Host's ids for summons", "client", "the host's summons get the host's id here; off: they get their own id and an alias as before"),
             F(Toggles, "Toggle abilities reach the host", "both", "Power Attack, Rage, performances and other toggles a player switches are switched on the host too; off: they stay on your copy only (the host's buffs take them off again)"),
