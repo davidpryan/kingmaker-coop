@@ -1287,7 +1287,7 @@ static class SavestreamTest
             string second = r.WriteSave("Second.zks", 3 * 1024 * 1024 + 5, 11);
             File.SetLastWriteTimeUtc(second, DateTime.UtcNow.AddSeconds(5));
             // every caller in the session waits for the save in transit; the method itself must still cope
-            typeof(Session).GetMethod("SendSaveFile", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(r.H, new object[] { new FileInfo(second), null });
+            typeof(Session).GetMethod("SendSaveFile", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(r.H, new object[] { new FileInfo(second), null, false });
             r.Step(30, () => r.CG.Loads > 0); r.Step(1, null);
             Check(r.CG.Loads == 1 && File.Exists(r.Got) && Sha(r.Got) == Sha(second), "a second save started before the first was sent: the client ends with the second, intact (" + r.C.SaveNotice + ")");
             Check(!r.PartLeft, "and no partial file");
