@@ -13,6 +13,31 @@ away starts afresh), Motion (only the walk type changed: replace); on the whole 
 the pull request (twins of the narrow rules run against their own suites, the Session/Net/TestBot/Blackbox/Activity/
 Botcleanup/Botsteam/SafeFile/PartyMemory twins against the whole suite). `COOP_TEST_PORT_OFFSET=2700 tools/test.sh`: 5065 ok, 0 failed. Fake-game tests only.
 
+## 2026-12-03 — 0.9.4: repairs verified, area spells, combat items, mercenaries, DLC import, hosting turns, cleanup
+
+**Game run on 0.9.2** (`r92a`, finished 2026-12-02 evening): 447 passed, 15 failed. Passed in the game: decide-epoch,
+levelup-check, levelup-owner, party-notes, inspect-knowledge, savedie, confusion, confusion-orderhost, script-move-p2,
+party-ai-p2, deaths-door, autopause-damage, script-roll, clock-jump. Failed: the in-place repairs said done while the
+key still differed (fixed in #510), party-ask's fixed index (scenario fixed in 0.9.3), pit (host 3, joined 2), one
+savebuff step (Sleep not on the host), one attack-agree step (spawn timing).
+
+**Merged into 0.9.4** (fake-game tests only): #510 story repairs count only when the key matches afterwards, lost
+companions in story.roster, out-of-game members brought into play (#483); #512 taking turns at hosting (`hostturns`,
+opt-in, #396); #514 DLC imports are the host's (`dlcimporthost`, #374); #515 who is inside area spells follows the host
+(`areafollow`, opt-in, #368); #507 level-up check refuses only for a fight involving the character or party; #508 an
+older save goes with its own decision table (#433); #513 small follow-ups (#329, #330); #516 Stop() ends reconnect
+attempts (#509); #519 player 2's own mercenary (`mercask`, opt-in, #312; pushed by the coordinator with the owner's OK
+after the agent's GitHub write was refused); #511 summoner read from the game for a summon the host never noted (#445);
+#517 interrupted casts from the host (`fizzlehost`, opt-in) and report-only energy drain and early combat leave (#324);
+#518 mutation twins: 231 of 231 caught. #18 closed (already on main).
+
+**Merge repairs by hand:** SendSaveFile and SendSaveFileAs combined (#512 autoLoad, #508 older); one LevelCheck entry;
+Main.cs method endings (#514, #515, #517); the level check's twin wraps the per-unit fight checks; the roster plan keeps
+#510's code with #518's twins on it (the three twins rerun: caught).
+
+Tests: `tools/test.sh` 5344 ok, 0 failed; `tools/build-mcs.sh` ends `coretypes: ok`; stub build compiles; hook inventory
+194/194 hooks, 47/47 rule hooks, 62/62 lookups.
+
 ## 2026-12-02 (20:00–20:45) — 0.9.3: generated lists, snapshot age, combat checks, docs caught up
 
 **Merged** (fake-game tests only): #506 the test file list, the suite list, BothCopies (`.MustMatch()`), HookOwners
