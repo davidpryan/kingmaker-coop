@@ -296,7 +296,7 @@ namespace KingmakerCoop
         {
             public string Domain, Subject;
             public long Next;
-            public long HeldOcc = -1; public double HeldSince;
+            public long HeldOcc = -1; public double HeldSince, HeldLast;
             public int LateDiffRun;
             public long LastLateOcc = -1;
             public readonly SortedDictionary<long, Res> Early = new SortedDictionary<long, Res>();
@@ -489,7 +489,9 @@ namespace KingmakerCoop
             }
             if (canWait && waitSeconds > 0)
             {
-                if (s.HeldOcc != occ) { s.HeldOcc = occ; s.HeldSince = now; }
+                // A hold whose site stopped asking for longer than the wait (the event went away and came back) starts afresh.
+                if (s.HeldOcc != occ || now - s.HeldLast > waitSeconds || now < s.HeldLast) { s.HeldOcc = occ; s.HeldSince = now; }
+                s.HeldLast = now;
                 if (now - s.HeldSince < waitSeconds) { c.Held++; return new DecisionAnswer { Verdict = DecisionVerdict.Hold, Occ = occ }; }
                 c.TimedOut++;
             }

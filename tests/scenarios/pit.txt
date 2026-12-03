@@ -6,9 +6,12 @@
 #   host's characters is given the spell Create Pit as an own ability on both copies (guid
 #   29ccc62632178d344ad0be0865fd3113, one other Kingmaker mods load; src/Botcombat.cs) and casts it at the ground
 #   under a spawned enemy (the game's test enemy, as spawn-fight), 8 m away from the caster.
+# Since #433 step 5 the host's results come on the host decision channel; a joined copy holds a creature at the
+#   pit's edge until the host's Reflex result for that save comes (up to 30 s, was 3 s: #450), so its pit count can
+#   lag the host's for some seconds ("retry 40 C pit-count").
 # Passing: every step PASS. The host and the client each have the enemy in the pit (or evading at its edge) and the
 #   same number of units in a pit ("expect-same ok:" compares the two pit-state counts). By eye: the client's log
-#   has no "this copy rolls its own" line for the pit; "pit-state" on the client shows "received" above 0. A Reflex
+#   has no "this copy rolls its own" line for the pit; "pit-state" on the client shows "received" above 0, "own Reflex rolls 0" and "came late (differs) 0". A Reflex
 #   save that the enemy makes leaves nobody in the pit: "pit-count 1" then fails on both copies; run it again.
 H feature pithost on
 C feature pithost on
@@ -26,7 +29,7 @@ H unpause
 H ability-use {caster} 29ccc62632178d344ad0be0865fd3113 at enemy
 wait 6
 retry 10 H pit-count 1
-retry 10 C pit-count 1
+retry 40 C pit-count 1
 H pit-state
 C pit-state
 expect-same ok:
