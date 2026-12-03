@@ -31,7 +31,7 @@ H mirror-state
 C mirror-state
 retry 10 C mirror-state expect-host
 H pick killer 2|1|any owned H
-H kill-enemy {killer}
+H kill-enemy {killer} if-any
 wait 4
 H unpause
 always H ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 off
@@ -40,3 +40,4 @@ always H mirror-give {caster} off
 expect-instep 30
 always H feature mirrorhost off
 always C feature mirrorhost off
+always H cleanup

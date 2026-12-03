@@ -31,7 +31,7 @@ H unpause
 wait 6
 H stealth-state
 retry 10 C stealth-state expect-host
-H kill-enemy {hosts}
+H kill-enemy {hosts} if-any
 wait 4
 H unpause
 C stealth-set {mine} off
@@ -45,3 +45,4 @@ always H stealth-set {hosts} off
 always H assign {mine} {mine.owner}
 always H feature stealthhost off
 always C feature stealthhost off
+always H cleanup

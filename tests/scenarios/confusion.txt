@@ -36,9 +36,10 @@ C last-order {victim}
 expect-instep 30
 wait 10
 retry 20 C confusion-state {victim} follows
-H kill-enemy {hosts}
+H kill-enemy {hosts} if-any
 wait 4
 expect-instep 30
 always H assign {victim} {victim.owner}
 always H feature confusionhost off
 always C feature confusionhost off
+always H cleanup

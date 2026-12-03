@@ -112,6 +112,7 @@ namespace KingmakerCoop
             if (hp > 0 && made.MaxHP > hp) made.Damage = made.MaxHP - hp;
             _botspawnLastId = made.UniqueId; _botspawnMade++;
             BotspawnWatch(made, made.UniqueId);
+            BotcleanupSpawned(made);   // #427: "cleanup" kills it if still alive
 
             if (session.Mode == SessionMode.Host)
                 Session.SendGame("botspawn", new Dictionary<string, string>

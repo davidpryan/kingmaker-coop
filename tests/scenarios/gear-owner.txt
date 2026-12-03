@@ -15,3 +15,4 @@ C gear-take-off {hosts}
 wait 3
 C gear-lines 1
 expect-instep 20
+always H cleanup

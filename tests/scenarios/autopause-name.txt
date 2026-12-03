@@ -22,9 +22,10 @@ retry 20 H spawn-check
 H unpause
 retry 15 H expect-paused-by {client} auto
 H pick killer 2|1|any owned H
-H kill-enemy {killer}
+H kill-enemy {killer} if-any
 wait 4
 H unpause
 always C autopause-set restore
 always H autopause-set restore
 expect-instep 30
+always H cleanup

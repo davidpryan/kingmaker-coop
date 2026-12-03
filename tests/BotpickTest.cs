@@ -58,7 +58,7 @@ static class BotpickTest {
             string[] steps = lines.Where(l => l.Trim().Length > 0 && !l.StartsWith("#")).ToArray();
             Check(lines[0].StartsWith("# Scenario: " + name + " - ") && lines.Any(l => l.StartsWith("# features: ")) && lines.Any(l => l.StartsWith("# Needs:")) && lines.Any(l => l.StartsWith("# Passing:")),
                 name + ": header with what it is, '# features:', what it needs and what passing means");
-            Check(steps[0] == "H pick mine 0" && steps[1] == "H assign {mine} C" && steps.Any(l => l.StartsWith("expect-instep ")) && steps.Last() == "always H assign {mine} {mine.owner}", name + ": gives member 0 to the client first (#305: picked, and given back at the end) and checks the copies are in step");
+            Check(steps[0] == "H pick mine 0" && steps[1] == "H assign {mine} C" && steps.Any(l => l.StartsWith("expect-instep ")) && steps.Contains("always H assign {mine} {mine.owner}") && steps.Last() == "always H cleanup", name + ": gives member 0 to the client first (#305: picked, and given back at the end; #427: cleaned up last) and checks the copies are in step");
             if (name == "spawn-turns")
             {
                 int on = Array.IndexOf(steps, "H tb-set on"), spawn = Array.FindIndex(steps, l => l.StartsWith("H spawn enemy ")), kill = Array.FindIndex(steps, l => l.StartsWith("H kill-enemy")), back = Array.IndexOf(steps, "always H tb-set restore");

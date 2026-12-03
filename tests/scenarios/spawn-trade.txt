@@ -54,3 +54,4 @@ C vendor-price nearest
 always C close-trade force
 always H close-trade force
 always H assign {mine} {mine.owner}
+always H cleanup

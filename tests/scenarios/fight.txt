@@ -51,3 +51,4 @@ H rest
 wait 4
 expect-instep 30
 always H assign {mine} {mine.owner}
+always H cleanup

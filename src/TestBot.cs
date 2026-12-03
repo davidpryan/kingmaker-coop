@@ -41,6 +41,13 @@ namespace KingmakerCoop
     ///          phase [expected]: the session's phases (thread "phases"); with a phase name it fails unless this copy
     ///          (a client) or every player as the host sees them (the host; Hosting/HostLoading: the host itself) is in it.
     ///          save-parts: the last save handoff's breakdown by zip entry (#25; the host; always "ok:").
+    ///          cleanup [fight] (#427, host): kills what the bot spawned and enemies still fighting, ends the fight, clears
+    ///          the death's door marks the bot made and gives every party member back to its owner at the steps' start
+    ///          ("fight": only the kills and the end of the fight). Every scenario that spawns, downs or assigns ends
+    ///          with "always H cleanup". pick ... not-main passes over the main character while another member fits.
+    /// #427: the result file's first line names both copies' mod version and protocol. The client's "ready" carries its
+    /// build; the host refuses the run (one FAIL line "run refused: ...") when a copy runs an older DLL than the one on
+    /// disk (the mod was not reloaded) or the two copies run different builds.
     /// <unit> is a party member's name or its number in the party list (0 = first).
     /// Steam mode: with autotest/steam.txt ("friends" or "public") the copies meet in a Steam lobby instead of on
     /// 127.0.0.1 (src/Botsteam.cs: the files, the shared folder for two macOS users, and the Steam actions).
@@ -121,6 +128,8 @@ namespace KingmakerCoop
         bool _finishing;
         readonly Dictionary<string, string> _vars = new Dictionary<string, string>();   // #253: what "pick" chose
         string _lastH, _lastC;         // newest result of a host step and of a client step (for expect-same)
+        Botcleanup.Copy _hostCopy, _clientCopy;          // #427: both copies' builds (the result file's first line)
+        Dictionary<string, int> _ownersAtStart;          // #427: party owners when the steps began ("cleanup" gives back)
 
         public string Status { get; private set; }
         public bool Enabled { get; private set; }
@@ -178,15 +187,52 @@ namespace KingmakerCoop
             catch (Exception ex) { Say("run failed: " + ex); Finish(false); }
         }
 
+        DateTime _reloadAskedFor;
+        float _reloadAskedAt = -1000;
+        /// <summary>#427: how long after asking the mod manager for a reload the bot waits before it goes on with the old DLL.</summary>
+        public const float ReloadWaitSeconds = 30f;
+
         bool ReloadIfDllChanged()
         {
             if (_reload == null || !File.Exists(_dll)) return false;
             DateTime now = File.GetLastWriteTimeUtc(_dll);
             if (now == _dllStamp || (DateTime.UtcNow - now).TotalSeconds < 3) return false;
-            Say("the mod's DLL changed on disk; reloading it");
-            _reload();
-            return true;
+            // #427: asked once per new DLL. A reload that did not take (seen in a game run: a copy kept the old build for
+            // hours) no longer holds the bot forever: after ReloadWaitSeconds it goes on, and a run is then refused with
+            // a line that says so (DllChanged in the "ready" exchange) instead of running on the old build unnoticed.
+            if (_reloadAskedFor != now)
+            {
+                _reloadAskedFor = now; _reloadAskedAt = _clock;
+                Say("the mod's DLL changed on disk; reloading it");
+                _reload();
+                return true;
+            }
+            return _clock - _reloadAskedAt < ReloadWaitSeconds;
         }
+
+        /// <summary>
+        /// #427: true when this copy runs another build than the one on disk: KingmakerCoop.dll was written after this bot
+        /// was made (the mod was not reloaded), or Info.json on disk names another version than the one this copy loaded.
+        /// </summary>
+        public bool DllChanged
+        {
+            get
+            {
+                try
+                {
+                    if (File.Exists(_dll) && File.GetLastWriteTimeUtc(_dll) != _dllStamp) return true;
+                    string info = Path.Combine(_modFolder, "Info.json");
+                    if (!File.Exists(info)) return false;
+                    var m = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(info), "\"Version\"\\s*:\\s*\"([^\"]*)\"");
+                    string running = _session.LocalModVersion;
+                    return m.Success && running != "" && m.Groups[1].Value.Trim() != running;
+                }
+                catch (Exception) { return false; }
+            }
+        }
+
+        /// <summary>#427: what this copy says about itself in its "ready" message and in the result file's first line.</summary>
+        string DescribeSelf() { return Botcleanup.Describe(_session.LocalModVersion, Net.Protocol.Version, DllChanged); }
 
         /// <summary>A run.txt older than this when a copy first sees it is left alone.</summary>
         public static int StaleRunMinutes = 30;
@@ -224,6 +270,7 @@ namespace KingmakerCoop
             ExpandScript(body.Length > 0 || soak ? body : DefaultScript.Split('\n'));
             if (soak) SoakAppend(SoakGenerator.Preamble());
             _scenarioOrder.Clear(); _scenarioCounts.Clear(); _marks.Clear(); _markScenario = null; _finishing = false; _lastH = null; _lastC = null; _vars.Clear();
+            _hostCopy = null; _clientCopy = null; _ownersAtStart = null;
             _step = 0; _passed = 0; _failed = 0; _skipped = 0; _skipScenarios.Clear(); _results.Clear(); _waitingReply = false; _loadAsked = false; _clientAnnounced = false; _checkStep = -1;
             SteamModeForRun();   // Steam or TCP (autotest/steam.txt); a session of the other kind is left first
 
@@ -290,7 +337,21 @@ namespace KingmakerCoop
 
                 case "await-client":
                     SteamLetInOwnClient();   // a public Steam lobby asks the host first (#278)
-                    while (_inbox.Count > 0) if (_inbox.Dequeue().Value == "ready") { Say("the client is in the game; starting the script"); _lastInGame = _clock; _busySince = _clock; _quietSince = _clock; Enter("steps"); BeginMark(ScenarioOf(0)); return; }
+                    while (_inbox.Count > 0)
+                    {
+                        string msg = _inbox.Dequeue().Value;
+                        if (msg != "ready" && !msg.StartsWith("ready|", StringComparison.Ordinal)) continue;
+                        // #427: both copies' builds go on the result file's first line; a copy on an old DLL or two
+                        // different builds refuse the run with one line that says why, instead of a run on the wrong build.
+                        string[] rp = msg.Split(new[] { '|' }, 3);
+                        _clientCopy = Botcleanup.Parse(rp.Length == 3 ? rp[2] : "");
+                        _hostCopy = Botcleanup.Parse(DescribeSelf());
+                        string refused = Botcleanup.VersionRefusal(_hostCopy, _clientCopy);
+                        if (refused != null) { Record(false, "run refused: " + refused); Finish(false); return; }
+                        Say("the client is in the game; starting the script (" + Botcleanup.VersionLine(_hostCopy, _clientCopy).Substring(3) + ")");
+                        _ownersAtStart = _session.Party.Where(p => !string.IsNullOrEmpty(p.UnitId)).GroupBy(p => p.UnitId).ToDictionary(g => g.Key, g => _session.OwnerOf(g.Key));   // #427: what "cleanup" gives back
+                        _lastInGame = _clock; _busySince = _clock; _quietSince = _clock; Enter("steps"); BeginMark(ScenarioOf(0)); return;
+                    }
                     if (inPhase > 600) { Say("no client became ready in ten minutes"); Finish(false); }
                     break;
 
@@ -550,9 +611,14 @@ namespace KingmakerCoop
                 // #253/#245: "pick <name> <who> [owned H|C]" chooses a party member by name (or index), optionally only
                 // among those a player controls, and later lines of the run say {name} for its party index and
                 // {name.owner} for H or C (who controlled it when picked: "H assign {name} {name.owner}" gives it back).
+                // #427: a last word "not-main" passes over the main character while another member fits (deaths-door: a
+                // death's door mark on the main character ended the game in a later scenario).
+                bool notMain = w.Length > 3 && w[w.Length - 1] == "not-main";
+                if (notMain) w = w.Take(w.Length - 1).ToArray();
                 if (w.Length < 3 || (w.Length > 3 && (w.Length != 5 || w[3] != "owned" || (w[4] != "H" && w[4] != "C"))))
-                    return "fail: pick <name> <member|member|...|any> [owned H|C]";
-                int index; string why = PickMember(_session.Party, w[2], w.Length == 5 ? w[4] : null, out index);
+                    return "fail: pick <name> <member|member|...|any> [owned H|C] [not-main]";
+                string mainId = notMain ? MainCharacterId() : null;
+                int index; string why = PickMember(_session.Party, w[2], w.Length == 5 ? w[4] : null, out index, mainId);
                 if (index < 0) return "skip: " + why;
                 Net.PartySlot slot = _session.Party[index];
                 string owner = OwnerOfSlot(slot) == Session.HostId ? "H" : "C";
@@ -561,27 +627,78 @@ namespace KingmakerCoop
                 return "ok: {" + w[1] + "} = " + index + " (" + slot.Name + ", controlled by " + _session.PlayerName(OwnerOfSlot(slot)) + ", " + owner + ")";
             }
             if (w[0] == "handoff") { _session.RequestHandoff("the test asked for it"); return "ok: save requested"; }
+            if (w[0] == "cleanup") return Cleanup(w);
             return PhaseAction(w, _session) ?? SoakAction(w) ?? SteamAction(w) ?? _game.BotAction(w, _session);
         }
 
         int OwnerOfSlot(Net.PartySlot slot) { return _session.OwnerOf(slot.UnitId); }
+
+        /// <summary>#427: the main character's unit id as the host's game names it ("main-character" answers "ok: &lt;id&gt; ..."), or null.</summary>
+        string MainCharacterId()
+        {
+            string answer;
+            try { answer = _game.BotAction(new[] { "main-character" }, _session); }
+            catch (Exception) { return null; }
+            if (answer == null || !answer.StartsWith("ok: ", StringComparison.Ordinal)) return null;
+            string[] t = answer.Substring(4).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            return t.Length > 0 ? t[0] : null;
+        }
+
+        /// <summary>
+        /// #427: "cleanup [fight]" (host): the game kills what the bot spawned and enemies still fighting, ends the fight,
+        /// clears the death's door marks the bot made ("bot-cleanup", src/Game/GameBridge.Botcleanup.cs); then every party
+        /// member goes back to its owner at the steps' start (the host when that player left). "fight": the game's
+        /// kills and the end of the fight only. Rules: src/Botcleanup.cs.
+        /// </summary>
+        string Cleanup(string[] w)
+        {
+            bool fightOnly;
+            string bad = Botcleanup.ParseWords(w, out fightOnly);
+            if (bad != null) return bad;
+            string game;
+            try { game = _game.BotAction(fightOnly ? new[] { "bot-cleanup", "fight" } : new[] { "bot-cleanup" }, _session); }
+            catch (Exception ex) { game = "fail: " + ex.GetType().Name + ": " + ex.Message; }
+            var names = new List<string>();
+            int given = 0;
+            if (!fightOnly && _session.Mode == SessionMode.Host)
+            {
+                var now = _session.Party.Where(p => !string.IsNullOrEmpty(p.UnitId)).Select(p => new KeyValuePair<string, int>(p.UnitId, _session.OwnerOf(p.UnitId))).ToList();
+                var present = new HashSet<int>(_session.Players.Select(p => p.Id));
+                foreach (var kv in Botcleanup.GiveBack(now, _ownersAtStart, present, Session.HostId))
+                {
+                    _session.Assign(kv.Key, kv.Value);
+                    given++;
+                    Net.PartySlot slot = _session.Party.FirstOrDefault(p => p.UnitId == kv.Key);
+                    names.Add((slot != null ? slot.Name : kv.Key) + " to " + _session.PlayerName(kv.Value));
+                }
+            }
+            return Botcleanup.Answer(game, given, names, fightOnly);
+        }
 
         /// <summary>
         /// #253/#245: the party member "pick" means. <paramref name="wanted"/>: alternatives separated by '|', tried in
         /// order; each is a party index, a name (exact, then contained, case ignored) or "any". <paramref name="owned"/>:
         /// "H" only the host's characters, "C" only another player's, null any. Returns null and the index, or why not.
         /// </summary>
-        string PickMember(List<Net.PartySlot> party, string wanted, string owned, out int index)
+        string PickMember(List<Net.PartySlot> party, string wanted, string owned, out int index, string avoidId = null)
         {
             index = -1;
-            Func<int, bool> fits = i => owned == null || ((OwnerOfSlot(party[i]) == Session.HostId) == (owned == "H"));
-            foreach (string alt in wanted.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries))
+            // #427: with avoidId (the main character) every alternative is tried without it first, then with it.
+            for (int pass = avoidId == null ? 1 : 0; pass < 2; pass++)
             {
-                int n;
-                if (int.TryParse(alt, out n)) { if (n >= 0 && n < party.Count && fits(n)) { index = n; return null; } continue; }
-                for (int i = 0; i < party.Count && index < 0; i++) if (alt == "any" || string.Equals(party[i].Name, alt, StringComparison.OrdinalIgnoreCase)) if (fits(i)) index = i;
-                for (int i = 0; i < party.Count && index < 0; i++) if (party[i].Name != null && party[i].Name.IndexOf(alt, StringComparison.OrdinalIgnoreCase) >= 0) if (fits(i)) index = i;
-                if (index >= 0) return null;
+                bool allowAvoided = pass == 1;
+#if COOP_MUT
+                if (Mut.On("bot_pick_main_not_avoided")) allowAvoided = true;
+#endif
+                Func<int, bool> fits = i => (owned == null || ((OwnerOfSlot(party[i]) == Session.HostId) == (owned == "H"))) && (allowAvoided || party[i].UnitId != avoidId);
+                foreach (string alt in wanted.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    int n;
+                    if (int.TryParse(alt, out n)) { if (n >= 0 && n < party.Count && fits(n)) { index = n; return null; } continue; }
+                    for (int i = 0; i < party.Count && index < 0; i++) if (alt == "any" || string.Equals(party[i].Name, alt, StringComparison.OrdinalIgnoreCase)) if (fits(i)) index = i;
+                    for (int i = 0; i < party.Count && index < 0; i++) if (party[i].Name != null && party[i].Name.IndexOf(alt, StringComparison.OrdinalIgnoreCase) >= 0) if (fits(i)) index = i;
+                    if (index >= 0) return null;
+                }
             }
             return "no party member like '" + wanted + "'" + (owned == null ? "" : " controlled by " + (owned == "H" ? "the host" : "a joined player"))
                 + " (party: " + string.Join(", ", party.Select(p => p.Name + "=" + (OwnerOfSlot(p) == Session.HostId ? "H" : "C")).ToArray()) + ")";
@@ -782,7 +899,7 @@ namespace KingmakerCoop
             if (ClientAwayTick()) return;   // Steam mode: away from the session on purpose (steam-expect-drop, steam-ask-again)
 
             // Tell the host we are ready until it starts giving orders.
-            if (!_clientAnnounced && _clock >= _nextAt) { _nextAt = _clock + 3; _session.SendBot("ready"); }
+            if (!_clientAnnounced && _clock >= _nextAt) { _nextAt = _clock + 3; _session.SendBot("ready|0|" + DescribeSelf()); }   // #427: with this copy's build
 
             if (_checkStep >= 0 && _clock > _checkDeadline)
             {
@@ -933,7 +1050,7 @@ namespace KingmakerCoop
                 {
                     Directory.CreateDirectory(_folder);
                     if (soakRun) SoakWriteResult(completed, summary, metrics);
-                    else File.WriteAllLines(Path.Combine(_folder, "result-" + _runId + ".txt"), LogScrub.CleanLines(new[] { summary }.Concat(heads).Concat(_results).Concat(metrics)));   // #325: no player names
+                    else File.WriteAllLines(Path.Combine(_folder, "result-" + _runId + ".txt"), LogScrub.CleanLines(new[] { summary + Botcleanup.VersionLine(_hostCopy ?? Botcleanup.Parse(DescribeSelf()), _clientCopy) }.Concat(heads).Concat(_results).Concat(metrics)));   // #325: no player names; #427: both builds
                 }
                 catch (Exception ex) { _game.Log("BOT could not write the result file: " + ex.Message); }
             }

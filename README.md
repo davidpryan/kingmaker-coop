@@ -183,6 +183,9 @@ The mod contains a test bot. It does nothing unless `Mods/KingmakerCoop/autotest
   (`autotest/host.txt`) gets eight seconds' head start, so the same copy stays host from run to run. A new id in
   `run.txt` while a run is still going ends that run (its result says "stopped early") and starts the new one.
 - the result is written to `autotest/result-<id>.txt`, and every step to each copy's log with the prefix `BOT`.
+  Its first line names both copies' mod version and protocol. A run is refused (one `run refused: ...` line) when a
+  copy runs an older DLL than the one on disk (the mod did not reload: restart that copy) or the copies run different
+  builds.
 
 Script lines: `H <action>` (host does it), `C <action>` (client does it), `wait <seconds>`,
 `expect-instep <seconds>` (the client must report its state equal to the host's within that time).
@@ -198,6 +201,9 @@ Host only (refused on a client):
 - `leave-zone`: answer "Leave" in the trophies window after an exit was asked for.
 - `start-dialog <name> [speaker]`: start that conversation, with that speaker or the one found in the area.
 - `travel <unit> [place] now` (the `now` form only): use the nearest exit at once, without walking or the relay.
+- `cleanup [fight]`: kill what the bot spawned and enemies still fighting, end the fight, clear the death's door
+  marks the bot made and give every party member back to its owner at the run's start (`fight`: only the kills and
+  the end of the fight). Scenarios that spawn, down or assign end with `always H cleanup`.
 
 Client only:
 - `rejoin <seconds>`: leave the session, wait, and join again.
@@ -222,7 +228,7 @@ Either:
 - `stock <unit>`: give that party member three of a cheap item to sell (run it on every copy).
 - `travel <unit> [place]`: walk the party to the nearest exit (or one leading to that place), as a click does; on a
   client the click goes to the host.
-- `kill-enemy <unit>`: kill the living enemy nearest that member.
+- `kill-enemy <unit> [hard] [if-any]`: kill the living enemy nearest that member; `if-any` passes when none is left.
 - `down <unit> [out|dead|final]`: knock out, kill, or kill for good.
 - `revive <unit>`: bring a downed or dead member back.
 - `level-up <unit> [xp|window]`: give enough experience and add one level without the window; `xp` only gives the
