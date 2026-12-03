@@ -21,8 +21,8 @@ namespace KingmakerCoop
     // - RandomAction.RunAction(): Actions.EmptyIfNull().Where(a => a.Conditions.Check(null)), the weights summed, one
     //   Random.Range(0, sum), then the branch with start <= roll < start + weight runs (Scriptroll.PickWeighted).
     // - RandomPartyUnit.GetValue(): PartyCharacters' units, not null, blueprint not in ForbiddenBlueprints, one at random.
-    // The host sends each result ("script.roll", keyed by the element's name). A joined copy takes the result that is
-    // waiting for the same element: a skill check through RuleSkillCheck.EnsureSuccess / RulePartySkillCheck.EnsureSuccess
+    // The host sends each result ("script.roll", keyed by the element's name, with the host's run number of the element,
+    // #429). A joined copy counts its own runs of each element and takes the result for the same run of the same element: a skill check through RuleSkillCheck.EnsureSuccess / RulePartySkillCheck.EnsureSuccess
     // (the game's own way, as "dialog.check" does), a pick by running that branch, a party unit by returning it. When no
     // result is waiting it rolls its own, logs it, and compares when the host's comes. It does NOT hold the action until
     // the result comes: RunAction is synchronous inside its parent list and the element context (ElementsContext, the
@@ -32,11 +32,12 @@ namespace KingmakerCoop
     {
         readonly ScriptRolls _scriptRolls = new ScriptRolls();
         readonly ScriptRollGate _scriptGate = new ScriptRollGate();
+        readonly ScriptRollSeq _scriptSeq = new ScriptRollSeq();
         int _scriptSent, _scriptOwnSaid, _scriptPassed, _scriptChecked;
         readonly List<string> _scriptLastPicks = new List<string>();
 
         /// <summary>One RollSkillCheck / RollPartySkillCheck being run on this copy (its rule is the first one triggered in it).</summary>
-        sealed class ScriptScope { public string Key, Kind, Name, Forced; public bool Done; public int Frame; }
+        sealed class ScriptScope { public string Key, Kind, Name, Forced; public bool Done; public int Frame; public long Seq = -1; }
         readonly List<ScriptScope> _scriptScopes = new List<ScriptScope>();
 
         static bool ScriptRollOn { get { return FeatureSwitches.On(FeatureSwitches.ScriptRolls); } }
@@ -55,10 +56,13 @@ namespace KingmakerCoop
 
         static double ScriptNow { get { return Time.realtimeSinceStartup; } }
 
-        void ScriptSend(string name, string kind, string value)
+        /// <summary>Host: the run number of this run of the element (every run counts, sent or not; #429).</summary>
+        long ScriptNextSeq(string name, string kind) { return _scriptSeq.Next(Scriptroll.Key(name, kind)); }
+
+        void ScriptSend(string name, string kind, string value, long seq)
         {
             if (!_scriptGate.Allow(ScriptNow)) { Once("script-gate", "Co-op: scripted rolls: more than " + Scriptroll.MaxPerSecond + " in a second; the rest of that second is not sent (the joined copies roll their own)"); return; }
-            Session.SendGame("script.roll", Scriptroll.Encode(Scriptroll.Key(name, kind), kind, value));
+            Session.SendGame("script.roll", Scriptroll.Encode(Scriptroll.Key(name, kind), kind, value, seq));
             if (_scriptSent++ == 0) Log("Co-op: scripted rolls: the host's results are sent to the other players (first: " + kind + " " + name + " = " + value + ")");
         }
 
@@ -78,18 +82,23 @@ namespace KingmakerCoop
         {
             if (topic != "script.roll") return false;   // Scriptroll.Topic
             if (Session == null || Session.Mode != SessionMode.Client) return true;
-            string key, kind, value;
-            if (!Scriptroll.Decode(v, out key, out kind, out value)) { Once("script-bad", "Co-op: scripted rolls: a result from the host could not be read; ignored"); return true; }
-            if (!ScriptRollOn) { Once("script-off", "Co-op: scripted rolls: the host sends its scripted rolls, but 'scriptrolls' is off on this copy; each copy rolls its own"); return true; }
+            string key, kind, value; long seq;
+            if (!Scriptroll.Decode(v, out key, out kind, out value, out seq)) { Once("script-bad", "Co-op: scripted rolls: a result from the host could not be read; ignored"); return true; }
+            if (!ScriptRollOn) { _scriptRolls.Forget(); Once("script-off", "Co-op: scripted rolls: the host sends its scripted rolls, but 'scriptrolls' is off on this copy; each copy rolls its own"); return true; }
             string own;
-            ScriptRollArrival got = _scriptRolls.Put(key, value, ScriptNow, out own);
-            if (got == ScriptRollArrival.LateDiffers) Log("Co-op: scripted rolls: the host's result for " + key + " came after this copy rolled its own, and differs (host " + value + ", here " + own + "); the branch taken here stays until the state check or the host's next save puts it right");
-            else if (got == ScriptRollArrival.LateSame && _scriptRolls.LateSame <= 5) Log("Co-op: scripted rolls: the host's result for " + key + " came after this copy rolled its own; same result (" + value + ")");
+            ScriptRollArrival got = _scriptRolls.Put(key, seq, value, ScriptNow, out own);
+            if (got == ScriptRollArrival.Full && _scriptRolls.Full <= 5) Log("Co-op: scripted rolls: " + ScriptRolls.MaxPerKey + " host results already wait for " + key + "; run " + seq + "'s is not kept (that run rolls its own here; the others keep their own results)");
+            if (got == ScriptRollArrival.Stale && _scriptRolls.Stale <= 5) Log("Co-op: scripted rolls: the host's result for run " + seq + " of " + key + " came after this copy had run it; dropped (not used for a later run)");
+            if (got == ScriptRollArrival.LateDiffers) Log("Co-op: scripted rolls: the host's result for run " + seq + " of " + key + " came after this copy rolled its own, and differs (host " + value + ", here " + own + "); the branch taken here stays until the state check or the host's next save puts it right");
+            else if (got == ScriptRollArrival.LateSame && _scriptRolls.LateSame <= 5) Log("Co-op: scripted rolls: the host's result for run " + seq + " of " + key + " came after this copy rolled its own; same result (" + value + ")");
             return true;
         }
 
         /// <summary>Session stopped or a save loaded: results from before no longer belong to anything here.</summary>
         void ScriptForget() { _scriptRolls.Forget(); _scriptScopes.Clear(); }
+
+        /// <summary>A joined copy loaded a save (#429): its run counts start again, so each element is paired with the host's runs anew.</summary>
+        void ScriptRealign() { _scriptRolls.Realign(); _scriptScopes.Clear(); }
 
 #if !COOP_STUBS
         static string ElementName(Element e)
@@ -114,6 +123,7 @@ namespace KingmakerCoop
             {
                 s.Key = Scriptroll.Key(s.Name, kind);
                 if (role == "client") s.Forced = ScriptTake(s.Name, kind);
+                else s.Seq = ScriptNextSeq(s.Name, kind);   // counted at the run, so a run whose rule never fires still counts on both copies
             }
             _scriptScopes.Add(s);
         }
@@ -148,7 +158,7 @@ namespace KingmakerCoop
             s.Done = true;
             _scriptChecked++; if (passed) _scriptPassed++;
             string role = ScriptRole;
-            if (role == "host") { ScriptSend(s.Name, kind, Scriptroll.Passed(passed)); return; }
+            if (role == "host") { if (s.Seq >= 0) ScriptSend(s.Name, kind, Scriptroll.Passed(passed), s.Seq); return; }
             if (role != "client") return;
             if (s.Forced == null) { ScriptOwn(s.Name, kind, Scriptroll.Passed(passed)); return; }
             if ((s.Forced == "1") != passed) Once("script-unforced-" + s.Name, "Co-op: scripted rolls: the host's " + kind + " result for " + s.Name + " could not be forced here (a natural 1 or 20 decides; the game clamps the die); this copy " + (passed ? "passed" : "failed"));
@@ -206,6 +216,7 @@ namespace KingmakerCoop
                     return false;
                 }
             }
+            long seq = role == "host" ? ScriptNextSeq(name, Scriptroll.Pick) : -1;   // every run counts, also one that runs no branch
             var weights = new int[all.Length];
             var allowed = new bool[all.Length];
             for (int i = 0; i < all.Length; i++) { weights[i] = all[i].Weight; allowed[i] = all[i].Conditions == null || all[i].Conditions.Check(null); }
@@ -214,7 +225,7 @@ namespace KingmakerCoop
             ScriptNotePick(index);
             if (index >= 0)
             {
-                if (role == "host") ScriptSend(name, Scriptroll.Pick, Scriptroll.Index(index));
+                if (role == "host") ScriptSend(name, Scriptroll.Pick, Scriptroll.Index(index), seq);
                 else ScriptOwn(name, Scriptroll.Pick, Scriptroll.Index(index));
                 ran = true;
                 if (all[index].Action != null) all[index].Action.Run();
@@ -251,10 +262,20 @@ namespace KingmakerCoop
         /// <summary>Postfix on RandomPartyUnit.GetValue (via Hooks), when the game's own method ran: the host sends its pick; a joined copy keeps its own.</summary>
         public void ScriptPartyUnitAfter(RandomPartyUnit evaluator, UnitEntityData picked)
         {
-            if (evaluator == null || picked == null) return;
+            if (evaluator == null) return;
             string role = ScriptRole;
-            if (role == "host") ScriptSend(ElementName(evaluator), Scriptroll.Unit, picked.UniqueId);
+            long seq = role == "host" ? ScriptNextSeq(ElementName(evaluator), Scriptroll.Unit) : -1;   // every run counts, also one that found nobody
+            if (picked == null) return;
+            if (role == "host") ScriptSend(ElementName(evaluator), Scriptroll.Unit, picked.UniqueId, seq);
             else if (role == "client") ScriptOwn(ElementName(evaluator), Scriptroll.Unit, HostId(picked));
+        }
+
+        /// <summary>For the bot's answer on a joined copy: how many of the n runs rolled their own (#429).</summary>
+        string ScriptOwnNote(int ownBefore, int n)
+        {
+            if (ScriptRole != "client") return "";
+            int own = _scriptRolls.OwnRolls - ownBefore;
+            return own == 0 ? "; all " + n + " from the host" : "; this copy rolled its own for " + own + " of " + n + " (the host's results were not here; see script-rolls)";
         }
 
         void ScriptNotePick(int index)
@@ -268,10 +289,24 @@ namespace KingmakerCoop
         /// made here, named "coopbot-check-&lt;stat&gt;-&lt;dc&gt;", n times outside a conversation, empty branches; answers the
         /// passes) and "script-pick [n]" (runs a RandomAction "coopbot-pick" with two equal empty branches n times;
         /// answers the picks). Run on both copies, host first: with "scriptrolls" on, both answer the same.
+        /// "script-ready pick [n]" / "script-ready check &lt;stat&gt; &lt;dc&gt; [n]" (#429, a joined copy): ok when the host's
+        /// results for this copy's next n runs of that element are all here, so a "retry" step waits for them before the
+        /// bot runs the element n times in one frame (one frame cannot wait for the network).
         /// </summary>
         string ScriptBotAction(string[] w, Session session)
         {
             if (w.Length == 0) return null;
+            if (w[0] == "script-ready")
+            {
+                if (w.Length < 2 || (w[1] != "pick" && w[1] != "check")) return "fail: script-ready pick [n] | script-ready check <stat> <dc> [n]";
+                int at = w[1] == "check" ? 4 : 2, want = 1;
+                if (w.Length > at && (!int.TryParse(w[at], out want) || want < 1 || want > 100)) return "fail: n must be 1 to 100";
+                if (w[1] == "check" && w.Length < 4) return "fail: script-ready check <stat> <dc> [n]";
+                if (ScriptRole != "client") return "ok: not a joined copy with 'scriptrolls' on; nothing to wait for";
+                string key = w[1] == "pick" ? Scriptroll.Key("coopbot-pick", Scriptroll.Pick) : Scriptroll.Key("coopbot-check-" + w[2] + "-" + w[3], Scriptroll.Party);
+                int ready = _scriptRolls.ReadyFor(key, ScriptNow);
+                return (ready >= want ? "ok: " : "fail: ") + ready + " of " + want + " host results here for the next runs of " + key;
+            }
             if (w[0] == "script-check" || w[0] == "script-pick")
             {
                 if (!InGame) return "fail: not in a game";
@@ -285,8 +320,9 @@ namespace KingmakerCoop
                     pick.name = "coopbot-pick";
                     pick.Actions = new[] { new ActionAndWeight { Weight = 1, Action = new ActionList { Actions = new GameAction[0] } }, new ActionAndWeight { Weight = 1, Action = new ActionList { Actions = new GameAction[0] } } };
                     _scriptLastPicks.Clear();
+                    int own0 = _scriptRolls.OwnRolls;
                     for (int i = 0; i < n; i++) pick.RunAction();
-                    return "ok: picks " + (_scriptLastPicks.Count > 0 ? string.Join(",", _scriptLastPicks.ToArray()) : "(none noted: switch off)") + "; switch " + (ScriptRollOn ? "on" : "off");
+                    return "ok: picks " + (_scriptLastPicks.Count > 0 ? string.Join(",", _scriptLastPicks.ToArray()) : "(none noted: switch off)") + "; switch " + (ScriptRollOn ? "on" : "off") + ScriptOwnNote(own0, n);
                 }
                 Kingmaker.EntitySystem.Stats.StatType stat; int dc;
                 if (w.Length < 3 || !System.Enum.IsDefined(typeof(Kingmaker.EntitySystem.Stats.StatType), w[1]) || !int.TryParse(w[2], out dc)) return "fail: script-check <stat, e.g. SkillPerception> <dc> [n]";
@@ -296,15 +332,16 @@ namespace KingmakerCoop
                 check.Stat = stat; check.DC = dc;
                 check.OnSuccess = new ActionList { Actions = new GameAction[0] };
                 check.OnFailure = new ActionList { Actions = new GameAction[0] };
-                int passed0 = _scriptPassed, checked0 = _scriptChecked;
+                int passed0 = _scriptPassed, checked0 = _scriptChecked, ownBefore = _scriptRolls.OwnRolls;
                 for (int i = 0; i < n; i++) check.RunAction();
                 if (_scriptChecked == checked0) return "ok: " + n + " run; results not noted (switch off or no session)";
-                return "ok: " + (_scriptPassed - passed0) + " of " + (_scriptChecked - checked0) + " passed; switch " + (ScriptRollOn ? "on" : "off");
+                return "ok: " + (_scriptPassed - passed0) + " of " + (_scriptChecked - checked0) + " passed; switch " + (ScriptRollOn ? "on" : "off") + ScriptOwnNote(ownBefore, n);
             }
             if (w[0] != "script-rolls") return null;
             return "ok: switch " + (ScriptRollOn ? "on" : "off") + ", sent " + _scriptSent + ", not sent (over " + Scriptroll.MaxPerSecond + "/s) " + _scriptGate.Dropped
                 + ", received " + _scriptRolls.Received + ", used " + _scriptRolls.Used + ", waiting " + _scriptRolls.Waiting + ", expired " + _scriptRolls.Expired
-                + ", own rolls " + _scriptRolls.OwnRolls + ", host's came later: same " + _scriptRolls.LateSame + ", differs " + _scriptRolls.LateDiffers;
+                + ", own rolls " + _scriptRolls.OwnRolls + ", host's came later: same " + _scriptRolls.LateSame + ", differs " + _scriptRolls.LateDiffers
+                + ", came after the run (dropped) " + _scriptRolls.Stale + ", not kept (full) " + _scriptRolls.Full;
         }
 #else
         void ScriptBeforeSkillCheck(Kingmaker.RuleSystem.Rules.RuleSkillCheck check) { }
