@@ -1,0 +1,17 @@
+# Scenario: clock-jump (issue #426) - a joined copy whose game clock is a minute to an hour behind the host's is set
+#   to the host's in one step. The host moves its own clock 15 minutes ahead (as when it played on during the other
+#   copy's slow load); the joined copy must follow within seconds, without a save.
+# features: clockjump, clock
+# Needs: any save, both copies in the same area, no fight, not paused.
+# Not part of "all": it moves the host's game clock 15 minutes forward (buffs with a few minutes left end).
+# Passing: every step PASS. The client's log has one line "Co-op: this copy's game clock was ... s behind the host's;
+#   set forward to the host's in one step" and no "too far to ease" line; no save was handed out for it; the state
+#   check stays in step. With "clockjump" off, the second clock-offset step FAILs (the old behaviour, #426).
+expect-instep 30
+retry 30 C clock-offset within 5
+H clock-ahead 900
+wait 3
+C clock-offset
+retry 30 C clock-offset within 5
+C net-stats
+expect-instep 30

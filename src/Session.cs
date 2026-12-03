@@ -7138,7 +7138,7 @@ namespace KingmakerCoop
 
     /// <summary>
     /// Client: how much to move this copy's game clock in one frame so it follows the host's. Only while the clocks
-    /// are within MaxSeconds (further apart is left to the state check's repair or the host's save); starts at
+    /// are within MaxSeconds (further behind, up to an hour, ClockJump sets it in one step, #426; beyond that the state check's story.hours repair or the host's save); starts at
     /// StartSeconds apart and stops at StopSeconds. Never backwards: when ahead it only holds back up to AheadRate of
     /// what the clock advanced this frame (it runs at 90% for a while); when behind it adds up to BehindRate.
     /// Game-free (thread "time"), so the tests run the same rule.
@@ -8441,6 +8441,8 @@ namespace KingmakerCoop
         public const string HostGameOver = "hostgameover";
         /// <summary>Issue #372: a joined copy runs no quest deadlines of its own; the host's quest states and save decide. Opt-in.</summary>
         public const string QuestClock = "questclock";
+        /// <summary>Issue #426: a joined copy's game clock a minute to an hour behind the host's is set to the host's in one step.</summary>
+        public const string ClockJump = "clockjump";
         /// <summary>Issue #375: story yes/no message boxes are answered by the host; a joined copy follows. Opt-in.</summary>
         public const string StoryBox = "storybox";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
@@ -8451,6 +8453,7 @@ namespace KingmakerCoop
             F(Glide, "Glide small corrections", "client", "small position differences glide over half a second; off: they jump (teleport) as before"),
             F(Refusals, "Show refusals on screen", "client", "the host's 'not done' reasons appear on screen and stop your own refused order; off: only in this window"),
             F(Clock, "Game clock follows the host", "client", "your game clock eases towards the host's; off: left alone (the state check still compares it)"),
+            F(ClockJump, "Game clock catches up after a slow load", "client", "when your game clock is a minute to an hour behind the host's (after a slow load, the host played on), it is set to the host's in one step, outside fights; off: it stays behind until the host's next save"),
             F(Settle, "Skip values still settling", "both", "the state check skips values that changed in the last second or two; off: every value is judged at once"),
             F(QuietSample, "Read the state summary less often while nothing changes", "both", "the once-a-second reading that dates changes drops to once per check while the last one showed no change; off: every second (a difference that appears after a quiet stretch is then judged one check sooner)"),
             F(CatchUp, "Automatic catch-up", "client", "a value that keeps differing is fetched from the host's state by itself; off: only the button does it"),
@@ -9722,6 +9725,7 @@ namespace KingmakerCoop
             { "refusal",          new Rule(12,  "player",    "the host tells a player it did not do something; already at most a few per 10 s", "not sent (the host still refuses)") },
             { "vendor.stock",     new Rule(10,  "vendor",    "a vendor's stock sent after every deal or ask", "not sent (deals are still checked on the host)") },
             { "portrait.ask",     new Rule(6,   "",          "portraits asked for at most every few seconds, a few times each", "not asked (this copy shows its own picture)") },
+            { "clock.jump",       new Rule(2,   "",          "the game clock set forward to the host's at most once per 30 s (ClockJump.GapSeconds); normally once after a slow load", "no jump (the clock stays behind until the host's save)") },
             { "clock.follow",     new Rule(4,   "",          "the game clock starts easing towards the host's after a load or a pause; a few a minute", "the clock is not eased (the state check decides)") },
         };
         public const int DefaultBudget = 30;
