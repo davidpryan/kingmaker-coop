@@ -2407,7 +2407,7 @@ namespace KingmakerCoop
             catch (Exception) { return true; }
         }
 
-        // Runs whether or not the original ran; only the host sends (it never holds a tick).
+        // Runs whether or not the original ran; the host sends, a joined copy that rolled its own keeps its result (#433).
         static void PitTickPostfix(UnitEntityData unit, object __state)
         {
             if (__state != null && Main.Bridge != null) Main.Bridge.PitAfterTick(unit, __state);

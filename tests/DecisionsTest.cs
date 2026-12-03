@@ -275,7 +275,7 @@ static class DecisionsTest {
         var link = new Queue<Msg>();
         bool up = true; double upAt = 0, loadStart = -1, loadEnd = -1; int loadTo = 0;
         var lost = new Dictionary<string, int>();
-        double holdSince = -1; string holdKey = null;
+        double holdSince = -1, holdLast = -1; string holdKey = null;
         int uses = 0, owns = 0, holds = 0, cuts = 0, loads = 0, hostLoads = 0, drifts = 0, mended = 0;
         var driftAt = new Dictionary<int, List<int>>();     // subject -> drift positions on the current world line
         bool quietPhase = false;
@@ -381,7 +381,8 @@ static class DecisionsTest {
                 var a = store.Ask(dom[p.Subj], subj[p.Subj], wait[p.Subj], 3, now);
                 if (a.Verdict == DecisionVerdict.Hold)
                 {
-                    if (holdKey != key) { holdKey = key; holdSince = now; }
+                    if (holdKey != key || now - holdLast > 3) { holdKey = key; holdSince = now; }   // the store's rule: a gap longer than the wait starts afresh
+                    holdLast = now;
                     if (now - holdSince > 3 + 1e-6) fail = "waitcap: " + key + " held " + (now - holdSince).ToString("0.00") + " s";
                     holds++;
                     break;
