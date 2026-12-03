@@ -1217,6 +1217,14 @@ static class LeaveTest {
             Check(c.Mode == SessionMode.Offline && c.Status.Contains("host left"), "a host that stops sends a goodbye (" + c.Status + ")");
             c.Rejoin(); Fast(1, c); c.StopRejoining();
             Check(!c.Rejoining && c.Mode == SessionMode.Offline && c.LeaveNotice.StartsWith("Stopped trying"), "Stop trying ends the attempts (" + c.LeaveNotice + ")");
+            // Stop() while reconnecting (the mod switched off in the mod manager calls it): the attempts end too and do
+            // not come back once the copy runs again.
+            c.Rejoin(); Fast(1, c);
+            bool wasTrying = c.Rejoining;
+            c.Stop();
+            int tries = c.RejoinAttempts;
+            Fast(10, c);
+            Check(wasTrying && !c.Rejoining && c.Mode == SessionMode.Offline && c.RejoinAttempts == tries, "Stop() while reconnecting ends the attempts (rejoining " + wasTrying + " -> " + c.Rejoining + ", attempts " + tries + " -> " + c.RejoinAttempts + ", " + c.Mode + ")");
         }
 
         // 7. which co-op saves may go from a real saves folder
