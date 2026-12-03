@@ -6,8 +6,10 @@
 #   RollPartySkillCheck in code (empty branches) and runs it n times; "script-pick" makes a RandomAction with two equal
 #   empty branches. The host runs first; "retry ... C script-ready" waits until the host's results for all n runs are
 #   on the client (#429: the bot runs the n runs in one frame, which cannot wait for the network).
+# Since #433 step 3 the results go on the host decision channel (domain "script"); "script-names" says how many
+#   loaded scripted roll elements share a name (open question 3 of the design).
 # Passing: every step PASS: the client's pass count and its picks are the host's ("expect-same ok:" compares the pass
-#   counts). By eye: "script-rolls" on the client shows "used" 40, "own rolls" 0 and "came after the run" 0; the
+#   counts). By eye: "script-rolls" on the client shows "used 40", "own 0", "lateDiffers 0" and "hostSkipped 0"; the
 #   client's script-check and script-pick answers end "all 20 from the host"; its log has no "this copy rolled its
 #   own" line. If a run rolls its own anyway, the picks after it must still be the host's (no shift, #429).
 H feature scriptrolls on
@@ -24,5 +26,7 @@ C script-pick 20
 expect-same picks
 H script-rolls
 C script-rolls
+C decisions script
+H script-names
 always H feature scriptrolls off
 always C feature scriptrolls off
