@@ -1162,6 +1162,7 @@ namespace KingmakerCoop
             foreach (var kv in _session.SaveAsks.Counts()) m["saveask." + kv.Key] = kv.Value;
             m["story.repairs.asked"] = _session.StoryRepairsAsked;
             m["story.repairs.applied"] = _session.StoryRepairsApplied;
+            foreach (var kv in _session.StoryFixes.Metrics()) m[kv.Key] = kv.Value;   // storyfix.<key>.tried|done|fallback
             m["catchup.asked"] = _session.CatchUpsAsked;
             m["catchup.applied"] = _session.CatchUpsApplied;
             m["catchup.fallback"] = _session.CatchUpFallbacks;

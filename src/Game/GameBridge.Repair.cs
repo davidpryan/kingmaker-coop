@@ -62,6 +62,26 @@ namespace KingmakerCoop
         //   fight, and not across a kingdom day (KingdomTimelineManager would run the kingdom's day here).
         // - chapter: Player.Chapter is a plain field; the game's own SwitchChapter action writes Max(current, new). Same here.
         // - flags: the existing ApplyFlags with the host's set.
+        // Opt-in, one switch each (src/Storyfix.cs has the rules, the detail's encoding and the counters):
+        // - party (repairparty): the host's Player.PartyCharacters put here with Player.ReInitPartyCharacters, the call
+        //   the party screen's confirm makes (GroupManager.SetGroup) and #425's partyundo / #430's partyask already
+        //   make on a joined copy (party-change 30/30 in the game on 0.8.9). IL: RemoveCompanionInternal for each one
+        //   not wanted (PartyCharacters -> RemoteCompanions), AddCompanion for each wanted (RemoteCompanions ->
+        //   PartyCharacters, InvalidateCharacterLists, an event). No story action. Only when this copy has every unit.
+        // - roster (repairroster): a companion the host has (Player.AllCharacters) and this copy has on its lost list
+        //   (ExCompanions) under the same id and blueprint is recruited with the game's own Recruit action, with empty
+        //   OnRecruit / OnRecruitImmediate lists and AddToParty false (the party repair places it). IL:
+        //   Recruit.SwitchToCompanion -> GameHelper.RecruitNPC -> EntityCreationController.RecruitNPC takes the single
+        //   ExCompanions unit of that blueprint (SingleOrDefault), keeps its id, sets IsInGame, moves it to
+        //   PartyCharacters; then RestController.ApplyRest and, with AddToParty false, Player.RemoveCompanion (reserve).
+        //   Only when RecruitNPC finds no such unit does it make a new one (ChangeUnitBlueprint, Guid.NewGuid): a new
+        //   id never matches the host's, so that case is refused before anything runs. A companion that left on the
+        //   host (Unrecruit, death, a story removal) is refused too: those run story actions.
+        // - levels (repairlevels): a level-up this copy missed is replayed from the host's own plan (LevelPlanData,
+        //   kept by the host for the level-ups of this session, Storyfix.PlanBook) with ApplyLevelPlan, the replay the
+        //   levelup.done relay already uses (as LevelUpController.Commit does). Never lowers a level; refused when a
+        //   plan is missing (a level-up before this session, or the game's AutoCommit), when a level-up made here
+        //   still waits for the host, or when the level-up window is open for that character.
 
         const int RepairMaxQuestChanges = 12;   // more than this many quest or objective states apart: load the save instead
         const double RepairMaxHours = 3;
@@ -78,7 +98,20 @@ namespace KingmakerCoop
         static readonly string[] RepairPatchable = new string[0];
 #endif
 
-        public ICollection<string> PatchableStoryKeys { get { return FeatureSwitches.On(FeatureSwitches.Kingdom) ? RepairPatchable : RepairPatchable.Where(k => k != "story.kingdom").ToArray(); } }   // switches
+        public ICollection<string> PatchableStoryKeys
+        {
+            get
+            {
+                var keys = (FeatureSwitches.On(FeatureSwitches.Kingdom) ? RepairPatchable : RepairPatchable.Where(k => k != "story.kingdom")).ToList();   // switches
+#if !COOP_STUBS
+                keys.AddRange(Storyfix.KeysOn());   // repairparty, repairlevels, repairroster
+#endif
+                return keys;
+            }
+        }
+
+        /// <summary>Host: the level plans applied in this session (its own level-ups and the ones it took), for story.levels.</summary>
+        readonly Storyfix.PlanBook _planBook = new Storyfix.PlanBook();
 
         public Dictionary<string, string> GetStoryDetail(ICollection<string> keys)
         {
@@ -100,6 +133,16 @@ namespace KingmakerCoop
                 d["flags"] = "1";   // present even when the host has no flag set at all
             }
             if (keys.Contains("story.kingdom")) KingdomDetail(d);   // GameBridge.Kingdom.cs
+            if (keys.Contains(Storyfix.PartyKey)) Storyfix.PutParty(d, player.PartyCharacters.Select(r => r.UniqueId));
+            if (keys.Contains(Storyfix.RosterKey))
+                Storyfix.PutRoster(d, player.AllCharacters.Where(u => u != null && u.Blueprint != null).Select(u => new Storyfix.RosterEntry
+                    { Id = u.UniqueId, Blueprint = u.Blueprint.AssetGuid, InParty = player.PartyCharacters.Any(r => r.UniqueId == u.UniqueId) }));
+            if (keys.Contains(Storyfix.LevelsKey))
+            {
+                var units = player.ControllableCharacters.Where(u => u != null).ToList();
+                Storyfix.PutLevels(d, units.Select(u => new KeyValuePair<string, int>(u.UniqueId, u.Descriptor.Progression.CharacterLevel)));
+                _planBook.PutPlans(d, units.Select(u => u.UniqueId));
+            }
             if (keys.Contains("story.quests"))
             {
                 d["quests"] = "1";
@@ -123,7 +166,7 @@ namespace KingmakerCoop
             var refused = new List<string>();
 #if !COOP_STUBS
             if (Session == null || !Session.HostDecidesOutcomes || !InGame) { refused.AddRange(keys); return refused; }
-            foreach (string key in keys)
+            foreach (string key in Storyfix.ApplyOrder(keys))   // the roster before the party, the party before levels
             {
                 string why;
                 try
@@ -135,6 +178,9 @@ namespace KingmakerCoop
                         case "story.flags": why = RepairFlags(v); break;
                         case "story.quests": why = RepairQuests(v); break;
                         case "story.kingdom": why = FeatureSwitches.On(FeatureSwitches.Kingdom) ? RepairKingdom(v) : "kingdom repair switched off"; break;   // GameBridge.Kingdom.cs
+                        case Storyfix.PartyKey: why = FeatureSwitches.On(FeatureSwitches.RepairParty) ? RepairParty(v) : "party repair switched off"; break;
+                        case Storyfix.RosterKey: why = FeatureSwitches.On(FeatureSwitches.RepairRoster) ? RepairRoster(v) : "roster repair switched off"; break;
+                        case Storyfix.LevelsKey: why = FeatureSwitches.On(FeatureSwitches.RepairLevels) ? RepairLevels(v) : "levels repair switched off"; break;
                         default: why = "not correctable in place"; break;
                     }
                 }
@@ -189,6 +235,103 @@ namespace KingmakerCoop
             foreach (var kv in v) if (kv.Key.StartsWith("f:", StringComparison.Ordinal)) flags[kv.Key.Substring(2)] = kv.Value;
             int changed = ApplyFlags(flags);
             Log("Co-op: story flags corrected from the host's detail (" + changed + " changed)");
+            return null;
+        }
+
+        /// <summary>Why the party, roster or levels may not be changed here now, or null.</summary>
+        string StoryfixBusy(bool mapToo)
+        {
+            Game game = Game.Instance;
+            if (game.Player.IsInCombat) return "a fight is going on";
+            GameModeType mode = game.CurrentMode;
+            if (mode != GameModeType.Default && mode != GameModeType.Pause && !(mapToo && mode == GameModeType.GlobalMap)) return "this copy is busy (" + mode + ")";
+            if (_groupScreenOpen) return "the party screen is open here";
+            if (_requests.IsPending("party")) return "a party pick made here still waits for the host";
+            return null;
+        }
+
+        string RepairParty(Dictionary<string, string> v)
+        {
+            string why;
+            if (Storyfix.ReadParty(v, out why) == null) return why;
+            if ((why = StoryfixBusy(true)) != null) return why;
+            Player player = Game.Instance.Player;
+            Partyask.Plan plan = Partyask.TargetPlan(Value(v, "party"), player.PartyCharacters.Select(r => r.UniqueId), id => RosterUnit(id) != null, "the state check");
+            if (plan.Step == Partyask.Step.LeaveToCheck) return plan.Why;
+            if (plan.Step != Partyask.Step.Restore) return null;   // already the host's party (the sum differs for another reason: the levels key says so)
+            var wanted = new List<Kingmaker.EntitySystem.Entities.UnitReference>();
+            foreach (string id in plan.Ids) wanted.Add(RosterUnit(id));
+            ApplyingRemote = true;
+            try { player.ReInitPartyCharacters(wanted); }
+            finally { ApplyingRemote = false; }
+            if (!player.PartyCharacters.Select(r => r.UniqueId).SequenceEqual(plan.Ids)) return "the game did not take the host's party";
+            Log("Co-op: party corrected in place to the host's: " + string.Join(", ", player.Party.Select(u => u.CharacterName).ToArray()));
+            return null;
+        }
+
+        string RepairRoster(Dictionary<string, string> v)
+        {
+            string why;
+            List<Storyfix.RosterEntry> host = Storyfix.ReadRoster(v, out why);
+            if (host == null) return why;
+            if ((why = StoryfixBusy(false)) != null) return why;
+            Player player = Game.Instance.Player;
+            var here = player.AllCharacters.Where(u => u != null).Select(u => u.UniqueId).ToList();
+            var lost = player.ExCompanions.Select(r => r.Value).Where(u => u != null && u.Blueprint != null).ToList();
+            Storyfix.RosterPlan plan = Storyfix.PlanRoster(host, here,
+                id => { UnitEntityData u = lost.FirstOrDefault(x => x.UniqueId == id); return u == null ? null : u.Blueprint.AssetGuid; },
+                bp => lost.Count(x => x.Blueprint.AssetGuid == bp));
+            if (plan.Why != null) return plan.Why;
+            var names = new List<string>();
+            foreach (Storyfix.RosterEntry e in plan.Recruit)
+            {
+                var bp = ResourcesLibrary.TryGetBlueprint<BlueprintUnit>(e.Blueprint);
+                if (bp == null) return "unknown companion blueprint " + e.Blueprint;
+                var recruit = ScriptableObject.CreateInstance<Kingmaker.Designers.EventConditionActionSystem.Actions.Recruit>();
+                recruit.Recruited = new[] { new Kingmaker.Designers.EventConditionActionSystem.Actions.Recruit.RecruitData { CompanionBlueprint = bp } };
+                recruit.AddToParty = false;            // the party repair puts the host's party here
+                recruit.MatchPlayerXpExactly = false;  // experience is the host's figure (partyxp) or comes with its save
+                recruit.OnRecruit = new Kingmaker.ElementsSystem.ActionList { Actions = new Kingmaker.ElementsSystem.GameAction[0] };            // the host ran the story's
+                recruit.OnRecruitImmediate = new Kingmaker.ElementsSystem.ActionList { Actions = new Kingmaker.ElementsSystem.GameAction[0] };   // actions already
+                ApplyingRemote = true;
+                try { recruit.RunAction(); }
+                finally { ApplyingRemote = false; }
+                UnitEntityData now = recruit.Recruited[0].RecruitedCompanion;
+                if (now == null || now.UniqueId != e.Id || !player.AllCharacters.Any(u => u != null && u.UniqueId == e.Id))
+                    return "the game's Recruit action did not bring the host's companion " + e.Id + (now != null ? " (it brought " + now.UniqueId + ")" : "");
+                names.Add(now.CharacterName);
+            }
+            if (names.Count > 0) Log("Co-op: recruits corrected in place to the host's roster (the game's Recruit action, no story actions): " + string.Join(", ", names.ToArray()));
+            return null;
+        }
+
+        string RepairLevels(Dictionary<string, string> v)
+        {
+            string why;
+            Dictionary<string, int> host = Storyfix.ReadLevels(v, out why);
+            if (host == null) return why;
+            if ((why = StoryfixBusy(false)) != null) return why;
+            Storyfix.LevelsPlan plan = Storyfix.PlanLevels(host,
+                id => { UnitEntityData u = RosterUnit(id); return u == null ? -1 : u.Descriptor.Progression.CharacterLevel; },
+                (id, level) => { bool drop; return Storyfix.ReadPlan(v, id, level, out drop) != null; },
+                LevelUpsAwaitingHost());
+            if (plan.Why != null) return plan.Why;
+            foreach (Storyfix.LevelStep step in plan.Steps)
+            {
+                UnitEntityData unit = RosterUnit(step.Id);
+                if (unit == null) return "character " + step.Id + " not found here";
+                if (LevelUpWindowOpenFor(unit)) return "the level-up window is open for " + unit.CharacterName + " here";
+                for (int level = step.From + 1; level <= step.To; level++)
+                {
+                    bool drop;
+                    Kingmaker.UnitLogic.LevelPlanData levelPlan = DeserializePlan(Storyfix.ReadPlan(v, step.Id, level, out drop));
+                    if (levelPlan == null || levelPlan.Level != level) return "the host's choices for " + unit.CharacterName + " level " + level + " could not be read here";
+                    int skipped = ApplyLevelPlan(unit.Descriptor, levelPlan, drop);
+                    if (unit.Descriptor.Progression.CharacterLevel != level) return "the game did not take level " + level + " of " + unit.CharacterName + " (" + skipped + " choice(s) refused)";
+                    if (skipped > 0) return skipped + " of the host's choices for " + unit.CharacterName + " level " + level + " were refused here (the level took; the host's save brings the rest)";
+                }
+                Log("Co-op: " + unit.CharacterName + " levelled in place to the host's level " + step.To + " from the host's level-up choices");
+            }
             return null;
         }
 

@@ -2153,6 +2153,8 @@ namespace KingmakerCoop
             else if (Session.Mode == SessionMode.Host)
             {
                 v["ok"] = "1";
+                _planBook.Record(unit.Unit.UniqueId, plan.Level, _commitDropsPlans, json);   // story.levels repair (src/Storyfix.cs)
+                if (_storyfixHoldLevelUp) { _storyfixHoldLevelUp = false; Log("Bot: level-up of " + unit.CharacterName + " to " + plan.Level + " here; not sent (story-break levels)"); return; }
                 Log("Level-up of " + unit.CharacterName + " to " + plan.Level + " here; telling the others");
                 Session.SendGame("levelup.done", v);
             }
@@ -2180,6 +2182,7 @@ namespace KingmakerCoop
             {
                 skipped = ApplyLevelPlan(unit.Descriptor, plan, Value(v, "dropPlans") == "1");
                 if (unit.Descriptor.Progression.CharacterLevel != level) why = "the game did not take the level on the host (" + skipped + " choice(s) refused)";
+                else _planBook.Record(unit.UniqueId, level, Value(v, "dropPlans") == "1", Value(v, "plan"));   // story.levels repair (src/Storyfix.cs)
             }
 
             var answer = new Dictionary<string, string>(v);   // same unit, level and plan, so the other clients can replay it
@@ -2980,6 +2983,7 @@ namespace KingmakerCoop
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string botkingdom = BotKingdomAction(w, session); if (botkingdom != null) return botkingdom; }   // #354 C: kingdom shortcuts
             { string botparty = BotPartyAction(w, session); if (botparty != null) return botparty; }   // part "botparty" (#354 A: companions, party, xp, mercenary trace)
+            { string storyfix = BotStoryfix(w, session); if (storyfix != null) return storyfix; }   // part "storyfix": story-break, storyfix-print, storyfix-done
             { string lootwin = BotLootwin(w); if (lootwin != null) return lootwin; }
             { string itemstate = BotItemstate(w); if (itemstate != null) return itemstate; }
             { string statehash = BotStatehash(w, session); if (statehash != null) return statehash; }
