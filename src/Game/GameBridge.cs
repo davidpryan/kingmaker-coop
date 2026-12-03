@@ -240,6 +240,7 @@ namespace KingmakerCoop
             try { ProneTick(session); } catch (Exception ex) { Once("prone-tick", "Co-op: who is prone is not copied from the host: " + ex.Message); }   // part "prone" (#266)
             try { MirrorTick(session); } catch (Exception ex) { Once("mirror-tick", "Co-op: mirror images are not copied from the host: " + ex.Message); }   // part "mirror" (#267)
             try { WeatherTick(session); } catch (Exception ex) { Once("weather-tick", "Co-op: weather is not copied from the host: " + ex.Message); }   // thread "weather" (#213)
+            try { PartyxpTick(session); } catch (Exception ex) { Once("partyxp-tick", "Co-op: each character's experience is not sent or set: " + ex.Message); }   // #432
             try { StoryboxTick(session); } catch (Exception ex) { Once("storybox-tick", "Co-op: story boxes waiting for the host are not dropped: " + ex.Message); }   // issue #375
             try { StealthTick(session); } catch (Exception ex) { Once("stealth-tick", "Co-op: stealth is not sent or set from the host: " + ex.Message); }   // thread "stealth" (#216)
             OnesidedTick();   // thread "onesided" (#194)
@@ -1301,7 +1302,8 @@ namespace KingmakerCoop
             long goldDiff = host.Gold - player.Money;
             if (goldDiff > 0 || (goldDiff < 0 && !keepGoldSurplus)) { player.GainMoney(goldDiff); Log("Gold: changed by " + goldDiff + " to match the host's " + host.Gold); }
 
-            if (host.Xp != local.Xp && local.Xp >= 0)
+            // #432: while the host sends each character's own figure (GameBridge.Partyxp.cs), that is used instead.
+            if (host.Xp != local.Xp && local.Xp >= 0 && PartyxpSpreadMain)
             {
                 // Move every party member by the same amount, written directly. GainPartyExperience would scale it by
                 // the experience-rate setting and share it out differently, and so overshoot (seen: 2477 against 2288);
@@ -1789,6 +1791,7 @@ namespace KingmakerCoop
             if (ProneMessage(topic, v, fromPlayer)) return;   // part "prone" (#266)
             if (MirrorMessage(topic, v, fromPlayer)) return;   // part "mirror" (#267)
             if (WeatherMessage(topic, v, fromPlayer)) return;   // thread "weather" (#213)
+            if (PartyxpMessage(topic, v, fromPlayer)) return;   // #432
             if (StoryboxMessage(topic, v, fromPlayer)) return;   // issue #375
             if (StealthMessage(topic, v, fromPlayer)) return;   // thread "stealth" (#216)
             if (SpellprepMessage(topic, v, fromPlayer)) return;   // thread "spellprep" (#198)
