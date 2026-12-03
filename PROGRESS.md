@@ -2,6 +2,21 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-12-02 (20:00–20:45) — 0.9.3: generated lists, snapshot age, combat checks, docs caught up
+
+**Merged** (fake-game tests only): #506 the test file list, the suite list, BothCopies (`.MustMatch()`), HookOwners
+(`OwnerTable`, duplicates are a named test failure) are generated or self-registering; `tools/test.sh` replaces the
+AGENTS.md command and `tools/regen.sh` remakes the generated hook files; #504 real snapshot age for glides (`snapage`,
+opt-in); #466 report-only state check of area effects, buff timers and casters, stealth (`combatcheck`); #503 buff ends
+follow the host (`buffends`, opt-in); #502 spell resistance in area spells from the host (`areahost`, opt-in, both
+copies); #505 NOTES.md and HANDOFF.md caught up for 0.9.2. AreadecideTest asks every tick while holding (the store
+restarts a hold whose site stopped asking, #486); the pithost text says 30 s.
+
+**Game run on 0.9.2 under way** (`r92a`): party-ask still failed on a fixed index (scenario fixed here); the in-place
+repairs ran (story.party done 4, story.levels done 5) yet a whole save was still asked for: to be looked into.
+
+Tests: `tools/test.sh` 5056 ok, 0 failed; `tools/build-mcs.sh` ends `coretypes: ok`; stub build compiles.
+
 ## 2026-12-02 (19:20–20:00) — 0.9.2: player orders, level-up check, requests, attack rolls, changes-only snapshots, Windows
 
 **Merged** (fake-game tests only, none has run in the game): order origin steps 3–7 (#477 orderhost for characters
