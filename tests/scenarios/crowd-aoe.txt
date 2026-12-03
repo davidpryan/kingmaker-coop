@@ -1,7 +1,7 @@
 # Scenario: crowd-aoe - an area spell on a packed group: a Fireball from the host's character, then a lingering
 #   Stinking Cloud from player 2's, on twelve enemies standing close together. Both copies must show the same hurt,
 #   dead and clouded units; crowd-report prints what it cost.
-# features: summonids, enternow, refusals
+# features: summonids, enternow, refusals, spawnpace, msgbudget
 # Needs: as crowd-40. The spells are given as own abilities on both copies (ability-add, #354 E), by guid:
 #   Fireball 2d81362af43aeac4387a3d4fced489c3 and Stinking Cloud 68a9e6d7256f1354289a39003a46d826 (both loaded by
 #   another Kingmaker mod with a strict lookup; src/Crowd.cs). "ability-use ... at enemy" aims at the ground under

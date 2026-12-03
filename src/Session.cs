@@ -722,16 +722,30 @@ namespace KingmakerCoop
 
             NetEvent e;
             long fcMessages = Framecost.Begin();   // thread "framecost"
-            while (_net != null && _net.TryDequeue(out e))
+            // #435: after a stall, at most MessageBudgetMs of this frame goes to the waiting messages (at least one is
+            // handled); the rest stay queued in the transport, in order, for the next frame.
+            bool budget = FeatureSwitches.On(FeatureSwitches.MsgBudget);
+            long batchStart = MsgNow(), oneStart = batchStart;
+            int handled = 0;
+            while (_net != null && (handled == 0 || !budget || !OverMessageBudget(batchStart, handled)) && _net.TryDequeue(out e))
             {
+                _handledType = 0; _handledTopic = null;
+                int fcPart = e.Kind != NetEventKind.Data || e.Data == null || e.Data.Length == 0 ? -1 : e.Data[0] == (byte)MsgType.Game ? FcGameMessages : e.Data[0] == (byte)MsgType.Command ? FcCommandMessages : e.Data[0] == (byte)MsgType.Snapshot ? FcSnapshotMessages : -1;
+                long fcGame = fcPart >= 0 ? Framecost.Begin() : Framecost.Off;
                 try { Handle(e); }
                 catch (Exception ex)
                 {
                     _game.Log("Bad network event from connection " + e.ConnId + ": " + ex);
                     if (Mode == SessionMode.Host) _net.Disconnect(e.ConnId);
                 }
+                if (fcGame != Framecost.Off) Framecost.End(fcPart, fcGame);
                 RefreshPhase();   // after every message, so a save that starts, ends and loads in one frame still passes each phase
+                handled++;
+                long now = MsgNow();
+                NoteMessageTime(now - oneStart);
+                oneStart = now;
             }
+            NoteBatch(handled);
             Framecost.End(Framecost.Handle, fcMessages);
             if (Mode == SessionMode.Offline || _net == null) return;
             try { HeldWhileSavingTick(); } catch (Exception ex) { _game.Log("Co-op: replaying orders held during a save failed: " + ex.Message); _heldWhileSaving.Clear(); }
@@ -822,6 +836,57 @@ namespace KingmakerCoop
             if (Mode == SessionMode.Offline || _net == null) return;
             PhaseFrameEnd();
         }
+
+        // ---------------------------------------------------------------- #435: the cost of the waiting messages
+        //
+        // In the 2026-12-02 crowd runs the joined copy's "session.messages" held one 6.9 s frame in play: the host's test
+        // bot announces each unit of a crowd as its own game message, and the joined copy made all sixty in the frame
+        // they arrived. The game layer now makes such units a few per frame (switch "spawnpace"); here a frame stops
+        // handling messages once MessageBudgetMs have gone (switch "msgbudget"), so a backlog after a stall is spread
+        // over frames in its order, and a single message slower than SlowMessageMs is named in the log.
+
+        /// <summary>A frame stops taking waiting messages after this much time (at least one is always handled).</summary>
+        public const double MessageBudgetMs = 50;
+        /// <summary>One message that took this long is named in the log (type and game topic; once a minute per kind).</summary>
+        public const double SlowMessageMs = 50;
+        // Inside session.messages (so also counted there): the game layer's handlers, the orders the host relays (on a
+        // joined copy: every enemy's AI order, run by the game here), and the snapshots (decoding; applied later).
+        static readonly int FcGameMessages = Framecost.Register("session.messages.game");
+        static readonly int FcCommandMessages = Framecost.Register("session.messages.orders");
+        static readonly int FcSnapshotMessages = Framecost.Register("session.messages.snapshots");
+        byte _handledType; string _handledTopic;   // set by Handle for the slow-message line (no text made per message)
+        /// <summary>Frames that left messages waiting for the next frame; messages handled in the largest batch; the slowest one (ms) and what it was.</summary>
+        public int MessageFramesCapped { get; private set; }
+        public int MessageBatchMost { get; private set; }
+        public double SlowestMessageMs { get; private set; }
+        public string SlowestMessage { get; private set; }
+        /// <summary>Tests: the clock the message budget reads (null: Stopwatch).</summary>
+        public Func<long> MessageClock;
+
+        long MsgNow() { return MessageClock != null ? MessageClock() : System.Diagnostics.Stopwatch.GetTimestamp(); }
+        static double TicksToMs(long ticks) { return ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency; }
+
+        bool OverMessageBudget(long batchStart, int handled)
+        {
+            long now = MsgNow();
+            if (TicksToMs(now - batchStart) < MessageBudgetMs) return false;
+            MessageFramesCapped++;
+            TimeSay("msg-budget", "Co-op: " + handled + " message(s) took " + TicksToMs(now - batchStart).ToString("0", System.Globalization.CultureInfo.InvariantCulture)
+                + " ms in one frame; the rest wait for the next frame, in order (said once a minute)");
+            return true;
+        }
+
+        void NoteMessageTime(long ticks)
+        {
+            double ms = TicksToMs(ticks);
+            if (ms < SlowMessageMs && ms <= SlowestMessageMs) return;
+            string what = _handledType == 0 ? "a connection event" : ((MsgType)_handledType).ToString() + (_handledTopic != null ? " '" + _handledTopic + "'" : "");
+            if (ms > SlowestMessageMs) { SlowestMessageMs = ms; SlowestMessage = what; }
+            if (ms >= SlowMessageMs)
+                TimeSay("slow-msg|" + what, "Co-op: handling " + what + " took " + ms.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " ms (said once a minute per kind)");
+        }
+
+        void NoteBatch(int handled) { if (handled > MessageBatchMost) MessageBatchMost = handled; }
 
         /// <summary>
         /// Host: hand the queued save to the players. Over a transport with a bulk lane, only as fast as that lane
@@ -1232,6 +1297,7 @@ namespace KingmakerCoop
                     else _lastHeardHost = _now;
                     Framecost.Received(e.Data);   // thread "framecost": bytes per message type
                     var m = Protocol.Decode(e.Data);   // malformed bytes still end the connection (the catch in Update)
+                    _handledType = (byte)m.Type; _handledTopic = m.Type == MsgType.Game || m.Type == MsgType.Bot ? m.Text : null;   // #435
                     if (m.Type == MsgType.Snapshot && Mode == SessionMode.Client) NoteSnapshotReceived(e.Data.Length, m);   // crowd-report
                     if (m.Type == MsgType.Hello) { if (Mode == SessionMode.Host) HostReceive(e.ConnId, m); else ClientReceive(m); break; }
                     try
@@ -8369,6 +8435,10 @@ namespace KingmakerCoop
         public const string PartyUndo = "partyundo";
         /// <summary>#373: a joined copy skips the game's own autosaves (story, area change, level-up, rest, kingdom day). Opt-in.</summary>
         public const string SkipAutosave = "skipautosave";
+        /// <summary>#435: a frame spends at most Session.MessageBudgetMs on waiting messages; the rest wait for the next frame.</summary>
+        public const string MsgBudget = "msgbudget";
+        /// <summary>#435: units the host made by itself (camp attackers, the test bot's crowds) are made on a joined copy a few per frame.</summary>
+        public const string SpawnPace = "spawnpace";
         /// <summary>Thread "framecost" (#28): the frame-cost meter.</summary>
         public const string FrameCost = "framecost";
         /// <summary>Thread "activity" (#55): tell the other copies about this copy's windows and menus.</summary>
@@ -8537,6 +8607,8 @@ namespace KingmakerCoop
             F(BuffParams, "Buff caster level and DC from the host", "both", "a buff your copy takes from the host's list (a spell's sleep, stun or entangle, a party member's own spell) gets the host's caster level, DC and spell level, so its round saves and bonuses are the host's; needs it on the host too; off: such a buff has caster level 1 and DC 11 on your copy"),
             F(HostGameOver, "Game over only with the host", "client", "the story's game-over action (a failed story deadline, a fatal answer) does not end your game unless the host's game is over too; a line says so and your copy follows the host's save; off: it ends your game on its own as before"),
             F(PartyUndo, "Host's party back after a refused pick", "client", "when you confirm the party screen and the host does not take your pick (its own party screen is open, it is busy, another area), the host's party is put back on your copy at once and a line says why; off: your pick stays on your copy until the state check loads the host's whole save, as before"),
+            F(MsgBudget, "Spread a message backlog over frames", "both", "after a stall (a slow frame, alt-tab), at most 50 ms of a frame goes to the messages that piled up; the rest are handled in the next frames, in the order they came; off: all of them in one frame, as before"),
+            F(SpawnPace, "Make the host's new units a few per frame", "client", "units the host made by itself (camp attackers at night, the test bot's crowds) are made on your copy a few per frame instead of all in the frame their news arrives, so a big wave does not stop your game for seconds; off: all at once, as before"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>

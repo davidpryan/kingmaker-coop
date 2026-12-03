@@ -833,6 +833,9 @@ namespace KingmakerCoop
             return true;
         }
 
+        /// <summary>#435: the test bot's tick, timed outside the mod's frame total (the host's crowd-spawn was not counted anywhere).</summary>
+        static readonly int FcBot = Framecost.RegisterHook("bot.tick");
+
         static void OnUpdate(UnityModManager.ModEntry modEntry, float dt)
         {
             // The mod manager passes game time, which stands still while the game is paused. The session's timers
@@ -884,8 +887,10 @@ namespace KingmakerCoop
                 }
                 catch (Exception ex) { _bridge.Log("Could not switch the save folder: " + ex.Message); }
             }
+            long fcBot = Framecost.Begin();   // #435: the test bot's own steps (a crowd-spawn on the host), listed apart from the mod's frame
             try { _bot.Tick(dt); }
             catch (Exception ex) { UmmLog(modEntry, "Test bot failed: " + ex.Message); }
+            Framecost.End(FcBot, fcBot);
             _bridge.CloudoffTick(modEntry.Path, dt);   // #351: on a test copy the game's Steam Cloud copy of saves is off
         }
 
