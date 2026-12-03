@@ -19,10 +19,13 @@ wait 7
 H party-note
 H recruit Amiri|Valerie|Ekundayo|Jaethal|Harrim any
 retry 10 H party-note expect joined the party (yours
+retry 120 C party-has Amiri|Valerie|Ekundayo|Jaethal|Harrim
+H pick newcomer Amiri|Valerie|Ekundayo|Jaethal|Harrim owned H
 expect-instep 120
 H dismiss {member}
 retry 10 C party-note expect none of your characters is in the party now
 H party-note expect has no character in the party now
 expect-instep 120
 always H assign {member} {member.owner}
+always H recruit-undo
 always H backup-load partynotes
