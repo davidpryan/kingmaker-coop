@@ -1738,6 +1738,7 @@ namespace KingmakerCoop
         {
             if (!Mirroring || Session.Mode != SessionMode.Client || check == null) return;
             if (Game.Instance.CurrentMode != GameModeType.Dialog) { ScriptBeforeSkillCheck(check); return; }   // thread "scriptroll" (#376)
+            if (DlgDecideBefore(check)) return;   // #433 step 4, switch "dlgdecide"
             if (_hostChecks.Count == 0) return;
             check.EnsureSuccess = _hostChecks.Dequeue();
             ChecksForced++;
@@ -1749,7 +1750,9 @@ namespace KingmakerCoop
         {
             if (!Mirroring || check == null) return;
             if (Game.Instance.CurrentMode != GameModeType.Dialog) { ScriptAfterSkillCheck(check); return; }   // thread "scriptroll" (#376): host and joined copy
+            if (Session.Mode == SessionMode.Client) { DlgDecideAfterClient(check); return; }   // #433 step 4
             if (Session.Mode != SessionMode.Host) return;
+            if (DlgDecideAfterHost(check)) return;   // #433 step 4, switch "dlgdecide"
             ChecksSent++;
             Log("Skill check " + check.StatType + " in the conversation " + (check.IsPassed ? "passed" : "failed") + "; telling the others");
             Session.SendGame("dialog.check", new Dictionary<string, string> { { "passed", check.IsPassed ? "1" : "0" }, { "stat", check.StatType.ToString() } });

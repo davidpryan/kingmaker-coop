@@ -8727,6 +8727,8 @@ namespace KingmakerCoop
         public const string ScriptUnits = "scriptunits";
         /// <summary>Thread "scripttravel" (#371): a joined copy leaves a story script's area change to the host's save. Opt-in until a game run.</summary>
         public const string ScriptTravel = "scripttravel";
+        /// <summary>#433 step 4: skill checks in conversations go on the host decision channel, paired by conversation, cue and stat. Opt-in at first.</summary>
+        public const string DialogDecide = "dlgdecide";
         /// <summary>Issue #365: a joined copy leaves per-round saves of conditions and save-or-die buffs to the host. Opt-in until a game run.</summary>
         public const string RoundsaveHost = "roundsavehost";
         /// <summary>Issue #372: the story's GameOver action ends a joined copy's game only when the host's game is over.</summary>
@@ -8844,6 +8846,7 @@ namespace KingmakerCoop
             O(SkipAutosave, "No game autosaves on a joined copy", "client", "your copy skips the game's own autosaves while joined (after story scenes, on area changes, after level-ups, rests and kingdom days): no hitch and no co-op autosaves in your own save list; the host's saves are the ones that count; your quicksaves and manual saves are kept; off: the game autosaves on your copy as it would alone"),
             O(PartyAsk, "Party screen asks the host", "both", "confirming the party screen on your copy changes nothing there: it asks the host, and the party changes on your copy when the host's party comes back (one round trip later); a party the host does not take leaves yours as it was, with a line saying why; every party change the host makes, its own or yours, is sent to every copy, so none of them loads the host's save for it; needs it on on both copies; off: your pick is made at once and put back if the host refuses (partyundo), and the host's own changes reach you by its save; never run in the game yet"),
             O(OwnLayout, "Keep your own action bar and formation", "client", "before your copy loads the host's save it writes down your own characters' action bar order, helmet and backpack visibility and the formation, and puts them back 2 s after the load (your copy only, nothing is sent); off: each host save brings the host's copy of them, as before; never run in the game yet"),
+            O(DialogDecide, "Conversation checks paired by cue", "both", "a skill check in a conversation takes the host's result for the same conversation, cue and skill and the same run of it (the host decision channel), not simply the next result that came; when the host's result is not there your copy rolls its own, says so in the log and counts it, and a result that comes later is compared and dropped, never used for the next check; switch it on on both copies; off: the next host result is used, whichever check it was for, as before; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
