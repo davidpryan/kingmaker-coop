@@ -1,0 +1,25 @@
+# Scenario: host-turns (issue #396) - taking turns at hosting, part 1: the host ends the session with a hand-over.
+# features: hostturns
+# Needs: both copies joined, in the game, out of a fight; switch hostturns on on BOTH copies (the steps below turn it
+#   on). Both copies signed in to Steam (each copy's identity is then its Steam id, also over TCP). Without Steam the
+#   bot's identities are its role names ("Host bot", "Client bot"), which swap with the roles: part 2 would then give
+#   the characters to the wrong copy, so run it with Steam.
+# What happens: the host picks one party member for the client, then presses "End session and hand over the save":
+#   one more co-op save, sent to the client with who controls whom, not loaded there; the client keeps it in its saves
+#   folder as "Coop handed over <date> <time>.zks" and stores party-<campaign>.txt in its mod folder; the session ends;
+#   the host bot hosts again and the client rejoins (part of the turn-end step).
+# Passing: every step PASS. "turn-end (host)" names the kept file the client reported; the client's answer starts
+#   "ok: kept 'Coop handed over ...'"; "C turn-check" finds that save and a who-controls-whom file for 2 players.
+# Then: write host.txt naming the OTHER copy's process id (the client of this run), and run host-turns-swap.
+# The picked member is given back at the end: who controls whom went with the hand-over before that.
+H feature hostturns on
+C feature hostturns on
+H pick turned any owned H not-main
+H assign {turned} C
+wait 5
+expect-instep 30
+H turn-end
+wait 10
+expect-instep 90
+C turn-check
+always H assign {turned} {turned.owner}
