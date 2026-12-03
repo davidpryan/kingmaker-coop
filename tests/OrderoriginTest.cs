@@ -1,14 +1,16 @@
 using System;
 using System.Linq;
+using System.Threading;
 using KingmakerCoop;
+using KingmakerCoop.Net;
 
-/// <summary>Design #436 (docs/design/order-origin.md): where an order came from. No TCP port.</summary>
+/// <summary>Design #436 (docs/design/order-origin.md): where an order came from. TCP port 12997 (step 7).</summary>
 static class OrderoriginTest {
     static int failed;
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[orderorigin] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Classify(); Tags(); Counts(); Switch(); Scopes(); Routes(); FollowUps(); Away(); }
+        try { Classify(); Tags(); Counts(); Switch(); Scopes(); Routes(); FollowUps(); Away(); Summons(12997); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { OrderScopes.ResetForTests(); }
         Console.WriteLine(failed == 0 ? "ORDERORIGIN PASSED" : "ORDERORIGIN: " + failed + " FAILED");
@@ -197,5 +199,46 @@ static class OrderoriginTest {
         Check(R(new OrderFacts { InScript = true, OwnerAway = true }, true, s) == OrderRoute.AsToday, "a script order is not the party AI (step 4 decides it)");
         var info = FeatureSwitches.Find(FeatureSwitches.OwnerAway);
         Check(info != null && !info.OptIn && FeatureSwitches.On(FeatureSwitches.OwnerAway) && info.Side == "both", "switch 'owneraway': default on (the owner's decision), both copies");
+    }
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.25) { foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
+    static CommandMsg Move(string unit) { return new CommandMsg { UnitId = unit, Kind = CommandKind.Move, HasPoint = true, X = 1, Y = 0, Z = 2 }; }
+
+    /// <summary>Step 7 (#445, switch "summonowner"): a summon follows its summoner's owner, on both copies and at the host's check.</summary>
+    static void Summons(int port)
+    {
+        var hg = new FakeGame("oo-host"); var cg = new FakeGame("oo-c");
+        var host = new Session(hg); var c = new Session(cg);
+        try
+        {
+            host.StartHost(port, "Hosty"); c.Join("127.0.0.1", port, "Cleo");
+            Until(() => c.Welcomed, 20, host, c);
+            host.Assign("u-amiri", c.LocalId);
+            Until(() => c.OwnerOf("u-amiri") == c.LocalId, 10, host, c);
+            Check(c.Welcomed && host.OwnerOf("u-amiri") == c.LocalId, "summons: joined, Amiri is the joined player's");
+
+            // Switch off: today's rule. The summon is the host's; the joined copy's click on it is cancelled there.
+            host.NoteSummoner("s-wolf", "u-amiri"); c.NoteSummoner("s-wolf", "u-amiri");
+            Check(host.OwnerOf("s-wolf") == host.LocalId && host.SummonerOf("s-wolf") == null, "switch off: nothing noted, the summon is the host's");
+            Check(!c.OnLocalCommand("s-wolf", Move("s-wolf"), false) && c.LastVerdict == "cancelled here: the host decides this", "switch off: player 2's click on their summon is cancelled on their copy (#445)");
+
+            FeatureSwitches.Set(FeatureSwitches.SummonOwner, true);
+            host.NoteSummoner("s-wolf", "u-amiri"); c.NoteSummoner("s-wolf", "u-amiri");
+            Check(host.OwnerOf("s-wolf") == c.LocalId && c.OwnerOf("s-wolf") == c.LocalId, "switch on: the summon belongs to its summoner's player on both copies");
+            int hb = hg.Executed.Count;
+            Check(c.OnLocalCommand("s-wolf", Move("s-wolf"), true) && c.LastVerdict == "run and sent", "player 2's click on their summon runs and is sent (" + c.LastVerdict + ")");
+            Until(() => hg.Executed.Count > hb, 10, host, c);
+            Check(hg.Executed.Count == hb + 1 && hg.Executed[hg.Executed.Count - 1].UnitId == "s-wolf", "the host runs it (its check accepts the summon as the player's)");
+            Check(!host.OnLocalCommand("s-wolf", Move("s-wolf"), true) && host.LastVerdict.StartsWith("cancelled here: belongs to"), "the host's player may not order player 2's summon (" + host.LastVerdict + ")");
+            host.NoteSummoner("s-imp", "u-main");
+            Check(host.OwnerOf("s-imp") == host.LocalId, "a summon of the host's character is the host's");
+            Check(host.OwnerOf("s-boar") == host.LocalId, "a summon nobody noted (an enemy's) is the host's");
+            host.NoteSummoner("s-x", "s-x");
+            Check(host.SummonerOf("s-x") == null, "a unit is not its own summoner");
+            for (int i = 0; i < Session.MaxSummoners + 5; i++) host.NoteSummoner("s-" + i, "u-amiri");
+            Check(host.SummonerOf("s-" + (Session.MaxSummoners + 4)) == "u-amiri", "the list stays bounded and keeps the newest");
+            var info = FeatureSwitches.Find(FeatureSwitches.SummonOwner);
+            Check(info != null && info.OptIn && info.Side == "both" && FeatureSwitches.BothCopies.Contains(FeatureSwitches.SummonOwner), "switch 'summonowner': opt-in, both copies, in BothCopies");
+        }
+        finally { FeatureSwitches.Set(FeatureSwitches.SummonOwner, false); host.Stop(); c.Stop(); }
     }
 }

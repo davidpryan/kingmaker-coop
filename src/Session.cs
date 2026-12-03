@@ -647,7 +647,34 @@ namespace KingmakerCoop
         public int OwnerOf(string unitId)
         {
             int owner;
-            return _owners.TryGetValue(unitId, out owner) ? owner : HostId;
+            if (_owners.TryGetValue(unitId, out owner)) return owner;
+            // Design #436 step 7 (#445, switch "summonowner"): a summon a party member made follows that member's owner.
+            string summoner;
+            if (unitId != null && FeatureSwitches.On(FeatureSwitches.SummonOwner) && _summoners.TryGetValue(unitId, out summoner) && summoner != unitId && _owners.TryGetValue(summoner, out owner)) return owner;
+            return HostId;
+        }
+
+        readonly Dictionary<string, string> _summoners = new Dictionary<string, string>();
+        /// <summary>At most this many summons are remembered (all are forgotten when it is full; they are noted again on their next order).</summary>
+        public const int MaxSummoners = 256;
+
+        /// <summary>
+        /// Step 7 (#445): the game layer says that summonId (host id) is a directly controllable summon of the party
+        /// member summonerId (host id). Only with switch "summonowner" on; the host notes it when its summon rule
+        /// runs and every copy when the summon is given an order.
+        /// </summary>
+        public void NoteSummoner(string summonId, string summonerId)
+        {
+            if (string.IsNullOrEmpty(summonId) || string.IsNullOrEmpty(summonerId) || summonId == summonerId || !FeatureSwitches.On(FeatureSwitches.SummonOwner)) return;
+            if (!_summoners.ContainsKey(summonId) && _summoners.Count >= MaxSummoners) _summoners.Clear();
+            _summoners[summonId] = summonerId;
+        }
+
+        /// <summary>The party member a summon belongs to (host id), or null.</summary>
+        public string SummonerOf(string unitId)
+        {
+            string s;
+            return unitId != null && _summoners.TryGetValue(unitId, out s) ? s : null;
         }
 
         public string PlayerName(int id)
@@ -9210,6 +9237,8 @@ namespace KingmakerCoop
         public const string PauseDeath = "pausedeath";
         /// <summary>Design #436 step 1: each party member's order is classified by where it came from (player, game AI, script, reaction) and the origin is named in the log. Log only.</summary>
         public const string OrderOrigin = "orderorigin";
+        /// <summary>Design #436 step 7 (#445, the owner's decision): a summon follows its summoner's owner. Opt-in, both copies.</summary>
+        public const string SummonOwner = "summonowner";
         /// <summary>Design #436 step 6 (#378, the owner's decision): the host fights with a player's characters while that player is in a window, the menu or alt-tabbed.</summary>
         public const string OwnerAway = "owneraway";
         /// <summary>Design #436 steps 3-5: orders the game gives a party member it took over (confusion, charm, fear) and script or cutscene orders are the host's. Opt-in, both copies.</summary>
@@ -9347,6 +9376,7 @@ namespace KingmakerCoop
             O(MotionFollow, "Host's enemies walk on your copy", "both", "the host sends where each enemy, neutral and summon it runs is walking to; your copy gives the unit its own move order there, so the game walks and animates it instead of sliding it in short glides with pauses; position corrections only step in when it drifts beyond the allowance; never an attack or spell on your copy; not in turn-based fights; switch it on on both copies (the host sends, your copy follows); off: glides as before; never run in the game yet"),
             O(OrderHost, "Host runs the game's orders for characters it took over", "both", "when the rules take a party member away from its player (confused, charmed, dominated, frightened: not directly controllable), every order the game gives it is run by the host's game and sent to the others, and the other copies cancel their own, whoever owns the character; needs it on on both copies; off: such orders follow the owner like a click (only confusion's own forced order is the host's); never run in the game yet"),
             O(OrderHost, "Host runs the game's orders for characters it took over", "both", "when the rules take a party member away from its player (confused, charmed, dominated, frightened: not directly controllable), every order the game gives it is run by the host's game and sent to the others, and the other copies cancel their own, whoever owns the character; the same for orders a story script or a cutscene gives a party member; needs it on on both copies; off: such orders follow the owner like a click (only confusion's own forced order is the host's); never run in the game yet"),
+            O(SummonOwner, "Summons obey their summoner's player", "both", "a creature a party member summoned (one the game lets you control) obeys the player who controls the summoner: that player's clicks move it and make it attack, the host's game runs them, and other players' clicks for it are refused like clicks for another player's character; its own AI follows the same player (and the host while that player is away); needs it on on both copies; off: summons are the host's, and a joined player's clicks on their own summon are cancelled; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
@@ -9360,6 +9390,7 @@ namespace KingmakerCoop
         /// of #403, which needs only the host's corrections that are always sent).</summary>
         public static readonly string[] BothCopies = { SpellPrepFix, ProneHost, StealthHost, ConfusionHost, PitHost, MirrorHost, PartyAsk, MotionFollow, AttackHost };
         public static readonly string[] BothCopies = { SpellPrepFix, ProneHost, StealthHost, ConfusionHost, PitHost, MirrorHost, PartyAsk, OrderHost };
+        public static readonly string[] BothCopies = { SpellPrepFix, ProneHost, StealthHost, ConfusionHost, PitHost, MirrorHost, PartyAsk, OrderHost, SummonOwner };
 
         /// <summary>#394: the both-copies switches on here (and not blocked for this run), sorted, comma-separated; "-" when none.</summary>
         public static string BothCopiesState()
