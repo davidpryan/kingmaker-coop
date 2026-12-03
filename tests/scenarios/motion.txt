@@ -1,0 +1,53 @@
+# Scenario: motion - eight enemies appear 14 m from the party and walk to it; with switch "motion" on both copies the
+#   joined copy walks them by its own move orders from the host's intent instead of gliding them (#452,
+#   docs/design/motion.md). First half with the switch off (glides only, the comparison), second half on.
+# features: motion, glide, summonids, enternow
+# Needs: any save where the party stands in an area in the normal mode (the early Oleg's Trading Post save does),
+#   and both copies' test bots running (a client makes the host's units only while its own bot runs). Real-time
+#   mode (not turn-based: the switch makes no orders there). `protect all` keeps the party up.
+# Passing: every step PASS. Read the two "C glides" lines: the second half (switch on) should show far fewer glides
+#   than the first for the same walk. "C motion need 1": at least one local move order started. "C motion drift 3":
+#   while they walk, no followed enemy is more than 3 m from the host's last reported position (moved on by its
+#   velocity). The "C motion" line: lost (orders this copy's own game ended) and guard refusals near 0; the
+#   "H motion" line counts snapshots with intent. Look at the client's screen: the enemies walk with their walk or run
+#   animation, no sliding and no stop-and-go. The client's log has no attack or spell lines for these enemies of its
+#   own ("Non-party order ... cancelled" lines as before), and no "motion.order" guard trip.
+H pick mine 0|any
+H protect all
+H feature motion off
+C feature motion off
+C glides
+H unpause
+wait 2
+H crowd-spawn 8 near {mine} dist 14 gap 3
+wait 3
+H unpause
+retry 30 C crowd-count at-least 8
+wait 8
+C glides
+H clear-enemies 60
+wait 3
+H feature motion on
+C feature motion on
+H motion reset
+C motion reset
+C glides
+H unpause
+H crowd-spawn 8 near {mine} dist 14 gap 3
+wait 3
+H unpause
+retry 30 C crowd-count at-least 8
+wait 2
+retry 6 C motion drift 3
+wait 6
+C motion need 1
+C glides
+C motion
+H motion
+H crowd-count
+C crowd-count
+expect-same living 1
+always H clear-enemies 60
+always H feature motion off
+always C feature motion off
+always H cleanup

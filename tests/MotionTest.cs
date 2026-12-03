@@ -1,7 +1,7 @@
 // Thread "motion" (#452, docs/design/motion.md): the host's movement intent in the snapshot (an optional tagged block
 // after the velocities), the joined copy's rules for its local move orders (Motion.Decide), the drift rule
 // (Motion.CorrectionDue), and a small simulation that compares corrections with and without following the intent.
-// Not part of the mod. Build together with LoopbackTest.cs. Opens no ports.
+// Not part of the mod. Build together with LoopbackTest.cs. TCP port 12990.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -139,6 +139,36 @@ static class MotionTest
             Check(onlyMoves, "source: the motion part builds no attack, ability, interaction or rule (only UnitMoveTo)");
             int runs = src.Split(new[] { "Commands.Run(" }, StringSplitOptions.None).Length - 1;
             Check(runs <= 1, "source: the motion part runs orders in one place only (" + runs + ")");
+        }
+
+        // ---- loopback: the host's intents reach the joined copy's ApplySnapshot through the session, whole
+        {
+            int port = 12990;
+            var hg = new FakeGame("motion-h"); var cg = new FakeGame("motion-c");
+            var crowd = new List<UnitSnapshot>();
+            for (int i = 0; i < 20; i++)
+            {
+                var u = Unit("enemy-" + i, i, -i);
+                if (i % 3 == 0) u.Motion = new MotionIntent { Kind = MotionKind.Move, X = i + 10, Y = 1f, Z = 4f, Walk = 1, Speed = 4.5f, Approach = 1f };
+                else if (i % 3 == 1) u.Motion = new MotionIntent { Kind = MotionKind.Engage, TargetIndex = 0, TargetId = "enemy-0" };
+                else u.Motion = MotionIntent.Standing;
+                crowd.Add(u);
+            }
+            hg.SnapshotOverride = () => crowd;
+            var host = new Session(hg); host.AutoSendSaves = false; host.StartHost(port, "Hosty");
+            var c = new Session(cg);
+            c.Join("127.0.0.1", port, "Cleo");
+            Action<double> run = sec => { for (double t = 0; t < sec; t += 0.25) { host.Update(0.25f); c.Update(0.25f); TW.Nap(6); } };
+            for (int i = 0; i < 80 && !c.Welcomed; i++) run(0.25);
+            Check(c.Welcomed, "loopback: joined");
+            run(2);
+            var got = cg.Applied;
+            bool whole = got != null && got.Count == 20
+                && got.Where((u, i) => i % 3 == 0).All(u => u.Motion != null && u.Motion.Kind == MotionKind.Move && Near(u.Motion.X, u.X + 10, 0.06f) && Near(u.Motion.Speed, 4.5f, 0.06f))
+                && got.Where((u, i) => i % 3 == 1).All(u => u.Motion != null && u.Motion.Kind == MotionKind.Engage && u.Motion.TargetId == "enemy-0")
+                && got.Where((u, i) => i % 3 == 2).All(u => u.Motion != null && u.Motion.Kind == MotionKind.Stand);
+            Check(whole, "loopback: the client's ApplySnapshot gets every unit's intent (move, engage, stand) as the host made it");
+            c.Stop(); host.Stop();
         }
 
         Console.WriteLine("MotionTest: " + (failed == 0 ? "all ok" : failed + " failed"));
