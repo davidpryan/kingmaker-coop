@@ -20,8 +20,18 @@ namespace KingmakerCoop
     // ClickUnitHandler.OnClick, ClickMapObjectHandler.TryInteract before UnitCommands.Run), UnitCommand.AiAction
     // (property, set by AiBrainController.SelectAction before Run), UnitCommand.Cutscene (bool property),
     // UnitEntityData.IsDirectlyControllable (bool property), UnitState.IsPanicked (bool property).
+    //
+    // Step 2 (same switch, still log only): scope counters (OrderScopes, src/Orderorigin.cs) set by hooks around
+    // ActionList.Run (the autonomy pair), UnitConfusionController.TickOnUnit (the confusion pair),
+    // UnitFearController.TickOnUnit, and the ability clicks that do not set CreatedByPlayer:
+    // ClickWithSelectedAbilityHandler.OnClick, MechanicActionBarSlot(.Ability/.Item/.MemorizedSpell/.SpontaneusSpell/
+    // .SpontaneusConvertedSpell).OnClick, InteractiveObjectOvertipController.OnClick (signatures read in 2.1.7b).
     public partial class GameBridge
     {
+        /// <summary>From the hooks (Main.cs): enter or leave a scope. Never throws.</summary>
+        public static void OrderScopeEnter(OrderScopes.Kind k) { OrderScopes.Enter(k); }
+        public static void OrderScopeExit(OrderScopes.Kind k) { OrderScopes.Exit(k); }
+
         readonly OrderOriginCounts _originCounts = new OrderOriginCounts();
 
         static bool OrderOriginOn { get { return FeatureSwitches.On(FeatureSwitches.OrderOrigin); } }
@@ -49,6 +59,7 @@ namespace KingmakerCoop
             }
             // Last resort, party members only and only when nothing else named it: the "selected + input this frame"
             // guess the refusal line has used since #38.
+            f = OrderScopes.With(f);   // step 2: inside a script, a confusion/fear controller or a UI click
             if (isParty && Orderorigin.Classify(f) == OrderOrigin.Unknown) f.SelectedWithInput = SelectedWithInputNow(unit);
             return f;
         }

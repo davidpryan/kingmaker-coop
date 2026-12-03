@@ -221,6 +221,7 @@ namespace KingmakerCoop
         public void Tick(float dt, Session session)
         {
             _fc = Framecost.Begin();   // thread "framecost": each part's time is one lap (src/Game/GameBridge.Framecost.cs)
+            OrderScopes.FrameStart();   // design #436 step 2: no order scope outlives its frame
             LogfileTick();   // thread "logfile" (#153): buffered log lines reach the disk within a second
             LeaveTick(); Framecost.Lap(FcLeave, ref _fc);
             PrecheckTick(); Framecost.Lap(FcPrecheck, ref _fc);
