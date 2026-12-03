@@ -2,7 +2,7 @@
   "Id": "KingmakerCoop",
   "DisplayName": "Kingmaker Co-op (shared party)",
   "Author": "",
-  "Version": "0.8.8",
+  "Version": "0.8.9",
   "ManagerVersion": "0.14.1",
   "AssemblyName": "KingmakerCoop.dll",
   "EntryMethod": "KingmakerCoop.Main.Load"

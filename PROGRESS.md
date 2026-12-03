@@ -2,6 +2,28 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-12-02 (16:07–17:00) — 0.8.9: five fixes merged, three designs waiting for the owner, more game runs on 0.8.8
+
+**Merged** (fake-game tests only, none has run in the game yet): #438 confused characters owned by a joined player
+get their rounds from the host (#428); #442 scripted rolls and picks paired by run number, no silent drop at 16
+(#429), and `expect-same ok:` works; #439 a refused party-screen pick is put back from the host's list without a save
+(#425, switch `partyundo`); #440 a joined copy's clock jumps forward to the host's when 1–60 min behind (#426, switch
+`clockjump`); #441 bot `cleanup`, version line in result files, stale-DLL refusal, `kill-enemy ... if-any` (#427).
+Merge conflicts were only the AGENTS.md test command, the LoopbackTest run line and two scenario endings.
+
+**Designs, not built, waiting for the owner:** #437 tell player orders from game orders (#436); #434 one ordered
+channel for the host's decisions (#433); #431 a joined player's actions as requests (#430).
+
+**Seen in the game on 0.8.8:** script-teleport 11/11 (fix confirmed); camp-ask now answers the joined player (fix
+confirmed; the scenario expects auto-camp, which is off by default); levelup-owner 30/31, experience differs after a
+level-up (#432); crowd-40/aoe/100 82/82, 213–241 B/unit, but the joined copy's mod time is 45–70 ms per frame with a
+6.9 s frame in `session.messages` (#435); loot-chest, loot-differs, stash-put, toggles, who-paused, host-windows,
+join-handoff-rejoin, pause-load, fight (one timing step) passed; vendor, traps and dialog-check skipped (the party was
+at Thorn River camp after script-teleport).
+
+Tests: merged tree, full suite (AGENTS.md command): 4114 ok, 0 failed; `tools/build-mcs.sh` ends `coretypes: ok`;
+stub build compiles.
+
 ## 2026-12-02 (10:50–15:00) — game test pass on 0.8.7 (two copies, one Mac)
 
 **First, a correction.** The first batch this morning ran 0.8.5. The copies were open before 0.8.7 was copied in, and
