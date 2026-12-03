@@ -153,4 +153,58 @@ namespace KingmakerCoop
             return (Unknown == 0 ? "ok: " : "fail: " + Unknown + " unknown, ") + Line();
         }
     }
+    /// <summary>
+    /// Step 2 (design #436): scope depth counters the hooks set around game code that makes orders, read by
+    /// OnLocalRun. Prefixes only count up and postfixes count down (the mod loader's Harmony runs every prefix and
+    /// postfix even when another prefix skipped the original); a frame start sets all to 0, so an exception that
+    /// skipped a postfix cannot leave a scope open for longer than one frame. Unity's main thread only.
+    /// </summary>
+    public static class OrderScopes
+    {
+        public enum Kind { Script, Ai, Click }
+        static int _script, _ai, _click;
+        /// <summary>Scopes still open at a frame start (a postfix that did not run), counted for the stats.</summary>
+        public static int Leaked { get; private set; }
+
+        public static bool InScript { get { return _script > 0; } }
+        public static bool InAi { get { return _ai > 0; } }
+        public static bool InClick { get { return _click > 0; } }
+
+        public static void Enter(Kind k)
+        {
+            switch (k) { case Kind.Script: _script++; break; case Kind.Ai: _ai++; break; default: _click++; break; }
+        }
+
+        public static void Exit(Kind k)
+        {
+#if COOP_MUT
+            if (Mut.On("scope_exit_noop")) return;
+#endif
+            switch (k)
+            {
+                case Kind.Script: if (_script > 0) _script--; break;
+                case Kind.Ai: if (_ai > 0) _ai--; break;
+                default: if (_click > 0) _click--; break;
+            }
+        }
+
+        /// <summary>At a frame start: nothing of the last frame is still running.</summary>
+        public static void FrameStart()
+        {
+            if (_script + _ai + _click > 0) Leaked++;
+            _script = 0; _ai = 0; _click = 0;
+        }
+
+        /// <summary>Tests only.</summary>
+        public static void ResetForTests() { _script = 0; _ai = 0; _click = 0; Leaked = 0; }
+
+        /// <summary>Adds the open scopes to the facts read off the order.</summary>
+        public static OrderFacts With(OrderFacts f)
+        {
+            f.InScript = InScript;
+            f.InAiScope = InAi;
+            f.InClickScope = InClick;
+            return f;
+        }
+    }
 }

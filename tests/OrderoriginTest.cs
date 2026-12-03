@@ -8,8 +8,9 @@ static class OrderoriginTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[orderorigin] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Classify(); Tags(); Counts(); Switch(); }
+        try { Classify(); Tags(); Counts(); Switch(); Scopes(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
+        finally { OrderScopes.ResetForTests(); }
         Console.WriteLine(failed == 0 ? "ORDERORIGIN PASSED" : "ORDERORIGIN: " + failed + " FAILED");
         return failed;
     }
@@ -88,5 +89,35 @@ static class OrderoriginTest {
         var info = FeatureSwitches.Find(FeatureSwitches.OrderOrigin);
         Check(info != null && !info.OptIn && FeatureSwitches.On(FeatureSwitches.OrderOrigin) && info.Side == "both", "switch 'orderorigin' exists, default on (log only), both copies");
         Check(!FeatureSwitches.BothCopies.Contains(FeatureSwitches.OrderOrigin), "log only: not a switch both copies must agree on");
+    }
+    /// <summary>Step 2: the scope counters the hooks set, as OnLocalRun reads them.</summary>
+    static void Scopes()
+    {
+        OrderScopes.ResetForTests();
+        Func<OrderFacts, OrderOrigin> Cs = f => Orderorigin.Classify(OrderScopes.With(f));
+        Check(Cs(new OrderFacts()) == OrderOrigin.Unknown, "scopes: none open, no origin");
+        OrderScopes.Enter(OrderScopes.Kind.Click);
+        Check(Cs(new OrderFacts()) == OrderOrigin.PlayerUi && Orderorigin.Tag(OrderOrigin.PlayerUi, OrderScopes.With(new OrderFacts())) == "player", "U2: an action-bar or ability click (scope) is the player's, not guessed");
+        OrderScopes.Enter(OrderScopes.Kind.Script);
+        Check(Cs(new OrderFacts()) == OrderOrigin.Script, "a script run from inside a click (an object's action list) is a script");
+        OrderScopes.Exit(OrderScopes.Kind.Script);
+        OrderScopes.Exit(OrderScopes.Kind.Click);
+        Check(Cs(new OrderFacts()) == OrderOrigin.Unknown, "scopes close");
+        OrderScopes.Enter(OrderScopes.Kind.Script); OrderScopes.Enter(OrderScopes.Kind.Script); OrderScopes.Exit(OrderScopes.Kind.Script);
+        Check(OrderScopes.InScript, "nested ActionLists: still in a script after the inner one ends");
+        OrderScopes.Exit(OrderScopes.Kind.Script); OrderScopes.Exit(OrderScopes.Kind.Script);
+        Check(!OrderScopes.InScript, "an extra exit does not go below zero");
+        OrderScopes.Enter(OrderScopes.Kind.Script);
+        Check(OrderScopes.InScript, "entered again");
+        OrderScopes.Enter(OrderScopes.Kind.Ai);
+        Check(Cs(new OrderFacts { Panicked = true }) == OrderOrigin.Script && OrderScopes.InAi, "script wins over an AI scope");
+        OrderScopes.Exit(OrderScopes.Kind.Script);
+        Check(Cs(new OrderFacts { Panicked = true }) == OrderOrigin.GameAi, "A3: the fear controller's flee move (AI scope) is game AI");
+        int leaked = OrderScopes.Leaked;
+        OrderScopes.FrameStart();
+        Check(!OrderScopes.InAi && !OrderScopes.InScript && !OrderScopes.InClick && OrderScopes.Leaked == leaked + 1, "a frame start closes a scope whose postfix did not run, and counts it");
+        OrderScopes.FrameStart();
+        Check(OrderScopes.Leaked == leaked + 1, "a clean frame counts nothing");
+        Check(HookOwners.Patches["OrderoriginFearPrefix"] == FeatureSwitches.OrderOrigin && HookOwners.Patches["OrderoriginClickPostfix"] == FeatureSwitches.OrderOrigin, "the new hooks belong to orderorigin");
     }
 }
