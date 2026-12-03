@@ -20,7 +20,8 @@ namespace KingmakerCoop
     // runs no orders for (not the party, not owned here) gets a local UnitMoveTo toward the host's destination (with the
     // host's walk type and speed), run under ApplyingRemote and MotionApplying: OnLocalRun lets it through at its first
     // line and sends nothing (order-origin "remote"). Motion.Decide says start, replace, stop, face or nothing; nothing
-    // else is ever run (no attack, ability or interaction: MotionTest checks this file). While such an order runs,
+    // else is ever run (no attack, ability or interaction: MotionTest checks this file). A unit that an order the host
+    // relayed is already walking or engaging here (Execute) gets no order from this part. While either runs,
     // FeedbackSmooth corrects only beyond the tolerance (Motion.CorrectionDue). Not in turn-based combat, not while
     // paused, not outside the normal mode. Guard rule "motion.order" caps starts and replacements per unit.
     //
@@ -44,6 +45,8 @@ namespace KingmakerCoop
         {
             public UnitEntityData Unit;
             public UnitCommand Cmd;
+            /// <summary>A command this part did not make (an order the host relayed) that walks or engages the unit here.</summary>
+            public UnitCommand Other;
             public MotionIntent Applied;
             public bool Finished;
             public float HostX, HostZ, VX, VZ, At;
@@ -107,12 +110,15 @@ namespace KingmakerCoop
                 }
                 else if (st.Cmd != null && !ReferenceEquals(unit.Commands.Move, st.Cmd)) { _motion.Lost++; st.Cmd = null; st.Finished = false; }
                 bool running = st.Cmd != null;
+                // A relayed order (Execute) already walks or engages the unit with the game's own pathing: leave it alone.
+                st.Other = running ? null : MotionOtherCommand(unit);
+                if (st.Other != null && s.Motion != null && s.Motion.Kind != MotionKind.Stand) _motion.Relayed++;
 
                 GameModeType mode = Game.Instance.CurrentMode;
                 bool allowed = mode == GameModeType.Default && !Paused && unit.View != null && unit.Descriptor.State.CanMove
                     && !InTurnBasedCombat() && !Guard.IsPaused("motion.order", s.UnitId);
                 Vector3 here = unit.Position;
-                MotionStep step = Motion.Decide(s.Motion, st.Applied, running, st.Finished, allowed, here.x, here.z);
+                MotionStep step = Motion.Decide(s.Motion, st.Applied, running, st.Finished, allowed, here.x, here.z, st.Other != null);
                 switch (step)
                 {
                     case MotionStep.Start:
@@ -138,7 +144,7 @@ namespace KingmakerCoop
                         st.Applied = s.Motion; st.Finished = false;
                         break;
                 }
-                if (st.Cmd == null && (s.Motion == null || s.Motion.Kind == MotionKind.Stand)) _motionFollow.Remove(s.UnitId);
+                if (st.Cmd == null && st.Other == null && (s.Motion == null || s.Motion.Kind == MotionKind.Stand)) _motionFollow.Remove(s.UnitId);
             }
             catch (Exception ex) { _motion.Failed++; Once("motion-client", "Co-op: walking a host-run unit here failed (" + ex.Message + "); it glides as before"); }
 #endif
@@ -152,6 +158,16 @@ namespace KingmakerCoop
             ApplyingRemote = true; MotionApplying = true;
             try { unit.Commands.Run(cmd); }
             finally { ApplyingRemote = was; MotionApplying = wasMotion; }
+        }
+
+        /// <summary>A running command on the unit that is not this part's: the relayed move, or an order with a target.</summary>
+        static UnitCommand MotionOtherCommand(UnitEntityData unit)
+        {
+            UnitMoveTo move = unit.Commands.Move;
+            if (move != null && move.IsRunning && !move.IsFinished) return move;
+            foreach (UnitCommand cmd in unit.Commands.Raw)
+                if (cmd != null && cmd.IsRunning && !cmd.IsFinished && cmd.TargetUnit != null) return cmd;
+            return null;
         }
 
         void MotionStop(MotionState st)
@@ -177,13 +193,15 @@ namespace KingmakerCoop
             _motionFollow.Clear();
         }
 
-        /// <summary>FeedbackSmooth: this copy is walking the unit by the host's intent right now.</summary>
+        /// <summary>FeedbackSmooth: this copy is walking the unit by the host's intent, or a relayed order is, right now.</summary>
         bool MotionFollowing(string unitId)
         {
             if (_motionFollow.Count == 0) return false;
             MotionState st;
 #if !COOP_STUBS
-            return _motionFollow.TryGetValue(unitId, out st) && st.Cmd != null && !st.Cmd.IsFinished;
+            if (!_motionFollow.TryGetValue(unitId, out st)) return false;
+            // #455/#452: a unit walked by our order or by a relayed one is followed: no 0.75 m glides, only beyond the tolerance.
+            return (st.Cmd != null && !st.Cmd.IsFinished) || (st.Other != null && !st.Other.IsFinished);
 #else
             return _motionFollow.TryGetValue(unitId, out st) && st.Cmd != null;
 #endif
