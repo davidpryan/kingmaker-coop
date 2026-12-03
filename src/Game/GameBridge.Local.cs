@@ -211,7 +211,7 @@ namespace KingmakerCoop
                 string what = c.MapObject != null ? c.MapObject.name : c.name;
                 if (mine && c.Type == InteractionType.Direct)
                 {
-                    Session.SendGame("local.interact", new Dictionary<string, string> { { "tag", InteractionTag(c) }, { "user", HostId(user) } });
+                    SendRequest("local.interact", "local:" + InteractionTag(c), "'" + what + "'", 20, new Dictionary<string, string> { { "tag", InteractionTag(c) }, { "user", HostId(user) } });   // #430 step 4: tracked
                     Log("Co-op: " + roll + " on '" + what + "' by " + user.CharacterName + " sent to the host, which rolls");
                 }
                 else LocalNote("roll-" + roll, "Co-op: " + roll + " on '" + what + "' not rolled here; the host rolls and its result follows");

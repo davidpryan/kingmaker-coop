@@ -1623,7 +1623,7 @@ static class JoinSaveTest
     public static int Run()
     {
         failed = 0;
-        try { ReadyForNewcomer(); CastingSince(); Fallback(true, true); Fallback(false, true); Fallback(false, false); StuckPlayer(); ResyncCooldown(); UnaskedRepair(); SnapshotOrder(); PendingRequestSkip(); }
+        try { ReadyForNewcomer(); CastingSince(); Fallback(true, true); Fallback(false, true); Fallback(false, false); StuckPlayer(); ResyncCooldown(); UnaskedRepair(); SnapshotOrder(); PendingRequestSkip(); RequestAcks(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "JOINSAVE PASSED" : "JOINSAVE " + failed + " FAILED");
         return failed;
@@ -1751,6 +1751,29 @@ static class JoinSaveTest
         Check(line.Contains(ready ? "the save kept ready" : loadedKnown ? "the save the host loaded" : "not known to be this campaign's") && line.Contains("only to Dee"), tag + "the log names the choice and the reason (" + line + ")");
         Check(r.Game[a].Loads == loadsA && r.Game[b].Loads == loadsB && r.End[a].Got(MsgType.SaveBegin) == beginsA && r.End[b].Got(MsgType.SaveBegin) == beginsB,
             "#37 " + tag + "the players in step mid-fight are sent nothing and load nothing (" + (r.Game[a].Loads - loadsA) + ", " + (r.Game[b].Loads - loadsB) + ")");
+        r.Stop();
+    }
+
+    /// <summary>#430 step 4: the host acknowledges a tracked request to its asker only, after its handler, and never an
+    /// untracked one; a joined copy's Hostask ends the request on that ack and so shows no "no answer" line.</summary>
+    static void RequestAcks()
+    {
+        var r = new Rig(10);
+        Session a = r.Client("Ann", false), b = r.Client("Bo", false);
+        r.Until(() => a.Welcomed && b.Welcomed, 10); r.Step(2);
+        var table = new Hostask();
+        var ask = table.Ask("exit", "the exit", 0, 20, new Dictionary<string, string> { { "name", "Oleg's gate" } });
+        a.SendGame("exit", ask);
+        a.SendGame("exit", new Dictionary<string, string> { { "name", "untracked" } });
+        r.Step(2);
+        var aGot = r.Game[a].GameMessages.Where(x => x.Contains(":" + Hostask.AckTopic + ":")).ToList();
+        var bGot = r.Game[b].GameMessages.Where(x => x.Contains(":" + Hostask.AckTopic + ":")).ToList();
+        int handled = r.HG.GameMessages.FindIndex(x => x.Contains(":exit:") && x.Contains("req=")), acked = r.HG.GameMessages.Count;
+        Check(aGot.Count == 1 && bGot.Count == 0 && handled >= 0, "#430 step 4: one req.ack, to the asker only, for the tracked request; none for the untracked one (" + aGot.Count + "/" + bGot.Count + ")");
+        var ackValues = new Dictionary<string, string>();
+        foreach (string kv in aGot[0].Substring(aGot[0].IndexOf(Hostask.AckTopic + ":") + Hostask.AckTopic.Length + 1).Split(',')) { int eq = kv.IndexOf('='); if (eq > 0) ackValues[kv.Substring(0, eq)] = kv.Substring(eq + 1); }
+        var o = table.OnAnswer(ackValues);
+        Check(o.Verdict == Hostask.Verdict.Taken && table.Count == 0 && table.Expire(100).Count == 0, "#430 step 4: the ack ends the pending request, so no 'no answer' line follows (" + o + ")");
         r.Stop();
     }
 

@@ -463,6 +463,7 @@ static class BotTest
         { "repair", "no scenario changes a story flag on one copy" },
         { "autonomy", "the autonomy action exists, no scenario uses it" },
         { "framecost", "report only; no scenario reads the meter" },
+        { "requestwait", "its line needs a host that never answers; HostaskTest and LoopbackTest (the host's req.ack) cover it" },
         { "saveasks", "report only (#430 step 0); its counts are in every result file's METRICS lines" },
         { "partymemory", "needs the host to stop hosting and host again" },
         { "buffparams", "needs a spell whose buff has a DC cast on a unit in combat; 'buff-params <unit id>' lists a unit's buffs with their numbers on each copy" },

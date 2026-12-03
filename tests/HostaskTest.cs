@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using KingmakerCoop;
 
@@ -10,7 +11,7 @@ static class HostaskTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[hostask] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { OnePerKey(); Answers(); Epoch(); Timeout(); Done(); Crossing(); RefusalChangesNothing(); }
+        try { OnePerKey(); Answers(); Epoch(); Timeout(); Done(); Crossing(); RefusalChangesNothing(); Wiring(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "HOSTASK PASSED" : "HOSTASK: " + failed + " FAILED");
         return failed;
@@ -108,5 +109,20 @@ static class HostaskTest {
         var o = t.OnAnswer(Hostask.MakeAnswer(ask, "the host is busy"));
         if (o.Verdict == Hostask.Verdict.Taken) party = ask["ids"];
         return party;
+    }
+
+    /// <summary>#430 step 4: the actions that were already blocked and sent go through the tracked send; the host acks.</summary>
+    static void Wiring() {
+        string root = Directory.GetCurrentDirectory();
+        while (root != null && !File.Exists(Path.Combine(root, "AGENTS.md"))) root = Path.GetDirectoryName(root);
+        if (root == null) { Check(false, "no repository folder (AGENTS.md) above the current folder"); return; }
+        string game = string.Join("\n", Directory.GetFiles(Path.Combine(root, "src/Game"), "*.cs").Select(File.ReadAllText).ToArray());
+        var missing = new[] { "item.use", "item.copy", "camp.ask", "exit", "map.travel", "local.interact", "dialog.ask" }.Where(t => !game.Contains("SendRequest(\"" + t + "\"")).ToList();
+        Check(missing.Count == 0, "step 4: every blocked-and-sent action uses SendRequest" + (missing.Count > 0 ? "; not: " + string.Join(", ", missing.ToArray()) : ""));
+        string session = File.ReadAllText(Path.Combine(root, "src/Session.cs"));
+        Check(session.Contains("AckRequest(player.Id, m.Values)") && session.Contains("AckRequest(h.PlayerId, h.Msg.Values)") && session.Contains("AckRequest(playerId, m.Values)"), "step 4: the host acks after its handler, after a held replay and after a held refusal");
+        Check(game.Contains("if (topic == \"req.ack\")") && Hostask.AckTopic == "req.ack", "step 4: the joined copy handles req.ack");
+        var sw = FeatureSwitches.Find(FeatureSwitches.RequestWait);
+        Check(sw != null && !sw.OptIn && sw.Side == "client", "'requestwait' is a default-on switch for the joined copy");
     }
 }

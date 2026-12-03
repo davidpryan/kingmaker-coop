@@ -19,6 +19,8 @@ namespace KingmakerCoop
     /// </summary>
     public sealed class Hostask
     {
+        /// <summary>#430 step 4: the host's "handled" for a request whose own answer (if any) has already gone out.</summary>
+        public const string AckTopic = "req.ack";
         public const string ReqField = "req", EpochField = "ep", KeyField = "key", OkField = "ok", WhyField = "why", SeqField = "seq";
 
         public sealed class Pending

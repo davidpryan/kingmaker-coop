@@ -287,6 +287,7 @@ static class WiringChecks
     {
         { "GameBridge.Portraits.cs m.Key", "portraits.* topics chosen per message from a list of literals in the same method" },
         { "GameBridge.Vendor.cs topic", "GameBridge.SendBulk passes its caller's topic on; the callers' topics are checked" },
+        { "GameBridge.Requests.cs topic", "GameBridge.SendRequest (#430 step 4) passes its caller's topic on; the callers' topics are checked" },
     };
 
     static readonly Regex ConstDecl = new Regex(@"\bconst\s+string\s+([^;]+);", RegexOptions.Compiled);
@@ -340,7 +341,7 @@ static class WiringChecks
         return b.ToString();
     }
 
-    static readonly Regex SendCall = new Regex(@"\b(SendGame|SendGameTo|SendBulk|SendGameBulk)\s*\(", RegexOptions.Compiled);
+    static readonly Regex SendCall = new Regex(@"\b(SendGame|SendGameTo|SendBulk|SendGameBulk|SendRequest)\s*\(", RegexOptions.Compiled);
 
     public sealed class Sent { public string Topic, Expr, Where; }
 
