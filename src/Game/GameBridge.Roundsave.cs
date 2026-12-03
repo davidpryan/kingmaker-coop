@@ -29,7 +29,7 @@ namespace KingmakerCoop
         /// <summary>Client: a correction named this local unit (called from ApplySnapshot).</summary>
         static void RoundsaveNote(string localUnitId, bool withBuffs)
         {
-            if (!FeatureSwitches.On(FeatureSwitches.RoundsaveHost)) return;
+            if (!FeatureSwitches.On(FeatureSwitches.RoundsaveHost) && !FeatureSwitches.On(FeatureSwitches.SaveBuffHost)) return;   // #366 reads BuffsCovered too
             RoundsaveRule.Note(localUnitId, Time.realtimeSinceStartup, withBuffs);
         }
 
