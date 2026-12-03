@@ -300,6 +300,7 @@ namespace KingmakerCoop
                 {
                     if (gliding) { _glides.Remove(s.UnitId); _glidesDropped++; }
                     _glidesTeleported++;
+                    MotionNoteCorrection(s.UnitId, true);   // #452
                     return false;   // far off: the teleport as before
                 }
                 float now = Time.realtimeSinceStartup;
@@ -325,6 +326,7 @@ namespace KingmakerCoop
                     _glideFails[s.UnitId] = fails;
                 }
                 if (distance > tolerance || (!own && s.HasVelocity && distance > FollowMinMetres) || (gliding && now < glide.EndsAt))   // #472: an own unit is not pulled toward a host still walking behind it
+                if (Motion.CorrectionDue(distance, tolerance, s.HasVelocity, FollowMinMetres, MotionFollowing(s.UnitId)) || (gliding && now < glide.EndsAt))   // #452: not for being 0.75 m behind while this copy walks it
                 {
                     if ((!gliding || now >= glide.EndsAt) && !Guard.Allow("pos.glide", s.UnitId)) { if (gliding) _glides.Remove(s.UnitId); return false; }
                     if (!gliding) { glide = new Glide { Unit = unit }; _glides[s.UnitId] = glide; }
@@ -334,6 +336,7 @@ namespace KingmakerCoop
                         glide.EndsAt = now + Math.Max(SmoothMinSeconds, Math.Min(SmoothMaxSeconds, distance / SmoothMetresPerSecond));
                         _glidesStarted++;
                         if (own) _clicks.PositionCorrected(s.UnitId, true);   // #472
+                        MotionNoteCorrection(s.UnitId, false);   // #452
                         if (_glidesStartedSaid++ == 0) Log("Co-op: small position corrections now glide instead of jumping (first: " + unit.CharacterName + ", " + distance.ToString("0.0") + " m)");
                     }
                     glide.Unit = unit;

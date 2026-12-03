@@ -766,6 +766,7 @@ namespace KingmakerCoop
                 result.Add(snap);
             }
             FeedbackAddVelocities(result);
+            MotionAddIntents(result, party);   // thread "motion" (#452): host-run units' move intent, switch on
             BuffparamsFlush();   // #366: the caster level, DC and spell level of the buffs listed above
             return result;
         }
@@ -847,6 +848,7 @@ namespace KingmakerCoop
                     continue;
                 }
 
+                MotionApply(unit, s, local);   // thread "motion" (#452): walk a host-run unit by the host's intent (switch motion)
                 var hostPos = new Vector3(s.X, s.Y, s.Z);
                 float tolerance = ClickfeelTolerance(unit, s, PositionToleranceFor(unit, s.UnitId));   // #472: own units: host position noted; wider while the host still walks it (switch clickfeel)
                 if (!FeedbackSmooth(unit, s, hostPos, tolerance) && (unit.Position - hostPos).magnitude > tolerance && Guard.Allow("pos.teleport", s.UnitId))
@@ -2985,6 +2987,7 @@ namespace KingmakerCoop
             { string stash = BotStash(w); if (stash != null) return stash; }
             { string feedback = BotFeedback(w, session); if (feedback != null) return feedback; }
             { string clickfeel = BotClickfeel(w, session); if (clickfeel != null) return clickfeel; }   // #472
+            { string motion = BotMotion(w, session); if (motion != null) return motion; }   // #452
             { string turns = BotTurns(w, session); if (turns != null) return turns; }
             { string tbset = BotTbset(w, session); if (tbset != null) return tbset; }   // tb-set, tb-end-mine (#143)
             { string tbhost = TbhostBotAction(w, session); if (tbhost != null) return tbhost; }   // tb-toggle (#379)
