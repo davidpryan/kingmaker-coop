@@ -221,6 +221,16 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// Issue #367 (switch "killhost"): a joined copy leaves save-or-die kills to the host. Checked signature (2.1.7b):
+        /// ContextActionKillTarget.RunAction(), public override, no parameters. Nothing else hooks it (the autonomy log asks
+        /// ActionLeftToHost, which asks the same rule).
+        /// </summary>
+        static void InstallKillhostHooks(HarmonyInstance harmony)
+        {
+            GameBridge.KillhostHooked = Hook(harmony, "save-or-die kills (each copy will kill by its own save, a unit can die on one copy only)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionKillTarget), "RunAction", new Type[0], "KillhostPrefix");
+        }
+
+        /// <summary>
         /// Thread "stealth" (#216, switch "stealthhost"): who is hidden is the host's. Checked signature (2.1.7b):
         /// UnitStealthController.TickUnit(UnitEntityData unit), public, not virtual, the only place that rolls stealth and
         /// spotting. The prefix skips it on a joined copy that has a fresh set from the host; nothing else hooks it.
@@ -617,6 +627,7 @@ namespace KingmakerCoop
             Safely("InstallSoakHooks", () => InstallSoakHooks(harmony));
             Safely("InstallAutopauseHooks", () => InstallAutopauseHooks(harmony));
             Safely("InstallProneHooks", () => InstallProneHooks(harmony));
+            Safely("InstallKillhostHooks", () => InstallKillhostHooks(harmony));
             Safely("InstallMirrorHooks", () => InstallMirrorHooks(harmony));
             Safely("InstallRoundsaveHooks", () => InstallRoundsaveHooks(harmony));
             Safely("InstallQuestclockHooks", () => InstallQuestclockHooks(harmony));
@@ -2216,6 +2227,15 @@ namespace KingmakerCoop
         static void TogglesSetPrefix(Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbility __instance)
         {
             try { GameBridge.TogglesBeforeSet(__instance); } catch (Exception) { }
+        }
+#endif
+
+#if !COOP_STUBS
+        // Issue #367. Keep in step with GameBridge.ActionLeftToHost (it asks KillhostLeftToHost too).
+        static bool KillhostPrefix(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionKillTarget __instance)
+        {
+            try { return !GameBridge.KillhostLeftToHost(__instance, true); }
+            catch (Exception) { return true; }
         }
 #endif
 

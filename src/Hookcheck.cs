@@ -553,7 +553,7 @@ namespace KingmakerCoop
             { "SpellprepCustomAddPostfix", "spellprep" }, { "SpellprepCustomRemovePostfix", "spellprep" },
             { "CopyitemCopyPrefix", "copyitem" }, { "TogglesClickPrefix", "toggles" }, { "TogglesClickPostfix", "toggles" }, { "TogglesSetPrefix", "toggles" },
             { "AutopausePausePostfix", "whopaused" }, { "HoldslowTickPostfix", "holdslow" },
-            { "ProneManeuverPrefix", "pronehost" }, { "ProneKnockdownPrefix", "pronehost" },
+            { "KillhostPrefix", "killhost" }, { "ProneManeuverPrefix", "pronehost" }, { "ProneKnockdownPrefix", "pronehost" },
             { "AbilOutcomePrefix", "statdamage" }, { "AbilOutcomePostfix", "statdamage" }, { "StealthTickUnitPrefix", "stealthhost" },
             { "ConfuseTickPrefix", "confusionhost" }, { "ConfuseTickPostfix", "confusionhost" },
             { "PitTickPrefix", "pithost" }, { "PitTickPostfix", "pithost" }, { "PitReflexPrefix", "pithost" }, { "PitClimbPrefix", "pithost" },
@@ -591,7 +591,7 @@ namespace KingmakerCoop
             { "GameBridge.Autonomy.cs", "autonomy" }, { "GameBridge.Rng.cs", "rng" }, { "GameBridge.Rnggen.cs", "rng" }, { "GameBridge.Vendor.cs", "vendorstock" }, { "GameBridge.Traps.cs", "traps" }, { "GameBridge.Stash.cs", "stash" },
             { "GameBridge.Portraits.cs", "portraits" }, { "GameBridge.Parts.cs", "floors" }, { "GameBridge.Ids.cs", "summonids" }, { "GameBridge.Itemstate.cs", "itemstate" },
             { "GameBridge.Vendorprice.cs", "vendorprice" }, { "GameBridge.Dlcsave.cs", "dlcitems" }, { "GameBridge.Lootwin.cs", "lootlists" }, { "GameBridge.Loot.cs", "lootwait" },
-            { "GameBridge.Toggles.cs", "toggles" }, { "GameBridge.Copyitem.cs", "copyitem" }, { "GameBridge.Spellprep.cs", "spellprep" }, { "GameBridge.Buffparams.cs", "buffparams" },
+            { "GameBridge.Toggles.cs", "toggles" }, { "GameBridge.Copyitem.cs", "copyitem" }, { "GameBridge.Spellprep.cs", "spellprep" }, { "GameBridge.Buffparams.cs", "buffparams" }, { "GameBridge.Killhost.cs", "killhost" },
         };
 
         /// <summary>Originals hooked on more than one line of the hook list (its key), each with why that is accepted. UMM 0.33.3's
