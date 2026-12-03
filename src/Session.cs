@@ -409,6 +409,7 @@ namespace KingmakerCoop
         public Session(IGame game)
         {
             _game = game;
+            DecideReset();   // #433
             Guards = new GuardBook(() => _now, text => _game.Log(text));
             _phase = new PhaseMachine("", false, PhaseLog, _phaseGate, 0);
             Players = new List<PlayerInfo>();
@@ -451,6 +452,7 @@ namespace KingmakerCoop
         public void StartHost(ITransport listening, string name, string status)
         {
             Stop();
+            DecideReset();   // #433
             CancelRejoin(); _rejoinFactory = null; RejoinTarget = ""; LeaveNotice = "";
             _localName = Clean(name);
             LogScrub.Learn(_localName, true);   // #79: about.txt names this copy's own alias
@@ -499,6 +501,7 @@ namespace KingmakerCoop
         public void Join(ITransport connecting, string name, string status, Func<ITransport> reconnect, string target)
         {
             CancelRejoin();
+            DecideReset();   // #433: a first join; a reconnect keeps the store (its counts go on)
             _rejoinOfId = 0;   // a join the player started is a first join
             _rejoinFactory = reconnect;
             RejoinTarget = target ?? "";
@@ -771,6 +774,7 @@ namespace KingmakerCoop
             _now += dt;
             LeaveTick(dt);
             if (Mode == SessionMode.Offline || _net == null) return;
+            try { DecideTick(); } catch (Exception ex) { _game.Log("Co-op: host decisions step failed: " + ex.Message); }   // #433
             try { RecoverTick(); } catch (Exception ex) { _game.Log("Co-op: catch-up or ready-save step failed: " + ex.Message); }
             BothSwitchesTick();   // #394
             _belongingsTimer += dt;
@@ -1419,6 +1423,7 @@ namespace KingmakerCoop
                 NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Welcome, PlayerId = player.Id, Text = differences }));
                 TellMixedVersions(conn, player, m);   // issue #50: another mod version let in on purpose
                 SendBothSwitches(conn);   // #394
+                SendDecideEpoch(conn, DecideHost.EpochMessage(""), true);   // #433
                 NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Pause, Paused = _lastPaused, PlayerId = HostId }));
                 _lobbyDirty = true;
                 _hostInventory = null;   // resend belongings to the newcomer
@@ -1710,6 +1715,7 @@ namespace KingmakerCoop
                     if (m.Text == SwitchesTopic) { if (_welcomed) OnBothSwitches(HostId, "the host", m.Values); break; }   // #394
                     if (m.Text == MarkTopic) { if (_welcomed) OnMarkMessage(m.Values, HostId, _hostConn); break; }   // #260
                     if (m.Text == ClockTopic) { if (_welcomed) OnClockMessage(m.Values, HostId, _hostConn); break; }
+                    if (m.Text == Decisions.Topic || m.Text == Decisions.EpochTopic) { if (_welcomed) OnDecideMessage(m); break; }   // #433: game-free data, taken in also while this copy saves
                     if (_welcomed && ClientHoldsNow(m)) break;   // #381, #373: this copy is writing its own save
                     if (_welcomed) { try { _game.OnGameMessage(m.Text, m.Values, HostId); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' failed: " + ex); } }
                     break;
@@ -1781,6 +1787,7 @@ namespace KingmakerCoop
                         NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveGotTopic, Values = new Dictionary<string, string> { { "bytes", stored.ToString(System.Globalization.CultureInfo.InvariantCulture) } } }));   // #332
                         if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
                         {
+                            DecideStore.Loaded();   // #433: the host's table for this save
                             _loadTimingDue = true;   // #259
                             SaveNotice = "Loading the host's save..."; SavesLoaded++;
                             _loadingHostSave = true; _loadSeenOut = false; _loadStartedAt = _now;
@@ -1789,6 +1796,7 @@ namespace KingmakerCoop
                         else
                         {
                             SaveNotice = "Received the host's save. Open Load Game and load the newest save (file '" + ReceivedSaveFile + "').";
+                            DecideStore.CancelLoad();   // #433: not loaded now: results of its epoch are not held back
                             // Not loading it now, so the host must not wait for this player before the next save.
                             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
                             if (_incomingAuto && AutoLoadSaves) SaveLoadFailed();   // #105: the game refused to load it
@@ -2058,6 +2066,7 @@ namespace KingmakerCoop
                 _saveSource = source; _saveLeft = size; _saveBegun = false;
                 _saveSourcePath = newest.FullName; _saveSourceStamp = File.GetLastWriteTimeUtc(newest.FullName);
                 if (size == 0) CloseSaveSource();
+                DecideEpochForSave(to);   // #433: before the save, on the game lane
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = size, AutoLoad = true }));
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveEnd }));
                 _game.Log("Sending save '" + newest.Name + "' (" + size + " bytes) to " + to.Count + " player(s)" + (to.Count < _connToPlayer.Count ? " of " + _connToPlayer.Count : ""));
@@ -2949,6 +2958,111 @@ namespace KingmakerCoop
 
         Message _heldDigest;
         int _heldQuiet;
+
+        // ---------------------------------------------------------------- host decisions (#433)
+        //
+        // Design docs/design/host-decisions.md, step 2: the host numbers its epochs and sends its occurrence table on
+        // Welcome and just before each save it sends for loading; a joined copy keeps the store, takes the table over
+        // when it loads that save, and takes "host.decide" in even while it writes its own save (the store is game-free
+        // data). No feature sends decisions yet: the only output is the log, the state check's report-only keys and the
+        // bot action "decisions [domain]".
+
+        /// <summary>Host: its side of the decision channel.</summary>
+        public DecisionHost DecideHost { get; private set; }
+        /// <summary>Joined copy: the host's results and this copy's counts.</summary>
+        public DecisionStore DecideStore { get; private set; }
+        /// <summary>Host: bytes of decisions sent in one frame at most (the rest waits; what waits too long goes as a skip).</summary>
+        public int DecideFrameBytes = Decisions.DefaultFrameBytes;
+        /// <summary>Joined copy: a summary line at most this often, when something that matters grew.</summary>
+        public const double DecideSummarySeconds = 60;
+        double _decideSummaryAt;
+        readonly Dictionary<string, int> _decideSummaryLast = new Dictionary<string, int>();
+
+        void DecideReset()
+        {
+            DecideHost = new DecisionHost();
+            DecideStore = new DecisionStore { Log = line => _game.Log(line) };
+            _decideSummaryLast.Clear(); _decideSummaryAt = _now;
+        }
+
+        void SendDecideEpoch(int conn, Dictionary<string, string> v, bool welcome)
+        {
+            if (welcome) v["w"] = "1";
+            NetSend(conn, Protocol.Encode(new Message { Type = MsgType.Game, Text = Decisions.EpochTopic, Values = v }));
+        }
+
+        /// <summary>Host: a save goes out for loading: a new epoch, announced to each player who loads it.</summary>
+        void DecideEpochForSave(List<int> to)
+        {
+            Dictionary<string, string> ep = DecideHost.NewEpoch("");
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
+            {
+                if (!to.Contains(kv.Value.Id)) continue;
+                var v = new Dictionary<string, string>(ep);
+                v["for"] = kv.Value.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                SendDecideEpoch(kv.Key, v, false);
+            }
+            _game.Log("Co-op: host decisions: epoch " + DecideHost.Epoch + " goes with this save (" + to.Count + " player(s) load it)");
+        }
+
+        void OnDecideMessage(Message m)
+        {
+            if (m.Text == Decisions.Topic)
+            {
+                long epoch; List<DecisionItem> items;
+                if (!Decisions.Decode(m.Values, out epoch, out items)) { DecideStore.Counters("").Refused++; return; }
+                DecideStore.Arrive(epoch, items);
+                return;
+            }
+            long e, next; string loads; Dictionary<string, long> table; bool cut;
+            if (!Decisions.DecodeEpoch(m.Values, out e, out next, out loads, out table, out cut)) { DecideStore.Counters("").Refused++; return; }
+            bool welcome = m.Values.ContainsKey("w");
+            bool willLoad = loads == "all" || loads == LocalId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            DecideStore.Announce(e, next, table, cut, willLoad, welcome);
+            if (willLoad || welcome) _game.Log("Co-op: host decisions: the host's epoch " + e + (willLoad ? " comes with the save this copy is about to load" : " (joined; this copy is in " + DecideStore.Epoch + ")"));
+        }
+
+        void DecideTick()
+        {
+            if (Mode == SessionMode.Host)
+            {
+                if (DecideHost.Pending == 0) return;
+                foreach (Dictionary<string, string> v in DecideHost.Flush(_now, DecideFrameBytes)) SendGame(Decisions.Topic, v);
+                return;
+            }
+            if (Mode != SessionMode.Client || _now - _decideSummaryAt < DecideSummarySeconds) return;
+            _decideSummaryAt = _now;
+            string line = DecideStore.Summary(_decideSummaryLast);
+            if (line != null) _game.Log(line);
+        }
+
+        /// <summary>The state check: one report-only key per domain (late results that differed on a joined copy; the host's sent count).</summary>
+        void DecideDigest(Dictionary<string, string> d)
+        {
+            if (d == null) return;
+            if (Mode == SessionMode.Host) { foreach (string dom in DecideHost.Domains) d[ReportOnlyPrefix + "decide." + dom + ".differs"] = "host"; return; }
+            if (Mode != SessionMode.Client) return;
+            foreach (string dom in DecideStore.Domains)
+                if (dom != "") d[ReportOnlyPrefix + "decide." + dom + ".differs"] = DecideStore.Counters(dom).LateDiffers.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>The bot's "decisions [domain]": every counter of each domain (or of one).</summary>
+        public string DecisionsReport(string domain)
+        {
+            var parts = new List<string>();
+            if (Mode == SessionMode.Host)
+            {
+                parts.Add("host epoch " + DecideHost.Epoch + ", next seq " + DecideHost.NextSeq + ", pending " + DecideHost.Pending);
+                foreach (string dom in DecideHost.Domains.OrderBy(x => x, StringComparer.Ordinal)) if (domain == null || dom == domain) parts.Add(dom + ": " + DecideHost.Counters(dom).Report());
+            }
+            else
+            {
+                parts.Add("joined epoch " + DecideStore.Epoch + (DecideStore.PendingEpoch >= 0 ? " (loading " + DecideStore.PendingEpoch + ")" : "") + ", waiting " + DecideStore.Waiting(null));
+                foreach (string dom in DecideStore.Domains.OrderBy(x => x, StringComparer.Ordinal)) if (domain == null || dom == domain) parts.Add((dom == "" ? "link" : dom) + ": " + DecideStore.Counters(dom).Report());
+            }
+            if (domain != null && parts.Count == 1) parts.Add(domain + ": " + new DecisionCounters().Report());
+            return string.Join("; ", parts.ToArray());
+        }
 
         /// <summary>Game layer to game layer: from the host to every player, or from a client to the host.</summary>
         public void SendGame(string topic, Dictionary<string, string> values)
@@ -6294,7 +6408,7 @@ namespace KingmakerCoop
 
         Dictionary<string, string> SafeDigest()
         {
-            try { Dictionary<string, string> d = _game.GetDigest(); NoteQuietCasting(d); return d; } catch (Exception ex) { _game.Log("Co-op: could not read this copy's state summary: " + ex.Message); return null; }
+            try { Dictionary<string, string> d = _game.GetDigest(); NoteQuietCasting(d); DecideDigest(d); return d; } catch (Exception ex) { _game.Log("Co-op: could not read this copy's state summary: " + ex.Message); return null; }
         }
 
         /// <summary>The values that differ between two state summaries, as "key: host=.. here=..", the way the state check counts them.</summary>

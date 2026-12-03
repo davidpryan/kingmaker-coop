@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using KingmakerCoop;
 
 /// <summary>
@@ -15,7 +16,7 @@ static class DecisionsTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[decisions] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Wire(); HostBatch(); Pairing(); Issue429(); Late(); Waits(); Epochs(); SeqCheck(); Drift(); Logs(); Fuzz(); }
+        try { Wire(); HostBatch(); Pairing(); Issue429(); Late(); Waits(); Epochs(); SeqCheck(); Drift(); Logs(); Fuzz(); SessionFlow(12991); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "DECISIONS PASSED" : "DECISIONS: " + failed + " FAILED");
         return failed;
@@ -431,6 +432,49 @@ static class DecisionsTest {
             for (int seed = 1; seed <= 20; seed++) { string c, f = FuzzRun(seed, m, out c); if (f != null) { caught++; if (what == null) what = f.Split(':')[0]; } }
             Check(caught > 0, "self-check: the planted '" + m + "' bug is caught (" + caught + " of 20 seeds, first by '" + what + "')");
         }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Step 2: the store on the wire (real Sessions, fake games, TCP on this machine).
+
+    static void Until(Func<bool> done, double seconds, params Session[] s) { for (double t = 0; t < seconds && !done(); t += 0.1) { foreach (var x in s) x.Update(0.1f); Thread.Sleep(3); } }
+
+    static void SessionFlow(int port)
+    {
+        var hg = new FakeGame("dc-host"); var cg = new FakeGame("dc-c");
+        var host = new Session(hg); var c = new Session(cg);
+        try
+        {
+            host.StartHost(port, "Hosty"); c.Join("127.0.0.1", port, "Cleo");
+            Until(() => c.Welcomed && cg.Logs.Any(l => l.Contains("host decisions: the host's epoch")), 20, host, c);
+            Check(c.Welcomed && cg.Logs.Any(l => l.Contains("host decisions: the host's epoch 1 (joined")), "Welcome: the host's epoch reaches the joined copy (" + c.DecisionsReport(null) + ")");
+            long before = host.DecideHost.Epoch;
+            host.DecideHost.Decide(Decisions.Script, "pick|e", "1", 0); host.DecideHost.Decide(Decisions.Script, "pick|e", "0", 0);
+            Until(() => c.DecideStore.Waiting(Decisions.Script) == 2, 10, host, c);
+            Check(c.DecideStore.Waiting(Decisions.Script) == 2 && host.DecideHost.Pending == 0 && host.DecideHost.Counters(Decisions.Script).Sent == 2, "the host's frame batch reaches the joined copy's store");
+            cg.SaveInProgress = true; cg.InGame = false;
+            host.DecideHost.Decide(Decisions.Script, "pick|e", "1", 0);
+            host.SendGame("other.topic", new Dictionary<string, string> { { "x", "1" } });
+            Until(() => c.DecideStore.Waiting(Decisions.Script) == 3, 10, host, c);
+            Check(c.DecideStore.Waiting(Decisions.Script) == 3 && !cg.GameMessages.Any(m => m.Contains("other.topic")), "while this copy writes its own save, host.decide is taken in (other game messages are held, #381)");
+            cg.SaveInProgress = false; cg.InGame = true;
+            Until(() => cg.GameMessages.Any(m => m.Contains("other.topic")), 10, host, c);
+            var a = c.DecideStore.Ask(Decisions.Script, "pick|e", false, 0, 0);
+            Check(a.Verdict == DecisionVerdict.Use && a.Value == "1" && a.Occ == 0, "the joined copy uses the host's result for its first run");
+            string report = c.DecisionsReport(Decisions.Script);
+            Check(report.Contains("used 1") && report.Contains("received 3") && host.DecisionsReport(null).Contains("sent 3"), "the bot's 'decisions' report: " + report);
+            Check(TestBot.PhaseAction(new[] { "decisions" }, c).StartsWith("ok: joined epoch"), "bot action 'decisions' answers on a joined copy");
+            int loads = cg.Loads;
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(hg.SaveFolder, "dc.zks"), new byte[] { 80, 75, 5, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+            host.SendLatestSave();
+            Until(() => cg.Loads > loads && c.DecideStore.PendingEpoch < 0, 20, host, c);
+            Check(cg.Loads > loads && host.DecideHost.Epoch == before + 1 && c.DecideStore.Epoch == before + 1 && c.DecideStore.Next(Decisions.Script, "pick|e") == 3,
+                "a save sent for loading raises the host's epoch; the joined copy takes it and the host's table on load (" + c.DecisionsReport(null) + ", loads " + cg.Loads + ")");
+            Check(c.DecideStore.Waiting(Decisions.Script) == 0 && c.DecideStore.Counters(Decisions.Script).Expired == 2, "results for runs the save already holds are passed (expired)");
+            var digest = new Dictionary<string, string>();
+            Check(c.DecisionsReport("pit").Contains("pit: sent 0"), "a domain with no traffic reports zeros");
+        }
+        finally { c.Stop(); host.Stop(); }
     }
 
     static int Count(string s, string name)
