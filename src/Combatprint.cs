@@ -16,6 +16,7 @@ namespace KingmakerCoop
     //   info.party.<who>.bufft        the member's buffs with rank and end:    <count> [#hash] <name>[*rank]@<end round>,...
     //   info.party.<who>.buffc        the member's buffs with their caster:    <count> [#hash] <name><<caster>,...
     //   info.party.<who>.stealth      "hidden" or "no"
+    //   info.party.<who>.negl         negative levels (#324 item 4: energy drain is rolled on each copy): "0" or the count
     //
     // End rounds are the game time at which the buff or area ends, in whole rounds (6 s), not the time left: the value
     // stays the same while the buff runs, so the state check's "same note in two checks in a row" filter can see it.
@@ -34,7 +35,7 @@ namespace KingmakerCoop
 
         public const string AreasKey = "info.areas";
         public const string PartyPrefix = "info.party.";
-        public const string BuffEndsEnd = ".bufft", BuffCastersEnd = ".buffc", StealthEnd = ".stealth";
+        public const string BuffEndsEnd = ".bufft", BuffCastersEnd = ".buffc", StealthEnd = ".stealth", NegLevelsEnd = ".negl";
 
         /// <summary>A buff on a party member, as the game layer reads it.</summary>
         public struct BuffEntry
@@ -148,7 +149,10 @@ namespace KingmakerCoop
             return h.ToString("x8", CultureInfo.InvariantCulture);
         }
 
-        /// <summary>The kind of a key this file makes: "areas", "bufft", "buffc", "stealth"; null for any other key.</summary>
+        /// <summary>#324 item 4: the member's negative levels (UnitPartNegativeLevels.Count; none or below 0: "0").</summary>
+        public static string NegLevels(int count) { return Math.Max(0, count).ToString(CultureInfo.InvariantCulture); }
+
+        /// <summary>The kind of a key this file makes: "areas", "bufft", "buffc", "stealth", "negl"; null for any other key.</summary>
         public static string Kind(string key)
         {
             if (key == null) return null;
@@ -157,6 +161,7 @@ namespace KingmakerCoop
             if (key.EndsWith(BuffEndsEnd, StringComparison.Ordinal)) return "bufft";
             if (key.EndsWith(BuffCastersEnd, StringComparison.Ordinal)) return "buffc";
             if (key.EndsWith(StealthEnd, StringComparison.Ordinal)) return "stealth";
+            if (key.EndsWith(NegLevelsEnd, StringComparison.Ordinal)) return "negl";
             return null;
         }
 
@@ -207,7 +212,7 @@ namespace KingmakerCoop
         /// </summary>
         public static string Summary(string notes)
         {
-            var kinds = new[] { "areas", "bufft", "buffc", "stealth" };
+            var kinds = new[] { "areas", "bufft", "buffc", "stealth", "negl" };
             var count = new Dictionary<string, int>(); var clock = new Dictionary<string, int>();
             foreach (string k in kinds) { count[k] = 0; clock[k] = 0; }
             var shown = new List<string>();
@@ -226,5 +231,32 @@ namespace KingmakerCoop
             string head = string.Join(", ", kinds.Select(k => k + " " + count[k].ToString(CultureInfo.InvariantCulture) + (clock[k] > 0 ? " (" + clock[k].ToString(CultureInfo.InvariantCulture) + " clock)" : "")).ToArray());
             return head + (shown.Count > 0 ? " | " + string.Join("; ", shown.ToArray()) : "");
         }
+    }
+
+    /// <summary>
+    /// #324 item 2 (report only, switch "combatcheck"): a joined copy that takes a unit out of combat by itself while the
+    /// host still has it in combat (the game's own UnitCombatLeaveController, on this copy's view of the fight). Fed
+    /// with each correction of a unit: a unit that was in combat on both copies at one correction and is out here but
+    /// still in on the host at a later one left early here; MatchCombat then puts it back. No game types.
+    /// </summary>
+    public sealed class CombatLeaves
+    {
+        public const int Cap = 512;
+        readonly HashSet<string> _both = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>Early leaves seen this session.</summary>
+        public int Early;
+
+        /// <summary>One correction of one unit. True when it shows an early leave here.</summary>
+        public bool Note(string unitId, bool hostIn, bool hereIn)
+        {
+            if (string.IsNullOrEmpty(unitId)) return false;
+            if (!hostIn) { _both.Remove(unitId); return false; }
+            if (hereIn) { if (_both.Count >= Cap && !_both.Contains(unitId)) _both.Clear(); _both.Add(unitId); return false; }
+            if (!_both.Remove(unitId)) return false;
+            Early++;
+            return true;
+        }
+
+        public void Clear() { _both.Clear(); }
     }
 }

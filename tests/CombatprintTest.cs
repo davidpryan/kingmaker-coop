@@ -8,7 +8,7 @@ static class CombatprintTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[combatprint] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Ends(); Buffs(); Areas(); Lists(); Clock(); Keys(); Summary(); Switch(); }
+        try { Ends(); Buffs(); Areas(); Lists(); Clock(); Keys(); Summary(); Leaves(); Switch(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "COMBATPRINT PASSED" : "COMBATPRINT: " + failed + " FAILED");
         return failed;
@@ -77,7 +77,9 @@ static class CombatprintTest {
     static void Keys()
     {
         Check(Combatprint.Kind("info.areas") == "areas" && Combatprint.Kind("info.party.Valerie.bufft") == "bufft" && Combatprint.Kind("info.party.Valerie.buffc") == "buffc"
-            && Combatprint.Kind("info.party.Valerie.stealth") == "stealth", "the four kinds of key");
+            && Combatprint.Kind("info.party.Valerie.stealth") == "stealth" && Combatprint.Kind("info.party.Valerie.negl") == "negl", "the five kinds of key");
+        Check(Combatprint.NegLevels(0) == "0" && Combatprint.NegLevels(-2) == "0" && Combatprint.NegLevels(3) == "3", "#324 item 4: negative levels as a count");
+        Check(Session.IsReportOnly("info.party.x" + Combatprint.NegLevelsEnd), "negative levels are report only");
         Check(Combatprint.Kind("info.party.Valerie.res") == null && Combatprint.Kind("party.Valerie.buffs") == null && Combatprint.Kind(null) == null, "other keys are not this check's");
         Check(Combatprint.AreasKey.StartsWith(Session.ReportOnlyPrefix) && Combatprint.PartyPrefix.StartsWith(Session.ReportOnlyPrefix), "every key is report only (info.)");
         Check(Session.IsReportOnly("info.party.x" + Combatprint.BuffEndsEnd) && Session.IsReportOnly(Combatprint.AreasKey), "Session treats them as report only");
@@ -85,11 +87,26 @@ static class CombatprintTest {
 
     static void Summary()
     {
-        string notes = "info.areas: host=1 WebArea<Linzi@11 in2 here=0; info.party.Valerie.bufft: host=1 Bless@20 here=1 Bless@21; info.party.Valerie.res: host=a=1 here=a=2; info.party.Linzi.stealth: host=hidden here=no";
+        string notes = "info.areas: host=1 WebArea<Linzi@11 in2 here=0; info.party.Valerie.bufft: host=1 Bless@20 here=1 Bless@21; info.party.Valerie.res: host=a=1 here=a=2; info.party.Linzi.stealth: host=hidden here=no; info.party.Linzi.negl: host=1 here=0";
         string s = Combatprint.Summary(notes);
-        Check(s.StartsWith("areas 1, bufft 1 (1 clock), buffc 0, stealth 1 | "), "the summary counts per kind and the clock-only ones (" + s + ")");
+        Check(s.StartsWith("areas 1, bufft 1 (1 clock), buffc 0, stealth 1, negl 1 | "), "the summary counts per kind and the clock-only ones (" + s + ")");
         Check(!s.Contains(".res"), "notes of other checks are left out");
-        Check(Combatprint.Summary("") == "areas 0, bufft 0, buffc 0, stealth 0" && Combatprint.Summary(null) == "areas 0, bufft 0, buffc 0, stealth 0", "no notes: all 0");
+        Check(Combatprint.Summary("") == "areas 0, bufft 0, buffc 0, stealth 0, negl 0" && Combatprint.Summary(null) == "areas 0, bufft 0, buffc 0, stealth 0, negl 0", "no notes: all 0");
+    }
+
+    /// <summary>#324 item 2: a joined copy leaving a fight the host is still in.</summary>
+    static void Leaves()
+    {
+        var l = new CombatLeaves();
+        Check(!l.Note("u", true, false) && l.Early == 0, "joining late (host in, here not yet) is not an early leave");
+        Check(!l.Note("u", true, true), "in on both");
+        Check(l.Note("u", true, false) && l.Early == 1, "then out here while the host is in: an early leave");
+        Check(!l.Note("u", true, false) && l.Early == 1, "counted once until it is in on both again");
+        l.Note("u", true, true);
+        Check(!l.Note("u", false, true) && !l.Note("u", false, false) && !l.Note("u", true, false) && l.Early == 1, "the host leaving first is not an early leave here");
+        Check(!l.Note(null, true, false) && !l.Note("", true, true), "no id: nothing");
+        for (int i = 0; i < CombatLeaves.Cap + 3; i++) l.Note("x" + i, true, true);
+        Check(l.Note("x" + (CombatLeaves.Cap + 2), true, false), "the list stays bounded and keeps the newest");
     }
 
     static void Switch()

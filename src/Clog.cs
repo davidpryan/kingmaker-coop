@@ -30,6 +30,8 @@ namespace KingmakerCoop
     public static class Clog
     {
         public const char Attack = 'A', Damage = 'D', Heal = 'H', Save = 'S', Skill = 'K';
+        /// <summary>#324 item 3 (switch "fizzlehost"): a concentration check; Stat is the spell's blueprint name. Older copies leave it out.</summary>
+        public const char Concentration = 'C';
         public const string Topic = "clog.batch";
         /// <summary>Entries in one batch at most; older ones waiting are dropped and counted.</summary>
         public const int Cap = 40;
@@ -37,7 +39,7 @@ namespace KingmakerCoop
         public const double FlushSeconds = 0.25;
         public const string Suffix = " - on the host";
 
-        public static bool KnownKind(char kind) { return kind == Attack || kind == Damage || kind == Heal || kind == Save || kind == Skill; }
+        public static bool KnownKind(char kind) { return kind == Attack || kind == Damage || kind == Heal || kind == Save || kind == Skill || kind == Concentration; }
 
         static string Clean(string s)
         {
@@ -153,11 +155,16 @@ namespace KingmakerCoop
                     return Cap1(to) + " is healed for " + e.Amount + (e.From != "" && e.From != e.To ? " by " + from : "") + Suffix;
                 case Save:
                     return Cap1(from) + ": " + StatName(e.Stat) + " save " + Sum(e.Roll, e.Bonus) + " vs DC " + e.Against + ", " + (e.Result == "pass" ? "passed" : "failed") + Suffix;
+                case Concentration:
+                    return Cap1(from) + ": concentration " + Sum(e.Roll, e.Bonus) + " vs DC " + e.Against + ", " + (e.Result == "pass" ? "passed" : "failed: " + SpellName(e.Stat) + " is lost") + Suffix;
                 case Skill:
                     return Cap1(from) + ": " + StatName(e.Stat) + " " + Sum(e.Roll, e.Bonus) + " vs DC " + e.Against + ", " + (e.Result == "pass" ? "passed" : "failed") + Suffix;
             }
             return null;
         }
+
+        /// <summary>"MagicMissile" -> "Magic Missile"; "a spell" when empty.</summary>
+        public static string SpellName(string name) { return string.IsNullOrEmpty(name) ? "a spell" : StatName(name); }
 
         static string Cap1(string s) { return s.Length > 0 && char.IsLower(s[0]) ? char.ToUpperInvariant(s[0]) + s.Substring(1) : s; }
     }

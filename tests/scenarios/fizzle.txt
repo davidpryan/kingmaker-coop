@@ -1,0 +1,47 @@
+# Scenario: fizzle (#324 item 3, switch "fizzlehost", opt-in, both copies) - a spell lost to a failed concentration
+#   check on the host is lost on the joined copy too, and the joined copy rolls no concentration check of its own.
+#   Also prints the report-only keys of #324 items 2 and 4 (early leaves of a fight, negative levels).
+# features: fizzlehost, combatcheck
+# Needs: any save where the party stands in an area in the normal mode, out of combat; a party of two or more.
+#   One of the host's characters gets Mirror Image as an own ability on both copies (guid in src/Botcombat.cs) and is
+#   entangled by the bot ("EntangleBuff": UnitCondition.Entangled makes every cast a concentration check, DC 15 +
+#   spell level, UnitUseAbility.MakeConcentrationCheckIfCastingIsDifficult), then casts it five times.
+# Passing: every step PASS. "expect-same lost" compares the host's failed checks sent with the joined copy's received;
+#   the joined copy's "own checks skipped" is 5 or more (its replays of the host's casts no longer roll). Read in the
+#   result file: H/C fizzle-stats ("applied" should equal "received"; "late" counts messages that found the cast
+#   already over), and the joined player's combat log should show "concentration ... - on the host" lines. If no
+#   check failed in five casts, "lost 0" on both sides still passes; run it again for a failure.
+H feature fizzlehost on
+C feature fizzlehost on
+H pick caster 2|1|any owned H
+H ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564
+C ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564
+H buff list Entangle
+H buff {caster} EntangleBuff 20
+wait 3
+H unpause
+H ability-use {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+wait 6
+H unpause
+H ability-use {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+wait 6
+H unpause
+H ability-use {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+wait 6
+H unpause
+H ability-use {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+wait 6
+H unpause
+H ability-use {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 at self
+wait 6
+H fizzle-stats
+C fizzle-stats
+expect-same lost
+H combat-print {caster}
+C combat-print {caster}
+C combat-notes
+always H ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 off
+always C ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 off
+always H feature fizzlehost off
+always C feature fizzlehost off
+always H cleanup

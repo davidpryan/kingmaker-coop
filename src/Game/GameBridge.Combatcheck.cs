@@ -20,6 +20,8 @@ namespace KingmakerCoop
     //                               (#324 item 1: a buff both copies have keeps each copy's own rolled duration and stack)
     //   info.party.<who>.buffc      the same buffs with their caster (#324 item 1: a copied buff's caster is the target)
     //   info.party.<who>.stealth    UnitState.IsInStealth (#216 step 3: shows a difference with "stealthhost" off too)
+    //   info.party.<who>.negl       negative levels, UnitPartNegativeLevels.Count (public get; #324 item 4: RuleDrainEnergy
+    //                               rolls and adds them on each copy; measured here before anything is made the host's)
     // <who> as AuditPartyKeys builds it (CastcheckParty). "info." keys are listed with both values when they have
     // differed in two checks in a row, never counted as a difference, never corrected, never a reason to reload.
     // Unlike the casting keys they are not masked in combat: combat is when they matter, and end rounds (not the time
@@ -53,6 +55,18 @@ namespace KingmakerCoop
             return _combatcheckCreated != null && _combatcheckDuration != null;
         }
 
+        /// <summary>#324 item 2: early leaves of this joined copy (report only; see CombatLeaves).</summary>
+        readonly CombatLeaves _combatLeaves2 = new CombatLeaves();
+
+        /// <summary>From MatchCombat on a joined copy, before it corrects: counts and logs an early leave here.</summary>
+        void CombatcheckLeave(UnitEntityData unit, string hostId, bool hostIn)
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.CombatCheck) || Session == null || Session.Mode != SessionMode.Client) return;
+            if (!_combatLeaves2.Note(hostId, hostIn, unit.IsInCombat)) return;
+            if (_combatLeaves2.Early <= 20 || _combatLeaves2.Early % 100 == 0)
+                Log("Co-op: combat check (report only): " + unit.CharacterName + " left the fight on this copy while the host still has it in combat; put back (" + _combatLeaves2.Early + " this session" + (unit.Descriptor.State.IsConscious ? "" : ", unconscious") + ")");
+        }
+
         /// <summary>The state summary's combat keys (see the top of this file). Nothing when the switch is off.</summary>
         void CombatcheckDigestKeys(Dictionary<string, string> d)
         {
@@ -66,6 +80,8 @@ namespace KingmakerCoop
                     string key = Combatprint.PartyPrefix + member.Key;
                     UnitEntityData unit = member.Value;
                     d[key + Combatprint.StealthEnd] = Combatprint.Stealth(unit.Descriptor.State.IsInStealth);
+                    var negative = unit.Get<Kingmaker.UnitLogic.Parts.UnitPartNegativeLevels>();   // #324 item 4, report only
+                    d[key + Combatprint.NegLevelsEnd] = Combatprint.NegLevels(negative != null ? negative.Count : 0);
                     if (unit.Descriptor.State.IsDead) continue;   // the dead keep no buffs that corrections send
                     List<Combatprint.BuffEntry> buffs = CombatcheckBuffs(unit);
                     d[key + Combatprint.BuffEndsEnd] = Combatprint.BuffEnds(buffs);
@@ -134,7 +150,7 @@ namespace KingmakerCoop
             if (w[0] == "combat-notes")
             {
                 if (session == null || session.Mode != SessionMode.Client) return "skip: combat-notes reads a joined copy's state check";
-                return "ok: " + Combatprint.Summary(session.LastStateNotes);
+                return "ok: " + Combatprint.Summary(session.LastStateNotes) + " | early leaves here " + _combatLeaves2.Early;
             }
             if (w.Length < 2) return "fail: combat-print needs areas or a party member";
             if (w[1] == "areas")
@@ -145,10 +161,12 @@ namespace KingmakerCoop
             UnitEntityData unit = BotUnit(w[1]);
             if (unit == null) return "fail: no party member " + w[1];
             List<Combatprint.BuffEntry> buffs = CombatcheckBuffs(unit);
-            return "ok: stealth " + Combatprint.Stealth(unit.Descriptor.State.IsInStealth) + " bufft " + Combatprint.BuffEnds(buffs) + " | buffc " + Combatprint.BuffCasters(buffs);
+            var negative = unit.Get<Kingmaker.UnitLogic.Parts.UnitPartNegativeLevels>();
+            return "ok: stealth " + Combatprint.Stealth(unit.Descriptor.State.IsInStealth) + " negl " + Combatprint.NegLevels(negative != null ? negative.Count : 0) + " bufft " + Combatprint.BuffEnds(buffs) + " | buffc " + Combatprint.BuffCasters(buffs);
         }
 #else
         string CombatcheckBotAction(string[] w, Session session) { return null; }
+        void CombatcheckLeave(Kingmaker.EntitySystem.Entities.UnitEntityData unit, string hostId, bool hostIn) { }
 #endif
     }
 }
