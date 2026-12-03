@@ -1,8 +1,10 @@
 # Scenario: traps - a trap's look shown on the client, and a trap set off by the host.
 # needs: trap 40
 # features: traps
-# Needs: a trap within 40 m of a party member. Oleg's Trading Post has none that we know of: there trap-show and
-#   trap-fire FAIL with "no trap within 40 m" (that is the save). Use a save next to a trapped spot.
+# Needs: a trap within 40 m of a party member. Traps cannot be spawned (scene objects with a script zone, see
+#   field-traps-go), and Oleg's Trading Post has none: there the whole scenario is SKIPPED by its needs line ("no
+#   trap within 40 m ... (needs trap 40)"), which is the save, not a fault (#450). To run it, bring the party to the
+#   trapped bandit camp first and home after: "scenarios: field-traps-go traps field-home" in run.txt.
 #   trap-fire runs the trap's real effect on Tartuccio.
 # Passing: every step PASS: the client's trap-show plays only there; after the host sets one off the client is
 #   told (host "clients told=True", client trap-stats received > 0, shown > 0, failed 0) and the state check

@@ -159,7 +159,7 @@ namespace KingmakerCoop
         /// <summary>
         /// Bot actions. net-stats: round trip, jitter, game clock offset and values the state check left out as settling.
         /// clock-ahead &lt;seconds&gt; (host, #426): move the host's own game clock forward (1 to 3000 s), as a slow load on the
-        /// other copy leaves it, by the same field write as the easing. clock-offset [within &lt;seconds&gt;] (client): this
+        /// other copy leaves it, by the same field write as the easing. clock-offset [within &lt;seconds&gt; [ahead &lt;seconds&gt;]] (client): this
         /// copy's clock against the host's; with within, fail unless it is known and no further apart than that.
         /// </summary>
         string BotTime(string[] w, Session session)
@@ -189,8 +189,12 @@ namespace KingmakerCoop
                 string text = "offset " + off.ToString("+0.0;-0.0;0.0", inv) + " s" + state;
                 if (w.Length >= 3 && w[1] == "within")
                 {
-                    if (!double.TryParse(w[2], System.Globalization.NumberStyles.Float, inv, out lim)) return "fail: usage clock-offset [within <seconds>]";
-                    return (Math.Abs(off) <= lim ? "ok: " : "fail: ") + text;
+                    // #450: "ahead <seconds>" lets this copy be further ahead than behind (it may start ahead after a load)
+                    double ahead;
+                    if (!double.TryParse(w[2], System.Globalization.NumberStyles.Float, inv, out lim)) return "fail: usage clock-offset [within <seconds> [ahead <seconds>]]";
+                    if (w.Length >= 5 && w[3] == "ahead") { if (!double.TryParse(w[4], System.Globalization.NumberStyles.Float, inv, out ahead)) return "fail: usage clock-offset [within <seconds> [ahead <seconds>]]"; }
+                    else ahead = lim;
+                    return (ClockJump.OffsetWithin(off, lim, ahead) ? "ok: " : "fail: ") + text;
                 }
                 return "ok: " + text;
             }

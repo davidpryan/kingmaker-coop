@@ -16,6 +16,9 @@
 #   targets ("friends" or "point" in its answer). If both casts leave 0 buffs, the burst does not take friends (or
 #   the victim is immune): read "ability-add ... targets" and "confusion-state" in the result file.
 #   "clear-enemies" (ok with none left) instead of "kill-enemy", which failed when the fight had killed the enemy.
+#   #450: on 0.8.9 "C confusion-state {victim} follows" ran 15 s after the enemy came, when the confusion had already
+#   ended on both copies. The spell is now cast a third time once the enemy is there, and "follows" is checked while
+#   the buff is still on (ability-buffs ... expect on just before it); the 15 s fight wait comes after.
 H feature confusionhost on
 C feature confusionhost on
 H pick victim 0|any
@@ -40,11 +43,16 @@ H spawn enemy near {victim} dist 5
 wait 3
 retry 20 C spawn-check
 retry 20 H spawn-check
+H ability-use {hosts} cf6c901fb7acc904e85c63b342e9c949 at {victim}
 H unpause
-wait 15
+wait 4
+retry 20 H ability-buffs {victim} cf6c901fb7acc904e85c63b342e9c949 expect on
+H unpause
+retry 20 C confusion-state {victim} follows
 H confusion-state {victim}
 C confusion-state {victim}
-retry 20 C confusion-state {victim} follows
+H unpause
+wait 6
 H last-order {victim} expect host decides
 C last-order {victim}
 expect-instep 30
