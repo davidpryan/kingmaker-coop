@@ -1041,11 +1041,16 @@ namespace KingmakerCoop
 
             if (_session.Mode == SessionMode.Offline) { OfflineGUI(modEntry); return; }
 
+            GUILayout.BeginHorizontal();
             if (GUILayout.Button(_session.Mode == SessionMode.Host ? "Stop hosting" : "Leave", GUILayout.Width(140)))
             {
+                GUILayout.EndHorizontal();
                 _session.Leave(_session.Mode == SessionMode.Host ? "stopped hosting" : "left");
                 return;
             }
+            // #396 (switch "hostturns"): end with one more save handed over to everyone, with who controls whom
+            if (_session.CanHandOver && GUILayout.Button("End session and hand over the save", GUILayout.Width(280))) _session.EndAndHandOver();
+            GUILayout.EndHorizontal();
 
             foreach (string warning in _session.Warnings) GUILayout.Label("WARNING: " + warning);
             if (_session.Mode == SessionMode.Host) JoinAskGUI();   // #49
@@ -1311,6 +1316,7 @@ namespace KingmakerCoop
         {
             if (!string.IsNullOrEmpty(_session.LeaveNotice)) GUILayout.Label(_session.LeaveNotice);
             if (!string.IsNullOrEmpty(_session.RescueNotice)) GUILayout.Label(_session.RescueNotice);   // #24
+            if (!string.IsNullOrEmpty(_session.TurnNotice)) GUILayout.Label(_session.TurnNotice);   // #396
             GUILayout.BeginHorizontal();
             if (_session.CanRejoin && !_session.Rejoining && GUILayout.Button("Rejoin " + (_session.RejoinTarget == "" ? "the host" : _session.RejoinTarget), GUILayout.Width(300)))
                 _session.Rejoin();

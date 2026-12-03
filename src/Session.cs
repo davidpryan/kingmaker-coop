@@ -465,7 +465,7 @@ namespace KingmakerCoop
         {
             Stop();
             DecideReset();   // #433
-            CancelRejoin(); _rejoinFactory = null; RejoinTarget = ""; LeaveNotice = "";
+            CancelRejoin(); _rejoinFactory = null; RejoinTarget = ""; LeaveNotice = ""; TurnNotice = "";   // #396
             _localName = Clean(name);
             LogScrub.Learn(_localName, true);   // #79: about.txt names this copy's own alias
             _net = Blackbox.Wrap(Wrapped(listening), "host", _game, () => _now, BlackboxPlayer);   // thread "blackbox": session recording
@@ -517,7 +517,7 @@ namespace KingmakerCoop
             _rejoinOfId = 0;   // a join the player started is a first join
             _rejoinFactory = reconnect;
             RejoinTarget = target ?? "";
-            LeaveNotice = "";
+            LeaveNotice = ""; TurnNotice = "";   // #396
             BeginJoin(connecting, name, status);
         }
 
@@ -593,6 +593,7 @@ namespace KingmakerCoop
             ReleaseMenuPause("the session ended");   // #251: never left paused for a host that is gone
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
             _byeReason = "";
+            TurnReset();   // #396 (TurnNotice stays: it is the line after the session)
             _heardFrom.Clear(); _connLoading.Clear(); _playerKeys.Clear(); _departed.Clear(); _sharedIdentities.Clear(); _memoryCampaign = null; _memoryText = null; _memoryCheckAt = 0; _helloAt.Clear(); _strangers.Clear(); _closedConns.Clear();
             ResetJoinAsks();   // #49
             _bothTheirs.Clear(); _bothSent = null; _bothCheckAt = 0;   // #394
@@ -820,6 +821,7 @@ namespace KingmakerCoop
             _now += dt;
             LeaveTick(dt);
             if (Mode == SessionMode.Offline || _net == null) return;
+            if (_turnStopDue) { TurnStop(); return; }   // #396
             try { DecideTick(); } catch (Exception ex) { _game.Log("Co-op: host decisions step failed: " + ex.Message); }   // #433
             try { RecoverTick(); } catch (Exception ex) { _game.Log("Co-op: catch-up or ready-save step failed: " + ex.Message); }
             BothSwitchesTick();   // #394
@@ -1898,8 +1900,9 @@ namespace KingmakerCoop
                     if (m.Text == RepairAskTopic) { AnswerRepair(conn, player, m.Values); break; }
                     if (m.Text == RepairDataTopic) break;
                     if (m.Text.StartsWith(RecoverPrefix, StringComparison.Ordinal)) { OnRecoverMessage(m.Text, m.Values, player.Id, conn); break; }
-                    if (m.Text == SaveFailedTopic) { NoteSaveFailed(player, m.Values); break; }
+                    if (m.Text == SaveFailedTopic) { TurnAnswered(player, null); NoteSaveFailed(player, m.Values); break; }
                     if (m.Text == SaveGotTopic) { NoteSaveGot(player, m.Values); break; }   // #332
+                    if (m.Text == Hostturns.KeptTopic) { string kept; TurnAnswered(player, m.Values != null && m.Values.TryGetValue("file", out kept) ? kept ?? "" : ""); break; }   // #396
                     if (m.Text == PartsHaveTopic) { NotePartsHave(player, m.Values); break; }   // #25 step 2
                     if (m.Text == PartsMissTopic) { NotePartsMiss(player, m.Values); break; }   // #25 step 2
                     if (m.Text == SwitchesTopic) { OnBothSwitches(player.Id, player.Name, m.Values); break; }   // #394
@@ -2110,6 +2113,7 @@ namespace KingmakerCoop
                     if (m.Text == TravelTopic) { OnTravelNote(m.Values); break; }   // #187
                     if (m.Text == MixedVersionsTopic) { OnMixedVersions(m.Values); break; }
                     if (m.Text == JoinAskTopic) { OnJoinAsked(m.Values); break; }   // #49
+                    if (m.Text == Hostturns.EndTopic) { if (_welcomed) OnTurnEnd(m.Values); break; }   // #396
                     if (m.Text == SaveNotSentTopic) { OnSaveNotSent(m.Values); break; }   // #398
                     if (m.Text == SwitchesTopic) { if (_welcomed) OnBothSwitches(HostId, "the host", m.Values); break; }   // #394
                     if (m.Text == MarkTopic) { if (_welcomed) OnMarkMessage(m.Values, HostId, _hostConn); break; }   // #260
@@ -2189,6 +2193,7 @@ namespace KingmakerCoop
                         else LastReceivedAsParts = false;
                         if (File.Exists(target)) File.Delete(target);
                         File.Move(temp, target);
+                        if (_turnOffer != null && !_incomingAuto) KeepTurnSave(target);   // #396: the hand-over save, not loaded
                         SaveStoreProblem = null; _saveProblemIsLoad = false; _saveProblemSaid = false;   // #51: stored again, automatic asks may resume
                         DiskNotice = "";   // #398
                         _prevLocal = null; _lootGrace.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
@@ -2445,7 +2450,10 @@ namespace KingmakerCoop
         }
 
         /// <summary>Host only: send this save file to every joined player (or, #37, only to these), who load it automatically.</summary>
-        void SendSaveFile(FileInfo newest, HashSet<int> only = null)
+        void SendSaveFile(FileInfo newest, HashSet<int> only = null) { SendSaveFileAs(newest, only, true); }
+
+        /// <summary>Host: SendSaveFile, with the players' automatic load on or off (#396: the hand-over save is kept, not loaded).</summary>
+        void SendSaveFileAs(FileInfo newest, HashSet<int> only, bool autoLoad)
         {
             try
             {
@@ -2487,7 +2495,7 @@ namespace KingmakerCoop
                 _saveSourcePath = send is FileStream ? newest.FullName : null; _saveSourceStamp = stamp;
                 if (sendSize == 0) CloseSaveSource();
                 DecideEpochForSave(to);   // #433: before the save, on the game lane
-                _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = sendSize, AutoLoad = true }));
+                _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = sendSize, AutoLoad = autoLoad }));
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveEnd }));
                 _game.Log("Sending save '" + newest.Name + "' (" + size + " bytes) to " + to.Count + " player(s)" + (to.Count < _connToPlayer.Count ? " of " + _connToPlayer.Count : ""));
                 if (partsLine != null) _game.Log(partsLine);
@@ -4407,6 +4415,7 @@ namespace KingmakerCoop
         {
             _blockLogged = false;
             if (Mode != SessionMode.Host || !AutoSendSaves || _connToPlayer.Count == 0) return;
+            if (_turnEnd != TurnEndStep.Idle) return;   // #396: the hand-over save is the last one
             _handoffReason = reason;
             if (_handoff == Handoff.Saving) return;
             if (_handoff == Handoff.Idle) _handoffRefusedSince = -1;   // #233: a fresh request, not yet refused
@@ -5917,6 +5926,282 @@ namespace KingmakerCoop
             _game.Log("Co-op: " + LeaveNotice);
         }
 
+        // ---------------------------------------------------------------- #396: taking turns at hosting
+        // The host's "End session and hand over" (switch "hostturns"): one more save, sent to everyone joined with
+        // who-controls-whom and the campaign id (topic turns.end), not loaded there; each joined copy answers turns.kept
+        // with what it did with it; then the host stops as "Stop hosting" does. Rules and lines: src/Hostturns.cs.
+        /// <summary>The line about the last hand-over (both sides): where the save went and how to host next time; "" none.</summary>
+        public string TurnNotice { get; private set; } = "";
+        /// <summary>Client: full path of the last kept hand-over save ("" none), and whether who-controls-whom came with it.</summary>
+        public string TurnKeptPath { get; private set; } = "";
+        public bool TurnMemoryStored { get; private set; }
+        /// <summary>Host: the save file name the last hand-over sent ("" none).</summary>
+        public string TurnSaveName { get; private set; } = "";
+
+        enum TurnEndStep { Idle, Waiting, Saving, Sending }
+        TurnEndStep _turnEnd;
+        double _turnStepAt;
+        readonly Dictionary<int, string> _turnAnswers = new Dictionary<int, string>();   // player id -> kept file, "" not kept, "!" failed
+        readonly Dictionary<int, string> _turnNames = new Dictionary<int, string>();     // player id -> name, for the line after the end
+        Dictionary<string, string> _turnOffer;   // client: the turns.end values until the save is stored
+        string _turnHost = "";
+
+        /// <summary>Host: the hand-over can be offered (switch on, someone joined, not already under way).</summary>
+        public bool CanHandOver { get { return Mode == SessionMode.Host && FeatureSwitches.On(FeatureSwitches.HostTurns) && _connToPlayer.Count > 0 && _turnEnd == TurnEndStep.Idle; } }
+        /// <summary>Host: a hand-over is under way; the session stops when it is done.</summary>
+        public bool HandingOver { get { return _turnEnd != TurnEndStep.Idle; } }
+
+        /// <summary>Host: end the session the turn-taking way. Without the switch or anyone joined it is "Stop hosting".</summary>
+        public void EndAndHandOver()
+        {
+            if (Mode != SessionMode.Host || _turnEnd != TurnEndStep.Idle) return;
+            if (!FeatureSwitches.On(FeatureSwitches.HostTurns) || _connToPlayer.Count == 0) { Leave("stopped hosting"); return; }
+            _turnEnd = TurnEndStep.Waiting; _turnStepAt = _now;
+            _turnAnswers.Clear(); _turnNames.Clear(); TurnSaveName = "";
+            if (_handoff == Handoff.Settling) _handoff = Handoff.Idle;   // the hand-over save replaces a save still due
+            TurnNotice = "Ending the session: saving once more for the others...";
+            _game.Log("Co-op: ending the session with a hand-over to " + _connToPlayer.Count + " player(s) (#396)");
+        }
+
+        void TurnEndTick()
+        {
+            if (_turnEnd == TurnEndStep.Idle || _turnStopDue) return;
+            if (_connToPlayer.Count == 0) { TurnFinish(); return; }
+            double waited = _now - _turnStepAt;
+            double saveLimit = Loads.Scale(Hostturns.SaveSeconds);
+            switch (_turnEnd)
+            {
+                case TurnEndStep.Waiting:
+                    if (_handoff == Handoff.Saving || _saveQueue.Count > 0 || _game.SaveInProgress)
+                    {
+                        if (waited < saveLimit) return;   // a save already being made or sent: after it
+                        TurnSend(null, "a save under way did not finish in time");
+                        return;
+                    }
+                    if (_game.InGame && _game.BeginSave())
+                    {
+                        RecoverSaveStarted();
+                        _turnEnd = TurnEndStep.Saving; _turnStepAt = _now;
+                        _game.Log("Saving for the others: the session ends (hand-over)");
+                        return;
+                    }
+                    TurnSend(null, "the game will not save now (a fight, a conversation, a cutscene or a loading screen)");
+                    return;
+                case TurnEndStep.Saving:
+                    if (_game.SaveInProgress) { if (waited < saveLimit) return; TurnSend(null, "the save did not finish in time"); return; }
+                    RecoverSaveFinished();
+                    string path = null;
+                    var rg = _game as IRecoverGame;
+                    try { path = rg != null ? rg.LastCoopSavePath : null; } catch (Exception) { }
+                    if (string.IsNullOrEmpty(path) || !File.Exists(path)) path = NewestSaveFile();
+                    TurnSend(path, null);
+                    return;
+                case TurnEndStep.Sending:
+                    bool all = _turnNames.Keys.All(id => _turnAnswers.ContainsKey(id) || !_connToPlayer.Values.Any(p => p.Id == id));
+#if COOP_MUT
+                    if (Mut.On("turns_no_wait")) all = true;   // twin: the session stops before the players have the save
+#endif
+                    if (all || waited > Loads.Scale(Hostturns.WaitSeconds)) TurnFinish();
+                    return;
+            }
+        }
+
+        string NewestSaveFile()
+        {
+            var dir = new DirectoryInfo(_game.SaveFolder);
+            FileInfo newest = dir.Exists ? dir.GetFiles("*.zks").Where(f => f.Name != ReceivedSaveFile && !Hostturns.IsKeptFileName(f.Name)).OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault() : null;
+            return newest != null ? newest.FullName : null;
+        }
+
+        /// <summary>Host: who controls whom to hand over: the memory lines, plus the host's own line (what it controls now).</summary>
+        public string TurnMemoryText()
+        {
+            IEnumerable<string> mine = Party.Where(sl => !string.IsNullOrEmpty(sl.UnitId) && OwnerOf(sl.UnitId) == HostId).Select(sl => sl.UnitId);
+            return PartyMemory.Format(Hostturns.WithHost(MemoryMap(), OwnMemoryKey(), mine));
+        }
+
+        void TurnSend(string path, string why)
+        {
+            if (path == null)
+            {
+                string fallback = null;
+                try { path = FallbackSavePath(out fallback); } catch (Exception) { path = null; }
+                if (path != null) _game.Log("Co-op: hand-over: " + why + "; sending " + fallback + " instead");
+            }
+            if (path == null || !File.Exists(path))
+            {
+                TurnNotice = "Could not hand over a save (" + (why ?? "no save file found") + "). The session was ended; send your newest save to the others yourself if one of them hosts next.";
+                _game.Log("Co-op: " + TurnNotice);
+                TurnFinish();
+                return;
+            }
+            string campaign = null;
+            try { campaign = CampaignId != null ? CampaignId() : null; } catch (Exception) { }
+            Dictionary<string, string> values = Hostturns.EndValues(campaign, TurnMemoryText(), _localName, Path.GetFileName(path));
+            foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer.ToList())
+            {
+                _turnNames[kv.Value.Id] = kv.Value.Name;
+                NetSend(kv.Key, Protocol.Encode(new Message { Type = MsgType.Game, Text = Hostturns.EndTopic, Values = values }));
+            }
+            SendSaveFileAs(new FileInfo(path), null, false);
+            if (_saveQueue.Count == 0)
+            {
+                TurnNotice = "Could not hand over the save: " + (SaveNotice ?? "it was not sent") + ". The session was ended.";
+                _game.Log("Co-op: " + TurnNotice);
+                TurnFinish();
+                return;
+            }
+            TurnSaveName = Path.GetFileName(path);
+            _turnEnd = TurnEndStep.Sending; _turnStepAt = _now;
+            TurnNotice = "Handing over the last save to " + string.Join(", ", _turnNames.Values.ToArray()) + "; the session ends when they have it...";
+            if (PartyMemory.FileName(campaign) == null) _game.Log("Co-op: hand-over: the campaign is not known; who controls whom is not handed over");
+        }
+
+        /// <summary>Host: a player answered the hand-over (null: their copy could not store the save).</summary>
+        void TurnAnswered(PlayerInfo player, string keptFile)
+        {
+            if (_turnEnd != TurnEndStep.Sending || player == null) return;
+            _turnAnswers[player.Id] = keptFile == null ? "!" : keptFile;
+        }
+
+        bool _turnStopDue;
+
+        /// <summary>Host: the hand-over is over; the session stops at the start of the next frame (not inside a tick).</summary>
+        void TurnFinish() { _turnStopDue = true; }
+
+        void TurnStop()
+        {
+            _turnStopDue = false;
+            bool sent = TurnSaveName != "";
+            var answers = _turnNames.Select(kv => { string f; return new KeyValuePair<string, string>(kv.Value, _turnAnswers.TryGetValue(kv.Key, out f) ? f : null); }).ToList();
+            _turnEnd = TurnEndStep.Idle;
+            string line = sent ? Hostturns.HostDoneLine(TurnSaveName, answers) : TurnNotice;
+            Leave("ended the session and handed over the save");
+            TurnNotice = line;
+            if (sent) _game.Log("Co-op: " + line);
+        }
+
+        /// <summary>StopFor: a hand-over under way is dropped (the notice stays).</summary>
+        void TurnReset()
+        {
+            _turnEnd = TurnEndStep.Idle; _turnOffer = null; _turnStopDue = false;
+            _turnAnswers.Clear(); _turnNames.Clear();
+        }
+
+        /// <summary>Client: the host ends the session; the next save is the hand-over. Who controls whom is stored now.</summary>
+        void OnTurnEnd(Dictionary<string, string> values)
+        {
+            _turnOffer = values ?? new Dictionary<string, string>();
+            TurnKeptPath = ""; TurnMemoryStored = false;
+            string campaign, memory, host;
+            bool known = Hostturns.ReadEnd(values, out campaign, out memory, out host);
+            _turnHost = Clean(host);
+            TurnNotice = (_turnHost == "" ? "The host" : _turnHost) + " is ending the session and sending you the last save...";
+            if (!FeatureSwitches.On(FeatureSwitches.HostTurns))
+            {
+                _game.Log("Co-op: the host is ending the session with a hand-over; 'Taking turns at hosting' is off here, so nothing is kept beyond the received save");
+                return;
+            }
+            if (!known || PartyMemoryFolder == null) { _game.Log("Co-op: hand-over: no campaign id or no folder for who controls whom; not stored"); return; }
+            try
+            {
+                Dictionary<string, List<string>> map = PartyMemory.Parse(memory);
+                SafeFile.Write(Path.Combine(PartyMemoryFolder, PartyMemory.FileName(campaign)), PartyMemory.Format(map));   // #395
+                TurnMemoryStored = true;
+                _game.Log("Co-op: hand-over: who controls whom stored for this campaign (" + map.Count + " player(s)), for hosting it later");
+            }
+            catch (Exception ex) { _game.Log("Co-op: hand-over: could not store who controls whom: " + ex.Message); }
+        }
+
+        /// <summary>Test bot (#396): the newest kept hand-over save in this copy's saves folder (null none).</summary>
+        public string NewestKeptSave()
+        {
+            var dir = new DirectoryInfo(_game.SaveFolder);
+            FileInfo f = dir.Exists ? dir.GetFiles(Hostturns.FilePrefix + "*.zks").Where(x => Hostturns.IsKeptFileName(x.Name)).OrderByDescending(x => x.LastWriteTimeUtc).FirstOrDefault() : null;
+            return f != null ? f.FullName : null;
+        }
+
+        Dictionary<string, List<string>> StoredMemory(out string campaign)
+        {
+            campaign = null;
+            try { campaign = CampaignId != null ? CampaignId() : null; } catch (Exception) { }
+            string name = PartyMemory.FileName(campaign);
+            if (name == null || PartyMemoryFolder == null) return null;
+            string text = SafeFile.Read(Path.Combine(PartyMemoryFolder, name));
+            return text == null ? null : PartyMemory.Parse(text);
+        }
+
+        /// <summary>Test bot "turn-check" (#396), either copy: a kept hand-over save and who controls whom for this campaign are here.</summary>
+        public string TurnCheckReport()
+        {
+            string kept = NewestKeptSave();
+            string campaign;
+            Dictionary<string, List<string>> mem = StoredMemory(out campaign);
+            string memText = mem == null ? "no who-controls-whom file for this campaign" : "who controls whom for " + mem.Count + " player(s) (" + string.Join(", ", mem.Select(kv => kv.Value.Count + (kv.Key == OwnMemoryKey() ? " for this copy" : "")).ToArray()) + ")";
+            if (kept == null) return "fail: no kept hand-over save in the saves folder; " + memText;
+            return (mem != null && mem.Count > 0 ? "ok: " : "fail: ") + "kept save '" + Path.GetFileName(kept) + "' (" + new FileInfo(kept).Length / 1024 + " KB); " + memText;
+        }
+
+        /// <summary>Test bot "turn-load" (#396), host: load the newest kept hand-over save (the turn's new host starts from it).</summary>
+        public string TurnLoadKept()
+        {
+            if (Mode != SessionMode.Host) return "skip: only the host loads the kept save";
+            string kept = NewestKeptSave();
+            if (kept == null) return "fail: no kept hand-over save in the saves folder";
+            return _game.LoadSave(kept) ? "ok: loading '" + Path.GetFileName(kept) + "'" : "fail: the game would not load '" + Path.GetFileName(kept) + "'";
+        }
+
+        /// <summary>Test bot "turn-owners" (#396), host: every joined player controls the party members their stored line names.</summary>
+        public string TurnOwnersCheck()
+        {
+            if (Mode != SessionMode.Host) return "skip: the host checks who controls whom";
+            string campaign;
+            Dictionary<string, List<string>> mem = StoredMemory(out campaign);
+            if (mem == null) return "fail: no who-controls-whom file for this campaign";
+            var parts = new List<string>();
+            bool ok = true; int matched = 0;
+            foreach (PlayerInfo p in Players.Where(x => x.Id != HostId))
+            {
+                string identity; List<string> units;
+                if (!_playerKeys.TryGetValue(p.Id, out identity) || !mem.TryGetValue(MemoryKey(identity), out units)) { parts.Add(p.Name + ": no stored line"); continue; }
+                List<string> inParty = units.Where(u => Party.Any(sl => sl.UnitId == u)).ToList();
+                int theirs = inParty.Count(u => OwnerOf(u) == p.Id);
+                matched++;
+                if (theirs != inParty.Count) ok = false;
+                parts.Add(p.Name + ": " + theirs + "/" + inParty.Count + " as stored (" + UnitNames(inParty) + ")");
+            }
+            if (matched == 0) return "fail: no joined player has a stored line; " + string.Join("; ", parts.ToArray());
+            return (ok ? "ok: " : "fail: ") + string.Join("; ", parts.ToArray());
+        }
+
+        /// <summary>Client: the hand-over save is stored as the received save; keep a copy of its own (switch on) and answer.</summary>
+        void KeepTurnSave(string received)
+        {
+            _turnOffer = null;
+            string kept = "", why = null;
+            if (!FeatureSwitches.On(FeatureSwitches.HostTurns)) why = Hostturns.SwitchOffWhy;
+            else
+            {
+                try
+                {
+                    string folder = Path.GetDirectoryName(received);
+                    string name = Hostturns.KeptFileName(DateTime.Now, n => File.Exists(Path.Combine(folder, n)) || File.Exists(SafeFile.TempPath(Path.Combine(folder, n))));
+                    long size = new FileInfo(received).Length;
+                    if (FeatureSwitches.On(FeatureSwitches.DiskRoom) && Saveroom.TooLittle(FreeMb(), size)) why = "not enough disk space for a copy of your own";
+                    else
+                    {
+                        string path = Path.Combine(folder, name);
+                        SafeFile.Copy(received, path);
+                        kept = name; TurnKeptPath = path;
+                    }
+                }
+                catch (Exception ex) { why = "could not copy it: " + ex.Message; }
+            }
+            TurnNotice = kept != "" ? Hostturns.ClientKeptLine(kept, _turnHost, TurnMemoryStored) : Hostturns.ClientNotKeptLine(ReceivedSaveFile, _turnHost, why);
+            _game.Log("Co-op: " + TurnNotice);
+            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = Hostturns.KeptTopic, Values = new Dictionary<string, string> { { "file", kept } } }));
+        }
+
         // ---------------------------------------------------------------- #21: who controls whom, remembered per campaign
         /// <summary>Host: the folder for party-&lt;campaign&gt;.txt (the mod's own folder), or null: nothing is remembered across sessions.</summary>
         public string PartyMemoryFolder;
@@ -5947,6 +6232,7 @@ namespace KingmakerCoop
                     _memoryCampaign = id;
                     _memoryText = SafeFile.Read(path) ?? "";   // #395: the backup when a swap stopped half-way
                     Dictionary<string, List<string>> stored = PartyMemory.Parse(_memoryText);
+                    stored.Remove(OwnMemoryKey());   // #396: a handed-over file has a line for this player, who hosts now: theirs anyway
                     foreach (KeyValuePair<string, List<string>> kv in stored)
                         if (!_departed.ContainsKey(kv.Key) && _departed.Count < MaxRemembered && !_sharedIdentities.Contains(kv.Key)) _departed[kv.Key] = kv.Value;
                     if (stored.Count > 0) _game.Log("Co-op: remembered characters for " + stored.Count + " player(s) of this campaign");
@@ -5964,20 +6250,7 @@ namespace KingmakerCoop
                         if (!_owners.Values.Contains(p.Id)) GiveBackCharacters(p, identity);
                     }
                 }
-                var map = new Dictionary<string, List<string>>();
-                foreach (KeyValuePair<int, string> kv in _playerKeys)
-                {
-                    string kept = MemoryKey(kv.Value);   // #390
-                    if (_sharedIdentities.Contains(kept)) continue;
-                    List<string> units = _owners.Where(o => o.Value == kv.Key).Select(o => o.Key).ToList();
-                    List<string> away, other;
-                    if (_departed.TryGetValue(kept, out away)) units = units.Union(away).ToList();
-                    if (map.TryGetValue(kept, out other)) units = other.Union(units).ToList();   // one account on two copies
-                    if (units.Count > 0) map[kept] = units;
-                }
-                foreach (KeyValuePair<string, List<string>> kv in _departed)
-                    if (!map.ContainsKey(kv.Key) && kv.Value.Count > 0 && !_sharedIdentities.Contains(kv.Key)) map[kv.Key] = kv.Value;
-                string text = PartyMemory.Format(map);
+                string text = PartyMemory.Format(MemoryMap());
                 if (text == _memoryText) return;
                 SafeFile.Write(path, text);   // #395: never emptied by a crash or a full disk mid-write
                 _memoryText = text;
@@ -5988,6 +6261,29 @@ namespace KingmakerCoop
                 _game.Log("Co-op: could not read or write who controls whom for this campaign: " + ex.Message);
             }
         }
+
+        /// <summary>Host: who controls whom as party memory keeps it: joined players by their memory key, and the players
+        /// who left this session or an earlier one (#21). The host itself has no line here (see TurnMemory, #396).</summary>
+        Dictionary<string, List<string>> MemoryMap()
+        {
+            var map = new Dictionary<string, List<string>>();
+            foreach (KeyValuePair<int, string> kv in _playerKeys)
+            {
+                string kept = MemoryKey(kv.Value);   // #390
+                if (_sharedIdentities.Contains(kept)) continue;
+                List<string> units = _owners.Where(o => o.Value == kv.Key).Select(o => o.Key).ToList();
+                List<string> away, other;
+                if (_departed.TryGetValue(kept, out away)) units = units.Union(away).ToList();
+                if (map.TryGetValue(kept, out other)) units = other.Union(units).ToList();   // one account on two copies
+                if (units.Count > 0) map[kept] = units;
+            }
+            foreach (KeyValuePair<string, List<string>> kv in _departed)
+                if (!map.ContainsKey(kv.Key) && kv.Value.Count > 0 && !_sharedIdentities.Contains(kv.Key)) map[kv.Key] = kv.Value;
+            return map;
+        }
+
+        /// <summary>#396: this copy's own memory key, as a host that this copy joins would know it (the Steam id, or the name).</summary>
+        string OwnMemoryKey() { return MemoryKey(Identity(PlayerKey, _localName)); }
 
         /// <summary>Host (#158): the campaign changed inside one hosting session. What was remembered belongs to the other
         /// campaign's file (which already holds it) and must not reach this one's: players who left are forgotten here, and
@@ -6615,7 +6911,7 @@ namespace KingmakerCoop
 
         void RecoverTick()
         {
-            if (Mode == SessionMode.Host) { HostReadySaveTick(); PartyMemoryTick(); return; }
+            if (Mode == SessionMode.Host) { HostReadySaveTick(); PartyMemoryTick(); TurnEndTick(); return; }
             if (Mode != SessionMode.Client || !_welcomed) return;
             if (!_game.InGame)
             {
@@ -9196,6 +9492,8 @@ namespace KingmakerCoop
         public const string KingdomHold = "kingdomhold";
         /// <summary>Thread "partymemory" (#21): who controls which character is remembered per campaign across host restarts.</summary>
         public const string PartyMemory = "partymemory";
+        /// <summary>#396: taking turns at hosting: the host hands over its last save and who controls whom at the end.</summary>
+        public const string HostTurns = "hostturns";
         /// <summary>Thread "castcheck" (#89, step 1 of #18): compare spell slots, ability uses and known spells (report only).</summary>
         public const string CastCheck = "castcheck";
         /// <summary>Thread "combatcheck" (step 1 of #368, #324, #216): compare area effects, party buffs' ends and casters, and stealth (report only).</summary>
@@ -9445,6 +9743,7 @@ namespace KingmakerCoop
             O(SnapDelta, "Send only what changed in snapshots", "both", "the host sends each player only the units that changed since the last snapshot that player's copy confirmed, with a whole snapshot on join, after a load, when a confirmation is missing and every 10 s; your copy rebuilds the whole list from it, so what it corrects is the same; far fewer bytes in big fights; needs it on on both copies (with it off on either, whole snapshots as before); never run in the game yet"),
             O(BuffEnds, "Buffs end when the host's do", "client", "a buff that the host's character and yours both have (a spell each copy cast itself, a rolled duration such as 2d4 rounds) is set to end when the host's ends, once the two have been more than a round apart in two corrections in a row; so it no longer ends early here and comes back with the wrong caster, or lingers here until the host's corrections take it away; off: each copy keeps its own end as before; never run in the game yet"),
             O(AreaHost, "Host rolls area spells' spell resistance", "both", "when a creature with spell resistance walks into a lingering area spell (Web, Stinking Cloud, Cloudkill, an enemy's aura), whether the spell gets through is rolled by the host's game alone and sent; your copy keeps the creature outside the area for up to 1.5 s until the host's result is there and then uses it for the rest of that spell, so the same creatures are caught on every copy (rolls its own, logged, when nothing comes in time); needs it on on both copies; off: each copy rolls its own; never run in the game yet").MustMatch(),
+            O(HostTurns, "Taking turns at hosting", "both", "host: an 'End session and hand over' button saves once more and sends that save, with who controls whom, to everyone joined before the session ends; your copy: keeps such a save as a file of its own in your saves folder ('Coop handed over <date> <time>.zks', never replaced or removed by the mod) and who controls whom in the mod's folder, so when you host from that save the others get their characters back; off: the button is not offered, and a handed-over save is only the received save that the next one replaces; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         /// <summary>Switch names given twice in the lists above (a merge that doubled an entry): the first entry is kept and

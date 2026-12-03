@@ -51,6 +51,40 @@ namespace KingmakerCoop
             File.Move(tmp, path);
         }
 
+        /// <summary>
+        /// #396: copies a file (a save kept for taking turns at hosting) to a path that must not exist yet: first to
+        /// path.tmp, checked for its length, then moved into place. A copy cut short (a full disk) leaves nothing behind
+        /// and the exception goes to the caller; an existing file at path is never written over.
+        /// </summary>
+        public static void Copy(string source, string path)
+        {
+            if (File.Exists(path)) throw new IOException(Path.GetFileName(path) + " is there already");
+            string tmp = TempPath(path);
+            long want = new FileInfo(source).Length;
+            try
+            {
+                using (var from = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (Stream to = Open(tmp))
+                {
+                    var buffer = new byte[81920];
+                    int n;
+                    while ((n = from.Read(buffer, 0, buffer.Length)) > 0) to.Write(buffer, 0, n);
+                    to.Flush();
+                }
+                long got = new FileInfo(tmp).Length;
+#if COOP_MUT
+                if (Mut.On("safecopy_short_kept")) got = want;   // twin: a copy cut short is moved into place
+#endif
+                if (got != want) throw new IOException("the copy of " + Path.GetFileName(source) + " came out " + got + " of " + want + " bytes");
+            }
+            catch (Exception)
+            {
+                TryDelete(tmp);
+                throw;
+            }
+            File.Move(tmp, path);
+        }
+
         /// <summary>The file's text, or null when there is none. When the file is missing while its temporary file is
         /// there (a swap that stopped between removing the old file and moving the new one in), the backup's text. A file
         /// the player deleted (no temporary file) stays deleted: "delete it to have the defaults" keeps working. An empty

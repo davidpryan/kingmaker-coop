@@ -143,6 +143,28 @@ sent at once.
 - When a player comes back, they get their characters back. Not after the host stopped hosting or restarted the
   game: then the host hands the characters out again.
 
+## Taking turns at hosting
+
+Two of you can take turns: one evening one hosts, next time the other. Built (issue #396), not yet seen in
+the game; it is behind the switch **Taking turns at hosting** (Features), off by default. Both of you turn it on.
+
+1. **Ending (the host):** press **End session and hand over the save** instead of **Stop hosting**, at a quiet moment
+   (no fight, conversation or cutscene). The host's game saves once more and sends that save, with who controls
+   whom, to everyone joined; the session ends when each has it. If the game will not save just then, the newest
+   save there is goes instead, and the log says so.
+2. **What player 2 gets:** the save is kept in your normal saves folder as `Coop handed over <date> <time>.zks`. It is
+   yours: the next save you receive does not replace it and the mod never removes it. (`Coop sync from host.zks` is
+   only the last received save and is replaced every time.) Who controls whom is stored in the mod's folder. The
+   mod window says where the save went.
+3. **Next time (player 2 hosts):** Load Game, load that save, then Host. When the old host joins, they get back the
+   characters they controlled; you keep yours. Players are recognised by their Steam account (without Steam, by
+   the name you join with: keep using the same one).
+4. **The other way back:** when the new host ends with the hand-over in turn, the first host gets a kept save the
+   same way. Do not host from your own older saves after someone else has hosted: load the newest one handed to you.
+
+With the switch off on your copy, a hand-over still arrives, but only as `Coop sync from host.zks`; load it before
+you join anyone again if you want to host from it.
+
 ## Reporting problems
 
 Press **Save my logs** in the mod window. It makes a zip in `Mods/KingmakerCoop/logs/` (game log, mod manager log

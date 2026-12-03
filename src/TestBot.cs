@@ -106,6 +106,9 @@ namespace KingmakerCoop
         readonly Dictionary<string, string> _skipScenarios = new Dictionary<string, string>();   // scenario -> why the rest of it is skipped
         float _phaseSince, _nextAt, _replyDeadline, _lastNudge, _lastInGame, _busySince, _quietSince, _rejoinAt;
         string _rejoinStep, _seenRun;
+        // #396 "H turn-end": the host ends the session with a hand-over, then hosts again; the client waits for the end,
+        // notes what it kept, and rejoins (its answer comes once it is back).
+        int _turnEndStep = -1; bool _turnRehosted, _turnAwait; float _turnSince; string _turnSeen, _turnKept;
         float _seenRunAt;
         bool _waitingReply, _loadAsked, _clientAnnounced;
         int _checkStep = -1;
@@ -275,7 +278,7 @@ namespace KingmakerCoop
             ExpandScript(body.Length > 0 || soak ? body : DefaultScript.Split('\n'));
             if (soak) SoakAppend(SoakGenerator.Preamble());
             _scenarioOrder.Clear(); _scenarioCounts.Clear(); _marks.Clear(); _markScenario = null; _finishing = false; _lastH = null; _lastC = null; _vars.Clear();
-            _hostCopy = null; _clientCopy = null; _ownersAtStart = null;
+            _hostCopy = null; _clientCopy = null; _ownersAtStart = null; _turnEndStep = -1; _turnAwait = false; _turnSeen = null;   // #396
             _step = 0; _passed = 0; _failed = 0; _skipped = 0; _skipScenarios.Clear(); _results.Clear(); _waitingReply = false; _loadAsked = false; _clientAnnounced = false; _checkStep = -1;
             SteamModeForRun();   // Steam or TCP (autotest/steam.txt); a session of the other kind is left first
 
@@ -404,6 +407,15 @@ namespace KingmakerCoop
             if (_soakPlan != null && !SoakHostTick()) return;   // thread "soak": samples, stop checks
             if (_waitingReply)
             {
+                if (_turnEndStep == _step && !_turnRehosted && _session.Mode == SessionMode.Offline)
+                {
+                    // #396: the hand-over is over; record the host's line and host again for the client to come back to
+                    _turnRehosted = true;
+                    Record(_session.TurnSaveName != "", "turn-end (host) -> " + (_session.TurnSaveName != "" ? "ok: " : "fail: ") + _session.TurnNotice);
+                    if (_steamKind != null) Steam.Host(_session, HostBotName, _steamKind == "public");
+                    else _session.StartHost(Port, HostBotName);
+                    Say("hosting again after the hand-over (" + (_clock - _turnSince).ToString("0") + " s)");
+                }
                 while (_inbox.Count > 0)
                 {
                     string[] p = _inbox.Dequeue().Value.Split(new[] { '|' }, 4);
@@ -577,6 +589,15 @@ namespace KingmakerCoop
                 _session.SendDigestNow(); _lastNudge = _clock;
                 _session.SendBot("check|" + _step + "|" + limit.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 _waitingReply = true; _replyDeadline = _clock + limit + 10;
+            }
+            else if (w[0] == "H" && w.Length > 1 && w[1] == "turn-end")
+            {
+                if (!_session.CanHandOver) { Record(false, line + " -> fail: no hand-over possible (switch hostturns off on the host, or nobody joined)"); _step++; return; }
+                _session.SendBot("do|" + _step + "|turn-await");   // the client waits for the end, then rejoins and answers
+                _session.EndAndHandOver();
+                _turnEndStep = _step; _turnRehosted = false; _turnSince = _clock;
+                _waitingReply = true; _replyDeadline = _clock + HoldLimit(600);
+                Say("step " + _step + ": ending the session with a hand-over");
             }
             else if (w[0] == "C" && w.Length > 1)
             {
@@ -936,12 +957,27 @@ namespace KingmakerCoop
             if (_soakPlan != null) SoakClientTick();   // thread "soak": samples and stop checks for the host
             if (_rejoinStep != null)
             {
+                if (_turnAwait)
+                {
+                    if (_session.Mode != SessionMode.Offline)
+                    {
+                        if (_clock - _turnSince > HoldLimit(600)) { Say("the host did not end the session in " + HoldLimit(600).ToString("0") + " s"); _turnAwait = false; _rejoinStep = null; Finish(false); }
+                        return;
+                    }
+                    _turnAwait = false; _turnSeen = _session.TurnNotice; _turnKept = _session.TurnKeptPath;   // before Join clears the line
+                    Say("the host ended the session: " + _turnSeen);
+                    _rejoinAt = _clock + 5; _phaseSince = _clock + 65; _nextAt = _clock + 5;
+                    return;
+                }
                 if (_clock < _rejoinAt) return;
                 // (a dropped connection reconnects by itself: Rejoining; joining anew then would cut that short)
                 if (_session.Mode == SessionMode.Offline && !_session.Rejoining && _clock >= _nextAt) _nextAt = _clock + (ClientJoinNow() ? JoinEvery : 2);
                 if (_session.Mode == SessionMode.Client && _session.Welcomed && _game.InGame && !_session.AreaMismatch)
                 {
-                    _session.SendBot("done|" + _rejoinStep + "|ok: left and rejoined");
+                    string answer = "ok: left and rejoined";
+                    if (_turnSeen != null) answer = (!string.IsNullOrEmpty(_turnKept) ? "ok: kept '" + Path.GetFileName(_turnKept) + "'; " : "fail: no hand-over save kept; ") + _turnSeen;   // #396
+                    _turnSeen = null; _turnKept = null;
+                    _session.SendBot("done|" + _rejoinStep + "|" + answer);
                     Say("step " + _rejoinStep + ": rejoined");
                     _rejoinStep = null; _phaseSince = _clock;
                 }
@@ -979,6 +1015,14 @@ namespace KingmakerCoop
                     bool dropped = _session.DropConnectionForTest();
                     Say("step " + p[1] + ": dropping the connection (" + (dropped ? "closed" : "nothing to close") + "); waiting to be back");
                     _rejoinStep = p[1]; _rejoinAt = _clock + 1; _phaseSince = _clock + 61; _nextAt = _clock + 30;
+                    return;
+                }
+                if (p[0] == "do" && p[2].StartsWith("turn-await"))
+                {
+                    // #396: the host ends the session with a hand-over; wait for that end, then rejoin and answer
+                    Say("step " + p[1] + ": waiting for the host's hand-over and the end of the session");
+                    _turnAwait = true; _turnSince = _clock; _turnSeen = null; _turnKept = null;
+                    _rejoinStep = p[1]; _rejoinAt = _clock; _phaseSince = _clock + 600;
                     return;
                 }
                 if (p[0] == "do" && p[2].StartsWith("rejoin"))
@@ -1032,6 +1076,7 @@ namespace KingmakerCoop
             { string feature = FeatureAction(w, session); if (feature != null) return feature; }   // thread "switches"
             { string parts = SavePartsAction(w, session); if (parts != null) return parts; }   // #25
             if (w != null && w.Length > 0 && w[0] == "decisions") return "ok: " + session.DecisionsReport(w.Length > 1 ? w[1] : null);   // #433: the host decision channel's counters
+            { string turn = TurnAction(w, session); if (turn != null) return turn; }   // #396
             if (w == null || w.Length == 0 || w[0] != "phase") return null;
             string summary = session.PhaseSummary();
             if (w.Length < 2) return "ok: " + summary;
@@ -1045,6 +1090,22 @@ namespace KingmakerCoop
             }
             else ok = session.Phase == want;
             return (ok ? "ok: " : "fail: expected " + want + "; ") + summary;
+        }
+
+        /// <summary>
+        /// Bot actions of #396 (taking turns at hosting), on either copy: "turn-check" (a kept hand-over save and who
+        /// controls whom for this campaign are on this copy), "turn-load" (host: load the newest kept save),
+        /// "turn-owners" (host: every joined player controls what their stored line names). "H turn-end" is handled
+        /// by the host's steps themselves. Null for any other action.
+        /// </summary>
+        public static string TurnAction(string[] w, Session session)
+        {
+            if (w == null || w.Length == 0) return null;
+            if (w[0] == "turn-check") return session.TurnCheckReport();
+            if (w[0] == "turn-load") return session.TurnLoadKept();
+            if (w[0] == "turn-owners") return session.TurnOwnersCheck();
+            if (w[0] == "turn-end") return "fail: turn-end is a host step of its own: write 'H turn-end'";   // handled in HostSteps
+            return null;
         }
 
         /// <summary>

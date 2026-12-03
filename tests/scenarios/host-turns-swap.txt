@@ -1,0 +1,16 @@
+# Scenario: host-turns-swap (issue #396) - taking turns at hosting, part 2: the other copy hosts from the kept save.
+# features: hostturns
+# Needs: host-turns run just before, then host.txt naming the copy that was the CLIENT there (so it hosts now); both
+#   copies signed in to Steam (see host-turns). The new host starts from the hand-over save it kept.
+# Passing: every step PASS. "H turn-check" finds the kept save and who controls whom; after "H turn-load" the new
+#   host loads that save and the other copy gets it; "H turn-owners" says the joined copy (the old host) controls
+#   every party member it controlled when it ended the session (n/n as stored). On the new host's screen, at the
+#   join: "<name> is back: ... are theirs again."
+# Afterwards the old host controls most of the party on this copy; to go back, run host-turns again (this copy ends
+#   with a hand-over) and host-turns-swap with host.txt naming the first copy, or reassign in the mod window.
+H feature hostturns on
+H turn-check
+H turn-load
+wait 30
+expect-instep 120
+H turn-owners
