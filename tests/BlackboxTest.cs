@@ -146,7 +146,15 @@ static class BlackboxTest
         string infoText = string.Join(" | ", info.ToArray());
         Check(info.Any(l => l.StartsWith("received while not in a game: ") && l.Contains(" message(s)")) && info.Contains("  Command 2 (saving)") && !info.Any(l => l.Contains("leave.alive") || l.Contains("Snapshot")), "#56: info counts what was received while not in a game, by kind and cause (" + infoText + ")");
         Check(info.Any(l => l.StartsWith("frames: ") && l.Contains("mean 50 ms") && l.Contains("0 at the 1 s cap")), "#56: info sums up the recorded frame times (" + infoText + ")");
-        Check(GameTrack.InfoLines(cr).Contains("received while not in a game: nothing (periodic messages not counted)"), "#56: nothing of the kind on the client");
+        Check(GameTrack.InfoLines(cr).Contains("received while not in a game: nothing (periodic messages and status lines not counted)"), "#56: nothing of the kind on the client");
+        Check(GameTrack.IsStatus("Game recover.light") && GameTrack.IsStatus("Game party.xp") && GameTrack.IsStatus("Game " + Session.ClockTopic)
+            && !GameTrack.IsStatus("Command") && !GameTrack.IsStatus("Game item.use") && !GameTrack.IsStatus("Game levelup") && !GameTrack.IsStatus("Game recover.ask")
+            && !GameTrack.StatusTopics.Any(t => t.EndsWith(".ask") || t.EndsWith(".answer") || t.EndsWith(".pack")),
+            "#329 item 3: low-rate status lines (recover.light, party.xp, log.clock ...) have their own list; orders and requests are never in it");
+        var stat = new Dictionary<string, int>();
+        var orders = GameTrack.ReceivedOutOfGame(hr, stat);
+        Check(orders.ContainsKey("Command (saving)") || orders.Keys.Any(k => k.StartsWith("Command")), "#329 item 3: orders received while not in a game are still counted with the status lines split off (" + string.Join(", ", orders.Keys.ToArray()) + ")");
+        Check(!orders.Keys.Any(k => GameTrack.IsStatus(k.Substring(0, k.LastIndexOf(" (", StringComparison.Ordinal)))), "#329 item 3: no status line among the orders and requests");
         var quiet = BlackboxTimeline.Lines(hr, new TimelineFilter { Quiet = true });
         var full = BlackboxTimeline.Lines(hr);
         Check(quiet.Any(l => l.Contains("game: not in a game (saving)")) && quiet.Any(l => l.Contains("game: in Oleg")) && quiet.Any(l => l.Contains("game: in Oleg (conversation or cutscene)")) && quiet.Any(l => l.Contains("game: in Camp")),

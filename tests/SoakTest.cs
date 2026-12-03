@@ -68,6 +68,9 @@ static class SoakTest
             && p.DisconnectEveryMinutes == 45 && p.Radius == 8 && p.Parts && p.Weights["walk.client"] == 30 && p.Weights["rest"] == 0, "a full soak line is read (" + (err ?? (p != null ? p.Describe() : "")) + ")");
         SoakPlan q = SoakPlan.Parse("soak: 10", null, out err);
         Check(q != null && q.Minutes == 10 && q.LagEveryMinutes == 0 && q.DisconnectEveryMinutes == 0 && !q.Parts && q.Seed == 1, "a bare 'soak: 10' runs ten minutes with no chaos");
+        Check(!q.Packets && !q.Describe().Contains("packets"), "#329 item 8: by default the soak loses whole messages, as earlier runs did");
+        SoakPlan pk = SoakPlan.Parse("soak: 10 lag-every 1 packets", null, out err);
+        Check(pk != null && pk.Packets && pk.Describe().Contains("packets"), "#329 item 8: 'packets' makes the soak's loss hit each Steam-sized packet (" + (err ?? pk.Describe()) + ")");
         Check(SoakPlan.Parse("soak: lots", null, out err) == null && err.Contains("minutes"), "minutes are required (" + err + ")");
         Check(SoakPlan.Parse("soak: 5 colour red", null, out err) == null && err.Contains("unknown soak option"), "an unknown option is refused (" + err + ")");
         Check(SoakPlan.Parse("soak: 5 profiles 100/x", null, out err) == null && err.Contains("profiles"), "a bad profile is refused (" + err + ")");
@@ -338,13 +341,14 @@ static class SoakTest
         var b1 = new TestBot(folder, null, s1, g1, 601);
         var b2 = new TestBot(folder, null, s2, g2, 602);
         int lagSeen1 = 0, lagSeen2 = 0;   // ticks during which each session ran over the simulated network
+        int packetLoss = 0;   // #329 item 8: ticks with per-packet loss (none without "packets")
         Func<string> resultOf = () => Directory.GetFiles(auto, "result-soak-*.txt").FirstOrDefault();
         Action<double, Func<bool>> runUntil = (seconds, stop) =>
         {
             for (double t = 0; t < seconds && !stop(); t += 0.25)
             {
                 s1.Update(0.25f); s2.Update(0.25f); b1.Tick(0.25f); b2.Tick(0.25f); TW.Nap(4);
-                if (s1.Net is LagTransport) lagSeen1++;
+                if (s1.Net is LagTransport) { lagSeen1++; if (((LagTransport)s1.Net).PacketBytes != 0) packetLoss++; }
                 if (s2.Net is LagTransport) lagSeen2++;
             }
         };
@@ -377,6 +381,7 @@ static class SoakTest
             Check(prog.Any(l => l.StartsWith("SOAK-NOTE") && l.Contains("chaos.lag soak-lag 4 1 0")) && prog.Any(l => l.StartsWith("SOAK-NOTE") && l.Contains("chaos.drop soak-drop")), "lag changes and the forced disconnect are noted");
             Check(r.Any(l => l.StartsWith("SOAK action chaos.lag ok=") && !l.Contains("ok=0 ")) && r.Any(l => l.StartsWith("SOAK action chaos.drop ok=") && !l.Contains("ok=0 ") && l.EndsWith("failed=0")) && r.Any(l => l.StartsWith("SOAK action walk.client ok=")), "lag changes worked on both copies, the client came back after the drop, actions are counted per kind (" + string.Join(" | ", r.Where(l => l.StartsWith("SOAK action")).ToArray()) + ")");
             Check(lagSeen1 > 0 && lagSeen2 > 0, "the soak put a simulated network under both sessions while it ran (" + lagSeen1 + " / " + lagSeen2 + " ticks)");
+            Check(packetLoss == 0, "#329 item 8: without 'packets' the soak's network loses whole messages (comparable with earlier runs)");
             Check(r.Any(l => l.StartsWith("SOAK host rtt_ms")) && r.Any(l => l.StartsWith("SOAK client mem.gc_mb first=")) && r.Any(l => l.StartsWith("SOAK host frame_ms")) && r.Any(l => l.StartsWith("METRICS run host")), "the result has round trips, memory, frames and the usual metrics");
             Check(r.Any(l => l.StartsWith("SOAK host mem.gc_floor_mb first=")) && r.Any(l => l.StartsWith("SOAK host mod_ms avg=")) && r.Any(l => l.StartsWith("SOAK client mod_ms avg=")) && r.Any(l => l.StartsWith("SOAK host collections total="))
                 && r.Any(l => l.StartsWith("SOAK host traffic sent_kb=") && !l.Contains("sent_kb=0 ")) && r.Any(l => l.StartsWith("SOAK host tables entries first=")),

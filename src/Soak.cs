@@ -58,7 +58,7 @@ namespace KingmakerCoop
 
     /// <summary>
     /// What a soak does. run.txt: "soak: &lt;minutes&gt; [seed &lt;n&gt;] [lag-every &lt;min&gt;] [profiles a/b/c,a/b/c...]
-    /// [disconnect-every &lt;min&gt;] [radius &lt;m&gt;] [parts] [&lt;kind&gt;=&lt;weight&gt; ...]". The same options may follow a '#'
+    /// [disconnect-every &lt;min&gt;] [radius &lt;m&gt;] [parts] [packets] [&lt;kind&gt;=&lt;weight&gt; ...]". The same options may follow a '#'
     /// in autotest/lag.txt as "# soak: lag-every 20 profiles ..." (the soak line wins where both say something).
     /// </summary>
     public sealed class SoakPlan
@@ -71,6 +71,9 @@ namespace KingmakerCoop
         public double DisconnectEveryMinutes;   // 0 = no forced disconnects
         public double Radius = 6;               // metres a walk goes from where the soak started
         public bool Parts;                      // area-part moves (same-area teleports between enter points)
+        /// <summary>#329 item 8: "packets": the soak's simulated loss hits each Steam-sized packet
+        /// (LagTransport.SteamPacketBytes) instead of whole messages. Off by default, so runs stay comparable with earlier ones.</summary>
+        public bool Packets;
         public Dictionary<string, double> Weights = new Dictionary<string, double>(StringComparer.Ordinal);
 
         public const double MaxMinutes = 24 * 60;
@@ -124,6 +127,7 @@ namespace KingmakerCoop
                 string k = w[i].ToLowerInvariant();
                 double v;
                 if (k == "parts") { Parts = true; continue; }
+                if (k == "packets") { Packets = true; continue; }
                 if (k.Contains("="))
                 {
                     string kind = k.Substring(0, k.IndexOf('='));
@@ -131,7 +135,7 @@ namespace KingmakerCoop
                     if (!SoakMenu.Kinds.Contains(kind)) { error = "no action kind '" + kind + "' (kinds: " + string.Join(", ", SoakMenu.Kinds.ToArray()) + ")"; return false; }
                     Weights[kind] = v; continue;
                 }
-                if (Array.IndexOf(ValueOptions, k) < 0) { error = "unknown soak option '" + w[i] + "' (seed, lag-every, profiles, disconnect-every, radius, parts, <kind>=<weight>)"; return false; }
+                if (Array.IndexOf(ValueOptions, k) < 0) { error = "unknown soak option '" + w[i] + "' (seed, lag-every, profiles, disconnect-every, radius, parts, packets, <kind>=<weight>)"; return false; }
                 if (i + 1 >= w.Length) { error = "'" + w[i] + "' needs a value after it"; return false; }
                 string val = w[++i];
                 if (k == "profiles")
@@ -155,7 +159,7 @@ namespace KingmakerCoop
                     case "lag-every": if (v < 1 && v != 0) { error = "lag-every is at least 1 minute (0 = off)"; return false; } LagEveryMinutes = v; break;
                     case "disconnect-every": if (v < 2 && v != 0) { error = "disconnect-every is at least 2 minutes (0 = off)"; return false; } DisconnectEveryMinutes = v; break;
                     case "radius": if (v < 1 || v > 30) { error = "radius is 1 to 30 metres"; return false; } Radius = v; break;
-                    default: error = "unknown soak option '" + w[i - 1] + "' (seed, lag-every, profiles, disconnect-every, radius, parts, <kind>=<weight>)"; return false;
+                    default: error = "unknown soak option '" + w[i - 1] + "' (seed, lag-every, profiles, disconnect-every, radius, parts, packets, <kind>=<weight>)"; return false;
                 }
             }
             return true;
@@ -174,6 +178,7 @@ namespace KingmakerCoop
             if (LagEveryMinutes > 0) parts.Add("lag-every=" + SoakProfile.Num(LagEveryMinutes) + " profiles=" + string.Join(",", Profiles.Select(p => p.ToString()).ToArray()));
             if (DisconnectEveryMinutes > 0) parts.Add("disconnect-every=" + SoakProfile.Num(DisconnectEveryMinutes));
             if (Parts) parts.Add("parts");
+            if (Packets) parts.Add("packets");
             foreach (var kv in Weights.OrderBy(k => k.Key, StringComparer.Ordinal)) parts.Add(kv.Key + "=" + SoakProfile.Num(kv.Value));
             return string.Join(" ", parts.ToArray());
         }
@@ -1025,7 +1030,13 @@ namespace KingmakerCoop
         Net.ITransport SoakWrap(Net.ITransport t)
         {
             Net.ITransport inner = _soakPrevWrap != null ? (_soakPrevWrap(t) ?? t) : t;
-            var lag = inner as Net.LagTransport ?? new Net.LagTransport(inner, 0, 0, 0);
+            var lag = inner as Net.LagTransport;
+            if (lag == null)
+            {
+                lag = new Net.LagTransport(inner, 0, 0, 0);
+                // #329 item 8: whole messages are lost unless the plan says "packets" (lag.txt's own wrapper keeps its setting).
+                if (_soakPlan != null && _soakPlan.Packets) lag.PacketBytes = Net.LagTransport.SteamPacketBytes;
+            }
             if (_soakProfile.HasValue) lag.SetProfile(_soakProfile.Value.LatencyMs / 1000, _soakProfile.Value.JitterMs / 1000, _soakProfile.Value.LossPercent / 100);
             return lag;
         }
