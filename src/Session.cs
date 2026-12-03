@@ -8675,6 +8675,8 @@ namespace KingmakerCoop
         public const string ClockJump = "clockjump";
         /// <summary>Design #436 step 1: each party member's order is classified by where it came from (player, game AI, script, reaction) and the origin is named in the log. Log only.</summary>
         public const string OrderOrigin = "orderorigin";
+        /// <summary>Design #436 steps 3-5: orders the game gives a party member it took over (confusion, charm, fear) are the host's. Opt-in, both copies.</summary>
+        public const string OrderHost = "orderhost";
         /// <summary>Issue #375: story yes/no message boxes are answered by the host; a joined copy follows. Opt-in.</summary>
         public const string StoryBox = "storybox";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
@@ -8778,6 +8780,7 @@ namespace KingmakerCoop
             O(HoldSlow, "Hold-to-play speed for everyone", "both", "while any player holds the game's hold-to-play key, every copy runs at the game's slowed speed for it (60%), not only the holder's; switch it on on every copy; off: the holder's copy alone runs slowed (the pause change still reaches everyone); never run in the game yet"),
             O(SkipAutosave, "No game autosaves on a joined copy", "client", "your copy skips the game's own autosaves while joined (after story scenes, on area changes, after level-ups, rests and kingdom days): no hitch and no co-op autosaves in your own save list; the host's saves are the ones that count; your quicksaves and manual saves are kept; off: the game autosaves on your copy as it would alone"),
             O(PartyAsk, "Party screen asks the host", "both", "confirming the party screen on your copy changes nothing there: it asks the host, and the party changes on your copy when the host's party comes back (one round trip later); a party the host does not take leaves yours as it was, with a line saying why; every party change the host makes, its own or yours, is sent to every copy, so none of them loads the host's save for it; needs it on on both copies; off: your pick is made at once and put back if the host refuses (partyundo), and the host's own changes reach you by its save; never run in the game yet"),
+            O(OrderHost, "Host runs the game's orders for characters it took over", "both", "when the rules take a party member away from its player (confused, charmed, dominated, frightened: not directly controllable), every order the game gives it is run by the host's game and sent to the others, and the other copies cancel their own, whoever owns the character; needs it on on both copies; off: such orders follow the owner like a click (only confusion's own forced order is the host's); never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
@@ -8789,7 +8792,7 @@ namespace KingmakerCoop
         /// rolls and sends, a joined copy rolls none of its own and waits for it). Compared at join and in "Check before
         /// playing". Names this build does not know are skipped. Not here: client-only opt-ins (castfix, and roundsavehost
         /// of #403, which needs only the host's corrections that are always sent).</summary>
-        public static readonly string[] BothCopies = { SpellPrepFix, ProneHost, StealthHost, ConfusionHost, PitHost, MirrorHost, PartyAsk };
+        public static readonly string[] BothCopies = { SpellPrepFix, ProneHost, StealthHost, ConfusionHost, PitHost, MirrorHost, PartyAsk, OrderHost };
 
         /// <summary>#394: the both-copies switches on here (and not blocked for this run), sorted, comma-separated; "-" when none.</summary>
         public static string BothCopiesState()

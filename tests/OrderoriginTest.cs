@@ -8,7 +8,7 @@ static class OrderoriginTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[orderorigin] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Classify(); Tags(); Counts(); Switch(); Scopes(); }
+        try { Classify(); Tags(); Counts(); Switch(); Scopes(); Routes(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { OrderScopes.ResetForTests(); }
         Console.WriteLine(failed == 0 ? "ORDERORIGIN PASSED" : "ORDERORIGIN: " + failed + " FAILED");
@@ -119,5 +119,32 @@ static class OrderoriginTest {
         OrderScopes.FrameStart();
         Check(OrderScopes.Leaked == leaked + 1, "a clean frame counts nothing");
         Check(HookOwners.Patches["OrderoriginFearPrefix"] == FeatureSwitches.OrderOrigin && HookOwners.Patches["OrderoriginClickPostfix"] == FeatureSwitches.OrderOrigin, "the new hooks belong to orderorigin");
+    }
+    static OrderRoute R(OrderFacts f, bool isParty, RouteSwitches s) { return Orderorigin.Route(Orderorigin.Classify(f), f, isParty, s); }
+
+    /// <summary>Design section 3: the routing rows built so far (step 3: control-lost game AI to the host).</summary>
+    static void Routes()
+    {
+        var off = new RouteSwitches();
+        var on = new RouteSwitches { HostControlLost = true };
+        var confusedAi = new OrderFacts { AiAction = true, Confused = true, NotDirectlyControllable = true };
+        var forced = new OrderFacts { ConfusionOrder = true, Confused = true, NotDirectlyControllable = true };
+        var panicked = new OrderFacts { Panicked = true, NotDirectlyControllable = true, InAiScope = true };
+        var dominated = new OrderFacts { AiAction = true, NotDirectlyControllable = true };
+        var partyAi = new OrderFacts { AiAction = true };
+        var click = new OrderFacts { CreatedByPlayer = true };
+        Check(R(confusedAi, true, off) == OrderRoute.AsToday && R(forced, true, off) == OrderRoute.AsToday, "step 3 off: today's rule (the #428 fallback decides confusion)");
+        Check(R(confusedAi, true, on) == OrderRoute.HostDecides, "#428: the brain's attack for a confused P2 character is the host's");
+        Check(R(forced, true, on) == OrderRoute.HostDecides, "confusion's own forced order is the host's (the narrow rule's case)");
+        Check(R(panicked, true, on) == OrderRoute.HostDecides, "fear's flee move is the host's");
+        Check(R(dominated, true, on) == OrderRoute.HostDecides, "a dominated companion's brain order is the host's");
+        Check(R(partyAi, true, on) == OrderRoute.AsToday, "the party AI helping its owner (control not lost) stays the owner's");
+        Check(R(click, true, on) == OrderRoute.AsToday, "a player's click stays the owner's");
+        Check(R(new OrderFacts { CreatedByPlayer = true, Confused = true }, true, on) == OrderRoute.AsToday, "an act-normally round's click (confused but controllable) stays the owner's");
+        Check(R(confusedAi, false, on) == OrderRoute.AsToday, "non-party units: the host's already, not routed");
+        Check(R(new OrderFacts { Remote = true, Confused = true, NotDirectlyControllable = true }, true, on) == OrderRoute.AsToday, "a replayed order is never routed");
+        Check(R(new OrderFacts { HostDecidedType = true, Panicked = true }, true, on) == OrderRoute.AsToday, "a host-decided kind: today's rule already makes it the host's");
+        var info = FeatureSwitches.Find(FeatureSwitches.OrderHost);
+        Check(info != null && info.OptIn && !FeatureSwitches.On(FeatureSwitches.OrderHost) && info.Side == "both" && FeatureSwitches.BothCopies.Contains(FeatureSwitches.OrderHost), "switch 'orderhost': opt-in, off by default, both copies, in BothCopies");
     }
 }

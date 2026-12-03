@@ -26,6 +26,12 @@ namespace KingmakerCoop
     // UnitFearController.TickOnUnit, and the ability clicks that do not set CreatedByPlayer:
     // ClickWithSelectedAbilityHandler.OnClick, MechanicActionBarSlot(.Ability/.Item/.MemorizedSpell/.SpontaneusSpell/
     // .SpontaneusConvertedSpell).OnClick, InteractiveObjectOvertipController.OnClick (signatures read in 2.1.7b).
+    //
+    // Step 3 (switch "orderhost", opt-in, both copies): an order of the game's AI for a party member whose control the
+    // rules took away (confused, panicked, PreventDirectControl, an uncontrollable faction) goes to the session as a
+    // host-decided order: the host runs and sends it, joined copies cancel their own (Orderorigin.Route). Confusion's
+    // narrow rule (#428, Confuse.HostDecides) is the subset of this for confusion; it stays as the fallback while
+    // "orderhost" is off or the facts cannot be read.
     public partial class GameBridge
     {
         /// <summary>From the hooks (Main.cs): enter or leave a scope. Never throws.</summary>
@@ -78,24 +84,35 @@ namespace KingmakerCoop
 #endif
         }
 
-        /// <summary>
-        /// From OnLocalRun: the order's tag for the log ("ai, control lost"), or null when the switch is off or the
-        /// facts could not be read (then the line is as before). Counted for party members.
-        /// </summary>
-        string OrderoriginTag(object unit, object cmd, bool hostDecidedType, bool isParty, string type)
+        static bool OrderHostOn { get { return FeatureSwitches.On(FeatureSwitches.OrderHost); } }
+
+        /// <summary>The rows of the design's table switched on now (steps 3-6).</summary>
+        static RouteSwitches OrderRouteSwitches()
         {
-            if (!OrderOriginOn) return null;
+            return new RouteSwitches { HostControlLost = OrderHostOn };
+        }
+
+        /// <summary>
+        /// From OnLocalRun: classifies the order when any origin switch is on. tag: for the log ("ai, control lost"),
+        /// null when "orderorigin" is off or the facts could not be read (then the line is as before); counted for
+        /// party members. route: what the switched-on rows say (AsToday when the facts could not be read).
+        /// </summary>
+        void OrderoriginDecide(object unit, object cmd, bool hostDecidedType, bool isParty, string type, out string tag, out OrderRoute route)
+        {
+            tag = null; route = OrderRoute.AsToday;
+            RouteSwitches switches = OrderRouteSwitches();
+            if (!OrderOriginOn && !switches.HostControlLost) return;
 #if !COOP_STUBS
             try
             {
                 OrderFacts f = OrderoriginRead(unit as UnitEntityData, cmd as UnitCommand, hostDecidedType, isParty);
-                string tag = Orderorigin.Tag(Orderorigin.Classify(f), f);
+                OrderOrigin origin = Orderorigin.Classify(f);
+                route = Orderorigin.Route(origin, f, isParty, switches);
+                if (!OrderOriginOn) return;
+                tag = Orderorigin.Tag(origin, f);
                 if (isParty) _originCounts.Add(tag, type);
-                return tag;
             }
-            catch (Exception ex) { Once("orderorigin-read", "Co-op: could not tell where an order came from; the log names none: " + ex.Message); return null; }
-#else
-            return null;
+            catch (Exception ex) { Once("orderorigin-read", "Co-op: could not tell where an order came from; it follows today's rule and the log names none: " + ex.Message); tag = null; route = OrderRoute.AsToday; }
 #endif
         }
 
