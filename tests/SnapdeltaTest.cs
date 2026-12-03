@@ -289,6 +289,27 @@ static class SnapdeltaTest
             send(2, 15); Check(key, "host: each player has its own baseline");
         }
 
+        // ---- the joined copy's rules: an older delta is dropped (never applied over a newer frame); a base in another area is not used
+        {
+            var w = new World(11, 10) { Reorder = false };
+            var k5 = new SnapFrame { Seq = 5, Area = "A", HostTime = 1, GameHours = w.GameSeconds / 3600, Units = w.Snapshot() };
+            w.Step(0.25);
+            var f6 = new SnapFrame { Seq = 6, Area = "A", HostTime = 1.25, GameHours = w.GameSeconds / 3600, Units = w.Snapshot() };
+            w.Step(0.25);
+            var f7 = new SnapFrame { Seq = 7, Area = "A", HostTime = 1.5, GameHours = w.GameSeconds / 3600, Units = w.Snapshot() };
+            Func<SnapFrame, SnapFrame, string, Message> delta = (b, f, area) => Protocol.Decode(Protocol.Encode(new Message { Type = MsgType.SnapDelta, Area = area, Seq = f.Seq, BaseSeq = b.Seq, HasClock = true, HostTime = f.HostTime, HostGameHours = f.GameHours, Delta = Snapdelta.Make(b, f) }));
+            var c = new SnapdeltaClient();
+            bool ask;
+            Check(c.OnKey(Protocol.Decode(Protocol.Encode(Snapdelta.AsSnapshot(k5)))), "client: a keyframe is kept as a base");
+            Check(c.OnDelta(delta(k5, f7, "A"), out ask) != null && !ask, "client: a delta on that base rebuilds its frame");
+            SnapFrame late = c.OnDelta(delta(k5, f6, "A"), out ask);
+            Check(late == null && !ask && c.Stale == 1, "client: a delta older than the newest frame (it came late) is dropped, not applied over the newer one");
+            var c2 = new SnapdeltaClient();
+            c2.OnKey(Protocol.Decode(Protocol.Encode(Snapdelta.AsSnapshot(k5))));
+            SnapFrame other = c2.OnDelta(delta(k5, f6, "B"), out ask);
+            Check(other == null && ask && c2.MissingBase == 1, "client: a delta for another area than its base's is not merged; a keyframe is asked for");
+        }
+
         // ---- the fuzz: loss, reorder and delay both ways; every rebuilt frame equals the host's whole one
         {
             var runs = new[] { new { Loss = 0.0, Delay = 0.1 }, new { Loss = 0.05, Delay = 0.6 }, new { Loss = 0.2, Delay = 1.5 }, new { Loss = 0.4, Delay = 3.0 } };

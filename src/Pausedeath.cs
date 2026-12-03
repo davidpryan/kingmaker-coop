@@ -26,6 +26,10 @@ namespace KingmakerCoop
 #if COOP_MUT
             if (Mut.On("pausedeath_never")) return false;
 #endif
+#if COOP_MUT
+            if (Mut.On("pausedeath_party_too")) return switchOn && paused;
+            if (Mut.On("pausedeath_running_too")) return switchOn && !playerFaction;
+#endif
             return switchOn && paused && !playerFaction;
         }
 

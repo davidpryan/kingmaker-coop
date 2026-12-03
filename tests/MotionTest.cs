@@ -100,6 +100,8 @@ static class MotionTest
         Check(Motion.Decide(bit, far, true, false, true, 55, 0) == MotionStep.Replace, "decide: the same 2.5 m with 5 m left: replace");
         var walk = new MotionIntent { Kind = MotionKind.Move, X = 20, Z = 0, Walk = 0, Speed = 2, Approach = 1 };
         Check(Motion.Decide(walk, to, true, false, true, 5, 0) == MotionStep.Replace, "decide: walk type or speed changed: replace");
+        var walkOnly = new MotionIntent { Kind = to.Kind, X = to.X, Y = to.Y, Z = to.Z, Walk = to.Walk == 1 ? 0 : 1, Speed = to.Speed, Approach = to.Approach };
+        Check(Motion.Decide(walkOnly, to, true, false, true, 5, 0) == MotionStep.Replace, "decide: only the walk type changed (walk to run), same place and speed: replace");
         Check(Motion.Decide(to, to, false, true, true, 19.5f, 0) == MotionStep.Nothing, "decide: ours arrived and the intent is unchanged: nothing (no restart; drift is the glide's)");
         Check(Motion.Decide(to, null, false, false, true, 19.5f, 0) == MotionStep.Nothing, "decide: already within approach + 0.3 m: no order");
         Check(Motion.Decide(MotionIntent.Standing, to, true, false, true, 5, 0) == MotionStep.Stop && Motion.Decide(null, to, true, false, true, 5, 0) == MotionStep.Stop,

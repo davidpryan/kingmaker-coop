@@ -159,6 +159,9 @@ namespace KingmakerCoop
             if (want == null || applied == null || want.Kind != applied.Kind) return false;
             if (want.Kind == MotionKind.Engage) return want.TargetId == applied.TargetId;
             if (want.Kind != MotionKind.Move) return true;
+#if COOP_MUT
+            if (Mut.On("motion_walk_ignored")) applied = new MotionIntent { Kind = applied.Kind, X = applied.X, Y = applied.Y, Z = applied.Z, Walk = want.Walk, Speed = applied.Speed, Approach = applied.Approach };
+#endif
             if (want.Walk != applied.Walk || Math.Abs(want.Speed - applied.Speed) > SpeedSlack) return false;
             float moved = Flat(want.X, want.Z, applied.X, applied.Z);
             float left = Flat(applied.X, applied.Z, localX, localZ);
@@ -176,6 +179,9 @@ namespace KingmakerCoop
         /// </summary>
         public static MotionStep Decide(MotionIntent want, MotionIntent applied, bool running, bool finished, bool allowed, float localX, float localZ, bool relayed = false)
         {
+#if COOP_MUT
+            if (Mut.On("motion_relayed_started")) relayed = false;
+#endif
             if (relayed && !running) return MotionStep.Nothing;
             if (want == null || want.Kind == MotionKind.Stand) return running ? MotionStep.Stop : MotionStep.Nothing;
             if (want.Kind == MotionKind.Engage)
@@ -183,9 +189,15 @@ namespace KingmakerCoop
                 if (running) return MotionStep.Stop;
                 return allowed && !Same(want, applied, localX, localZ) ? MotionStep.Face : MotionStep.Nothing;
             }
+#if COOP_MUT
+            if (Mut.On("motion_refused_moves")) allowed = true;
+#endif
             if (!allowed) return running ? MotionStep.Stop : MotionStep.Nothing;
             if (running) return Same(want, applied, localX, localZ) ? MotionStep.Nothing : MotionStep.Replace;
             if (finished && Same(want, applied, localX, localZ)) return MotionStep.Nothing;   // arrived; drift is the glide's
+#if COOP_MUT
+            if (!Mut.On("motion_start_when_arrived"))
+#endif
             if (Flat(want.X, want.Z, localX, localZ) <= want.Approach + ArriveSlack) return MotionStep.Nothing;
             return MotionStep.Start;
         }
@@ -196,6 +208,9 @@ namespace KingmakerCoop
         /// </summary>
         public static bool CorrectionDue(float distance, float tolerance, bool hostMoving, float followMin, bool following)
         {
+#if COOP_MUT
+            if (Mut.On("motion_correct_while_following")) return distance > tolerance || (hostMoving && distance > followMin);
+#endif
             return distance > tolerance || (hostMoving && !following && distance > followMin);
         }
 

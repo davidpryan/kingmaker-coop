@@ -50,6 +50,9 @@ namespace KingmakerCoop
         {
             if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < MinLoad) return false;
             _own.Add(Math.Min(seconds, Ceiling));
+#if COOP_MUT
+            if (!Mut.On("loadlimit_keeps_all"))
+#endif
             while (_own.Count > Keep) _own.RemoveAt(0);
             return true;
         }
@@ -59,6 +62,9 @@ namespace KingmakerCoop
         public void NotePeer(double seconds)
         {
             if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0) return;
+#if COOP_MUT
+            if (Mut.On("loadlimit_peer_latest")) { _peer = Math.Min(seconds, Ceiling); return; }
+#endif
             _peer = Math.Max(_peer, Math.Min(seconds, Ceiling));
         }
 
@@ -76,6 +82,10 @@ namespace KingmakerCoop
         public static double Of(double floor, double longest)
         {
             if (double.IsNaN(longest) || longest <= 0) return floor;
+#if COOP_MUT
+            if (Mut.On("loadlimit_below_floor")) return Math.Min(Ceiling, Factor * longest);
+            if (Mut.On("loadlimit_no_ceiling")) return Math.Max(floor, Factor * longest);
+#endif
             return Math.Max(floor, Math.Min(Ceiling, Factor * longest));
         }
 

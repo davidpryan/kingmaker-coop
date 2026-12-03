@@ -39,6 +39,9 @@ namespace KingmakerCoop
             if (string.IsNullOrEmpty(text) || text.Length > 9) return false;
             foreach (char c in text) if (c < '0' || c > '9') return false;
             int v;
+#if COOP_MUT
+            if (Mut.On("partyxp_no_max")) { xp = int.Parse(text, CultureInfo.InvariantCulture); return true; }
+#endif
             if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out v) || v > MaxValue) return false;
             xp = v;
             return true;
@@ -47,6 +50,9 @@ namespace KingmakerCoop
         /// <summary>Joined copy: does the host send per-character experience now (heardAt &lt; 0: never in this session)?</summary>
         public static bool HostSends(double heardAt, double now)
         {
+#if COOP_MUT
+            if (Mut.On("partyxp_heard_forever")) return heardAt >= 0;
+#endif
             return heardAt >= 0 && now >= heardAt && now - heardAt <= HeardSeconds;
         }
 
@@ -56,6 +62,9 @@ namespace KingmakerCoop
         /// </summary>
         public static bool SpreadMainDifference(bool switchOn, double heardAt, double now)
         {
+#if COOP_MUT
+            if (Mut.On("partyxp_spread_while_host_sends")) return true;
+#endif
             return !switchOn || !HostSends(heardAt, now);
         }
 
@@ -67,6 +76,9 @@ namespace KingmakerCoop
         {
             int host;
             if (!TryParse(hostLine, out host)) return -1;
+#if COOP_MUT
+            if (Mut.On("partyxp_never_lowers") && host < here) return -1;
+#endif
             return host == here ? -1 : host;
         }
 

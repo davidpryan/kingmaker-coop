@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using KingmakerCoop;
+using KingmakerCoop.Net;
 
 /// <summary>Thread "activity" (issue #55, step 1): the host's window or menu on the keep-alive, the client's light, the
 /// host's light per player, the switch, and older peers. In-memory link with lag (LifeRig), no ports.</summary>
@@ -204,6 +205,15 @@ static class ActivityTest {
         hostWin = ""; r.Step(2);
         Check(Paused(r), "#251: the window closes: the host's pause stays");
         r.HG.Paused = false; r.Until(() => !Paused(r), 2); r.Step(1);
+
+        // 6b. a third player's unpause, relayed by the host during it: the window's pause stays (it is not that player's to end)
+        hostWin = "inventory"; r.Until(() => r.C.MenuPauseActive, 2);
+        int offBefore = r.CG.PausesOff, takenBefore = r.C.MenuPausesTaken;
+        r.ClientEnd.In.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = 0, Data = Protocol.Encode(new Message { Type = MsgType.Pause, Paused = false, PlayerId = 3 }) });
+        r.Step(1.5);
+        Check(Paused(r) && r.C.MenuPauseActive && r.CG.PausesOff == offBefore && r.C.MenuPausesTaken == takenBefore,
+            "#251: another player's unpause while the host is in its window: player 2 stays paused with the window, never unpaused in between");
+        hostWin = ""; r.Until(() => !Paused(r), 2); r.Step(1);
 
         // 7. out of focus: no pause; a window then alt-tab keeps the window code (game layer) so only "away" alone is tested
         hostWin = "away"; r.Step(2);

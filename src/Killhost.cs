@@ -24,6 +24,10 @@ namespace KingmakerCoop
         /// </summary>
         public static bool LeaveToHost(bool client, bool hostDecides, bool switchOn, bool seen)
         {
+#if COOP_MUT
+            if (Mut.On("killhost_unseen_left")) return client && hostDecides && switchOn;
+            if (Mut.On("killhost_host_leaves")) return hostDecides && switchOn && seen;
+#endif
             return client && hostDecides && switchOn && seen;
         }
     }

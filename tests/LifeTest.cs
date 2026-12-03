@@ -192,6 +192,8 @@ sealed class LifeRig
     public const double Tick = 1.0 / 480;
     public readonly LifeGame HG, CG;
     public readonly Session H, C;
+    /// <summary>The in-memory link's two ends (under the lag): a test may put a message straight into one end's queue.</summary>
+    public readonly MemLink HostEnd, ClientEnd;
     public double T;                       // seconds since the rig was made
     public double HostFps = 60, ClientFps = 60, HitchEvery, HitchSeconds;
     double _hNext, _cNext, _hLast, _cLast;
@@ -207,6 +209,7 @@ sealed class LifeRig
         CG = make("c"); CG.SaveSeconds = saveSeconds; CG.LoadSeconds = loadSeconds;
         H = new Session(HG); C = new Session(CG);
         MemLink[] pair = MemLink.Pair();
+        HostEnd = pair[0]; ClientEnd = pair[1];
         H.StartHost(new LagTransport(pair[0], lagEachWay, 0, 0, () => LifeGame.Clock, seed), "H", "hosting");
         C.Join(new LagTransport(pair[1], lagEachWay, 0, 0, () => LifeGame.Clock, seed + 1), "C", "joining");
     }

@@ -43,10 +43,20 @@ namespace KingmakerCoop
             if (f.CombatHere) return "not during a fight";
             if (f.HostUnitInCombat > 0) return "it is in a fight on the host";
             if (f.HostPartyInCombat > 0) return "the party is in a fight on the host";
+#if COOP_MUT
+            if (!Mut.On("levelcheck_host_fight_ignored"))
+#endif
+            if (f.HostInCombat > 0) return "the host is in a fight";
             if (f.DeadHere || string.Equals(f.HostDead, "True", StringComparison.OrdinalIgnoreCase)) return "it is dead" + (f.DeadHere ? "" : " on the host");
             int hostLevel;
+#if COOP_MUT
+            if (Mut.On("levelcheck_level_ignored")) f.HostLevel = null;
+#endif
             if (f.HostLevel != null && int.TryParse(f.HostLevel, NumberStyles.Integer, CultureInfo.InvariantCulture, out hostLevel) && hostLevel != f.LevelHere)
                 return "it is level " + hostLevel + " on the host and " + f.LevelHere + " here";
+#if COOP_MUT
+            if (Mut.On("levelcheck_unknown_xp_refuses") && f.HostXp < 0 && f.XpNeeded > 0) return "no experience heard";
+#endif
             if (f.HostXp >= 0 && f.XpNeeded > 0 && f.HostXp < f.XpNeeded)
                 return "the host has " + f.HostXp.ToString(CultureInfo.InvariantCulture) + " experience for it; level " + (f.LevelHere + 1) + " needs " + f.XpNeeded.ToString(CultureInfo.InvariantCulture);
             return null;
