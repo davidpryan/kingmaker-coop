@@ -915,6 +915,9 @@ static class WiringTest
         new[] { "Main.cs", "static bool ProneKnockdownPrefix(", "GameBridge.ProneLeftToHost()" },
         new[] { "GameBridge.Blocked.cs", "public static bool OutcomeLeftToHost(", "ProneManeuverHooked && ProneLeftToHost()" },
         new[] { "GameBridge.Blocked.cs", "bool ActionLeftToHost(", "ProneKnockdownHooked && ProneLeftToHost()" },
+        // #367: the kill prefix and what the autonomy prefix asks read one rule
+        new[] { "Main.cs", "static bool KillhostPrefix(", "GameBridge.KillhostLeftToHost(__instance, true)" },
+        new[] { "GameBridge.Blocked.cs", "bool ActionLeftToHost(", "KillhostHooked && KillhostLeftToHost(act, false)" },
     };
 
     static List<string> BlockedAsks(Tree t)

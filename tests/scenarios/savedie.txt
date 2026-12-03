@@ -1,0 +1,49 @@
+# Scenario: savedie (issue #367) - a save-or-die spell kills a unit on the joined copy only when it died on the host.
+# features: killhost
+# Needs: any save where the party stands in an area in the normal mode (the early save does), out of combat, and
+#   both copies' test bots running. The host's character is given Phantasmal Killer as an own ability on both copies
+#   ("PhantasmalKiller", by name; GUESSED: that this is its blueprint name and that it ends in ContextActionKillTarget;
+#   if ability-add fails, `H ability-add {hosts} Phantasmal` lists the names). The save DC differs on purpose: 1 on the
+#   host (the enemy passes there and lives) and 60 on the joined copy (its own save fails there). Before the fix the
+#   enemy died on player 2's screen and was stood up again by the corrections; with "killhost" on (default) it must
+#   stay alive on both copies.
+# Passing: every step PASS. "C killhost-state expect alive" right after the casts: the enemy never died on the joined
+#   copy; "C killhost-state" shows "kills left to the host" above 0 (the spell reached the kill on the joined copy and
+#   it was skipped). If it shows 0, the joined copy passed its saves or the spell has no kill step: read the answer
+#   of ability-use. Second half: DC 60 on both copies: the enemy dies on the host and, within the corrections, on the
+#   joined copy ("retry 20 C killhost-state expect dead"). With "C feature killhost off" the first half can fail:
+#   that is the bug shown.
+H pick hosts 2|1|any owned H
+wait 2
+H unpause
+H protect all
+H spawn enemy near {hosts} dist 6
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+H ability-add {hosts} PhantasmalKiller dc 1
+C ability-add {hosts} PhantasmalKiller dc 60
+H ability-use {hosts} PhantasmalKiller at enemy
+wait 2
+C killhost-state expect alive
+wait 4
+C killhost-state expect alive
+H killhost-state expect alive
+H unpause
+H ability-use {hosts} PhantasmalKiller at enemy
+wait 6
+C killhost-state expect alive
+H killhost-state
+C killhost-state
+H ability-add {hosts} PhantasmalKiller dc 60
+H unpause
+H ability-use {hosts} PhantasmalKiller at enemy
+wait 4
+retry 20 H killhost-state expect dead
+retry 20 C killhost-state expect dead
+C killhost-state
+expect-instep 30
+always H ability-add {hosts} PhantasmalKiller off
+always C ability-add {hosts} PhantasmalKiller off
+always H cleanup

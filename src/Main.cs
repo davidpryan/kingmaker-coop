@@ -229,6 +229,13 @@ namespace KingmakerCoop
         static void InstallInspectHooks(HarmonyInstance harmony)
         {
             Hook(harmony, "knowledge checks on monsters (each copy will roll its own and show different enemy info)", typeof(Kingmaker.Inspect.InspectUnitsManager), "TryMakeKnowledgeCheck", new[] { typeof(UnitEntityData) }, "InspectPrefix");
+        /// Issue #367 (switch "killhost"): a joined copy leaves save-or-die kills to the host. Checked signature (2.1.7b):
+        /// ContextActionKillTarget.RunAction(), public override, no parameters. Nothing else hooks it (the autonomy log asks
+        /// ActionLeftToHost, which asks the same rule).
+        /// </summary>
+        static void InstallKillhostHooks(HarmonyInstance harmony)
+        {
+            GameBridge.KillhostHooked = Hook(harmony, "save-or-die kills (each copy will kill by its own save, a unit can die on one copy only)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionKillTarget), "RunAction", new Type[0], "KillhostPrefix");
         }
 
         /// <summary>
@@ -653,6 +660,7 @@ namespace KingmakerCoop
             Safely("InstallAutopauseHooks", () => InstallAutopauseHooks(harmony));
             Safely("InstallProneHooks", () => InstallProneHooks(harmony));
             Safely("InstallInspectHooks", () => InstallInspectHooks(harmony));
+            Safely("InstallKillhostHooks", () => InstallKillhostHooks(harmony));
             Safely("InstallMirrorHooks", () => InstallMirrorHooks(harmony));
             Safely("InstallRoundsaveHooks", () => InstallRoundsaveHooks(harmony));
             Safely("InstallQuestclockHooks", () => InstallQuestclockHooks(harmony));
@@ -2273,6 +2281,14 @@ namespace KingmakerCoop
             try { return !GameBridge.InspectLeftToHost(); }
             catch (Exception) { return true; }
         }
+#if !COOP_STUBS
+        // Issue #367. Keep in step with GameBridge.ActionLeftToHost (it asks KillhostLeftToHost too).
+        static bool KillhostPrefix(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionKillTarget __instance)
+        {
+            try { return !GameBridge.KillhostLeftToHost(__instance, true); }
+            catch (Exception) { return true; }
+        }
+#endif
 
         // Part "prone" (#266). Keep in step with GameBridge.OutcomeLeftToHost / ActionLeftToHost (they ask ProneLeftToHost too).
         static bool ProneManeuverPrefix()

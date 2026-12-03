@@ -2805,6 +2805,7 @@ namespace KingmakerCoop
             { string inspect = InspectBotAction(w, session); if (inspect != null) return inspect; }   // issue #384
             { string prone = ProneBotAction(w, session); if (prone != null) return prone; }   // part "prone" (#266)
             { string mirror = MirrorBotAction(w, session); if (mirror != null) return mirror; }   // part "mirror" (#267)
+            { string killhost = KillhostBotAction(w, session); if (killhost != null) return killhost; }   // issue #367
             { string roundsave = RoundsaveBotAction(w, session); if (roundsave != null) return roundsave; }   // part "roundsave" (#365)
             { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
 #if !COOP_STUBS
