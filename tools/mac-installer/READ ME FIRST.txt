@@ -9,7 +9,7 @@ If your Mac says it cannot check the file for malicious software (or "unidentifi
   and press Return.
 
 Then start the game from Steam as usual. In the game, press Ctrl+F10 (on a laptop keyboard Fn+Ctrl+F10) to open
-the mod window. How to play together is in PLAYING.md; a short first-session checklist is in FIRST-SESSION.md.
+the mod window. Setting up a session on one page: SETUP.md. How to play together is in PLAYING.md; a short first-session checklist is in FIRST-SESSION.md.
 
 What the installer changes (and the uninstaller undoes), only inside the game's Steam folder:
 - adds Unity Mod Manager 0.33.3 in Kingmaker.app/Contents/Resources/Data/Managed/UnityModManager

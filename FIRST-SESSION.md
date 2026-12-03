@@ -1,7 +1,8 @@
 # Playing together: a short guide for the two of you (0.8.5)
 
 This is for both players: the **host** (whose game counts) and the **friend** who joins. Read it once before you
-start. `PLAYING.md` has more detail on every part.
+start. `PLAYING.md` has more detail on every part; `docs/SETUP.md` (`SETUP.md` in the zip) is the same set-up on
+one page, with the Windows installer and what to do when a join is refused.
 
 Two computers have played together only once so far, on an older version. Much of what 0.8.5 adds has only been
 tried with two copies of the game on one computer. Things will go wrong. That is fine: every problem you write
