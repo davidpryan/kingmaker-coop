@@ -1880,6 +1880,7 @@ namespace KingmakerCoop
                     if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
                     if (HeldGameTopics.ContainsKey(m.Text) && HoldWhileSaving(conn, player, m)) break;   // #106: a request, replayed once the save is written
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
+                    AckRequest(player.Id, m.Values);   // #430 step 4
                     break;
 
                 case MsgType.Ready:
@@ -3657,7 +3658,10 @@ namespace KingmakerCoop
             if (m.Type == MsgType.Command && m.Command != null)
                 Refuse(playerId, "order not done: " + why, new Dictionary<string, string> { { "unit", m.Command.UnitId ?? "" }, { "kind", m.Command.Kind.ToString() }, { "target", m.Command.TargetUnitId ?? "" } });
             else if (m.Type == MsgType.Game)
+            {
                 Refuse(playerId, HeldRequestName(m.Text) + " not done: " + why, new Dictionary<string, string> { { "kind", m.Text ?? "" } });
+                AckRequest(playerId, m.Values);   // #430 step 4: refused here, so no "no answer" line follows
+            }
             else
                 Refuse(playerId, "pick-up not done: " + why);
         }
@@ -3830,6 +3834,21 @@ namespace KingmakerCoop
         {
             try { _game.OnGameMessage(h.Msg.Text, h.Msg.Values, h.PlayerId); }
             catch (Exception ex) { _game.Log("Game message '" + h.Msg.Text + "' from " + PlayerName(h.PlayerId) + " failed: " + ex); }
+            AckRequest(h.PlayerId, h.Msg.Values);   // #430 step 4
+        }
+
+        /// <summary>
+        /// #430 step 4, host: a request a joined copy sent with Hostask's fields (key, req, ep) has been handed to the game
+        /// layer, which has answered it its own way (or refused it); tell the asker it was handled, so its pending entry
+        /// ends without the "no answer" line. Sent after the handler, so its own answer arrives first. A request without
+        /// the fields (an older copy, a topic not tracked) gets nothing, as before.
+        /// </summary>
+        void AckRequest(int playerId, Dictionary<string, string> values)
+        {
+            if (Mode != SessionMode.Host || values == null || !values.ContainsKey(Hostask.KeyField) || !values.ContainsKey(Hostask.ReqField)) return;
+            var ack = Hostask.MakeAnswer(values, null);
+            ack[Partyask.ForField] = playerId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            SendGameTo(playerId, Hostask.AckTopic, ack);
         }
 
         // ---------------------------------------------------------------- feedback: refusals back to the asking player
@@ -9063,6 +9082,8 @@ namespace KingmakerCoop
         public const string SaveParts = "savedelta";
         /// <summary>#430 step 3: a joined copy does not open the level-up window for a level-up the host would refuse.</summary>
         public const string LevelCheck = "levelcheck";
+        /// <summary>#430 step 4: a joined copy tracks the requests it sends the host and says when one is not answered.</summary>
+        public const string RequestWait = "requestwait";
         /// <summary>#373: a joined copy skips the game's own autosaves (story, area change, level-up, rest, kingdom day). Opt-in.</summary>
         public const string SkipAutosave = "skipautosave";
         /// <summary>#435: a frame spends at most Session.MessageBudgetMs on waiting messages; the rest wait for the next frame.</summary>
@@ -9277,6 +9298,7 @@ namespace KingmakerCoop
             F(PartyXp, "Experience per character from the host", "client", "each character's experience is set to the host's own figure for that character, and the state check compares it per party member; off: the difference of the main character's experience is added to every party member as before (a character that gained more or less than the main character on the host keeps a different figure)"),
             F(SaveAsks, "Count why the host's save was asked for", "client", "each time your copy asks for the host's whole save, one log line names the cause (which state-check keys, a refused level-up, the button, ...) and the last request your copy sent within 10 s before; the counts go into the bot's result file (report only: changes nothing in the game); off: not counted"),
             F(TbHost, "Host decides turn-based mode", "client", "your copy uses the host's turn-based mode setting while joined (set at join and whenever the host changes it, the way the game's own button does) and puts your own back when you leave; the turn-based button and key on your copy are refused with a line; off: each copy keeps its own setting and the mod only warns when they differ"),
+            F(RequestWait, "Say when the host does not answer", "client", "an item use, a copy, a camp, an exit, a world-map click, a skill-check object or a conversation answer that your copy sends the host waits for the host's 'handled' signal; a second click on the same thing while it waits is still sent as before, a load forgets them, and when none comes in time (15-20 s, longer on a slow connection) one line says the host did not answer and nothing changed here; off: no line, as before"),
             F(LevelCheck, "Check a level-up before its window opens", "client", "before the level-up window opens on your copy, the cases the host would refuse are checked (another player's character, a fight here or on the host, dead, another level or too little experience on the host); then the window does not open and a line says why, so no choice is lost and no host save follows; off: the window opens, and a level-up the host refuses after you confirm it loads the host's save"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };

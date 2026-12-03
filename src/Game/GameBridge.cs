@@ -1739,7 +1739,7 @@ namespace KingmakerCoop
             {
                 if (!Session.Welcomed) return true;   // SendGame would drop the request and the answer would be lost
                 if (!DlgcrossAskDue(v["cue"], answer.name)) return false;   // thread "dlgcross" (#148): one request per line in 2 s
-                Session.SendGame("dialog.ask", v);   // the host decides; its answer comes back to everyone
+                SendRequest("dialog.ask", "dialog", "your conversation answer", 15, v);   // the host decides; its answer comes back to everyone (#430 step 4: tracked)
                 return false;
             }
             v["answered"] = "1";   // a "dialog.answered" follows once the game has run it (see AfterDialogAnswer)
@@ -1793,6 +1793,7 @@ namespace KingmakerCoop
 
         public void OnGameMessage(string topic, Dictionary<string, string> v, int fromPlayer)
         {
+            if (topic == "req.ack") { if (Session.Mode == SessionMode.Client) RequestAck(v); return; }   // Hostask.AckTopic (#430 step 4)
             if (topic == "rested")
             {
                 // Spell slots, ability uses, fatigue and item charges are not part of the host's corrections; a rest resets them.
@@ -2428,7 +2429,7 @@ namespace KingmakerCoop
                     { "name", exit.AreaEnterPoint != null ? exit.AreaEnterPoint.name : exit.name }
                 };
                 Log("Exit to '" + v["name"] + "' clicked here; asking the host to lead the party there");
-                Session.SendGame("exit", v);
+                SendRequest("exit", "exit", "the exit to '" + v["name"] + "'", 20, v);   // #430 step 4: tracked
             }
             return true;
         }
@@ -2554,7 +2555,7 @@ namespace KingmakerCoop
             _lastMapAsk = Time.realtimeSinceStartup; _lastMapAskKey = key;
             if (MaptravelRefuseClick(v, what)) return;   // thread "maptravel" (#149): the host's party is already travelling
             Log("World map: " + what + " clicked here; the host leads travel, asking the host");
-            Session.SendGame("map.travel", v);
+            SendRequest("map.travel", "map", "your world-map click", 15, v);   // #430 step 4: tracked
         }
 
         /// <summary>Host: why the party cannot be moved on the world map right now, or null.</summary>
@@ -3966,7 +3967,7 @@ namespace KingmakerCoop
             if (ItemuseNotYours(v["user"], user.CharacterName)) return false;   // itemuse part (#146): said on screen, not sent
             v["name"] = ItemUseAnswers.Clean(item.Name);   // itemuse part (#146): for the host's answer when it has none
             if (!ConfirmItemUseDue(v)) return false;
-            Session.SendGame("item.use", v);
+            SendRequest("item.use", "item.use:" + v["item"] + "|" + v["user"], "using " + v["name"], 20, v);   // #430 step 4: tracked
             Log("Asked the host to use " + item.Blueprint.name + " (" + user.CharacterName + (on != null ? " on " + on.CharacterName : "") + ")");
             return false;
         }
@@ -4033,7 +4034,7 @@ namespace KingmakerCoop
         {
             if (ApplyingRemote || !IsWelcomedClient) return true;
             var inv = CultureInfo.InvariantCulture;
-            Session.SendGame("camp.ask", new Dictionary<string, string> { { "x", worldPosition.x.ToString("R", inv) }, { "y", worldPosition.y.ToString("R", inv) }, { "z", worldPosition.z.ToString("R", inv) } });
+            SendRequest("camp.ask", "camp", "camping", 20, new Dictionary<string, string> { { "x", worldPosition.x.ToString("R", inv) }, { "y", worldPosition.y.ToString("R", inv) }, { "z", worldPosition.z.ToString("R", inv) } });   // #430 step 4: tracked
             Log("Asked the host to camp here");
             return false;
         }
@@ -4052,7 +4053,7 @@ namespace KingmakerCoop
         public bool OnRestStart(CampPlaceView campPlace)
         {
             if (ApplyingRemote || !IsWelcomedClient) return true;
-            if (campPlace == null) Session.SendGame("camp.ask", new Dictionary<string, string>());   // world map: no position
+            if (campPlace == null) SendRequest("camp.ask", "camp", "camping", 20, new Dictionary<string, string>());   // world map: no position (#430 step 4: tracked)
             Log("Camp start skipped here: the host camps for everyone");
             return false;
         }

@@ -63,7 +63,7 @@ namespace KingmakerCoop
             float now = Time.realtimeSinceStartup;
             if (key == _copyitemLastKey && now - _copyitemLastAt < 2f) return false;   // a double click: asked once
             _copyitemLastKey = key; _copyitemLastAt = now;
-            Session.SendGame("item.copy", new Dictionary<string, string> { { "unit", unitId }, { "item", item.Blueprint.AssetGuid } });
+            SendRequest("item.copy", "item.copy:" + key, "copying " + item.Blueprint.name, 20, new Dictionary<string, string> { { "unit", unitId }, { "item", item.Blueprint.AssetGuid } });   // #430 step 4: tracked
             _copyitemAsked++;
             Log("Co-op: copy: asked the host to copy " + item.Blueprint.name + (unit != null ? " for " + unit.CharacterName : "") + " (the host's game does it; the spell comes back from the host)");
             return false;

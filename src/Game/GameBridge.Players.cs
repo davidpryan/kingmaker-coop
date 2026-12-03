@@ -117,8 +117,6 @@ namespace KingmakerCoop
         bool _groupScreenOpen;
         float _hostChosePartyAt = -100f;
         readonly Partyask _partyAsk = new Partyask();   // #425: the joined copy's party choice is a request to the host
-        readonly Hostask _requests = new Hostask();   // #430: the joined copy's requests that wait for the host (step 2: "party")
-        bool _requestsLive;   // a session has used _requests; cleared when it ends
         bool _hostPartyDoneDue;   // host, "partyask": its own party screen was confirmed; send players.party.done next tick
         const float PartyAskSeconds = 10f;
 
