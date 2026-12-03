@@ -2,6 +2,17 @@
 
 Newest entry first. What is verified and what is not is kept in `NOTES.md`.
 
+## 2026-12-03 — mutation twins against 0.9.3, twins for the new rules
+
+Twins (2-5 each) added to the new game-free rules: Snapdelta, Spawnpace, Partyxp, Clockjump, Partyask, Hostask,
+Levelcheck, Pausedeath, Storyfix, Motion, Attackroll, Killhost, Savebuff, Loadlimit, Tbhost, Decisions (SaveDelta and
+Orderorigin already had five each). The gaps they showed got tests (tests only, no twin weakened):
+Levelcheck (no party.xp heard with a known XP table: no refusal), Snapdelta (the joined copy drops a late delta and
+a delta whose base is in another area), Decisions (an item resent after use is a duplicate; a hold whose site went
+away starts afresh), Motion (only the walk type changed: replace); on the whole suite `menu_pause_others_unpause` (Session, #251) was missed too and ActivityTest now injects a third player's unpause during the host's window (LifeRig exposes its two link ends). Result of `tools/mutants/run.sh` on 231 twins: 231 caught, 0 MISSED, 0 broke-the-build after the tests above; see
+the pull request (twins of the narrow rules run against their own suites, the Session/Net/TestBot/Blackbox/Activity/
+Botcleanup/Botsteam/SafeFile/PartyMemory twins against the whole suite). `COOP_TEST_PORT_OFFSET=2700 tools/test.sh`: 5065 ok, 0 failed. Fake-game tests only.
+
 ## 2026-12-02 (20:00–20:45) — 0.9.3: generated lists, snapshot age, combat checks, docs caught up
 
 **Merged** (fake-game tests only): #506 the test file list, the suite list, BothCopies (`.MustMatch()`), HookOwners
