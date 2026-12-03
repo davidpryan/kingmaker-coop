@@ -1,0 +1,46 @@
+# Scenario: mercenary-ask (#312) - with "mercask" on both copies a joined player makes a mercenary of their own: the
+#   host books the hire for that player (as a conversation answer of theirs would), the character window opens on the
+#   joined copy, its finished plan goes to the host, the host makes the character, pays (free here), hands it to the
+#   joined player and sends its save. Without a booked hire the joined copy's window does not open (the old refusal).
+# shortcuts: merc-turn <player|any> [free] (host: book a hire), mercenary-trace [start [free]] (runs the game's own
+#   CreateCustomCompanion action here), merc-fill [name] (joined copy: fills the open creation window with simple fixed
+#   choices: first race, male, first portrait and voice, true neutral, fighter, the class's default build, then the
+#   window's done), merc-state.
+# Changes the game: a level 1 mercenary named Botmerc is added to the reserve on the host. `H backup-load mercask` goes
+#   back fully (not run here: it reloads both copies).
+# Needs: a save in an area out of combat, with no character window open. merc-fill is a guess at a complete set of
+#   choices: if the game does not take all of them on the host, the host refuses ("the game took N of the M choices")
+#   and nothing is made; then fill the window by hand on the joined copy instead of `C merc-fill` (see Manual below).
+# Passing: every step PASS. The joined copy's log has "the host gave this copy the hire", "the character window opens
+#   here", "asking the host to make it", then "the host made your mercenary Botmerc"; the host's log has
+#   "Mercenary Botmerc from <player>: made" and the save is sent; after it loads, the state check agrees (expect-instep)
+#   and the mod window shows Botmerc owned by the joined player. Neither copy shows a second window for level 2.
+# Manual (if merc-fill is refused): after `C mercenary-trace start free`, player 2 makes any character in the window and
+#   presses done; the same log lines must follow. A refusal case by hand: book the hire paid (`H merc-turn {client}`)
+#   with less gold than the cost: the joined copy must say "not enough gold: ... nothing changed here", and the host's
+#   gold and reserve stay the same.
+# features: mercask
+H feature mercask on
+C feature mercask on
+H backup-save mercask
+H mercenary-trace
+C merc-state
+# no hire booked: the joined copy's hire is refused as before
+C mercenary-trace start free
+retry 10 C log-seen the host makes the new mercenary (the host chose this answer)
+# the hire is player 2's
+H merc-turn {client} free
+retry 10 C log-seen the host gave this copy the hire
+C mercenary-trace start free
+retry 10 C log-seen the character window opens here
+wait 3
+C merc-fill Botmerc
+retry 30 C log-seen the host made your mercenary Botmerc
+retry 15 H log-seen Mercenary Botmerc from
+H mercenary-trace
+C merc-state
+wait 20
+expect-instep 60
+always C merc-state
+always H feature mercask off
+always C feature mercask off

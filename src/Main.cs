@@ -101,6 +101,8 @@ namespace KingmakerCoop
             Hook(harmony, "party screen open or closed", group, "Show", new[] { typeof(bool) }, "NothingPrefix", true, "PlayersGroupShowPostfix");
             Hook(harmony, "dismissing a companion (a client could dismiss one on its own copy)", typeof(Kingmaker.UI.Group.GroupManagerBase), "DismissCompanion", new[] { typeof(Kingmaker.EntitySystem.Entities.UnitReference) }, "PlayersDismissPrefix");
             Hook(harmony, "hiring a mercenary (a client would create its own)", typeof(Kingmaker.Player), "CreateCustomCompanion", new[] { typeof(Action), typeof(int?), typeof(bool) }, "PlayersCustomCompanionPrefix");
+            // #312: the character window's done (switch "mercask": a joined player's mercenary goes to the host instead of being made here)
+            Hook(harmony, "mercenary window done (a joined player's mercenary would be made on its own copy only)", typeof(Kingmaker.UI.LevelUp.CharacterBuildController), "Commit", new Type[0], "MercCommitPrefix");
             Hook(harmony, "respec (a client would rebuild a character on its own copy)", typeof(Kingmaker.Player), "RespecCompanion", new[] { typeof(UnitEntityData), typeof(Action) }, "PlayersRespecPrefix");
             Hook(harmony, "stealth button (a client's stealth would not reach the host)", typeof(Kingmaker.UI.ActionBar.StealthSwitchButton), "SetStealthEnabled", new[] { typeof(UnitEntityData), typeof(bool) }, "PlayersStealthPrefix");
             Hook(harmony, "dropping an item (a client's dropped item would be copied back)", typeof(ItemsCollection), "DropItem", new[] { typeof(ItemEntity) }, "PlayersDropPrefix");
@@ -1900,9 +1902,16 @@ namespace KingmakerCoop
             try { return Main.Bridge.OnDismissCompanion(unitReference); } catch (Exception ex) { Main.Bridge.Log("Dismiss hook failed: " + ex); return true; }
         }
 
-        static bool PlayersCustomCompanionPrefix()
+        // Real parameter names: Player.CreateCustomCompanion(Action successCallback, int? xp, bool importable).
+        static bool PlayersCustomCompanionPrefix(Action successCallback, int? xp, bool importable)
         {
-            try { return Main.Bridge.OnCreateCustomCompanion(); } catch (Exception ex) { Main.Bridge.Log("Mercenary hook failed: " + ex); return true; }
+            try { return Main.Bridge.OnCreateCustomCompanion(successCallback, xp, importable); } catch (Exception ex) { Main.Bridge.Log("Mercenary hook failed: " + ex); return true; }
+        }
+
+        /// <summary>#312 (switch "mercask"): the character window's done on a joined copy with the hire's window open is sent, not made.</summary>
+        static bool MercCommitPrefix(Kingmaker.UI.LevelUp.CharacterBuildController __instance)
+        {
+            try { return Main.Bridge.BeforeCharBuildCommit(__instance); } catch (Exception ex) { Main.Bridge.Log("Mercenary window hook failed: " + ex); return true; }
         }
 
         static bool PlayersRespecPrefix(UnitEntityData unit)
