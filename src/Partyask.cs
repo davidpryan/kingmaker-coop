@@ -40,6 +40,9 @@ namespace KingmakerCoop
         public static bool ForMe(Dictionary<string, string> answer, int localId)
         {
             string f;
+#if COOP_MUT
+            if (Mut.On("partyask_answer_for_anyone")) return true;
+#endif
             return answer == null || !answer.TryGetValue(ForField, out f) || string.IsNullOrEmpty(f) || f == localId.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
@@ -70,6 +73,9 @@ namespace KingmakerCoop
                 plan.Step = Step.LeaveToCheck; plan.Why = "this copy does not have one of the host's party (" + missing + ")"; return plan;
             }
             var here = (hereParty ?? new string[0]).ToList();
+#if COOP_MUT
+            if (Mut.On("partyask_target_order_ignored") && here.Count == ids.Count && ids.All(here.Contains)) { plan.Why = "same set"; return plan; }
+#endif
             if (here.SequenceEqual(ids)) { plan.Why = "this copy already has the host's party"; return plan; }
             plan.Step = Step.Restore; plan.Ids = ids; plan.Why = why ?? "the host's party";
             return plan;
@@ -140,6 +146,9 @@ namespace KingmakerCoop
             string n;
             bool numbered = answer.TryGetValue("n", out n) && !string.IsNullOrEmpty(n);
             if (_pending == null) { plan.Why = "no party choice of this copy is awaiting an answer"; return plan; }
+#if COOP_MUT
+            if (!Mut.On("partyask_stale_answer_taken"))
+#endif
             if (numbered && n != _pending) { plan.Why = "an answer to an earlier choice (" + n + "; awaited: " + _pending + ")"; return plan; }
             _pending = null;
             if (!IsRefusal(answer)) { plan.Why = "taken"; return plan; }
@@ -154,6 +163,9 @@ namespace KingmakerCoop
                 plan.Step = Step.LeaveToCheck; plan.Why = "the host's party list is not usable (" + ids.Count + " ids)"; return plan;
             }
             string missing = ids.FirstOrDefault(id => known == null || !known(id));
+#if COOP_MUT
+            if (Mut.On("partyask_restore_unknown") && missing != null) { plan.Step = Step.Restore; plan.Ids = ids; return plan; }
+#endif
             if (missing != null)
             {
                 plan.Step = Step.LeaveToCheck; plan.Why = "this copy does not have one of the host's party (" + missing + ")"; return plan;

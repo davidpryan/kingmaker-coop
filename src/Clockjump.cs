@@ -58,14 +58,23 @@ namespace KingmakerCoop
         {
             Why = "";
             if (!known || double.IsNaN(offset) || double.IsInfinity(offset)) { _farSince = double.NaN; Why = "offset not known"; return 0; }
+#if COOP_MUT
+            if (Mut.On("clockjump_steps_back") && canStep && offset > MinSeconds && offset <= MaxSeconds) { Jumps++; Moved += -offset; return -offset; }
+#endif
             if (!Covers(offset))
             {
                 _farSince = double.NaN;
                 if (offset < -MaxSeconds) Why = "more than " + MaxSeconds + " s behind: left to the state check (story.hours)";
                 return 0;   // in step, eased, or ahead: not this rule's
             }
+#if COOP_MUT
+            if (Mut.On("clockjump_while_paused")) canStep = true;
+#endif
             if (!canStep) { Why = "not now (paused, a fight or not in ordinary play)"; return 0; }
             if (double.IsNaN(_farSince)) _farSince = now;
+#if COOP_MUT
+            if (!Mut.On("clockjump_no_hold"))
+#endif
             if (now - _farSince < HoldSeconds) { Why = "waiting to see the gap hold"; return 0; }
             if (now - _lastJump < GapSeconds) { Why = "jumped less than " + GapSeconds + " s ago"; return 0; }
             _lastJump = now; _farSince = double.NaN;

@@ -377,10 +377,16 @@ namespace KingmakerCoop
         {
             if (x == null || string.IsNullOrEmpty(x.Domain) || string.IsNullOrEmpty(x.Subject)) return;
             DecisionCounters c = Counters(x.Domain);
+#if COOP_MUT
+            if (!Mut.On("decide_dup_kept"))
+#endif
             if (_seqKnown && x.Seq <= _lastSeq) { c.Dup++; return; }
             if (_seqKnown && x.Seq > _lastSeq + 1) c.Gaps += (int)System.Math.Min(int.MaxValue, x.Seq - _lastSeq - 1);
             _lastSeq = x.Seq; _seqKnown = true;
             c.Received++;
+#if COOP_MUT
+            if (!Mut.On("decide_stale_epoch_kept"))
+#endif
             if (x.Epoch < Epoch) { c.Stale++; Say(x.Domain, x.Subject, x.Occ, "from epoch " + x.Epoch + " (this copy is in " + Epoch + "): dropped"); return; }
             Subj s = Get(x.Domain, x.Subject);
             if (x.Occ < s.Next && (PendingEpoch < 0 || x.Epoch < PendingEpoch))
@@ -490,6 +496,9 @@ namespace KingmakerCoop
             if (canWait && waitSeconds > 0)
             {
                 // A hold whose site stopped asking for longer than the wait (the event went away and came back) starts afresh.
+#if COOP_MUT
+                if (Mut.On("decide_hold_not_restarted") && s.HeldOcc == occ && now >= s.HeldLast) { } else
+#endif
                 if (s.HeldOcc != occ || now - s.HeldLast > waitSeconds || now < s.HeldLast) { s.HeldOcc = occ; s.HeldSince = now; }
                 s.HeldLast = now;
                 if (now - s.HeldSince < waitSeconds) { c.Held++; return new DecisionAnswer { Verdict = DecisionVerdict.Hold, Occ = occ }; }

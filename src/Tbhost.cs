@@ -43,6 +43,9 @@ namespace KingmakerCoop
         /// <summary>The button, the key or the bot's tb-set on this copy: may it change the setting? Counts refusals.</summary>
         public bool AllowLocalChange(bool switchOn, bool client, bool welcomed)
         {
+#if COOP_MUT
+            if (Mut.On("tbhost_local_change_allowed")) return true;
+#endif
             if (!HostDecides(switchOn, client, welcomed)) return true;
             Refused++;
             return false;
@@ -61,12 +64,21 @@ namespace KingmakerCoop
             if (HostDecides(switchOn, client, welcomed))
             {
                 if (host == null || !inGame || host.Value == mine.Value) return null;
+#if COOP_MUT
+                if (!Mut.On("tbhost_retry_every_frame"))
+#endif
                 if (now - _triedAt < RetrySeconds) return null;
                 _triedAt = now;
+#if COOP_MUT
+                if (Mut.On("tbhost_own_overwritten")) Own = mine;
+#endif
                 if (Own == null) Own = mine;
                 Applied++;
                 return host;
             }
+#if COOP_MUT
+            if (!Mut.On("tbhost_restores_unwelcomed"))
+#endif
             if (switchOn && client) return null;   // joined, not welcomed yet (or again): keep everything as it is
             if (Own == null || !canWrite) return null;
             bool own = Own.Value;

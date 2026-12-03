@@ -249,6 +249,9 @@ namespace KingmakerCoop
                 int s;
                 if (slot.TryGetValue(id, out s))
                 {
+#if COOP_MUT
+                    if (!Mut.On("snapdelta_order_kept"))
+#endif
                     if (newStarted || s < last) return null;   // another order: keyframe
                     last = s; present[s] = true;
                     ushort mask = Diff(b.Units[s], b.GameHours, c, cur.GameHours);
@@ -385,6 +388,9 @@ namespace KingmakerCoop
             SnapFrame b = null;
             bool sendKey = !l.Capable || l.ForceKey || l.Base < 0 || !l.Sent.TryGetValue(l.Base, out b) || b.Area != f.Area
                 || now - l.LastKeyAt >= Snapdelta.KeyEverySeconds;
+#if COOP_MUT
+            if (!Mut.On("snapdelta_ack_window_ignored"))
+#endif
             if (!sendKey && now - l.LastAckAt > Snapdelta.AckWindowSeconds) { sendKey = true; AckWindowKeys++; l.LastAckAt = now; }
             byte[] data = null;
             SnapFrame keep = f;
@@ -455,8 +461,15 @@ namespace KingmakerCoop
         public SnapFrame OnDelta(Message m, out bool askKey)
         {
             askKey = false;
+#if COOP_MUT
+            if (!Mut.On("snapdelta_stale_delta_applied"))
+#endif
             if (m.Seq <= _newest) { Stale++; return null; }
             SnapFrame b;
+#if COOP_MUT
+            if (Mut.On("snapdelta_base_other_area") && _frames.TryGetValue(m.BaseSeq, out b))
+            { var mf = new SnapFrame { Seq = m.Seq, Area = m.Area ?? "", HostTime = m.HostTime, GameHours = m.HostGameHours, Units = Snapdelta.Merge(b, m.Delta, m.HostGameHours) }; Deltas++; Keep(mf); return mf; }
+#endif
             if (!_frames.TryGetValue(m.BaseSeq, out b) || b.Area != (m.Area ?? "")) { MissingBase++; askKey = true; return null; }
             var f = new SnapFrame { Seq = m.Seq, Area = m.Area ?? "", HostTime = m.HostTime, GameHours = m.HostGameHours, Units = Snapdelta.Merge(b, m.Delta, m.HostGameHours) };
             Deltas++;

@@ -32,6 +32,8 @@ static class LevelcheckTest {
         f = Mine(); f.HostXp = 5999; Check(Levelcheck.Why(f) != null && Levelcheck.Why(f).Contains("5999") && Levelcheck.Why(f).Contains("level 4 needs 6000"), "too little experience on the host (" + Levelcheck.Why(f) + ")");
         f = Mine(); f.HostXp = -1; f.HostLevel = null; f.HostDead = null; f.HostInCombat = -1; f.XpNeeded = -1;
         Check(Levelcheck.Why(f) == null, "unknown host figures are never a reason to refuse");
+        f = Mine(); f.HostXp = -1;
+        Check(Levelcheck.Why(f) == null, "no party.xp heard from the host (an older host): the known XP table alone is no reason to refuse");
         f = Mine(); f.HostLevel = "x"; Check(Levelcheck.Why(f) == null, "an unreadable host level is not a reason either");
         Check(Levelcheck.Why(null) == null, "no facts: open");
         string line = Levelcheck.Line("Linzi", "the host is in a fight");

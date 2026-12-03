@@ -50,6 +50,9 @@ namespace KingmakerCoop
                     b.Append('=').Append(I(tape[i].Value));
                 }
             b.Append('|').Append(outcome ?? "");
+#if COOP_MUT
+            if (Mut.On("attackroll_encode_no_limit")) return b.ToString();
+#endif
             return b.Length <= Decisions.MaxValue ? b.ToString() : null;
         }
 
@@ -90,6 +93,9 @@ namespace KingmakerCoop
         public static bool Agree(string host, string here)
         {
             if (host == here) return true;
+#if COOP_MUT
+            if (Mut.On("attackroll_mirror_agrees_miss") && (host == Mirror || here == Mirror)) return true;
+#endif
             if (host == Mirror) return here == Hit || here == Crit;
             if (here == Mirror) return host == Hit || host == Crit;
             return false;
@@ -128,6 +134,9 @@ namespace KingmakerCoop
         {
             value = 0;
             if (_replay == null || Off) return false;
+#if COOP_MUT
+            if (Mut.On("attackroll_dice_not_checked") && _at < _replay.Count) { value = _replay[_at++].Value; return true; }
+#endif
             if (_at >= _replay.Count || _replay[_at].Dice != dice || _replay[_at].Rolls != rolls) { Off = true; return false; }
             value = _replay[_at++].Value;
             return true;
@@ -178,6 +187,9 @@ namespace KingmakerCoop
                 bool replayed = o.StartsWith("r:", System.StringComparison.Ordinal);
                 o = o.Substring(2);
                 bool agree = Attackroll.Agree(h, o);
+#if COOP_MUT
+                if (Mut.On("attackroll_own_counted_as_replayed")) replayed = true;
+#endif
                 if (!replayed) { OwnCompared++; if (agree) OwnAgreed++; return; }
                 Compared++;
                 if (agree) Agreed++;
@@ -207,6 +219,9 @@ namespace KingmakerCoop
         public bool Pass(int min, out string why)
         {
             if (Compared < min) { why = "only " + Compared + " attacks from the host's dice paired (want " + min + ")"; return false; }
+#if COOP_MUT
+            if (!Mut.On("attackroll_pass_ignores_differs"))
+#endif
             if (Differs > 0) { why = Differs + " of " + Compared + " differ"; return false; }
             why = "all " + Compared + " agree";
             return true;

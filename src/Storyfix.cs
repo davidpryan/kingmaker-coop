@@ -133,6 +133,9 @@ namespace KingmakerCoop
             if (host == null) { plan.Why = "no roster from the host"; return plan; }
             var hostIds = new HashSet<string>(host.Select(e => e.Id), StringComparer.Ordinal);
             List<string> extra = (here ?? new List<string>()).Where(id => !hostIds.Contains(id)).OrderBy(id => id, StringComparer.Ordinal).ToList();
+#if COOP_MUT
+            if (Mut.On("storyfix_extra_companion_ok")) extra.Clear();
+#endif
             if (extra.Count > 0)
             {
                 // A companion that left on the host but is still here: the game's way out (Unrecruit, a death, a story
@@ -153,6 +156,9 @@ namespace KingmakerCoop
                     return plan;
                 }
                 if (bp != e.Blueprint) { plan.Why = "the companion " + e.Id + " has another blueprint here (" + bp + ") than on the host (" + e.Blueprint + ")"; return plan; }
+#if COOP_MUT
+                if (!Mut.On("storyfix_lost_twice_ok"))
+#endif
                 if (lostOfBlueprint(bp) != 1) { plan.Why = "this copy's lost list has " + lostOfBlueprint(bp) + " companions of blueprint " + bp + " (the game's recruit takes exactly one)"; return plan; }
                 plan.Recruit.Add(e);
             }
@@ -212,6 +218,9 @@ namespace KingmakerCoop
         {
             var plan = new LevelsPlan();
             if (host == null) { plan.Why = "no levels from the host"; return plan; }
+#if COOP_MUT
+            if (!Mut.On("storyfix_levels_while_awaiting"))
+#endif
             if (awaitingHost > 0) { plan.Why = awaitingHost + " level-up(s) made here still wait for the host's answer"; return plan; }
             int total = 0;
             foreach (var kv in host.OrderBy(kv => kv.Key, StringComparer.Ordinal))
@@ -219,7 +228,13 @@ namespace KingmakerCoop
                 int here = levelHere(kv.Key);
                 if (here < 0) continue;   // not on this copy: the roster repair (or the host's save) brings it
                 if (here == kv.Value) continue;
+#if COOP_MUT
+                if (!Mut.On("storyfix_level_down"))
+#endif
                 if (here > kv.Value) { plan.Why = "a character is level " + here + " here but " + kv.Value + " on the host (a level cannot be taken back in place)"; plan.Steps.Clear(); return plan; }
+#if COOP_MUT
+                if (Mut.On("storyfix_plan_last_level_only")) { if (!hasPlan(kv.Key, kv.Value)) { plan.Why = "no plan"; plan.Steps.Clear(); return plan; } plan.Steps.Add(new LevelStep { Id = kv.Key, From = here, To = kv.Value }); total += kv.Value - here; continue; }
+#endif
                 for (int l = here + 1; l <= kv.Value; l++)
                     if (!hasPlan(kv.Key, l)) { plan.Why = "the host has no record of the level-up of " + kv.Key + " to " + l + " (made before this session, or not by the level-up window)"; plan.Steps.Clear(); return plan; }
                 plan.Steps.Add(new LevelStep { Id = kv.Key, From = here, To = kv.Value });

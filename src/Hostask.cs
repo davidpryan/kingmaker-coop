@@ -63,6 +63,9 @@ namespace KingmakerCoop
         /// </summary>
         public Dictionary<string, string> Ask(string key, string what, double now, double seconds, Dictionary<string, string> values, params string[] touches)
         {
+#if COOP_MUT
+            if (Mut.On("hostask_asks_twice") && !string.IsNullOrEmpty(key)) _pending.Remove(key);
+#endif
             if (string.IsNullOrEmpty(key) || _pending.ContainsKey(key)) return null;
             string req = (++_counter).ToString(CultureInfo.InvariantCulture);
             _pending[key] = new Pending { Key = key, What = what ?? key, Req = req, Epoch = Epoch, SentAt = now, Deadline = now + Math.Max(0.5, seconds), Touches = touches ?? new string[0] };
@@ -77,7 +80,13 @@ namespace KingmakerCoop
             string key = Value(v, KeyField), req = Value(v, ReqField), ep = Value(v, EpochField);
             Pending p;
             if (!_pending.TryGetValue(key, out p)) return new Outcome { Verdict = Verdict.Ignored, Why = "no request pending for '" + key + "'" };
+#if COOP_MUT
+            if (!Mut.On("hostask_old_epoch_taken"))
+#endif
             if (ep != p.Epoch.ToString(CultureInfo.InvariantCulture)) return new Outcome { Verdict = Verdict.Ignored, Why = "answer from an older epoch (" + ep + ", now " + Epoch + ")" };
+#if COOP_MUT
+            if (!Mut.On("hostask_old_req_taken"))
+#endif
             if (req != p.Req) return new Outcome { Verdict = Verdict.Ignored, Why = "answer to an older request (" + req + ", waiting for " + p.Req + ")" };
             _pending.Remove(key);
             if (Value(v, OkField) == "1") return new Outcome { Verdict = Verdict.Taken, Request = p };
@@ -88,6 +97,9 @@ namespace KingmakerCoop
         /// <summary>Joined copy, each frame or check: requests past their deadline, dropped. Nothing was changed here for them.</summary>
         public List<Pending> Expire(double now)
         {
+#if COOP_MUT
+            if (Mut.On("hostask_never_expires")) return new List<Pending>();
+#endif
             var gone = _pending.Values.Where(p => now >= p.Deadline).OrderBy(p => p.SentAt).ToList();
             foreach (Pending p in gone) _pending.Remove(p.Key);
             return gone;
@@ -138,6 +150,9 @@ namespace KingmakerCoop
             long seq;
             if (!long.TryParse(Value(v, SeqField), NumberStyles.Integer, CultureInfo.InvariantCulture, out seq)) return true;
             long last;
+#if COOP_MUT
+            if (!Mut.On("hostask_done_repeated"))
+#endif
             if (_lastDone.TryGetValue(key, out last) && seq <= last) return false;
             _lastDone[key] = seq;
             return true;

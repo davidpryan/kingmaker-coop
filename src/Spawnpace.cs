@@ -36,6 +36,9 @@ namespace KingmakerCoop
         /// <summary>Queues an entry; false (nothing queued) when one with this key is already waiting.</summary>
         public bool Add(string key, string area, T item, float now)
         {
+#if COOP_MUT
+            if (Mut.On("spawnpace_dupe_queued") && key != null) { _keys.Add(key); _queue.Add(new Entry { Key = key, Area = area ?? "", At = now, Item = item }); return true; }
+#endif
             if (key == null || !_keys.Add(key)) return false;
             _queue.Add(new Entry { Key = key, Area = area ?? "", At = now, Item = item });
             if (Count > MostWaiting) MostWaiting = Count;
@@ -54,15 +57,24 @@ namespace KingmakerCoop
         public int Run(bool ready, string area, float now, Func<double> elapsedMs, Func<T, bool> make, out string dropped)
         {
             dropped = null;
+#if COOP_MUT
+            if (Mut.On("spawnpace_runs_not_ready")) ready = true;
+#endif
             if (Count == 0 || !ready) return 0;
             int done = 0, gone = 0, wrongArea = 0;
             while (_head < _queue.Count)
             {
+#if COOP_MUT
+                if (Mut.On("spawnpace_no_frame_cap")) MaxPerFrame = int.MaxValue;
+#endif
                 if (done > 0 && (done >= MaxPerFrame || (elapsedMs != null && elapsedMs() >= BudgetMs))) break;
                 Entry e = _queue[_head];
                 _queue[_head] = null; _head++;
                 _keys.Remove(e.Key);
                 if (e.Area != (area ?? "")) { gone++; wrongArea++; continue; }
+#if COOP_MUT
+                if (!Mut.On("spawnpace_old_kept"))
+#endif
                 if (now - e.At > MaxWaitSeconds) { gone++; continue; }
                 done++;
                 bool ok;

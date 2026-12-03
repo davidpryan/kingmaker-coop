@@ -36,6 +36,11 @@ namespace KingmakerCoop
         /// </summary>
         public static bool LeaveToHost(bool client, bool hostDecides, bool switchOn, int depth, bool toCaster, bool buffsCovered)
         {
+#if COOP_MUT
+            if (Mut.On("savebuff_caster_too")) return client && hostDecides && switchOn && depth > 0 && buffsCovered;
+            if (Mut.On("savebuff_outside_branch")) return client && hostDecides && switchOn && !toCaster && buffsCovered;
+            if (Mut.On("savebuff_uncovered_left")) return client && hostDecides && switchOn && depth > 0 && !toCaster;
+#endif
             return client && hostDecides && switchOn && depth > 0 && !toCaster && buffsCovered;
         }
 

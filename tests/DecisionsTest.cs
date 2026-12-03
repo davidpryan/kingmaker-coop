@@ -134,6 +134,9 @@ static class DecisionsTest {
         Check(c.Verdict == DecisionVerdict.Use && c.Value == "ok", "the result that comes during the hold is used");
         var d = s.Ask("pit", "u|evade", true, 3, 5); var e = s.Ask("pit", "u|evade", true, 3, 8.0);
         Check(d.Verdict == DecisionVerdict.Hold && e.Verdict == DecisionVerdict.RollOwn && e.Why == "waited" && s.Counters("pit").TimedOut == 1, "after the wait it rolls its own (timed out counted)");
+        var g1 = s.Ask("pit", "v|evade", true, 3, 10);
+        var g2 = s.Ask("pit", "v|evade", true, 3, 20);   // the event went away and came back 10 s later
+        Check(g1.Verdict == DecisionVerdict.Hold && g2.Verdict == DecisionVerdict.Hold && g2.Occ == g1.Occ, "a site that stopped asking for longer than the wait holds afresh when it asks again (not rolled at once)");
         var f = s.Ask("script", "x", false, 3, 0);
         Check(f.Verdict == DecisionVerdict.RollOwn && f.Why == "cannot wait", "a site that cannot wait rolls its own at once");
     }
@@ -178,6 +181,14 @@ static class DecisionsTest {
         s.Arrive(It("script", "a", 0, "x", 0)); s.Arrive(It("script", "a", 1, "x", 1)); s.Arrive(It("script", "a", 1, "x", 1));
         s.Arrive(It("script", "a", 4, "x", 4));
         Check(s.Counters("script").Dup == 1 && s.Counters("script").Gaps == 2, "a repeated seq is a duplicate (dropped); a jump in seq is counted as a gap");
+        {
+            var u = new DecisionStore();
+            u.Arrive(It("script", "q", 0, "first", 0));
+            var used = u.Ask("script", "q", false, 0, 0);
+            u.Arrive(It("script", "q", 0, "first", 0));   // the same item again (a resend) after it was used
+            Check(used.Verdict == DecisionVerdict.Use && u.Counters("script").Dup == 1 && u.Counters("script").Expired == 0 && u.Counters("script").Received == 1,
+                "a result repeated after it was used is a duplicate by its seq (not received twice, not counted as expired)");
+        }
         s.Announce(1, 10, null, false, false, true);
         s.Arrive(It("script", "a", 5, "x", 10));
         Check(s.Counters("").Gaps == 5 && s.Counters("script").Dup == 1, "a new link: the host's next seq tells how many results went with the old one");
