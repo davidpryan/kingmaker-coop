@@ -325,8 +325,7 @@ namespace KingmakerCoop
                     }
                     _glideFails[s.UnitId] = fails;
                 }
-                if (distance > tolerance || (!own && s.HasVelocity && distance > FollowMinMetres) || (gliding && now < glide.EndsAt))   // #472: an own unit is not pulled toward a host still walking behind it
-                if (Motion.CorrectionDue(distance, tolerance, s.HasVelocity, FollowMinMetres, MotionFollowing(s.UnitId)) || (gliding && now < glide.EndsAt))   // #452: not for being 0.75 m behind while this copy walks it
+                if ((own ? distance > tolerance : Motion.CorrectionDue(distance, tolerance, s.HasVelocity, FollowMinMetres, MotionFollowing(s.UnitId))) || (gliding && now < glide.EndsAt))   // #472: an own unit is not pulled toward a host still walking it; #452: a unit a relayed order is walking is not glided for being 0.75 m behind
                 {
                     if ((!gliding || now >= glide.EndsAt) && !Guard.Allow("pos.glide", s.UnitId)) { if (gliding) _glides.Remove(s.UnitId); return false; }
                     if (!gliding) { glide = new Glide { Unit = unit }; _glides[s.UnitId] = glide; }

@@ -233,6 +233,9 @@ namespace KingmakerCoop
         static void InstallInspectHooks(HarmonyInstance harmony)
         {
             Hook(harmony, "knowledge checks on monsters (each copy will roll its own and show different enemy info)", typeof(Kingmaker.Inspect.InspectUnitsManager), "TryMakeKnowledgeCheck", new[] { typeof(UnitEntityData) }, "InspectPrefix");
+        }
+
+        /// <summary>
         /// Issue #367 (switch "killhost"): a joined copy leaves save-or-die kills to the host. Checked signature (2.1.7b):
         /// ContextActionKillTarget.RunAction(), public override, no parameters. Nothing else hooks it (the autonomy log asks
         /// ActionLeftToHost, which asks the same rule).
@@ -240,6 +243,9 @@ namespace KingmakerCoop
         static void InstallKillhostHooks(HarmonyInstance harmony)
         {
             GameBridge.KillhostHooked = Hook(harmony, "save-or-die kills (each copy will kill by its own save, a unit can die on one copy only)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionKillTarget), "RunAction", new Type[0], "KillhostPrefix");
+        }
+
+        /// <summary>
         /// Issue #366 (switch "savebuffhost"): a joined copy leaves buffs its own saving throw decides to the host. Checked
         /// signatures (2.1.7b), all public override, no parameters: ContextActionConditionalSaved.RunAction(),
         /// ContextActionApplyBuff.RunAction(), ContextActionRemoveBuff.RunAction(). Nothing else hooks them.
@@ -2302,6 +2308,9 @@ namespace KingmakerCoop
         static bool KillhostPrefix(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionKillTarget __instance)
         {
             try { return !GameBridge.KillhostLeftToHost(__instance, true); }
+            catch (Exception) { return true; }
+        }
+#endif
         // Issue #366. The branch prefix/postfix only count; keep the two buff prefixes in step with GameBridge.ActionLeftToHost.
         static void SavebuffBranchPrefix() { GameBridge.SavebuffRule.Enter(); }
         static void SavebuffBranchPostfix() { GameBridge.SavebuffRule.Leave(); }
