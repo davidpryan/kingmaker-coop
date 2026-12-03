@@ -8565,6 +8565,8 @@ namespace KingmakerCoop
         public const string PartyUndo = "partyundo";
         /// <summary>Issue #432: each character's experience is the host's figure (not the main character's difference spread over the party).</summary>
         public const string PartyXp = "partyxp";
+        /// <summary>Issue #379: a joined copy uses the host's turn-based setting; its own button and key are refused there.</summary>
+        public const string TbHost = "tbhost";
         /// <summary>#430 step 0: count a joined copy's asks for the host's whole save by cause (report only).</summary>
         public const string SaveAsks = "saveasks";
         /// <summary>#430 step 2: the party screen on a joined copy is a request; the host's party reaches every copy as players.party.done. Opt-in.</summary>
@@ -8750,6 +8752,7 @@ namespace KingmakerCoop
             F(SpawnPace, "Make the host's new units a few per frame", "client", "units the host made by itself (camp attackers at night, the test bot's crowds) are made on your copy a few per frame instead of all in the frame their news arrives, so a big wave does not stop your game for seconds; off: all at once, as before"),
             F(PartyXp, "Experience per character from the host", "client", "each character's experience is set to the host's own figure for that character, and the state check compares it per party member; off: the difference of the main character's experience is added to every party member as before (a character that gained more or less than the main character on the host keeps a different figure)"),
             F(SaveAsks, "Count why the host's save was asked for", "client", "each time your copy asks for the host's whole save, one log line names the cause (which state-check keys, a refused level-up, the button, ...) and the last request your copy sent within 10 s before; the counts go into the bot's result file (report only: changes nothing in the game); off: not counted"),
+            F(TbHost, "Host decides turn-based mode", "client", "your copy uses the host's turn-based mode setting while joined (set at join and whenever the host changes it, the way the game's own button does) and puts your own back when you leave; the turn-based button and key on your copy are refused with a line; off: each copy keeps its own setting and the mod only warns when they differ"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>

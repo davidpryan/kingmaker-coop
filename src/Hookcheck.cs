@@ -543,7 +543,7 @@ namespace KingmakerCoop
             { "LootWindowItemsPrefix", Core }, { "LootWindowObjectsPrefix", Core },
             // features
             { "TurnsChooseNextPrefix", "turns" }, { "TurnsStartTurnPrefix", "turns" }, { "TurnsStartTurnPostfix", "turns" }, { "TurnsToEndPrefix", "turns" },
-            { "TurnsPauseBindPrefix", "turns" }, { "TurnsDelayPrefix", "turns" }, { "TbmoreDelayDonePostfix", "turns" }, { "TbmoreTickBrainPrefix", "turns" },
+            { "TurnsPauseBindPrefix", "turns" }, { "TbhostTogglePrefix", "tbhost" }, { "TurnsDelayPrefix", "turns" }, { "TbmoreDelayDonePostfix", "turns" }, { "TbmoreTickBrainPrefix", "turns" },
             { "VendorBeginTradingPostfix", "vendorstock" }, { "VendorDealPostfix", "vendorstock" },
             { "TrapsTriggerPrefix", "traps" }, { "TrapsTriggerPostfix", "traps" },
             { "PartsTeleportPostfix", "floors" },

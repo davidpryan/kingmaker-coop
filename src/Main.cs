@@ -76,6 +76,7 @@ namespace KingmakerCoop
             Hook(harmony, "turn-based: turn end (a client would end the host's turns on its own)", turn, "ToEnd", new Type[0], "TurnsToEndPrefix");
             Hook(harmony, "turn-based: end-turn key (a player could end another player's turn)", typeof(Kingmaker.Game), "PauseBind", new Type[0], "TurnsPauseBindPrefix");
             Hook(harmony, "turn-based: delay (a delay would change the order on one copy only)", turn, "DelayInitiaive", new[] { typeof(UnitEntityData) }, "TurnsDelayPrefix");
+            Hook(harmony, "turn-based: mode button and key (a joined player would switch only their own copy's mode mid-fight)", typeof(Kingmaker.UI.IngameMenu.IngameMenuController), "OnTBMToggle", new Type[0], "TbhostTogglePrefix");   // #379
         }
         /// <summary>Hooks from the relay audit (thread "confirm").</summary>
         static void InstallConfirmHooks(HarmonyInstance harmony)
@@ -1764,6 +1765,11 @@ namespace KingmakerCoop
         static bool TurnsPauseBindPrefix()
         {
             try { return Main.Bridge.TurnsAllowEndTurnKey(); } catch (Exception ex) { Main.Bridge.Log("Co-op: turn-based end-turn key hook failed: " + ex.Message); return true; }
+        }
+
+        static bool TbhostTogglePrefix()
+        {
+            try { return Main.Bridge.TbhostAllowToggle(); } catch (Exception ex) { Main.Bridge.Log("Co-op: turn-based mode button hook failed: " + ex.Message); return true; }
         }
 
         static bool TurnsDelayPrefix(TurnBased.Controllers.TurnController __instance, UnitEntityData delayTarget)
