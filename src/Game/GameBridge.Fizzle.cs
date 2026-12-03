@@ -117,7 +117,7 @@ namespace KingmakerCoop
                 ClogAdd(new ClogEntry { Kind = Clog.Concentration, From = ClogId(evt.Initiator), Roll = evt.ResultRoll - evt.Concentration, Bonus = evt.Concentration,
                     Against = evt.DC, Result = evt.Success ? "pass" : "fail", Stat = evt.Spell.Blueprint.name });
             if (!Fizzle.HostSends(FizzleOn, true, session.PlayerCount, evt.Success)) return;
-            session.SendGame(Fizzle.Topic, Fizzle.Encode(HostId(evt.Initiator), evt.Spell.Blueprint.AssetGuid));
+            session.SendGame("cast.fizzle", Fizzle.Encode(HostId(evt.Initiator), evt.Spell.Blueprint.AssetGuid));
             if (_fizzleSent++ == 0) Log("Co-op: spells lost to a failed concentration check are told to the joined players (first: " + evt.Initiator.CharacterName + ", " + evt.Spell.Blueprint.name + ")");
         }
 
@@ -140,7 +140,7 @@ namespace KingmakerCoop
 
         bool FizzleMessage(string topic, Dictionary<string, string> v, int fromPlayer)
         {
-            if (topic != Fizzle.Topic) return false;
+            if (topic != "cast.fizzle") return false;   // Fizzle.Topic
             Session session = Session;
             if (session == null || session.Mode != SessionMode.Client) return true;
             if (!FizzleOn) { Once("fizzle-off", "Co-op: the host said a spell was lost to concentration; not used here: 'Lost spells from the host' is switched off on this copy"); return true; }
@@ -155,7 +155,7 @@ namespace KingmakerCoop
         }
 #else
         void FizzleTick(Session session) { }
-        bool FizzleMessage(string topic, Dictionary<string, string> v, int fromPlayer) { return topic == Fizzle.Topic; }
+        bool FizzleMessage(string topic, Dictionary<string, string> v, int fromPlayer) { return topic == "cast.fizzle"; }
 #endif
 
         /// <summary>Test bot: fizzle-stats: "ok: lost &lt;n&gt; | sent ..., received ..., applied ..." (lost: sent on the host, received on a joined copy).</summary>

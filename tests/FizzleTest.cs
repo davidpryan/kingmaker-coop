@@ -20,6 +20,7 @@ public static class FizzleTest
     static void Wire()
     {
         string u, s;
+        Check(KingmakerCoop.Fizzle.Topic == "cast.fizzle", "the topic (written as a literal in the game part for the wiring check)");
         Check(KingmakerCoop.Fizzle.Decode(KingmakerCoop.Fizzle.Encode("u1", "g1"), out u, out s) && u == "u1" && s == "g1", "a message survives encode and decode");
         Check(!KingmakerCoop.Fizzle.Decode(new Dictionary<string, string> { { "u", "u1" } }, out u, out s) && !KingmakerCoop.Fizzle.Decode(null, out u, out s)
             && !KingmakerCoop.Fizzle.Decode(KingmakerCoop.Fizzle.Encode("", "g"), out u, out s), "a message without caster or spell is not read");
