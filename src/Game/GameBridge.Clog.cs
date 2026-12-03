@@ -366,6 +366,7 @@ namespace KingmakerCoop
             {
                 foreach (ClogEntry e in entries)
                 {
+                    AttackrollHostLine(e);   // #369: the attack comparison
                     try { ClogFloatText(e); }
                     catch (Exception ex) { ClogNote("clog-float", "Co-op: clog: could not show the host's number over a unit: " + ex.Message); }
                     string line = Clog.Line(e, ClogName(e.From), ClogName(e.To));

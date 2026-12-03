@@ -1,0 +1,44 @@
+# Scenario: attack-agree (issue #369) - attack rolls are the host's: player 2's copy draws the host's dice for every
+#   attack the host made first, so its combat log shows the host's hits, misses, criticals and concealment misses.
+# features: attackhost, visiblehold, clog, summonids, enternow
+# Needs: any save where the party stands in an area in the normal mode (the early Oleg's Trading Post save does).
+#   Self-sufficient: switches "attackhost" on on both copies and "visiblehold" on the client at the start, off at the
+#   end. One party member is given to player 2, so both kinds of attack happen: attacks the host runs first (the
+#   enemies' and the host's characters'), which player 2's copy replays with the host's dice, and player 2's own
+#   swings, which its copy rolls before the host's result can be there (counted apart, never a failure). Two enemies
+#   are spawned next to player 2's character; `protect all` keeps the party up; the fight runs 30 s.
+# Passing: every step PASS. "C attack-log expect-agree 5" pairs at least 5 attacks taken from the host's dice with the
+#   host's combat-log lines (clog) per attacker and target and finds none that differs. Its answer also gives the
+#   issue's report ("own attack results agreed with the host's N of M") for player 2's own swings. "C attack-state"
+#   should show replayed > 0, offTape and outcomeDiffers near 0, and the hold's confirmed/reverted counts. Run it
+#   once with the switches off: then expect-agree fails with "only 0 attacks from the host's dice" (the bug shown),
+#   and the own-attack line measures how often the two copies' dice disagree.
+H feature attackhost on
+C feature attackhost on
+C feature visiblehold on
+H pick mine 0|any
+H assign {mine} C
+H protect all
+C attack-log reset
+H unpause
+wait 2
+H spawn enemy near {mine} dist 3
+H spawn enemy near {mine} dist 4
+wait 3
+retry 20 C spawn-check
+retry 20 H spawn-check
+H unpause
+wait 30
+H attack-state
+C attack-state
+C attack-log
+retry 5 C attack-log expect-agree 5
+H pick killer 2|1|any owned H
+H kill-enemy {killer} if-any
+wait 4
+expect-instep 30
+always H assign {mine} {mine.owner}
+always H feature attackhost off
+always C feature attackhost off
+always C feature visiblehold off
+always H cleanup

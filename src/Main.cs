@@ -352,6 +352,23 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// #369 (switch "attackhost"): the host's attack dice. Checked in 2.1.7b: public override void
+        /// RuleAttackRoll.OnTrigger(RulebookEventContext context); private static int RulebookEvent.Dice.D(int rolls,
+        /// DiceType dice), where every die of an attack is drawn (also hooked by the report-only RngDicePrefix).
+        /// Switch "visiblehold": protected override void UnitLifeController.TickOnUnit(UnitEntityData unit), which turns
+        /// MarkedForDeath/ForceKill into a death; private Buff BuffCollection.TriggerRuleApplyBuff(BlueprintBuff blueprint,
+        /// MechanicsContext context, TimeSpan? duration), which both public AddBuff overloads call.
+        /// </summary>
+        static void InstallAttackrollHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "attack rolls (each copy will roll its own attacks)", typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", new[] { typeof(RulebookEventContext) }, "AttackRollPrefix", false, "AttackRollPostfix");
+            Hook(harmony, "attack dice (each copy will roll its own attacks)", typeof(RulebookEvent.Dice), "D", new[] { typeof(int), typeof(DiceType) }, "AttackDicePrefix", false, "AttackDicePostfix");
+            Hook(harmony, "deaths held until the host agrees (a death rolled here shows at once)", typeof(Kingmaker.Controllers.Units.UnitLifeController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "VholdLifePrefix");
+            Hook(harmony, "buffs held until the host agrees (a buff rolled here shows at once)", typeof(Kingmaker.UnitLogic.Buffs.BuffCollection), "TriggerRuleApplyBuff",
+                new[] { typeof(Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff), typeof(Kingmaker.UnitLogic.Mechanics.MechanicsContext), typeof(TimeSpan?) }, "VholdBuffPrefix");
+        }
+
+        /// <summary>
         /// #377 (switch "stophold"): the Stop and Hold keys and menu-bar buttons end in SelectionManagerBase.Stop() / .Hold()
         /// (public, no parameters, 2.1.7b), which act on the selected units without UnitCommands.Run.
         /// </summary>
@@ -685,6 +702,7 @@ namespace KingmakerCoop
             Safely("InstallKillhostHooks", () => InstallKillhostHooks(harmony));
             Safely("InstallSavebuffHooks", () => InstallSavebuffHooks(harmony));
             Safely("InstallMirrorHooks", () => InstallMirrorHooks(harmony));
+            Safely("InstallAttackrollHooks", () => InstallAttackrollHooks(harmony));
             Safely("InstallRoundsaveHooks", () => InstallRoundsaveHooks(harmony));
             Safely("InstallQuestclockHooks", () => InstallQuestclockHooks(harmony));
             Safely("InstallStoryboxHooks", () => InstallStoryboxHooks(harmony));
@@ -2368,6 +2386,58 @@ namespace KingmakerCoop
             {
                 var owner = __instance.Owner;
                 return !GameBridge.RoundsaveLeftToHost(Roundsave.Kind.SaveOrDie, false, owner != null && owner.Unit != null ? owner.Unit.UniqueId : null);
+            }
+            catch (Exception) { return true; }
+        }
+#endif
+
+#if !COOP_STUBS
+        // #369 "attackhost". Never throw into the game's rules.
+        static void AttackRollPrefix(Kingmaker.RuleSystem.Rules.RuleAttackRoll __instance, out object __state)
+        {
+            __state = null;
+            try { __state = GameBridge.AttackRollEnter(__instance); } catch (Exception) { }
+        }
+
+        static void AttackRollPostfix(Kingmaker.RuleSystem.Rules.RuleAttackRoll __instance, object __state)
+        {
+            try { GameBridge.AttackRollLeave(__instance, __state); } catch (Exception) { }
+        }
+
+        // Real parameter names: Dice.D(int rolls, DiceType dice). 'rolls' is counted down inside, so the prefix keeps it.
+        static bool AttackDicePrefix(int rolls, DiceType dice, ref int __result, out int __state)
+        {
+            __state = rolls;
+            try
+            {
+                int v;
+                if (GameBridge.AttackDiceReplay((int)dice, rolls, out v)) { __result = v; return false; }
+            }
+            catch (Exception) { }
+            return true;
+        }
+
+        static void AttackDicePostfix(DiceType dice, int __result, int __state)
+        {
+            try { GameBridge.AttackDiceNote((int)dice, __state, __result); } catch (Exception) { }
+        }
+
+        // "visiblehold": skip the life tick of a unit whose death rolled here is held.
+        static bool VholdLifePrefix(UnitEntityData unit)
+        {
+            try { return !GameBridge.VholdHoldsDeath(unit); } catch (Exception) { return true; }
+        }
+
+        // Real parameter names: TriggerRuleApplyBuff(BlueprintBuff blueprint, MechanicsContext context, TimeSpan? duration).
+        // A null buff is what the game itself returns when a buff is refused (immunity), so callers handle it.
+        static bool VholdBuffPrefix(Kingmaker.UnitLogic.Buffs.BuffCollection __instance, Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff blueprint, ref Kingmaker.UnitLogic.Buffs.Buff __result)
+        {
+            try
+            {
+                var owner = __instance == null ? null : __instance.Owner;
+                if (owner == null || Main.Bridge == null || !Main.Bridge.VholdHoldsBuff(owner.Unit, blueprint)) return true;
+                __result = null;
+                return false;
             }
             catch (Exception) { return true; }
         }

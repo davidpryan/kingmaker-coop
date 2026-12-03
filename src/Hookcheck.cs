@@ -565,7 +565,7 @@ namespace KingmakerCoop
             { "ScriptPartyRulePostfix", "scriptrolls" }, { "ScriptRandomPrefix", "scriptrolls" }, { "ScriptPartyUnitPrefix", "scriptrolls" }, { "ScriptPartyUnitPostfix", "scriptrolls" },
             { "ClogLogAttackPrefix", "clogquiet" }, { "ClogTextAttackPrefix", "clogquiet" }, { "ClogTextSavePrefix", "clogquiet" },
             { "HealthtrigPrefix", "healthtrig" }, { "HealthtrigPostfix", "healthtrig" }, { "HealthtrigListPrefix", "healthtrig" },
-            { "MirrorAbsorbPrefix", "mirrorhost" }, { "StopholdStopPrefix", "stophold" }, { "StopholdHoldPrefix", "stophold" },
+            { "MirrorAbsorbPrefix", "mirrorhost" }, { "AttackDicePrefix", "attackhost" }, { "AttackDicePostfix", "attackhost" }, { "AttackRollPrefix", "attackhost" }, { "AttackRollPostfix", "attackhost" }, { "VholdLifePrefix", "visiblehold" }, { "VholdBuffPrefix", "visiblehold" }, { "StopholdStopPrefix", "stophold" }, { "StopholdHoldPrefix", "stophold" },
             { "RoundsaveStatusPrefix", "roundsavehost" }, { "RoundsaveDiePrefix", "roundsavehost" },
             { "QuestTickPrefix", "questclock" }, { "QuestTickPostfix", "questclock" }, { "QuestFailPostfix", "questclock" }, { "GameOverActionPrefix", "hostgameover" },
             { "StoryBoxDialogPrefix", "storybox" }, { "StoryBoxMessagePrefix", "storybox" }, { "StoryBoxKingdomPrefix", "storybox" }, { "StoryBoxActionPostfix", "storybox" }, { "StoryBoxShowPrefix", "storybox" },
@@ -583,7 +583,7 @@ namespace KingmakerCoop
         public static readonly Dictionary<string, string> Lookups = new Dictionary<string, string>
         {
             { "LootwinRefreshAllSlots", "lootrefresh" }, { "LootwinCollectorField", "lootrefresh" }, { "LootwinUnitField", "lootlists" },
-            { "DlcsaveEnabledField", "dlcitems" }, { "DlcsaveSteamInstance", Core },
+            { "DlcsaveEnabledField", "dlcitems" }, { "_atkSetResult", "attackhost" }, { "DlcsaveSteamInstance", Core },
             { "money", "vendorstock" }, { "_autoControllersField", "autonomy" }, { "togglesQuickBar", "toggles" },
         };
 
@@ -591,7 +591,7 @@ namespace KingmakerCoop
         public static readonly Dictionary<string, string> FileDefaults = new Dictionary<string, string>
         {
             { "GameBridge.Turns.cs", "turns" }, { "GameBridge.Tbmore.cs", "turns" }, { "GameBridge.Repair.cs", "repair" }, { "GameBridge.Kingdom.cs", "kingdom" },
-            { "GameBridge.Autonomy.cs", "autonomy" }, { "GameBridge.Rng.cs", "rng" }, { "GameBridge.Rnggen.cs", "rng" }, { "GameBridge.Vendor.cs", "vendorstock" }, { "GameBridge.Traps.cs", "traps" }, { "GameBridge.Stash.cs", "stash" },
+            { "GameBridge.Autonomy.cs", "autonomy" }, { "GameBridge.Attackroll.cs", "attackhost" }, { "GameBridge.Rng.cs", "rng" }, { "GameBridge.Rnggen.cs", "rng" }, { "GameBridge.Vendor.cs", "vendorstock" }, { "GameBridge.Traps.cs", "traps" }, { "GameBridge.Stash.cs", "stash" },
             { "GameBridge.Portraits.cs", "portraits" }, { "GameBridge.Parts.cs", "floors" }, { "GameBridge.Ids.cs", "summonids" }, { "GameBridge.Itemstate.cs", "itemstate" },
             { "GameBridge.Vendorprice.cs", "vendorprice" }, { "GameBridge.Dlcsave.cs", "dlcitems" }, { "GameBridge.Lootwin.cs", "lootlists" }, { "GameBridge.Loot.cs", "lootwait" },
             { "GameBridge.Toggles.cs", "toggles" }, { "GameBridge.Copyitem.cs", "copyitem" }, { "GameBridge.Spellprep.cs", "spellprep" }, { "GameBridge.Buffparams.cs", "buffparams" },
@@ -618,6 +618,8 @@ namespace KingmakerCoop
                 "TravelsaveLoadAreaPrefix (host: notes the area change) and OwnsaveLoadAreaPrefix (joined copy: autoSaveMode to None, #373): neither blocks the call, and the travel save does not read autoSaveMode" },
             { "Kingmaker.Game::LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo)",
                 "PlayersLoadPrefix may block a client's own load; SoakLoadPrefix and LeaveLoadGamePrefix ask GameBridge.LoadBlockedHere and then record nothing (#19)" },
+            { "Kingmaker.RuleSystem.RulebookEvent+Dice::D(System.Int32,Kingmaker.RuleSystem.DiceType)",
+                "RngDicePrefix only counts (returns void, reads 'rolls' before the original counts it down); AttackDicePrefix (#369) may answer a draw from the host's tape and skip the original, then RngDicePrefix still counts it as a draw, which is what the rng meter wants; AttackDicePostfix only notes the value into an open tape" },
             { "Kingmaker.Items.VendorLogic::Deal()",
                 "DealPrefix, DealPostfix and VendorDealPostfix: checked in #19/#30, host-only or harmless when the deal is blocked" },
             { "Kingmaker.ElementsSystem.ActionList::Run()",
