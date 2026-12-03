@@ -9351,8 +9351,7 @@ namespace KingmakerCoop
         /// rolls and sends, a joined copy rolls none of its own and waits for it). Compared at join and in "Check before
         /// playing". Names this build does not know are skipped. Not here: client-only opt-ins (castfix, and roundsavehost
         /// of #403, which needs only the host's corrections that are always sent).</summary>
-        public static readonly string[] BothCopies = { SpellPrepFix, ProneHost, StealthHost, ConfusionHost, PitHost, MirrorHost, PartyAsk, MotionFollow };
-        public static readonly string[] BothCopies = { SpellPrepFix, ProneHost, StealthHost, ConfusionHost, PitHost, MirrorHost, PartyAsk, AttackHost };
+        public static readonly string[] BothCopies = { SpellPrepFix, ProneHost, StealthHost, ConfusionHost, PitHost, MirrorHost, PartyAsk, MotionFollow, AttackHost };
 
         /// <summary>#394: the both-copies switches on here (and not blocked for this run), sorted, comma-separated; "-" when none.</summary>
         public static string BothCopiesState()
