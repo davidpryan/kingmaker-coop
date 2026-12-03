@@ -72,6 +72,7 @@ namespace KingmakerCoop
         {
             _playersOwnLoadUntil = Time.realtimeSinceStartup + 60f;
             _wantedWeaponSet.Clear(); _sentWeaponSet.Clear();
+            _partyAsk.Forget();   // #425: the host's save brings its party; an answer still on its way changes nothing
         }
 
         /// <summary>
@@ -114,35 +115,28 @@ namespace KingmakerCoop
 
         bool _groupScreenOpen;
         float _hostChosePartyAt = -100f;
+        readonly Partyask _partyAsk = new Partyask();   // #425: the joined copy's party choice is a request to the host
 
         /// <summary>Hook, postfix on GroupManager.Show(bool state): the party screen opens or closes here.</summary>
         public void AfterGroupScreenShow(bool state) { _groupScreenOpen = state; }
-
-        static string PartyIds(IEnumerable<Kingmaker.EntitySystem.Entities.UnitReference> refs)
-        {
-            return string.Join(",", refs.Select(r => r.UniqueId).Where(id => !string.IsNullOrEmpty(id)).ToArray());
-        }
 
         /// <summary>
         /// Hook, prefix on GroupManager.SetGroup(List&lt;UnitReference&gt; newCompanions) (private), the party screen's
         /// confirm, which calls Player.ReInitPartyCharacters. On the world map the screen's own confirm action then
         /// calls GlobalMapRules.ChangePartyOnMap (time passes for the trip to the capital). A client's choice is
         /// made here as before and also sent to the host, which makes the same calls when it can; if it cannot,
-        /// the state check brings the host's save, as it did before.
+        /// it answers with its own party and this copy puts that party back at once (#425, switch "partyundo");
+        /// only when that cannot be done does the state check bring the host's save, as it did before.
         /// </summary>
         public void OnPartyChosen(List<Kingmaker.EntitySystem.Entities.UnitReference> newCompanions)
         {
             if (ApplyingRemote || !Mirroring || newCompanions == null || !InGame) return;
             if (Session.Mode == SessionMode.Host) { _hostChosePartyAt = Time.realtimeSinceStartup; return; }
             if (!IsWelcomedClient) return;
-            var v = new Dictionary<string, string>
-            {
-                { "ids", PartyIds(newCompanions) }, { "area", AreaId },
-                { "map", Game.Instance.CurrentMode == GameModeType.GlobalMap ? "1" : "0" }
-            };
+            var v = _partyAsk.MakeAsk(newCompanions.Select(r => r.UniqueId), AreaId, Game.Instance.CurrentMode == GameModeType.GlobalMap);
             Session.SendGame("players.party", v);
-            PlayersSay("party", "party chosen here; asked the host to take the same party (if it cannot, its save replaces this choice)");
-            LocalRefuseShow("party", "the host was asked to take the same party; if it cannot, its save replaces your choice");   // #38
+            PlayersSay("party", "party chosen here; asked the host to take the same party (if it cannot, the host's party is put back)");
+            LocalRefuseShow("party", "the host was asked to take the same party; if it cannot, the host's party is put back");   // #38
         }
 
         static UnitEntityData RosterUnit(string id)
@@ -179,8 +173,8 @@ namespace KingmakerCoop
             }
             if (why != null)
             {
-                Log("Co-op: party chosen by " + Session.PlayerName(fromPlayer) + " not taken: " + why + "; the state check will bring them the host's party");
-                Session.SendGame("players.party.answer", new Dictionary<string, string> { { "result", "not taken: " + why } });
+                Log("Co-op: party chosen by " + Session.PlayerName(fromPlayer) + " not taken: " + why + "; the host's party is sent back to them");
+                Session.SendGame("players.party.answer", Partyask.MakeAnswer(v, why, player.PartyCharacters.Select(r => r.UniqueId)));   // #425: with the host's party
                 return;
             }
             ApplyingRemote = true;
@@ -194,7 +188,34 @@ namespace KingmakerCoop
             finally { ApplyingRemote = false; }
             Session.MarkStoryChanged();
             Log("Co-op: party chosen by " + Session.PlayerName(fromPlayer) + " taken: " + string.Join(", ", player.Party.Select(u => u.CharacterName).ToArray()));
-            Session.SendGame("players.party.answer", new Dictionary<string, string> { { "result", "taken" } });
+            Session.SendGame("players.party.answer", Partyask.MakeAnswer(v, null, null));
+        }
+
+        /// <summary>
+        /// #425: the host's answer to this copy's party choice. A refusal carries the host's party list; this copy
+        /// puts it back at once (the game's own Player.ReInitPartyCharacters, as the host does for a taken choice),
+        /// so story.party and story.levels match again without a whole save. A world-map choice has also moved this
+        /// copy's clock (GlobalMapRules.ChangePartyOnMap); that is not undone here and the state check still sees it.
+        /// </summary>
+        void ApplyPartyAnswer(Dictionary<string, string> v)
+        {
+            Log("Co-op: the host answered your party choice: " + Value(v, "result"));
+            if (!FeatureSwitches.On(FeatureSwitches.PartyUndo)) { _partyAsk.Forget(); return; }
+            Player player = Game.Instance.Player;
+            Partyask.Plan plan = _partyAsk.OnAnswer(v, player.PartyCharacters.Select(r => r.UniqueId), id => RosterUnit(id) != null);
+            if (plan.Step == Partyask.Step.LeaveToCheck)
+            {
+                Log("Co-op: the host's party could not be put back here (" + plan.Why + "); the state check will bring the host's save");
+                return;
+            }
+            if (plan.Step != Partyask.Step.Restore) return;
+            var wanted = new List<Kingmaker.EntitySystem.Entities.UnitReference>();
+            foreach (string id in plan.Ids) wanted.Add(RosterUnit(id));
+            ApplyingRemote = true;
+            try { player.ReInitPartyCharacters(wanted); }
+            finally { ApplyingRemote = false; }
+            Log("Co-op: the host's party is back here: " + string.Join(", ", player.Party.Select(u => u.CharacterName).ToArray()));
+            LocalRefuseShow("party", "the host did not take your party (" + Value(v, "result") + "); the host's party is back");   // #38
         }
 
         // ---------------------------------------------------------------- mercenaries, dismissing, respec
@@ -414,7 +435,7 @@ namespace KingmakerCoop
                     if (Session.Mode == SessionMode.Host) ApplyPartyAsk(v, fromPlayer);
                     break;
                 case "players.party.answer":
-                    if (Session.Mode == SessionMode.Client) Log("Co-op: the host answered your party choice: " + Value(v, "result"));
+                    if (Session.Mode == SessionMode.Client) ApplyPartyAnswer(v);
                     break;
                 case "players.stealth":
                     ApplyStealth(v, fromPlayer);
