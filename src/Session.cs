@@ -593,6 +593,7 @@ namespace KingmakerCoop
             ResetJoinAsks();   // #49
             _bothTheirs.Clear(); _bothSent = null; _bothCheckAt = 0;   // #394
             _hostLoading = false; _hostAwaySince = -1; _quietShown = false; _aliveTimer = 0; _sentAliveInGame = null; _backInGameAt = -1000;
+            Loads.ForgetPeer(); _ownOutSince = -1; _ownWasIn = false;   // #397
             ResetActivity();   // thread "activity"
             _unknownTopics.Clear(); MixedVersions = false; HostModVersion = "";   // issue #50
             _net = null;
@@ -717,6 +718,7 @@ namespace KingmakerCoop
 
         public void Update(float dt)
         {
+            if (!_loadsRead && LoadTimesFile != null) { _loadsRead = true; ReadLoadTimes(); }   // #397: the load times kept from earlier sessions
             try { SleepTick(dt); } catch (Exception) { }   // #391: first, so a loss found in this frame knows the copy was away
             try { RescueTick(dt); } catch (Exception ex) { _rescuePending = false; _rescueSaving = false; _game.Log("Co-op: rescue save step failed: " + ex.Message); }   // #24: offline too
             if (Mode == SessionMode.Offline || _net == null)
@@ -780,6 +782,7 @@ namespace KingmakerCoop
             LoadPauseTick();
             MenuPauseTick();   // #251: before SyncPause, so the mod's own pause and its end are not sent as a player's
             SyncPause();
+            try { LoadMeasureTick(); } catch (Exception) { _ownOutSince = -1; }   // #397: after SyncPause, which times the host's save (#259)
 
             _now += dt;
             LeaveTick(dt);
@@ -1033,6 +1036,7 @@ namespace KingmakerCoop
             if (!_sendStartFor.TryGetValue(playerId, out began)) began = sentAt;
             _sendSentAt.Remove(playerId); _sendStartFor.Remove(playerId);
             double now = TransferWall();
+            Loads.NotePeer(now - sentAt);   // #397: what the host saw of this player's load
             return " (" + Secs(now - sentAt) + " s after the save was sent, " + Secs(now - began) + " s in all)";
         }
 
@@ -1163,6 +1167,7 @@ namespace KingmakerCoop
                     _loadTimingDue = false;   // #259
                     double now = TransferWall();
                     _game.Log("Co-op: the host's save loaded in " + Secs(now - _recvEndedAt) + " s (" + Secs(now - _recvStartedAt) + " s from its first piece to back in the game)");
+                    if (_ownOutSince < 0) NoteOwnLoad(now - _recvEndedAt);   // #397: a load LoadMeasureTick did not see begin (a join from the menu)
                 }
                 _storyDiffStreak = 0;
                 NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
@@ -3962,7 +3967,7 @@ namespace KingmakerCoop
 
             _handoffTimer += dt;
             // Never stack saves: wait for players still loading the last one, and leave a gap between two.
-            if (_awaitingReady.Count > 0 && _now - _awaitingSince > AwaitReadySeconds) _awaitingReady.Clear();
+            if (_awaitingReady.Count > 0 && _now - _awaitingSince > Loads.Scale(AwaitReadySeconds)) _awaitingReady.Clear();   // #397
 #if COOP_MUT
             if (Mut.On("save_handoff_no_wait_ready")) _awaitingReady.Clear();   // twin: a new save is sent while players still load the last
 #endif
@@ -4630,12 +4635,13 @@ namespace KingmakerCoop
                 _loadPauseOwned = false;
                 LoadPauseSay("Co-op: unpaused by a player while " + names + (loading.Count > 1 ? " are" : " is") + " loading; not pausing again until they are back");
             }
-            if (!_loadPauseOverruled && _now - _loadEpisodeStart > MaxLoadPauseSeconds)
+            double maxLoadPause = Loads.Scale(MaxLoadPauseSeconds);   // #397
+            if (!_loadPauseOverruled && _now - _loadEpisodeStart > maxLoadPause)
             {
                 _loadPauseOverruled = true;
                 if (_loadPauseOwned && paused) { _game.Paused = false; paused = false; }
                 _loadPauseOwned = false;
-                LoadPauseSay("Co-op: " + names + (loading.Count > 1 ? " are" : " is") + " still loading after " + (int)MaxLoadPauseSeconds + " s; unpaused, playing on");
+                LoadPauseSay("Co-op: " + names + (loading.Count > 1 ? " are" : " is") + " still loading after " + (int)maxLoadPause + " s; unpaused, playing on");
             }
             if (!_loadPauseOverruled && !_loadPauseOwned && !paused && !_game.StoryBusy)
             {
@@ -5566,7 +5572,7 @@ namespace KingmakerCoop
                     bool loading;
                     _connLoading.TryGetValue(kv.Key, out loading);
                     // While the host itself is loading, the others usually are too (an area change, a save handed out).
-                    double limit = loading || !inGame || _awaitingReady.Contains(kv.Value.Id) ? PlayerLostLoadingSeconds : PlayerLostSeconds;
+                    double limit = loading || !inGame || _awaitingReady.Contains(kv.Value.Id) ? Loads.Scale(PlayerLostLoadingSeconds) : PlayerLostSeconds;   // #397
                     if (_now - Math.Max(heard, _backInGameAt) <= limit) continue;
                     _leaveSilent.Add(kv.Key);
                 }
@@ -5595,15 +5601,61 @@ namespace KingmakerCoop
             if (inGame && _sentAliveInGame == false) _backInGameAt = _now;   // this copy just finished loading: count from here
             if (_aliveTimer >= AliveSeconds || _sentAliveInGame != inGame || ActivityDue()) SendAlive(inGame);
             double silent = _now - Math.Max(_lastHeardHost, _backInGameAt);
-            double lost = _hostLoading || !inGame ? HostLostLoadingSeconds : HostLostSeconds;
+            double lost = _hostLoading || !inGame ? Loads.Scale(HostLostLoadingSeconds) : HostLostSeconds;   // #397
             if (silent > lost) { LoseHost(false, "no word from the host for " + (int)silent + " s"); return; }
             if (HostAwaySeconds > 0 && _hostAwaySince >= 0 && _now - _hostAwaySince > HostAwaySeconds) { HostAway(); return; }
             if (silent > HostQuietSeconds)
             {
                 _quietShown = true;
-                LeaveNotice = "No word from the host for " + (int)silent + " s" + (_hostLoading ? " (it said it is loading)" : "") + "; waiting up to " + (int)lost + " s before playing on alone.";
+                LeaveNotice = "No word from the host for " + (int)silent + " s" + (_hostLoading ? " (it said it is loading)" : "") + "; waiting up to " + (int)lost + " s before playing on alone" + LoadsSaid(lost, HostLostLoadingSeconds) + ".";
             }
             else if (_quietShown) { _quietShown = false; LeaveNotice = ""; }
+        }
+
+        // ---------------------------------------------------------------- loading limits follow measured loads (#397)
+
+        /// <summary>#397: the loads measured on this copy and the other side's longest; the loading limits scale with them
+        /// (see src/Loadlimit.cs).</summary>
+        public readonly Loadlimit Loads = new Loadlimit { Enabled = () => FeatureSwitches.On(FeatureSwitches.LoadScale) };
+        /// <summary>#397: file that keeps this copy's last few load times between sessions (null: not kept).</summary>
+        public string LoadTimesFile;
+        double _ownOutSince = -1; bool _ownWasIn, _loadsRead;
+
+        /// <summary>A copy that was in the game during a session and is now out of it is loading (an area change, a save
+        /// loaded): timed on the wall clock, since a loading screen is one long frame for the session clock.</summary>
+        void LoadMeasureTick()
+        {
+            bool inGame = _game.InGame;
+            if (inGame)
+            {
+                if (_ownOutSince >= 0) NoteOwnLoad(TransferWall() - _ownOutSince);
+                _ownOutSince = -1; _ownWasIn = true;
+            }
+            else if (_ownWasIn && _ownOutSince < 0) _ownOutSince = TransferWall();
+            Net.P2PTransport p2p = _net as Net.P2PTransport;   // the Steam transport's own silence limit follows too
+            if (p2p != null) p2p.SilentPeerSeconds = Loads.Scale(SilentPeerFloorSeconds);
+        }
+        /// <summary>#397: the Steam transport's silent-peer limit before scaling (its old fixed value).</summary>
+        public const double SilentPeerFloorSeconds = 300;
+
+        void NoteOwnLoad(double seconds)
+        {
+            if (!Loads.NoteOwn(seconds)) return;
+            _game.Log("Co-op: this copy's load took " + Secs(seconds) + " s; loading limits now " + (int)Loads.Scale(PlayerLostLoadingSeconds) + " s for a loading player, " + (int)Loads.Scale(HostLostLoadingSeconds) + " s for a loading host (longest recent load on either copy " + Secs(Loads.Longest) + " s)");
+            if (LoadTimesFile == null) return;
+            try { SafeFile.Write(LoadTimesFile, Loads.Write()); } catch (Exception ex) { _game.Log("Co-op: could not keep the load times: " + ex.Message); }
+        }
+
+        void ReadLoadTimes()
+        {
+            if (LoadTimesFile == null) return;
+            try { Loads.Read(SafeFile.Read(LoadTimesFile)); } catch (Exception ex) { _game.Log("Co-op: could not read the kept load times: " + ex.Message); }
+        }
+
+        /// <summary>" (loads take about 3 min)" when a limit was raised by the measured loads, else "".</summary>
+        string LoadsSaid(double limit, double floor)
+        {
+            return limit > floor ? " (loads take " + Loadlimit.Say(Loads.Longest) + ")" : "";
         }
 
         void SendAlive(bool inGame)
@@ -6717,6 +6769,7 @@ namespace KingmakerCoop
             if (Mode == SessionMode.Client) v["ph"] = _phase.Current.ToString();   // thread "phases": this player's phase for the host
             if (Mode == SessionMode.Client) { _sentAliveArea = _game.InGame ? (_game.AreaId ?? "") : ""; v["ar"] = _sentAliveArea; }   // #36: this copy's area
             StampActivity(v);   // thread "activity": "act", this copy's window or menu
+            if (Loads.OwnLongest > 0) v["ld"] = Num(Loads.OwnLongest);   // #397: this copy's longest recent load
             if (!double.IsNaN(peer.TheirT)) { v["et"] = Num(peer.TheirT); v["eh"] = Num(_now - peer.GotAt); peer.TheirT = double.NaN; }   // each echoed once
             return v;
         }
@@ -6726,6 +6779,7 @@ namespace KingmakerCoop
             double t, et, eh;
             if (TryNum(v, "t", out t)) { peer.TheirT = t; peer.GotAt = _now; }
             if (TryNum(v, "et", out et) && TryNum(v, "eh", out eh)) peer.Rtt.Add(_now - et - eh);
+            double ld; if (TryNum(v, "ld", out ld)) Loads.NotePeer(ld);   // #397
             double rtt = RoundTripSeconds;
             if (peer.Rtt.Samples > 0 && (_rttLogged < 0 || (Math.Abs(rtt - _rttLogged) > Math.Max(0.05, _rttLogged * 0.5) && _now - _rttLoggedAt > 60)))
             {
@@ -8569,6 +8623,8 @@ namespace KingmakerCoop
         public const string SaveAsks = "saveasks";
         /// <summary>#430 step 2: the party screen on a joined copy is a request; the host's party reaches every copy as players.party.done. Opt-in.</summary>
         public const string PartyAsk = "partyask";
+        /// <summary>#397: the loading limits (player lost, host lost, loading pause, waiting for Ready) scale with measured loads.</summary>
+        public const string LoadScale = "loadscale";
         /// <summary>#373: a joined copy skips the game's own autosaves (story, area change, level-up, rest, kingdom day). Opt-in.</summary>
         public const string SkipAutosave = "skipautosave";
         /// <summary>#435: a frame spends at most Session.MessageBudgetMs on waiting messages; the rest wait for the next frame.</summary>
@@ -8691,6 +8747,7 @@ namespace KingmakerCoop
             F(CatchUp, "Automatic catch-up", "client", "a value that keeps differing is fetched from the host's state by itself; off: only the button does it"),
             F(ReadySave, "Keep a co-op save ready", "host", "the host makes a save at quiet moments to answer a resync at once; off: a fresh save each time"),
             F(PauseLoad, "Pause while someone loads", "host", "the host pauses while a player loads a save (the options above say when); off: no pause"),
+            F(LoadScale, "Loading limits follow measured loads", "both", "how long a copy waits for a player or host that is loading (before dropping them, playing on alone, ending the loading pause or sending the next save) is twice the longest of the last few loads measured on either computer, never less than before and at most 30 min; off: the fixed limits (4-5 min)"),
             F(LootWait, "Loot window waits for the host", "client", "a loot window opens after the host's list of the contents came (1 s at most); off: opens at once with your copy's"),
             F(LootLists, "Area loot lists and bags", "client", "on arrival, every container, body and dropped bag of the area is matched to the host's; off: your copy's own"),
             F(LootRefresh, "Open loot window follows the host", "client", "an open loot window is refreshed when the host takes from it; off: updated after you close it"),

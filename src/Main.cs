@@ -582,6 +582,7 @@ namespace KingmakerCoop
             _session = new Session(_bridge);
             _bridge.Session = _session;
             _session.PartyMemoryFolder = modEntry.Path; _session.CampaignId = GameBridge.CampaignIdOrNull;   // #21
+            _session.LoadTimesFile = System.IO.Path.Combine(modEntry.Path, "load-times.txt");   // #397: the last few load times, kept between sessions
             _session.FreeMbOf = GameBridge.FreeMbOf;   // #398
             _bridge.SwitchesStart(System.IO.Path.Combine(modEntry.Path, "switches.txt"));   // thread "switches": read before any hook can run
             _bridge.BlackboxStart(modEntry.Path);   // thread "blackbox": session recordings in logs/recordings
