@@ -90,7 +90,7 @@ namespace KingmakerCoop
                 _hostLoadPending = true; _hostLoadSawLoading = false; _hostLoadAt = Time.realtimeSinceStartup;
                 return true;
             }
-            if (!ClientOwnLoadBlocked()) return true;
+            if (!ClientOwnLoadBlocked()) { OwnlayoutBeforeLoad(); return true; }   // #383: this player's own layout, put back after the load
             NoteBlocked(saveInfo);   // the other prefixes on LoadGame still run (Harmony 2, #19): they ask LoadBlockedHere
             bool stuck = Game.Instance.CurrentMode == GameModeType.GameOver;
             PlayersSay("load", "loading a save of your own is blocked while you are joined (it would put you out of step with the host); asked the host for its current save instead"

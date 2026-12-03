@@ -1,0 +1,25 @@
+# Scenario: layout-keep (issue #383) - player 2's own action bar order, helmet visibility (and formation) survive the
+#   host's save loading on player 2's copy; the host's copy keeps its own.
+# features: ownlayout
+# Needs: any save out of combat with a party of two or more (the early save: any); both copies joined; the opt-in
+#   switch "Keep your own action bar and formation" ON on player 2's copy (it is off by default); the picked member
+#   has at least one filled action bar slot among 0-5 (layout-swap answers "skip" otherwise).
+# Passing: every step PASS. Read in the result: the client's layout-print after the load equals the one after the swap
+#   (slots 0 and 1 swapped, helm flipped), the host's layout-print shows the order before the swap. The client's log has
+#   "Co-op: own layout written down for N character(s) before the load" and "Co-op: own layout put back after the load:
+#   ... 1 action bar(s) rearranged". By eye on player 2's copy: the action bar of the member shows the swapped order
+#   after the load without reselecting (if it shows the old order until reselected, say so: the redraw is a guess).
+H pick member 1 not-main
+H assign {member} C
+wait 3
+H layout-print {member}
+C layout-swap {member} 0 1
+C layout-print {member}
+H handoff
+retry 180 C layout-note expect put back 1
+expect-instep 120
+C layout-print {member}
+H layout-print {member}
+C layout-note expect rearranged
+always C layout-swap {member} 0 1
+always H assign {member} {member.owner}

@@ -8701,6 +8701,8 @@ namespace KingmakerCoop
         public const string CampNote = "campnote";
         /// <summary>Issue #311: the host's player is told of a newcomer in the party, and a player whose party members all left is told so.</summary>
         public const string PartyNote = "partynote";
+        /// <summary>Issue #383: a joined copy keeps its own action bar order, helmet/backpack visibility and formation across the host's saves.</summary>
+        public const string OwnLayout = "ownlayout";
         /// <summary>Thread "maptravel" (#149): the host's world-map journey is said on the joined copies; a click that would turn it round is refused.</summary>
         public const string MapTravel = "maptravel";
         /// <summary>Thread "maptravel" (#149): a joined copy's world-map marker is put where the host's is while the host travels (display only).</summary>
@@ -8838,6 +8840,7 @@ namespace KingmakerCoop
             O(HoldSlow, "Hold-to-play speed for everyone", "both", "while any player holds the game's hold-to-play key, every copy runs at the game's slowed speed for it (60%), not only the holder's; switch it on on every copy; off: the holder's copy alone runs slowed (the pause change still reaches everyone); never run in the game yet"),
             O(SkipAutosave, "No game autosaves on a joined copy", "client", "your copy skips the game's own autosaves while joined (after story scenes, on area changes, after level-ups, rests and kingdom days): no hitch and no co-op autosaves in your own save list; the host's saves are the ones that count; your quicksaves and manual saves are kept; off: the game autosaves on your copy as it would alone"),
             O(PartyAsk, "Party screen asks the host", "both", "confirming the party screen on your copy changes nothing there: it asks the host, and the party changes on your copy when the host's party comes back (one round trip later); a party the host does not take leaves yours as it was, with a line saying why; every party change the host makes, its own or yours, is sent to every copy, so none of them loads the host's save for it; needs it on on both copies; off: your pick is made at once and put back if the host refuses (partyundo), and the host's own changes reach you by its save; never run in the game yet"),
+            O(OwnLayout, "Keep your own action bar and formation", "client", "before your copy loads the host's save it writes down your own characters' action bar order, helmet and backpack visibility and the formation, and puts them back 2 s after the load (your copy only, nothing is sent); off: each host save brings the host's copy of them, as before; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);

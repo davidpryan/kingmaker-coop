@@ -238,6 +238,7 @@ namespace KingmakerCoop
             try { MaptravelTick(session); } catch (Exception ex) { Once("maptravel-tick", "Co-op: world-map travel notices failed: " + ex.Message); }   // thread "maptravel" (#149)
             try { CampnoteTick(session); } catch (Exception ex) { Once("campnote-tick", "Co-op: camp notices failed: " + ex.Message); }   // thread "campnote" (#212)
             try { PartywatchTick(session); } catch (Exception ex) { Once("partywatch-tick", "Co-op: party change notices failed: " + ex.Message); }   // #311
+            try { OwnlayoutTick(session); } catch (Exception ex) { Once("ownlayout-tick", "Co-op: own action bar layout is not put back: " + ex.Message); }   // #383
             try { CampunitsTick(); } catch (Exception ex) { Once("campunits-tick", "Co-op: making the host's camp attackers failed: " + ex.Message); }   // thread "campunits" (#211)
             try { ScriptunitsTick(); } catch (Exception ex) { Once("scriptunits-tick", "Co-op: pairing or making the host's units from scripts failed: " + ex.Message); }   // thread "scriptunits" (#389)
             try { EncounterTick(); } catch (Exception ex) { Once("encounter-tick", "Co-op: following the host into a world-map encounter failed: " + ex.Message); }   // thread "encounter" (#210)
@@ -2812,6 +2813,7 @@ namespace KingmakerCoop
             { string maptravel = MaptravelBotAction(w, session); if (maptravel != null) return maptravel; }   // thread "maptravel" (#149)
             { string campnote = CampnoteBotAction(w, session); if (campnote != null) return campnote; }   // thread "campnote" (#212)
             { string partynote = PartywatchBotAction(w, session); if (partynote != null) return partynote; }   // #311
+            { string ownlayout = OwnlayoutBotAction(w, session); if (ownlayout != null) return ownlayout; }   // #383
             { string encounter = EncounterBotAction(w, session); if (encounter != null) return encounter; }   // thread "encounter" (#210)
             { string botmap = BotmapBotAction(w, session); if (botmap != null) return botmap; }   // #354 B: world-map and camp shortcuts
             { string localrefuse = LocalRefuseBotAction(w, session); if (localrefuse != null) return localrefuse; }   // thread "localrefuse" (#38)

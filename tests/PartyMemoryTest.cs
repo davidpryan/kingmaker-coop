@@ -39,7 +39,7 @@ static class PartyMemoryTest
     public static int Run()
     {
         failed = 0;
-        try { Format(); Flow(); CampaignSwitch(); SafeFiles(); Renamed(); SameNameNoKey(); }
+        try { Format(); Flow(); CampaignSwitch(); SafeFiles(); Renamed(); SameNameNoKey(); Layouts(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "PARTYMEMORY PASSED" : "PARTYMEMORY " + failed + " FAILED");
         return failed;
@@ -315,5 +315,48 @@ static class PartyMemoryTest
         Check(kept && !PartyMemory.Parse(File.ReadAllText(two)).ContainsKey("k-d|") && PartyMemory.Parse(File.ReadAllText(one)).ContainsKey("k-d|"),
             "a player who left in one campaign stays in that campaign's file and is not carried into the other (" + kept + ")");
         r.StopAll();
+    }
+
+    // #383: player 2's own action bar order, helmet/backpack and formation, written down before a host save loads and put back after.
+    static void Layouts()
+    {
+        Check(FeatureSwitches.Find("ownlayout") != null && !FeatureSwitches.On(FeatureSwitches.OwnLayout), "#383: the switch 'ownlayout' exists and is opt-in (off by default)");
+        int dropped;
+        string[] want = { "Ability:fire", "", "Spell:cure", "Item:potion", "" };
+        string[] loaded = { "Spell:cure", "Item:potion", "Ability:fire", "", "" };   // the host's copy: the same slots, another order
+        int[] o = PartyMemory.LayoutBook.Arrange(want, loaded, out dropped);
+        Check(dropped == 0 && o.SequenceEqual(new[] { 2, -1, 0, 1, -1 }), "#383: the loaded slots are put into the remembered order (" + string.Join(",", o.Select(x => x.ToString()).ToArray()) + ")");
+        Check(!PartyMemory.LayoutBook.Unchanged(o, loaded), "#383: that is a change");
+        o = PartyMemory.LayoutBook.Arrange(loaded, loaded, out dropped);
+        Check(PartyMemory.LayoutBook.Unchanged(o, loaded) && dropped == 0, "#383: the same order: nothing to do");
+        string[] gained = { "Spell:cure", "Item:potion", "Ability:fire", "Ability:new", "" };   // a spell learnt since: keeps its own free place
+        o = PartyMemory.LayoutBook.Arrange(want, gained, out dropped);
+        Check(dropped == 0 && o.SequenceEqual(new[] { 2, 3, 0, 1, -1 }),
+            "#383: a slot gained since the write-down gets a free place (" + string.Join(",", o.Select(x => x.ToString()).ToArray()) + ")");
+        Check(o[1] == 3 || o[4] == 3, "#383: ... a free place, not one the remembered order uses");
+        string[] lost = { "Item:potion", "", "", "", "" };   // the fire ability and the cure spell are gone (used up, unlearnt)
+        o = PartyMemory.LayoutBook.Arrange(want, lost, out dropped);
+        Check(dropped == 0 && o[3] == 0 && o.Count(x => x >= 0) == 1, "#383: a remembered slot whose ability is gone leaves an empty place; what is there is placed");
+        string[] dup = { "Spell:cure@1", "Spell:cure@1", "", "" };
+        o = PartyMemory.LayoutBook.Arrange(new[] { "", "Spell:cure@1", "", "Spell:cure@1" }, dup, out dropped);
+        Check(dropped == 0 && o[1] == 0 && o[3] == 1 && o[0] == -1 && o[2] == -1, "#383: two slots with the same key are both placed, each once");
+        string[] full = { "A:1", "A:2", "A:3" };
+        o = PartyMemory.LayoutBook.Arrange(new[] { "A:1", "A:2", "A:9" }, full, out dropped);
+        Check(dropped == 0 && o.SequenceEqual(new[] { 0, 1, 2 }), "#383: a full bar with one unknown key: the new slot takes the place no remembered slot filled");
+        o = PartyMemory.LayoutBook.Arrange(new[] { "A:1" }, full, out dropped);
+        Check(dropped == 0 && o.SequenceEqual(new[] { 0, 1, 2 }), "#383: a shorter remembered bar: the rest keep their places");
+        o = PartyMemory.LayoutBook.Arrange(null, new string[0], out dropped);
+        Check(o.Length == 0 && dropped == 0, "#383: no bar: nothing");
+
+        var b = new PartyMemory.LayoutBook();
+        Check(!b.Pending && b.Find("u") == null, "#383: an empty book");
+        b.Remember("u", new PartyMemory.LayoutBook.Unit { Slots = want, ShowHelm = false, ShowBackpack = true });
+        b.Remember("", new PartyMemory.LayoutBook.Unit());
+        b.Formation = 2; b.MarkPending();
+        Check(b.Pending && b.Count == 1 && b.Find("u").ShowBackpack && !b.Find("u").ShowHelm, "#383: written down per unit id, pending until put back");
+        b.Done();
+        Check(!b.Pending && b.Restores == 1 && b.Find("u") != null, "#383: put back once; the book is kept for the next load (a character handed away and back keeps its layout)");
+        b.Forget();
+        Check(b.Count == 0 && b.Formation == -1 && !b.Pending, "#383: left the session: forgotten");
     }
 }
