@@ -8653,6 +8653,8 @@ namespace KingmakerCoop
         public const string QuestClock = "questclock";
         /// <summary>Issue #426: a joined copy's game clock a minute to an hour behind the host's is set to the host's in one step.</summary>
         public const string ClockJump = "clockjump";
+        /// <summary>Design #436 step 1: each party member's order is classified by where it came from (player, game AI, script, reaction) and the origin is named in the log. Log only.</summary>
+        public const string OrderOrigin = "orderorigin";
         /// <summary>Issue #375: story yes/no message boxes are answered by the host; a joined copy follows. Opt-in.</summary>
         public const string StoryBox = "storybox";
         /// <summary>Thread "rng": RNG diagnostics (report only). An opt-in switch: off by default (see OptIn).</summary>
@@ -8684,6 +8686,7 @@ namespace KingmakerCoop
             F(Repair, "Story repair in place", "client", "small story differences (flags, quests, chapter, hours) are corrected without a reload; off: the host's save is loaded"),
             F(Kingdom, "Kingdom repair in place", "client", "plain kingdom values are corrected without a reload; off: a kingdom difference loads the host's save"),
             F(KingdomHold, "Kingdom screens without loads", "both", "while the host is in the kingdom and settlement screens your copy stays where it is and loads nothing; the kingdom's changes reach you when the host is back (in place, or one save); off: every kingdom screen change and most kingdom clicks load the host's save"),
+            F(OrderOrigin, "Name where orders come from in the log", "both", "each order for a party member is classified as a player's click, the game's AI (and whether the rules took the character away), a script or cutscene, or a reaction, and the order lines in the log and the recording say which (changes nothing in the game; a few field reads per order); off: the lines are as before"),
             F(Autonomy, "Log what this copy runs by itself", "client", "writes logs/autonomy-*.txt (changes nothing in the game); off: no log"),
             F(SummonIds, "Host's ids for summons", "client", "the host's summons get the host's id here; off: they get their own id and an alias as before"),
             F(Toggles, "Toggle abilities reach the host", "both", "Power Attack, Rage, performances and other toggles a player switches are switched on the host too; off: they stay on your copy only (the host's buffs take them off again)"),

@@ -171,9 +171,11 @@ namespace KingmakerCoop
             bool forcedByConfusion = ConfuseHostDecides(unit, cmd, isParty);
             if (!forcedByConfusion && CampnoteHoldOrder(session, HostId(unit), isParty)) return false;   // thread "campnote" (#212): the host is camping
             CommandMsg described = Describe(unit, cmd);
+            // Design #436 step 1 (switch "orderorigin", log only): where the order came from, before the session decides.
+            string originTag = OrderoriginTag(unit, cmd, described != null && described.HostDecided, isParty, cmd.GetType().Name);
             bool allowed = session.OnLocalCommand(HostId(unit), described, isParty && !forcedByConfusion);
-            TraceOrder(unit, cmd.GetType().Name, session.LastVerdict, isParty, allowed, described != null);
-            BlackboxOrder(HostId(unit), cmd.GetType().Name, session.LastVerdict, isParty, allowed);   // thread "blackbox"
+            TraceOrder(unit, Orderorigin.Typed(cmd.GetType().Name, originTag), session.LastVerdict, isParty, allowed, described != null);
+            BlackboxOrder(HostId(unit), cmd.GetType().Name, session.LastVerdict, isParty, allowed, originTag);   // thread "blackbox"
             if (!allowed) LocalRefuseOrder(HostId(unit), unit.CharacterName, unit, isParty && !forcedByConfusion, session.LastVerdict);   // thread "localrefuse" (#38): silent for a forced order
             return allowed;
         }
@@ -2788,6 +2790,7 @@ namespace KingmakerCoop
             { string scriptroll = ScriptBotAction(w, session); if (scriptroll != null) return scriptroll; }   // thread "scriptroll" (#376)
             { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
             { string confuse = ConfuseBotAction(w, session); if (confuse != null) return confuse; }   // thread "confuse" (#218 step 3)
+            { string origins = OrderoriginBotAction(w); if (origins != null) return origins; }   // design #436 "orderorigin"
             { string gearowner = GearownerBotAction(w, session); if (gearowner != null) return gearowner; }   // thread "gearowner" (#147)
             { string enter = EnterBotAction(w); if (enter != null) return enter; }   // thread "enternow" (#235)
             { string onesided = OnesidedBotAction(w, session); if (onesided != null) return onesided; }   // thread "onesided" (#194)
