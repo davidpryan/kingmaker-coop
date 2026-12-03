@@ -148,6 +148,9 @@ namespace KingmakerCoop.Net
         /// <summary>Hello, optional and last (#107): the player id this copy had in the session it is reconnecting to, or 0
         /// on a first join. The host then replaces that player's old connection at once. Older builds neither send nor read it.</summary>
         public int RejoinOf;
+        /// <summary>Hello, optional and after RejoinOf (#471): JoinCheck.Encode's text (system, both-copies switches), or "".
+        /// When it is sent, RejoinOf is written too (0 on a first join). Older builds neither send nor read it.</summary>
+        public string JoinFacts = "";
 
         // Lobby / Snapshot
         public string Area = "";
@@ -258,14 +261,15 @@ namespace KingmakerCoop.Net
                         w.Write(m.Mods.Count);
                         foreach (string mod in m.Mods) w.Write(mod ?? "");
                         w.Write(m.Area ?? "");   // where the joiner already is, or "" at the menu
-                        if (m.HasFingerprint || !string.IsNullOrEmpty(m.PlayerKey) || m.RejoinOf > 0)   // the player key comes after it, so it is written when that is
+                        if (m.HasFingerprint || !string.IsNullOrEmpty(m.PlayerKey) || m.RejoinOf > 0 || !string.IsNullOrEmpty(m.JoinFacts))   // the player key comes after it, so it is written when that is
                         {
                             w.Write(m.ModVersion ?? "");
                             var dlcs = (m.Dlcs ?? new List<string>()).Select(x => x ?? "").Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
                             w.Write(dlcs.Count);
                             foreach (string dlc in dlcs) w.Write(dlc);
                             w.Write(m.PlayerKey ?? "");   // optional: older builds stop before it
-                            if (m.RejoinOf > 0) w.Write(m.RejoinOf);   // optional and last (#107): only a reconnect writes it
+                            if (m.RejoinOf > 0 || !string.IsNullOrEmpty(m.JoinFacts)) w.Write(m.RejoinOf);   // optional (#107): a reconnect writes it, or 0 before the join facts
+                            if (!string.IsNullOrEmpty(m.JoinFacts)) w.Write(m.JoinFacts);   // optional and last (#471): older readers stop at RejoinOf
                         }
                         break;
                     case MsgType.Bye:
@@ -421,6 +425,7 @@ namespace KingmakerCoop.Net
                             }
                             if (r.BaseStream.Position < r.BaseStream.Length) m.PlayerKey = r.ReadString();
                             if (r.BaseStream.Length - r.BaseStream.Position >= 4) m.RejoinOf = r.ReadInt32();
+                            if (r.BaseStream.Position < r.BaseStream.Length) m.JoinFacts = r.ReadString();   // #471
                         }
                         break;
                     case MsgType.Welcome:

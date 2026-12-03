@@ -165,9 +165,8 @@ namespace KingmakerCoop
             catch (Exception ex) { v["lag"] = "(unreadable: " + ex.Message + ")"; }
             v["savefolder"] = SaveFolderOverride ?? "";
             v["diskmb"] = PrecheckFreeMb(PrecheckSavePath() ?? folder).ToString(inv);
-            string os = "";
-            try { os = (SystemInfo.operatingSystem ?? "").ToLowerInvariant(); } catch (Exception) { }
-            v["os"] = os.Contains("mac") ? "mac" : os.Contains("windows") ? "windows" : os == "" ? "" : "linux";
+            v["os"] = OsWord();
+            try { v["game"] = GameVersion ?? ""; } catch (Exception) { v["game"] = ""; }   // #471: compared in Check before playing
             HookcheckFacts(v);   // thread "hookcheck"
             ForeignFacts(v);   // issue #44
             try { v["extra"] = string.Join("\n", PrecheckSwitchAndGuardProblems().Where(p => !string.IsNullOrEmpty(p)).ToArray()); } catch (Exception) { v["extra"] = ""; }
@@ -434,5 +433,13 @@ namespace KingmakerCoop
             return null;
         }
         #endregion
+
+        /// <summary>#471: this computer's system as one word: "mac", "windows", "linux", or "" when Unity does not say.</summary>
+        internal static string OsWord()
+        {
+            string os = "";
+            try { os = (SystemInfo.operatingSystem ?? "").ToLowerInvariant(); } catch (Exception) { }
+            return os.Contains("mac") ? "mac" : os.Contains("windows") ? "windows" : os == "" ? "" : "linux";
+        }
     }
 }
