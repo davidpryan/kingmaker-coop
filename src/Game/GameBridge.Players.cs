@@ -73,6 +73,7 @@ namespace KingmakerCoop
             _playersOwnLoadUntil = Time.realtimeSinceStartup + 60f;
             _wantedWeaponSet.Clear(); _sentWeaponSet.Clear();
             _partyAsk.Forget();   // #425: the host's save brings its party; an answer still on its way changes nothing
+            foreach (Hostask.Pending p in _requests.NewEpoch()) Log("Co-op: a load replaced this copy's game; the request about " + p.What + " is dropped (a late answer is ignored)");   // #430 §3.3
         }
 
         /// <summary>
@@ -116,6 +117,10 @@ namespace KingmakerCoop
         bool _groupScreenOpen;
         float _hostChosePartyAt = -100f;
         readonly Partyask _partyAsk = new Partyask();   // #425: the joined copy's party choice is a request to the host
+        readonly Hostask _requests = new Hostask();   // #430: the joined copy's requests that wait for the host (step 2: "party")
+        bool _requestsLive;   // a session has used _requests; cleared when it ends
+        bool _hostPartyDoneDue;   // host, "partyask": its own party screen was confirmed; send players.party.done next tick
+        const float PartyAskSeconds = 10f;
 
         /// <summary>Hook, postfix on GroupManager.Show(bool state): the party screen opens or closes here.</summary>
         public void AfterGroupScreenShow(bool state) { _groupScreenOpen = state; }
@@ -128,15 +133,37 @@ namespace KingmakerCoop
         /// it answers with its own party and this copy puts that party back at once (#425, switch "partyundo");
         /// only when that cannot be done does the state check bring the host's save, as it did before.
         /// </summary>
-        public void OnPartyChosen(List<Kingmaker.EntitySystem.Entities.UnitReference> newCompanions)
+        /// <para>#430 step 2 (opt-in "partyask"): on a joined copy the confirm is cancelled (false: SetGroup does not run;
+        /// read from IL: SetGroup only calls Player.ReInitPartyCharacters and SetFakeGroup, which rebuilds the screen's own
+        /// lists and runs again in Show; GroupManager.Go still closes the screen and runs its go action). The pick is sent
+        /// as a request and the party changes here only when the host's answer or players.party.done comes. On the host,
+        /// the confirm sends players.party.done to every copy on the next tick.</para>
+        public bool OnPartyChosen(List<Kingmaker.EntitySystem.Entities.UnitReference> newCompanions)
         {
-            if (ApplyingRemote || !Mirroring || newCompanions == null || !InGame) return;
-            if (Session.Mode == SessionMode.Host) { _hostChosePartyAt = Time.realtimeSinceStartup; return; }
-            if (!IsWelcomedClient) return;
+            if (ApplyingRemote || !Mirroring || newCompanions == null || !InGame) return true;
+            bool ask = FeatureSwitches.On(FeatureSwitches.PartyAsk);
+            if (Session.Mode == SessionMode.Host) { _hostChosePartyAt = Time.realtimeSinceStartup; if (ask) _hostPartyDoneDue = true; return true; }   // #447
+            if (!IsWelcomedClient) return true;
+            if (ask && _requests.IsPending("party"))
+            {
+                PlayersSay("party", "party chosen here while the last pick still waits for the host; nothing changed here");
+                LocalRefuseShow("party", "your last party pick still waits for the host's answer; nothing changed here");   // #430 §3.4
+                return false;
+            }
             var v = _partyAsk.MakeAsk(newCompanions.Select(r => r.UniqueId), AreaId, Game.Instance.CurrentMode == GameModeType.GlobalMap);
+            if (ask)
+            {
+                _requestsLive = true;
+                v = _requests.Ask("party", "your party pick", Time.realtimeSinceStartup, Session.LagAllowance(PartyAskSeconds, 2, 30), v, "story.party", "story.levels");
+                Session.SendGame("players.party", v);
+                PlayersSay("party", "party chosen here; asked the host (your party changes here when the host's party comes back)");
+                LocalRefuseShow("party", Hostask.AskedLine("your party pick; it changes here when the host's party comes back"));   // #430 §3.4
+                return false;
+            }
             Session.SendGame("players.party", v);
             PlayersSay("party", "party chosen here; asked the host to take the same party (if it cannot, the host's party is put back)");
             LocalRefuseShow("party", "the host was asked to take the same party; if it cannot, the host's party is put back");   // #38
+            return true;
         }
 
         static UnitEntityData RosterUnit(string id)
@@ -174,7 +201,7 @@ namespace KingmakerCoop
             if (why != null)
             {
                 Log("Co-op: party chosen by " + Session.PlayerName(fromPlayer) + " not taken: " + why + "; the host's party is sent back to them");
-                Session.SendGame("players.party.answer", Partyask.MakeAnswer(v, why, player.PartyCharacters.Select(r => r.UniqueId)));   // #425: with the host's party
+                Session.SendGame("players.party.answer", Partyask.MakeAnswerFor(v, why, player.PartyCharacters.Select(r => r.UniqueId), fromPlayer));   // #425: with the host's party
                 return;
             }
             ApplyingRemote = true;
@@ -188,7 +215,60 @@ namespace KingmakerCoop
             finally { ApplyingRemote = false; }
             Session.MarkStoryChanged();
             Log("Co-op: party chosen by " + Session.PlayerName(fromPlayer) + " taken: " + string.Join(", ", player.Party.Select(u => u.CharacterName).ToArray()));
-            Session.SendGame("players.party.answer", Partyask.MakeAnswer(v, null, null));
+            Session.SendGame("players.party.answer", Partyask.MakeAnswerFor(v, null, null, fromPlayer));
+            if (FeatureSwitches.On(FeatureSwitches.PartyAsk)) SendPartyDone("taken from " + Session.PlayerName(fromPlayer));   // #447: every other copy too
+        }
+
+        /// <summary>#430 step 2, #447: host: its party now, to every copy (a target state, numbered per key).</summary>
+        void SendPartyDone(string why)
+        {
+            _hostPartyDoneDue = false; _requestsLive = true;
+            var ids = Game.Instance.Player.PartyCharacters.Select(r => r.UniqueId).ToList();
+            Session.SendGame("players.party.done", _requests.MakeDone("party", Partyask.MakeDone(ids)));
+            Log("Co-op: the host's party sent to every copy (" + why + "): " + ids.Count + " characters");
+        }
+
+        /// <summary>
+        /// #430 step 2: put a party the host says is its own on this copy (its .done, a taken pick, a refusal's list)
+        /// with the game's own Player.ReInitPartyCharacters, only when it differs and this copy has every character.
+        /// </summary>
+        void ApplyHostParty(string ids, string why)
+        {
+            Player player = Game.Instance.Player;
+            Partyask.Plan plan = Partyask.TargetPlan(ids, player.PartyCharacters.Select(r => r.UniqueId), id => RosterUnit(id) != null, why);
+            if (plan.Step == Partyask.Step.LeaveToCheck) { Log("Co-op: the host's party could not be put on this copy (" + plan.Why + "); the state check decides"); return; }
+            if (plan.Step != Partyask.Step.Restore) return;
+            var wanted = new List<Kingmaker.EntitySystem.Entities.UnitReference>();
+            foreach (string id in plan.Ids) wanted.Add(RosterUnit(id));
+            ApplyingRemote = true;
+            try { player.ReInitPartyCharacters(wanted); }
+            finally { ApplyingRemote = false; }
+            Log("Co-op: the host's party is on this copy now (" + why + "): " + string.Join(", ", player.Party.Select(u => u.CharacterName).ToArray()));
+        }
+
+        /// <summary>#430 step 2: the host's answer to a "partyask" request. Nothing changed here when it was asked.</summary>
+        void PartyRequestAnswer(Dictionary<string, string> v)
+        {
+            Hostask.Outcome o = _requests.OnAnswer(v);
+            if (o.Verdict == Hostask.Verdict.Ignored) { Log("Co-op: an answer about a party pick is ignored: " + o.Why); return; }
+            List<string> asked = _partyAsk.AskedIds;
+            _partyAsk.Forget();
+            if (o.Verdict == Hostask.Verdict.Taken) { ApplyHostParty(Partyask.JoinIds(asked), "the host took your pick"); return; }
+            Log("Co-op: the host did not take your party pick: " + o.Why + "; nothing was changed here");
+            LocalRefuseShow("party", o.Line, LocalRefusals.DefaultSeconds, false);   // #430 §3.5
+            ApplyHostParty(Value(v, "party"), "the host's party, with its refusal");   // normally the same already
+        }
+
+        /// <summary>#430 step 2: joined copy, each tick: requests the host has not answered in time are dropped (nothing changed here).</summary>
+        void RequestsTick(Session session)
+        {
+            if (session.Mode != SessionMode.Client || _requests.Count == 0) return;
+            foreach (Hostask.Pending p in _requests.Expire(Time.realtimeSinceStartup))
+            {
+                if (p.Key == "party") _partyAsk.Forget();
+                Log("Co-op: the host did not answer the request about " + p.What + " in time; nothing was changed here");
+                LocalRefuseShow(p.Key, Hostask.NoAnswerLine(p.What), LocalRefusals.DefaultSeconds, false);   // #430 §3.6
+            }
         }
 
         /// <summary>
@@ -199,7 +279,9 @@ namespace KingmakerCoop
         /// </summary>
         void ApplyPartyAnswer(Dictionary<string, string> v)
         {
+            if (!Partyask.ForMe(v, Session.LocalId)) return;   // #430: the answer to another joined copy
             Log("Co-op: the host answered your party choice: " + Value(v, "result"));
+            if (v.ContainsKey(Hostask.KeyField) && FeatureSwitches.On(FeatureSwitches.PartyAsk)) { PartyRequestAnswer(v); return; }
             if (!FeatureSwitches.On(FeatureSwitches.PartyUndo)) { _partyAsk.Forget(); return; }
             Player player = Game.Instance.Player;
             Partyask.Plan plan = _partyAsk.OnAnswer(v, player.PartyCharacters.Select(r => r.UniqueId), id => RosterUnit(id) != null);
@@ -403,6 +485,7 @@ namespace KingmakerCoop
             if (session == null || session.Mode == SessionMode.Offline)
             {
                 _sentWeaponSet.Clear(); _wantedWeaponSet.Clear(); _hostLoadPending = false; _playersLastTick = -1f;
+                if (_requestsLive) { _requests.Clear(); _requestsLive = false; _hostPartyDoneDue = false; }   // #430: a new session starts with nothing pending
                 return;
             }
             float now = Time.realtimeSinceStartup;
@@ -420,7 +503,9 @@ namespace KingmakerCoop
                     session.RequestHandoff("the host loaded a save");
                 }
             }
+            RequestsTick(session);   // #430
             if (!inGame) return;
+            if (session.Mode == SessionMode.Host && _hostPartyDoneDue) SendPartyDone("the host's party screen");   // #447
             if (session.Mode == SessionMode.Client && !session.Welcomed) return;
             WeaponSetTick(dt);
         }
@@ -428,6 +513,13 @@ namespace KingmakerCoop
         bool OnPlayersMessage(string topic, Dictionary<string, string> v, int fromPlayer)
         {
             if (!topic.StartsWith("players.", StringComparison.Ordinal)) return false;
+            if (!InGame && topic == "players.party" && Session.Mode == SessionMode.Host)
+            {
+                // #446: never dropped without a word; the joined copy waits for this answer
+                Log("Co-op: party chosen by " + Session.PlayerName(fromPlayer) + " not taken: the host is not in a game");
+                Session.SendGame("players.party.answer", Partyask.MakeAnswerFor(v, "the host is not in a game (loading or in the menu); try again", null, fromPlayer));
+                return true;
+            }
             if (!InGame) return true;
             switch (topic)
             {
@@ -436,6 +528,9 @@ namespace KingmakerCoop
                     break;
                 case "players.party.answer":
                     if (Session.Mode == SessionMode.Client) ApplyPartyAnswer(v);
+                    break;
+                case "players.party.done":   // #430 step 2, #447: the host's party after any change
+                    if (Session.Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.PartyAsk) && _requests.TakeDone(v)) { _requestsLive = true; ApplyHostParty(Value(v, "party"), "the host's party changed"); }
                     break;
                 case "players.stealth":
                     ApplyStealth(v, fromPlayer);

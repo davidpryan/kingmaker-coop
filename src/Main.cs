@@ -1767,9 +1767,9 @@ namespace KingmakerCoop
             try { return Main.Bridge.OnGameLoad(saveInfo); } catch (Exception ex) { Main.Bridge.Log("Load hook failed: " + ex); return true; }
         }
 
-        static void PlayersSetGroupPrefix(List<Kingmaker.EntitySystem.Entities.UnitReference> newCompanions)
+        static bool PlayersSetGroupPrefix(List<Kingmaker.EntitySystem.Entities.UnitReference> newCompanions)
         {
-            try { Main.Bridge.OnPartyChosen(newCompanions); } catch (Exception ex) { Main.Bridge.Log("Party screen hook failed: " + ex); }
+            try { return Main.Bridge.OnPartyChosen(newCompanions); } catch (Exception ex) { Main.Bridge.Log("Party screen hook failed: " + ex); return true; }   // #430: false with "partyask" on a joined copy
         }
 
         static void PlayersGroupShowPostfix(bool state)

@@ -12,7 +12,7 @@ static class PartyaskTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[partyask] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Refused(); Taken(); Stale(); Fallbacks(); Wiring(); }
+        try { Refused(); Taken(); Stale(); Fallbacks(); Wiring(); Requests(); HostDone(); OtherCopy(); Targets(); RequestWiring(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "PARTYASK PASSED" : "PARTYASK: " + failed + " FAILED");
         return failed;
@@ -118,7 +118,7 @@ static class PartyaskTest {
         while (root != null && !File.Exists(Path.Combine(root, "AGENTS.md"))) root = Path.GetDirectoryName(root);
         if (root == null) { Check(false, "no repository folder (AGENTS.md) above the current folder"); return; }
         string players = File.ReadAllText(Path.Combine(root, "src/Game/GameBridge.Players.cs"));
-        Check(players.Contains("_partyAsk.MakeAsk(") && players.Contains("Partyask.MakeAnswer(v, why,") && players.Contains("_partyAsk.OnAnswer(") && players.Contains("_partyAsk.Forget()"),
+        Check(players.Contains("_partyAsk.MakeAsk(") && players.Contains("Partyask.MakeAnswerFor(v, why,") && players.Contains("_partyAsk.OnAnswer(") && players.Contains("_partyAsk.Forget()"),
             "GameBridge.Players asks, answers with the host's party, applies the answer and forgets it on a load");
         Check(players.Contains("FeatureSwitches.On(FeatureSwitches.PartyUndo)"), "the restore is behind the 'partyundo' switch");
         var sw = FeatureSwitches.Find(FeatureSwitches.PartyUndo);
@@ -126,5 +126,121 @@ static class PartyaskTest {
         string scenario = File.ReadAllText(Path.Combine(root, "tests/scenarios/party-change.txt"));
         Check(scenario.Contains("# features: partyundo") && scenario.Contains("C log-seen the host's party is back here") && players.Contains("the host's party is back here: "),
             "party-change checks the joined copy's restore line, which the game part logs");
+    }
+
+    // ---- #430 step 2: with "partyask" the joined copy changes nothing until the host's party comes back
+
+    /// <summary>A joined copy with "partyask": the confirm is cancelled (nothing changes), the ask goes out with Hostask's
+    /// fields, and the party changes only from the host's answer or .done.</summary>
+    sealed class AskingCopy {
+        public FakeCopy Game = Copy();
+        public Partyask Ask = new Partyask();
+        public Hostask Requests = new Hostask();
+        public int Id;
+        public Dictionary<string, string> Confirm(List<string> pick, double now) {   // SetGroup cancelled: Game unchanged
+            if (Requests.IsPending("party")) return null;
+            return Requests.Ask("party", "your party pick", now, 10, Ask.MakeAsk(pick, "area-1", false), "story.party", "story.levels");
+        }
+        public void Apply(string ids) {
+            var plan = Partyask.TargetPlan(ids, Game.Party, Game.Has, "host");
+            if (plan.Step == Partyask.Step.Restore) Game.SetParty(plan.Ids);
+        }
+        public void OnAnswer(Dictionary<string, string> a) {
+            if (!Partyask.ForMe(a, Id)) return;
+            var o = Requests.OnAnswer(a);
+            if (o.Verdict == Hostask.Verdict.Ignored) return;
+            var asked = Ask.AskedIds; Ask.Forget();
+            if (o.Verdict == Hostask.Verdict.Taken) Apply(Partyask.JoinIds(asked));
+            else Apply(a.ContainsKey("party") ? a["party"] : "");
+        }
+        public void OnDone(Dictionary<string, string> d) { if (Requests.TakeDone(d)) Apply(d["party"]); }
+    }
+
+    static void Requests() {
+        var host = Copy(); var hostT = new Hostask();
+        var joined = new AskingCopy { Id = 2 };
+        string before = joined.Game.Print;
+        var ask = joined.Confirm(new List<string> { "main", "linzi", "harrim" }, 0);
+        Check(ask != null && ask.ContainsKey(Hostask.KeyField) && joined.Game.Print == before, "partyask: the confirm changes nothing here and the ask carries the request fields");
+        Check(joined.Confirm(new List<string> { "main", "amiri" }, 1) == null, "partyask: a second pick while the first waits is not sent");
+        // refused: the host's own party screen is open
+        var refusal = Partyask.MakeAnswerFor(ask, "the host has the party screen open itself", host.Party, 2);
+        joined.OnAnswer(refusal);
+        Check(joined.Game.Print == before && !joined.Requests.IsPending("party"), "partyask: a refused pick leaves the party as it was (oracle: a refused request changes nothing on the asker)");
+        // taken
+        ask = joined.Confirm(new List<string> { "main", "linzi", "harrim" }, 2);
+        host.SetParty(Partyask.SplitIds(ask["ids"]));
+        joined.OnAnswer(Partyask.MakeAnswerFor(ask, null, null, 2));
+        Check(joined.Game.Print == host.Print, "partyask: a taken pick is made here from the answer (" + joined.Game.Print + " / " + host.Print + ")");
+        joined.OnDone(hostT.MakeDone("party", Partyask.MakeDone(host.Party)));
+        Check(joined.Game.Print == host.Print, "partyask: the .done that follows changes nothing more");
+        // an answer after a load (new epoch) is ignored
+        ask = joined.Confirm(new List<string> { "main", "amiri" }, 3);
+        joined.Requests.NewEpoch(); joined.Ask.Forget();
+        string now = joined.Game.Print;
+        joined.OnAnswer(Partyask.MakeAnswerFor(ask, null, null, 2));
+        Check(joined.Game.Print == now, "partyask: an answer from before a load is ignored");
+    }
+
+    /// <summary>#447: a change the host makes itself reaches the joined copy as .done; an older or repeated one is not applied.</summary>
+    static void HostDone() {
+        var host = Copy(); var hostT = new Hostask();
+        var joined = new AskingCopy { Id = 2 };
+        host.SetParty(new List<string> { "main", "harrim" });
+        var d1 = hostT.MakeDone("party", Partyask.MakeDone(host.Party));
+        host.SetParty(new List<string> { "main", "harrim", "amiri" });
+        var d2 = hostT.MakeDone("party", Partyask.MakeDone(host.Party));
+        joined.OnDone(d2); joined.OnDone(d1);
+        Check(joined.Game.Print == host.Print, "#447: the host's own change reaches the joined copy, and an overtaken .done is not applied (" + joined.Game.Print + ")");
+        var stranger = hostT.MakeDone("party", Partyask.MakeDone(new[] { "main", "nobody" }));
+        joined.OnDone(stranger);
+        Check(joined.Game.Print == host.Print, "#447: a .done naming a character this copy does not have is left to the state check");
+    }
+
+    /// <summary>The host's answers reach every joined copy: one for another copy changes nothing here.</summary>
+    static void OtherCopy() {
+        var a = new AskingCopy { Id = 2 }; var b = new AskingCopy { Id = 3 };
+        var askA = a.Confirm(new List<string> { "main", "harrim" }, 0);
+        var askB = b.Confirm(new List<string> { "main", "amiri" }, 0);
+        Check(askA[Hostask.ReqField] == askB[Hostask.ReqField], "(two copies number their asks alike)");
+        string bBefore = b.Game.Print;
+        b.OnAnswer(Partyask.MakeAnswerFor(askA, null, null, 2));
+        Check(b.Game.Print == bBefore && b.Requests.IsPending("party"), "an answer for another joined copy is not taken here (field 'for')");
+        Check(Partyask.ForMe(new Dictionary<string, string> { { "result", "taken" } }, 3), "an answer without 'for' (an older host) is taken as ours");
+    }
+
+    static void Targets() {
+        Func<string, bool> has = id => id != "ghost";
+        Check(Partyask.TargetPlan("a,b", new[] { "a", "b" }, has, null).Step == Partyask.Step.Nothing, "target: the same list in the same order: nothing");
+        Check(Partyask.TargetPlan("b,a", new[] { "a", "b" }, has, null).Step == Partyask.Step.Restore, "target: the host's order counts");
+        Check(Partyask.TargetPlan("a,ghost", new[] { "a" }, has, null).Step == Partyask.Step.LeaveToCheck, "target: a character this copy lacks: left to the state check");
+        Check(Partyask.TargetPlan("", new[] { "a" }, has, null).Step == Partyask.Step.LeaveToCheck, "target: no list: left to the state check");
+        Check(Partyask.TargetPlan("a,b,c,d,e,f,g", new[] { "a" }, has, null).Step == Partyask.Step.LeaveToCheck, "target: more than six: left to the state check");
+        var plain = Partyask.MakeAnswerFor(new Dictionary<string, string> { { "n", "4" } }, "busy", new[] { "a" }, 7);
+        Check(!plain.ContainsKey(Hostask.KeyField) && plain["for"] == "7" && plain["n"] == "4" && plain["party"] == "a", "an ask without request fields (partyask off) gets the #425 answer plus 'for'");
+    }
+
+    static void RequestWiring() {
+        string root = Directory.GetCurrentDirectory();
+        while (root != null && !File.Exists(Path.Combine(root, "AGENTS.md"))) root = Path.GetDirectoryName(root);
+        if (root == null) { Check(false, "no repository folder (AGENTS.md) above the current folder"); return; }
+        string players = File.ReadAllText(Path.Combine(root, "src/Game/GameBridge.Players.cs"));
+        string main = File.ReadAllText(Path.Combine(root, "src/Main.cs"));
+        var sw = FeatureSwitches.Find(FeatureSwitches.PartyAsk);
+        Check(sw != null && sw.OptIn && sw.Side == "both" && FeatureSwitches.BothCopies.Contains(FeatureSwitches.PartyAsk), "'partyask' is opt-in and needs both copies");
+        Check(main.Contains("static bool PlayersSetGroupPrefix") && main.Contains("return Main.Bridge.OnPartyChosen(newCompanions)"), "the SetGroup prefix can cancel the confirm");
+        Check(players.Contains("public bool OnPartyChosen") && players.Contains("_requests.Ask(\"party\"") && players.Contains("return false;"), "the joined copy asks and cancels with 'partyask'");
+        Check(players.Contains("case \"players.party.done\":") && players.Contains("SendGame(\"players.party.done\""), "#447: the host sends players.party.done and the joined copy applies it");
+        Check(players.Contains("_hostPartyDoneDue = true") && players.Contains("SendPartyDone(\"the host's party screen\")"), "#447: the host's own party screen sends it too");
+        Check(players.Contains("_requests.NewEpoch()") && players.Contains("_requests.Expire("), "a load drops pending requests; unanswered ones expire with a line");
+        int notInGame = players.IndexOf("!InGame && topic == \"players.party\"", StringComparison.Ordinal), drop = players.IndexOf("if (!InGame) return true;", StringComparison.Ordinal);
+        Check(notInGame >= 0 && notInGame < drop, "#446: a host out of the game answers a party pick instead of dropping it");
+        var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+        var held = typeof(Session).GetField("HeldGameTopics", flags).GetValue(null) as IDictionary<string, bool>;
+        Check(held != null && held.ContainsKey("players.party") && held["players.party"], "#446: players.party is held while the host saves (area-bound)");
+        string scenario = File.ReadAllText(Path.Combine(root, "tests/scenarios/party-ask.txt"));
+        Check(scenario.Contains("# features: partyask") && scenario.Contains("the host did not take your party pick") && scenario.Contains("the host's party is on this copy now (the host took your pick)")
+            && players.Contains("the host's party is on this copy now (") && File.ReadAllText(Path.Combine(root, "src/Hostask.cs")).Contains("\"the host did not take \""),
+            "party-ask's log lines are the ones the game part and Hostask write");
     }
 }
