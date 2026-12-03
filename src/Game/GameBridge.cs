@@ -267,7 +267,7 @@ namespace KingmakerCoop
             {
                 _lastGameOverAsk = Time.realtimeSinceStartup;
                 Log("This copy is on the game-over screen while the host plays on; asking for the host's save");
-                session.RequestResync(true);
+                session.RequestResync(true, false, "gameover");
             }
             Framecost.Lap(FcOther, ref _fc);
 #if !COOP_STUBS
@@ -2196,13 +2196,13 @@ namespace KingmakerCoop
                     Log("The host applied the level-up of " + mine.Name + (Value(v, "skipped") != "0" ? " (" + Value(v, "skipped") + " choice(s) refused there; asking for its save)" : ""));
                     int refusedPicks; int.TryParse(Value(v, "skipped"), out refusedPicks);
                     if (refusedPicks > 0) LocalRefuseShow("levelup-" + token, LocalRefusals.LevelUpLine(mine.Name, "", refusedPicks, false), LocalRefusals.DefaultSeconds, true);   // #38: before the loading screen
-                    if (Value(v, "skipped") != "0") Session.RequestResync();   // the level matches but some pick differs: take the host's version
+                    if (Value(v, "skipped") != "0") Session.RequestResync(false, false, "levelup-picks-refused");   // the level matches but some pick differs: take the host's version
                 }
                 else
                 {
                     Log("The host refused the level-up of " + mine.Name + ": " + Value(v, "why") + ". Loading the host's save; the choices made here are lost.");
                     LocalRefuseShow("levelup-" + token, LocalRefusals.LevelUpLine(mine.Name, Value(v, "why"), 0, false), LocalRefusals.DefaultSeconds, true);   // #38: before the loading screen
-                    Session.RequestResync();
+                    Session.RequestResync(false, false, "levelup-refused");
                 }
                 return;
             }
@@ -4191,7 +4191,7 @@ namespace KingmakerCoop
             _scenecatchTries++; _scenecatchFound += toStop.Count;
             _scenecatchLast = Scenecatch.Outcome(name, toStop.Count, stopped);
             Log("Co-op: catch-up: " + _scenecatchLast);
-            if (Scenecatch.AskHost(toStop.Count)) Session.RequestResync();
+            if (Scenecatch.AskHost(toStop.Count)) Session.RequestResync(false, false, "cutscene-catchup");
         }
 
         /// <summary>The new game messages. True when the topic was one of them.</summary>
