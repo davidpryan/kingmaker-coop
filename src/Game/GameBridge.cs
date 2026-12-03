@@ -834,6 +834,7 @@ namespace KingmakerCoop
                     continue;
                 }
 
+                MotionApply(unit, s, local);   // thread "motion" (#452): walk a host-run unit by the host's intent (switch motion)
                 var hostPos = new Vector3(s.X, s.Y, s.Z);
                 float tolerance = PositionToleranceFor(unit, s.UnitId);
                 if (!FeedbackSmooth(unit, s, hostPos, tolerance) && (unit.Position - hostPos).magnitude > tolerance && Guard.Allow("pos.teleport", s.UnitId))
@@ -2944,6 +2945,7 @@ namespace KingmakerCoop
             { string portraits = BotPortraits(w); if (portraits != null) return portraits; }
             { string stash = BotStash(w); if (stash != null) return stash; }
             { string feedback = BotFeedback(w, session); if (feedback != null) return feedback; }
+            { string motion = BotMotion(w, session); if (motion != null) return motion; }   // #452
             { string turns = BotTurns(w, session); if (turns != null) return turns; }
             { string tbset = BotTbset(w, session); if (tbset != null) return tbset; }   // tb-set, tb-end-mine (#143)
             { string tbmore = BotTbmore(w, session); if (tbmore != null) return tbmore; }

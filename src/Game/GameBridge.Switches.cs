@@ -94,6 +94,9 @@ namespace KingmakerCoop
                 case FeatureSwitches.Glide:
                     _glidesDropped += _glides.Count; _glides.Clear(); _glideFails.Clear();
                     return;
+                case FeatureSwitches.MotionFollow:
+                    MotionStopAll();   // #452: this copy's own move orders for host-run units end; glides as before
+                    return;
                 case FeatureSwitches.Clock:
                     _clockFollowing = false; _clockSeenValid = false;
                     return;
