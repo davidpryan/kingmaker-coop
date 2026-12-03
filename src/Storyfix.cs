@@ -14,7 +14,10 @@ namespace KingmakerCoop
     /// <para>The detail values (all strings, in the repair.data message):</para>
     /// <list type="bullet">
     /// <item>"party" = the host's party (Player.PartyCharacters), unit ids in order, comma-separated; "partyN" = how many.</item>
-    /// <item>"r:&lt;unit id&gt;" = "&lt;blueprint guid&gt;|&lt;1 in the party, 0 not&gt;" for each unit of Player.AllCharacters; "roster" = "1".</item>
+    /// <item>"r:&lt;unit id&gt;" = "&lt;blueprint guid&gt;|&lt;1 in the party, 0 not&gt;|&lt;1 on the lost list, 0 not&gt;|&lt;1 a pet, 0 not&gt;" for each
+    /// unit of Player.AllCharacters (which keeps the lost ones, ExCompanions); "roster" = "1". (Two fields: read as not lost, no pet.)</item>
+    /// <item>"ctl" = the host's Player.ControllableCharacters (the list story.party is made from), unit ids, comma-separated;
+    /// "ctlN" = how many. Sent with story.party and story.levels so the joined copy can check its result.</item>
     /// <item>"lv:&lt;unit id&gt;" = character level for each unit of Player.ControllableCharacters; "levels" = "1".</item>
     /// <item>"lp:&lt;unit id&gt;:&lt;level&gt;" = "&lt;dropPlans 1|0&gt;|&lt;plan json&gt;": a level plan the host applied in this session (PlanBook).</item>
     /// </list>
@@ -87,13 +90,21 @@ namespace KingmakerCoop
 
         // ---------------------------------------------------------------- roster
 
-        public struct RosterEntry { public string Id, Blueprint; public bool InParty; }
+        /// <summary>
+        /// One unit's part of story.roster: its id, marked when it is on the lost list (ExCompanions, or a pet whose
+        /// master is). Player.AllCharacters keeps lost companions (2.1.7b IL, Player.AddCharacterToLists adds every
+        /// unit to m_AllCharacters and only leaves the lost ones out of m_ControllableCharacters), so a roster made of
+        /// ids alone did not change when a companion left the story's way (game run 2026-12-02, repair-roster).
+        /// </summary>
+        public static string RosterToken(string id, bool lost) { return lost ? id + "~lost" : id; }
+
+        public struct RosterEntry { public string Id, Blueprint; public bool InParty, Lost, Pet; }
 
         public static void PutRoster(Dictionary<string, string> d, IEnumerable<RosterEntry> units)
         {
             d["roster"] = "1";
             foreach (RosterEntry u in units ?? Enumerable.Empty<RosterEntry>())
-                if (!string.IsNullOrEmpty(u.Id)) d["r:" + u.Id] = (u.Blueprint ?? "") + "|" + (u.InParty ? "1" : "0");
+                if (!string.IsNullOrEmpty(u.Id)) d["r:" + u.Id] = (u.Blueprint ?? "") + "|" + (u.InParty ? "1" : "0") + "|" + (u.Lost ? "1" : "0") + "|" + (u.Pet ? "1" : "0");
         }
 
         public static List<RosterEntry> ReadRoster(Dictionary<string, string> v, out string why)
@@ -105,14 +116,11 @@ namespace KingmakerCoop
             {
                 if (!kv.Key.StartsWith("r:", StringComparison.Ordinal)) continue;
                 string[] p = (kv.Value ?? "").Split('|');
-                if (p.Length != 2 || p[0].Length == 0) { why = "a roster entry does not read (" + kv.Key + ")"; return null; }
-                list.Add(new RosterEntry { Id = kv.Key.Substring(2), Blueprint = p[0], InParty = p[1] == "1" });
+                if ((p.Length != 2 && p.Length != 4) || p[0].Length == 0) { why = "a roster entry does not read (" + kv.Key + ")"; return null; }
+                list.Add(new RosterEntry { Id = kv.Key.Substring(2), Blueprint = p[0], InParty = p[1] == "1", Lost = p.Length == 4 && p[2] == "1", Pet = p.Length == 4 && p[3] == "1" });
             }
             return list.OrderBy(e => e.Id, StringComparer.Ordinal).ToList();
         }
-
-        /// <summary>Where a unit with a given id is on this copy, as far as the roster repair cares.</summary>
-        public enum Where { Missing, Roster, Lost }
 
         public sealed class RosterPlan
         {
@@ -122,42 +130,108 @@ namespace KingmakerCoop
             public List<RosterEntry> Recruit = new List<RosterEntry>();
         }
 
-        /// <param name="host">The host's roster.</param>
-        /// <param name="here">This copy's roster (Player.AllCharacters), ids.</param>
-        /// <param name="lostBlueprint">The blueprint guid of the unit with this id on this copy's lost list (ExCompanions), or null.</param>
+        /// <param name="host">The host's roster (Player.AllCharacters, lost ones marked).</param>
+        /// <param name="here">This copy's roster, the same way (Blueprint and Lost matter).</param>
         /// <param name="lostOfBlueprint">How many units of this blueprint are on this copy's lost list (the game's recruit takes
         /// the single one; with two it throws).</param>
-        public static RosterPlan PlanRoster(List<RosterEntry> host, ICollection<string> here, Func<string, string> lostBlueprint, Func<string, int> lostOfBlueprint)
+        /// <remarks>Pets are left out: a pet is lost or not with its master (Player.AddCharacterToLists looks at the master).</remarks>
+        public static RosterPlan PlanRoster(List<RosterEntry> host, List<RosterEntry> here, Func<string, int> lostOfBlueprint)
         {
             var plan = new RosterPlan();
             if (host == null) { plan.Why = "no roster from the host"; return plan; }
-            var hostIds = new HashSet<string>(host.Select(e => e.Id), StringComparer.Ordinal);
-            List<string> extra = (here ?? new List<string>()).Where(id => !hostIds.Contains(id)).OrderBy(id => id, StringComparer.Ordinal).ToList();
+            var hostById = new Dictionary<string, RosterEntry>(StringComparer.Ordinal);
+            foreach (RosterEntry e in host) hostById[e.Id] = e;
+            var hereById = new Dictionary<string, RosterEntry>(StringComparer.Ordinal);
+            foreach (RosterEntry e in here ?? new List<RosterEntry>()) hereById[e.Id] = e;
+            // A companion that left on the host (gone from its roster, or on its lost list) but is still here: the game's
+            // way out (Unrecruit, a death, a story removal) runs story actions this copy cannot repeat safely. The host's
+            // save brings it.
+            List<string> extra = hereById.Values.Where(e => !e.Pet && !e.Lost && (!hostById.ContainsKey(e.Id) || hostById[e.Id].Lost))
+                .Select(e => e.Id).OrderBy(id => id, StringComparer.Ordinal).ToList();
             if (extra.Count > 0)
             {
-                // A companion that left on the host but is still here: the game's way out (Unrecruit, a death, a story
-                // removal) runs story actions this copy cannot repeat safely. The host's save brings it.
-                plan.Why = extra.Count + " companion(s) here that the host's roster does not have (" + string.Join(",", extra.Take(3).ToArray()) + ")";
+                plan.Why = extra.Count + " companion(s) here that the host's roster does not have or has lost (" + string.Join(",", extra.Take(3).ToArray()) + ")";
                 return plan;
             }
-            var hereSet = new HashSet<string>(here ?? new List<string>(), StringComparer.Ordinal);
-            foreach (RosterEntry e in host)
+            foreach (RosterEntry e in host.OrderBy(x => x.Id, StringComparer.Ordinal))
             {
-                if (hereSet.Contains(e.Id)) continue;
-                string bp = lostBlueprint(e.Id);
-                if (bp == null)
+                if (e.Pet) continue;
+                RosterEntry mine;
+                bool known = hereById.TryGetValue(e.Id, out mine);
+                if (e.Lost)
+                {
+                    if (!known) { plan.Why = "the host's lost companion " + e.Id + " was never made here"; return plan; }
+                    continue;   // lost on both
+                }
+                if (known && !mine.Lost) continue;   // in the roster on both
+                if (!known)
                 {
                     // Not made here, or made with another id (the game's recruit of an NPC who is not on the lost list
                     // makes a new unit with a new random id, EntityCreationController.ChangeUnitBlueprint).
                     plan.Why = "the host's companion " + e.Id + " is not on this copy's lost list (not made here, or made with another id)";
                     return plan;
                 }
-                if (bp != e.Blueprint) { plan.Why = "the companion " + e.Id + " has another blueprint here (" + bp + ") than on the host (" + e.Blueprint + ")"; return plan; }
-                if (lostOfBlueprint(bp) != 1) { plan.Why = "this copy's lost list has " + lostOfBlueprint(bp) + " companions of blueprint " + bp + " (the game's recruit takes exactly one)"; return plan; }
+                if (mine.Blueprint != e.Blueprint) { plan.Why = "the companion " + e.Id + " has another blueprint here (" + mine.Blueprint + ") than on the host (" + e.Blueprint + ")"; return plan; }
+                int n = lostOfBlueprint(mine.Blueprint);
+                if (n != 1) { plan.Why = "this copy's lost list has " + n + " companions of blueprint " + mine.Blueprint + " (the game's recruit takes exactly one)"; return plan; }
                 plan.Recruit.Add(e);
             }
             if (plan.Recruit.Count > MaxRecruits) { plan.Why = plan.Recruit.Count + " companions to recruit (more than " + MaxRecruits + ")"; plan.Recruit.Clear(); }
             return plan;
+        }
+
+        // ---------------------------------------------------------------- what is in play (story.party)
+
+        /// <summary>The host's Player.ControllableCharacters: "ctl" and "ctlN".</summary>
+        public static void PutControllable(Dictionary<string, string> d, IEnumerable<string> ids)
+        {
+            var list = (ids ?? Enumerable.Empty<string>()).ToList();
+            d["ctl"] = string.Join(",", list.ToArray());
+            d["ctlN"] = list.Count.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>The host's controllable characters from the detail, or null when it sent none (an older host).</summary>
+        public static List<string> ReadControllable(Dictionary<string, string> v)
+        {
+            string text, n; int count;
+            if (v == null || !v.TryGetValue("ctl", out text) || !v.TryGetValue("ctlN", out n) || !int.TryParse(n, NumberStyles.Integer, CultureInfo.InvariantCulture, out count)) return null;
+            List<string> ids = SplitIds(text);
+            return ids.Count == count ? ids : null;
+        }
+
+        /// <summary>
+        /// After a repair: null when this copy has in play (ControllableCharacters) exactly the host's characters, else
+        /// what is still different, named (with <paramref name="name"/>, which may return null).
+        /// </summary>
+        public static string InPlayLeft(ICollection<string> host, ICollection<string> here, Func<string, string> name)
+        {
+            if (host == null) return null;
+            var h = new HashSet<string>(host, StringComparer.Ordinal);
+            var m = new HashSet<string>(here ?? new List<string>(), StringComparer.Ordinal);
+            Func<string, string> nm = id => { string n = name == null ? null : name(id); return string.IsNullOrEmpty(n) ? id : n; };
+            var missing = h.Where(id => !m.Contains(id)).OrderBy(id => id, StringComparer.Ordinal).Select(nm).ToList();
+            var extra = m.Where(id => !h.Contains(id)).OrderBy(id => id, StringComparer.Ordinal).Select(nm).ToList();
+            if (missing.Count == 0 && extra.Count == 0) return null;
+            var parts = new List<string>();
+            if (missing.Count > 0) parts.Add("not in play here: " + string.Join(", ", missing.ToArray()));
+            if (extra.Count > 0) parts.Add("in play here only: " + string.Join(", ", extra.ToArray()));
+            return string.Join("; ", parts.ToArray());
+        }
+
+        /// <summary>Why this copy cannot take the host's party list as it is, or null. <paramref name="lostHere"/>: the unit is on
+        /// this copy's lost list (ExCompanions): Player.ReInitPartyCharacters would put it in PartyCharacters while the
+        /// game keeps it out of play (2.1.7b IL, Player.AddCharacterToLists), so the party would look right and story.party
+        /// would still differ (game run 2026-12-02). <paramref name="detachedHere"/>: the same for a detached unit.</summary>
+        public static string PartyBlocked(IEnumerable<string> wanted, Func<string, bool> lostHere, Func<string, bool> detachedHere, Func<string, string> name)
+        {
+            foreach (string id in wanted ?? Enumerable.Empty<string>())
+            {
+                string n = name == null ? null : name(id);
+                if (string.IsNullOrEmpty(n)) n = id;
+                if (lostHere != null && lostHere(id)) return n + " is on this copy's lost list (story.roster: the roster repair or the host's save brings it back)";
+                if (detachedHere != null && detachedHere(id)) return n + " is detached from the party here";
+            }
+            return null;
         }
 
         // ---------------------------------------------------------------- levels
@@ -205,7 +279,8 @@ namespace KingmakerCoop
         }
 
         /// <param name="host">The host's levels of its controllable characters.</param>
-        /// <param name="levelHere">This copy's level of the unit with that id, or -1 when it is not on this copy.</param>
+        /// <param name="levelHere">This copy's level of the unit with that id, or -1 when it is not in play on this copy (not one
+        /// of its ControllableCharacters, the list story.levels sums).</param>
         /// <param name="hasPlan">Whether the host's detail carries the plan for that unit and level.</param>
         /// <param name="awaitingHost">Level-ups made here that the host has not answered yet.</param>
         public static LevelsPlan PlanLevels(Dictionary<string, int> host, Func<string, int> levelHere, Func<string, int, bool> hasPlan, int awaitingHost)
@@ -214,10 +289,11 @@ namespace KingmakerCoop
             if (host == null) { plan.Why = "no levels from the host"; return plan; }
             if (awaitingHost > 0) { plan.Why = awaitingHost + " level-up(s) made here still wait for the host's answer"; return plan; }
             int total = 0;
+            var notHere = new List<string>();
             foreach (var kv in host.OrderBy(kv => kv.Key, StringComparer.Ordinal))
             {
                 int here = levelHere(kv.Key);
-                if (here < 0) continue;   // not on this copy: the roster repair (or the host's save) brings it
+                if (here < 0) { notHere.Add(kv.Key); continue; }
                 if (here == kv.Value) continue;
                 if (here > kv.Value) { plan.Why = "a character is level " + here + " here but " + kv.Value + " on the host (a level cannot be taken back in place)"; plan.Steps.Clear(); return plan; }
                 for (int l = here + 1; l <= kv.Value; l++)
@@ -225,8 +301,34 @@ namespace KingmakerCoop
                 plan.Steps.Add(new LevelStep { Id = kv.Key, From = here, To = kv.Value });
                 total += kv.Value - here;
             }
+            if (notHere.Count > 0)
+            {
+                // story.levels sums the characters in play; one the host has in play and this copy has not (lost, out of
+                // the game, never made) cannot be levelled here, and the sum would stay different (game run 2026-12-02:
+                // "done" with nothing replayed). The party or roster repair runs first and may bring it.
+                plan.Why = notHere.Count + " of the host's characters not in play here (" + string.Join(",", notHere.Take(3).ToArray()) + "); the party or roster repair, or the host's save, brings them";
+                plan.Steps.Clear(); return plan;
+            }
             if (total > MaxLevels) { plan.Why = total + " levels apart (more than " + MaxLevels + ")"; plan.Steps.Clear(); }
             return plan;
+        }
+
+        /// <summary>After a replay: null when every character the host has in play has the host's level here and this copy
+        /// has no other character in play, else what is left.</summary>
+        public static string LevelsLeft(Dictionary<string, int> host, Dictionary<string, int> here, Func<string, string> name)
+        {
+            if (host == null) return null;
+            here = here ?? new Dictionary<string, int>();
+            Func<string, string> nm = id => { string n = name == null ? null : name(id); return string.IsNullOrEmpty(n) ? id : n; };
+            var left = new List<string>();
+            foreach (var kv in host.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            {
+                int l;
+                if (!here.TryGetValue(kv.Key, out l)) left.Add(nm(kv.Key) + " not in play here (host level " + kv.Value + ")");
+                else if (l != kv.Value) left.Add(nm(kv.Key) + " level " + l + " here, " + kv.Value + " on the host");
+            }
+            foreach (var kv in here.Where(kv => !host.ContainsKey(kv.Key)).OrderBy(kv => kv.Key, StringComparer.Ordinal)) left.Add(nm(kv.Key) + " in play here only (level " + kv.Value + ")");
+            return left.Count == 0 ? null : string.Join("; ", left.ToArray());
         }
 
         /// <summary>
@@ -272,43 +374,57 @@ namespace KingmakerCoop
         // ---------------------------------------------------------------- counters
 
         /// <summary>
-        /// Client: per story key, how often a correction in place was asked for (tried), applied (done), and how often
-        /// the key ended in asking for the host's whole save (fell back). Every story key is counted, so the counts
-        /// also show which keys still cost saves.
+        /// Client: per story key, how often a correction in place was asked for (tried), applied by the game layer
+        /// (applied), found in step afterwards (done: only a correction the state check confirmed counts), found still
+        /// different afterwards (unverified), and how often the key ended in asking for the host's whole save (fell
+        /// back). Every story key is counted, so the counts also show which keys still cost saves.
         /// </summary>
         public sealed class Counts
         {
+            const int T = 0, D = 1, F = 2, A = 3, U = 4;
             readonly Dictionary<string, int[]> _n = new Dictionary<string, int[]>(StringComparer.Ordinal);
 
-            int[] Of(string key) { int[] a; if (!_n.TryGetValue(key, out a)) { a = new int[3]; _n[key] = a; } return a; }
+            int[] Of(string key) { int[] a; if (!_n.TryGetValue(key, out a)) { a = new int[5]; _n[key] = a; } return a; }
+            void Add(IEnumerable<string> keys, int i) { foreach (string k in keys ?? Enumerable.Empty<string>()) Of(k)[i]++; }
+            int Get(string key, int i) { int[] a; return _n.TryGetValue(key, out a) ? a[i] : 0; }
 
-            public void Tried(IEnumerable<string> keys) { foreach (string k in keys ?? Enumerable.Empty<string>()) Of(k)[0]++; }
-            public void Done(IEnumerable<string> keys) { foreach (string k in keys ?? Enumerable.Empty<string>()) Of(k)[1]++; }
-            public void FellBack(IEnumerable<string> keys) { foreach (string k in keys ?? Enumerable.Empty<string>()) Of(k)[2]++; }
+            public void Tried(IEnumerable<string> keys) { Add(keys, T); }
+            /// <summary>The game layer applied the host's detail without refusing (not yet known to have worked).</summary>
+            public void Applied(IEnumerable<string> keys) { Add(keys, A); }
+            /// <summary>A correction the state check found in step afterwards.</summary>
+            public void Done(IEnumerable<string> keys) { Add(keys, D); }
+            /// <summary>A correction applied, yet the key still differed afterwards.</summary>
+            public void Unverified(IEnumerable<string> keys) { Add(keys, U); }
+            public void FellBack(IEnumerable<string> keys) { Add(keys, F); }
 
-            public int TriedOf(string key) { int[] a; return _n.TryGetValue(key, out a) ? a[0] : 0; }
-            public int DoneOf(string key) { int[] a; return _n.TryGetValue(key, out a) ? a[1] : 0; }
-            public int FellBackOf(string key) { int[] a; return _n.TryGetValue(key, out a) ? a[2] : 0; }
+            public int TriedOf(string key) { return Get(key, T); }
+            public int AppliedOf(string key) { return Get(key, A); }
+            public int DoneOf(string key) { return Get(key, D); }
+            public int UnverifiedOf(string key) { return Get(key, U); }
+            public int FellBackOf(string key) { return Get(key, F); }
 
             public void Clear() { _n.Clear(); }
 
-            /// <summary>"storyfix.&lt;key without story.&gt;.tried|done|fallback" for the bot's METRICS.</summary>
+            /// <summary>"storyfix.&lt;key without story.&gt;.tried|applied|done|unverified|fallback" for the bot's METRICS.</summary>
             public Dictionary<string, double> Metrics()
             {
                 var m = new Dictionary<string, double>(StringComparer.Ordinal);
                 foreach (var kv in _n)
                 {
                     string k = "storyfix." + (kv.Key.StartsWith("story.", StringComparison.Ordinal) ? kv.Key.Substring(6) : kv.Key);
-                    m[k + ".tried"] = kv.Value[0]; m[k + ".done"] = kv.Value[1]; m[k + ".fallback"] = kv.Value[2];
+                    m[k + ".tried"] = kv.Value[T]; m[k + ".applied"] = kv.Value[A]; m[k + ".done"] = kv.Value[D];
+                    m[k + ".unverified"] = kv.Value[U]; m[k + ".fallback"] = kv.Value[F];
                 }
                 return m;
             }
 
-            /// <summary>One line for the log: "story.party 2/2/0, ..." (tried/done/fell back).</summary>
+            /// <summary>One line for the log: "story.party 2/2/0, ..." (tried/done/fell back), with "(applied a, still
+            /// differed u)" after a key whose applied corrections were not all confirmed.</summary>
             public string Line()
             {
                 if (_n.Count == 0) return "none";
-                return string.Join(", ", _n.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + " " + kv.Value[0] + "/" + kv.Value[1] + "/" + kv.Value[2]).ToArray());
+                return string.Join(", ", _n.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + " " + kv.Value[T] + "/" + kv.Value[D] + "/" + kv.Value[F]
+                    + (kv.Value[U] > 0 || kv.Value[A] != kv.Value[D] ? " (applied " + kv.Value[A] + ", still differed " + kv.Value[U] + ")" : "")).ToArray());
             }
         }
     }

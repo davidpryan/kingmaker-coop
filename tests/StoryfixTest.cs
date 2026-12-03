@@ -11,7 +11,7 @@ static class StoryfixTest {
 
     public static int Run() {
         failed = 0;
-        try { Switches(); Order(); Party(); Roster(); Levels(); Book(); Counters(); Wiring(); Scenarios(); }
+        try { Switches(); Order(); Party(); Roster(); InPlay(); Levels(); Book(); Counters(); Wiring(); Scenarios(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "STORYFIX PASSED" : "STORYFIX: " + failed + " FAILED");
         return failed;
@@ -53,35 +53,65 @@ static class StoryfixTest {
         Check(Storyfix.ReadParty(seven, out why) == null, "a party of seven is refused");
     }
 
-    static Storyfix.RosterEntry E(string id, string bp, bool inParty = false) { return new Storyfix.RosterEntry { Id = id, Blueprint = bp, InParty = inParty }; }
+    static Storyfix.RosterEntry E(string id, string bp, bool inParty = false, bool lost = false, bool pet = false) { return new Storyfix.RosterEntry { Id = id, Blueprint = bp, InParty = inParty, Lost = lost, Pet = pet }; }
 
     static void Roster() {
         var d = new Dictionary<string, string>(); string why;
-        Storyfix.PutRoster(d, new[] { E("main", "bpMain", true), E("amiri", "bpAmiri", true), E("linzi", "bpLinzi") });
+        Storyfix.PutRoster(d, new[] { E("main", "bpMain", true), E("amiri", "bpAmiri", true), E("linzi", "bpLinzi"), E("ekun", "bpEkun", false, true), E("wolf", "bpWolf", true, false, true) });
         var host = Storyfix.ReadRoster(d, out why);
-        Check(host != null && host.Count == 3 && host.Any(e => e.Id == "amiri" && e.Blueprint == "bpAmiri" && e.InParty) && host.Any(e => e.Id == "linzi" && !e.InParty), "the host's roster survives the round trip");
+        Check(host != null && host.Count == 5 && host.Any(e => e.Id == "amiri" && e.Blueprint == "bpAmiri" && e.InParty) && host.Any(e => e.Id == "linzi" && !e.InParty && !e.Lost)
+            && host.Any(e => e.Id == "ekun" && e.Lost) && host.Any(e => e.Id == "wolf" && e.Pet), "the host's roster survives the round trip, lost and pet marks too");
         Check(Storyfix.ReadRoster(new Dictionary<string, string>(), out why) == null, "no roster in the detail: refused");
+        var older = Storyfix.ReadRoster(new Dictionary<string, string> { { "roster", "1" }, { "r:a", "bpA|1" } }, out why);
+        Check(older != null && older.Count == 1 && !older[0].Lost && !older[0].Pet, "an entry of the older form (blueprint|party) reads as not lost, no pet");
 
-        var lost = new Dictionary<string, string> { { "amiri", "bpAmiri" } };
-        Func<string, string> lostBp = id => lost.ContainsKey(id) ? lost[id] : null;
-        Func<string, int> lostOf = bp => lost.Values.Count(x => x == bp);
+        Check(Storyfix.RosterToken("linzi", true) != Storyfix.RosterToken("linzi", false) && Storyfix.RosterToken("linzi", false) == "linzi",
+            "#483: story.roster marks a lost companion (AllCharacters keeps it, so ids alone did not change on Unrecruit)");
 
-        var p = Storyfix.PlanRoster(host, new[] { "main", "linzi" }, lostBp, lostOf);
-        Check(p.Why == null && p.Recruit.Count == 1 && p.Recruit[0].Id == "amiri", "a companion the host recruited and this copy has on its lost list (same id, same blueprint) is recruited here");
-        p = Storyfix.PlanRoster(host, new[] { "main", "amiri", "linzi" }, lostBp, lostOf);
+        host = new List<Storyfix.RosterEntry> { E("main", "bpMain", true), E("amiri", "bpAmiri", true), E("linzi", "bpLinzi") };
+        Func<string, int> one = bp => 1;
+        // AllCharacters keeps lost companions: amiri is here, but on the lost list
+        var here = new List<Storyfix.RosterEntry> { E("main", "bpMain", true), E("amiri", "bpAmiri", false, true), E("linzi", "bpLinzi") };
+        var p = Storyfix.PlanRoster(host, here, one);
+        Check(p.Why == null && p.Recruit.Count == 1 && p.Recruit[0].Id == "amiri", "#483: a companion the host has and this copy has on its lost list (in AllCharacters, marked lost) is recruited here");
+        p = Storyfix.PlanRoster(host, new List<Storyfix.RosterEntry> { E("main", "bpMain", true), E("linzi", "bpLinzi") }, one);
+        Check(p.Why != null && p.Why.Contains("not on this copy's lost list") && p.Recruit.Count == 0, "a companion never made here (the game would make a new one with a new id): refused");
+        p = Storyfix.PlanRoster(host, new List<Storyfix.RosterEntry> { E("main", "bpMain", true), E("amiri", "bpAmiri", true), E("linzi", "bpLinzi") }, one);
         Check(p.Why == null && p.Recruit.Count == 0, "the same roster: nothing to do");
-        p = Storyfix.PlanRoster(host, new[] { "main", "linzi" }, id => null, bp => 0);
-        Check(p.Why != null && p.Why.Contains("not on this copy's lost list") && p.Recruit.Count == 0, "a companion not on this copy's lost list (the game would make a new one with a new id): refused");
-        p = Storyfix.PlanRoster(host, new[] { "main", "linzi" }, id => "bpOther", bp => 1);
+        p = Storyfix.PlanRoster(host, new List<Storyfix.RosterEntry> { E("main", "bpMain", true), E("amiri", "bpOther", false, true), E("linzi", "bpLinzi") }, one);
         Check(p.Why != null && p.Why.Contains("another blueprint"), "same id, another blueprint: refused");
-        p = Storyfix.PlanRoster(host, new[] { "main", "linzi" }, lostBp, bp => 2);
+        p = Storyfix.PlanRoster(host, here, bp => 2);
         Check(p.Why != null && p.Why.Contains("exactly one"), "two companions of that blueprint on the lost list (the game's SingleOrDefault would throw): refused");
-        p = Storyfix.PlanRoster(host, new[] { "main", "amiri", "linzi", "jaethal" }, lostBp, lostOf);
-        Check(p.Why != null && p.Why.Contains("does not have") && p.Recruit.Count == 0, "a companion here that left on the host: refused (leaving runs story actions)");
+        p = Storyfix.PlanRoster(host, new List<Storyfix.RosterEntry> { E("main", "bpMain", true), E("amiri", "bpAmiri", true), E("linzi", "bpLinzi"), E("jaethal", "bpJ") }, one);
+        Check(p.Why != null && p.Why.Contains("does not have") && p.Recruit.Count == 0, "a companion here that the host does not have: refused (leaving runs story actions)");
+        var hostLost = new List<Storyfix.RosterEntry> { E("main", "bpMain", true), E("amiri", "bpAmiri", false, true) };
+        p = Storyfix.PlanRoster(hostLost, new List<Storyfix.RosterEntry> { E("main", "bpMain", true), E("amiri", "bpAmiri", true) }, one);
+        Check(p.Why != null && p.Why.Contains("has lost"), "a companion lost on the host but not here: refused (Unrecruit runs story actions)");
+        p = Storyfix.PlanRoster(hostLost, new List<Storyfix.RosterEntry> { E("main", "bpMain", true), E("amiri", "bpAmiri", false, true) }, one);
+        Check(p.Why == null && p.Recruit.Count == 0, "lost on both: nothing to do");
+        p = Storyfix.PlanRoster(new List<Storyfix.RosterEntry> { E("main", "bpMain", true), E("wolf", "bpWolf", true, false, true) }, new List<Storyfix.RosterEntry> { E("main", "bpMain", true), E("wolf", "bpWolf", false, true, true) }, one);
+        Check(p.Why == null && p.Recruit.Count == 0, "a pet is never recruited on its own (it follows its master)");
         var many = Enumerable.Range(0, Storyfix.MaxRecruits + 1).Select(i => E("c" + i, "bp" + i)).ToList();
-        p = Storyfix.PlanRoster(many, new string[0], id => "bp" + id.Substring(1), bp => 1);
+        p = Storyfix.PlanRoster(many, many.Select(e => E(e.Id, e.Blueprint, false, true)).ToList(), one);
         Check(p.Why != null && p.Recruit.Count == 0, "more than " + Storyfix.MaxRecruits + " recruits at once: refused");
-        Check(Storyfix.PlanRoster(null, new string[0], lostBp, lostOf).Why != null, "no roster: refused");
+        Check(Storyfix.PlanRoster(null, here, one).Why != null, "no roster: refused");
+    }
+
+    static void InPlay() {
+        var d = new Dictionary<string, string>();
+        Storyfix.PutControllable(d, new[] { "main", "linzi" });
+        var ctl = Storyfix.ReadControllable(d);
+        Check(ctl != null && ctl.SequenceEqual(new[] { "main", "linzi" }), "the host's characters in play survive the round trip");
+        Check(Storyfix.ReadControllable(new Dictionary<string, string>()) == null, "an older host sends none: not checked");
+        Func<string, string> name = id => id == "linzi" ? "Linzi" : null;
+        Check(Storyfix.InPlayLeft(ctl, new[] { "linzi", "main" }, name) == null, "the same characters in play (any order): nothing left");
+        string left = Storyfix.InPlayLeft(ctl, new[] { "main", "tart" }, name);
+        Check(left != null && left.Contains("not in play here: Linzi") && left.Contains("in play here only: tart"), "#483: what is still different after a party repair is named (" + left + ")");
+        Check(Storyfix.InPlayLeft(null, new[] { "x" }, name) == null, "nothing from the host: not judged");
+        string why = Storyfix.PartyBlocked(new[] { "main", "linzi" }, id => id == "linzi", null, name);
+        Check(why != null && why.StartsWith("Linzi is on this copy's lost list"), "#483: a party member on this copy's lost list is refused before the party is changed (" + why + ")");
+        Check(Storyfix.PartyBlocked(new[] { "main", "linzi" }, id => false, id => id == "main", name).Contains("detached"), "a detached member is refused too");
+        Check(Storyfix.PartyBlocked(new[] { "main" }, id => false, id => false, name) == null, "nothing lost or detached: allowed");
     }
 
     static void Levels() {
@@ -112,7 +142,11 @@ static class StoryfixTest {
         p = Storyfix.PlanLevels(host, lvl, has, 0);
         Check(p.Why == null && p.Steps.Count == 0, "the same levels: nothing to do");
         p = Storyfix.PlanLevels(new Dictionary<string, int> { { "ghost", 5 } }, lvl, has, 0);
-        Check(p.Why == null && p.Steps.Count == 0, "a character this copy does not have is left to the roster (or the save)");
+        Check(p.Why != null && p.Why.Contains("not in play here") && p.Steps.Count == 0, "#483: a character the host has in play and this copy has not is refused (it was 'done' with nothing replayed)");
+        var sums = new Dictionary<string, int> { { "main", 3 }, { "linzi", 2 } };
+        Check(Storyfix.LevelsLeft(sums, new Dictionary<string, int> { { "linzi", 2 }, { "main", 3 } }, null) == null, "levels in step after a replay: nothing left");
+        string lleft = Storyfix.LevelsLeft(sums, new Dictionary<string, int> { { "main", 2 }, { "pet", 1 } }, id => id == "linzi" ? "Linzi" : null);
+        Check(lleft != null && lleft.Contains("main level 2 here, 3 on the host") && lleft.Contains("Linzi not in play here") && lleft.Contains("pet in play here only"), "#483: what is left after a replay is named (" + lleft + ")");
         var far = new Dictionary<string, int> { { "a", 1 + Storyfix.MaxLevels + 1 } };
         p = Storyfix.PlanLevels(far, id => 1, (id, l) => true, 0);
         Check(p.Why != null && p.Why.Contains("more than") && p.Steps.Count == 0, "more than " + Storyfix.MaxLevels + " levels apart: refused");
@@ -147,7 +181,12 @@ static class StoryfixTest {
         c.Tried(new[] { "story.party", "story.levels" }); c.Done(new[] { "story.party" }); c.FellBack(new[] { "story.levels" });
         var m = c.Metrics();
         Check(m["storyfix.party.tried"] == 1 && m["storyfix.party.done"] == 1 && m["storyfix.party.fallback"] == 0 && m["storyfix.levels.fallback"] == 1, "metrics per key: tried, done, fell back");
-        Check(c.Line() == "story.levels 1/0/1, story.party 1/1/0", "one log line (" + c.Line() + ")");
+        c.Clear();
+        c.Tried(new[] { "story.party", "story.levels" }); c.Applied(new[] { "story.party", "story.levels" }); c.Done(new[] { "story.party" }); c.Unverified(new[] { "story.levels" }); c.FellBack(new[] { "story.levels" });
+        m = c.Metrics();
+        Check(m["storyfix.party.applied"] == 1 && m["storyfix.party.done"] == 1 && m["storyfix.levels.applied"] == 1 && m["storyfix.levels.done"] == 0 && m["storyfix.levels.unverified"] == 1,
+            "#483: applied and done are counted apart; done only for a correction found in step");
+        Check(c.Line() == "story.levels 1/0/1 (applied 1, still differed 1), story.party 1/1/0", "one log line, with what was applied but did not take (" + c.Line() + ")");
         c.Clear();
         Check(c.TriedOf("story.party") == 0, "cleared with the session");
     }
@@ -169,7 +208,11 @@ static class StoryfixTest {
         string core = Src("src/Game/GameBridge.cs");
         Check(core.Split(new[] { "_planBook.Record(" }, StringSplitOptions.None).Length == 3, "the host keeps the plan of its own level-ups and of the ones it took");
         string session = Src("src/Session.cs");
-        Check(session.Contains("StoryFixes.Tried(keys)") && session.Contains("StoryFixes.Done(applied)") && session.Contains("StoryFixes.FellBack(storyKeys)"), "the session counts tries, corrections and fallbacks");
+        Check(session.Contains("StoryFixes.Tried(keys)") && session.Contains("StoryFixes.Applied(applied)") && session.Contains("StoryFixes.Done(inStep)") && session.Contains("StoryFixes.FellBack(storyKeys)"), "the session counts tries, corrections and fallbacks");
+        Check(!session.Contains("StoryFixes.Done(applied)"), "#483: a correction is never counted done just because the game layer applied it");
+        Check(core.Contains("Storyfix.RosterToken(u.UniqueId, OnLostList(player, u))"), "#483: story.roster marks lost companions");
+        Check(repair.Contains("Storyfix.PartyBlocked(") && repair.Contains("BringPartyIntoPlay(player)") && repair.Contains("InPlayLeft(v)") && repair.Contains("Storyfix.LevelsLeft("),
+            "#483: the party repair refuses lost members, brings members into play, and party and levels check their result");
         Check(Src("src/TestBot.cs").Contains("_session.StoryFixes.Metrics()"), "the counters reach the bot's METRICS");
     }
 

@@ -18,7 +18,8 @@ namespace KingmakerCoop
     //                                to the others (levelup.done), so story.levels differs on the joined copies
     //   storyfix-print               this copy: per story key, corrections in place tried/done/fell back to a save
     //   storyfix-done <key>          this copy: ok when the key (party, levels, roster, or story.<key>) was corrected in
-    //                                place at least once and never ended in asking for the host's save
+    //                                place at least once and found in step afterwards (#483), and never ended in asking
+    //                                for the host's save
     // Game members: Player.RemoveCompanion(unit, stayInGame), PartyCharacters, MainCharacter; the Unrecruit action as
     // the "dismiss ... lost" shortcut uses it (GameBridge.BotParty.cs). No hook, no reflection.
     public partial class GameBridge
@@ -34,8 +35,10 @@ namespace KingmakerCoop
                 if (w.Length < 2) return "fail: storyfix-done <party|levels|roster|story.key>";
                 if (session == null) return "fail: not in a session";
                 string key = w[1].StartsWith("story.", StringComparison.Ordinal) ? w[1] : "story." + w[1];
+                // #483: done counts only corrections the state check found in step afterwards (Session.VerifyRepairs).
                 int done = session.StoryFixes.DoneOf(key), back = session.StoryFixes.FellBackOf(key), tried = session.StoryFixes.TriedOf(key);
-                string line = key + ": tried " + tried + ", done " + done + ", fell back to the host's save " + back;
+                string line = key + ": tried " + tried + ", applied " + session.StoryFixes.AppliedOf(key) + ", done (in step afterwards) " + done
+                    + ", still differed " + session.StoryFixes.UnverifiedOf(key) + ", fell back to the host's save " + back;
                 return (done > 0 && back == 0 ? "ok: " : "fail: ") + line;
             }
             if (w[0] != "story-break") return null;

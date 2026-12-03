@@ -311,6 +311,10 @@ namespace KingmakerCoop
         readonly HashSet<string> _repairRefused = new HashSet<string>();
         double _repairAskDue, _repairFirstAt = -1;
         string _repairLastSaid = "";
+        // #483 follow-up: a correction counts as done only when the state check finds the key in step afterwards (at
+        // once, against the host's last summary, or at the next check: a change the game makes a frame later).
+        Dictionary<string, string> _repairHostDigest;                           // the host's summary the last check compared with
+        readonly HashSet<string> _repairVerify = new HashSet<string>();         // keys applied in place, not yet confirmed
         readonly Dictionary<int, double> _repairAnsweredAt = new Dictionary<int, double>();   // host: player -> time
         /// <summary>How many repair answers this client has applied, and how many it asked for (for the log and tests).</summary>
         public int StoryRepairsApplied { get; private set; }
@@ -2201,6 +2205,7 @@ namespace KingmakerCoop
                         if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
                         {
                             DecideStore.Loaded();   // #433: the host's table for this save
+                            _repairVerify.Clear();   // #483: a correction in place is not judged by the state the host's save brought
                             _loadTimingDue = true;   // #259
                             SaveNotice = "Loading the host's save..."; SavesLoaded++;
                             _loadingHostSave = true; _loadSeenOut = false; _loadStartedAt = _now;
@@ -2995,6 +3000,8 @@ namespace KingmakerCoop
                 else continue;
                 if (kv.Key.StartsWith(StoryPrefix)) { storyDiffers = true; storyKeys.Add(kv.Key); }
             }
+            _repairHostDigest = host;
+            VerifyRepairs(host, mine, unsettled, storyKeys);   // #483: corrections in place count only when they took
 
             // Story state (quests, flags, who is in the party, levels, the calendar) cannot be patched piece by
             // piece, so a difference there is settled by loading the host's save - but only when it is real, has
@@ -3030,6 +3037,7 @@ namespace KingmakerCoop
                     _fruitlessReloads++;
                     StoryResyncs++;
                     StoryFixes.FellBack(storyKeys);
+                    _repairVerify.Clear();   // #483: the host's save decides now, not the correction in place
                     _game.Log("Story state differs from the host's; asking for its save (" + _fruitlessReloads + " of " + MaxFruitlessReloads + " before giving up)");
                     RecoverReport("a save was asked for: story state differs (" + string.Join(", ", storyKeys.ToArray()) + ")", host, mine);
                     NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync }));
@@ -3096,6 +3104,28 @@ namespace KingmakerCoop
         void ResetRepair()
         {
             _repairTries.Clear(); _repairRefused.Clear(); _repairAskDue = 0; _repairFirstAt = -1; _repairLastSaid = "";
+            _repairVerify.Clear();
+        }
+
+        /// <summary>
+        /// Client, at each state check: the keys corrected in place since the last check are judged now. In step: done
+        /// (counted). Still different: the correction did not take (counted as such, said with both values); the usual
+        /// tries and the fallback to the host's save go on as before. A key not compared this time waits.
+        /// </summary>
+        void VerifyRepairs(Dictionary<string, string> host, Dictionary<string, string> mine, HashSet<string> unsettled, List<string> storyKeys)
+        {
+            if (_repairVerify.Count == 0) return;
+            foreach (string key in _repairVerify.ToList())
+            {
+                if (unsettled.Contains(key)) continue;   // not judged this time (a request on its way)
+                _repairVerify.Remove(key);
+                string hv, mv;
+                if (!host.TryGetValue(key, out hv)) continue;   // the host no longer sends it: nothing to judge
+                if (!storyKeys.Contains(key)) { StoryFixes.Done(new[] { key }); _game.Log("Co-op: " + key + " is in step after the correction in place"); continue; }
+                mine.TryGetValue(key, out mv);
+                StoryFixes.Unverified(new[] { key });
+                _game.Log("Co-op: " + key + " was corrected in place but still differs (host=" + hv + " here=" + (mv ?? "(none)") + ")");
+            }
         }
 
         /// <summary>Client: say a repair line once per distinct text, so a check every five seconds does not flood the log.</summary>
@@ -3212,10 +3242,26 @@ namespace KingmakerCoop
             foreach (string k in refused) _repairRefused.Add(k);
             StoryRepairsApplied++;
             var applied = keys.Where(k => !refused.Contains(k)).ToArray();
-            StoryFixes.Done(applied);
-            _game.Log("Co-op: story corrected in place from the host's detail: " + (applied.Length == 0 ? "nothing" : string.Join(", ", applied))
+            StoryFixes.Applied(applied);
+            // #483: "applied" is the game layer's word; done is what the state check sees. Compare at once with the host's
+            // last summary; what still differs is judged again at the next check (VerifyRepairs).
+            var inStep = new List<string>(); var notYet = new List<string>();
+            Dictionary<string, string> now = null;
+            if (applied.Length > 0)
+                try { now = _game.GetDigest(); } catch (Exception ex) { _game.Log("Co-op: could not check the correction in place: " + ex.Message); }
+            foreach (string k in applied)
+            {
+                string hv, mv;
+                if (now != null && _repairHostDigest != null && _repairHostDigest.TryGetValue(k, out hv) && now.TryGetValue(k, out mv) && (mv == hv || CloseEnough(k, hv, mv))) { inStep.Add(k); _repairVerify.Remove(k); }
+                else { notYet.Add(k); _repairVerify.Add(k); }
+            }
+            StoryFixes.Done(inStep);
+            _game.Log("Co-op: story corrected in place from the host's detail: " + (inStep.Count == 0 ? "nothing" : string.Join(", ", inStep.ToArray()))
+                + (notYet.Count == 0 ? "" : "; applied but not yet in step: " + string.Join(", ", notYet.Select(k => k + " (host=" + Val(_repairHostDigest, k) + " here=" + Val(now, k) + ")").ToArray()) + ", looked at again at the next check")
                 + (refused.Count == 0 ? "" : "; refused here, so the host's save will be loaded: " + string.Join(", ", refused.ToArray())));
         }
+
+        static string Val(Dictionary<string, string> d, string key) { string v; return d != null && d.TryGetValue(key, out v) ? v : "(none)"; }
 
         /// <summary>Positions are never identical on two machines; anything within three metres counts as the same place.</summary>
         static bool CloseEnough(string key, string a, string b)

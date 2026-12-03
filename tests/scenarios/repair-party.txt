@@ -7,8 +7,10 @@
 # Needs: a save out of combat with at least two in the party (the early save: the main character and Linzi or
 #   Tartuccio). Without a second member, pick answers "skip: ..." and the rest is SKIPped.
 # Passing: every step PASS. The joined copy's log has "Co-op: story state differs (story.levels,story.party); asking
-#   the host for the detail", then "Co-op: party corrected in place to the host's: ..." and "story corrected in place
-#   from the host's detail: story.levels, story.party" (story.levels has nothing left to do once the party is back).
+#   the host for the detail", then "Co-op: brought into play beside the main character, as the party screen does:
+#   <name>" (story-break sends the member out of the game), "Co-op: party corrected in place to the host's: ..." and
+#   "story corrected in place from the host's detail: story.levels, story.party" (both in step at once; #483: a key
+#   still different afterwards is logged "applied but not yet in step" and storyfix-done fails).
 #   Neither copy logs "asked for a fresh save" / "Co-op: save ask". METRICS: storyfix.party.done >= 1,
 #   storyfix.party.fallback 0 on the joined copy.
 # features: repairparty

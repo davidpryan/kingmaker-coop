@@ -98,6 +98,18 @@ namespace KingmakerCoop
         static readonly string[] RepairPatchable = new string[0];
 #endif
 
+        /// <summary>
+        /// On the lost list (Player.ExCompanions), or a pet whose master is: Player.AllCharacters keeps such a unit, while
+        /// ControllableCharacters (story.party, story.levels) leaves it out (2.1.7b IL, Player.AddCharacterToLists).
+        /// </summary>
+        static bool OnLostList(Player player, UnitEntityData u)
+        {
+            if (u == null) return false;
+            UnitEntityData who = u.Descriptor.IsPet && u.Descriptor.Master.Value != null ? u.Descriptor.Master.Value : u;
+            foreach (var r in player.ExCompanions) if (r.Value == who) return true;
+            return false;
+        }
+
         public ICollection<string> PatchableStoryKeys
         {
             get
@@ -134,9 +146,9 @@ namespace KingmakerCoop
             }
             if (keys.Contains("story.kingdom")) KingdomDetail(d);   // GameBridge.Kingdom.cs
             if (keys.Contains(Storyfix.PartyKey)) Storyfix.PutParty(d, player.PartyCharacters.Select(r => r.UniqueId));
-            if (keys.Contains(Storyfix.RosterKey))
-                Storyfix.PutRoster(d, player.AllCharacters.Where(u => u != null && u.Blueprint != null).Select(u => new Storyfix.RosterEntry
-                    { Id = u.UniqueId, Blueprint = u.Blueprint.AssetGuid, InParty = player.PartyCharacters.Any(r => r.UniqueId == u.UniqueId) }));
+            if (keys.Contains(Storyfix.PartyKey) || keys.Contains(Storyfix.LevelsKey))
+                Storyfix.PutControllable(d, player.ControllableCharacters.Where(u => u != null).Select(u => u.UniqueId));   // what story.party is made of (#483)
+            if (keys.Contains(Storyfix.RosterKey)) Storyfix.PutRoster(d, RosterHere(player));
             if (keys.Contains(Storyfix.LevelsKey))
             {
                 var units = player.ControllableCharacters.Where(u => u != null).ToList();
@@ -250,6 +262,26 @@ namespace KingmakerCoop
             return null;
         }
 
+        static List<Storyfix.RosterEntry> RosterHere(Player player)
+        {
+            return player.AllCharacters.Where(u => u != null && u.Blueprint != null).Select(u => new Storyfix.RosterEntry
+            {
+                Id = u.UniqueId, Blueprint = u.Blueprint.AssetGuid, InParty = player.PartyCharacters.Any(r => r.UniqueId == u.UniqueId),
+                Lost = OnLostList(player, u), Pet = u.Descriptor.IsPet
+            }).ToList();
+        }
+
+        static string NameOf(string id) { UnitEntityData u = RosterUnit(id); return u == null ? null : u.CharacterName; }
+
+        /// <summary>#483: what is still different in play (ControllableCharacters) after a repair, or null (also when an older
+        /// host sent no list).</summary>
+        static string InPlayLeft(Dictionary<string, string> v)
+        {
+            List<string> host = Storyfix.ReadControllable(v);
+            if (host == null) return null;
+            return Storyfix.InPlayLeft(host, Game.Instance.Player.ControllableCharacters.Where(u => u != null).Select(u => u.UniqueId).ToList(), NameOf);
+        }
+
         string RepairParty(Dictionary<string, string> v)
         {
             string why;
@@ -258,14 +290,59 @@ namespace KingmakerCoop
             Player player = Game.Instance.Player;
             Partyask.Plan plan = Partyask.TargetPlan(Value(v, "party"), player.PartyCharacters.Select(r => r.UniqueId), id => RosterUnit(id) != null, "the state check");
             if (plan.Step == Partyask.Step.LeaveToCheck) return plan.Why;
-            if (plan.Step != Partyask.Step.Restore) return null;   // already the host's party (the sum differs for another reason: the levels key says so)
-            var wanted = new List<Kingmaker.EntitySystem.Entities.UnitReference>();
-            foreach (string id in plan.Ids) wanted.Add(RosterUnit(id));
+            if (plan.Step == Partyask.Step.Restore)
+            {
+                // #483: a unit on the lost list or detached would go into PartyCharacters and stay out of play.
+                why = Storyfix.PartyBlocked(plan.Ids, id => OnLostList(player, RosterUnit(id)), id => { UnitEntityData u = RosterUnit(id); return u != null && u.IsDetached; }, NameOf);
+                if (why != null) return why;
+                var wanted = new List<Kingmaker.EntitySystem.Entities.UnitReference>();
+                foreach (string id in plan.Ids) wanted.Add(RosterUnit(id));
+                ApplyingRemote = true;
+                try { player.ReInitPartyCharacters(wanted); }
+                finally { ApplyingRemote = false; }
+                if (!player.PartyCharacters.Select(r => r.UniqueId).SequenceEqual(plan.Ids)) return "the game did not take the host's party";
+            }
+            // #483: a member put in the party from the reserve may be out of the game (Player.RemoveCompanion(unit, false)
+            // set IsInGame false), and ReInitPartyCharacters (AddCompanion) does not bring it back. The party screen's
+            // own finish does (ShowPartySelection.RunAction's callback, 2.1.7b IL): IsInGame true, placed beside the main
+            // character, the player's faction, the main character's group. The same here.
+            why = BringPartyIntoPlay(player);
+            if (why != null) return why;
+            why = InPlayLeft(v);
+            if (why != null) return "after the change, still not as on the host: " + why;
+            if (plan.Step == Partyask.Step.Restore) Log("Co-op: party corrected in place to the host's: " + string.Join(", ", player.Party.Select(u => u.CharacterName).ToArray()));
+            return null;
+        }
+
+        /// <summary>Party members out of the game are brought in as the party screen's finish does; null, or why not.</summary>
+        string BringPartyIntoPlay(Player player)
+        {
+            var outOfGame = player.PartyCharacters.Select(r => r.Value).Where(u => u != null && !u.IsInGame).ToList();
+            if (outOfGame.Count == 0) return null;
+            if (Game.Instance.CurrentMode == GameModeType.GlobalMap) return string.Join(", ", outOfGame.Select(u => u.CharacterName).ToArray()) + " out of the game here, on the world map";
+            UnitEntityData main = player.MainCharacter.Value;
+            if (main == null) return "no main character here";
+            var names = new List<string>();
             ApplyingRemote = true;
-            try { player.ReInitPartyCharacters(wanted); }
+            try
+            {
+                foreach (UnitEntityData u in outOfGame)
+                {
+                    u.IsInGame = true;
+                    Vector3 at = main.Position;
+                    if (AstarPath.active)
+                    {
+                        Kingmaker.View.FreePlaceSelector.PlaceSpawnPlaces(2, u.View != null ? u.View.Corpulence : 0.5f, at);
+                        at = Kingmaker.View.FreePlaceSelector.GetRelaxedPosition(1, true);
+                    }
+                    u.Position = at;
+                    if (!u.Faction.IsDirectlyControllable) u.Descriptor.SwitchFactions(BlueprintRoot.Instance.PlayerFaction, false);
+                    if (u.GroupId != main.GroupId) u.GroupId = main.GroupId;
+                    names.Add(u.CharacterName);
+                }
+            }
             finally { ApplyingRemote = false; }
-            if (!player.PartyCharacters.Select(r => r.UniqueId).SequenceEqual(plan.Ids)) return "the game did not take the host's party";
-            Log("Co-op: party corrected in place to the host's: " + string.Join(", ", player.Party.Select(u => u.CharacterName).ToArray()));
+            Log("Co-op: brought into play beside the main character, as the party screen does: " + string.Join(", ", names.ToArray()));
             return null;
         }
 
@@ -276,11 +353,8 @@ namespace KingmakerCoop
             if (host == null) return why;
             if ((why = StoryfixBusy(false)) != null) return why;
             Player player = Game.Instance.Player;
-            var here = player.AllCharacters.Where(u => u != null).Select(u => u.UniqueId).ToList();
             var lost = player.ExCompanions.Select(r => r.Value).Where(u => u != null && u.Blueprint != null).ToList();
-            Storyfix.RosterPlan plan = Storyfix.PlanRoster(host, here,
-                id => { UnitEntityData u = lost.FirstOrDefault(x => x.UniqueId == id); return u == null ? null : u.Blueprint.AssetGuid; },
-                bp => lost.Count(x => x.Blueprint.AssetGuid == bp));
+            Storyfix.RosterPlan plan = Storyfix.PlanRoster(host, RosterHere(player), bp => lost.Count(x => x.Blueprint.AssetGuid == bp));
             if (plan.Why != null) return plan.Why;
             var names = new List<string>();
             foreach (Storyfix.RosterEntry e in plan.Recruit)
@@ -297,10 +371,14 @@ namespace KingmakerCoop
                 try { recruit.RunAction(); }
                 finally { ApplyingRemote = false; }
                 UnitEntityData now = recruit.Recruited[0].RecruitedCompanion;
-                if (now == null || now.UniqueId != e.Id || !player.AllCharacters.Any(u => u != null && u.UniqueId == e.Id))
+                if (now == null || now.UniqueId != e.Id || OnLostList(player, now) || !player.AllCharacters.Any(u => u != null && u.UniqueId == e.Id))
                     return "the game's Recruit action did not bring the host's companion " + e.Id + (now != null ? " (it brought " + now.UniqueId + ")" : "");
                 names.Add(now.CharacterName);
             }
+            // #483: the roster as story.roster sees it must now be the host's (lost ones marked).
+            var after = RosterHere(player);
+            string left = Storyfix.InPlayLeft(host.Select(x => Storyfix.RosterToken(x.Id, x.Lost)).ToList(), after.Select(x => Storyfix.RosterToken(x.Id, x.Lost)).ToList(), null);
+            if (left != null) return "after the change, the roster is still not the host's: " + left;
             if (names.Count > 0) Log("Co-op: recruits corrected in place to the host's roster (the game's Recruit action, no story actions): " + string.Join(", ", names.ToArray()));
             return null;
         }
@@ -311,8 +389,11 @@ namespace KingmakerCoop
             Dictionary<string, int> host = Storyfix.ReadLevels(v, out why);
             if (host == null) return why;
             if ((why = StoryfixBusy(false)) != null) return why;
+            Player player = Game.Instance.Player;
+            Func<Dictionary<string, int>> inPlay = () => player.ControllableCharacters.Where(u => u != null).GroupBy(u => u.UniqueId).ToDictionary(g => g.Key, g => g.First().Descriptor.Progression.CharacterLevel);
+            Dictionary<string, int> levelsHere = inPlay();
             Storyfix.LevelsPlan plan = Storyfix.PlanLevels(host,
-                id => { UnitEntityData u = RosterUnit(id); return u == null ? -1 : u.Descriptor.Progression.CharacterLevel; },
+                id => { int l; return levelsHere.TryGetValue(id, out l) ? l : -1; },   // #483: the characters story.levels sums
                 (id, level) => { bool drop; return Storyfix.ReadPlan(v, id, level, out drop) != null; },
                 LevelUpsAwaitingHost());
             if (plan.Why != null) return plan.Why;
@@ -332,6 +413,9 @@ namespace KingmakerCoop
                 }
                 Log("Co-op: " + unit.CharacterName + " levelled in place to the host's level " + step.To + " from the host's level-up choices");
             }
+            // #483: story.levels must now be the host's: every character in play at the host's level, no other in play.
+            string left = Storyfix.LevelsLeft(host, inPlay(), NameOf);
+            if (left != null) return "after the replay, still not as on the host: " + left;
             return null;
         }
 

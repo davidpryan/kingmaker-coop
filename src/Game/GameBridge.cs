@@ -428,7 +428,7 @@ namespace KingmakerCoop
             d["story.hours"] = game.TimeController.GameTime.TotalHours.ToString("0.00", invariant);
             d["story.levels"] = (PartyLevelSum - LevelUpsAwaitingHost()).ToString();
             d["story.party"] = Fingerprint(player.ControllableCharacters.Select(u => u.UniqueId).OrderBy(x => x, StringComparer.Ordinal));
-            d["story.roster"] = Fingerprint(player.AllCharacters.Select(u => u.UniqueId).OrderBy(x => x, StringComparer.Ordinal));
+            d["story.roster"] = Fingerprint(player.AllCharacters.Select(u => Storyfix.RosterToken(u.UniqueId, OnLostList(player, u))).OrderBy(x => x, StringComparer.Ordinal));   // lost ones marked (#483)
             d["story.quests"] = QuietQuestsPrint(player.QuestBook);   // #155: listed and sorted again only when a quest or objective changed
             d["story.flags"] = FlagsigDigest(player.UnlockableFlags.UnlockedFlags);   // rebuilt only when the flags changed (issue #20)
 #if !COOP_STUBS
