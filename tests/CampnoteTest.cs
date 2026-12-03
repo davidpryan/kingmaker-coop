@@ -8,7 +8,7 @@ static class CampnoteTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[campnote] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Answers(); State(); Light(); NoteCache(); Position(); }
+        try { Answers(); State(); Light(); NoteCache(); Position(); Roles(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "CAMPNOTE PASSED" : "CAMPNOTE: " + failed + " FAILED");
         return failed;
@@ -91,6 +91,44 @@ static class CampnoteTest {
         r.Until(() => r.CG.GameMessages.Any(m => m.Contains(":" + CampNotes.PhaseTopic + ":")), 3);
         Check(r.CG.GameMessages.Any(m => m.Contains(":" + CampNotes.AnswerTopic + ":result=fail: the party is in combat")) && r.CG.GameMessages.Any(m => m.Contains(":" + CampNotes.PhaseTopic + ":phase=Sleep")),
             "camp.answer and camp.phase from the host reach the joined copy's game");
+        r.H.SendGameTo(r.C.LocalId, CampNotes.RolesTopic, new System.Collections.Generic.Dictionary<string, string> { { "text", "Camp: Linzi guards (2nd watch)" } });
+        r.Until(() => r.CG.GameMessages.Any(m => m.Contains(":" + CampNotes.RolesTopic + ":")), 3);
+        Check(r.CG.GameMessages.Any(m => m.Contains(":" + CampNotes.RolesTopic + ":text=Camp: Linzi guards (2nd watch)")), "#313: camp.roles from the host reaches the joined copy's game");
+    }
+
+    // #313: player 2 is told which camp jobs their characters got and whether healers' spells are spent.
+    static void Roles()
+    {
+        var none = new System.Collections.Generic.List<CampNotes.Job>();
+        Check(CampNotes.RolesLine(none, true, true) == "" && CampNotes.RolesLine(null, false, false) == "", "no own member in the party: no line");
+        var one = new System.Collections.Generic.List<CampNotes.Job> { new CampNotes.Job { Name = "Linzi", Watch = 2 } };
+        string l = CampNotes.RolesLine(one, false, true);
+        Check(l == "Camp: Linzi guards (2nd watch)", "one guard: named with the watch (" + l + ")");
+        l = CampNotes.RolesLine(one, true, true);
+        Check(l.StartsWith("Camp: Linzi guards (2nd watch); the healers' spells will be spent"), "UseSpells with healers: the spell note follows (" + l + ")");
+        Check(!CampNotes.RolesLine(one, true, false).Contains("spells") && !CampNotes.RolesLine(one, false, true).Contains("spells"), "no spell note without UseSpells or without healers");
+        var many = new System.Collections.Generic.List<CampNotes.Job> {
+            new CampNotes.Job { Name = "Amiri", Hunter = true, Cook = true, Watch = 1 },
+            new CampNotes.Job { Name = "Jaethal" }, new CampNotes.Job { Name = "Tristian" }, new CampNotes.Job { Name = "Ekun", Builder = true, Special = true, Watch = 3 } };
+        l = CampNotes.RolesLine(many, false, false);
+        Check(l == "Camp: Amiri hunts, cooks and guards (1st watch); Ekun hides the camp, does the camp's special task and guards (3rd watch); Jaethal, Tristian have no camp job",
+            "several jobs and idle members together (" + l + ")");
+        Check(CampNotes.RolesLine(new System.Collections.Generic.List<CampNotes.Job> { new CampNotes.Job { Name = "Valerie" } }, false, false) == "Camp: Valerie has no camp job", "one idle member: singular");
+        Check(CampNotes.JobWords(new CampNotes.Job { Watch = 11 }) == "guards (11th watch)" && CampNotes.JobWords(new CampNotes.Job { Watch = 22 }) == "guards (22nd watch)", "watch ordinals");
+
+        var h = new CampNotes();
+        Check(!h.RolesDue("") && !h.RolesDue("Manage") && !h.RolesDue("Manage"), "host: nothing while the camp screen is open");
+        Check(h.RolesDue("Camp") && !h.RolesDue("Camp") && !h.RolesDue("Sleep"), "host: once when the phase leaves the screen, not again in the same camp");
+        h.PhaseReset();
+        Check(h.RolesDue("Sleep"), "host: the next camp is reported again, also when it starts past the screen (scripted rest)");
+
+        var c = new CampNotes();
+        Check(c.OnRoles("") == null && c.Roles == "", "client: an empty line says nothing");
+        c.OnStart(1);
+        string said = c.OnRoles("Camp: Linzi guards (1st watch)");
+        Check(said == "Camp: Linzi guards (1st watch)" && c.Roles == said && c.Last == said, "client: the line is shown and kept");
+        c.OnEnd(2); c.OnStart(3);
+        Check(c.Roles == "", "client: a new camp forgets the old jobs");
     }
 
     // #264: the camp's light note is read every frame on a joined copy; the host's phase name every frame while it camps.

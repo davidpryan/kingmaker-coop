@@ -150,7 +150,7 @@ namespace KingmakerCoop
         /// <summary>The newest line this class made for the screen ("" none).</summary>
         public string Last { get; private set; }
 
-        public CampNotes() { Phase = ""; Last = ""; }
+        public CampNotes() { Phase = ""; Last = ""; Roles = ""; }
 
         string Say(string line) { if (!string.IsNullOrEmpty(line)) Last = line; return line; }
 
@@ -160,7 +160,7 @@ namespace KingmakerCoop
             bool was = Camping;
             Camping = true; _heardAt = now;
             if (was) return null;
-            Phase = "";
+            Phase = ""; Roles = "";
             return Say(StartLine);
         }
 
@@ -245,7 +245,85 @@ namespace KingmakerCoop
         }
 
         /// <summary>Host: the camp closed; the next camp's first phase is sent at once.</summary>
-        public void PhaseReset() { _sentPhase = ""; _sentAt = -1000; }
+        public void PhaseReset() { _sentPhase = ""; _sentAt = -1000; _rolesSent = false; }
+
+        // ---------------------------------------------------------------- host: camp jobs for each player (#313)
+
+        public const string RolesTopic = "camp.roles";
+
+        /// <summary>One party member's camp jobs as the host's camp screen settled them.</summary>
+        public struct Job
+        {
+            public string Name;
+            public bool Hunter, Cook, Builder, Special;
+            /// <summary>The guard watch, counted from 1 (0: not on guard).</summary>
+            public int Watch;
+        }
+
+        static string Ordinal(int n)
+        {
+            int t = n % 100;
+            if (t >= 11 && t <= 13) return n + "th";
+            switch (n % 10) { case 1: return n + "st"; case 2: return n + "nd"; case 3: return n + "rd"; default: return n + "th"; }
+        }
+
+        /// <summary>A member's jobs in words ("" for none), e.g. "hunts and guards (2nd watch)".</summary>
+        public static string JobWords(Job j)
+        {
+            var parts = new List<string>();
+            if (j.Hunter) parts.Add("hunts");
+            if (j.Cook) parts.Add("cooks");
+            if (j.Builder) parts.Add("hides the camp");
+            if (j.Special) parts.Add("does the camp's special task");
+            if (j.Watch > 0) parts.Add("guards (" + Ordinal(j.Watch) + " watch)");
+            if (parts.Count == 0) return "";
+            if (parts.Count == 1) return parts[0];
+            return string.Join(", ", parts.GetRange(0, parts.Count - 1).ToArray()) + " and " + parts[parts.Count - 1];
+        }
+
+        /// <summary>
+        /// Host: the line for one player about their own party members (<paramref name="mine"/>), or "" when they own none
+        /// in the party. Members without a job are named together; the spell note is added when the camp screen spends
+        /// healers' spells (CampingState.UseSpells with HasHealers). Which healers' spells are spent is not traced, so
+        /// the note speaks of the party's healers, not of this player's.
+        /// </summary>
+        public static string RolesLine(IList<Job> mine, bool useSpells, bool hasHealers)
+        {
+            if (mine == null || mine.Count == 0) return "";
+            var said = new List<string>(); var idle = new List<string>();
+            foreach (Job j in mine)
+            {
+                string name = string.IsNullOrEmpty(j.Name) ? "?" : j.Name;
+                string w = JobWords(j);
+                if (w == "") idle.Add(name); else said.Add(name + " " + w);
+            }
+            if (idle.Count > 0) said.Add(string.Join(", ", idle.ToArray()) + (idle.Count == 1 ? " has no camp job" : " have no camp job"));
+            string line = "Camp: " + string.Join("; ", said.ToArray());
+            if (useSpells && hasHealers) line += "; the healers' spells will be spent healing the party (yours too, if they heal)";
+            return line;
+        }
+
+        bool _rolesSent;
+        /// <summary>Host, with the camp's phase every frame while its camp is open: true once per camp, when the phase
+        /// first leaves the camp screen ("Manage"), i.e. when the host confirmed the jobs. A camp that starts past the
+        /// screen (a scripted rest) is reported at its first phase. PhaseReset() starts the next camp.</summary>
+        public bool RolesDue(string phase)
+        {
+            if (_rolesSent || string.IsNullOrEmpty(phase) || phase == "Manage") return false;
+            _rolesSent = true;
+            return true;
+        }
+
+        /// <summary>Client: "camp.roles" came. The screen line, or null for an empty one.</summary>
+        public string OnRoles(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return null;
+            Roles = text;
+            return Say(text);
+        }
+
+        /// <summary>Client: the newest camp-jobs line from the host ("" none).</summary>
+        public string Roles { get; private set; }
 
         int _phaseValue = int.MinValue; string _phaseName = "";
         /// <summary>Host, every frame while its camp is open (#264): the name of the game's phase (an enum's ToString()
