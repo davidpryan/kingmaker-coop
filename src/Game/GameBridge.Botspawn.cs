@@ -408,22 +408,33 @@ namespace KingmakerCoop
                 return;
             }
             if (Value(v, "area") != AreaId) return;   // the host is elsewhere; its save will bring the unit
+            // #435: made a few per frame (GameBridge.Spawnpace.cs), not all sixty of a crowd in this message's frame
+            if (SpawnpaceAdd(Value(v, "id"), new PaceItem { Bot = v })) return;
+            BotspawnMakeNow(v);
+        }
+
+        /// <summary>Client: make the host's test unit now (from the pacer, or at once with switch "spawnpace" off).</summary>
+        bool BotspawnMakeNow(Dictionary<string, string> v)
+        {
+            if (Session == null || Session.Mode != SessionMode.Client || !InGame) return false;
+            if (Value(v, "area") != AreaId) return false;
             string hostId = Value(v, "id");
-            if (hostId == "" || _aliasToLocal.ContainsKey(hostId) || Game.Instance.State.Units.Any(u => u.UniqueId == hostId) || !ConfirmFirstSummonSeen(hostId)) return;
+            if (hostId == "" || _aliasToLocal.ContainsKey(hostId) || Game.Instance.State.Units.Any(u => u.UniqueId == hostId) || !ConfirmFirstSummonSeen(hostId)) return false;
             var bp = ResourcesLibrary.TryGetBlueprint<BlueprintUnit>(Value(v, "bp"));
-            if (bp == null) { Log("Co-op: test bot: the host spawned " + Value(v, "bp") + " (" + hostId + ") but this copy lacks that blueprint"); return; }
-            if (LoadingProcess.Instance.IsLoadingInProcess) { Log("Co-op: test bot: the host spawned " + bp.name + " while this copy was loading; not made here"); return; }
+            if (bp == null) { Log("Co-op: test bot: the host spawned " + Value(v, "bp") + " (" + hostId + ") but this copy lacks that blueprint"); return false; }
+            if (LoadingProcess.Instance.IsLoadingInProcess) { Log("Co-op: test bot: the host spawned " + bp.name + " while this copy was loading; not made here"); return false; }
             var inv = CultureInfo.InvariantCulture;
             float x, y, z;
             if (!float.TryParse(Value(v, "x"), NumberStyles.Float, inv, out x) | !float.TryParse(Value(v, "y"), NumberStyles.Float, inv, out y) | !float.TryParse(Value(v, "z"), NumberStyles.Float, inv, out z))
-            { Log("Co-op: test bot: the host's spawn of " + bp.name + " came without a position; not made here"); return; }
+            { Log("Co-op: test bot: the host's spawn of " + bp.name + " came without a position; not made here"); return false; }
 
             string why;
             UnitEntityData made = MakeHostUnit(hostId, bp, new Vector3(x, y, z), Value(v, "side"), out why);
-            if (made == null) { Log("Co-op: test bot: " + why); return; }
+            if (made == null) { Log("Co-op: test bot: " + why); return false; }
             _botspawnLastId = made.UniqueId; _botspawnMade++;
             BotspawnWatch(made, hostId);
             Log("Co-op: test bot: made the host's test unit " + bp.name + " (host id " + hostId + ", here " + made.UniqueId + ", side " + Value(v, "side") + ")");
+            return true;
         }
 #else
         void BotspawnTick() { }

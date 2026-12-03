@@ -153,3 +153,26 @@ committed) and 100 seeds run on each:
 - Reproductions are exact for one build: a change to the session or the fuzzer can change what a seed does.
 - Before trusting a new failure, check that it is not the harness (the fake game or the network doing something the
   real ones cannot). Do not loosen an oracle to make a seed pass.
+
+## Host decisions (store level, #433)
+
+`tests/DecisionsTest.cs` has its own fuzz case for the decision store of `src/Decisions.cs` (design
+`docs/design/host-decisions.md`, section 3.6). Step 1 of the design runs it at the store level, not through Sessions:
+a host (`DecisionHost`) and one joined copy (`DecisionStore`) walk the same script of events over an in-order link
+with latency. Each run has 1 to 6 subjects (scripted picks that cannot wait, pit saves that may wait 3 s), host
+bursts of 1 to 25 decisions in one frame (the #429 case), a byte budget that turns late items into skips, a joined
+copy that runs up to 40 events behind or 5 ahead, link cuts (the items on the way are lost), saves sent for loading,
+the host's own loads, and in two runs of three a little drift (an event that runs on one copy only).
+
+Oracles: `paired` (every host value used is the one for the same run), `nolate` (a value is never used for a run
+after this copy rolled its own for its run), `noshift` (after drift is mended by a load, pairing is exact again),
+`ledger` (sent = used + late + skipped + expired + evicted + stale + waiting + lost on the link), `bounded` (the
+store never holds more than its cap, and a full store drops the result furthest ahead), `waitcap` (no event is
+held longer than its wait). Planted bugs that must be caught: `decide_fifo`, `decide_evict_oldest`,
+`decide_late_reused` (also mutation twins for `tools/mutants`).
+
+    COOP_FUZZ_DECIDE=1 COOP_FUZZ_RUNS=2000 COOP_FUZZ_SEED=1 mono test.exe
+    COOP_FUZZ_DECIDE=1 COOP_FUZZ_MUTANT=decide_fifo                # must fail
+
+Not modelled yet: a second joined copy, the session's Welcome, holds during saves and reconnects (step 2 puts the
+store on the wire).
