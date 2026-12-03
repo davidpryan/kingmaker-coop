@@ -1,7 +1,8 @@
 # Scenario: camp-jobs (issue #313) - who gets which camp job and whether healers' spells are used, as the host's camp
 #   screen decides them for every character (player 2's too), and what the joined copy knows of it before and after.
-#   The co-op line #313 asks for ("Camp: Linzi guards (2nd watch); your spells will be used to heal") is not built yet:
-#   this scenario records the facts it would say, so a run shows what player 2 is not told today.
+#   Since #313 the host sends player 2 one "camp.roles" line when the camp leaves its screen (for example "Camp: Linzi
+#   guards (2nd watch); the healers' spells will be spent healing the party (yours too, if they heal)"); the client's
+#   camp-note shows it as "jobs '...'" and it is a screen line there.
 # features: campnote
 # Shortcuts (#354 B): "camp-area" (see camp-ask: to the world map and into the first area where camping is allowed,
 #   when the host's is not), "camp-start" (a camp fire next to the leader, who walks to it: the camp screen opens on the
@@ -14,9 +15,11 @@
 # Not part of "all": the camp window opens and the night passes on the host.
 # Passing: every step PASS. Read in the result: the host's "camp-jobs" while the camp is open names each character's
 #   job(s), guard watch and spell slots, with its owner; the client's at the same time shows what player 2 knows (its
-#   own copy's old camp state: that difference is #313). After the camp the client has loaded the host's save, so
+#   own copy's old camp state) and its camp-note names the member and its job(s) from the host's "camp.roles" line. After the camp the client has loaded the host's save, so
 #   "expect-same jobs" and "expect-same slots" PASS (same jobs and the same spell slots left as on the host). The
-#   host's "slots" before and after the night say whether the healers' spells were spent. If the camp window stays open
+#   host's "slots" before and after the night say whether the healers' spells were spent; compare
+#   with the client's line (it says "the healers' spells will be spent" only when the host's camp has UseSpells on and
+#   the game counts a healer in the party). If the camp window stays open
 #   on the host, close it by hand and say so in the result.
 retry 300 H camp-area
 retry 120 C expect-with-host
@@ -31,7 +34,7 @@ retry 60 H camp-go 8 spells
 wait 3
 H camp-jobs
 C camp-jobs
-C camp-note
+retry 30 C camp-note expect jobs 'Camp:
 retry 300 H camp-jobs over
 always H camp-end
 retry 120 C camp-note expect host camping no

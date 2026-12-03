@@ -4207,6 +4207,7 @@ namespace KingmakerCoop
                     return true;
                 case "camp.answer":
                 case "camp.phase":   // thread "campnote" (#212)
+                case "camp.roles":   // #313
                     if (Session.Mode == SessionMode.Client) CampnoteHeard(topic, v);
                     return true;
                 case "camp.units":

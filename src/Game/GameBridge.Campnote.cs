@@ -7,6 +7,7 @@ using KingmakerCoop.Net;
 using UnityEngine;
 #if !COOP_STUBS
 using Kingmaker.Controllers.Rest;
+using Kingmaker.Controllers.Rest.State;
 #endif
 
 namespace KingmakerCoop
@@ -56,6 +57,7 @@ namespace KingmakerCoop
                 RestController rest = Game.Instance.RestController;
                 string phase = rest != null ? _camp.PhaseName((int)rest.CurrentPhase, v => ((RestPhase)v).ToString()) : "";   // #264: ToString only on a change
                 if (_camp.PhaseDue(phase, now)) session.SendGame("camp.phase", new Dictionary<string, string> { { "phase", phase } });
+                if (_camp.RolesDue(phase)) CampnoteSendRoles(session);   // #313: once, when the camp screen is confirmed
             }
             else if (session.Mode != SessionMode.Host || !_campOpen) _camp.PhaseReset();
 #endif
@@ -85,6 +87,71 @@ namespace KingmakerCoop
             catch (Exception ex) { Once("campnote-answer", "Co-op: could not answer a camp request: " + ex.Message); }
         }
 
+        static System.Reflection.FieldInfo _campHunters, _campCookers, _campBuilders, _campSpecial, _campGuards;
+
+        /// <summary>The UnitReference ids in one of CampingState's job lists (UniRx ReactiveCollection, read through
+        /// IEnumerable because the mod does not reference UniRx.dll).</summary>
+        static IEnumerable<string> CampnoteIds(object list)
+        {
+            var e = list as System.Collections.IEnumerable;
+            if (e == null) yield break;
+            foreach (object o in e) if (o is UnitReference) yield return ((UnitReference)o).UniqueId;
+        }
+
+        /// <summary>
+        /// Host (#313): each joined player gets "camp.roles" {text}: the camp jobs of the party members they own, and
+        /// whether the camp screen spends healers' spells. Read once when the camp leaves its screen. Members read
+        /// (2.1.7b member lists): Player.Camping (CampingState); its public fields Hunters, Cookers, Builders, Special
+        /// (ReactiveCollection of UnitReference) and Guards (List of them, one per watch); UseSpells, HasHealers
+        /// (public getters); UnitReference.UniqueId. Guessed: that the jobs are final when the phase leaves Manage.
+        /// </summary>
+        void CampnoteSendRoles(Session session)
+        {
+            try
+            {
+                CampingState c = Game.Instance.Player.Camping;
+                if (c == null) return;
+                const System.Reflection.BindingFlags pub = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public;
+                if (_campHunters == null) _campHunters = typeof(CampingState).GetField("Hunters", pub);
+                if (_campCookers == null) _campCookers = typeof(CampingState).GetField("Cookers", pub);
+                if (_campBuilders == null) _campBuilders = typeof(CampingState).GetField("Builders", pub);
+                if (_campSpecial == null) _campSpecial = typeof(CampingState).GetField("Special", pub);
+                if (_campGuards == null) _campGuards = typeof(CampingState).GetField("Guards", pub);
+                var jobs = new Dictionary<string, CampNotes.Job>();
+                var order = new List<string>();
+                foreach (UnitEntityData u in Game.Instance.Player.Party)
+                {
+                    if (u == null || jobs.ContainsKey(u.UniqueId)) continue;
+                    jobs[u.UniqueId] = new CampNotes.Job { Name = u.CharacterName };
+                    order.Add(u.UniqueId);
+                }
+                CampNotes.Job j;
+                if (_campHunters != null) foreach (string id in CampnoteIds(_campHunters.GetValue(c))) if (jobs.TryGetValue(id, out j)) { j.Hunter = true; jobs[id] = j; }
+                if (_campCookers != null) foreach (string id in CampnoteIds(_campCookers.GetValue(c))) if (jobs.TryGetValue(id, out j)) { j.Cook = true; jobs[id] = j; }
+                if (_campBuilders != null) foreach (string id in CampnoteIds(_campBuilders.GetValue(c))) if (jobs.TryGetValue(id, out j)) { j.Builder = true; jobs[id] = j; }
+                if (_campSpecial != null) foreach (string id in CampnoteIds(_campSpecial.GetValue(c))) if (jobs.TryGetValue(id, out j)) { j.Special = true; jobs[id] = j; }
+                var watches = _campGuards != null ? _campGuards.GetValue(c) as System.Collections.IList : null;
+                if (watches != null)
+                    for (int w = 0; w < watches.Count; w++)
+                        foreach (string id in CampnoteIds(watches[w])) if (jobs.TryGetValue(id, out j) && j.Watch == 0) { j.Watch = w + 1; jobs[id] = j; }
+                bool useSpells = c.UseSpells, healers = c.HasHealers;
+                int sent = 0;
+                foreach (PlayerInfo pi in session.Players)
+                {
+                    int player = pi.Id;
+                    if (player == session.LocalId) continue;
+                    var mine = new List<CampNotes.Job>();
+                    foreach (string id in order) if (session.OwnerOf(id) == player) mine.Add(jobs[id]);
+                    string text = CampNotes.RolesLine(mine, useSpells, healers);
+                    if (text == "") continue;
+                    session.SendGameTo(player, "camp.roles", new Dictionary<string, string> { { "text", text } });
+                    sent++;
+                }
+                Log("Co-op: camp jobs sent to " + sent + " player(s) (healers' spells " + (useSpells && healers ? "used" : "not used") + ")");
+            }
+            catch (Exception ex) { Once("campnote-roles", "Co-op: could not read the camp jobs: " + ex.Message); }
+        }
+
         /// <summary>Host: the game mode in which no camp fire can be placed for a player (a conversation, a cutscene, the
         /// world map, the kingdom, game over), or "". Off with the switch: as before, only combat refuses.</summary>
         static string CampnoteBlockingMode(Game game)
@@ -107,6 +174,14 @@ namespace KingmakerCoop
         void CampnoteHeard(string topic, Dictionary<string, string> v)
         {
             double now = Time.realtimeSinceStartup;
+            if (topic == CampNotes.RolesTopic)
+            {
+                string said = _camp.OnRoles(Value(v, "text"));
+                if (said == null) return;
+                Log("Co-op: " + said);
+                if (CampnoteOn) FeedbackShow("Co-op: " + said, ScreenLines.Notice);
+                return;
+            }
             if (topic == "camp.answer")
             {
                 _campAnswer = Value(v, "result"); _campAnswers++;
@@ -138,7 +213,7 @@ namespace KingmakerCoop
             if (w[0] == "camp-note")
             {
                 string state = "host camping " + (_camp.Camping ? "yes" : "no") + (_camp.Phase != "" ? " phase " + _camp.Phase : "") + ", orders held " + _camp.OrdersHeld
-                    + ", answers " + _campAnswers + (_campAnswer != "" ? " newest '" + _campAnswer + "'" : "") + (_camp.Last != "" ? ", line '" + _camp.Last + "'" : "")
+                    + ", answers " + _campAnswers + (_camp.Roles != "" ? ", jobs '" + _camp.Roles + "'" : "") + (_campAnswer != "" ? " newest '" + _campAnswer + "'" : "") + (_camp.Last != "" ? ", line '" + _camp.Last + "'" : "")
                     + ", light '" + session.SyncLight.Text + "'";
                 if (w.Length < 3 || w[1] != "expect") return "ok: " + state;
                 string want = string.Join(" ", w, 2, w.Length - 2);
