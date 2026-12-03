@@ -16,7 +16,9 @@
 #   reserve on both). "pick newcomer ... owned H" is #311's first half (a newcomer belongs to the host): if it SKIPs, the newcomer
 #   went to player 2 (or another player), which is worth a look. The
 #   host's log has "Co-op: party chosen by <player> not taken: the host has the party screen open itself" and then
-#   "... taken: ...".
+#   "... taken: ...". #425: after the refused pick player 2's copy logs "the host's party is back here" and the
+#   party lines agree without a save from the host (no "asked for a fresh save" line on the host after the first go).
+# features: partyundo
 H backup-save partychange
 H companions
 H recruit Amiri|Valerie|Ekundayo|Jaethal|Harrim any
@@ -31,6 +33,7 @@ H party-screen state
 C party-screen state
 C party-screen toggle {newcomer}
 C party-screen go
+retry 15 C log-seen the host's party is back here
 wait 10
 H party-screen close
 C party-screen state
