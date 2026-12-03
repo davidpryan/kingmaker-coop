@@ -282,6 +282,16 @@ namespace KingmakerCoop
         readonly HashSet<int> _awaitingReady = new HashSet<int>();   // host: players still loading the last save
         /// <summary>How many saves this session has asked for or sent because story state differed (for the log and tests).</summary>
         public int StoryResyncs { get; private set; }
+        /// <summary>#430 step 0: this copy's asks for the host's whole save, counted by cause (report only, switch "saveasks").</summary>
+        public readonly Saveasks SaveAsks = new Saveasks();
+        string _catchUpCause;   // the cause of the RequestResync that started the catch-up, for its fallback save ask
+
+        /// <summary>#430 step 0: count one whole-save ask by its cause and log it with the last request sent before it.</summary>
+        void NoteSaveAsk(string cause)
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.SaveAsks)) return;
+            _game.Log(SaveAsks.Record(cause, _now));
+        }
 
         // ---- story repair in place ("patch first, reload last")
         // A story key that differs is first corrected in place from the host's detail (game messages repair.ask and
@@ -605,7 +615,7 @@ namespace KingmakerCoop
             _lastPartyKey = "";
             DropIncomingSave();
             DropOutgoingSave(); _saveFor = null; _needSave.Clear();
-            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
+            _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; SaveAsks.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
             _hostInventory = null; _prevLocal = null; _sentFlags = null; _hostFlags = null; _flagsSig = 0; _flagsSigFor = null; FlagsCopied = 0; _heldDigest = null;
             _lootGrace.Clear(); _sentEquip.Clear(); _wantedEquip.Clear(); _tradeHoldUntil = 0; _tradeItems.Clear();
             _notesLogged.Clear(); _notesBefore.Clear(); LastStateNotes = "";
@@ -2492,6 +2502,7 @@ namespace KingmakerCoop
                     _game.Log("Story state differs from the host's; asking for its save (" + _fruitlessReloads + " of " + MaxFruitlessReloads + " before giving up)");
                     RecoverReport("a save was asked for: story state differs (" + string.Join(", ", storyKeys.ToArray()) + ")", host, mine);
                     NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync }));
+                    NoteSaveAsk(Saveasks.StoryCause(storyKeys));   // #430 step 0
                 }
             }
             foreach (var kv in mine)
@@ -2848,23 +2859,25 @@ namespace KingmakerCoop
         /// the newest existing save if it cannot make a fresh one now.</param>
         /// <param name="byHand">The player pressed the button (#112). Only then is a request sent after the last save could
         /// not be stored or loaded here; the game layer's own requests (game over, level-up, cutscene) are not.</param>
-        public void RequestResync(bool stuck = false, bool byHand = false)
+        /// <param name="cause">#430 step 0: why, for the save-ask count ("levelup-refused", "load-blocked", ...); null: from stuck/byHand.</param>
+        public void RequestResync(bool stuck = false, bool byHand = false, string cause = null)
         {
+            cause = cause ?? (stuck ? "stuck" : byHand ? "button" : "other");
             if (Mode != SessionMode.Client || !_welcomed) return;
             if (SaveAskStopped(byHand)) return;
             RecoverReport(stuck ? "a save was asked for: this copy cannot play on" : "the player asked to resync", null, null);
             // Catch up from the host's live state first; the save only if that does not put this copy in step.
-            if (!stuck && _catchUp == CatchUpPhase.Idle && StartCatchUp("asked by the player", true)) return;
-            SendResync(stuck, byHand);
+            if (!stuck && _catchUp == CatchUpPhase.Idle && StartCatchUp("asked by the player", true)) { _catchUpCause = cause; return; }
+            SendResync(stuck, byHand, false, cause);
         }
 
         /// <summary>Client: ask the host for its save now, without trying a catch-up first.</summary>
-        public void SendResync(bool stuck = false, bool byHand = false) { SendResync(stuck, byHand, false); }
+        public void SendResync(bool stuck = false, bool byHand = false, string cause = null) { SendResync(stuck, byHand, false, cause ?? (stuck ? "stuck" : byHand ? "button" : "other")); }
 
         /// <summary>Resync message text (#284): the host makes a fresh save instead of sending the one kept ready.</summary>
         public const string FreshSaveAsk = "fresh";
 
-        bool SendResync(bool stuck, bool byHand, bool fresh)
+        bool SendResync(bool stuck, bool byHand, bool fresh, string cause)
         {
             if (Mode != SessionMode.Client || !_welcomed) return false;
             if (SaveAskStopped(byHand)) return false;
@@ -2872,6 +2885,7 @@ namespace KingmakerCoop
             if (_catchUp != CatchUpPhase.Idle) { _catchUp = CatchUpPhase.Idle; _game.Log("Co-op: catch-up abandoned; asking for the host's save instead"); }
             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Resync, Urgent = stuck, Text = fresh ? FreshSaveAsk : "" }));
             SaveNotice = "Asked the host for a fresh save...";
+            NoteSaveAsk(cause);   // #430 step 0
             // Fix (thread "phases"): the automatic story check did not know about this request and could ask for a
             // second save while the first was still being made ("one save asked for twice"). Now both wait the same.
             _resyncAnswerDue = _now + ResyncAnswerSeconds;
@@ -2890,7 +2904,7 @@ namespace KingmakerCoop
             byte[] data = Protocol.Encode(new Message { Type = MsgType.Game, Text = topic, Values = values ?? new Dictionary<string, string>() });
             Blackbox.Input(_net, data);   // thread "blackbox": a local input, replayed as such
             if (Mode == SessionMode.Host) ToPlayers(data);
-            else if (Mode == SessionMode.Client && _welcomed) NetSend(_hostConn, data);
+            else if (Mode == SessionMode.Client && _welcomed) { NetSend(_hostConn, data); SaveAsks.NoteRequest(topic, _now); }   // #430 step 0
         }
 
         // ---------------------------------------------------------------- orders across areas (#36)
@@ -5990,7 +6004,7 @@ namespace KingmakerCoop
             {
                 CatchUpFallbacks++;
                 _game.Log("Co-op: catching up did not put this copy in step (" + why + "); asking for the host's save");
-                SendResync(false);
+                SendResync(false, false, false, (_catchUpCause ?? "button") + "+catchup-failed");
             }
             else if (OneSidedLastResort(why)) { }
             else
@@ -6094,7 +6108,7 @@ namespace KingmakerCoop
                 return false;
             }
             // A freshly made save (#284): the one kept ready predates the unit when only non-story values changed since.
-            if (!SendResync(false, false, true)) return false;
+            if (!SendResync(false, false, true, "onesided")) return false;
             OneSidedSaves++; _oneSidedSaveAt = _now;
             _oneSidedAskedFor = ids;
             _game.Log("Co-op: a unit that only one copy has is still there after catching up (" + value + "); asking for the host's save (" + OneSidedSaves + " of " + MaxOneSidedSaves + " for this reason)");
@@ -8367,6 +8381,8 @@ namespace KingmakerCoop
         public const string OwnSaveHold = "ownsavehold";
         /// <summary>#425: a party the host did not take is put back to the host's party on the joined copy at once.</summary>
         public const string PartyUndo = "partyundo";
+        /// <summary>#430 step 0: count a joined copy's asks for the host's whole save by cause (report only).</summary>
+        public const string SaveAsks = "saveasks";
         /// <summary>#373: a joined copy skips the game's own autosaves (story, area change, level-up, rest, kingdom day). Opt-in.</summary>
         public const string SkipAutosave = "skipautosave";
         /// <summary>Thread "framecost" (#28): the frame-cost meter.</summary>
@@ -8537,6 +8553,7 @@ namespace KingmakerCoop
             F(BuffParams, "Buff caster level and DC from the host", "both", "a buff your copy takes from the host's list (a spell's sleep, stun or entangle, a party member's own spell) gets the host's caster level, DC and spell level, so its round saves and bonuses are the host's; needs it on the host too; off: such a buff has caster level 1 and DC 11 on your copy"),
             F(HostGameOver, "Game over only with the host", "client", "the story's game-over action (a failed story deadline, a fatal answer) does not end your game unless the host's game is over too; a line says so and your copy follows the host's save; off: it ends your game on its own as before"),
             F(PartyUndo, "Host's party back after a refused pick", "client", "when you confirm the party screen and the host does not take your pick (its own party screen is open, it is busy, another area), the host's party is put back on your copy at once and a line says why; off: your pick stays on your copy until the state check loads the host's whole save, as before"),
+            F(SaveAsks, "Count why the host's save was asked for", "client", "each time your copy asks for the host's whole save, one log line names the cause (which state-check keys, a refused level-up, the button, ...) and the last request your copy sent within 10 s before; the counts go into the bot's result file (report only: changes nothing in the game); off: not counted"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>

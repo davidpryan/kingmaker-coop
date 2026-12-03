@@ -95,7 +95,7 @@ namespace KingmakerCoop
             PlayersSay("load", "loading a save of your own is blocked while you are joined (it would put you out of step with the host); asked the host for its current save instead"
                 + (saveInfo != null ? " (wanted: '" + saveInfo.Name + "')" : ""));
             LocalRefuseShow("load", "you cannot load a save of your own while joined; the host's current save is loading instead");   // #38
-            Session.RequestResync(stuck);
+            Session.RequestResync(stuck, false, "load-blocked");
             return false;
         }
 
