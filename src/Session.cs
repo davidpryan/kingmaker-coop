@@ -2457,15 +2457,13 @@ namespace KingmakerCoop
             catch (Exception ex) { SaveNotice = "Could not send save: " + ex.Message; }
         }
 
-        /// <summary>Host only: send this save file to every joined player (or, #37, only to these), who load it automatically.</summary>
-        void SendSaveFile(FileInfo newest, HashSet<int> only = null) { SendSaveFileAs(newest, only, true); }
-
-        /// <summary>Host: SendSaveFile, with the players' automatic load on or off (#396: the hand-over save is kept, not loaded).</summary>
-        void SendSaveFileAs(FileInfo newest, HashSet<int> only, bool autoLoad)
         /// <summary>Host only: send this save file to every joined player (or, #37, only to these), who load it automatically.
         /// <paramref name="older"/>: the save was not made just now (a fallback, the save kept ready, the arrival save, a
         /// resend); the host-decision epoch goes with the table kept when it was made, or says the table is unknown.</summary>
-        void SendSaveFile(FileInfo newest, HashSet<int> only = null, bool older = false)
+        void SendSaveFile(FileInfo newest, HashSet<int> only = null, bool older = false) { SendSaveFileAs(newest, only, true, older); }
+
+        /// <summary>Host: SendSaveFile, with the players' automatic load on or off (#396: the hand-over save is kept, not loaded).</summary>
+        void SendSaveFileAs(FileInfo newest, HashSet<int> only, bool autoLoad, bool older = false)
         {
             try
             {
@@ -2506,10 +2504,8 @@ namespace KingmakerCoop
                 _saveSource = send; _saveLeft = sendSize; _saveBegun = false;
                 _saveSourcePath = send is FileStream ? newest.FullName : null; _saveSourceStamp = stamp;
                 if (sendSize == 0) CloseSaveSource();
-                DecideEpochForSave(to);   // #433: before the save, on the game lane
-                _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = sendSize, AutoLoad = autoLoad }));
                 DecideEpochForSave(to, DecideTableFor(newest.FullName, stamp, older));   // #433: before the save, on the game lane
-                _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = sendSize, AutoLoad = true }));
+                _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveBegin, Text = newest.Name, Size = sendSize, AutoLoad = autoLoad }));
                 _saveQueue.Enqueue(Protocol.Encode(new Message { Type = MsgType.SaveEnd }));
                 _game.Log("Sending save '" + newest.Name + "' (" + size + " bytes) to " + to.Count + " player(s)" + (to.Count < _connToPlayer.Count ? " of " + _connToPlayer.Count : ""));
                 if (partsLine != null) _game.Log(partsLine);
@@ -9794,7 +9790,6 @@ namespace KingmakerCoop
             F(TbHost, "Host decides turn-based mode", "client", "your copy uses the host's turn-based mode setting while joined (set at join and whenever the host changes it, the way the game's own button does) and puts your own back when you leave; the turn-based button and key on your copy are refused with a line; off: each copy keeps its own setting and the mod only warns when they differ"),
             F(RequestWait, "Say when the host does not answer", "client", "an item use, a copy, a camp, an exit, a world-map click, a skill-check object or a conversation answer that your copy sends the host waits for the host's 'handled' signal; a second click on the same thing while it waits is still sent as before, a load forgets them, and when none comes in time (15-20 s, longer on a slow connection) one line says the host did not answer and nothing changed here; off: no line, as before"),
             F(DlcImportHost, "DLC imports are the host's", "client", "your copy does not offer or make a DLC import of its own (the Varnhold's Lot import window that the game opens after an area load when it finds a finished DLC save among your saves); a line says the host decides imports, and an import the host makes reaches you with the host's save; off: your copy offers imports from your own saves, and one you accept is on your copy only until the host's next save takes it away"),
-            F(LevelCheck, "Check a level-up before its window opens", "client", "before the level-up window opens on your copy, the cases the host would refuse are checked (another player's character, a fight here or on the host, dead, another level or too little experience on the host); then the window does not open and a line says why, so no choice is lost and no host save follows; off: the window opens, and a level-up the host refuses after you confirm it loads the host's save"),
             F(LevelCheck, "Check a level-up before its window opens", "client", "before the level-up window opens on your copy, the cases the host would refuse are checked (another player's character, a fight here, or this character or the party in a fight on the host, dead, another level or too little experience on the host); then the window does not open and a line says why, so no choice is lost and no host save follows; off: the window opens, and a level-up the host refuses after you confirm it loads the host's save"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
