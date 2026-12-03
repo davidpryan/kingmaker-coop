@@ -7537,6 +7537,8 @@ namespace KingmakerCoop
             if (Mode == SessionMode.Client)
                 text += " clock-offset=" + (GameClockKnown ? GameClockOffsetSeconds.ToString("+0.00;-0.00;0.00", inv) + "s" : "unknown")
                       + " unsettled-last=" + LastUnsettledSkipped + " unsettled-total=" + UnsettledSkippedTotal + " snapshots-out-of-order=" + SnapshotsOutOfOrder;
+            Clickfeel clicks = Clickfeel.Current;   // #472: click-to-start delay of this copy's own orders
+            if (clicks != null && clicks.Orders > 0) text += " click-delay=[" + clicks.DelayText(20) + "; " + clicks.Counters() + "]";
             return text;
         }
     }
@@ -8901,6 +8903,8 @@ namespace KingmakerCoop
         public const string SkipAutosave = "skipautosave";
         /// <summary>#435: a frame spends at most Session.MessageBudgetMs on waiting messages; the rest wait for the next frame.</summary>
         public const string MsgBudget = "msgbudget";
+        /// <summary>#472: after this player's own orders a joined copy corrects them only where the host disagrees, and gently. Opt-in.</summary>
+        public const string ClickFeel = "clickfeel";
         /// <summary>#435: units the host made by itself (camp attackers, the test bot's crowds) are made on a joined copy a few per frame.</summary>
         public const string SpawnPace = "spawnpace";
         /// <summary>Thread "framecost" (#28): the frame-cost meter.</summary>
@@ -9136,6 +9140,7 @@ namespace KingmakerCoop
             O(RepairLevels, "Missed level-ups replayed in place", "client", "when the state check finds a character's level lower on your copy than on the host's, and the host still has the choices of those level-ups from this session, your copy replays them as the level-up window does (at most 4 levels; never lowers a level); off: the host's whole save is loaded for it; never run in the game yet"),
             O(RepairRoster, "Recruits corrected in place", "client", "when the host has recruited a companion your copy has not, and your copy has that same companion waiting on its lost list, your copy recruits it with the game's own Recruit action (no story actions run, no party screen); a companion your copy does not have, or one that left on the host, still needs the host's save; off: the host's whole save is loaded for it; never run in the game yet"),
             O(SaveParts, "Send only the changed parts of a save", "both", "a joined copy keeps a copy of the host's last save it loaded, and the host then sends only the parts of the next save that changed (areas not visited since stay out); your copy rebuilds the whole save from them and uses it only when it is byte for byte the host's (SHA-256), else the host sends it whole; the first save after joining or reconnecting always comes whole; switch it on on both copies; off: every save is sent whole; never run in the game yet"),
+            O(ClickFeel, "Your own moves: glide, not jump", "client", "after you order your own characters to move (they start at once on your copy either way), your copy corrects them only where the host disagrees, and gently: while the host still walks the character a round trip behind, no correction pulls it back; a difference on a character that stands glides instead of jumping; a move the host refused stops on your copy too; attacks, spells, items and interactions are unchanged; off: own characters jump to the host's position beyond the allowance and a refused move walks on; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);

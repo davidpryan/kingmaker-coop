@@ -176,6 +176,7 @@ namespace KingmakerCoop
             bool allowed = session.OnLocalCommand(HostId(unit), described, isParty && !forcedByConfusion);
             TraceOrder(unit, Orderorigin.Typed(cmd.GetType().Name, originTag), session.LastVerdict, isParty, allowed, described != null);
             BlackboxOrder(HostId(unit), cmd.GetType().Name, session.LastVerdict, isParty, allowed, originTag);   // thread "blackbox"
+            ClickfeelBegin(session, unit, cmd, described, isParty && !forcedByConfusion, allowed);   // #472: click-to-start delay of this player's own orders
             if (!allowed) LocalRefuseOrder(HostId(unit), unit.CharacterName, unit, isParty && !forcedByConfusion, session.LastVerdict);   // thread "localrefuse" (#38): silent for a forced order
             return allowed;
         }
@@ -298,6 +299,7 @@ namespace KingmakerCoop
             try { ItemstateTick(dt); } catch (Exception ex) { Once("itemstate-tick", "Co-op: item state watcher failed: " + ex.Message); } Framecost.Lap(FcItemstate, ref _fc);
             try { StatehashTick(dt, session); } catch (Exception ex) { Once("statehash-tick", "Co-op: state hash failed (report only, nothing changed): " + ex.Message); } Framecost.Lap(FcStatehash, ref _fc);
 #endif
+            try { ClickfeelTick(session); } catch (Exception ex) { Once("clickfeel-tick", "Co-op: click-to-start measurement failed: " + ex.Message); }   // #472
             try { FeedbackTick(dt, session); } catch (Exception ex) { FeedbackSay("tick", "Co-op: position smoothing failed: " + ex.Message); } Framecost.Lap(FcFeedback, ref _fc);
             // Steps the host sent are only for a joined client: after Stop (or as host) they must not touch the game.
             if (session.Mode != SessionMode.Client) { _dialogSteps.Clear(); _hostChecks.Clear(); ScriptForget(); }
@@ -845,7 +847,7 @@ namespace KingmakerCoop
                 }
 
                 var hostPos = new Vector3(s.X, s.Y, s.Z);
-                float tolerance = PositionToleranceFor(unit, s.UnitId);
+                float tolerance = ClickfeelTolerance(unit, s, PositionToleranceFor(unit, s.UnitId));   // #472: own units: host position noted; wider while the host still walks it (switch clickfeel)
                 if (!FeedbackSmooth(unit, s, hostPos, tolerance) && (unit.Position - hostPos).magnitude > tolerance && Guard.Allow("pos.teleport", s.UnitId))
                 {
                     // Same two lines the game's own teleport effects use.
@@ -853,6 +855,7 @@ namespace KingmakerCoop
                     SeenNoteOwnMoved(unit, unit.Position, hostPos);
                     unit.Position = hostPos;
                     _snapPos++;
+                    ClickfeelJumped(s.UnitId);   // #472
                 }
 
                 // The host's hit points are the truth: this machine no longer applies damage or healing itself.
@@ -2979,6 +2982,7 @@ namespace KingmakerCoop
             { string portraits = BotPortraits(w); if (portraits != null) return portraits; }
             { string stash = BotStash(w); if (stash != null) return stash; }
             { string feedback = BotFeedback(w, session); if (feedback != null) return feedback; }
+            { string clickfeel = BotClickfeel(w, session); if (clickfeel != null) return clickfeel; }   // #472
             { string turns = BotTurns(w, session); if (turns != null) return turns; }
             { string tbset = BotTbset(w, session); if (tbset != null) return tbset; }   // tb-set, tb-end-mine (#143)
             { string tbhost = TbhostBotAction(w, session); if (tbhost != null) return tbhost; }   // tb-toggle (#379)

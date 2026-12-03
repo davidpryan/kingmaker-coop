@@ -142,7 +142,8 @@ namespace KingmakerCoop
             string reason = Value(v, "reason");
             if (reason == "" || !FeatureSwitches.On(FeatureSwitches.Refusals)) return;   // switches: off = only in the mod window
             FeedbackShow("Co-op: not done on the host - " + reason, ScreenLines.HostRefusal);
-            if (Value(v, "cancel") == "1") FeedbackCancel(Value(v, "unit"), Value(v, "kind"), Value(v, "target"));
+            ClickfeelRefused(Value(v, "unit"));   // #472: counted against the unit's newest own order
+            if (Value(v, "cancel") == "1" || ClickfeelCancels(Value(v, "kind"))) FeedbackCancel(Value(v, "unit"), Value(v, "kind"), Value(v, "target"));   // #472: a refused move stops here (switch clickfeel)
         }
 
         /// <summary>
@@ -206,6 +207,7 @@ namespace KingmakerCoop
             else if (kind == CommandKind.LootUnit.ToString()) refused = c => c is UnitLootUnit && (target == null || c.TargetUnit == target);
             else if (kind == CommandKind.InteractUnit.ToString()) refused = c => c is UnitInteractWithUnit;
             else if (kind == CommandKind.ActivateAbility.ToString()) refused = null;   // a toggle: the host's buffs settle it
+            else if (ClickfeelCancels(kind)) refused = c => c is UnitMoveTo;   // #472: the host did not walk it (switch clickfeel)
             if (refused == null) return;
             bool had = false;
             Func<UnitCommand, bool> matchAndNote = c => { bool hit = c != null && !c.IsFinished && refused(c); had |= hit; return hit; };
@@ -281,7 +283,8 @@ namespace KingmakerCoop
 #if !COOP_STUBS
             try
             {
-                if (!FeatureSwitches.On(FeatureSwitches.Glide) || Session == null || Session.Mode != SessionMode.Client || Paused || unit.View == null || Session.OwnerOf(s.UnitId) == Session.LocalId)   // switches: off = teleport as before
+                bool own = Session != null && Session.OwnerOf(s.UnitId) == Session.LocalId;
+                if (!FeatureSwitches.On(FeatureSwitches.Glide) || Session == null || Session.Mode != SessionMode.Client || Paused || unit.View == null || (own && !ClickfeelMayGlide(unit)))   // switches: off = teleport as before; own units only with clickfeel, standing (#472)
                 {
                     if (_glides.Remove(s.UnitId)) _glidesDropped++;
                     return false;
@@ -321,7 +324,7 @@ namespace KingmakerCoop
                     }
                     _glideFails[s.UnitId] = fails;
                 }
-                if (distance > tolerance || (s.HasVelocity && distance > FollowMinMetres) || (gliding && now < glide.EndsAt))
+                if (distance > tolerance || (!own && s.HasVelocity && distance > FollowMinMetres) || (gliding && now < glide.EndsAt))   // #472: an own unit is not pulled toward a host still walking behind it
                 {
                     if ((!gliding || now >= glide.EndsAt) && !Guard.Allow("pos.glide", s.UnitId)) { if (gliding) _glides.Remove(s.UnitId); return false; }
                     if (!gliding) { glide = new Glide { Unit = unit }; _glides[s.UnitId] = glide; }
@@ -330,6 +333,7 @@ namespace KingmakerCoop
                     {
                         glide.EndsAt = now + Math.Max(SmoothMinSeconds, Math.Min(SmoothMaxSeconds, distance / SmoothMetresPerSecond));
                         _glidesStarted++;
+                        if (own) _clicks.PositionCorrected(s.UnitId, true);   // #472
                         if (_glidesStartedSaid++ == 0) Log("Co-op: small position corrections now glide instead of jumping (first: " + unit.CharacterName + ", " + distance.ToString("0.0") + " m)");
                     }
                     glide.Unit = unit;
@@ -363,7 +367,7 @@ namespace KingmakerCoop
                 Glide g;
                 if (!_glides.TryGetValue(id, out g)) continue;
                 UnitEntityData unit = g.Unit;
-                if (unit == null || !unit.IsInGame || unit.View == null || unit.Descriptor.State.IsDead || Session.OwnerOf(id) == Session.LocalId)
+                if (unit == null || !unit.IsInGame || unit.View == null || unit.Descriptor.State.IsDead || (Session.OwnerOf(id) == Session.LocalId && !ClickfeelMayGlide(unit)))   // #472
                 { _glides.Remove(id); _glidesDropped++; continue; }
                 float left = g.EndsAt - now;
                 if (left <= 0f) { _glides.Remove(id); _glidesFinished++; continue; }

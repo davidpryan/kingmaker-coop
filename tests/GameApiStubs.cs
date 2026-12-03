@@ -127,7 +127,7 @@ namespace Kingmaker.UnitLogic.Abilities {
 }
 namespace Kingmaker.UnitLogic.Commands.Base {
     using Kingmaker.EntitySystem.Entities; using Kingmaker.Utility;
-    public class UnitCommand { public TargetWrapper Target; public UnitEntityData TargetUnit; public float ApproachRadius; }
+    public class UnitCommand { public TargetWrapper Target; public UnitEntityData TargetUnit; public float ApproachRadius; public bool IsStarted { get; set; } public bool IsFinished { get; set; } }   // IsStarted/IsFinished: read from the 2.1.7b library (#472)
 }
 namespace Kingmaker.UnitLogic.Commands {
     using Kingmaker.UnitLogic.Commands.Base; using Kingmaker.EntitySystem.Entities; using Kingmaker.UnitLogic.Abilities; using Kingmaker.Utility;

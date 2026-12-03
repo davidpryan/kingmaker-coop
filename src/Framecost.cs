@@ -339,6 +339,8 @@ namespace KingmakerCoop
                 sb.Append("; net ").Append(Kb((long)(sent / minutes))).Append(" KB/min sent, ").Append(Kb((long)(recv / minutes))).Append(" KB/min received, most ")
                     .Append(TypeName(topType)).Append(' ').Append(((_wSentBytes[topType] + _wRecvBytes[topType]) * 100 / (sent + recv)).ToString(Inv)).Append('%');
             }
+            Clickfeel clicks = Clickfeel.Current;   // #472
+            if (clicks != null && clicks.Orders > 0) sb.Append("; ").Append(clicks.Line());
             ResetWindow();
             return sb.ToString();
         }
@@ -384,6 +386,8 @@ namespace KingmakerCoop
                         .Append(_recvMsgs[t].ToString(Inv).PadLeft(11)).Append(Kb(_recvBytes[t]).PadLeft(10))
                         .Append(((_sentBytes[t] + _recvBytes[t]) * 100 / (sent + recv)).ToString(Inv).PadLeft(6)).Append('%').Append(nl);
             }
+            Clickfeel clicks = Clickfeel.Current;   // #472: from this player's order to its start on this copy
+            if (clicks != null && clicks.Orders > 0) sb.Append("  ").Append(clicks.Line()).Append(nl);
             return sb.ToString();
         }
 

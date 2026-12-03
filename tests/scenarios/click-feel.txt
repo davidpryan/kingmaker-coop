@@ -1,0 +1,42 @@
+# Scenario: click-feel (#472) - player 2's move orders for their own character: how soon each starts on their copy
+#   (click-to-start delay), and whether their copy ends where the host's does. First with "clickfeel" off (as
+#   before), then on (own characters are not pulled back while the host still walks them, a standing one glides
+#   instead of jumping, a refused move stops).
+# features: clickfeel
+# Needs: any save out of combat with room to walk 5 m around the party (Oleg's courtyard is fine); both copies joined.
+# Passing: every step PASS. "C click-delay" lines show the median and worst start delay of the client's own orders
+#   (the order starts on the client's copy without waiting for the host: expect about one or two frames, well under
+#   the round trip) and the counters: "at once" should equal the started orders, "corrected" should stay 0 or close to
+#   it with the switch on ("glided" instead of jumps when it is not 0). "click-delay pos" compares the client's
+#   character with the host's newest position once the walk is over. The client's frame-cost report ("perf full")
+#   and "net-stats" carry the same click-to-start line.
+H pick mine 1|any owned H
+H assign {mine} C
+wait 2
+expect-instep 30
+C click-delay
+C move {mine} 4 0
+wait 1
+C move {mine} 0 4
+wait 4
+retry 10 C click-delay pos {mine} 1.5
+C move {mine} -4 -4
+wait 4
+retry 10 C click-delay pos {mine} 1.5
+C click-delay max 250 3
+C feature clickfeel on
+C move {mine} 4 0
+wait 1
+C move {mine} 0 4
+wait 4
+retry 10 C click-delay pos {mine} 1.5
+C move {mine} -4 -4
+wait 4
+retry 10 C click-delay pos {mine} 1.5
+C click-delay max 250 3
+C click-delay 6
+C net-stats
+H click-delay
+expect-instep 30
+always C feature clickfeel off
+always H assign {mine} {mine.owner}
