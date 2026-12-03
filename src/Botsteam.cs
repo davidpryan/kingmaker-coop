@@ -536,7 +536,8 @@ namespace KingmakerCoop
         {
             if (_role != Role.Client) return "fail: steam-search-host is a client action";
             if (_steamKind == null) return "skip: not a Steam run (no autotest/" + SteamModeFile + ")";
-            if (_steamKind == "friends") return "skip: a friends-only lobby is not found by a lobby search (friends find the host by its presence)";
+            // not a skip: a skip ends the scenario, and the rest of steam-lobby-recreate still applies to a friends-only run
+            if (_steamKind == "friends") return "ok: not searched: a friends-only lobby is not found by a lobby search (friends find the host by its presence)";
             string problem = SteamProblem();
             if (problem != null) return "fail: Steam: " + problem;
             ulong fileHost, fileLobby = SteamLobbyForRun(out fileHost);

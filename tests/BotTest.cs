@@ -625,7 +625,7 @@ static class BotTest
             string[] r = lines(resultOf("steam-a"));
             string all = string.Join("\n      ", r);
             P2PTransport ht = s1.Net as P2PTransport;
-            Check(r.Length > 0 && r[0].Contains("finished") && r[0].Contains(" 1 failed") && !r.Any(l => l.StartsWith("SKIP") && !l.Contains("steam-search-host -> skip: a friends-only lobby")) && r.Count(l => l.StartsWith("FAIL")) == 1, "steam: a friends-only Steam run of steam-join, steam-markers and steam-lobby-recreate passes on the fake Steam (" + (r.Length > 0 ? all : "no result; " + b1.Status + " / " + b2.Status) + ")");
+            Check(r.Length > 0 && r[0].Contains("finished") && r[0].Contains(" 1 failed") && !r.Any(l => l.StartsWith("SKIP")) && r.Count(l => l.StartsWith("PASS") && l.Contains("steam-search-host -> ok: not searched")) == 2 && r.Count(l => l.StartsWith("FAIL")) == 1, "steam: a friends-only Steam run of steam-join, steam-markers and steam-lobby-recreate passes on the fake Steam (" + (r.Length > 0 ? all : "no result; " + b1.Status + " / " + b2.Status) + ")");
             Check(ht != null && s2.Net is P2PTransport && f1.Hosts == 1 && !s1.AskBeforeLettingIn, "steam: the host bot hosted once through the Steam side, a friends-only lobby, and the client joined through it (" + f1.Hosts + " hosts, " + f2.Joins + " joins)");
             string lobbyText = File.Exists(Path.Combine(auto, "steam-lobby.txt")) ? File.ReadAllText(Path.Combine(auto, "steam-lobby.txt")) : "";
             Check(TestBot.ParseSteamLobby(lobbyText, out run, out lobby, out host, out kind) && run == "steam-a" && ht != null && lobby == ht.LobbyId && host == 7001 && kind == "friends" && ht.Relobbies == 2,

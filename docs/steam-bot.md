@@ -98,7 +98,7 @@ Both copies need the bot on (`autotest/enable.txt`) and Steam signed in (the mod
 | `steam-expect-drop [s]` | client | waits s seconds for the mod's own reconnect, then joins from `steam-lobby.txt` |
 | `steam-came-back` | client | ok "by itself" or "let in as ..."; fail "only through the bot's steam-lobby.txt" |
 | `steam-find-host` | client | what a reconnect would look up from the host's presence, against the host's lobby |
-| `steam-search-host` | client | whether a lobby search by the host's id finds the host's lobby (#327; skip in a friends-only run; the first call starts the search: use `retry`) |
+| `steam-search-host` | client | whether a lobby search by the host's id finds the host's lobby (#327; "ok: not searched" in a friends-only run; the first call starts the search: use `retry`) |
 | `steam-ask-again [s] [name2]` | client | leaves, asks to join again; after a refusal once more under its name, then as name2, every 10 s |
 | `set-name <name or default>` | client | the name its next joins use |
 | `joinask list / let-in / refuse [name]` | host | the public lobby's waiting players; `list` fails while nobody waits (use `retry`) |
