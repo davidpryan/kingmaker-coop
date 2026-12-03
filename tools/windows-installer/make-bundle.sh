@@ -26,7 +26,9 @@ crlf() { sed 's/\r$//; s/$/\r/' "$1" > "$2"; }   # Windows line ends, also for a
 crlf "$SRC/Install Kingmaker Co-op.bat" "$B/Install Kingmaker Co-op.bat"
 crlf "$SRC/Uninstall Kingmaker Co-op.bat" "$B/Uninstall Kingmaker Co-op.bat"
 crlf "$SRC/READ ME FIRST.txt" "$B/READ ME FIRST.txt"
-for d in PLAYING.md FIRST-SESSION.md docs/SETUP.md; do [ -f "$REPO/$d" ] && crlf "$REPO/$d" "$B/$(basename "$d")"; done
+crlf "$REPO/PLAYING.md" "$B/PLAYING.md"; crlf "$REPO/FIRST-SESSION.md" "$B/FIRST-SESSION.md"
+# the one-page setup guide (#470) when there is one, its links pointing at the files beside it in the bundle
+if [ -f "$REPO/docs/SETUP.md" ]; then sed 's#](\.\./#](#g' "$REPO/docs/SETUP.md" > "$WORK/SETUP.md"; crlf "$WORK/SETUP.md" "$B/SETUP.md"; fi
 crlf "$SRC/install.ps1" "$B/payload/install.ps1"
 crlf "$SRC/WinInstall.cs" "$B/payload/WinInstall.cs"
 # the same files, from the same places, as the manager's own installer copies for this game
