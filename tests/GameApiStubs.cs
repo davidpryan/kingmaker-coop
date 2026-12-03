@@ -22,9 +22,15 @@ namespace UnityEngine {
         public static GUILayoutOption Width(float w) { return null; }
         public static bool Toggle(bool v, string t, params GUILayoutOption[] o) { return v; } }
     public static class Application { public static string persistentDataPath; public static string version; public static string unityVersion; public static bool runInBackground; public static string consoleLogPath; public static string companyName; public static string productName; public static event Action quitting; static void NoWarn() { quitting(); } }
-    public static class SystemInfo { public static string operatingSystem; }
+    public static class SystemInfo { public static string operatingSystem; public static int systemMemorySize; }
     public static class GUIUtility { public static string systemCopyBuffer; }
     public static class Time { public static float unscaledDeltaTime; public static float realtimeSinceStartup; public static int frameCount; }
+}
+namespace UnityEngine.Profiling {
+    // #424: as in UnityEngine.CoreModule.dll of 2.1.7b (checked by reflection); what they return in a release player is a guess.
+    public static class Profiler {
+        public static long GetTotalAllocatedMemoryLong() { return 0; } public static long GetTotalReservedMemoryLong() { return 0; }
+        public static long GetMonoHeapSizeLong() { return 0; } public static long GetMonoUsedSizeLong() { return 0; } }
 }
 namespace UnityModManagerNet {
     [AttributeUsage(AttributeTargets.Class)] public class EnableReloadingAttribute : Attribute { }

@@ -585,6 +585,7 @@ namespace KingmakerCoop
             _playerPhases.Clear(); _reportedPhase.Clear(); _joining.Clear(); _saveDelivered.Clear();
             _loadingHostSave = false; _phaseSent = ""; _loadTimingDue = false; _sendWatch.Clear(); _sendSentAt.Clear(); _sendStartFor.Clear();
             _savePartsHave.Clear(); _savePartsSending = null; LastSaveParts = "";   // #25
+            LoadMem.Cancel(); Deferred.Quiet = false; Deferred.Flush();   // #424
             ReleaseLoadPause();
             ReleaseMenuPause("the session ended");   // #251: never left paused for a host that is gone
             if (_net != null) { SayBye(); _net.Dispose(); _game.KeepRunningInBackground(false); }
@@ -727,6 +728,7 @@ namespace KingmakerCoop
             }
 
             RefreshPhase();   // what changed between frames (a resync asked for by the game layer, a Stop)
+            LoadQuietTick();   // #424: memory peak while loading; work held back during a load runs after it
             GameTrackTick(dt);   // #56: before this frame's messages, so each is recorded after the state it met
             _net.Poll();
 
@@ -744,6 +746,7 @@ namespace KingmakerCoop
             {
                 _handledType = 0; _handledTopic = null;
                 int fcPart = e.Kind != NetEventKind.Data || e.Data == null || e.Data.Length == 0 ? -1 : e.Data[0] == (byte)MsgType.Game ? FcGameMessages : e.Data[0] == (byte)MsgType.Command ? FcCommandMessages : e.Data[0] == (byte)MsgType.Snapshot ? FcSnapshotMessages : -1;
+                if (DropWhileLoading(e)) { handled++; oneStart = MsgNow(); continue; }   // #424: not decoded during a load
                 long fcGame = fcPart >= 0 ? Framecost.Begin() : Framecost.Off;
                 try { Handle(e); }
                 catch (Exception ex)
@@ -849,6 +852,83 @@ namespace KingmakerCoop
             }
             if (Mode == SessionMode.Offline || _net == null) return;
             PhaseFrameEnd();
+        }
+
+        // ---------------------------------------------------------------- #424: memory around a load, and a quiet load
+        //
+        // 2026-12-02: the joined copy crashed twice while loading the host's save, once in Mono's collector, with the
+        // machine at 14 of 16 GB and 11 GB of swap. Each load is now measured on every copy: before (the joined copy:
+        // just before the game is given the host's save; the host: the first frame out of its game), the highest figure
+        // the frames saw during it, and after; added to "the host's save loaded in" on a joined copy and logged as
+        // "back in the game after a load" on the host. Logging is always on. With the opt-in switch "loadquiet", while
+        // this copy loads (LoadQuiet.Applies) the host's snapshots are dropped undecoded and the game layer's
+        // non-essential work given to Deferred waits for the end of the load.
+
+        const string LoadMemHostSave = "the host's save", LoadMemOwn = "a load";
+        /// <summary>Reads this copy's memory; full adds the costly figures (process size) for the before and after readings. Null: .NET figures only.</summary>
+        public Func<bool, MemReading> MemReader;
+        /// <summary>The current load's readings, and the last load's line.</summary>
+        public readonly LoadMemWatch LoadMem = new LoadMemWatch();
+        /// <summary>The game layer's work that may wait while this copy loads (switch "loadquiet").</summary>
+        public readonly LoadDefer Deferred = new LoadDefer();
+        /// <summary>Snapshots from the host dropped undecoded because this copy was loading (switch "loadquiet").</summary>
+        public int SnapshotsDroppedLoading { get; private set; }
+
+        /// <summary>True while this copy loads a save and the "loadquiet" switch is on.</summary>
+        public bool LoadQuietNow
+        {
+            get { return Mode != SessionMode.Offline && LoadQuiet.Applies(_phase.Current) && FeatureSwitches.On(FeatureSwitches.LoadQuietSwitch); }
+        }
+
+        MemReading ReadMem(bool full)
+        {
+            Func<bool, MemReading> f = MemReader;
+            try { if (f != null) { MemReading r = f(full); if (r != null) return r; } } catch (Exception) { }
+            return MemReading.Basic();
+        }
+
+        /// <summary>This copy's memory now, and the last load's line (the bot's "mem").</summary>
+        public string MemText()
+        {
+            string text = "memory now: " + ReadMem(true).Text();
+            if (LoadMem.Active) text += "; a load is under way (" + LoadMem.What + ")";
+            if (LoadMem.Loads > 0) text += "; last load (" + LoadMem.Loads + " measured): " + LoadMem.LastSummary;
+            if (SnapshotsDroppedLoading > 0 || Deferred.Held > 0) text += "; during loads: " + SnapshotsDroppedLoading + " snapshot(s) dropped undecoded, work: " + Deferred.Describe();
+            return text;
+        }
+
+        void LoadMemPhase(SessionPhase from, SessionPhase to)
+        {
+            bool was = LoadQuiet.Applies(from), now = LoadQuiet.Applies(to);
+            if (now && !LoadMem.Active) LoadMem.Begin(ReadMem(true), TransferWall(), to == SessionPhase.HostLoading ? LoadMemOwn : LoadMemHostSave);
+            else if (was && !now && LoadMem.Active && LoadMem.What == LoadMemOwn)
+            {
+                double started = _loadMemOwnStart;
+                string line = LoadMem.End(ReadMem(true), TransferWall());
+                _game.Log(to == SessionPhase.Leaving ? "Co-op: the session ended out of the game (a load or the menu); " + line
+                    : "Co-op: back in the game after a load or the menu (" + Secs(TransferWall() - started) + " s); " + line);
+            }
+            if (now && !was) _loadMemOwnStart = TransferWall();
+            if (to == SessionPhase.Leaving && LoadMem.Active && LoadMem.What == LoadMemHostSave)
+                _game.Log("Co-op: the session ended during a load; " + LoadMem.End(ReadMem(true), TransferWall()));
+        }
+        double _loadMemOwnStart;
+
+        void LoadQuietTick()
+        {
+            if (LoadMem.Active) LoadMem.Sample(ReadMem(false));
+            Deferred.Quiet = LoadQuietNow;
+            Deferred.Tick();
+        }
+
+        /// <summary>Switch "loadquiet": a snapshot that arrives while this copy loads is counted and dropped before decoding.</summary>
+        bool DropWhileLoading(NetEvent e)
+        {
+            if (Mode != SessionMode.Client || e.Kind != NetEventKind.Data || !LoadQuiet.Droppable(e.Data) || !LoadQuietNow) return false;
+            SnapshotsDroppedLoading++;
+            _latestSnapshot = null;
+            _clock.Reset();   // as NoteHostClock does out of the game: the load changes this copy's clock
+            return true;
         }
 
         // ---------------------------------------------------------------- #435: the cost of the waiting messages
@@ -1162,7 +1242,8 @@ namespace KingmakerCoop
                 {
                     _loadTimingDue = false;   // #259
                     double now = TransferWall();
-                    _game.Log("Co-op: the host's save loaded in " + Secs(now - _recvEndedAt) + " s (" + Secs(now - _recvStartedAt) + " s from its first piece to back in the game)");
+                    string mem = LoadMem.Active ? "; " + LoadMem.End(ReadMem(true), now) : "";   // #424
+                    _game.Log("Co-op: the host's save loaded in " + Secs(now - _recvEndedAt) + " s (" + Secs(now - _recvStartedAt) + " s from its first piece to back in the game)" + mem);
                 }
                 _storyDiffStreak = 0;
                 NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
@@ -1795,6 +1876,7 @@ namespace KingmakerCoop
                         _recvEndedAt = TransferWall();
                         _game.Log("Host's save received: " + stored + " bytes in " + Secs(_recvEndedAt - _recvStartedAt) + " s (" + TransferRate(stored, _recvEndedAt - _recvStartedAt) + "), automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
                         NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveGotTopic, Values = new Dictionary<string, string> { { "bytes", stored.ToString(System.Globalization.CultureInfo.InvariantCulture) } } }));   // #332
+                        if (_incomingAuto && AutoLoadSaves) LoadMem.Begin(ReadMem(true), TransferWall(), LoadMemHostSave);   // #424: before the game starts on it
                         if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
                         {
                             DecideStore.Loaded();   // #433: the host's table for this save
@@ -1807,6 +1889,7 @@ namespace KingmakerCoop
                         {
                             SaveNotice = "Received the host's save. Open Load Game and load the newest save (file '" + ReceivedSaveFile + "').";
                             DecideStore.CancelLoad();   // #433: not loaded now: results of its epoch are not held back
+                            if (LoadMem.What == LoadMemHostSave) LoadMem.Cancel();   // #424
                             // Not loading it now, so the host must not wait for this player before the next save.
                             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
                             if (_incomingAuto && AutoLoadSaves) SaveLoadFailed();   // #105: the game refused to load it
@@ -7034,6 +7117,7 @@ namespace KingmakerCoop
             if (!_phase.Move(to, why, _now)) return;
             PhaseChanges++;
             if (_phase.Impossible != before) ImpossiblePhaseChanges++;
+            try { LoadMemPhase(from, to); } catch (Exception) { }   // #424
             if (PhaseChanged != null) { try { PhaseChanged(-1, from, to, why); } catch (Exception ex) { _game.Log("Co-op: phase listener failed: " + ex.Message); } }
         }
 
@@ -8575,6 +8659,8 @@ namespace KingmakerCoop
         public const string MsgBudget = "msgbudget";
         /// <summary>#435: units the host made by itself (camp attackers, the test bot's crowds) are made on a joined copy a few per frame.</summary>
         public const string SpawnPace = "spawnpace";
+        /// <summary>#424: while this copy loads a save, the host's snapshots are dropped undecoded and the mod's non-essential work waits. Opt-in.</summary>
+        public const string LoadQuietSwitch = "loadquiet";
         /// <summary>Thread "framecost" (#28): the frame-cost meter.</summary>
         public const string FrameCost = "framecost";
         /// <summary>Thread "activity" (#55): tell the other copies about this copy's windows and menus.</summary>
@@ -8778,6 +8864,7 @@ namespace KingmakerCoop
             O(HoldSlow, "Hold-to-play speed for everyone", "both", "while any player holds the game's hold-to-play key, every copy runs at the game's slowed speed for it (60%), not only the holder's; switch it on on every copy; off: the holder's copy alone runs slowed (the pause change still reaches everyone); never run in the game yet"),
             O(SkipAutosave, "No game autosaves on a joined copy", "client", "your copy skips the game's own autosaves while joined (after story scenes, on area changes, after level-ups, rests and kingdom days): no hitch and no co-op autosaves in your own save list; the host's saves are the ones that count; your quicksaves and manual saves are kept; off: the game autosaves on your copy as it would alone"),
             O(PartyAsk, "Party screen asks the host", "both", "confirming the party screen on your copy changes nothing there: it asks the host, and the party changes on your copy when the host's party comes back (one round trip later); a party the host does not take leaves yours as it was, with a line saying why; every party change the host makes, its own or yours, is sent to every copy, so none of them loads the host's save for it; needs it on on both copies; off: your pick is made at once and put back if the host refuses (partyundo), and the host's own changes reach you by its save; never run in the game yet"),
+            O(LoadQuietSwitch, "Quiet loads", "both", "while your copy loads a save (the host's, or the host's own), the mod does less: the host's position corrections that arrive are dropped unread (only the newest would be used, and none during a load), and its own background work (the 5-minute client-autonomy log write, portrait hashing) waits until the load is over; memory before, during and after each load is logged either way; off: everything runs during the load as before; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         static readonly Dictionary<string, FeatureInfo> _byName = _all.Concat(_optIn).ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);

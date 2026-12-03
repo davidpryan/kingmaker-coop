@@ -472,7 +472,7 @@ namespace KingmakerCoop
             };
             if (_autoWriteError != null) { Once("autonomy-write", "Co-op: could not write the client-autonomy log: " + _autoWriteError); }
             if (now) write();
-            else System.Threading.ThreadPool.QueueUserWorkItem(_ => write());   // the 5-minute write: no disk wait in a frame
+            else LoadmemDefer("autonomy-write", () => System.Threading.ThreadPool.QueueUserWorkItem(_ => write()));   // the 5-minute write: no disk wait in a frame; #424: not during a load (switch "loadquiet")
         }
         volatile string _autoWriteError;
 
