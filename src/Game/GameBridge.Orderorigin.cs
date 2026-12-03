@@ -45,6 +45,10 @@ namespace KingmakerCoop
     // control not lost) for a character whose owner is away - the activity code on the keep-alive (window, Esc menu,
     // background; src/Activity.cs) - is host-decided: the host's brain fights for them, the owner's copy cancels its own
     // brain's orders until the activity clears. Needs "hostwindows" on every copy (it carries the activity).
+    // Step 7 (switch "summonowner", opt-in, both copies; the owner's decision on #445): a directly controllable summon
+    // of a party member is treated like a party member owned by the summoner's player (Session.OwnerOf follows
+    // Session.NoteSummoner), so that player's clicks run on their copy and reach the host, other players' clicks are
+    // refused, and its AI follows the same rules as a party member's (steps 3-6).
     public partial class GameBridge
     {
         /// <summary>From the hooks (Main.cs): enter or leave a scope. Never throws.</summary>
@@ -64,6 +68,32 @@ namespace KingmakerCoop
             bool isHost = session.Mode == SessionMode.Host;
             return Orderorigin.OwnerAwayFor(isHost, owner, session.LocalId, session.LocalActivity, isHost ? session.PlayerActivity(owner) : "");
         }
+#endif
+
+        static bool SummonOwnerOn { get { return FeatureSwitches.On(FeatureSwitches.SummonOwner); } }
+
+#if !COOP_STUBS
+        /// <summary>
+        /// Step 7 (#445): the unit is a directly controllable summon of a party member (UnitPartSummonedMonster.Summoner
+        /// in Player.ControllableCharacters, UnitEntityData.IsDirectlyControllable). Notes it in the session, whose
+        /// OwnerOf then answers the summoner's owner. False when the switch is off or it is not such a summon.
+        /// </summary>
+        bool OrderoriginPartySummon(UnitEntityData unit, Session session)
+        {
+            if (!SummonOwnerOn || unit == null || session == null) return false;
+            try
+            {
+                UnitPartSummonedMonster part = unit.Get<UnitPartSummonedMonster>();
+                if (part == null || !unit.IsDirectlyControllable) return false;
+                UnitEntityData summoner = part.Summoner;
+                if (summoner == null || !Kingmaker.Game.Instance.Player.ControllableCharacters.Contains(summoner)) return false;
+                session.NoteSummoner(HostId(unit), HostId(summoner));
+                return true;
+            }
+            catch (Exception ex) { Once("orderorigin-summon", "Co-op: could not tell who a summon belongs to; it stays the host's: " + ex.Message); return false; }
+        }
+#else
+        bool OrderoriginPartySummon(object unit, Session session) { return false; }
 #endif
 
         /// <summary>Prefix on UnitCommands.AddToQueueFirst (via Hooks, step 5): marks the order as a follow-up.</summary>

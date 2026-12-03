@@ -2528,8 +2528,8 @@ static class PrecheckTest {
     // #394: the opt-in switches that need both copies are compared in the check and at join.
     static void RunBothSwitches()
     {
-        Check(FeatureSwitches.BothCopies.Length == 8 && FeatureSwitches.BothCopies.All(n => FeatureSwitches.Find(n) != null && FeatureSwitches.Find(n).OptIn),
-            "bothsw: eight known opt-in switches need both copies");
+        Check(FeatureSwitches.BothCopies.Length == 9 && FeatureSwitches.BothCopies.All(n => FeatureSwitches.Find(n) != null && FeatureSwitches.Find(n).OptIn),
+            "bothsw: nine known opt-in switches need both copies");
         Check(FeatureSwitches.BothCopiesState() == "-", "bothsw: none on by default ('-'; " + FeatureSwitches.BothCopiesState() + ")");
         FeatureSwitches.Set(FeatureSwitches.PitHost, true); FeatureSwitches.Set(FeatureSwitches.ConfusionHost, true);
         try { Check(FeatureSwitches.BothCopiesState() == "confusionhost,pithost", "bothsw: the ones on, sorted (" + FeatureSwitches.BothCopiesState() + ")"); }

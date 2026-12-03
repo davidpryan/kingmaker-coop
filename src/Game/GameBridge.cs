@@ -165,6 +165,7 @@ namespace KingmakerCoop
             bool isParty = false;
             foreach (UnitEntityData member in Game.Instance.Player.ControllableCharacters)
                 if (ReferenceEquals(member, unit)) { isParty = true; break; }
+            if (!isParty && OrderoriginPartySummon(unit, session)) isParty = true;   // design #436 step 7 (#445): the summoner's player decides
 
             // thread "confuse" (#218): the confusion controller's own forced order is the host's call, like any
             // order the rules force on a unit; the session sees it as a non-party order. Logs and records still name it a party order.
@@ -1062,6 +1063,7 @@ namespace KingmakerCoop
                 { "control", rule.IsDirectlyControllable ? "1" : "0" },
                 { "area", AreaId }
             };
+            if (rule.IsDirectlyControllable) Session.NoteSummoner(HostId(made), HostId(rule.Initiator));   // design #436 step 7 (#445): before its first order arrives
             if (!ConfirmFirstSummonAnnounce(made.UniqueId)) return;
             Session.SendGame("summon", v);
             _summonsSent++;
