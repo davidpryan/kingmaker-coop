@@ -242,6 +242,7 @@ namespace KingmakerCoop
             try { EncounterTick(); } catch (Exception ex) { Once("encounter-tick", "Co-op: following the host into a world-map encounter failed: " + ex.Message); }   // thread "encounter" (#210)
             try { ProneTick(session); } catch (Exception ex) { Once("prone-tick", "Co-op: who is prone is not copied from the host: " + ex.Message); }   // part "prone" (#266)
             try { MirrorTick(session); } catch (Exception ex) { Once("mirror-tick", "Co-op: mirror images are not copied from the host: " + ex.Message); }   // part "mirror" (#267)
+            try { AttackrollTick(session); } catch (Exception ex) { Once("attackroll-tick", "Co-op: visible hold: " + ex.Message); }   // #369 / "visiblehold"
             try { WeatherTick(session); } catch (Exception ex) { Once("weather-tick", "Co-op: weather is not copied from the host: " + ex.Message); }   // thread "weather" (#213)
             try { PartyxpTick(session); } catch (Exception ex) { Once("partyxp-tick", "Co-op: each character's experience is not sent or set: " + ex.Message); }   // #432
             try { StoryboxTick(session); } catch (Exception ex) { Once("storybox-tick", "Co-op: story boxes waiting for the host are not dropped: " + ex.Message); }   // issue #375
@@ -840,6 +841,8 @@ namespace KingmakerCoop
                     continue;
                 }
 
+                VholdKillAnswer(unit, s.Dead, SyncBuffs && s.HasBuffs);   // "visiblehold": a death rolled here waits for this answer
+
                 var hostPos = new Vector3(s.X, s.Y, s.Z);
                 float tolerance = PositionToleranceFor(unit, s.UnitId);
                 if (!FeedbackSmooth(unit, s, hostPos, tolerance) && (unit.Position - hostPos).magnitude > tolerance && Guard.Allow("pos.teleport", s.UnitId))
@@ -1219,7 +1222,8 @@ namespace KingmakerCoop
             {
                 if (localBuffs.ContainsKey(kv.Key)) continue;
                 string key = s.UnitId + "|+" + kv.Key;
-                if (!_pendingBuffChanges.Contains(key)) { stillPending.Add(key); continue; }
+                bool heldHere = VholdBuffAnswer(unit, kv.Key, true);   // "visiblehold": held here and the host has it: add it now
+                if (!heldHere && !_pendingBuffChanges.Contains(key)) { stillPending.Add(key); continue; }
 
                 BlueprintBuff blueprint = ResourcesLibrary.TryGetBlueprint<BlueprintBuff>(kv.Key);
                 if (blueprint == null) { Once("buff?" + kv.Key, "Host has a buff this copy does not know (" + kv.Key + ") on " + unit.CharacterName); continue; }
@@ -1227,9 +1231,11 @@ namespace KingmakerCoop
                 if (!AuditMayTry(key, "buff " + blueprint.name + " on " + unit.CharacterName + " does not stay when added here; the game removes or refuses it")) continue;
                 if (!Guard.Allow("buff.fix", s.UnitId)) continue;
                 TimeSpan? duration = kv.Value < 0 ? (TimeSpan?)null : TimeSpan.FromSeconds(Math.Max(1f, kv.Value));
-                try { BuffparamsAdd(unit, blueprint, duration, s.UnitId); _buffAdds++; Once("buff+" + blueprint.name, "Copied buff from host (first time for this buff): " + blueprint.name + " on " + unit.CharacterName); }
+                try { VholdBuffBypass = true; BuffparamsAdd(unit, blueprint, duration, s.UnitId); _buffAdds++; Once("buff+" + blueprint.name, "Copied buff from host (first time for this buff): " + blueprint.name + " on " + unit.CharacterName); }
                 catch (Exception ex) { Log("Could not add buff " + blueprint.name + " to " + unit.CharacterName + ": " + ex.Message); }
+                finally { VholdBuffBypass = false; }
             }
+            VholdBuffsMissing(unit, hostBuffs.Keys);   // "visiblehold": held buffs the host does not have are never shown
 
             foreach (var kv in localBuffs)
             {
@@ -2797,6 +2803,7 @@ namespace KingmakerCoop
             { string onesided = OnesidedBotAction(w, session); if (onesided != null) return onesided; }   // thread "onesided" (#194)
             { string prone = ProneBotAction(w, session); if (prone != null) return prone; }   // part "prone" (#266)
             { string mirror = MirrorBotAction(w, session); if (mirror != null) return mirror; }   // part "mirror" (#267)
+            { string atk = AttackrollBotAction(w, session); if (atk != null) return atk; }   // #369 "attackhost", "visiblehold"
             { string roundsave = RoundsaveBotAction(w, session); if (roundsave != null) return roundsave; }   // part "roundsave" (#365)
             { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
 #if !COOP_STUBS
