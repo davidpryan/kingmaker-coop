@@ -8,7 +8,7 @@ static class OrderoriginTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[orderorigin] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Classify(); Tags(); Counts(); Switch(); Scopes(); Routes(); }
+        try { Classify(); Tags(); Counts(); Switch(); Scopes(); Routes(); FollowUps(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         finally { OrderScopes.ResetForTests(); }
         Console.WriteLine(failed == 0 ? "ORDERORIGIN PASSED" : "ORDERORIGIN: " + failed + " FAILED");
@@ -153,5 +153,30 @@ static class OrderoriginTest {
         Check(R(new OrderFacts { InScript = true, Remote = true }, true, scripts) == OrderRoute.AsToday, "the host's script order replayed on a joined copy runs (remote)");
         var info = FeatureSwitches.Find(FeatureSwitches.OrderHost);
         Check(info != null && info.OptIn && !FeatureSwitches.On(FeatureSwitches.OrderHost) && info.Side == "both" && FeatureSwitches.BothCopies.Contains(FeatureSwitches.OrderHost), "switch 'orderhost': opt-in, off by default, both copies, in BothCopies");
+    }
+    /// <summary>Step 5 (#443): follow-ups marked per order object, routed to run locally.</summary>
+    static void FollowUps()
+    {
+        var m = new FollowUpMarks();
+        object charge = new object(), touch = new object(), click = new object();
+        m.Mark(charge, 10); m.Mark(touch, 10); m.Mark(charge, 11);
+        Check(m.Count == 2, "a mark per order object, a second mark of the same object is not added");
+        Check(!m.Take(click, 12), "an order nobody queued first is no follow-up");
+        Check(m.Take(charge, 12) && !m.Take(charge, 12), "a marked order is a follow-up once (taken when it reaches OnLocalRun)");
+        Check(!m.Take(touch, 10 + FollowUpMarks.KeepSeconds + 1) && m.Count == 0, "a mark older than " + FollowUpMarks.KeepSeconds + " s is gone");
+        for (int i = 0; i < FollowUpMarks.Max + 10; i++) m.Mark(new object(), 50);
+        Check(m.Count == FollowUpMarks.Max, "at most " + FollowUpMarks.Max + " marks kept");
+        Check(!m.Take(null, 50), "null is no follow-up");
+
+        var on = new RouteSwitches { HostControlLost = true, HostScripts = true, LocalFollowUps = true };
+        var noStep5 = new RouteSwitches { HostControlLost = true, HostScripts = true };
+        var followUp = new OrderFacts { FollowUp = true };
+        Check(R(followUp, true, on) == OrderRoute.LocalOnly, "#443: a P2 character's charge attack on the host runs there, not cancelled, not sent");
+        Check(R(followUp, false, on) == OrderRoute.LocalOnly, "an enemy's follow-up: each copy runs its own too (the outcome is the host's)");
+        Check(R(followUp, true, noStep5) == OrderRoute.AsToday, "step 5 off: today's rule (owner runs and sends, others cancel)");
+        Check(R(new OrderFacts { FollowUp = true, HostDecidedType = true }, true, on) == OrderRoute.AsToday, "a host-decided kind queued first stays the host's");
+        Check(R(new OrderFacts { FollowUp = true, Confused = true, NotDirectlyControllable = true, AiAction = true }, true, on) == OrderRoute.LocalOnly, "a follow-up beats control lost (its parent was already the host's call)");
+        Check(R(new OrderFacts { FollowUp = true, Remote = true }, true, on) == OrderRoute.AsToday, "a replayed order is never routed");
+        Check(HookOwners.Patches["OrderoriginFollowUpPrefix"] == FeatureSwitches.OrderOrigin, "the follow-up hook belongs to orderorigin");
     }
 }

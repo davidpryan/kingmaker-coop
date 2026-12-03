@@ -570,7 +570,7 @@ namespace KingmakerCoop
             { "ProneManeuverPrefix", "pronehost" }, { "ProneKnockdownPrefix", "pronehost" },
             { "AbilOutcomePrefix", "statdamage" }, { "AbilOutcomePostfix", "statdamage" }, { "StealthTickUnitPrefix", "stealthhost" },
             { "ConfuseTickPrefix", "confusionhost" }, { "ConfuseTickPostfix", "confusionhost" },
-            { "OrderoriginFearPrefix", "orderorigin" }, { "OrderoriginFearPostfix", "orderorigin" }, { "OrderoriginClickPrefix", "orderorigin" }, { "OrderoriginClickPostfix", "orderorigin" },
+            { "OrderoriginFearPrefix", "orderorigin" }, { "OrderoriginFearPostfix", "orderorigin" }, { "OrderoriginClickPrefix", "orderorigin" }, { "OrderoriginClickPostfix", "orderorigin" }, { "OrderoriginFollowUpPrefix", "orderorigin" },
             { "PitTickPrefix", "pithost" }, { "PitTickPostfix", "pithost" }, { "PitReflexPrefix", "pithost" }, { "PitClimbPrefix", "pithost" },
             { "HostlistSkillCheckPostfix", "hostlists" }, { "HostlistTrapPostfix", "hostlists" }, { "HostlistDisarmPrefix", "hostlists" }, { "HostlistDisarmPostfix", "hostlists" },
             { "ScriptCheckPrefix", "scriptrolls" }, { "ScriptPartyActionPrefix", "scriptrolls" }, { "ScriptCheckPostfix", "scriptrolls" }, { "ScriptPartyRulePrefix", "scriptrolls" },

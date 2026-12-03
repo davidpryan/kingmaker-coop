@@ -65,6 +65,8 @@ namespace KingmakerCoop
         AsToday,
         /// <summary>The host runs and sends it, joined copies cancel their own, whoever owns the unit.</summary>
         HostDecides,
+        /// <summary>Step 5: runs on this copy, is not sent and not cancelled (a follow-up of an order this copy ran).</summary>
+        LocalOnly,
     }
 
     /// <summary>Which rows of the design's table are switched on (each migration step adds one).</summary>
@@ -74,17 +76,23 @@ namespace KingmakerCoop
         public bool HostControlLost;
         /// <summary>Step 4 ("orderhost"): orders a story script (ActionList) or a cutscene command gives a party member.</summary>
         public bool HostScripts;
+        /// <summary>Step 5 ("orderhost"): a follow-up a running order queued runs where its parent ran, unsent.</summary>
+        public bool LocalFollowUps;
     }
 
     public static class Orderorigin
     {
         /// <summary>
         /// Design section 3, the rows built so far. Only party members are routed: everything else is the host's
-        /// already. Rows: step 3, GameAi with control lost -> host; step 4, Script -> host.
+        /// already. Rows: step 3, GameAi with control lost -> host; step 4, Script -> host; step 5, follow-ups run locally (any unit).
         /// </summary>
         public static OrderRoute Route(OrderOrigin origin, OrderFacts f, bool isParty, RouteSwitches s)
         {
-            if (!isParty || origin == OrderOrigin.Remote) return OrderRoute.AsToday;
+            if (origin == OrderOrigin.Remote) return OrderRoute.AsToday;
+            // Step 5 (#443): a charge's attack, a touch spell's touch, a bomb's follow-up: every copy that ran the parent
+            // order runs its own follow-up; nobody sends or cancels it (the outcome is the host's either way). Any unit.
+            if (s.LocalFollowUps && origin == OrderOrigin.Reaction && f.FollowUp && !f.HostDecidedType) return OrderRoute.LocalOnly;
+            if (!isParty) return OrderRoute.AsToday;
 #if COOP_MUT
             if (Mut.On("route_ai_any")) { if (s.HostControlLost && origin == OrderOrigin.GameAi) return OrderRoute.HostDecides; }
 #endif
@@ -187,6 +195,51 @@ namespace KingmakerCoop
             return (Unknown == 0 ? "ok: " : "fail: " + Unknown + " unknown, ") + Line();
         }
     }
+    /// <summary>
+    /// Step 5 (design #436, #443): the orders a running order queued with UnitCommands.AddToQueueFirst, marked per
+    /// order object. A depth counter is not enough: when the unit's queue is busy, AddToQueueOrRun only queues the
+    /// order and it starts later (RemoveFinishedAndUpdateQueue -> Run), outside the call. A mark is taken when the
+    /// order reaches OnLocalRun; marks older than <see cref="KeepSeconds"/> are dropped, and at most <see cref="Max"/>
+    /// are kept (the oldest goes first). Unity's main thread only.
+    /// </summary>
+    public sealed class FollowUpMarks
+    {
+        public const int Max = 64;
+        public const double KeepSeconds = 30;
+        readonly List<KeyValuePair<object, double>> _marks = new List<KeyValuePair<object, double>>();
+
+        public int Count { get { return _marks.Count; } }
+
+        public void Mark(object order, double now)
+        {
+            if (order == null) return;
+            Expire(now);
+            for (int i = 0; i < _marks.Count; i++) if (ReferenceEquals(_marks[i].Key, order)) return;
+            if (_marks.Count >= Max) _marks.RemoveAt(0);
+            _marks.Add(new KeyValuePair<object, double>(order, now));
+        }
+
+        /// <summary>True (and forgotten) when this very order object was marked and is not too old.</summary>
+        public bool Take(object order, double now)
+        {
+            if (order == null) return false;
+            Expire(now);
+#if COOP_MUT
+            if (Mut.On("followup_take_keeps")) { for (int i = 0; i < _marks.Count; i++) if (ReferenceEquals(_marks[i].Key, order)) return true; return false; }
+#endif
+            for (int i = 0; i < _marks.Count; i++)
+                if (ReferenceEquals(_marks[i].Key, order)) { _marks.RemoveAt(i); return true; }
+            return false;
+        }
+
+        void Expire(double now)
+        {
+            while (_marks.Count > 0 && now - _marks[0].Value > KeepSeconds) _marks.RemoveAt(0);
+        }
+
+        public void Clear() { _marks.Clear(); }
+    }
+
     /// <summary>
     /// Step 2 (design #436): scope depth counters the hooks set around game code that makes orders, read by
     /// OnLocalRun. Prefixes only count up and postfixes count down (the mod loader's Harmony runs every prefix and

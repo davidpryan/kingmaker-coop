@@ -35,6 +35,12 @@ namespace KingmakerCoop
     // Step 4 (same switch): an order made inside ActionList.Run or by a cutscene command (UnitCommand.Cutscene) is the
     // host's for every unit (#444: a background cutscene's move for player 2's character was cancelled on the host and
     // CommandMoveUnit.IsFinished then saw it as done, so the scene went on without it).
+    // Step 5 (same switch, #443): UnitCommands.AddToQueueFirst(UnitCommand cmd) marks its order (FollowUpMarks); such
+    // an order, met in OnLocalRun, is a follow-up of an order this copy ran (a charge's attack with IsCharge, a touch
+    // spell's touch, a Fast Bombs or kineticist follow-up) and runs here without being sent or cancelled, for any unit.
+    // Before, the host cancelled the follow-up of a player 2 character as "belongs to", and player 2's copy sent a
+    // plain Attack or Ability that the host rebuilt without the game's flags. No wire field is needed: the mark is the
+    // order object on this copy.
     public partial class GameBridge
     {
         /// <summary>From the hooks (Main.cs): enter or leave a scope. Never throws.</summary>
@@ -42,6 +48,14 @@ namespace KingmakerCoop
         public static void OrderScopeExit(OrderScopes.Kind k) { OrderScopes.Exit(k); }
 
         readonly OrderOriginCounts _originCounts = new OrderOriginCounts();
+        readonly FollowUpMarks _followUps = new FollowUpMarks();
+
+        /// <summary>Prefix on UnitCommands.AddToQueueFirst (via Hooks, step 5): marks the order as a follow-up.</summary>
+        public void OrderoriginMarkFollowUp(object cmd)
+        {
+            if (cmd == null || (!OrderOriginOn && !OrderHostOn)) return;
+            _followUps.Mark(cmd, Time.realtimeSinceStartup);
+        }
 
         static bool OrderOriginOn { get { return FeatureSwitches.On(FeatureSwitches.OrderOrigin); } }
 
@@ -68,6 +82,7 @@ namespace KingmakerCoop
             }
             // Last resort, party members only and only when nothing else named it: the "selected + input this frame"
             // guess the refusal line has used since #38.
+            f.FollowUp = _followUps.Take(cmd, Time.realtimeSinceStartup);   // step 5: queued by a running order (AddToQueueFirst)
             f = OrderScopes.With(f);   // step 2: inside a script, a confusion/fear controller or a UI click
             if (isParty && Orderorigin.Classify(f) == OrderOrigin.Unknown) f.SelectedWithInput = SelectedWithInputNow(unit);
             return f;
@@ -93,7 +108,7 @@ namespace KingmakerCoop
         static RouteSwitches OrderRouteSwitches()
         {
             bool host = OrderHostOn;
-            return new RouteSwitches { HostControlLost = host, HostScripts = host };
+            return new RouteSwitches { HostControlLost = host, HostScripts = host, LocalFollowUps = host };
         }
 
         /// <summary>
@@ -105,7 +120,7 @@ namespace KingmakerCoop
         {
             tag = null; route = OrderRoute.AsToday;
             RouteSwitches switches = OrderRouteSwitches();
-            if (!OrderOriginOn && !switches.HostControlLost && !switches.HostScripts) return;
+            if (!OrderOriginOn && !switches.HostControlLost && !switches.HostScripts && !switches.LocalFollowUps) return;
 #if !COOP_STUBS
             try
             {
