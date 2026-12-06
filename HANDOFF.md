@@ -20,7 +20,9 @@ Run A on 0.9.4 is done (results on branch `runs/runA-094`, causes and fixes in `
 `main` with `tools/build-mcs.sh` (it now puts every scenario into the DLL: nothing to copy, and an old copy in
 `autotest/scenarios` is ignored and logged). Install on both copies, then:
 
-1. `scenarios: repair-party, repair-levels, party-ask`
+1. `scenarios: repair-party, repair-levels, party-ask, party-ask-save, party-ask-out` (the last two are new and fully
+   bot-driven, #446: the held ask and the refusal; `party-ask-out` races the host's load, so a timing FAIL is a scenario
+   problem first)
 2. `scenarios: savebuff, attack-agree, pit`
 3. `scenarios: fizzle, area-follow, crowd-delta, motion, click-feel` (all five files are built in now)
 4. `scenarios: mercenary-ask, dialog-check-decide, quest-deadline, story-box`
