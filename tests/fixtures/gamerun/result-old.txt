@@ -1,0 +1,15 @@
+run gr1 finished: 6 passed, 1 failed, 2 skipped (host 0.9.4, client 0.9.4)
+SCENARIO pit: 2 passed, 1 failed
+SCENARIO fizzle: 2 passed, 0 failed
+SCENARIO quest-deadline: 0 passed, 0 failed, 2 skipped (no timed objective)
+SCENARIO party-ask: 2 passed, 0 failed
+PASS step 1 [pit:1]: wait 2 -> ok
+PASS step 2 [pit:2]: spawn pit -> ok: host 3 joined 3
+FAIL step 3 [pit:3]: check pit -> fail: host 3 joined 2
+PASS step 4 [fizzle:1]: cast fizzle -> ok
+FAIL step 5 [fizzle:2]: check fizzle -> fail: x
+SKIP step 6 [quest-deadline:1]: quest-wait -> skip: no timed objective in this save
+SKIP step 7 [quest-deadline:2]: quest-check -> skip: no timed objective in this save
+PASS step 8 [party-ask:1]: party-ask -> ok
+PASS step 9 [party-ask:2]: party-ask-check -> ok
+METRICS run host snaps=10.0 errors=0.0

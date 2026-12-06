@@ -3,6 +3,15 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-06 — game-run summary script (`tools/gamerun.sh`)
+
+No game code changed. `tools/gamerun.sh summary|start|collect`: condenses a two-copy run's `result-<id>.txt` (and
+optionally both logs) into one screen: per-scenario verdict, FAIL steps with reasons, SKIP reasons, regressions via
+`tools/compare-results.py`, error-looking log lines; `collect` copies result and logs into `local/runs/<id>/`.
+Test: `tests/gamerun-test.sh` on fixtures in `tests/fixtures/gamerun/` (ok). The fixtures and the log patterns come
+from reading `src/TestBot.cs`, **not from a real run**: game run A's logs are the first check (log-line patterns and
+`start` are unverified). Not in `tools/test.sh`; the C# suite is untouched.
+
 ## 2026-12-06 — `dotnet build` fixed for macOS (csproj only; not run)
 
 `KingmakerCoop.csproj`: `tools/**` is no longer compiled into the mod (the replay tool and the UnityModManager stand-in
