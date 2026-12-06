@@ -3,6 +3,19 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-06 — game run B: party-ask and savebuff changed again
+
+Run B (results on branch `runs/runB`) passed every run A fix but two. **party-ask**: the game refused the host's confirm
+with Linzi taken out too, so every pick that left this party of three with two was refused (why is a guess). The host
+now brings the newcomer back from the reserve: `pick` also sets `{name.name}`, and `party-screen toggle` looks in
+`Player.RemoteCompanions` (that the screen takes a reserve member this way is a guess). **savebuff**: Linzi never slept
+either, and the joined copy never ran a save branch. GUESSED: Sleep stops at 4 hit dice. The victim is now the
+spawned test kobold, named `spawned` in `ability-use` and `ability-buffs`. dialog-check-decide and quest-deadline
+skipped in run B (no talker within 300 m; no started objective with a deadline): see the thread for options.
+
+Tests: BotTest and WiringTest (named suites), stub type-check build of `src/Game`, and the whole suite once:
+5386 ok, 0 failed. Not run in the game.
+
 ## 2026-12-06 — party screen checks driven by the bot (#446, #447; scenarios only, not run in the game)
 
 Game run A could not check #446/#447 without a person at the party screen; the bot already opens, toggles and confirms
