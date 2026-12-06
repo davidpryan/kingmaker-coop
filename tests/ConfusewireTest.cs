@@ -61,7 +61,7 @@ static class ConfusewireTest {
     static void Switch()
     {
         var info = FeatureSwitches.Find(FeatureSwitches.ConfusionHost);
-        Check(info != null && info.OptIn && !FeatureSwitches.On(FeatureSwitches.ConfusionHost) && info.Side == "both", "the switch 'confusionhost' exists, opt-in, off by default, both copies");
+        Check(info != null && info.OptIn && FeatureSwitches.On(FeatureSwitches.ConfusionHost) && info.Side == "both", "the switch 'confusionhost' exists, opt-in, on by default, both copies");
         Check(FeatureSwitches.OptIn.Any(f => f.Name == FeatureSwitches.ConfusionHost) && !FeatureSwitches.All.Any(f => f.Name == FeatureSwitches.ConfusionHost), "it stands with the other opt-in switches");
         Check(HookOwners.Patches["ConfuseTickPrefix"] == FeatureSwitches.ConfusionHost && HookOwners.Patches["ConfuseTickPostfix"] == FeatureSwitches.ConfusionHost, "its hook belongs to it");
     }

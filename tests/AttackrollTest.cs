@@ -150,7 +150,7 @@ static class AttackrollTest {
     {
         var a = FeatureSwitches.Find(FeatureSwitches.AttackHost);
         var v = FeatureSwitches.Find(FeatureSwitches.VisibleHold);
-        Check(a != null && a.OptIn && !a.On && v != null && v.OptIn && !v.On, "switches: attackhost and visiblehold are opt-in, off by default");
+        Check(a != null && a.OptIn && a.On && v != null && v.OptIn && v.On, "switches: attackhost and visiblehold are opt-in, on by default (2026-12-06)");
         Check(FeatureSwitches.BothCopies.Contains(FeatureSwitches.AttackHost) && !FeatureSwitches.BothCopies.Contains(FeatureSwitches.VisibleHold), "switches: attackhost must match on both copies; visiblehold is the joined copy's own");
     }
 

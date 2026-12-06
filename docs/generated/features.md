@@ -3,10 +3,11 @@
 # Feature switches
 
 Every switch in the `FeatureSwitches` lists (`src/Session.cs`), in list order: `F(...)` entries are on by
-default, `O(...)` entries are opt-in. "both copies" = `.MustMatch()` (join is refused when they differ).
+default, `O(...)` entries are the former opt-ins: also on by default since 2026-12-06 (owner's decision; most never
+ran in the game), but safe mode and `OptIn` still treat them separately. "both copies" = `.MustMatch()` (join is refused when they differ).
 "where" says which copy the switch acts on. Which hooks a switch owns: `docs/generated/game-members.md`.
 
-122 switches: 81 on by default, 41 opt-in, 15 must match on both copies.
+122 switches: 81 plain, 41 former opt-in (all on by default now), 15 must match on both copies.
 
 | switch | opt-in | both copies | where | title | what it does |
 |---|---|---|---|---|---|

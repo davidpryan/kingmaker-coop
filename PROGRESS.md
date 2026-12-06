@@ -15,6 +15,10 @@ host loads: refusal "not in a game"). AGENTS.md: standing OK to install Mono in 
 Partyask, Bot suites ok; whole suite 5360 ok, 0 failed (tools/test-quiet.sh, 597 s). Unverified in the game: the game part compiles only on the Mac, the
 action names and the scenarios' timings.
 
+## 2026-12-06 — every opt-in switch on by default (owner's request)
+
+`O(...)` now starts `On = true` (`src/Session.cs`); 14 suites updated (11 assertions flipped to "on by default"; Crowd, Fuzz, Blackbox pin `snapdelta` off because they measure whole snapshots). `docs/generated/`, CONTEXT.md, HANDOFF.md, `docs/run-a.md` follow. Fake-game tests only; none of this ran in the game. Whole suite: see the commit.
+
 ## 2026-12-06 — game-run summary script (`tools/gamerun.sh`)
 
 No game code changed. `tools/gamerun.sh summary|start|collect`: condenses a two-copy run's `result-<id>.txt` (and

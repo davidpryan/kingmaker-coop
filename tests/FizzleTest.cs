@@ -57,8 +57,8 @@ public static class FizzleTest
     static void Switch()
     {
         var info = KingmakerCoop.FeatureSwitches.Find(KingmakerCoop.FeatureSwitches.FizzleHost);
-        Check(info != null && info.OptIn && !KingmakerCoop.FeatureSwitches.On(KingmakerCoop.FeatureSwitches.FizzleHost) && info.Side == "both"
-            && KingmakerCoop.FeatureSwitches.BothCopies.Contains(KingmakerCoop.FeatureSwitches.FizzleHost), "switch 'fizzlehost': opt-in, off by default, both copies, must match");
+        Check(info != null && info.OptIn && KingmakerCoop.FeatureSwitches.On(KingmakerCoop.FeatureSwitches.FizzleHost) && info.Side == "both"
+            && KingmakerCoop.FeatureSwitches.BothCopies.Contains(KingmakerCoop.FeatureSwitches.FizzleHost), "switch 'fizzlehost': opt-in, on by default, both copies, must match");
         Check(KingmakerCoop.HookOwners.Patches.ContainsKey("FizzleCheckPrefix") && KingmakerCoop.HookOwners.Patches["FizzleCheckPrefix"] == KingmakerCoop.FeatureSwitches.FizzleHost
             && KingmakerCoop.HookOwners.Patches["FizzleDifficultPrefix"] == KingmakerCoop.FeatureSwitches.FizzleHost, "its two prefixes belong to it");
     }

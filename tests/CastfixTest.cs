@@ -20,7 +20,7 @@ static class CastfixTest {
     {
         FeatureInfo info = FeatureSwitches.Find(FeatureSwitches.CastFix);
         Check(info != null && info.OptIn && info.Side == "client", "the castfix switch exists, is opt-in and acts on the joined copy");
-        Check(!FeatureSwitches.On(FeatureSwitches.CastFix), "castfix is off by default");
+        Check(FeatureSwitches.On(FeatureSwitches.CastFix), "castfix is on by default");
         bool inAll = false;
         foreach (FeatureInfo f in FeatureSwitches.All) if (f.Name == FeatureSwitches.CastFix) inAll = true;
         Check(!inAll, "castfix is not among the switches that 'all on' turns on");
