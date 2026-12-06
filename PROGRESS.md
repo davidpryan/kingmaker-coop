@@ -3,6 +3,22 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-06 — link loss in a fight and a conversation, 3 and 4 joined players (#537)
+
+- New `tests/LinklossTest.cs` (host + 3-4 players over PartyHub, no ports): link cut with an order on the wire while the
+  host cannot save (fight), a newcomer cut while the host waits for a quiet moment (conversation), two cuts in one
+  frame with the returns in the other order, the pauser cut, all players cut. All hold except one bug, fixed:
+- **Bug (fake game):** a save due only for a newcomer's join (or urgent resync) was still made when the host could save
+  again, after that newcomer had left, and sent to every player in step, who all loaded it for nobody. `RequestHandoff`
+  now takes the player it is for; `DropPlayer` cancels a not-yet-started save asked for only by players who are gone
+  (`Session._handoffFor`). Travel and other requests keep their save.
+- Fuzzer: five character ids, 20 fixed seeds each at 3 and 4 players in the suite; 150 seeds each at 3 and 4 and 40 crowd
+  seeds each were run once and held every oracle. Observed, not changed: a player who joins from the menu during a
+  conversation makes the host save for everyone in step once it ends, even with a ready save (not link loss).
+- Scenarios `link-cut-fight` and `link-cut-dialog` (client `soak-drop`). **Not run in the game.** Host migration out of scope.
+- Ran: whole suite 5397 ok, 0 failed (before the scenario files; BotTest, BotpickTest, WiringTest, LinklossTest rerun
+  with them: 228 ok). No game dlls here: real build, coretypes, hook inventory not run; no hook changed.
+
 ## 2026-12-06 — game run A on 0.9.4: causes of the failures, bot and scenario fixes
 
 Run A (two copies, one Mac, TCP, bot-driven; results on branch `runs/runA-094`). Each failure was traced in the

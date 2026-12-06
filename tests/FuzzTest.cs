@@ -1,4 +1,4 @@
-// Seeded sync fuzzer for the session layer (round 16). Game-free: a host and one or two players, each a real Session on
+// Seeded sync fuzzer for the session layer (round 16). Game-free: a host and one to four players, each a real Session on
 // a fake game, over in-memory links wrapped in LagTransport on one simulated clock. A seed gives a random schedule
 // (orders for own and other players' characters, ownership changes, pauses from either side, host saves and loads,
 // a player asking for the host's save, area changes, story changes, state-check rounds, link cuts and reconnects,
@@ -20,7 +20,7 @@
 //   traffic    snapshot bytes a second to each player stay under a budget scaled by the units sent
 // On failure the seed is printed and the schedule is shrunk (steps removed while the same oracle still fails) to a
 // short reproduction, printed as readable steps. Default: a fixed set of seeds; COOP_FUZZ_RUNS=N, COOP_FUZZ_SEED=s
-// (first seed), COOP_FUZZ_PLAYERS=1|2, COOP_FUZZ_KEEP=i,j (replay those steps), COOP_FUZZ_MUTANT=<name>,
+// (first seed), COOP_FUZZ_PLAYERS=1|2|3|4, COOP_FUZZ_KEEP=i,j (replay those steps), COOP_FUZZ_MUTANT=<name>,
 // COOP_FUZZ_STRICT=1 (known bugs fail), COOP_FUZZ_CROWD=1 (crowd runs), COOP_FUZZ_TRACE=1 (print a failure's run) for long
 // runs, replays and the self-check. See docs/fuzz.md.
 using System;
@@ -390,7 +390,7 @@ sealed class FuzzStep
 /// <summary>A run: the copies, the network, the schedule, and what the oracles saw.</summary>
 sealed class FuzzWorld
 {
-    public static readonly string[] Units = { "u-main", "u-amiri", "u-linzi" };
+    public static readonly string[] Units = { "u-main", "u-amiri", "u-linzi", "u-harrim", "u-valerie" };
     // crowds (round 20): ids and guids as long as the game's (a UniqueId is 36 characters, a blueprint or faction guid 32),
     // so the snapshot traffic budget is measured on messages of the real size
     public static string Uid(string tag, int n) { return tag + n.ToString("x" + (8 - tag.Length)) + "-0000-4000-8000-" + n.ToString("x12"); }
@@ -1004,6 +1004,12 @@ static class FuzzTest
             {
                 int bad = Campaign(1, 100, 0, null, true);
                 Check(bad == 0, "100 fixed seeds (1 and 2 players): every oracle holds (" + bad + " failing)");
+                // three and four joined players (each owns one character; cuts, rejoins, handoffs and loads among them)
+                foreach (int n in new[] { 3, 4 })
+                {
+                    bad = Campaign(1000 * n, 20, n, null, true);
+                    Check(bad == 0, "20 fixed seeds with " + n + " joined players: every oracle holds (" + bad + " failing)");
+                }
                 PrintCoverage();
                 // the fuzzer can fail: a planted bug (a relayed order runs twice) is caught and shrunk
                 int caught = 0; int shrunkTo = -1;
