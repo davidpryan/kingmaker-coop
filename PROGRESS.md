@@ -3,6 +3,18 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-06 — #351 step 2: the mod's "Coop sync" saves kept out of Steam Cloud (switch "cloudskip")
+
+New `src/Cloudskip.cs` (rule, game-free, `tests/CloudskipTest.cs`), `src/Game/GameBridge.Cloudskip.cs` (thin), hooks in
+`Main.InstallCloudskipHooks` (Safely): prefixes on `SteamSavesReplicator.RegisterSave(SaveInfo)`, `DeleteSave(SaveInfo)`
+and `PullUpdates()` skip a "Coop sync" save (name or file name as `CoopSaveRules`), and everything on a test copy
+(`CloudoffTestCopy`, from the cloudoff part). Switch `cloudskip` (opt-in list, both copies). Not run in the game. Not
+verified here: the type's namespace (guessed `Kingmaker.EntitySystem.Persistence`, fallback search by name), the
+parameter name (taken as `__0`), `PullUpdates()` signature. The hook list is NOT regenerated (needs the game's dlls):
+run `tools/regen.sh "<Managed>"` on the Mac; until then the `hookcheck` check "the hook list knows every hook" fails.
+Suite (offset 2000): 5382 ok, 2 failed (that check, and a pause check "a player's pause made during the loading pause"
+that this change does not touch).
+
 ## 2026-12-06 — game run A on 0.9.4: causes of the failures, bot and scenario fixes
 
 Run A (two copies, one Mac, TCP, bot-driven; results on branch `runs/runA-094`). Each failure was traced in the
