@@ -65,6 +65,8 @@ namespace KingmakerCoop
         /// <summary>The move intent of thread "motion" (#452): kind, destination, walk type, approach and speed as the
         /// motion block quantizes them, or the engaged unit (by its index in the new frame).</summary>
         public const ushort FMotion = 256;
+        /// <summary>Thread "facing" (#324 item 5): whether the host sent a standing unit's facing, and the byte.</summary>
+        public const ushort FFacing = 512;
         const byte NoMotion = 0xFF;
 
         // ---------------------------------------------------------------- comparing
@@ -129,6 +131,7 @@ namespace KingmakerCoop
             if (!SameBuffs(b, bh, c, ch)) m |= FBuffs;
             if (b.HasVelocity != c.HasVelocity || (c.HasVelocity && (b.VX != c.VX || b.VZ != c.VZ))) m |= FVelocity;
             if (!SameMotion(b.Motion, c.Motion)) m |= FMotion;
+            if (b.HasFacing != c.HasFacing || (c.HasFacing && b.Facing != c.Facing)) m |= FFacing;
             return m;
         }
 
@@ -152,6 +155,7 @@ namespace KingmakerCoop
                 if (u.HasBuffs) { w.Write((ushort)u.Buffs.Count); foreach (BuffSnapshot b in u.Buffs) { w.Write(b.Guid ?? ""); w.Write(b.SecondsLeft); } }
             }
             if ((mask & FVelocity) != 0) { w.Write(u.HasVelocity); if (u.HasVelocity) { w.Write(u.VX); w.Write(u.VZ); } }
+            if ((mask & FFacing) != 0) { w.Write(u.HasFacing); if (u.HasFacing) w.Write(u.Facing); }   // before motion, which may end the fields early
             if ((mask & FMotion) != 0)
             {
                 MotionIntent m = u.Motion;
@@ -181,6 +185,7 @@ namespace KingmakerCoop
                 if (u.HasBuffs) { int n = r.ReadUInt16(); for (int i = 0; i < n; i++) u.Buffs.Add(new BuffSnapshot { Guid = readText(), SecondsLeft = r.ReadSingle() }); }
             }
             if ((mask & FVelocity) != 0) { u.HasVelocity = r.ReadBoolean(); if (u.HasVelocity) { u.VX = r.ReadSingle(); u.VZ = r.ReadSingle(); } }
+            if ((mask & FFacing) != 0) { u.HasFacing = r.ReadBoolean(); u.Facing = u.HasFacing ? r.ReadByte() : (byte)0; }
             if ((mask & FMotion) != 0)
             {
                 byte k = r.ReadByte();
@@ -192,7 +197,7 @@ namespace KingmakerCoop
             }
         }
 
-        const ushort AllFields = FPos | FDamage | FLife | FBlueprint | FSide | FAttack | FBuffs | FVelocity | FMotion;
+        const ushort AllFields = FPos | FDamage | FLife | FBlueprint | FSide | FAttack | FBuffs | FVelocity | FMotion | FFacing;
 
         public static void WriteBody(BinaryWriter w, DeltaBody d)
         {
@@ -283,6 +288,7 @@ namespace KingmakerCoop
                 BlueprintGuid = b.BlueprintGuid, InCombat = b.InCombat, FactionGuid = b.FactionGuid,
                 HasAttackFactions = b.HasAttackFactions, AttackFactions = lists ? new List<string>(b.AttackFactions) : b.AttackFactions,
                 HasBuffs = b.HasBuffs, Buffs = b.Buffs, HasVelocity = b.HasVelocity, VX = b.VX, VZ = b.VZ, Motion = b.Motion,
+                HasFacing = b.HasFacing, Facing = b.Facing,
             };
         }
 
@@ -314,6 +320,7 @@ namespace KingmakerCoop
                 if ((m & FBuffs) != 0) { u.HasBuffs = v.HasBuffs; u.Buffs = v.Buffs; }
                 if ((m & FVelocity) != 0) { u.HasVelocity = v.HasVelocity; u.VX = v.VX; u.VZ = v.VZ; }
                 if ((m & FMotion) != 0) u.Motion = v.Motion;
+                if ((m & FFacing) != 0) { u.HasFacing = v.HasFacing; u.Facing = v.Facing; }
                 result.Add(u);
             }
             foreach (DeltaUnit du in d.Units) if (du.Slot == NewSlot) result.Add(du.Values);

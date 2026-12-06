@@ -362,6 +362,9 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - `UnityModManager.modEntries`, `ModEntry.Active`, `Info.Version`, `OnUpdate` behave as their source reads.
 - The save folder is `Application.persistentDataPath/Saved Games` and saves are `.zks` files.
 - The game starts Steam itself before or shortly after mods load.
+- (2026-12-06, "facing", #324 item 5) `UnitEntityData.Orientation` is a heading in degrees (the bot and the motion
+  part read it as one), and setting `DesiredOrientation` on a standing unit with no command makes the game turn it
+  there on its next unpaused ticks without a move. Neither has run; the "facing" scenario checks the second.
 
 ## Unknown
 

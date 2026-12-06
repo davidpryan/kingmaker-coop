@@ -1,0 +1,41 @@
+# Scenario: reports - the report-only switches that are on by default (rng, statehash, framecost, autonomy,
+#   saveasks) and the two that only change how often the state check reads (settle, quietsample): each says what it
+#   measured, on both copies, and none of them moves the copies apart.
+# features: rng, statehash, framecost, autonomy, saveasks, settle, quietsample
+# Needs: any save out of combat. Nothing is changed in the game; the scenario only reads the reports.
+#   Never run in the game (written 2026-12-06 for the "untested defaults" list, #54 NoScenarioYet).
+# Passing: every step PASS. "rng-check" finds a window measured here and one from the other side (both copies need
+#   the switch, set on below); "statehash-expect-same" on the joined copy finds every section in step; "perf" finds
+#   frames counted; "autonomy" answers on the joined copy (on the host it says it is not running, still "ok").
+#   saveasks has no action of its own: its counts are in the result file's METRICS lines (storyfix and saveask
+#   lines) and every "asked the host for the detail" log line names its cause; read them by eye.
+#   settle and quietsample act inside "expect-instep": a pass there with both switches on is all this scenario shows
+#   (a difference found only with them on or off needs the soak, docs/soak.md).
+H feature rng on
+C feature rng on
+H feature statehash on
+C feature statehash on
+H feature framecost on
+C feature framecost on
+H feature settle on
+C feature settle on
+H feature quietsample on
+C feature quietsample on
+H perf-reset
+C perf-reset
+wait 12
+retry 60 H rng-check
+retry 60 C rng-check
+H rng
+C rng
+H statehash-now
+retry 90 C statehash-expect-same
+H statehash-state
+C statehash-state
+H perf
+C perf
+C autonomy
+H autonomy
+expect-instep 30
+H log-unseen asked for a fresh save
+C log-unseen Co-op: save ask

@@ -3,6 +3,58 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-06 — game over shown to player 2 (issue #532, switch `showgameover`)
+
+On a party wipe a joined copy never showed game over: its own check is off (`AllowGameOverCheck`, no switch) and the
+host's screen reached it only as a notice ("your copy plays on by design"). Now the host decides and every copy shows
+it: a welcomed joined copy that hears a `gameover*` activity from the host calls `Player.GameOver(reason)` with the
+host's reason, once per game over (re-armed when the host leaves the screen). Rule `src/Showgameover.cs`, test
+`tests/ShowgameoverTest.cs`, game part `src/Game/GameBridge.Showgameover.cs` (called from `ActivityTick`), switch
+`showgameover` (client, on by default). The `other` end screen is not copied. `party-wipe` now also checks
+`C mode-check GameOver` and the new bot step `C game-over-shown`; it is in Game run B (HANDOFF).
+**Not run in the game**: `Player.GameOver` called from a joined copy, and what its ForImport save does there, are
+guesses (NOTES unchanged). Also fixed a stale Questclock test (it still expected `questclock` off by default).
+Tests: whole suite 5384 ok, 3 failed (two #54 scenario-name checks for showgameover, one stale Questclock check); fixed, those suites rerun: 181 ok, 0 failed.
+
+## 2026-12-06 — "facing": standing units face the host's way (#324 item 5)
+
+Issue #324's items 1 (ends: `buffends`; caster: `buffparams`) and 3 (`fizzlehost`) were already fixed; 2 (combat end)
+and 4 (negative levels) are measured and wait for game data; the rank part of item 1 waits for game data too (#517).
+Item 5 needed no game data: the snapshot never carried orientation, so a standing unit could face differently on the
+two copies (looks only; flanking is the host's).
+
+- `src/Facing.cs` (game-free): one byte per standing living unit (256 steps) in an optional tagged block at the very
+  end of a keyframe (after the keyframe number, so an older reader keeps its number) and the delta field
+  `Snapdelta.FFacing`. A joined copy turns a unit when host and here differ by more than 20 degrees in two snapshots
+  in a row, at most once a second per unit, never its own characters, a unit with a running order, one the motion
+  part follows, while paused, in turn-based combat or outside the normal mode.
+- `src/Game/GameBridge.Facing.cs`: the host reads `Orientation`; the joined copy sets `DesiredOrientation` (as the
+  motion part does to face a target). Bot action `facing [reset | need N | turn DEGREES]`; scenario
+  `tests/scenarios/facing.txt` (`scenarios: facing` on the Oleg's save).
+- Switch `facing` in the opt-in list (so on by default like the others since 2026-12-06), not must-match: the host
+  sends when on, a joined copy follows when on. No hook, no reflection lookup.
+
+Tests (cloud container, Mono from Ubuntu): new `FacingTest` (angles, keyframe and delta wire, follower rule, switch;
+two mutation twins, both caught), named suites Snapdelta, Motion, Bot; whole suite 5408 ok, 0 failed (before the bot action and scenario were added; BotTest and FacingTest rerun after them: 181 ok, 0 failed). A stub
+type-check of `src/Game` (`-d:COOP_STUBS`) compiles apart from the known Main/Steam references; the real build and
+coretypes need the game's dlls (owner's Mac). **Nothing here has run in the game.**
+
+## 2026-12-06 — scenarios for default-on switches without one, part 1 (#535)
+
+Three scenarios and two suites, written in the cloud, **none run in the game**:
+- `reports` (rng, statehash, framecost, autonomy, saveasks, settle, quietsample), `itemstate` (a charged item named
+  like "Wand"; the charge actions now answer `skip:` instead of `fail:` when the party has none), `portraits`.
+  BotTest's `NoScenarioYet` lost those seven names. saveasks has no action: its counts are read by eye.
+- `VisibleholdTest` and `PausedeathTest` (the rule files had no suite of their own).
+- HANDOFF: "Game run C" lists the new scenarios and eleven older ones that no run list named (prone, stealth,
+  confusion x3, script-roll, script-move-p2, mirror, cutscene, book-event, copy-scroll).
+Part 2 (same PR, own commit): scenarios `buffparams`, `roundsave` (Sleep and Hold Person by guessed names, as savebuff)
+and `script-lists` (scriptunits and hostlists counters only; nothing makes a script run). healthtrig waits for #527.
+Both names left `NoScenarioYet`; whole suite rerun, see the commit.
+
+Tests: whole suite 5394 ok, 0 failed (Mono from Ubuntu, installed with the standing permission). No game dlls: the
+real build was not run, the changed game line is a string only.
+
 ## 2026-12-06 — party screen checks driven by the bot (#446, #447; scenarios only, not run in the game)
 
 Game run A could not check #446/#447 without a person at the party screen; the bot already opens, toggles and confirms
@@ -15,6 +67,21 @@ host loads: refusal "not in a game"). AGENTS.md: standing OK to install Mono in 
 Partyask, Bot suites ok; whole suite 5360 ok, 0 failed (tools/test-quiet.sh, 597 s). Unverified in the game: the game part compiles only on the Mac, the
 action names and the scenarios' timings.
 
+## 2026-12-06 — link loss in a fight and a conversation, 3 and 4 joined players (#537)
+
+- New `tests/LinklossTest.cs` (host + 3-4 players over PartyHub, no ports): link cut with an order on the wire while the
+  host cannot save (fight), a newcomer cut while the host waits for a quiet moment (conversation), two cuts in one
+  frame with the returns in the other order, the pauser cut, all players cut. All hold except one bug, fixed:
+- **Bug (fake game):** a save due only for a newcomer's join (or urgent resync) was still made when the host could save
+  again, after that newcomer had left, and sent to every player in step, who all loaded it for nobody. `RequestHandoff`
+  now takes the player it is for; `DropPlayer` cancels a not-yet-started save asked for only by players who are gone
+  (`Session._handoffFor`). Travel and other requests keep their save.
+- Fuzzer: five character ids, 20 fixed seeds each at 3 and 4 players in the suite; 150 seeds each at 3 and 4 and 40 crowd
+  seeds each were run once and held every oracle. Observed, not changed: a player who joins from the menu during a
+  conversation makes the host save for everyone in step once it ends, even with a ready save (not link loss).
+- Scenarios `link-cut-fight` and `link-cut-dialog` (client `soak-drop`). **Not run in the game.** Host migration out of scope.
+- Ran: whole suite 5397 ok, 0 failed (before the scenario files; BotTest, BotpickTest, WiringTest, LinklossTest rerun
+  with them: 228 ok). No game dlls here: real build, coretypes, hook inventory not run; no hook changed.
 
 ## 2026-12-06 — game run A on 0.9.4: causes of the failures, bot and scenario fixes
 
