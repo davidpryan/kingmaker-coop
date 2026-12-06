@@ -182,9 +182,11 @@ static class FieldtripTest {
             world.AreaExists = false; world.Enemies = false; world.OnTrip = false;
             string[] r = run("trip-a\ninclude field-camp\n");
             var did = t1.Did.Concat(t2.Did).ToList();
-            // (#323: field-sell's two "always ... close-trade force" lines run after the skip too: 2 more passes)
-            Check(r[0].Contains("finished: 4 passed, 0 failed") && r.Any(l => l.StartsWith("SCENARIO field-camp-go: 2 passed, 0 failed") && l.Contains("skipped (no area enter point named like"))
+            // (#323: field-sell's two "always ... close-trade force" lines run after the skip too: 2 more passes; run A:
+            // field-dialog's end-dialog and two close-trade lines: 3 more)
+            Check(r[0].Contains("finished: 7 passed, 0 failed") && r.Any(l => l.StartsWith("SCENARIO field-camp-go: 2 passed, 0 failed") && l.Contains("skipped (no area enter point named like"))
                 && r.Any(l => l.StartsWith("SCENARIO field-sell: 2 passed, 0 failed") && l.Contains("(not on a field trip"))
+                && r.Any(l => l.StartsWith("SCENARIO field-dialog: 3 passed, 0 failed") && l.Contains("(not on a field trip"))
                 && r.Any(l => l.StartsWith("SCENARIO field-home: 0 passed, 0 failed") && l.Contains("(not on a field trip")) && !r.Any(l => l.StartsWith("FAIL")),
                 "area not found: where and the list pass, the rest of the way out and every part are SKIPped with the reason (" + r[0] + " || " + scenarios(r) + ")");
             Check(!did.Any(d => d.StartsWith("protect") || d.StartsWith("clear-enemies") || d.StartsWith("goto-area home") || d == "buy" || d.StartsWith("attack")), "and no part acted on the game");

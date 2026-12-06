@@ -42,7 +42,9 @@ time and writes what happened. Code: `src/Soak.cs` (game-free, tests in `tests/S
    `autotest/enable.txt`. Optional, for repeatable nights: in one copy, load the co-op save and save it by hand
    as "Coop soak Oleg" (the file name then contains `Coop_soak`; GUESS: the game names files after the save).
 2. Delete any `autotest/lag.txt` you do not want (it slows every later session too).
-3. Write `autotest/run.txt` (one line is enough; lines after it run first, as a normal script):
+3. Write `autotest/run.txt` with the soak line **first** (no run id before it: the soak's id is made from the file's
+   time; a soak line anywhere else fails as "cannot read script line"). One line is enough; lines after it run first,
+   as a normal script:
 
        soak: 480 seed 1 lag-every 30 disconnect-every 60
 

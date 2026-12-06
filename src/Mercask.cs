@@ -139,6 +139,18 @@ namespace KingmakerCoop
             return null;
         }
 
+        /// <summary>
+        /// The bot's "merc-turn [player name] [free]": the name may have spaces ("{client}" becomes "Client bot"); "any"
+        /// when none is given. Run A on 0.9.4: the action read w[1] alone, looked for "Client" and lost "free".
+        /// </summary>
+        public static string TurnName(string[] w, out bool free)
+        {
+            int n = w == null ? 0 : w.Length;
+            free = n > 1 && w[n - 1] == "free";
+            int last = free ? n - 2 : n - 1;
+            return last >= 1 ? string.Join(" ", w, 1, last) : "any";
+        }
+
         public static Dictionary<string, string> MakeTurn(int player, bool free)
         {
             return new Dictionary<string, string> { { PlayerField, player.ToString(CultureInfo.InvariantCulture) }, { FreeField, free ? "1" : "0" } };

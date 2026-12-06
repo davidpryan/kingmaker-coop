@@ -44,6 +44,9 @@ H confusion-state {victim}
 H protect all
 H spawn enemy near {victim} dist 5
 wait 3
+# Run A on 0.9.4: the host adds a spawned unit only on an unpaused tick; unpause before the spawn checks (#235).
+H unpause
+wait 1
 retry 20 C spawn-check
 retry 20 H spawn-check
 H ability-use {hosts} cf6c901fb7acc904e85c63b342e9c949 at {victim}
