@@ -586,6 +586,30 @@ static class BotTest
         Check(gaps.Count == 0, "#54: every feature switch (the opt-in diagnostics aside) is named by a scenario's '# features:' line or listed in BotTest.NoScenarioYet with the reason" + (gaps.Count > 0 ? "; neither: " + string.Join(", ", gaps.ToArray()) : ""));
         var stale = NoScenarioYet.Keys.Where(k => coveredBy.ContainsKey(k)).ToList();
         Check(stale.Count == 0, "#54: nothing in NoScenarioYet is covered by a scenario by now" + (stale.Count > 0 ? "; take out: " + string.Join(", ", stale.ToArray()) : ""));
+        // Run A on 0.9.4 (attack-agree): the host adds a spawned unit only on an unpaused tick, so a spawn-check before
+        // an "H unpause" can wait forever when a fight's auto-pause stopped the host. Between an "H spawn enemy" and the next
+        // spawn-check there is an "H unpause", unless the file says "# spawn-check-paused: <why>".
+        var pausedChecks = new List<string>();
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+        {
+            string[] lines = File.ReadAllLines(f).Select(l => l.Trim()).ToArray();
+            if (lines.Any(l => l.StartsWith("# spawn-check-paused:"))) continue;
+            bool spawned = false, unpaused = false;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string l = lines[i];
+                if (l.StartsWith("#")) continue;
+                string step = l.StartsWith("retry ") ? string.Join(" ", l.Split(' ').Skip(2).ToArray()) : l.StartsWith("always ") ? l.Substring(7) : l;
+                if (step.StartsWith("H spawn enemy")) { spawned = true; unpaused = false; }   // an enemy starts a fight and its auto-pause
+                else if (step == "H unpause") unpaused = true;
+                else if (step.Contains("spawn-check") && spawned)
+                {
+                    if (!unpaused) pausedChecks.Add(Path.GetFileNameWithoutExtension(f) + ":" + (i + 1));
+                    spawned = false;
+                }
+            }
+        }
+        Check(pausedChecks.Count == 0, "run A: every spawn-check after an 'H spawn enemy' comes after an 'H unpause' (or the file says '# spawn-check-paused: <why>')" + (pausedChecks.Count > 0 ? "; not: " + string.Join(", ", pausedChecks.ToArray()) : ""));
         // #305: party members are chosen by owner ("pick"), not by index: no scenario gives a member away by index, a
         // member a script gives away is given back ("always H assign {x} {x.owner}"), and no host order that refuses
         // another player's character ("down", "kill-enemy", "talk", ...) names a member by index.

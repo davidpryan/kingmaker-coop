@@ -255,7 +255,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 
 ## Suites without a rule file of the same name
 
-- `tests/BotTest.cs` (950 lines)
+- `tests/BotTest.cs` (974 lines)
 - `tests/FuzzTest.cs` (1028 lines)
 - `tests/LifeTest.cs` (1550 lines)
 - `tests/LoopbackTest.cs` (3750 lines)
