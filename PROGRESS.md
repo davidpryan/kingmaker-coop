@@ -19,6 +19,19 @@ Both names left `NoScenarioYet`; whole suite rerun, see the commit.
 Tests: whole suite 5394 ok, 0 failed (Mono from Ubuntu, installed with the standing permission). No game dlls: the
 real build was not run, the changed game line is a string only.
 
+## 2026-12-06 — party screen checks driven by the bot (#446, #447; scenarios only, not run in the game)
+
+Game run A could not check #446/#447 without a person at the party screen; the bot already opens, toggles and confirms
+the screen on both copies, so what was missing was assertions that do not read log lines. `src/Partyasktally.cs` counts
+what the party-ask path did (host took/refused/done sent; joined answer taken/refused/done applied; whole saves asked
+for); bot actions `party-ask-mark` and `party-ask-report <name[=N|>=N]> [why:<text>]` read it (GameBridge.Players.cs
+notes, GameBridge.BotParty.cs answers). `party-ask` now asserts from state; new `party-ask-save` (the confirm lands in
+the host's quicksave: held, taken late, same party, no save asked for) and `party-ask-out` (the confirm lands while the
+host loads: refusal "not in a game"). AGENTS.md: standing OK to install Mono in a cloud container. Tests: Partyasktally,
+Partyask, Bot suites ok; whole suite 5360 ok, 0 failed (tools/test-quiet.sh, 597 s). Unverified in the game: the game part compiles only on the Mac, the
+action names and the scenarios' timings.
+
+
 ## 2026-12-06 — game run A on 0.9.4: causes of the failures, bot and scenario fixes
 
 Run A (two copies, one Mac, TCP, bot-driven; results on branch `runs/runA-094`). Each failure was traced in the
@@ -68,6 +81,15 @@ in the game**; every scenario named above needs a rerun.
 ## 2026-12-06 — every opt-in switch on by default (owner's request)
 
 `O(...)` now starts `On = true` (`src/Session.cs`); 14 suites updated (11 assertions flipped to "on by default"; Crowd, Fuzz, Blackbox pin `snapdelta` off because they measure whole snapshots). `docs/generated/`, CONTEXT.md, HANDOFF.md, `docs/run-a.md` follow. Fake-game tests only; none of this ran in the game. Whole suite: see the commit.
+## 2026-12-06 — item digest cached by signature (frame cost, step 2)
+
+`ItemstateDigestKeys` (items.state, info.items.enchants) built groups, lists, sorted strings and per-item LINQ on every
+digest on both copies. It now makes one allocation-free pass that folds the item states and the extra enchantments into
+two signatures (`Flagsig.AddItemState`) and rebuilds the two texts only when a signature or the client's host list
+changed. Same texts as before when rebuilt (the old code moved to `ItemstateDigestBuild`). Ran: whole suite (game-free
+code untouched, so this only shows nothing else broke). **Not built against the game's dlls, not run in the game**;
+stacked on PR 525.
+
 ## 2026-12-06 — host itemstate watcher without allocation (frame cost, step 1)
 
 Run A (0.9.4) frame-cost lines: host avg 3.2 ms, worst 1.6 s in `bridge.itemstate` marked "collector ran", i.e. the
