@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-232 files, 76035 lines in `src/`.
+232 files, 76094 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -180,7 +180,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Hostlist.cs` | 180 | `src/Hostlist.cs` | 15 | Part of GameBridge: the "hostlist" part (issue #388, switch "hostlists", opt-in, both copies). See src/Hostlist.cs for the rule and why the list is not run on the joined copy. |
 | `src/Game/GameBridge.Ids.cs` | 216 |  | 50 | Part of GameBridge: the "ids" part. The same ids on every copy, where the game allows it. (a) Units the client makes for the host (summons, OnHostSummon). |
 | `src/Game/GameBridge.Inspect.cs` | 164 |  | 36 | Part of GameBridge: the "inspect" part (issue #384, switch "inspecthost", both copies). The rule and the wire format are Inspectwire in src/Inspectwire.cs (game-free). |
-| `src/Game/GameBridge.Itemstate.cs` | 542 |  | 58 | Part of GameBridge: the "itemstate" part. Game-facing code lives in src/Game/ and src/Main.cs. |
+| `src/Game/GameBridge.Itemstate.cs` | 601 |  | 58 | Part of GameBridge: the "itemstate" part. Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Itemuse.cs` | 87 | `src/Itemuse.cs` |  | Part of GameBridge: the "itemuse" part (issue #146). Game-facing code lives in src/Game/ and src/Main.cs. A joined player's "use" in the inventory window is cancelled on their copy and asked of the host (item.use). |
 | `src/Game/GameBridge.Killhost.cs` | 91 | `src/Killhost.cs` | 10, 25 | Part of GameBridge: the "killhost" part (issue #367, switch "killhost", on by default, joined copy only). The rule is Killhost in src/Killhost.cs (game-free). ContextActionKillTarget.RunAction (public override, no parameters; |
 | `src/Game/GameBridge.Kingdom.cs` | 222 |  | 24 | Part of GameBridge: the "kingdom" part. Game-facing code lives in src/Game/ and src/Main.cs. |

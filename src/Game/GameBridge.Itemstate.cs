@@ -264,12 +264,71 @@ namespace KingmakerCoop
         /// </summary>
         void ItemstateDigestKeys(Dictionary<string, string> d)
         {
+            // The digest is read every few seconds on each copy and nearly always finds the same items: the two values
+            // are made again only when the signature of what they read (states, extra enchantments, the host's list the
+            // client merges in) changed. The signature itself makes no strings for items with nothing to report.
+            long states, enchants;
+            ItemstateDigestSignature(out states, out enchants);
+            object host = Session != null && Session.Mode == SessionMode.Client ? _itemstateHost : null;
+            if (_itemstateDigestStates != states || _itemstateDigestEnchants != enchants || !ReferenceEquals(_itemstateDigestHost, host) || _itemstateDigestState == null)
+            {
+                ItemstateDigestBuild(out _itemstateDigestState, out _itemstateDigestEnchantText);
+                _itemstateDigestStates = states; _itemstateDigestEnchants = enchants; _itemstateDigestHost = host;
+            }
+            d["items.state"] = _itemstateDigestState;
+            d["info.items.enchants"] = _itemstateDigestEnchantText;
+        }
+
+        long _itemstateDigestStates, _itemstateDigestEnchants;
+        object _itemstateDigestHost;
+        string _itemstateDigestState, _itemstateDigestEnchantText;
+
+        /// <summary>One pass over the party inventory and the stash: the item-state signature and the signature of the enchantments that are not the blueprint's.</summary>
+        void ItemstateDigestSignature(out long states, out long enchants)
+        {
+            var stateSum = new Sigsum(); var enchantSum = new Sigsum();
+            Dictionary<ItemSlot, string> slotNames = null;
+            Player player = Game.Instance.Player;
+            ItemstateDigestSignatureOf(ref stateSum, ref enchantSum, player.Inventory, ref slotNames, false);
+            if (player.SharedStash != null) ItemstateDigestSignatureOf(ref stateSum, ref enchantSum, player.SharedStash, ref slotNames, true);
+            states = stateSum.Value; enchants = enchantSum.Value;
+        }
+
+        void ItemstateDigestSignatureOf(ref Sigsum stateSum, ref Sigsum enchantSum, ItemsCollection c, ref Dictionary<ItemSlot, string> slotNames, bool stash)
+        {
+            foreach (ItemEntity item in c.Items)
+            {
+                if (item == null || item.Blueprint == null) continue;
+                bool isDefault = ItemstateIsDefault(item);
+                bool anyEnchant = false;
+                foreach (var e in item.Enchantments)
+                    if (e != null && e.Blueprint != null && !item.Blueprint.Enchantments.Contains(e.Blueprint)) { anyEnchant = true; break; }
+                if (isDefault && !anyEnchant) continue;
+                string place = "stash";
+                if (!stash)
+                {
+                    if (slotNames == null) slotNames = new Dictionary<ItemSlot, string>();
+                    place = ItemstatePlace(item, slotNames);
+                    if (place == null) continue;
+                }
+                string guid = item.Blueprint.AssetGuid;
+                if (!isDefault) Flagsig.AddItemState(ref stateSum, place, guid, ItemstateOf(item));
+                if (anyEnchant)
+                    foreach (var e in item.Enchantments)
+                        if (e != null && e.Blueprint != null && !item.Blueprint.Enchantments.Contains(e.Blueprint))
+                            Flagsig.AddItemState(ref enchantSum, place, guid, CtEnchantGuid(e));
+            }
+        }
+
+        /// <summary>The full texts of items.state and info.items.enchants (what the digest held before the signature).</summary>
+        void ItemstateDigestBuild(out string stateText, out string enchantText)
+        {
             Dictionary<string, List<ItemEntity>> groups = ItemstateGroups();
             Dictionary<string, List<string>> lists = ItemstateLists(groups);
             if (Session != null && Session.Mode == SessionMode.Client && _itemstateHost != null)
                 foreach (var kv in _itemstateHost)   // items this game has no blueprint for (DLC): count as matching, as items.* do
                     if (!lists.ContainsKey(kv.Key) && ResourcesLibrary.TryGetBlueprint<BlueprintItem>(ItemstateGuid(kv.Key)) == null) lists[kv.Key] = kv.Value;
-            d["items.state"] = ItemstateHash(lists);
+            stateText = ItemstateHash(lists);
 
             var enchants = new List<string>();
             foreach (var kv in groups)
@@ -280,7 +339,7 @@ namespace KingmakerCoop
                     if (extra.Length > 0) enchants.Add(kv.Key + "=" + string.Join("+", extra));
                 }
             enchants.Sort(StringComparer.Ordinal);
-            d["info.items.enchants"] = enchants.Count.ToString(CultureInfo.InvariantCulture) + ":" + Fingerprint(enchants);
+            enchantText = enchants.Count.ToString(CultureInfo.InvariantCulture) + ":" + Fingerprint(enchants);
         }
 
         /// <summary>Host: the list as a game message.</summary>
