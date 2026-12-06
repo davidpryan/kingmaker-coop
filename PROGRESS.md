@@ -3,6 +3,18 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-06 — host itemstate watcher without allocation (frame cost, step 1)
+
+Run A (0.9.4) frame-cost lines: host avg 3.2 ms, worst 1.6 s in `bridge.itemstate` marked "collector ran", i.e. the
+garbage collector hit while the once-a-second item scan was allocating. `ItemstateTick` (host) built groups, lists,
+text and a hash every second just to compare it with the last one. It now makes a 64-bit change signature
+(`Flagsig.AddItemState`, `ItemstateSignature`) that makes no text for items in their default state and builds the
+full list only when the signature changed or on resend/ask. Same changes trigger a send as before (same triples).
+Ran: `tools/test-quiet.sh` whole suite, 5347 ok, 0 failed (new checks in `FlagsigTest`: order, what matters, no
+allocation). **Not built against the game's dlls and not run in the game** (no game here): `GameBridge.Itemstate.cs`
+needs the Mac build and a soak to show `bridge.itemstate` falling. Next: `session.digest` (`ItemstateDigestKeys`
+also builds groups and per-item enchant LINQ), `session.messages` save-chunk copies, `bridge.notices`.
+
 ## 2026-12-06 — game-run summary script (`tools/gamerun.sh`)
 
 No game code changed. `tools/gamerun.sh summary|start|collect`: condenses a two-copy run's `result-<id>.txt` (and

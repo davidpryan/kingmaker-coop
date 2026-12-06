@@ -126,6 +126,16 @@ static class FlagsigTest {
         Check(before != after && Flagsig.OfCounts(items) == before && Flagsig.OfCounts(two) != before, "count signature: a changed stack changes it, also when the total does not");
         var s1 = new Sigsum(); s1.Add(1, 2); s1.Add(3, 4); var s2 = new Sigsum(); s2.Add(3, 4); s2.Add(1, 2); var s3 = new Sigsum(); s3.Add(1, 4); s3.Add(3, 2);
         Check(s1.Value == s2.Value && s1.Value != s3.Value && new Sigsum().Value != 0, "pair sums: order does not matter, which value belongs to what does");
+        // item states (host itemstate watcher): order free, and place, blueprint and state each matter
+        Func<string[][], long> itemSig = list => { var s = new Sigsum(); foreach (var t in list) Flagsig.AddItemState(ref s, t[0], t[1], t[2]); return s.Value; };
+        long i1 = itemSig(new[] { new[] { "inv", "g1", "c=2" }, new[] { "stash", "g2", "id=1" } });
+        Check(i1 == itemSig(new[] { new[] { "stash", "g2", "id=1" }, new[] { "inv", "g1", "c=2" } }), "item signature: order does not matter");
+        Check(i1 != itemSig(new[] { new[] { "stash", "g1", "c=2" }, new[] { "stash", "g2", "id=1" } }) && i1 != itemSig(new[] { new[] { "inv", "g2", "c=2" }, new[] { "stash", "g1", "id=1" } })
+            && i1 != itemSig(new[] { new[] { "inv", "g1", "c=1" }, new[] { "stash", "g2", "id=1" } }) && i1 != itemSig(new[] { new[] { "inv", "g1", "c=2" } }),
+            "item signature: place, blueprint, state and the number of items each change it");
+        long heap0 = GC.GetTotalMemory(true); long junk = 0;
+        for (int k = 0; k < 10000; k++) { var s = new Sigsum(); Flagsig.AddItemState(ref s, "inv", "g1", "c=2"); junk += s.Value; }
+        Check(GC.GetTotalMemory(false) - heap0 < 64 * 1024, "item signature: no allocation per item (" + (GC.GetTotalMemory(false) - heap0) + " bytes for 10000, " + (junk & 1) + ")");
         long sink = Flagsig.OfText(a) ^ Flagsig.OfCounts(items);
         long b0 = Allocated();
         for (int i = 0; i < 200; i++) sink ^= Flagsig.OfText(a) ^ Flagsig.OfCounts(items);
