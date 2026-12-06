@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-231 files, 75863 lines in `src/`.
+231 files, 75883 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -103,7 +103,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Storybox.cs` | 133 | `tests/StoryboxTest.cs` | `src/Game/GameBridge.Storybox.cs` | Issue #375, free of game types: story message boxes are answered by the host. Some story choices are a yes/no message box, not a conversation: the game actions ShowDialogBox (OnAccept / OnCancel), ShowMessageBox (OnClose) and, with kingdom... |
 | `src/Storyfix.cs` | 467 | `tests/StoryfixTest.cs` | `src/Game/GameBridge.Storyfix.cs` | Story keys the joined copy corrects in place from the host's detail, beyond chapter, flags, hours, kingdom and quests (GameBridge.Repair.cs): who is in the party (story.party), who is in the roster (story.roster) and character levels (story... |
 | `src/Tbhost.cs` | 93 | `tests/TbhostTest.cs` | `src/Game/GameBridge.Tbhost.cs` | Issue #379 (switch "tbhost", default on): the host's turn-based setting wins on a joined copy. Game-free rules. |
-| `src/TestBot.cs` | 1460 |  |  | Plays a scripted test through two running copies of the game, so nobody has to click through it. It does nothing unless the folder Mods/KingmakerCoop/autotest contains a file named enable.txt. |
+| `src/TestBot.cs` | 1473 |  |  | Plays a scripted test through two running copies of the game, so nobody has to click through it. It does nothing unless the folder Mods/KingmakerCoop/autotest contains a file named enable.txt. |
 | `src/Unitlist.cs` | 114 | `tests/UnitlistTest.cs` |  | "The host sends a list of unit ids" (game-free; #266 prone, and meant for #216 stealth too). The host passes the ids (host ids, as HostId(unit) gives them) of the units that have some state, with its area; |
 | `src/Visiblehold.cs` | 85 |  |  | "Hold the visible effect until the host decides" (switch "visiblehold"), game-free part. |
 | `src/Weather.cs` | 103 | `tests/WeatherTest.cs` | `src/Game/GameBridge.Weather.cs` | Thread "weather" (issue #213), free of game types. The game rolls its weather on each copy from the shared random stream when the game clock passes a "next change" time, so after the first change the copies differ. |
@@ -138,7 +138,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.BotSaves.cs` | 240 |  | 29 | Part of GameBridge: the test bot's save paths (#354 F, #331 items 1 and 3). Game-facing code lives in src/Game/ and src/Main.cs; the rules are in src/Savepaths.cs (game-free, with tests). |
 | `src/Game/GameBridge.Botcleanup.cs` | 174 | `src/Botcleanup.cs` | 35 | Part of GameBridge: the "botcleanup" part (issue #427). Test bot only; nothing here runs for players. |
 | `src/Game/GameBridge.Botfill.cs` | 161 |  | 33 | Part of GameBridge: the "botfill" part (issue #142). Test bot only; nothing here runs for players. |
-| `src/Game/GameBridge.Botgive.cs` | 391 |  | 58 | Part of GameBridge: the "botgive" part (issues #144 and #145, and trap finding for the field trips). Test bot only; nothing here runs for players, sends a message or installs a hook. |
+| `src/Game/GameBridge.Botgive.cs` | 397 |  | 59 | Part of GameBridge: the "botgive" part (issues #144 and #145, and trap finding for the field trips). Test bot only; nothing here runs for players, sends a message or installs a hook. |
 | `src/Game/GameBridge.Bothswitch.cs` | 23 |  |  | Part of GameBridge: the "bothswitch" part (#394). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Botpick.cs` | 193 | `src/Botpick.cs` | 35 | Part of GameBridge: the "botpick" part. Test bot only; nothing here runs for players. `spawn vendor` takes the first vendor blueprint by name, and the one a run in the game got (a book peddler) did not stay on the host (#179). |
 | `src/Game/GameBridge.Botscene.cs` | 659 |  | 80 | Part of GameBridge: the "botscene" part (area D of #354: story scenes; issues #307, #308, #314). Test bot only; nothing here runs for players, sends a message or installs a hook. Rules: src/Scenepick.cs. |
@@ -251,11 +251,11 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Vendorprice.cs` | 253 |  | 52 | Part of GameBridge: the "vendorprice" part. Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Weather.cs` | 154 | `src/Weather.cs` | 30 | Part of GameBridge: the "weather" part (issue #213). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Whopaused.cs` | 36 |  |  | Part of GameBridge: the "whopaused" part (issue #35, the naming part). Game-facing code lives in src/Game/ and src/Main.cs. |
-| `src/Game/GameBridge.cs` | 4325 |  | 583, 1585, 2763, 4176 | The only file that talks to Pathfinder: Kingmaker's own code. If the mod fails to compile against your game version, the fixes belong here (see "API notes" in the README). |
+| `src/Game/GameBridge.cs` | 4326 |  | 583, 1585, 2763, 4177 | The only file that talks to Pathfinder: Kingmaker's own code. If the mod fails to compile against your game version, the fixes belong here (see "API notes" in the README). |
 
 ## Suites without a rule file of the same name
 
-- `tests/BotTest.cs` (1014 lines)
+- `tests/BotTest.cs` (1027 lines)
 - `tests/FuzzTest.cs` (1028 lines)
 - `tests/LifeTest.cs` (1550 lines)
 - `tests/LoopbackTest.cs` (3750 lines)

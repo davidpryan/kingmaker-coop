@@ -650,6 +650,19 @@ static class BotTest
             }
         }
         Check(pausedChecks.Count == 0, "run A: every spawn-check after an 'H spawn enemy' comes after an 'H unpause' (or the file says '# spawn-check-paused: <why>')" + (pausedChecks.Count > 0 ? "; not: " + string.Join(", ", pausedChecks.ToArray()) : ""));
+        // Run A on 0.9.4 (dialog-check-decide left a trade window open, so quest-deadline could not start): a scenario
+        // that talks or answers closes the trade window at its end, whatever happened ("always H close-trade").
+        var openTrade = new List<string>();
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+        {
+            string[] steps = File.ReadAllLines(f).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("#"))
+                .Select(l => l.StartsWith("retry ") ? string.Join(" ", l.Split(' ').Skip(2).ToArray()) : l).ToArray();
+            bool talks = steps.Any(l => { string[] w = l.Split(' '); return w.Length > 1 && (w[0] == "H" || w[0] == "C") && (w[1] == "talk" || w[1] == "answer"); });
+            if (talks && !steps.Any(l => l == "always H close-trade")) openTrade.Add(Path.GetFileNameWithoutExtension(f));
+        }
+        Check(openTrade.Count == 0, "run A: every scenario that talks or answers ends with 'always H close-trade'" + (openTrade.Count > 0 ? "; not: " + string.Join(", ", openTrade.ToArray()) : ""));
+        Check(TestBot.SeekPick(new[] { int.MaxValue, 3, 1, 1 }) == 2 && TestBot.SeekPick(new[] { int.MaxValue, int.MaxValue }) == -1 && TestBot.SeekPick(new int[0]) == -1 && TestBot.SeekPick(new[] { 0 }) == 0,
+            "run A: 'answer seek' takes the nearest answer, and none (skip) when no answer leads there, not answer 0");
         // #305: party members are chosen by owner ("pick"), not by index: no scenario gives a member away by index, a
         // member a script gives away is given back ("always H assign {x} {x.owner}"), and no host order that refuses
         // another player's character ("down", "kill-enemy", "talk", ...) names a member by index.

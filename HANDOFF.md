@@ -34,7 +34,7 @@ left. Switch the bot off (`enable.off`) at the end.
 **Game run B** (needs later saves, see `docs/PLAN.md` section 3, save library): `castfix`, `spellprep`,
 `spellprep-metamagic` (with `spellprepfix`), `spellcast-converted`, `spellcast-variant`, `camp-ask`, `camp-ambush`,
 `map-travel`, `map-hop`, `map-encounter`, then one of `kingdom-screen`/`kingdom-view`/`kingdom` per session (last;
-`H backup-load beforekingdom` to go back), `party-wipe` last of all.
+`H backup-load beforekingdom older` to go back from a later session), `party-wipe` last of all.
 
 ## Open work, by kind (snapshot; list issues fresh)
 

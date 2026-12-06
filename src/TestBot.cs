@@ -1263,6 +1263,19 @@ namespace KingmakerCoop
             return text;
         }
 
+        /// <summary>
+        /// "answer seek &lt;what&gt;": the answer whose way to &lt;what&gt; is shortest (distances per answer, int.MaxValue for
+        /// none), the first of equals; -1 when no answer leads there. Run A on 0.9.4 (dialog-check-decide): with no way to a
+        /// check the game part still chose answer 0, which here opened the trade window and ended the conversation.
+        /// </summary>
+        public static int SeekPick(IList<int> distances)
+        {
+            int best = int.MaxValue, pick = -1;
+            for (int n = 0; distances != null && n < distances.Count; n++)
+                if (distances[n] < best) { best = distances[n]; pick = n; }
+            return pick;
+        }
+
         /// <summary>The built-in lines win; a folder copy is used only when nothing is built in. differs: a folder copy
         /// exists beside a built-in one and is not the same text (trailing spaces and line ends ignored).</summary>
         public static string[] PickScenario(string[] builtIn, string[] copy, out bool differs)

@@ -3287,13 +3287,14 @@ namespace KingmakerCoop
                 if (w.Length > 2 && w[1] == "seek")
                 {
                     // The answer from which a skill check ("check"), a vendor ("trade") or a fight ("fight") is nearest.
-                    int best = int.MaxValue; pick = 0;
+                    var dists = new List<int>();
                     for (int n = 0; n < answers.Count; n++)
                     {
                         string found;
-                        int dist = DialogDistance(answers[n], w[2], true, out found);
-                        if (dist < best) { best = dist; pick = n; }
+                        dists.Add(DialogDistance(answers[n], w[2], true, out found));
                     }
+                    pick = TestBot.SeekPick(dists);   // run A: none leads there -> skip, not answer 0
+                    if (pick < 0) return "skip: no answer here leads to a " + w[2] + " (" + answers.Count + " offered in '" + d.Dialog.name + "')";
                 }
 #endif
                 var chosen = answers.Count == 0 ? BlueprintRoot.Instance.Dialog.ContinueAnswer : answers[Math.Min(pick, answers.Count - 1)];
