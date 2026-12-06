@@ -7,7 +7,7 @@ default, `O(...)` entries are the former opt-ins: also on by default since 2026-
 ran in the game), but safe mode and `OptIn` still treat them separately. "both copies" = `.MustMatch()` (join is refused when they differ).
 "where" says which copy the switch acts on. Which hooks a switch owns: `docs/generated/game-members.md`.
 
-123 switches: 81 plain, 42 former opt-in (all on by default now), 15 must match on both copies.
+124 switches: 81 plain, 43 former opt-in (all on by default now), 15 must match on both copies.
 
 | switch | opt-in | both copies | where | title | what it does |
 |---|---|---|---|---|---|
@@ -100,6 +100,7 @@ ran in the game), but safe mode and `OptIn` still treat them separately. "both c
 | `confusionhost` | yes | yes | both | Host rolls confusion rounds | a confused character's round (act normally, do nothing, hurt itself, attack the nearest) is rolled by the host's game alone and sent; a joined copy rolls none of its own, so player 2 may give orders exactly in the host's act-normally rounds, and in the other rounds every order the game gives the... |
 | `pithost` | yes | yes | both | Host rolls pit saves and climbs | a pit spell's Reflex save and the climb out of the pit are rolled by the host's game alone and sent; a joined copy waits up to 30 s for the host's save and climbs out only when the host's creature did, so the same creatures are in the pit on every copy; needs it on on both copies; off: each copy... |
 | `cloudskip` | yes |  | both | Keep co-op saves out of Steam Cloud | the game's own Steam Cloud copy of saves does not upload or delete the mod's "Coop sync" handoff saves, so a nearly full cloud does not lose old real saves to make room for them; your own saves are left to the game; off: the game uploads them like any save |
+| `lobbysearch` | yes |  | client | Find the host's new public lobby by a search | when the host's Steam lobby was re-created and your reconnect cannot read the host's presence (you are not its Steam friend), your copy searches public lobbies for the host's id and joins the lobby found, so you come back without a new join code; friends-only lobbies are not found by a search (fr... |
 | `hostlists` | yes |  | both | Results of the host's skill-check objects and traps | map objects that a script hid or showed on the host are hidden or shown on your copy too; when the host's skill-check object or trap ran actions that only its save can bring (units appearing, a cutscene, a teleport), your copy asks for the host's save at the next quiet moment; needs it on on both... |
 | `scriptrolls` | yes |  | both | Host rolls scripted checks and random picks | skill checks and random picks that level scripts and cutscenes make outside conversations (RollSkillCheck, RollPartySkillCheck, RandomAction, RandomPartyUnit) are rolled by the host's game and sent on the host decision channel; your copy uses the host's result for the same run of the same element... |
 | `mirrorhost` | yes | yes | both | Mirror Image images from the host | your copy never uses up a Mirror Image image itself; the host sends which images each unit has left and your copy removes the others (images your copy never had cannot be added); off: each copy picks its own image on every attack and the images differ; never run in the game yet |

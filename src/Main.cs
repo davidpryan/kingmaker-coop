@@ -1750,7 +1750,7 @@ namespace KingmakerCoop
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Join(Session session, string name, ulong lobby)
         {
-            _rejoin = new P2PRejoin(NewBackend, FriendLobby, Main.ModTag, GameBridge.ModVersionText ?? "", lobby) { Log = RejoinLog, SearchLobby = SearchLobby };   // #327
+            _rejoin = new P2PRejoin(NewBackend, FriendLobby, Main.ModTag, GameBridge.ModVersionText ?? "", lobby) { Log = RejoinLog, SearchLobby = SearchLobby, SearchEnabled = LobbySearchOn };   // #327
             ITransport first = _rejoin.First();
             try { session.PlayerKey = SteamBackend.MyKey(); } catch (Exception) { }
             session.Join(first, name, "Joining through Steam...", Reconnect, "the Steam lobby " + lobby);
@@ -1764,6 +1764,8 @@ namespace KingmakerCoop
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         static ulong SearchLobby(ulong host, string modTag) { return SteamBackend.LobbyOfHost(host, modTag); }
+
+        static bool LobbySearchOn() { return FeatureSwitches.On(FeatureSwitches.LobbySearch); }
 
         static void RejoinLog(string line) { Main.Bridge.Log(line); }
 
