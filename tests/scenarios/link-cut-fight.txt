@@ -1,0 +1,44 @@
+# Scenario: link-cut-fight - the client's connection closes in the middle of a fight, without a goodbye, as a network
+#   failure would; the client reconnects by itself, gets its character back, and the fight goes on in step.
+# features: refusals, clog, summonids, enternow
+# Needs: any save where the party stands in an area in the normal mode (the Oleg's Trading Post save does), and both
+#   copies' test bots running. The enemy is the game's test enemy as in spawn-fight (if the game names none, spawn
+#   answers "skip: ..." and the rest is SKIPped, not failed).
+#   Two copies only: the three-or-more-players side is covered game-free (tests/LinklossTest.cs, the fuzzer).
+# Passing: every step PASS. The host's players go to 1 and come back (soak-drop waits until the client is joined and
+#   in the game again); the host's log says the client left (the connection closed) and, later, is back; the client's
+#   move order is accepted after the return (the host took the character back while the link was down and gave it
+#   again); the enemy killed while the client was away is dead on the client after it returns (state check in step).
+#   A step failing with "no conversation"/"no enemy" is the save, not the mod. Nothing here ran in the game yet.
+H pick mine 0
+H assign {mine} C
+H pick hosts 2|any owned H
+wait 2
+H unpause
+wait 2
+H spawn enemy near {mine} dist 8
+wait 3
+C enter-stats
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+expect-same state
+C attack {mine}
+wait 3
+C soak-drop
+H kill-enemy {hosts} if-any
+wait 4
+expect-instep 45
+C move {mine} 2 0
+wait 5
+expect-instep 30
+C attack-dead {mine}
+wait 3
+C refused
+H cleanup fight
+H rest
+wait 4
+expect-instep 30
+always H assign {mine} {mine.owner}
+always H cleanup

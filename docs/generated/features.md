@@ -7,7 +7,7 @@ default, `O(...)` entries are the former opt-ins: also on by default since 2026-
 ran in the game), but safe mode and `OptIn` still treat them separately. "both copies" = `.MustMatch()` (join is refused when they differ).
 "where" says which copy the switch acts on. Which hooks a switch owns: `docs/generated/game-members.md`.
 
-123 switches: 82 plain, 41 former opt-in (all on by default now), 15 must match on both copies.
+124 switches: 82 plain, 42 former opt-in (all on by default now), 15 must match on both copies.
 
 | switch | opt-in | both copies | where | title | what it does |
 |---|---|---|---|---|---|
@@ -133,4 +133,5 @@ ran in the game), but safe mode and `OptIn` still treat them separately. "both c
 | `areafollow` | yes | yes | both | Lingering area spells follow the host | the host sends every 0.25-1 s which lingering area spells (Grease, Web, Stinking Cloud, pits, enemy auras) it has and who stands in each; on your copy a creature is inside an area exactly when it is inside on the host, so the area's effects run for the same creatures (the saves and buffs themselv... |
 | `mercask` | yes | yes | both | Player 2 makes their own mercenary | when a joined player chose the conversation answer that hires a mercenary, the character window opens on that player's copy instead of the host's; its finished choices (the same plan a level-up sends, plus the look and birthday) go to the host, which checks the gold, makes the character the way t... |
 | `fizzlehost` | yes | yes | both | Lost spells from the host | a spell the host's game loses to a failed concentration check (damage while casting, casting while entangled or grappled) is lost on your copy too, with the game's interrupt effect, and your combat log gets the host's concentration roll; your copy rolls no concentration checks of its own; needs i... |
+| `facing` | yes |  | both | Standing units face the host's way | the host sends which way each standing unit faces; your copy turns an enemy, neutral, summon or another player's character that stands here too to the host's facing when the two have differed by more than 20 degrees in two corrections in a row (at most once a second per unit; never your own chara... |
 | `rng` | yes |  | both | RNG diagnostics (report only) | counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured |

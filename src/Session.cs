@@ -1848,7 +1848,7 @@ namespace KingmakerCoop
                 }
                 else
                 {
-                    RequestHandoff(player.Name + " joined");
+                    RequestHandoff(player.Name + " joined", player.Id);
                     _newcomerWaiting = true;
                     _joining.Add(player.Id);
                     _game.Log(player.Name + " joined");
@@ -1973,7 +1973,7 @@ namespace KingmakerCoop
 #endif
                     if (m.Text != FreshSaveAsk && TrySendReadySave(player.Name, player.Id, "asked for a save")) break;
                     if (m.Text == FreshSaveAsk) _game.Log("Co-op: " + player.Name + " asked for a freshly made save (not the one kept ready)");
-                    RequestHandoff(player.Name + " asked to resync");
+                    RequestHandoff(player.Name + " asked to resync", player.Id);
                     if (m.Urgent) { _newcomerWaiting = true; _needSave.Add(player.Id); }   // cannot play on: an existing save of this session beats waiting for a fight to end
                     break;
                 }
@@ -4515,14 +4515,22 @@ namespace KingmakerCoop
         }
         double _handoffRefusedSince = -1;
 
-        public void RequestHandoff(string reason)
+        /// <summary>Host: who a save that is due but not yet started is for. A player id is added when only that player's
+        /// join or resync asked for it; any other request (travel, a story change, ...) sets _handoffForAll. When the
+        /// last player named leaves before the save starts and nothing else asked for it, the request is cancelled
+        /// (DropPlayer): the others are in step and would otherwise load a save made for nobody.</summary>
+        readonly HashSet<int> _handoffFor = new HashSet<int>();
+        bool _handoffForAll;
+
+        public void RequestHandoff(string reason, int forPlayer = 0)
         {
             _blockLogged = false;
             if (Mode != SessionMode.Host || !AutoSendSaves || _connToPlayer.Count == 0) return;
             if (_turnEnd != TurnEndStep.Idle) return;   // #396: the hand-over save is the last one
             _handoffReason = reason;
             if (_handoff == Handoff.Saving) return;
-            if (_handoff == Handoff.Idle) _handoffRefusedSince = -1;   // #233: a fresh request, not yet refused
+            if (_handoff == Handoff.Idle) { _handoffRefusedSince = -1; _handoffFor.Clear(); _handoffForAll = false; }   // #233: a fresh request, not yet refused
+            if (forPlayer > 0) _handoffFor.Add(forPlayer); else _handoffForAll = true;
             _handoff = Handoff.Settling;
             _handoffTimer = 0;
         }
@@ -5937,6 +5945,12 @@ namespace KingmakerCoop
             }
             PlayerInfo heir = identity != null && everHeard ? SameCopyBackAlready(identity, lastHeard) : null;
             _awaitingReady.Remove(gone.Id);   // do not hold the next save for someone who is not there
+            if (_handoff == Handoff.Settling && !_handoffForAll && !_travelDue && _handoffFor.Remove(gone.Id) && _handoffFor.Count == 0 && _saveQueue.Count == 0)
+            {
+                // the save was due only for this player's join or resync and has not started: nobody is waiting for it
+                _handoff = Handoff.Idle; _newcomerWaiting = false; _blockedFor = 0; _handoffRefusedSince = -1; _blockLogged = false;
+                _game.Log("Co-op: " + gone.Name + " left before the save due for them was made; no save is made");
+            }
             _needSave.Remove(gone.Id);
             _joining.Remove(gone.Id); _reportedPhase.Remove(gone.Id); _playerArea.Remove(gone.Id); _saveDelivered.Remove(gone.Id);
             _sendWatch.Remove(gone.Id); _sendSentAt.Remove(gone.Id); _sendStartFor.Remove(gone.Id);
@@ -9758,6 +9772,7 @@ namespace KingmakerCoop
         public const string SummonOwner = "summonowner";
         /// <summary>Thread "fizzle" (#324 item 3): a spell lost to a failed concentration check on the host is lost on every copy. Opt-in, both copies.</summary>
         public const string FizzleHost = "fizzlehost";
+        public const string FacingHost = "facing";
         /// <summary>Design #436 step 6 (#378, the owner's decision): the host fights with a player's characters while that player is in a window, the menu or alt-tabbed.</summary>
         public const string OwnerAway = "owneraway";
         /// <summary>Design #436 steps 3-5: orders the game gives a party member it took over (confusion, charm, fear) and script or cutscene orders are the host's. Opt-in, both copies.</summary>
@@ -9905,6 +9920,7 @@ namespace KingmakerCoop
             O(AreaFollow, "Lingering area spells follow the host", "both", "the host sends every 0.25-1 s which lingering area spells (Grease, Web, Stinking Cloud, pits, enemy auras) it has and who stands in each; on your copy a creature is inside an area exactly when it is inside on the host, so the area's effects run for the same creatures (the saves and buffs themselves stay with savebuffhost and roundsavehost); an area your copy has and the host does not (a cast interrupted on the host) keeps everyone out and is ended after 3 s; an area the host has and your copy does not is logged and its look is shown on the ground, without its effects; needs it on on both copies; off: each copy decides who is inside from its own positions; never run in the game yet").MustMatch(),
             O(MercAsk, "Player 2 makes their own mercenary", "both", "when a joined player chose the conversation answer that hires a mercenary, the character window opens on that player's copy instead of the host's; its finished choices (the same plan a level-up sends, plus the look and birthday) go to the host, which checks the gold, makes the character the way the game makes imported companions, pays, hands it to that player and sends its save; a refusal (not enough gold, combat, the host's own character window open) changes nothing and says why; off: only the host makes mercenaries, as before; never run in the game yet").MustMatch(),
             O(FizzleHost, "Lost spells from the host", "both", "a spell the host's game loses to a failed concentration check (damage while casting, casting while entangled or grappled) is lost on your copy too, with the game's interrupt effect, and your combat log gets the host's concentration roll; your copy rolls no concentration checks of its own; needs it on on both copies; off: each copy rolls its own difficult-casting check and a spell lost on the host still goes off on yours; never run in the game yet").MustMatch(),
+            O(FacingHost, "Standing units face the host's way", "both", "the host sends which way each standing unit faces; your copy turns an enemy, neutral, summon or another player's character that stands here too to the host's facing when the two have differed by more than 20 degrees in two corrections in a row (at most once a second per unit; never your own characters, never a unit that is walking or that the host's enemies-walk part is turning); looks only, the host decides flanking; on on the host to send and on your copy to follow; off: each copy keeps its own facing; never run in the game yet"),
             O(Rng, "RNG diagnostics (report only)", "both", "counts draws from the game's shared random stream and the rules' dice, and compares them with the other copy in the log; changes nothing in the game; off: not measured"),
         };
         /// <summary>Switch names given twice in the lists above (a merge that doubled an entry): the first entry is kept and

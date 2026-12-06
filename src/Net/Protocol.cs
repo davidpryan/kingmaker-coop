@@ -129,6 +129,13 @@ namespace KingmakerCoop.Net
         /// host's switch "motion" is off or an older host). Travels in an optional block after the velocities (Motion).
         /// </summary>
         public MotionIntent Motion;
+        /// <summary>
+        /// Thread "facing" (#324 item 5): the host's orientation of a standing living unit, in 256 steps of a full turn
+        /// (Facing.Quant). False when not sent (moving, dead, the host's switch off, an older host). Travels in an optional
+        /// block at the end of a keyframe (Facing.WriteBlock) and as the delta field Snapdelta.FFacing.
+        /// </summary>
+        public bool HasFacing;
+        public byte Facing;
     }
 
     public class Message
@@ -372,10 +379,12 @@ namespace KingmakerCoop.Net
                         // optional trailing blocks, in this order: the host's clock (time), then velocities (feedback)
                         bool moving = m.Units != null && m.Units.Exists(u => u.HasVelocity);
                         bool intents = Motion.Any(m.Units);   // thread "motion" (#452)
-                        if (m.HasClock || moving || intents || m.Seq > 0) { w.Write(m.HasClock ? m.HostTime : 0.0); w.Write(m.HasClock ? m.HostGameHours : 0.0); }
+                        bool facings = Facing.Any(m.Units);   // thread "facing" (#324 item 5)
+                        if (m.HasClock || moving || intents || facings || m.Seq > 0) { w.Write(m.HasClock ? m.HostTime : 0.0); w.Write(m.HasClock ? m.HostGameHours : 0.0); }
                         if (moving) WriteVelocities(w, m.Units);   // after the clock block, so the reader never mistakes one for the other
                         if (intents) Motion.WriteBlock(w, m.Units);   // after the velocities; tagged, so a reader without it stops before it
                         if (m.Seq > 0) { w.Write(Snapdelta.SeqBlockTag); w.Write(m.Seq); }   // #26: last, tagged; older readers stop before it
+                        if (facings) Facing.WriteBlock(w, m.Units);   // after the keyframe number, so readers without it keep that number
                         break;
                     case MsgType.SnapDelta:
                         w.Write(m.Area ?? "");
@@ -559,7 +568,7 @@ namespace KingmakerCoop.Net
                             m.Units.Add(u);
                         }
                         if (r.BaseStream.Length - r.BaseStream.Position >= 16) { m.HasClock = true; m.HostTime = r.ReadDouble(); m.HostGameHours = r.ReadDouble(); }
-                        if (m.HasClock) { ReadVelocities(r, m.Units); Motion.ReadBlock(r, m.Units); ReadSeq(r, m); }
+                        if (m.HasClock) { ReadVelocities(r, m.Units); Motion.ReadBlock(r, m.Units); ReadSeq(r, m); Facing.ReadBlock(r, m.Units); }
                         break;
                     }
                     case MsgType.SnapDelta:
