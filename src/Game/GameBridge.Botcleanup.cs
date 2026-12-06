@@ -112,6 +112,17 @@ namespace KingmakerCoop
                 BotcleanupKill(u, killer); killed.Add(u.CharacterName); _botcleanupKilled.Add(u);
             }
 
+            // 2b. run A on 0.9.4 (crowd-delta): units an earlier kill marked (ForceKill) whose death the game never
+            // applied. They are no longer in combat and count as dead, so 1 and 2 pass over them, yet they still stand in
+            // the area. The settle waits for them too, so a later scenario does not start beside them unannounced.
+            int earlier = 0;
+            foreach (UnitEntityData u in game.State.Units.ToList())
+            {
+                if (u == null || !u.IsInGame || u.Destroyed || u.Descriptor == null || party.Contains(u) || _botcleanupKilled.Contains(u)) continue;
+                if (!u.Descriptor.State.ForceKill) continue;
+                _botcleanupKilled.Add(u); earlier++;
+            }
+
             // 3. the fight: over when no living enemy is left in combat
             int left = 0;
             foreach (UnitEntityData u in game.State.Units)
@@ -139,9 +150,10 @@ namespace KingmakerCoop
                 _botcleanupDowned.Clear();
             }
 
-            Log("Co-op: test bot: cleanup killed " + killed.Count + ", " + left + " enemies left fighting, fight ended " + ended + ", marks cleared " + marks + ", stood up " + stood);
+            Log("Co-op: test bot: cleanup killed " + killed.Count + (earlier > 0 ? " (+" + earlier + " earlier kills not applied yet)" : "") + ", " + left + " enemies left fighting, fight ended " + ended + ", marks cleared " + marks + ", stood up " + stood);
             return "ok: killed " + killed.Count + (killed.Count > 0 ? " (" + string.Join(", ", killed.Take(10).ToArray()) + (killed.Count > 10 ? ", ..." : "") + ")" : "")
                 + (gone > 0 ? ", " + gone + " already gone" : "")
+                + (earlier > 0 ? ", " + earlier + " killed earlier still waiting for the game to apply the death" : "")
                 + "; " + (left > 0 ? left + " enemies still fighting" : ended ? "fight ended" : game.Player.IsInCombat ? "still in combat" : "no fight")
                 + (fightOnly ? "" : "; death's door marks cleared " + marks + ", stood up " + stood)
                 + (game.IsPaused ? " (game is paused)" : "");   // #450: the bot then lets it run until the deaths are applied and sent

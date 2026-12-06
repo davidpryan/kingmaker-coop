@@ -8,7 +8,7 @@ static class ClickfeelTest {
 
     public static int Run() {
         Clickfeel before = Clickfeel.Current;
-        try { Delays(); Outcomes(); Window(); Lines(); }
+        try { Delays(); Outcomes(); StartLook(); Window(); Lines(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Clickfeel.Current = before;
         Console.WriteLine(failed == 0 ? "CLICKFEEL PASSED" : "CLICKFEEL: " + failed + " FAILED");
@@ -83,6 +83,14 @@ static class ClickfeelTest {
         Check(c.Waiting == 1, "a gone order no longer waits (only e's newer one does)");
         c.Poll(tag => { throw new InvalidOperationException(); });
         Check(c.Waiting == 0, "a state check that throws counts the order as gone");
+    }
+
+    static void StartLook()
+    {
+        Check(Clickfeel.StateOf(true, false, true, false) == 1 && Clickfeel.StateOf(false, true, false, false) == 2 && Clickfeel.StateOf(false, false, false, false) == 0,
+            "an order is started when the game says so, gone when it finished first, else waiting");
+        Check(Clickfeel.StateOf(false, false, false, true) == 1 && Clickfeel.StateOf(false, false, true, true) == 0,
+            "run A: a unit that stood and walks now has started its order (moves too); one that was already walking has not yet");
     }
 
     static void Window()

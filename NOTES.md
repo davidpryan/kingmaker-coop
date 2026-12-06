@@ -295,6 +295,22 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Unknown: whether real summons hang on a paused joined copy the way the bot's spawn did; whether `onesided` and
   `mapcheck` give false alarms in real play; whether weather written on the joined copy eases cleanly.
 
+## Observed in the game on 2026-12-06 (game run A on 0.9.4; two copies, one Mac, TCP, bot-driven)
+
+- Both copies stayed in step in every scenario (`expect-instep` passed); no failure was a sync bug.
+- Both copies identify as one Steam account even over TCP: the host-turns hand-over held one merged
+  who-controls-whom line (inferred from `turn-check` counts; the keys themselves are not in the logs).
+- The host's party screen refused to confirm with Tartuccio toggled out of a party of three (screen stayed open).
+  Why (required companion?) is a guess.
+- 17 kobolds marked dead by the bot's cleanup (ForceKill + LifeState Dead) were still not applied 15 s later; motion
+  then counted them living on the joined copy. Whether the game was paused meanwhile is not known.
+- The party member at index 0 in the test save did not sleep from Sleep at DC 60 (also in r92a); Pit and Mirror Image
+  landed in the same run. Elf immunity is a guess.
+- Every own move order on the joined copy stayed "never started" (UnitCommand.IsStarted never seen true); one Move
+  start was seen in the soak. Not explained.
+- Soak 15 min: mod time per frame 3.2 ms (host), 2.5 ms (client); one 1.5 s host frame in `bridge.itemstate` during a
+  garbage collection.
+
 ## Learned from the game's code on 2026-11-29 night (round 7 helpers; read, not run)
 
 - Observed in IL: every rules die goes through private static `RulebookEvent.Dice.D(int rolls, DiceType dice)`, one

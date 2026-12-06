@@ -262,8 +262,11 @@ namespace KingmakerCoop
                 {
                     if (!_groupScreenOpen || screen == null) return "fail: no party screen open here";
                     screen.Go();
-                    return "ok: the party screen's confirm ran here; screen " + (_groupScreenOpen ? "still open (overloaded or a required companion missing?)" : "closed")
-                        + "; party " + Game.Instance.Player.PartyCharacters.Count;
+                    // Run A on 0.9.4 (#495): a refused confirm answered "ok" and the scenario failed later on a log line.
+                    if (_groupScreenOpen)
+                        return "fail: the game refused the party screen's confirm here (screen still open: overloaded, or a required companion left out?); party "
+                            + Game.Instance.Player.PartyCharacters.Count;
+                    return "ok: the party screen's confirm ran here; screen closed; party " + Game.Instance.Player.PartyCharacters.Count;
                 }
                 case "toggle":
                 {

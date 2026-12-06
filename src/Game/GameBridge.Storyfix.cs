@@ -29,16 +29,18 @@ namespace KingmakerCoop
         string BotStoryfix(string[] w, Session session)
         {
             if (w.Length == 0) return null;
-            if (w[0] == "storyfix-print") return "ok: " + (session == null ? "no session" : session.StoryFixes.Line()) + " (tried/done/fell back)";
+            // Run A on 0.9.4: both read the counts since this scenario began (TestBot marks them), not the session's.
+            if (w[0] == "storyfix-print") return "ok: " + (session == null ? "no session" : session.StoryFixes.SinceMark().Line()) + " (tried/done/fell back, this scenario)";
             if (w[0] == "storyfix-done")
             {
                 if (w.Length < 2) return "fail: storyfix-done <party|levels|roster|story.key>";
                 if (session == null) return "fail: not in a session";
                 string key = w[1].StartsWith("story.", StringComparison.Ordinal) ? w[1] : "story." + w[1];
                 // #483: done counts only corrections the state check found in step afterwards (Session.VerifyRepairs).
-                int done = session.StoryFixes.DoneOf(key), back = session.StoryFixes.FellBackOf(key), tried = session.StoryFixes.TriedOf(key);
-                string line = key + ": tried " + tried + ", applied " + session.StoryFixes.AppliedOf(key) + ", done (in step afterwards) " + done
-                    + ", still differed " + session.StoryFixes.UnverifiedOf(key) + ", fell back to the host's save " + back;
+                Storyfix.Counts since = session.StoryFixes.SinceMark();
+                int done = since.DoneOf(key), back = since.FellBackOf(key), tried = since.TriedOf(key);
+                string line = key + " since this scenario began: tried " + tried + ", applied " + since.AppliedOf(key) + ", done (in step afterwards) " + done
+                    + ", still differed " + since.UnverifiedOf(key) + ", fell back to the host's save " + back;
                 return (done > 0 && back == 0 ? "ok: " : "fail: ") + line;
             }
             if (w[0] != "story-break") return null;

@@ -526,6 +526,7 @@ namespace KingmakerCoop
                 catch (Exception ex) { result = "fail: " + ex.Message; }
                 if (result != null && result.IndexOf("left behind", StringComparison.Ordinal) >= 0) Say("scenario " + name + ": " + result);
                 MarkHeard();   // log-seen and marker-seen look from here
+                _session.StoryFixes.Mark();   // run A: storyfix-done/print count from here
                 _session.SendBot("begin|" + _step + "|" + name);
                 _step++;
                 return;
@@ -568,7 +569,7 @@ namespace KingmakerCoop
             }
             else if (w[0] == "missing-scenario")
             {
-                Record(false, "no scenario file named '" + (w.Length > 1 ? w[1] : "") + ".txt' in " + string.Join(" or ", ScenarioFolders().ToArray()));
+                Record(false, "no scenario named '" + (w.Length > 1 ? w[1] : "") + "' built into the mod, and no file '" + (w.Length > 1 ? w[1] : "") + ".txt' in " + string.Join(" or ", ScenarioFolders().ToArray()));
                 _step++;
             }
             else if (w[0] == "expect-same")
@@ -593,6 +594,8 @@ namespace KingmakerCoop
             else if (w[0] == "H" && w.Length > 1 && w[1] == "turn-end")
             {
                 if (!_session.CanHandOver) { Record(false, line + " -> fail: no hand-over possible (switch hostturns off on the host, or nobody joined)"); _step++; return; }
+                string shared = _session.SharedAccountWith();   // run A on 0.9.4: two copies on one account
+                if (shared != null) { string why = "skip: " + Session.SharedAccountWhy(shared); RecordSkip(line + " -> " + why, SkipReason(why)); _step++; return; }
                 _session.SendBot("do|" + _step + "|turn-await");   // the client waits for the end, then rejoins and answers
                 _session.EndAndHandOver();
                 _turnEndStep = _step; _turnRehosted = false; _turnSince = _clock;
@@ -627,6 +630,7 @@ namespace KingmakerCoop
                 else Record(result.StartsWith("ok"), line + " -> " + result + RetryNote(retry));
                 _step++; _nextAt = _clock + 0.5f;
             }
+            else if (SoakPlan.IsSoakLine(line)) { Record(false, "cannot read script line: " + line + " (" + SoakNotFirst + ")"); _step++; }   // run A on 0.9.4 (runA8)
             else { Record(false, "cannot read script line: " + line); _step++; }
         }
 
@@ -719,7 +723,7 @@ namespace KingmakerCoop
             return "";
         }
 
-        sealed class CleanupWait { public int Step; public string Answer; public float Since; public bool WasPaused; }
+        sealed class CleanupWait { public int Step; public string Answer; public float Since; public bool WasPaused; public int Unpaused; }
         /// <summary>#450: the game's pause, through the session's game interface (false and unchanged when it has none).</summary>
         bool GamePaused
         {
@@ -739,10 +743,13 @@ namespace KingmakerCoop
             string note = Botcleanup.Settle(_clock - _settle.Since, Botcleanup.Waiting(waitingAnswer), _settle.WasPaused, out failed);
             if (note == null)
             {
-                if (_settle.WasPaused && GamePaused) GamePaused = false;   // paused again meanwhile: the deaths still need a tick
+                // Paused meanwhile (an auto-pause, a relayed pause): the deaths still need a tick. Run A on 0.9.4: this
+                // was done only when the game was paused at the cleanup's start, and 17 deaths waited 15 s for nothing.
+                if (GamePaused) { GamePaused = false; _settle.Unpaused++; }
                 _stepHeld = true;
                 return "";
             }
+            if (failed) note += " (last look: " + (waitingAnswer ?? "no answer") + (_settle.Unpaused > 0 ? "; unpaused " + _settle.Unpaused + " time(s) meanwhile" : "") + ")";
             if (_settle.WasPaused) GamePaused = true;
             string answer = Botcleanup.WithSettle(_settle.Answer, note, failed);
             _settle = null;
@@ -1007,6 +1014,7 @@ namespace KingmakerCoop
                     // #190: the host's bot starts a scenario; this copy's counters start anew too. No answer is sent.
                     try { _game.BotAction(new[] { "fresh-counters", p[2] }, _session); } catch (Exception) { }
                     MarkHeard();   // log-seen and marker-seen look from here
+                    _session.StoryFixes.Mark();   // run A: storyfix-done/print count from here
                     continue;
                 }
                 if (p[0] == "do" && p[2].StartsWith("soak-drop"))
@@ -1209,6 +1217,77 @@ namespace KingmakerCoop
             return new List<string> { Path.Combine(_folder, "scenarios"), Path.Combine(_modFolder, "scenarios") };
         }
 
+        /// <summary>
+        /// The run A deploy gap (0.9.4): scenario files were copied to the test copies by hand, so five were missing and
+        /// any copy could be older than the build. tools/build-mcs.sh now builds every tests/scenarios/*.txt into the DLL
+        /// (resource "KingmakerCoop.scenarios.&lt;name&gt;.txt"). The built-in file wins; a file in a scenarios folder is
+        /// used only for a name the DLL does not carry (a scenario tried out locally: give it a new name). A folder copy
+        /// that differs from the built-in one is logged once and not used.
+        /// </summary>
+        public static Func<string, string[]> BuiltInScenario = ReadBuiltInScenario;
+
+        public const string SoakNotFirst = "a soak line must be the first line of run.txt, with no run id before it: the soak's id is made from the file's time";
+
+        public const string ScenarioResourcePrefix = "KingmakerCoop.scenarios.";
+
+        static string[] ReadBuiltInScenario(string name)
+        {
+            try
+            {
+                using (Stream s = typeof(TestBot).Assembly.GetManifestResourceStream(ScenarioResourcePrefix + name + ".txt"))
+                {
+                    if (s == null) return null;
+                    using (var r = new StreamReader(s)) return SplitLines(r.ReadToEnd());
+                }
+            }
+            catch (Exception) { return null; }
+        }
+
+        internal static string[] SplitLines(string text)
+        {
+            string[] lines = (text ?? "").Replace("\r\n", "\n").Split('\n');
+            return lines.Length > 0 && lines[lines.Length - 1].Length == 0 ? lines.Take(lines.Length - 1).ToArray() : lines;
+        }
+
+        readonly HashSet<string> _scenarioCopyNoted = new HashSet<string>();
+
+        /// <summary>A scenario's lines: the one built into the DLL, else the first folder copy; null if neither exists.</summary>
+        string[] ScenarioText(string name)
+        {
+            string[] builtIn = null;
+            try { builtIn = BuiltInScenario != null ? BuiltInScenario(name) : null; } catch (Exception) { }
+            string file = ScenarioFolders().Select(f => Path.Combine(f, name + ".txt")).FirstOrDefault(File.Exists);
+            string[] copy = null;
+            if (file != null) try { copy = File.ReadAllLines(file); } catch (Exception) { }
+            bool differs;
+            string[] text = PickScenario(builtIn, copy, out differs);
+            if (differs && _scenarioCopyNoted.Add(name))
+                _game.Log("BOT scenario " + name + ": the copy in " + Path.GetDirectoryName(file) + " differs from the one built into the mod; the built-in one runs");
+            return text;
+        }
+
+        /// <summary>
+        /// "answer seek &lt;what&gt;": the answer whose way to &lt;what&gt; is shortest (distances per answer, int.MaxValue for
+        /// none), the first of equals; -1 when no answer leads there. Run A on 0.9.4 (dialog-check-decide): with no way to a
+        /// check the game part still chose answer 0, which here opened the trade window and ended the conversation.
+        /// </summary>
+        public static int SeekPick(IList<int> distances)
+        {
+            int best = int.MaxValue, pick = -1;
+            for (int n = 0; distances != null && n < distances.Count; n++)
+                if (distances[n] < best) { best = distances[n]; pick = n; }
+            return pick;
+        }
+
+        /// <summary>The built-in lines win; a folder copy is used only when nothing is built in. differs: a folder copy
+        /// exists beside a built-in one and is not the same text (trailing spaces and line ends ignored).</summary>
+        public static string[] PickScenario(string[] builtIn, string[] copy, out bool differs)
+        {
+            differs = builtIn != null && copy != null
+                && !builtIn.Select(l => l.TrimEnd()).SequenceEqual(SplitLines(string.Join("\n", copy)).Select(l => l.TrimEnd()));
+            return builtIn ?? copy;
+        }
+
         string ScenarioOf(int step) { return step >= 0 && step < _lineScenario.Count ? _lineScenario[step] : _lineScenario.Count > 0 ? _lineScenario[_lineScenario.Count - 1] : "main"; }
 
         /// <summary>Turns run.txt's lines into the script: "include x" and "scenarios: x,y" pull in scenario files.</summary>
@@ -1247,10 +1326,8 @@ namespace KingmakerCoop
             if (_script.Count > 0) Add("wait " + ScenarioSettleSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture), _lineScenario[_lineScenario.Count - 1], -1);
             Add("scenario " + name, name, -1);
             if (depth == 0) Add("fresh-counters " + name, name, -1);   // #190: scenarios named in run.txt do not inherit counters
-            string file = name.IndexOfAny(new[] { '/', '\\' }) >= 0 || depth > 3 ? null
-                : ScenarioFolders().Select(f => Path.Combine(f, name + ".txt")).FirstOrDefault(File.Exists);
-            if (file == null) { Add("missing-scenario " + name, name, 0); return; }
-            string[] text = File.ReadAllLines(file);
+            string[] text = name.IndexOfAny(new[] { '/', '\\' }) >= 0 || depth > 3 ? null : ScenarioText(name);
+            if (text == null) { Add("missing-scenario " + name, name, 0); return; }
             if (depth == 0) Add("mode-check " + name + " " + StartModesOf(text), name, -1);   // #279: both copies in the mode the scenario starts in
             Expand(text, name, depth + 1);
         }

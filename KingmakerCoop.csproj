@@ -35,6 +35,8 @@
     <Compile Remove="bin/**;obj/**" />
     <!-- The game build check's hook list (made by tools/hook-inventory); read at load by GameBridge.HookcheckStart. -->
     <EmbeddedResource Include="hooks/hooks-*.txt" LogicalName="KingmakerCoop.hooks.txt" />
+    <!-- The bot's scenarios travel inside the DLL, so no test copy can miss one or run an old one (src/TestBot.cs). -->
+    <EmbeddedResource Include="tests/scenarios/*.txt" LogicalName="KingmakerCoop.scenarios.%(Filename)%(Extension)" />
     <!-- Steam invites use the game's own copy of Steamworks.NET. It is expected inside
          Assembly-CSharp-firstpass.dll; some builds ship it as a separate DLL instead.
          If neither has it, build with  -p:NoSteam=true  (direct IP still works). -->
