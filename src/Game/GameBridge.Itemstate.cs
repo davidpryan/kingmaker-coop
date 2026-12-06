@@ -91,6 +91,7 @@ namespace KingmakerCoop
         public int ItemstateListsSent, ItemstateListsApplied, ItemstateChanges, ItemstateNotPlaced;
         float _itemstateTimer, _itemstateSentAt = -100f, _itemstateAskedAt = -100f, _itemstateAppliedAt = -100f;
         string _itemstateSentHash = "";
+        long _itemstateSentSig;   // host: the change signature of the list last sent (see ItemstateSignature)
         bool _itemstateDue;   // client: apply at the next tick (new list from the host, or the belongings were just matched)
         Dictionary<string, List<string>> _itemstateHost;   // client: the host's latest list (group -> sorted states)
         string _itemstateHostHash = "";
@@ -116,6 +117,47 @@ namespace KingmakerCoop
             bool nonRemovable = eq != null && eq.IsNonRemovable;
             if (item.IsNonRemovable != nonRemovable) parts.Add("nr=" + (item.IsNonRemovable ? "1" : "0"));
             return string.Join(";", parts.ToArray());
+        }
+
+        /// <summary>True when the item has no state a fresh copy would lack (what ItemstateOf == "" says), without making a string.</summary>
+        static bool ItemstateIsDefault(ItemEntity item)
+        {
+            var eq = item.Blueprint as BlueprintItemEquipment;
+            if (eq != null && eq.GainAbility && eq.SpendCharges && item.Charges != eq.Charges) return false;
+            if (item.Blueprint.IdentifyDC > 0 && item.IsIdentified) return false;
+            bool nonRemovable = eq != null && eq.IsNonRemovable;
+            return item.IsNonRemovable == nonRemovable;
+        }
+
+        /// <summary>
+        /// Host, once a second: a change signature of what ItemstateLists would list (place, blueprint, state of every item
+        /// with a state), made without building the groups, the lists or any text for the items that are in their default
+        /// state, which is nearly all of them. Only when it differs from the last one sent does the full list get built.
+        /// </summary>
+        long ItemstateSignature()
+        {
+            var sum = new Sigsum();
+            Dictionary<ItemSlot, string> slotNames = null;
+            Player player = Game.Instance.Player;
+            ItemstateSignatureOf(ref sum, player.Inventory, ref slotNames, false);
+            if (player.SharedStash != null) ItemstateSignatureOf(ref sum, player.SharedStash, ref slotNames, true);
+            return sum.Value;
+        }
+
+        void ItemstateSignatureOf(ref Sigsum sum, ItemsCollection c, ref Dictionary<ItemSlot, string> slotNames, bool stash)
+        {
+            foreach (ItemEntity item in c.Items)
+            {
+                if (item == null || item.Blueprint == null || ItemstateIsDefault(item)) continue;
+                string place = "stash";
+                if (!stash)
+                {
+                    if (slotNames == null) slotNames = new Dictionary<ItemSlot, string>();
+                    place = ItemstatePlace(item, slotNames);
+                    if (place == null) continue;
+                }
+                Flagsig.AddItemState(ref sum, place, item.Blueprint.AssetGuid, ItemstateOf(item));
+            }
         }
 
         /// <summary>Where an item is: "inv" (loose), "&lt;host unit id&gt;#&lt;slot index&gt;" (worn), "stash"; null when worn by a unit not found.</summary>
@@ -256,6 +298,7 @@ namespace KingmakerCoop
             Dictionary<string, string> v = ItemstateMessage(lists, hash);
             if (lists.Count > 300) SendBulk("itemstate.list", v); else Session.SendGame("itemstate.list", v);
             _itemstateSentHash = hash;
+            _itemstateSentSig = ItemstateSignature();
             _itemstateSentAt = Time.realtimeSinceStartup;
             ItemstateListsSent++;
             if (ItemstateListsSent == 1 || why != "changed") Log("Co-op: item states sent (" + why + "): " + lists.Values.Sum(l => l.Count) + " item(s) in " + lists.Count + " group(s)");
@@ -271,8 +314,7 @@ namespace KingmakerCoop
                 if (!InGame || Session.PlayerCount < 2 || _itemstateTimer < ItemstateInterval) return;
                 _itemstateTimer = 0;
                 float now = Time.realtimeSinceStartup;
-                string hash = ItemstateHash(ItemstateLists(ItemstateGroups()));
-                if (hash != _itemstateSentHash) ItemstateSend("changed");
+                if (ItemstateSignature() != _itemstateSentSig) ItemstateSend("changed");
                 else if (now - _itemstateSentAt >= ItemstateResend) ItemstateSend("repeat");
                 return;
             }

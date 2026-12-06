@@ -68,6 +68,17 @@ in the game**; every scenario named above needs a rerun.
 ## 2026-12-06 — every opt-in switch on by default (owner's request)
 
 `O(...)` now starts `On = true` (`src/Session.cs`); 14 suites updated (11 assertions flipped to "on by default"; Crowd, Fuzz, Blackbox pin `snapdelta` off because they measure whole snapshots). `docs/generated/`, CONTEXT.md, HANDOFF.md, `docs/run-a.md` follow. Fake-game tests only; none of this ran in the game. Whole suite: see the commit.
+## 2026-12-06 — host itemstate watcher without allocation (frame cost, step 1)
+
+Run A (0.9.4) frame-cost lines: host avg 3.2 ms, worst 1.6 s in `bridge.itemstate` marked "collector ran", i.e. the
+garbage collector hit while the once-a-second item scan was allocating. `ItemstateTick` (host) built groups, lists,
+text and a hash every second just to compare it with the last one. It now makes a 64-bit change signature
+(`Flagsig.AddItemState`, `ItemstateSignature`) that makes no text for items in their default state and builds the
+full list only when the signature changed or on resend/ask. Same changes trigger a send as before (same triples).
+Ran: `tools/test-quiet.sh` whole suite, 5347 ok, 0 failed (new checks in `FlagsigTest`: order, what matters, no
+allocation). **Not built against the game's dlls and not run in the game** (no game here): `GameBridge.Itemstate.cs`
+needs the Mac build and a soak to show `bridge.itemstate` falling. Next: `session.digest` (`ItemstateDigestKeys`
+also builds groups and per-item enchant LINQ), `session.messages` save-chunk copies, `bridge.notices`.
 
 ## 2026-12-06 — game-run summary script (`tools/gamerun.sh`)
 
