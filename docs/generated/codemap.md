@@ -7,14 +7,14 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-234 files, 76421 lines in `src/`.
+236 files, 76526 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
 | file | lines | suite | game part | what it is |
 |---|---|---|---|---|
 | `src/Abil.cs` | 161 | `tests/AbilTest.cs` | `src/Game/GameBridge.Abil.cs` | Thread "abil" (issue #219): ability score damage and drain are the host's. Game-free part: the text line for one unit ("Str:2/0,Con:1/3" = damage/drain per ability that has any; |
-| `src/Activity.cs` | 163 | `tests/ActivityTest.cs` | `src/Game/GameBridge.Activity.cs` | Thread "activity" (issue #55, step 1): what a player's game is doing that the other copies cannot see. |
+| `src/Activity.cs` | 167 | `tests/ActivityTest.cs` | `src/Game/GameBridge.Activity.cs` | Thread "activity" (issue #55, step 1): what a player's game is doing that the other copies cannot see. |
 | `src/Areadecide.cs` | 89 | `tests/AreadecideTest.cs` | `src/Game/GameBridge.Areadecide.cs` | Issue #368 step 2, first part (switch "areahost", opt-in, both copies): a lingering area spell's spell resistance roll for each unit is the host's, on the host-decisions channel (src/Decisions.cs, domain "areasr"). |
 | `src/Arealist.cs` | 347 | `tests/ArealistTest.cs` | `src/Game/GameBridge.Arealist.cs` | Issue #368, the rest of step 2 (switch "areafollow", opt-in, both copies), free of game types. |
 | `src/Attackroll.cs` | 241 | `tests/AttackrollTest.cs` | `src/Game/GameBridge.Attackroll.cs` | Issue #369, game-free part: attack rolls decided by the host on the decision channel (src/Decisions.cs, domain "attack"). |
@@ -94,7 +94,8 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Saveroom.cs` | 85 | `tests/SaveroomTest.cs` |  | Issue #398: room on the disk for saves, and whether a save file was written whole. Game-free. A co-op save is tens of MB and the mod adds one at every area change and join. |
 | `src/Scenepick.cs` | 375 | `tests/ScenepickTest.cs` |  | Story-scene shortcuts for the test bot (issues #307, #314; area D of #354). Game-free part: which cutscene the bot may play out of its story place, which book event or chapter screen it may open, and which answer it takes on the way through... |
 | `src/Scriptroll.cs` | 81 | `tests/ScriptrollTest.cs` | `src/Game/GameBridge.Scriptroll.cs` | Thread "scriptroll" (issues #376, #387, #370 script side; switch "scriptrolls", opt-in), free of game types. |
-| `src/Session.cs` | 11414 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
+| `src/Session.cs` | 11417 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
+| `src/Showgameover.cs` | 46 | `tests/ShowgameoverTest.cs` | `src/Game/GameBridge.Showgameover.cs` | Issue #532, free of game types: the host decides when the game is over, and every copy shows it. |
 | `src/Snapdelta.cs` | 489 | `tests/SnapdeltaTest.cs` |  | Issue #26: snapshots as a baseline plus the changes since it (switch "snapdelta", opt-in). Game-free. The host numbers each snapshot (Seq). A keyframe is today's Snapshot message with a trailing Seq block. |
 | `src/Soak.cs` | 1342 | `tests/SoakTest.cs` | `src/Game/GameBridge.Soak.cs` | Thread "soak": long unattended stress runs of the test bot. Game-free (no game or Steam types), tested in tests/SoakTest.cs. |
 | `src/Spawnpace.cs` | 103 | `tests/SpawnpaceTest.cs` | `src/Game/GameBridge.Spawnpace.cs` | Issue #435: units the host made by itself (the test bot's crowds, camp attackers) are made on a joined copy a few per frame instead of all in the frame their news arrived. |
@@ -122,7 +123,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | file | lines | rule file | game notes at | what it is |
 |---|---|---|---|---|
 | `src/Game/GameBridge.Abil.cs` | 231 | `src/Abil.cs` |  | Part of GameBridge: the "abil" part (issue #219, switch "statdamage"). Ability score damage and drain (poison, a shadow's touch, restoration) were rolled on every copy and never compared. |
-| `src/Game/GameBridge.Activity.cs` | 187 | `src/Activity.cs` | 12 | Part of GameBridge: the "activity" part (issue #55, step 1). Game-facing code lives in src/Game/ and src/Main.cs. |
+| `src/Game/GameBridge.Activity.cs` | 188 | `src/Activity.cs` | 12 | Part of GameBridge: the "activity" part (issue #55, step 1). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Areadecide.cs` | 90 | `src/Areadecide.cs` | 20 | Part of GameBridge: the "areahost" part (issue #368 step 2, first part; switch "areahost", opt-in, both copies). The rule and why: src/Areadecide.cs. |
 | `src/Game/GameBridge.Arealist.cs` | 273 | `src/Arealist.cs` | 26 | Part of GameBridge: the "areafollow" part (issue #368, the rest of step 2; switch "areafollow", opt-in, both copies). The rule and why: src/Arealist.cs. |
 | `src/Game/GameBridge.Askjoin.cs` | 23 |  |  | Part of GameBridge: the "askjoin" part (issue #49). Game-facing code lives in src/Game/ and src/Main.cs. |
@@ -230,6 +231,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Scriptunits.cs` | 200 |  | 23 | Part of GameBridge: the "scriptunits" part (issue #389), the camp path of #211 made general. The rules (pair, make, hide, how long anything is kept) are game-free in ScriptMatch (src/Campwire.cs). |
 | `src/Game/GameBridge.Seen.cs` | 110 |  |  | Part of GameBridge: the "seen" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Selltable.cs` | 233 |  | 153 | Part of GameBridge: the "selltable" part (issue #39). VendorLogic.AddForSell moves an item from Player.Inventory to the vendor window's sell table (ItemsForSell); |
+| `src/Game/GameBridge.Showgameover.cs` | 50 | `src/Showgameover.cs` | 13 | Part of GameBridge: the "showgameover" part (issue #532). Rules are game-free in src/Showgameover.cs. |
 | `src/Game/GameBridge.Soak.cs` | 220 | `src/Soak.cs` |  | Part of GameBridge: the "soak" part (thread "soak"). Bot actions for the test bot's long unattended runs (src/Soak.cs, docs/soak.md), the extra counters a soak samples, and the record of which save the game in progress came from. |
 | `src/Game/GameBridge.Spawnpace.cs` | 69 | `src/Spawnpace.cs` |  | Part of GameBridge: the "spawnpace" part (issue #435). The queue and its rules are game-free in src/Spawnpace.cs. A joined copy makes units the host made by itself (the test bot's "botspawn", one message per unit; |
 | `src/Game/GameBridge.Spellcast.cs` | 417 |  | 34, 53 | Part of GameBridge: the "spellcast" part (issue #163, step 2 of #16; switch "spellcast"). Game-facing code lives in src/Game/ and src/Main.cs; |
@@ -254,7 +256,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Vendorprice.cs` | 253 |  | 52 | Part of GameBridge: the "vendorprice" part. Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Weather.cs` | 154 | `src/Weather.cs` | 30 | Part of GameBridge: the "weather" part (issue #213). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Whopaused.cs` | 36 |  |  | Part of GameBridge: the "whopaused" part (issue #35, the naming part). Game-facing code lives in src/Game/ and src/Main.cs. |
-| `src/Game/GameBridge.cs` | 4329 |  | 583, 1587, 2765, 4180 | The only file that talks to Pathfinder: Kingmaker's own code. If the mod fails to compile against your game version, the fixes belong here (see "API notes" in the README). |
+| `src/Game/GameBridge.cs` | 4330 |  | 583, 1587, 2765, 4181 | The only file that talks to Pathfinder: Kingmaker's own code. If the mod fails to compile against your game version, the fixes belong here (see "API notes" in the README). |
 
 ## Suites without a rule file of the same name
 

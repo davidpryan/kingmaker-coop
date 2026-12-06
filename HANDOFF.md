@@ -42,7 +42,7 @@ Afterwards one issue per remaining cause (labels `found`, `bug`, `needs-game-tes
 **Game run B** (needs later saves, see `docs/PLAN.md` section 3, save library): `castfix`, `spellprep`,
 `spellprep-metamagic` (with `spellprepfix`), `spellcast-converted`, `spellcast-variant`, `camp-ask`, `camp-ambush`,
 `map-travel`, `map-hop`, `map-encounter`, then one of `kingdom-screen`/`kingdom-view`/`kingdom` per session (last;
-`H backup-load beforekingdom older` to go back from a later session), `party-wipe` last of all.
+`H backup-load beforekingdom older` to go back from a later session), `party-wipe` last of all (it now checks that player 2 sees the game-over screen too, #532).
 
 ## Open work, by kind (snapshot; list issues fresh)
 
