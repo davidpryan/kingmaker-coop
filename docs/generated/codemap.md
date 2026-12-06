@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-232 files, 75986 lines in `src/`.
+232 files, 76035 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -45,7 +45,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Encounterwire.cs` | 163 | `tests/EncounterwireTest.cs` |  | Thread "encounter" (issue #210): the game-free part. A random combat encounter on the world map rolls its enemies on the host into world-map data only the host has. |
 | `src/Fieldtrip.cs` | 93 | `tests/FieldtripTest.cs` | `src/Game/GameBridge.Fieldtrip.cs` | Game-free rules for the test bot's field trips (#140): which area enter point a name given to "goto-area" means. The game part (GameBridge.Fieldtrip.cs) hands in the enter points as (enter point name, area name) pairs. |
 | `src/Fizzle.cs` | 119 | `tests/FizzleTest.cs` | `src/Game/GameBridge.Fizzle.cs` | Thread "fizzle" (issue #324 item 3, switch "fizzlehost", opt-in, both copies), free of game types. |
-| `src/Flagsig.cs` | 112 | `tests/FlagsigTest.cs` | `src/Game/GameBridge.Flagsig.cs` | Thread "flagsig" (issue #20): a change signature over the game's story-flag dictionary (game-free half). The game keeps its unlocked story flags in one live Dictionary<BlueprintUnlockableFlag,int>. |
+| `src/Flagsig.cs` | 119 | `tests/FlagsigTest.cs` | `src/Game/GameBridge.Flagsig.cs` | Thread "flagsig" (issue #20): a change signature over the game's story-flag dictionary (game-free half). The game keeps its unlocked story flags in one live Dictionary<BlueprintUnlockableFlag,int>. |
 | `src/Framecost.cs` | 549 | `tests/FramecostTest.cs` | `src/Game/GameBridge.Framecost.cs` | Thread "framecost" (issue #28): what the mod costs per frame, and what it sends (game-free). |
 | `src/Gearowner.cs` | 217 | `tests/GearownerTest.cs` | `src/Game/GameBridge.Gearowner.cs` | Thread "gearowner" (issue #147): a character's equipment is its owner's; every other copy puts back what the owner reported, once a second. |
 | `src/Healthtrig.cs` | 94 | `tests/HealthtrigTest.cs` | `src/Game/GameBridge.Healthtrig.cs` | Issue #386 (switch "healthtrig", opt-in), free of game types. The game's health and damage triggers (UnitHealthTrigger, EvaluatedUnitHealthTrigger, DamageTypeTrigger, and DamageToMapObjectTrigger through InvisibleKittenComponent) listen to... |
@@ -180,7 +180,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Hostlist.cs` | 180 | `src/Hostlist.cs` | 15 | Part of GameBridge: the "hostlist" part (issue #388, switch "hostlists", opt-in, both copies). See src/Hostlist.cs for the rule and why the list is not run on the joined copy. |
 | `src/Game/GameBridge.Ids.cs` | 216 |  | 50 | Part of GameBridge: the "ids" part. The same ids on every copy, where the game allows it. (a) Units the client makes for the host (summons, OnHostSummon). |
 | `src/Game/GameBridge.Inspect.cs` | 164 |  | 36 | Part of GameBridge: the "inspect" part (issue #384, switch "inspecthost", both copies). The rule and the wire format are Inspectwire in src/Inspectwire.cs (game-free). |
-| `src/Game/GameBridge.Itemstate.cs` | 500 |  | 58 | Part of GameBridge: the "itemstate" part. Game-facing code lives in src/Game/ and src/Main.cs. |
+| `src/Game/GameBridge.Itemstate.cs` | 542 |  | 58 | Part of GameBridge: the "itemstate" part. Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Itemuse.cs` | 87 | `src/Itemuse.cs` |  | Part of GameBridge: the "itemuse" part (issue #146). Game-facing code lives in src/Game/ and src/Main.cs. A joined player's "use" in the inventory window is cancelled on their copy and asked of the host (item.use). |
 | `src/Game/GameBridge.Killhost.cs` | 91 | `src/Killhost.cs` | 10, 25 | Part of GameBridge: the "killhost" part (issue #367, switch "killhost", on by default, joined copy only). The rule is Killhost in src/Killhost.cs (game-free). ContextActionKillTarget.RunAction (public override, no parameters; |
 | `src/Game/GameBridge.Kingdom.cs` | 222 |  | 24 | Part of GameBridge: the "kingdom" part. Game-facing code lives in src/Game/ and src/Main.cs. |
