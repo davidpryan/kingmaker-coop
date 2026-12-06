@@ -14,7 +14,9 @@
 #   joined copy gets the host's buff through the corrections (not through its own cast, so ability-buffs may not see
 #   it there: compare by eye, and "expect-instep").
 C feature savebuffhost on
-H pick victim 0|any
+# Run A on 0.9.4: the victim at party index 0 never slept, even at DC 60 on both copies (r92a too). GUESSED: an elf,
+#   immune to magic sleep. The victim is now Linzi (a halfling) or Tartuccio (a gnome), never the main character.
+H pick victim Linzi|Tartuccio|any not-main
 H assign {victim} C
 H pick hosts 2|1|any owned H
 wait 2
