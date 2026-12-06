@@ -109,7 +109,7 @@ static class ClickfeelTest {
         Check(Framecost.Report().Contains("click-to-start"), "the frame-cost report has the click-to-start line");
         Clickfeel.Current = new Clickfeel();
         Check(!Framecost.Report().Contains("click-to-start"), "no line before this copy's first own order");
-        Check(FeatureSwitches.Find(FeatureSwitches.ClickFeel) != null && !FeatureSwitches.On(FeatureSwitches.ClickFeel) && FeatureSwitches.Find(FeatureSwitches.ClickFeel).OptIn,
-            "switch clickfeel exists and is opt-in (off by default)");
+        Check(FeatureSwitches.Find(FeatureSwitches.ClickFeel) != null && FeatureSwitches.On(FeatureSwitches.ClickFeel) && FeatureSwitches.Find(FeatureSwitches.ClickFeel).OptIn,
+            "switch clickfeel exists and is opt-in (on by default)");
     }
 }

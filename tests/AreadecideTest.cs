@@ -66,7 +66,7 @@ static class AreadecideTest {
     static void Switch()
     {
         FeatureInfo info = FeatureSwitches.Find(FeatureSwitches.AreaHost);
-        Check(info != null && info.OptIn && !FeatureSwitches.On(FeatureSwitches.AreaHost), "areahost is opt-in and off by default");
+        Check(info != null && info.OptIn && FeatureSwitches.On(FeatureSwitches.AreaHost), "areahost is opt-in and on by default");
         Check(Array.IndexOf(FeatureSwitches.BothCopies, FeatureSwitches.AreaHost) >= 0, "areahost must be the same on both copies (#394)");
         Check(Areadecide.Domain.Length <= Decisions.MaxDomain, "the domain name fits the channel");
     }

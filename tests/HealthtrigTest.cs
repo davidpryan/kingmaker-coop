@@ -53,7 +53,7 @@ static class HealthtrigTest {
     static void Switch()
     {
         FeatureInfo s = FeatureSwitches.Find(FeatureSwitches.HealthTrig);
-        Check(s != null && s.OptIn && !s.On && s.Side == "client", "switch 'healthtrig' exists, opt-in and off by default, on the joined copy's side");
+        Check(s != null && s.OptIn && s.On && s.Side == "client", "switch 'healthtrig' exists, opt-in and on by default, on the joined copy's side");
         Check(HookOwners.Patches.ContainsKey("HealthtrigPrefix") && HookOwners.Patches["HealthtrigListPrefix"] == FeatureSwitches.HealthTrig, "its patches belong to the switch");
     }
 

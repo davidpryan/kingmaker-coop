@@ -3,6 +3,9 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-06 — every opt-in switch on by default (owner's request)
+
+`O(...)` now starts `On = true` (`src/Session.cs`); 14 suites updated (11 assertions flipped to "on by default"; Crowd, Fuzz, Blackbox pin `snapdelta` off because they measure whole snapshots). `docs/generated/`, CONTEXT.md, HANDOFF.md, `docs/run-a.md` follow. Fake-game tests only; none of this ran in the game. Whole suite: see the commit.
 ## 2026-12-06 — host itemstate watcher without allocation (frame cost, step 1)
 
 Run A (0.9.4) frame-cost lines: host avg 3.2 ms, worst 1.6 s in `bridge.itemstate` marked "collector ran", i.e. the

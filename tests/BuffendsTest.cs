@@ -59,6 +59,6 @@ static class BuffendsTest {
     static void Switch()
     {
         FeatureInfo info = FeatureSwitches.Find(FeatureSwitches.BuffEnds);
-        Check(info != null && info.OptIn && !FeatureSwitches.On(FeatureSwitches.BuffEnds), "buffends is opt-in and off by default (never run in the game)");
+        Check(info != null && info.OptIn && FeatureSwitches.On(FeatureSwitches.BuffEnds), "buffends is opt-in and on by default (never run in the game)");
     }
 }

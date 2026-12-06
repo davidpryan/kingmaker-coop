@@ -9880,7 +9880,8 @@ namespace KingmakerCoop
             foreach (FeatureInfo f in list) { if (d.ContainsKey(f.Name)) DuplicateNames.Add(f.Name); else d[f.Name] = f; }
             return d;
         }
-        static FeatureInfo O(string name, string label, string side, string description) { var f = F(name, label, side, description); f.On = false; f.OptIn = true; return f; }
+        static FeatureInfo O(string name, string label, string side, string description) { var f = F(name, label, side, description); f.On = true; f.OptIn = true;   // 2026-12-06: the owner turned every opt-in on by default; OptIn now only means "safe mode and the opt-in list treat it separately"
+         return f; }
         public static IList<FeatureInfo> OptIn { get { return _optIn.AsReadOnly(); } }
         public static List<string> OptInOnNames() { return _optIn.Where(f => f.On && f.Blocked == null).Select(f => f.Name).ToList(); }   // a blocked one is off for this run (#66)
 

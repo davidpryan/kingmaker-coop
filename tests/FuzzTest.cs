@@ -981,6 +981,12 @@ static class FuzzTest
 
     public static int Run()
     {
+        // 2026-12-06: every opt-in is on by default now; this suite measures whole snapshots, so it pins snapdelta off (SnapdeltaTest covers the delta path)
+        FeatureSwitches.Set(FeatureSwitches.SnapDelta, false);
+        try { return RunPinned(); } finally { FeatureSwitches.Set(FeatureSwitches.SnapDelta, true); }
+    }
+    static int RunPinned()
+    {
         failed = 0;
         var watch = System.Diagnostics.Stopwatch.StartNew();
         try

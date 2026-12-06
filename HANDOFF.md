@@ -52,6 +52,9 @@ left. Switch the bot off (`enable.off`) at the end.
   window opens (#430); dialog.check moves to the host-decisions channel, opt-in first; the drift rule stays count only.
 - 2026-12-06: rounds read `CONTEXT.md` first; whole suite once per commit, named suites while iterating.
 
+- 2026-12-06: owner turned every opt-in switch on by default (small PR `claude/defaults-on`); a switch that fails in game run A
+  is switched off again in its own PR. Safe mode still turns everything off.
+
 ## Things that bite
 
 - **Keep-both merges drop lines silently** (a `return false;` in a prefix, method endings in `Main.cs`, doubled table
