@@ -75,6 +75,15 @@ in the game**; every scenario named above needs a rerun.
 ## 2026-12-06 — every opt-in switch on by default (owner's request)
 
 `O(...)` now starts `On = true` (`src/Session.cs`); 14 suites updated (11 assertions flipped to "on by default"; Crowd, Fuzz, Blackbox pin `snapdelta` off because they measure whole snapshots). `docs/generated/`, CONTEXT.md, HANDOFF.md, `docs/run-a.md` follow. Fake-game tests only; none of this ran in the game. Whole suite: see the commit.
+## 2026-12-06 — item digest cached by signature (frame cost, step 2)
+
+`ItemstateDigestKeys` (items.state, info.items.enchants) built groups, lists, sorted strings and per-item LINQ on every
+digest on both copies. It now makes one allocation-free pass that folds the item states and the extra enchantments into
+two signatures (`Flagsig.AddItemState`) and rebuilds the two texts only when a signature or the client's host list
+changed. Same texts as before when rebuilt (the old code moved to `ItemstateDigestBuild`). Ran: whole suite (game-free
+code untouched, so this only shows nothing else broke). **Not built against the game's dlls, not run in the game**;
+stacked on PR 525.
+
 ## 2026-12-06 — host itemstate watcher without allocation (frame cost, step 1)
 
 Run A (0.9.4) frame-cost lines: host avg 3.2 ms, worst 1.6 s in `bridge.itemstate` marked "collector ran", i.e. the
