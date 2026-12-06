@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-238 files, 77013 lines in `src/`.
+238 files, 77037 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -23,7 +23,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Botcleanup.cs` | 199 |  | `src/Game/GameBridge.Botcleanup.cs` | Game-free rules of the test bot's "cleanup" step and of the run's version line (#427). |
 | `src/Botcombat.cs` | 102 | `tests/BotcombatTest.cs` | `src/Game/GameBridge.BotCombat.cs` | Game-free rules of the test bot's "botcombat" part (issue #354 section E; the game part is src/Game/GameBridge.BotCombat.cs): the scenarios for the opt-in host decisions (prone, confusion, pits, mirror images, stealth) bring their own enemy... |
 | `src/Botmap.cs` | 126 | `tests/BotmapTest.cs` | `src/Game/GameBridge.BotMap.cs` | Game-free rules for the test bot's world-map and camping shortcuts (#354 section B): from the early save the bot leaves the area for the world map, opens a road to a location when none is known, picks an area where camping is allowed, and s... |
-| `src/Botpick.cs` | 90 | `tests/BotpickTest.cs` | `src/Game/GameBridge.Botpick.cs` | Game-free rule of the test bot's "spawn-first" action: which blueprint, out of a list of names the game part hands in (already filtered, e.g. to merchants), a script's list of alternatives means. |
+| `src/Botpick.cs` | 111 | `tests/BotpickTest.cs` | `src/Game/GameBridge.Botpick.cs` | Game-free rule of the test bot's "spawn-first" action: which blueprint, out of a list of names the game part hands in (already filtered, e.g. to merchants), a script's list of alternatives means. |
 | `src/Botsteam.cs` | 615 |  |  | Hosts a lobby through the mod's own Steam path (friends-only, or public with the host asked before each joiner, #278). |
 | `src/Buffends.cs` | 78 | `tests/BuffendsTest.cs` | `src/Game/GameBridge.Buffends.cs` | Issue #324 item 1 (switch "buffends", opt-in, joined copy only): a buff that both the host and this copy have ends when the host's ends (game-free half). MatchBuffs matches buffs by blueprint only. |
 | `src/Buffparams.cs` | 177 | `tests/BuffparamsTest.cs` | `src/Game/GameBridge.Buffparams.cs` | Issue #366 (switch "buffparams"), free of game types. A buff a joined copy copies from the host's buff list (MatchBuffs) was added with BuffCollection.AddBuff(blueprint, caster, duration, abilityParams), whose IL (2.1.7b) never reads abilit... |
@@ -144,7 +144,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Botfill.cs` | 161 |  | 33 | Part of GameBridge: the "botfill" part (issue #142). Test bot only; nothing here runs for players. |
 | `src/Game/GameBridge.Botgive.cs` | 397 |  | 59 | Part of GameBridge: the "botgive" part (issues #144 and #145, and trap finding for the field trips). Test bot only; nothing here runs for players, sends a message or installs a hook. |
 | `src/Game/GameBridge.Bothswitch.cs` | 23 |  |  | Part of GameBridge: the "bothswitch" part (#394). Game-facing code lives in src/Game/ and src/Main.cs. |
-| `src/Game/GameBridge.Botpick.cs` | 193 | `src/Botpick.cs` | 35 | Part of GameBridge: the "botpick" part. Test bot only; nothing here runs for players. `spawn vendor` takes the first vendor blueprint by name, and the one a run in the game got (a book peddler) did not stay on the host (#179). |
+| `src/Game/GameBridge.Botpick.cs` | 196 | `src/Botpick.cs` | 37 | Part of GameBridge: the "botpick" part. Test bot only; nothing here runs for players. `spawn vendor` takes the first vendor blueprint by name, and the one a run in the game got (a book peddler) did not stay on the host (#179). |
 | `src/Game/GameBridge.Botscene.cs` | 659 |  | 80 | Part of GameBridge: the "botscene" part (area D of #354: story scenes; issues #307, #308, #314). Test bot only; nothing here runs for players, sends a message or installs a hook. Rules: src/Scenepick.cs. |
 | `src/Game/GameBridge.Botspawn.cs` | 443 |  | 48 | Part of GameBridge: the "botspawn" part (issue #141). Test bot only; nothing here runs for players. |
 | `src/Game/GameBridge.Buffends.cs` | 51 | `src/Buffends.cs` | 16 | Part of GameBridge: the "buffends" part (issue #324 item 1; switch "buffends", opt-in, joined copy only). The rule is in the game-free src/Buffends.cs (why, and how it maps onto the host-decisions channel). |
