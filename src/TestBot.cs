@@ -630,6 +630,7 @@ namespace KingmakerCoop
                 else Record(result.StartsWith("ok"), line + " -> " + result + RetryNote(retry));
                 _step++; _nextAt = _clock + 0.5f;
             }
+            else if (SoakPlan.IsSoakLine(line)) { Record(false, "cannot read script line: " + line + " (" + SoakNotFirst + ")"); _step++; }   // run A on 0.9.4 (runA8)
             else { Record(false, "cannot read script line: " + line); _step++; }
         }
 
@@ -1224,6 +1225,8 @@ namespace KingmakerCoop
         /// that differs from the built-in one is logged once and not used.
         /// </summary>
         public static Func<string, string[]> BuiltInScenario = ReadBuiltInScenario;
+
+        public const string SoakNotFirst = "a soak line must be the first line of run.txt, with no run id before it: the soak's id is made from the file's time";
 
         public const string ScenarioResourcePrefix = "KingmakerCoop.scenarios.";
 

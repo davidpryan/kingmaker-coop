@@ -885,6 +885,13 @@ static class BotTest
                 "metrics per minute, per scenario and side: the client's corrections land in the scenario that caused them (" + ca + " || " + cb + ")");
             Check(r.Any(l => l.StartsWith("METRICS run host minutes=")), "the host's metrics line is there too");
 
+            // (a1) run A on 0.9.4 (runA8): a soak line after a run id says why it was not read
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "sk1\nsoak: 15\n");
+            runUntil(60, () => resultOf("sk1") != null);
+            string[] sk = resultOf("sk1") != null ? File.ReadAllLines(resultOf("sk1")) : new string[0];
+            Check(sk.Any(l => l.StartsWith("FAIL") && l.Contains("cannot read script line: soak: 15") && l.Contains(TestBot.SoakNotFirst)),
+                "run A: a soak line that is not run.txt's first line fails with the reason (" + string.Join(" | ", sk.Where(l => l.StartsWith("FAIL")).ToArray()) + ")");
+
             // (a2) names, and steps with nothing to act on in this save
             Check(TestBot.FillNames("C expect-paused-by {host}", "Host bot", "Client bot") == "C expect-paused-by Host bot" && TestBot.FillNames("H say {client} {host} {other}", "A", "B") == "H say B A {other}"
                 && TestBot.FillNames("H x {client}", "A", null) == "H x {client}" && TestBot.FillNames("wait 3", "A", "B") == "wait 3", "{host} and {client} become the players' names; an unknown name or token stays");
