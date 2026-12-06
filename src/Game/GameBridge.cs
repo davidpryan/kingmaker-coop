@@ -257,6 +257,7 @@ namespace KingmakerCoop
             try { EncounterTick(); } catch (Exception ex) { Once("encounter-tick", "Co-op: following the host into a world-map encounter failed: " + ex.Message); }   // thread "encounter" (#210)
             try { InspectTick(session); } catch (Exception ex) { Once("inspect-tick", "Co-op: monster knowledge is not sent or taken from the host: " + ex.Message); }   // issue #384
             SavebuffTick();   // issue #366: the save-branch depth is 0 between frames
+            try { HealthtrigDrain(); } catch (Exception ex) { Once("healthtrig-drain", "Co-op: health triggers from the host are not run: " + ex.Message); }   // #433 step 6: the host's health and damage triggers, from the decision channel
             try { ArealistTick(session); } catch (Exception ex) { Once("arealist-tick", "Co-op: who is inside area effects does not follow the host: " + ex.Message); }   // part "areafollow" (#368)
             try { ProneTick(session); } catch (Exception ex) { Once("prone-tick", "Co-op: who is prone is not copied from the host: " + ex.Message); }   // part "prone" (#266)
             try { MirrorTick(session); } catch (Exception ex) { Once("mirror-tick", "Co-op: mirror images are not copied from the host: " + ex.Message); }   // part "mirror" (#267)

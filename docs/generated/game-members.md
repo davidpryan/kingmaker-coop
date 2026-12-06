@@ -21,7 +21,7 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | [Story: dialog, cutscenes, quests, scripted actions](#story-dialog-cutscenes-quests-scripted-actions) | 28 | 0 | 7 |
 | [Items, loot, vendors, DLC](#items-loot-vendors-dlc) | 16 | 1 | 5 |
 | [Party, level-up, companions](#party-level-up-companions) | 8 | 0 | 5 |
-| [Spells, abilities, buffs, area effects](#spells-abilities-buffs-area-effects) | 29 | 10 | 6 |
+| [Spells, abilities, buffs, area effects](#spells-abilities-buffs-area-effects) | 32 | 10 | 9 |
 | [Rules: attacks, damage, checks, stealth](#rules-attacks-damage-checks-stealth) | 12 | 31 | 1 |
 | [Units: orders, life, AI, conditions](#units-orders-life-ai-conditions) | 27 | 0 | 5 |
 | [Map objects and traps](#map-objects-and-traps) | 1 | 0 | 2 |
@@ -266,6 +266,9 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | hook | savebuffhost | `ContextActionConditionalSaved::RunAction()` | save branches (buffs a saving throw decides cannot be told apart) | SavebuffBranchPrefix / SavebuffBranchPostfix |
 | hook | killhost | `ContextActionKillTarget::RunAction()` | save-or-die kills (each copy will kill by its own save, a unit can die on one copy only) | KillhostPrefix |
 | hook | pronehost | `ContextActionKnockdownTarget::RunAction()` | knockdowns (each copy will knock down on its own) | ProneKnockdownPrefix |
+| hook | savebuffhost | `ContextActionOnRandomAreaTarget::RunAction()` | random target in an area (buffs on another unit than the host's) | SavebuffRandomPrefix / SavebuffRandomPostfix |
+| hook | savebuffhost | `ContextActionOnRandomTargetsAround::RunAction()` | random targets around (buffs on other units than the host's) | SavebuffRandomPrefix / SavebuffRandomPostfix |
+| hook | savebuffhost | `ContextActionRandomize::RunAction()` | random branches in spells (buffs of another branch than the host's) | SavebuffRandomPrefix / SavebuffRandomPostfix |
 | hook | savebuffhost | `ContextActionRemoveBuff::RunAction()` | buffs removed (each copy will remove by its own save) | SavebuffRemovePrefix |
 | hook | core | `ContextActionSpawnMonster::RunAction()` | summons, clients (each copy would make its own summons, the enemy's not at all) | SpawnMonsterPrefix |
 | hook | scriptunits | `ContextActionSpawnUnlinkedMonster::RunAction()` | unlinked monster spawn (units from a level script get the host's ids) | ScriptunitsPrefix / ScriptunitsPostfix |
@@ -289,6 +292,9 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | rule hook | autonomy | `RuleSummonUnit::OnTrigger(RulebookEventContext)` | client-autonomy log (report only) |  |
 | lookup | fizzlehost | `UnitUseAbility::ConcentrationCheckFailed` | p |  |
 | lookup | killhost | `ContextAction::Target` | _killhostTarget |  |
+| lookup | core | `ContextActionOnRandomAreaTarget` | randomArea |  |
+| lookup | core | `ContextActionOnRandomTargetsAround` | randomAround |  |
+| lookup | core | `ContextActionRandomize` | randomize |  |
 | lookup | buffparams | `MechanicsContext::SpellLevel` | _buffparamsSpellLevel |  |
 | lookup | buffparams | `MechanicsContext::m_Params` | _buffparamsParamsField |  |
 

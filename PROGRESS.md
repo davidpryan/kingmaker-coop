@@ -3,6 +3,22 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-06 — spell random picks leave buffs to the host; health triggers on the decision channel (#370, #387, #433 step 6)
+
+Found at the start: the three designs (#433, #430, #436) and the player 2 control fixes (#445 `summonowner`, #378
+`owneraway`) were already built and merged; they wait for game run A, not for code. Built this round (fake-game tests
+only, nothing ran in the game):
+- `savebuffhost` also covers random picks in spells: hooks on `ContextActionRandomize`, `ContextActionOnRandomTargetsAround`
+  and `ContextActionOnRandomAreaTarget` count a random depth; inside it a joined copy leaves every buff change to the
+  host (caster included) for a target whose buffs the corrections carry. Types found with `Assembly.GetType` (namespace
+  guessed, NOTES.md). `savebuff-state` reports how many were in a random pick.
+- Host-decisions step 6: health and damage trigger firings go on the channel (domain `trigger`); the joined copy drains
+  them each frame (`DecisionStore.ReadySubjects`), so a stale firing (before its load) or a duplicate never runs, and one
+  from after a save it is about to load waits. The old `trigger.fired` topic is ignored with a log line.
+- Step 7 (confusion) left out on purpose: its message is resent latest state. The design doc's status says so.
+Whole suite: 5372 ok, 1 failed: the hook list does not know the three new hooks yet (`tools/regen.sh` needs the game's
+dlls; run on the Mac). Needs in-game: `savebuff` and a random-target spell with `savebuffhost` on; `healthtrig` boss wave.
+
 ## 2026-12-06 — conversation rewards no longer counted twice (#538, switch `rewardhost`)
 
 Question from the research thread: do a conversation's rewards (gold, items, XP, party rest) double on player 2,

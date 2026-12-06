@@ -26,8 +26,10 @@ namespace KingmakerCoop
     //   GetSubscribingUnit()); SubscriptionManager.RaiseEvent wraps each IContextDataProvider subscriber's call in
     //   using (CreateContextData()). Fact.Components is a List<GameLogicComponent>, Fact.Blueprint a BlueprintFact.
     // Host (always, while hosting; no game change): a prefix on each handler notes the component and its Actions, a
-    // prefix on ActionList.Run sees that very list start and sends "trigger.fired" (Healthtrig), the postfix forgets it.
-    // Joined copy: with the switch on and the host deciding outcomes, the same component is found among this copy's
+    // prefix on ActionList.Run sees that very list start and decides it on the host decision channel (domain "trigger",
+    // #433 step 6; "trigger.fired" before), the postfix forgets it.
+    // Joined copy (HealthtrigDrain, every frame): each firing taken from the channel once, in order; with the switch on and
+    // the host deciding outcomes, the same component is found among this copy's
     // IDamageHandler subscribers and its Actions run once, in the component's own context, as the game would have.
     // Not under ApplyingRemote: the list's orders for units that are not the party's are the host's to relay, as for
     // every other trigger that runs here. With the switch off, each firing is logged once per component.
@@ -102,7 +104,7 @@ namespace KingmakerCoop
                     ComponentName = comp.name, OwnerId = owner != null ? owner.UniqueId : null, TargetId = target != null ? target.UniqueId : null,
                 };
                 if (f.Index < 0 || string.IsNullOrEmpty(f.FactGuid)) { Once("healthtrig-noidx", "Co-op: health trigger: a " + Healthtrig.ClassOf(kind) + " ran on the host but could not be named for the others"); return; }
-                session.SendGame("trigger.fired", Healthtrig.Encode(f));   // Healthtrig.Topic
+                session.DecideHost.Decide(Decisions.Trigger, Healthtrig.Subject(f), Healthtrig.Value(f), UnityEngine.Time.realtimeSinceStartup);   // #433 step 6
                 _healthtrigSent++;
                 _healthtrigLast = "sent " + Healthtrig.Describe(f);
                 Once("healthtrig-sent|" + Healthtrig.Key(f), "Co-op: health trigger: " + Healthtrig.Describe(f) + " ran on the host (damage to " + (target != null ? target.CharacterName : "?") + "); sent to the others");
@@ -110,23 +112,49 @@ namespace KingmakerCoop
             catch (Exception ex) { Once("healthtrig-send", "Co-op: health trigger: a firing was not sent: " + ex.Message); }
         }
 
+        /// <summary>"trigger.fired" was the topic before #433 step 6: a host of another build sends it; ignored (firings come on "host.decide").</summary>
         bool HealthtrigMessage(string topic, Dictionary<string, string> v, int fromPlayer)
         {
             if (topic != "trigger.fired") return false;   // Healthtrig.Topic
-            if (Session == null || Session.Mode != SessionMode.Client) return true;
-            Healthtrig.Fired f;
-            if (!Healthtrig.Decode(v, out f)) { Once("healthtrig-bad", "Co-op: health trigger: a firing from the host could not be read; ignored"); return true; }
+            Once("healthtrig-old", "Co-op: health trigger: the host sends firings the old way (\"trigger.fired\", another build); ignored");
+            return true;
+        }
+
+        /// <summary>
+        /// Joined copy, every frame (#433 step 6): each firing the host decided on the channel, in order, once. A firing from
+        /// before this copy's last load is dropped by the store (stale epoch), a duplicate too, and one from after a save
+        /// this copy is about to load waits for that load.
+        /// </summary>
+        void HealthtrigDrain()
+        {
+            Session session = Session;
+            if (session == null || session.Mode != SessionMode.Client) return;
+            List<string> ready = session.DecideStore.ReadySubjects(Decisions.Trigger);
+            if (ready.Count == 0) return;
+            double now = UnityEngine.Time.realtimeSinceStartup;
+            foreach (string subject in ready)
+            {
+                DecisionAnswer a = session.DecideStore.Ask(Decisions.Trigger, subject, false, 0, now);
+                if (a.Verdict != DecisionVerdict.Use) continue;   // the host could not send it (skip), or this copy is unsynced: nothing to run
+                Healthtrig.Fired f;
+                if (!Healthtrig.FromDecision(subject, a.Value, out f)) { Once("healthtrig-bad", "Co-op: health trigger: a firing from the host could not be read; ignored"); continue; }
+                HealthtrigRun(f);
+            }
+        }
+
+        void HealthtrigRun(Healthtrig.Fired f)
+        {
             _healthtrigReceived++;
             string key = Healthtrig.Key(f);
-            if (!Main.HostDecidesOutcomes) { _healthtrigLast = "not run (this copy deals its own damage): " + Healthtrig.Describe(f); return true; }   // its own handlers fire here
+            if (!Main.HostDecidesOutcomes) { _healthtrigLast = "not run (this copy deals its own damage): " + Healthtrig.Describe(f); return; }   // its own handlers fire here
             if (!HealthtrigOn)
             {
                 _healthtrigNotRun++;
                 _healthtrigLast = "not run (switch off): " + Healthtrig.Describe(f);
                 Once("healthtrig-off|" + key, "Co-op: health trigger: " + Healthtrig.Describe(f) + " ran on the host; this copy does not run it ('healthtrig' is off): what it spawns, plays or hides is missing here");
-                return true;
+                return;
             }
-            if (!InGame) { _healthtrigNotFound++; _healthtrigLast = "not found (not in a game): " + Healthtrig.Describe(f); return true; }
+            if (!InGame) { _healthtrigNotFound++; _healthtrigLast = "not found (not in a game): " + Healthtrig.Describe(f); return; }
             try
             {
                 var finder = new HealthtrigFinder { Bridge = this, Want = f };
@@ -136,7 +164,7 @@ namespace KingmakerCoop
                     _healthtrigNotFound++;
                     _healthtrigLast = "not found: " + Healthtrig.Describe(f);
                     Once("healthtrig-missing|" + key, "Co-op: health trigger: " + Healthtrig.Describe(f) + " ran on the host, but this copy has no such trigger listening (another area, or the fact is not active here); not run");
-                    return true;
+                    return;
                 }
                 if (finder.Context != null) { using (finder.Context.CreateContextData()) finder.List.Run(); }
                 else finder.List.Run();   // DamageToMapObjectTrigger: CallComponents sets no context on the host either
@@ -150,7 +178,6 @@ namespace KingmakerCoop
                 _healthtrigLast = "failed: " + Healthtrig.Describe(f);
                 Once("healthtrig-fail|" + key, "Co-op: health trigger: running " + Healthtrig.Describe(f) + " here failed: " + ex.Message);
             }
-            return true;
         }
 
         /// <summary>Looks through this copy's IDamageHandler subscribers for the host's component (a class of its own, so
@@ -205,6 +232,7 @@ namespace KingmakerCoop
         }
 #else
         bool HealthtrigMessage(string topic, Dictionary<string, string> v, int fromPlayer) { return topic == "trigger.fired"; }
+        void HealthtrigDrain() { }
         string HealthtrigBotAction(string[] w, Session session) { return null; }
 #endif
     }

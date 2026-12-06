@@ -257,6 +257,15 @@ namespace KingmakerCoop
             Hook(harmony, "save branches (buffs a saving throw decides cannot be told apart)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionConditionalSaved), "RunAction", new Type[0], "SavebuffBranchPrefix", false, "SavebuffBranchPostfix");
             GameBridge.SavebuffApplyHooked = Hook(harmony, "buffs applied (each copy will apply its own save's buffs)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionApplyBuff), "RunAction", new Type[0], "SavebuffApplyPrefix");
             GameBridge.SavebuffRemoveHooked = Hook(harmony, "buffs removed (each copy will remove by its own save)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionRemoveBuff), "RunAction", new Type[0], "SavebuffRemovePrefix");
+            // #370/#387: random picks in spells. Their namespace was not read from the 2.1.7b IL (guessed: the one of
+            // ContextActionConditionalSaved); RunAction() is public override, no parameters (docs/research/scripted-actions.md).
+            // A type that is not there is a failed hook like any other: buffs it picks then stay this copy's own.
+            Type randomize = typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionConditionalSaved).Assembly.GetType("Kingmaker.UnitLogic.Mechanics.Actions.ContextActionRandomize");
+            Type randomAround = typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionConditionalSaved).Assembly.GetType("Kingmaker.UnitLogic.Mechanics.Actions.ContextActionOnRandomTargetsAround");
+            Type randomArea = typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionConditionalSaved).Assembly.GetType("Kingmaker.UnitLogic.Mechanics.Actions.ContextActionOnRandomAreaTarget");
+            Hook(harmony, "random branches in spells (buffs of another branch than the host's)", randomize, "RunAction", new Type[0], "SavebuffRandomPrefix", false, "SavebuffRandomPostfix");
+            Hook(harmony, "random targets around (buffs on other units than the host's)", randomAround, "RunAction", new Type[0], "SavebuffRandomPrefix", false, "SavebuffRandomPostfix");
+            Hook(harmony, "random target in an area (buffs on another unit than the host's)", randomArea, "RunAction", new Type[0], "SavebuffRandomPrefix", false, "SavebuffRandomPostfix");
         }
 
         /// <summary>
@@ -2429,6 +2438,9 @@ namespace KingmakerCoop
         // Issue #366. The branch prefix/postfix only count; keep the two buff prefixes in step with GameBridge.ActionLeftToHost.
         static void SavebuffBranchPrefix() { GameBridge.SavebuffRule.Enter(); }
         static void SavebuffBranchPostfix() { GameBridge.SavebuffRule.Leave(); }
+        // #370/#387: random picks in spells only count too.
+        static void SavebuffRandomPrefix() { GameBridge.SavebuffRule.EnterRandom(); }
+        static void SavebuffRandomPostfix() { GameBridge.SavebuffRule.LeaveRandom(); }
 #if !COOP_STUBS
         static bool SavebuffApplyPrefix(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionApplyBuff __instance)
         {
