@@ -1,0 +1,45 @@
+# Scenario: party-ask-out (#446, second half) - the joined copy confirms its party screen while the host is not in a
+#   game (the host loads its backup, so it is on a loading screen). The host used to drop the ask without an answer; now
+#   it answers with a refusal ("the host is not in a game"), and the joined copy keeps its party and is told the host's.
+# How it runs: the joined copy opens its screen and toggles the newcomer; the host loads the backup 1 s later and the
+#   joined copy's confirm (`later`) runs 2.5 s after that line. Timing is a race with the load: when the host was
+#   already back in the game, the ask is taken (the step "host-refused" then fails and says so); lengthen or shorten the
+#   later delay and rerun. When the joined copy itself is loading when the confirm runs, it sends nothing (its own
+#   hook needs a game) and the step "party-ask-report" fails with all counts 0.
+# Passing: every step PASS: the host counted a refusal with "not in a game", the joined copy counted a refused answer,
+#   and after the load both copies have the same party (the host's save brings the joined copy to it).
+# shortcuts (#354 A): as party-ask (backup-save, recruit, party-screen open/toggle/go/close, recruit-undo) and the
+#   save bot's game-save and later (#331).
+# Changes the party: the recruit ends in the reserve (recruit-undo); `H backup-load partyask` goes back fully.
+# Needs: as party-ask: a save out of combat with fewer than six in the party and one of the recruit line's
+#   companions not in it. Without one, recruit answers "skip: ..." and the rest is SKIPped.
+# features: partyask
+H feature partyask on
+C feature partyask on
+H backup-save partyask
+H companions
+H recruit Amiri|Valerie|Ekundayo|Jaethal|Harrim any
+retry 120 C party-has Amiri|Valerie|Ekundayo|Jaethal|Harrim
+H pick newcomer Amiri|Valerie|Ekundayo|Jaethal|Harrim owned H
+H party-print
+C party-print
+expect-same party 3
+wait 3
+H party-ask-mark
+C party-ask-mark
+C party-screen open
+C party-screen toggle {newcomer}
+H later 1 backup-load partyask
+C later 2.5 party-screen go
+wait 10
+retry 90 H party-ask-report host-refused why:not_in_a_game
+retry 30 C party-ask-report answer-refused
+retry 120 C phase InStep
+H party-print
+C party-print
+expect-same party 3
+expect-instep 60
+always C party-screen close
+always H recruit-undo
+always H feature partyask off
+always C feature partyask off
