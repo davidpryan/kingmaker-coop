@@ -1,50 +1,51 @@
 # Scenario: savebuff (issue #366) - a condition decided by a saving throw is the host's on the joined copy.
 # features: savebuffhost
 # Needs: any save where the party stands in an area in the normal mode (the early save does), out of combat; a party
-#   of two or more (one character is given to the joined player and back at the end). Self-sufficient: switches
+#   of two or more (the victim is a spawned enemy). Self-sufficient: switches
 #   "savebuffhost" on on the joined copy at the start and off at the end. The host's character is given Sleep as an
 #   own ability on both copies ("Sleep", by name; GUESSED: its blueprint name, that its burst takes friends as
 #   Confusion's does in confusion-cast, and that it applies its buff in a ContextActionConditionalSaved branch). The
 #   DC differs on purpose: 1 on the host (the victim passes there and stays awake) and 60 on the joined copy (its
-#   own save fails there). Player 2's character walks 8 m away first so the burst misses the rest of the party.
-# Passing: every step PASS. "C ability-buffs {victim} Sleep expect off" right after the casts: the joined copy never
+#   own save fails there). The enemy is spawned 12 m away so the burst misses the party.
+# Passing: every step PASS. "C ability-buffs spawned Sleep expect off" right after the casts: the joined copy never
 #   put the victim to sleep by its own dice; "C savebuff-state" shows "left to the host" above 0. With the switch off
 #   ("C feature savebuffhost off") those steps can fail: that is the bug shown (asleep on player 2's screen for about
-#   half a second). Second half: DC 60 on both: the host's victim sleeps ("H ability-buffs ... expect on"); the
+#   half a second). Second half: DC 60 on both: the host's kobold sleeps ("H ability-buffs ... expect on"); the
 #   joined copy gets the host's buff through the corrections (not through its own cast, so ability-buffs may not see
 #   it there: compare by eye, and "expect-instep").
 C feature savebuffhost on
-# Run A on 0.9.4: the victim at party index 0 never slept, even at DC 60 on both copies (r92a too). GUESSED: an elf,
-#   immune to magic sleep. The victim is now Linzi (a halfling) or Tartuccio (a gnome), never the main character.
-H pick victim Linzi|Tartuccio|any not-main
-H assign {victim} C
+# Run A and run B on 0.9.4: no party member ever slept, even at DC 60 on both copies (este in run A, Linzi in run B),
+#   and the joined copy never ran a save branch ("made here 0"). GUESSED: Sleep affects creatures of 4 hit dice or
+#   less, and the party is above that by now. The victim is a spawned enemy (the game's test kobold, 1 hit die),
+#   named "spawned" (the unit last spawned on each copy). The host's corrections carry every unit's buffs.
 H pick hosts 2|1|any owned H
-wait 2
+H protect all
 H unpause
-C move {victim} 8 0
-wait 4
+wait 2
+H spawn enemy near {hosts} dist 12
+wait 3
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
 H ability-add {hosts} Sleep dc 1
 C ability-add {hosts} Sleep dc 60
-H ability-use {hosts} Sleep at {victim}
-wait 1
-C ability-buffs {victim} Sleep expect off
-wait 1
-C ability-buffs {victim} Sleep expect off
-H ability-buffs {victim} Sleep expect off
 H unpause
-H ability-use {hosts} Sleep at {victim}
-wait 2
-C ability-buffs {victim} Sleep expect off
+H ability-use {hosts} Sleep at spawned
+wait 1
+C ability-buffs spawned Sleep expect off
+wait 1
+C ability-buffs spawned Sleep expect off
+H ability-buffs spawned Sleep expect off
 C savebuff-state
 H ability-add {hosts} Sleep dc 60
 H unpause
-H ability-use {hosts} Sleep at {victim}
+H ability-use {hosts} Sleep at spawned
 wait 4
-retry 20 H ability-buffs {victim} Sleep expect on
+retry 20 H ability-buffs spawned Sleep expect on
 C savebuff-state
 expect-instep 30
 always H ability-add {hosts} Sleep off
 always C ability-add {hosts} Sleep off
-always H assign {victim} {victim.owner}
 always C feature savebuffhost off
 always H cleanup
