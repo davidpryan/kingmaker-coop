@@ -1,0 +1,37 @@
+# Scenario: dialog-reward - (#538, switch "rewardhost") a conversation's reward runs on both copies; the
+#   client must not report it to the host as a pick-up, or the host takes the same items again from its loot and
+#   the reward counts twice.
+# features: rewardhost
+# needs: container 40
+# Needs: the Oleg's Trading Post save, a container (also an empty one) within 40 m of the first party member, and
+#   something in the party inventory to model the reward on (the cheapest loose item kind). Without a container
+#   fill-container answers "skip: ..." and the rest is SKIPped, not failed.
+# How: the host's container gets 2 x the cheapest kind, the very kind the reward gives, so a wrongly asked take would
+#   find it. Then "reward" gives 50 gold and 1 x that kind on each copy, host first, inside the same scripted scope a
+#   conversation's action list opens (the bot gives them directly: the ActionList hook itself is only exercised by a
+#   real conversation, see field-dialog by eye: the client log says "gained here from a conversation or script, not
+#   asked of the host's loot").
+# Passing: every step PASS. "H reward-stats" says the host's gold and the item's count moved by exactly what was
+#   given (it FAILs with "did not count once" when the client's report made the host take the container's copy);
+#   "C reward-stats" says a scripted gain was noted and nothing more than the reward arrived; "H loot-stats" shows
+#   takes 0; the state check is in step.
+H feature rewardhost on
+C feature rewardhost on
+H pick mine 0
+H assign {mine} C
+wait 2
+H loot-stats reset
+C loot-stats reset
+H reward-stats reset
+C reward-stats reset
+H fill-container near {mine} cheapest 2
+wait 2
+H reward gold 50 item cheapest 1
+C reward gold 50 item cheapest 1
+wait 8
+expect-instep 30
+H reward-stats
+C reward-stats
+H loot-stats
+C loot-stats
+always H assign {mine} {mine.owner}

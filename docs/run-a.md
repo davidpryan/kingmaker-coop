@@ -29,6 +29,7 @@ Each scenario switches its own `# features:` on and off; read its `# Needs:` hea
 | 5 | `scenarios: mercenary-ask, save-delta, layout-keep` | `mercask`, `snapdelta`/save delta, `ownlayout` | mercenary-ask adds Botmerc; `H backup-load mercask` undoes it |
 | 6 | `scenarios: dialog-check-decide, quest-deadline, story-box, script-teleport` | story switches | quest-deadline needs a save with a timed objective: skips otherwise, that is fine |
 | 6b | `scenarios: party-ask` with `partyask` on, on both copies; also by hand: the host changes its party in the party screen, and F5 on the host while the joined copy picks (#446, #447, fixed in code, never run in the game) | no `asked for a fresh save` in the joined log | the log-seen fix (#495) is in this build: a retry can no longer pass on its own failure line |
+| 6c | `scenarios: dialog-reward` | `rewardhost` (#538): a conversation reward is not taken again from the host's loot | needs a container within 40 m; by hand too: talk to someone who gives a reward with a chest nearby, the client log says "not asked of the host's loot" and the host's gold rose once |
 | 7 | `soak: 15` | short soak with the frame-cost meter | |
 
 ## After

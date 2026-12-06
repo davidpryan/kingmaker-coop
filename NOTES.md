@@ -341,7 +341,10 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 ## Guesses still open (behaviour, not names)
 
 - A vendor's stock is the same on two copies after the same save, so a client's purchase is found in the host's stock.
-- A conversation's own actions (items, experience, fights, opening a vendor) are safe to run on every copy.
+- A conversation's own actions (experience, fights, opening a vendor) are safe to run on every copy. Items and gold
+  were not (2026-12-06, #538, read in the code and reproduced against the fake game only): the joined copy reported
+  the reward as a pick-up and the host took the same again from nearby loot. Switch `rewardhost` leaves gains made
+  inside an action list out of the pick-up report; not yet run in the game.
 - The gold flicker after a client's purchase (run 1128k-q: "gold: host=597 here=622") came from the client applying
   the host's pre-deal inventory: `ApplyInventory` always fills a gold or item shortfall, and the gold grace only keeps
   a surplus. Reproduced against the fake game only; the fix (hold gold and traded items until the host's figures

@@ -31,6 +31,11 @@ Issues filed from this audit: #386 (bug), #387, #388, #389.
    fired on player 2's copy only would move player 2 alone. Not filed: no trigger that fires on player 2's copy
    alone was found, apart from the dice branches in #387.
 
+6. **Items and gold given by a list on player 2's copy were reported as pick-ups (#538, 2026-12-06).** The totals
+   ("items/gold/XP" below) are the host's, but player 2's belongings tick took any gain for a pick-up there and
+   the host took the same again from nearby loot. Switch `rewardhost` (on by default) leaves gains made inside an
+   action list out of that report. Fake game only so far.
+
 Lingering area spells (`ContextActionSpawnAreaEffect`) are not a new risk: each copy makes its own effect, its
 damage is the host's, and its buffs are matched. Already covered by #221 (saves per copy, buff stacks and durations
 in #324) and #262 (pits).

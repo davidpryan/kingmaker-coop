@@ -387,6 +387,8 @@ namespace KingmakerCoop
         InventoryState _prevLocal;          // client: local totals after the last apply
         readonly Dictionary<string, double> _lootGrace = new Dictionary<string, double>();
         double _goldGraceUntil;
+        /// <summary>Client, thread "reward": what action lists added here since the last belongings tick, and its counters.</summary>
+        public readonly RewardBook Rewards = new RewardBook();
         // Client, after a deal made here: until the host's inventory shows the deal (or TradeHoldSeconds pass), its
         // gold and the traded items are not taken from the host, whose last figures may still be from before the deal.
         const double TradeHoldSeconds = 2 * InventoryResendInterval;
@@ -4176,6 +4178,20 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// Client, thread "reward" (switch "rewardhost"): an action list (a conversation's reward, a level script) just added
+        /// these to the party's belongings here. The next belongings tick leaves them out of its pick-up report (the host
+        /// gets the same reward from its own run, so asking it to take them from its loot would count them twice), and
+        /// they are kept for the usual few seconds until the host's totals show them.
+        /// </summary>
+        public void NoteScriptedGain(InventoryState gained)
+        {
+            if (Mode != SessionMode.Client || gained == null || !FeatureSwitches.On(FeatureSwitches.RewardHost)) return;
+            Rewards.Note(gained, _now);
+            foreach (string guid in gained.Items.Keys) _lootGrace[guid] = _now + LootGrace;
+            if (gained.Gold > 0) _goldGraceUntil = _now + LootGrace;
+        }
+
+        /// <summary>
         /// Client: these items and the gold just changed here through a trade that the host has been told about.
         /// Do not report them as loot, and leave them alone for a few seconds while the host catches up.
         /// </summary>
@@ -4283,6 +4299,7 @@ namespace KingmakerCoop
             InventoryState local = _game.GetInventory();
             if (local == null) return;
 
+            InventoryState scripted = Rewards.Take(_now);   // thread "reward": gains from action lists since the last look
             // Anything that appeared here since the last look was picked up on this machine: ask the host
             // to take it too, and leave it in place for a few seconds while the host answers.
             if (_prevLocal != null)
@@ -4295,6 +4312,13 @@ namespace KingmakerCoop
                     if (kv.Value > before) { picked.Items[kv.Key] = kv.Value - before; _lootGrace[kv.Key] = _now + LootGrace; }
                 }
                 if (local.Gold > _prevLocal.Gold) { picked.Gold = local.Gold - _prevLocal.Gold; _goldGraceUntil = _now + LootGrace; }
+                if (scripted != null)
+                {
+                    int keptItems; long keptGold;
+                    Rewardhost.Discount(picked, scripted, out keptItems, out keptGold);
+                    Rewards.Kept(keptItems, keptGold);
+                    if (keptItems > 0 || keptGold > 0) _game.Log("Co-op: gained here from a conversation or script, not asked of the host's loot (the host has its own): " + Rewardhost.Describe(scripted));
+                }
                 if (picked.Items.Count > 0 || picked.Gold > 0)
                 {
                     _game.Log("Picked up here, asking the host: " + string.Join(", ", picked.Items.Select(kv => kv.Value + " x " + kv.Key).ToArray()) + (picked.Gold > 0 ? " gold " + picked.Gold : ""));
@@ -9607,6 +9631,8 @@ namespace KingmakerCoop
         public const string PartyUndo = "partyundo";
         /// <summary>Issue #432: each character's experience is the host's figure (not the main character's difference spread over the party).</summary>
         public const string PartyXp = "partyxp";
+        /// <summary>Thread "reward" (#538): a joined copy leaves what a conversation or a script gave the party out of its pick-up reports, so the host does not take it again from its own loot.</summary>
+        public const string RewardHost = "rewardhost";
         /// <summary>Issue #379: a joined copy uses the host's turn-based setting; its own button and key are refused there.</summary>
         public const string TbHost = "tbhost";
         /// <summary>#430 step 0: count a joined copy's asks for the host's whole save by cause (report only).</summary>
@@ -9871,6 +9897,7 @@ namespace KingmakerCoop
             F(RequestWait, "Say when the host does not answer", "client", "an item use, a copy, a camp, an exit, a world-map click, a skill-check object or a conversation answer that your copy sends the host waits for the host's 'handled' signal; a second click on the same thing while it waits is still sent as before, a load forgets them, and when none comes in time (15-20 s, longer on a slow connection) one line says the host did not answer and nothing changed here; off: no line, as before"),
             F(DlcImportHost, "DLC imports are the host's", "client", "your copy does not offer or make a DLC import of its own (the Varnhold's Lot import window that the game opens after an area load when it finds a finished DLC save among your saves); a line says the host decides imports, and an import the host makes reaches you with the host's save; off: your copy offers imports from your own saves, and one you accept is on your copy only until the host's next save takes it away"),
             F(LevelCheck, "Check a level-up before its window opens", "client", "before the level-up window opens on your copy, the cases the host would refuse are checked (another player's character, a fight here, or this character or the party in a fight on the host, dead, another level or too little experience on the host); then the window does not open and a line says why, so no choice is lost and no host save follows; off: the window opens, and a level-up the host refuses after you confirm it loads the host's save"),
+            F(RewardHost, "Conversation rewards are not taken twice", "client", "items and gold that a conversation or a level script gives the party on your copy are not reported to the host as something you picked up; the host's own run of the same reward reaches you with its totals, as before; off: your copy reports them as pick-ups and the host takes the same items and coins again from containers and bodies nearby (the reward counts twice and the loot is gone)"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>

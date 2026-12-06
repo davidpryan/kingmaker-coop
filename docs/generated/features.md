@@ -7,7 +7,7 @@ default, `O(...)` entries are the former opt-ins: also on by default since 2026-
 ran in the game), but safe mode and `OptIn` still treat them separately. "both copies" = `.MustMatch()` (join is refused when they differ).
 "where" says which copy the switch acts on. Which hooks a switch owns: `docs/generated/game-members.md`.
 
-124 switches: 82 plain, 42 former opt-in (all on by default now), 15 must match on both copies.
+125 switches: 83 plain, 42 former opt-in (all on by default now), 15 must match on both copies.
 
 | switch | opt-in | both copies | where | title | what it does |
 |---|---|---|---|---|---|
@@ -92,6 +92,7 @@ ran in the game), but safe mode and `OptIn` still treat them separately. "both c
 | `requestwait` |  |  | client | Say when the host does not answer | an item use, a copy, a camp, an exit, a world-map click, a skill-check object or a conversation answer that your copy sends the host waits for the host's 'handled' signal; a second click on the same thing while it waits is still sent as before, a load forgets them, and when none comes in time (15... |
 | `dlcimporthost` |  |  | client | DLC imports are the host's | your copy does not offer or make a DLC import of its own (the Varnhold's Lot import window that the game opens after an area load when it finds a finished DLC save among your saves); a line says the host decides imports, and an import the host makes reaches you with the host's save; off: your cop... |
 | `levelcheck` |  |  | client | Check a level-up before its window opens | before the level-up window opens on your copy, the cases the host would refuse are checked (another player's character, a fight here, or this character or the party in a fight on the host, dead, another level or too little experience on the host); then the window does not open and a line says why... |
+| `rewardhost` |  |  | client | Conversation rewards are not taken twice | items and gold that a conversation or a level script gives the party on your copy are not reported to the host as something you picked up; the host's own run of the same reward reaches you with its totals, as before; off: your copy reports them as pick-ups and the host takes the same items and co... |
 | `recording` |  |  | both | Session recording | every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded |
 | `statehash` | yes |  | both | State hash (report only) | both copies hash the game's own save data, section by section, and differences are logged with their place (logs/statehash-*.txt); changes nothing in the game; costs a few ms per frame while a check runs; off by default |
 | `castfix` | yes |  | client | Take the host's spell slots and ability uses | when your own character's ability uses or spell slots have differed from the host's for 10 seconds out of combat, your copy asks the host and sets them to the host's figures; off: differences are only listed (they stay until the next rest or load) |
