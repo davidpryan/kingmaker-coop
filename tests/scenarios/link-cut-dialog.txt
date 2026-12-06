@@ -1,0 +1,43 @@
+# Scenario: link-cut-dialog - the client's connection closes while a conversation is open on the host; the client
+#   reconnects by itself, the host ends the conversation, and both copies are in step with no conversation left open.
+# features: dlgcross, summonids
+# Needs: as spawn-dialog (a plain click conversation on a spawned merchant; the same spawn-first line, so the same
+#   skips: "skip: ..." answers skip the rest). Both copies' test bots running. Two copies only: three or more
+#   players are covered game-free (tests/LinklossTest.cs).
+# Passing: every step PASS. After the drop and the return the client's dialog-state shows no conversation of its own
+#   still open (or the same cue as the host while the host's is open), the client's answer after the return is
+#   carried out by the host or refused as information (never a hang), and after "H end-dialog" both are in step.
+#   Nothing here ran in the game yet.
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H spawn-first Merchant|Trader|Vendor|Hassuf|Zarcie|Verdel|Peddler|any vendor-plain-talker except Book near {mine} dist 5 neutral
+wait 4
+C ids-expect-same 1
+H need talker {hosts}
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C soak-drop
+wait 3
+H dialog-state
+C dialog-state
+C answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+H end-dialog
+wait 3
+C dialog-state
+expect-instep 30
+always H end-dialog
+always H close-trade
+always C close-trade
+always wait 2
+always retry 10 H mode-check
+always retry 10 C mode-check
+always H assign {mine} {mine.owner}
+always H cleanup

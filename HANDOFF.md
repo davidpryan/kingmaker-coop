@@ -26,6 +26,7 @@ Run A on 0.9.4 is done (results on branch `runs/runA-094`, causes and fixes in `
 2. `scenarios: savebuff, attack-agree, pit`
 3. `scenarios: fizzle, area-follow, crowd-delta, motion, click-feel` (all five files are built in now)
 4. `scenarios: mercenary-ask, dialog-check-decide, quest-deadline, story-box`
+4b. `scenarios: dialog-reward` (#538, switch `rewardhost`: conversation rewards counted twice when loot lay nearby)
 5. host-turns and host-turns-swap only with two Steam accounts (one per copy); on one account they now skip.
 6. A soak with the soak line first in run.txt: `soak: 15`.
 
@@ -33,10 +34,16 @@ Watch for: click-feel's "never started" (if it remains, IsStarted is not the cau
 (paused or not), dialog-check-decide skipping when no one near has a skill check (it needs a talker with one).
 Afterwards one issue per remaining cause (labels `found`, `bug`, `needs-game-test`).
 
+**Game run C** (any save out of combat, written 2026-12-06 for the untested-defaults list, #54; all of these have
+**never run in the game**): `reports` (rng, statehash, framecost, autonomy, saveasks, settle, quietsample), `itemstate`
+(needs a wand or other charged item; skips without), `portraits`, `buffparams`, `roundsave` (both guess a spell's blueprint name), `script-lists` (smoke only). Also never listed in any run before: `prone`, `stealth`,
+`confusion`, `confusion-cast`, `confusion-orderhost`, `script-roll`, `script-move-p2`, `mirror`, `cutscene`, `book-event`,
+`copy-scroll`.
+
 **Game run B** (needs later saves, see `docs/PLAN.md` section 3, save library): `castfix`, `spellprep`,
 `spellprep-metamagic` (with `spellprepfix`), `spellcast-converted`, `spellcast-variant`, `camp-ask`, `camp-ambush`,
 `map-travel`, `map-hop`, `map-encounter`, then one of `kingdom-screen`/`kingdom-view`/`kingdom` per session (last;
-`H backup-load beforekingdom older` to go back from a later session), `party-wipe` last of all.
+`H backup-load beforekingdom older` to go back from a later session), `party-wipe` last of all (it now checks that player 2 sees the game-over screen too, #532).
 
 ## Open work, by kind (snapshot; list issues fresh)
 

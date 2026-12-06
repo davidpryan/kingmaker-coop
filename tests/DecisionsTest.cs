@@ -16,7 +16,7 @@ static class DecisionsTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[decisions] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Wire(); HostBatch(); Pairing(); Issue429(); Late(); Waits(); Epochs(); OlderSave(); SeqCheck(); Drift(); Logs(); Dialog(); Fuzz(); SessionFlow(12991); }
+        try { Wire(); HostBatch(); Pairing(); Issue429(); Late(); Waits(); Epochs(); OlderSave(); SeqCheck(); Drift(); Logs(); Dialog(); Drain(); Fuzz(); SessionFlow(12991); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "DECISIONS PASSED" : "DECISIONS: " + failed + " FAILED");
         return failed;
@@ -139,6 +139,41 @@ static class DecisionsTest {
         Check(g1.Verdict == DecisionVerdict.Hold && g2.Verdict == DecisionVerdict.Hold && g2.Occ == g1.Occ, "a site that stopped asking for longer than the wait holds afresh when it asks again (not rolled at once)");
         var f = s.Ask("script", "x", false, 3, 0);
         Check(f.Verdict == DecisionVerdict.RollOwn && f.Why == "cannot wait", "a site that cannot wait rolls its own at once");
+    }
+
+    /// <summary>Step 6 (#433): a domain whose events happen on the host only ("trigger") is drained as results arrive.</summary>
+    static void Drain()
+    {
+        var h = new DecisionHost(); var s = new DecisionStore();
+        long e, ns; string loads; Dictionary<string, long> t; bool cut;
+        Decisions.DecodeEpoch(h.EpochMessage(""), out e, out ns, out loads, out t, out cut);
+        s.Announce(e, ns, t, cut, true, true); s.Loaded();
+        Check(s.ReadySubjects(Decisions.Trigger).Count == 0, "nothing arrived: nothing to drain");
+        h.Decide(Decisions.Trigger, "unit|g|1|", "a", 0); h.Decide(Decisions.Trigger, "unit|g|2|", "b", 0); h.Decide(Decisions.Trigger, "unit|g|1|", "a", 0);
+        h.Decide(Decisions.Script, "pick|e", "1", 0);
+        Fed(h, s, 0);
+        var first = s.ReadySubjects(Decisions.Trigger);
+        Check(first.Count == 2 && first.Contains("unit|g|1|") && first.Contains("unit|g|2|"), "each subject with its next firing here is ready, other domains are not listed (" + string.Join(",", first.ToArray()) + ")");
+        int used = 0;
+        for (int frame = 0; frame < 3; frame++)
+            foreach (string k in s.ReadySubjects(Decisions.Trigger)) if (s.Ask(Decisions.Trigger, k, false, 0, 1).Verdict == DecisionVerdict.Use) used++;
+        Check(used == 3 && s.ReadySubjects(Decisions.Trigger).Count == 0 && s.Waiting(Decisions.Trigger) == 0, "draining every frame runs each firing once (" + used + ")");
+        h.Decide(Decisions.Trigger, "unit|g|1|", "a", 0);
+        var dupItems = new List<DecisionItem>();
+        foreach (var v in h.Flush(1, 100000)) { long ep; List<DecisionItem> its; Decisions.Decode(v, out ep, out its); dupItems.AddRange(its); }
+        s.Arrive(dupItems[0]); s.Arrive(dupItems[0]);
+        Check(s.ReadySubjects(Decisions.Trigger).Count == 1 && s.Counters(Decisions.Trigger).Dup == 1, "a firing sent twice is ready once");
+        s.Ask(Decisions.Trigger, "unit|g|1|", false, 0, 2);
+        // A save sent for loading: firings decided after it wait for the load; a firing from before the copy's load is stale.
+        Decisions.DecodeEpoch(h.NewEpoch("1"), out e, out ns, out loads, out t, out cut);
+        s.Announce(e, ns, t, cut, true, false);
+        h.Decide(Decisions.Trigger, "unit|g|2|", "b", 3); Fed(h, s, 3);
+        Check(s.ReadySubjects(Decisions.Trigger).Count == 0, "a firing from after a save this copy is about to load waits for the load");
+        s.Loaded();
+        Check(s.ReadySubjects(Decisions.Trigger).Count == 1, "after the load it is ready");
+        s.Ask(Decisions.Trigger, "unit|g|2|", false, 0, 4);
+        s.Arrive(It(Decisions.Trigger, "unit|g|9|", 0, "z", h.NextSeq++, 1));
+        Check(s.ReadySubjects(Decisions.Trigger).Count == 0 && s.Counters(Decisions.Trigger).Stale == 1, "a firing from before this copy's load is stale: never run");
     }
 
     static void Epochs()

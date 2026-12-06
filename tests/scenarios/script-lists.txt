@@ -1,0 +1,20 @@
+# Scenario: script-lists - smoke check of the two switches that act on level scripts, "scriptunits" (units a script
+#   makes get the host's ids) and "hostlists" (objects a script hid or showed, and skill-check results, follow the
+#   host). Both copies, both switches.
+# features: scriptunits, hostlists
+# Needs: any save. Nothing here makes a script run (a reinforcement wave, a hidden object) so the counts may stay 0:
+#   this shows only that both switches are on, answer on both copies, and leave the state check in step. For real
+#   cover walk the party through a level with a scripted wave or hidden object (a later save) and read the lines.
+#   Never run in the game (written 2026-12-06 for #535).
+# Passing: every step PASS. "script-units" answers ok on both ("announced N" on the host, the match counts on the
+#   joined copy); "hostlists" shows the counters on both.
+H feature scriptunits on
+C feature scriptunits on
+H feature hostlists on
+C feature hostlists on
+wait 5
+H script-units
+C script-units
+H hostlists
+C hostlists
+expect-instep 30

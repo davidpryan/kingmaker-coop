@@ -585,6 +585,20 @@ namespace KingmakerCoop
             s.Next++; s.HeldOcc = -1;
         }
 
+        /// <summary>
+        /// Subjects of a domain whose next occurrence has its host result here and usable (design step 6: a domain whose
+        /// events happen on the host only, such as "trigger", is drained by the joined copy as results arrive, instead
+        /// of asked at an event of its own). In the order the subjects were first seen.
+        /// </summary>
+        public List<string> ReadySubjects(string domain)
+        {
+            var ready = new List<string>();
+            Res r;
+            foreach (var s in _s.Values)
+                if (s.Domain == domain && s.Early.TryGetValue(s.Next, out r) && Usable(r)) ready.Add(s.Subject);
+            return ready;
+        }
+
         /// <summary>How many of this copy's next runs of a subject have their host result here, in a row (a skip ends the row).</summary>
         public int ReadyFor(string domain, string subject)
         {

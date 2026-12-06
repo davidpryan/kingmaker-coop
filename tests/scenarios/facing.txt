@@ -1,0 +1,22 @@
+# Scenario: facing - standing units outside the party are turned on the host only; with switch "facing" on both
+#   copies the joined copy turns them the host's way (#324 item 5). Looks only: the host decides flanking.
+# features: facing
+# Needs: any save where the party stands in an area in the normal mode with at least one living unit outside the
+#   party within 30 m of the main character (the early Oleg's Trading Post save: Oleg, Svetlana, guards). Real-time
+#   mode, unpaused (the joined copy turns nobody while paused or in turn-based combat).
+# Passing: every step PASS. "H facing turn 120" turned at least one unit on the host only (skip: nobody near);
+#   "C facing need 1": the joined copy turned at least one unit to the host's facing within 6 s. On the joined
+#   copy's screen the turned units face where they face on the host's, after a short turn (no snapping each
+#   correction). The "C facing" line: held and failed near 0; the "H facing" line counts snapshots with facings.
+H feature facing on
+C feature facing on
+H unpause
+wait 2
+H facing reset
+C facing reset
+H facing turn 120
+wait 1
+retry 6 C facing need 1
+C facing
+H facing
+expect-instep 30

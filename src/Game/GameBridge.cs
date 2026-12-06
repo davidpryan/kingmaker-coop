@@ -257,6 +257,7 @@ namespace KingmakerCoop
             try { EncounterTick(); } catch (Exception ex) { Once("encounter-tick", "Co-op: following the host into a world-map encounter failed: " + ex.Message); }   // thread "encounter" (#210)
             try { InspectTick(session); } catch (Exception ex) { Once("inspect-tick", "Co-op: monster knowledge is not sent or taken from the host: " + ex.Message); }   // issue #384
             SavebuffTick();   // issue #366: the save-branch depth is 0 between frames
+            try { HealthtrigDrain(); } catch (Exception ex) { Once("healthtrig-drain", "Co-op: health triggers from the host are not run: " + ex.Message); }   // #433 step 6: the host's health and damage triggers, from the decision channel
             try { ArealistTick(session); } catch (Exception ex) { Once("arealist-tick", "Co-op: who is inside area effects does not follow the host: " + ex.Message); }   // part "areafollow" (#368)
             try { ProneTick(session); } catch (Exception ex) { Once("prone-tick", "Co-op: who is prone is not copied from the host: " + ex.Message); }   // part "prone" (#266)
             try { MirrorTick(session); } catch (Exception ex) { Once("mirror-tick", "Co-op: mirror images are not copied from the host: " + ex.Message); }   // part "mirror" (#267)
@@ -782,6 +783,7 @@ namespace KingmakerCoop
             }
             FeedbackAddVelocities(result);
             MotionAddIntents(result, party);   // thread "motion" (#452): host-run units' move intent, switch on
+            FacingAdd(result);   // thread "facing" (#324 item 5): standing units' orientation, switch on
             BuffparamsFlush();   // #366: the caster level, DC and spell level of the buffs listed above
             return result;
         }
@@ -877,6 +879,7 @@ namespace KingmakerCoop
                     _snapPos++;
                     ClickfeelJumped(s.UnitId);   // #472
                 }
+                FacingApply(unit, s);   // thread "facing" (#324 item 5): turn a standing unit to the host's facing (switch facing)
 
                 // The host's hit points are the truth: this machine no longer applies damage or healing itself.
                 if (unit.Damage != s.Damage)
@@ -2865,6 +2868,7 @@ namespace KingmakerCoop
             { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
 #if !COOP_STUBS
             { string levelcheck = LevelcheckBotAction(w, session); if (levelcheck != null) return levelcheck; }   // #430 step 3
+            { string showgo = ShowgameoverBotAction(w, session); if (showgo != null) return showgo; }   // issue #532
             { string questclock = QuestclockBotAction(w, session); if (questclock != null) return questclock; }   // issue #372
             { string storybox = StoryboxBotAction(w, session); if (storybox != null) return storybox; }   // issue #375
 #endif
@@ -3025,6 +3029,7 @@ namespace KingmakerCoop
             { string feedback = BotFeedback(w, session); if (feedback != null) return feedback; }
             { string clickfeel = BotClickfeel(w, session); if (clickfeel != null) return clickfeel; }   // #472
             { string motion = BotMotion(w, session); if (motion != null) return motion; }   // #452
+            { string facing = BotFacing(w); if (facing != null) return facing; }   // #324 item 5
             { string turns = BotTurns(w, session); if (turns != null) return turns; }
             { string tbset = BotTbset(w, session); if (tbset != null) return tbset; }   // tb-set, tb-end-mine (#143)
             { string tbhost = TbhostBotAction(w, session); if (tbhost != null) return tbhost; }   // tb-toggle (#379)
@@ -3035,6 +3040,7 @@ namespace KingmakerCoop
             { string parts = BotParts(w, session); if (parts != null) return parts; }
             { string lootBot = BotLoot(w); if (lootBot != null) return lootBot; }
             { string botfill = BotfillAction(w, session); if (botfill != null) return botfill; }   // thread "botfill" (#142)
+            { string reward = RewardBotAction(w, session); if (reward != null) return reward; }   // thread "reward" (switch "rewardhost")
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string botkingdom = BotKingdomAction(w, session); if (botkingdom != null) return botkingdom; }   // #354 C: kingdom shortcuts
             { string botparty = BotPartyAction(w, session); if (botparty != null) return botparty; }

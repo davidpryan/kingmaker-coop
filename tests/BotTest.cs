@@ -565,21 +565,12 @@ static class BotTest
     {
         { "glide", "no bot action looks at how a correction moved" },
         { "diskroom", "no bot action fakes a full disk; SaveroomTest covers it with an injected free-space reader" },
-        { "settle", "part of every state check; no scenario switches it" },
-        { "quietsample", "only how often the state summary is read; no bot action counts the readings" },
-        { "itemstate", "itemstate-* actions exist, no scenario uses them" },
         { "wearer", "no bot action puts one chosen item on two characters in the same second yet (#382 has the scenario idea)" },
-        { "portraits", "the portraits action exists, no scenario uses it" },
         { "dlcitems", "needs two copies with different DLC" },
         { "repair", "no scenario changes a story flag on one copy" },
-        { "autonomy", "the autonomy action exists, no scenario uses it" },
-        { "framecost", "report only; no scenario reads the meter" },
         { "requestwait", "its line needs a host that never answers; HostaskTest and LoopbackTest (the host's req.ack) cover it" },
-        { "saveasks", "report only (#430 step 0); its counts are in every result file's METRICS lines" },
         { "partymemory", "needs the host to stop hosting and host again" },
-        { "buffparams", "needs a spell whose buff has a DC cast on a unit in combat; 'buff-params <unit id>' lists a unit's buffs with their numbers on each copy" },
         { "healthtrig", "needs a save in an area with a UnitHealthTrigger (a later save); 'healthtrig-state' reports the counters" },
-        { "roundsavehost", "needs a caster of a save-each-round condition such as Hold Person; scenario idea in #365" },
         { "stophold", "no bot action presses Stop or Hold yet (#377: a 'stop <unit>' action calling SelectionManagerBase.Stop with only that unit selected)" },
     };
 
