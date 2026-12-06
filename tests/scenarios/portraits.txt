@@ -1,0 +1,23 @@
+# Scenario: portraits - the custom portraits of both copies are listed and compared (switch "portraits"): a character
+#   with a custom portrait shows its folder id and whether the files are here, a character without shows
+#   "game portrait", and a missing picture is fetched from the other copy.
+# features: portraits
+# Needs: any save. With no custom portrait on either computer the lists only say "game portrait" and the scenario
+#   shows little: for a real check give one party member a custom portrait on the host's computer only (a folder
+#   in the game's Portraits folder with Small/Medium/Fulllength images, picked in the game), then run it.
+#   Never run in the game (written 2026-12-06 for the "untested defaults" list, #54 NoScenarioYet).
+# Passing: every step PASS. "portraits" answers ok on both copies; "portraits check" asks again at once. With a
+#   custom portrait on the host's computer only, the joined copy's later lines show "(files here...)" for it after
+#   a few retries and the host's "to send" count falls back to 0. A "fail: custom portraits are not compared" names
+#   why this copy does not take part (see its log).
+H feature portraits on
+C feature portraits on
+wait 5
+H portraits
+C portraits
+H portraits check
+C portraits check
+wait 8
+retry 30 H portraits
+retry 30 C portraits
+expect-instep 30
