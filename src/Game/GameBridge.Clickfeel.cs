@@ -62,12 +62,11 @@ namespace KingmakerCoop
         {
             var t = tag as ClickTag;
             if (t == null || t.Cmd == null || t.Unit == null || !t.Unit.IsInGame) return 2;
-            if (t.Cmd.IsStarted) return 1;
-            if (t.Cmd.IsFinished) return 2;
+            bool movingNow = false;
 #if !COOP_STUBS
-            if (!(t.Cmd is UnitMoveTo) && !t.WasMoving && t.Unit.View != null && t.Unit.View.AgentASP != null && t.Unit.View.AgentASP.IsReallyMoving) return 1;   // walking up to the target
+            try { movingNow = t.Unit.View != null && t.Unit.View.AgentASP != null && t.Unit.View.AgentASP.IsReallyMoving; } catch (Exception) { }
 #endif
-            return 0;
+            return Clickfeel.StateOf(t.Cmd.IsStarted, t.Cmd.IsFinished, t.WasMoving, movingNow);   // a walk counts for move orders too (run A)
         }
 
         static readonly Func<object, int> _clickfeelState = ClickfeelState;

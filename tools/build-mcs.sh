@@ -25,6 +25,9 @@ if [ "${COOP_SKIP_REGEN:-}" != "1" ]; then tools/regen.sh "$MANAGED" | tail -n 2
 # The game build check's hook list (thread "hookcheck"; made by tools/hook-inventory), built into the dll.
 for f in hooks/hooks-*.txt; do [ -f "$f" ] && HOOKLIST="$f"; done
 [ -n "${HOOKLIST:-}" ] && ARGS+=("-resource:$HOOKLIST,KingmakerCoop.hooks.txt")
+# Run A on 0.9.4: scenario files copied to the test copies by hand were missing or old. Every tests/scenarios/*.txt is
+# built into the DLL (resource KingmakerCoop.scenarios.<name>.txt) and the bot runs the built-in one (src/TestBot.cs).
+for f in tests/scenarios/*.txt; do ARGS+=("-resource:$f,KingmakerCoop.scenarios.$(basename "$f")"); done
 mcs "${ARGS[@]}" src/Net/*.cs src/*.cs src/Game/*.cs
 echo "Built $OUT/KingmakerCoop.dll"
 # Issue #5/#93: the build fails if GameBridge, Main or Hooks name a feature-only game type at class level (a game

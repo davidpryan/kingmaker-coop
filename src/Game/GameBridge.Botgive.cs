@@ -49,7 +49,8 @@ namespace KingmakerCoop
     //   backup-save <name>            host: a named save "Coop backup <name>" of the game as it is now (never
     //                                 touched by the mod's tidying of its "Coop sync" saves). The answer says how to
     //                                 go back to it.
-    //   backup-load <name>            host: loads the newest "Coop backup <name>" save (clients follow with the
+    //   backup-load <name> [older]    host: loads the newest "Coop backup <name>" save; without "older" only one written
+    //                                 since the game started (run A on 0.9.4) (clients follow with the
     //                                 host's next co-op save, as after any load by the host).
     //   kingdom-found                 host: founds a bare kingdom with the game's own call. Refused until a
     //                                 backup-save made in this run has finished. Changes the story state: the last
@@ -74,6 +75,7 @@ namespace KingmakerCoop
 #if !COOP_STUBS
         const string BotgiveBackupPrefix = "Coop backup ";
         string _botgiveBackupName;     // the backup made in this run, once the game has finished writing it
+        readonly HashSet<string> _botgiveBackupsWritten = new HashSet<string>();   // run A: every backup written since the game started
         string _botgiveBackupWriting;  // the one being written
 
         /// <summary>Bot actions of this part; null when the words are not one of them.</summary>
@@ -261,7 +263,7 @@ namespace KingmakerCoop
             {
                 Game.Instance.SaveGame(save, () =>
                 {
-                    _botgiveBackupWriting = null; _botgiveBackupName = label;
+                    _botgiveBackupWriting = null; _botgiveBackupName = label; _botgiveBackupsWritten.Add(label);
                     Log("Co-op: test bot: backup save '" + BotgiveBackupPrefix + label + "' written (" + (save.FolderName != null ? System.IO.Path.GetFileName(save.FolderName) : "?") + ")");
                 });
             }
@@ -271,7 +273,11 @@ namespace KingmakerCoop
 
         string BotgiveBackupLoad(string[] w, Session session)
         {
-            if (w.Length != 2 || !BotgiveLib.NameOk(w[1])) return "fail: backup-load <name>";
+            if (w.Length < 2 || w.Length > 3 || !BotgiveLib.NameOk(w[1]) || (w.Length == 3 && w[2] != "older")) return "fail: backup-load <name> [older]";
+            // Run A on 0.9.4: quest-deadline's backup-save was skipped, yet its "always H backup-load" loaded a backup of
+            // that name from an earlier run. Without "older" only a backup written since the game started is loaded.
+            if (w.Length == 2 && !_botgiveBackupsWritten.Contains(w[1]))
+                return "skip: no backup '" + BotgiveBackupPrefix + w[1] + "' was written since the game started (its backup-save did not run); 'H backup-load " + w[1] + " older' loads the newest one from before";
             if (session.Mode != SessionMode.Host) return "fail: only the host loads the backup (the others follow with its next co-op save)";
             if (LoadingProcess.Instance.IsLoadingInProcess || _botgiveBackupWriting != null) return "fail: still loading or saving";
             var dir = new System.IO.DirectoryInfo(SaveFolder);

@@ -1,5 +1,7 @@
 # Scenario: autopause-name (issue #217 step 2) - when the game's own auto-pause stops a copy, the other copies' pause
 #   line says so: "Paused by <player>'s auto-pause (<character>)" instead of "Paused by <player>".
+# spawn-check-paused: the client's auto-pause is what this scenario checks; an unpause before the checks would
+#   change who paused last.
 # features: whopaused, refusals, summonids, enternow
 # Needs: any save where the party stands in an area in the normal mode (the Oleg's Trading Post save does); not in
 #   turn-based mode (the game's auto-pause does nothing there). autopause-set changes each copy's own settings file;

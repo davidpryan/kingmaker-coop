@@ -55,6 +55,19 @@ namespace KingmakerCoop
         public int Waiting { get { int n = 0; foreach (Entry e in _open.Values) if (e.StartedAt < 0 && !e.Gone) n++; return n; } }
 
         /// <summary>The window after an order in which a host correction counts against it: 1 s + two round trips, 1.5-5 s.</summary>
+        /// <summary>
+        /// One look at an own order: 0 not started, 1 started, 2 gone without starting. The game's IsStarted first; else a
+        /// unit that stood when the order was given and walks now has started it. Run A on 0.9.4: every own move order
+        /// on the joined copy ended "never started", and a walk counted only for orders that are not moves, so a move
+        /// whose IsStarted the game never set was missed (GUESSED cause; the rerun will tell).
+        /// </summary>
+        public static int StateOf(bool isStarted, bool isFinished, bool wasMoving, bool movingNow)
+        {
+            if (isStarted) return 1;
+            if (isFinished) return 2;
+            return !wasMoving && movingNow ? 1 : 0;
+        }
+
         public static double WindowFor(double roundTripSeconds)
         {
             double rtt = double.IsNaN(roundTripSeconds) || roundTripSeconds < 0 ? 0 : roundTripSeconds;

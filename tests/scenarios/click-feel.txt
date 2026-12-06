@@ -10,6 +10,10 @@
 #   it with the switch on ("glided" instead of jumps when it is not 0). "click-delay pos" compares the client's
 #   character with the host's newest position once the walk is over. The client's frame-cost report ("perf full")
 #   and "net-stats" carry the same click-to-start line.
+# Run A on 0.9.4: crowd-delta's unapplied kills were still standing when this began; start with no enemy left.
+H cleanup
+retry 20 H crowd-count at-most 0
+retry 20 C crowd-count at-most 0
 H pick mine 1|any owned H
 H assign {mine} C
 wait 2

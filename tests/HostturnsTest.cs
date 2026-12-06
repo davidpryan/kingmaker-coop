@@ -38,7 +38,7 @@ static class HostturnsTest
     {
         failed = 0;
         bool was = FeatureSwitches.On(FeatureSwitches.HostTurns);
-        try { Rules(); Copying(); RoundTrip("steam-a", "steam-b"); RoundTrip("", ""); ClientSwitchOff(); NoQuietMoment(); HostSwitchOff(); }
+        try { Rules(); Copying(); RoundTrip("steam-a", "steam-b"); RoundTrip("", ""); OneAccount(); ClientSwitchOff(); NoQuietMoment(); HostSwitchOff(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         finally { FeatureSwitches.Set(FeatureSwitches.HostTurns, was); }
         Console.WriteLine(failed == 0 ? "HOSTTURNS PASSED" : "HOSTTURNS " + failed + " FAILED");
@@ -146,6 +146,26 @@ static class HostturnsTest
         Check(b.S.OwnerOf("u-main") == a.S.LocalId && b.S.OwnerOf("u-linzi") == a.S.LocalId && b.S.OwnerOf("u-amiri") == Session.HostId && a.S.OwnerOf("u-main") == a.S.LocalId,
             "roles swapped: the old host gets back what it controlled, the new host keeps its own" + how + " (" + b.S.OwnerOf("u-main") + "," + b.S.OwnerOf("u-linzi") + "," + b.S.OwnerOf("u-amiri") + ")");
         b.S.Stop(); a.S.Stop();
+    }
+
+    /// <summary>Run A on 0.9.4: both test copies on one Steam account. The bot's turn steps skip with the reason.</summary>
+    static void OneAccount()
+    {
+        FeatureSwitches.Set(FeatureSwitches.HostTurns, true);
+        var a = new Copy("one-a", "steam-same", "Host bot"); var b = new Copy("one-b", "steam-same", "Client bot");
+        ManyHost hub = Host(a); Join(b, hub);
+        Until(() => b.S.Welcomed, 10, a, b); Step(1, a, b);
+        Check(a.S.SharedAccountWith() == "Client bot" && b.S.SharedAccountWith() == null, "the host sees a joined player on its own account (" + a.S.SharedAccountWith() + ")");
+        Check(a.S.TurnCheckReport().StartsWith("skip: the host and Client bot share one account") && a.S.TurnOwnersCheck().StartsWith("skip: the host and Client bot share one account"),
+            "turn-check and turn-owners skip with the reason instead of failing on one merged line");
+        Check(a.G.Logs.Count(l => l.Contains("share one account")) == 1, "the host's log says so once");
+        a.S.Stop(); b.S.Stop();
+
+        var c = new Copy("two-a", "steam-a", "Ann"); var d = new Copy("two-b", "steam-b", "Ben");
+        hub = Host(c); Join(d, hub);
+        Until(() => d.S.Welcomed, 10, c, d); Step(1, c, d);
+        Check(c.S.SharedAccountWith() == null, "two accounts: nothing shared");
+        c.S.Stop(); d.S.Stop();
     }
 
     static void ClientSwitchOff()
