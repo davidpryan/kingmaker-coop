@@ -3,6 +3,29 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-06 — "facing": standing units face the host's way (#324 item 5)
+
+Issue #324's items 1 (ends: `buffends`; caster: `buffparams`) and 3 (`fizzlehost`) were already fixed; 2 (combat end)
+and 4 (negative levels) are measured and wait for game data; the rank part of item 1 waits for game data too (#517).
+Item 5 needed no game data: the snapshot never carried orientation, so a standing unit could face differently on the
+two copies (looks only; flanking is the host's).
+
+- `src/Facing.cs` (game-free): one byte per standing living unit (256 steps) in an optional tagged block at the very
+  end of a keyframe (after the keyframe number, so an older reader keeps its number) and the delta field
+  `Snapdelta.FFacing`. A joined copy turns a unit when host and here differ by more than 20 degrees in two snapshots
+  in a row, at most once a second per unit, never its own characters, a unit with a running order, one the motion
+  part follows, while paused, in turn-based combat or outside the normal mode.
+- `src/Game/GameBridge.Facing.cs`: the host reads `Orientation`; the joined copy sets `DesiredOrientation` (as the
+  motion part does to face a target). Bot action `facing [reset | need N | turn DEGREES]`; scenario
+  `tests/scenarios/facing.txt` (`scenarios: facing` on the Oleg's save).
+- Switch `facing` in the opt-in list (so on by default like the others since 2026-12-06), not must-match: the host
+  sends when on, a joined copy follows when on. No hook, no reflection lookup.
+
+Tests (cloud container, Mono from Ubuntu): new `FacingTest` (angles, keyframe and delta wire, follower rule, switch;
+two mutation twins, both caught), named suites Snapdelta, Motion, Bot; whole suite 5408 ok, 0 failed (before the bot action and scenario were added; BotTest and FacingTest rerun after them: 181 ok, 0 failed). A stub
+type-check of `src/Game` (`-d:COOP_STUBS`) compiles apart from the known Main/Steam references; the real build and
+coretypes need the game's dlls (owner's Mac). **Nothing here has run in the game.**
+
 ## 2026-12-06 — scenarios for default-on switches without one, part 1 (#535)
 
 Three scenarios and two suites, written in the cloud, **none run in the game**:
