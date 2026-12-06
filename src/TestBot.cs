@@ -594,6 +594,8 @@ namespace KingmakerCoop
             else if (w[0] == "H" && w.Length > 1 && w[1] == "turn-end")
             {
                 if (!_session.CanHandOver) { Record(false, line + " -> fail: no hand-over possible (switch hostturns off on the host, or nobody joined)"); _step++; return; }
+                string shared = _session.SharedAccountWith();   // run A on 0.9.4: two copies on one account
+                if (shared != null) { string why = "skip: " + Session.SharedAccountWhy(shared); RecordSkip(line + " -> " + why, SkipReason(why)); _step++; return; }
                 _session.SendBot("do|" + _step + "|turn-await");   // the client waits for the end, then rejoins and answers
                 _session.EndAndHandOver();
                 _turnEndStep = _step; _turnRehosted = false; _turnSince = _clock;
