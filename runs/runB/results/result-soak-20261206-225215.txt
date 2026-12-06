@@ -1,0 +1,64 @@
+run soak-20261206-225215 finished: 143 passed, 0 failed, 9 skipped
+SOAK plan minutes=15 seed=1 radius=6
+SOAK end time is up (15 minutes)
+SOAK minutes=15.0 samples host=17 client=14
+SOAK action check ok=22 skipped=0 failed=0
+SOAK action handoff ok=4 skipped=0 failed=0
+SOAK action loot.client ok=5 skipped=5 failed=0
+SOAK action loot.host ok=0 skipped=4 failed=0
+SOAK action pause.client ok=8 skipped=0 failed=0
+SOAK action pause.host ok=12 skipped=0 failed=0
+SOAK action rejoin ok=2 skipped=0 failed=0
+SOAK action rest ok=4 skipped=0 failed=0
+SOAK action save ok=1 skipped=0 failed=0
+SOAK action setup ok=4 skipped=0 failed=0
+SOAK action stash.client ok=18 skipped=0 failed=0
+SOAK action stash.host ok=12 skipped=0 failed=0
+SOAK action walk.client ok=23 skipped=0 failed=0
+SOAK action walk.host ok=28 skipped=0 failed=0
+SOAK steps ok=143 skipped=9 failed=0
+SOAK host statechecks done=0 differing=0 rate first-half=0 second-half=0
+SOAK host repairs asked=0 applied=0 resyncs=0 saves-loaded=0
+SOAK host catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+SOAK host glides started=0 teleported=0 corrections moved=0 hp=0 buffs=0
+SOAK host guard trips=0
+SOAK host log exceptions=0 failures=0 unity-exceptions=0 (from the mod: 0)
+SOAK host rtt_ms max=140 avg=58
+SOAK host mem.gc_mb first=494 last=533 max=736 (one reading a minute, saw-tooth: growth is judged on mem.gc_floor_mb)
+SOAK host mem.gc_floor_mb first=494 last=533 max=655 slope_per_hour=19.4
+SOAK host mem.mono_mb first=494 last=533 max=736 slope_per_hour=6.6
+SOAK host mem.unity_mb first=1099 last=1098 max=1104 slope_per_hour=-15
+SOAK host mod_ms avg=5.078 first=0 last=2.158 worst_in_play=1267.5 (session.snapshot, collector ran, at 11 min) worst_around_loads=979.4
+SOAK host collections total=31 per_min first=7 last=0
+SOAK host alloc_kb per sample first=0 last=716 total=626412 (heap growth while the mod ran, frames without a collection)
+SOAK host traffic sent_kb=67133 recv_kb=70 recording_kb=50821 log_lines=455
+SOAK host tables entries first=1209 last=1394 max=1394
+SOAK host frame_ms first=132.5 last=112.9 worst=1000
+SOAK host loading_s=43 (frames outside a game, not in frame_ms)
+SOAK client statechecks done=139 differing=0 rate first-half=0 second-half=0
+SOAK client repairs asked=0 applied=0 resyncs=0 saves-loaded=3
+SOAK client catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+SOAK client glides started=2 teleported=0 corrections moved=2 hp=0 buffs=0
+SOAK client guard trips=0
+SOAK client log exceptions=0 failures=0 unity-exceptions=0 (from the mod: 0)
+SOAK client rtt_ms max=356 avg=135
+SOAK client mem.gc_mb first=524 last=447 max=598 (one reading a minute, saw-tooth: growth is judged on mem.gc_floor_mb)
+SOAK client mem.gc_floor_mb first=524 last=443 max=543 slope_per_hour=-130.2
+SOAK client mem.mono_mb first=524 last=447 max=598 slope_per_hour=-210
+SOAK client mem.unity_mb first=1089 last=1085 max=1091 slope_per_hour=-1.7
+SOAK client mod_ms avg=2.561 first=0 last=2.097 worst_in_play=259.1 (session.messages, at 11 min) worst_around_loads=506.1
+SOAK client collections total=48 per_min first=15 last=1
+SOAK client alloc_kb per sample first=0 last=23156 total=319504 (heap growth while the mod ran, frames without a collection)
+SOAK client traffic sent_kb=64 recv_kb=63315 recording_kb=43387 log_lines=301
+SOAK client tables entries first=1780 last=1843 max=1917
+SOAK client frame_ms first=132.5 last=119.8 worst=1000
+SOAK client loading_s=57 (frames outside a game, not in frame_ms)
+FLAG host: mod avg above 2 ms/frame (5.08 ms)
+FLAG host: worst in-play mod frame above 100 ms: 1268 ms (session.snapshot, collector ran, at 11 min)
+FLAG client: mod avg above 2 ms/frame (2.56 ms)
+FLAG client: worst in-play mod frame above 100 ms: 259 ms (session.messages, at 11 min)
+NOTE save ok: on 'Coop sync' (Coop sync from host.zks), area ThornRiverCamp, test save folder
+METRICS run host minutes=15.03 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.53 glides.started=0.00 glides.teleported=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 unity.exceptions=0.00 unity.exceptions.coop=0.00 mem.mono_mb=533 mem.unity_mb=1098 mem.unity_reserved_mb=1397 mod.table_entries.bridge=1075 rtt_ms=1 soak.combat=0 soak.dialog=0
+METRICS run client minutes=15.03 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.13 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.80 glides.started=34.06 glides.teleported=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.20 statecheck.differing=0.00 statecheck.done=9.98 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 unity.exceptions=0.00 unity.exceptions.coop=0.00 mem.mono_mb=469 mem.unity_mb=1085 mem.unity_reserved_mb=1388 mod.table_entries.bridge=1413 rtt_ms=0 soak.combat=0 soak.dialog=0
+METRICS scenario:soak:setup host minutes=15.03 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.53 glides.started=0.00 glides.teleported=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 unity.exceptions=0.00 unity.exceptions.coop=0.00 mem.mono_mb=533 mem.unity_mb=1098 mem.unity_reserved_mb=1397 mod.table_entries.bridge=1075 rtt_ms=1 soak.combat=0 soak.dialog=0
+METRICS scenario:soak:setup client minutes=15.03 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.13 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.80 glides.started=34.06 glides.teleported=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.20 statecheck.differing=0.00 statecheck.done=9.98 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 unity.exceptions=0.00 unity.exceptions.coop=0.00 mem.mono_mb=469 mem.unity_mb=1085 mem.unity_reserved_mb=1388 mod.table_entries.bridge=1413 rtt_ms=0 soak.combat=0 soak.dialog=0

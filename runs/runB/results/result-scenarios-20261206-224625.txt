@@ -1,0 +1,100 @@
+run scenarios-20261206-224625 finished: 50 passed, 0 failed, 35 skipped | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+SCENARIO mercenary-ask: 20 passed, 0 failed
+SCENARIO dialog-check-decide: 5 passed, 0 failed, 26 skipped (no one with a conversation to offer within 300 m of the party)
+SCENARIO quest-deadline: 8 passed, 0 failed, 9 skipped (no started objective with a deadline (AutoFailDays) on this copy)
+SCENARIO story-box: 17 passed, 0 failed
+PASS step 3 [mercenary-ask:0]: H feature mercask on -> ok: feature mercask switched on
+PASS step 4 [mercenary-ask:1]: C feature mercask on -> ok: feature mercask switched on
+PASS step 5 [mercenary-ask:2]: H backup-save mercask -> ok: writing the save 'Coop backup mercask' on the host (in the game's load list under that name). To go back: H backup-load mercask  (or load it from the game's menu on the host and host again)
+PASS step 6 [mercenary-ask:3]: H mercenary-trace -> ok: mercenary cost 4500 of 815 gold (not enough), party 3 of 6, blueprint CustomCompanion, mercenaries made so far 0
+PASS step 7 [mercenary-ask:4]: C merc-state -> ok: mercask on, hires booked 0, window open False, asked False
+PASS step 8 [mercenary-ask:5]: C mercenary-trace start free -> ok: the game's CreateCustomCompanion ran here (mercenary cost 4500 of 815 gold (not enough), party 3 of 6, blueprint CustomCompanion, mercenaries made so far 0); on a joined copy the mod refuses it: refusal lines shown 1 -> 2
+PASS step 9 [mercenary-ask:6]: retry 10 C log-seen the host makes the new mercenary (the host chose this answer) -> ok: Mercenary: the host makes the new mercenary (the host chose this answer); it reaches you with the host's save
+PASS step 10 [mercenary-ask:7]: H merc-turn Pe2958f03 free -> ok: hire booked for Pe2958f03 (free)
+PASS step 11 [mercenary-ask:8]: retry 10 C log-seen the host gave this copy the hire -> ok: Mercenary: the host gave this copy the hire (free); the character window opens here
+PASS step 12 [mercenary-ask:9]: C mercenary-trace start free -> ok: the game's CreateCustomCompanion ran here (mercenary cost 4500 of 815 gold (not enough), party 3 of 6, blueprint CustomCompanion, mercenaries made so far 0); on a joined copy the mod refuses it: refusal lines shown 2 -> 2
+PASS step 13 [mercenary-ask:10]: retry 10 C log-seen the character window opens here -> ok: Mercenary: the character window opens here; its choices go to the host when it is done
+PASS step 15 [mercenary-ask:12]: C merc-fill Botmerc -> ok: window filled (race True, gender True, portrait True, voice True, name True, alignment True, class FighterClass True, default build True; 37 choice(s)) and done pressed; asked True
+PASS step 16 [mercenary-ask:13]: retry 30 C log-seen the host made your mercenary Botmerc -> ok: Mercenary: the host made your mercenary Botmerc; it is yours and reaches you with the host's save
+PASS step 17 [mercenary-ask:14]: retry 15 H log-seen Mercenary Botmerc from -> ok: Mercenary Botmerc from Pe2958f03: made, cff9bb20-9790-4623-a05c-7a66870cd684
+PASS step 18 [mercenary-ask:15]: H mercenary-trace -> ok: mercenary cost 4500 of 1226 gold (not enough), party 3 of 6, blueprint CustomCompanion, mercenaries made so far 2
+PASS step 19 [mercenary-ask:16]: C merc-state -> ok: mercask on, hires booked 0, window open False, asked False
+PASS step 21 [mercenary-ask:18]: expect-instep 60 -> ok State check: in step with the host (49 values)
+PASS step 22 [mercenary-ask:19]: always C merc-state -> ok: mercask on, hires booked 0, window open False, asked False
+PASS step 23 [mercenary-ask:20]: H feature mercask off -> ok: feature mercask switched off
+PASS step 24 [mercenary-ask:21]: always C feature mercask off -> ok: feature mercask switched off
+SKIP step 29 [dialog-check-decide:-1]: scenario dialog-check-decide: fail: no one with a conversation to offer within 300 m of the party (needs talker 300)
+SKIP step 30 [dialog-check-decide:0]: H feature dlgdecide on -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 31 [dialog-check-decide:1]: C feature dlgdecide on -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 32 [dialog-check-decide:2]: H pick mine 0 -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 33 [dialog-check-decide:3]: H assign {mine} C -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 34 [dialog-check-decide:4]: H pick hosts 1|any owned H -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 36 [dialog-check-decide:6]: H people -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 37 [dialog-check-decide:7]: H talk {hosts} now -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 39 [dialog-check-decide:9]: H dialog-state -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 40 [dialog-check-decide:10]: C dialog-state -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 41 [dialog-check-decide:11]: expect-same cue -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 42 [dialog-check-decide:12]: H answer seek check if-open -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 44 [dialog-check-decide:14]: H answer check if-open -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 46 [dialog-check-decide:16]: H dialog-state -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 47 [dialog-check-decide:17]: C dialog-state -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 48 [dialog-check-decide:18]: expect-same cue -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 49 [dialog-check-decide:19]: expect-instep 20 -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 50 [dialog-check-decide:20]: C answer 0 if-open -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 52 [dialog-check-decide:22]: H dialog-state -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 53 [dialog-check-decide:23]: C dialog-state -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 54 [dialog-check-decide:24]: expect-same cue -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 55 [dialog-check-decide:25]: H end-dialog -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 57 [dialog-check-decide:27]: C dialog-state -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 58 [dialog-check-decide:28]: expect-instep 20 -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 59 [dialog-check-decide:29]: H decisions dlgcheck -> not run: no one with a conversation to offer within 300 m of the party
+SKIP step 60 [dialog-check-decide:30]: C decisions dlgcheck -> not run: no one with a conversation to offer within 300 m of the party
+PASS step 62 [dialog-check-decide:32]: H feature dlgdecide off -> ok: feature dlgdecide was already off
+PASS step 63 [dialog-check-decide:33]: always C feature dlgdecide off -> ok: feature dlgdecide was already off
+PASS step 64 [dialog-check-decide:34]: H end-dialog -> ok: no conversation was open
+PASS step 65 [dialog-check-decide:35]: H close-trade -> ok: nothing to close (no vendor window, not trading); mode Default
+PASS step 66 [dialog-check-decide:36]: always C close-trade -> ok: nothing to close (no vendor window, not trading); mode Default
+PASS step 71 [quest-deadline:0]: H backup-save questdeadline -> ok: writing the save 'Coop backup questdeadline' on the host (in the game's load list under that name). To go back: H backup-load questdeadline  (or load it from the game's menu on the host and host again)
+PASS step 73 [quest-deadline:2]: H feature questclock on -> ok: feature questclock switched on
+PASS step 74 [quest-deadline:3]: C feature questclock on -> ok: feature questclock switched on
+PASS step 75 [quest-deadline:4]: H unpause -> ok: unpaused
+PASS step 76 [quest-deadline:5]: C quest-clock -> ok: deadline ticks skipped 11, deadline fails here 0, game-over actions refused 0; questclock on, hostgameover on
+SKIP step 77 [quest-deadline:6]: H objective-deadline 20 -> skip: no started objective with a deadline (AutoFailDays) on this copy
+SKIP step 78 [quest-deadline:7]: C objective-deadline 20 -> not run: no started objective with a deadline (AutoFailDays) on this copy
+SKIP step 80 [quest-deadline:9]: H quest-clock -> not run: no started objective with a deadline (AutoFailDays) on this copy
+SKIP step 81 [quest-deadline:10]: C quest-clock expect-fails 0 -> not run: no started objective with a deadline (AutoFailDays) on this copy
+SKIP step 82 [quest-deadline:11]: expect-instep 60 -> not run: no started objective with a deadline (AutoFailDays) on this copy
+SKIP step 83 [quest-deadline:12]: C objective-deadline 10 -> not run: no started objective with a deadline (AutoFailDays) on this copy
+SKIP step 85 [quest-deadline:14]: C quest-clock expect-fails 0 -> not run: no started objective with a deadline (AutoFailDays) on this copy
+SKIP step 86 [quest-deadline:15]: expect-instep 60 -> not run: no started objective with a deadline (AutoFailDays) on this copy
+SKIP step 87 [quest-deadline:16]: C gameover-try -> not run: no started objective with a deadline (AutoFailDays) on this copy
+PASS step 88 [quest-deadline:17]: H feature questclock off -> ok: feature questclock switched off
+PASS step 89 [quest-deadline:18]: always C feature questclock off -> ok: feature questclock switched off
+PASS step 90 [quest-deadline:19]: H backup-load questdeadline -> ok: loading the backup Manual_217_Coop_backup_questdeadline_1.zks; the other players get the host's next co-op save
+PASS step 95 [story-box:0]: H feature storybox on -> ok: feature storybox switched on
+PASS step 96 [story-box:1]: C feature storybox on -> ok: feature storybox switched on
+PASS step 97 [story-box:2]: H box-count reset -> ok: reset; accept ran 0, cancel ran 0; answers sent 0, followed 0, clicks refused 0, dropped 0, kingdom boxes kept 0, waiting 0; storybox on
+PASS step 98 [story-box:3]: C box-count reset -> ok: reset; accept ran 0, cancel ran 0; answers sent 0, followed 0, clicks refused 0, dropped 0, kingdom boxes kept 0, waiting 0; storybox on
+PASS step 99 [story-box:4]: C script-box cancel -> ok: pressed cancel; nothing ran here (the press was refused: the host decides; waiting for the host's answer)
+PASS step 100 [story-box:5]: H script-box accept -> ok: pressed accept; accept ran here
+PASS step 102 [story-box:7]: H box-count expect accept -> ok: accept ran 1, cancel ran 0; answers sent 1, followed 0, clicks refused 0, dropped 0, kingdom boxes kept 0, waiting 0; storybox on
+PASS step 103 [story-box:8]: retry 10 C box-count expect accept -> ok: accept ran 1, cancel ran 0; answers sent 0, followed 1, clicks refused 1, dropped 0, kingdom boxes kept 0, waiting 0; storybox on
+PASS step 104 [story-box:9]: H box-count reset -> ok: reset; accept ran 1, cancel ran 0; answers sent 1, followed 0, clicks refused 0, dropped 0, kingdom boxes kept 0, waiting 0; storybox on
+PASS step 105 [story-box:10]: C box-count reset -> ok: reset; accept ran 1, cancel ran 0; answers sent 0, followed 1, clicks refused 1, dropped 0, kingdom boxes kept 0, waiting 0; storybox on
+PASS step 106 [story-box:11]: H script-box accept -> ok: pressed accept; accept ran here
+PASS step 108 [story-box:13]: C script-box cancel -> ok: pressed cancel; accept ran here (the press was refused: the host decides; the host's answer was already here)
+PASS step 109 [story-box:14]: H box-count expect accept -> ok: accept ran 1, cancel ran 0; answers sent 2, followed 0, clicks refused 0, dropped 0, kingdom boxes kept 0, waiting 0; storybox on
+PASS step 110 [story-box:15]: retry 10 C box-count expect accept -> ok: accept ran 1, cancel ran 0; answers sent 0, followed 2, clicks refused 2, dropped 0, kingdom boxes kept 0, waiting 0; storybox on
+PASS step 111 [story-box:16]: C box-count -> ok: accept ran 1, cancel ran 0; answers sent 0, followed 2, clicks refused 2, dropped 0, kingdom boxes kept 0, waiting 0; storybox on
+PASS step 112 [story-box:17]: H feature storybox off -> ok: feature storybox switched off
+PASS step 113 [story-box:18]: always C feature storybox off -> ok: feature storybox switched off
+METRICS run host minutes=4.77 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.42 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=54
+METRICS run client minutes=4.77 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.84 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.42 statecheck.differing=0.21 statecheck.done=5.03 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 rtt_ms=295
+METRICS scenario:mercenary-ask host minutes=2.25 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.89 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=70
+METRICS scenario:mercenary-ask client minutes=2.25 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.44 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.44 statecheck.differing=0.44 statecheck.done=5.33 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 rtt_ms=84
+METRICS scenario:dialog-check-decide host minutes=0.15 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=61
+METRICS scenario:dialog-check-decide client minutes=0.15 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=13.30 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 rtt_ms=74
+METRICS scenario:quest-deadline host minutes=2.06 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=54
+METRICS scenario:quest-deadline client minutes=2.06 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.49 statecheck.differing=0.00 statecheck.done=3.40 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 rtt_ms=337
+METRICS scenario:story-box host minutes=0.31 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=54
+METRICS scenario:story-box client minutes=0.31 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=9.68 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=9.68 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 rtt_ms=295

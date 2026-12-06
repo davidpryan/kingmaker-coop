@@ -1,0 +1,85 @@
+run scenarios-20261206-223311 finished: 71 passed, 2 failed | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+SCENARIO repair-party: 16 passed, 0 failed
+SCENARIO repair-levels: 17 passed, 0 failed
+SCENARIO party-ask: 38 passed, 2 failed
+PASS step 3 [repair-party:0]: C feature repairparty on -> ok: feature repairparty switched on
+PASS step 4 [repair-party:1]: C feature repairlevels on -> ok: feature repairlevels switched on
+PASS step 5 [repair-party:2]: H pick out Linzi|Tartuccio|any not-main -> ok: {out} = 1 (Linzi, controlled by Pef486276, H)
+PASS step 6 [repair-party:3]: C party-print -> ok: party Amiri,Linzi,Tartuccio,este reserve Tristian
+PASS step 7 [repair-party:4]: C story-break party {out} -> ok: Linzi went to the reserve on this copy only; nothing sent
+PASS step 8 [repair-party:5]: C party-print -> ok: party Amiri,Tartuccio,este reserve Linzi,Tristian
+PASS step 9 [repair-party:6]: retry 60 C storyfix-done party -> ok: story.party since this scenario began: tried 1, applied 1, done (in step afterwards) 1, still differed 0, fell back to the host's save 0 (try 5)
+PASS step 10 [repair-party:7]: C storyfix-print -> ok: story.levels 1/1/0, story.party 1/1/0 (tried/done/fell back, this scenario)
+PASS step 11 [repair-party:8]: H party-print -> ok: party Amiri,Linzi,Tartuccio,este reserve Tristian
+PASS step 12 [repair-party:9]: C party-print -> ok: party Amiri,Linzi,Tartuccio,este reserve Tristian
+PASS step 13 [repair-party:10]: expect-same party 3 -> host 'Amiri,Linzi,Tartuccio,este reserve Tristian', client 'Amiri,Linzi,Tartuccio,este reserve Tristian'
+PASS step 14 [repair-party:11]: H log-unseen asked for a fresh save -> ok: no log line with 'asked for a fresh save' since this scenario began
+PASS step 15 [repair-party:12]: C log-unseen Co-op: save ask -> ok: no log line with 'Co-op: save ask' since this scenario began
+PASS step 16 [repair-party:13]: expect-instep 30 -> ok State check: in step with the host (58 values)
+PASS step 17 [repair-party:14]: always C feature repairparty off -> ok: feature repairparty switched off
+PASS step 18 [repair-party:15]: always C feature repairlevels off -> ok: feature repairlevels switched off
+PASS step 23 [repair-levels:0]: H backup-save repairlevels -> ok: writing the save 'Coop backup repairlevels' on the host (in the game's load list under that name). To go back: H backup-load repairlevels  (or load it from the game's menu on the host and host again)
+PASS step 24 [repair-levels:1]: C feature repairlevels on -> ok: feature repairlevels switched on
+PASS step 25 [repair-levels:2]: H pick lv Linzi|Tartuccio|any owned H not-main -> ok: {lv} = 1 (Linzi, controlled by Pef486276, H)
+PASS step 26 [repair-levels:3]: H level-up 1 xp -> ok: Linzi has 9000 experience, enough for level 4
+PASS step 27 [repair-levels:4]: H handoff -> ok: save requested
+PASS step 28 [repair-levels:5]: retry 120 C level-ready {lv} -> ok: Linzi can level up here, level 3 xp 9000
+PASS step 30 [repair-levels:7]: H story-break levels -> ok: the next level-up made here is not sent to the others
+PASS step 31 [repair-levels:8]: H level-up 1 window -> ok: Linzi is now level 4 (BardClass 4), experience 9000, party level sum 9
+PASS step 32 [repair-levels:9]: retry 60 C storyfix-done levels -> ok: story.levels since this scenario began: tried 1, applied 1, done (in step afterwards) 1, still differed 0, fell back to the host's save 0 (try 4)
+PASS step 33 [repair-levels:10]: C storyfix-print -> ok: story.levels 1/1/0 (tried/done/fell back, this scenario)
+PASS step 34 [repair-levels:11]: H level-print 1 -> ok: level 4 xp 9000 (Linzi)
+PASS step 35 [repair-levels:12]: C level-print {lv} -> ok: level 4 xp 9000 (Linzi)
+PASS step 36 [repair-levels:13]: expect-same level 3 -> host '4 xp 9000', client '4 xp 9000'
+PASS step 37 [repair-levels:14]: H log-unseen asked for a fresh save -> ok: no log line with 'asked for a fresh save' since this scenario began
+PASS step 38 [repair-levels:15]: C log-unseen Co-op: save ask -> ok: no log line with 'Co-op: save ask' since this scenario began
+PASS step 39 [repair-levels:16]: expect-instep 30 -> ok State check: in step with the host (58 values)
+PASS step 40 [repair-levels:17]: always C feature repairlevels off -> ok: feature repairlevels switched off
+PASS step 45 [party-ask:0]: H feature partyask on -> ok: feature partyask switched on
+PASS step 46 [party-ask:1]: C feature partyask on -> ok: feature partyask switched on
+PASS step 47 [party-ask:2]: H backup-save partyask -> ok: writing the save 'Coop backup partyask' on the host (in the game's load list under that name). To go back: H backup-load partyask  (or load it from the game's menu on the host and host again)
+PASS step 48 [party-ask:3]: H companions -> ok: 19 companion(s) seen, 19 shown: este/StartGame_Player_Unit party spontaneous main; Linzi/Linzi_Companion party spontaneous; Tartuccio/Tartuccio_Companion party spontaneous; Amiri/Amiri_Companion party no-spells; Tristian/Tristian_Companion reserve prepared; Kalikke/Kalikke_Companion none no-spells; Kanerah/Kanerah_Companion none no-spells; Cephal Lorentus/CephalLorentus_Companion none no-spells; Maegar Varn/MaegarVarn_Companion none no-spells; Ekundayo/Ekun_Companion none no-spells; Harrim/Harrim_Companion none no-spells; Jaethal/Jaethal_Companion none no-spells; Jubilost/Jubilost_Companion none no-spells; Baron/CustomCompanion none no-spells; Nok-Nok/NokNok_Companion none no-spells; Octavia/Octavia_Companion none no-spells; Regongar/Regongar_Companion none no-spells; Tartuk/Tartuk_Companion none no-spells; Valerie/Valerie_Companion none no-spells
+PASS step 49 [party-ask:4]: H recruit Amiri|Valerie|Ekundayo|Jaethal|Harrim any -> ok: Amiri is already in the party (Amiri/Amiri_Companion party no-spells); nothing recruited
+PASS step 50 [party-ask:5]: retry 120 C party-has Amiri|Valerie|Ekundayo|Jaethal|Harrim -> ok: Amiri is in the party here
+PASS step 51 [party-ask:6]: H pick newcomer Amiri|Valerie|Ekundayo|Jaethal|Harrim owned H -> ok: {newcomer} = 3 (Amiri, controlled by Pef486276, H)
+PASS step 52 [party-ask:7]: H party-print -> ok: party Amiri,Linzi,Tartuccio,este reserve Tristian
+PASS step 53 [party-ask:8]: C party-print -> ok: party Amiri,Linzi,Tartuccio,este reserve Tristian
+PASS step 54 [party-ask:9]: expect-same party 3 -> host 'Amiri,Linzi,Tartuccio,este reserve Tristian', client 'Amiri,Linzi,Tartuccio,este reserve Tristian'
+PASS step 55 [party-ask:10]: H party-screen open -> ok: the game's ShowPartySelection ran here; party screen open
+PASS step 56 [party-ask:11]: C party-screen open -> ok: the game's ShowPartySelection ran here; party screen open
+PASS step 57 [party-ask:12]: C party-screen toggle {newcomer} -> ok: Amiri switched between party and reserve on this copy's screen (not confirmed yet: 'party-screen go')
+PASS step 58 [party-ask:13]: C party-screen go -> ok: the party screen's confirm ran here; screen closed; party 4
+PASS step 59 [party-ask:14]: retry 15 C log-seen the host did not take your party pick -> ok: Co-op: the host did not take your party pick: the host has the party screen open itself; nothing was changed here
+PASS step 60 [party-ask:15]: H party-screen close -> ok: party screen closed here
+PASS step 61 [party-ask:16]: C party-print -> ok: party Amiri,Linzi,Tartuccio,este reserve Tristian
+PASS step 62 [party-ask:17]: H party-print -> ok: party Amiri,Linzi,Tartuccio,este reserve Tristian
+PASS step 63 [party-ask:18]: expect-same party 3 -> host 'Amiri,Linzi,Tartuccio,este reserve Tristian', client 'Amiri,Linzi,Tartuccio,este reserve Tristian'
+PASS step 65 [party-ask:20]: C party-screen open -> ok: the game's ShowPartySelection ran here; party screen open
+PASS step 66 [party-ask:21]: C party-screen toggle {newcomer} -> ok: Amiri switched between party and reserve on this copy's screen (not confirmed yet: 'party-screen go')
+PASS step 67 [party-ask:22]: C party-screen go -> ok: the party screen's confirm ran here; screen closed; party 4
+PASS step 68 [party-ask:23]: retry 15 C log-seen the host's party is on this copy now (the host took your pick) -> ok: Co-op: the host's party is on this copy now (the host took your pick): este, Linzi, Tartuccio
+PASS step 69 [party-ask:24]: H party-print -> ok: party Linzi,Tartuccio,este reserve Amiri,Tristian
+PASS step 70 [party-ask:25]: C party-print -> ok: party Linzi,Tartuccio,este reserve Amiri,Tristian
+PASS step 71 [party-ask:26]: expect-same party 3 -> host 'Linzi,Tartuccio,este reserve Amiri,Tristian', client 'Linzi,Tartuccio,este reserve Amiri,Tristian'
+PASS step 73 [party-ask:28]: H pick other Linzi|any owned H not-main -> ok: {other} = 1 (Linzi, controlled by Pef486276, H)
+PASS step 74 [party-ask:29]: H party-screen open -> ok: the game's ShowPartySelection ran here; party screen open
+PASS step 75 [party-ask:30]: H party-screen toggle 1 -> ok: Linzi switched between party and reserve on this copy's screen (not confirmed yet: 'party-screen go')
+FAIL step 76 [party-ask:31]: H party-screen go -> fail: the game refused the party screen's confirm here (screen still open: overloaded, or a required companion left out?); party 3
+FAIL step 77 [party-ask:32]: retry 15 C log-seen the host's party is on this copy now (the host's party changed) -> fail: no log line with 'the host's party is on this copy now (the host's party changed)' since this scenario began (try 8)
+PASS step 78 [party-ask:33]: H party-print -> ok: party Linzi,Tartuccio,este reserve Amiri,Tristian
+PASS step 79 [party-ask:34]: C party-print -> ok: party Linzi,Tartuccio,este reserve Amiri,Tristian
+PASS step 80 [party-ask:35]: expect-same party 3 -> host 'Linzi,Tartuccio,este reserve Amiri,Tristian', client 'Linzi,Tartuccio,este reserve Amiri,Tristian'
+PASS step 81 [party-ask:36]: expect-instep 30 -> ok State check: in step with the host (49 values)
+PASS step 82 [party-ask:37]: H party-screen close -> ok: party screen closed here
+PASS step 83 [party-ask:38]: always C party-screen close -> ok: the party screen was not open here (a scenario's closing step)
+PASS step 84 [party-ask:39]: H recruit-undo -> ok: nothing recruited by the bot is in the party
+PASS step 85 [party-ask:40]: H feature partyask off -> ok: feature partyask switched off
+PASS step 86 [party-ask:41]: always C feature partyask off -> ok: feature partyask switched off
+METRICS run host minutes=2.93 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.68 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=8
+METRICS run client minutes=2.93 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=1.02 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.34 statecheck.differing=1.36 statecheck.done=8.87 story.repairs.applied=0.68 story.repairs.asked=0.68 story.resyncs=0.00 storyfix.levels.applied=0.68 storyfix.levels.done=0.68 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.68 storyfix.levels.unverified=0.00 storyfix.party.applied=0.34 storyfix.party.done=0.34 storyfix.party.fallback=0.00 storyfix.party.tried=0.34 storyfix.party.unverified=0.00 rtt_ms=13
+METRICS scenario:repair-party host minutes=0.47 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=13
+METRICS scenario:repair-party client minutes=0.47 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=4.26 statecheck.done=12.77 story.repairs.applied=2.13 story.repairs.asked=2.13 story.resyncs=0.00 storyfix.levels.applied=2.13 storyfix.levels.done=2.13 storyfix.levels.fallback=0.00 storyfix.levels.tried=2.13 storyfix.levels.unverified=0.00 storyfix.party.applied=2.13 storyfix.party.done=2.13 storyfix.party.fallback=0.00 storyfix.party.tried=2.13 storyfix.party.unverified=0.00 rtt_ms=12
+METRICS scenario:repair-levels host minutes=1.55 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=52
+METRICS scenario:repair-levels client minutes=1.55 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.64 statecheck.differing=1.29 statecheck.done=6.44 story.repairs.applied=0.64 story.repairs.asked=0.64 story.resyncs=0.00 storyfix.levels.applied=0.64 storyfix.levels.done=0.64 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.64 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 rtt_ms=89
+METRICS scenario:party-ask host minutes=0.91 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=2.20 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=8
+METRICS scenario:party-ask client minutes=0.91 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=3.30 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=11.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 rtt_ms=13

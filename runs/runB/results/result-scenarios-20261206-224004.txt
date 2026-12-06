@@ -1,0 +1,179 @@
+run scenarios-20261206-224004 finished: 161 passed, 0 failed | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+SCENARIO fizzle: 28 passed, 0 failed
+SCENARIO area-follow: 43 passed, 0 failed
+SCENARIO crowd-delta: 29 passed, 0 failed
+SCENARIO motion: 35 passed, 0 failed
+SCENARIO click-feel: 26 passed, 0 failed
+PASS step 3 [fizzle:0]: H feature fizzlehost on -> ok: feature fizzlehost switched on
+PASS step 4 [fizzle:1]: C feature fizzlehost on -> ok: feature fizzlehost switched on
+PASS step 5 [fizzle:2]: H pick caster 2|1|any owned H -> ok: {caster} = 2 (Tartuccio, controlled by Pef486276, H)
+PASS step 6 [fizzle:3]: H ability-add 2 3e4ab69ada402d145a5e0ad3ad4b8564 -> ok: MirrorImage 3e4ab69ada402d145a5e0ad3ad4b8564 is one of Tartuccio's abilities on this copy; ready yes; targets self
+PASS step 7 [fizzle:4]: C ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 -> ok: MirrorImage 3e4ab69ada402d145a5e0ad3ad4b8564 is one of Tartuccio's abilities on this copy; ready yes; targets self
+PASS step 8 [fizzle:5]: H buff list Entangle -> ok: 15 buff(s) named like 'Entangle': EntangleBuff, EntangledBuff, TarPoolEntangledBuff, VinetrapEntangledBuff, IcyPrisonEntangledBuff, DirtyTrickEntangledBuff, LitanyOfEntanglementBuff, ObsidianFlowEntangledBuff, GolemAutumnEntangleAuraBuff, GolemSummerEntangleAuraBuff, EntangleBuffDifficultTerrain, CaveFangsStalactitesEntangledBuff, ...
+PASS step 9 [fizzle:6]: H buff 2 EntangleBuff 20 -> ok: EntangleBuff f7f6330726121cf4b90a6086b05d2e38 on Tartuccio for 20 round(s); confused now no (a condition from the buff comes on the next tick)
+PASS step 11 [fizzle:8]: H unpause -> ok: unpaused
+PASS step 12 [fizzle:9]: H ability-use 2 3e4ab69ada402d145a5e0ad3ad4b8564 at self -> ok: Tartuccio ordered to use MirrorImage on Tartuccio, 0.0 m away
+PASS step 14 [fizzle:11]: H unpause -> ok: unpaused
+PASS step 15 [fizzle:12]: H ability-use 2 3e4ab69ada402d145a5e0ad3ad4b8564 at self -> ok: Tartuccio ordered to use MirrorImage on Tartuccio, 0.0 m away
+PASS step 17 [fizzle:14]: H unpause -> ok: unpaused
+PASS step 18 [fizzle:15]: H ability-use 2 3e4ab69ada402d145a5e0ad3ad4b8564 at self -> ok: Tartuccio ordered to use MirrorImage on Tartuccio, 0.0 m away
+PASS step 20 [fizzle:17]: H unpause -> ok: unpaused
+PASS step 21 [fizzle:18]: H ability-use 2 3e4ab69ada402d145a5e0ad3ad4b8564 at self -> ok: Tartuccio ordered to use MirrorImage on Tartuccio, 0.0 m away
+PASS step 23 [fizzle:20]: H unpause -> ok: unpaused
+PASS step 24 [fizzle:21]: H ability-use 2 3e4ab69ada402d145a5e0ad3ad4b8564 at self -> ok: Tartuccio ordered to use MirrorImage on Tartuccio, 0.0 m away
+PASS step 26 [fizzle:23]: H fizzle-stats -> ok: lost 1 | sent 1, received 0, applied 0, late 0, waiting 0, own checks skipped 0
+PASS step 27 [fizzle:24]: C fizzle-stats -> ok: lost 1   sent 0, received 1, applied 1, late 0, waiting 0, own checks skipped 4
+PASS step 28 [fizzle:25]: expect-same lost -> host '1', client '1'
+PASS step 29 [fizzle:26]: H combat-print 2 -> ok: stealth no negl 0 bufft 3 CheatImmortalityBuff@perm,MirrorImageBuff@16417,NPC_Immortality@perm | buffc 3 CheatImmortalityBuff<self,MirrorImageBuff<self,NPC_Immortality<self
+PASS step 30 [fizzle:27]: C combat-print {caster} -> ok: stealth no negl 0 bufft 3 CheatImmortalityBuff@perm,MirrorImageBuff@16417,NPC_Immortality@perm   buffc 3 CheatImmortalityBuff<self,MirrorImageBuff<self,NPC_Immortality<self
+PASS step 31 [fizzle:28]: C combat-notes -> ok: areas 0, bufft 0, buffc 0, stealth 0, negl 0   early leaves here 0
+PASS step 32 [fizzle:29]: H ability-add 2 3e4ab69ada402d145a5e0ad3ad4b8564 off -> ok: MirrorImage 3e4ab69ada402d145a5e0ad3ad4b8564 taken from Tartuccio on this copy; 1 buff(s) from it ended
+PASS step 33 [fizzle:30]: always C ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 off -> ok: MirrorImage 3e4ab69ada402d145a5e0ad3ad4b8564 taken from Tartuccio on this copy
+PASS step 34 [fizzle:31]: H feature fizzlehost off -> ok: feature fizzlehost switched off
+PASS step 35 [fizzle:32]: always C feature fizzlehost off -> ok: feature fizzlehost switched off
+PASS step 36 [fizzle:33]: H cleanup -> ok: killed 0; no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start
+PASS step 41 [area-follow:0]: H feature areafollow on -> ok: feature areafollow switched on
+PASS step 42 [area-follow:1]: C feature areafollow on -> ok: feature areafollow switched on
+PASS step 43 [area-follow:2]: H feature areahost on -> ok: feature areahost switched on
+PASS step 44 [area-follow:3]: C feature areahost on -> ok: feature areahost switched on
+PASS step 45 [area-follow:4]: C feature savebuffhost on -> ok: feature savebuffhost switched on
+PASS step 46 [area-follow:5]: H pick caster 2|1|any owned H -> ok: {caster} = 2 (Tartuccio, controlled by Pef486276, H)
+PASS step 47 [area-follow:6]: H ability-add 2 134cb6d492269aa4f8662700ef57449f -> ok: Web 134cb6d492269aa4f8662700ef57449f is one of Tartuccio's abilities on this copy; ready yes; targets self/point
+PASS step 48 [area-follow:7]: C ability-add {caster} 134cb6d492269aa4f8662700ef57449f -> ok: Web 134cb6d492269aa4f8662700ef57449f is one of Tartuccio's abilities on this copy; ready yes; targets self/point
+PASS step 49 [area-follow:8]: H protect all -> ok: CheatImmortalityBuff put on 0 of 3 party member(s); protected 3 (este, Linzi, Tartuccio)
+PASS step 50 [area-follow:9]: H unpause -> ok: unpaused
+PASS step 52 [area-follow:11]: H spawn enemy near 2 dist 8 -> ok: spawned FirstKobold id 90782d6c-fae1-44bb-8d50-7489df0be5d9 enemy=yes hp 18/18 cr 1 vendor-stock=0 loot=4 stack(s), 8.0 m from Tartuccio; clients were told (the game adds it to the area on its next unpaused tick)
+PASS step 54 [area-follow:13]: H unpause -> ok: unpaused
+PASS step 56 [area-follow:15]: retry 20 C spawn-check -> ok: state here: here on this client
+PASS step 57 [area-follow:16]: retry 20 H spawn-check -> ok: state here: here on the host, here on player 1
+PASS step 58 [area-follow:17]: H unpause -> ok: unpaused
+PASS step 59 [area-follow:18]: H ability-use 2 134cb6d492269aa4f8662700ef57449f at enemy -> ok: Tartuccio ordered to use Web at the ground under Kobold Sentinel, 6.7 m away
+PASS step 61 [area-follow:20]: H area-list -> ok: 1 area(s): WebArea<5f88c082-02f5-4a09-b705-275591bf9f8f in 0
+PASS step 62 [area-follow:21]: retry 20 C area-list expect-host -> ok: 1 area(s): WebArea<5f88c082-02f5-4a09-b705-275591bf9f8f in 2; as the host's
+PASS step 63 [area-follow:22]: H area-notes -> ok: switch on; sent 20 list(s)
+PASS step 64 [area-follow:23]: C area-notes -> ok: switch on; host lists 20, host areas 1, strays ended 0, missing seen 0, kept out 100, put in 0; looks shown 0
+PASS step 65 [area-follow:24]: C area-stray -> ok: made a copy of WebArea here only, 6 m east
+PASS step 67 [area-follow:26]: C area-list -> ok: 2 area(s): WebArea<5f88c082-02f5-4a09-b705-275591bf9f8f in 2, WebArea<5f88c082-02f5-4a09-b705-275591bf9f8f in 0
+PASS step 68 [area-follow:27]: retry 15 C area-list expect-host -> ok: 1 area(s): WebArea<5f88c082-02f5-4a09-b705-275591bf9f8f in 2; as the host's (try 2)
+PASS step 69 [area-follow:28]: C area-notes expect-ended 1 -> ok: switch on; host lists 25, host areas 1, strays ended 1, missing seen 0, kept out 252, put in 0; looks shown 0
+PASS step 71 [area-follow:30]: retry 10 C area-list expect-host -> ok: 1 area(s): WebArea<5f88c082-02f5-4a09-b705-275591bf9f8f in 2; as the host's
+PASS step 72 [area-follow:31]: C area-end-local -> ok: ended WebArea here only
+PASS step 74 [area-follow:33]: retry 15 C area-notes expect-missing 1 -> ok: switch on; host lists 36, host areas 1, strays ended 1, missing seen 1, kept out 252, put in 0; looks shown 1 (try 2)
+PASS step 75 [area-follow:34]: H area-list -> ok: 1 area(s): WebArea<5f88c082-02f5-4a09-b705-275591bf9f8f in 2
+PASS step 76 [area-follow:35]: C area-list -> ok: 0 area(s): none
+PASS step 77 [area-follow:36]: H pick killer 2|1|any owned H -> ok: {killer} = 2 (Tartuccio, controlled by Pef486276, H)
+PASS step 78 [area-follow:37]: H kill-enemy 2 if-any -> ok: Kobold Sentinel (90782d6c-fae1-44bb-8d50-7489df0be5d9) marked to die on the next tick, killer Tartuccio
+PASS step 80 [area-follow:39]: H unpause -> ok: unpaused
+PASS step 81 [area-follow:40]: expect-instep 30 -> ok State check: in step with the host (49 values)
+PASS step 82 [area-follow:41]: H area-end-all -> ok: ended 1 area(s) here
+PASS step 83 [area-follow:42]: always C area-end-all -> ok: ended 0 area(s) here
+PASS step 84 [area-follow:43]: H ability-add 2 134cb6d492269aa4f8662700ef57449f off -> ok: Web 134cb6d492269aa4f8662700ef57449f taken from Tartuccio on this copy; 0 buff(s) from it ended
+PASS step 85 [area-follow:44]: always C ability-add {caster} 134cb6d492269aa4f8662700ef57449f off -> ok: Web 134cb6d492269aa4f8662700ef57449f taken from Tartuccio on this copy
+PASS step 86 [area-follow:45]: H feature areafollow off -> ok: feature areafollow switched off
+PASS step 87 [area-follow:46]: always C feature areafollow off -> ok: feature areafollow switched off
+PASS step 88 [area-follow:47]: H feature areahost off -> ok: feature areahost switched off
+PASS step 89 [area-follow:48]: always C feature areahost off -> ok: feature areahost switched off
+PASS step 90 [area-follow:49]: always C feature savebuffhost off -> ok: feature savebuffhost switched off
+PASS step 91 [area-follow:50]: H cleanup -> ok: killed 0; no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start
+PASS step 96 [crowd-delta:0]: H feature snapdelta on -> ok: feature snapdelta switched on
+PASS step 97 [crowd-delta:1]: C feature snapdelta on -> ok: feature snapdelta switched on
+PASS step 98 [crowd-delta:2]: H pick mine 0|any -> ok: {mine} = 0 (este, controlled by Pe2958f03, C)
+PASS step 99 [crowd-delta:3]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 100 [crowd-delta:4]: H protect all -> ok: CheatImmortalityBuff put on 0 of 3 party member(s); protected 3 (este, Linzi, Tartuccio)
+PASS step 101 [crowd-delta:5]: H crowd-mark -> ok: crowd report window starts now
+PASS step 102 [crowd-delta:6]: C crowd-mark -> ok: crowd report window starts now
+PASS step 103 [crowd-delta:7]: H unpause -> ok: unpaused
+PASS step 105 [crowd-delta:9]: H crowd-spawn 60 near 0 dist 6 gap 2.5 -> ok: 60 of 60 FirstKobold (1d2e7a4d85eac5a4b91cf45ada286425) as a rings of enemy near 0 dist 6 gap 2.5 side enemy, within 11.0 m of este; 2230 ms; 60 made by crowd actions in all; clients were told (the game adds them on its next unpaused tick)
+PASS step 107 [crowd-delta:11]: H unpause -> ok: unpaused
+PASS step 108 [crowd-delta:12]: retry 30 C crowd-count at-least 50 -> ok: living 59 hurt 0 dead 6 hostile unit(s) in this area on the client copy (try 3)
+PASS step 109 [crowd-delta:13]: retry 10 H crowd-count at-least 50 -> ok: living 60 hurt 0 dead 6 hostile unit(s) in this area on the host copy
+PASS step 110 [crowd-delta:14]: H crowd-waves 4 10 every 15 near 0 dist 9 gap 2.5 -> ok: 4 wave(s) of 10 every 15 s: rings of enemy near 0 dist 9 gap 2.5 side enemy
+PASS step 111 [crowd-delta:15]: retry 75 H crowd-wave-tick -> ok: all 4 wave(s) of 10 out; wave 4 of 4: ok: 10 of 10 FirstKobold (1d2e7a4d85eac5a4b91cf45ada286425) as a rings of enemy near 0 dist 21 gap 2.5 side enemy, within 21.0 m of este; 494 ms; 100 made by crowd actions in all; clients were told (the game adds them on its next unpaused tick) (try 29)
+PASS step 112 [crowd-delta:16]: H unpause -> ok: unpaused
+PASS step 114 [crowd-delta:18]: H crowd-count -> ok: living 100 hurt 1 dead 6 hostile unit(s) in this area on the host copy
+PASS step 115 [crowd-delta:19]: C crowd-count -> ok: living 100 hurt 1 dead 6 hostile unit(s) in this area on the client copy
+PASS step 116 [crowd-delta:20]: expect-same living 1 -> host '100', client '100'
+PASS step 117 [crowd-delta:21]: H crowd-report -> ok: crowd 91.6 s on the host: 109 unit(s) in the area here; newest snapshot 25.1 KB for 109 unit(s) (236 B/unit), largest 25.2 KB for 109; snapshots sent per player: player 1 2.7 KB/s (2.8/s, 249.5 KB); held back 0; mod frame cost 574 frames avg 6.28 ms, over 4/16 ms 182/22, worst since start 1248.7 ms, snapshot build avg 4.56 ms; state checks 0 (0 differing); catch-ups asked 0 applied 0 fixed 0 fell back 0; save repairs: in place 0/0, story saves 0, saves loaded 0, one-sided saves 0; snapshot deltas since the start: keyframes 11 (163 KB), deltas 251 (90 KB, avg 371 B), acks 259, keys asked 0, keys after a missed ack 0; waves: all 4 wave(s) of 10 out
+PASS step 118 [crowd-delta:22]: C crowd-report -> ok: crowd 92.5 s on the client: 109 unit(s) in the area here; newest snapshot 0.1 KB for 109 unit(s) (1 B/unit), largest 25.2 KB for 109; snapshots received 2.7 KB/s (2.7/s, 249.5 KB); mod frame cost 552 frames avg 15.79 ms, over 4/16 ms 317/125, worst since start 880.9 ms, snapshot apply avg 7.73 ms; state checks 15 (0 differing); catch-ups asked 0 applied 0 fixed 0 fell back 0; save repairs: in place 0/0, story saves 0, saves loaded 0, one-sided saves 0; snapshot deltas since the start: keyframes 11, deltas 253, stale 0, base missing 0; waves: no waves
+PASS step 119 [crowd-delta:23]: H perf -> ok: frames=9899 avg=2.077ms worst=1248.720ms (session.digest) worst-in-play=1248.720ms(gc) worst-around-loads=1098.894ms gc-frames=2 over1ms=2316 over4ms=689 over16ms=129 meter=13.7us/frame
+PASS step 120 [crowd-delta:24]: C perf -> ok: frames=10250 avg=2.629ms worst=880.904ms (session.messages) worst-in-play=554.265ms worst-around-loads=880.904ms gc-frames=2 over1ms=2210 over4ms=864 over16ms=241 meter=16.2us/frame
+PASS step 121 [crowd-delta:25]: H crowd-stop -> ok: waves stopped (all 4 wave(s) of 10 out)
+PASS step 122 [crowd-delta:26]: H clear-enemies 60 -> ok: 100 enemies marked to die (Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, ...); the party is in combat
+PASS step 123 [crowd-delta:27]: H unpause -> ok: unpaused
+PASS step 125 [crowd-delta:29]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 126 [crowd-delta:30]: H cleanup -> ok: killed 0; fight ended; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start
+PASS step 127 [crowd-delta:31]: H feature snapdelta off -> ok: feature snapdelta switched off
+PASS step 128 [crowd-delta:32]: always C feature snapdelta off -> ok: feature snapdelta switched off
+PASS step 133 [motion:0]: H cleanup -> ok: killed 0; no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start
+PASS step 134 [motion:1]: retry 20 H crowd-count at-most 0 -> ok: living 0 hurt 0 dead 106 hostile unit(s) in this area on the host copy
+PASS step 135 [motion:2]: retry 20 C crowd-count at-most 0 -> ok: living 0 hurt 0 dead 106 hostile unit(s) in this area on the client copy
+PASS step 136 [motion:3]: H pick mine 0|any -> ok: {mine} = 0 (este, controlled by Pe2958f03, C)
+PASS step 137 [motion:4]: H protect all -> ok: CheatImmortalityBuff put on 0 of 3 party member(s); protected 3 (este, Linzi, Tartuccio)
+PASS step 138 [motion:5]: H feature motion off -> ok: feature motion was already off
+PASS step 139 [motion:6]: C feature motion off -> ok: feature motion was already off
+PASS step 140 [motion:7]: C glides -> ok: 483 glide(s) and 0 teleport(s) since the last ask (gliding now: 0)
+PASS step 141 [motion:8]: H unpause -> ok: unpaused
+PASS step 143 [motion:10]: H crowd-spawn 8 near 0 dist 14 gap 3 -> ok: 8 of 8 FirstKobold (1d2e7a4d85eac5a4b91cf45ada286425) as a rings of enemy near 0 dist 14 gap 3 side enemy, within 14.0 m of este; 396 ms; 108 made by crowd actions in all; clients were told (the game adds them on its next unpaused tick)
+PASS step 145 [motion:12]: H unpause -> ok: unpaused
+PASS step 146 [motion:13]: retry 30 C crowd-count at-least 8 -> ok: living 8 hurt 0 dead 106 hostile unit(s) in this area on the client copy
+PASS step 148 [motion:15]: C glides -> ok: 22 glide(s) and 0 teleport(s) since the last ask (gliding now: 0)
+PASS step 149 [motion:16]: H clear-enemies 60 -> ok: 8 enemies marked to die (Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel); the party is in combat
+PASS step 151 [motion:18]: H feature motion on -> ok: feature motion switched on
+PASS step 152 [motion:19]: C feature motion on -> ok: feature motion switched on
+PASS step 153 [motion:20]: H motion reset -> ok: motion counters reset (switch motion on, following 0)
+PASS step 154 [motion:21]: C motion reset -> ok: motion counters reset (switch motion on, following 0)
+PASS step 155 [motion:22]: C glides -> ok: 1 glide(s) and 0 teleport(s) since the last ask (gliding now: 0)
+PASS step 156 [motion:23]: H unpause -> ok: unpaused
+PASS step 157 [motion:24]: H crowd-spawn 8 near 0 dist 14 gap 3 -> ok: 8 of 8 FirstKobold (1d2e7a4d85eac5a4b91cf45ada286425) as a rings of enemy near 0 dist 14 gap 3 side enemy, within 14.0 m of este; 348 ms; 116 made by crowd actions in all; clients were told (the game adds them on its next unpaused tick)
+PASS step 159 [motion:26]: H unpause -> ok: unpaused
+PASS step 160 [motion:27]: retry 30 C crowd-count at-least 8 -> ok: living 8 hurt 0 dead 114 hostile unit(s) in this area on the client copy
+PASS step 162 [motion:29]: retry 6 C motion drift 3 -> ok: 2 followed unit(s), mean 0.7 m, max 0.7 m (Kobold Sentinel); moves started 2, replaced 0, arrived 0, stopped 0, lost 0, faced 0, left to a relayed order 0; drift glides 0, teleports 0; guard refusals 0, failures 0; host: snapshots with intent 0 (moving 0, engaged 0); following now 2; switch motion on
+PASS step 164 [motion:31]: C motion need 1 -> ok: moves started 5, replaced 0, arrived 0, stopped 2, lost 2, faced 0, left to a relayed order 0; drift glides 0, teleports 0; guard refusals 0, failures 0; host: snapshots with intent 0 (moving 0, engaged 0); following now 2; switch motion on
+PASS step 165 [motion:32]: C glides -> ok: 4 glide(s) and 0 teleport(s) since the last ask (gliding now: 0)
+PASS step 166 [motion:33]: C motion -> ok: moves started 5, replaced 0, arrived 0, stopped 2, lost 2, faced 0, left to a relayed order 0; drift glides 0, teleports 0; guard refusals 0, failures 0; host: snapshots with intent 0 (moving 0, engaged 0); following now 2; switch motion on
+PASS step 167 [motion:34]: H motion -> ok: moves started 0, replaced 0, arrived 0, stopped 0, lost 0, faced 0, left to a relayed order 0; drift glides 0, teleports 0; guard refusals 0, failures 0; host: snapshots with intent 55 (moving 73, engaged 19); following now 0; switch motion on
+PASS step 168 [motion:35]: H crowd-count -> ok: living 8 hurt 0 dead 114 hostile unit(s) in this area on the host copy
+PASS step 169 [motion:36]: C crowd-count -> ok: living 8 hurt 0 dead 114 hostile unit(s) in this area on the client copy
+PASS step 170 [motion:37]: expect-same living 1 -> host '8', client '8'
+PASS step 171 [motion:38]: H clear-enemies 60 -> ok: 8 enemies marked to die (Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel, Kobold Sentinel); the party is in combat
+PASS step 172 [motion:39]: H feature motion off -> ok: feature motion switched off
+PASS step 173 [motion:40]: always C feature motion off -> ok: feature motion switched off
+PASS step 174 [motion:41]: H cleanup -> ok: killed 0; fight ended; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start
+PASS step 179 [click-feel:0]: H cleanup -> ok: killed 0; no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start
+PASS step 180 [click-feel:1]: retry 20 H crowd-count at-most 0 -> ok: living 0 hurt 0 dead 122 hostile unit(s) in this area on the host copy
+PASS step 181 [click-feel:2]: retry 20 C crowd-count at-most 0 -> ok: living 0 hurt 0 dead 122 hostile unit(s) in this area on the client copy
+PASS step 182 [click-feel:3]: H pick mine 1|any owned H -> ok: {mine} = 1 (Linzi, controlled by Pef486276, H)
+PASS step 183 [click-feel:4]: H assign 1 C -> ok: Linzi now belongs to Pe2958f03
+PASS step 185 [click-feel:6]: expect-instep 30 -> ok State check: in step with the host (49 values)
+PASS step 186 [click-feel:7]: C click-delay -> ok: last 20: median 62 ms, worst 62 ms of 1; move median 62 ms, worst 62 ms of 1; orders 1, at once 1, late 0, never started 0, confirmed 1, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0; open 0
+PASS step 187 [click-feel:8]: C move {mine} 4 0 -> ok: Linzi ordered to 10.2,-24.0
+PASS step 189 [click-feel:10]: C move {mine} 0 4 -> ok: Linzi ordered to 6.9,-19.3
+PASS step 191 [click-feel:12]: retry 10 C click-delay pos {mine} 1.5 -> ok: Linzi is 0.47 m from the host's newest position (allowed 1.5); widened 0, switch off
+PASS step 192 [click-feel:13]: C move {mine} -4 -4 -> ok: Linzi ordered to 1.8,-24.1
+PASS step 194 [click-feel:15]: retry 10 C click-delay pos {mine} 1.5 -> ok: Linzi is 0.22 m from the host's newest position (allowed 1.5); widened 0, switch off
+PASS step 195 [click-feel:16]: C click-delay max 250 3 -> ok: last 3: median 93 ms, worst 124 ms of 2; move median 93 ms, worst 124 ms of 2; orders 4, at once 2, late 0, never started 2, confirmed 2, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0; open 0 (median allowed 250 ms)
+PASS step 196 [click-feel:17]: C feature clickfeel on -> ok: feature clickfeel switched on
+PASS step 197 [click-feel:18]: C move {mine} 4 0 -> ok: Linzi ordered to 5.9,-24.0
+PASS step 199 [click-feel:20]: C move {mine} 0 4 -> ok: Linzi ordered to 2.3,-20.3
+PASS step 201 [click-feel:22]: retry 10 C click-delay pos {mine} 1.5 -> ok: Linzi is 0.25 m from the host's newest position (allowed 1.5); widened 1, switch on
+PASS step 202 [click-feel:23]: C move {mine} -4 -4 -> ok: Linzi ordered to -1.7,-24.3
+PASS step 204 [click-feel:25]: retry 10 C click-delay pos {mine} 1.5 -> ok: Linzi is 0.26 m from the host's newest position (allowed 1.5); widened 1, switch on
+PASS step 205 [click-feel:26]: C click-delay max 250 3 -> ok: last 3: median 109 ms, worst 124 ms of 3; move median 109 ms, worst 124 ms of 3; orders 7, at once 4, late 0, never started 3, confirmed 4, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0; open 0 (median allowed 250 ms)
+PASS step 206 [click-feel:27]: C click-delay 6 -> ok: last 6: median 104 ms, worst 124 ms of 4; move median 104 ms, worst 124 ms of 4; orders 7, at once 4, late 0, never started 3, confirmed 4, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0; open 0
+PASS step 207 [click-feel:28]: C net-stats -> ok: rtt=44ms jitter=79ms settle-window=1.2s clock-offset=+3.06s unsettled-last=0 unsettled-total=21 snapshots-out-of-order=0 click-delay=[median 104 ms, worst 124 ms of 4; orders 7, at once 4, late 0, never started 3, confirmed 4, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0] clock-follow=following clock-moved=-13.01s
+PASS step 208 [click-feel:29]: H click-delay -> ok: last 20: median 97 ms, worst 651 ms of 8; move no Move orders started yet; orders 10, at once 6, late 2, never started 2, confirmed 8, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0; open 0
+PASS step 209 [click-feel:30]: expect-instep 30 -> ok State check: in step with the host (49 values)
+PASS step 210 [click-feel:31]: always C feature clickfeel off -> ok: feature clickfeel switched off
+PASS step 211 [click-feel:32]: H assign 1 H -> ok: Linzi now belongs to Pef486276
+METRICS run host minutes=5.77 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=1.21 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=37
+METRICS run client minutes=5.77 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=5.20 corr.combat=8.83 corr.hp=21.48 corr.killed=0.00 corr.moved=1.21 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=2.08 orders.npc.cancelled=183.08 orders.remote.failed=9.18 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=11.09 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 rtt_ms=45
+METRICS scenario:fizzle host minutes=0.96 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=2.09 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=0
+METRICS scenario:fizzle client minutes=0.96 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=7.33 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=1.05 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=11.52 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 rtt_ms=3
+METRICS scenario:area-follow host minutes=1.02 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=3.93 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=0
+METRICS scenario:area-follow client minutes=1.02 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=18.64 corr.combat=3.93 corr.hp=5.89 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=4.91 orders.npc.cancelled=41.21 orders.remote.failed=3.93 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=12.76 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 rtt_ms=0
+METRICS scenario:crowd-delta host minutes=1.80 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=25
+METRICS scenario:crowd-delta client minutes=1.80 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.55 corr.combat=22.18 corr.hp=56.56 corr.killed=0.00 corr.moved=3.88 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=1.11 orders.npc.cancelled=535.13 orders.remote.failed=23.85 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=10.54 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 rtt_ms=0
+METRICS scenario:motion host minutes=1.24 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.81 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=34
+METRICS scenario:motion client minutes=1.24 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=1.62 corr.combat=5.66 corr.hp=12.94 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=3.23 orders.npc.cancelled=40.44 orders.remote.failed=4.85 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=9.70 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 rtt_ms=51
+METRICS scenario:click-feel host minutes=0.76 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=37
+METRICS scenario:click-feel client minutes=0.76 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=1.32 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=11.85 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 rtt_ms=45

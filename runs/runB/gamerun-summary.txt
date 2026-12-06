@@ -1,0 +1,138 @@
+run scenarios-20261206-223311 finished: 71 passed, 2 failed | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+
+Scenarios (one per run.txt step):
+  ok   repair-party: 16 passed, 0 failed
+  ok   repair-levels: 17 passed, 0 failed
+  FAIL party-ask: 38 passed, 2 failed
+
+Failed steps (2):
+  FAIL step 76 [party-ask:31]: H party-screen go -> fail: the game refused the party screen's confirm here (screen still open: overloaded, or a required companion left out?); party 3
+  FAIL step 77 [party-ask:32]: retry 15 C log-seen the host's party is on this copy now (the host's party changed) -> fail: no log line with 'the host's party is on this copy now (the host's party changed)' since this scenario began (try 8)
+
+Skipped steps (0), reasons:
+run scenarios-20261206-223644 finished: 82 passed, 1 failed | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+
+Scenarios (one per run.txt step):
+  FAIL savebuff: 26 passed, 1 failed
+  ok   attack-agree: 26 passed, 0 failed
+  ok   pit: 30 passed, 0 failed
+
+Failed steps (1):
+  FAIL step 28 [savebuff:25]: retry 20 H ability-buffs 1 Sleep expect on -> fail: Linzi has 0 buff(s) from Sleep here (try 10)
+
+Skipped steps (0), reasons:
+run scenarios-20261206-224004 finished: 161 passed, 0 failed | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+
+Scenarios (one per run.txt step):
+  ok   fizzle: 28 passed, 0 failed
+  ok   area-follow: 43 passed, 0 failed
+  ok   crowd-delta: 29 passed, 0 failed
+  ok   motion: 35 passed, 0 failed
+  ok   click-feel: 26 passed, 0 failed
+
+Failed steps (0):
+
+Skipped steps (0), reasons:
+run scenarios-20261206-224625 finished: 50 passed, 0 failed, 35 skipped | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+
+Scenarios (one per run.txt step):
+  ok   mercenary-ask: 20 passed, 0 failed
+  ok   dialog-check-decide: 5 passed, 0 failed, 26 skipped (no one with a conversation to offer within 300 m of the party)
+  ok   quest-deadline: 8 passed, 0 failed, 9 skipped (no started objective with a deadline (AutoFailDays) on this copy)
+  ok   story-box: 17 passed, 0 failed
+
+Failed steps (0):
+
+Skipped steps (35), reasons:
+    25 not run: no one with a conversation to offer within 300 m of the party
+     8 not run: no started objective with a deadline (AutoFailDays) on this copy
+     1 skip: no started objective with a deadline (AutoFailDays) on this copy
+     1 scenario dialog-check-decide: fail: no one with a conversation to offer within 300 m of the party (needs talker 300)
+run soak-20261206-204848 finished: 157 passed, 0 failed, 6 skipped
+plan:  minutes=15 seed=1 radius=6
+ended: time is up (15 minutes)   (minutes=15.0 samples host=17 client=15)
+steps: 157 ok, 6 skipped (nothing to do there), 0 failed
+actions per kind:
+  check          ok    23  skipped    0  failed    0   (before: 22/0/0)
+  handoff        ok     4  skipped    0  failed    0   (before: 4/0/0)
+  loot.client    ok     8  skipped    4  failed    0   (before: 5/5/0)
+  loot.host      ok     4  skipped    2  failed    0   (before: 0/4/0)
+  pause.client   ok     8  skipped    0  failed    0   (before: 8/0/0)
+  pause.host     ok    12  skipped    0  failed    0   (before: 12/0/0)
+  rejoin         ok     2  skipped    0  failed    0   (before: 2/0/0)
+  rest           ok     4  skipped    0  failed    0   (before: 4/0/0)
+  save           ok     1  skipped    0  failed    0   (before: 1/0/0)
+  setup          ok     4  skipped    0  failed    0   (before: 4/0/0)
+  stash.client   ok    18  skipped    0  failed    0   (before: 18/0/0)
+  stash.host     ok    15  skipped    0  failed    0   (before: 12/0/0)
+  walk.client    ok    24  skipped    0  failed    0   (before: 23/0/0)
+  walk.host      ok    30  skipped    0  failed    0   (before: 28/0/0)
+host:
+  statechecks done=0 differing=0 rate first-half=0 second-half=0
+  repairs asked=0 applied=0 resyncs=0 saves-loaded=0
+  catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+  glides started=0 teleported=0 corrections moved=0 hp=0 buffs=0
+  guard trips=0
+  log exceptions=0 failures=0 unity-exceptions=0 (from the mod: 0)
+  rtt_ms max=324 avg=69
+    before: rtt_ms max=140 avg=58
+  mem.gc_mb first=377 last=348 max=581 (one reading a minute, saw-tooth: growth is judged on mem.gc_floor_mb)
+    before: mem.gc_mb first=494 last=533 max=736 (one reading a minute, saw-tooth: growth is judged on mem.gc_floor_mb)
+  mem.gc_floor_mb first=377 last=348 max=538 slope_per_hour=129.4
+    before: mem.gc_floor_mb first=494 last=533 max=655 slope_per_hour=19.4
+  mem.mono_mb first=377 last=348 max=581 slope_per_hour=66.1
+    before: mem.mono_mb first=494 last=533 max=736 slope_per_hour=6.6
+  mem.unity_mb first=1046 last=1044 max=1052 slope_per_hour=-20.6
+    before: mem.unity_mb first=1099 last=1098 max=1104 slope_per_hour=-15
+  frame_ms first=91.5 last=122.3 worst=1000
+    before: frame_ms first=132.5 last=112.9 worst=1000
+  mod_ms avg=3.234 first=0 last=6.569 worst_in_play=1556.7 (bridge.itemstate, collector ran, at 15 min) worst_around_loads=1831
+    before: mod_ms avg=5.078 first=0 last=2.158 worst_in_play=1267.5 (session.snapshot, collector ran, at 11 min) worst_around_loads=979.4
+  collections total=29 per_min first=7 last=0
+    before: collections total=31 per_min first=7 last=0
+  alloc_kb per sample first=0 last=64 total=193240 (heap growth while the mod ran, frames without a collection)
+    before: alloc_kb per sample first=0 last=716 total=626412 (heap growth while the mod ran, frames without a collection)
+  traffic sent_kb=15662 recv_kb=77 recording_kb=3129 log_lines=514
+    before: traffic sent_kb=67133 recv_kb=70 recording_kb=50821 log_lines=455
+  tables entries first=1038 last=1105 max=1105
+    before: tables entries first=1209 last=1394 max=1394
+  loading_s=17 (frames outside a game, not in frame_ms)
+client:
+  statechecks done=159 differing=2 rate first-half=0.029 second-half=0
+    before: statechecks done=139 differing=0 rate first-half=0 second-half=0
+  repairs asked=0 applied=0 resyncs=0 saves-loaded=3
+  catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+  glides started=9 teleported=0 corrections moved=2 hp=0 buffs=0
+    before: glides started=2 teleported=0 corrections moved=2 hp=0 buffs=0
+  guard trips=0
+  log exceptions=0 failures=0 unity-exceptions=0 (from the mod: 0)
+  rtt_ms max=142 avg=40
+    before: rtt_ms max=356 avg=135
+  mem.gc_mb first=492 last=477 max=617 (one reading a minute, saw-tooth: growth is judged on mem.gc_floor_mb)
+    before: mem.gc_mb first=524 last=447 max=598 (one reading a minute, saw-tooth: growth is judged on mem.gc_floor_mb)
+  mem.gc_floor_mb first=492 last=435 max=570 slope_per_hour=131.8
+    before: mem.gc_floor_mb first=524 last=443 max=543 slope_per_hour=-130.2
+  mem.mono_mb first=492 last=477 max=617 slope_per_hour=162
+    before: mem.mono_mb first=524 last=447 max=598 slope_per_hour=-210
+  mem.unity_mb first=1049 last=1014 max=1049 slope_per_hour=-83.3
+    before: mem.unity_mb first=1089 last=1085 max=1091 slope_per_hour=-1.7
+  frame_ms first=78.6 last=80 worst=1000
+    before: frame_ms first=132.5 last=119.8 worst=1000
+  mod_ms avg=2.526 first=0 last=2.205 worst_in_play=337.5 (session.messages, at 12 min) worst_around_loads=620.9
+    before: mod_ms avg=2.561 first=0 last=2.097 worst_in_play=259.1 (session.messages, at 11 min) worst_around_loads=506.1
+  collections total=46 per_min first=15 last=0
+    before: collections total=48 per_min first=15 last=1
+  alloc_kb per sample first=0 last=17468 total=217476 (heap growth while the mod ran, frames without a collection)
+    before: alloc_kb per sample first=0 last=23156 total=319504 (heap growth while the mod ran, frames without a collection)
+  traffic sent_kb=74 recv_kb=15598 recording_kb=2981 log_lines=344
+    before: traffic sent_kb=64 recv_kb=63315 recording_kb=43387 log_lines=301
+  tables entries first=1488 last=1450 max=1518
+    before: tables entries first=1780 last=1843 max=1917
+  loading_s=68 (frames outside a game, not in frame_ms)
+notes (1): save ok: on 'Coop sync 2' (Coop sync from host.zks), area ThornRiverCamp, test save folder
+RED FLAGS (4)
+  host: mod avg above 2 ms/frame (3.23 ms)
+  host: worst in-play mod frame above 100 ms: 1557 ms (bridge.itemstate, collector ran, at 15 min)
+  client: mod avg above 2 ms/frame (2.53 ms)
+  client: worst in-play mod frame above 100 ms: 338 ms (session.messages, at 12 min)
+  (before: host: mod avg above 2 ms/frame (5.08 ms); host: worst in-play mod frame above 100 ms: 1268 ms (session.snapshot, collector ran, at 11 min); client: mod avg above 2 ms/frame (2.56 ms); client: worst in-play mod frame above 100 ms: 259 ms (session.messages, at 11 min))
