@@ -782,6 +782,7 @@ namespace KingmakerCoop
             }
             FeedbackAddVelocities(result);
             MotionAddIntents(result, party);   // thread "motion" (#452): host-run units' move intent, switch on
+            FacingAdd(result);   // thread "facing" (#324 item 5): standing units' orientation, switch on
             BuffparamsFlush();   // #366: the caster level, DC and spell level of the buffs listed above
             return result;
         }
@@ -877,6 +878,7 @@ namespace KingmakerCoop
                     _snapPos++;
                     ClickfeelJumped(s.UnitId);   // #472
                 }
+                FacingApply(unit, s);   // thread "facing" (#324 item 5): turn a standing unit to the host's facing (switch facing)
 
                 // The host's hit points are the truth: this machine no longer applies damage or healing itself.
                 if (unit.Damage != s.Damage)
@@ -3025,6 +3027,7 @@ namespace KingmakerCoop
             { string feedback = BotFeedback(w, session); if (feedback != null) return feedback; }
             { string clickfeel = BotClickfeel(w, session); if (clickfeel != null) return clickfeel; }   // #472
             { string motion = BotMotion(w, session); if (motion != null) return motion; }   // #452
+            { string facing = BotFacing(w); if (facing != null) return facing; }   // #324 item 5
             { string turns = BotTurns(w, session); if (turns != null) return turns; }
             { string tbset = BotTbset(w, session); if (tbset != null) return tbset; }   // tb-set, tb-end-mine (#143)
             { string tbhost = TbhostBotAction(w, session); if (tbhost != null) return tbhost; }   // tb-toggle (#379)
