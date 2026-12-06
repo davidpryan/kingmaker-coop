@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Linq;
 using KingmakerCoop;
@@ -8,7 +9,7 @@ static class QuestclockTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[questclock] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Rules(); Switches(); }
+        try { Rules(); StartPick(); Switches(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "QUESTCLOCK PASSED" : "QUESTCLOCK: " + failed + " FAILED");
         return failed;
@@ -45,6 +46,16 @@ static class QuestclockTest {
         Check(Questclock.ParseSeconds(new[] { "objective-deadline", "20" }, out s) == null && s == 20, "objective-deadline 20 parses");
         Check(Questclock.ParseSeconds(new[] { "objective-deadline" }, out s).StartsWith("fail:") && Questclock.ParseSeconds(new[] { "objective-deadline", "0" }, out s) != null
             && Questclock.ParseSeconds(new[] { "objective-deadline", "x" }, out s) != null && Questclock.ParseSeconds(new[] { "objective-deadline", "3601" }, out s) != null, "missing, 0, words and over an hour are refused");
+    }
+
+    static void StartPick() {
+        var names = new List<string> { "Zeta_Obj", "Alpha_Obj", "Beta_Timed", "Gamma_Timed", null };
+        var days = new List<int> { 30, 0, 14, 90, 5 };
+        var inBook = new List<bool> { false, false, true, false, false };
+        Check(Questclock.PickToStart(names, days, inBook, "any") == 3, "run B: objective-start takes the first by name with a deadline that the quest book does not hold (Gamma_Timed)");
+        Check(Questclock.PickToStart(names, days, inBook, "zeta") == 0 && Questclock.PickToStart(names, days, inBook, "Beta") == -1 && Questclock.PickToStart(names, days, inBook, "alpha") == -1,
+            "a name part narrows it; one already in the book or without a deadline is never taken");
+        Check(Questclock.PickToStart(new List<string>(), new List<int>(), new List<bool>(), "") == -1, "nothing to start: -1");
     }
 
     static void Switches() {
