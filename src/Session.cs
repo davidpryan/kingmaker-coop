@@ -6241,6 +6241,8 @@ namespace KingmakerCoop
         /// <summary>Test bot "turn-check" (#396), either copy: a kept hand-over save and who controls whom for this campaign are here.</summary>
         public string TurnCheckReport()
         {
+            string shared = SharedAccountWith();
+            if (shared != null) return "skip: " + SharedAccountWhy(shared);
             string kept = NewestKeptSave();
             string campaign;
             Dictionary<string, List<string>> mem = StoredMemory(out campaign);
@@ -6262,6 +6264,8 @@ namespace KingmakerCoop
         public string TurnOwnersCheck()
         {
             if (Mode != SessionMode.Host) return "skip: the host checks who controls whom";
+            string shared = SharedAccountWith();
+            if (shared != null) return "skip: " + SharedAccountWhy(shared);
             string campaign;
             Dictionary<string, List<string>> mem = StoredMemory(out campaign);
             if (mem == null) return "fail: no who-controls-whom file for this campaign";
@@ -6391,6 +6395,36 @@ namespace KingmakerCoop
 
         /// <summary>#396: this copy's own memory key, as a host that this copy joins would know it (the Steam id, or the name).</summary>
         string OwnMemoryKey() { return MemoryKey(Identity(PlayerKey, _localName)); }
+
+        bool _sharedAccountLogged;
+
+        /// <summary>
+        /// Host, #396: the joined player whose memory key is this copy's own (one Steam account on both copies, as the
+        /// bot's two copies on one Mac), or null. Who controls whom is kept per account, so the host's line and theirs
+        /// are one line and cannot be handed over apart. Run A on 0.9.4: host-turns-swap failed on that, unexplained.
+        /// </summary>
+        public string SharedAccountWith()
+        {
+            if (Mode != SessionMode.Host) return null;
+            string own = OwnMemoryKey();
+            foreach (PlayerInfo p in Players.Where(x => x.Id != HostId))
+            {
+                string identity;
+                if (!_playerKeys.TryGetValue(p.Id, out identity) || MemoryKey(identity) != own) continue;
+                if (!_sharedAccountLogged)
+                {
+                    _sharedAccountLogged = true;
+                    _game.Log("Co-op: " + SharedAccountWhy(p.Name));
+                }
+                return p.Name;
+            }
+            return null;
+        }
+
+        public static string SharedAccountWhy(string player)
+        {
+            return "the host and " + player + " share one account; who controls whom cannot be handed over apart";
+        }
 
         /// <summary>Host (#158): the campaign changed inside one hosting session. What was remembered belongs to the other
         /// campaign's file (which already holds it) and must not reach this one's: players who left are forgotten here, and

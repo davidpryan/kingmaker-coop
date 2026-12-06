@@ -338,6 +338,9 @@ static class BotTest
         // ---- rules
         Check(Botcleanup.Killed("ok: killed 2 (A, B); fight ended (game is paused)") == 2 && Botcleanup.Killed("ok: killed 0; no fight") == 0
             && Botcleanup.Killed("fail: still loading") == 0 && Botcleanup.Killed(null) == 0, "#450: the number of kills is read from the game's answer");
+        Check(Botcleanup.Killed("ok: killed 0, 17 killed earlier still waiting for the game to apply the death; no fight") == 17
+            && Botcleanup.Killed("ok: killed 2 (A, B), 1 already gone, 3 killed earlier still waiting for the game to apply the death; fight ended") == 5,
+            "run A: a cleanup also waits for earlier kills whose death the game has not applied");
         Check(Botcleanup.Waiting("ok: 3 of 4 deaths not applied yet") == 3 && Botcleanup.Waiting("ok: did bot-cleanup-waiting") == 0 && Botcleanup.Waiting("fail: x") == 0,
             "#450: deaths not applied yet; an older game build that does not know the question counts as none");
         bool failed;
@@ -390,6 +393,43 @@ static class BotTest
             Check(r.Any(l => l.StartsWith("PASS") && l.Contains("H cleanup fight -> ok: killed 0; no fight") && !l.Contains("unpaused")), "#450: a cleanup that killed nothing answers at once");
         }
         finally { TestBot.ScenarioSettleSeconds = keep; s1.Stop(); s2.Stop(); }
+
+        // ---- run A on 0.9.4 (crowd-delta): a game that was running when the cleanup killed, and pauses itself during
+        // the settle, is unpaused again; a settle that runs out names its last look.
+        folder = TestTemp.New("bot450b");
+        auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(Path.Combine(auto, "scenarios"));
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        g1 = new FakeGame("bot450b-1"); g2 = new FakeGame("bot450b-2");
+        int looks = 0; var pausedAtLook = new List<bool>();
+        g1.BotAnswer = w =>
+        {
+            if (w[0] == "bot-cleanup") return "ok: killed 2 (A, B); fight ended";
+            if (w[0] != "bot-cleanup-waiting") return null;
+            pausedAtLook.Add(g1.Paused);
+            looks++;
+            if (looks == 2) g1.Paused = true;   // an auto-pause during the settle
+            return "ok: 2 of 2 deaths not applied yet" + (g1.Paused ? " (paused)" : "");
+        };
+        s1 = new Session(g1); s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        b1 = new TestBot(folder, null, s1, g1, 101);
+        b2 = new TestBot(folder, null, s2, g2, 202);
+        keep = TestBot.ScenarioSettleSeconds; TestBot.ScenarioSettleSeconds = 1;
+        double keepMax = Botcleanup.SettleMaxSeconds; Botcleanup.SettleMaxSeconds = 4;
+        try
+        {
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "p450b\nH cleanup fight\n");
+            for (double t = 0; t < 200 && result("p450b").Length == 0; t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(2); }
+            string[] r = result("p450b");
+            string all = string.Join(" | ", r);
+            Check(pausedAtLook.Count >= 3 && pausedAtLook[1] == false && pausedAtLook.Skip(2).Any(p => !p) && !g1.Paused,
+                "run A: a game that pauses itself while a cleanup waits for its deaths is unpaused again, and left running as it was (" + string.Join(",", pausedAtLook.Select(p => p ? "P" : "r").ToArray()) + ")");
+            Check(r.Any(l => l.StartsWith("FAIL") && l.Contains("deaths still not applied") && l.Contains("last look: ok: 2 of 2") && l.Contains("unpaused 1 time(s) meanwhile")),
+                "run A: a settle that runs out names its last look and how often it unpaused (" + all + ")");
+        }
+        finally { TestBot.ScenarioSettleSeconds = keep; Botcleanup.SettleMaxSeconds = keepMax; s1.Stop(); s2.Stop(); }
     }
 
     /// <summary>
@@ -543,6 +583,13 @@ static class BotTest
     };
 
     /// <summary>Issue #54: the "# needs:" and "# features:" lines of the real scenario files, and which switches no scenario covers.</summary>
+    static string RepoRoot()
+    {
+        string dir = Directory.GetCurrentDirectory();
+        for (int i = 0; i < 4 && dir != null; i++) { if (Directory.Exists(Path.Combine(dir, "tests/scenarios")) && File.Exists(Path.Combine(dir, "src/TestBot.cs"))) return dir; dir = Path.GetDirectoryName(dir); }
+        return Directory.GetCurrentDirectory();
+    }
+
     static void ScenarioHeaders()
     {
         string dir = Directory.GetCurrentDirectory(), repo = null;
@@ -579,6 +626,43 @@ static class BotTest
         Check(gaps.Count == 0, "#54: every feature switch (the opt-in diagnostics aside) is named by a scenario's '# features:' line or listed in BotTest.NoScenarioYet with the reason" + (gaps.Count > 0 ? "; neither: " + string.Join(", ", gaps.ToArray()) : ""));
         var stale = NoScenarioYet.Keys.Where(k => coveredBy.ContainsKey(k)).ToList();
         Check(stale.Count == 0, "#54: nothing in NoScenarioYet is covered by a scenario by now" + (stale.Count > 0 ? "; take out: " + string.Join(", ", stale.ToArray()) : ""));
+        // Run A on 0.9.4 (attack-agree): the host adds a spawned unit only on an unpaused tick, so a spawn-check before
+        // an "H unpause" can wait forever when a fight's auto-pause stopped the host. Between an "H spawn enemy" and the next
+        // spawn-check there is an "H unpause", unless the file says "# spawn-check-paused: <why>".
+        var pausedChecks = new List<string>();
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+        {
+            string[] lines = File.ReadAllLines(f).Select(l => l.Trim()).ToArray();
+            if (lines.Any(l => l.StartsWith("# spawn-check-paused:"))) continue;
+            bool spawned = false, unpaused = false;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string l = lines[i];
+                if (l.StartsWith("#")) continue;
+                string step = l.StartsWith("retry ") ? string.Join(" ", l.Split(' ').Skip(2).ToArray()) : l.StartsWith("always ") ? l.Substring(7) : l;
+                if (step.StartsWith("H spawn enemy")) { spawned = true; unpaused = false; }   // an enemy starts a fight and its auto-pause
+                else if (step == "H unpause") unpaused = true;
+                else if (step.Contains("spawn-check") && spawned)
+                {
+                    if (!unpaused) pausedChecks.Add(Path.GetFileNameWithoutExtension(f) + ":" + (i + 1));
+                    spawned = false;
+                }
+            }
+        }
+        Check(pausedChecks.Count == 0, "run A: every spawn-check after an 'H spawn enemy' comes after an 'H unpause' (or the file says '# spawn-check-paused: <why>')" + (pausedChecks.Count > 0 ? "; not: " + string.Join(", ", pausedChecks.ToArray()) : ""));
+        // Run A on 0.9.4 (dialog-check-decide left a trade window open, so quest-deadline could not start): a scenario
+        // that talks or answers closes the trade window at its end, whatever happened ("always H close-trade").
+        var openTrade = new List<string>();
+        foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(x => x, StringComparer.Ordinal))
+        {
+            string[] steps = File.ReadAllLines(f).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("#"))
+                .Select(l => l.StartsWith("retry ") ? string.Join(" ", l.Split(' ').Skip(2).ToArray()) : l).ToArray();
+            bool talks = steps.Any(l => { string[] w = l.Split(' '); return w.Length > 1 && (w[0] == "H" || w[0] == "C") && (w[1] == "talk" || w[1] == "answer"); });
+            if (talks && !steps.Any(l => l == "always H close-trade")) openTrade.Add(Path.GetFileNameWithoutExtension(f));
+        }
+        Check(openTrade.Count == 0, "run A: every scenario that talks or answers ends with 'always H close-trade'" + (openTrade.Count > 0 ? "; not: " + string.Join(", ", openTrade.ToArray()) : ""));
+        Check(TestBot.SeekPick(new[] { int.MaxValue, 3, 1, 1 }) == 2 && TestBot.SeekPick(new[] { int.MaxValue, int.MaxValue }) == -1 && TestBot.SeekPick(new int[0]) == -1 && TestBot.SeekPick(new[] { 0 }) == 0,
+            "run A: 'answer seek' takes the nearest answer, and none (skip) when no answer leads there, not answer 0");
         // #305: party members are chosen by owner ("pick"), not by index: no scenario gives a member away by index, a
         // member a script gives away is given back ("always H assign {x} {x.owner}"), and no host order that refuses
         // another player's character ("down", "kill-enemy", "talk", ...) names a member by index.
@@ -781,7 +865,16 @@ static class BotTest
             Check(r.Contains("SCENARIO alpha: 3 passed, 0 failed") && r.Contains("SCENARIO beta: 6 passed, 1 failed") && r.Contains("SCENARIO nosuch: 0 passed, 1 failed"), "the combined result names each scenario's count (" + string.Join(" | ", r.Where(l => l.StartsWith("SCENARIO")).ToArray()) + ")");
             Check(r.Any(l => l.StartsWith("PASS") && l.Contains("[beta:") && l.Contains("expect-same did 2") && l.Contains("host 'stock 0', client 'stock 0'"))
                 && r.Any(l => l.StartsWith("FAIL") && l.Contains("expect-same move 3") && l.Contains("host '0 1 0', client '0 2 0'")), "expect-same compares the host's and the client's newest results");
-            Check(r.Any(l => l.StartsWith("FAIL") && l.Contains("[nosuch:") && l.Contains("no scenario file named 'nosuch.txt'")), "a missing scenario file is a failed step");
+            Check(r.Any(l => l.StartsWith("FAIL") && l.Contains("[nosuch:") && l.Contains("no scenario named 'nosuch' built into the mod, and no file 'nosuch.txt'")), "a missing scenario file is a failed step");
+            bool differs;
+            Check(TestBot.PickScenario(new[] { "a", "b" }, new[] { "old" }, out differs).SequenceEqual(new[] { "a", "b" }) && differs
+                && TestBot.PickScenario(null, new[] { "local" }, out differs).SequenceEqual(new[] { "local" }) && !differs
+                && TestBot.PickScenario(new[] { "a", "b" }, new[] { "a ", "b", "" }, out differs) != null && !differs
+                && TestBot.PickScenario(null, null, out differs) == null && TestBot.BuiltInScenario("alpha") == null,
+                "run A deploy gap: a scenario built into the DLL wins over a folder copy, which is used only for a name not built in; a differing copy is noted (test.exe carries no scenarios)");
+            string build = File.ReadAllText(Path.Combine(RepoRoot(), "tools/build-mcs.sh"));
+            string proj = File.ReadAllText(Path.Combine(RepoRoot(), "KingmakerCoop.csproj"));
+            Check(build.Contains("tests/scenarios/") && build.Contains(TestBot.ScenarioResourcePrefix) && proj.Contains("tests/scenarios/*.txt") && proj.Contains(TestBot.ScenarioResourcePrefix), "tools/build-mcs.sh and KingmakerCoop.csproj build every tests/scenarios/*.txt into the DLL under " + TestBot.ScenarioResourcePrefix);
             Check(g2.BotDid.Concat(g1.BotDid).Count(x => x == "bump") == 1 && !g1.BotDid.Contains("scenario alpha") && !g2.BotDid.Any(x => x.StartsWith("wait") || x.StartsWith("scenario")), "scenario markers and settle waits are not sent to the game as actions");
             Check(g1.BotFresh.SequenceEqual(new[] { "alpha", "beta", "nosuch" }) && g2.BotFresh.SequenceEqual(new[] { "alpha", "beta", "nosuch" }) && !r.Any(l => l.Contains("fresh-counters")),
                 "#190: before each scenario named in run.txt both copies are told to start their counters anew, and that is not a step (host " + string.Join(",", g1.BotFresh.ToArray()) + "; client " + string.Join(",", g2.BotFresh.ToArray()) + ")");
@@ -791,6 +884,13 @@ static class BotTest
             Check(MetricValue(ca, "corr.moved") == 0 && MetricValue(cb, "corr.moved") > 0 && MetricValue(run, "corr.moved") > 0 && MetricValue(cb, "minutes") > 0 && !double.IsNaN(MetricValue(run, "statecheck.done")) && !double.IsNaN(MetricValue(run, "rtt_ms")),
                 "metrics per minute, per scenario and side: the client's corrections land in the scenario that caused them (" + ca + " || " + cb + ")");
             Check(r.Any(l => l.StartsWith("METRICS run host minutes=")), "the host's metrics line is there too");
+
+            // (a1) run A on 0.9.4 (runA8): a soak line after a run id says why it was not read
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "sk1\nsoak: 15\n");
+            runUntil(60, () => resultOf("sk1") != null);
+            string[] sk = resultOf("sk1") != null ? File.ReadAllLines(resultOf("sk1")) : new string[0];
+            Check(sk.Any(l => l.StartsWith("FAIL") && l.Contains("cannot read script line: soak: 15") && l.Contains(TestBot.SoakNotFirst)),
+                "run A: a soak line that is not run.txt's first line fails with the reason (" + string.Join(" | ", sk.Where(l => l.StartsWith("FAIL")).ToArray()) + ")");
 
             // (a2) names, and steps with nothing to act on in this save
             Check(TestBot.FillNames("C expect-paused-by {host}", "Host bot", "Client bot") == "C expect-paused-by Host bot" && TestBot.FillNames("H say {client} {host} {other}", "A", "B") == "H say B A {other}"

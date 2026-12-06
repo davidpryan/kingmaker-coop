@@ -24,15 +24,15 @@ wait 4
 H dialog-state
 C dialog-state
 expect-same cue
-H answer seek check
+H answer seek check if-open
 wait 3
-H answer check
+H answer check if-open
 wait 4
 H dialog-state
 C dialog-state
 expect-same cue
 expect-instep 20
-C answer 0
+C answer 0 if-open
 wait 4
 H dialog-state
 C dialog-state
@@ -46,3 +46,7 @@ C decisions dlgcheck
 always H assign {mine} {mine.owner}
 always H feature dlgdecide off
 always C feature dlgdecide off
+# Run A on 0.9.4: an answer can open the trade window and end the conversation; close both whatever happened.
+always H end-dialog
+always H close-trade
+always C close-trade

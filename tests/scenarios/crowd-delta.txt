@@ -35,6 +35,9 @@ H perf
 C perf
 always H crowd-stop
 always H clear-enemies 60
+# Run A on 0.9.4: 17 kills were not applied when cleanup ran right after; let the game run a few seconds first.
+always H unpause
+always wait 3
 always H assign {mine} {mine.owner}
 always H cleanup
 always H feature snapdelta off

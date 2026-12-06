@@ -19,6 +19,52 @@ only, nothing ran in the game):
 Whole suite: 5372 ok, 1 failed: the hook list does not know the three new hooks yet (`tools/regen.sh` needs the game's
 dlls; run on the Mac). Needs in-game: `savebuff` and a random-target spell with `savebuffhost` on; `healthtrig` boss wave.
 
+## 2026-12-06 — game run A on 0.9.4: causes of the failures, bot and scenario fixes
+
+Run A (two copies, one Mac, TCP, bot-driven; results on branch `runs/runA-094`). Each failure was traced in the
+result files, the log excerpts and the code. **None showed a co-op sync bug**: both copies stayed in step
+(`expect-instep` passed throughout). The causes were in the bot, the scenarios or the test setup:
+
+- **Missing scenario files** (fizzle, area-follow, host-turns, host-turns-swap, mercenary-ask): they were copied to
+  the test copy by hand. `tools/build-mcs.sh` and `KingmakerCoop.csproj` now build every `tests/scenarios/*.txt` into
+  the DLL; the bot runs the built-in file and uses a folder file only for a name the DLL does not carry (a differing
+  folder copy is logged). The step texts in the results matched the repository's files, so no old copy ran.
+- **repair-levels**: `storyfix-done` read the session's counters, and repair-party had already repaired levels once,
+  so it passed before this scenario's repair ran. The counts are now marked at each scenario's start
+  (`Storyfix.Counts.Mark/SinceMark`). That the level was repaired a little later is a guess (METRICS, instep).
+- **party-ask #495**: the host's own pick toggled Tartuccio out, the game kept the party screen open, and
+  `party-screen go` still said ok. It now fails with the reason; the scenario picks Linzi. Tartuccio being required
+  there is a guess.
+- **attack-agree**: the spawn checks ran before `H unpause`; the host adds a spawned unit only on an unpaused tick.
+  Nine scenarios had that order; all unpause first now, and BotTest checks it (autopause-name keeps its order on
+  purpose).
+- **crowd-delta cleanup** (17 deaths not applied in 15 s) and through it **motion** and **click-feel**: the settle
+  unpauses whenever the game is paused, a failure names its last look, earlier unapplied kills are waited for, and
+  motion/click-feel start with `cleanup` and `crowd-count at-most 0` (new). Click-to-start now counts a unit that
+  starts walking for move orders too (`Clickfeel.StateOf`); that the game never set IsStarted is a guess. Why the
+  game did not apply the 17 deaths is not known.
+- **savebuff**: the index-0 victim never slept even at DC 60 on both copies (also r92a); guessed elf immunity. The
+  victim is now Linzi or Tartuccio. The switch itself was never reached, so nothing is known about it yet.
+- **mercenary-ask**: `merc-turn {client} free` became `merc-turn Client bot free` and the action read "Client".
+  Fixed (`Mercask.TurnName`).
+- **host-turns-swap**: both copies on one Steam account share one who-controls-whom line (a known limit). The host now
+  logs it and the turn steps answer `skip: ... share one account`; the scenarios need two accounts.
+- **dialog-check-decide**: only a trader was near; `answer seek check` fell back to answer 0, which opened the trade
+  window. Seek now skips when no answer leads there; dialog scenarios end with `end-dialog` and `close-trade` on both
+  copies (BotTest checks it). That left window is what stopped **quest-deadline** from starting. Its
+  `always H backup-load` then loaded a backup of an earlier run: without `older`, backup-load now loads only a backup
+  written since the game started.
+- **runA8**: `soak: 15` after a run id line is refused; the failure and `docs/soak.md` now say it must come first.
+- Soak (15 min): 157 passed, 0 failed; mod time per frame 3.2 ms (host) and 2.5 ms (client), above the 2 ms aim; one
+  1.5 s host frame in `bridge.itemstate` during garbage collection. Not acted on.
+
+Tests (cloud container, Mono from Ubuntu, installed with the owner's OK): named suites for each commit (BotTest,
+StoryfixTest, ClickfeelTest, MercaskTest, HostturnsTest, SoakTest), a stub type-check build of `src/Game` with
+`COOP_STUBS` for each game-side change, and the whole suite once on the final tree: 5365 ok, 1 failed (LoopbackTest's timing check "so does a rest", which passed in the run before and alone
+afterwards: 166 ok; the run before failed only FieldtripTest's count, fixed since). After merging main (every opt-in
+switch on by default, #521-#523): whole suite 5366 ok, 0 failed. The real
+build, coretypes and hook inventory were not run (they need the game's dlls); no hook changed. **Nothing here has run
+in the game**; every scenario named above needs a rerun.
 ## 2026-12-06 — every opt-in switch on by default (owner's request)
 
 `O(...)` now starts `On = true` (`src/Session.cs`); 14 suites updated (11 assertions flipped to "on by default"; Crowd, Fuzz, Blackbox pin `snapdelta` off because they measure whole snapshots). `docs/generated/`, CONTEXT.md, HANDOFF.md, `docs/run-a.md` follow. Fake-game tests only; none of this ran in the game. Whole suite: see the commit.

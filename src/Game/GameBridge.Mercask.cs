@@ -298,10 +298,10 @@ namespace KingmakerCoop
             if (w[0] == "merc-turn")
             {
                 if (session == null || session.Mode != SessionMode.Host) return "fail: merc-turn is for the host";
-                string who0 = w.Length > 1 ? w[1] : "any";
+                bool free;
+                string who0 = Mercask.TurnName(w, out free);   // run A: the name may have spaces
                 int who = MercPlayerByName(who0);
                 if (who < 0) return "fail: no joined player '" + who0 + "'";
-                bool free = w.Length > 2 && w[2] == "free";
                 _mercBook.Book(who, Time.realtimeSinceStartup, free, null, null, false);
                 Session.SendGame("merc.turn", Mercask.MakeTurn(who, free));
                 Log("Bot: merc-turn: hire booked for " + Session.PlayerName(who) + (free ? " (free)" : ""));

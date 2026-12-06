@@ -12,6 +12,10 @@
 #   "H motion" line counts snapshots with intent. Look at the client's screen: the enemies walk with their walk or run
 #   animation, no sliding and no stop-and-go. The client's log has no attack or spell lines for these enemies of its
 #   own ("Non-party order ... cancelled" lines as before), and no "motion.order" guard trip.
+# Run A on 0.9.4: crowd-delta's unapplied kills were still standing when this began; start with no enemy left.
+H cleanup
+retry 20 H crowd-count at-most 0
+retry 20 C crowd-count at-most 0
 H pick mine 0|any
 H protect all
 H feature motion off
