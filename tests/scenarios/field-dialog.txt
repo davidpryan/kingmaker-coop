@@ -35,3 +35,7 @@ wait 3
 C dialog-state
 expect-instep 20
 always H assign {mine} {mine.owner}
+# Run A on 0.9.4: an answer can open the trade window and end the conversation; close both whatever happened.
+always H end-dialog
+always H close-trade
+always C close-trade

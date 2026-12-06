@@ -6,8 +6,8 @@
 #   enemy steps of fight.
 # Passing: each scenario's own passing rule; compare the result file with the previous build's:
 #   python3 tools/compare-results.py result-<old>.txt result-<new>.txt
-# The scenario files must be in Mods/KingmakerCoop/autotest/scenarios (or Mods/KingmakerCoop/scenarios) of the
-# copy that hosts: copy tests/scenarios/*.txt there.
+# The scenario files are built into the mod's DLL (tools/build-mcs.sh); nothing needs copying. A file in
+# Mods/KingmakerCoop/autotest/scenarios is used only for a name the DLL does not carry.
 include join-handoff-rejoin
 include pause-load
 include dialog-check

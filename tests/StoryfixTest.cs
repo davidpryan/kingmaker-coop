@@ -189,6 +189,17 @@ static class StoryfixTest {
         Check(c.Line() == "story.levels 1/0/1 (applied 1, still differed 1), story.party 1/1/0", "one log line, with what was applied but did not take (" + c.Line() + ")");
         c.Clear();
         Check(c.TriedOf("story.party") == 0, "cleared with the session");
+        // Run A on 0.9.4 (repair-levels): an earlier scenario's repair made storyfix-done pass at once.
+        c.Tried(new[] { "story.levels" }); c.Done(new[] { "story.levels" });
+        Check(c.SinceMark().DoneOf("story.levels") == 1, "before any mark, since-mark is every count");
+        c.Mark();
+        Check(c.SinceMark().DoneOf("story.levels") == 0 && c.SinceMark().TriedOf("story.levels") == 0 && c.SinceMark().Line() == "none" && c.DoneOf("story.levels") == 1,
+            "after a scenario's mark, an earlier repair does not count for it; the session's totals stay");
+        c.Tried(new[] { "story.levels" }); c.Applied(new[] { "story.levels" }); c.Done(new[] { "story.levels" });
+        Check(c.SinceMark().DoneOf("story.levels") == 1 && c.SinceMark().AppliedOf("story.levels") == 1 && c.DoneOf("story.levels") == 2 && c.SinceMark().Line() == "story.levels 1/1/0",
+            "a repair after the mark counts once since the mark (" + c.SinceMark().Line() + ")");
+        c.Clear();
+        Check(c.SinceMark().Line() == "none", "a cleared session has no mark left over");
     }
 
     static string Root() {

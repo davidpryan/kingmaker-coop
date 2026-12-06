@@ -1,4 +1,6 @@
 # Scenario: host-turns (issue #396) - taking turns at hosting, part 1: the host ends the session with a hand-over.
+# Run A on 0.9.4: the two copies need two DIFFERENT Steam accounts. On one account (both copies of one Mac) who
+#   controls whom is one line for both, and turn-end / turn-check / turn-owners answer "skip: ... share one account".
 # features: hostturns
 # Needs: both copies joined, in the game, out of a fight; switch hostturns on on BOTH copies (the steps below turn it
 #   on). Both copies signed in to Steam (each copy's identity is then its Steam id, also over TCP). Without Steam the
