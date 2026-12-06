@@ -3,6 +3,19 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-06 — game over shown to player 2 (issue #532, switch `showgameover`)
+
+On a party wipe a joined copy never showed game over: its own check is off (`AllowGameOverCheck`, no switch) and the
+host's screen reached it only as a notice ("your copy plays on by design"). Now the host decides and every copy shows
+it: a welcomed joined copy that hears a `gameover*` activity from the host calls `Player.GameOver(reason)` with the
+host's reason, once per game over (re-armed when the host leaves the screen). Rule `src/Showgameover.cs`, test
+`tests/ShowgameoverTest.cs`, game part `src/Game/GameBridge.Showgameover.cs` (called from `ActivityTick`), switch
+`showgameover` (client, on by default). The `other` end screen is not copied. `party-wipe` now also checks
+`C mode-check GameOver` and the new bot step `C game-over-shown`; it is in Game run B (HANDOFF).
+**Not run in the game**: `Player.GameOver` called from a joined copy, and what its ForImport save does there, are
+guesses (NOTES unchanged). Also fixed a stale Questclock test (it still expected `questclock` off by default).
+Tests: whole suite 5384 ok, 3 failed (two #54 scenario-name checks for showgameover, one stale Questclock check); fixed, those suites rerun: 181 ok, 0 failed.
+
 ## 2026-12-06 — game run A on 0.9.4: causes of the failures, bot and scenario fixes
 
 Run A (two copies, one Mac, TCP, bot-driven; results on branch `runs/runA-094`). Each failure was traced in the

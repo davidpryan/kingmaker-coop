@@ -2865,6 +2865,7 @@ namespace KingmakerCoop
             { string weather = WeatherBotAction(w, session); if (weather != null) return weather; }   // thread "weather" (#213)
 #if !COOP_STUBS
             { string levelcheck = LevelcheckBotAction(w, session); if (levelcheck != null) return levelcheck; }   // #430 step 3
+            { string showgo = ShowgameoverBotAction(w, session); if (showgo != null) return showgo; }   // issue #532
             { string questclock = QuestclockBotAction(w, session); if (questclock != null) return questclock; }   // issue #372
             { string storybox = StoryboxBotAction(w, session); if (storybox != null) return storybox; }   // issue #375
 #endif
