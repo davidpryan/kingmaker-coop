@@ -16,6 +16,19 @@ host's reason, once per game over (re-armed when the host leaves the screen). Ru
 guesses (NOTES unchanged). Also fixed a stale Questclock test (it still expected `questclock` off by default).
 Tests: whole suite 5384 ok, 3 failed (two #54 scenario-name checks for showgameover, one stale Questclock check); fixed, those suites rerun: 181 ok, 0 failed.
 
+## 2026-12-06 — party screen checks driven by the bot (#446, #447; scenarios only, not run in the game)
+
+Game run A could not check #446/#447 without a person at the party screen; the bot already opens, toggles and confirms
+the screen on both copies, so what was missing was assertions that do not read log lines. `src/Partyasktally.cs` counts
+what the party-ask path did (host took/refused/done sent; joined answer taken/refused/done applied; whole saves asked
+for); bot actions `party-ask-mark` and `party-ask-report <name[=N|>=N]> [why:<text>]` read it (GameBridge.Players.cs
+notes, GameBridge.BotParty.cs answers). `party-ask` now asserts from state; new `party-ask-save` (the confirm lands in
+the host's quicksave: held, taken late, same party, no save asked for) and `party-ask-out` (the confirm lands while the
+host loads: refusal "not in a game"). AGENTS.md: standing OK to install Mono in a cloud container. Tests: Partyasktally,
+Partyask, Bot suites ok; whole suite 5360 ok, 0 failed (tools/test-quiet.sh, 597 s). Unverified in the game: the game part compiles only on the Mac, the
+action names and the scenarios' timings.
+
+
 ## 2026-12-06 — game run A on 0.9.4: causes of the failures, bot and scenario fixes
 
 Run A (two copies, one Mac, TCP, bot-driven; results on branch `runs/runA-094`). Each failure was traced in the
