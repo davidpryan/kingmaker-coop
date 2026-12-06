@@ -65,6 +65,19 @@ in the game**; every scenario named above needs a rerun.
 ## 2026-12-06 — every opt-in switch on by default (owner's request)
 
 `O(...)` now starts `On = true` (`src/Session.cs`); 14 suites updated (11 assertions flipped to "on by default"; Crowd, Fuzz, Blackbox pin `snapdelta` off because they measure whole snapshots). `docs/generated/`, CONTEXT.md, HANDOFF.md, `docs/run-a.md` follow. Fake-game tests only; none of this ran in the game. Whole suite: see the commit.
+## 2026-12-06 — host snapshot: whole encode only for keyframes (frame cost, step 3)
+
+Run B (all opt-ins on): host `session.snapshot` 1.8 → 3.8 ms/frame, worst frame 1.27 s with "collector ran". Two
+caveats before blaming the switches alone: run B had 2000–2300 frames per 5 min against 3000–3800 in run A, and the
+snapshot is made at a fixed 4/s, so the same work shows as more ms per frame when frames are slower; the crowd was
+109 units in B, 139 in A. What the code did wrong with "snapdelta" on: `SendSnapshots` encoded the whole snapshot
+(about 25 KB, MemoryStream growth included) on every snapshot, although only keyframes (join, load, every 10 s) use it.
+Now `whole()` is encoded on demand: for a keyframe, or when a link has a backlog (the "behind" check needs the size).
+`Session.SnapshotsEncodedWhole` counts it; new check in `SnapdeltaTest` (6 of 37 snapshots encoded whole). Not done:
+`SnapdeltaHost.For` still decodes each delta back and merges it per player ("what the player will have"), which
+allocates a unit list per snapshot per player; changing that needs care (quantized values) and a run to confirm it
+matters. Ran: whole suite (see commit). Not run in the game.
+
 ## 2026-12-06 — item digest cached by signature (frame cost, step 2)
 
 `ItemstateDigestKeys` (items.state, info.items.enchants) built groups, lists, sorted strings and per-item LINQ on every
