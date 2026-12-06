@@ -2,6 +2,8 @@
 
 `AGENTS.md` is the rule book and wins over this file. This page collects the working rules that grew over the
 helper rounds of 2026-11-29 and 2026-11-30, so a new round does not depend on anybody's scratch files.
+Read `CONTEXT.md` first: it says where each fact lives, so a helper reads the maps in `docs/generated/` and
+`docs/game/README.md` instead of whole sources. Agent definitions with a model per job are in `.claude/agents/`.
 A coordinator starts helpers, gives each a name, a deadline, a test port offset and its own work folder, merges
 their pull requests, and is the only one who touches the owner's computer, test copies or install.
 
@@ -61,8 +63,8 @@ Issue sections: Summary / Evidence / Impact / Proposed change / How to verify / 
   (there is no separate `BothCopies` list any more).
 - Before opening a pull request: merge current main into the branch (no force-push), run both builds (the build
   script also regenerates the hook list and inventory and runs the coretypes check) and the full suite once with
-  your own `COOP_TEST_PORT_OFFSET` (`COOP_TEST_PORT_OFFSET=<offset> tools/test.sh`). Iterate with
-  single suites. Never `git add -A`: test outputs must not be committed.
+  your own `COOP_TEST_PORT_OFFSET` (`COOP_TEST_PORT_OFFSET=<offset> tools/test-quiet.sh`). Iterate with
+  single suites (`tools/test-quiet.sh <Suite> ...`). Run `python3 tools/gen-docs.py` and commit `docs/generated/`. Never `git add -A`: test outputs must not be committed.
 - When resolving a conflict keep both sides' logic, and check that merged tables, methods and test classes are
   still closed exactly once. Never hand-merge `hooks/hooks-*.txt` or `tools/hook-inventory/inventory.txt`: take
   either side and run `tools/regen.sh "<Managed>"` (the build does it too). A key or switch given twice by a merge

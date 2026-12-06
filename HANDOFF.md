@@ -1,108 +1,68 @@
-# Hand-off for the next round (written 2026-11-30, 20:00, at 0.8.5; updated 2026-12-01 for 0.8.6 and the test tooling)
+# Hand-off for the next round (rewritten 2026-12-06, at 0.9.4)
 
-Read `AGENTS.md` first (it is the rule book), then the top entry of `PROGRESS.md`, then this file.
-`docs/agent-briefing.md` holds the working rules for helper agents (researchers, finders, solvers) in one place.
+Read `CONTEXT.md` first, then this file, then the top entry of `PROGRESS.md`. The plan and the round types are in
+`docs/PLAN.md`. Rewrite this file at the end of every round: it is the state, not a log (the log is `PROGRESS.md`).
+The hand-off for 0.8.6 that stood here is in git history (`git log -p HANDOFF.md`).
 
 ## Where things stand
 
-- **Version 0.8.6** on `main` (0.8.5 plus the no-test round of 2026-12-01: see `PROGRESS.md`). Full suite, both builds, coretypes and the hook list pass (figures in `PROGRESS.md`).
-- **Seen in the game** (two test copies on one machine, driven by the bot): join, save handoff, rejoin, pause,
-  orders, toggles, loot, stash, spawned fights (real-time and turn-based), a merchant, conversations, travel
-  including travel into a fight, three field trips with trap checks, ability damage, weather, player 2 pausing with
-  the host's menus, casting checks. Details by date in `NOTES.md`.
-- **Never seen in the game:** anything on two real computers over Steam since 0.5.0 (lobby approval #278, lobby
-  re-creation #293, slow-link snapshot hold-back #295, log markers #292, save timing #288); the opt-in host
-  decisions (prone, stealth, confusion, pits, mirror images); damage numbers on player 2's copy (#317); kingdom,
-  camp, world map; spell preparation applied on the host (`spellprepfix`, opt-in).
-- **Not seen does not mean broken, and passing fake-game tests does not mean working.** Say which one applies.
+- **0.9.4 on `main`.** Whole suite 5344 ok, 0 failed (also rerun 2026-12-06 in the cloud with this round's changes);
+  `tools/build-mcs.sh` ended `coretypes: ok` on the owner's Mac for 0.9.4 (PROGRESS 2026-12-03).
+- **Last game run:** `r92a` on 0.9.2 (two copies, one Mac): 447 passed, 15 failed. Its failures were fixed or the
+  scenario corrected in 0.9.3/0.9.4 but **not rerun**.
+- **Never run in the game:** everything merged in 0.9.0–0.9.4 behind opt-in switches (list below), anything over real
+  Steam since 0.5.0, the kingdom, camp and world-map scenarios, spell preparation applied on the host.
+- **Not seen does not mean broken, and fake-game passes do not mean working.** Say which one applies.
 
-## First game runs to do (in this order)
+## Next round: game run A on 0.9.4 (owner at the Mac, ~1 hour)
 
-Each line is what goes into `autotest/run.txt` on the host's test copy. The bot is OFF: rename `autotest/enable.off`
-to `enable.txt`, install the newest build on both copies, wait for both to reload (about 30 s).
+Install the 0.9.4 build on both test copies, check the log line "Steam Cloud saving is off" (#355), rename
+`autotest/enable.off` to `enable.txt` on the host copy, then one line at a time in `autotest/run.txt`. Each scenario
+switches its own `# features:` on and off; check its `# Needs:` header before the line.
 
-1. `scenarios: spawn-dialog, deaths-door, gear-owner, spawn-fight` — the by-owner scripts (#316), close-trade
-   (#304), host damage numbers on player 2 (#317: `C clog-count texts`, `C clog-count quiet`).
-2. `scenarios: spawn-onesided` after fixing the script as #323 says — does a freshly made save repair a one-sided
-   unit?
-3. `scenarios: save-parts` — the save's parts and how much is unchanged between handoffs (#318; decides #25 step 2).
-4. `scenarios: autopause-damage, autopause-name, precheck-autopause` (#285, #291, #315).
-5. Opt-in host decisions, each with its switch on on both copies (`H feature <name> on`, `C feature <name> on`):
-   `prone` (pronehost), `confusion` (confusionhost), `mirror` (mirrorhost); pits need a Create Pit caster.
-6. `scenarios: castfix` and `scenarios: spellprep, spellprep-metamagic` with `spellprepfix` on — need a later save
-   with a player-2 character who prepares spells. When they pass, make `spellprepfix` default-on.
-7. `scenarios: spellcast-converted, spellcast-variant` — need a caster with a spontaneous conversion or a variant spell.
-8. `scenarios: camp-ask`, then `scenarios: camp-ambush` — need an outdoor area where camping is allowed.
-9. World map (needs a world-map save): `scenarios: map-travel`, `scenarios: map-hop`, `scenarios: map-encounter`.
-10. `scenarios: kingdom-screen`, `scenarios: kingdom-view`, `scenarios: kingdom` — each must be the last of a
-    session (they found a kingdom); go back with `H backup-load beforekingdom`.
-11. `scenarios: party-wipe` — ends the host's game; run it last and load a save by hand.
-12. A soak (`soak: 30`) with the frame-cost meter.
+1. Reruns of r92a's failures, fixed since: `scenarios: repair-party, repair-levels, repair-roster, party-ask`
+   then `scenarios: pit, savebuff, attack-agree`.
+2. New combat switches (0.9.1–0.9.4): `scenarios: fizzle, area-follow, crowd-delta, motion, click-feel`.
+3. New party and save switches: `scenarios: host-turns, host-turns-swap, mercenary-ask, save-delta, layout-keep`.
+4. Story switches: `scenarios: dialog-check-decide, quest-deadline, story-box, script-teleport`.
+5. A short soak with the frame-cost meter: `soak: 15`.
 
-Items 6–11 need a later save than the early trading-post save the test copies use. Copying one or two of the
-owner's later saves into the test copy (never the real install) unlocks them.
+Afterwards: one issue per cause (labels `found`, `bug`, `needs-game-test` until a rerun passes); move what the run
+confirmed or refuted in `NOTES.md`; write the `PROGRESS.md` entry; rewrite this section as "game run B" with what is
+left. Switch the bot off (`enable.off`) at the end.
 
-After each run: file what failed as an issue (one per cause), move confirmed or refuted guesses in `NOTES.md`,
-remove `needs-game-test` from issues the run settled.
+**Game run B** (needs later saves, see `docs/PLAN.md` section 3, save library): `castfix`, `spellprep`,
+`spellprep-metamagic` (with `spellprepfix`), `spellcast-converted`, `spellcast-variant`, `camp-ask`, `camp-ambush`,
+`map-travel`, `map-hop`, `map-encounter`, then one of `kingdom-screen`/`kingdom-view`/`kingdom` per session (last;
+`H backup-load beforekingdom` to go back), `party-wipe` last of all.
 
-## The next real two-computer session
+## Open work, by kind (snapshot; list issues fresh)
 
-This is the most valuable single step now. Use issue #151 (checklist, updated this round) and hand-over #265.
-New since 0.8.4 and only checkable there: public-lobby approval (#278), lobby re-creation after the host drops
-(#293; turn the host's Wi-Fi off 30–60 s), save timing lines (#288), shared log markers (#292: press "Mark this
-moment" on each copy), slow-link behaviour (#295). Save my logs on both computers at the end.
-Open question from the review (#321): after the host re-creates its lobby, can a joiner who is not the host's Steam
-friend find the new lobby?
+- **Bugs:** #495 (bot log-seen, party-ask index), #446, #447 (party screen), #378, #445, #218 (hand-over).
+- **Research written up, not built:** #387, #370 (scripted rolls and random picks), #216 (stealth), #17, #16, #15
+  (spells), #6 (RNG keyed swap), #307, #310, #314.
+- **Designs (one approved step per round):** #433 host decisions, #430 requests, #436 order origin, #452 motion.
+- **Old hand-overs to fold or close:** #68, #74, #206, #326, #329, #330, #331.
+- **Needs people or accounts:** #151 two computers, #327 and #352 Steam.
 
-## Test tooling (added 2026-12-01)
+## Decisions taken (record new ones here with the date and the issue)
 
-- Sync fuzzer: `tests/FuzzTest.cs` runs 100 seeds in the suite; long runs with `COOP_FUZZ_RUNS`/`COOP_FUZZ_SEED`
-  (`docs/fuzz.md`). Run it long after any change to the session layer.
-- Mutation twins: `tools/mutants/run.sh` (README there). 121 twins across the game-free code, all caught or
-  explained (#342 table). Add a twin with every new rule and a check that catches it.
+- 2026-12-02: #378 the host fights with player 2's characters while player 2 is in a menu; #379 the host's turn-based
+  setting wins; #445 a summon follows its summoner's owner; level-up stays applied at once, with a check before the
+  window opens (#430); dialog.check moves to the host-decisions channel, opt-in first; the drift rule stays count only.
+- 2026-12-06: rounds read `CONTEXT.md` first; whole suite once per commit, named suites while iterating.
 
-## Shortcuts and the two-account test (added 2026-12-01 night)
+## Things that bite
 
-- Before any game run: the test copies must have #355 (cloud off). Check the log line "Steam Cloud saving is off".
-- Shortcut scenarios, one area per run, each with its run.txt line in its PR (#356, #357, #359, #360, #362, #363):
-  start with `scenarios: party-change, levelup-owner`, then the six caster scenarios, then camp/world map, combat
-  mechanics, saves (`save-rescue` last), story scenes (`interchapter` last), kingdom (`kingdom-day`, one per session,
-  `H backup-load beforekingdom` to go back).
-- Two Steam accounts on one Mac: follow `docs/steam-two-accounts.md`, then `docs/steam-bot.md` (`steam.txt`
-  `friends` / `public` and the run lines). The first trial decides whether two Steam clients and a background game
-  work under two macOS users.
-
-## Open work, by kind
-
-Numbers are GitHub issues. List them fresh before starting; this is a snapshot.
-
-**Bugs and gaps not built:** #308's client-side hold (comment on #308), #309's client-side prefix (comment on
-#309), #310 (story-opened party screen), #324 (untraced combat gaps).
-
-**Research written up, not built:** #307 (bot cutscene actions), #311 (party changes are silent), #312 (mercenaries),
-#313 (camp jobs), #314 (book events, chapter screens), #216 steps 2–3, #217 step 4, #25 step 2 (after save-parts
-numbers), #26 (snapshot deltas), #18 step 3, #17, #6.
-
-**Collected follow-ups** (the old hand-over notes were closed on 2026-12-01 and folded into these): #326 (reviews
-nobody has done), #327 (re-created lobby and non-friends), #329 (bot follow-ups), #330 (player-2 feedback and
-Check before playing), #331 (game runs still owed). Still open as hand-overs: #206 (scenario names, needs the
-game), #74 and #68 (short remaining lists).
-
-## Things that bit us
-
-- **Keep-both merges drop lines silently.** This round they dropped a `return false;` in a Harmony prefix (which
-  would have turned a skip into a pass-through), method endings, and doubled a hook-owner entry and a script line.
-  After every batch: build, read each conflict, and check line by line that every line each PR added is still there
-  (a small script comparing `git diff <merge-base> <branch>` with the merged files does it in seconds).
+- **Keep-both merges drop lines silently** (a `return false;` in a prefix, method endings in `Main.cs`, doubled table
+  entries). After every merge: build, then compare each branch's added lines with the merged files.
+- **Timing checks under load:** run at most three or four suites at once; `COOP_TEST_SLOW` stretches waits.
+- **Bot scripts pick characters by owner** (`H pick ... owned H|C`) and give them back with `always`. A test copy left
+  with an odd assignment by an aborted run: `H assign <name> H`.
+- **Default-on switches that can load a save on a joined copy:** `onesided`, `mapcheck`. Watch them in every run.
 - **Opt-in switches stand with the other `O(...)` lines** at the end of the switch list.
-- **Timing checks under load:** #322 makes the suite wait for messages in flight and moves test ports below 32768;
-  watch whether flakes stop. `COOP_TEST_SLOW` raises every wait on a slow machine.
-- **Bot scripts must pick characters by owner** (`H pick ... owned H|C`) and give them back with `always`; a check
-  in BotTest enforces it. A test copy can be left with an odd assignment by an aborted run: `H assign <name> H`.
-- **Default-on switches that can load a save on a joined copy:** `onesided` (now asks for a fresh save, gives up on
-  a unit a load did not fix), `mapcheck`. Watch the first real session.
 
-## For the owner before the next session with a friend
+## For the owner before a session with a friend
 
-Send the friend the newest zip: copies with different versions are refused at join. Use "Check before playing" in
-the mod window on both computers first. Issue #151 is the checklist.
+Send the friend the newest zip (different versions are refused at join), use "Check before playing" on both
+computers, and follow #151.

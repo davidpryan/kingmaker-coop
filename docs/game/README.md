@@ -1,0 +1,200 @@
+# How the game works where the mod touches it (Pathfinder: Kingmaker 2.1.7b)
+
+A summary of the game's own code, by subsystem, so a session can plan a change without opening decompiled code.
+Everything here was collected from `NOTES.md`, `docs/research/`, `docs/design/` and the "what the game does" comments
+in `src/Game/`. It is a map, not the evidence: each line says where the evidence is.
+
+Tags: **[run]** seen in a game run (date in `NOTES.md`), **[IL]** read from the game's code or member lists, not seen
+running, **[guess]** not checked. Keep these tags when you edit; move a line from [IL] or [guess] to [run] only after a
+run showed it, and change `NOTES.md` in the same commit (AGENTS.md).
+
+Where to go next:
+- Every member the mod hooks or looks up, with its switch: `docs/generated/game-members.md`.
+- The mod's file for each part and the line numbers of its game notes: `docs/generated/codemap.md` ("game notes at").
+- Only then the decompiled game. The game files are never committed; work on a copy (AGENTS.md).
+
+## The frame and the authority model
+
+- The game ticks controllers per game mode: `GameMode.m_Controllers` is a fixed `IController[]` per mode (Default,
+  Pause, Dialog, Cutscene, GlobalMap, Kingdom, ...). Unit lists are `HashSet`s with identity hashing, so tick order
+  can differ between copies. [IL] (`docs/research/rng.md` section 2)
+- `TimeController.Tick` advances `Player.GameTime` by `min(deltaTime, timescale/12)` in Default and Cutscene modes;
+  turn-based combat sets it in `CombatController.TickTime`. Unity Mod Manager's `OnUpdate` gets game time, zero while
+  paused; `Time.unscaledDeltaTime` keeps running. [IL] [run 2026-11-27]
+- Consequence the whole mod is built on: nothing in the game is deterministic between two copies (shared random
+  stream, wall-clock AI timing, animation-timed hits, threaded pathing). The **host is the truth**; a joined copy
+  relays its own player's orders and is corrected towards the host. Seeding cannot fix this. [IL] (`docs/research/rng.md`)
+
+## Units and orders
+
+- Every unit order passes through `UnitCommands.Run(UnitCommand)`, which forwards to a non-public
+  `Run(UnitCommand, bool, bool)`; that inner overload is the one hooked (also reached from
+  `RemoveFinishedAndUpdateQueue` and `TryUseCustomHandler`). [IL, compiler 2026-11-27]
+- 18 order types exist. Relayed by the owner: MoveTo, Attack, UseAbility, InteractWithObject, LootUnit,
+  ActivateAbility, SwitchHandEquipmentSet. Host-decided and replayed: AttackOfOpportunity, RunAway, SelfHarm,
+  DoNothing. The rest are host only. [run 2026-11-27]
+- AI runs on the host only; a joined copy cancels non-party orders in Default and Pause modes and replays the host's
+  (cutscene and dialog modes are left alone). AI think time is `Time.time + 0.3 + Random.Range(0, 0.1)`. [IL]
+  Enemy AI and scripted NPC orders all going through `UnitCommands.Run`: [guess].
+- Units created after load get a fresh random id per copy (`SpawnUnit` writes a new Guid into the prefab's
+  UniqueId), so the mod pairs them (host ids sent; fallback: same blueprint within 20 m). [IL] (`NOTES.md` 2026-11-29)
+- Combat is entered through `UnitCombatJoinController.TickUnit` from the unit group's remembered enemies; a fight
+  started by a conversation on the host does not start on a joined copy by itself. [run 2026-11-27]
+- Mod: `src/Game/GameBridge.cs` (orders, snapshots), `Orderorigin`, `Motion`, `Clickfeel`, `Stophold`; rules in
+  `src/Session.cs`. Design: `docs/design/order-origin.md`, `docs/design/motion.md`.
+
+## Life, death, conditions
+
+- `UnitLifeController.TickOnUnit` decides death each tick (not in Pause): `Damage >= HP + Con` is dead; party
+  members only fall unconscious unless `ForceKill` or the true-death setting; out of combat the game stands them back
+  up. `GameHelper.KillUnit` sets `ForceKill`. [IL 2026-11-28]
+- Damage and healing are applied in `RuleDealDamage.OnTrigger` / `RuleHealDamage.OnTrigger`; a joined copy skips them
+  and takes hit points from the host's snapshot. Side effect: `IDamageHandler.HandleDamageDealt` is raised only inside
+  `RuleDealDamage.OnTrigger`, so health and damage triggers (boss phases) never fire on a joined copy (#386). [IL]
+- Death's door, confusion, fear, pits, prone, stealth, mirror images: each copy runs its own controller
+  (`UnitConfusionController`, `UnitInPitController`, `UnitStealthController`, ...) with its own dice; the mod moves
+  each to the host behind a switch (several opt-in). Pit and stealth details: comments at the top of
+  `GameBridge.Pit.cs`, `GameBridge.Stealth.cs`. [IL]; confusion and deaths-door scenarios passed [run 2026-12-02].
+
+## Rules and dice
+
+- Every rules die goes through private static `RulebookEvent.Dice.D(int rolls, DiceType)`, one
+  `UnityEngine.Random.Range` per die. That stream is shared with ~90 cosmetic users (idle animations, barks,
+  weather, lights) and is never seeded or saved. [IL] (`docs/research/rng.md`)
+- Ways to inject a known roll: `RuleRollD20.m_PreRolledResult`, `RuleRollDice.Override(int)`. [IL]
+- Rules the mod moves to the host so far: damage, heal, stat damage, attack rolls (`attackhost`), saving throws in
+  some contexts, conversation skill checks (`dlgdecide`), spell resistance in area spells (`areahost`), trips and
+  knockdowns (`pronehost`). The host-decisions channel is `src/Decisions.cs`; design `docs/design/host-decisions.md`.
+- Still rolled per copy: scripted `RandomAction`, `RollSkillCheck`, `RollPartySkillCheck` outside conversations,
+  random-target context actions, kingdom rolls (#387, #370). [IL]
+
+## Spells, abilities, buffs
+
+- Casting: `UnitUseAbility` (order) → `RuleCastSpell`; concentration, defensive casting, arcane failure are rules
+  rolled where the cast runs. Spontaneous conversion, variants and metamagic are separate action-bar slot types
+  (`MechanicActionBarSlot*`); a joined player's casts lost them on the host until castfix (#16). [IL]
+- Spell preparation is not an order: the spellbook window calls `Spellbook.Memorize / ForgetMemorized / SwapSlots /
+  AddCustomSpell / RemoveCustomSpell` directly, so it stays on that copy (switches `spellprep`, `spellprepfix`;
+  notes at the top of `GameBridge.Spellprep.cs`). [IL]
+- Buffs: `BuffCollection.AddBuff(blueprint, caster, duration)`; the mod matches buffs by blueprint for party members
+  and units in combat; stacks and durations are not compared (#324). Lingering area spells
+  (`ContextActionSpawnAreaEffect` → `AreaEffectEntityData`) are made on each copy. [IL]
+- Summons: `ContextActionSpawnMonster` is skipped on a joined copy, which makes the host's summon with the host's id.
+
+## Story: conversations, cutscenes, scripts, quests, flags
+
+- Conversations: private `DialogController.StartDialog(dialog, initiator, unit, mapObject, customSpeakerName)`,
+  `SelectAnswer(answer, manualUnitSelection)`, `StopDialog()`. Starting the same conversation on a joined copy by
+  reflection and feeding the host's answers keeps both at the same cue; "Continue" is an answer
+  (`DialogRoot.ContinueAnswer`). [run 2026-11-27]
+- Cutscenes: `CutscenePlayerData.Start(bool) / set_IsFinished / Stop()` are hooked to watch them. [IL]
+- Scripted actions (`ActionList.Run`) run on every copy whose trigger fires; the mod does not skip lists as a whole.
+  Script-made units (`Spawn`, `Summon`, `RecruitInactive`, ...) get random ids per copy (#389, `scriptunits`); script
+  area changes (`TeleportParty`, `EnterKingdomArea`, dungeon actions) call `Game.LoadArea` on whichever copy runs
+  them (`scripttravel`). Full table of every action type and what puts it right: `docs/research/scripted-actions.md`.
+- Story fingerprint (chapter, hours, levels, party, roster, quests, unlocked flags, kingdom) is the mod's "story key";
+  equal after the same save and stable through ordinary play, except that opening a container once added a flag on
+  the client only. [run 2026-11-27] Repairs in place instead of a save load: `src/Storyfix.cs`, `GameBridge.Storyfix.cs`.
+- Flags: `UnlockableFlagsManager.Unlock / Lock / SetFlagValue`; side effects beyond the flag: [guess] none.
+- Quest deadlines run per copy (`TimedQuestController`); `questclock` leaves them to the host. Game over is a story
+  action (`GameOver`) and a controller (`GameOverController`); `hostgameover`.
+
+## Saves and loading
+
+- A save is Newtonsoft JSON of `Game.Instance.Player` (party in `party.json` via `CrossSceneState`, one file per area)
+  with TypeNameHandling.Auto and PreserveReferencesHandling.Objects; zipped as `.zks` under
+  `Application.persistentDataPath/Saved Games`. [IL] (`docs/research/statehash.md`)
+- The game refuses to save in combat, conversations, cutscenes, game over, a world-map encounter
+  (`SaveManager.IsSaveAllowed`). A save taken just before a fight loads straight into it. [run + IL]
+- `Game.SaveGame` runs through `LoadingProcess`, so "in game" is false for about 4 s during a save. "Loaded" is taken
+  from `LoadingProcess`, not from objects existing. [IL + run]
+- `SaveManager` is replaced when a save loads (a changed `m_SavePath` is lost); `SaveRoutine` replaces the SaveInfo
+  before `PrepareSave`. `MainMenu.LoadGame` on a save works from the main menu; loads took 10–40 s in front, up to
+  160 s in the background on the test Mac. [run 2026-11-27]
+- Steam Cloud uploads every save, co-op and test ones too (`SteamSavesReplicator`, #351); the test copies run with
+  cloud off (#355).
+- Mod: `src/Session.cs` (handoff rules), `SaveDelta`, `Saveroom`, `Ownsave`, `Roundsave`, `GameBridge.Travelsave.cs`, `GameBridge.BotSaves.cs`.
+
+## Areas, travel, world map, dungeon
+
+- An exit click runs `AreaTransitionGroupCommand` plus one `UnitAreaTransition` per member; it starts when all are
+  within 6 m and ends in `Game.LoadArea(BlueprintAreaEnterPoint, AutoSaveMode)`. [IL 2026-11-28]
+- Stairs are not a load: `LoadArea` with an enter point of the current area calls `Game.Teleport`, which queues
+  `TeleportParty` and matches scenes by `LocalMapArea.CameraBounds`. [IL]
+- The world map is an area in mode `GlobalMap`, state in `Player.GlobalMap`; random encounters are rolled per tick
+  while travelling (frame-dependent), so only the host travels. Notes: `GameBridge.Maptravel.cs`,
+  `GameBridge.Travelsave.cs` (line 24 onward: the steps of `LoadArea`), `GameBridge.Encounter.cs`. [IL]
+- Shortcuts the bot uses to get anywhere from the early save: `GameHelper.EnterToArea(... GlobalMapEnterPoint ...)`
+  (the `tp2globalmap` cheat route), `GlobalMapRules.EnterLocation`, a direct `Game.LoadArea(enterPoint,
+  AutoSaveMode.None)` for field trips (`GameBridge.Fieldtrip.cs`, `GameBridge.BotMap.cs`).
+- Beneath the Stolen Lands dungeon: layout from `DungeonRandom` seeded by `PlayerDungeonState.m_Seed`, so mostly
+  deterministic. [IL]
+
+## Rest and camp
+
+- `RestController.Start(CampPlaceView)` / `Stop()`; camp encounters `TryRollRandomEncounter` (one roll per rest) and
+  `StartRandomEncounter(bool)`, which spawns attackers through `EntityCreationController.SpawnUnit` and starts
+  combat. `Game.RestController.StartScripted(immediate)` rests at once with no camp, rations, encounter or clock
+  change; `RestController.ApplyRest(unit)` is the per-character part. [IL 2026-11-28]
+- Camping is the host's; a joined copy is told (`campnote`) and gets the ambush units (`campunits`, notes at the top
+  of `GameBridge.Campunits.cs`).
+
+## Party, level-up, companions
+
+- Party screen: `GroupManager.Show(bool)`, private `SetGroup(List<UnitReference>)`; dismiss
+  `GroupManagerBase.DismissCompanion`. Story-opened party screens show on both copies (#310). [IL]
+- Experience alone never levels anyone. Windowless level-up: `LevelUpController.StartWithoutAssigningStaticInstance
+  (unit, instantCommit, unitJson, onSuccess, mode)`, then the calls `AddClassLevels` makes. [IL 2026-11-28]
+- `Player.GainPartyExperience(int)`; `partyxp` sets each character's experience to the host's figure.
+- Mercenaries: `Player.CreateCustomCompanion(Action, int?, bool)`; respec `Player.RespecCompanion`; the level-up
+  window's `CharacterBuildController.Commit()` (`mercask`). [IL]
+
+## Items, loot, vendors, DLC
+
+- Chest contents come from fixed loot tables when the object's data is first made; bodies roll their loot when created
+  (`AddLoot.OnEntityCreated`). [IL]
+- `ItemsCollection.Transfer(item, to)`, `ItemSlot.InsertItem / RemoveItem`; `ItemEntity.SpendCharges`,
+  `TryUseFromInventory` are hooked so a joined player's potion is the host's call. [run 2026-11-27 for looting]
+- Vendors: goods live in `UnitPartVendor.Inventory` or a shared table (`Player.SharedVendorTables`); no timed restock;
+  `VendorLogic.BeginTrading` runs `CleanupStoreItems`; `VendorLogic.Deal()` is hooked. Notes at the top of
+  `GameBridge.Vendor.cs`. [IL]
+- DLC items: `DlcData.Enabled` asks the store (`SteamManager.Initialized && BIsDlcInstalled`); restricted items become a
+  stand-in on a copy without the DLC. [IL]
+- Map objects (locks, traps, hidden caches, skill-check objects) are reached through `InteractionComponent.Interact`;
+  a joined copy skips the ones that would roll and takes the host's state (`GameBridge.Local.cs` line 48 onward). [IL]
+
+## Kingdom
+
+- The kingdom's day (`KingdomTimelineManager.UpdateTimelineOneDay`, random events, AI runner) runs once per game day;
+  a joined copy does not run it and copies plain kingdom values in place (`KingdomPatch` in `src/Session.cs`; member
+  list at the top of `GameBridge.Kingdom.cs`). [IL]
+- The kingdom screen and settlement screens are areas (`BlueprintRoot.Kingdom.EntryPoint`, each region's
+  `SettlementBuildArea`), entered with `GameHelper.EnterKingdomArea` (`GameBridge.Kingdomscreen.cs`). [IL]
+- No kingdom scenario has passed in the game yet; each kingdom scenario must run last (it founds a kingdom); go back
+  with `H backup-load beforekingdom`.
+
+## Turn-based mode (2.1 "Enhanced Edition", `TurnBased.Controllers`)
+
+- Each copy rolls its own initiative (`RuleInitiativeRoll` in `UnitCombatPrepareController.Tick`), picks its own next
+  unit (`CombatController.ChooseNextUnit`) and ends an idle AI turn itself (`TurnController.ContinueActing`); the
+  host sends turn starts and the order (`turns`). [IL]
+- The mode switch is `IngameMenuController.OnTBMToggle()` → `SettingsRoot.EnableTurnBasedMode` → `CombatController
+  .Enable/Disable`, with no combat check; the host's setting wins (`tbhost`, notes at the top of
+  `GameBridge.Tbhost.cs`). [IL]
+
+## UI, pause, auto-pause
+
+- Pause is the game mode `Pause`; `Game.PauseBind()` is the key; auto-pause is `AutoPauseController`. A joined copy
+  leaves auto-pauses to the host (#217). [run, partly failing on 0.8.9: #450]
+- The mod's own window is Unity Mod Manager's (Ctrl+F10); on-screen lines go to the combat log (`BattleLogManager`).
+
+## Platform: Steam, Unity Mod Manager, Harmony
+
+- Steamworks.NET 11.0.0 (SDK 1.41) in `Assembly-CSharp-firstpass.dll`; the game starts Steam itself; a
+  `steam_appid.txt` lets a copy started outside Steam sign in, and two copies at once both did. [run 2026-11-27]
+- Unity Mod Manager 0.33.3, Assembly method; mods in `<game dir>/Mods`; `[EnableReloading]` + `OnUnload` lets its
+  Reload button (or `ModEntry.Reload` by reflection) reload this mod in a running game. [run 2026-11-27]
+- Its `0Harmony12.dll` wraps Harmony 2.0.1: when one prefix returns false the original is skipped but every other
+  prefix and postfix still run, so a prefix must check for itself whether another blocked the call. [run offline]
+- A missing type in a class-level field or an mcs lambda cache field fails the whole class at load, which is why the
+  coretypes check exists (`tools/coretypes/CoreTypes.cs`). [run offline on Mono 6.8; guessed for Unity's Mono]

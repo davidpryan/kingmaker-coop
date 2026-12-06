@@ -3,6 +3,8 @@
 # in these files by hand (take either side, then run this and commit the result):
 #   hooks/hooks-<version>.txt           the game build check's hook list (tools/hook-inventory)
 #   tools/hook-inventory/inventory.txt  every hook and lookup with its feature switch (tools/hook-inventory)
+#   docs/generated/*.md                 the maps agents read instead of the sources (tools/gen-docs.py; skipped
+#                                       with a note when python3 is missing)
 # Usage: tools/regen.sh "<folder containing Assembly-CSharp.dll>" [game version, e.g. 2.1.7b]
 # Without a version it keeps the one of the hook list already in hooks/ (hooks/hooks-2.1.7b.txt: 2.1.7b).
 # tools/build-mcs.sh runs it before every build (COOP_SKIP_REGEN=1 skips it). It reads the game's assemblies only.
@@ -17,3 +19,4 @@ fi
 [ -n "$VERSION" ] || { echo "regen.sh: no game version given and no hooks/hooks-<version>.txt to take it from" >&2; exit 2; }
 tools/hook-inventory/run.sh "$MANAGED" "$VERSION"
 echo "regen: hooks/hooks-$VERSION.txt and tools/hook-inventory/inventory.txt made again"
+if command -v python3 >/dev/null 2>&1; then python3 tools/gen-docs.py; else echo "regen: python3 not found, docs/generated/ not remade (run tools/gen-docs.py later)"; fi

@@ -286,9 +286,15 @@ static class LoopbackTest {
     static int Main() {
         // #244: everything the suite puts on disk lives under one folder per run, removed here even when a suite throws
         int bad = 0;
-        try { bad = MainBody(); }
+        try { bad = Suites.Only == null || Suites.Only.Contains("LoopbackTest") ? MainBody() : OnlyBody(); }
         finally { bad += TestTemp.Finish(); Console.WriteLine("info [#300] waits that gave up on a message in flight: " + Transport.TestSettleGaveUp + (TW.Slow > 1 ? " (COOP_TEST_SLOW " + TW.Slow + ")" : "")); }
         return bad;
+    }
+    /// <summary>COOP_TEST_ONLY names suites without LoopbackTest: its own checks are skipped and only the named suites run.</summary>
+    static int OnlyBody() {
+        Transport.TestCounting = true;   // as MainBody: test steps wait for messages on their way (TW.Nap)
+        Console.WriteLine("info [suites] COOP_TEST_ONLY=" + string.Join(",", Suites.Only) + ": LoopbackTest's own checks skipped");
+        return Suites.RunAll();
     }
     static int MainBody() {
         Transport.TestCounting = true;   // #300: test steps wait for messages on their way (TW.Nap)
@@ -876,6 +882,19 @@ static class Suites {
     /// kept by hand (they use the fixed ports and timings the later suites assume are quiet). Others need nothing here.</summary>
     public static readonly string[] First = { "P2PTest", "BotTest", "LagTest", "LeaveTest", "RescueTest", "PortraitTest", "RecoverTest", "FeedbackTest", "LanesTest", "TimeTest" };
 
+    /// <summary>COOP_TEST_ONLY=NameTest,OtherTest (or names without "Test"; case ignored) runs only those suites, for
+    /// iterating on one change. Null when unset: the whole suite runs. A name that matches no suite is a failure, so a
+    /// typo cannot pass as "0 failed". Commit only after a run without it (AGENTS.md).</summary>
+    public static readonly HashSet<string> Only = ReadOnly();
+    static HashSet<string> ReadOnly() {
+        string v = Environment.GetEnvironmentVariable("COOP_TEST_ONLY");
+        if (string.IsNullOrWhiteSpace(v)) return null;
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string part in v.Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries))
+            set.Add(part.EndsWith("Test", StringComparison.OrdinalIgnoreCase) ? part : part + "Test");
+        return set.Count == 0 ? null : set;
+    }
+
     public static MethodInfo RunOf(Type t) {
         MethodInfo m = t.GetMethod("Run", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
         return m != null && m.ReturnType == typeof(int) ? m : null;
@@ -891,13 +910,21 @@ static class Suites {
     public static int RunAll() {
         int bad = 0;
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (Type t in Discover()) {
+        var all = Discover();
+        foreach (Type t in all) {
+            if (Only != null && !Only.Contains(t.Name)) continue;
             if (!seen.Add(t.Name)) { Console.WriteLine("FAIL [suites] " + t.Name + " was found twice"); bad++; continue; }
             try { bad += (int)RunOf(t).Invoke(null, null); }
             catch (TargetInvocationException ex) { Console.WriteLine("FAIL [suites] " + t.Name + " threw: " + ex.InnerException); bad++; }
         }
-        foreach (string f in First) if (!seen.Contains(f)) { Console.WriteLine("FAIL [suites] Suites.First names '" + f + "', which is no suite"); bad++; }
-        Console.WriteLine("info [suites] " + seen.Count + " suites ran after LoopbackTest's own checks");
+        if (Only == null) {
+            foreach (string f in First) if (!seen.Contains(f)) { Console.WriteLine("FAIL [suites] Suites.First names '" + f + "', which is no suite"); bad++; }
+            Console.WriteLine("info [suites] " + seen.Count + " suites ran after LoopbackTest's own checks");
+        } else {
+            foreach (string n in Only)
+                if (!string.Equals(n, "LoopbackTest", StringComparison.OrdinalIgnoreCase) && !all.Any(t => string.Equals(t.Name, n, StringComparison.OrdinalIgnoreCase))) { Console.WriteLine("FAIL [suites] COOP_TEST_ONLY names '" + n + "', which is no suite"); bad++; }
+            Console.WriteLine("info [suites] " + seen.Count + " of " + all.Count + " suites ran (COOP_TEST_ONLY); run the whole suite before a commit");
+        }
         return bad;
     }
 }
