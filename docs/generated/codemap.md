@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-231 files, 75753 lines in `src/`.
+231 files, 75778 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -101,9 +101,9 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/StateHash.cs` | 842 | `tests/StateHashTest.cs` | `src/Game/GameBridge.StateHash.cs` | Thread "statehash": compare the game's own save JSON between copies, section by section (game-free half). |
 | `src/Stophold.cs` | 38 | `tests/StopholdTest.cs` | `src/Game/GameBridge.Stophold.cs` | #377 (switch "stophold"): the game's Stop and Hold commands (the "Stop" and "Hold" key bindings and the menu-bar buttons, all ending in SelectionManagerBase.Stop() / .Hold()) act on the selected units directly, not through UnitCommands.Run,... |
 | `src/Storybox.cs` | 133 | `tests/StoryboxTest.cs` | `src/Game/GameBridge.Storybox.cs` | Issue #375, free of game types: story message boxes are answered by the host. Some story choices are a yes/no message box, not a conversation: the game actions ShowDialogBox (OnAccept / OnCancel), ShowMessageBox (OnClose) and, with kingdom... |
-| `src/Storyfix.cs` | 446 | `tests/StoryfixTest.cs` | `src/Game/GameBridge.Storyfix.cs` | Story keys the joined copy corrects in place from the host's detail, beyond chapter, flags, hours, kingdom and quests (GameBridge.Repair.cs): who is in the party (story.party), who is in the roster (story.roster) and character levels (story... |
+| `src/Storyfix.cs` | 467 | `tests/StoryfixTest.cs` | `src/Game/GameBridge.Storyfix.cs` | Story keys the joined copy corrects in place from the host's detail, beyond chapter, flags, hours, kingdom and quests (GameBridge.Repair.cs): who is in the party (story.party), who is in the roster (story.roster) and character levels (story... |
 | `src/Tbhost.cs` | 93 | `tests/TbhostTest.cs` | `src/Game/GameBridge.Tbhost.cs` | Issue #379 (switch "tbhost", default on): the host's turn-based setting wins on a joined copy. Game-free rules. |
-| `src/TestBot.cs` | 1453 |  |  | Plays a scripted test through two running copies of the game, so nobody has to click through it. It does nothing unless the folder Mods/KingmakerCoop/autotest contains a file named enable.txt. |
+| `src/TestBot.cs` | 1455 |  |  | Plays a scripted test through two running copies of the game, so nobody has to click through it. It does nothing unless the folder Mods/KingmakerCoop/autotest contains a file named enable.txt. |
 | `src/Unitlist.cs` | 114 | `tests/UnitlistTest.cs` |  | "The host sends a list of unit ids" (game-free; #266 prone, and meant for #216 stealth too). The host passes the ids (host ids, as HostId(unit) gives them) of the units that have some state, with its area; |
 | `src/Visiblehold.cs` | 85 |  |  | "Hold the visible effect until the host decides" (switch "visiblehold"), game-free part. |
 | `src/Weather.cs` | 103 | `tests/WeatherTest.cs` | `src/Game/GameBridge.Weather.cs` | Thread "weather" (issue #213), free of game types. The game rolls its weather on each copy from the shared random stream when the game clock passes a "next change" time, so after the first change the copies differ. |
@@ -236,7 +236,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Stealth.cs` | 130 |  | 26 | Part of GameBridge: the "stealth" part (issue #216, step 1; switch "stealthhost", opt-in until a game run). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Stophold.cs` | 85 | `src/Stophold.cs` | 14, 59 | Part of GameBridge: Stop and Hold (#377, switch "stophold"; rule in src/Stophold.cs). |
 | `src/Game/GameBridge.Storybox.cs` | 255 | `src/Storybox.cs` | 28 | Part of GameBridge: the "storybox" part (issue #375). Game-facing code lives in src/Game/ and src/Main.cs. Story questions asked in a message box were answered by each player on their own copy. |
-| `src/Game/GameBridge.Storyfix.cs` | 76 | `src/Storyfix.cs` |  | Part of GameBridge: the "storyfix" part's test-bot actions. The repairs themselves are in GameBridge.Repair.cs (switches repairparty, repairlevels, repairroster); the rules and counters in src/Storyfix.cs. |
+| `src/Game/GameBridge.Storyfix.cs` | 78 | `src/Storyfix.cs` |  | Part of GameBridge: the "storyfix" part's test-bot actions. The repairs themselves are in GameBridge.Repair.cs (switches repairparty, repairlevels, repairroster); the rules and counters in src/Storyfix.cs. |
 | `src/Game/GameBridge.Switches.cs` | 183 |  |  | Part of GameBridge: the "switches" part. Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Tables.cs` | 59 |  |  | Part of GameBridge: the "tables" part (issue #156). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Tbhost.cs` | 82 | `src/Tbhost.cs` | 10 | Part of GameBridge: the "tbhost" part (issue #379). The host's turn-based setting wins on a joined copy. The rules and the wording are in src/Tbhost.cs. How the game switches (Assembly-CSharp 2.1.7b, read from the IL; |

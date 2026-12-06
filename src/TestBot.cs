@@ -526,6 +526,7 @@ namespace KingmakerCoop
                 catch (Exception ex) { result = "fail: " + ex.Message; }
                 if (result != null && result.IndexOf("left behind", StringComparison.Ordinal) >= 0) Say("scenario " + name + ": " + result);
                 MarkHeard();   // log-seen and marker-seen look from here
+                _session.StoryFixes.Mark();   // run A: storyfix-done/print count from here
                 _session.SendBot("begin|" + _step + "|" + name);
                 _step++;
                 return;
@@ -1007,6 +1008,7 @@ namespace KingmakerCoop
                     // #190: the host's bot starts a scenario; this copy's counters start anew too. No answer is sent.
                     try { _game.BotAction(new[] { "fresh-counters", p[2] }, _session); } catch (Exception) { }
                     MarkHeard();   // log-seen and marker-seen look from here
+                    _session.StoryFixes.Mark();   // run A: storyfix-done/print count from here
                     continue;
                 }
                 if (p[0] == "do" && p[2].StartsWith("soak-drop"))

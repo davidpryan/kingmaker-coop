@@ -418,7 +418,28 @@ namespace KingmakerCoop
             public int UnverifiedOf(string key) { return Get(key, U); }
             public int FellBackOf(string key) { return Get(key, F); }
 
-            public void Clear() { _n.Clear(); }
+            public void Clear() { _n.Clear(); _mark = null; }
+
+            Dictionary<string, int[]> _mark;
+
+            /// <summary>Run A on 0.9.4: the bot's storyfix-done read counts from the whole session, so a repair made by an
+            /// earlier scenario passed the next one's check at once. The bot marks the counts at each scenario's start
+            /// and reads <see cref="SinceMark"/>; the totals (Metrics, Line) are unchanged.</summary>
+            public void Mark() { _mark = _n.ToDictionary(kv => kv.Key, kv => (int[])kv.Value.Clone(), StringComparer.Ordinal); }
+
+            /// <summary>The counts made since the last <see cref="Mark"/> (all of them before the first).</summary>
+            public Counts SinceMark()
+            {
+                var c = new Counts();
+                foreach (var kv in _n)
+                {
+                    int[] m;
+                    int[] a = (int[])kv.Value.Clone();
+                    if (_mark != null && _mark.TryGetValue(kv.Key, out m)) for (int i = 0; i < a.Length; i++) a[i] -= m[i];
+                    if (a.Any(x => x != 0)) c._n[kv.Key] = a;
+                }
+                return c;
+            }
 
             /// <summary>"storyfix.&lt;key without story.&gt;.tried|applied|done|unverified|fallback" for the bot's METRICS.</summary>
             public Dictionary<string, double> Metrics()
