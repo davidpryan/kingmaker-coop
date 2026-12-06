@@ -14,21 +14,34 @@ namespace KingmakerCoop
     /// (the copies do not roll in the same order, see the issue), the buff list travels as state (latest wins, resent
     /// every correction), the joined copy never applies its own outcome (no wait, no own roll used), and a late list is
     /// simply the next correction. No step of that design is needed.
+    /// Since #370/#387 (spell side) the same switch also covers random picks in spells: ContextActionRandomize (one of
+    /// several action lists), ContextActionOnRandomTargetsAround and ContextActionOnRandomAreaTarget (which units the
+    /// actions land on) roll with each copy's own UnityEngine.Random, so a joined copy would put its buffs on another
+    /// branch or other units than the host. Inside such a pick (<see cref="RandomDepth"/>) a joined copy leaves every
+    /// buff change to the host for a target whose buffs the corrections carry, the caster's own included (the pick
+    /// decides those too). Damage there is the host's already (OutcomePrefix); Fx and floating texts still follow this
+    /// copy's own pick.
     /// </summary>
     public sealed class Savebuff
     {
         /// <summary>How deep this copy is inside ConditionalSaved branches now (set by the hooks, reset every tick).</summary>
         public int Depth;
+        /// <summary>How deep this copy is inside random picks of spells (ContextActionRandomize, random targets); reset every tick.</summary>
+        public int RandomDepth;
         /// <summary>Buff changes left to the host / made here because the target's buffs were not carried.</summary>
         public int SkippedApply, SkippedRemove, OwnUncovered;
+        /// <summary>Of the buff changes left to the host, those made inside a random pick (#370/#387).</summary>
+        public int SkippedInRandom;
         /// <summary>Times a tick found the depth not back at 0 (a branch that threw): reset then.</summary>
         public int DepthResets;
 
         public void Enter() { Depth++; }
         public void Leave() { if (Depth > 0) Depth--; }
+        public void EnterRandom() { RandomDepth++; }
+        public void LeaveRandom() { if (RandomDepth > 0) RandomDepth--; }
 
-        /// <summary>Once a frame, outside any action: actions run synchronously, so the depth must be 0 here.</summary>
-        public void Tick() { if (Depth != 0) { Depth = 0; DepthResets++; } }
+        /// <summary>Once a frame, outside any action: actions run synchronously, so both depths must be 0 here.</summary>
+        public void Tick() { if (Depth != 0 || RandomDepth != 0) { Depth = 0; RandomDepth = 0; DepthResets++; } }
 
         /// <summary>
         /// Whether this copy leaves a buff change to the host: a joined copy whose host decides outcomes, switch on, inside
@@ -44,6 +57,20 @@ namespace KingmakerCoop
             return client && hostDecides && switchOn && depth > 0 && !toCaster && buffsCovered;
         }
 
-        public void Reset() { Depth = 0; SkippedApply = SkippedRemove = OwnUncovered = DepthResets = 0; }
+        /// <summary>
+        /// The same, with random picks (#370/#387): inside a random pick of a spell every buff change is left to the host,
+        /// the caster's own included, for a target whose buffs the corrections carry.
+        /// </summary>
+        public static bool LeaveToHost(bool client, bool hostDecides, bool switchOn, int depth, int randomDepth, bool toCaster, bool buffsCovered)
+        {
+#if COOP_MUT
+            if (Mut.On("savebuff_random_ignored")) return LeaveToHost(client, hostDecides, switchOn, depth, toCaster, buffsCovered);
+            if (Mut.On("savebuff_random_uncovered")) return client && hostDecides && switchOn && (randomDepth > 0 || (depth > 0 && !toCaster && buffsCovered));
+#endif
+            if (randomDepth > 0) return client && hostDecides && switchOn && buffsCovered;
+            return LeaveToHost(client, hostDecides, switchOn, depth, toCaster, buffsCovered);
+        }
+
+        public void Reset() { Depth = RandomDepth = 0; SkippedApply = SkippedRemove = OwnUncovered = DepthResets = SkippedInRandom = 0; }
     }
 }

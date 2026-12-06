@@ -71,6 +71,36 @@ namespace KingmakerCoop
         /// <summary>One component of one fact (and owner): the key the once-only log lines use.</summary>
         public static string Key(Fired f) { return f.Kind + "|" + f.FactGuid + "|" + f.Index + "|" + (f.OwnerId ?? ""); }
 
+        /// <summary>
+        /// Design docs/design/host-decisions.md step 6 (#433): a firing goes on the host decision channel, domain
+        /// "trigger", so a firing from before a load the joined copy made (stale epoch) or sent twice is never run, and one
+        /// from after a save it is about to load waits until that save is loaded. The subject names the component
+        /// (<see cref="Key"/>: kind, fact guid, index, owner); the value is the component's name when it fits
+        /// (<see cref="Decisions.MaxValue"/>), else "-" (then not compared, as when either side has none).
+        /// </summary>
+        public static string Subject(Fired f) { return Key(f); }
+
+        public static string Value(Fired f)
+        {
+            string n = f.ComponentName ?? "";
+            return n.Length > 0 && n.Length <= Decisions.MaxValue ? n : "-";
+        }
+
+        /// <summary>A firing from the channel's subject and value, or false when the subject is not one of <see cref="Subject"/>.</summary>
+        public static bool FromDecision(string subject, string value, out Fired f)
+        {
+            f = default(Fired);
+            if (string.IsNullOrEmpty(subject)) return false;
+            string[] p = subject.Split('|');
+            int i;
+            if (p.Length != 4 || !KnownKind(p[0]) || p[1].Length == 0) return false;
+            if (!int.TryParse(p[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out i) || i < 0 || i > 10000) return false;
+            f.Kind = p[0]; f.FactGuid = p[1]; f.Index = i; f.FactName = "";
+            f.OwnerId = p[3].Length > 0 ? p[3] : null;
+            f.ComponentName = value == null || value == "-" ? "" : value;
+            return true;
+        }
+
         /// <summary>A line for the log: "UnitHealthTrigger #2 of AreaFoo (fact guid) [owner x]".</summary>
         public static string Describe(Fired f)
         {

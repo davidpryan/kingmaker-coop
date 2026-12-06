@@ -631,6 +631,7 @@ namespace KingmakerCoop
             { "CopyitemCopyPrefix", "copyitem" }, { "TogglesClickPrefix", "toggles" }, { "TogglesClickPostfix", "toggles" }, { "TogglesSetPrefix", "toggles" },
             { "InspectPrefix", "inspecthost" }, { "KillhostPrefix", "killhost" },
             { "SavebuffBranchPrefix", "savebuffhost" }, { "SavebuffBranchPostfix", "savebuffhost" }, { "SavebuffApplyPrefix", "savebuffhost" }, { "SavebuffRemovePrefix", "savebuffhost" },
+            { "SavebuffRandomPrefix", "savebuffhost" }, { "SavebuffRandomPostfix", "savebuffhost" },
             { "AutopausePausePostfix", "whopaused" }, { "AutopauseHostPrefix", "autopausehost" }, { "AutopauseFocusPrefix", "autopausehost" }, { "HoldslowTickPostfix", "holdslow" },
             { "ProneManeuverPrefix", "pronehost" }, { "ProneKnockdownPrefix", "pronehost" },
             { "AbilOutcomePrefix", "statdamage" }, { "AbilOutcomePostfix", "statdamage" }, { "StealthTickUnitPrefix", "stealthhost" },

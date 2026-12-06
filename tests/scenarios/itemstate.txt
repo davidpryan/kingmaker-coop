@@ -1,0 +1,20 @@
+# Scenario: itemstate - charges of an item changed on the host reach the joined copy, and the two copies' item states
+#   (charges, identified, non-removable) stay equal (switch "itemstate").
+# features: itemstate
+# Needs: a save whose party holds an item that spends charges, named like "Wand" (a wand; if the early save has none,
+#   the first step SKIPs and the rest of the scenario is not run with that reason: change the name part in the three lines to one it has, e.g. "Potion").
+#   CHANGES the first such item's charges on the host to 1 (a test copy only; the real count is printed first).
+#   Never run in the game (written 2026-12-06 for the "untested defaults" list, #54 NoScenarioYet).
+# Passing: every step PASS, or one SKIP and the rest not run. After the host's "itemstate-charges Wand 1" the joined copy's item has 1 charge
+#   (itemstate-expect-charges) and its items.state equals the host's last list (itemstate-expect-same). Print lines before the change show the old counts.
+H feature itemstate on
+C feature itemstate on
+H itemstate-charges Wand
+C itemstate-charges Wand
+H itemstate-charges Wand 1
+wait 4
+retry 20 C itemstate-expect-charges Wand 1
+retry 20 C itemstate-expect-same
+H itemstate-stats
+C itemstate-stats
+expect-instep 30
