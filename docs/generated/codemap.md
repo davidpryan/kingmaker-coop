@@ -79,7 +79,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Partybot.cs` | 118 | `tests/PartybotTest.cs` |  | Issue #354 section A (test bot only): which companion the bot's "recruit" shortcut takes, and the texts of the party and level lines it prints. Game-free, so the choice can be tested without the game; |
 | `src/Partywatch.cs` | 102 | `tests/PartywatchTest.cs` | `src/Game/GameBridge.Partywatch.cs` | Issue #311: when the party changes outside the party screen (a recruit in a conversation, a companion leaving, a mercenary, members left behind for a scene), nobody was told who controls whom. |
 | `src/Partyxp.cs` | 94 | `tests/PartyxpTest.cs` | `src/Game/GameBridge.Partyxp.cs` | Issue #432 (switch "partyxp"): each character's experience is the host's. Game-free rules. Before, a joined copy compared only the main character's experience with the host's and added the difference to every party member. |
-| `src/Pausedeath.cs` | 37 |  |  | Issue #450 (switch "pausedeath"): a kill on the host while the game is paused reaches a joined copy at once. The 2026-12-02 game run: the test bot's cleanup killed an enemy on the paused host; |
+| `src/Pausedeath.cs` | 37 | `tests/PausedeathTest.cs` |  | Issue #450 (switch "pausedeath"): a kill on the host while the game is paused reaches a joined copy at once. The 2026-12-02 game run: the test bot's cleanup killed an enemy on the paused host; |
 | `src/Pitwire.cs` | 68 | `tests/PitwireTest.cs` |  | Thread "pit" (issue #262, switch "pithost"), free of game types. A pit spell's creatures are run by the game's UnitInPitController on every copy (UnitPartInPit.State, 2.1.7b: ReadyToEvade 0, Evading 1, ReadyToStepOnEdge 2, OnEdge 3, ReadyTo... |
 | `src/PortraitHash.cs` | 184 | `tests/PortraitHashTest.cs` |  | Thread "portraithash" (issue #157): portrait files are read and hashed on one background worker instead of in the frame that first sees them (managed SHA-1 is about 16 ms per MB). Game-free; tests/PortraitHashTest.cs. |
 | `src/Questclock.cs` | 75 | `tests/QuestclockTest.cs` | `src/Game/GameBridge.Questclock.cs` | Issue #372, free of game types: quest deadlines and the story's GameOver action on a joined copy. |
@@ -106,7 +106,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Tbhost.cs` | 93 | `tests/TbhostTest.cs` | `src/Game/GameBridge.Tbhost.cs` | Issue #379 (switch "tbhost", default on): the host's turn-based setting wins on a joined copy. Game-free rules. |
 | `src/TestBot.cs` | 1476 |  |  | Plays a scripted test through two running copies of the game, so nobody has to click through it. It does nothing unless the folder Mods/KingmakerCoop/autotest contains a file named enable.txt. |
 | `src/Unitlist.cs` | 114 | `tests/UnitlistTest.cs` |  | "The host sends a list of unit ids" (game-free; #266 prone, and meant for #216 stealth too). The host passes the ids (host ids, as HostId(unit) gives them) of the units that have some state, with its area; |
-| `src/Visiblehold.cs` | 85 |  |  | "Hold the visible effect until the host decides" (switch "visiblehold"), game-free part. |
+| `src/Visiblehold.cs` | 85 | `tests/VisibleholdTest.cs` |  | "Hold the visible effect until the host decides" (switch "visiblehold"), game-free part. |
 | `src/Weather.cs` | 103 | `tests/WeatherTest.cs` | `src/Game/GameBridge.Weather.cs` | Thread "weather" (issue #213), free of game types. The game rolls its weather on each copy from the shared random stream when the game clock passes a "next change" time, so after the first change the copies differ. |
 | `src/Net/P2PTransport.cs` | 761 |  |  | #258: priority bytes waiting for one peer (packets Steam refused for now). Above this, queued snapshots are thrown away (each is replaced by the next anyway); |
 | `src/Net/Protocol.cs` | 729 |  |  | #26 (switch "snapdelta"): a snapshot as the changes since a frame the player acknowledged (Snapdelta). Sent only to a player whose copy acknowledged a numbered snapshot, so an older build never gets one. |
@@ -256,7 +256,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 
 ## Suites without a rule file of the same name
 
-- `tests/BotTest.cs` (1034 lines)
+- `tests/BotTest.cs` (1025 lines)
 - `tests/FuzzTest.cs` (1034 lines)
 - `tests/LifeTest.cs` (1550 lines)
 - `tests/LoopbackTest.cs` (3750 lines)

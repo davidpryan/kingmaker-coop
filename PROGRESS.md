@@ -3,6 +3,22 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-06 — scenarios for default-on switches without one, part 1 (#535)
+
+Three scenarios and two suites, written in the cloud, **none run in the game**:
+- `reports` (rng, statehash, framecost, autonomy, saveasks, settle, quietsample), `itemstate` (a charged item named
+  like "Wand"; the charge actions now answer `skip:` instead of `fail:` when the party has none), `portraits`.
+  BotTest's `NoScenarioYet` lost those seven names. saveasks has no action: its counts are read by eye.
+- `VisibleholdTest` and `PausedeathTest` (the rule files had no suite of their own).
+- HANDOFF: "Game run C" lists the new scenarios and eleven older ones that no run list named (prone, stealth,
+  confusion x3, script-roll, script-move-p2, mirror, cutscene, book-event, copy-scroll).
+Part 2 (same PR, own commit): scenarios `buffparams`, `roundsave` (Sleep and Hold Person by guessed names, as savebuff)
+and `script-lists` (scriptunits and hostlists counters only; nothing makes a script run). healthtrig waits for #527.
+Both names left `NoScenarioYet`; whole suite rerun, see the commit.
+
+Tests: whole suite 5394 ok, 0 failed (Mono from Ubuntu, installed with the standing permission). No game dlls: the
+real build was not run, the changed game line is a string only.
+
 ## 2026-12-06 — party screen checks driven by the bot (#446, #447; scenarios only, not run in the game)
 
 Game run A could not check #446/#447 without a person at the party screen; the bot already opens, toggles and confirms
