@@ -6,7 +6,8 @@
        they often are), pass the folder that holds UnityModManager.dll and 0Harmony12.dll:  -p:UmmDir="/path/to/folder"
        or the two files:  -p:UmmDll="/path/UnityModManager.dll" -p:HarmonyDll="/path/0Harmony12.dll" -->
   <PropertyGroup>
-    <TargetFramework>net46</TargetFramework>
+    <!-- net48, not net46: UnityModManager 0.33 depends on 0Harmony 2.x built for .NET 4.8, and the SDK refuses to resolve a reference whose dependency targets a newer framework (MSB3275, then CS0246). Compiled against reference assemblies only; the game runs it on its own Mono. -->
+    <TargetFramework>net48</TargetFramework>
     <AssemblyName>KingmakerCoop</AssemblyName>
     <RootNamespace>KingmakerCoop</RootNamespace>
     <LangVersion>6</LangVersion>
