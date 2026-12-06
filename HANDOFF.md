@@ -1,4 +1,4 @@
-# Hand-off for the next round (rewritten 2026-12-06, at 0.9.4)
+# Hand-off for the next round (rewritten 2026-12-06 after game run A, at 0.9.4)
 
 Read `CONTEXT.md` first, then this file, then the top entry of `PROGRESS.md`. The plan and the round types are in
 `docs/PLAN.md`. Rewrite this file at the end of every round: it is the state, not a log (the log is `PROGRESS.md`).
@@ -8,28 +8,28 @@ The hand-off for 0.8.6 that stood here is in git history (`git log -p HANDOFF.md
 
 - **0.9.4 on `main`.** Whole suite 5344 ok, 0 failed (also rerun 2026-12-06 in the cloud with this round's changes);
   `tools/build-mcs.sh` ended `coretypes: ok` on the owner's Mac for 0.9.4 (PROGRESS 2026-12-03).
-- **Last game run:** `r92a` on 0.9.2 (two copies, one Mac): 447 passed, 15 failed. Its failures were fixed or the
-  scenario corrected in 0.9.3/0.9.4 but **not rerun**.
+- **Last game run:** run A on 0.9.4 (two copies, one Mac), 2026-12-06. Its failures were traced to the bot, the
+  scenarios and the test setup (no sync bug seen) and fixed in the cloud; **not rerun**.
 - **Never run in the game:** everything merged in 0.9.0–0.9.4 behind opt-in switches (list below), anything over real
   Steam since 0.5.0, the kingdom, camp and world-map scenarios, spell preparation applied on the host.
 - **Not seen does not mean broken, and fake-game passes do not mean working.** Say which one applies.
 
-## Next round: game run A on 0.9.4 (owner at the Mac, ~1 hour)
+## Next round: rerun of game run A's failures (owner at the Mac, ~40 min)
 
-Install the 0.9.4 build on both test copies, check the log line "Steam Cloud saving is off" (#355), rename
-`autotest/enable.off` to `enable.txt` on the host copy, then one line at a time in `autotest/run.txt`. Each scenario
-switches its own `# features:` on and off; check its `# Needs:` header before the line.
+Run A on 0.9.4 is done (results on branch `runs/runA-094`, causes and fixes in `PROGRESS.md` 2026-12-06). Build from
+`main` with `tools/build-mcs.sh` (it now puts every scenario into the DLL: nothing to copy, and an old copy in
+`autotest/scenarios` is ignored and logged). Install on both copies, then:
 
-1. Reruns of r92a's failures, fixed since: `scenarios: repair-party, repair-levels, repair-roster, party-ask`
-   then `scenarios: pit, savebuff, attack-agree`.
-2. New combat switches (0.9.1–0.9.4): `scenarios: fizzle, area-follow, crowd-delta, motion, click-feel`.
-3. New party and save switches: `scenarios: host-turns, host-turns-swap, mercenary-ask, save-delta, layout-keep`.
-4. Story switches: `scenarios: dialog-check-decide, quest-deadline, story-box, script-teleport`.
-5. A short soak with the frame-cost meter: `soak: 15`.
+1. `scenarios: repair-party, repair-levels, party-ask`
+2. `scenarios: savebuff, attack-agree, pit`
+3. `scenarios: fizzle, area-follow, crowd-delta, motion, click-feel` (all five files are built in now)
+4. `scenarios: mercenary-ask, dialog-check-decide, quest-deadline, story-box`
+5. host-turns and host-turns-swap only with two Steam accounts (one per copy); on one account they now skip.
+6. A soak with the soak line first in run.txt: `soak: 15`.
 
-Afterwards: one issue per cause (labels `found`, `bug`, `needs-game-test` until a rerun passes); move what the run
-confirmed or refuted in `NOTES.md`; write the `PROGRESS.md` entry; rewrite this section as "game run B" with what is
-left. Switch the bot off (`enable.off`) at the end.
+Watch for: click-feel's "never started" (if it remains, IsStarted is not the cause), crowd-delta's cleanup last look
+(paused or not), dialog-check-decide skipping when no one near has a skill check (it needs a talker with one).
+Afterwards one issue per remaining cause (labels `found`, `bug`, `needs-game-test`).
 
 **Game run B** (needs later saves, see `docs/PLAN.md` section 3, save library): `castfix`, `spellprep`,
 `spellprep-metamagic` (with `spellprepfix`), `spellcast-converted`, `spellcast-variant`, `camp-ask`, `camp-ambush`,
