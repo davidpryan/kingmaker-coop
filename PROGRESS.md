@@ -12,6 +12,10 @@ Three scenarios and two suites, written in the cloud, **none run in the game**:
 - `VisibleholdTest` and `PausedeathTest` (the rule files had no suite of their own).
 - HANDOFF: "Game run C" lists the new scenarios and eleven older ones that no run list named (prone, stealth,
   confusion x3, script-roll, script-move-p2, mirror, cutscene, book-event, copy-scroll).
+Part 2 (same PR, own commit): scenarios `buffparams`, `roundsave` (Sleep and Hold Person by guessed names, as savebuff)
+and `script-lists` (scriptunits and hostlists counters only; nothing makes a script run). healthtrig waits for #527.
+Both names left `NoScenarioYet`; whole suite rerun, see the commit.
+
 Tests: whole suite 5394 ok, 0 failed (Mono from Ubuntu, installed with the standing permission). No game dlls: the
 real build was not run, the changed game line is a string only.
 

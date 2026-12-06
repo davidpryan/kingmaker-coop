@@ -33,7 +33,7 @@ Afterwards one issue per remaining cause (labels `found`, `bug`, `needs-game-tes
 
 **Game run C** (any save out of combat, written 2026-12-06 for the untested-defaults list, #54; all of these have
 **never run in the game**): `reports` (rng, statehash, framecost, autonomy, saveasks, settle, quietsample), `itemstate`
-(needs a wand or other charged item; skips without), `portraits`. Also never listed in any run before: `prone`, `stealth`,
+(needs a wand or other charged item; skips without), `portraits`, `buffparams`, `roundsave` (both guess a spell's blueprint name), `script-lists` (smoke only). Also never listed in any run before: `prone`, `stealth`,
 `confusion`, `confusion-cast`, `confusion-orderhost`, `script-roll`, `script-move-p2`, `mirror`, `cutscene`, `book-event`,
 `copy-scroll`.
 

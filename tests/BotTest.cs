@@ -569,9 +569,7 @@ static class BotTest
         { "repair", "no scenario changes a story flag on one copy" },
         { "requestwait", "its line needs a host that never answers; HostaskTest and LoopbackTest (the host's req.ack) cover it" },
         { "partymemory", "needs the host to stop hosting and host again" },
-        { "buffparams", "needs a spell whose buff has a DC cast on a unit in combat; 'buff-params <unit id>' lists a unit's buffs with their numbers on each copy" },
         { "healthtrig", "needs a save in an area with a UnitHealthTrigger (a later save); 'healthtrig-state' reports the counters" },
-        { "roundsavehost", "needs a caster of a save-each-round condition such as Hold Person; scenario idea in #365" },
         { "stophold", "no bot action presses Stop or Hold yet (#377: a 'stop <unit>' action calling SelectionManagerBase.Stop with only that unit selected)" },
     };
 
