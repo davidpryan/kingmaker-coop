@@ -10,7 +10,8 @@ MANAGED="$1"; VERSION="$2"
 cd "$(dirname "$0")/../.."
 OUT=bin/hook-inventory; mkdir -p "$OUT"
 # every game-free source file (the src/ part of tools/test-files.sh), so new ones are never missed
-mapfile -t SRC < <(tools/test-files.sh | grep '^src/')
+SRC=()
+while IFS= read -r __l; do SRC+=("$__l"); done < <(tools/test-files.sh | grep '^src/')
 mcs -langversion:6 -nowarn:618 -out:"$OUT/hook-inventory.exe" tools/hook-inventory/HookInventory.cs "${SRC[@]}"
 rm -f hooks/hooks-*.txt
 mono "$OUT/hook-inventory.exe" . "$MANAGED" "$VERSION"

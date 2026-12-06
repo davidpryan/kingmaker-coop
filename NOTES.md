@@ -344,7 +344,10 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   confirmed the same day from the test copy's 2.1.7b `Assembly-CSharp.dll` metadata.)
 
 - A vendor's stock is the same on two copies after the same save, so a client's purchase is found in the host's stock.
-- A conversation's own actions (items, experience, fights, opening a vendor) are safe to run on every copy.
+- A conversation's own actions (experience, fights, opening a vendor) are safe to run on every copy. Items and gold
+  were not (2026-12-06, #538, read in the code and reproduced against the fake game only): the joined copy reported
+  the reward as a pick-up and the host took the same again from nearby loot. Switch `rewardhost` leaves gains made
+  inside an action list out of the pick-up report; not yet run in the game.
 - The gold flicker after a client's purchase (run 1128k-q: "gold: host=597 here=622") came from the client applying
   the host's pre-deal inventory: `ApplyInventory` always fills a gold or item shortfall, and the gold grace only keeps
   a surplus. Reproduced against the fake game only; the fix (hold gold and traded items until the host's figures
@@ -365,6 +368,9 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - `UnityModManager.modEntries`, `ModEntry.Active`, `Info.Version`, `OnUpdate` behave as their source reads.
 - The save folder is `Application.persistentDataPath/Saved Games` and saves are `.zks` files.
 - The game starts Steam itself before or shortly after mods load.
+- (2026-12-06, "facing", #324 item 5) `UnitEntityData.Orientation` is a heading in degrees (the bot and the motion
+  part read it as one), and setting `DesiredOrientation` on a standing unit with no command makes the game turn it
+  there on its next unpaused ticks without a move. Neither has run; the "facing" scenario checks the second.
 
 ## Unknown
 

@@ -18,7 +18,7 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | [Areas, travel, world map, dungeon](#areas-travel-world-map-dungeon) | 15 | 0 | 1 |
 | [Rest and camp](#rest-and-camp) | 7 | 0 | 5 |
 | [Dice and randomness](#dice-and-randomness) | 4 | 2 | 4 |
-| [Story: dialog, cutscenes, quests, scripted actions](#story-dialog-cutscenes-quests-scripted-actions) | 27 | 0 | 7 |
+| [Story: dialog, cutscenes, quests, scripted actions](#story-dialog-cutscenes-quests-scripted-actions) | 28 | 0 | 7 |
 | [Items, loot, vendors, DLC](#items-loot-vendors-dlc) | 16 | 1 | 5 |
 | [Party, level-up, companions](#party-level-up-companions) | 8 | 0 | 5 |
 | [Spells, abilities, buffs, area effects](#spells-abilities-buffs-area-effects) | 29 | 10 | 6 |
@@ -187,6 +187,7 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | hook | healthtrig | `UnitHealthTrigger::HandleDamageDealt(RuleDealDamage)` | health triggers (a boss phase on the host would not happen on the others) | HealthtrigPrefix / HealthtrigPostfix |
 | hook | autonomy | `ActionList::Run()` | client-autonomy log: scripted actions | AutonomyActionsPrefix / AutonomyActionsPostfix |
 | hook | healthtrig | `ActionList::Run()` | health triggers, their action lists (a boss phase on the host would not happen on the others) | HealthtrigListPrefix |
+| hook | rewardhost | `ActionList::Run()` | scripted rewards on a joined copy (each would be reported to the host as a pick-up) | RewardListPrefix / RewardListPostfix |
 | hook | storybox | `UIUtility::ShowMessageBox(String, DialogMessageBoxBase+BoxType, Action`1<DialogMessageBoxBase+BoxButton>, Action`1<TMP_LinkInfo>)` | message boxes of story actions (not relayed) | StoryBoxShowPrefix |
 | lookup | repair | `Quest::m_NextObjectiveOrder` | QuestNextOrderField |  |
 | lookup | repair | `Quest::m_State` | QuestStateField |  |

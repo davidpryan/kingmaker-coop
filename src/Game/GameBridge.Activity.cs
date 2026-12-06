@@ -170,6 +170,7 @@ namespace KingmakerCoop
         {
             if (session == null || session.Mode == SessionMode.Offline) { _actNoticed = ""; return; }
             session.LocalActivity = ActivityNow();
+            ShowGameOverTick(session);   // #532
             if (session.Mode != SessionMode.Client) return;
             MenuPauseShow(session);   // #251
             string host = session.HostActivity;
@@ -179,9 +180,9 @@ namespace KingmakerCoop
             if ((!over && session.HostActivitySeconds < ActivityNoticeAfter) || host == _actNoticed) return;
             float now = Time.realtimeSinceStartup;
             if (!over && now - _actNoticedAt < ActivityNoticeAgain && _actNoticed != "") return;   // a host flicking between windows: one line per 30 s
-            if (over) Log("Co-op: the host is " + Activity.Describe(host) + "; this copy plays on until the host loads a save");
+            if (over) Log("Co-op: the host is " + Activity.Describe(host) + "; this copy " + (FeatureSwitches.On(FeatureSwitches.ShowGameOver) ? "ends its game with it" : "plays on") + " until the host loads a save");
             _actNoticed = host; _actNoticedAt = now;
-            FeedbackShow(Activity.HostNotice(host));
+            FeedbackShow(Activity.HostNotice(host, FeatureSwitches.On(FeatureSwitches.ShowGameOver)));
         }
     }
 }

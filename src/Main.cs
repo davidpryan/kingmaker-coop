@@ -352,6 +352,16 @@ namespace KingmakerCoop
             Hook(harmony, "concentration for a difficult cast (each copy will roll its own)", cast, "MakeConcentrationCheckIfCastingIsDifficult", new Type[0], "FizzleDifficultPrefix");
         }
 
+        /// <summary>
+        /// Thread "reward" (switch "rewardhost"), checked in 2.1.7b: public void ActionList.Run() (no parameters), also
+        /// hooked by "autonomy" and "healthtrig" with their own patches. Prefix and postfix only mark the outermost list;
+        /// nothing is skipped.
+        /// </summary>
+        static void InstallRewardHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "scripted rewards on a joined copy (each would be reported to the host as a pick-up)", typeof(Kingmaker.ElementsSystem.ActionList), "Run", new Type[0], "RewardListPrefix", false, "RewardListPostfix");
+        }
+
         static void InstallPitHooks(HarmonyInstance harmony)
         {
             Type pit = typeof(Kingmaker.Controllers.Units.UnitInPitController);
@@ -772,6 +782,7 @@ namespace KingmakerCoop
             Safely("InstallQuestclockHooks", () => InstallQuestclockHooks(harmony));
             Safely("InstallStoryboxHooks", () => InstallStoryboxHooks(harmony));
             Safely("InstallStopholdHooks", () => InstallStopholdHooks(harmony));
+            Safely("InstallRewardHooks", () => InstallRewardHooks(harmony));   // thread "reward" (switch "rewardhost")
 #endif
             Safely("InstallNetHooks", () => InstallNetHooks(harmony));
             Safely("InstallLeaveHooks", () => InstallLeaveHooks(harmony));
@@ -2753,6 +2764,17 @@ namespace KingmakerCoop
         static bool FizzleDifficultPrefix()
         {
             try { return GameBridge.FizzleAllowOwnCheck(); } catch (Exception) { return true; }
+        }
+
+        // Thread "reward" (switch "rewardhost"): mark the outermost action list; the bridge measures the party's belongings around it.
+        static void RewardListPrefix()
+        {
+            try { GameBridge.RewardScopeEnter(); } catch (Exception) { }
+        }
+
+        static void RewardListPostfix()
+        {
+            try { GameBridge.RewardScopeExit(); } catch (Exception) { }
         }
 
         // Thread "pit" (#262). Real parameter names: TickOnUnit(UnitEntityData unit); ReflexCheck / TryClimbOut(UnitPartInPit unitInPit).

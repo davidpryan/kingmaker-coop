@@ -107,11 +107,15 @@ namespace KingmakerCoop
         }
 
         /// <summary>The on-screen line for player 2.</summary>
-        public static string HostNotice(string code)
+        public static string HostNotice(string code) { return HostNotice(code, false); }
+
+        /// <summary>#532: <paramref name="gameOverShown"/>: this copy ends its game with the host's (switch "showgameover"), so it does not play on.</summary>
+        public static string HostNotice(string code, bool gameOverShown)
         {
             string d = Describe(code);
             if (d == "") return "";
-            if (IsGameOver(code)) return "The host is " + d + ". Your copy plays on by design: wait for the host to load a save (yours follows).";
+            if (IsGameOver(code)) return gameOverShown ? "The host is " + d + ". Your game ends with it: wait for the host to load a save (yours follows)."
+                : "The host is " + d + ". Your copy plays on by design: wait for the host to load a save (yours follows).";
             if (Clean(code) == Kingdom) return "The host is managing the kingdom (only the host changes it). Its changes reach you when the host is back, with at most one loading screen.";   // #268
             return StopsWorld(code) ? "The host is " + d + ": their game is stopped until they close it (nothing moves there meanwhile)."
                 : "The host is " + d + ".";

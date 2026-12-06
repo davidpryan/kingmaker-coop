@@ -49,7 +49,7 @@ static class QuestclockTest {
 
     static void Switches() {
         FeatureInfo q = FeatureSwitches.Find(FeatureSwitches.QuestClock), g = FeatureSwitches.Find(FeatureSwitches.HostGameOver);
-        Check(q != null && q.OptIn && !q.On && FeatureSwitches.OptIn.Contains(q), "'questclock' is an opt-in switch, off by default");
+        Check(q != null && q.OptIn && q.On && FeatureSwitches.OptIn.Contains(q), "'questclock' is an opt-in switch, on by default since 2026-12-06");
         Check(g != null && !g.OptIn && g.On && FeatureSwitches.All.Contains(g), "'hostgameover' is on by default");
         Check(HookOwners.Patches["QuestTickPrefix"] == FeatureSwitches.QuestClock && HookOwners.Patches["QuestFailPostfix"] == FeatureSwitches.QuestClock
             && HookOwners.Patches["GameOverActionPrefix"] == FeatureSwitches.HostGameOver, "the hooks belong to their switches");
