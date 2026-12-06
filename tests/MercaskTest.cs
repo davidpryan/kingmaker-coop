@@ -13,7 +13,7 @@ static class MercaskTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[mercask] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Chooser(); Rules(); Flow(); Refusals(); Turns(); Book(); Requests(); Wiring(); }
+        try { Chooser(); TurnArgs(); Rules(); Flow(); Refusals(); Turns(); Book(); Requests(); Wiring(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "MERCASK PASSED" : "MERCASK: " + failed + " FAILED");
         return failed;
@@ -32,6 +32,15 @@ static class MercaskTest {
 
     static Mercask.Facts Good() {
         return new Mercask.Facts { InGame = true, HireWaiting = true, Money = 5000, Cost = 400, PlanRead = true, PlanLevel = 1, PlanActions = 20, Name = "Bertil" };
+    }
+
+    static void TurnArgs() {
+        bool free;
+        Check(Mercask.TurnName(TestBot.FillNames("merc-turn {client} free", "Host bot", "Client bot").Split(' '), out free) == "Client bot" && free,
+            "run A: 'merc-turn {client} free' names the player 'Client bot' and keeps 'free'");
+        Check(Mercask.TurnName(new[] { "merc-turn", "Client", "bot" }, out free) == "Client bot" && !free, "a name with spaces, paid by the host");
+        Check(Mercask.TurnName(new[] { "merc-turn" }, out free) == "any" && !free && Mercask.TurnName(new[] { "merc-turn", "free" }, out free) == "any" && free,
+            "no name: any joined player");
     }
 
     static void Rules() {

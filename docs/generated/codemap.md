@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-231 files, 75815 lines in `src/`.
+231 files, 75827 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -67,7 +67,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Main.cs` | 2948 |  |  | Issue #6 (report only): one-shot generators a keyed state swap could cover. Real parameter names checked: AddLoot.OnEntityCreated(UnitEntityData entity) public; |
 | `src/Mapkey.cs` | 53 | `tests/MapkeyTest.cs` | `src/Game/GameBridge.Mapkey.cs` | Thread "mapkey" (issue #214), free of game types: the state check's world-map value, story.map. |
 | `src/Maptravel.cs` | 230 | `tests/MaptravelTest.cs` | `src/Game/GameBridge.Maptravel.cs` | Thread "maptravel" (issue #149): travel on the world map is the host's, and a joined player saw nothing of it. |
-| `src/Mercask.cs` | 219 | `tests/MercaskTest.cs` | `src/Game/GameBridge.Mercask.cs` | Issue #312, switch "mercask" (opt-in, both copies): a joined player makes a mercenary of their own. |
+| `src/Mercask.cs` | 231 | `tests/MercaskTest.cs` | `src/Game/GameBridge.Mercask.cs` | Issue #312, switch "mercask" (opt-in, both copies): a joined player makes a mercenary of their own. |
 | `src/Mirrorwire.cs` | 151 | `tests/MirrorwireTest.cs` |  | Issue #267 (switch "mirrorhost", opt-in until a game run), game-free. Mirror Image keeps its images in a unit part (UnitPartMirrorImage: image numbers 1..n in MechanicsImages and VisualImages) that the host's corrections do not carry; |
 | `src/Motion.cs` | 249 | `tests/MotionTest.cs` | `src/Game/GameBridge.Motion.cs` | What a host-run unit is doing with its feet, as the host sees it (thread "motion", #452). |
 | `src/Onesided.cs` | 179 | `tests/OnesidedTest.cs` | `src/Game/GameBridge.Onesided.cs` | Thread "onesided" (issue #194), free of game types: decides when a unit that exists on one copy only counts as a difference in the state check. |
