@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-231 files, 75995 lines in `src/`.
+232 files, 76094 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -75,6 +75,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Ownsave.cs` | 84 | `tests/OwnsaveTest.cs` | `src/Game/GameBridge.Ownsave.cs` | Game-free rules for a joined copy's own saves (#381, #373). The session part is in src/Session.cs (ClientHold*), the game part in src/Game/GameBridge.Ownsave.cs. |
 | `src/PartyMemory.cs` | 179 | `tests/PartyMemoryTest.cs` |  | Issue #21: who controls which character, remembered per campaign across host restarts. Game-free: the format of the file and its name. Session reads and writes it (host only); the game layer supplies the campaign id. |
 | `src/Partyask.cs` | 179 | `tests/PartyaskTest.cs` |  | Issue #425: a joined player's party-screen confirm is a request to the host. The joined copy still changes its party at once (the screen's confirm has run by the time the mod sees it), sends the choice, and remembers which ask is out. |
+| `src/Partyasktally.cs` | 86 | `tests/PartyasktallyTest.cs` |  | What the party-ask path did on this copy, counted so the test bot can assert it from state instead of from a log line (#446, #447; the scenarios party-ask, party-ask-save, party-ask-out). |
 | `src/Partybot.cs` | 118 | `tests/PartybotTest.cs` |  | Issue #354 section A (test bot only): which companion the bot's "recruit" shortcut takes, and the texts of the party and level lines it prints. Game-free, so the choice can be tested without the game; |
 | `src/Partywatch.cs` | 102 | `tests/PartywatchTest.cs` | `src/Game/GameBridge.Partywatch.cs` | Issue #311: when the party changes outside the party screen (a recruit in a conversation, a companion leaving, a mercenary, members left behind for a scene), nobody was told who controls whom. |
 | `src/Partyxp.cs` | 94 | `tests/PartyxpTest.cs` | `src/Game/GameBridge.Partyxp.cs` | Issue #432 (switch "partyxp"): each character's experience is the host's. Game-free rules. Before, a joined copy compared only the main character's experience with the host's and added the difference to every party member. |
@@ -134,7 +135,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.BotCrowd.cs` | 243 |  | 49 | Part of GameBridge: the "botcrowd" part, a crowd stress test for the test copies. Test bot only; nothing here runs for players, installs a hook or does a reflection lookup. |
 | `src/Game/GameBridge.BotKingdom.cs` | 474 |  | 51 | Part of GameBridge: the "botkingdom" part (issue #354 C). Test bot only: shortcuts that give the bare kingdom of `kingdom-found` what a played one has (advisors, a project, a claimed region, a building, a kingdom day), so the kingdom scenar... |
 | `src/Game/GameBridge.BotMap.cs` | 480 |  | 61, 76 | Part of GameBridge: the test bot's shortcuts to the world map and to a camp (#354 section B), so the world-map and camping scenarios run from the early save at the trading post. |
-| `src/Game/GameBridge.BotParty.cs` | 412 |  | 72 | Part of GameBridge: the "botparty" part (issue #354 section A: companions and party). Test bot only; nothing here runs for players, sends a game message of its own or installs a hook. |
+| `src/Game/GameBridge.BotParty.cs` | 419 |  | 77 | Part of GameBridge: the "botparty" part (issue #354 section A: companions and party). Test bot only; nothing here runs for players, sends a game message of its own or installs a hook. |
 | `src/Game/GameBridge.BotSaves.cs` | 240 |  | 29 | Part of GameBridge: the test bot's save paths (#354 F, #331 items 1 and 3). Game-facing code lives in src/Game/ and src/Main.cs; the rules are in src/Savepaths.cs (game-free, with tests). |
 | `src/Game/GameBridge.Botcleanup.cs` | 174 | `src/Botcleanup.cs` | 35 | Part of GameBridge: the "botcleanup" part (issue #427). Test bot only; nothing here runs for players. |
 | `src/Game/GameBridge.Botfill.cs` | 161 |  | 33 | Part of GameBridge: the "botfill" part (issue #142). Test bot only; nothing here runs for players. |
@@ -209,7 +210,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Partywatch.cs` | 86 | `src/Partywatch.cs` | 20 | Part of GameBridge: the "partynote" part (issue #311). Game-facing code lives in src/Game/ and src/Main.cs; the rule and the wording are game-free in src/Partywatch.cs. |
 | `src/Game/GameBridge.Partyxp.cs` | 144 | `src/Partyxp.cs` | 27 | Part of GameBridge: the "partyxp" part (issue #432, switch "partyxp"). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Pit.cs` | 164 |  | 14 | Part of GameBridge: the "pit" part (issue #262, switch "pithost", opt-in, both copies). |
-| `src/Game/GameBridge.Players.cs` | 552 |  | 136 | Part of GameBridge: the "players" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
+| `src/Game/GameBridge.Players.cs` | 558 |  | 137 | Part of GameBridge: the "players" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Portraits.cs` | 557 |  | 50 | Part of GameBridge: the "portraits" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Precheck.cs` | 445 |  |  | Part of GameBridge: the "precheck" part, "Check before playing". The rules and the exchange between the copies are game-free (PrecheckRules, PrecheckExchange in Session.cs); |
 | `src/Game/GameBridge.Prone.cs` | 160 |  | 31 | Part of GameBridge: the "prone" part (issue #266, switch "pronehost", opt-in until a game run). Game-facing code lives in src/Game/ and src/Main.cs; the list rule is HostUnitList in src/Unitlist.cs (game-free, also meant for #216 stealth). |

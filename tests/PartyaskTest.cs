@@ -239,8 +239,11 @@ static class PartyaskTest {
         var held = typeof(Session).GetField("HeldGameTopics", flags).GetValue(null) as IDictionary<string, bool>;
         Check(held != null && held.ContainsKey("players.party") && held["players.party"], "#446: players.party is held while the host saves (area-bound)");
         string scenario = File.ReadAllText(Path.Combine(root, "tests/scenarios/party-ask.txt"));
-        Check(scenario.Contains("# features: partyask") && scenario.Contains("the host did not take your party pick") && scenario.Contains("the host's party is on this copy now (the host took your pick)")
-            && players.Contains("the host's party is on this copy now (") && File.ReadAllText(Path.Combine(root, "src/Hostask.cs")).Contains("\"the host did not take \""),
-            "party-ask's log lines are the ones the game part and Hostask write");
+        Check(scenario.Contains("# features: partyask") && scenario.Contains("party-ask-report answer-refused why:party_screen_open") && scenario.Contains("party-ask-report answer-taken") && scenario.Contains("done-applied")
+            && players.Contains("the host has the party screen open itself") && players.Contains("_partyTally.Note(\"done-applied\"") && players.Contains("_partyTally.Note(\"host-refused\""),
+            "party-ask's report lines name what the game part counts (state, not log text)");
+        string save = File.ReadAllText(Path.Combine(root, "tests/scenarios/party-ask-save.txt")), outg = File.ReadAllText(Path.Combine(root, "tests/scenarios/party-ask-out.txt"));
+        Check(save.Contains("game-save-report held") && save.Contains("save-asks=0") && outg.Contains("why:not_in_a_game") && players.Contains("the host is not in a game")
+            && save.Contains("# features: partyask") && outg.Contains("# features: partyask"), "#446's two scenarios assert the held ask and the refusal from state");
     }
 }

@@ -117,6 +117,7 @@ namespace KingmakerCoop
 
         bool _groupScreenOpen;
         float _hostChosePartyAt = -100f;
+        readonly Partyasktally _partyTally = new Partyasktally();   // the test bot reads it (party-ask-report)
         readonly Partyask _partyAsk = new Partyask();   // #425: the joined copy's party choice is a request to the host
         bool _hostPartyDoneDue;   // host, "partyask": its own party screen was confirmed; send players.party.done next tick
         const float PartyAskSeconds = 10f;
@@ -199,6 +200,7 @@ namespace KingmakerCoop
             }
             if (why != null)
             {
+                _partyTally.Note("host-refused", why);
                 Log("Co-op: party chosen by " + Session.PlayerName(fromPlayer) + " not taken: " + why + "; the host's party is sent back to them");
                 Session.SendGame("players.party.answer", Partyask.MakeAnswerFor(v, why, player.PartyCharacters.Select(r => r.UniqueId), fromPlayer));   // #425: with the host's party
                 return;
@@ -213,6 +215,7 @@ namespace KingmakerCoop
             }
             finally { ApplyingRemote = false; }
             Session.MarkStoryChanged();
+            _partyTally.Note("host-took", null);
             Log("Co-op: party chosen by " + Session.PlayerName(fromPlayer) + " taken: " + string.Join(", ", player.Party.Select(u => u.CharacterName).ToArray()));
             Session.SendGame("players.party.answer", Partyask.MakeAnswerFor(v, null, null, fromPlayer));
             if (FeatureSwitches.On(FeatureSwitches.PartyAsk)) SendPartyDone("taken from " + Session.PlayerName(fromPlayer));   // #447: every other copy too
@@ -222,6 +225,7 @@ namespace KingmakerCoop
         void SendPartyDone(string why)
         {
             _hostPartyDoneDue = false; _requestsLive = true;
+            _partyTally.Note("done-sent", null);
             var ids = Game.Instance.Player.PartyCharacters.Select(r => r.UniqueId).ToList();
             Session.SendGame("players.party.done", _requests.MakeDone("party", Partyask.MakeDone(ids)));
             Log("Co-op: the host's party sent to every copy (" + why + "): " + ids.Count + " characters");
@@ -252,6 +256,7 @@ namespace KingmakerCoop
             if (o.Verdict == Hostask.Verdict.Ignored) { Log("Co-op: an answer about a party pick is ignored: " + o.Why); return; }
             List<string> asked = _partyAsk.AskedIds;
             _partyAsk.Forget();
+            _partyTally.Note(o.Verdict == Hostask.Verdict.Taken ? "answer-taken" : "answer-refused", o.Verdict == Hostask.Verdict.Taken ? null : o.Why);
             if (o.Verdict == Hostask.Verdict.Taken) { ApplyHostParty(Partyask.JoinIds(asked), "the host took your pick"); return; }
             Log("Co-op: the host did not take your party pick: " + o.Why + "; nothing was changed here");
             LocalRefuseShow("party", o.Line, LocalRefusals.DefaultSeconds, false);   // #430 §3.5
@@ -520,6 +525,7 @@ namespace KingmakerCoop
             if (!InGame && topic == "players.party" && Session.Mode == SessionMode.Host)
             {
                 // #446: never dropped without a word; the joined copy waits for this answer
+                _partyTally.Note("host-refused", "the host is not in a game");
                 Log("Co-op: party chosen by " + Session.PlayerName(fromPlayer) + " not taken: the host is not in a game");
                 Session.SendGame("players.party.answer", Partyask.MakeAnswerFor(v, "the host is not in a game (loading or in the menu); try again", null, fromPlayer));
                 return true;
@@ -534,7 +540,7 @@ namespace KingmakerCoop
                     if (Session.Mode == SessionMode.Client) ApplyPartyAnswer(v);
                     break;
                 case "players.party.done":   // #430 step 2, #447: the host's party after any change
-                    if (Session.Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.PartyAsk) && _requests.TakeDone(v)) { _requestsLive = true; ApplyHostParty(Value(v, "party"), "the host's party changed"); }
+                    if (Session.Mode == SessionMode.Client && FeatureSwitches.On(FeatureSwitches.PartyAsk) && _requests.TakeDone(v)) { _requestsLive = true; _partyTally.Note("done-applied", null); ApplyHostParty(Value(v, "party"), "the host's party changed"); }
                     break;
                 case "players.stealth":
                     ApplyStealth(v, fromPlayer);
