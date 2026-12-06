@@ -1,0 +1,97 @@
+# Context: start here, read little
+
+The one page a session reads before anything else. It says what this repository is, where each kind of fact lives,
+and which files a job needs, so a session can skip the rest. `AGENTS.md` is the rule book and wins over this page.
+Keep this page under about 200 lines and true; change it in the same commit as whatever made it wrong.
+
+## The mod in ten lines
+
+- A Unity Mod Manager mod (C#, .NET 4.x, Harmony) that adds co-op to **Pathfinder: Kingmaker 2.1.7b** (Steam, macOS
+  and Windows). Version in `Info.json` (0.9.4 when this page was written, 2026-12-06).
+- One player hosts; **the host's game is the truth**. Each player owns the party members the host assigns and their
+  orders are relayed. A joined copy skips its own outcomes (damage, rolls, AI, travel, kingdom day, ...) and is
+  corrected towards the host's snapshots, story keys and decisions; when story state differs it loads the host's save.
+- Transport: Steam lobby + P2P (real), TCP on localhost/LAN (tests, the bot's two copies on one Mac).
+- Behaviour is cut into ~120 **feature switches** (`docs/generated/features.md`); new risky ones start opt-in.
+- Tested three ways: the game-free suite against a fake game (~5300 checks), mutation twins and a sync fuzzer, and an
+  **in-game test bot** that drives two copies on one Mac from scripts (`tests/scenarios/*.txt`).
+- Seen working only on one Mac with two copies, plus one early two-computer session. Fake-game passes are not runs
+  in the game; say which one you mean (AGENTS.md).
+
+## Where each kind of fact lives
+
+| You need | Read | Not |
+|---|---|---|
+| What happened last, what is next | `HANDOFF.md`, then the top entry of `PROGRESS.md` | old entries (`docs/history/`) |
+| The plan and the round types | `docs/PLAN.md` | |
+| How the game itself behaves at a hook point | `docs/game/README.md`, then the "game notes at" lines in `docs/generated/codemap.md` | decompiled code, until those two run out |
+| Which game members the mod touches, and which switch owns each | `docs/generated/game-members.md` | `hooks/hooks-*.txt`, `tools/hook-inventory/inventory.txt` (machine files) |
+| Which file holds a feature, its suite, its game part | `docs/generated/codemap.md` | `ls` + opening files to see what they are |
+| What a switch does, default, both copies | `docs/generated/features.md` | `src/Session.cs` lines 9546–10130 |
+| Inside one big file | `python3 tools/outline.py <file> [word ...]`, then `sed -n 'a,bp'` | the whole file (`Session.cs` is 11k lines, `GameBridge.cs` 4k, `Main.cs` 3k) |
+| Observed vs guessed vs unknown, with dates | `NOTES.md` (grep a word; read a section) | the whole file every session |
+| Rules for helper agents | `docs/agent-briefing.md` | |
+| Designs (owner-approved steps) | `docs/design/*.md` | |
+| Deep research (randomness, scripted actions, state hash) | `docs/research/*.md` | |
+| Bot, scenarios, soak, fuzz, Steam test | `docs/steam-bot.md`, `docs/soak.md`, `docs/fuzz.md`, `docs/steam-two-accounts.md`, header of a scenario file | `src/TestBot.cs` unless changing the bot |
+| Open work | `gh api "repos/davidpryan/kingmaker-coop/issues?state=open&per_page=100" --jq '.[] \| "\(.number) \(.title)"'` | every issue body |
+
+## Shape of the code
+
+```
+src/Session.cs            the co-op rules (host/joined), FeatureSwitches, phases; game-free, tested
+src/Net/                  Transport (TCP), P2PTransport (Steam-shaped), Protocol; SteamTransport is the real Steam side
+src/<Feature>.cs          one game-free rule file per feature ("thread"), each with tests/<Feature>Test.cs
+src/TestBot.cs            the bot's script runner (game-free); its game actions are GameBridge.Bot*.cs
+src/Game/GameBridge*.cs   everything that touches the game: GameBridge.cs (core) + one partial per feature
+src/Main.cs               Unity Mod Manager entry point, Harmony hook installation (Install*Hooks), the mod window
+tests/LoopbackTest.cs     the runner: its own checks, then every <Name>Test.Run() it finds (class Suites)
+tests/scenarios/          in-game bot scripts; headers say # needs: and # features:
+tools/                    build (build-mcs.sh), tests (test.sh, test-quiet.sh), generated files (regen.sh,
+                          gen-docs.py), checks (coretypes, hook-inventory, mutants), installers, replay, reports
+```
+
+A feature normally spans four files: `src/<F>.cs` (rule), `tests/<F>Test.cs`, `src/Game/GameBridge.<F>.cs` (thin game
+part) and a few lines in `src/Main.cs` (hooks, wrapped in `Safely(...)`), with its switch in `FeatureSwitches` and the
+hook's owner in an `OwnerPart` beside the rule (example: `src/Pitwire.cs`). Copy the nearest existing feature.
+
+## Commands
+
+```
+tools/test-quiet.sh                    whole suite, short output; full log in local/test-logs/  (~9 min, mostly waits)
+tools/test-quiet.sh Fizzle Door        only those suites (COOP_TEST_ONLY)                      (seconds)
+tools/test-quiet.sh --changed          only the suites of files changed since origin/main
+COOP_TEST_PORT_OFFSET=2000 tools/test-quiet.sh   a second copy at the same time
+python3 tools/gen-docs.py [--check]    remake docs/generated/ (tools/regen.sh runs it too)
+python3 tools/outline.py <file> [word] types, sections, members with line numbers
+tools/playbook-check.sh                has the coop-anything playbook changed since AGENTS.md's recorded commit?
+tools/build-mcs.sh "<Managed>" "<0Harmony12.dll>" [UnityModManager.dll]   real build (needs the game's dlls; Mac)
+tools/mutants/run.sh                   mutation twins (README there)
+```
+
+Iterate with named suites; run the whole suite once before each commit and write the count in the commit or in
+`PROGRESS.md` (AGENTS.md). In the cloud, Mono comes from `apt-get install mono-mcs mono-devel` (ask the owner first).
+The real build, coretypes and hook inventory need the game's dlls, so they run on the owner's Mac.
+
+## Words used here
+
+- **host / joined copy (player 2)**: the copy whose game counts / every other copy.
+- **thread**: a feature line of work, named in quotes ("pit") and usually matching a switch and a file.
+- **snapshot / correction**: the host's unit states four times a second / a joined copy moving towards them.
+- **story key**: chapter, hours, levels, party, roster, quests, flags, kingdom; a difference asks for the host's save
+  or is repaired in place.
+- **host decision**: a roll the host makes and sends on the ordered channel (`src/Decisions.cs`).
+- **test copies**: two copies of the game on the owner's Mac (never the real install); `autotest/run.txt` tells the
+  bot what to run; results in `autotest/result-*.txt`.
+- **round**: one session of work with one goal, ending with a `PROGRESS.md` entry and a fresh `HANDOFF.md`.
+
+## Rules that bite (details in AGENTS.md and docs/agent-briefing.md)
+
+- Game and Steam types only in `src/Game/` and `src/Main.cs`; a new game-free file needs no list, a new game-typed
+  file goes into `EXCLUDED` in `tools/test-files.sh`.
+- No field, auto-property or uncaptured lambda of GameBridge/Main/Hooks may name a feature-only game type (coretypes).
+- Never hand-merge `hooks/hooks-*.txt`, `tools/hook-inventory/inventory.txt` or `docs/generated/*`: regenerate.
+- Harmony here runs every other prefix and all postfixes even when one prefix returns false.
+- Nothing private in the public repo: no names, Steam names, home paths, save names, game files. Private state goes in
+  `local/` (ignored).
+- Ask the owner before installing software, using their accounts, publishing, or anything outside the workspace.
