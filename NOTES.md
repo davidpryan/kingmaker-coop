@@ -323,6 +323,10 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   class fail to load; guessed that Unity 2018.4's Mono behaves the same.
 
 ## Guesses still open (behaviour, not names)
+- 2026-12-06 (#370/#387, guess): `ContextActionRandomize`, `ContextActionOnRandomTargetsAround` and
+  `ContextActionOnRandomAreaTarget` are in `Kingmaker.UnitLogic.Mechanics.Actions` (the namespace was not read; the
+  hooks find them with `Assembly.GetType` and fail like any missing hook if not). Also guessed: that the buffs these
+  picks give are carried by the host's corrections often enough for leaving them to the host to help.
 
 - A vendor's stock is the same on two copies after the same save, so a client's purchase is found in the host's stock.
 - A conversation's own actions (items, experience, fights, opening a vendor) are safe to run on every copy.
