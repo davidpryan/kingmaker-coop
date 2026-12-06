@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-231 files, 75801 lines in `src/`.
+231 files, 75815 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -31,7 +31,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Campwire.cs` | 321 | `tests/CampwireTest.cs` |  | Thread "campunits" (issue #211): the game-free part. A night ambush at a camp inside an area makes its attackers on the host only; |
 | `src/Castfix.cs` | 237 | `tests/CastfixTest.cs` | `src/Game/GameBridge.Castfix.cs` | Thread "castfix" (issue #208, step 2 of #18): the host's ability uses and spell slots win on a joined copy. Game-free: the texts the host's figures travel in, what a copy has to change to reach them, and the rule for when to ask. |
 | `src/Castprint.cs` | 149 | `tests/CastprintTest.cs` |  | Thread "castcheck" (issue #89, step 1 of #18): the texts the state check compares for one party member's ability uses, spell slots and known spells (game-free half). |
-| `src/Clickfeel.cs` | 218 | `tests/ClickfeelTest.cs` | `src/Game/GameBridge.Clickfeel.cs` | Issue #472 ("click feel"): how quickly this player's own orders start on this copy, and whether the host later had to correct them. Game-free, so the tests run without the game. |
+| `src/Clickfeel.cs` | 231 | `tests/ClickfeelTest.cs` | `src/Game/GameBridge.Clickfeel.cs` | Issue #472 ("click feel"): how quickly this player's own orders start on this copy, and whether the host later had to correct them. Game-free, so the tests run without the game. |
 | `src/Clockjump.cs` | 85 | `tests/ClockjumpTest.cs` |  | Issue #426 (thread "time", switch "clockjump"): a joined copy whose game clock is far BEHIND the host's is set to the host's in one step. ClockFollow eases only within ClockFollow.MaxSeconds (a minute); |
 | `src/Clog.cs` | 303 | `tests/ClogTest.cs` | `src/Game/GameBridge.Clog.cs` | Thread "clog" (issue #91, step 1 of #41): the host's attack, damage, healing, saving-throw and skill-check results, sent in batches ("clog.batch") and written into a joined player's combat log. |
 | `src/Combatprint.cs` | 262 | `tests/CombatprintTest.cs` |  | Thread "combatcheck" (step 1 of #368, #324 item 1, #216 step 3): the texts the state check compares for combat state that each copy runs by itself (game-free half). |
@@ -131,7 +131,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Blackbox.cs` | 125 | `src/Blackbox.cs` |  | Part of GameBridge: the "blackbox" part, the session recorder's game side. The recorder, its file format, the timeline, the replay and the comparison are game-free (src/Blackbox.cs); |
 | `src/Game/GameBridge.Blocked.cs` | 127 |  |  | Part of GameBridge: the "blocked" part (issues #19 and #33). UMM 0.33.3's Harmony12 is a wrapper over Harmony 2.0.1: when one prefix returns false the original is skipped, but every other prefix and postfix on it still runs. |
 | `src/Game/GameBridge.BotCombat.cs` | 310 |  | 35, 55 | Part of GameBridge: the "botcombat" part (issue #354 section E). Test bot only; nothing here runs for players, sends a message of its own or installs a hook. Rules: src/Botcombat.cs (game-free, with the guids it uses). |
-| `src/Game/GameBridge.BotCrowd.cs` | 241 |  | 49 | Part of GameBridge: the "botcrowd" part, a crowd stress test for the test copies. Test bot only; nothing here runs for players, installs a hook or does a reflection lookup. |
+| `src/Game/GameBridge.BotCrowd.cs` | 243 |  | 49 | Part of GameBridge: the "botcrowd" part, a crowd stress test for the test copies. Test bot only; nothing here runs for players, installs a hook or does a reflection lookup. |
 | `src/Game/GameBridge.BotKingdom.cs` | 474 |  | 51 | Part of GameBridge: the "botkingdom" part (issue #354 C). Test bot only: shortcuts that give the bare kingdom of `kingdom-found` what a played one has (advisors, a project, a claimed region, a building, a kingdom day), so the kingdom scenar... |
 | `src/Game/GameBridge.BotMap.cs` | 480 |  | 61, 76 | Part of GameBridge: the test bot's shortcuts to the world map and to a camp (#354 section B), so the world-map and camping scenarios run from the early save at the trading post. |
 | `src/Game/GameBridge.BotParty.cs` | 412 |  | 72 | Part of GameBridge: the "botparty" part (issue #354 section A: companions and party). Test bot only; nothing here runs for players, sends a game message of its own or installs a hook. |
@@ -149,7 +149,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Campunits.cs` | 216 |  | 40 | Part of GameBridge: the "campunits" part (issue #211). The wire format and the kept list are game-free in src/Campwire.cs. |
 | `src/Game/GameBridge.Castcheck.cs` | 179 |  | 29 | Part of GameBridge: the "castcheck" part (issue #89, step 1 of #18). Game-facing code lives in src/Game/ and src/Main.cs; the texts are built by the game-free src/Castprint.cs. Report only. |
 | `src/Game/GameBridge.Castfix.cs` | 236 | `src/Castfix.cs` | 31 | Part of GameBridge: the "castfix" part (issue #208, step 2 of #18; switch "castfix", opt-in, off by default). Game-facing code lives in src/Game/ and src/Main.cs; |
-| `src/Game/GameBridge.Clickfeel.cs` | 168 | `src/Clickfeel.cs` |  | Part of GameBridge: "click feel" (#472). The tracker is game-free (src/Clickfeel.cs). |
+| `src/Game/GameBridge.Clickfeel.cs` | 167 | `src/Clickfeel.cs` |  | Part of GameBridge: "click feel" (#472). The tracker is game-free (src/Clickfeel.cs). |
 | `src/Game/GameBridge.Clog.cs` | 407 | `src/Clog.cs` | 27 | Part of GameBridge: the "clog" part (issue #91, step 1 of #41). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Cloudoff.cs` | 82 |  | 16 | Part of GameBridge: the "cloudoff" part (issue #351). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Combatcheck.cs` | 172 |  | 31 | Part of GameBridge: the "combatcheck" part (step 1 of #368, #324 item 1, #216 step 3; switch "combatcheck", on by default, report only). The texts are built by the game-free src/Combatprint.cs (formats there). |

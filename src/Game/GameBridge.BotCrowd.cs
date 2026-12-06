@@ -180,13 +180,14 @@ namespace KingmakerCoop
 
         string BotcrowdCount(string[] w)
         {
-            const string usage = "fail: crowd-count [at-least <n>] [hurt-at-least <n>] [from <ability guid|name>]";
-            int atLeast = -1, hurtAtLeast = -1;
+            const string usage = "fail: crowd-count [at-least <n>] [at-most <n>] [hurt-at-least <n>] [from <ability guid|name>]";
+            int atLeast = -1, atMost = -1, hurtAtLeast = -1;
             BlueprintAbility from = null;
             for (int i = 1; i < w.Length; i++)
             {
                 bool more = i + 1 < w.Length;
                 if (w[i] == "at-least" && more && int.TryParse(w[i + 1], out atLeast) && atLeast >= 0) i++;
+                else if (w[i] == "at-most" && more && int.TryParse(w[i + 1], out atMost) && atMost >= 0) i++;   // run A: a scenario starts with no enemy left
                 else if (w[i] == "hurt-at-least" && more && int.TryParse(w[i + 1], out hurtAtLeast) && hurtAtLeast >= 0) i++;
                 else if (w[i] == "from" && more)
                 {
@@ -209,6 +210,7 @@ namespace KingmakerCoop
             string text = "living " + living + " hurt " + hurt + " dead " + dead + (from != null ? " with-buff " + marked + " (from " + from.name + ")" : "")
                 + " hostile unit(s) in this area on the " + (Session != null ? Session.Mode.ToString().ToLowerInvariant() : "offline") + " copy";
             if (atLeast >= 0 && living < atLeast) return "fail: wanted at least " + atLeast + " living; " + text;
+            if (atMost >= 0 && living > atMost) return "fail: wanted at most " + atMost + " living; " + text;
             if (hurtAtLeast >= 0 && hurt + dead < hurtAtLeast) return "fail: wanted at least " + hurtAtLeast + " hurt or dead; " + text;
             return "ok: " + text;
         }
