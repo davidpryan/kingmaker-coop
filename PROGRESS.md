@@ -7,6 +7,14 @@ entries are in `docs/history/` (move entries there when this file passes about 2
 
 `O(...)` now starts `On = true` (`src/Session.cs`); 14 suites updated (11 assertions flipped to "on by default"; Crowd, Fuzz, Blackbox pin `snapdelta` off because they measure whole snapshots). `docs/generated/`, CONTEXT.md, HANDOFF.md, `docs/run-a.md` follow. Fake-game tests only; none of this ran in the game. Whole suite: see the commit.
 
+## 2026-12-06 — `dotnet build` fixed for macOS (csproj only; not run)
+
+`KingmakerCoop.csproj`: `tools/**` is no longer compiled into the mod (the replay tool and the UnityModManager stand-in
+broke the build); `UnityEngine.ImageConversionModule` is referenced (used by `GameBridge.Portraits.cs`); the
+UnityModManager and Harmony paths come from `UmmDir` / `UmmDll` / `HarmonyDll` (default `<Managed>/UnityModManager`, so
+Windows and the usual layout are unchanged). `tools/build-mcs.sh` untouched. NOT run: no dotnet or game in the cloud, so
+this needs one `dotnet build -c Release` on the Mac. Mac run of the first version (PR comment): 55 errors, UnityModManager 0.33 depends on 0Harmony 2.3.6 built for net48, so a net46 target could not resolve it (MSB3275). Fixed by targeting net48 (output now `bin/Release/net48/`); still unrun. The game-free suite is unaffected (it does not read the csproj).
+
 ## 2026-12-06 — usage-efficient workflow: context maps, game summary, quiet and filtered tests, plan
 
 No game code changed. Added `CONTEXT.md` (the one page to read first; AGENTS.md's reading order now starts with it),
