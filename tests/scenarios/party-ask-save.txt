@@ -1,0 +1,47 @@
+# Scenario: party-ask-save (#446, first half) - the joined copy confirms its party screen while the host's game writes
+#   a save. The ask used to go straight to the game part and the pick was lost; now "players.party" is held while the
+#   host saves and answered once the save is written, so the pick is taken late and both copies end with the same party,
+#   with no whole save asked for.
+# How it runs: the host arms its quicksave to start 3 s later; the joined copy's confirm (`later`) runs 4.5 s after
+#   that line, inside the save. `game-save-report held` is what proves the ask landed inside the save: if it fails with
+#   "no request was held", the save was too short for the timing (raise the later delay or the save's delay), which is
+#   a scenario problem, not a co-op one.
+# Passing: every step PASS: the host held a request while it saved, took the pick (host-took), sent its party
+#   (done-sent) and the joined copy has the answer (answer-taken) and the party applied; party lines equal; save-asks=0.
+# shortcuts (#354 A): as party-ask (backup-save, recruit, party-screen open/toggle/go/close, recruit-undo) and the
+#   save bot's game-save and later (#331).
+# Changes the party: the recruit ends in the reserve (recruit-undo); `H backup-load partyask` goes back fully.
+# Needs: as party-ask: a save out of combat with fewer than six in the party and one of the recruit line's
+#   companions not in it. Without one, recruit answers "skip: ..." and the rest is SKIPped.
+# features: partyask
+H feature partyask on
+C feature partyask on
+H backup-save partyask
+H companions
+H recruit Amiri|Valerie|Ekundayo|Jaethal|Harrim any
+retry 120 C party-has Amiri|Valerie|Ekundayo|Jaethal|Harrim
+H pick newcomer Amiri|Valerie|Ekundayo|Jaethal|Harrim owned H
+H party-print
+C party-print
+expect-same party 3
+wait 3
+H party-ask-mark
+C party-ask-mark
+C party-screen open
+C party-screen toggle {newcomer}
+H game-save quick 3
+C later 4.5 party-screen go
+wait 12
+retry 60 H game-save-report held
+retry 30 C later-report
+retry 30 C party-ask-report answer-taken done-applied answer-refused=0
+retry 30 H party-ask-report host-took done-sent host-refused=0 save-asks=0
+wait 3
+H party-print
+C party-print
+expect-same party 3
+expect-instep 30
+always C party-screen close
+always H recruit-undo
+always H feature partyask off
+always C feature partyask off

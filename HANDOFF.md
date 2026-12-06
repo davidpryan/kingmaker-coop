@@ -20,7 +20,9 @@ Install the 0.9.4 build on both test copies, check the log line "Steam Cloud sav
 `autotest/enable.off` to `enable.txt` on the host copy, then one line at a time in `autotest/run.txt`. Each scenario
 switches its own `# features:` on and off; check its `# Needs:` header before the line.
 
-1. Reruns of r92a's failures, fixed since: `scenarios: repair-party, repair-levels, repair-roster, party-ask`
+1. Reruns of r92a's failures, fixed since: `scenarios: repair-party, repair-levels, repair-roster, party-ask, party-ask-save,
+   party-ask-out` (the last two are new and fully bot-driven: #446's held ask and refusal; `party-ask-out` is a race with
+   the host's load, so a FAIL on its timing is a scenario problem first)
    then `scenarios: pit, savebuff, attack-agree`.
 2. New combat switches (0.9.1–0.9.4): `scenarios: fizzle, area-follow, crowd-delta, motion, click-feel`.
 3. New party and save switches: `scenarios: host-turns, host-turns-swap, mercenary-ask, save-delta, layout-keep`.

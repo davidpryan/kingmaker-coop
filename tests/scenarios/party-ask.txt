@@ -6,14 +6,17 @@
 # Changes the party: the recruit ends in the reserve (recruit-undo); `H backup-load partyask` goes back fully.
 # Needs: as party-change: a save out of combat with fewer than six in the party and one of the recruit line's
 #   companions not in it. Without one, recruit answers "skip: ..." and the rest is SKIPped.
-# Passing: every step PASS. The joined copy's log has "asked the host: your party pick", then "the host did not take
-#   your party pick (the host has the party screen open itself)" with no party change, then "the host's party is on
-#   this copy now (the host took your pick)", and "the host's party is on this copy now (the host's party changed)"
-#   after the host's own pick. The host's log has "the host's party sent to every copy" twice. Neither log has
-#   "asked for a fresh save" / "Co-op: save ask" after the recruit has arrived.
+# Passing: every step PASS. Checked from state, not from log lines (`party-ask-report`, src/Partyasktally.cs): the
+#   joined copy counts an answer refused with "party screen open", then an answer taken, then, after the host's own
+#   pick, the host's party applied (done-applied); the host counts a pick taken and its party sent (done-sent), with
+#   no whole save asked for since the pick (save-asks=0). The party lines agree after every step. (The log lines
+#   "the host did not take your party pick", "the host's party is on this copy now" and "the host's party sent to
+#   every copy" say the same in words.) #446's save and out-of-game cases are party-ask-save and party-ask-out.
 # features: partyask
 H feature partyask on
 C feature partyask on
+H party-ask-mark
+C party-ask-mark
 H backup-save partyask
 H companions
 H recruit Amiri|Valerie|Ekundayo|Jaethal|Harrim any
@@ -26,7 +29,8 @@ H party-screen open
 C party-screen open
 C party-screen toggle {newcomer}
 C party-screen go
-retry 15 C log-seen the host did not take your party pick
+retry 15 C party-ask-report answer-refused why:party_screen_open
+H party-ask-report host-took=0
 H party-screen close
 C party-print
 H party-print
@@ -35,17 +39,21 @@ wait 3
 C party-screen open
 C party-screen toggle {newcomer}
 C party-screen go
-retry 15 C log-seen the host's party is on this copy now (the host took your pick)
+retry 15 C party-ask-report answer-taken
+retry 15 H party-ask-report host-took done-sent
 H party-print
 C party-print
 expect-same party 3
 wait 3
 # #495: after the taken pick the newcomer is in the reserve, so its party index is gone: the host changes another member
+H party-ask-mark
+C party-ask-mark
 H pick other 2|1|any owned H
 H party-screen open
 H party-screen toggle {other}
 H party-screen go
-retry 15 C log-seen the host's party is on this copy now (the host's party changed)
+retry 15 C party-ask-report done-applied save-asks=0
+retry 15 H party-ask-report done-sent host-took=0 host-refused=0 save-asks=0
 H party-print
 C party-print
 expect-same party 3

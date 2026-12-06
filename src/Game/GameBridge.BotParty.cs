@@ -59,6 +59,11 @@ namespace KingmakerCoop
     //   refusals-mark / refusals-new [n]
     //                                   this copy: remember how many refusal lines went to the screen, then ok when at
     //                                   least n (default 1) more did since (refusals-shown counts the whole session)
+    //   party-ask-mark / party-ask-report [host-took|host-refused|done-sent|answer-taken|answer-refused|done-applied
+    //                                   [=N|>=N] ...] [save-asks=0] [why:<text, _ for spaces>]
+    //                                   this copy: counts of what the "partyask" path did here since the mark (host: took,
+    //                                   refused, done sent; joined: answer taken or refused, done applied; src/Partyasktally.cs);
+    //                                   "fail:" names what is unmet, so "retry <s> C party-ask-report answer-taken" waits
     //   mercenary-trace [start [free]]  #312, first trace: cost against money, party size, the custom-companion
     //                                   blueprint and how many mercenaries exist. "start" runs the game's own
     //                                   CreateCustomCompanion action on this copy: on the host the game's
@@ -106,10 +111,12 @@ namespace KingmakerCoop
             {
                 case "companions": case "recruit": case "recruit-undo": case "dismiss": case "party-has": case "party-print":
                 case "party-screen": case "give-xp": case "level-print": case "level-ready": case "mercenary-trace":
-                case "refusals-mark": case "refusals-new":
+                case "refusals-mark": case "refusals-new": case "party-ask-mark": case "party-ask-report":
                     break;
                 default: return null;
             }
+            if (w[0] == "party-ask-mark") return _partyTally.Mark(session != null ? session.StoryResyncs : 0);
+            if (w[0] == "party-ask-report") return _partyTally.Report(w.Skip(1).ToList(), session != null ? session.StoryResyncs : 0);
             if (w[0] == "refusals-mark") { _botPartyRefusalMark = LocalRefusalsShown; return "ok: refusal lines shown here so far: " + _botPartyRefusalMark; }
             if (w[0] == "refusals-new")
             {
