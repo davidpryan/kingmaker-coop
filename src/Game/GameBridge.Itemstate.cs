@@ -515,7 +515,7 @@ namespace KingmakerCoop
             {
                 var found = Game.Instance.Player.Inventory.Items.Where(i => i != null && i.Blueprint != null && i.IsSpendCharges
                     && i.Blueprint.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0).OrderBy(i => i.Blueprint.name, StringComparer.Ordinal).ThenBy(i => i.InventorySlotIndex).ToList();
-                if (found.Count == 0) return "fail: no item that spends charges named like '" + w[1] + "' in the party inventory";
+                if (found.Count == 0) return "skip: no item that spends charges named like '" + w[1] + "' in the party inventory";
                 string list = string.Join(", ", found.Take(8).Select(i => i.Blueprint.name + "=" + i.Charges + (i.HoldingSlot != null ? " (worn)" : "")).ToArray());
                 int n;
                 if (w.Length > 2 && int.TryParse(w[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out n))

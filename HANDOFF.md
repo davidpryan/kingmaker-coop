@@ -31,6 +31,12 @@ Watch for: click-feel's "never started" (if it remains, IsStarted is not the cau
 (paused or not), dialog-check-decide skipping when no one near has a skill check (it needs a talker with one).
 Afterwards one issue per remaining cause (labels `found`, `bug`, `needs-game-test`).
 
+**Game run C** (any save out of combat, written 2026-12-06 for the untested-defaults list, #54; all of these have
+**never run in the game**): `reports` (rng, statehash, framecost, autonomy, saveasks, settle, quietsample), `itemstate`
+(needs a wand or other charged item; skips without), `portraits`. Also never listed in any run before: `prone`, `stealth`,
+`confusion`, `confusion-cast`, `confusion-orderhost`, `script-roll`, `script-move-p2`, `mirror`, `cutscene`, `book-event`,
+`copy-scroll`.
+
 **Game run B** (needs later saves, see `docs/PLAN.md` section 3, save library): `castfix`, `spellprep`,
 `spellprep-metamagic` (with `spellprepfix`), `spellcast-converted`, `spellcast-variant`, `camp-ask`, `camp-ambush`,
 `map-travel`, `map-hop`, `map-encounter`, then one of `kingdom-screen`/`kingdom-view`/`kingdom` per session (last;
