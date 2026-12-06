@@ -159,7 +159,7 @@ static class ArealistTest {
     static void Switch()
     {
         FeatureInfo s = FeatureSwitches.Find(FeatureSwitches.AreaFollow);
-        Check(s != null && s.OptIn && !s.On && s.MustMatchOnAll, "switch areafollow: opt-in, off by default, must match on both copies");
+        Check(s != null && s.OptIn && s.On && s.MustMatchOnAll, "switch areafollow: opt-in, on by default, must match on both copies");
         Check(HookOwners.Patches.ContainsKey("AreaInsidePostfix") && HookOwners.Patches["AreaInsidePostfix"] == FeatureSwitches.AreaFollow, "the hook belongs to areafollow");
         Check(FeatureSwitches.Find(FeatureSwitches.SaveBuffHost) != null && FeatureSwitches.Find(FeatureSwitches.RoundsaveHost) != null && FeatureSwitches.Find(FeatureSwitches.AreaHost) != null,
             "saves, round saves and spell resistance inside areas stay with savebuffhost, roundsavehost and areahost");

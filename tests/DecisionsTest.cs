@@ -324,7 +324,7 @@ static class DecisionsTest {
         Check(askA.Verdict == DecisionVerdict.RollOwn && st.Counters(Decisions.DlgCheck).LateDiffers == 1 && askB.Verdict == DecisionVerdict.Use && askB.Value == "0" && st.Counters(Decisions.DlgCheck).Own == 1,
             "on the channel: A's late result is compared and dropped, B gets B's result, and the own roll is counted (it was silent before)");
         var info = FeatureSwitches.Find(FeatureSwitches.DialogDecide);
-        Check(info != null && info.OptIn && info.Side == "both" && !FeatureSwitches.On(FeatureSwitches.DialogDecide) && FeatureSwitches.OptIn.Any(f => f.Name == FeatureSwitches.DialogDecide), "the switch 'dlgdecide' exists, opt-in, off by default, both copies");
+        Check(info != null && info.OptIn && info.Side == "both" && FeatureSwitches.On(FeatureSwitches.DialogDecide) && FeatureSwitches.OptIn.Any(f => f.Name == FeatureSwitches.DialogDecide), "the switch 'dlgdecide' exists, opt-in, on by default, both copies");
     }
 
     // ---------------------------------------------------------------------------------------------------------------
