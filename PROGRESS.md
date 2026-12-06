@@ -3,6 +3,31 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-06 — conversation rewards no longer counted twice (#538, switch `rewardhost`)
+
+Question from the research thread: do a conversation's rewards (gold, items, XP, party rest) double on player 2,
+since they run on every copy with no switch? Read in the code and reproduced against the fake game:
+
+- **Items and gold: yes, when matching loot lies nearby.** The totals are the host's, but player 2's belongings tick
+  (`Session.SyncBelongingsTick`) took the reward for a pick-up made there and sent `LootTake`; the host then took the
+  same items and coins out of any container or body in the area (`TakeLoot`/`TakeGold`). `RewardhostTest` with the
+  switch off: a 50 gold + 1 ring reward ends at +100 gold and 2 rings on both copies, and the chest is emptied.
+- **Experience: no.** Player 2 never reports experience; a surplus there is set back to the host's figure.
+  **Party rest:** copied from the host's rest as before.
+
+Fix: switch `rewardhost` (on by default, joined copy). A prefix/postfix on `ActionList.Run()` marks the outermost
+list; out of combat, player 2 measures the party's belongings around it and `Session.NoteScriptedGain` leaves the
+gain out of the next pick-up report (a real pick-up beside it is still reported) and keeps it for the usual 4 s.
+Not routed through the host-decisions channel: the totals are already the host's and the double came only from the
+echo. New: `src/Rewardhost.cs`, `src/Game/GameBridge.Rewardhost.cs` (bot actions `reward`, `reward-stats`),
+`tests/RewardhostTest.cs`, scenario `dialog-reward` (run A checklist row 6c, HANDOFF next round 4b). The hook line in
+`hooks/hooks-2.1.7b.txt` was written by hand from the existing `ActionList::Run()` lines (same method, same
+fingerprint); `tools/hook-inventory/inventory.txt` was not remade (needs the game's dlls): the next
+`tools/build-mcs.sh` on the Mac remakes both.
+
+Tests (cloud, Mono): whole suite 5398 ok, 0 failed (`tools/test-quiet.sh`); stub type-check build with `COOP_STUBS` shows only the usual Steam
+errors. Real build, coretypes and hook inventory not run. **Nothing here has run in the game.**
+
 ## 2026-12-06 — game run A on 0.9.4: causes of the failures, bot and scenario fixes
 
 Run A (two copies, one Mac, TCP, bot-driven; results on branch `runs/runA-094`). Each failure was traced in the

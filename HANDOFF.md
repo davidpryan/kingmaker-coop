@@ -24,6 +24,7 @@ Run A on 0.9.4 is done (results on branch `runs/runA-094`, causes and fixes in `
 2. `scenarios: savebuff, attack-agree, pit`
 3. `scenarios: fizzle, area-follow, crowd-delta, motion, click-feel` (all five files are built in now)
 4. `scenarios: mercenary-ask, dialog-check-decide, quest-deadline, story-box`
+4b. `scenarios: dialog-reward` (#538, switch `rewardhost`: conversation rewards counted twice when loot lay nearby)
 5. host-turns and host-turns-swap only with two Steam accounts (one per copy); on one account they now skip.
 6. A soak with the soak line first in run.txt: `soak: 15`.
 
