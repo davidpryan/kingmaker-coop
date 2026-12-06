@@ -1,0 +1,93 @@
+run runA2 finished: 79 passed, 2 failed | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+SCENARIO pit: 29 passed, 0 failed
+SCENARIO savebuff: 26 passed, 1 failed
+SCENARIO attack-agree: 24 passed, 1 failed
+PASS step 3 [pit:0]: H feature pithost on -> ok: feature pithost switched on
+PASS step 4 [pit:1]: C feature pithost on -> ok: feature pithost switched on
+PASS step 5 [pit:2]: H pick caster 2|1|any owned H -> ok: {caster} = 2 (Tartuccio, controlled by Pef486276, H)
+PASS step 6 [pit:3]: H ability-add 2 29ccc62632178d344ad0be0865fd3113 -> ok: CreatePit 29ccc62632178d344ad0be0865fd3113 is one of Tartuccio's abilities on this copy; ready yes; targets self/enemies/friends/point
+PASS step 7 [pit:4]: C ability-add {caster} 29ccc62632178d344ad0be0865fd3113 -> ok: CreatePit 29ccc62632178d344ad0be0865fd3113 is one of Tartuccio's abilities on this copy; ready yes; targets self/enemies/friends/point
+PASS step 8 [pit:5]: H protect all -> ok: CheatImmortalityBuff put on 0 of 3 party member(s); protected 3 (este, Linzi, Tartuccio)
+PASS step 9 [pit:6]: H unpause -> ok: unpaused
+PASS step 11 [pit:8]: H spawn enemy near 2 dist 8 -> ok: spawned FirstKobold id 9d705a19-01d3-4ae0-9c62-9324cecf723b enemy=yes hp 18/18 cr 1 vendor-stock=0 loot=4 stack(s), 6.4 m from Tartuccio; clients were told (the game adds it to the area on its next unpaused tick)
+PASS step 13 [pit:10]: retry 20 C spawn-check -> ok: state here: here on this client
+PASS step 14 [pit:11]: retry 20 H spawn-check -> ok: state here: here on the host, here on player 1
+PASS step 15 [pit:12]: H unpause -> ok: unpaused
+PASS step 16 [pit:13]: H ability-use 2 29ccc62632178d344ad0be0865fd3113 at enemy -> ok: Tartuccio ordered to use CreatePit on Kobold Sentinel, 6.2 m away
+PASS step 18 [pit:15]: retry 10 H pit-count 1 -> ok: 3 in a pit here (este OnEdge, Tessie the Quill OnEdge, Kobold Sentinel FallingInto) (try 5)
+PASS step 19 [pit:16]: retry 40 C pit-count 1 -> ok: 3 in a pit here (este OnEdge, Tessie the Quill OnEdge, Kobold Sentinel FallingInto)
+PASS step 20 [pit:17]: H pit-state -> ok: 3 in a pit: este [18455adb-4b38-4be1-b5ae-95d1464a47b1] OnEdge, in pit; Tessie the Quill [fb258414-834a-45ec-a37b-1afaf5e72c10] OnEdge, in pit; Kobold Sentinel [9d705a19-01d3-4ae0-9c62-9324cecf723b] FallingInto, in pit, captured; switch on, sent 3, received 0, used 0, held past the wait 0, own Reflex rolls 0, came late (differs) 0, held frames 0
+PASS step 21 [pit:18]: C pit-state -> ok: 3 in a pit: este [18455adb-4b38-4be1-b5ae-95d1464a47b1] OnEdge, in pit; Tessie the Quill [fb258414-834a-45ec-a37b-1afaf5e72c10] OnEdge, in pit; Kobold Sentinel [9d705a19-01d3-4ae0-9c62-9324cecf723b] FallingInto, in pit, captured; switch on, sent 0, received 3, used 3, held past the wait 0, own Reflex rolls 0, came late (differs) 0, held frames 93
+PASS step 22 [pit:19]: expect-same ok: -> host '3', client '3'
+PASS step 24 [pit:21]: H pit-state -> ok: 3 in a pit: este [18455adb-4b38-4be1-b5ae-95d1464a47b1] FallingInto, in pit, captured; Tessie the Quill [fb258414-834a-45ec-a37b-1afaf5e72c10] OnEdge, in pit; Kobold Sentinel [9d705a19-01d3-4ae0-9c62-9324cecf723b] OnFloor, in pit, captured; switch on, sent 5, received 0, used 0, held past the wait 0, own Reflex rolls 0, came late (differs) 0, held frames 0
+PASS step 25 [pit:22]: C pit-state -> ok: 3 in a pit: este [18455adb-4b38-4be1-b5ae-95d1464a47b1] FallingInto, in pit, captured; Tessie the Quill [fb258414-834a-45ec-a37b-1afaf5e72c10] OnEdge, in pit; Kobold Sentinel [9d705a19-01d3-4ae0-9c62-9324cecf723b] OnFloor, in pit, captured; switch on, sent 0, received 5, used 5, held past the wait 0, own Reflex rolls 0, came late (differs) 0, held frames 93
+PASS step 26 [pit:23]: expect-same ok: -> host '3', client '3'
+PASS step 27 [pit:24]: H pick killer 2|1|any owned H -> ok: {killer} = 2 (Tartuccio, controlled by Pef486276, H)
+PASS step 28 [pit:25]: H kill-enemy 2 if-any -> ok: Kobold Sentinel (9d705a19-01d3-4ae0-9c62-9324cecf723b) marked to die on the next tick, killer Tartuccio
+PASS step 30 [pit:27]: H unpause -> ok: unpaused
+PASS step 31 [pit:28]: H ability-add 2 29ccc62632178d344ad0be0865fd3113 off -> ok: CreatePit 29ccc62632178d344ad0be0865fd3113 taken from Tartuccio on this copy; 0 buff(s) from it ended
+PASS step 32 [pit:29]: always C ability-add {caster} 29ccc62632178d344ad0be0865fd3113 off -> ok: CreatePit 29ccc62632178d344ad0be0865fd3113 taken from Tartuccio on this copy
+PASS step 33 [pit:30]: expect-instep 30 -> ok State check: in step with the host (49 values)
+PASS step 34 [pit:31]: H feature pithost off -> ok: feature pithost switched off
+PASS step 35 [pit:32]: always C feature pithost off -> ok: feature pithost switched off
+PASS step 36 [pit:33]: H cleanup -> ok: killed 0; no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start
+PASS step 41 [savebuff:0]: C feature savebuffhost on -> ok: feature savebuffhost switched on
+PASS step 42 [savebuff:1]: H pick victim 0|any -> ok: {victim} = 0 (este, controlled by Pef486276, H)
+PASS step 43 [savebuff:2]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 44 [savebuff:3]: H pick hosts 2|1|any owned H -> ok: {hosts} = 2 (Tartuccio, controlled by Pef486276, H)
+PASS step 46 [savebuff:5]: H unpause -> ok: unpaused
+PASS step 47 [savebuff:6]: C move {victim} 8 0 -> ok: este ordered to -52.5,21.2
+PASS step 49 [savebuff:8]: H ability-add 2 Sleep dc 1 -> ok: Sleep bb7ecad2d3d2c8247a38f44855c99061 is one of Tartuccio's abilities on this copy, dc 1; ready yes; targets self/enemies/friends/point
+PASS step 50 [savebuff:9]: C ability-add {hosts} Sleep dc 60 -> ok: Sleep bb7ecad2d3d2c8247a38f44855c99061 is one of Tartuccio's abilities on this copy, dc 60; ready yes; targets self/enemies/friends/point
+PASS step 51 [savebuff:10]: H ability-use 2 Sleep at 0 -> ok: Tartuccio ordered to use Sleep on este, 7.6 m away
+PASS step 53 [savebuff:12]: C ability-buffs {victim} Sleep expect off -> ok: este has 0 buff(s) from Sleep here
+PASS step 55 [savebuff:14]: C ability-buffs {victim} Sleep expect off -> ok: este has 0 buff(s) from Sleep here
+PASS step 56 [savebuff:15]: H ability-buffs 0 Sleep expect off -> ok: este has 0 buff(s) from Sleep here
+PASS step 57 [savebuff:16]: H unpause -> ok: unpaused
+PASS step 58 [savebuff:17]: H ability-use 2 Sleep at 0 -> ok: Tartuccio ordered to use Sleep on este, 7.6 m away
+PASS step 60 [savebuff:19]: C ability-buffs {victim} Sleep expect off -> ok: este has 0 buff(s) from Sleep here
+PASS step 61 [savebuff:20]: C savebuff-state -> ok: buffs left to the host 0 applied, 0 removed; made here (buffs not carried) 0; depth resets 0; switch on
+PASS step 62 [savebuff:21]: H ability-add 2 Sleep dc 60 -> ok: Sleep bb7ecad2d3d2c8247a38f44855c99061 is one of Tartuccio's abilities on this copy, dc 60; ready yes; targets self/enemies/friends/point
+PASS step 63 [savebuff:22]: H unpause -> ok: unpaused
+PASS step 64 [savebuff:23]: H ability-use 2 Sleep at 0 -> ok: Tartuccio ordered to use Sleep on este, 7.6 m away
+FAIL step 66 [savebuff:25]: retry 20 H ability-buffs 0 Sleep expect on -> fail: este has 0 buff(s) from Sleep here (try 10)
+PASS step 67 [savebuff:26]: C savebuff-state -> ok: buffs left to the host 0 applied, 0 removed; made here (buffs not carried) 0; depth resets 0; switch on
+PASS step 68 [savebuff:27]: expect-instep 30 -> ok State check: in step with the host (49 values)
+PASS step 69 [savebuff:28]: H ability-add 2 Sleep off -> ok: Sleep bb7ecad2d3d2c8247a38f44855c99061 taken from Tartuccio on this copy; 0 buff(s) from it ended
+PASS step 70 [savebuff:29]: always C ability-add {hosts} Sleep off -> ok: Sleep bb7ecad2d3d2c8247a38f44855c99061 taken from Tartuccio on this copy
+PASS step 71 [savebuff:30]: H assign 0 H -> ok: este now belongs to Pef486276
+PASS step 72 [savebuff:31]: always C feature savebuffhost off -> ok: feature savebuffhost switched off
+PASS step 73 [savebuff:32]: H cleanup -> ok: killed 0; no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start
+PASS step 78 [attack-agree:0]: H feature attackhost on -> ok: feature attackhost switched on
+PASS step 79 [attack-agree:1]: C feature attackhost on -> ok: feature attackhost switched on
+PASS step 80 [attack-agree:2]: C feature visiblehold on -> ok: feature visiblehold switched on
+PASS step 81 [attack-agree:3]: H pick mine 0|any -> ok: {mine} = 0 (este, controlled by Pef486276, H)
+PASS step 82 [attack-agree:4]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 83 [attack-agree:5]: H protect all -> ok: CheatImmortalityBuff put on 0 of 3 party member(s); protected 3 (este, Linzi, Tartuccio)
+PASS step 84 [attack-agree:6]: C attack-log reset -> ok: attack comparison reset
+PASS step 85 [attack-agree:7]: H unpause -> ok: unpaused
+PASS step 87 [attack-agree:9]: H spawn enemy near 0 dist 3 -> ok: spawned FirstKobold id 01d31e16-b661-46dc-89a4-7cfaaf3a9d06 enemy=yes hp 18/18 cr 1 vendor-stock=0 loot=3 stack(s), 0.4 m from este; clients were told (the game adds it to the area on its next unpaused tick)
+PASS step 88 [attack-agree:10]: H spawn enemy near 0 dist 4 -> ok: spawned FirstKobold id 60bf69dc-e930-41cf-8e0d-0ce86b142730 enemy=yes hp 18/18 cr 1 vendor-stock=0 loot=4 stack(s), 0.4 m from este; clients were told (the game adds it to the area on its next unpaused tick)
+PASS step 90 [attack-agree:12]: retry 20 C spawn-check -> ok: state here: here on this client
+FAIL step 91 [attack-agree:13]: retry 20 H spawn-check -> fail: state waiting: the spawned unit entered the area on one copy and still waits on another (waiting on the host, here on player 1): a pause reached the waiting copy before its game had added the unit (the copies may both be paused now); Kobold Sentinel (FirstKobold) is made but has not entered the area: the game adds new units only on a tick of an unpaused mode, and the game is paused (mode Pause); unpause and it enters (try 10)
+PASS step 92 [attack-agree:14]: H unpause -> ok: unpaused
+PASS step 94 [attack-agree:16]: H attack-state -> ok: attackhost on, visiblehold off; host epoch 4, next seq 16, pending 0; attack: sent 11 skipped 0 refused 0 received 0 used 0 held 0 own 0 timedOut 0 lateSame 0 lateDiffers 0 lateUnseen 0 early 0 expired 0 evicted 0 stale 0 dup 0 gaps 0 hostSkipped 0 unforced 0 rebased 0 driftSeen 0 unsynced 0; hold held 0 released 0 confirmed 0 reverted 0 timedOut 0 refused 0 holding 0
+PASS step 95 [attack-agree:17]: C attack-state -> ok: attackhost on, visiblehold on; attacks 11 replayed 5 own 6 offTape 0 unused 0 outcomeDiffers 0 forced 0 hostDecided 0 hostSkips 0; joined epoch 4, waiting 1; attack: sent 0 skipped 0 refused 0 received 12 used 5 held 0 own 6 timedOut 0 lateSame 0 lateDiffers 6 lateUnseen 0 early 6 expired 0 evicted 0 stale 0 dup 0 gaps 0 hostSkipped 0 unforced 0 rebased 0 driftSeen 0 unsynced 0; hold held 0 released 0 confirmed 0 reverted 0 timedOut 0 refused 0 holding 0
+PASS step 96 [attack-agree:18]: C attack-log -> ok: attacks from the host's dice agreed 6 of 6 (differs 0); own attack results agreed with the host's 1 of 6; host lines 12, here 12, unpaired host 0, unpaired here 0
+PASS step 97 [attack-agree:19]: retry 5 C attack-log expect-agree 5 -> ok: all 6 agree; attacks from the host's dice agreed 6 of 6 (differs 0); own attack results agreed with the host's 1 of 6; host lines 12, here 12, unpaired host 0, unpaired here 0
+PASS step 98 [attack-agree:20]: H pick killer 2|1|any owned H -> ok: {killer} = 2 (Tartuccio, controlled by Pef486276, H)
+PASS step 99 [attack-agree:21]: H kill-enemy 2 if-any -> ok: Kobold Sentinel (60bf69dc-e930-41cf-8e0d-0ce86b142730) marked to die on the next tick, killer Tartuccio
+PASS step 101 [attack-agree:23]: expect-instep 30 -> ok State check: in step with the host (49 values)
+PASS step 102 [attack-agree:24]: H assign 0 H -> ok: este now belongs to Pef486276
+PASS step 103 [attack-agree:25]: H feature attackhost off -> ok: feature attackhost switched off
+PASS step 104 [attack-agree:26]: always C feature attackhost off -> ok: feature attackhost switched off
+PASS step 105 [attack-agree:27]: always C feature visiblehold off -> ok: feature visiblehold switched off
+PASS step 106 [attack-agree:28]: H cleanup -> ok: killed 1 (Kobold Sentinel); fight ended; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 2.1 s for the deaths to be applied and sent
+METRICS run host minutes=3.29 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=1.22 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=6
+METRICS run client minutes=3.29 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.91 corr.combat=0.91 corr.hp=2.13 corr.killed=0.00 corr.moved=1.82 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=1.52 orders.npc.cancelled=18.25 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.story:story.levels+story.party=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=11.56 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 storyfix.roster.applied=0.00 storyfix.roster.done=0.00 storyfix.roster.fallback=0.00 storyfix.roster.tried=0.00 storyfix.roster.unverified=0.00 rtt_ms=24
+METRICS scenario:pit host minutes=1.04 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=1.92 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=33
+METRICS scenario:pit client minutes=1.04 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=1.92 corr.killed=0.00 corr.moved=5.75 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=2.88 orders.npc.cancelled=13.42 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.story:story.levels+story.party=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=11.50 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 storyfix.roster.applied=0.00 storyfix.roster.done=0.00 storyfix.roster.fallback=0.00 storyfix.roster.tried=0.00 storyfix.roster.unverified=0.00 rtt_ms=75
+METRICS scenario:savebuff host minutes=0.97 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=18
+METRICS scenario:savebuff client minutes=0.97 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.story:story.levels+story.party=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=11.40 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 storyfix.roster.applied=0.00 storyfix.roster.done=0.00 storyfix.roster.fallback=0.00 storyfix.roster.tried=0.00 storyfix.roster.unverified=0.00 rtt_ms=40
+METRICS scenario:attack-agree host minutes=1.28 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=1.56 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=6
+METRICS scenario:attack-agree client minutes=1.28 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=2.34 corr.combat=2.34 corr.hp=3.91 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=1.56 orders.npc.cancelled=35.95 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.story:story.levels+story.party=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=11.72 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 storyfix.roster.applied=0.00 storyfix.roster.done=0.00 storyfix.roster.fallback=0.00 storyfix.roster.tried=0.00 storyfix.roster.unverified=0.00 rtt_ms=24

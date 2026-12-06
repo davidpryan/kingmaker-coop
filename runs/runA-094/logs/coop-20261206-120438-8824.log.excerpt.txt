@@ -1,0 +1,166 @@
+12:05:00.311 BOT run r92a skipped: run.txt is older than 30 minutes (write it again to run it)
+12:06:01.229 BOT run runA1 started as Client (109 script lines)
+12:06:01.614 Could not connect to 127.0.0.1:7777: Connection refused
+12:06:01.615 Co-op: phase: Connecting -> Leaving (network error before being let in)
+12:06:01.621 Co-op: Could not connect to 127.0.0.1:7777: Connection refused
+12:06:01.645 Co-op: mod frame cost last 1 min: avg 0.134 ms, worst in play -, worst around loads 127.606 ms (bridge.notices), 5302 frames; top: bridge.notices 0.044, bridge.turns 0.020, bridge.other 0.006, bridge.leave 0.006, bridge.loot 0.005 ms/frame (session ended)
+12:06:09.233 Could not connect to 127.0.0.1:7777: Connection refused
+12:06:09.236 Co-op: Could not connect to 127.0.0.1:7777: Connection refused
+12:06:17.245 Could not connect to 127.0.0.1:7777: Connection refused
+12:06:17.246 Co-op: phase: Connecting -> Leaving (network error before being let in) [1 more phase lines not shown]
+12:06:17.248 Co-op: Could not connect to 127.0.0.1:7777: Connection refused
+12:06:25.258 Could not connect to 127.0.0.1:7777: Connection refused
+12:06:25.259 Co-op: Could not connect to 127.0.0.1:7777: Connection refused
+12:06:33.259 Could not connect to 127.0.0.1:7777: Connection refused
+12:06:33.260 Co-op: phase: Connecting -> Leaving (network error before being let in) [1 more phase lines not shown]
+12:06:33.264 Co-op: Could not connect to 127.0.0.1:7777: Connection refused
+12:06:41.267 Could not connect to 127.0.0.1:7777: Connection refused
+12:06:41.268 Co-op: Could not connect to 127.0.0.1:7777: Connection refused
+12:06:49.272 Could not connect to 127.0.0.1:7777: Connection refused
+12:06:49.273 Co-op: phase: Connecting -> Leaving (network error before being let in) [1 more phase lines not shown]
+12:06:49.275 Co-op: Could not connect to 127.0.0.1:7777: Connection refused
+12:06:57.315 Could not connect to 127.0.0.1:7777: Connection refused
+12:06:57.318 Co-op: Could not connect to 127.0.0.1:7777: Connection refused
+12:07:05.290 Could not connect to 127.0.0.1:7777: Connection refused
+12:07:05.290 Co-op: phase: Connecting -> Leaving (network error before being let in) [1 more phase lines not shown]
+12:07:05.291 Co-op: Could not connect to 127.0.0.1:7777: Connection refused
+12:07:13.324 Could not connect to 127.0.0.1:7777: Connection refused
+12:07:13.326 Co-op: Could not connect to 127.0.0.1:7777: Connection refused
+12:07:21.339 Could not connect to 127.0.0.1:7777: Connection refused
+12:07:21.342 Co-op: phase: Connecting -> Leaving (network error before being let in) [1 more phase lines not shown]
+12:07:21.347 Co-op: Could not connect to 127.0.0.1:7777: Connection refused
+12:07:29.334 Could not connect to 127.0.0.1:7777: Connection refused
+12:07:29.335 Co-op: Could not connect to 127.0.0.1:7777: Connection refused
+12:07:37.346 Could not connect to 127.0.0.1:7777: Connection refused
+12:07:37.347 Co-op: phase: Connecting -> Leaving (network error before being let in) [1 more phase lines not shown]
+12:07:37.366 Co-op: Could not connect to 127.0.0.1:7777: Connection refused
+12:07:45.338 Could not connect to 127.0.0.1:7777: Connection refused
+12:07:45.339 Co-op: Could not connect to 127.0.0.1:7777: Connection refused
+12:07:53.619 Co-op: 1 message(s) took 139 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:09:10.225 Co-op: the host's save loaded in 28.3 s (30.2 s from its first piece to back in the game); memory before/peak/after: managed 359/371/337 MB, Unity allocated 806/1022/1013 MB, reserved 951/1200/1189 MB, Mono heap 386/400/400 MB, process 385/981/981 MB; 18 collection(s) during it; 146 frame(s) sampled in 28.3 s
+12:09:28.153 Co-op: 1 message(s) took 55 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:10:14.512 Co-op: the host's save loaded in 6.1 s (6.7 s from its first piece to back in the game); memory before/peak/after: managed 392/396/355 MB, Unity allocated 1021/1043/1043 MB, reserved 1202/1228/1223 MB, Mono heap 450/466/415 MB, process 504/1031/1031 MB; 17 collection(s) during it; 57 frame(s) sampled in 6.1 s
+12:10:45.161 Co-op: 1 message(s) took 62 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:11:01.749 Co-op: mod frame cost last 5 min: avg 0.565 ms, worst in play 61.694 ms (session.messages), worst around loads 757.081 ms (session.messages), 15432 frames, collector ran in 2 (1055.913 ms of mod time in them); top: session.messages 0.178, bridge.notices 0.064, session.messages.game 0.056, bridge.turns 0.021, session.digest 0.018 ms/frame; net 3.3 KB/min sent, 2004.3 KB/min received, most SaveChunk 82%
+12:12:09.281 Co-op: the host's save loaded in 34.4 s (35.3 s from its first piece to back in the game); memory before/peak/after: managed 376/379/360 MB, Unity allocated 1049/1049/1029 MB, reserved 1227/1268/1236 MB, Mono heap 498/498/398 MB, process 738/1172/1172 MB; 17 collection(s) during it; 90 frame(s) sampled in 34.4 s
+12:12:28.372 Co-op: 1 message(s) took 57 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:13:00.814 BOT run runA1 finished: 0 passed, 0 failed
+12:13:08.860 BOT run runA2 started as Client (107 script lines)
+12:13:22.283 Co-op: the host's new units are made here (made 1, not made 0, dropped 0, waiting 0, most waiting 1, most in one frame 1, frames 1)
+12:13:31.796 Co-op: 5 message(s) took 65 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:13:44.250 BOT step 21: pit-state -> ok: 3 in a pit: este [18455adb-4b38-4be1-b5ae-95d1464a47b1] OnEdge, in pit; Tessie the Quill [fb258414-834a-45ec-a37b-1afaf5e72c10] OnEdge, in pit; Kobold Sentinel [9d705a19-01d3-4ae0-9c62-9324cecf723b] FallingInto, in pit, captured; switch on, sent 0, received 3, used 3, held past the wait 0, own Reflex rolls 0, came late (differs) 0, held frames 93
+12:13:58.092 BOT step 25: pit-state -> ok: 3 in a pit: este [18455adb-4b38-4be1-b5ae-95d1464a47b1] FallingInto, in pit, captured; Tessie the Quill [fb258414-834a-45ec-a37b-1afaf5e72c10] OnEdge, in pit; Kobold Sentinel [9d705a19-01d3-4ae0-9c62-9324cecf723b] OnFloor, in pit, captured; switch on, sent 0, received 5, used 5, held past the wait 0, own Reflex rolls 0, came late (differs) 0, held frames 93
+12:15:20.339 Co-op: the host's new units are made here (made 2, not made 0, dropped 0, waiting 0, most waiting 1, most in one frame 1, frames 2)
+12:15:20.892 Co-op: the host's new units are made here (made 3, not made 0, dropped 0, waiting 0, most waiting 1, most in one frame 1, frames 3)
+12:15:54.655 Co-op: 3 message(s) took 489 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:16:01.808 Co-op: mod frame cost last 5 min: avg 4.017 ms, worst in play 1038.223 ms (session.digest, collector ran), worst around loads 640.052 ms (bridge.notices, collector ran), 2996 frames, collector ran in 2 (1678.275 ms of mod time in them); top: session.messages 1.357, session.digest 0.531, session.apply 0.444, session.messages.game 0.426, bridge.notices 0.381 ms/frame; net 5.7 KB/min sent, 1768.8 KB/min received, most Snapshot 49%; click-to-start (own orders, last 20): no orders started yet; move no Move orders started yet; orders 1, at once 0, late 0, never started 1, confirmed 0, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0
+12:16:15.387 BOT step 95: attack-state -> ok: attackhost on, visiblehold on; attacks 11 replayed 5 own 6 offTape 0 unused 0 outcomeDiffers 0 forced 0 hostDecided 0 hostSkips 0; joined epoch 4, waiting 1; attack: sent 0 skipped 0 refused 0 received 12 used 5 held 0 own 6 timedOut 0 lateSame 0 lateDiffers 6 lateUnseen 0 early 6 expired 0 evicted 0 stale 0 dup 0 gaps 0 hostSkipped 0 unforced 0 rebased 0 driftSeen 0 unsynced 0; hold held 0 released 0 confirmed 0 reverted 0 timedOut 0 refused 0 holding 0
+12:16:29.586 BOT run runA2 finished: 0 passed, 0 failed
+12:17:14.473 BOT run runA3 started as Client (119 script lines)
+12:17:37.136 Co-op: the host's new units are made here (made 4, not made 0, dropped 0, waiting 0, most waiting 1, most in one frame 1, frames 4)
+12:17:51.725 Co-op: the host's new units are made here (made 63, not made 0, dropped 0, waiting 0, most waiting 46, most in one frame 1, frames 63)
+12:17:57.112 Co-op: 2 message(s) took 582 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:18:05.436 Co-op: the host's new units are made here (made 64, not made 0, dropped 0, waiting 0, most waiting 46, most in one frame 1, frames 64)
+12:18:09.295 Co-op: the host's new units are made here (made 73, not made 0, dropped 0, waiting 0, most waiting 46, most in one frame 1, frames 73)
+12:18:24.529 Co-op: the host's new units are made here (made 83, not made 0, dropped 0, waiting 0, most waiting 46, most in one frame 1, frames 83)
+12:18:40.451 Co-op: the host's new units are made here (made 93, not made 0, dropped 0, waiting 0, most waiting 46, most in one frame 1, frames 93)
+12:18:55.142 Co-op: the host's new units are made here (made 103, not made 0, dropped 0, waiting 0, most waiting 46, most in one frame 1, frames 103)
+12:19:07.758 Co-op: test bot: crowd 94.0 s on the client: 139 unit(s) in the area here; newest snapshot 0.1 KB for 139 unit(s) (1 B/unit), largest 30.3 KB for 139; snapshots received 2.7 KB/s (2.4/s, 250.5 KB); mod frame cost 403 frames avg 25.35 ms, over 4/16 ms 280/166, worst since start 1038.2 ms, snapshot apply avg 7.74 ms; state checks 15 (0 differing); catch-ups asked 0 applied 0 fixed 0 fell back 0; save repairs: in place 0/0, story saves 0, saves loaded 0, one-sided saves 0; snapshot deltas since the start: keyframes 11, deltas 230, stale 0, base missing 0; waves: no waves
+12:19:07.759 BOT step 33: crowd-report -> ok: crowd 94.0 s on the client: 139 unit(s) in the area here; newest snapshot 0.1 KB for 139 unit(s) (1 B/unit), largest 30.3 KB for 139; snapshots received 2.7 KB/s (2.4/s, 250.5 KB); mod frame cost 403 frames avg 25.35 ms, over 4/16 ms 280/166, worst since start 1038.2 ms, snapshot apply avg 7.74 ms; state checks 15 (0 differing); catch-ups asked 0 applied 0 fixed 0 fell back 0; save repairs: in place 0/0, story saves 0, saves loaded 0, one-sided saves 0; snapshot deltas since the start: keyframes 11, deltas 230, stale 0, base missing 0; waves: no waves
+12:19:09.158 BOT step 35: perf -> ok: frames=25305 avg=1.344ms worst=1038.223ms (session.digest) worst-in-play=1038.223ms(gc) worst-around-loads=757.081ms gc-frames=4 over1ms=2810 over4ms=1023 over16ms=296 meter=24.2us/frame
+12:19:47.797 Co-op: the host's new units are made here (made 111, not made 0, dropped 0, waiting 0, most waiting 46, most in one frame 1, frames 111)
+12:19:48.433 Co-op: 1 message(s) took 101 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:20:13.211 Co-op: the host's new units are made here (made 119, not made 0, dropped 0, waiting 0, most waiting 46, most in one frame 1, frames 119)
+12:20:17.050 BOT step 72: motion drift 3 -> ok: 2 followed unit(s), mean 0.0 m, max 0.0 m; moves started 0, replaced 0, arrived 0, stopped 0, lost 0, faced 1, left to a relayed order 0; drift glides 0, teleports 0; guard refusals 0, failures 0; host: snapshots with intent 0 (moving 0, engaged 0); following now 2; switch motion on
+12:20:23.923 BOT step 74: motion need 1 -> fail: fewer moves started than 1; moves started 0, replaced 0, arrived 0, stopped 0, lost 0, faced 3, left to a relayed order 0; drift glides 0, teleports 0; guard refusals 0, failures 0; host: snapshots with intent 0 (moving 0, engaged 0); following now 3; switch motion on
+12:20:25.419 BOT step 76: motion -> ok: moves started 0, replaced 0, arrived 0, stopped 0, lost 0, faced 3, left to a relayed order 0; drift glides 0, teleports 0; guard refusals 0, failures 0; host: snapshots with intent 0 (moving 0, engaged 0); following now 3; switch motion on
+12:20:43.679 BOT step 93: click-delay -> ok: last 20: no orders started yet; move no Move orders started yet; orders 1, at once 0, late 0, never started 1, confirmed 0, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0; open 0
+12:20:57.757 BOT step 102: click-delay max 250 3 -> fail: no own order has started on this copy yet; orders 4, at once 0, late 0, never started 4, confirmed 0, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0
+12:21:01.929 Co-op: mod frame cost last 5 min: avg 8.497 ms, worst in play 1106.524 ms (bridge.spawnpace, collector ran), worst around loads -, 2144 frames, collector ran in 1 (1106.524 ms of mod time in them); top: bridge.spawnpace 3.680, session.messages 1.912, session.apply 1.461, session.messages.game 0.820, session.messages.snapshots 0.473 ms/frame; net 8.0 KB/min sent, 1897.2 KB/min received, most Snapshot 95%; click-to-start (own orders, last 20): no orders started yet; move no Move orders started yet; orders 6, at once 0, late 0, never started 5, confirmed 0, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0
+12:21:21.622 BOT step 112: click-delay max 250 3 -> fail: no own order has started on this copy yet; orders 7, at once 0, late 0, never started 7, confirmed 0, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0
+12:21:22.277 BOT step 113: click-delay 6 -> ok: last 6: no orders started yet; move no Move orders started yet; orders 7, at once 0, late 0, never started 7, confirmed 0, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0; open 0
+12:21:23.009 BOT step 114: net-stats -> ok: rtt=64ms jitter=94ms settle-window=1.3s clock-offset=-0.54s unsettled-last=1 unsettled-total=43 snapshots-out-of-order=0 click-delay=[no orders started yet; orders 7, at once 0, late 0, never started 7, confirmed 0, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0] clock-follow=following clock-moved=-3.73s
+12:21:26.878 BOT run runA3 finished: 0 passed, 0 failed
+12:22:06.841 BOT run runA3b started as Client (90 script lines)
+12:22:37.818 Co-op: 2 message(s) took 66 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:23:21.043 Co-op: the host's new units are made here (made 120, not made 0, dropped 0, waiting 0, most waiting 46, most in one frame 1, frames 120)
+12:23:47.724 BOT run runA3b finished: 0 passed, 0 failed
+12:25:36.453 BOT run runA4 started as Client (14 script lines)
+12:26:01.949 Co-op: mod frame cost last 5 min: avg 4.714 ms, worst in play 1076.776 ms (session.messages, collector ran), worst around loads -, 1867 frames, collector ran in 1 (1076.776 ms of mod time in them); top: session.messages 1.829, session.apply 1.305, session.messages.snapshots 1.198, session.digest 0.263, bridge.notices 0.256 ms/frame; net 4.6 KB/min sent, 4423.1 KB/min received, most Snapshot 98%; click-to-start (own orders, last 20): no orders started yet; move no Move orders started yet; orders 7, at once 0, late 0, never started 7, confirmed 0, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0
+12:26:09.513 Co-op: 1 message(s) took 174 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:26:15.107 Co-op: mod frame cost last 13 s: avg 44.673 ms, worst in play 1476.662 ms (session.messages, collector ran), worst around loads -, 48 frames, collector ran in 1 (1476.662 ms of mod time in them); top: session.messages 40.590, session.messages.game 4.063, session.digest 1.002, session.messages.snapshots 0.602, bridge.autonomy 0.577 ms/frame; net 3.2 KB/min sent, 25518.9 KB/min received, most SaveChunk 94%; click-to-start (own orders, last 20): no orders started yet; move no Move orders started yet; orders 7, at once 0, late 0, never started 7, confirmed 0, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0 (session ended)
+12:26:34.627 BOT run runA4 finished: 0 passed, 0 failed
+12:26:39.862 BOT run runA4b started as Client (9 script lines)
+12:28:12.786 Co-op: 3 message(s) took 636 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:29:09.458 Co-op: the host's save loaded in 57.3 s (60.3 s from its first piece to back in the game); memory before/peak/after: managed 467/473/464 MB, Unity allocated 1140/1140/1092 MB, reserved 1363/1384/1365 MB, Mono heap 546/568/568 MB, process 513/949/949 MB; 17 collection(s) during it; 83 frame(s) sampled in 57.3 s
+12:29:44.740 BOT run runA4b finished: 0 passed, 0 failed
+12:29:55.111 BOT run runA5 started as Client (69 script lines)
+12:31:15.283 Co-op: mod frame cost last 5 min: avg 3.643 ms, worst in play 61.390 ms (session.apply), worst around loads 638.879 ms (session.messages), 1509 frames; top: session.messages 1.272, session.apply 0.755, session.messages.snapshots 0.372, session.digest 0.252, bridge.itemstate 0.198 ms/frame; net 3.8 KB/min sent, 3125.8 KB/min received, most Snapshot 64%; click-to-start (own orders, last 20): no orders started yet; move no Move orders started yet; orders 7, at once 0, late 0, never started 7, confirmed 0, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0
+12:31:31.279 Co-op: 3 message(s) took 1154 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:32:34.627 Co-op: the host's save loaded in 64.5 s (66.8 s from its first piece to back in the game); memory before/peak/after: managed 595/602/463 MB, Unity allocated 1102/1102/1089 MB, reserved 1371/1390/1365 MB, Mono heap 610/610/502 MB, process 419/904/904 MB; 18 collection(s) during it; 90 frame(s) sampled in 64.1 s
+12:34:00.117 Co-op: 3 message(s) took 1751 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:35:03.980 Co-op: the host's save loaded in 64.7 s (67.2 s from its first piece to back in the game); memory before/peak/after: managed 541/547/465 MB, Unity allocated 1098/1102/1089 MB, reserved 1372/1390/1363 MB, Mono heap 563/569/536 MB, process 451/970/970 MB; 17 collection(s) during it; 95 frame(s) sampled in 64.3 s
+12:35:48.880 Co-op: 1 message(s) took 59 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:36:15.422 Co-op: mod frame cost last 5 min: avg 7.584 ms, worst in play 112.834 ms (session.digest), worst around loads 1752.369 ms (session.messages), 1020 frames; top: session.messages 4.299, session.apply 1.000, session.messages.snapshots 0.673, bridge.notices 0.387, session.digest 0.300 ms/frame; net 2.4 KB/min sent, 3351.8 KB/min received, most Snapshot 53%; click-to-start (own orders, last 20): no orders started yet; move no Move orders started yet; orders 7, at once 0, late 0, never started 7, confirmed 0, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0
+12:37:38.960 Co-op: 1 message(s) took 138 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:37:40.439 Co-op: the host's save loaded in 67.4 s (69.4 s from its first piece to back in the game); memory before/peak/after: managed 546/552/466 MB, Unity allocated 1099/1100/1093 MB, reserved 1370/1390/1369 MB, Mono heap 602/607/489 MB, process 430/433/433 MB; 17 collection(s) during it; 90 frame(s) sampled in 67.0 s
+12:39:26.351 Co-op: 3 message(s) took 735 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:40:42.039 Co-op: the host's save loaded in 76.4 s (80.1 s from its first piece to back in the game); memory before/peak/after: managed 557/563/467 MB, Unity allocated 1105/1105/1094 MB, reserved 1375/1394/1369 MB, Mono heap 559/564/543 MB, process 594/1359/1359 MB; 17 collection(s) during it; 94 frame(s) sampled in 76.4 s
+12:40:51.971 BOT run runA5 finished: 0 passed, 0 failed
+12:41:05.486 BOT run runA6 started as Client (101 script lines)
+12:41:15.432 Co-op: mod frame cost last 5 min: avg 9.685 ms, worst in play 329.780 ms (session.messages), worst around loads 1733.826 ms (session.messages), 845 frames; top: session.messages 5.523, session.apply 1.147, session.messages.snapshots 0.816, session.digest 0.413, bridge.notices 0.363 ms/frame; net 2.8 KB/min sent, 3142.4 KB/min received, most Snapshot 50%; click-to-start (own orders, last 20): no orders started yet; move no Move orders started yet; orders 7, at once 0, late 0, never started 7, confirmed 0, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0
+12:41:25.475 Co-op: 1 message(s) took 131 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:41:50.529 BOT step 34: decisions dlgcheck -> ok: joined epoch 6, waiting 0; dlgcheck: sent 0 skipped 0 refused 0 received 0 used 0 held 0 own 0 timedOut 0 lateSame 0 lateDiffers 0 lateUnseen 0 early 0 expired 0 evicted 0 stale 0 dup 0 gaps 0 hostSkipped 0 unforced 0 rebased 0 driftSeen 0 unsynced 0
+12:42:48.610 Co-op: 3 message(s) took 174 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:43:54.036 Co-op: the host's save loaded in 44.5 s (45.6 s from its first piece to back in the game); memory before/peak/after: managed 597/603/427 MB, Unity allocated 1110/1110/1058 MB, reserved 1377/1394/1366 MB, Mono heap 661/670/522 MB, process 521/1382/1382 MB; 17 collection(s) during it; 78 frame(s) sampled in 44.5 s
+12:44:47.175 Co-op: the host's save loaded in 36.8 s (37.8 s from its first piece to back in the game); memory before/peak/after: managed 457/460/422 MB, Unity allocated 1063/1071/1056 MB, reserved 1370/1394/1364 MB, Mono heap 550/557/442 MB, process 1390/1390/1350 MB; 17 collection(s) during it; 69 frame(s) sampled in 36.8 s
+12:44:53.343 BOT step 69: box-count reset -> ok: reset; accept ran 0, cancel ran 0; answers sent 0, followed 0, clicks refused 0, dropped 0, kingdom boxes kept 0, waiting 0; storybox on
+12:44:53.993 BOT step 70: script-box cancel -> ok: pressed cancel; nothing ran here (the press was refused: the host decides; waiting for the host's answer)
+12:44:57.141 Co-op: 1 message(s) took 278 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:44:58.770 BOT step 74: box-count expect accept -> ok: accept ran 1, cancel ran 0; answers sent 0, followed 1, clicks refused 1, dropped 0, kingdom boxes kept 0, waiting 0; storybox on
+12:44:59.835 BOT step 76: box-count reset -> ok: reset; accept ran 1, cancel ran 0; answers sent 0, followed 1, clicks refused 1, dropped 0, kingdom boxes kept 0, waiting 0; storybox on
+12:45:03.965 BOT step 79: script-box cancel -> ok: pressed cancel; accept ran here (the press was refused: the host decides; the host's answer was already here)
+12:45:05.081 BOT step 81: box-count expect accept -> ok: accept ran 1, cancel ran 0; answers sent 0, followed 2, clicks refused 2, dropped 0, kingdom boxes kept 0, waiting 0; storybox on
+12:45:05.732 BOT step 82: box-count -> ok: accept ran 1, cancel ran 0; answers sent 0, followed 2, clicks refused 2, dropped 0, kingdom boxes kept 0, waiting 0; storybox on
+12:46:02.722 Co-op: 3 message(s) took 647 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:46:17.563 Co-op: mod frame cost last 5 min: avg 5.334 ms, worst in play 282.689 ms (session.messages), worst around loads 876.248 ms (bridge.loot, collector ran), 1946 frames, collector ran in 2 (1466.679 ms of mod time in them); top: session.messages 1.970, bridge.loot 0.603, session.apply 0.381, session.messages.snapshots 0.314, bridge.notices 0.274 ms/frame; net 4.5 KB/min sent, 3246.2 KB/min received, most SaveChunk 72%; click-to-start (own orders, last 20): no orders started yet; move no Move orders started yet; orders 7, at once 0, late 0, never started 7, confirmed 0, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0
+12:46:53.757 Co-op: the host's save loaded in 51.7 s (53.3 s from its first piece to back in the game); memory before/peak/after: managed 473/473/418 MB, Unity allocated 1061/1087/1042 MB, reserved 1368/1380/1334 MB, Mono heap 494/518/510 MB, process 795/1695/1695 MB; 17 collection(s) during it; 123 frame(s) sampled in 51.7 s
+12:47:10.885 BOT run runA6 finished: 0 passed, 0 failed
+12:47:20.599 BOT run runA7 started as Client (45 script lines)
+12:48:25.688 BOT run runA7 finished: 0 passed, 0 failed
+12:48:32.986 BOT run runA8 started as Client (1 script lines)
+12:48:36.261 BOT run runA8 finished: 0 passed, 0 failed
+12:48:49.397 BOT run soak-20261206-204848 started as Client (5 script lines)
+12:49:28.543 Co-op: 3 message(s) took 65 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:49:29.289 BOT SOAK minute 0 of 15: state checks 282 (13 differing), rtt 119 ms, gc 492.3 MB, mono 492.2 MB, frames 0 ms avg / 0 worst, guard trips 0, problem log lines 0
+12:50:22.388 Co-op: the host's save loaded in 37.5 s (38.5 s from its first piece to back in the game); memory before/peak/after: managed 532/536/419 MB, Unity allocated 1049/1049/1019 MB, reserved 1338/1379/1350 MB, Mono heap 621/625/498 MB, process 689/1305/1305 MB; 15 collection(s) during it; 72 frame(s) sampled in 37.5 s
+12:50:26.404 BOT step 1: soak-begin -> ok: 4 start point(s) noted in ThornRiverCamp; counting Unity exceptions
+12:50:46.171 BOT SOAK minute 1 of 15: state checks 289 (15 differing), rtt 75 ms, gc 424.8 MB, mono 424.8 MB, frames 78.6 ms avg / 625 worst, guard trips 0, problem log lines 0
+12:51:17.598 Co-op: mod frame cost last 5 min: avg 3.514 ms, worst in play 196.660 ms (bridge.itemstate), worst around loads 1270.157 ms (bridge.autonomy, collector ran), 2740 frames, collector ran in 2 (1891.031 ms of mod time in them); top: session.messages 0.657, bridge.loot 0.263, session.apply 0.245, bridge.itemstate 0.220, bridge.notices 0.215 ms/frame; net 6.5 KB/min sent, 986.7 KB/min received, most SaveChunk 86%; click-to-start (own orders, last 20): no orders started yet; move no Move orders started yet; orders 8, at once 0, late 0, never started 8, confirmed 0, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0
+12:51:46.222 BOT SOAK minute 2 of 15: state checks 303 (15 differing), rtt 25 ms, gc 456.6 MB, mono 456.6 MB, frames 84.7 ms avg / 594.8 worst, guard trips 0, problem log lines 0
+12:52:46.266 BOT SOAK minute 3 of 15: state checks 314 (15 differing), rtt 19 ms, gc 502.9 MB, mono 502.8 MB, frames 69.3 ms avg / 681.8 worst, guard trips 0, problem log lines 0
+12:52:56.384 Co-op: 4 message(s) took 474 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:53:41.984 Co-op: the host's save loaded in 46.1 s (47.0 s from its first piece to back in the game); memory before/peak/after: managed 538/541/419 MB, Unity allocated 1024/1036/1015 MB, reserved 1354/1379/1349 MB, Mono heap 615/625/497 MB, process 363/1102/1102 MB; 15 collection(s) during it; 93 frame(s) sampled in 46.1 s
+12:54:06.702 BOT SOAK minute 4 of 15: state checks 320 (15 differing), rtt 71 ms, gc 424.1 MB, mono 424.1 MB, frames 74.1 ms avg / 378.9 worst, guard trips 0, problem log lines 0
+12:55:06.840 BOT SOAK minute 5 of 15: state checks 332 (15 differing), rtt 21 ms, gc 455.7 MB, mono 455.7 MB, frames 76.9 ms avg / 644.9 worst, guard trips 0, problem log lines 0
+12:55:42.665 Co-op: 4 message(s) took 425 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:56:17.893 Co-op: mod frame cost last 5 min: avg 2.624 ms, worst in play 75.998 ms (bridge.itemstate), worst around loads 476.096 ms (session.messages), 2972 frames; top: session.messages 0.841, session.digest 0.228, bridge.notices 0.224, session.apply 0.210, bridge.itemstate 0.138 ms/frame; net 4.5 KB/min sent, 1877.4 KB/min received, most SaveChunk 91%; click-to-start (own orders, last 20): median 150 ms, worst 210 ms of 2; move no Move orders started yet; orders 16, at once 2, late 0, never started 14, confirmed 2, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0
+12:56:21.302 Co-op: the host's save loaded in 39.1 s (40.6 s from its first piece to back in the game); memory before/peak/after: managed 506/509/419 MB, Unity allocated 1019/1034/1015 MB, reserved 1353/1379/1354 MB, Mono heap 584/593/499 MB, process 536/1202/1202 MB; 15 collection(s) during it; 81 frame(s) sampled in 39.0 s
+12:56:23.899 BOT SOAK minute 6 of 15: state checks 338 (15 differing), rtt 142 ms, gc 420 MB, mono 420 MB, frames 99.3 ms avg / 384.4 worst, guard trips 0, problem log lines 0
+12:57:23.941 BOT SOAK minute 7 of 15: state checks 350 (15 differing), rtt 37 ms, gc 441.4 MB, mono 441.4 MB, frames 75.5 ms avg / 265.9 worst, guard trips 0, problem log lines 0
+12:58:23.991 BOT SOAK minute 8 of 15: state checks 364 (15 differing), rtt 13 ms, gc 482.8 MB, mono 482.8 MB, frames 79.2 ms avg / 306 worst, guard trips 0, problem log lines 0
+12:59:02.665 Co-op: 1 message(s) took 73 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+12:59:24.051 BOT SOAK minute 9 of 15: state checks 376 (15 differing), rtt 61 ms, gc 523.8 MB, mono 523.8 MB, frames 84.9 ms avg / 536.6 worst, guard trips 0, problem log lines 0
+13:00:24.070 BOT SOAK minute 10 of 15: state checks 390 (15 differing), rtt 8 ms, gc 569.7 MB, mono 569.7 MB, frames 71.7 ms avg / 644.5 worst, guard trips 0, problem log lines 0
+13:00:47.071 Co-op: mod frame cost last 4.5 min: avg 2.047 ms, worst in play 87.662 ms (session.messages), worst around loads 45.323 ms (session.messages), 3464 frames; top: session.messages 0.451, session.apply 0.264, bridge.notices 0.205, session.digest 0.193, bridge.itemstate 0.106 ms/frame; net 5.6 KB/min sent, 204.0 KB/min received, most Snapshot 62%; click-to-start (own orders, last 20): median 150 ms, worst 210 ms of 2; move no Move orders started yet; orders 23, at once 2, late 0, never started 21, confirmed 2, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0 (session ended)
+13:01:23.182 Co-op: 1 message(s) took 58 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+13:01:24.120 BOT SOAK minute 11 of 15: state checks 403 (15 differing), rtt 1 ms, gc 616.5 MB, mono 616.5 MB, frames 78 ms avg / 399.4 worst, guard trips 0, problem log lines 0
+13:02:24.821 BOT SOAK minute 12 of 15: state checks 416 (15 differing), rtt 1 ms, gc 400.2 MB, mono 400.2 MB, frames 83.9 ms avg / 1000 worst, guard trips 0, problem log lines 0
+13:03:24.875 BOT SOAK minute 13 of 15: state checks 429 (15 differing), rtt 1 ms, gc 434.3 MB, mono 434.3 MB, frames 76.4 ms avg / 368.2 worst, guard trips 0, problem log lines 0
+13:04:24.903 BOT SOAK minute 14 of 15: state checks 441 (15 differing), rtt 1 ms, gc 476.6 MB, mono 476.6 MB, frames 80 ms avg / 391.6 worst, guard trips 0, problem log lines 0
+13:04:43.415 BOT run soak-20261206-204848 finished: 0 passed, 0 failed
+13:05:47.138 Co-op: mod frame cost last 5 min: avg 2.320 ms, worst in play 337.538 ms (session.messages), worst around loads -, 3816 frames; top: session.messages 0.537, session.digest 0.239, session.apply 0.236, bridge.notices 0.209, session.messages.snapshots 0.197 ms/frame; net 4.8 KB/min sent, 205.5 KB/min received, most Snapshot 64%; click-to-start (own orders, last 20): median 210 ms, worst 1207 ms of 3; move median 1207 ms, worst 1207 ms of 1; orders 33, at once 2, late 1, never started 30, confirmed 3, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0
+13:10:47.286 Co-op: mod frame cost last 5 min: avg 2.067 ms, worst in play 111.931 ms (bridge.itemstate), worst around loads -, 3590 frames; top: session.messages 0.469, session.apply 0.265, bridge.notices 0.187, bridge.itemstate 0.181, session.messages.snapshots 0.152 ms/frame; net 2.9 KB/min sent, 196.4 KB/min received, most Snapshot 66%; click-to-start (own orders, last 20): median 210 ms, worst 1207 ms of 3; move median 1207 ms, worst 1207 ms of 1; orders 33, at once 2, late 1, never started 30, confirmed 3, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0
+13:11:37.601 Co-op: 1 message(s) took 86 ms in one frame; the rest wait for the next frame, in order (said once a minute)
+13:15:47.295 Co-op: mod frame cost last 5 min: avg 2.628 ms, worst in play 388.913 ms (session.belongings), worst around loads -, 3240 frames; top: session.messages 0.512, session.belongings 0.329, session.apply 0.295, bridge.notices 0.224, bridge.itemstate 0.219 ms/frame; net 2.9 KB/min sent, 193.6 KB/min received, most Snapshot 66%; click-to-start (own orders, last 20): median 210 ms, worst 1207 ms of 3; move median 1207 ms, worst 1207 ms of 1; orders 33, at once 2, late 1, never started 30, confirmed 3, corrected 0 (refused 0, position 0, glided 0), replaced 0, paused 0
+13:15:53.254 Co-op: 1 message(s) took 164 ms in one frame; the rest wait for the next frame, in order (said once a minute)

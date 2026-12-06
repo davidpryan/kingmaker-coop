@@ -1,0 +1,451 @@
+run runA1 finished: 89 passed, 2 failed | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+
+Scenarios (one per run.txt step):
+  ok   repair-party: 16 passed, 0 failed
+  FAIL repair-levels: 16 passed, 1 failed
+  ok   repair-roster: 18 passed, 0 failed
+  FAIL party-ask: 39 passed, 1 failed
+
+Failed steps (2):
+  FAIL step 36 [repair-levels:13]: expect-same level 3 -> host '6 xp 23000', client '5 xp 23000'
+  FAIL step 99 [party-ask:32]: retry 15 C log-seen the host's party is on this copy now (the host's party changed) -> fail: no log line with 'the host's party is on this copy now (the host's party changed)' since this scenario began (try 8)
+
+Skipped steps (0), reasons:
+
+Against result-r92a.txt:
+  old: run r92a finished: 447 passed, 15 failed | host 0.9.2 (protocol 17); client 0.9.2 (protocol 17)
+  new: run runA1 finished: 89 passed, 2 failed | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+  REGRESSIONS (41)
+    now fails: [repair-levels] expect-same level 3
+        expect-same level 3 -> host '6 xp 23000', client '5 xp 23000'
+    metric up: run client corr.moved 0.00 -> 0.55
+    metric up: run client saves.loaded 0.36 -> 0.55 (+53%)
+    metric up: run client statecheck.differing 0.79 -> 2.21 (+180%)
+    metric up: run client story.repairs.applied 0.15 -> 0.83 (+453%)
+    metric up: run client story.repairs.asked 0.15 -> 0.83 (+453%)
+    metric up: run client storyfix.levels.done 0.15 -> 0.83 (+453%)
+    metric up: run client storyfix.levels.tried 0.15 -> 0.83 (+453%)
+    metric up: run client storyfix.party.done 0.12 -> 0.55 (+358%)
+    metric up: run client storyfix.party.tried 0.12 -> 0.55 (+358%)
+    metric up: run host feedback.shown 0.45 -> 0.83 (+84%)
+    metric up: scenario:party-ask client saveask.story:story.levels+story.party 0.00 -> 0.52
+    metric up: scenario:party-ask client saveask.total 0.00 -> 0.52
+    metric up: scenario:party-ask client saves.loaded 0.00 -> 0.52
+    metric up: scenario:party-ask client statecheck.differing 0.00 -> 1.03
+    metric up: scenario:party-ask client story.resyncs 0.00 -> 0.52
+    metric up: scenario:party-ask client storyfix.levels.fallback 0.00 -> 0.52
+    metric up: scenario:party-ask client storyfix.party.fallback 0.00 -> 0.52
+    metric up: scenario:party-ask host story.resyncs 0.00 -> 0.52
+    metric up: scenario:repair-levels client saves.loaded 0.39 -> 1.18 (+203%)
+    metric up: scenario:repair-levels client statecheck.differing 0.78 -> 2.35 (+201%)
+    metric up: scenario:repair-levels client story.repairs.applied 0.39 -> 1.18 (+203%)
+    metric up: scenario:repair-levels client story.repairs.asked 0.39 -> 1.18 (+203%)
+    metric up: scenario:repair-levels client storyfix.levels.done 0.39 -> 1.18 (+203%)
+    metric up: scenario:repair-levels client storyfix.levels.tried 0.39 -> 1.18 (+203%)
+    metric up: scenario:repair-party client corr.moved 0.00 -> 2.14
+    metric up: scenario:repair-party client statecheck.differing 2.11 -> 4.29 (+103%)
+    metric up: scenario:repair-party client story.repairs.applied 1.06 -> 2.14 (+102%)
+    metric up: scenario:repair-party client story.repairs.asked 1.06 -> 2.14 (+102%)
+    metric up: scenario:repair-party client storyfix.levels.done 1.06 -> 2.14 (+102%)
+    metric up: scenario:repair-party client storyfix.levels.tried 1.06 -> 2.14 (+102%)
+    metric up: scenario:repair-party client storyfix.party.done 1.06 -> 2.14 (+102%)
+    metric up: scenario:repair-party client storyfix.party.tried 1.06 -> 2.14 (+102%)
+    metric up: scenario:repair-roster client corr.moved 0.00 -> 2.74
+    metric up: scenario:repair-roster client statecheck.differing 2.11 -> 5.47 (+159%)
+    metric up: scenario:repair-roster client story.repairs.applied 1.05 -> 2.74 (+161%)
+    metric up: scenario:repair-roster client story.repairs.asked 1.05 -> 2.74 (+161%)
+    metric up: scenario:repair-roster client storyfix.levels.done 1.05 -> 2.74 (+161%)
+    metric up: scenario:repair-roster client storyfix.levels.tried 1.05 -> 2.74 (+161%)
+    metric up: scenario:repair-roster client storyfix.party.done 1.05 -> 2.74 (+161%)
+    metric up: scenario:repair-roster client storyfix.party.tried 1.05 -> 2.74 (+161%)
+  notes (377)
+    step gone: [attack-agree] C attack-log
+    step gone: [attack-agree] C attack-log reset
+    step gone: [attack-agree] C attack-state
+    step gone: [attack-agree] C feature attackhost on
+    step gone: [attack-agree] C feature visiblehold on
+    step gone: [attack-agree] H assign 0 C
+    step gone: [attack-agree] H assign 0 H
+    step gone: [attack-agree] H attack-state
+    step gone: [attack-agree] H cleanup
+    step gone: [attack-agree] H feature attackhost off
+    step gone: [attack-agree] H feature attackhost on
+    step gone: [attack-agree] H kill-enemy 2 if-any
+    step gone: [attack-agree] H pick killer 2|1|any owned H
+    step gone: [attack-agree] H pick mine 0|any
+    step gone: [attack-agree] H protect all
+    step gone: [attack-agree] H spawn enemy near 0 dist 3
+    step gone: [attack-agree] H spawn enemy near 0 dist 4
+    step gone: [attack-agree] H unpause
+    step gone: [attack-agree] H unpause (#2)
+    step gone: [attack-agree] always C feature attackhost off
+    step gone: [attack-agree] always C feature visiblehold off
+    step gone: [attack-agree] expect-instep 30
+    step gone: [attack-agree] retry 20 C spawn-check
+    step gone: [attack-agree] retry 5 C attack-log expect-agree 5
+    step gone: [autopause-damage] C attack {mine}
+    step gone: [autopause-damage] C autopause-set all off
+    step gone: [autopause-damage] C autopause-set attacked on
+    step gone: [autopause-damage] C autopause-set enemydown on
+    step gone: [autopause-damage] C autopause-set engagement on
+    step gone: [autopause-damage] C autopause-set ineffective on
+    step gone: [autopause-damage] C autopause-set newenemy on
+    step gone: [autopause-damage] C autopause-state
+    step gone: [autopause-damage] H assign 0 C
+    step gone: [autopause-damage] H assign 0 H
+    step gone: [autopause-damage] H autopause-set all off
+    step gone: [autopause-damage] H autopause-set restore
+    step gone: [autopause-damage] H cleanup
+    step gone: [autopause-damage] H expect-paused-by none
+    step gone: [autopause-damage] H kill-enemy 2 if-any
+    step gone: [autopause-damage] H pick killer 2|1|any owned H
+    step gone: [autopause-damage] H pick mine 0
+    step gone: [autopause-damage] H spawn enemy near 0 dist 6
+    step gone: [autopause-damage] H unpause
+    step gone: [autopause-damage] H unpause (#2)
+    step gone: [autopause-damage] always C autopause-set restore
+    step gone: [autopause-damage] expect-instep 30
+    step gone: [autopause-damage] retry 20 C spawn-check
+    step gone: [autopause-damage] retry 20 H spawn-check
+    step gone: [clock-jump] C clock-offset
+    step gone: [clock-jump] C net-stats
+    step gone: [clock-jump] H clock-ahead 900
+    step gone: [clock-jump] expect-instep 30
+    step gone: [clock-jump] expect-instep 30 (#2)
+    step gone: [clock-jump] retry 30 C clock-offset within 5
+    step gone: [clock-jump] retry 30 C clock-offset within 5 ahead 60
+    step gone: [confusion] C confusion-state {victim}
+    step gone: [confusion] C feature confusionhost on
+    step gone: [confusion] C last-order {victim}
+    step gone: [confusion] C order-origins
+    step gone: [confusion] H assign 0 C
+    step gone: [confusion] H assign 0 H
+    step gone: [confusion] H buff 0 886c7407dc629dc499b9f1465ff382df 10
+    step gone: [confusion] H buff list confus
+    step gone: [confusion] H cleanup
+    step gone: [confusion] H clear-enemies 40
+    step gone: [confusion] H confusion-state 0
+    step gone: [confusion] H feature confusionhost off
+    step gone: [confusion] H feature confusionhost on
+    step gone: [confusion] H last-order 0 expect host decides
+    step gone: [confusion] H order-origins
+    step gone: [confusion] H pick hosts 2|1|any owned H
+    step gone: [confusion] H pick victim 0|any
+    step gone: [confusion] H protect all
+    step gone: [confusion] H spawn enemy near 0 dist 5
+    step gone: [confusion] H unpause
+    step gone: [confusion] H unpause (#2)
+    step gone: [confusion] H unpause (#3)
+    step gone: [confusion] always C feature confusionhost off
+    step gone: [confusion] expect-instep 30
+    step gone: [confusion] expect-instep 30 (#2)
+    step gone: [confusion] retry 20 C confusion-state {victim} follows
+    step gone: [confusion] retry 20 C confusion-state {victim} follows (#2)
+    step gone: [confusion] retry 20 C spawn-check
+    step gone: [confusion] retry 20 H spawn-check
+    step gone: [confusion-orderhost] C confusion-state {victim}
+    step gone: [confusion-orderhost] C feature confusionhost on
+    step gone: [confusion-orderhost] C feature orderhost on
+    step gone: [confusion-orderhost] C last-order {victim}
+    step gone: [confusion-orderhost] C order-origins
+    step gone: [confusion-orderhost] H assign 0 C
+    step gone: [confusion-orderhost] H assign 0 H
+    step gone: [confusion-orderhost] H buff 0 886c7407dc629dc499b9f1465ff382df 10
+    step gone: [confusion-orderhost] H buff list confus
+    step gone: [confusion-orderhost] H cleanup
+    step gone: [confusion-orderhost] H clear-enemies 40
+    step gone: [confusion-orderhost] H confusion-state 0
+    step gone: [confusion-orderhost] H feature confusionhost off
+    step gone: [confusion-orderhost] H feature confusionhost on
+    step gone: [confusion-orderhost] H feature orderhost off
+    step gone: [confusion-orderhost] H feature orderhost on
+    step gone: [confusion-orderhost] H last-order 0 expect [ai, control lost]: host decides
+    step gone: [confusion-orderhost] H order-origins
+    step gone: [confusion-orderhost] H pick hosts 2|1|any owned H
+    step gone: [confusion-orderhost] H pick victim 0|any
+    step gone: [confusion-orderhost] H protect all
+    step gone: [confusion-orderhost] H spawn enemy near 0 dist 5
+    step gone: [confusion-orderhost] H unpause
+    step gone: [confusion-orderhost] H unpause (#2)
+    step gone: [confusion-orderhost] H unpause (#3)
+    step gone: [confusion-orderhost] always C feature confusionhost off
+    step gone: [confusion-orderhost] always C feature orderhost off
+    step gone: [confusion-orderhost] expect-instep 30
+    step gone: [confusion-orderhost] expect-instep 30 (#2)
+    step gone: [confusion-orderhost] retry 20 C confusion-state {victim} follows
+    step gone: [confusion-orderhost] retry 20 C confusion-state {victim} follows (#2)
+    step gone: [confusion-orderhost] retry 20 C spawn-check
+    step gone: [confusion-orderhost] retry 20 H spawn-check
+    step gone: [deaths-door] C life {fallen}
+    step gone: [deaths-door] C life {fallen} (#2)
+    step gone: [deaths-door] C life {fallen} (#3)
+    step gone: [deaths-door] C life {fallen} (#4)
+    step gone: [deaths-door] H cleanup
+    step gone: [deaths-door] H cleanup fight
+    step gone: [deaths-door] H down 1 dead
+    step gone: [deaths-door] H kill-enemy 2 if-any
+    step gone: [deaths-door] H life 1
+    step gone: [deaths-door] H life 1 (#2)
+    step gone: [deaths-door] H life 1 (#3)
+    step gone: [deaths-door] H life 1 (#4)
+    step gone: [deaths-door] H pick fallen any owned H not-main
+    step gone: [deaths-door] H pick killer 2|1|any owned H
+    step gone: [deaths-door] H precheck
+    step gone: [deaths-door] H rest
+    step gone: [deaths-door] H spawn enemy near 1 dist 15
+    step gone: [deaths-door] expect-instep 30
+    step gone: [deaths-door] expect-instep 30 (#2)
+    step gone: [deaths-door] expect-instep 30 (#3)
+    step gone: [decide-epoch] C decisions
+    step gone: [decide-epoch] C decisions (#2)
+    step gone: [decide-epoch] H decisions
+    step gone: [decide-epoch] H decisions (#2)
+    step gone: [decide-epoch] H handoff
+    step gone: [decide-epoch] expect-instep 60
+    step gone: [inspect-knowledge] C feature inspecthost on
+    step gone: [inspect-knowledge] C inspect-info
+    step gone: [inspect-knowledge] C inspect-info (#2)
+    step gone: [inspect-knowledge] C inspect-info (#3)
+    step gone: [inspect-knowledge] H cleanup
+    step gone: [inspect-knowledge] H feature inspecthost on
+    step gone: [inspect-knowledge] H inspect-info
+    step gone: [inspect-knowledge] H inspect-info (#2)
+    step gone: [inspect-knowledge] H inspect-info (#3)
+    step gone: [inspect-knowledge] H pick mine 0
+    step gone: [inspect-knowledge] H spawn enemy near 0 dist 10
+    step gone: [inspect-knowledge] H spawn enemy near 0 dist 12
+    step gone: [inspect-knowledge] H unpause
+    step gone: [inspect-knowledge] H unpause (#2)
+    step gone: [inspect-knowledge] H unpause (#3)
+    step gone: [inspect-knowledge] expect-same table
+    step gone: [inspect-knowledge] expect-same table (#2)
+    step gone: [inspect-knowledge] expect-same table (#3)
+    step gone: [inspect-knowledge] retry 20 C spawn-check
+    step gone: [inspect-knowledge] retry 20 C spawn-check (#2)
+    step gone: [inspect-knowledge] retry 20 H spawn-check
+    step gone: [levelup-check] H assign 1 C
+    step gone: [levelup-check] H assign 1 H
+    step gone: [levelup-check] H backup-save levelupcheck
+    step gone: [levelup-check] H handoff
+    step gone: [levelup-check] H level-up 0 xp
+    step gone: [levelup-check] H level-up 1 xp
+    step gone: [levelup-check] H pick mine any owned H
+    step gone: [levelup-check] H pick theirs Linzi|Tartuccio|any owned H
+    step gone: [levelup-check] expect-instep 30
+    step gone: [levelup-check] retry 120 C level-ready {theirs}
+    step gone: [levelup-check] retry 30 C level-check {mine} refused
+    step gone: [levelup-check] retry 30 C level-check {theirs} open
+    step gone: [levelup-check] retry 30 C level-check {theirs} refused
+    step gone: [levelup-check] retry 60 C level-ready {mine}
+    step gone: [levelup-owner] C level-print {mine}
+    step gone: [levelup-owner] C level-print {mine} (#2)
+    step gone: [levelup-owner] C level-print {mine} (#3)
+    step gone: [levelup-owner] C level-print {theirs}
+    step gone: [levelup-owner] C level-print {theirs} (#2)
+    step gone: [levelup-owner] C level-up {mine} window
+    step gone: [levelup-owner] C level-up {theirs} window
+    step gone: [levelup-owner] C refusals-mark
+    step gone: [levelup-owner] C refusals-mark (#2)
+    step gone: [levelup-owner] H assign 1 C
+    step gone: [levelup-owner] H assign 1 H
+    step gone: [levelup-owner] H backup-save levelupowner
+    step gone: [levelup-owner] H handoff
+    step gone: [levelup-owner] H level-print 0
+    step gone: [levelup-owner] H level-print 0 (#2)
+    step gone: [levelup-owner] H level-print 0 (#3)
+    step gone: [levelup-owner] H level-print 1
+    step gone: [levelup-owner] H level-print 1 (#2)
+    step gone: [levelup-owner] H level-up 0 xp
+    step gone: [levelup-owner] H level-up 1 window
+    step gone: [levelup-owner] H level-up 1 xp
+    step gone: [levelup-owner] H pick mine any owned H
+    step gone: [levelup-owner] H pick theirs Linzi|Tartuccio|any owned H
+    step gone: [levelup-owner] expect-instep 30
+    step gone: [levelup-owner] expect-same level 3
+    step gone: [levelup-owner] expect-same level 3 (#2)
+    step gone: [levelup-owner] expect-same level 3 (#3)
+    step gone: [levelup-owner] expect-same level 3 (#4)
+    step gone: [levelup-owner] expect-same level 3 (#5)
+    step gone: [levelup-owner] retry 120 C level-ready {theirs}
+    step gone: [levelup-owner] retry 120 C level-ready {theirs} (#2)
+    step gone: [levelup-owner] retry 30 C refusals-new 1
+    step gone: [levelup-owner] retry 60 C level-ready {mine}
+    step gone: [levelup-owner] retry 60 C refusals-new 1
+    step gone: [main] H backup-load beforekingdom
+    step gone: [main] H cleanup
+    step gone: [main] expect-instep 600
+    step gone: [party-ai-p2] C fullscreen inventory
+    step gone: [party-ai-p2] C fullscreen off
+    step gone: [party-ai-p2] C last-order {mine}
+    step gone: [party-ai-p2] C last-order {mine} (#2)
+    step gone: [party-ai-p2] C order-origins
+    step gone: [party-ai-p2] H assign 0 C
+    step gone: [party-ai-p2] H assign 0 H
+    step gone: [party-ai-p2] H cleanup
+    step gone: [party-ai-p2] H clear-enemies 40
+    step gone: [party-ai-p2] H last-order 0 expect [ai]: host decides
+    step gone: [party-ai-p2] H order-origins
+    step gone: [party-ai-p2] H pick hosts 2|any owned H
+    step gone: [party-ai-p2] H pick mine 0
+    step gone: [party-ai-p2] H protect all
+    step gone: [party-ai-p2] H spawn enemy near 0 dist 3
+    step gone: [party-ai-p2] H unpause
+    step gone: [party-ai-p2] H unpause (#2)
+    step gone: [party-ai-p2] H unpause (#3)
+    step gone: [party-ai-p2] H unpause (#4)
+    step gone: [party-ai-p2] H unpause (#5)
+    step gone: [party-ai-p2] always C fullscreen off if-open
+    step gone: [party-ai-p2] expect-instep 30
+    step gone: [party-ai-p2] retry 20 C spawn-check
+    step gone: [party-ai-p2] retry 20 H spawn-check
+    step gone: [party-notes] H assign 1 C
+    step gone: [party-notes] H assign 1 H
+    step gone: [party-notes] H backup-load partynotes
+    step gone: [party-notes] H backup-save partynotes
+    step gone: [party-notes] H dismiss 1
+    step gone: [party-notes] H party-note
+    step gone: [party-notes] H party-note expect has no character in the party now
+    step gone: [party-notes] H pick member 1 not-main
+    step gone: [party-notes] H pick newcomer Amiri|Valerie|Ekundayo|Jaethal|Harrim owned H
+    step gone: [party-notes] H recruit Amiri|Valerie|Ekundayo|Jaethal|Harrim any
+    step gone: [party-notes] H recruit-undo
+    step gone: [party-notes] expect-instep 120
+    step gone: [party-notes] expect-instep 120 (#2)
+    step gone: [party-notes] retry 10 C party-note expect none of your characters is in the party now
+    step gone: [party-notes] retry 10 H party-note expect joined the party (yours
+    step gone: [party-notes] retry 120 C party-has Amiri|Valerie|Ekundayo|Jaethal|Harrim
+    step gone: [pit] C ability-add {caster} 29ccc62632178d344ad0be0865fd3113
+    step gone: [pit] C feature pithost on
+    step gone: [pit] C pit-state
+    step gone: [pit] C pit-state (#2)
+    step gone: [pit] H ability-add 2 29ccc62632178d344ad0be0865fd3113
+    step gone: [pit] H ability-add 2 29ccc62632178d344ad0be0865fd3113 off
+    step gone: [pit] H ability-use 2 29ccc62632178d344ad0be0865fd3113 at enemy
+    step gone: [pit] H cleanup
+    step gone: [pit] H feature pithost off
+    step gone: [pit] H feature pithost on
+    step gone: [pit] H kill-enemy 2 if-any
+    step gone: [pit] H pick caster 2|1|any owned H
+    step gone: [pit] H pick killer 2|1|any owned H
+    step gone: [pit] H pit-state
+    step gone: [pit] H pit-state (#2)
+    step gone: [pit] H protect all
+    step gone: [pit] H spawn enemy near 2 dist 8
+    step gone: [pit] H unpause
+    step gone: [pit] H unpause (#2)
+    step gone: [pit] H unpause (#3)
+    step gone: [pit] always C ability-add {caster} 29ccc62632178d344ad0be0865fd3113 off
+    step gone: [pit] always C feature pithost off
+    step gone: [pit] expect-instep 30
+    step gone: [pit] retry 20 C spawn-check
+    step gone: [pit] retry 20 H spawn-check
+    step gone: [pit] retry 40 C pit-count 1
+    step gone: [repair-levels] H level-print 2
+    step gone: [repair-levels] H level-up 2 window
+    step gone: [repair-levels] H level-up 2 xp
+    step gone: [savebuff] C ability-add {hosts} Sleep dc 60
+    step gone: [savebuff] C ability-buffs {victim} Sleep expect off
+    step gone: [savebuff] C ability-buffs {victim} Sleep expect off (#2)
+    step gone: [savebuff] C ability-buffs {victim} Sleep expect off (#3)
+    step gone: [savebuff] C feature savebuffhost on
+    step gone: [savebuff] C move {victim} 8 0
+    step gone: [savebuff] C savebuff-state
+    step gone: [savebuff] C savebuff-state (#2)
+    step gone: [savebuff] H ability-add 2 Sleep dc 1
+    step gone: [savebuff] H ability-add 2 Sleep dc 60
+    step gone: [savebuff] H ability-add 2 Sleep off
+    step gone: [savebuff] H ability-buffs 0 Sleep expect off
+    step gone: [savebuff] H ability-use 2 Sleep at 0
+    step gone: [savebuff] H ability-use 2 Sleep at 0 (#2)
+    step gone: [savebuff] H ability-use 2 Sleep at 0 (#3)
+    step gone: [savebuff] H assign 0 C
+    step gone: [savebuff] H assign 0 H
+    step gone: [savebuff] H cleanup
+    step gone: [savebuff] H pick hosts 2|1|any owned H
+    step gone: [savebuff] H pick victim 0|any
+    step gone: [savebuff] H unpause
+    step gone: [savebuff] H unpause (#2)
+    step gone: [savebuff] H unpause (#3)
+    step gone: [savebuff] always C ability-add {hosts} Sleep off
+    step gone: [savebuff] always C feature savebuffhost off
+    step gone: [savebuff] expect-instep 30
+    step gone: [savedie] C ability-add {hosts} PhantasmalKiller dc 60
+    step gone: [savedie] C killhost-state
+    step gone: [savedie] C killhost-state (#2)
+    step gone: [savedie] C killhost-state expect alive
+    step gone: [savedie] C killhost-state expect alive (#2)
+    step gone: [savedie] C killhost-state expect alive (#3)
+    step gone: [savedie] H ability-add 2 PhantasmalKiller dc 1
+    step gone: [savedie] H ability-add 2 PhantasmalKiller dc 60
+    step gone: [savedie] H ability-add 2 PhantasmalKiller off
+    step gone: [savedie] H ability-use 2 PhantasmalKiller at enemy
+    step gone: [savedie] H ability-use 2 PhantasmalKiller at enemy (#2)
+    step gone: [savedie] H ability-use 2 PhantasmalKiller at enemy (#3)
+    step gone: [savedie] H cleanup
+    step gone: [savedie] H killhost-state
+    step gone: [savedie] H killhost-state expect alive
+    step gone: [savedie] H pick hosts 2|1|any owned H
+    step gone: [savedie] H protect all
+    step gone: [savedie] H spawn enemy near 2 dist 6
+    step gone: [savedie] H unpause
+    step gone: [savedie] H unpause (#2)
+    step gone: [savedie] H unpause (#3)
+    step gone: [savedie] H unpause (#4)
+    step gone: [savedie] always C ability-add {hosts} PhantasmalKiller off
+    step gone: [savedie] expect-instep 30
+    step gone: [savedie] retry 20 C killhost-state expect dead
+    step gone: [savedie] retry 20 C spawn-check
+    step gone: [savedie] retry 20 H killhost-state expect dead
+    step gone: [savedie] retry 20 H spawn-check
+    step gone: [script-move-p2] C feature orderhost on
+    step gone: [script-move-p2] C last-order {mover} expect [script]: cancelled here
+    step gone: [script-move-p2] C order-origins
+    step gone: [script-move-p2] C script-move {mover} 3 0
+    step gone: [script-move-p2] H assign 0 C
+    step gone: [script-move-p2] H assign 0 H
+    step gone: [script-move-p2] H cleanup
+    step gone: [script-move-p2] H feature orderhost off
+    step gone: [script-move-p2] H feature orderhost on
+    step gone: [script-move-p2] H last-order 0 expect [script]: host decides
+    step gone: [script-move-p2] H order-origins
+    step gone: [script-move-p2] H pick mover 0|any
+    step gone: [script-move-p2] H script-move 0 3 0
+    step gone: [script-move-p2] always C feature orderhost off
+    step gone: [script-move-p2] expect-instep 30
+    step gone: [script-roll] C decisions script
+    step gone: [script-roll] C feature scriptrolls on
+    step gone: [script-roll] C script-check SkillPerception 15 20
+    step gone: [script-roll] C script-pick 20
+    step gone: [script-roll] C script-rolls
+    step gone: [script-roll] H feature scriptrolls off
+    step gone: [script-roll] H feature scriptrolls on
+    step gone: [script-roll] H pause
+    step gone: [script-roll] H script-check SkillPerception 15 20
+    step gone: [script-roll] H script-names
+    step gone: [script-roll] H script-pick 20
+    step gone: [script-roll] H script-rolls
+    step gone: [script-roll] always C feature scriptrolls off
+    step gone: [script-roll] expect-same ok:
+    step gone: [script-roll] expect-same picks
+    step gone: [script-roll] retry 10 C script-ready check SkillPerception 15 20
+    step gone: [script-roll] retry 10 C script-ready pick 20
+    metric up: run client rtt_ms 0.00 -> 54.00
+    metric up: run host rtt_ms 2.00 -> 65.00 (+3150%)
+    metric up: scenario:party-ask host rtt_ms 30.00 -> 65.00 (+117%)
+    metric up: scenario:repair-levels client rtt_ms 54.00 -> 99.00 (+83%)
+    metric up: scenario:repair-levels host rtt_ms 36.00 -> 71.00 (+97%)
+    metric up: scenario:repair-party client rtt_ms 35.00 -> 511.00 (+1360%)
+    metrics lines gone: scenario:attack-agree client, scenario:attack-agree host, scenario:autopause-damage client, scenario:autopause-damage host, scenario:clock-jump client, scenario:clock-jump host, scenario:confusion client, scenario:confusion host, scenario:confusion-orderhost client, scenario:confusion-orderhost host, scenario:deaths-door client, scenario:deaths-door host, scenario:decide-epoch client, scenario:decide-epoch host, scenario:inspect-knowledge client, scenario:inspect-knowledge host, scenario:levelup-check client, scenario:levelup-check host, scenario:levelup-owner client, scenario:levelup-owner host, scenario:main client, scenario:main host, scenario:party-ai-p2 client, scenario:party-ai-p2 host, scenario:party-notes client, scenario:party-notes host, scenario:pit client, scenario:pit host, scenario:savebuff client, scenario:savebuff host, scenario:savedie client, scenario:savedie host, scenario:script-move-p2 client, scenario:script-move-p2 host, scenario:script-roll client, scenario:script-roll host
+  better (8)
+    now passes: [repair-levels] retry 60 C storyfix-done levels
+    now passes: [repair-party] C log-unseen Co-op: save ask
+    now passes: [repair-party] H log-unseen asked for a fresh save
+    now passes: [repair-party] retry 60 C storyfix-done party
+    now passes: [repair-roster] C log-unseen Co-op: save ask
+    now passes: [repair-roster] H log-unseen asked for a fresh save
+    now passes: [repair-roster] retry 30 C storyfix-done party
+    now passes: [repair-roster] retry 60 C storyfix-done roster
+
+Logs:
+  log coop-20261206-120438-8824.log: 0 error-looking lines, 0 BOT FAIL lines, Steam Cloud line missing
+  log coop-20261206-120438-8916.log: 0 error-looking lines, 23 BOT FAIL lines, Steam Cloud line missing

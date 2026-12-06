@@ -1,0 +1,79 @@
+run runA3b finished: 57 passed, 0 failed, 13 skipped | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+SCENARIO fizzle: 28 passed, 0 failed
+SCENARIO area-follow: 29 passed, 0 failed, 13 skipped (no live area here)
+PASS step 3 [fizzle:0]: H feature fizzlehost on -> ok: feature fizzlehost switched on
+PASS step 4 [fizzle:1]: C feature fizzlehost on -> ok: feature fizzlehost switched on
+PASS step 5 [fizzle:2]: H pick caster 2|1|any owned H -> ok: {caster} = 2 (Tartuccio, controlled by Pef486276, H)
+PASS step 6 [fizzle:3]: H ability-add 2 3e4ab69ada402d145a5e0ad3ad4b8564 -> ok: MirrorImage 3e4ab69ada402d145a5e0ad3ad4b8564 is one of Tartuccio's abilities on this copy; ready yes; targets self
+PASS step 7 [fizzle:4]: C ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 -> ok: MirrorImage 3e4ab69ada402d145a5e0ad3ad4b8564 is one of Tartuccio's abilities on this copy; ready yes; targets self
+PASS step 8 [fizzle:5]: H buff list Entangle -> ok: 15 buff(s) named like 'Entangle': EntangleBuff, EntangledBuff, TarPoolEntangledBuff, VinetrapEntangledBuff, IcyPrisonEntangledBuff, DirtyTrickEntangledBuff, LitanyOfEntanglementBuff, ObsidianFlowEntangledBuff, GolemAutumnEntangleAuraBuff, GolemSummerEntangleAuraBuff, EntangleBuffDifficultTerrain, CaveFangsStalactitesEntangledBuff, ...
+PASS step 9 [fizzle:6]: H buff 2 EntangleBuff 20 -> ok: EntangleBuff f7f6330726121cf4b90a6086b05d2e38 on Tartuccio for 20 round(s); confused now no (a condition from the buff comes on the next tick)
+PASS step 11 [fizzle:8]: H unpause -> ok: unpaused
+PASS step 12 [fizzle:9]: H ability-use 2 3e4ab69ada402d145a5e0ad3ad4b8564 at self -> ok: Tartuccio ordered to use MirrorImage on Tartuccio, 0.0 m away
+PASS step 14 [fizzle:11]: H unpause -> ok: unpaused
+PASS step 15 [fizzle:12]: H ability-use 2 3e4ab69ada402d145a5e0ad3ad4b8564 at self -> ok: Tartuccio ordered to use MirrorImage on Tartuccio, 0.0 m away
+PASS step 17 [fizzle:14]: H unpause -> ok: unpaused
+PASS step 18 [fizzle:15]: H ability-use 2 3e4ab69ada402d145a5e0ad3ad4b8564 at self -> ok: Tartuccio ordered to use MirrorImage on Tartuccio, 0.0 m away
+PASS step 20 [fizzle:17]: H unpause -> ok: unpaused
+PASS step 21 [fizzle:18]: H ability-use 2 3e4ab69ada402d145a5e0ad3ad4b8564 at self -> ok: Tartuccio ordered to use MirrorImage on Tartuccio, 0.0 m away
+PASS step 23 [fizzle:20]: H unpause -> ok: unpaused
+PASS step 24 [fizzle:21]: H ability-use 2 3e4ab69ada402d145a5e0ad3ad4b8564 at self -> ok: Tartuccio ordered to use MirrorImage on Tartuccio, 0.0 m away
+PASS step 26 [fizzle:23]: H fizzle-stats -> ok: lost 2 | sent 2, received 0, applied 0, late 0, waiting 0, own checks skipped 0
+PASS step 27 [fizzle:24]: C fizzle-stats -> ok: lost 2   sent 0, received 2, applied 2, late 0, waiting 0, own checks skipped 2
+PASS step 28 [fizzle:25]: expect-same lost -> host '2', client '2'
+PASS step 29 [fizzle:26]: H combat-print 2 -> ok: stealth no negl 0 bufft 3 CheatImmortalityBuff@perm,MirrorImageBuff@16360,NPC_Immortality@perm | buffc 3 CheatImmortalityBuff<self,MirrorImageBuff<self,NPC_Immortality<self
+PASS step 30 [fizzle:27]: C combat-print {caster} -> ok: stealth no negl 0 bufft 3 CheatImmortalityBuff@perm,MirrorImageBuff@16361,NPC_Immortality@perm   buffc 3 CheatImmortalityBuff<self,MirrorImageBuff<self,NPC_Immortality<self
+PASS step 31 [fizzle:28]: C combat-notes -> ok: areas 0, bufft 0, buffc 0, stealth 0, negl 0   early leaves here 0
+PASS step 32 [fizzle:29]: H ability-add 2 3e4ab69ada402d145a5e0ad3ad4b8564 off -> ok: MirrorImage 3e4ab69ada402d145a5e0ad3ad4b8564 taken from Tartuccio on this copy; 1 buff(s) from it ended
+PASS step 33 [fizzle:30]: always C ability-add {caster} 3e4ab69ada402d145a5e0ad3ad4b8564 off -> ok: MirrorImage 3e4ab69ada402d145a5e0ad3ad4b8564 taken from Tartuccio on this copy
+PASS step 34 [fizzle:31]: H feature fizzlehost off -> ok: feature fizzlehost switched off
+PASS step 35 [fizzle:32]: always C feature fizzlehost off -> ok: feature fizzlehost switched off
+PASS step 36 [fizzle:33]: H cleanup -> ok: killed 0; no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start
+PASS step 41 [area-follow:0]: H feature areafollow on -> ok: feature areafollow switched on
+PASS step 42 [area-follow:1]: C feature areafollow on -> ok: feature areafollow switched on
+PASS step 43 [area-follow:2]: H feature areahost on -> ok: feature areahost switched on
+PASS step 44 [area-follow:3]: C feature areahost on -> ok: feature areahost switched on
+PASS step 45 [area-follow:4]: C feature savebuffhost on -> ok: feature savebuffhost switched on
+PASS step 46 [area-follow:5]: H pick caster 2|1|any owned H -> ok: {caster} = 2 (Tartuccio, controlled by Pef486276, H)
+PASS step 47 [area-follow:6]: H ability-add 2 134cb6d492269aa4f8662700ef57449f -> ok: Web 134cb6d492269aa4f8662700ef57449f is one of Tartuccio's abilities on this copy; ready yes; targets self/point
+PASS step 48 [area-follow:7]: C ability-add {caster} 134cb6d492269aa4f8662700ef57449f -> ok: Web 134cb6d492269aa4f8662700ef57449f is one of Tartuccio's abilities on this copy; ready yes; targets self/point
+PASS step 49 [area-follow:8]: H protect all -> ok: CheatImmortalityBuff put on 0 of 3 party member(s); protected 3 (este, Linzi, Tartuccio)
+PASS step 50 [area-follow:9]: H unpause -> ok: unpaused
+PASS step 52 [area-follow:11]: H spawn enemy near 2 dist 8 -> ok: spawned FirstKobold id fc7282af-a65f-40f8-9e41-5880e1c90d1b enemy=yes hp 18/18 cr 1 vendor-stock=0 loot=3 stack(s), 5.2 m from Tartuccio; clients were told (the game adds it to the area on its next unpaused tick)
+PASS step 54 [area-follow:13]: retry 20 C spawn-check -> ok: state here: here on this client, here on the host
+PASS step 55 [area-follow:14]: retry 20 H spawn-check -> ok: state here: here on the host, here on player 1
+PASS step 56 [area-follow:15]: H unpause -> ok: unpaused
+PASS step 57 [area-follow:16]: H ability-use 2 134cb6d492269aa4f8662700ef57449f at enemy -> ok: Tartuccio ordered to use Web at the ground under Kobold Sentinel, 5.2 m away
+PASS step 59 [area-follow:18]: H area-list -> ok: 0 area(s): none
+PASS step 60 [area-follow:19]: retry 20 C area-list expect-host -> ok: 0 area(s): none; as the host's
+PASS step 61 [area-follow:20]: H area-notes -> ok: switch on; sent 19 list(s)
+PASS step 62 [area-follow:21]: C area-notes -> ok: switch on; host lists 19, host areas 0, strays ended 0, missing seen 0, kept out 0, put in 0; looks shown 0
+SKIP step 63 [area-follow:22]: C area-stray -> skip: no live area here
+SKIP step 65 [area-follow:24]: C area-list -> not run: no live area here
+SKIP step 66 [area-follow:25]: retry 15 C area-list expect-host -> not run: no live area here
+SKIP step 67 [area-follow:26]: C area-notes expect-ended 1 -> not run: no live area here
+SKIP step 69 [area-follow:28]: retry 10 C area-list expect-host -> not run: no live area here
+SKIP step 70 [area-follow:29]: C area-end-local -> not run: no live area here
+SKIP step 72 [area-follow:31]: retry 15 C area-notes expect-missing 1 -> not run: no live area here
+SKIP step 73 [area-follow:32]: H area-list -> not run: no live area here
+SKIP step 74 [area-follow:33]: C area-list -> not run: no live area here
+SKIP step 75 [area-follow:34]: H pick killer 2|1|any owned H -> not run: no live area here
+SKIP step 76 [area-follow:35]: H kill-enemy {killer} if-any -> not run: no live area here
+SKIP step 78 [area-follow:37]: H unpause -> not run: no live area here
+SKIP step 79 [area-follow:38]: expect-instep 30 -> not run: no live area here
+PASS step 80 [area-follow:39]: H area-end-all -> ok: ended 0 area(s) here
+PASS step 81 [area-follow:40]: always C area-end-all -> ok: ended 0 area(s) here
+PASS step 82 [area-follow:41]: H ability-add 2 134cb6d492269aa4f8662700ef57449f off -> ok: Web 134cb6d492269aa4f8662700ef57449f taken from Tartuccio on this copy; 0 buff(s) from it ended
+PASS step 83 [area-follow:42]: always C ability-add {caster} 134cb6d492269aa4f8662700ef57449f off -> ok: Web 134cb6d492269aa4f8662700ef57449f taken from Tartuccio on this copy
+PASS step 84 [area-follow:43]: H feature areafollow off -> ok: feature areafollow switched off
+PASS step 85 [area-follow:44]: always C feature areafollow off -> ok: feature areafollow switched off
+PASS step 86 [area-follow:45]: H feature areahost off -> ok: feature areahost switched off
+PASS step 87 [area-follow:46]: always C feature areahost off -> ok: feature areahost switched off
+PASS step 88 [area-follow:47]: always C feature savebuffhost off -> ok: feature savebuffhost switched off
+PASS step 89 [area-follow:48]: H cleanup -> ok: killed 1 (Kobold Sentinel); fight ended; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 2.0 s for the deaths to be applied and sent
+METRICS run host minutes=1.65 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=3.63 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=34
+METRICS run client minutes=1.65 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=3.63 corr.combat=1.82 corr.hp=0.61 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=3.63 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.story:story.levels+story.party=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=10.90 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 storyfix.roster.applied=0.00 storyfix.roster.done=0.00 storyfix.roster.fallback=0.00 storyfix.roster.tried=0.00 storyfix.roster.unverified=0.00 rtt_ms=117
+METRICS scenario:fizzle host minutes=1.02 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=1.95 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=45
+METRICS scenario:fizzle client minutes=1.02 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=5.85 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=1.95 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.story:story.levels+story.party=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=10.73 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 storyfix.roster.applied=0.00 storyfix.roster.done=0.00 storyfix.roster.fallback=0.00 storyfix.roster.tried=0.00 storyfix.roster.unverified=0.00 rtt_ms=117
+METRICS scenario:area-follow host minutes=0.63 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=6.38 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=34
+METRICS scenario:area-follow client minutes=0.63 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=4.78 corr.hp=1.59 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=6.38 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.story:story.levels+story.party=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=11.16 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 storyfix.roster.applied=0.00 storyfix.roster.done=0.00 storyfix.roster.fallback=0.00 storyfix.roster.tried=0.00 storyfix.roster.unverified=0.00 rtt_ms=117
