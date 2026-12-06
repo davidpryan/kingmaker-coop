@@ -7,6 +7,15 @@ entries are in `docs/history/` (move entries there when this file passes about 2
 
 `O(...)` now starts `On = true` (`src/Session.cs`); 14 suites updated (11 assertions flipped to "on by default"; Crowd, Fuzz, Blackbox pin `snapdelta` off because they measure whole snapshots). `docs/generated/`, CONTEXT.md, HANDOFF.md, `docs/run-a.md` follow. Fake-game tests only; none of this ran in the game. Whole suite: see the commit.
 
+## 2026-12-06 — game-run summary script (`tools/gamerun.sh`)
+
+No game code changed. `tools/gamerun.sh summary|start|collect`: condenses a two-copy run's `result-<id>.txt` (and
+optionally both logs) into one screen: per-scenario verdict, FAIL steps with reasons, SKIP reasons, regressions via
+`tools/compare-results.py`, error-looking log lines; `collect` copies result and logs into `local/runs/<id>/`.
+Test: `tests/gamerun-test.sh` on fixtures in `tests/fixtures/gamerun/` (ok). The fixtures and the log patterns come
+from reading `src/TestBot.cs`, **not from a real run**: game run A's logs are the first check (log-line patterns and
+`start` are unverified). Not in `tools/test.sh`; the C# suite is untouched.
+
 ## 2026-12-06 — `dotnet build` fixed for macOS (csproj only; not run)
 
 `KingmakerCoop.csproj`: `tools/**` is no longer compiled into the mod (the replay tool and the UnityModManager stand-in

@@ -1,0 +1,3 @@
+run gr3 finished: 2 passed, 0 failed
+PASS step 1: wait 1 -> ok
+PASS step 2: check -> ok
