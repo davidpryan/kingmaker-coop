@@ -118,6 +118,8 @@ Other co-op mods for single-player games report the same few causes for most of 
    - Game somewhere else: add `-p:KingmakerDir="/path/to/Pathfinder Kingmaker"`.
    - If the build says the game files were not found: find `Assembly-CSharp.dll` inside the game folder and add
      `-p:Managed="/that/folder"`. On macOS it is in `Kingmaker.app/Contents/Resources/Data/Managed`.
+   - If the build cannot find `UnityModManager.dll` or `0Harmony12.dll` (it looks in `<Managed>/UnityModManager`): add
+     `-p:UmmDir="/folder/holding/both"`, or `-p:UmmDll=...` and `-p:HarmonyDll=...` for the two files.
    - If the build cannot find the `Steamworks` namespace: add `-p:NoSteam=true` (direct IP still works).
    - No .NET SDK? `tools/build-mcs.sh "<Managed folder>" "<path to 0Harmony12.dll>" "<path to UnityModManager.dll>"` builds with Mono's `mcs`.
 4. Copy `bin/Release/net46/KingmakerCoop.dll` and `Info.json` into a `KingmakerCoop` folder inside the game's `Mods` folder.

@@ -3,6 +3,14 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-06 — `dotnet build` fixed for macOS (csproj only; not run)
+
+`KingmakerCoop.csproj`: `tools/**` is no longer compiled into the mod (the replay tool and the UnityModManager stand-in
+broke the build); `UnityEngine.ImageConversionModule` is referenced (used by `GameBridge.Portraits.cs`); the
+UnityModManager and Harmony paths come from `UmmDir` / `UmmDll` / `HarmonyDll` (default `<Managed>/UnityModManager`, so
+Windows and the usual layout are unchanged). `tools/build-mcs.sh` untouched. NOT run: no dotnet or game in the cloud, so
+this needs one `dotnet build -c Release` on the Mac. The game-free suite is unaffected (it does not read the csproj).
+
 ## 2026-12-06 — usage-efficient workflow: context maps, game summary, quiet and filtered tests, plan
 
 No game code changed. Added `CONTEXT.md` (the one page to read first; AGENTS.md's reading order now starts with it),
