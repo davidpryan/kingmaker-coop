@@ -256,9 +256,10 @@ def features():
         return None
     out = [HEADER, "# Feature switches\n\n",
            "Every switch in the `FeatureSwitches` lists (`src/Session.cs`), in list order: `F(...)` entries are on by\n",
-           "default, `O(...)` entries are opt-in. \"both copies\" = `.MustMatch()` (join is refused when they differ).\n",
+           "default, `O(...)` entries are the former opt-ins: also on by default since 2026-12-06 (owner's decision; most never\n",
+           "ran in the game), but safe mode and `OptIn` still treat them separately. \"both copies\" = `.MustMatch()` (join is refused when they differ).\n",
            "\"where\" says which copy the switch acts on. Which hooks a switch owns: `docs/generated/game-members.md`.\n\n",
-           "%d switches: %d on by default, %d opt-in, %d must match on both copies.\n\n"
+           "%d switches: %d plain, %d former opt-in (all on by default now), %d must match on both copies.\n\n"
            % (len(rows), sum(1 for r in rows if not r[2]), sum(1 for r in rows if r[2]), sum(1 for r in rows if r[3])),
            "| switch | opt-in | both copies | where | title | what it does |\n|---|---|---|---|---|---|\n"]
     for name, const, optin, must, where, title, desc in rows:

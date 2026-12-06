@@ -64,6 +64,12 @@ static class BlackboxTest
 
     public static int Run()
     {
+        // 2026-12-06: every opt-in is on by default now; this suite measures whole snapshots, so it pins snapdelta off (SnapdeltaTest covers the delta path)
+        FeatureSwitches.Set(FeatureSwitches.SnapDelta, false);
+        try { return RunPinned(); } finally { FeatureSwitches.Set(FeatureSwitches.SnapDelta, true); }
+    }
+    static int RunPinned()
+    {
         string oldFolder = Blackbox.Folder; long seg = Blackbox.SegmentBytes, cap = Blackbox.SessionBytes; int keep = Blackbox.KeepSessions, maxPayload = Blackbox.MaxPayloadBytes;
         Func<double> oldTime = Blackbox.TimeSource; var oldExtra = Blackbox.ExtraHeader;
         try

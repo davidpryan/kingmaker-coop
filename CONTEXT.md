@@ -12,7 +12,7 @@ Keep this page under about 200 lines and true; change it in the same commit as w
   orders are relayed. A joined copy skips its own outcomes (damage, rolls, AI, travel, kingdom day, ...) and is
   corrected towards the host's snapshots, story keys and decisions; when story state differs it loads the host's save.
 - Transport: Steam lobby + P2P (real), TCP on localhost/LAN (tests, the bot's two copies on one Mac).
-- Behaviour is cut into ~120 **feature switches** (`docs/generated/features.md`); new risky ones start opt-in.
+- Behaviour is cut into ~120 **feature switches** (`docs/generated/features.md`); the former opt-ins are on by default since 2026-12-06 (owner's call, most never run in the game; a failing one is switched off in `switches.txt`).
 - Tested three ways: the game-free suite against a fake game (~5300 checks), mutation twins and a sync fuzzer, and an
   **in-game test bot** that drives two copies on one Mac from scripts (`tests/scenarios/*.txt`).
 - Seen working only on one Mac with two copies, plus one early two-computer session. Fake-game passes are not runs
