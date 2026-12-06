@@ -338,6 +338,9 @@ static class BotTest
         // ---- rules
         Check(Botcleanup.Killed("ok: killed 2 (A, B); fight ended (game is paused)") == 2 && Botcleanup.Killed("ok: killed 0; no fight") == 0
             && Botcleanup.Killed("fail: still loading") == 0 && Botcleanup.Killed(null) == 0, "#450: the number of kills is read from the game's answer");
+        Check(Botcleanup.Killed("ok: killed 0, 17 killed earlier still waiting for the game to apply the death; no fight") == 17
+            && Botcleanup.Killed("ok: killed 2 (A, B), 1 already gone, 3 killed earlier still waiting for the game to apply the death; fight ended") == 5,
+            "run A: a cleanup also waits for earlier kills whose death the game has not applied");
         Check(Botcleanup.Waiting("ok: 3 of 4 deaths not applied yet") == 3 && Botcleanup.Waiting("ok: did bot-cleanup-waiting") == 0 && Botcleanup.Waiting("fail: x") == 0,
             "#450: deaths not applied yet; an older game build that does not know the question counts as none");
         bool failed;
@@ -390,6 +393,43 @@ static class BotTest
             Check(r.Any(l => l.StartsWith("PASS") && l.Contains("H cleanup fight -> ok: killed 0; no fight") && !l.Contains("unpaused")), "#450: a cleanup that killed nothing answers at once");
         }
         finally { TestBot.ScenarioSettleSeconds = keep; s1.Stop(); s2.Stop(); }
+
+        // ---- run A on 0.9.4 (crowd-delta): a game that was running when the cleanup killed, and pauses itself during
+        // the settle, is unpaused again; a settle that runs out names its last look.
+        folder = TestTemp.New("bot450b");
+        auto = Path.Combine(folder, "autotest");
+        Directory.CreateDirectory(Path.Combine(auto, "scenarios"));
+        File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
+        File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
+        g1 = new FakeGame("bot450b-1"); g2 = new FakeGame("bot450b-2");
+        int looks = 0; var pausedAtLook = new List<bool>();
+        g1.BotAnswer = w =>
+        {
+            if (w[0] == "bot-cleanup") return "ok: killed 2 (A, B); fight ended";
+            if (w[0] != "bot-cleanup-waiting") return null;
+            pausedAtLook.Add(g1.Paused);
+            looks++;
+            if (looks == 2) g1.Paused = true;   // an auto-pause during the settle
+            return "ok: 2 of 2 deaths not applied yet" + (g1.Paused ? " (paused)" : "");
+        };
+        s1 = new Session(g1); s2 = new Session(g2);
+        s1.AutoSendSaves = false; s2.AutoSendSaves = false;
+        b1 = new TestBot(folder, null, s1, g1, 101);
+        b2 = new TestBot(folder, null, s2, g2, 202);
+        keep = TestBot.ScenarioSettleSeconds; TestBot.ScenarioSettleSeconds = 1;
+        double keepMax = Botcleanup.SettleMaxSeconds; Botcleanup.SettleMaxSeconds = 4;
+        try
+        {
+            File.WriteAllText(Path.Combine(auto, "run.txt"), "p450b\nH cleanup fight\n");
+            for (double t = 0; t < 200 && result("p450b").Length == 0; t += 0.25) { s2.Update(0.25f); s1.Update(0.25f); b2.Tick(0.25f); b1.Tick(0.25f); TW.Nap(2); }
+            string[] r = result("p450b");
+            string all = string.Join(" | ", r);
+            Check(pausedAtLook.Count >= 3 && pausedAtLook[1] == false && pausedAtLook.Skip(2).Any(p => !p) && !g1.Paused,
+                "run A: a game that pauses itself while a cleanup waits for its deaths is unpaused again, and left running as it was (" + string.Join(",", pausedAtLook.Select(p => p ? "P" : "r").ToArray()) + ")");
+            Check(r.Any(l => l.StartsWith("FAIL") && l.Contains("deaths still not applied") && l.Contains("last look: ok: 2 of 2") && l.Contains("unpaused 1 time(s) meanwhile")),
+                "run A: a settle that runs out names its last look and how often it unpaused (" + all + ")");
+        }
+        finally { TestBot.ScenarioSettleSeconds = keep; Botcleanup.SettleMaxSeconds = keepMax; s1.Stop(); s2.Stop(); }
     }
 
     /// <summary>

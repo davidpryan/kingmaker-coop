@@ -720,7 +720,7 @@ namespace KingmakerCoop
             return "";
         }
 
-        sealed class CleanupWait { public int Step; public string Answer; public float Since; public bool WasPaused; }
+        sealed class CleanupWait { public int Step; public string Answer; public float Since; public bool WasPaused; public int Unpaused; }
         /// <summary>#450: the game's pause, through the session's game interface (false and unchanged when it has none).</summary>
         bool GamePaused
         {
@@ -740,10 +740,13 @@ namespace KingmakerCoop
             string note = Botcleanup.Settle(_clock - _settle.Since, Botcleanup.Waiting(waitingAnswer), _settle.WasPaused, out failed);
             if (note == null)
             {
-                if (_settle.WasPaused && GamePaused) GamePaused = false;   // paused again meanwhile: the deaths still need a tick
+                // Paused meanwhile (an auto-pause, a relayed pause): the deaths still need a tick. Run A on 0.9.4: this
+                // was done only when the game was paused at the cleanup's start, and 17 deaths waited 15 s for nothing.
+                if (GamePaused) { GamePaused = false; _settle.Unpaused++; }
                 _stepHeld = true;
                 return "";
             }
+            if (failed) note += " (last look: " + (waitingAnswer ?? "no answer") + (_settle.Unpaused > 0 ? "; unpaused " + _settle.Unpaused + " time(s) meanwhile" : "") + ")";
             if (_settle.WasPaused) GamePaused = true;
             string answer = Botcleanup.WithSettle(_settle.Answer, note, failed);
             _settle = null;

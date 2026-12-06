@@ -86,12 +86,17 @@ namespace KingmakerCoop
         /// <summary>The most it waits for the host's game to apply the deaths; past it the cleanup fails and says how many are left.</summary>
         public static double SettleMaxSeconds = 15.0;
 
-        /// <summary>How many units the game part of a cleanup killed ("ok: killed N ..."); 0 when none or not said.</summary>
+        /// <summary>How many deaths a cleanup waits for: the units the game part killed ("ok: killed N ...") plus earlier
+        /// kills whose death the game has not applied yet (", M killed earlier still waiting", run A on 0.9.4); 0 when
+        /// none or not said.</summary>
         public static int Killed(string game)
         {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
             var m = System.Text.RegularExpressions.Regex.Match(game ?? "", @"^ok: killed (\d+)");
-            int n;
-            return m.Success && int.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n) ? n : 0;
+            int n, e;
+            if (!m.Success || !int.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Integer, inv, out n)) return 0;
+            var m2 = System.Text.RegularExpressions.Regex.Match(game, @", (\d+) killed earlier still waiting");
+            return n + (m2.Success && int.TryParse(m2.Groups[1].Value, System.Globalization.NumberStyles.Integer, inv, out e) ? e : 0);
         }
 
         /// <summary>The deaths the game has not applied yet, from "bot-cleanup-waiting" ("ok: N"); 0 for any other answer
