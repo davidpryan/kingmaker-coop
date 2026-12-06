@@ -65,6 +65,13 @@ namespace KingmakerCoop
             return sum.Value;
         }
 
+        /// <summary>Folds one item state (place, blueprint, state text such as "c=2;id=1") into an item signature. No
+        /// allocation. The host's itemstate watcher uses it to see whether its list changed without building the list.</summary>
+        public static void AddItemState(ref Sigsum sum, string place, string guid, string state)
+        {
+            sum.Add(Mix(Text(place)) + Text(guid), Text(state));
+        }
+
         /// <summary>SplitMix64's finaliser: every input bit moves about half of the output bits.</summary>
         public static ulong Mix(ulong z)
         {
