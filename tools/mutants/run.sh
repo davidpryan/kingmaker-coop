@@ -39,15 +39,18 @@ while [ $# -gt 0 ]; do
 done
 
 # The test build's files (tools/test-files.sh, as tools/test.sh builds them), so the twin build always matches the real suite.
-mapfile -t FILES < <(tools/test-files.sh)
+FILES=()
+while IFS= read -r __l; do FILES+=("$__l"); done < <(tools/test-files.sh)
 [ ${#FILES[@]} -gt 0 ] || { echo "mutants: tools/test-files.sh listed no files" >&2; exit 2; }
 
 if [ -z "$SCAN" ]; then SCANFILES=(); for f in "${FILES[@]}"; do case "$f" in src/*) SCANFILES+=("$f");; esac; done
 else SCANFILES=($SCAN); fi
 
 # Twins: run-time ones are Mut.On("name") calls; compile-time ones are "#if MUT_name" blocks.
-mapfile -t RT < <(grep -ho 'Mut\.On("[A-Za-z0-9_]*")' "${SCANFILES[@]}" 2>/dev/null | sed 's/Mut\.On("\(.*\)")/\1/' | awk '!s[$0]++')
-mapfile -t CT < <(grep -hoE '^[[:space:]]*#(el)?if[[:space:]]+.*\bMUT_[A-Za-z0-9_]+' "${SCANFILES[@]}" 2>/dev/null | grep -oE '\bMUT_[A-Za-z0-9_]+' | sed 's/^MUT_//' | awk '!s[$0]++')
+RT=()
+while IFS= read -r __l; do RT+=("$__l"); done < <(grep -ho 'Mut\.On("[A-Za-z0-9_]*")' "${SCANFILES[@]}" 2>/dev/null | sed 's/Mut\.On("\(.*\)")/\1/' | awk '!s[$0]++')
+CT=()
+while IFS= read -r __l; do CT+=("$__l"); done < <(grep -hoE '^[[:space:]]*#(el)?if[[:space:]]+.*\bMUT_[A-Za-z0-9_]+' "${SCANFILES[@]}" 2>/dev/null | grep -oE '\bMUT_[A-Za-z0-9_]+' | sed 's/^MUT_//' | awk '!s[$0]++')
 # A name used both ways counts once, as compile-time.
 RT2=(); for n in "${RT[@]}"; do skip=0; for c in "${CT[@]}"; do [ "$n" = "$c" ] && skip=1; done; [ $skip = 0 ] && RT2+=("$n"); done; RT=("${RT2[@]}")
 

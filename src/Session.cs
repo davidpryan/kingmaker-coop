@@ -1848,7 +1848,7 @@ namespace KingmakerCoop
                 }
                 else
                 {
-                    RequestHandoff(player.Name + " joined");
+                    RequestHandoff(player.Name + " joined", player.Id);
                     _newcomerWaiting = true;
                     _joining.Add(player.Id);
                     _game.Log(player.Name + " joined");
@@ -1973,7 +1973,7 @@ namespace KingmakerCoop
 #endif
                     if (m.Text != FreshSaveAsk && TrySendReadySave(player.Name, player.Id, "asked for a save")) break;
                     if (m.Text == FreshSaveAsk) _game.Log("Co-op: " + player.Name + " asked for a freshly made save (not the one kept ready)");
-                    RequestHandoff(player.Name + " asked to resync");
+                    RequestHandoff(player.Name + " asked to resync", player.Id);
                     if (m.Urgent) { _newcomerWaiting = true; _needSave.Add(player.Id); }   // cannot play on: an existing save of this session beats waiting for a fight to end
                     break;
                 }
@@ -4515,14 +4515,22 @@ namespace KingmakerCoop
         }
         double _handoffRefusedSince = -1;
 
-        public void RequestHandoff(string reason)
+        /// <summary>Host: who a save that is due but not yet started is for. A player id is added when only that player's
+        /// join or resync asked for it; any other request (travel, a story change, ...) sets _handoffForAll. When the
+        /// last player named leaves before the save starts and nothing else asked for it, the request is cancelled
+        /// (DropPlayer): the others are in step and would otherwise load a save made for nobody.</summary>
+        readonly HashSet<int> _handoffFor = new HashSet<int>();
+        bool _handoffForAll;
+
+        public void RequestHandoff(string reason, int forPlayer = 0)
         {
             _blockLogged = false;
             if (Mode != SessionMode.Host || !AutoSendSaves || _connToPlayer.Count == 0) return;
             if (_turnEnd != TurnEndStep.Idle) return;   // #396: the hand-over save is the last one
             _handoffReason = reason;
             if (_handoff == Handoff.Saving) return;
-            if (_handoff == Handoff.Idle) _handoffRefusedSince = -1;   // #233: a fresh request, not yet refused
+            if (_handoff == Handoff.Idle) { _handoffRefusedSince = -1; _handoffFor.Clear(); _handoffForAll = false; }   // #233: a fresh request, not yet refused
+            if (forPlayer > 0) _handoffFor.Add(forPlayer); else _handoffForAll = true;
             _handoff = Handoff.Settling;
             _handoffTimer = 0;
         }
@@ -5937,6 +5945,12 @@ namespace KingmakerCoop
             }
             PlayerInfo heir = identity != null && everHeard ? SameCopyBackAlready(identity, lastHeard) : null;
             _awaitingReady.Remove(gone.Id);   // do not hold the next save for someone who is not there
+            if (_handoff == Handoff.Settling && !_handoffForAll && !_travelDue && _handoffFor.Remove(gone.Id) && _handoffFor.Count == 0 && _saveQueue.Count == 0)
+            {
+                // the save was due only for this player's join or resync and has not started: nobody is waiting for it
+                _handoff = Handoff.Idle; _newcomerWaiting = false; _blockedFor = 0; _handoffRefusedSince = -1; _blockLogged = false;
+                _game.Log("Co-op: " + gone.Name + " left before the save due for them was made; no save is made");
+            }
             _needSave.Remove(gone.Id);
             _joining.Remove(gone.Id); _reportedPhase.Remove(gone.Id); _playerArea.Remove(gone.Id); _saveDelivered.Remove(gone.Id);
             _sendWatch.Remove(gone.Id); _sendSentAt.Remove(gone.Id); _sendStartFor.Remove(gone.Id);
