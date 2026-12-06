@@ -568,7 +568,7 @@ namespace KingmakerCoop
             }
             else if (w[0] == "missing-scenario")
             {
-                Record(false, "no scenario file named '" + (w.Length > 1 ? w[1] : "") + ".txt' in " + string.Join(" or ", ScenarioFolders().ToArray()));
+                Record(false, "no scenario named '" + (w.Length > 1 ? w[1] : "") + "' built into the mod, and no file '" + (w.Length > 1 ? w[1] : "") + ".txt' in " + string.Join(" or ", ScenarioFolders().ToArray()));
                 _step++;
             }
             else if (w[0] == "expect-same")
@@ -1209,6 +1209,62 @@ namespace KingmakerCoop
             return new List<string> { Path.Combine(_folder, "scenarios"), Path.Combine(_modFolder, "scenarios") };
         }
 
+        /// <summary>
+        /// The run A deploy gap (0.9.4): scenario files were copied to the test copies by hand, so five were missing and
+        /// any copy could be older than the build. tools/build-mcs.sh now builds every tests/scenarios/*.txt into the DLL
+        /// (resource "KingmakerCoop.scenarios.&lt;name&gt;.txt"). The built-in file wins; a file in a scenarios folder is
+        /// used only for a name the DLL does not carry (a scenario tried out locally: give it a new name). A folder copy
+        /// that differs from the built-in one is logged once and not used.
+        /// </summary>
+        public static Func<string, string[]> BuiltInScenario = ReadBuiltInScenario;
+
+        public const string ScenarioResourcePrefix = "KingmakerCoop.scenarios.";
+
+        static string[] ReadBuiltInScenario(string name)
+        {
+            try
+            {
+                using (Stream s = typeof(TestBot).Assembly.GetManifestResourceStream(ScenarioResourcePrefix + name + ".txt"))
+                {
+                    if (s == null) return null;
+                    using (var r = new StreamReader(s)) return SplitLines(r.ReadToEnd());
+                }
+            }
+            catch (Exception) { return null; }
+        }
+
+        internal static string[] SplitLines(string text)
+        {
+            string[] lines = (text ?? "").Replace("\r\n", "\n").Split('\n');
+            return lines.Length > 0 && lines[lines.Length - 1].Length == 0 ? lines.Take(lines.Length - 1).ToArray() : lines;
+        }
+
+        readonly HashSet<string> _scenarioCopyNoted = new HashSet<string>();
+
+        /// <summary>A scenario's lines: the one built into the DLL, else the first folder copy; null if neither exists.</summary>
+        string[] ScenarioText(string name)
+        {
+            string[] builtIn = null;
+            try { builtIn = BuiltInScenario != null ? BuiltInScenario(name) : null; } catch (Exception) { }
+            string file = ScenarioFolders().Select(f => Path.Combine(f, name + ".txt")).FirstOrDefault(File.Exists);
+            string[] copy = null;
+            if (file != null) try { copy = File.ReadAllLines(file); } catch (Exception) { }
+            bool differs;
+            string[] text = PickScenario(builtIn, copy, out differs);
+            if (differs && _scenarioCopyNoted.Add(name))
+                _game.Log("BOT scenario " + name + ": the copy in " + Path.GetDirectoryName(file) + " differs from the one built into the mod; the built-in one runs");
+            return text;
+        }
+
+        /// <summary>The built-in lines win; a folder copy is used only when nothing is built in. differs: a folder copy
+        /// exists beside a built-in one and is not the same text (trailing spaces and line ends ignored).</summary>
+        public static string[] PickScenario(string[] builtIn, string[] copy, out bool differs)
+        {
+            differs = builtIn != null && copy != null
+                && !builtIn.Select(l => l.TrimEnd()).SequenceEqual(SplitLines(string.Join("\n", copy)).Select(l => l.TrimEnd()));
+            return builtIn ?? copy;
+        }
+
         string ScenarioOf(int step) { return step >= 0 && step < _lineScenario.Count ? _lineScenario[step] : _lineScenario.Count > 0 ? _lineScenario[_lineScenario.Count - 1] : "main"; }
 
         /// <summary>Turns run.txt's lines into the script: "include x" and "scenarios: x,y" pull in scenario files.</summary>
@@ -1247,10 +1303,8 @@ namespace KingmakerCoop
             if (_script.Count > 0) Add("wait " + ScenarioSettleSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture), _lineScenario[_lineScenario.Count - 1], -1);
             Add("scenario " + name, name, -1);
             if (depth == 0) Add("fresh-counters " + name, name, -1);   // #190: scenarios named in run.txt do not inherit counters
-            string file = name.IndexOfAny(new[] { '/', '\\' }) >= 0 || depth > 3 ? null
-                : ScenarioFolders().Select(f => Path.Combine(f, name + ".txt")).FirstOrDefault(File.Exists);
-            if (file == null) { Add("missing-scenario " + name, name, 0); return; }
-            string[] text = File.ReadAllLines(file);
+            string[] text = name.IndexOfAny(new[] { '/', '\\' }) >= 0 || depth > 3 ? null : ScenarioText(name);
+            if (text == null) { Add("missing-scenario " + name, name, 0); return; }
             if (depth == 0) Add("mode-check " + name + " " + StartModesOf(text), name, -1);   // #279: both copies in the mode the scenario starts in
             Expand(text, name, depth + 1);
         }

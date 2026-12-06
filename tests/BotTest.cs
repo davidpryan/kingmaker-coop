@@ -543,6 +543,13 @@ static class BotTest
     };
 
     /// <summary>Issue #54: the "# needs:" and "# features:" lines of the real scenario files, and which switches no scenario covers.</summary>
+    static string RepoRoot()
+    {
+        string dir = Directory.GetCurrentDirectory();
+        for (int i = 0; i < 4 && dir != null; i++) { if (Directory.Exists(Path.Combine(dir, "tests/scenarios")) && File.Exists(Path.Combine(dir, "src/TestBot.cs"))) return dir; dir = Path.GetDirectoryName(dir); }
+        return Directory.GetCurrentDirectory();
+    }
+
     static void ScenarioHeaders()
     {
         string dir = Directory.GetCurrentDirectory(), repo = null;
@@ -781,7 +788,16 @@ static class BotTest
             Check(r.Contains("SCENARIO alpha: 3 passed, 0 failed") && r.Contains("SCENARIO beta: 6 passed, 1 failed") && r.Contains("SCENARIO nosuch: 0 passed, 1 failed"), "the combined result names each scenario's count (" + string.Join(" | ", r.Where(l => l.StartsWith("SCENARIO")).ToArray()) + ")");
             Check(r.Any(l => l.StartsWith("PASS") && l.Contains("[beta:") && l.Contains("expect-same did 2") && l.Contains("host 'stock 0', client 'stock 0'"))
                 && r.Any(l => l.StartsWith("FAIL") && l.Contains("expect-same move 3") && l.Contains("host '0 1 0', client '0 2 0'")), "expect-same compares the host's and the client's newest results");
-            Check(r.Any(l => l.StartsWith("FAIL") && l.Contains("[nosuch:") && l.Contains("no scenario file named 'nosuch.txt'")), "a missing scenario file is a failed step");
+            Check(r.Any(l => l.StartsWith("FAIL") && l.Contains("[nosuch:") && l.Contains("no scenario named 'nosuch' built into the mod, and no file 'nosuch.txt'")), "a missing scenario file is a failed step");
+            bool differs;
+            Check(TestBot.PickScenario(new[] { "a", "b" }, new[] { "old" }, out differs).SequenceEqual(new[] { "a", "b" }) && differs
+                && TestBot.PickScenario(null, new[] { "local" }, out differs).SequenceEqual(new[] { "local" }) && !differs
+                && TestBot.PickScenario(new[] { "a", "b" }, new[] { "a ", "b", "" }, out differs) != null && !differs
+                && TestBot.PickScenario(null, null, out differs) == null && TestBot.BuiltInScenario("alpha") == null,
+                "run A deploy gap: a scenario built into the DLL wins over a folder copy, which is used only for a name not built in; a differing copy is noted (test.exe carries no scenarios)");
+            string build = File.ReadAllText(Path.Combine(RepoRoot(), "tools/build-mcs.sh"));
+            string proj = File.ReadAllText(Path.Combine(RepoRoot(), "KingmakerCoop.csproj"));
+            Check(build.Contains("tests/scenarios/") && build.Contains(TestBot.ScenarioResourcePrefix) && proj.Contains("tests/scenarios/*.txt") && proj.Contains(TestBot.ScenarioResourcePrefix), "tools/build-mcs.sh and KingmakerCoop.csproj build every tests/scenarios/*.txt into the DLL under " + TestBot.ScenarioResourcePrefix);
             Check(g2.BotDid.Concat(g1.BotDid).Count(x => x == "bump") == 1 && !g1.BotDid.Contains("scenario alpha") && !g2.BotDid.Any(x => x.StartsWith("wait") || x.StartsWith("scenario")), "scenario markers and settle waits are not sent to the game as actions");
             Check(g1.BotFresh.SequenceEqual(new[] { "alpha", "beta", "nosuch" }) && g2.BotFresh.SequenceEqual(new[] { "alpha", "beta", "nosuch" }) && !r.Any(l => l.Contains("fresh-counters")),
                 "#190: before each scenario named in run.txt both copies are told to start their counters anew, and that is not a step (host " + string.Join(",", g1.BotFresh.ToArray()) + "; client " + string.Join(",", g2.BotFresh.ToArray()) + ")");
