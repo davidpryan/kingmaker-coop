@@ -1,9 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Build on Windows or macOS:   dotnet build -c Release
        Game installed somewhere else:  dotnet build -c Release -p:KingmakerDir="/path/to/Pathfinder Kingmaker"
-       Or point straight at the folder that holds Assembly-CSharp.dll:  -p:Managed="/path/to/Managed" -->
+       Or point straight at the folder that holds Assembly-CSharp.dll:  -p:Managed="/path/to/Managed"
+       Unity Mod Manager and Harmony are looked for in $(Managed)/UnityModManager. If they are elsewhere (on a Mac
+       they often are), pass the folder that holds UnityModManager.dll and 0Harmony12.dll:  -p:UmmDir="/path/to/folder"
+       or the two files:  -p:UmmDll="/path/UnityModManager.dll" -p:HarmonyDll="/path/0Harmony12.dll" -->
   <PropertyGroup>
-    <TargetFramework>net46</TargetFramework>
+    <!-- net48, not net46: UnityModManager 0.33 depends on 0Harmony 2.x built for .NET 4.8, and the SDK refuses to resolve a reference whose dependency targets a newer framework (MSB3275, then CS0246). Compiled against reference assemblies only; the game runs it on its own Mono. -->
+    <TargetFramework>net48</TargetFramework>
     <AssemblyName>KingmakerCoop</AssemblyName>
     <RootNamespace>KingmakerCoop</RootNamespace>
     <LangVersion>6</LangVersion>
@@ -15,15 +19,20 @@
     <Managed Condition="'$(Managed)' == '' and '$(IsMac)' != 'true'">$(KingmakerDir)/Kingmaker_Data/Managed</Managed>
     <!-- macOS layout confirmed on a Steam install: Kingmaker.app/Contents/Resources/Data/Managed -->
     <Managed Condition="'$(Managed)' == '' and '$(IsMac)' == 'true'">$(KingmakerDir)/Kingmaker.app/Contents/Resources/Data/Managed</Managed>
+    <UmmDir Condition="'$(UmmDir)' == ''">$(Managed)/UnityModManager</UmmDir>
+    <UmmDll Condition="'$(UmmDll)' == ''">$(UmmDir)/UnityModManager.dll</UmmDll>
+    <HarmonyDll Condition="'$(HarmonyDll)' == ''">$(UmmDir)/0Harmony12.dll</HarmonyDll>
   </PropertyGroup>
   <Target Name="CheckGameFiles" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="!Exists('$(Managed)/Assembly-CSharp.dll')" Text="Game files not found at '$(Managed)'. Pass -p:Managed=&quot;the folder that contains Assembly-CSharp.dll&quot;." />
-    <Error Condition="!Exists('$(Managed)/UnityModManager/UnityModManager.dll')" Text="Unity Mod Manager is not installed into the game yet (no '$(Managed)/UnityModManager'). Install it first." />
+    <Error Condition="!Exists('$(HarmonyDll)')" Text="0Harmony12.dll not found at '$(HarmonyDll)'. Pass -p:UmmDir=... or -p:HarmonyDll=...." />
+    <Error Condition="!Exists('$(UmmDll)')" Text="UnityModManager.dll not found at '$(UmmDll)'. Install Unity Mod Manager into the game, or pass -p:UmmDir=&quot;folder with UnityModManager.dll and 0Harmony12.dll&quot; (or -p:UmmDll=...)." />
   </Target>
   <ItemGroup>
     <Compile Remove="tests/**" />
-    <Compile Remove="tools/hook-inventory/**" />
-    <Compile Remove="tools/coretypes/**" />
+    <!-- Everything under tools/ is built by its own script (replay, hook-inventory, coretypes, UnityModManagerRef.cs), never into the mod. -->
+    <Compile Remove="tools/**" />
+    <Compile Remove="bin/**;obj/**" />
     <!-- The game build check's hook list (made by tools/hook-inventory); read at load by GameBridge.HookcheckStart. -->
     <EmbeddedResource Include="hooks/hooks-*.txt" LogicalName="KingmakerCoop.hooks.txt" />
     <!-- The bot's scenarios travel inside the DLL, so no test copy can miss one or run an old one (src/TestBot.cs). -->
@@ -40,8 +49,9 @@
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(Managed)/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(Managed)/UnityEngine.IMGUIModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(Managed)/UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="UnityModManager"><HintPath>$(Managed)/UnityModManager/UnityModManager.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="0Harmony12"><HintPath>$(Managed)/UnityModManager/0Harmony12.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(Managed)/UnityEngine.ImageConversionModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityModManager"><HintPath>$(UmmDll)</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony12"><HintPath>$(HarmonyDll)</HintPath><Private>false</Private></Reference>
     <Reference Include="com.rlabrecque.steamworks.net" Condition="Exists('$(Managed)/com.rlabrecque.steamworks.net.dll')"><HintPath>$(Managed)/com.rlabrecque.steamworks.net.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Steamworks.NET" Condition="Exists('$(Managed)/Steamworks.NET.dll')"><HintPath>$(Managed)/Steamworks.NET.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>

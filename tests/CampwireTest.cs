@@ -218,6 +218,6 @@ static class CampwireTest {
     static void ScriptSwitch()
     {
         FeatureInfo f = FeatureSwitches.Find(FeatureSwitches.ScriptUnits);
-        Check(f != null && FeatureSwitches.ScriptUnits == "scriptunits" && f.OptIn && !f.On, "the switch 'scriptunits' exists and is opt-in (off by default)");
+        Check(f != null && FeatureSwitches.ScriptUnits == "scriptunits" && f.OptIn && f.On, "the switch 'scriptunits' exists and is opt-in (on by default)");
     }
 }

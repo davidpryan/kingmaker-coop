@@ -1,0 +1,5 @@
+12:00:01 Steam Cloud saving is off
+12:00:05 BOT run gr2 started as host (9 script lines)
+12:00:09 BOT FAIL step 3 [pit:3]: check pit -> fail: host 3 joined 2
+12:00:10 NullReferenceException: Object reference not set
+12:00:11 NullReferenceException: Object reference not set

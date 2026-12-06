@@ -45,9 +45,30 @@ result files, the log excerpts and the code. **None showed a co-op sync bug**: b
 Tests (cloud container, Mono from Ubuntu, installed with the owner's OK): named suites for each commit (BotTest,
 StoryfixTest, ClickfeelTest, MercaskTest, HostturnsTest, SoakTest), a stub type-check build of `src/Game` with
 `COOP_STUBS` for each game-side change, and the whole suite once on the final tree: 5365 ok, 1 failed (LoopbackTest's timing check "so does a rest", which passed in the run before and alone
-afterwards: 166 ok; the run before failed only FieldtripTest's count, fixed since). The real
+afterwards: 166 ok; the run before failed only FieldtripTest's count, fixed since). After merging main (every opt-in
+switch on by default, #521-#523): whole suite 5366 ok, 0 failed. The real
 build, coretypes and hook inventory were not run (they need the game's dlls); no hook changed. **Nothing here has run
 in the game**; every scenario named above needs a rerun.
+## 2026-12-06 — every opt-in switch on by default (owner's request)
+
+`O(...)` now starts `On = true` (`src/Session.cs`); 14 suites updated (11 assertions flipped to "on by default"; Crowd, Fuzz, Blackbox pin `snapdelta` off because they measure whole snapshots). `docs/generated/`, CONTEXT.md, HANDOFF.md, `docs/run-a.md` follow. Fake-game tests only; none of this ran in the game. Whole suite: see the commit.
+
+## 2026-12-06 — game-run summary script (`tools/gamerun.sh`)
+
+No game code changed. `tools/gamerun.sh summary|start|collect`: condenses a two-copy run's `result-<id>.txt` (and
+optionally both logs) into one screen: per-scenario verdict, FAIL steps with reasons, SKIP reasons, regressions via
+`tools/compare-results.py`, error-looking log lines; `collect` copies result and logs into `local/runs/<id>/`.
+Test: `tests/gamerun-test.sh` on fixtures in `tests/fixtures/gamerun/` (ok). The fixtures and the log patterns come
+from reading `src/TestBot.cs`, **not from a real run**: game run A's logs are the first check (log-line patterns and
+`start` are unverified). Not in `tools/test.sh`; the C# suite is untouched.
+
+## 2026-12-06 — `dotnet build` fixed for macOS (csproj only; not run)
+
+`KingmakerCoop.csproj`: `tools/**` is no longer compiled into the mod (the replay tool and the UnityModManager stand-in
+broke the build); `UnityEngine.ImageConversionModule` is referenced (used by `GameBridge.Portraits.cs`); the
+UnityModManager and Harmony paths come from `UmmDir` / `UmmDll` / `HarmonyDll` (default `<Managed>/UnityModManager`, so
+Windows and the usual layout are unchanged). `tools/build-mcs.sh` untouched. NOT run: no dotnet or game in the cloud, so
+this needs one `dotnet build -c Release` on the Mac. Mac run of the first version (PR comment): 55 errors, UnityModManager 0.33 depends on 0Harmony 2.3.6 built for net48, so a net46 target could not resolve it (MSB3275). Fixed by targeting net48 (output now `bin/Release/net48/`); still unrun. The game-free suite is unaffected (it does not read the csproj).
 
 ## 2026-12-06 — usage-efficient workflow: context maps, game summary, quiet and filtered tests, plan
 
