@@ -5,6 +5,7 @@ using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.GameModes;
 using Kingmaker.Blueprints;
+using Kingmaker.Designers;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.Utility;
 using UnityEngine;
@@ -24,6 +25,11 @@ namespace KingmakerCoop
     //   summon-make <member> [<unit blueprint|enemy|guid>] [rounds <n>]   host: RuleSummonUnit from the member, IsDirectlyControllable
     //                                  set by the bot (the real spells' flag was not read), 4 m in front of them; default blueprint
     //                                  "enemy" (the game's own test unit, always there), default 100 rounds. "cleanup" kills it.
+    //   summon-side <member>           run F: the summon takes its summoner's faction on this copy (the test enemy is a mob, and
+    //                                  a mob is not directly controllable); run on both copies, retry on the joined one
+    //   summon-kill <member>            host: kills the summon (as kill-enemy does)
+    //   summon-lists <member>           "lists ctl<N>-all<M>" (sizes of Player.ControllableCharacters and AllCharacters here) and
+    //                                  where the summon is (in the lists, dead, gone); for "expect-same lists"
     //   summon-check <member> [mark] [owner mine|host|player] [moved <m>]   this copy has the summon (fails while it is missing);
     //                                  mark: remember where it stands now; owner: Session.OwnerOf and AuthorityOf answer that; with moved: it is at least <m> metres
     //                                  from where "mark" or the last summon-move found it
@@ -42,7 +48,7 @@ namespace KingmakerCoop
 
         string BotsummonAction(string[] w, Session session)
         {
-            if (w.Length == 0 || (w[0] != "summon-make" && w[0] != "summon-check" && w[0] != "summon-move" && w[0] != "summon-last-order")) return null;
+            if (w.Length == 0 || (w[0] != "summon-make" && w[0] != "summon-side" && w[0] != "summon-kill" && w[0] != "summon-lists" && w[0] != "summon-check" && w[0] != "summon-move" && w[0] != "summon-last-order")) return null;
             if (!InGame) return "fail: not in a game";
             if (session == null || session.Mode == SessionMode.Offline) return "fail: no session";
             if (w.Length < 2) return "fail: " + w[0] + " needs a party member";
@@ -51,6 +57,9 @@ namespace KingmakerCoop
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             if (w[0] == "summon-make") return BotsummonMake(w, session, member);
 
+            if (w[0] == "summon-side") return BotsummonSide(member);
+            if (w[0] == "summon-lists") return BotsummonLists(member);
+            if (w[0] == "summon-kill") return BotsummonKill(member);
             UnitEntityData summon = BotsummonFind(member);
             if (summon == null) return "fail: " + member.CharacterName + " has no controllable summon on this copy";
             string where = summon.CharacterName + " (" + summon.UniqueId + ") at " + summon.Position.x.ToString("0.0", inv) + "," + summon.Position.z.ToString("0.0", inv);
@@ -122,11 +131,62 @@ namespace KingmakerCoop
             catch (Exception ex) { return "fail: the game could not make the summon " + bp.name + ": " + ex.Message; }
             UnitEntityData made = rule.SummonedUnit;
             if (made == null) return "fail: the game made no unit for the summon " + bp.name;
+            if (made.Descriptor.Faction != member.Descriptor.Faction) made.Descriptor.SwitchFactions(member.Descriptor.Faction, true);   // run F: see BotsummonSide
             BotcleanupSpawned(made);   // #427: "cleanup" kills it if still alive
             Log("Co-op: test bot: " + member.CharacterName + " summoned " + bp.name + " as " + made.UniqueId + " (controllable " + (made.IsDirectlyControllable ? "yes" : "NO") + ")");
             return "ok: " + member.CharacterName + " summoned " + bp.name + " id " + made.UniqueId + ", controllable " + (made.IsDirectlyControllable ? "yes" : "no")
                 + ", summoner seen by the mod " + (OrderoriginSummonerOfUnit(made) == member ? "yes" : "NO") + "; the joined copy makes it from the host's message"
                 + (Game.Instance.IsPaused ? " (the game is paused: the unit enters when it is unpaused)" : "");
+        }
+
+        /// <summary>
+        /// Run F: the test enemy stays in the mobs' faction, and IsDirectlyControllable is false for a unit of a faction the
+        /// player does not control, so the bot's summon was "controllable no" whatever the rule was told. A real summon
+        /// blueprint is made on the player's side. Here the summon takes its summoner's faction, on this copy.
+        /// </summary>
+        string BotsummonSide(UnitEntityData member)
+        {
+            UnitEntityData summon = BotsummonFindAny(member);
+            if (summon == null) return "fail: " + member.CharacterName + " has no summon on this copy yet";
+            if (summon.Descriptor.Faction != member.Descriptor.Faction) summon.Descriptor.SwitchFactions(member.Descriptor.Faction, true);
+            bool seen = OrderoriginSummonerOfUnit(summon) == member;
+            return (seen ? "ok: " : "fail: ") + summon.CharacterName + " (" + summon.UniqueId + ") is on " + member.CharacterName + "'s side, controllable " + (summon.IsDirectlyControllable ? "yes" : "no")
+                + ", summoner seen by the mod " + (seen ? "yes" : "no");
+        }
+
+        /// <summary>
+        /// Run F, dialog-check-decide: the host kept a dead summon in Player.ControllableCharacters and AllCharacters (so
+        /// story.party/roster/levels differed) while the joined copy had dropped it. Prints the sizes of both lists and where
+        /// the summon is, for "expect-same lists": ok when it only reports; the scenario's expect-same decides.
+        /// </summary>
+        string BotsummonLists(UnitEntityData member)
+        {
+            Player player = Game.Instance.Player;
+            UnitEntityData summon = BotsummonFindAny(member, true);
+            string where = summon == null ? "gone" : (player.ControllableCharacters.Contains(summon) ? "in-ctl" : "not-in-ctl") + "," + (player.AllCharacters.Contains(summon) ? "in-all" : "not-in-all") + "," + (summon.Descriptor.State.IsDead ? "dead" : "alive");
+            // one word for expect-same: both copies must have the same list sizes (the host's dead summon was one more)
+            return "ok: lists ctl" + player.ControllableCharacters.Count() + "-all" + player.AllCharacters.Count() + " summon " + where;
+        }
+
+        /// <summary>Kills the summon the way "kill-enemy" kills (GameHelper.KillUnit, the summoner as killer). Host.</summary>
+        string BotsummonKill(UnitEntityData member)
+        {
+            UnitEntityData summon = BotsummonFindAny(member, false);
+            if (summon == null) return "fail: " + member.CharacterName + " has no living summon on this copy";
+            GameHelper.KillUnit(summon, member, false);
+            return "ok: " + summon.CharacterName + " (" + summon.UniqueId + ") marked to die on the next tick" + (Game.Instance.IsPaused ? " (game is paused: nothing happens until it is unpaused)" : "");
+        }
+
+        /// <summary>The unit this party member summoned, controllable or not, or null.</summary>
+        UnitEntityData BotsummonFindAny(UnitEntityData member, bool includeDead = false)
+        {
+            foreach (UnitEntityData u in Game.Instance.State.Units)
+            {
+                if (u == null || (!includeDead && (!u.IsInGame || u.Descriptor.State.IsDead))) continue;
+                var part = u.Get<Kingmaker.UnitLogic.Parts.UnitPartSummonedMonster>();
+                if (part != null && part.Summoner == member) return u;
+            }
+            return null;
         }
 
         /// <summary>The unit this party member summoned and a player can control, or null.</summary>
