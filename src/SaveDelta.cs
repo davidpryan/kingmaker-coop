@@ -306,6 +306,15 @@ namespace KingmakerCoop
         /// </summary>
         public static byte[] BuildParts(byte[] now, byte[] baseSha, List<ZipEntryInfo> baseDir, out PartsStats stats)
         {
+            return BuildParts(now, null, baseSha, baseDir, out stats);
+        }
+
+        /// <summary>
+        /// The same, with the SHA-256 of <paramref name="now"/> when the caller has it already (null: made here). Hashing a
+        /// 20 MB save takes about 180 ms on Mono, and the host used to do it twice in the frame the save was ready.
+        /// </summary>
+        public static byte[] BuildParts(byte[] now, byte[] nowSha, byte[] baseSha, List<ZipEntryInfo> baseDir, out PartsStats stats)
+        {
             stats = new PartsStats { FileBytes = now == null ? 0 : now.Length };
             if (now == null || baseSha == null || baseSha.Length != HashBytes || baseDir == null) return null;
             List<ZipEntryInfo> dir = ReadCentralDirectory(now);
@@ -313,7 +322,7 @@ namespace KingmakerCoop
             Dictionary<string, ZipEntryInfo> old = ByName(baseDir);
             var ms = new MemoryStream();
             var w = new BinaryWriter(ms);
-            w.Write(Magic); w.Write(baseSha); w.Write(Sha256(now)); w.Write((long)now.Length);
+            w.Write(Magic); w.Write(baseSha); w.Write(nowSha != null && nowSha.Length == HashBytes ? nowSha : Sha256(now)); w.Write((long)now.Length);
             long countAt = ms.Position; w.Write(0);
             int ops = 0;
             long pos = 0;

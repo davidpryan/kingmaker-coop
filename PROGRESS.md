@@ -14,6 +14,17 @@ here - game content differs (see Check before playing)" (`ContentRules.LoadTimeo
 `TimeScaleInPlayerTurn` / `TimeScaleInNonPlayerTurn` settings, which the mod has never touched (a new game member, not allowed
 this round). Fake game only; the wording on screen is not seen in the game.
 
+## 2026-12-06 — save parts: the new save is hashed once, not twice (frame cost, step 4)
+
+On the host with "savedelta" on, `PartsPlan` read the whole save, took its SHA-256, and then `SaveDelta.BuildParts`
+took the SHA-256 of the same bytes again, all in the frame the save was ready. Measured here on Mono: 20 MB hashes in
+about 185 ms, so the hitch was about 370 ms of hashing plus the reads. `BuildParts` now takes the hash the caller has
+(an overload; the old signature stays); the payload is byte for byte the same (new check in `SaveDeltaTest`). Ran:
+whole suite, see the commit. **Not done:** the one hash that remains (about 185 ms for 20 MB), the read, and the
+zip directory work still run in one frame. Spreading them over frames means `SendSaveFileAs` queues its messages in a
+later frame, and its seven callers (handoff, fallback, resend, ready save) assume `_saveQueue` is filled when it
+returns: a "preparing" stage with its own guard is needed, which is a design step for the owner. Not run in the game.
+
 ## 2026-12-06 — #397: check that the loading limits follow the measured loads, test the hang
 
 Found on checking: #397's proposed change is already on main since 0.9.1 (#462: `src/Loadlimit.cs`, switch "loadscale",

@@ -1333,7 +1333,7 @@ namespace KingmakerCoop
             SaveDelta.PartsStats st = null;
             if (why == null)
             {
-                payload = SaveDelta.BuildParts(bytes, basis.Sha, basis.Dir, out st);
+                payload = SaveDelta.BuildParts(bytes, known.Sha, basis.Sha, basis.Dir, out st);   // known.Sha: hashed once, above
                 if (payload == null) why = "the parts could not be built";
                 else if (!SaveDelta.Worth(payload.Length, size)) { why = "the changed parts are " + Kb(payload.Length) + " KB of " + Kb(size) + " KB"; payload = null; }
             }
