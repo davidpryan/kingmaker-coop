@@ -1,0 +1,39 @@
+# Scenario: edge-split (docs/risks walkthrough-middle item 21) - the host takes an area exit while one of player 2's
+#   characters lags 40 m behind (leaving by a map edge needs the party at the zone; the guides advise leaving part of the
+#   party behind). The straggler must arrive with the party at the new area's enter point, on both copies, and player 2
+#   must not end up with a character in the old area or a second load.
+# features: scripttravel, travelfollow, travelsave
+# Needs: any save outside combat, party of two or more, in an area with another area reachable by "goto-area" (the
+#   early save at Oleg's Trading Post has the bandit camp: the name parts in the "goto-area list" line are those of
+#   script-teleport.txt; change them for the area under test). "strand" is the bot's own (src/Game/GameBridge.Botrisk.cs):
+#   the host puts member 1 40 m behind the main character, on the navmesh. "goto-area" loads the area at an enter point and
+#   does not check the zone rule, so the straggler's arrival is what is tested, not the game's refusal.
+#   Changes the area: "goto-area home" and "trip-spot" bring the party back.
+#   NEVER RUN IN THE GAME: written from script-teleport.txt; steps may need adjusting.
+# Passing: every step PASS. After the strand both copies agree where the straggler stands ("expect-same at 2"); after the
+#   load both copies are in the host's area, in step, and the straggler's position agrees again.
+H pick mine 0
+H assign {mine} C
+H pick far 1|any
+wait 2
+H strand {far} 40
+wait 4
+H unit-look {far}
+C unit-look {far}
+expect-same at 2
+C script-travel-stats
+H goto-area list Thorn|Bandit|Camp
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
+H unit-look {far}
+C unit-look {far}
+expect-same at 2
+H travel-stats
+C travel-stats
+always H goto-area home
+wait 20
+always H trip-spot
+wait 3
+expect-instep 60
+always H assign {mine} {mine.owner}

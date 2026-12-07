@@ -1,0 +1,69 @@
+# Scenario: berserk-round (docs/risks walkthrough-middle item 14) - a party member of player 2 under a forced-attack
+#   buff that makes it hit the nearest creature each round, with a save whose DC rises by 1 each round. The nearest
+#   target and each round's save must be the host's on both copies. Built on confusion-orderhost (the same forced
+#   orders and "orderhost"); the buff is looked up by name.
+# features: confusionhost, orderorigin, orderhost, roundsavehost
+# Needs: as confusion-orderhost (any save, party of two or more, normal mode, out of combat, both bots running). The
+#   buff: "H buff list berserk" prints the game's buffs named like that (up to 12); the step "H buff {victim} Berserk 10"
+#   takes the one whose name matches and answers "fail: ..." naming the alternatives when several or none do; then
+#   change the word (Rage, Frenzy, Crazed, Madness; "Confusion" is run by confusion-orderhost already). Nothing in
+#   the game's data about the rising DC was read: the scenario compares the rounds, it does not check the DC.
+#   NEVER RUN IN THE GAME: written from confusion-orderhost.txt; steps may need adjusting.
+# Passing: every step PASS. The host's last-order for the victim names "host decides"; the client's "cancelled here"
+#   for its own AI orders or "from another player"; "confusion-state follows" holds on the client for the rounds; the
+#   victim's target (the nearest of the two spawned enemies, 3 m and 9 m away) is the same on both copies in
+#   "unit-look" and in the order lines; in step at the end.
+H feature orderhost on
+C feature orderhost on
+H feature confusionhost on
+C feature confusionhost on
+H feature roundsavehost on
+C feature roundsavehost on
+H pick victim 0|any
+H assign {victim} C
+H pick hosts 2|1|any owned H
+wait 2
+H protect all
+H unpause
+wait 1
+H spawn enemy near {victim} dist 3
+wait 2
+H spawn enemy near {victim} dist 9
+wait 3
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+H buff list berserk
+H buff {victim} Berserk 5
+H unpause
+wait 8
+H confusion-state {victim}
+C confusion-state {victim}
+retry 20 C confusion-state {victim} follows
+H last-order {victim} expect host decides
+C last-order {victim}
+H unit-look {victim}
+C unit-look {victim}
+expect-same size 3
+wait 8
+H last-order {victim}
+C last-order {victim}
+retry 20 C confusion-state {victim} follows
+H order-origins
+C order-origins
+expect-instep 30
+H unpause
+wait 10
+H clear-enemies 40
+H unpause
+wait 4
+expect-instep 30
+always H assign {victim} {victim.owner}
+always H feature confusionhost off
+always C feature confusionhost off
+always H feature orderhost off
+always C feature orderhost off
+always H feature roundsavehost off
+always C feature roundsavehost off
+always H cleanup

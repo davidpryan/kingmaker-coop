@@ -1,0 +1,46 @@
+# Scenario: size-change (docs/risks walkthrough-middle item 28) - an enemy grows mid-fight (an Enlarge-like buff, the
+#   way Spriggans "grow large"). Its size class, scale and position must agree on both copies, and the joined copy
+#   must not keep a reach or a position of its own.
+# features: buffparams, buffstacks, facing, motion
+# Needs: any save where the party stands in an area in the normal mode, outside combat (as spawn-fight). "buff-on spawned"
+#   is the bot's own (src/Game/GameBridge.Botrisk.cs): the buff is looked up by name part; "H buff list Enlarge" prints
+#   the candidates (up to 12) and "Enlarge" must match one name only: change the word (Large, Grow, SizeIncrease) if the
+#   answer names several or none. Whether the host's size reaches the client through the buff corrections or through
+#   the unit's own state is what "expect-same size 3" shows. By eye (not a check): the enemy's model grows on both screens.
+#   NEVER RUN IN THE GAME: steps may need adjusting.
+# Passing: every step PASS. "unit-look spawned" says "size <X> corpulence <Y> at <x> <z>" and the text is equal on both
+#   copies before the buff and after it (positions within the corrections' tolerance: if only the position differs,
+#   raise the wait); the size or the corpulence after the buff differs from before on the host (the buff worked); in step.
+H pick mine 0
+H assign {mine} C
+H pick hosts 2|any owned H
+wait 2
+H unpause
+wait 1
+H spawn enemy near {mine} dist 8 hp 200
+wait 3
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+H protect all
+H unit-look spawned
+C unit-look spawned
+expect-same size 3
+H buff list Enlarge
+H buff-on spawned Enlarge 10
+wait 4
+H unit-look spawned
+C unit-look spawned
+expect-same size 3
+C attack {mine}
+wait 6
+H unit-look spawned
+C unit-look spawned
+expect-same size 3
+expect-instep 30
+H kill-enemy {hosts} if-any
+wait 4
+expect-instep 30
+always H assign {mine} {mine.owner}
+always H cleanup

@@ -3,6 +3,18 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — twelve middle-chapter risk rows get a scenario (part 2 of the coverage rows, docs/risks/COVERAGE.md of PR 627)
+
+The last twelve rows marked Uncovered under walkthrough-middle (day-triggered-talk through post-Coronation attribute check) now each have a
+scenario: `day-triggered-talk`, `companion-required`, `quest-order`, `berserk-round`, `tb-scripted`, `size-change`, `candle-puzzle`,
+`kingdom-interrupt`, `edge-split`, `rejoin-in-dungeon`, `portal-oneway`, `coronation-stats`. Four new bot actions in
+`src/Game/GameBridge.Botrisk.cs`: `buff-on <member|spawned> <buff> [rounds]`, `unit-look`, `stat-look`, `strand <member> <metres>` (host).
+Most scenarios build on existing actions and need a save or fixture the repository does not have (chapter 3 and 4 saves, a no-exit area,
+two quests with flag names): their headers say what, and say where a placeholder (QUESTFLAG_A/B, area name parts) must be replaced.
+**Nothing ran in the game.** Verified: `tools/build-mcs.sh` with the gamelibs compiled and ended `coretypes: ok`; the game-free suite passed
+(6094 ok, 0 failed). No sync fix was added: none of the rows could be shown wrong from code alone. COVERAGE.md was not edited (it is on PR 627
+and would conflict): set these twelve rows to "written, never run".
+
 ## 2026-12-07 — bot actions and scenarios for the seven switches no scenario reached (run C gaps list)
 
 Seven switches stood in `BotTest.NoScenarioYet` for want of a bot action: stophold, wearer, healthtrig, partymemory, requestwait, diskroom,

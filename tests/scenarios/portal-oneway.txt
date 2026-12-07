@@ -1,0 +1,36 @@
+# Scenario: portal-oneway (docs/risks walkthrough-middle item 11) - the host takes a one-way trip (a portal, the Elk,
+#   Gwart's teleport to the southwestern edge) while one of player 2's characters stands 30 m behind: the straggler is
+#   brought along by the transition, none is left in the old area, and no copy can go back by itself.
+# features: scripttravel, travelfollow, travelsave
+# Needs: as edge-split (any save outside combat, party of two or more, a second area by "goto-area"); the trip is not
+#   undone by "goto-area home": the scenario ends with `H backup-load oneway`, as a one-way portal would stay one-way.
+#   For a real portal replace the "goto-area list" line by the story's own transition (a fixture), and keep the strand.
+#   NEVER RUN IN THE GAME: written from edge-split.txt and script-teleport.txt; steps may need adjusting.
+# Passing: every step PASS. After the strand both copies agree where the straggler stands; after the trip both copies are
+#   in the new area with the straggler near the party ("expect-same at 2"), in step, no second load on the client
+#   ("C script-travel-stats", as script-teleport).
+H backup-save oneway
+wait 10
+H pick mine 0
+H assign {mine} C
+H pick far 1|any
+wait 2
+H strand {far} 30
+wait 4
+H unit-look {far}
+C unit-look {far}
+expect-same at 2
+C script-travel-stats
+H goto-area list Thorn|Bandit|Camp
+wait 5
+retry 120 C expect-with-host
+expect-instep 90
+H unit-look {far}
+C unit-look {far}
+expect-same at 2
+H travel-stats
+C travel-stats
+C script-travel-stats
+always H backup-load oneway
+wait 30
+always H assign {mine} {mine.owner}

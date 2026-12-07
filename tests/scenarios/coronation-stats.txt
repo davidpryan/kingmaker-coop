@@ -1,0 +1,45 @@
+# Scenario: coronation-stats (docs/risks walkthrough-middle item 30, "post-Coronation attribute check") - after the
+#   Coronation the crown (+6 to an attribute) and the event's loyalty and stat changes must agree on both copies: the
+#   host runs the Coronation event, both copies print every attribute of the ruler and of a second member, the same text.
+# features: kingdom, kingdomhold, itemstate
+# Needs: a chapter 4 save with a kingdom and the Coronation available (a fixture; the early save has none: then
+#   "kingdom-event list Coronation" prints "none" and the start answers "skip:"/"fail:", and the attribute lines still
+#   compare the two copies' stats before and after, which proves only that nothing differs). The crown is not given
+#   by this scenario: wear it first on the host, or let the story give it. Run it on test copies only; it changes the
+#   story state for good: `H backup-load coronation` afterwards.
+#   NEVER RUN IN THE GAME: written from kingdom-day.txt; "stat-look" is the bot's own (src/Game/GameBridge.Botrisk.cs).
+# Passing: every step PASS. "stat-look" prints "str .. dex .. con .. int .. wis .. cha .." and the six values are the
+#   same on both copies before and after the event ("expect-same str 11"); the kingdom prints agree; in step.
+H backup-save coronation
+wait 15
+H pick ruler 0
+H pick other 1|any
+H stat-look {ruler}
+C stat-look {ruler}
+expect-same str 11
+H stat-look {other}
+C stat-look {other}
+expect-same str 11
+H kingdom-event list Coronation
+H kingdom-event start Coronation
+wait 5
+H kingdom-enter
+wait 5
+H kingdom-assign Coronation
+H kingdom-resolve Coronation
+wait 5
+H kingdom-leave if-open
+wait 15
+expect-instep 90
+H stat-look {ruler}
+C stat-look {ruler}
+expect-same str 11
+H stat-look {other}
+C stat-look {other}
+expect-same str 11
+H kingdom-print
+C kingdom-print
+expect-same print
+H kingdom-state
+C kingdom-state
+always H backup-load coronation
