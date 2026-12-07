@@ -12,6 +12,10 @@ sorted entries, `count:hash` tokens, diff, log text) with `tests/StorychoiceTest
 Alignment is a section of its own (`UnitDescriptor.Alignment`, read from the IL; the dialogue thread's `align-print`, PR 616, reads the same). Builds against the game's dlls (`tools/build-mcs.sh`, coretypes ok), never run in the game. Kingmaker has no etude system, so no etudes section. Fixtures (`ch2-curse`, `ch4-rage-end`, `ch3-tomb-exit`, `ch3-renown`) must be made by
 hand on a Mac. Tests: whole suite (fake game) 6122 ok, 3 failed: loadinggap #529.3 and two rejoinnote checks, which fail the same without this change (timing; PR 613 saw one of them too).
 
+## 2026-12-07 — "Sync to Host" button for the joined player (switch syncbutton)
+
+The window already had a one-press "Out of step?" button (#112: catch-up from the host's live state, the host's save only if that fails). It is now "Sync to Host" with a confirmation (second press within 8 s), a 30 s wait after a sync was asked for, a line under it, and a log line (`src/Syncbutton.cs`, `Session.PressSyncToHost`, `src/Main.cs`). Switch off: the old one-press behaviour. Bot action `sync-button [armed|started|cooling]`, scenario `sync-button` (never run in the game), `tests/SyncbuttonTest.cs`, `docs/HOSTING.md`. No hotkey: the game's input hooks were not touched. The Main.cs and bot-action lines are game-typed and not compiled here (needs the Mac build).
+
 ## 2026-12-07 — bot actions and scenarios for the seven switches no scenario reached (run C gaps list)
 
 Seven switches stood in `BotTest.NoScenarioYet` for want of a bot action: stophold, wearer, healthtrig, partymemory, requestwait, diskroom,
