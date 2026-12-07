@@ -3,7 +3,7 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
-## 2026-12-07 — scenarios raise-after-death and timed-buff-clock (coverage audit, second half of the partial rows)
+## 2026-12-07 — scenario timed-buff-clock (coverage audit, second half of the partial rows)
 
 Two bot scenarios built from words already on main, for the partial rows "7 companion death, resurrection, lost list" (a companion downed dead and raised
 with `revive`, life, party and roster compared on both copies) and "timed-buff" (a Hold Person buff on a spawned kobold, then `clock-ahead 900`; the buff
