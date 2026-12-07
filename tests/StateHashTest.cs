@@ -19,6 +19,17 @@ static class StateHashTest {
         else Console.WriteLine("KNOWN " + issue + ": " + what);
     }
 
+    // game run E: an ambient cutscene's play time is each copy's own
+    static void RunE() {
+        var r = StateHashRules.Default();
+        string host = "{\"$type\":\"Kingmaker.AreaLogic.Cutscenes.CutscenePlayerData, Assembly-CSharp\",\"PlayTime\":10590.46,\"Paused\":false}";
+        string here = host.Replace("10590.46", "10453.49");
+        Check(StateHash.NormalizeText(host, r) == StateHash.NormalizeText(here, r), "run E: a cutscene's PlayTime is not compared");
+        Check(StateHash.NormalizeText(host, r) != StateHash.NormalizeText(here.Replace("\"Paused\":false", "\"Paused\":true"), r), "run E: the rest of the cutscene still is");
+        string other = "{\"$type\":\"Kingmaker.Something, Assembly-CSharp\",\"PlayTime\":1.5}";
+        Check(StateHash.NormalizeText(other, r) != StateHash.NormalizeText(other.Replace("1.5", "2.5"), r), "run E: a PlayTime elsewhere still counts");
+    }
+
     // game run C: dead units' time lying prone and fatigue's clock are counted by each copy on its own
     static void RunC() {
         var r = StateHashRules.Default();
@@ -32,7 +43,7 @@ static class StateHashTest {
     }
 
     public static int Run() {
-        try { Parser(); Normalizer(); SharedObjects(); Differences(); Sums(); Parts(); Cost(); RunC(); }
+        try { Parser(); Normalizer(); SharedObjects(); Differences(); Sums(); Parts(); Cost(); RunC(); RunE(); }
         catch (Exception ex) { Check(false, "statehash: unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "STATEHASH PASSED" : "STATEHASH: " + failed + " FAILED");
         return failed;

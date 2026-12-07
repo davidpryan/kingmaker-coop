@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-262 files, 81065 lines in `src/`.
+262 files, 81073 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -106,7 +106,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Saveworker.cs` | 125 | `tests/SaveworkerTest.cs` |  | Design stage 5 (docs/design/efficiency.md, change E): the pure-byte steps of a save handoff (reading the file whole, SHA-256, the zip directory, building or rebuilding the changed parts, writing the kept copy) run on one background thread i... |
 | `src/Scenepick.cs` | 387 | `tests/ScenepickTest.cs` |  | Story-scene shortcuts for the test bot (issues #307, #314; area D of #354). Game-free part: which cutscene the bot may play out of its story place, which book event or chapter screen it may open, and which answer it takes on the way through... |
 | `src/Scriptroll.cs` | 81 | `tests/ScriptrollTest.cs` | `src/Game/GameBridge.Scriptroll.cs` | Thread "scriptroll" (issues #376, #387, #370 script side; switch "scriptrolls", opt-in), free of game types. |
-| `src/Session.cs` | 12142 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
+| `src/Session.cs` | 12147 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
 | `src/Showgameover.cs` | 62 | `tests/ShowgameoverTest.cs` | `src/Game/GameBridge.Showgameover.cs` | Issue #532, free of game types: the host decides when the game is over, and every copy shows it. |
 | `src/Snapdelta.cs` | 537 | `tests/SnapdeltaTest.cs` |  | Issue #26: snapshots as a baseline plus the changes since it (switch "snapdelta", opt-in). Game-free. The host numbers each snapshot (Seq). A keyframe is today's Snapshot message with a trailing Seq block. |
 | `src/Soak.cs` | 1384 | `tests/SoakTest.cs` | `src/Game/GameBridge.Soak.cs` | Thread "soak": long unattended stress runs of the test bot. Game-free (no game or Steam types), tested in tests/SoakTest.cs. |
@@ -114,7 +114,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Spawnpace.cs` | 103 | `tests/SpawnpaceTest.cs` | `src/Game/GameBridge.Spawnpace.cs` | Issue #435: units the host made by itself (the test bot's crowds, camp attackers) are made on a joined copy a few per frame instead of all in the frame their news arrived. |
 | `src/Spawnwatch.cs` | 154 | `tests/SpawnwatchTest.cs` |  | Test bot: where a unit made by `spawn` is on each copy, and which unit blueprints `spawn vendor` should not take (issue #179). Free of game types. |
 | `src/Spelltag.cs` | 707 | `tests/SpelltagTest.cs` |  | Thread "spelltag" (issue #88, step 1 of #16): the one shared text format for spells (game-free). |
-| `src/StateHash.cs` | 852 | `tests/StateHashTest.cs` | `src/Game/GameBridge.StateHash.cs` | Thread "statehash": compare the game's own save JSON between copies, section by section (game-free half). |
+| `src/StateHash.cs` | 855 | `tests/StateHashTest.cs` | `src/Game/GameBridge.StateHash.cs` | Thread "statehash": compare the game's own save JSON between copies, section by section (game-free half). |
 | `src/Statetier.cs` | 101 | `tests/StatetierTest.cs` |  | Design docs/design/efficiency.md, stage 2: the state hash in two tiers (game-free part). |
 | `src/Stophold.cs` | 38 | `tests/StopholdTest.cs` | `src/Game/GameBridge.Stophold.cs` | #377 (switch "stophold"): the game's Stop and Hold commands (the "Stop" and "Hold" key bindings and the menu-bar buttons, all ending in SelectionManagerBase.Stop() / .Hold()) act on the selected units directly, not through UnitCommands.Run,... |
 | `src/Storybox.cs` | 133 | `tests/StoryboxTest.cs` | `src/Game/GameBridge.Storybox.cs` | Issue #375, free of game types: story message boxes are answered by the host. Some story choices are a yes/no message box, not a conversation: the game actions ShowDialogBox (OnAccept / OnCancel), ShowMessageBox (OnClose) and, with kingdom... |

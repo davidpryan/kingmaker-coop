@@ -68,6 +68,29 @@ controller class at a time (buffs next). Rejects lockstep and a JSON-patch repli
 `authority-drop` scenario. Also asks the next game run for the never-run `rng-check` and `statehash-expect-same` data.
 Nothing ran in the game. Tests: whole suite 5676 ok, 0 failed (cloud, offset 7000). `docs/generated/codemap.md` was already out of date on main; left for a regen PR.
 
+## 2026-12-07 — run E failures (partial run on 17b48f9): scenario fixes, cutscene play time, solo-backup diagnosis text
+
+Read `runs/runE` (642 passed, 16 failed). party-ask, party-ask-save, party-ask-out, cutscene-less steps and savebuff now pass (PR #585 worked:
+savebuff passed on the recast; reports' statehash is switched off again after it).
+- **items.state mismatch** (confusion, confusion-cast, party-ai-p2, `itemstate-diff`: `StandardDagger host=- here=en=d8e1...`): the `item-enchant`
+  scenario adds an enchantment on the host that reaches the joined copy, and never takes it away; a copy never removes an enchantment the host
+  lacks, so every later scenario's state check differed. It now backs the host up first and loads that backup in an `always` line.
+- **reports**: the area differences were ambient cutscenes' `PlayTime` (host 10590 s, here 10453 s, each copy counts from its own load):
+  `StateHashRules.Default` drops `PlayTime` in `CutscenePlayerData` (tested).
+- **owner-table**: `expect-same party=` could not find the word (the line printed `party=7cff3a91`, and the digests were equal on both copies);
+  the line now prints `party: <digest>` and the scenario compares `party`.
+- **dialog-check-decide**: `expect-instep` mid-conversation gets "no state check arrived" (none runs while a conversation is open) and
+  `expect-same cue` after the conversation ended has no cue; the first is dropped (the one after the conversation stays), the second compares `mode`.
+- **buffparams**: the kobold was `asleep` with no buff of any kind and Sleep did not land (savebuff's kobold was fighting and took it);
+  Hold Person landed on a kobold in roundsave, so buffparams uses it (CL and DC are what it checks).
+- **solo-backup**: still not explained. The log excerpts keep no `Co-op:` lines except a few, so the line added in #585 was not visible. The
+  bot's failure text now carries `Session.SoloDiag` (tracking, seconds alone, backed up, welcomed, what the last host save looked like and why
+  no backup was due) in the result file. Seen in run E: the client was `PlayerLoading` for 18 s after the handoff, so the host's save did arrive and load.
+- **roundsave** (log line "a per-round saving throw ..." never appeared, "0 conditions"): Hold Person landed, but nothing says the joined copy
+  ever rolled a round save: GUESSED that no combat round ran (the kobold was held and nobody fought). Not changed.
+- **stealth** step 131 ("no answer from the client in time" for one `expect-instep`): one-off, the next steps passed. Not changed.
+Tests: whole suite 5955 ok, 0 failed (tools/test-quiet.sh, cloud); fake game only.
+
 ## 2026-12-07 — run D failures: cutscene, party-ask waits, reports switch, solo-backup log, Sleep scenarios
 
 Read run D (branch `runs/runD`, built on 7861236, so before #572/#581 and the entity-table merges: those cannot be the cause).

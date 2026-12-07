@@ -2524,6 +2524,7 @@ namespace KingmakerCoop
                     if (_storePrep != null) StoreFlush();   // design stage 5: the save before this one is stored (and loaded) first, as without the worker
                     if (!_welcomed) break;
                     _incomingAuto = m.AutoLoad;
+                    _soloSaw = "a host save began (auto-load " + (m.AutoLoad ? "asked" : "not asked") + ", switch " + (AutoLoadSaves ? "on" : "off") + ")";
                     if (_soloLoadTarget != null && !_soloSaving) { _soloLoadTarget = null; _game.Log("Co-op: a newer save from the host came while the solo backup waited; the older one is not loaded"); }
                     DropIncomingSave();   // a newer save replaces one still arriving
                     if (m.Size <= 0 || m.Size > Protocol.MaxSaveBytes) { SaveNotice = "Host offered a save of an invalid size; ignored."; break; }
@@ -2618,6 +2619,7 @@ namespace KingmakerCoop
             if (rebuiltLine != null) _game.Log(rebuiltLine);
             keep();   // #25 step 2: the base for the next save's parts, and the host is told which it is
             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveGotTopic, Values = new Dictionary<string, string> { { "bytes", stored.ToString(System.Globalization.CultureInfo.InvariantCulture) } } }));   // #332
+            _soloSaw = "a host save arrived (auto-load " + (_incomingAuto && AutoLoadSaves ? "on" : "off") + "): " + (SoloBackupDue() ? "a backup was due" : "no backup due: " + Solobackup.WhyNot(FeatureSwitches.On(FeatureSwitches.SoloBackup), _game is IRecoverGame, _soloTracking, _soloBackedUp, _soloSeconds, SoloMinSeconds));
             if (_incomingAuto && AutoLoadSaves && (_soloTracking || _soloSeconds > 0) && !SoloBackupDue())
                 _game.Log("Co-op: no solo backup before the host's save is loaded: " + Solobackup.WhyNot(FeatureSwitches.On(FeatureSwitches.SoloBackup), _game is IRecoverGame, _soloTracking, _soloBackedUp, _soloSeconds, SoloMinSeconds));
             if (_incomingAuto && AutoLoadSaves && SoloBackupDue()) SoloBackupBegin(target);   // follow-up to #24: keep this copy's solo progress first; the load follows the backup
@@ -6028,7 +6030,7 @@ namespace KingmakerCoop
             if (clean) CancelRejoin();   // a host that says goodbye is not chased; Rejoin stays offered
             NoteHostLost(clean);   // #24: before StopFor forgets the last state check
             _byeReason = bye ?? (clean ? "" : "lost the connection");
-            if (wasJoined) { _soloTracking = true; _soloSeconds = 0; _soloBackedUp = false; _soloWelcomedFor = 0; }   // follow-up to #24: what this copy plays from now on is its own until the host's save replaces it
+            if (wasJoined) { _soloTracking = true; _soloSeconds = 0; _soloBackedUp = false; _soloWelcomedFor = 0; _soloSaw = ""; }   // follow-up to #24: what this copy plays from now on is its own until the host's save replaces it
             StopFor(clean ? "the host left the session" : "lost the host: " + why);   // no more corrections; every order runs here again; the goodbye tells a host that is still there
             LeaveNotice = (clean
                     ? "The host left the session" + (string.IsNullOrEmpty(why) ? "" : " (" + why + ")")
@@ -6097,6 +6099,9 @@ namespace KingmakerCoop
         /// <summary>True while a host save waits for the backup, or the backup is being written.</summary>
         public bool SoloBackupBusy { get { return _soloLoadTarget != null; } }
         bool _soloTracking, _soloBackedUp, _soloSaving;
+        string _soloSaw = "";
+        /// <summary>Run E: what the solo-backup rule saw (for the bot's failure text; the log excerpts of runs D and E held no such line).</summary>
+        public string SoloDiag { get { return "tracking " + _soloTracking + ", " + (int)_soloSeconds + " s alone in a game, backed up " + _soloBackedUp + ", welcomed " + _welcomed + ", switch " + (FeatureSwitches.On(FeatureSwitches.SoloBackup) ? "on" : "off") + "; " + (_soloSaw == "" ? "no host save began since this copy lost the host" : _soloSaw); } }
         double _soloSeconds, _soloWelcomedFor, _soloWaited, _soloRetryAt;
         string _soloLoadTarget;
 
