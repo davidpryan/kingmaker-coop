@@ -62,7 +62,7 @@ namespace KingmakerCoop
             {
                 if (item == null || item.Blueprint == null) continue;
                 if (item.Blueprint.name.IndexOf("ration", StringComparison.OrdinalIgnoreCase) >= 0) rations += item.Count;
-                load += item.Weight;   // GUESSED: ItemEntity.Weight (float, the whole stack); a compile error here means the member has another name
+                load += item.TotalWeight;   // the whole stack
             }
             var members = new List<string>(); var buffs = new List<string>(); var left = new List<double>();
             var weary = new List<KeyValuePair<string, float>>(); var stacks = new List<int>();
@@ -126,8 +126,8 @@ namespace KingmakerCoop
             if (unit == null) return "fail: no party member '" + w[1] + "'";
             UnitPartWeariness part = unit.Get<UnitPartWeariness>();
             if (part == null) return "skip: " + unit.CharacterName + " has no weariness part (nothing to set)";
-            part.FatigueHours = (float)hours;
-            if (stacks >= 0) part.WearinessStacks = stacks;
+            part.AddWearinessHours((float)hours - part.FatigueHours);   // FatigueHours is read-only
+            if (stacks >= 0) typeof(UnitPartWeariness).GetProperty("WearinessStacks").SetValue(part, stacks, null);   // private setter
             return "ok: " + unit.CharacterName + " fatigue hours " + hours.ToString("0.#", CultureInfo.InvariantCulture) + (stacks >= 0 ? ", stacks " + stacks : "") + " on this copy (a rest should clear it)";
         }
 #else
