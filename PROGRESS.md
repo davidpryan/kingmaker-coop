@@ -25,6 +25,18 @@ Read run D (branch `runs/runD`, built on 7861236, so before #572/#581 and the en
   `owner-table` covers the table rules with made-up summons.
 Tests: whole suite 5941 ok, 0 failed (tools/test-quiet.sh, cloud); fake game only, nothing run in the game.
 
+## 2026-12-07 — run D "joined copy's memory grows 60 MB/hour": mostly a bad measurement; soak now reads the live heap
+
+Read the run D soak (branch runs/runD, 87 client minutes). The client's `mem.gc_floor_mb` (lowest of 60 readings of `GC.GetTotalMemory(false)` in
+a minute) swung 555..1055 MB and the report's slope came from that noise: the end value (591 at minute 84) was below the start (656). Lowest floor
+per 15 minutes: client 553, 559, 562, 581, 585, 589 (about +25 MB/hour); host flat at 517..526. The client loaded 10 saves in the 90 minutes
+(rejoin in the soak), the host none, so per-load retention (the game's, the mod's, or both) fits; tables stayed flat (1686 entries) and a static
+sweep of the mod's collections found none that only grows (the "SaidAt" tables are keyed by a bounded set of tags; unit-keyed ones clear on area
+change). No code retention was found, so none was "fixed". The speed PRs (#556, #574, #580) cut allocation churn, not retention, and do not
+answer this. Change: `mem.live_mb` (heap one second after a collection; `Soak.cs`), the report judges growth on it with a median-of-pairwise-slopes
+and a first/last-quarter lows flag; floor kept, unflagged when live exists. Tests: SoakTest 103 ok, whole suite 5926 ok 0 failed (swinging floor not flagged, rising live heap
+flagged, Theil-Sen). Not run in the game: a Mac soak must show whether `mem.live_mb` rises, and if so how per load (look at saves.loaded vs live).
+
 ## 2026-12-07 — #324 item 1, step S5 leftover: stacking buffs counted like the host's (switch "buffstacks")
 
 The players-architecture research found S5 (host-only buffs) mostly built already (buff lists with time left in snapshots, `buffends`,
