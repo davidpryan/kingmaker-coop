@@ -9,6 +9,10 @@ Two bot scenarios built from words already on main, for the partial rows "7 comp
 with `revive`, life, party and roster compared on both copies) and "timed-buff" (a Hold Person buff on a spawned kobold, then `clock-ahead 900`; the buff
 must be gone on both copies). Also a NOTES.md entry that Magic Fang and Combat Expertise save-load effects are a known game quirk (row E). Tests: Bot suite
 and `tools/gen-docs.py`; whole suite run before commit, see the commit. WRITTEN, NOT RUN in the game: the scenarios are untested against the real game.
+## 2026-12-07 — "Sync to Host" button for the joined player (switch syncbutton)
+
+The window already had a one-press "Out of step?" button (#112: catch-up from the host's live state, the host's save only if that fails). It is now "Sync to Host" with a confirmation (second press within 8 s), a 30 s wait after a sync was asked for, a line under it, and a log line (`src/Syncbutton.cs`, `Session.PressSyncToHost`, `src/Main.cs`). Switch off: the old one-press behaviour. Bot action `sync-button [armed|started|cooling]`, scenario `sync-button` (never run in the game), `tests/SyncbuttonTest.cs`, `docs/HOSTING.md`. No hotkey: the game's input hooks were not touched. The Main.cs and bot-action lines are game-typed and not compiled here (needs the Mac build).
+
 ## 2026-12-07 — bot actions and scenarios for the seven switches no scenario reached (run C gaps list)
 
 Seven switches stood in `BotTest.NoScenarioYet` for want of a bot action: stophold, wearer, healthtrig, partymemory, requestwait, diskroom,
