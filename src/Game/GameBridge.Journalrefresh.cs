@@ -27,7 +27,7 @@ namespace KingmakerCoop
         void JournalRefreshNote(int changes)
         {
             if (!FeatureSwitches.On(FeatureSwitches.JournalRefresh)) return;
-            _journal.Note(changes, Time.realtimeSinceStartup);
+            _journal.Note(changes, UnityEngine.Time.realtimeSinceStartup);
         }
 
         void JournalRefreshTick()
@@ -35,7 +35,7 @@ namespace KingmakerCoop
             if (!_journal.Waiting) return;
             bool open = ActivityNow() == "journal";
             bool busy = !InGame || (Session != null && Session.Mode != SessionMode.Client);
-            if (!_journal.Poll(Time.realtimeSinceStartup, open, busy)) return;
+            if (!_journal.Poll(UnityEngine.Time.realtimeSinceStartup, open, busy)) return;
             try
             {
                 Kingmaker.UI.FullScreenUITypes.FullScreenUIType type = (Kingmaker.UI.FullScreenUITypes.FullScreenUIType)Enum.Parse(typeof(Kingmaker.UI.FullScreenUITypes.FullScreenUIType), "Journal", true);
