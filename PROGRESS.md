@@ -3,6 +3,18 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — #324 item 1, step S5 leftover: stacking buffs counted like the host's (switch "buffstacks")
+
+The players-architecture research found S5 (host-only buffs) mostly built already (buff lists with time left in snapshots, `buffends`,
+`buffparams`, `savebuffhost`, `visiblehold`, `areafollow`); the leftover was #324 item 1: MatchBuffs keyed both sides by blueprint, so the
+number of instances of a stacking buff was never compared. New game-free `src/Buffstacks.cs` (count per blueprint, plan of instances to add
+or take away for blueprints both sides have, at most 4 per correction) and `src/Game/GameBridge.Buffstacks.cs`, called at the end of
+MatchBuffs: acts only for buffs whose `BlueprintBuff.Stacking` prints "Stack" (a soft lookup by name, GUESSED, so not in the hook list yet),
+after two corrections agree, under the usual `buff.fix` guard. Switch `buffstacks` (client, opt-in, so on by default). **Not compiled against
+the game** (parsed with `mcs --parse` only) and never run in the game; no scenario yet (needs a save with a stacking buff such as a poison).
+Tests: `BuffstacksTest` 8 ok. Whole suite 5828 ok, 1 failed (Hookcheck: the lookup was a direct GetField; now a soft lookup) and Hookcheck
+rerun 105 ok, 0 failed; nothing else changed between the two runs.
+
 ## 2026-12-07 — design stage 3, first part: the session's own memory churn (snapshots, encode, per-frame lists)
 
 `tests/ChurnTest.cs` (new): allocations of the snapshot path in the fake game, with ceilings. Host 102 → 37 KB per player

@@ -7,7 +7,7 @@ default, `O(...)` entries are the former opt-ins: also on by default since 2026-
 ran in the game), but safe mode and `OptIn` still treat them separately. "both copies" = `.MustMatch()` (join is refused when they differ).
 "where" says which copy the switch acts on. Which hooks a switch owns: `docs/generated/game-members.md`.
 
-133 switches: 84 plain, 49 former opt-in (all on by default now), 17 must match on both copies.
+134 switches: 84 plain, 50 former opt-in (all on by default now), 17 must match on both copies.
 
 | switch | opt-in | both copies | where | title | what it does |
 |---|---|---|---|---|---|
@@ -137,6 +137,7 @@ ran in the game), but safe mode and `OptIn` still treat them separately. "both c
 | `recstream` | yes | yes | both | One stream for state every copy keeps | the host sends state that every copy keeps (first the table of who owns and controls each character) as records: each player gets only what changed since the last frame it confirmed, a whole set every 30 s or when one went missing, and players on the same frame share one message (step S4 of docs/... |
 | `snapdelta` | yes |  | both | Send only what changed in snapshots | the host sends each player only the units that changed since the last snapshot that player's copy confirmed, with a whole snapshot on join, after a load, when a confirmation is missing and every 10 s; your copy rebuilds the whole list from it, so what it corrects is the same; far fewer bytes in b... |
 | `buffends` | yes |  | client | Buffs end when the host's do | a buff that the host's character and yours both have (a spell each copy cast itself, a rolled duration such as 2d4 rounds) is set to end when the host's ends, once the two have been more than a round apart in two corrections in a row; so it no longer ends early here and comes back with the wrong... |
+| `buffstacks` | yes |  | client | Stacking buffs counted like the host's | a buff that stacks (several of one kind on one character, poison-like) has as many instances on your copy as on the host's: missing ones are added and extra ones taken away, a few per correction, after two corrections agree (#324 item 1); off: buffs are matched by kind only, so two stacks on the... |
 | `areahost` | yes | yes | both | Host rolls area spells' spell resistance | when a creature with spell resistance walks into a lingering area spell (Web, Stinking Cloud, Cloudkill, an enemy's aura), whether the spell gets through is rolled by the host's game alone and sent; your copy keeps the creature outside the area for up to 1.5 s until the host's result is there and... |
 | `hostturns` | yes |  | both | Taking turns at hosting | host: an 'End session and hand over' button saves once more and sends that save, with who controls whom, to everyone joined before the session ends; your copy: keeps such a save as a file of its own in your saves folder ('Coop handed over <date> <time>.zks', never replaced or removed by the mod)... |
 | `areafollow` | yes | yes | both | Lingering area spells follow the host | the host sends every 0.25-1 s which lingering area spells (Grease, Web, Stinking Cloud, pits, enemy auras) it has and who stands in each; on your copy a creature is inside an area exactly when it is inside on the host, so the area's effects run for the same creatures (the saves and buffs themselv... |
