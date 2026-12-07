@@ -1,0 +1,25 @@
+# Scenario: respec (wiki F: the "character retrain" option rebuilds a whole character in the level-up dialog) - the respec is a
+#   level-up with no level change, so levelcheck/levelup-owner may not treat it as one that belongs to one player.
+# shortcuts: respec-start (Botchange: reads LevelUpController's constructors and the mode enum by reflection; "skip:" lists
+#   them, because the retrain call was not read before), level-check, level-print.
+# features: levelcheck
+# Needs: any save, a party member given to player 2, both bots running.
+# Passing: this first version READS: respec-start answers "skip: ..." with the constructor and mode lists, which the next round
+#   uses to build the call. Once built, the joined player's respec of its own character must open, the host's character's must
+#   be refused with the "belongs to" line, and level-print must agree before and after.
+H pick mine 0|any
+H pick theirs 1|any
+H assign {theirs} C
+wait 2
+H level-print {theirs}
+C level-print {theirs}
+expect-same level 3
+C respec-start {theirs}
+C respec-start {mine}
+H respec-start {theirs}
+wait 3
+H level-print {theirs}
+C level-print {theirs}
+expect-same level 3
+expect-instep 30
+always H assign {theirs} {theirs.owner}

@@ -575,7 +575,6 @@ static class BotTest
         { "glide", "no bot action looks at how a correction moved" },
         { "diskroom", "no bot action fakes a full disk; SaveroomTest covers it with an injected free-space reader" },
         { "wearer", "no bot action puts one chosen item on two characters in the same second yet (#382 has the scenario idea)" },
-        { "dlcitems", "needs two copies with different DLC" },
         { "repair", "no scenario changes a story flag on one copy" },
         { "requestwait", "its line needs a host that never answers; HostaskTest and LoopbackTest (the host's req.ack) cover it" },
         { "partymemory", "needs the host to stop hosting and host again" },

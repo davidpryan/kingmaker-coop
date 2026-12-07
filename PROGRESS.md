@@ -13,9 +13,11 @@ owner's player and the owner's level-up). New bot actions in their own file `src
 `negl-clear`, `pet-print`, `polymorph-print`. **The game part was written without the game's dlls: not compiled, not run.** Guesses (marked in the file's
 header): `CountableFlag.Retain/Release`, `UnitDescriptor.State.Size`, `Stats.Strength.ModifiedValue`, `Progression.CharacterLevel`, `Ensure<T>()`, and a
 parameterless `Add`/`Remove` on `UnitPartNegativeLevels` (reflection, answers "skip:"). The polymorph spell name part may match several blueprints
-(first run says which). Not scenario'd, and why: respec (the level-up dialog cannot be driven by the bot), mounts and formation (no game member known,
-nothing in the mod names them), a DLC companion missing on one copy (needs a copy without the DLC; no bot switch for it), summons (another thread).
-Tests: whole suite, see the commit message; the scenario-format checks (BotTest) pass.
+(first run says which). Second part (same day): `formation`, `dlc-missing-guest`, `mount` and `respec` scenarios and the actions `formation-set/print`, `dlc-off/on/print` (forces
+DlcData's cached m_Enabled to "no" on one copy, the field Dlcsave already reads), `mount-print/set/clear` and `respec-start` (reflection). **Mount and respec are
+read-only first versions**: they answer "skip:" with the game's member lists, from which the next round builds the real call (nothing about mounts or the
+retrain mode was readable here). Summons are another thread's.
+Tests: whole suite 5985 ok, 0 failed (offset 3000, cloud). Game part not compiled.
 
 ## 2026-12-07 — per-load heap probe (switch "loadprobe", off by default) for the next soak
 
