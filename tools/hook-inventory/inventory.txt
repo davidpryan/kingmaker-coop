@@ -190,21 +190,21 @@ hook   | core        | Main.cs:947                   | Kingmaker.UI.Kingdom.King
 hook   | core        | Main.cs:951                   | Kingmaker.Kingdom.UI.KingdomRegionUIView::StartClaimProject()   | KingdomAlwaysPrefix                   | yes
 hook   | core        | Main.cs:952                   | Kingmaker.Kingdom.UI.KingdomEventUIView::UnignoreTask(bool)     | KingdomAlwaysPrefix                   | yes
 hook   | core        | Main.cs:953                   | Kingmaker.Kingdom.Settlements.SettlementState::set_Name(string) | KingdomRenamePrefix                   | yes
-hook   | travelsave  | Main.cs:1344                  | Kingmaker.Game::LoadArea(Kingmaker.Blueprints.Area.BlueprintArea, Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint, Kingmaker.EntitySystem.Persistence.AutoSaveMode, bool, Kingmaker.EntitySystem.Persistence.SaveInfo) | TravelsaveLoadAreaPrefix              | yes
-hook   | travelsave  | Main.cs:1347                  | Kingmaker.Game::AreaLoadingComplete()                           | TravelsaveAreaCompletePrefix          | yes
-hook   | skipautosave | Main.cs:1355                  | Kingmaker.Game::SaveGame(Kingmaker.EntitySystem.Persistence.SaveInfo, Action) | OwnsaveSaveGamePrefix                 | yes
-hook   | skipautosave | Main.cs:1357                  | Kingmaker.Game::LoadArea(Kingmaker.Blueprints.Area.BlueprintArea, Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint, Kingmaker.EntitySystem.Persistence.AutoSaveMode, bool, Kingmaker.EntitySystem.Persistence.SaveInfo) | OwnsaveLoadAreaPrefix                 | yes
-hook   | scriptunits | Main.cs:1368                  | Kingmaker.Designers.EventConditionActionSystem.Actions.Spawn::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
-hook   | scriptunits | Main.cs:1369                  | Kingmaker.Designers.EventConditionActionSystem.Actions.Summon::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
-hook   | scriptunits | Main.cs:1370                  | Kingmaker.Designers.EventConditionActionSystem.Actions.SummonUnitCopy::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
-hook   | scriptunits | Main.cs:1371                  | Kingmaker.Designers.EventConditionActionSystem.Actions.RecruitInactive::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
-hook   | scriptunits | Main.cs:1372                  | Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnUnlinkedMonster::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
-hook   | scripttravel | Main.cs:1381                  | Kingmaker.Designers.EventConditionActionSystem.Actions.TeleportParty::RunAction() | ScripttravelPrefix                    | yes
-hook   | scripttravel | Main.cs:1382                  | Kingmaker.Designers.EventConditionActionSystem.Actions.EnterKingdomArea::RunAction() | ScripttravelPrefix                    | yes
-hook   | scripttravel | Main.cs:1383                  | Kingmaker.Designers.TempMapCode.Capital.CapitalExit::RunAction() | ScripttravelPrefix                    | yes
-hook   | scripttravel | Main.cs:1384                  | Kingmaker.Dungeon.Actions.ActionEnterToDungeon::RunAction()     | ScripttravelPrefix                    | yes
-hook   | scripttravel | Main.cs:1385                  | Kingmaker.Dungeon.Actions.ActionGoDeeperIntoDungeon::RunAction() | ScripttravelPrefix                    | yes
-hook   | core        | Main.cs:1392                  | Kingmaker.Game::LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo) | LeaveLoadGamePrefix                   | yes
+hook   | travelsave  | Main.cs:1345                  | Kingmaker.Game::LoadArea(Kingmaker.Blueprints.Area.BlueprintArea, Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint, Kingmaker.EntitySystem.Persistence.AutoSaveMode, bool, Kingmaker.EntitySystem.Persistence.SaveInfo) | TravelsaveLoadAreaPrefix              | yes
+hook   | travelsave  | Main.cs:1348                  | Kingmaker.Game::AreaLoadingComplete()                           | TravelsaveAreaCompletePrefix          | yes
+hook   | skipautosave | Main.cs:1356                  | Kingmaker.Game::SaveGame(Kingmaker.EntitySystem.Persistence.SaveInfo, Action) | OwnsaveSaveGamePrefix                 | yes
+hook   | skipautosave | Main.cs:1358                  | Kingmaker.Game::LoadArea(Kingmaker.Blueprints.Area.BlueprintArea, Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint, Kingmaker.EntitySystem.Persistence.AutoSaveMode, bool, Kingmaker.EntitySystem.Persistence.SaveInfo) | OwnsaveLoadAreaPrefix                 | yes
+hook   | scriptunits | Main.cs:1369                  | Kingmaker.Designers.EventConditionActionSystem.Actions.Spawn::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
+hook   | scriptunits | Main.cs:1370                  | Kingmaker.Designers.EventConditionActionSystem.Actions.Summon::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
+hook   | scriptunits | Main.cs:1371                  | Kingmaker.Designers.EventConditionActionSystem.Actions.SummonUnitCopy::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
+hook   | scriptunits | Main.cs:1372                  | Kingmaker.Designers.EventConditionActionSystem.Actions.RecruitInactive::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
+hook   | scriptunits | Main.cs:1373                  | Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSpawnUnlinkedMonster::RunAction() | ScriptunitsPrefix / ScriptunitsPostfix | yes
+hook   | scripttravel | Main.cs:1382                  | Kingmaker.Designers.EventConditionActionSystem.Actions.TeleportParty::RunAction() | ScripttravelPrefix                    | yes
+hook   | scripttravel | Main.cs:1383                  | Kingmaker.Designers.EventConditionActionSystem.Actions.EnterKingdomArea::RunAction() | ScripttravelPrefix                    | yes
+hook   | scripttravel | Main.cs:1384                  | Kingmaker.Designers.TempMapCode.Capital.CapitalExit::RunAction() | ScripttravelPrefix                    | yes
+hook   | scripttravel | Main.cs:1385                  | Kingmaker.Dungeon.Actions.ActionEnterToDungeon::RunAction()     | ScripttravelPrefix                    | yes
+hook   | scripttravel | Main.cs:1386                  | Kingmaker.Dungeon.Actions.ActionGoDeeperIntoDungeon::RunAction() | ScripttravelPrefix                    | yes
+hook   | core        | Main.cs:1393                  | Kingmaker.Game::LoadGame(Kingmaker.EntitySystem.Persistence.SaveInfo) | LeaveLoadGamePrefix                   | yes
 patch  | autonomy    | Main.cs:578                   | (manual Patch: own)                                             | -                                     | skipped: the autonomy loop (listed as A lines, one per rule type)
 patch  | core        | Main.cs:714                   | (manual Patch: original)                                        | -                                     | skipped: Hook()'s own Patch call (its hooks are listed one by one)
 patch  | core        | Main.cs:985                   | (manual Patch: original)                                        | -                                     | skipped: Hook()'s own Patch call (its hooks are listed one by one)
