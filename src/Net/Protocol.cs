@@ -177,6 +177,10 @@ namespace KingmakerCoop.Net
         // SaveBegin (Text = file name, Size = total bytes) / SaveChunk (Bytes)
         public long Size;
         public byte[] Bytes;
+        /// <summary>SaveChunk from DecodeSaveChunkView: the piece is Bytes[BytesOffset .. BytesOffset + BytesCount), inside the received
+        /// packet, not copied. -1 (as Decode makes it): the piece is the whole of Bytes.</summary>
+        public int BytesOffset, BytesCount = -1;
+        public int PieceLength { get { return BytesCount >= 0 ? BytesCount : (Bytes != null ? Bytes.Length : 0); } }
         /// <summary>SaveBegin: the host asks clients to load this save as soon as it arrives.</summary>
         public bool AutoLoad;
 
@@ -421,6 +425,20 @@ namespace KingmakerCoop.Net
                 w.Flush();
                 return ms.ToArray();
             }
+        }
+
+        /// <summary>
+        /// A received SaveChunk without the copy Decode makes of its 256 KB piece: the message's Bytes is the packet itself and
+        /// the piece is Bytes[BytesOffset, BytesOffset + BytesCount). Refuses what Decode refuses (not a SaveChunk, a count out
+        /// of range, a packet shorter than its count).
+        /// </summary>
+        public static Message DecodeSaveChunkView(byte[] data)
+        {
+            if (data == null || data.Length < SaveChunkHeaderBytes || data[0] != (byte)MsgType.SaveChunk) throw new InvalidDataException("Not a save chunk");
+            int n = data[1] | (data[2] << 8) | (data[3] << 16) | (data[4] << 24);   // BinaryWriter.Write(int): little endian, as ReadInt32 reads it
+            if (n < 0 || n > SaveChunkBytes) throw new InvalidDataException("Bad list length " + n);
+            if (data.Length - SaveChunkHeaderBytes < n) throw new InvalidDataException("Truncated save chunk");
+            return new Message { Type = MsgType.SaveChunk, Bytes = data, BytesOffset = SaveChunkHeaderBytes, BytesCount = n };
         }
 
         public static Message Decode(byte[] data)

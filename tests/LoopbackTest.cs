@@ -3033,7 +3033,7 @@ static class SwitchesTest {
     {
         FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); FeatureSwitches.ResetToDefaults();   // a suite before may have left one off
         int n = FeatureSwitches.All.Count(f => !f.OptIn), all = FeatureSwitches.All.Count;   // statehash: opt-in switches are off by default
-        Check(n >= 20 && FeatureSwitches.OffCount == 0 && FeatureSwitches.Summary().StartsWith("all " + n + " on") && FeatureSwitches.OptIn.All(f => f.On), "every switch is on by default, opt-ins too since 2026-12-06 (" + FeatureSwitches.Summary() + ")");
+        Check(n >= 20 && FeatureSwitches.OffCount == 0 && FeatureSwitches.Summary().StartsWith("all " + n + " on") && FeatureSwitches.OptIn.All(f => f.On == f.Default), "every switch is on by default, opt-ins too since 2026-12-06, except the default-off diagnostic statehash (" + FeatureSwitches.Summary() + ")");
         Check(FeatureSwitches.All.All(f => f.Side == "client" || f.Side == "host" || f.Side == "both") && FeatureSwitches.All.Select(f => f.Name).Distinct().Count() == all, "each switch has a unique name and says which copy it acts on");
         Check(FeatureSwitches.On("no-such-switch"), "an unknown name counts as on (a guard never switches a part off by mistake)");
 
@@ -3063,27 +3063,28 @@ static class SwitchesTest {
         Check(FeatureSwitches.OffCount == n && changed.Count == n - 1 + optOn && seen.Count == n - 1 + optOn && File.ReadAllText(file).Split('\n').Count(l => l.Contains("=off")) == all + FeatureSwitches.OptIn.Count(f => !FeatureSwitches.All.Contains(f)), "safe mode: every switch off, each change announced, written (opt-ins too) (off " + FeatureSwitches.OffCount + " of " + n + ", changed " + changed.Count + ", seen " + seen.Count + ", =off lines " + File.ReadAllText(file).Split('\n').Count(l => l.Contains("=off")) + " of " + (all + FeatureSwitches.OptIn.Count(f => !FeatureSwitches.All.Contains(f))) + ")");
         FeatureSwitches.SetAll(true);
         FeatureSwitches.Changed -= listen;
-        // statehash: an opt-in switch is on by default (2026-12-07: Load gives every switch its default), is not counted
+        // rng: an opt-in switch is on by default (2026-12-07: Load gives every switch its default), is not counted
         // among the newer features' offs, is written on and off, survives "All on", is off in safe mode
         File.Delete(file);   // safe mode above wrote every opt-in off, and "All on" leaves them so: start from no file
         FeatureSwitches.Load(file);
-        Check(FeatureSwitches.On("statehash") && FeatureSwitches.OffCount == 0 && !FeatureSwitches.OffNames().Contains("statehash") && FeatureSwitches.Summary().Contains("diagnostics on: ") && FeatureSwitches.Summary().Contains("statehash"),
-            "statehash: opt-in, on by default, not counted as switched off (" + FeatureSwitches.Summary() + ")");
-        FeatureSwitches.Set("statehash", false);
-        Check(!FeatureSwitches.On("statehash") && !FeatureSwitches.Summary().Contains("statehash") && File.ReadAllText(file).Contains("statehash=off"), "statehash: switched off, dropped from the summary and written as off");
-        Check(FeatureSwitches.SetAll(true).Count == 0 && !FeatureSwitches.On("statehash"), "statehash: 'All on' leaves an opt-in switch as it is");
+        Check(FeatureSwitches.On("rng") && FeatureSwitches.OffCount == 0 && !FeatureSwitches.OffNames().Contains("rng") && FeatureSwitches.Summary().Contains("diagnostics on: ") && FeatureSwitches.Summary().Contains("rng"),
+            "rng: opt-in, on by default, not counted as switched off (" + FeatureSwitches.Summary() + ")");
+        FeatureSwitches.Set("rng", false);
+        Check(!FeatureSwitches.On("rng") && !FeatureSwitches.Summary().Contains("rng") && File.ReadAllText(file).Contains("rng=off"), "rng: switched off, dropped from the summary and written as off");
+        Check(FeatureSwitches.SetAll(true).Count == 0 && !FeatureSwitches.On("rng"), "rng: 'All on' leaves an opt-in switch as it is");
         line = FeatureSwitches.Load(file);
-        Check(!FeatureSwitches.On("statehash"), "statehash: read back off from the file (" + line + ")");
-        FeatureSwitches.Set("statehash", true);
-        Check(FeatureSwitches.SetAll(false).Contains("statehash") && !FeatureSwitches.On("statehash"), "statehash: safe mode switches it off too");
+        Check(!FeatureSwitches.On("rng"), "rng: read back off from the file (" + line + ")");
+        FeatureSwitches.Set("rng", true);
+        Check(FeatureSwitches.SetAll(false).Contains("rng") && !FeatureSwitches.On("rng"), "rng: safe mode switches it off too");
         FeatureSwitches.SetAll(true);
-        Check(!FeatureSwitches.On("statehash"), "statehash: and 'All on' does not switch it back on");
+        Check(!FeatureSwitches.On("rng"), "rng: and 'All on' does not switch it back on");
         File.Delete(file);
         line = FeatureSwitches.Load(file);
-        Check(FeatureSwitches.On("statehash") && FeatureSwitches.OffCount == 0 && line.Contains("all on"), "statehash: no file: on again (the default)");
+        Check(FeatureSwitches.On("rng") && FeatureSwitches.OffCount == 0 && line.Contains("all on"), "rng: no file: on again (the default)");
         File.WriteAllText(file, "glide=on\n");
         FeatureSwitches.Load(file);
-        Check(FeatureSwitches.On("statehash") && FeatureSwitches.OptIn.All(f => f.On), "2026-12-07: a file written before #523 (no opt-in lines) gives every opt-in its default, on");
+        Check(FeatureSwitches.On("rng") && !FeatureSwitches.On("statehash") && FeatureSwitches.OptIn.All(f => f.On == f.Default), "2026-12-07: a file written before #523 (no opt-in lines) gives every opt-in its default: on, except statehash (a diagnostic, off unless asked for)");
+        Check(!FeatureSwitches.Find("statehash").Default && FeatureSwitches.Find("statehash").OptIn && FeatureSwitches.OptIn.Count(f => !f.Default) == 1, "statehash is the one opt-in that is off by default (2026-12-07, run C)");
         FeatureSwitches.FilePath = null;
         try { Directory.Delete(folder, true); } catch (Exception) { }
 

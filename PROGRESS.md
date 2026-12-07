@@ -11,7 +11,80 @@ cut waits for the game run that tonight's automated run is to report on. Nothing
 `CONTEXT.md` version line updated. `docs/generated/codemap.md`: `tools/gen-docs.py` run on Linux rewrites four links
 (`BotCombat.cs`, `BotMap.cs`) to the wrong case, because the cloud file system is case-sensitive; the committed file (made on
 the Mac) is kept, so `gen-docs.py --check` reports it out of date here. Regenerate on the Mac before the cut.
-Tests: whole suite in the cloud, `tools/test-quiet.sh`: 5692 ok, 0 failed (598 s; log in `local/test-logs/`). The only remaining "out of date" line is the codemap case issue above.
+Tests: whole suite in the cloud, `tools/test-quiet.sh`: 5692 ok, 0 failed before main moved (log in `local/test-logs/`); see the merge commit for the run after it.
+## 2026-12-07 — save pieces are read in place on receive (frame cost, run C `session.messages`)
+
+`Protocol.Decode` copied each 256 KB SaveChunk piece out of the packet (`ReadBytes`) before the file write. Now
+`Session` uses `Protocol.DecodeSaveChunkView` for that type: `Message.Bytes` is the packet, the piece is
+`Bytes[BytesOffset, BytesOffset + BytesCount)` (`PieceLength`); `Decode` and every other reader are unchanged
+(`BytesCount` -1 = the whole array). It refuses what Decode refuses. Saves one 256 KB array per chunk (about 100 chunks
+a minute during a transfer); with the TCP buffer reuse in #558 the receive of a chunk is down from four or five
+save-sized arrays to two (the transport's `ToArray` stays). New checks in `LifeTest`. Ran: whole suite, see the PR.
+Not run in the game.
+
+## 2026-12-07 — state hash off by default (owner's choice), every 5 minutes when on
+
+Run C (every opt-in really on): `bridge.statehash` was the top line on both copies, 4-17 ms/frame, worst frames 1.2-3.9 s.
+Its own cost line for an area round on the host: 185 items, 9.3 MB of JSON, serialize 5.7 s + normalize 4.7 s over 148
+frames (29 s), longest single item (a Trap) 1174 ms. Items cannot be split, so the 4 ms frame budget cannot bound a
+stall. Owner's choice (decision card): off unless asked for; the test scenarios switch it on themselves. New
+`FeatureSwitches.D(...)`: an opt-in whose default is off (`Default = false`; safe mode and "all on" treat it like any
+opt-in); `statehash` uses it. `ShIntervalSeconds` 60 -> 300 for when it is on. **An existing `switches.txt` that says
+`statehash=on` (written since #552 writes every opt-in) keeps it on: set it off or delete the file.** Tests: statehash was
+the model opt-in in `LoopbackTest`'s switch checks and in "every opt-in is on"; they use `rng` now, and a check says
+statehash is the one default-off opt-in. Ran: whole suite, see the PR. Game side only stub-compiled; not run in the game.
+
+## 2026-12-07 — design for a lighter mod (docs/design/efficiency.md) and its stage 1: one planner for periodic steps
+
+Read run C (branch `runs/runC`) against the code: the multi-second frames are the collector (heap growth 2.55 GB host /
+2.21 GB client in the 15-minute soak, 4x run B), `statehash` is most of the average (4-17 ms/frame, ~9 MB of JSON per
+area round), saves make the worst frames around loads. The page ranks eight architecture changes (statehash in two
+tiers, an allocation pass, one planner, shared unit/party views, saves on a worker, message records, a diagnostics
+profile, snapshots by baseline) and stages them with targets for the next soaks. Micro-fixes stay in speed.md (other thread).
+Stage 1 built: `src/Cadence.cs` (game-free) plans the host's snapshot step (heavy) and the belongings step (deferrable)
+in `Session.Update`; a deferrable step waits one short frame instead of sharing it, run counts unchanged.
+Fake benchmark (`CadenceTest`): frames holding both steps 351 -> 0 in 15 min at 8 fps, worst of the two 8.9 -> 5.4 ms.
+Not run in the game. Tests: whole suite (offset 3000) 5700 ok, 0 failed.
+
+## 2026-12-07 — run C: scenario fixes (buffparams, roundsave) and spawn steps for four skipped scenarios
+
+- buffparams: Sleep cast at Linzi never landed, while savebuff's Sleep at a spawned kobold did: Sleep takes enemies
+  only. roundsave: "HoldPerson cannot be aimed at Linzi (targets self/enemies)". Both now cast (DC 60) at an enemy
+  the host spawns, as savebuff does; `buff-params` takes a party index or "spawned" (it said "no unit 1").
+- dialog-check-decide: no plain conversation holds a skill check ("0 check-talker unit blueprint(s)"). A check-talker
+  now only needs a check; plain ones come first (`Botpick.PlainFirst`, tested), and the scenario backs the host up
+  first and loads that backup at the end.
+- dialog-reward: new host action `go-near-container` (party 3 m from the area's nearest container, empty or not;
+  "skip:" when none) before fill-container; the "needs: container 40" line is gone.
+- facing: spawns a neutral plain talker 8 m away first. itemstate: `H give cheapest wand` first.
+Fake game only; the new and changed bridge code is not compiled here.
+
+## 2026-12-07 — run C: player 2's game-over screen stays; quest-deadline no longer ends the host's game
+
+party-wipe (run C on 7a1b94e): the joined copy showed the host's game over ("game over shown here 2 time(s)") but was
+in mode Default 46 s later. Cause: the older fallback in `GameBridge.Tick` asks a copy on its own game-over screen for
+the host's save once a minute, so it loaded the host's save at once and left the screen it had just shown, and then
+showed it again. Now `Showgameover.AskHostSave` (game-free, tested) asks only while the host plays on; while the host's
+game is over too, the copy waits for the host to load a save (as #532 says).
+quest-deadline: "objective-start any" took `05_DoomCounter_long` (CursedKing), a doom counter; its fail most likely
+ended the host's game (the client asked for a save for "gameover" twice), so `C gameover-try` was rightly not refused
+and ended player 2's game. `Questclock.PickToStart` now takes a doom counter only when nothing else fits, and
+`gameover-try` answers "skip:" (without running) while the host's game is over. Also: the stub build lacked
+`ShowGameOverTick` (an `#else` was missing). Fake game only.
+
+## 2026-12-07 — run C: items.state differed for good (host 3, client 4); the failed check now names the items
+
+Run C on 7a1b94e: from confusion-cast on, every state check failed on `items.state: host=3:08642dbd here=4:623f91e4`
+(confusion-cast, stealth, party-ai-p2), so the joined copy held one item with a state the host's item lacked, and the
+copy's once-a-second correction (`ItemstateApply`) never removed it. The only state it cannot take back is
+identification ("left identified (the game has no way back)"). Suspected cause, not confirmed (the run's excerpts hold
+no item lines): `AllowIdentifyRoll` let a joined copy roll identification while `ApplyingRemote`, i.e. while it ran
+the host's order or copied the host's change (two catch-ups were applied in confusion-cast); a success there and a
+failure on the host leaves the item identified on the joined copy only. Now a welcomed joined copy never rolls
+identification (the host's `local.ident` brings every one it makes), and such stopped rolls are counted.
+New bot action `itemstate-diff` (client: the groups that differ from the host's last list, by item name; host: its
+own list), and a failed state check whose report names `items.state` carries its answer (`TestBot.DiffDetails`), so
+the next run shows which item it is. Fake game only (`BotTest` checks the detail); the bridge part is not compiled here.
 
 ## 2026-12-07 — chapter fixtures: the first jump mechanism and one chapter-2 scenario
 

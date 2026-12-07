@@ -15,6 +15,7 @@ then nothing here is tagged or released.
 - **Conversation rewards** are no longer counted twice from the host's loot (`rewardhost`).
 - **Standing units face the host's way** (`facing`).
 - **Save and snapshot cost:** less work per frame on the host and the joined copy when saves and snapshots are sent.
+- **State hash** is available as an opt-in (off by default; every 5 minutes when on).
 - **Clearer warning** when the host's save does not load and the two copies' checks differ.
 - **Steam Cloud** is skipped; the lobby search and the loading limits have their own tests.
 

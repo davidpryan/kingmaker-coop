@@ -5,7 +5,7 @@ the game run named in its notes passes on the owner's Mac; until then the versio
 
 ## 0.9.5 (prepared 2026-12-07, not yet cut)
 
-Everything below merged into `main` after 0.9.4 (commit `55b5ca1`). Nothing in this list has been seen working in the game
+Everything below merged into `main` after 0.9.4 (commit `55b5ca1`), up to #565 (`7861236`). Nothing in this list has been seen working in the game
 unless the release notes say so. Fake-game tests pass for all of it; game parts were not compiled in the cloud.
 
 ### Sync and game behaviour
@@ -22,12 +22,18 @@ unless the release notes say so. Fake-game tests pass for all of it; game parts 
 - When the host's save does not load on player 2's copy and the two checks differ, the mod window says so (#330 item 8, #549).
 - Steam Cloud is skipped (#351), the lobby search has a switch (#327), and the loading-limit hang is tested (#397), all via #536.
 - Party-ask and savebuff fixed after game run B (#545).
+- Joined copy never rolls item identification itself (#559).
+- Player 2's game-over screen stays open; quest-deadline avoids doom counters (#560).
+- Run C scenario fixes: buffparams and roundsave at a spawned enemy, spawn steps for four skipped scenarios (#561).
+- State hash: a new default-off opt-in, every 5 minutes when on (#564).
 
 ### Frame cost
 
 - The host encodes a whole snapshot only on keyframes when `snapdelta` is on (#544).
 - The host's item watcher no longer allocates every second (#525); the item digest rebuilds only when the item signature changes (#533).
 - A save is hashed once, not twice, on the host (#554), and once instead of three times on the joined copy (#556).
+- Save pieces are read in place on receive, without a 256 KB copy per chunk (#565).
+- Design for a lighter mod (`docs/design/efficiency.md`) and its stage 1: one planner for periodic steps (#563).
 
 ### Tests, bot and tools
 
