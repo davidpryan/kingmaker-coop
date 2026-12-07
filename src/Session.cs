@@ -10050,7 +10050,7 @@ namespace KingmakerCoop
         /// </summary>
         static readonly List<FeatureInfo> _optIn = new List<FeatureInfo>
         {
-            O(StateHash, "State hash (report only)", "both", "both copies hash the game's own save data, section by section, and differences are logged with their place (logs/statehash-*.txt); changes nothing in the game; costs a few ms per frame while a check runs; off by default"),
+            D(StateHash, "State hash (report only)", "both", "both copies hash the game's own save data, section by section, and differences are logged with their place (logs/statehash-*.txt); changes nothing in the game; off by default since 2026-12-07 (run C: an area check was 9 MB of JSON, about 10 s of CPU, one item alone 1.2 s, 4-17 ms/frame on average); test scenarios switch it on themselves"),
             O(CastFix, "Take the host's spell slots and ability uses", "client", "when your own character's ability uses or spell slots have differed from the host's for 10 seconds out of combat, your copy asks the host and sets them to the host's figures; off: differences are only listed (they stay until the next rest or load)"),
             O(SpellPrepFix, "Host applies your spell preparation", "both", "the host prepares a joined player's own characters the way that player did (never another player's, never in combat, nothing when it is already the same), so the host casts from it and its saves keep it; joined copies follow the host's table; off: the host only reports the difference, and the preparation is replaced by the host's next save as before").MustMatch(),
             O(ProneHost, "Host decides who is knocked prone", "both", "trips and knockdowns are rolled on the host only; the host sends who lies prone and your copy lays them down and stands them up the same; off: each copy rolls its own trips (a character can be on the ground on one copy only); never run in the game yet").MustMatch(),
@@ -10110,6 +10110,9 @@ namespace KingmakerCoop
         }
         static FeatureInfo O(string name, string label, string side, string description) { var f = F(name, label, side, description); f.On = true; f.OptIn = true;   // 2026-12-06: the owner turned every opt-in on by default; OptIn now only means "safe mode and the opt-in list treat it separately"
          return f; }
+        /// <summary>2026-12-07: an opt-in that is off unless asked for (a diagnostic with a cost that shows in play). Safe mode and
+        /// "all on" treat it like any opt-in; ResetToDefaults and a missing file leave it off.</summary>
+        static FeatureInfo D(string name, string label, string side, string description) { var f = O(name, label, side, description); f.On = false; f.Default = false; return f; }
         public static IList<FeatureInfo> OptIn { get { return _optIn.AsReadOnly(); } }
         public static List<string> OptInOnNames() { return _optIn.Where(f => f.On && f.Blocked == null).Select(f => f.Name).ToList(); }   // a blocked one is off for this run (#66)
 
