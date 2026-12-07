@@ -1,0 +1,19 @@
+# Scenario: holdslow (#380, opt-in switch "holdslow", both copies) - one player's hold-to-play key slows every copy.
+# features: holdslow
+# Needs: any save in an area in the normal mode; both copies joined. "hold-key on" makes THIS copy tell the others it holds
+#   the key (the game's own key is not pressed; src/Game/GameBridge.Botswitches.cs, not compiled or run yet).
+# Passing: every step PASS. While the joined copy "holds", the host sees one other player holding and runs at the slowed
+#   speed (TimeController.PlayerTimeScale 0.6); after "hold-key off" it is back to normal. Then the same the other way round.
+H feature holdslow on
+C feature holdslow on
+H unpause
+C hold-key on
+retry 10 H hold-slow 1
+C hold-key off
+retry 15 H hold-slow 0
+H hold-key on
+retry 10 C hold-slow 1
+H hold-key off
+retry 15 C hold-slow 0
+always H hold-key off
+always C hold-key off

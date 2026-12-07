@@ -1,0 +1,30 @@
+# Scenario: requestwait (#430 step 4, switch "requestwait", joined copy) - a request the host never answers is dropped with a line.
+# features: requestwait
+# Needs: a save out of combat; the first step puts two of the cheapest potion of the game's data into the shared
+#   inventory on the host (give, #144); both copies joined; the host has a character it can give away (not the main one).
+#   The host's "ack-mute on" (src/Botswitches.cs) stops it from sending req.ack ("handled") for the requests it takes,
+#   as a host that never answers would.
+# Passing: every step PASS. The joined copy's item use is tracked ("requests-pending 1" at once), no answer comes, and
+#   after the wait (20 s and more on a slow link) one refusal line shows on the joined copy ("the host did not answer about
+#   ... nothing changed here"; refusals-new 1) and nothing is pending. With the host answering again (ack-mute off) a
+#   second use is answered at once and nothing stays pending.
+H give cheapest potion Potion 2
+wait 4
+H pick mine any owned H not-main
+H assign {mine} C
+wait 3
+expect-instep 30
+C feature requestwait on
+H ack-mute on
+C refusals-mark
+C drink {mine}
+retry 5 C requests-pending 1
+retry 80 C refusals-new 1
+C requests-pending 0
+H ack-mute off
+C drink {mine}
+retry 15 C requests-pending 0
+expect-instep 30
+always H ack-mute off
+always H assign {mine} {mine.owner}
+always H cleanup

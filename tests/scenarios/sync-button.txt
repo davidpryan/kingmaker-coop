@@ -1,0 +1,17 @@
+# Scenario: sync-button (switch "syncbutton") - the joined player's "Sync to Host" button: the first press only arms it,
+#   the second asks the host (a catch-up from the host's live state first, the host's save only if that is not enough),
+#   and pressing again at once is refused for 30 s.
+# shortcut: "sync-button" on the joined copy is one press of the window's button; the reply names the result and the label.
+# Needs: a save out of combat, both copies in step. Changes nothing on the host.
+# Passing: every step PASS. The joined copy's log has exactly one "Co-op: Sync to Host pressed by the player", then
+#   either "catching up" lines or "asked the host for a fresh save"; the copies are in step afterwards.
+#   NEVER RUN IN THE GAME (written 2026-12-07).
+# features: syncbutton
+C feature syncbutton on
+expect-instep 30
+C sync-button armed
+C log-unseen Sync to Host pressed by the player
+C sync-button started
+C log-seen Sync to Host pressed by the player
+C sync-button cooling
+expect-instep 90
