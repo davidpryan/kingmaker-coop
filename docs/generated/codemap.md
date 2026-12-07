@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-262 files, 81073 lines in `src/`.
+264 files, 81493 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -34,6 +34,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Castfix.cs` | 237 | `tests/CastfixTest.cs` | `src/Game/GameBridge.Castfix.cs` | Thread "castfix" (issue #208, step 2 of #18): the host's ability uses and spell slots win on a joined copy. Game-free: the texts the host's figures travel in, what a copy has to change to reach them, and the rule for when to ask. |
 | `src/Castprint.cs` | 149 | `tests/CastprintTest.cs` |  | Thread "castcheck" (issue #89, step 1 of #18): the texts the state check compares for one party member's ability uses, spell slots and known spells (game-free half). |
 | `src/Clickfeel.cs` | 231 | `tests/ClickfeelTest.cs` | `src/Game/GameBridge.Clickfeel.cs` | Issue #472 ("click feel"): how quickly this player's own orders start on this copy, and whether the host later had to correct them. Game-free, so the tests run without the game. |
+| `src/Clickhost.cs` | 132 | `tests/ClickhostTest.cs` | `src/Game/GameBridge.Clickhost.cs` | Thread "clickhost" (game-data scan row 3, docs/risks/game-data-scan.md; switch "clickhost"), free of game types. |
 | `src/Clockjump.cs` | 85 | `tests/ClockjumpTest.cs` |  | Issue #426 (thread "time", switch "clockjump"): a joined copy whose game clock is far BEHIND the host's is set to the host's in one step. ClockFollow eases only within ClockFollow.MaxSeconds (a minute); |
 | `src/Clog.cs` | 303 | `tests/ClogTest.cs` | `src/Game/GameBridge.Clog.cs` | Thread "clog" (issue #91, step 1 of #41): the host's attack, damage, healing, saving-throw and skill-check results, sent in batches ("clog.batch") and written into a joined player's combat log. |
 | `src/Cloudskip.cs` | 51 | `tests/CloudskipTest.cs` | `src/Game/GameBridge.Cloudskip.cs` | Issue #351 (switch "cloudskip"), free of game types. Kingmaker's own Steam Cloud copy of saves (SteamSavesReplicator) uploads every save the game writes and, before each upload, deletes the OLDEST cloud files when less than the save's size... |
@@ -56,7 +57,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Gearowner.cs` | 217 | `tests/GearownerTest.cs` | `src/Game/GameBridge.Gearowner.cs` | Thread "gearowner" (issue #147): a character's equipment is its owner's; every other copy puts back what the owner reported, once a second. |
 | `src/Healthtrig.cs` | 124 | `tests/HealthtrigTest.cs` | `src/Game/GameBridge.Healthtrig.cs` | Issue #386 (switch "healthtrig", opt-in), free of game types. The game's health and damage triggers (UnitHealthTrigger, EvaluatedUnitHealthTrigger, DamageTypeTrigger, and DamageToMapObjectTrigger through InvisibleKittenComponent) listen to... |
 | `src/Heapprobe.cs` | 94 | `tests/HeapprobeTest.cs` |  | Run D's joined copy loaded 10 saves in 90 minutes and its live heap crept up about 25 MB/hour while the host, which loaded none, stayed flat. |
-| `src/Hookcheck.cs` | 1367 | `tests/HookcheckTest.cs` | `src/Game/GameBridge.Hookcheck.cs` | Thread "hookcheck": surviving a game update. Game-free (System.Reflection only, no game or Steam types), so the tests and tools/hook-inventory use exactly the code the mod runs. |
+| `src/Hookcheck.cs` | 1369 | `tests/HookcheckTest.cs` | `src/Game/GameBridge.Hookcheck.cs` | Thread "hookcheck": surviving a game update. Game-free (System.Reflection only, no game or Steam types), so the tests and tools/hook-inventory use exactly the code the mod runs. |
 | `src/Hostask.cs` | 190 | `tests/HostaskTest.cs` |  | #430 step 1 (docs/design/client-requests.md, section 3): the joined copy's table of requests to the host. A joined player's action is not made on its own copy; |
 | `src/Hostlist.cs` | 117 | `tests/HostlistTest.cs` | `src/Game/GameBridge.Hostlist.cs` | Thread "hostlist" (issue #388, switch "hostlists", opt-in), free of game types. Map objects that roll dice are used on the host only (skill-check objects, hidden caches, locks, traps); |
 | `src/Hostturns.cs` | 115 | `tests/HostturnsTest.cs` |  | Issue #396: taking turns at hosting. When the host ends a session with "End session and hand over" (opt-in switch "hostturns"), it saves once more, sends that save to every joined player with who-controls-whom (party memory, #21) and the ca... |
@@ -74,7 +75,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Localrefuse.cs` | 311 | `tests/LocalrefuseTest.cs` | `src/Game/GameBridge.Localrefuse.cs` | Thread "localrefuse" (issue #38): refusals made on a joined player's own copy (own load, party screen, respec, dismiss, drop, stealth, kingdom, orders for another player's characters, a refused level-up) are shown on screen. |
 | `src/Logfile.cs` | 435 | `tests/LogfileTest.cs` | `src/Game/GameBridge.Logfile.cs` | Thread "logfile" (issue #153): the mod's own log through one writer that stays open, instead of opening and closing the file for every line. Game-free (tests/LogfileTest.cs). |
 | `src/Lootbook.cs` | 68 | `tests/LootbookTest.cs` |  | The host's book of client pick-ups for the test bot (issue #190). Free of game types. A take is "short" when the host found fewer items in its loot than the client took. |
-| `src/Main.cs` | 3020 |  |  | Issue #6 (report only): one-shot generators a keyed state swap could cover. Real parameter names checked: AddLoot.OnEntityCreated(UnitEntityData entity) public; |
+| `src/Main.cs` | 3064 |  |  | Issue #6 (report only): one-shot generators a keyed state swap could cover. Real parameter names checked: AddLoot.OnEntityCreated(UnitEntityData entity) public; |
 | `src/Mapkey.cs` | 53 | `tests/MapkeyTest.cs` | `src/Game/GameBridge.Mapkey.cs` | Thread "mapkey" (issue #214), free of game types: the state check's world-map value, story.map. |
 | `src/Maptravel.cs` | 230 | `tests/MaptravelTest.cs` | `src/Game/GameBridge.Maptravel.cs` | Thread "maptravel" (issue #149): travel on the world map is the host's, and a joined player saw nothing of it. |
 | `src/Mercask.cs` | 231 | `tests/MercaskTest.cs` | `src/Game/GameBridge.Mercask.cs` | Issue #312, switch "mercask" (opt-in, both copies): a joined player makes a mercenary of their own. |
@@ -106,7 +107,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Saveworker.cs` | 125 | `tests/SaveworkerTest.cs` |  | Design stage 5 (docs/design/efficiency.md, change E): the pure-byte steps of a save handoff (reading the file whole, SHA-256, the zip directory, building or rebuilding the changed parts, writing the kept copy) run on one background thread i... |
 | `src/Scenepick.cs` | 387 | `tests/ScenepickTest.cs` |  | Story-scene shortcuts for the test bot (issues #307, #314; area D of #354). Game-free part: which cutscene the bot may play out of its story place, which book event or chapter screen it may open, and which answer it takes on the way through... |
 | `src/Scriptroll.cs` | 81 | `tests/ScriptrollTest.cs` | `src/Game/GameBridge.Scriptroll.cs` | Thread "scriptroll" (issues #376, #387, #370 script side; switch "scriptrolls", opt-in), free of game types. |
-| `src/Session.cs` | 12147 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
+| `src/Session.cs` | 12150 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
 | `src/Showgameover.cs` | 62 | `tests/ShowgameoverTest.cs` | `src/Game/GameBridge.Showgameover.cs` | Issue #532, free of game types: the host decides when the game is over, and every copy shows it. |
 | `src/Snapdelta.cs` | 537 | `tests/SnapdeltaTest.cs` |  | Issue #26: snapshots as a baseline plus the changes since it (switch "snapdelta", opt-in). Game-free. The host numbers each snapshot (Seq). A keyframe is today's Snapshot message with a trailing Seq block. |
 | `src/Soak.cs` | 1384 | `tests/SoakTest.cs` | `src/Game/GameBridge.Soak.cs` | Thread "soak": long unattended stress runs of the test bot. Game-free (no game or Steam types), tested in tests/SoakTest.cs. |
@@ -173,6 +174,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Castcheck.cs` | 179 |  | 29 | Part of GameBridge: the "castcheck" part (issue #89, step 1 of #18). Game-facing code lives in src/Game/ and src/Main.cs; the texts are built by the game-free src/Castprint.cs. Report only. |
 | `src/Game/GameBridge.Castfix.cs` | 236 | `src/Castfix.cs` | 31 | Part of GameBridge: the "castfix" part (issue #208, step 2 of #18; switch "castfix", opt-in, off by default). Game-facing code lives in src/Game/ and src/Main.cs; |
 | `src/Game/GameBridge.Clickfeel.cs` | 167 | `src/Clickfeel.cs` |  | Part of GameBridge: "click feel" (#472). The tracker is game-free (src/Clickfeel.cs). |
+| `src/Game/GameBridge.Clickhost.cs` | 233 | `src/Clickhost.cs` | 31 | Part of GameBridge: the "clickhost" part (game-data scan row 3; switch "clickhost", client side; the host's part runs whatever its switch says). The rule and why are in the game-free src/Clickhost.cs. |
 | `src/Game/GameBridge.Clog.cs` | 407 | `src/Clog.cs` | 27 | Part of GameBridge: the "clog" part (issue #91, step 1 of #41). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Cloudoff.cs` | 84 |  | 16 | Part of GameBridge: the "cloudoff" part (issue #351). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Cloudskip.cs` | 33 | `src/Cloudskip.cs` | 9 | Part of GameBridge: the "cloudskip" part (issue #351, switch "cloudskip"). The rule is Cloudskip (src/Cloudskip.cs). |
@@ -217,7 +219,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Leave.cs` | 253 |  |  | Part of GameBridge: the "leave" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Levelcheck.cs` | 116 | `src/Levelcheck.cs` | 21 | Part of GameBridge: the "levelcheck" part (#430 step 3, switch "levelcheck"). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Loadmem.cs` | 74 | `src/Loadmem.cs` | 12 | Part of GameBridge: the "loadmem" part (issue #424). The readings, the watch and the queue are game-free in src/Loadmem.cs; the session takes the readings around each load and holds work back (switch "loadquiet"). |
-| `src/Game/GameBridge.Local.cs` | 764 |  | 255 | Part of GameBridge: the "local" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
+| `src/Game/GameBridge.Local.cs` | 770 |  | 258 | Part of GameBridge: the "local" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Localrefuse.cs` | 109 | `src/Localrefuse.cs` |  | Part of GameBridge: the "localrefuse" part (issue #38). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Logfile.cs` | 110 | `src/Logfile.cs` |  | Part of GameBridge: the "logfile" part (issue #153). Game-facing code lives in src/Game/ and src/Main.cs. The mod's own log (Mods/KingmakerCoop/logs/coop-<date>-<time>-<process>.log) was opened, appended to and closed for every line. |
 | `src/Game/GameBridge.Loot.cs` | 615 |  | 54 | Part of GameBridge: the "loot" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |

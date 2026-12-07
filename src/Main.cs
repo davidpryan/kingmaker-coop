@@ -778,6 +778,7 @@ namespace KingmakerCoop
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
             Safely("InstallScriptrollHooks", () => InstallScriptrollHooks(harmony));
             Safely("InstallClogHooks", () => InstallClogHooks(harmony));
+            Safely("InstallClickhostHooks", () => InstallClickhostHooks(harmony));   // thread "clickhost" (game-data scan row 3)
             Safely("InstallCopyitemHooks", () => InstallCopyitemHooks(harmony));
             Safely("InstallSpellprepHooks", () => InstallSpellprepHooks(harmony));
             Safely("InstallPartsHooks", () => InstallPartsHooks(harmony));
@@ -1618,6 +1619,28 @@ namespace KingmakerCoop
             }
             catch (Exception ex) { UmmLog(_mod, "Co-op: the sync light could not be put on screen: " + ex.Message); }
         }
+
+        /// <summary>
+        /// Thread "clickhost" (switch "clickhost", src/Clickhost.cs), read from 2.1.7b's IL and compiled against it: the three
+        /// places a player's click uses a map object (ClickMapObjectHandler.TryInteract(InteractionComponent, List&lt;UnitEntityData&gt;,
+        /// bool) private static; InteractiveObjectOvertipController.OnClick() virtual; EntityOvertipVM.Interact(InteractionComponent),
+        /// the console overtips, quiet when missing) get a prefix and a postfix that only mark the click; the three story
+        /// triggers that listen to IInteractionHandler (GenericInteractionTrigger, DeviceInteractionTrigger,
+        /// DoorInteractionViewTrigger: OnInteract and OnInteractionRestricted(UnitEntityData unit, InteractionComponent
+        /// interaction)) get a prefix that holds one back on a joined copy for a loot container this click opened there.
+        /// </summary>
+        static void InstallClickhostHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "clickhost: a click on a map object", typeof(Kingmaker.Controllers.Clicks.Handlers.ClickMapObjectHandler), "TryInteract", new[] { typeof(InteractionComponent), typeof(List<UnitEntityData>), typeof(bool) }, "ClickhostClickPrefix", false, "ClickhostClickPostfix");
+            Hook(harmony, "clickhost: a click on a map object's overtip", typeof(Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController), "OnClick", new Type[0], "ClickhostClickPrefix", false, "ClickhostClickPostfix");
+            Hook(harmony, "clickhost: a console overtip's use", typeof(Kingmaker.UI._ConsoleUI.Overtips.EntityOvertipVM), "Interact", new[] { typeof(InteractionComponent) }, "ClickhostClickPrefix", true, "ClickhostClickPostfix");
+            Hook(harmony, "clickhost: GenericInteractionTrigger of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.GenericInteractionTrigger), "OnInteract", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostTriggerPrefix");
+            Hook(harmony, "clickhost: GenericInteractionTrigger (restricted) of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.GenericInteractionTrigger), "OnInteractionRestricted", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostRestrictedPrefix");
+            Hook(harmony, "clickhost: DeviceInteractionTrigger of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DeviceInteractionTrigger), "OnInteract", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostTriggerPrefix");
+            Hook(harmony, "clickhost: DeviceInteractionTrigger (restricted) of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DeviceInteractionTrigger), "OnInteractionRestricted", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostRestrictedPrefix");
+            Hook(harmony, "clickhost: DoorInteractionViewTrigger of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DoorInteractionViewTrigger), "OnInteract", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostTriggerPrefix");
+            Hook(harmony, "clickhost: DoorInteractionViewTrigger (restricted) of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DoorInteractionViewTrigger), "OnInteractionRestricted", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostRestrictedPrefix");
+        }
 #endif
 
         /// <summary>From OnUnload: take the sync light off the screen.</summary>
@@ -2303,6 +2326,27 @@ namespace KingmakerCoop
         static bool LocalInteractPrefix(InteractionComponent __instance, UnitEntityData user)
         {
             try { return Main.Bridge.OnInteract(__instance, user); } catch (Exception ex) { Main.Bridge.Log("Map-object hook failed: " + ex); return true; }
+        }
+
+        // ---- clickhost: a joined player's click on a map object (GameBridge.Clickhost.cs)
+        static void ClickhostClickPrefix()
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ClickhostEnter(); } catch (Exception) { }
+        }
+
+        static void ClickhostClickPostfix()
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ClickhostLeave(); } catch (Exception ex) { Main.Bridge.Log("Click hook (end) failed: " + ex); }
+        }
+
+        static bool ClickhostTriggerPrefix(InteractionComponent interaction)
+        {
+            try { return Main.Bridge == null || Main.Bridge.ClickhostAllowTrigger(interaction, false); } catch (Exception) { return true; }
+        }
+
+        static bool ClickhostRestrictedPrefix(InteractionComponent interaction)
+        {
+            try { return Main.Bridge == null || Main.Bridge.ClickhostAllowTrigger(interaction, true); } catch (Exception) { return true; }
         }
 
         static bool LocalTriggerTrapPrefix(TrapObjectView __instance)

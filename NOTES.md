@@ -338,6 +338,26 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Observed (Mono 6.8, offline): a missing type in a class-level field or an mcs lambda cache field makes the whole
   class fail to load; guessed that Unity 2018.4's Mono behaves the same.
 
+## Learned from the game's code on 2026-12-07 (map-object clicks, thread "clickhost"; IL read, compiled against, not run)
+
+- Observed (IL, 2.1.7b): every map-object use is `InteractionComponent.Interact(user)`: the component's own `OnInteract`,
+  then `EventBus.RaiseEvent<IInteractionHandler>(h => h.OnInteract(user, this))` (or `OnInteractionRestricted` when a
+  restriction refuses). Only three types implement `IInteractionHandler`: `GenericInteractionTrigger`,
+  `DeviceInteractionTrigger`, `DoorInteractionViewTrigger`; their action lists are the object's story consequences.
+- Observed (IL): `Interact` is called from `UnitInteractWithObject.OnAction` (an order), `ClickMapObjectHandler.TryInteract`
+  (private static), `InteractiveObjectOvertipController.OnClick`, `EntityOvertipVM.Interact`, `OpenLootContainer.RunAction`
+  and `MapObjectProximityController.ProcessUnitProximity`. In the three click paths a `Direct` (0) component is used at
+  once with `Interact(user)` and an `Approach` (1) one becomes a `UnitInteractWithObject` order (relayed by the mod).
+- Observed (IL): `InteractionComponent` subclasses: BuffingArea, DisableTrapInteractionComponent, HiddenComponent,
+  InteractionSkillCheck, LootComponent, RestInteraction, ShowBark, ShowDialog, StandardButton, StandardChest,
+  StandardDevice, StandardDoor, AggroButton. `LootComponent.OnInteract` and `StandardChest.OnInteract` open the loot
+  window through EventBus (so the host must not run them for player 2).
+- Observed (IL): unit interactions (`ActionsOnClick`, `DialogOnClick`, `SpawnerInteraction*`, all `IUnitInteraction`) are
+  reached only from `UnitInteractWithUnit.OnAction` (a relayed order) and `UnitsProximityController.TickOnUnit`: not a
+  Direct-click path, so the scan's row 3 is only about map objects.
+- Compiled against the real 2.1.7b dlls in the cloud on 2026-12-07 (`tools/build-mcs.sh`, coretypes ok, 210 of 210
+  hooks match). Which objects in the story are Direct is still unknown (scenario `p2-lever` lists and uses one).
+
 ## Guesses still open (behaviour, not names)
 - 2026-12-06 (#370/#387, guess): that the buffs random picks in spells give are carried by the host's corrections
   often enough for leaving them to the host to help. (Their namespace, `Kingmaker.UnitLogic.Mechanics.Actions`, was

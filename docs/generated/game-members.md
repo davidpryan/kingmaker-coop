@@ -18,13 +18,13 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | [Areas, travel, world map, dungeon](#areas-travel-world-map-dungeon) | 15 | 0 | 1 |
 | [Rest and camp](#rest-and-camp) | 7 | 0 | 5 |
 | [Dice and randomness](#dice-and-randomness) | 4 | 2 | 4 |
-| [Story: dialog, cutscenes, quests, scripted actions](#story-dialog-cutscenes-quests-scripted-actions) | 28 | 0 | 7 |
+| [Story: dialog, cutscenes, quests, scripted actions](#story-dialog-cutscenes-quests-scripted-actions) | 34 | 0 | 7 |
 | [Items, loot, vendors, DLC](#items-loot-vendors-dlc) | 16 | 1 | 5 |
 | [Party, level-up, companions](#party-level-up-companions) | 8 | 0 | 5 |
 | [Spells, abilities, buffs, area effects](#spells-abilities-buffs-area-effects) | 32 | 10 | 9 |
 | [Rules: attacks, damage, checks, stealth](#rules-attacks-damage-checks-stealth) | 12 | 31 | 1 |
-| [Units: orders, life, AI, conditions](#units-orders-life-ai-conditions) | 27 | 0 | 5 |
-| [Map objects and traps](#map-objects-and-traps) | 1 | 0 | 2 |
+| [Units: orders, life, AI, conditions](#units-orders-life-ai-conditions) | 28 | 0 | 6 |
+| [Map objects and traps](#map-objects-and-traps) | 3 | 0 | 2 |
 | [UI, pause, game modes, logs](#ui-pause-game-modes-logs) | 7 | 0 | 3 |
 | [Platform (Steam, Unity Mod Manager)](#platform-steam-unity-mod-manager) | 0 | 0 | 1 |
 
@@ -187,7 +187,13 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | hook | scriptunits | `SummonUnitCopy::RunAction()` | script unit copy (units from a level script get the host's ids) | ScriptunitsPrefix / ScriptunitsPostfix |
 | hook | healthtrig | `DamageToMapObjectTrigger::Trigger(RuleDealDamage)` | damage to map objects (a wall broken on the host would stand on the others) | HealthtrigPrefix / HealthtrigPostfix |
 | hook | healthtrig | `DamageTypeTrigger::HandleDamageDealt(RuleDealDamage)` | damage type triggers (their actions on the host would not happen on the others) | HealthtrigPrefix / HealthtrigPostfix |
+| hook | clickhost | `DeviceInteractionTrigger::OnInteract(UnitEntityData, InteractionComponent)` | clickhost: DeviceInteractionTrigger of a loot container opened by a joined player | ClickhostTriggerPrefix |
+| hook | clickhost | `DeviceInteractionTrigger::OnInteractionRestricted(UnitEntityData, InteractionComponent)` | clickhost: DeviceInteractionTrigger (restricted) of a loot container opened by a joined player | ClickhostRestrictedPrefix |
+| hook | clickhost | `DoorInteractionViewTrigger::OnInteract(UnitEntityData, InteractionComponent)` | clickhost: DoorInteractionViewTrigger of a loot container opened by a joined player | ClickhostTriggerPrefix |
+| hook | clickhost | `DoorInteractionViewTrigger::OnInteractionRestricted(UnitEntityData, InteractionComponent)` | clickhost: DoorInteractionViewTrigger (restricted) of a loot container opened by a joined player | ClickhostRestrictedPrefix |
 | hook | healthtrig | `EvaluatedUnitHealthTrigger::HandleDamageDealt(RuleDealDamage)` | health triggers, evaluated unit (a boss phase on the host would not happen on the others) | HealthtrigPrefix / HealthtrigPostfix |
+| hook | clickhost | `GenericInteractionTrigger::OnInteract(UnitEntityData, InteractionComponent)` | clickhost: GenericInteractionTrigger of a loot container opened by a joined player | ClickhostTriggerPrefix |
+| hook | clickhost | `GenericInteractionTrigger::OnInteractionRestricted(UnitEntityData, InteractionComponent)` | clickhost: GenericInteractionTrigger (restricted) of a loot container opened by a joined player | ClickhostRestrictedPrefix |
 | hook | healthtrig | `UnitHealthTrigger::HandleDamageDealt(RuleDealDamage)` | health triggers (a boss phase on the host would not happen on the others) | HealthtrigPrefix / HealthtrigPostfix |
 | hook | autonomy | `ActionList::Run()` | client-autonomy log: scripted actions | AutonomyActionsPrefix / AutonomyActionsPostfix |
 | hook | healthtrig | `ActionList::Run()` | health triggers, their action lists (a boss phase on the host would not happen on the others) | HealthtrigListPrefix |
@@ -358,6 +364,7 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | hook | autopausehost | `AutoPauseController::Pause(Boolean, UnitEntityData)` | auto-pause from the host's game (a joined copy's own auto-pause options would pause everyone on copies of the host's events) | AutopauseHostPrefix |
 | hook | whopaused | `AutoPauseController::Pause(Boolean, UnitEntityData)` | auto-pause named (the others' pause line will not say it was the game's auto-pause) | AutopausePausePostfix |
 | hook | turns | `AiBrainController::TickBrain(UnitEntityData)` | turn-based: AI brain on a held turn (a client would plan the enemy's turn every frame) | TbmoreTickBrainPrefix |
+| hook | clickhost | `ClickMapObjectHandler::TryInteract(InteractionComponent, List`1<UnitEntityData>, Boolean)` | clickhost: a click on a map object | ClickhostClickPrefix / ClickhostClickPostfix |
 | hook | lootlists | `EntityCreationController::SpawnEntityWithView(EntityViewBase, SceneEntitiesState)` | loot bag ids (a bag made for the host gets its own id) | LootwinSpawnViewPrefix |
 | hook | summonids | `EntityCreationController::SpawnEntityWithView(EntityViewBase, SceneEntitiesState)` | unit ids (a summon made for the host gets its own id, and is matched by kind and distance) | IdsSpawnViewPrefix |
 | hook | core | `PartyPerceptionController::RollPerception(UnitEntityData, StaticEntityData)` | perception of hidden objects (a client would roll its own) | LocalPerceptionPrefix |
@@ -382,6 +389,7 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | hook | traps | `TrapObjectView::TriggerTrap(UnitEntityData)` | trap went off (clients would not see the host's traps go off) | TrapsTriggerPrefix / TrapsTriggerPostfix |
 | hook | stophold | `SelectionManagerBase::Hold()` | Hold key and button (would hold a character on this copy only) | StopholdHoldPrefix |
 | hook | stophold | `SelectionManagerBase::Stop()` | Stop key and button (would stop a character on this copy only) | StopholdStopPrefix |
+| lookup | clickhost | `ClickMapObjectHandler::TryInteract(InteractionComponent, List`1<UnitEntityData>, Boolean)` |  |  |
 | lookup | mercask | `UnitEntityData::Ensure()` | MercEnsure |  |
 | lookup | core | `StealthSwitchButton::SetStealthEnabled(UnitEntityData, Boolean)` | StealthSetter |  |
 | lookup | core | `UnitPartInteractions::m_Interactions` | InteractionsField |  |
@@ -392,7 +400,9 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 
 | kind | switch | member | what it is for | handler |
 |---|---|---|---|---|
+| hook | clickhost | `InteractiveObjectOvertipController::OnClick()` | clickhost: a click on a map object's overtip | ClickhostClickPrefix / ClickhostClickPostfix |
 | hook | orderorigin | `InteractiveObjectOvertipController::OnClick()` | order origin: map object click | OrderoriginClickPrefix / OrderoriginClickPostfix |
+| hook | clickhost | `EntityOvertipVM::Interact(InteractionComponent)` | clickhost: a console overtip's use | ClickhostClickPrefix / ClickhostClickPostfix |
 | lookup | core | `HiddenComponent::SetHidden(Boolean)` | SetHiddenMethod |  |
 | lookup | core | `InteractionComponent::m_Restrictions` | RestrictionsField |  |
 
