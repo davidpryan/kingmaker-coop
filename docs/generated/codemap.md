@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-261 files, 80944 lines in `src/`.
+262 files, 81065 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -55,6 +55,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Framecost.cs` | 549 | `tests/FramecostTest.cs` | `src/Game/GameBridge.Framecost.cs` | Thread "framecost" (issue #28): what the mod costs per frame, and what it sends (game-free). |
 | `src/Gearowner.cs` | 217 | `tests/GearownerTest.cs` | `src/Game/GameBridge.Gearowner.cs` | Thread "gearowner" (issue #147): a character's equipment is its owner's; every other copy puts back what the owner reported, once a second. |
 | `src/Healthtrig.cs` | 124 | `tests/HealthtrigTest.cs` | `src/Game/GameBridge.Healthtrig.cs` | Issue #386 (switch "healthtrig", opt-in), free of game types. The game's health and damage triggers (UnitHealthTrigger, EvaluatedUnitHealthTrigger, DamageTypeTrigger, and DamageToMapObjectTrigger through InvisibleKittenComponent) listen to... |
+| `src/Heapprobe.cs` | 94 | `tests/HeapprobeTest.cs` |  | Run D's joined copy loaded 10 saves in 90 minutes and its live heap crept up about 25 MB/hour while the host, which loaded none, stayed flat. |
 | `src/Hookcheck.cs` | 1367 | `tests/HookcheckTest.cs` | `src/Game/GameBridge.Hookcheck.cs` | Thread "hookcheck": surviving a game update. Game-free (System.Reflection only, no game or Steam types), so the tests and tools/hook-inventory use exactly the code the mod runs. |
 | `src/Hostask.cs` | 190 | `tests/HostaskTest.cs` |  | #430 step 1 (docs/design/client-requests.md, section 3): the joined copy's table of requests to the host. A joined player's action is not made on its own copy; |
 | `src/Hostlist.cs` | 117 | `tests/HostlistTest.cs` | `src/Game/GameBridge.Hostlist.cs` | Thread "hostlist" (issue #388, switch "hostlists", opt-in), free of game types. Map objects that roll dice are used on the host only (skill-check objects, hidden caches, locks, traps); |
@@ -105,10 +106,10 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Saveworker.cs` | 125 | `tests/SaveworkerTest.cs` |  | Design stage 5 (docs/design/efficiency.md, change E): the pure-byte steps of a save handoff (reading the file whole, SHA-256, the zip directory, building or rebuilding the changed parts, writing the kept copy) run on one background thread i... |
 | `src/Scenepick.cs` | 387 | `tests/ScenepickTest.cs` |  | Story-scene shortcuts for the test bot (issues #307, #314; area D of #354). Game-free part: which cutscene the bot may play out of its story place, which book event or chapter screen it may open, and which answer it takes on the way through... |
 | `src/Scriptroll.cs` | 81 | `tests/ScriptrollTest.cs` | `src/Game/GameBridge.Scriptroll.cs` | Thread "scriptroll" (issues #376, #387, #370 script side; switch "scriptrolls", opt-in), free of game types. |
-| `src/Session.cs` | 12119 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
+| `src/Session.cs` | 12142 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
 | `src/Showgameover.cs` | 62 | `tests/ShowgameoverTest.cs` | `src/Game/GameBridge.Showgameover.cs` | Issue #532, free of game types: the host decides when the game is over, and every copy shows it. |
 | `src/Snapdelta.cs` | 537 | `tests/SnapdeltaTest.cs` |  | Issue #26: snapshots as a baseline plus the changes since it (switch "snapdelta", opt-in). Game-free. The host numbers each snapshot (Seq). A keyframe is today's Snapshot message with a trailing Seq block. |
-| `src/Soak.cs` | 1380 | `tests/SoakTest.cs` | `src/Game/GameBridge.Soak.cs` | Thread "soak": long unattended stress runs of the test bot. Game-free (no game or Steam types), tested in tests/SoakTest.cs. |
+| `src/Soak.cs` | 1384 | `tests/SoakTest.cs` | `src/Game/GameBridge.Soak.cs` | Thread "soak": long unattended stress runs of the test bot. Game-free (no game or Steam types), tested in tests/SoakTest.cs. |
 | `src/Solobackup.cs` | 114 | `tests/SolobackupTest.cs` | `src/Game/GameBridge.Solobackup.cs` | Follow-up to #24 (switch "solobackup"), free of game types. After the host drops, this copy plays on alone; when it rejoins, the host's save replaces whatever it did alone. |
 | `src/Spawnpace.cs` | 103 | `tests/SpawnpaceTest.cs` | `src/Game/GameBridge.Spawnpace.cs` | Issue #435: units the host made by itself (the test bot's crowds, camp attackers) are made on a joined copy a few per frame instead of all in the frame their news arrived. |
 | `src/Spawnwatch.cs` | 154 | `tests/SpawnwatchTest.cs` |  | Test bot: where a unit made by `spawn` is on each copy, and which unit blueprints `spawn vendor` should not take (issue #179). Free of game types. |

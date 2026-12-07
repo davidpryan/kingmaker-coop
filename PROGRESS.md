@@ -3,6 +3,16 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — per-load heap probe (switch "loadprobe", off by default) for the next soak
+
+Run D left one hypothesis: the joined copy's live heap rose about 25 MB/hour while it loaded 10 saves and the host none. New `src/Heapprobe.cs`
+(`HeapProbe`, game-free): a forced collection when a load starts and 8 s after it ends, the step per load logged ("heap after a collection, load N:
+before/after, +X MB; all N loads: total, median"), shown by the bot's `mem`, and in the soak's samples as `heap.loads_probed` / `heap.load_delta_mb`
+with a "load probe" line in the report. Fed from `Session.LoadQuietTick`, so it uses the same load moments as the existing memory watch. Switch
+`loadprobe` is off by default (a forced collection is a hitch per load); a soak turns it on in `switches.txt`. Tests: HeapprobeTest (step, delay,
+a load starting before the delay, totals, failing reading, default off, report line); the "one opt-in off by default" check now expects statehash and
+loadprobe. Whole suite 5964 ok, 0 failed. Not compiled against the game (nothing here touches game types) and never run in the game.
+
 ## 2026-12-07 — design stage 5, second part: the joined copy stores the host's save on the worker thread
 
 After SaveEnd, with "savedelta" on, the rebuild from parts, the write and the kept copy with its hash
