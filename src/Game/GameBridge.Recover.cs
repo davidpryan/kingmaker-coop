@@ -272,6 +272,13 @@ namespace KingmakerCoop
                     if (session.Mode != SessionMode.Client) return "fail: only a client has the button";
                     session.RequestResync(false, true);
                     return "ok: pressed 'Out of step?' (" + session.CatchUpState + ")";
+                case "sync-button":   // the "Sync to Host" button: press once to arm, again to ask; an optional word (armed, started, cooling) is the expected answer
+                {
+                    if (session.Mode != SessionMode.Client) return "fail: only a client has the button";
+                    Syncbutton.Result r = session.PressSyncToHost();
+                    if (w.Length > 1 && !string.Equals(w[1], r.ToString(), StringComparison.OrdinalIgnoreCase)) return "fail: the button answered " + r + ", expected " + w[1];
+                    return "ok: " + r + " (starts " + session.SyncButtonStarts + "; " + session.SyncButtonLabel + ")";
+                }
                 case "recover-ask-save":
                     if (session.Mode != SessionMode.Client) return "fail: only a client asks for a save";
                     session.SendResync(false, true);

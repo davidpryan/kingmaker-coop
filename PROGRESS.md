@@ -20,6 +20,10 @@ three click entries (prefix/postfix marking the click) and the three trigger typ
 against the real 2.1.7b dlls in the cloud (`tools/build-mcs.sh`: coretypes ok, hook list 210 of 210 match); hook list,
 inventory and `docs/generated/` regenerated (the two `GameBridge.Bot*` codemap lines kept as on the Mac, a Linux file-name
 case difference). Twin `clickhost_other_used_here` caught. Tests: see the commit. Never run in the game.
+## 2026-12-07 — "Sync to Host" button for the joined player (switch syncbutton)
+
+The window already had a one-press "Out of step?" button (#112: catch-up from the host's live state, the host's save only if that fails). It is now "Sync to Host" with a confirmation (second press within 8 s), a 30 s wait after a sync was asked for, a line under it, and a log line (`src/Syncbutton.cs`, `Session.PressSyncToHost`, `src/Main.cs`). Switch off: the old one-press behaviour. Bot action `sync-button [armed|started|cooling]`, scenario `sync-button` (never run in the game), `tests/SyncbuttonTest.cs`, `docs/HOSTING.md`. No hotkey: the game's input hooks were not touched. The Main.cs and bot-action lines are game-typed and not compiled here (needs the Mac build).
+
 ## 2026-12-07 — bot actions and scenarios for the seven switches no scenario reached (run C gaps list)
 
 Seven switches stood in `BotTest.NoScenarioYet` for want of a bot action: stophold, wearer, healthtrig, partymemory, requestwait, diskroom,
