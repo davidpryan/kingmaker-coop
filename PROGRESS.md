@@ -8,6 +8,62 @@ entries are in `docs/history/` (move entries there when this file passes about 2
 Documentation only (`docs/triage/fix-queue-2026-12-07.md`): ranks the 38 open issues against runs A, B and C. Code work now: #310, #530 only; #397, #351, #17 turned out
 to be built on main already (game runs only), #495 goes to the scenario thread. No code changed, so no suite run.
 
+## 2026-12-07 — entity table step S3: one host check for every request about a character (switch "verbgate")
+
+Phase 3 of `docs/research/players-architecture.md`, on top of S2 (#579). New game-free `src/Verbs.cs`: the requests a joined copy sends about one
+character (castfix.ask, local.interact, players.stealth, players.weaponset, spellprep.book, toggles.set, turns.end; item.use, item.copy, levelup and
+tbmore.delay have their own refusal) with the field that names the unit. With `verbgate` on (host), `Session.VerbGate` checks each before the game
+layer sees it: the unit must be under the asker's control now (`AuthorityOf`, so a character the host plays for a player who left counts as the
+host's). A refused one is not handed to the game, the player gets a line saying why (`feedback.refused`, kind `verb`; none for the two background
+ones, castfix.ask and players.weaponset), and a tracked request (Hostask key/req) gets `req.ack` with ok=0 at once. Verbs with their own refusal are
+only counted (`VerbsCounted`) and passed on. Before: five of these were refused silently on the host. The game handlers' own checks stay as a
+backstop. Tests: `VerbsTest` 23 ok (rules; three players with the gate on and off). Whole suite 5873 ok, 0 failed (cloud). Never run in the game.
+
+## 2026-12-07 — entity table step S2: the host's table on every copy; a player who leaves keeps their characters (switch "entitytable")
+
+Phase 2 of `docs/research/players-architecture.md` (S1b folded in). With `entitytable` on (both copies, on by default as every opt-in):
+- A player who leaves keeps their characters on the host's table; the host is granted control ("left") instead of taking them over. `OwnerOf`
+  now answers who controls a unit (grant, else owner), so every caller sees the host for those characters as before; the new `HomeOf` answers
+  whose they are, `GrantReasonOf` why someone else plays them. The rejoin hand-back, the host's `Assign`, and a campaign switch clear the grant.
+  `_departed` and the party-memory files are unchanged (they still decide who gets what back).
+- The host sends its table (`entity.table`: owners, summon links, grants, version) when it changes (at most twice a second) and every 10 s;
+  a joined copy keeps it as a replica for `HomeOf` and takes the host's summon links, so it knows a summon's player before anyone clicks it.
+- Not changed: who may give orders, the Party message (it still carries who controls each character), the away rule (#378 stays a per-order
+  route: a grant would also let the host's own clicks move an away player's character, which the owner did not decide).
+Tests: whole suite 5850 ok, 0 failed (cloud). `EntitiesTest` 77 ok (wire round trip; three players with the switch on and off: summon known on a copy that never saw it, leave keeps
+home and grant on the host and on the others' replicas, rejoin clears it, a host's reassignment while away is kept). `entity.table` counts as periodic for the session recorder (blackbox).
+Never run in the game.
+
+## 2026-12-07 — 0.9.5 release prepared (not cut)
+
+Version 0.9.5 in `Info.json`; `CHANGELOG.md` (every change on `main` since 0.9.4, `55b5ca1`, grouped, with PR numbers);
+`docs/release-notes-0.9.5.md` (draft notes, known limits, what the owner runs before the cut). No tag, no GitHub release: the
+cut waits for the game run that tonight's automated run is to report on. Nothing new was run in the game; the notes say so.
+`CONTEXT.md` version line updated. `docs/generated/codemap.md`: `tools/gen-docs.py` run on Linux rewrites four links
+(`BotCombat.cs`, `BotMap.cs`) to the wrong case, because the cloud file system is case-sensitive; the committed file (made on
+the Mac) is kept, so `gen-docs.py --check` reports it out of date here. Regenerate on the Mac before the cut.
+Tests: whole suite in the cloud, `tools/test-quiet.sh`: 5692 ok, 0 failed before main moved (log in `local/test-logs/`); see the merge commit for the run after it.
+## 2026-12-07 — run C: toggle abilities the host switches reach the other copies
+
+Run C's state hash (round 29, confusion-cast, logs/statehash-*.txt on runs/runC): a toggle ability (09d742e8...) was
+running on the host only ("IsRunning: host=true here=false", its buff copied to the joined copy without its parent
+context). Thread "toggles" (#14) only sent a joined player's own clicks to the host; a toggle the host's AI switched for
+a confused or away player's character, or the host's own player switched, never left the host. Now the host lists the
+party's toggles once a second and sends each changed one ("toggles.state" with host=1; `src/Togglesync.cs`, tested in
+`TogglesyncTest`); the others take it in both directions, except for a toggle their own player clicked in the last 2 s.
+Not explained yet: a weapon enchantment (d8e1ebc1...) on the joined copy only in the same round; run D's files may
+show whether it follows the toggle's buff. Fake game only; the bridge part is not compiled here.
+
+## 2026-12-07 — design stage 2: the state hash in two tiers (owner's OK)
+
+`src/Statetier.cs` (game-free) and `src/Game/GameBridge.StateHash.cs`: most rounds are quick (a few fields per item read
+directly, no JSON; units: blueprint, damage, dead, level, experience, in game, buffs; quests, flags, inventory, stash by
+content); only items whose quick sums differ go through the existing recheck, which serializes them. Every 4th round of a
+section (per area) and forced rounds are deep as before, without items over 1.5 M characters last time unless forced
+(host's list in `statehash.begin`). Fake benchmark: a 186-item area round's normalize-and-hash ~700 ms and ~570 MB
+allocated against 0.1 ms and 21 KB quick. **Game part not compiled here**: build on the Mac first. The switch's
+default is the other thread's (PR 564). Tests: whole suite (offset 3000) on main at 7861236 + this change: 5746 ok, 0 failed.
+
 ## 2026-12-07 - #530: session test for "arrival swallowed while not let in" (candidate 1 of #68)
 - Added `tests/ArrivalgapTest.cs`: client in a loading screen, host's Welcome delayed 3 s by a LagTransport, client comes
   into the game before the Welcome. Result: it passes. The host's hand-over clears, so candidate 1 is not a bug in the
