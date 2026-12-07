@@ -1,0 +1,36 @@
+# Scenario: summon-death (run F, #445) - a summon that dies leaves the host's and the joined copy's character lists the same.
+#   Run F: after summon-owner's summon was killed by "cleanup", the host kept it in Player.ControllableCharacters and AllCharacters
+#   and the joined copy dropped it (party level 11 against 10, 12 state differences in the next scenario). Not known whether a
+#   summon that dies in normal play does the same, or whether only the bot's summon does (see PROGRESS).
+# features: summonowner
+# Needs: any save, party of two or more, normal mode, out of combat, both bots running.
+# Passing: every step PASS. "summon-lists" gives the sizes of the two lists on each copy and where the summon is: the sizes agree
+#   before the summon dies, with it alive, and after it died (expect-same lists). The line of each step names the answer, so a
+#   failure shows which copy still counts the dead summon.
+H pick caster 0|any
+H assign {caster} C
+wait 2
+H protect all
+H unpause
+wait 1
+H summon-lists {caster}
+C summon-lists {caster}
+expect-same lists
+H summon-make {caster} enemy
+wait 3
+H unpause
+wait 2
+retry 20 H summon-side {caster}
+retry 20 C summon-side {caster}
+H summon-lists {caster}
+C summon-lists {caster}
+expect-same lists
+H summon-kill {caster}
+H unpause
+wait 8
+H summon-lists {caster}
+C summon-lists {caster}
+expect-same lists
+expect-instep 30
+always H assign {caster} {caster.owner}
+always H cleanup

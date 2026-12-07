@@ -336,3 +336,259 @@ bugs bite exactly on a save and a load:
 | 11 | Fatigue and ability damage | rest results | `statdamage` | thin |
 | 12 | Kingdom economy | build and income | `kingdom` | no build scenario |
 | 13 | Bugs list (save/load quirks) | game behaviour looks like drift | `combatcheck`, `statdamage`, `hostgameover` | save/load effect loss, partly read |
+| 14 | Game-over calendar (throne-room deadlines) | one copy ends alone, or a timer starts on one copy | `questclock`, `hostgameover`, `showgameover` | no real deadline fixture; "X days after an unknown trigger" |
+| 15 | Quests with checks, timers and chapter order | per-character rolls, stranded quests | `dialog-check`, `scriptrolls`, `storybox`, `quest-deadline` | no named-quest scenario |
+| 16 | Companion-gated kingdom and throne-room rows | party composition picks the outcome | `repairroster`, `kingdom` | no scenario with a missing companion |
+| 17 | Weekly and monthly kingdom randomness (buffs, trade projects) | host-only dice on the kingdom tick | `kingdom-day` family, `rng` (report only) | buff and project rolls not named |
+| 18 | Per-copy combat dice (saves, poison, disease, initiative) | different outcomes in the same fight | `clog`, `combatcheck`, `turns` | not run with a real poison or disease |
+| 19 | Claimed-region state | combat buffs and random encounters depend on it | `mapcheck` (world map only) | region and buff list not compared |
+
+---
+
+## Fourth pass (2026-12-07): pages from the research handoff
+
+**Sources.** Read 2026-12-07 on the fandom wiki (`https://pathfinderkingmaker.fandom.com/wiki/<title>`): *Throne room
+events* (re-read in full, about 159 000 characters; the first saved copy was cut at 120 000 and is not used where it
+differs), *Kingdom projects*, *Kingdom events* (rules and the later tables; the middle problem tables were not
+re-read), *Kingdom opportunities*, *Kingdom problems* (read to its Trade Taxes entry; the tail was read by another
+reader), *Kingdom Buffs*, *Artisans*, *Romance*, *Animal Companions*, *Companions*, *How to Build a Kingdom*,
+*Second Breath*, *On the Edge*, *Honor and Duty*, *The Price of Curiosity*, *A Matter of Principle*, *Poison*,
+*Disease*, *Death Effect*, *Initiative*, *Saving throws*, *Patch Notes*, plus *Stag Lord*, *Nyrissa* and *Varnhold's
+Lot* (chapter facts for the walkthrough files; only cross-referenced here). Failed: *The Cursed King* and *The Cursed
+Queen* (F: HTTP 404 on both titles). Not read: random encounters / world map (budget), weather (404 earlier), cooking
+and recipes, summons, mounts (T/N: none loaded). No page shows a date; several cite "last version bug was seen:
+2.1.7b", so none is known to be older than 27 May 2021, and none is known to be newer either. Several of the notes
+are lossy summaries and the wiki marks *Romance*, *Companions*, *Kingdom projects* and *Animal Companions* as
+incomplete or needing cleanup. Nothing here has run in the game.
+
+Ranking = likelihood of a desync in normal play x how hard it is to notice and repair. Items G to L are new; the
+addenda at the end sharpen items 1, 4, 6, 8, 9 and A to F.
+
+### G. The game-over calendar: fixed days, one-way, and some start from a trigger no page names [web, read, unverified]
+- *What / where:* *Throne room events* gives each story deadline as a warning ladder and then a game-over event. Troll
+  Trouble: warnings at day 218, 248, 257, 264, 271, then "Massive Troll Attack" at day 278 (Community, Military,
+  Stability -50). Season of Bloom: warnings from day 427 to 480, "Capital Lies in Ruins" 486 and "Barony Consumed by
+  the Bloom" 487 (-75 on three stats). The Varnhold Vanishing: warnings 630 to 683, "Call of Abaddon" 690 (Community
+  -250). The Twice-Born Warlord: 880 to 933, "Barbarians Overrun the Barony" 940 (Military -100, Stability -100).
+  War of the River Kings: warnings at "X+30" to "X+53" and "Pitax Emerged Victorious" at "X+60 days after unknown
+  trigger" (the page prints day 1189 to 1249 but says the trigger is unknown). Against All Odds: 1540 to 1594, then
+  day 1600 (-200 on six stats). The Bald Hilltop attacks (Ancient Curse) fall on days about 42, 236, 515, 747, 1034,
+  1247, 1512 (computed from the page's "N days until AAC" lines), each paying gold if repelled (+2 800 first, +57 800
+  last). Patch Notes: since 2.0.0 a quest with a time limit shows a timer once two months remain; 1.2 lengthened the
+  last chapter's limit; 1.2 also moved Ancient Curse events earlier (warnings two weeks ahead). [web, read, unverified]
+- *Risk:* the day is the kingdom day, which a camp, a travel leg, a project's fast-forward (14 days per rank-up or
+  region claim, *How to Build a Kingdom*) and the kingdom screen's skip all move. The game over is permanent. If the
+  joined copy's day runs ahead even on a ladder rung (a warning event is a throne-room dialogue that creates a
+  quest-state change), the copy shows a warning, a failed objective or a game over alone. The "X+60" chain has no
+  readable start, so a test cannot place it. [inferred]
+- *Covered:* Partial. `questclock` (deadlines from the host), `hostgameover`, `showgameover`, `clock`, `kingdom` repair,
+  `quest-deadline` scenario (its header: skipped on the test save for lack of an objective with a deadline; never run
+  in the game). `grep -il "game over" tests/scenarios` finds only `quest-deadline` and `party-wipe`. Gap: no
+  scenario uses a day-based game over; the ladder events are throne-room events, not objective timers, and `questclock`
+  is about objective timers. Whether the ladder events run through the same code is [guess].
+- *Suggested scenario:* `deadline-ladder`: from the ch2-kingdom fixture jump the host's kingdom day to just before the
+  first Troll Trouble warning, have the host pass it, and compare the event list, the journal and the day on both copies;
+  repeat with the joined copy's clock set a day ahead (as `quest-deadline` does for seconds). Check that a game-over
+  event on the host reaches the joined copy through `showgameover` and not by its own tick.
+
+### H. Quests with skill checks, timers and chapter order: per-character rolls and stranded states [web, read, verified where marked]
+- *What / where:* five quests, each an example of one pattern.
+  - *Second Breath:* Lore (Nature) DC 20 on the berries decides which options exist; advancing to the next chapter
+    without giving him the berries leaves the quest unfinishable ("not failed, not solved", the man vanishes); Patch
+    2.0.6 adds that Second Breath fails after Kesten is talked to if it was not completed. The Lawful Good choice also
+    feeds *Unrest in the Streets*. [web, read, verified: *Second Breath* page and *Patch Notes*]
+  - *The Price of Curiosity:* five checks (Perception DC 20, Intimidate DC 30, Wisdom DC 20, Lore (Religion) DC 30,
+    plus a Tentacles curse that depends on clicking signposts); the check results set a debate score and so the number
+    of questions (score 0 to 6 gives 1 to 4); needs Jubilost and Linzi both in the party; a time-out fail ("Request
+    canceled"; no day count on the page); answer text names characters with romance 40+. [web, read, unverified]
+  - *A Matter of Principle:* must take Kalikke (not Kanerah); a high Persuasion check (DC not given) to keep both
+    twins after (Chaotic Good) or (Lawful Evil); all three Sweet Teeth must stay alive; declining or attacking at the
+    throne room fails the quest for good. [web, read, unverified]
+  - *On the Edge:* a deal with Invri starts a problem 21 days later; the hidden camp opens "14 days later"; Diplomacy DC
+    24 only affects XP; the Regent or Warden tier decides the ending; the Assassins' Guild objective always fails
+    (2.1.7b). [web, read, unverified]
+  - *Honor and Duty:* the Regent or General roll tier decides the quest state, with the known bug that a Regent triumph
+    gives no quest and a Regent failure starts "Wait for the news"; a random peasant encounter that cannot be avoided,
+    and that is gone for good if the North Narlmarches region was upgraded. [web, read, verified: the quest page and
+    the *Kingdom opportunities* bug note agree]
+- *Risk:* each check is a per-character d20 and the quest-state change after it is a story flag. In a conversation the
+  host answers and the joined copy follows, so the *roll* is probably the host's. [guess] The weaker points are the
+  ones outside dialogues: a quest that depends on *which companion is in the party* (Kalikke; Jubilost and Linzi), on
+  a chapter change taken by the host, on whether a region was upgraded on one copy only, and on a kingdom roll tier.
+  A joined copy that repairs "towards" the host would copy the host's broken quest state, which is correct; one that
+  repairs a *failed* objective back to active would be wrong. [inferred]
+- *Covered:* Partial. `dialog-check` (a conversation with a skill check and a joined player's answer), `dialog-reward`,
+  `scriptrolls` and `script-roll` (scripted skill checks and random picks outside conversations are the host's), `storybox`
+  (yes/no boxes answered by the host), `repairroster`, `quest-deadline`, `inspecthost` (monster knowledge). No scenario
+  names a quest above; `grep -il` on `Jubilost`, `Kalikke`, `berries` finds nothing in `tests/scenarios`.
+- *Suggested scenario:* `chapter-strand`: the host advances a chapter with a time-limited errand open, then compare
+  the journal on both copies and check that the joined copy does not "fix" the unsolved state. Cheapest first step:
+  none of these needs the game's own quests; the ordering rule can be tested with any open objective.
+
+### I. Companion-gated rows: party composition picks the outcome [web, read, unverified]
+- *What / where:* *Throne room events*, *Kingdom opportunities* and *Kingdom problems* name companions in their rows:
+  "(Tsanna only)", "(Jaethal only)", "(Regongar only)", "(Kanerah only)", "(Bartholomew Delgado only)", conditions
+  "Have Companion Ekundayo", "Not Companion Jaethal is lost", "Have Companion Octavia and Regongar". Advisor-specific
+  rows exist for about every opportunity and problem (Tristian/Shandra, Linzi/Valerie, Harrim/Jhod, Ekundayo/Jubilost,
+  Kesten and Regongar in the Warden row; "Any Merc" is a separate row; mercenaries take a -4 on checks per *How to
+  Build a Kingdom*; "Mercenary follows X's choices" for Councilor, Curator, Grand Diplomat and Magister rank-ups).
+  Outcomes in the same event differ by row (Like Livestock: Treasurer Maegar Varn -50 BP, Kanerah or Jaethal +100 BP;
+  Dead Man's Gold: +100 BP and +2 BP per week for Tsanna or Bartholomew, +50 BP and "Advisor Stat +3" for the rest).
+  Some answers change the roster: Nok-Nok is temporarily un-recruited then returns 8 days later, or "dies" on a
+  refusal at day 950; refusing Elina brings "Ekun Has Returned" 14 days later and fails the quest; "Execute Edrist
+  Hanvaki" fails The Lost Brother. Events set DLC flags: "Enabled Beneath The Stolen Lands DLC",
+  "Varnhold's Lot DLC enabled", "The Wildcards DLC enabled", and the DLC-gated events read them. [web, read, unverified]
+- *Risk:* the advisor row is chosen from who is assigned, which is kingdom state; the "present" check is party state,
+  and a co-op split puts a companion under player 2's control or leaves it behind. If two copies disagree on who is
+  assigned, in the party, lost or recruited, the same event takes a different row on each. A DLC flag on a copy that
+  does not own the DLC is a case where the same event cannot even appear. [inferred] A mercenary row also shifts the
+  DC (-4), so the "same" roll yields a different tier. [web, read, unverified: *How to Build a Kingdom*]
+- *Covered:* Partial. `repairroster`/`repairparty` (the joined copy's recruited and lost lists follow the host's),
+  `kingdom` repair, `dlcimporthost`, `dlcitems`, `mercenary-ask`. Gap: nothing compares the *advisor assignment* or
+  names a row, and nothing makes a DLC-flag event on a copy without the DLC (already open at item F).
+- *Suggested scenario:* `advisor-row`: with a companion assigned as Regent on the host, make the joined copy lose that
+  companion with `story-break roster` (the shortcut in `repair-roster`), then compare the assignment and the next
+  event's advisor row.
+
+### J. Irreversible choices spread over several pages [web, read, unverified]
+- *What / where:* the exclusive picks are many and a one-sided pick has no way back. *Kingdom projects*: Military I
+  (three), III (two), VII (three), VIII (two); Arcane V; the Hour of Rage ending picks one of independence, Brevoy,
+  Surtova or Aldori and each opens its own projects; the Oleg's Trading Post letters (Forgiven, Left For Brevoy,
+  Secured); Pillage versus Rebuild the Temple of the Elk; Razmiran trade at Relations II versus the 500 BP branch at VI;
+  Repopulate Varnhold needs the Soul Jars not broken. *Throne room events*: Pitaxian governor and academy picks;
+  Renown Across Golarion (days 490, 800, 1250) sets the *kingdom's alignment to the ruler's* and starts the faction
+  quest nearest the alignment vector; Coronation emissary (see B). *Patch Notes* (1.1): unfinished events and projects
+  can be cancelled (event counts as failed; project returns 90% of its cost). Research into the Nature of Curses
+  needs 13 of 16 for the secret ending, each with a condition on an earlier choice (for example "forgive Tristian").
+- *Risk:* because the answers are throne-room dialogues and project choices, the host takes them; the fear is a
+  joined copy that is shown a choice (a story box, the kingdom screen) and answers with its own. Beyond `storybox`,
+  a copy that has the other branch's *flag* gets different later events. A cancel is also a button on the kingdom
+  screen. [inferred]
+- *Covered:* Partial. `storybox`, `kingdomhold` (player 2 stays out of the screens), `kingdom` repair. Gap: nothing tests
+  the cancel button or a project choice by the joined player.
+- *Suggested scenario:* addendum to `kingdom-chain`: the joined player tries to pick an exclusive project and to cancel
+  a running one; expect both refused, both copies unchanged.
+
+### K. Weekly and monthly randomness on the kingdom tick [web, read, verified where marked]
+- *What / where:* *Kingdom Buffs*, *Kingdom projects* and *Throne room events* agree on a set of effects that roll on
+  the tick, not on an event: Import Taxes (7.5% a week of rioting, Unrest worsens), Wealth Taxes (a random stat +1 each
+  week), Blessing of Cayden Cailean (10% a week per 20 Loyalty above 200 that Unrest improves), Minting Half-Weight
+  Coins (an Espionage DC 25 check each week; on a fail -3 to Economy, Loyalty, Community and Relations), Trade in Wine
+  (1d10 BP a month, up to 5d10; an editor note says 7d10), Capital of Crime (every 30 days -1 on three stats, +50 BP
+  and a project for a random item), Trade with the Outer Planes and Goods from the Black Market (a random item; the
+  Outer Planes project returns only while Kanerah is Treasurer), Trade Agreement with Cheliax (+4 BP per month the
+  conditions held, a monthly figure that "cannot decrease"). [web, read, verified for the first four and the Cheliax
+  line: *Kingdom Buffs* with *Kingdom projects* or *Throne room events*] Several buffs roll *two* checks and keep
+  the better or the worse ("Reign of Terror", "Butcher", "Banning Arcane Experiments", "Enforced Border with Brevoy",
+  "Gorum's Favor", "Reinforced Guard"). Artisan item draws (item C) and "birthday" rings (four variants, "which fires
+  is not stated") are on the same tick. Advisor rolls became visible to the player in 2.0.0.
+- *Risk:* every one is a dice roll at a day boundary and each creates state: a stat change, a BP amount or a new item.
+  If the tick runs on both copies, they diverge by the first roll. [inferred] The state check sees a stat difference
+  and `kingdom` can correct plain values, but a *new item* (an artisan, Black Market or Outer Planes item) has an id and
+  an enchantment and cannot be corrected by a stat repair. Kingdom *buffs* are a list: nothing in the repo lists them.
+- *Covered:* Partial. `kingdom-day`, `ch2-kingdom-day` (the joined copy's day is blocked; "one-side" is expected),
+  `rng-gens` (report only: a kingdom generator kind exists but "not driven here"), `kingdom`, `itemstate`, `itemenchant`.
+  Gap: no scenario runs a long enough speed-up for a weekly roll, and no check compares the buff list.
+- *Suggested scenario:* `kingdom-weeks`: with a project running, speed up 30 days on the host (the `ch2-kingdom-day`
+  steps), then compare stats, BP, item list and `rng-gens` counters on both copies; ask the state check to print the
+  kingdom buff names if it can (a [guess] that it cannot).
+
+### L. Claimed-region state decides combat buffs and random encounters [web, read, unverified]
+- *What / where:* *Kingdom Buffs* lists combat buffs that apply inside claimed regions: Land Defenders (+1 or +2
+  morale to attack and damage), Protectors of the Land (+1 AC and saves), Spell Resistance Discovery (SR 16 for the ruler
+  and companions), Arcane Protection from Compulsions and Divine Protection from Fear and Poison (immunities),
+  Alliance with Mendevian Crusaders, Erastil's Favor (+2 vs animals). *Honor and Duty* notes that an upgraded region has
+  *no random encounters* (a quest encounter becomes unfindable). Claiming a region takes 14 days; claiming
+  Outskirts starts several events (*How to Build a Kingdom*).
+- *Risk:* a fight on a copy whose kingdom state lacks the region (or the buff) has a different AC, saves and immunity
+  from the host. The state check (`combatcheck`) lists area effects and party buffs, so a region buff on a character
+  would appear, but the *claim* is a kingdom value: if `kingdom` repair does not carry the region list the buff is
+  missing silently. Random encounters: a region claimed on the host only means the host rolls none and the joined copy,
+  which gets encounters from the host (`encounterfollow`), gets none either; the reverse (a region claimed on the joined
+  copy only) is the risk. [guess]
+- *Covered:* Partial. `mapcheck` (world map and revealed locations), `encounterfollow` (`map-encounter`), `combatcheck`,
+  `kingdom`. No scenario names a region claim or its buffs.
+- *Suggested scenario:* addendum to `kingdom-chain`: claim a region on the host, then compare the regions list and the
+  party buff list on both copies, and enter a fight in it.
+
+### M. Per-copy combat dice: saves, poison, disease, death effects, initiative [web, read, unverified]
+- *What / where:* *Saving throws*: d20 plus the save, natural 20 always passes, natural 1 always fails, sickened and
+  shaken give -2; Fortitude is poison, disease and death effects. *Poison*: DC 10 + HD/2 + Con modifier for an enemy's
+  attack; doses of the same poison stack only if the earlier save failed (each adds half a frequency of duration and
+  +2 DC). *Disease*: onset 1 day, frequency 1 a day (Bloodfire Fever: 1d3 Str and 1d3 Dex and fatigue; cure after 2 saves
+  in a row; Blinding Sickness ends in permanent blindness on a failed second save). *Death Effect*: instant kill; a
+  creature killed by one cannot be raised with Raise Dead. *Initiative*: Dex check, same order each round, decides
+  who is flat-footed. *Patch Notes* (2.1.0 era, turn-based mode): initiative for a full attack was rolled only after the
+  hits, giving a wrong flat-footed effect; the page is a changelog, not a bug list.
+- *Risk:* every one is a d20 on whichever copy computes it. In a fight the host's engine decides and the joined copy
+  follows (this is the mod's design as the repo describes it [guess]), so the *roll* is the host's; the weak points are
+  the daily disease tick (a day-clock event), which character a damage figure lands on in a mixed-control party, and the
+  permanent results (blindness, a death effect on a companion, no raise) that arrive on one copy as "state" and not
+  as an event. An ability-damage difference is then reported by `statdamage`, which is "thin" (item 11).
+- *Covered:* Partial. `clog` (host's attack, damage, healing, saving-throw and skill-check results written to the joined
+  log), `combatcheck`, `statdamage`, `turns`, `tb-join` (turn-based join; initiative), `spawn-onesided`, `abil`,
+  `deaths-door`, `savedie`. No scenario names poison stacking, a disease's day tick or Raise Dead after a death effect.
+- *Suggested scenario:* `poison-stack`: the host's character takes two doses of one poison while player 2 is
+  in the fight; compare the ability damage, the condition list and the end time on both copies; then a day passes and
+  compare again (the disease tick). Raise Dead after a Finger of Death can follow the same shape.
+
+### Addenda to existing items (fourth pass)
+- **Addendum to item 1 / A (events):** *How to Build a Kingdom* says an event's result is fixed *when the event is
+  finished*, so saving before the finish and reloading re-rolls, and saving after returns the same result. In co-op that
+  means a joined copy that loads the host's save from *before* an event finished (the mod does this when story keys
+  differ) can see a different result than the one the host got, while one loaded *after* sees the host's result.
+  [web, read, unverified; the consequence is inferred] Other rules from *Patch Notes*: negative BP no longer raises
+  unrest until the next day (1.1); an event that appears after the 20th can be resolved until the end of the next
+  month (1.1, with a display fault noted); mercenary advisors sometimes failed to resolve events (2.0.6). Ignored events
+  fall back to the *first advisor row's Failure* in *Kingdom opportunities*, and "ignored" problems add cumulative
+  penalties (Bald Hilltop: -10 to -95 in total, every 2 days). Per *Tragedy at the Mine*, stats change twice: when the
+  event appears and when it ends. [web, read, unverified]
+- **Addendum to item 4:** the quest-deadline pages above list per-quest warnings that depend on a companion
+  agreeing to help ("Valerie Seems Anxious", "Jaethal Seems Annoyed", ...) and "Fails <Quest>" events with an AND/OR
+  fault (Amiri's "Fails Prove Your Worth" at day 380 is flagged STUB: conditions go under AND instead of OR). The
+  Valerie quest's start event stays open only 10 days (Patch 1.0.10 lengthened it). [web, read, unverified]
+- **Addendum to item C (artisans):** an artisan delivers when the kingdom day reaches its timer (first item at 22 to
+  45 days, then 63 to 112), and at stat rank-ups ("every time you rank up", Patch 2.0.0). A requested item's tier
+  chances are 10/70/20 and an unrequested one's 30/45/25; masterpieces take 180 days with a 33% x (1 + turns without)
+  chance. The tier bug (stat *value* not rank) is also in *Artisans*; Tirval needs no "Ghost Town" buff. [web, read,
+  unverified; *Artisans* only, so the figures are from a single page]
+- **Addendum to item 8 / F (romance):** the counter names are `RomanceCounter`, `LowerCutoff`, `UpperCutoff`; "not
+  started" is [0;0], "ended" [-1;-1]. Stage advances need the counter *exactly* at the cutoff (Tristian 59/60/100;
+  Valerie, Octavia, Regongar 29/59/99) *and* witnessed scenes: companion reactions inside conversations (the companion
+  must be in the party), camp events on local maps (not the global map), and *entering the Tuskdale main square*. A
+  Valerie or Tristian romance with an Octavia or Regongar one forces a confrontation in the square. The Nyrissa counter
+  also gates a throne-room event ("Strange Happenings In The Capital", `NyrissaRomanceCounterValue` in [70;100]).
+  Known faults at 2.1.7b: a Tristian romance at 100 plus sleep before the event "breaks sequences" and cannot be ended;
+  Regongar's stage resets on a dialogue that sets [1;29]. Maegar's romance needs 30+ on return to Varnhold in *Ripples on
+  the Water*. [web, read, unverified: *Romance*, whose dialogue tables are empty; a stub] The "Tuskdale square" trigger
+  is an *area entry* on whichever copy is controlled, which is not in any scenario.
+- **Addendum to items 9 / F (animal companions):** a pet *revives on every rest* even if its master is dead, and a rest
+  cleanses its diseases, negative levels and "permanent effects"; pets add carry capacity even when dead, so the
+  party's weight depends on which pets exist (links item D); pets are never fatigued; upgrades are at pet level 4
+  or 7 (size Medium to Large) and Tough Skin every second level from 4. [web, read, unverified: *Animal Companions*,
+  flagged "may need cleanup"] A level-up on the host that grows the pet in the same moment is the case already named.
+- **Addendum to F (companions):** *Companions* gives no rule for a companion leaving: the wiki line is "if they
+  don't like you, they can and will hit the road", with nothing behind it on the page (the earlier cut was the page
+  itself). The party is six including the protagonist; mercenaries come from Anoriel Eight Eyes (main) and Kjerdi
+  (Varnhold's Lot). *Varnhold's Lot*: a *separate save*; choices import from the main game into the DLC and DLC results
+  back "during The Varnhold Vanishing chapter"; "with the exception of Varnhold, once a location is left, it cannot be
+  returned to"; premade mercenaries add no dialogue. Two copies that import different DLC saves end with different
+  items and flags (`dlcimporthost` is the guard). [web, read, unverified]
+
+### Contradictions and doubts in the notes
+- *Kingdom events* says "the advisor must roll a number higher than the difficulty" and then lists Success as "equal
+  to the difficulty or up to 6 above"; the page does not say which die. *How to Build a Kingdom* says d20. [web, read,
+  unverified, internally inconsistent]
+- The first saved copy of *Throne room events* ends before the Bugs section; the browser re-read has it. Where the two
+  differ on a day (the notes' own AAC numbers were computed), the browser copy is used; the Bald Hilltop days above
+  are *computed*, not printed.
+- *Kingdom Buffs* lists "Blessing of Asmodeus" as not working and *Throne room events* says "Does nothing"; both are
+  one wiki's word, not a test.
+
+### Still unread after this pass
+- Random encounters / world map page, weather, camp cooking and recipes, summons, mounts.
+- *The Cursed King* and *The Cursed Queen* (404 under both titles; another title may exist).
+- The middle problem tables of *Kingdom events* and the tail of *Kingdom problems*, the Arcane IV to X rank-up chain,
+  and the Vordakai tail of *Throne room events* in the first saved copy (the browser re-read covers the page).
+- The individual spell pages for Slay Living, Finger of Death and Power Word Kill (save type and DC), disease and
+  poison sources by name, and the *Bugfixes mod* page.

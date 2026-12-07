@@ -3,6 +3,43 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — scenario `summon-death`: does a dead summon stay in the host's character lists? (run F finding)
+
+Run F: the host kept `summon-owner`'s dead summon in `ControllableCharacters`/`AllCharacters`, the joined copy dropped it. NOT answered from
+the code here: no game IL or run reaches this cloud session, and the issue's own guess was that a summon is not in `ControllableCharacters` at
+all, which run F contradicts for the bot's summon. Candidates, all GUESSED: the bot's summon was put on the party's faction (`summon-side`) or was
+made with a flag the real spells do not use; or a summon really is added by the game and removed on the joined copy only. New bot actions
+`summon-kill` and `summon-lists` (list sizes on each copy, where the summon is) and scenario `summon-death` (sizes agree before, with the summon
+alive, and after it died). No fix was written: it would be a guess. Run `summon-death` on the Mac; if the sizes differ, the line names the copy
+that still counts the dead unit, and the fix (host drops it like the joined copy, or the reverse) follows. Game part not compiled here. Tests: whole suite (offset 3000) 6078 ok, 3 failed: LoadinggapTest "the save is half way" and RejoinnoteTest (2), which fail the same way on origin/main without this change.
+
+## 2026-12-07 — run F: `summon-owner` summon was "controllable no"; the scenario no longer switches `summonowner` off
+
+Run F (12 failures, one cause): the bot's summon from the game's test enemy stayed in the mobs' faction, and `IsDirectlyControllable`
+is false for a faction the player does not control (design order-origin, "Also seen"), so the mod saw no summoner. New bot action
+`summon-side <member>` (both copies, retry on the joined one) puts the summon on its summoner's faction; `summon-make` does it on
+the host too. GUESSED, from the IL reading: that this is the only reason (a real run decides). The scenario's closing
+`feature summonowner off` lines are gone: the switch is on by default, so they left `owner-table` with 18 skipped steps. Game part not
+compiled here; needs a Mac build and a rerun of `summon-owner` then `owner-table`. Tests: whole suite (offset 3000) 5985 ok, 0 failed.
+
+
+## 2026-12-07 — three suite failures on main fixed (loadinggap, rejoinnote)
+
+Main at 004d334 failed 3 checks: `[loadinggap] #529.3` and two `[rejoinnote]` mid-transfer checks (PRs #591, #595 were written
+before `savedelta` went on by default). Cause: with the switch on the host reads the save in one frame (PartsPlan), so no
+streamed transfer is half way after 3 s. Fix: both suites switch `SaveParts` off around their run, as LifeTest's savestream
+already does. Tests only. Whole suite after: 6081 ok, 0 failed. Nothing run in the game.
+## 2026-12-07 — research: fourth pass over the handoff's unread pages (docs only)
+
+Worked through `docs/risks/RESEARCH-HANDOFF.md` section 4 and appended a "Fourth pass (2026-12-07)" section to each of
+`docs/risks/walkthrough-early.md`, `walkthrough-middle.md`, `walkthrough-late.md` and `wiki-systems.md` (new items,
+addenda to existing ones, each claim marked read/unread and verified/inferred). Pages read: 89 loads in one hour
+(GOG changelog pages 2 to 6, Gamer Guides chapter pages, ludo.guide, Fextralife stubs, 25 fandom wiki pages through the
+built-in browser). Failed: Fextralife Camping, Patch Notes body, Lantern King, Irovetti, Endings (404 or empty); Reddit
+(refused by the browser pane); Steam (content-preference wall); Owlcat forum (expired certificate). Repo checks:
+alignment is not part of the state check (walkthrough-middle item 10 still rests on a grep). Section 8 of the handoff
+file lists what is still unread. No code changed; nothing here has run in the game. Tests: whole suite (`tools/test-quiet.sh`, fake game) 5984 ok, 1 failed: the LoopbackTest timing check "a player's pause made during the loading pause is left in place afterwards"; no code changed here, so not from this change, and not re-run (the runner cannot select LoopbackTest's own checks). `docs/generated/codemap.md` was already out of date on main; left alone.
+
 ## 2026-12-07 — named network profiles and the network test tier
 
 Owner asked for simulated delay and packet loss in the standard suite before a first session with a friend over Steam.
