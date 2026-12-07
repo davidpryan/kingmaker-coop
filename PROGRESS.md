@@ -13,9 +13,8 @@ were played alone, the load waits (`LoadHostSaveNow` was cut out of the save-rec
 co-op save (`BeginSave`), names the file in the mod window (`SoloBackupNotice`, `Main`) and the log, then loads the host's save. No
 moment to save within 20 s: it loads anyway and the window says no backup was made. Switch `solobackup` (client, on by default).
 Bot actions `solo-gap`, `solo-mark`, `solo-report` and scenario `tests/scenarios/solo-backup.txt` for the next game run
-(**never run in the game**; the bot actions were not compiled against the game here). Known limit: the backup is an ordinary
-"Coop sync" save, so the game-side tidy-up keeps the newest 5 of them (`KeepCoopSaves`), and the backup goes with the oldest ones later.
-Tests: `SolobackupTest` 33 ok; whole suite 5605 ok, 1 failed: `[questclock] 'questclock' is an opt-in switch` fails only in the
+(**never run in the game**; the bot actions were not compiled against the game here). The backup is saved under its own name "Coop solo backup" (`IBackupGame`, `src/Game/GameBridge.Solobackup.cs`), which the "Coop sync" tidy-up (`CoopSaveRules`) does not match, so it is never removed by it; its own tidy-up keeps the newest 3 (`Solobackup.ToRemove`, run when the next backup starts, ledger `solo-backups-made.txt`). The game part was not compiled here (no game dlls).
+Tests: `SolobackupTest` 40 ok (incl. the two tidy-ups leaving each other alone); whole suite 5605 ok, 1 failed: `[questclock] 'questclock' is an opt-in switch` fails only in the
 whole run (passes alone); the unchanged base fails the same check in a whole run (5573 ok, 1 failed), so it is not from this change (the FeatureSwitches.Load fix is in another thread).
 
 ## 2026-12-06 — #397: check that the loading limits follow the measured loads, test the hang

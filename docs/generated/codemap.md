@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-241 files, 77301 lines in `src/`.
+242 files, 77453 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -100,7 +100,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Showgameover.cs` | 46 | `tests/ShowgameoverTest.cs` | `src/Game/GameBridge.Showgameover.cs` | Issue #532, free of game types: the host decides when the game is over, and every copy shows it. |
 | `src/Snapdelta.cs` | 489 | `tests/SnapdeltaTest.cs` |  | Issue #26: snapshots as a baseline plus the changes since it (switch "snapdelta", opt-in). Game-free. The host numbers each snapshot (Seq). A keyframe is today's Snapshot message with a trailing Seq block. |
 | `src/Soak.cs` | 1342 | `tests/SoakTest.cs` | `src/Game/GameBridge.Soak.cs` | Thread "soak": long unattended stress runs of the test bot. Game-free (no game or Steam types), tested in tests/SoakTest.cs. |
-| `src/Solobackup.cs` | 35 | `tests/SolobackupTest.cs` |  | Follow-up to #24 (switch "solobackup"), free of game types. After the host drops, this copy plays on alone; when it rejoins, the host's save replaces whatever it did alone. |
+| `src/Solobackup.cs` | 103 | `tests/SolobackupTest.cs` | `src/Game/GameBridge.Solobackup.cs` | Follow-up to #24 (switch "solobackup"), free of game types. After the host drops, this copy plays on alone; when it rejoins, the host's save replaces whatever it did alone. |
 | `src/Spawnpace.cs` | 103 | `tests/SpawnpaceTest.cs` | `src/Game/GameBridge.Spawnpace.cs` | Issue #435: units the host made by itself (the test bot's crowds, camp attackers) are made on a joined copy a few per frame instead of all in the frame their news arrived. |
 | `src/Spawnwatch.cs` | 154 | `tests/SpawnwatchTest.cs` |  | Test bot: where a unit made by `spawn` is on each copy, and which unit blueprints `spawn vendor` should not take (issue #179). Free of game types. |
 | `src/Spelltag.cs` | 707 | `tests/SpelltagTest.cs` |  | Thread "spelltag" (issue #88, step 1 of #16): the one shared text format for spells (game-free). |
@@ -238,6 +238,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Selltable.cs` | 233 |  | 153 | Part of GameBridge: the "selltable" part (issue #39). VendorLogic.AddForSell moves an item from Player.Inventory to the vendor window's sell table (ItemsForSell); |
 | `src/Game/GameBridge.Showgameover.cs` | 50 | `src/Showgameover.cs` | 13 | Part of GameBridge: the "showgameover" part (issue #532). Rules are game-free in src/Showgameover.cs. |
 | `src/Game/GameBridge.Soak.cs` | 220 | `src/Soak.cs` |  | Part of GameBridge: the "soak" part (thread "soak"). Bot actions for the test bot's long unattended runs (src/Soak.cs, docs/soak.md), the extra counters a soak samples, and the record of which save the game in progress came from. |
+| `src/Game/GameBridge.Solobackup.cs` | 84 | `src/Solobackup.cs` |  | Part of GameBridge: the solo backup save (switch "solobackup", rule in src/Solobackup.cs). |
 | `src/Game/GameBridge.Spawnpace.cs` | 69 | `src/Spawnpace.cs` |  | Part of GameBridge: the "spawnpace" part (issue #435). The queue and its rules are game-free in src/Spawnpace.cs. A joined copy makes units the host made by itself (the test bot's "botspawn", one message per unit; |
 | `src/Game/GameBridge.Spellcast.cs` | 417 |  | 34, 53 | Part of GameBridge: the "spellcast" part (issue #163, step 2 of #16; switch "spellcast"). Game-facing code lives in src/Game/ and src/Main.cs; |
 | `src/Game/GameBridge.Spellprep.cs` | 693 |  | 54 | Part of GameBridge: the "spellprep" part (issues #198, #199 and #223, steps 1 to 3 of #15; switches "spellprep" and "spellprepfix"). Game-facing code lives in src/Game/ and src/Main.cs; |

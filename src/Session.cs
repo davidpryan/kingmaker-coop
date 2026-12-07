@@ -5613,7 +5613,7 @@ namespace KingmakerCoop
                 if (_game.SaveInProgress) return;
                 _soloSaving = false; _soloLoadTarget = null;
                 string path = null;
-                try { var rg = _game as IRecoverGame; if (rg != null) path = rg.LastCoopSavePath; } catch (Exception) { }
+                try { var bg = _game as IBackupGame; var rg = _game as IRecoverGame; path = bg != null ? bg.LastBackupSavePath : rg != null ? rg.LastCoopSavePath : null; } catch (Exception) { }
                 SoloBackupFile = string.IsNullOrEmpty(path) ? "" : Path.GetFileName(path);
                 SoloBackupsMade++;
                 SoloBackupNotice = Solobackup.Notice(SoloBackupFile, true);
@@ -5636,7 +5636,7 @@ namespace KingmakerCoop
             try { ready = _game.InGame && !_game.StoryBusy && !_game.SaveInProgress; } catch (Exception) { }
             if (!ready) return;
             bool started;
-            try { started = _game.BeginSave(); }
+            try { var bg = _game as IBackupGame; started = bg != null ? bg.BeginBackupSave() : _game.BeginSave(); }
             catch (Exception ex) { _game.Log("Co-op: could not make the solo backup: " + ex.Message); started = false; }
             if (!started) { _soloRetryAt = _soloWaited + 2; return; }
             _soloSaving = true;
