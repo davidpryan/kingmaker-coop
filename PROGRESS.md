@@ -3,6 +3,11 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — triage: ranked fix queue of the open issues
+
+Documentation only (`docs/triage/fix-queue-2026-12-07.md`): ranks the 38 open issues against runs A, B and C. Fix first: #351, #397, #17,
+#495, #310, #530; most others wait for a game run, not code. No code changed, so no suite run.
+
 ## 2026-12-07 — run C: player 2's game-over screen stays; quest-deadline no longer ends the host's game
 
 party-wipe (run C on 7a1b94e): the joined copy showed the host's game over ("game over shown here 2 time(s)") but was
