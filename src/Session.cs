@@ -625,6 +625,7 @@ namespace KingmakerCoop
             Party.Clear();
             _entities.ClearOwners(); _entities.ClearGrants();
             _hostTable.ClearOwners(); _hostTable.ClearParents(); _hostTable.ClearGrants(); _hostTableVersion = -1; _entitySentVersion = -1; _entitySentAt = -1000;
+            _recHost.Clear(); _recReplica.Clear(); _recTableVersion = -1; _recSentAt = -1000;   // step S4
             _connToPlayer.Clear();
             _hostConn = -1;
             _welcomed = false;
@@ -773,11 +774,73 @@ namespace KingmakerCoop
         void EntityTableTick()
         {
             if (Mode != SessionMode.Host || !FeatureSwitches.On(FeatureSwitches.Entitytable) || Players.Count < 2) return;
+            if (FeatureSwitches.On(FeatureSwitches.RecStream)) { RecordsTick(); return; }   // step S4: the table goes as records
             bool changed = _entities.Version != _entitySentVersion;
             if (changed ? _now - _entitySentAt < EntityTableMinSeconds : _now - _entitySentAt < EntityTableRefreshSeconds) return;
             SendGame(EntityTableTopic, _entities.Encode());
             _entitySentVersion = _entities.Version; _entitySentAt = _now;
             EntityTablesSent++;
+        }
+
+        // ---------------------------------------------------------------- the record stream (step S4, src/Recordstream.cs)
+
+        readonly RecordHost _recHost = new RecordHost();
+        readonly RecordReplica _recReplica = new RecordReplica();
+        int _recTableVersion = -1;
+        double _recSentAt = -1000;
+        /// <summary>Host: how often the record stream is offered to each player.</summary>
+        public const double RecordsEverySeconds = 0.25;
+        /// <summary>Host: the stream (counters for reports and tests). Client: the host's records as rebuilt here.</summary>
+        public RecordHost RecordStream { get { return _recHost; } }
+        public RecordReplica RecordReplica { get { return _recReplica; } }
+        public int RecordMessagesSent { get; private set; }
+        public int RecordMessagesTaken { get; private set; }
+
+        /// <summary>
+        /// Host: sets the records of one type that every joined copy gets (the record stream, switch "recstream"). Any
+        /// game-free or game part can register its state here instead of a message of its own. Rows whose key or
+        /// payload holds a separator are left out.
+        /// </summary>
+        public void PutRecords(string type, IEnumerable<KeyValuePair<string, string>> rows)
+        {
+            if (Mode == SessionMode.Host) _recHost.SetType(type, rows);
+        }
+
+        /// <summary>Client: the host's records of one type as last rebuilt here (key -> payload).</summary>
+        public Dictionary<string, string> RecordsOf(string type) { return _recReplica.OfType(type); }
+
+        void RecordsTick()
+        {
+            if (_now - _recSentAt < RecordsEverySeconds) return;
+            _recSentAt = _now;
+            if (_entities.Version != _recTableVersion)
+            {
+                _recHost.SetType(EntityTable.OwnerRows, _entities.Rows(EntityTable.OwnerRows));
+                _recHost.SetType(EntityTable.ParentRows, _entities.Rows(EntityTable.ParentRows));
+                _recHost.SetType(EntityTable.GrantRows, _entities.Rows(EntityTable.GrantRows));
+                _recTableVersion = _entities.Version;
+            }
+            foreach (PlayerInfo p in Players.ToList())
+            {
+                if (p.Id == HostId) continue;
+                Dictionary<string, string> msg = _recHost.MakeFor(p.Id, _now);
+                if (msg == null) continue;
+                if (SendGameTo(p.Id, Records.DeltaTopic, msg)) RecordMessagesSent++;
+            }
+        }
+
+        void OnRecords(Dictionary<string, string> v)
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.RecStream)) return;
+            RecordReplica.Result r = _recReplica.Apply(v);
+            if (r == RecordReplica.Result.NeedKey) { SendGame(Records.KeyTopic, new Dictionary<string, string>()); return; }
+            if (r != RecordReplica.Result.Applied) return;
+            RecordMessagesTaken++;
+            SendGame(Records.AckTopic, new Dictionary<string, string> { { Records.SeqField, _recReplica.Seq.ToString(System.Globalization.CultureInfo.InvariantCulture) } });
+            if (!FeatureSwitches.On(FeatureSwitches.Entitytable)) return;
+            _hostTable.ReplaceFromRows(_recReplica.OfType(EntityTable.OwnerRows), _recReplica.OfType(EntityTable.ParentRows), _recReplica.OfType(EntityTable.GrantRows));
+            _hostTableVersion = _recReplica.Seq;
+            EntityTablesTaken++;
         }
 
         void OnEntityTable(Dictionary<string, string> v)
@@ -2100,6 +2163,8 @@ namespace KingmakerCoop
                     if (m.Text == SnapAckTopic) { int seq; string v; if (m.Values.TryGetValue("s", out v) && int.TryParse(v, out seq)) SnapHost.Ack(conn, seq, _now); break; }   // #26
                     if (m.Text == SnapKeyTopic) { SnapHost.AskedKey(conn); break; }   // #26
                     if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; bool wasLoading; _connLoading.TryGetValue(conn, out wasLoading); _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; if (wasLoading && !_connLoading[conn]) SnapHost.ForceKey(conn); NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
+                    if (m.Text == Records.AckTopic) { _recHost.Ack(player.Id, Records.Int(m.Values, Records.SeqField, -1)); break; }   // step S4
+                    if (m.Text == Records.KeyTopic) { _recHost.ForceKey(player.Id); break; }
                     if (VerbGate(player, m.Text, m.Values)) break;   // step S3: a request about a character the asker does not control
                     if (HeldGameTopics.ContainsKey(m.Text) && HoldWhileSaving(conn, player, m)) break;   // #106: a request, replayed once the save is written
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
@@ -2305,6 +2370,7 @@ namespace KingmakerCoop
                     if (m.Text == SaveNotSentTopic) { OnSaveNotSent(m.Values); break; }   // #398
                     if (m.Text == SwitchesTopic) { if (_welcomed) OnBothSwitches(HostId, "the host", m.Values); break; }   // #394
                     if (m.Text == EntityTableTopic) { if (_welcomed) OnEntityTable(m.Values); break; }   // step S2
+                    if (m.Text == Records.DeltaTopic) { if (_welcomed) OnRecords(m.Values); break; }   // step S4
                     if (m.Text == MarkTopic) { if (_welcomed) OnMarkMessage(m.Values, HostId, _hostConn); break; }   // #260
                     if (m.Text == ClockTopic) { if (_welcomed) OnClockMessage(m.Values, HostId, _hostConn); break; }
                     if (m.Text == Decisions.Topic || m.Text == Decisions.EpochTopic) { if (_welcomed) OnDecideMessage(m); break; }   // #433: game-free data, taken in also while this copy saves
@@ -6222,6 +6288,7 @@ namespace KingmakerCoop
             _heardFrom.Remove(conn);
             _helloAt.Remove(gone.Id);
             Players.RemoveAll(p => p.Id == gone.Id);
+            _recHost.Drop(gone.Id);   // step S4
             List<string> units = _entities.UnitsOwnedBy(gone.Id);
             foreach (string key in units)
             {
@@ -10087,6 +10154,7 @@ namespace KingmakerCoop
         public const string SummonOwner = "summonowner";
         public const string Entitytable = "entitytable";
         public const string VerbGate = "verbgate";
+        public const string RecStream = "recstream";
         /// <summary>Thread "fizzle" (#324 item 3): a spell lost to a failed concentration check on the host is lost on every copy. Opt-in, both copies.</summary>
         public const string FizzleHost = "fizzlehost";
         public const string FacingHost = "facing";
@@ -10239,6 +10307,7 @@ namespace KingmakerCoop
             O(SummonOwner, "Summons obey their summoner's player", "both", "a creature a party member summoned (one the game lets you control) obeys the player who controls the summoner: that player's clicks move it and make it attack, the host's game runs them, and other players' clicks for it are refused like clicks for another player's character; its own AI follows the same player (and the host while that player is away); needs it on on both copies; off: summons are the host's, and a joined player's clicks on their own summon are cancelled; never run in the game yet").MustMatch(),
             O(Entitytable, "Every copy knows whose characters are whose", "both", "the host keeps one table of who owns, summoned and controls each character (step S2 of docs/research/players-architecture.md) and sends it to every copy when it changes: a player who leaves keeps their characters in it while the host plays them, and every copy knows the host's summons before anyone clicks them; who may give orders is unchanged; off: a player who leaves hands their characters to the host outright, as before; never run in the game yet"),
             O(VerbGate, "The host checks every request about a character once", "host", "requests a joined copy sends about one character (toggles, stealth, spell preparation, using an object, ending a turn, ...; list in src/Verbs.cs) are checked in one place on the host before anything is done: the character must be under the asker's control now, and a refused one tells the player why and ends the wait at once (step S3 of docs/research/players-architecture.md); requests with their own refusal (item use, scroll copy, level-up, turn delay) are only counted; off: each request's own check, most of them silent; never run in the game yet"),
+            O(RecStream, "One stream for state every copy keeps", "both", "the host sends state that every copy keeps (first the table of who owns and controls each character) as records: each player gets only what changed since the last frame it confirmed, a whole set every 30 s or when one went missing, and players on the same frame share one message (step S4 of docs/research/players-architecture.md); needs it the same on every copy; off: the table goes whole every time it changes and every 10 s; never run in the game yet").MustMatch(),
             O(SnapDelta, "Send only what changed in snapshots", "both", "the host sends each player only the units that changed since the last snapshot that player's copy confirmed, with a whole snapshot on join, after a load, when a confirmation is missing and every 10 s; your copy rebuilds the whole list from it, so what it corrects is the same; far fewer bytes in big fights; needs it on on both copies (with it off on either, whole snapshots as before); never run in the game yet"),
             O(BuffEnds, "Buffs end when the host's do", "client", "a buff that the host's character and yours both have (a spell each copy cast itself, a rolled duration such as 2d4 rounds) is set to end when the host's ends, once the two have been more than a round apart in two corrections in a row; so it no longer ends early here and comes back with the wrong caster, or lingers here until the host's corrections take it away; off: each copy keeps its own end as before; never run in the game yet"),
             O(AreaHost, "Host rolls area spells' spell resistance", "both", "when a creature with spell resistance walks into a lingering area spell (Web, Stinking Cloud, Cloudkill, an enemy's aura), whether the spell gets through is rolled by the host's game alone and sent; your copy keeps the creature outside the area for up to 1.5 s until the host's result is there and then uses it for the rest of that spell, so the same creatures are caught on every copy (rolls its own, logged, when nothing comes in time); needs it on on both copies; off: each copy rolls its own; never run in the game yet").MustMatch(),

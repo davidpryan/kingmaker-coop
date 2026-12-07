@@ -3,6 +3,18 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — entity table step S4: one keyed record stream (switch "recstream")
+
+Phase 4 of `docs/research/players-architecture.md`, on top of S3 (#581). New game-free `src/Recordstream.cs`: `RecordHost` keeps records
+(type, key, payload) and makes, per player, the changes since the last frame that player acknowledged (`rec.d`: s, b, r, x), a keyframe when
+there is no usable base or every 30 s; players on the same base and frame share one encoded message (docs/design/efficiency.md's "one delta
+per distinct ack baseline"). `RecordReplica` rebuilds the records on a joined copy, answers `rec.ack`, and asks `rec.key` when it lacks the
+base. First user: the entity table (types o, p, g; `EntityTable.Rows` / `ReplaceFromRows`) goes as records instead of the whole `entity.table`
+message every change and every 10 s. `Session.PutRecords` / `RecordsOf` let any part register state. Snapdelta (units, binary) is unchanged.
+Switch `recstream` (both, must match; off: S2's whole-table message). `rec.d` and `rec.ack` count as periodic for the session recorder.
+Tests: `RecordstreamTest` (deltas, lost messages, removals, SetType, sharing between players, missing base, drop, old base), `EntitiesTest` runs
+the S2 checks over records and over the whole message. Whole suite 5906 ok, 0 failed (cloud). Never run in the game.
+
 ## 2026-12-07 — entity table step S3: one host check for every request about a character (switch "verbgate")
 
 Phase 3 of `docs/research/players-architecture.md`, on top of S2 (#579). New game-free `src/Verbs.cs`: the requests a joined copy sends about one
