@@ -338,6 +338,13 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Observed (Mono 6.8, offline): a missing type in a class-level field or an mcs lambda cache field makes the whole
   class fail to load; guessed that Unity 2018.4's Mono behaves the same.
 
+## Known game quirks that look like a desync (from the community bug lists; not seen here, 2026-12-07)
+
+- GUESSED, from the wiki's bug list (risk "E, known game bugs that matter on save and load"): Magic Fang and Combat
+  Expertise effects are not restored right after a save is loaded, so a buff list or an attack bonus that differs between
+  a copy that loaded and a copy that did not may be the game's own doing, not the mod's. When `buffs` or `combat-check`
+  differ for those two only, count it as a known false alarm first and look for a mod cause second. No run has shown it.
+
 ## Guesses still open (behaviour, not names)
 - 2026-12-06 (#370/#387, guess): that the buffs random picks in spells give are carried by the host's corrections
   often enough for leaving them to the host to help. (Their namespace, `Kingmaker.UnitLogic.Mechanics.Actions`, was

@@ -3,6 +3,13 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — scenarios raise-after-death and timed-buff-clock (coverage audit, second half of the partial rows)
+
+Two bot scenarios built from words already on main, for the partial rows "7 companion death, resurrection, lost list" (a companion downed dead and raised
+with `revive`, life, party and roster compared on both copies) and "timed-buff" (a Hold Person buff on a spawned kobold, then `clock-ahead 900`; the buff
+must be gone on both copies). Also a NOTES.md entry that Magic Fang and Combat Expertise save-load effects are a known game quirk (row E). Tests: Bot suite
+and `tools/gen-docs.py`; whole suite run before commit, see the commit. WRITTEN, NOT RUN in the game: the scenarios are untested against the real game.
+
 ## 2026-12-07 — per-load heap probe (switch "loadprobe", off by default) for the next soak
 
 Run D left one hypothesis: the joined copy's live heap rose about 25 MB/hour while it loaded 10 saves and the host none. New `src/Heapprobe.cs`

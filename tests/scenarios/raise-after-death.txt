@@ -1,0 +1,36 @@
+# Scenario: raise-after-death (coverage audit, risk walkthrough-middle item 7) - a companion who died in a fight and is
+#   raised afterwards is alive, in the party, with the same owner and the same life state on both copies.
+# features: deathdoor, repairroster, repairparty
+# Needs: the early save; both copies joined and both bots running; a party of two or more with a companion the host
+#   controls. WRITTEN, NOT RUN in the game (the fake suite only checks that the steps parse). "revive" is the host's
+#   own raise call (ResurrectAndFullRestore for a dead character), standing for a Raise Dead scroll or the camp
+#   resurrection; the spell itself is not cast here.
+# Passing: every step PASS. After "down ... dead" both life lines say dead; after "revive" and a few seconds both say
+#   Conscious, the roster and party lines are the same on both copies, and the joined copy asked for no fresh save
+#   (no "asked for a fresh save" on the host's log, no "Co-op: save ask" on the client's). If a copy still lists the
+#   companion as lost or dead, that is the missing "raise after death" path this row was partial for.
+H pick fallen any owned H not-main
+H pick killer 2|1|any owned H
+H precheck
+wait 2
+H spawn enemy near {fallen} dist 15
+wait 3
+H down {fallen} dead
+wait 3
+H life {fallen}
+C life {fallen}
+H kill-enemy {killer} if-any
+wait 4
+H cleanup fight
+H revive {fallen}
+H unpause
+wait 4
+H life {fallen}
+C life {fallen}
+H party-print
+C party-print
+expect-same party 3
+H log-unseen asked for a fresh save
+C log-unseen Co-op: save ask
+expect-instep 30
+always H cleanup
