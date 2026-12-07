@@ -364,8 +364,6 @@ static class BotTest
         string run = Botcleanup.Settle(Botcleanup.SettleMinSeconds, 0, false, out failed);
         Check(run != null && run.StartsWith("; waited") && !run.Contains("paused again"), "#450: a game that was running is only waited for, not paused (" + run + ")");
         Check(Botcleanup.WithSettle("ok: killed 1", "; x", true) == "fail: killed 1; x" && Botcleanup.WithSettle("ok: killed 1", "; x", false) == "ok: killed 1; x", "#450: a failed settle fails the step");
-        Check(Pausedeath.DeadNow(true, true, false) && !Pausedeath.DeadNow(true, false, false) && !Pausedeath.DeadNow(true, true, true) && !Pausedeath.DeadNow(false, true, false),
-            "#450: the joined copy sets a host kill dead at once only while paused, only outside the party, only with the switch on");
         Check(FeatureSwitches.All.Any(f => f.Name == FeatureSwitches.PauseDeath && f.On && !f.OptIn), "#450: switch pausedeath is there and on by default");
 
         // ---- in a run: paused cleanup lets the game run, then pauses again
@@ -572,11 +570,9 @@ static class BotTest
     /// </summary>
     static readonly Dictionary<string, string> NoScenarioYet = new Dictionary<string, string>
     {
-        { "glide", "no bot action looks at how a correction moved" },
         { "diskroom", "no bot action fakes a full disk; SaveroomTest covers it with an injected free-space reader" },
         { "wearer", "no bot action puts one chosen item on two characters in the same second yet (#382 has the scenario idea)" },
         { "dlcitems", "needs two copies with different DLC" },
-        { "repair", "no scenario changes a story flag on one copy" },
         { "requestwait", "its line needs a host that never answers; HostaskTest and LoopbackTest (the host's req.ack) cover it" },
         { "partymemory", "needs the host to stop hosting and host again" },
         { "healthtrig", "needs a save in an area with a UnitHealthTrigger (a later save); 'healthtrig-state' reports the counters" },

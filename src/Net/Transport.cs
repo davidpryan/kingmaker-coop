@@ -480,6 +480,55 @@ namespace KingmakerCoop.Net
         }
     }
     /// <summary>
+    /// A named simulated network for tests (LagTransport): one-way delay and jitter, loss per packet, upload speed.
+    /// autotest/lag.txt may hold a name instead of numbers ("bad-link"), and the network test tier (NetprofileTest)
+    /// runs its flows under each one. Loss on a reliable channel (TCP; Steam's k_EP2PSendReliable, which is all the mod
+    /// sends) is never a missing message: the packet is sent again, so it shows as a stall of everything behind it.
+    /// </summary>
+    public struct NetProfile
+    {
+        public readonly string Name;
+        public readonly double LatencyMs, JitterMs, LossPercent, UploadKBps;
+        public readonly int PacketBytes;
+        public NetProfile(string name, double latencyMs, double jitterMs, double lossPercent, double uploadKBps, int packetBytes)
+        {
+            Name = name; LatencyMs = latencyMs; JitterMs = jitterMs; LossPercent = lossPercent; UploadKBps = uploadKBps; PacketBytes = packetBytes;
+        }
+
+        /// <summary>The standard profiles. Numbers are one way; a round trip is about twice the delay.</summary>
+        public static readonly NetProfile[] All =
+        {
+            // a friend on decent home internet over wifi: ~120 ms round trip, some wifi loss, ~8 Mbit/s up
+            new NetProfile("good-wifi", 60, 20, 1, 1024, LagTransport.SteamPacketBytes),
+            // a poor link: far away or a congested line, ~400 ms round trip, 5% loss, ~2 Mbit/s up
+            new NetProfile("bad-link", 200, 60, 5, 256, LagTransport.SteamPacketBytes),
+        };
+
+        /// <summary>A profile by name; case, spaces and underscores are not counted ("Good Wifi" = "good-wifi").</summary>
+        public static bool TryGet(string name, out NetProfile profile)
+        {
+            profile = default(NetProfile);
+            if (string.IsNullOrEmpty(name)) return false;
+            string key = name.Trim().ToLowerInvariant().Replace('_', '-').Replace(' ', '-');
+            foreach (NetProfile p in All) if (p.Name == key) { profile = p; return true; }
+            return false;
+        }
+
+        /// <summary>A LagTransport around inner set up as this profile.</summary>
+        public LagTransport Wrap(ITransport inner, Func<double> clock = null, int seed = 0)
+        {
+            return new LagTransport(inner, LatencyMs / 1000, JitterMs / 1000, LossPercent / 100, clock, seed) { BytesPerSecond = UploadKBps * 1024, PacketBytes = PacketBytes };
+        }
+
+        public override string ToString()
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            return Name + " (" + LatencyMs.ToString("0", inv) + " +/- " + JitterMs.ToString("0", inv) + " ms one way, " + LossPercent.ToString("0.#", inv) + "% loss per "
+                + PacketBytes + "-byte packet" + (UploadKBps > 0 ? ", upload " + UploadKBps.ToString("0", inv) + " KB/s" : "") + ")";
+        }
+    }
+
+    /// <summary>
     /// Test aid: wraps another transport and holds every outgoing message back for a simulated network delay, so the
     /// session can be tried as if over the internet. Latency is one way (wrap both ends for a round trip).
     /// Both real transports are reliable and ordered (TCP; Steam with k_EP2PSendReliable), so by default nothing is
@@ -556,7 +605,8 @@ namespace KingmakerCoop.Net
 
         /// <summary>
         /// Reads "latency_ms jitter_ms loss_percent" (spaces, tabs or new lines between; decimals with a point).
-        /// Missing numbers count as 0. False if the text holds no valid first number.
+        /// Missing numbers count as 0. False if the text holds no valid first number. A profile name (NetProfile.All, e.g.
+        /// "bad-link") may stand instead of the numbers.
         /// </summary>
         public static bool TryParseSettings(string text, out double latencyMs, out double jitterMs, out double lossPercent)
         {
@@ -582,6 +632,14 @@ namespace KingmakerCoop.Net
             if (text == null) return false;
             text = text.Replace("﻿", "");   // a byte-order mark left by some editors
             string[] parts = text.Split(new[] { ' ', '\t', '\r', '\n', ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+            NetProfile named;
+            if (parts.Length > 0 && NetProfile.TryGet(parts[0], out named))
+            {
+                // A profile name instead of numbers ("bad-link"); anything after it is ignored (a "# soak: ..." comment).
+                latencyMs = named.LatencyMs; jitterMs = named.JitterMs; lossPercent = named.LossPercent;
+                uploadKBps = named.UploadKBps; packetBytes = named.PacketBytes;
+                return true;
+            }
             var numbers = new List<double>();
             foreach (string part in parts)
             {

@@ -1,7 +1,7 @@
 # Scenario: motion - eight enemies appear 14 m from the party and walk to it; with switch "motion" on both copies the
 #   joined copy walks them by its own move orders from the host's intent instead of gliding them (#452,
 #   docs/design/motion.md). First half with the switch off (glides only, the comparison), second half on.
-# features: motion, summonids, enternow
+# features: motion, glide, summonids, enternow
 # Needs: any save where the party stands in an area in the normal mode (the early Oleg's Trading Post save does),
 #   and both copies' test bots running (a client makes the host's units only while its own bot runs). Real-time
 #   mode (not turn-based: the switch makes no orders there). `protect all` keeps the party up.
