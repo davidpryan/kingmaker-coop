@@ -12,6 +12,33 @@ with a "load probe" line in the report. Fed from `Session.LoadQuietTick`, so it 
 `loadprobe` is off by default (a forced collection is a hitch per load); a soak turns it on in `switches.txt`. Tests: HeapprobeTest (step, delay,
 a load starting before the delay, totals, failing reading, default off, report line); the "one opt-in off by default" check now expects statehash and
 loadprobe. Whole suite 5964 ok, 0 failed. Not compiled against the game (nothing here touches game types) and never run in the game.
+
+## 2026-12-07 — design stage 5, second part: the joined copy stores the host's save on the worker thread
+
+After SaveEnd, with "savedelta" on, the rebuild from parts, the write and the kept copy with its hash
+(`StoreCompute`) run on the save worker; the copy counts as receiving the save until it is done (`ReceivingSave`
+replaces sixteen "a save is arriving" checks); a new SaveBegin or the end of the session waits for it. "saveworker" is
+now "both". Fake game, 16 MB saves: joined copy's longest main-thread step 208 → 11 ms (`SaveworkerTest`). Not run in
+the game. Tests: whole suite (offset 3000) 5970 ok, 0 failed.
+
+## 2026-12-07 — design stage 5, first part: the host's save parts are made on a worker thread
+
+`src/Saveworker.cs` (game-free, `SaveworkerTest`): one background thread per session, jobs in order. With "savedelta"
+on, the host's read, SHA-256, zip directory and parts build for a handoff (`PartsCompute`) run there; the decisions
+(`PartsChoose`, `PartsApply`) stay on the main thread; SaveBegin waits in the queue as a mark until the job is done, so
+"a save is being sent" holds for every caller; no digest goes out meanwhile. New switch "saveworker" (opt-in, on);
+saves under 2 MB stay in the frame. Fake game, 16 MB save: host's longest main-thread step 188 → 20 ms. Not run in the
+game. Tests: whole suite (offset 3000) 5967 ok, 0 failed.
+
+## 2026-12-07 — scenario `summon-owner` for #445 (a summon follows its summoner's owner)
+
+New bot part `src/Game/GameBridge.Botsummon.cs`: `summon-make` (host: a real `RuleSummonUnit` from a party member, directly
+controllable, default blueprint the game's test enemy), `summon-check` (exists here, `mark`, `owner mine|host|player`, `moved <m>`),
+`summon-move` and `summon-last-order`. `tests/scenarios/summon-owner.txt`: the host makes player 2's summon, player 2 orders it
+(expect "run and sent", it moves on both copies), the host's own order is refused ("belongs to"). Game part NOT compiled or run
+here: it needs a Mac build (`tools/build-mcs.sh`, coretypes) and then a run of the scenario. GUESSED: the bot's controllable flag
+stands in for the real spells' flag (not read). Tests: whole suite (offset 3000) 5952 ok, 0 failed; `docs/generated/codemap.md` regenerated.
+
 ## 2026-12-07 — triage: ranked fix queue of the open issues
 
 Documentation only (`docs/triage/fix-queue-2026-12-07.md`): ranks the 38 open issues against runs A, B and C. Code work now: #310, #530 only; #397, #351, #17 turned out

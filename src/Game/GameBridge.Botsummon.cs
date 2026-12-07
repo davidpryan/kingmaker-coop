@@ -1,0 +1,144 @@
+using System;
+#if !COOP_STUBS
+using System.Linq;
+using Kingmaker;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.GameModes;
+using Kingmaker.Blueprints;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.Utility;
+using UnityEngine;
+using Kingmaker.EntitySystem.Persistence;
+#endif
+
+namespace KingmakerCoop
+{
+    // Part of GameBridge: the "botsummon" part (issue #445, scenario "summon-owner"). Test bot only; nothing here runs for
+    // players. The made-up summons of "owners-summon" (GameBridge.Entities.cs) are ids in the table only; here the host
+    // makes a real one, through the rule the game's summon spells use, so the scenario covers the whole chain: the host's
+    // AfterSummonRule announces it, the joined copy makes it (OnHostSummon), the summoner's player orders it, and the order
+    // is run or refused by the same OnLocalRun path as any party member's.
+    //
+    // Bot actions (member = a party member, name or index; the summon is the unit whose UnitPartSummonedMonster names it
+    // as summoner and that the game lets a player control):
+    //   summon-make <member> [<unit blueprint|enemy|guid>] [rounds <n>]   host: RuleSummonUnit from the member, IsDirectlyControllable
+    //                                  set by the bot (the real spells' flag was not read), 4 m in front of them; default blueprint
+    //                                  "enemy" (the game's own test unit, always there), default 100 rounds. "cleanup" kills it.
+    //   summon-check <member> [mark] [owner mine|host|player] [moved <m>]   this copy has the summon (fails while it is missing);
+    //                                  mark: remember where it stands now; owner: Session.OwnerOf and AuthorityOf answer that; with moved: it is at least <m> metres
+    //                                  from where "mark" or the last summon-move found it
+    //   summon-move <member> <dx> <dz>   gives the summon a move order on this copy, whoever it belongs to (the refusal is what
+    //                                  summon-last-order reads); remembers where it stood
+    //   summon-last-order <member> [expect <text>]   the summon's newest traced orders and verdicts on this copy (like last-order)
+    //
+    // Game members used: all of them already used elsewhere in the mod (RuleSummonUnit constructor and Rulebook.Trigger in
+    // OnHostSummon, UnitMoveTo in "move", UnitPartSummonedMonster in Orderorigin). Not compiled or run in the game when written.
+    public partial class GameBridge
+    {
+        #region botsummon
+#if !COOP_STUBS
+        Vector3 _botsummonFrom;
+        bool _botsummonFromSet;
+
+        string BotsummonAction(string[] w, Session session)
+        {
+            if (w.Length == 0 || (w[0] != "summon-make" && w[0] != "summon-check" && w[0] != "summon-move" && w[0] != "summon-last-order")) return null;
+            if (!InGame) return "fail: not in a game";
+            if (session == null || session.Mode == SessionMode.Offline) return "fail: no session";
+            if (w.Length < 2) return "fail: " + w[0] + " needs a party member";
+            UnitEntityData member = BotUnit(w[1]);
+            if (member == null) return "fail: no party member '" + w[1] + "'";
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (w[0] == "summon-make") return BotsummonMake(w, session, member);
+
+            UnitEntityData summon = BotsummonFind(member);
+            if (summon == null) return "fail: " + member.CharacterName + " has no controllable summon on this copy";
+            string where = summon.CharacterName + " (" + summon.UniqueId + ") at " + summon.Position.x.ToString("0.0", inv) + "," + summon.Position.z.ToString("0.0", inv);
+
+            if (w[0] == "summon-last-order")
+            {
+                if (w.Length > 2 && (w[2] != "expect" || w.Length < 4)) return "fail: summon-last-order <member> [expect <text>]";
+                return _orderLog.Answer(summon.UniqueId, summon.CharacterName, w.Length > 3 ? string.Join(" ", w.Skip(3).ToArray()) : null, Time.realtimeSinceStartup);
+            }
+            if (w[0] == "summon-move")
+            {
+                float dx, dz;
+                if (w.Length < 4 || !float.TryParse(w[2], System.Globalization.NumberStyles.Float, inv, out dx) || !float.TryParse(w[3], System.Globalization.NumberStyles.Float, inv, out dz)) return "fail: summon-move <member> <dx> <dz>";
+                _botsummonFrom = summon.Position; _botsummonFromSet = true;
+                Vector3 target = summon.Position + new Vector3(dx, 0, dz);
+                summon.Commands.Run(new UnitMoveTo(target, 0.3f));
+                return "ok: " + where + " ordered to " + target.x.ToString("0.0", inv) + "," + target.z.ToString("0.0", inv);
+            }
+
+            // summon-check
+            string text = where + ", owner " + session.OwnerOf(HostId(summon)) + ", authority " + session.AuthorityOf(HostId(summon)) + ", this copy is " + session.LocalId;
+            for (int i = 2; i < w.Length; i++)
+            {
+                if (w[i] == "mark") { _botsummonFrom = summon.Position; _botsummonFromSet = true; text += ", marked"; }
+                else if (w[i] == "owner" && i + 1 < w.Length)
+                {
+                    string want = w[++i];
+                    if (want != "mine" && want != "host" && want != "player") return "fail: owner is mine, host or player";
+                    int owner = session.OwnerOf(HostId(summon)), authority = session.AuthorityOf(HostId(summon));
+                    bool good = want == "player" ? owner != Session.HostId && authority == owner
+                        : owner == (want == "mine" ? session.LocalId : Session.HostId) && authority == owner;
+                    if (!good) return "fail: expected owner " + want + ": " + text;
+                }
+                else if (w[i] == "moved" && i + 1 < w.Length)
+                {
+                    float need;
+                    if (!float.TryParse(w[++i], System.Globalization.NumberStyles.Float, inv, out need)) return "fail: moved <metres>";
+                    if (!_botsummonFromSet) return "fail: no start to measure from on this copy yet (use mark first)";
+                    float moved = (summon.Position - _botsummonFrom).magnitude;
+                    if (moved < need) return "fail: moved " + moved.ToString("0.0", inv) + " m, wanted at least " + need.ToString("0.0", inv) + ": " + text;
+                    text += ", moved " + moved.ToString("0.0", inv) + " m";
+                }
+                else return "fail: summon-check <member> [mark] [owner mine|host|player] [moved <m>]";
+            }
+            return "ok: " + text;
+        }
+
+        string BotsummonMake(string[] w, Session session, UnitEntityData member)
+        {
+            if (session.Mode != SessionMode.Host) return "fail: only the host makes the summon (the joined copy makes the host's)";
+            if (LoadingProcess.Instance.IsLoadingInProcess) return "fail: still loading";
+            if (Game.Instance.CurrentMode != GameModeType.Default && Game.Instance.CurrentMode != GameModeType.Pause) return "fail: cannot summon in mode " + Game.Instance.CurrentMode;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string name = "enemy"; int rounds = 100;
+            for (int i = 2; i < w.Length; i++)
+            {
+                if (w[i] == "rounds" && i + 1 < w.Length) { if (!int.TryParse(w[++i], System.Globalization.NumberStyles.Integer, inv, out rounds) || rounds < 1) return "fail: rounds must be 1 or more"; }
+                else name = w[i];
+            }
+            string why;
+            BlueprintUnit bp = BotspawnLib.Blueprint(name, out why);
+            if (bp == null) return why;
+            Vector3 facing = member.OrientationDirection; facing.y = 0;
+            if (facing.sqrMagnitude < 0.01f) facing = Vector3.forward;
+            Vector3 pos = Kingmaker.View.ObstacleAnalyzer.GetDeepNavmeshPoint(member.Position + facing.normalized * 4f, 1.5f);
+            var rule = new Kingmaker.RuleSystem.Rules.RuleSummonUnit(member, bp, pos, new Rounds(rounds), 1);
+            rule.IsDirectlyControllable = true;
+            try { Kingmaker.RuleSystem.Rulebook.Trigger(rule); }
+            catch (Exception ex) { return "fail: the game could not make the summon " + bp.name + ": " + ex.Message; }
+            UnitEntityData made = rule.SummonedUnit;
+            if (made == null) return "fail: the game made no unit for the summon " + bp.name;
+            BotcleanupSpawned(made);   // #427: "cleanup" kills it if still alive
+            Log("Co-op: test bot: " + member.CharacterName + " summoned " + bp.name + " as " + made.UniqueId + " (controllable " + (made.IsDirectlyControllable ? "yes" : "NO") + ")");
+            return "ok: " + member.CharacterName + " summoned " + bp.name + " id " + made.UniqueId + ", controllable " + (made.IsDirectlyControllable ? "yes" : "no")
+                + ", summoner seen by the mod " + (OrderoriginSummonerOfUnit(made) == member ? "yes" : "NO") + "; the joined copy makes it from the host's message"
+                + (Game.Instance.IsPaused ? " (the game is paused: the unit enters when it is unpaused)" : "");
+        }
+
+        /// <summary>The unit this party member summoned and a player can control, or null.</summary>
+        UnitEntityData BotsummonFind(UnitEntityData member)
+        {
+            foreach (UnitEntityData u in Game.Instance.State.Units)
+                if (u != null && u.IsInGame && !u.Descriptor.State.IsDead && OrderoriginSummonerOfUnit(u) == member) return u;
+            return null;
+        }
+#else
+        string BotsummonAction(string[] w, Session session) { return null; }
+#endif
+        #endregion
+    }
+}
