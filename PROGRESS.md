@@ -11,6 +11,10 @@ in `ControllableCharacters`/`AllCharacters` (not as #445 guessed), and only `Des
 or on buff data. Whether the host keeps a normally killed summon is therefore possible but NOT shown; `summon-death` decides it. No fix written.
 `tools/build-mcs.sh` against the real libraries (main at this point) ended `coretypes: ok`, so the Botsummon part compiles.
 
+## 2026-12-07 — "Sync to Host" button for the joined player (switch syncbutton)
+
+The window already had a one-press "Out of step?" button (#112: catch-up from the host's live state, the host's save only if that fails). It is now "Sync to Host" with a confirmation (second press within 8 s), a 30 s wait after a sync was asked for, a line under it, and a log line (`src/Syncbutton.cs`, `Session.PressSyncToHost`, `src/Main.cs`). Switch off: the old one-press behaviour. Bot action `sync-button [armed|started|cooling]`, scenario `sync-button` (never run in the game), `tests/SyncbuttonTest.cs`, `docs/HOSTING.md`. No hotkey: the game's input hooks were not touched. The Main.cs and bot-action lines are game-typed and not compiled here (needs the Mac build).
+
 ## 2026-12-07 — bot actions and scenarios for the seven switches no scenario reached (run C gaps list)
 
 Seven switches stood in `BotTest.NoScenarioYet` for want of a bot action: stophold, wearer, healthtrig, partymemory, requestwait, diskroom,
