@@ -1,17 +1,12 @@
 # Progress
 
-Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
+Newest entry first. New entries are NOT added here: each goes in its own file in `docs/progress/` (see its README; `tools/progress.sh` shows the newest) and is folded in later. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — "Sync to Host" button for the joined player (switch syncbutton)
 
-## 2026-12-07 - Dialogue and story-choice risks as scenarios (thread "dialogue")
+The window already had a one-press "Out of step?" button (#112: catch-up from the host's live state, the host's save only if that fails). It is now "Sync to Host" with a confirmation (second press within 8 s), a 30 s wait after a sync was asked for, a line under it, and a log line (`src/Syncbutton.cs`, `Session.PressSyncToHost`, `src/Main.cs`). Switch off: the old one-press behaviour. Bot action `sync-button [armed|started|cooling]`, scenario `sync-button` (never run in the game), `tests/SyncbuttonTest.cs`, `docs/HOSTING.md`. No hotkey: the game's input hooks were not touched. The Main.cs and bot-action lines are game-typed and not compiled here (needs the Mac build).
 
-Five scenarios from the dialogue part of the risk lists: `dialog-check-twice`, `dialog-check-chain`, `dialog-story-state`,
-`dialog-gated-answer`, `dialog-find-report`; two report-only bot actions `align-print` and `flags-print`
-(`src/Game/GameBridge.Botstory.cs`, reflection for the alignment, not built against the game: needs a Mac build). Items that
-need a later save or a name only a game run gives are listed in `docs/risks/dialogue-scenarios.md`. Nothing ran in the game.
-Ran: `tools/test-quiet.sh` whole suite, 5985 ok, 0 failed (after fixing hookcheck's literal member lookups and the partybot
-rule for `dialog-gated-answer`).
 ## 2026-12-07 — bot actions and scenarios for the seven switches no scenario reached (run C gaps list)
 
 Seven switches stood in `BotTest.NoScenarioYet` for want of a bot action: stophold, wearer, healthtrig, partymemory, requestwait, diskroom,

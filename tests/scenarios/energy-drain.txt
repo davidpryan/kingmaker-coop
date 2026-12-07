@@ -1,0 +1,32 @@
+# Scenario: energy-drain (risk list 13: ch3 Astradaemon, Specters; ch4 Armag's Tomb) - a negative level on player 2's character.
+#   Combatprint.cs says "energy drain is rolled on each copy" (#324 item 4); the host applies it here, and the joined copy's
+#   negative-level count, hit points and the state check must agree. The bot gives the level through UnitPartNegativeLevels
+#   (reflection: "skip: ..." when its method is not found), not through a spawned Specter's rule: a difference seen only
+#   here is checked with the rule before it is called a bug. Death Ward first (refused on both) is not scripted: no guid known.
+# shortcuts: negl-apply / negl-clear (Botchange), combat-print (negl in its line), expect-same negl.
+# features: combatcheck
+# Needs: any save with a party of two or more, out of combat, both bots running.
+# Passing: every step PASS; "combat-print" shows negl 1 on both, then 0 after the clear; "C combat-notes" lists no difference for
+#   info.party.<who>.negl; the state check stays in step.
+H pick mine 0|any
+H assign {mine} C
+wait 2
+H combat-print {mine}
+C combat-print {mine}
+expect-same negl
+H negl-apply {mine} 1
+wait 5
+retry 15 C combat-print {mine}
+H combat-print {mine}
+expect-same negl
+expect-instep 30
+C combat-notes
+H negl-clear {mine}
+wait 5
+H combat-print {mine}
+C combat-print {mine}
+expect-same negl
+expect-instep 30
+always H negl-clear {mine}
+always H assign {mine} {mine.owner}
+always H cleanup

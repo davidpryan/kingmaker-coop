@@ -288,6 +288,16 @@ namespace KingmakerCoop
             Hook(harmony, "confusion rounds (each copy will roll its own)", typeof(Kingmaker.Controllers.Units.UnitConfusionController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "ConfuseTickPrefix", false, "ConfuseTickPostfix");
         }
 
+        static void InstallZonesyncHooks(HarmonyInstance harmony)
+        {
+            // Switch "zonehost" (src/Zonesync.cs), checked in the 2.1.7b IL: private void ScriptZone.AddUnit(UnitEntityData unit)
+            // and private void ScriptZone.RemoveUnit(UnitEntityData unit) are the only places a script zone is entered or
+            // left (from CheckUnit and HandleUnitDestroyed). Host: sends; joined copy: its own calls are skipped.
+            Type zone = typeof(Kingmaker.View.MapObjects.SriptZones.ScriptZone);
+            Hook(harmony, "script zone entered (each copy will decide from its own positions)", zone, "AddUnit", new[] { typeof(UnitEntityData) }, "ZoneAddPrefix");
+            Hook(harmony, "script zone left (each copy will decide from its own positions)", zone, "RemoveUnit", new[] { typeof(UnitEntityData) }, "ZoneRemovePrefix");
+        }
+
         static void InstallHealthtrigHooks(HarmonyInstance harmony)
         {
             // Issue #386, checked in 2.1.7b: public void HandleDamageDealt(RuleDealDamage dealDamage) on the three unit
@@ -789,9 +799,11 @@ namespace KingmakerCoop
             Safely("InstallArealistHooks", () => InstallArealistHooks(harmony));
             Safely("InstallFizzleHooks", () => InstallFizzleHooks(harmony));   // #324 item 3
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
+            Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
             Safely("InstallScriptrollHooks", () => InstallScriptrollHooks(harmony));
             Safely("InstallClogHooks", () => InstallClogHooks(harmony));
+            Safely("InstallClickhostHooks", () => InstallClickhostHooks(harmony));   // thread "clickhost" (game-data scan row 3)
             Safely("InstallCopyitemHooks", () => InstallCopyitemHooks(harmony));
             Safely("InstallSpellprepHooks", () => InstallSpellprepHooks(harmony));
             Safely("InstallPartsHooks", () => InstallPartsHooks(harmony));
@@ -1168,7 +1180,8 @@ namespace KingmakerCoop
             else
             {
                 _session.AutoLoadSaves = GUILayout.Toggle(_session.AutoLoadSaves, " Load the host's saves automatically");
-                if (GUILayout.Button("Out of step? Ask the host for a fresh save", GUILayout.Width(300))) _session.RequestResync(false, true);   // by hand (#112)
+                if (GUILayout.Button(_session.SyncButtonLabel, GUILayout.Width(300))) _session.PressSyncToHost();   // by hand (#112); switch "syncbutton": confirm + wait
+                if (_session.SyncButtonNote != "" && FeatureSwitches.On(FeatureSwitches.SyncButton)) GUILayout.Label(_session.SyncButtonNote);
             }
             if (!string.IsNullOrEmpty(_session.SaveNotice)) GUILayout.Label(_session.SaveNotice);
             if (_session.DiskNotice != "" && _session.DiskNotice != _session.SaveNotice) GUILayout.Label(_session.DiskNotice);   // #398
@@ -1632,6 +1645,28 @@ namespace KingmakerCoop
             }
             catch (Exception ex) { UmmLog(_mod, "Co-op: the sync light could not be put on screen: " + ex.Message); }
         }
+
+        /// <summary>
+        /// Thread "clickhost" (switch "clickhost", src/Clickhost.cs), read from 2.1.7b's IL and compiled against it: the three
+        /// places a player's click uses a map object (ClickMapObjectHandler.TryInteract(InteractionComponent, List&lt;UnitEntityData&gt;,
+        /// bool) private static; InteractiveObjectOvertipController.OnClick() virtual; EntityOvertipVM.Interact(InteractionComponent),
+        /// the console overtips, quiet when missing) get a prefix and a postfix that only mark the click; the three story
+        /// triggers that listen to IInteractionHandler (GenericInteractionTrigger, DeviceInteractionTrigger,
+        /// DoorInteractionViewTrigger: OnInteract and OnInteractionRestricted(UnitEntityData unit, InteractionComponent
+        /// interaction)) get a prefix that holds one back on a joined copy for a loot container this click opened there.
+        /// </summary>
+        static void InstallClickhostHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "clickhost: a click on a map object", typeof(Kingmaker.Controllers.Clicks.Handlers.ClickMapObjectHandler), "TryInteract", new[] { typeof(InteractionComponent), typeof(List<UnitEntityData>), typeof(bool) }, "ClickhostClickPrefix", false, "ClickhostClickPostfix");
+            Hook(harmony, "clickhost: a click on a map object's overtip", typeof(Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController), "OnClick", new Type[0], "ClickhostClickPrefix", false, "ClickhostClickPostfix");
+            Hook(harmony, "clickhost: a console overtip's use", typeof(Kingmaker.UI._ConsoleUI.Overtips.EntityOvertipVM), "Interact", new[] { typeof(InteractionComponent) }, "ClickhostClickPrefix", true, "ClickhostClickPostfix");
+            Hook(harmony, "clickhost: GenericInteractionTrigger of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.GenericInteractionTrigger), "OnInteract", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostTriggerPrefix");
+            Hook(harmony, "clickhost: GenericInteractionTrigger (restricted) of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.GenericInteractionTrigger), "OnInteractionRestricted", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostRestrictedPrefix");
+            Hook(harmony, "clickhost: DeviceInteractionTrigger of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DeviceInteractionTrigger), "OnInteract", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostTriggerPrefix");
+            Hook(harmony, "clickhost: DeviceInteractionTrigger (restricted) of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DeviceInteractionTrigger), "OnInteractionRestricted", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostRestrictedPrefix");
+            Hook(harmony, "clickhost: DoorInteractionViewTrigger of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DoorInteractionViewTrigger), "OnInteract", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostTriggerPrefix");
+            Hook(harmony, "clickhost: DoorInteractionViewTrigger (restricted) of a loot container opened by a joined player", typeof(Kingmaker.Designers.EventConditionActionSystem.Events.DoorInteractionViewTrigger), "OnInteractionRestricted", new[] { typeof(UnitEntityData), typeof(InteractionComponent) }, "ClickhostRestrictedPrefix");
+        }
 #endif
 
         /// <summary>From OnUnload: take the sync light off the screen.</summary>
@@ -1664,7 +1699,7 @@ namespace KingmakerCoop
             GameBridge.ShowSyncLight = GUILayout.Toggle(GameBridge.ShowSyncLight, " Show the sync light in the top-left corner of the screen");
             if (_session.Mode == SessionMode.Client)
             {
-                GUILayout.Label("The 'Out of step?' button first catches up from the host's current state; the host's save is loaded only if that is not enough.");
+                GUILayout.Label("The 'Sync to Host' button first catches up from the host's current state; the host's save is loaded only if that is not enough.");
                 if (_session.LastCatchUp != "") GUILayout.Label("Last catch-up: " + _session.LastCatchUp);
             }
             if (_session.Mode == SessionMode.Host)
@@ -2319,6 +2354,27 @@ namespace KingmakerCoop
             try { return Main.Bridge.OnInteract(__instance, user); } catch (Exception ex) { Main.Bridge.Log("Map-object hook failed: " + ex); return true; }
         }
 
+        // ---- clickhost: a joined player's click on a map object (GameBridge.Clickhost.cs)
+        static void ClickhostClickPrefix()
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ClickhostEnter(); } catch (Exception) { }
+        }
+
+        static void ClickhostClickPostfix()
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ClickhostLeave(); } catch (Exception ex) { Main.Bridge.Log("Click hook (end) failed: " + ex); }
+        }
+
+        static bool ClickhostTriggerPrefix(InteractionComponent interaction)
+        {
+            try { return Main.Bridge == null || Main.Bridge.ClickhostAllowTrigger(interaction, false); } catch (Exception) { return true; }
+        }
+
+        static bool ClickhostRestrictedPrefix(InteractionComponent interaction)
+        {
+            try { return Main.Bridge == null || Main.Bridge.ClickhostAllowTrigger(interaction, true); } catch (Exception) { return true; }
+        }
+
         static bool LocalTriggerTrapPrefix(TrapObjectView __instance)
         {
             try { return Main.Bridge.OnTriggerTrap(__instance); } catch (Exception ex) { Main.Bridge.Log("Trap hook failed: " + ex); return true; }
@@ -2747,6 +2803,17 @@ namespace KingmakerCoop
         }
 
         static void HealthtrigPostfix() { GameBridge.HealthtrigAfter(); }
+
+        // Switch "zonehost". Real parameter name on both: unit. False skips a joined copy's own enter or exit.
+        static bool ZoneAddPrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData unit)
+        {
+            try { return GameBridge.ZoneBefore(__instance, unit, true); } catch (Exception) { return true; }
+        }
+
+        static bool ZoneRemovePrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData unit)
+        {
+            try { return GameBridge.ZoneBefore(__instance, unit, false); } catch (Exception) { return true; }
+        }
 
         static void HealthtrigListPrefix(Kingmaker.ElementsSystem.ActionList __instance)
         {
