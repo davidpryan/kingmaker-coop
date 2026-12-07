@@ -277,6 +277,8 @@ namespace KingmakerCoop
             if (tsOn) TickSample.End(TsSavebuff, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { HealthtrigDrain(); } catch (Exception ex) { Once("healthtrig-drain", "Co-op: health triggers from the host are not run: " + ex.Message); }   // #433 step 6: the host's health and damage triggers, from the decision channel
             if (tsOn) TickSample.End(TsHealthtrigDrain, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { ZoneTick(); } catch (Exception ex) { Once("zone-tick", "Co-op: script zones do not follow the host: " + ex.Message); }   // switch "zonehost"
+            if (tsOn) TickSample.End(TsZone, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { ArealistTick(session); } catch (Exception ex) { Once("arealist-tick", "Co-op: who is inside area effects does not follow the host: " + ex.Message); }   // part "areafollow" (#368)
             if (tsOn) TickSample.End(TsArealist, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { ProneTick(session); } catch (Exception ex) { Once("prone-tick", "Co-op: who is prone is not copied from the host: " + ex.Message); }   // part "prone" (#266)
@@ -2888,6 +2890,7 @@ namespace KingmakerCoop
             { string buffparams = BuffparamsBotAction(w, session); if (buffparams != null) return buffparams; }   // #366
             { string botswitches = BotswitchesAction(w, session); if (botswitches != null) return botswitches; }   // run C gaps list: stop/hold, wear-same, dlc-item-add, healthtrig-hit
             { string healthtrig = HealthtrigBotAction(w, session); if (healthtrig != null) return healthtrig; }   // #386
+            { string zone = ZoneBotAction(w, session); if (zone != null) return zone; }   // switch "zonehost"
             { string hostlist = HostlistBotAction(w, session); if (hostlist != null) return hostlist; }   // thread "hostlist" (#388)
             { string scriptroll = ScriptBotAction(w, session); if (scriptroll != null) return scriptroll; }   // thread "scriptroll" (#376)
             { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)

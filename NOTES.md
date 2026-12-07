@@ -336,6 +336,26 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Guessed: Unity's Mono gives the same normalized IL hashes as desktop Mono (if not, the same-build rule logs it as
   the check's own fault and switches nothing off).
 
+## Learned from the game's code on 2026-12-07: script zones (IL read with Mono.Cecil; not run)
+
+- Observed in IL (2.1.7b): every enter and exit of a script zone goes through two private methods of
+  `Kingmaker.View.MapObjects.SriptZones.ScriptZone` (namespace spelled so), `AddUnit(UnitEntityData unit)` and
+  `RemoveUnit(UnitEntityData unit)`. Each changes `m_Inside` (private `HashSet<UnitEntityData>`), runs the zone
+  blueprint's `EnterActions`/`ExitActions` (`BlueprintScriptZone`, under `TriggerConditions`, in a
+  `ScriptZoneTriggerData` context), invokes `OnUnitEntered`/`OnUnitExited` (UnityEvent), raises
+  `IScriptZoneHandler.OnUnitEnteredScriptZone/OnUnitExitedScriptZone` (`ScriptZoneTrigger` and other listeners), and
+  for `m_OnceOnly` sets `IsActive` false.
+- Observed: callers are `CheckUnit(unit)` (from `ScriptZoneController.Tick`, for each `AwakeUnits` unit with
+  `HasMotionThisTick`, or every unit when the zone's `ActiveChanged`; tests not dead, `m_PlayersOnly` →
+  `IsPlayerFaction`, `ContainsPosition(unit.Position)`, not untargetable) and `HandleUnitDestroyed`/`HandleUnitDeath`.
+- Observed: `m_Inside` is not saved; `OnAreaDidLoad` fills it from positions without running anything,
+  `OnAreaBeginUnloading` clears it. `ContainsUnit(unit)` = `IsActive && m_Inside.Contains(unit)`.
+- Confirmed by the compiler (cloud build against the owner's 2.1.7b libraries, 2026-12-07): `ScriptZone.Data` (a
+  `MapObjectEntityData`), `IsActive`, `OnceOnly`, `Blueprint`, `ContainsPosition(Vector3)`, `ActionList.HasActions`,
+  `MapObjectEntityData.View`. Used by switch `zonehost` (`src/Zonesync.cs`, `GameBridge.Zonesync.cs`).
+- Guessed: a scene zone's `MapObjectEntityData.UniqueId` is the same on both copies (it comes from the scene, as for
+  the other map objects the mod already pairs by id).
+
 ## Learned on 2026-11-30 night (agents; offline tests, not in the game)
 
 - Observed (a test against UMM 0.33.3's own files, run here): its `0Harmony12.dll` is a wrapper over Harmony 2.0.1
