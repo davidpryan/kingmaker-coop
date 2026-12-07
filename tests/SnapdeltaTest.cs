@@ -104,7 +104,7 @@ static class SnapdeltaTest
     }
 
     /// <summary>Null when b (rebuilt) is a's whole snapshot: exact, except a moving unit's position (PosMetres) and timed buffs (BuffSeconds).</summary>
-    static string Differ(List<UnitSnapshot> a, List<UnitSnapshot> b, bool exact)
+    static string Differ(List<UnitSnapshot> a, List<UnitSnapshot> b, bool exact, double bHours = double.NaN)
     {
         if (a.Count != b.Count) return "count " + a.Count + " vs " + b.Count;
         for (int i = 0; i < a.Count; i++)
@@ -122,8 +122,9 @@ static class SnapdeltaTest
             for (int k = 0; k < x.Buffs.Count; k++)
             {
                 BuffSnapshot p = x.Buffs[k], q = y.Buffs[k];
-                if (p.Guid != q.Guid || (p.SecondsLeft < 0) != (q.SecondsLeft < 0)) return at + "buff " + k;
-                if (exact ? p.SecondsLeft != q.SecondsLeft : Math.Abs(p.SecondsLeft - q.SecondsLeft) > Snapdelta.BuffSeconds + 1e-3) return at + "buff time " + p.SecondsLeft + " vs " + q.SecondsLeft;
+                float ql = Snapdelta.LeftAt(y, q, bHours);   // a joined copy's frame keeps buff times as measured (stage 3)
+                if (p.Guid != q.Guid || (p.SecondsLeft < 0) != (ql < 0)) return at + "buff " + k;
+                if (exact ? Math.Abs(p.SecondsLeft - ql) > 1e-3 : Math.Abs(p.SecondsLeft - ql) > Snapdelta.BuffSeconds + 1e-3) return at + "buff time " + p.SecondsLeft + " vs " + ql;
             }
         }
         return null;
@@ -162,7 +163,7 @@ static class SnapdeltaTest
         const int conn = 1;
         double now = 0;
         checkedFrames = 0; problem = null; finalProblem = null;
-        List<UnitSnapshot> lastApplied = null; int lastAppliedSeq = 0;
+        List<UnitSnapshot> lastApplied = null; int lastAppliedSeq = 0; double lastAppliedHours = double.NaN;
         for (int tick = 0; tick < 600; tick++)
         {
             now += 0.25;
@@ -198,10 +199,10 @@ static class SnapdeltaTest
                 }
                 if (got == null) continue;
                 up.Send(now, Protocol.Encode(new Message { Type = MsgType.Game, Text = Session.SnapAckTopic, Values = new Dictionary<string, string> { { "s", got.Seq.ToString() } } }));
-                string d = Differ(frames[got.Seq], got.Units, false);
+                string d = Differ(frames[got.Seq], got.Units, false, got.GameHours);
                 checkedFrames++;
                 if (d != null && problem == null) problem = "seed " + seed + " frame " + got.Seq + ": " + d;
-                if (got.Seq > lastAppliedSeq) { lastAppliedSeq = got.Seq; lastApplied = got.Units; }
+                if (got.Seq > lastAppliedSeq) { lastAppliedSeq = got.Seq; lastApplied = got.Units; lastAppliedHours = got.GameHours; }
             }
         }
         // drain: what is still on its way arrives
@@ -210,10 +211,10 @@ static class SnapdeltaTest
         {
             Message m = Protocol.Decode(data); bool ask;
             SnapFrame got = m.Type == MsgType.Snapshot ? (client.OnKey(m) ? new SnapFrame { Seq = m.Seq, Units = m.Units } : null) : client.OnDelta(m, out ask);
-            if (got != null && got.Seq > lastAppliedSeq) { lastAppliedSeq = got.Seq; lastApplied = got.Units; }
+            if (got != null && got.Seq > lastAppliedSeq) { lastAppliedSeq = got.Seq; lastApplied = got.Units; lastAppliedHours = got.GameHours; }
         }
         int newest = frames.Keys.Max();
-        finalProblem = lastAppliedSeq != newest ? "the newest frame applied is " + lastAppliedSeq + ", the host's " + newest : Differ(frames[newest], lastApplied, true);
+        finalProblem = lastAppliedSeq != newest ? "the newest frame applied is " + lastAppliedSeq + ", the host's " + newest : Differ(frames[newest], lastApplied, true, lastAppliedHours);
         keys = host.Keys; deltas = host.Deltas;
     }
 
@@ -409,7 +410,7 @@ static class SnapdeltaTest
         // stop the world and let the last one arrive: the joined copy's units are the host's last whole list
         hg.SnapshotOverride = () => { hg.GameHours = w.GameSeconds / 3600; foreach (Unit u in w.Units) u.Moving = false; return last = w.Snapshot(); };
         run(2);
-        same = cg.Applied != null && last != null && Differ(last, cg.Applied, true) == null;
+        same = cg.Applied != null && last != null && Differ(last, cg.Applied, true, c.AppliedGameHours) == null;
         stats = host.SnapHost.Stats() + "; joined copy: " + c.SnapClient.Stats();
         LastHostEncodedWhole = host.SnapshotsEncodedWhole; LastHostSent = host.SnapshotsSentTo.Values.Sum();
         host.Stop(); c.Stop();

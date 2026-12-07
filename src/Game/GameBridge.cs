@@ -1254,7 +1254,8 @@ namespace KingmakerCoop
         void MatchBuffs(UnitEntityData unit, UnitSnapshot s, HashSet<string> stillPending)
         {
             var hostBuffs = new Dictionary<string, float>();
-            foreach (BuffSnapshot b in s.Buffs) hostBuffs[b.Guid] = b.SecondsLeft;
+            double frameHours = Session != null ? Session.AppliedGameHours : double.NaN;
+            foreach (BuffSnapshot b in s.Buffs) hostBuffs[b.Guid] = Snapdelta.LeftAt(s, b, frameHours);   // stage 3: times as of the applied frame
 
             var localBuffs = new Dictionary<string, Buff>();
             foreach (Buff buff in unit.Descriptor.Buffs.Enumerable) if (!SkipBuff(buff.Blueprint)) localBuffs[buff.Blueprint.AssetGuid] = buff;
