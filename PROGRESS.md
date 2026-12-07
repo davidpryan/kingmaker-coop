@@ -17,7 +17,7 @@ in `docs/research/data-scan-rows-4-14.md` and NOTES.md. `tools/gen-docs.py` now 
 so Linux and the Mac write the same `docs/generated/`. Cloud build against the 2.1.7b assemblies: `coretypes: ok`.
 Whole suite on the tree merged with main: 6128 ok, 3 failed (`tools/test-quiet.sh`). The 3 failures (LoadinggapTest
 #529.3, RejoinnoteTest "save was arriving" x2) fail the same way on origin/main alone in this container, so they are not
-from this change; main fixed them in #620. After merging main again (#606, #607, #608, #610, #620): whole suite SUITECOUNT ok, 0 failed. Never run in the game.
+from this change; main fixed them in #620. After merging main again (#606, #607, #608, #610, #620): whole suite 6163 ok, 0 failed. Never run in the game.
 
 ## 2026-12-07 — "Sync to Host" button for the joined player (switch syncbutton)
 
