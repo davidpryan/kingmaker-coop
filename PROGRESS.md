@@ -3,14 +3,6 @@
 Newest entry first. New entries are NOT added here: each goes in its own file in `docs/progress/` (see its README; `tools/progress.sh` shows the newest) and is folded in later. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
-## 2026-12-07 — dead-summon question: IL read (summons are in the character lists), cause of the host/joined difference still open
-
-Read the IL of `Player`, `RuleSummonUnit`, `EntityDestructionController`, `UnitEntityView.HandleDeath` (details in NOTES.md, "Read from the IL ... summons").
-A summon is spawned into its summoner's entity state and `UpdateCharacterLists` takes every unit of the cross-scene state, so a real summon is probably
-in `ControllableCharacters`/`AllCharacters` (not as #445 guessed), and only `Destroy()` takes a dead one out; its callers depend on the view being visible
-or on buff data. Whether the host keeps a normally killed summon is therefore possible but NOT shown; `summon-death` decides it. No fix written.
-`tools/build-mcs.sh` against the real libraries (main at this point) ended `coretypes: ok`, so the Botsummon part compiles.
-
 ## 2026-12-07 — "Sync to Host" button for the joined player (switch syncbutton)
 
 The window already had a one-press "Out of step?" button (#112: catch-up from the host's live state, the host's save only if that fails). It is now "Sync to Host" with a confirmation (second press within 8 s), a 30 s wait after a sync was asked for, a line under it, and a log line (`src/Syncbutton.cs`, `Session.PressSyncToHost`, `src/Main.cs`). Switch off: the old one-press behaviour. Bot action `sync-button [armed|started|cooling]`, scenario `sync-button` (never run in the game), `tests/SyncbuttonTest.cs`, `docs/HOSTING.md`. No hotkey: the game's input hooks were not touched. The Main.cs and bot-action lines are game-typed and not compiled here (needs the Mac build).
