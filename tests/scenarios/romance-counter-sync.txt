@@ -1,28 +1,22 @@
 # Scenario: romance-counter-sync - a romance counter that differs by one point between the copies is named, and the host's value wins
 #   (switch "romancecheck", risk #26 of docs/risks/walkthrough-late.md; story.flags does the repair).
 # features: romancecheck
-# Needs: any save, both copies in the normal mode. "set-flag" takes the name of the counter's CounterFlag blueprint (BlueprintRomanceCounter.CounterFlag, IL-confirmed 2026-12-07), which `romance-print` does not print (it prints the counter blueprint's name); RN is a placeholder: find the flag name in the game data and fix it ("set-flag" answers
-#   "fail: no story flag named ..." if it is wrong). Read the first `romance-print` for the real names ("N romance flag(s)") and
-#   change RN here before the run. Never run in the game (written 2026-12-07).
-# Passing: every step PASS. After `C set-flag RN 60` against the host's 59 the client's `romance-print` ends with
-#   "romance counters differ from the host's" naming "RN: 59 / 60"; within 30 s the state check repairs the flags
-#   (story.flags) and the second pair of prints is equal (`expect-same`). Exact values matter: 59 starts a stage, 60 continues it.
-# Out of scope here: the romance reactions inside a conversation answered by player 2's character (needs a save in a camp
-#   dialogue with a romanceable companion in the party); run `dialog-check` with the romance line by hand first.
+# Needs: a save where at least one romance counter has started (any companion's romance past 0). Never run in the game (written 2026-12-07).
+#   `romance-bump` adds 1 to the first started counter's CounterFlag on that copy only (no flag name to type: the bot reads it from
+#   BlueprintRomanceCounter, IL-confirmed 2026-12-07); `romance-same` is ok when this copy's counters equal the host's last digest.
+#   Answers "skip: no started romance counter" when the save has none (then nothing was tested).
+# Passing: every step PASS. After `C romance-bump 1` the client's `romance-print` ends with "romance counters differ from the host's"
+#   naming "<counter>: v[min,max] / v+1[min,max]" (the 5 s digest may need a wait); within 60 s the state check repairs the flag
+#   (story.flags) and `romance-same` is ok. Exact values matter: Tristian needs exactly 59, then exactly 60.
+# Out of scope: reactions inside a conversation answered by player 2's character (needs a camp dialogue with a romanceable companion).
 H feature romancecheck on
 C feature romancecheck on
 H romance-print
 C romance-print
-H set-flag RN 59
-wait 12
-expect-instep 30
-C get-flag RN
-H get-flag RN
-C set-flag RN 60
+C romance-bump 1
 wait 6
 C romance-print
-retry 60 C get-flag RN
-expect-same ok:
+retry 60 C romance-same
 expect-instep 60
 H romance-print
 C romance-print

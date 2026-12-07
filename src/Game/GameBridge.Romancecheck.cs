@@ -24,6 +24,7 @@ namespace KingmakerCoop
         float _romanceAt = -100;
         string _romanceFound = "not looked yet";
         bool _romanceSaid;
+        readonly Dictionary<string, string> _romanceFlags = new Dictionary<string, string>();   // counter blueprint name -> its CounterFlag name
 
         void RomanceDigestKeys(Dictionary<string, string> d)
         {
@@ -48,6 +49,7 @@ namespace KingmakerCoop
                 if (!manager.IsUnlocked(c.CounterFlag)) continue;   // not started: nothing to compare
                 string min = c.MinValueFlag != null && manager.IsUnlocked(c.MinValueFlag) ? manager.GetFlagValue(c.MinValueFlag).ToString(CultureInfo.InvariantCulture) : "-";
                 string max = c.MaxValueFlag != null && manager.IsUnlocked(c.MaxValueFlag) ? manager.GetFlagValue(c.MaxValueFlag).ToString(CultureInfo.InvariantCulture) : "-";
+                _romanceFlags[c.name] = c.CounterFlag.name;
                 counters.Add(new KeyValuePair<string, string>(c.name, manager.GetFlagValue(c.CounterFlag).ToString(CultureInfo.InvariantCulture) + "[" + min + "," + max + "]"));
             }
             _romanceFound = counters.Count + " started romance counter(s) of " + blueprints;
@@ -57,15 +59,32 @@ namespace KingmakerCoop
 
         string BotRomance(string[] w)
         {
-            if (w.Length == 0 || w[0] != "romance-print") return null;
+            if (w.Length == 0 || (w[0] != "romance-print" && w[0] != "romance-bump" && w[0] != "romance-same")) return null;
             if (!FeatureSwitches.On(FeatureSwitches.RomanceCheck)) return "skip: switch romancecheck is off here";
             _romanceAt = -100;
             var d = new Dictionary<string, string>();
             RomanceDigestKeys(d);
+            if (w[0] == "romance-bump")
+            {
+                // Add n (default 1) to the CounterFlag of the first started counter on this copy only, to test that the host's value wins.
+                string first = d[Romancecheck.Key].Split(';')[0];
+                string name = first.Contains("=") ? first.Substring(0, first.IndexOf('=')) : null;
+                string flagName;
+                if (name == null || !_romanceFlags.TryGetValue(name, out flagName)) return "skip: no started romance counter on this copy";
+                var flag = ResourcesLibrary.GetBlueprints<BlueprintUnlockableFlag>().FirstOrDefault(f => f != null && f.name == flagName);
+                if (flag == null) return "fail: no flag " + flagName;
+                int n = 1;
+                if (w.Length > 1) int.TryParse(w[1], out n);
+                var manager = Game.Instance.Player.UnlockableFlags;
+                int before = manager.GetFlagValue(flag);
+                manager.SetFlagValue(flag, before + n);
+                return "ok: counter " + name + " (flag " + flagName + ") " + before + " -> " + manager.GetFlagValue(flag) + " here";
+            }
             string host = null;
             if (Session != null && Session.Mode == SessionMode.Client && Session.LastHostDigest != null) Session.LastHostDigest.TryGetValue(Romancecheck.Key, out host);
             string report = Romancecheck.Report(host, d[Romancecheck.Key]);
-            return "ok: " + _romanceFound + "; value [" + d[Romancecheck.Key] + "]" + (report != null ? "; " + report : "");
+            if (w[0] == "romance-same") return report == null ? "ok: counters equal the host's" : "fail: " + report;
+            return "ok: " + _romanceFound + "; value [" + d[Romancecheck.Key] + "]; flags [" + string.Join(",", _romanceFlags.Select(kv => kv.Key + ":" + kv.Value).ToArray()) + "]" + (report != null ? "; " + report : "");
         }
 #else
         void RomanceDigestKeys(Dictionary<string, string> d) { }

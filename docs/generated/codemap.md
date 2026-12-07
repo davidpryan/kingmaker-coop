@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-268 files, 81630 lines in `src/`.
+268 files, 81649 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -253,7 +253,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Rewardhost.cs` | 160 | `src/Rewardhost.cs` |  | Part of GameBridge: the "reward" part (issue #538, switch "rewardhost", on by default, joined copy). Rule and reasons in src/Rewardhost.cs. |
 | `src/Game/GameBridge.Rng.cs` | 228 | `src/Rng.cs` | 50 | Part of GameBridge: the "rng" part. Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Rnggen.cs` | 189 |  | 49 | Part of GameBridge: the "rnggen" part (issue #6, step 2 of docs/research/rng.md). Game-facing code lives in src/Game/ and src/Main.cs. Report only, under the opt-in "rng" switch (off by default). |
-| `src/Game/GameBridge.Romancecheck.cs` | 76 | `src/Romancecheck.cs` | 13, 36 | Part of GameBridge: the "romancecheck" part (risk #26, src/Romancecheck.cs holds the rule). Report only, nothing is changed. |
+| `src/Game/GameBridge.Romancecheck.cs` | 95 | `src/Romancecheck.cs` | 13, 37 | Part of GameBridge: the "romancecheck" part (risk #26, src/Romancecheck.cs holds the rule). Report only, nothing is changed. |
 | `src/Game/GameBridge.Roundsave.cs` | 62 | `src/Roundsave.cs` | 10 | Part of GameBridge: the "roundsave" part (issue #365, switch "roundsavehost", opt-in until a game run, joined copy only). The rule is Roundsave in src/Roundsave.cs (game-free). BuffStatusCondition.OnNewRound (public virtual, no parameters; |
 | `src/Game/GameBridge.Savebuff.cs` | 95 | `src/Savebuff.cs` | 28 | Part of GameBridge: the "savebuff" part (issue #366, switch "savebuffhost", opt-in until a game run, joined copy only). The rule is Savebuff in src/Savebuff.cs (game-free). |
 | `src/Game/GameBridge.Scenarios.cs` | 48 |  |  | Part of GameBridge: the "scenarios" part. Totals of the corrections and other counters, for the test bot's end-of-run metrics line (IBotGame.Metrics). Only reads counters other parts already keep; changes nothing. |
