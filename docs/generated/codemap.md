@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-264 files, 81195 lines in `src/`.
+265 files, 81246 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -95,6 +95,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/PortraitHash.cs` | 184 | `tests/PortraitHashTest.cs` |  | Thread "portraithash" (issue #157): portrait files are read and hashed on one background worker instead of in the frame that first sees them (managed SHA-1 is about 16 ms per MB). Game-free; tests/PortraitHashTest.cs. |
 | `src/Questclock.cs` | 108 | `tests/QuestclockTest.cs` | `src/Game/GameBridge.Questclock.cs` | Issue #372, free of game types: quest deadlines and the story's GameOver action on a joined copy. |
 | `src/Recordstream.cs` | 208 | `tests/RecordstreamTest.cs` |  | Step S4 of docs/research/players-architecture.md: one keyed record stream from the host to every joined copy. A record is (type, key, payload), all short strings. The host puts the records it wants every copy to have; |
+| `src/Rejoinnote.cs` | 48 | `tests/RejoinnoteTest.cs` |  | Words the joined copy shows after losing the host or when the host's save will not load (gaps 3, 5, 6). Game-free. |
 | `src/Rewardhost.cs` | 144 | `tests/RewardhostTest.cs` | `src/Game/GameBridge.Rewardhost.cs` | Thread "reward" (issue #538, switch "rewardhost", on by default), free of game types. |
 | `src/Rng.cs` | 461 | `tests/RngTest.cs` | `src/Game/GameBridge.Rng.cs` | Thread "rng": game-free part of the RNG diagnostics (report only). See docs/research/rng.md. |
 | `src/Roundsave.cs` | 80 | `tests/RoundsaveTest.cs` | `src/Game/GameBridge.Roundsave.cs` | Issue #365 (switch "roundsavehost", opt-in until a game run), game-free. Buffs with a new saving throw every round (BuffStatusCondition with SaveEachRound, e.g. Hold Person; BuffSaveOrDieEachRound) roll that save on every copy. |
@@ -107,7 +108,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Saveworker.cs` | 125 | `tests/SaveworkerTest.cs` |  | Design stage 5 (docs/design/efficiency.md, change E): the pure-byte steps of a save handoff (reading the file whole, SHA-256, the zip directory, building or rebuilding the changed parts, writing the kept copy) run on one background thread i... |
 | `src/Scenepick.cs` | 387 | `tests/ScenepickTest.cs` |  | Story-scene shortcuts for the test bot (issues #307, #314; area D of #354). Game-free part: which cutscene the bot may play out of its story place, which book event or chapter screen it may open, and which answer it takes on the way through... |
 | `src/Scriptroll.cs` | 81 | `tests/ScriptrollTest.cs` | `src/Game/GameBridge.Scriptroll.cs` | Thread "scriptroll" (issues #376, #387, #370 script side; switch "scriptrolls", opt-in), free of game types. |
-| `src/Session.cs` | 12150 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
+| `src/Session.cs` | 12153 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
 | `src/Showgameover.cs` | 62 | `tests/ShowgameoverTest.cs` | `src/Game/GameBridge.Showgameover.cs` | Issue #532, free of game types: the host decides when the game is over, and every copy shows it. |
 | `src/Snapdelta.cs` | 537 | `tests/SnapdeltaTest.cs` |  | Issue #26: snapshots as a baseline plus the changes since it (switch "snapdelta", opt-in). Game-free. The host numbers each snapshot (Seq). A keyframe is today's Snapshot message with a trailing Seq block. |
 | `src/Soak.cs` | 1384 | `tests/SoakTest.cs` | `src/Game/GameBridge.Soak.cs` | Thread "soak": long unattended stress runs of the test bot. Game-free (no game or Steam types), tested in tests/SoakTest.cs. |
@@ -295,7 +296,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 - `tests/FuzzTest.cs` (1040 lines)
 - `tests/KingdomPatchTest.cs` (69 lines)
 - `tests/LifeTest.cs` (1585 lines)
-- `tests/LinklossTest.cs` (193 lines)
+- `tests/LinklossTest.cs` (246 lines)
 - `tests/LoadinggapTest.cs` (55 lines)
 - `tests/LoopbackTest.cs` (3745 lines)
 - `tests/P2PTest.cs` (1646 lines)
