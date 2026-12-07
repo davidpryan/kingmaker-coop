@@ -1,0 +1,14 @@
+State hash, round 26, section party, Amiri (1dc2fbaa-5969-4cae-98f5-485f8c954fa9)
+host = the host's value, here = this copy's; both normalized (see docs/research/statehash.md)
+#shared.#ref:bp:5455cd3cd375d7a459ca47ea9ff2de78.Abilities.m_Facts[13]: host="#ref:bp:bb7ecad2d3d2c8247a38f44855c99061" here="#ref:bp:c78506dd0e14f7c45a599990e4e65038"
+#shared.#ref:bp:5455cd3cd375d7a459ca47ea9ff2de78.Abilities.m_Facts[14]: host="#ref:bp:c78506dd0e14f7c45a599990e4e65038" here="#ref:bp:f0f8e5b9808f44e4eadd22b138131d52"
+#shared.#ref:bp:5455cd3cd375d7a459ca47ea9ff2de78.Abilities.m_Facts[15]: only on the host ("#ref:bp:f0f8e5b9808f44e4eadd22b138131d52")
+#shared.#ref:bp:bb7ecad2d3d2c8247a38f44855c99061: only on the host ({"$type":"Kingmaker.UnitLogic.Abilities.Ability","Active":true,"Blueprint":"b...)
+
+State hash, round 26, section party, Linzi (34bda082-3d3f-42d3-ba4a-dec1b0de4679)
+host = the host's value, here = this copy's; both normalized (see docs/research/statehash.md)
+#shared.#ref:bp:5455cd3cd375d7a459ca47ea9ff2de78.Abilities.m_Facts[13]: host="#ref:bp:bb7ecad2d3d2c8247a38f44855c99061" here="#ref:bp:c78506dd0e14f7c45a599990e4e65038"
+#shared.#ref:bp:5455cd3cd375d7a459ca47ea9ff2de78.Abilities.m_Facts[14]: host="#ref:bp:c78506dd0e14f7c45a599990e4e65038" here="#ref:bp:f0f8e5b9808f44e4eadd22b138131d52"
+#shared.#ref:bp:5455cd3cd375d7a459ca47ea9ff2de78.Abilities.m_Facts[15]: only on the host ("#ref:bp:f0f8e5b9808f44e4eadd22b138131d52")
+#shared.#ref:bp:bb7ecad2d3d2c8247a38f44855c99061: only on the host ({"$type":"Kingmaker.UnitLogic.Abilities.Ability","Active":true,"Blueprint":"b...)
+

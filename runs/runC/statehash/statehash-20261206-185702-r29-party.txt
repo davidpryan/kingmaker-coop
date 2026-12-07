@@ -1,0 +1,13 @@
+State hash, round 29, section party, Amiri (1dc2fbaa-5969-4cae-98f5-485f8c954fa9)
+host = the host's value, here = this copy's; both normalized (see docs/research/statehash.md)
+#shared.#ref:Kingmaker.Items.ItemEntityWeapon[1].m_Enchantments.m_Facts[Blueprint=d8e1ebc1062d8cc42abff78783856b0d]: only here ({"$type":"Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantment","Active":...)
+#shared.#ref:bp:4391e8b9afbb0cf43aeba700c089f56d.ActivatableAbilities.m_Facts[Blueprint=09d742e8b50b0214fb71acfc99cc00b3].IsRunning: host=true here=false
+#shared.#ref:bp:4391e8b9afbb0cf43aeba700c089f56d.ActivatableAbilities.m_Facts[Blueprint=09d742e8b50b0214fb71acfc99cc00b3].TimeToNextRound: host=2.76 here=6
+#shared.#ref:bp:4391e8b9afbb0cf43aeba700c089f56d.ActivatableAbilities.m_Facts[Blueprint=09d742e8b50b0214fb71acfc99cc00b3].m_AppliedBuff: host="#ref:bp:6ffd93355fb3bcf4592a5d976b1d32a9" here=null
+#shared.#ref:bp:4391e8b9afbb0cf43aeba700c089f56d.ActivatableAbilities.m_Facts[Blueprint=09d742e8b50b0214fb71acfc99cc00b3].m_WasInCombat: host=true here=false
+#shared.#ref:bp:4391e8b9afbb0cf43aeba700c089f56d.Buffs.m_Facts[3].NextTickTime: host="ts:102228" here="ts:102234"
+#shared.#ref:bp:4391e8b9afbb0cf43aeba700c089f56d.Buffs.m_Facts[3].RoundNumber: host=2 here=3
+#shared.#ref:bp:4391e8b9afbb0cf43aeba700c089f56d.m_Parts.m_Parts[Key=Kingmaker.UnitLogic.Parts.UnitPartConfusion, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null].Value.RoundStartTime: host="ts:102222" here="ts:102228"
+#shared.#ref:bp:6ffd93355fb3bcf4592a5d976b1d32a9.NextTickTime: host="ts:102228" here="ts:102234"
+#shared.#ref:bp:6ffd93355fb3bcf4592a5d976b1d32a9.m_Context.ParentContext: host={"AssociatedBlueprint":"09d742e8b50b0214fb71acfc99cc00b3","Direction":{"$type... here=null
+

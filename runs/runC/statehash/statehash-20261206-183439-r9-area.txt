@@ -1,0 +1,4 @@
+State hash, round 9, section area, Kobold Sentinel (1857a58c-109a-4b7c-bb1c-a265da478e98)
+host = the host's value, here = this copy's; both normalized (see docs/research/statehash.md)
+#shared.#ref:bp:1d2e7a4d85eac5a4b91cf45ada286425.State.Prone.Duration: host="ts:3678" here="ts:3672"
+

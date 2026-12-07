@@ -1,0 +1,4 @@
+State hash, round 17, section party, Amiri (1dc2fbaa-5969-4cae-98f5-485f8c954fa9)
+host = the host's value, here = this copy's; both normalized (see docs/research/statehash.md)
+#shared.#ref:bp:b3f29faef0a82b941af04f08ceb47fa2.m_Parts.m_Parts[Key=Kingmaker.UnitLogic.Parts.UnitPartWeariness, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null].Value.LastStackTime: host="ts:0" here="ts:101934"
+

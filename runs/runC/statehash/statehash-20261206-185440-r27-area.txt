@@ -1,0 +1,12 @@
+State hash, round 27, section area, Kobold Sentinel (010f5b00-cfff-4576-b26d-67c3b21e881d)
+host = the host's value, here = this copy's; both normalized (see docs/research/statehash.md)
+#shared.#ref:bp:1d2e7a4d85eac5a4b91cf45ada286425.State.Prone.Duration: host="ts:3732" here="ts:3726"
+
+State hash, round 27, section area, Kobold Sentinel (02337ff9-e35f-4128-9a41-5774db2d2a9e)
+host = the host's value, here = this copy's; both normalized (see docs/research/statehash.md)
+#shared.#ref:bp:1d2e7a4d85eac5a4b91cf45ada286425.State.Prone.Duration: host="ts:3696" here="ts:3690"
+
+State hash, round 27, section area, Kobold Sentinel (027bdcb1-1892-4e3a-9ac1-5b32bc7f563c)
+host = the host's value, here = this copy's; both normalized (see docs/research/statehash.md)
+#shared.#ref:bp:1d2e7a4d85eac5a4b91cf45ada286425.State.Prone.Duration: host="ts:3732" here="ts:3726"
+
