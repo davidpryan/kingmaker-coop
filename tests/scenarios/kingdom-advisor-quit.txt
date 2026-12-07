@@ -7,22 +7,24 @@
 #   advisor's displeasure; neither exists yet, and clearing a seat from code needs a game lookup the hook check
 #   (tools/hook-inventory) must list from the game's dlls. TODO once either exists: add the quit step after the assign
 #   and keep the expect-same seats lines.
-# fixture: ch2-kingdom chapter 2
 # features: kingdomhold, hostwindows, kingdom
-# Needs: a save named "Coop fixture ch2-kingdom" in the HOST test copy's save folder (chapter 2 or later, kingdom
-#   founded, at least one claimed region); see ch2-kingdom-events.txt. Without it the scenario is SKIPPED. Both copies
-#   joined. "kingdom-advisors" fills the advisor seats from the party when none is. IT CHANGES THE STORY STATE: it
-#   takes a backup save first (the bot's kingdom shortcuts refuse without one) and the "always" lines load the fixture
-#   again at the end. Not part of "all". Never run in the game (written 2026-12-07 against the fake game). A SKIP
-#   ("cannot start in any claimed region", "no free appointed advisor") is the fixture's limit, not a sync bug.
+# Needs: any save outside combat, in an area in the normal mode, both copies joined. No fixture: the kingdom is made by
+#   `H kingdom-found` and `H kingdom-setup` (as kingdom-day.txt does; a kingdom that already exists makes kingdom-found
+#   answer, and the scenario goes on with it). IT CHANGES THE STORY STATE FOR GOOD: test copies only, after a backup
+#   save; the "always" lines go back with `H backup-load kingdomadvisorquit`. Not part of "all". Never run in the game (written 2026-12-07 against the fake game). A SKIP
+#   ("cannot start in any claimed region", "no free appointed advisor") is the kingdom setup's limit, not a sync bug.
 #   New bot words (src/Game/GameBridge.BotKingdomRisk.cs): kingdom-stats (a one-word report, for expect-same stats /
 #   unrest / bp / day / seats / events / finished), kingdom-days <n>, kingdom-roll, kingdom-stat, kingdom-unrest.
 # Passing: every step PASS or SKIP; expect-same seats (the advisor is gone on both copies) and stats agree, the
 #   client's kingdom-loads at most 1, no advisor comes back on the client by itself.
 H backup-save kingdomadvisorquit
 wait 15
-H kingdom-advisors
-wait 5
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
 H kingdom-stats
 C kingdom-stats
 expect-same seats
@@ -48,5 +50,5 @@ expect-same seats
 expect-same stats
 expect-same events
 C kingdom-poke advisor
-always H fixture-load ch2-kingdom
+always H backup-load kingdomadvisorquit
 always wait 45

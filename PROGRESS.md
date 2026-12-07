@@ -5,8 +5,8 @@ entries are in `docs/history/` (move entries there when this file passes about 2
 
 ## 2026-12-07 — kingdom management risk scenarios (7 scenarios, 5 bot words, game-free rules)
 
-From `docs/risks/wiki-systems.md` entries 1, 2, 6, A, B, C and the ch2 list's game-over entry. New scenarios (all `# fixture: ch2-kingdom chapter 2`, backup first,
-`always H fixture-load ch2-kingdom` last, never run in the game): `kingdom-chain` (two events, one ignored, 30 + 14 days), `kingdom-roll` (three real
+From `docs/risks/wiki-systems.md` entries 1, 2, 6, A, B, C and the ch2 list's game-over entry. New scenarios (no fixture save: backup, `kingdom-found`, `kingdom-setup`,
+`always H backup-load` last, never run in the game): `kingdom-chain` (two events, one ignored, 30 + 14 days), `kingdom-roll` (three real
 dice rolls by the host), `kingdom-projects` (project starts, 14 days, exclusive ones), `kingdom-gameover` (stats and unrest forced low, 28 days,
 `gameover-try`), `kingdom-artisan` (build, 120 days, item list compared), `kingdom-coronation` (two scheduled events in a row), `kingdom-advisor-quit`
 (kingdom half only: the quit itself needs a dialogue answer word and an advisor-displeasure reader that do not exist yet; a seat-clear by reflection was

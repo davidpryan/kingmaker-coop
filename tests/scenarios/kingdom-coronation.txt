@@ -6,22 +6,24 @@
 #   queue runs two events; both copies must end with the same event lists, finished events and stats.
 #   The choice itself is made by the host with the dialogue answer scenarios (dialog-check-decide, dialog-reward): this
 #   file starts from the state those leave and does not answer a conversation.
-# fixture: ch2-kingdom chapter 2
 # features: kingdomhold, hostwindows, kingdom, storybox
-# Needs: a save named "Coop fixture ch2-kingdom" in the HOST test copy's save folder (chapter 2 or later, kingdom
-#   founded, at least one claimed region); see ch2-kingdom-events.txt. Without it the scenario is SKIPPED. Both copies
-#   joined. "kingdom-advisors" fills the advisor seats from the party when none is. IT CHANGES THE STORY STATE: it
-#   takes a backup save first (the bot's kingdom shortcuts refuse without one) and the "always" lines load the fixture
-#   again at the end. Not part of "all". Never run in the game (written 2026-12-07 against the fake game). A SKIP
-#   ("cannot start in any claimed region", "no free appointed advisor") is the fixture's limit, not a sync bug.
+# Needs: any save outside combat, in an area in the normal mode, both copies joined. No fixture: the kingdom is made by
+#   `H kingdom-found` and `H kingdom-setup` (as kingdom-day.txt does; a kingdom that already exists makes kingdom-found
+#   answer, and the scenario goes on with it). IT CHANGES THE STORY STATE FOR GOOD: test copies only, after a backup
+#   save; the "always" lines go back with `H backup-load kingdomcoronation`. Not part of "all". Never run in the game (written 2026-12-07 against the fake game). A SKIP
+#   ("cannot start in any claimed region", "no free appointed advisor") is the kingdom setup's limit, not a sync bug.
 #   New bot words (src/Game/GameBridge.BotKingdomRisk.cs): kingdom-stats (a one-word report, for expect-same stats /
 #   unrest / bp / day / seats / events / finished), kingdom-days <n>, kingdom-roll, kingdom-stat, kingdom-unrest.
 # Passing: every step PASS or SKIP; expect-same events, eventnames, finished, stats, unrest agree after expect-instep;
 #   the client's kingdom-loads at most 1.
 H backup-save kingdomcoronation
 wait 15
-H kingdom-advisors
-wait 5
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
 H kingdom-event list
 H kingdom-stats
 C kingdom-loads mark
@@ -59,5 +61,5 @@ expect-same eventnames
 expect-same finished
 expect-same stats
 expect-same unrest
-always H fixture-load ch2-kingdom
+always H backup-load kingdomcoronation
 always wait 45

@@ -56,10 +56,10 @@ public static class KingdomriskTest
             if (!File.Exists(f)) { Check(false, name + ": the scenario file exists"); continue; }
             string[] all = File.ReadAllLines(f);
             string[] lines = all.Where(l => l.Trim().Length > 0 && !l.StartsWith("#")).ToArray();
-            Check(all.Any(l => l.StartsWith("# fixture: ch2-kingdom")), name + ": names the ch2-kingdom fixture");
+            Check(!all.Any(l => l.StartsWith("# fixture:")), name + ": needs no fixture save");
             Check(all.Any(l => l.StartsWith("# features:")) && all.Any(l => l.StartsWith("# Passing:")) && all.Any(l => l.StartsWith("#") && l.Contains("Never run in the game")), name + ": header has features, passing and the never-run note");
             Check(lines.Length > 0 && lines[0] == "H backup-save " + name.Replace("-", ""), name + ": the backup is the first step");
-            Check(lines.Any(l => l == "always H fixture-load ch2-kingdom"), name + ": always loads the fixture again at the end");
+            Check(lines.Any(l => l == "always H backup-load " + name.Replace("-", "")) && lines.Any(l => l == "H kingdom-found") && lines.Any(l => l == "H kingdom-setup"), name + ": founds and sets up the kingdom itself, always loads the backup at the end");
             Check(lines.Any(l => l.StartsWith("expect-instep")), name + ": waits for the joined copy to be in step");
             Check(lines.Any(l => l.StartsWith("expect-same stats")), name + ": compares the stats of both copies");
         }
