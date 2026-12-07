@@ -33,10 +33,16 @@ C move {victim} 8 0
 wait 4
 H ability-add {hosts} cf6c901fb7acc904e85c63b342e9c949 dc 60
 C ability-add {hosts} cf6c901fb7acc904e85c63b342e9c949 dc 60
+# Run F: Tartuccio was 28 and 35 m from the victim when ordered to cast (the party had drifted apart), no Confusion landed and the
+#   victim was left far away. The host puts the party a few metres from the victim before each cast.
+H go-near {victim.name} 4
+wait 2
 H ability-use {hosts} cf6c901fb7acc904e85c63b342e9c949 at {victim}
 wait 8
 H ability-buffs {victim} cf6c901fb7acc904e85c63b342e9c949
 H unpause
+H go-near {victim.name} 4
+wait 2
 H ability-use {hosts} cf6c901fb7acc904e85c63b342e9c949 at {victim}
 wait 6
 retry 30 H ability-buffs {victim} cf6c901fb7acc904e85c63b342e9c949 expect on
@@ -49,6 +55,8 @@ H unpause
 wait 1
 retry 20 C spawn-check
 retry 20 H spawn-check
+H go-near {victim.name} 4
+wait 2
 H ability-use {hosts} cf6c901fb7acc904e85c63b342e9c949 at {victim}
 H unpause
 wait 4
