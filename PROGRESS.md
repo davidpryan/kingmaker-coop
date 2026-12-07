@@ -3,6 +3,17 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — run C: toggle abilities the host switches reach the other copies
+
+Run C's state hash (round 29, confusion-cast, logs/statehash-*.txt on runs/runC): a toggle ability (09d742e8...) was
+running on the host only ("IsRunning: host=true here=false", its buff copied to the joined copy without its parent
+context). Thread "toggles" (#14) only sent a joined player's own clicks to the host; a toggle the host's AI switched for
+a confused or away player's character, or the host's own player switched, never left the host. Now the host lists the
+party's toggles once a second and sends each changed one ("toggles.state" with host=1; `src/Togglesync.cs`, tested in
+`TogglesyncTest`); the others take it in both directions, except for a toggle their own player clicked in the last 2 s.
+Not explained yet: a weapon enchantment (d8e1ebc1...) on the joined copy only in the same round; run D's files may
+show whether it follows the toggle's buff. Fake game only; the bridge part is not compiled here.
+
 ## 2026-12-07 — save pieces are read in place on receive (frame cost, run C `session.messages`)
 
 `Protocol.Decode` copied each 256 KB SaveChunk piece out of the packet (`ReadBytes`) before the file write. Now
