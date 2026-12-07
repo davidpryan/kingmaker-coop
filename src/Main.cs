@@ -489,6 +489,12 @@ namespace KingmakerCoop
             Hook(harmony, "story game-over action (a joined copy's game would end on its own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.GameOver), "RunAction", new Type[0], "GameOverActionPrefix");
         }
 
+        /// <summary>Gap 2 (switch "partywipe"), checked in 2.1.7b: GameOverController.Tick() (the game's party-defeated check; Kingmaker.Controllers.Combat). Nothing else hooks it.</summary>
+        static void InstallPartywipeHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "game over (a client's own game would end on its own)", typeof(Kingmaker.Controllers.Combat.GameOverController), "Tick", new Type[0], "GameOverPrefix");
+        }
+
         /// <summary>
         /// Issue #375 (switch "storybox", opt-in; the kingdom box's rule is on with ClientWaitsForHostRolls), checked in
         /// 2.1.7b: ShowDialogBox.RunAction(), ShowMessageBox.RunAction(), EnterKingdomArea.RunAction() (public overrides,
@@ -799,6 +805,7 @@ namespace KingmakerCoop
             Safely("InstallAttackrollHooks", () => InstallAttackrollHooks(harmony));
             Safely("InstallRoundsaveHooks", () => InstallRoundsaveHooks(harmony));
             Safely("InstallQuestclockHooks", () => InstallQuestclockHooks(harmony));
+            Safely("InstallPartywipeHooks", () => InstallPartywipeHooks(harmony));
             Safely("InstallStoryboxHooks", () => InstallStoryboxHooks(harmony));
             Safely("InstallStopholdHooks", () => InstallStopholdHooks(harmony));
             Safely("InstallRewardHooks", () => InstallRewardHooks(harmony));   // thread "reward" (switch "rewardhost")
@@ -858,7 +865,6 @@ namespace KingmakerCoop
             GameBridge.OutcomeHealHooked = Hook(harmony, "healing (clients will apply their own healing)", typeof(RuleHealDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "OutcomePrefix");
             var dialogs = typeof(Kingmaker.Controllers.Dialog.DialogController);
             Hook(harmony, "conversation start (conversations will not be shared)", dialogs, "StartDialog", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintDialog), typeof(UnitEntityData), typeof(UnitEntityData), typeof(Kingmaker.View.MapObjects.MapObjectView), typeof(Kingmaker.Localization.LocalizedString) }, "DialogStartPrefix");
-            Hook(harmony, "game over (a client's own game would end on its own)", typeof(Kingmaker.Controllers.Combat.GameOverController), "Tick", new Type[0], "GameOverPrefix");
             Hook(harmony, "conversation begins", dialogs, "StartScheduledDialogImmediately", new Type[0], "NothingPrefix", false, "DialogBeganPostfix");
             Hook(harmony, "conversation answers (conversations will not be shared)", dialogs, "SelectAnswer", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer), typeof(UnitEntityData) }, "DialogAnswerPrefix");
             Hook(harmony, "conversation end", dialogs, "StopDialog", new Type[0], "DialogStopPrefix");

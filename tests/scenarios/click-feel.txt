@@ -2,7 +2,7 @@
 #   (click-to-start delay), and whether their copy ends where the host's does. First with "clickfeel" off (as
 #   before), then on (own characters are not pulled back while the host still walks them, a standing one glides
 #   instead of jumping, a refused move stops).
-# features: clickfeel
+# features: clickfeel, glide
 # Needs: any save out of combat with room to walk 5 m around the party (Oleg's courtyard is fine); both copies joined.
 # Passing: every step PASS. "C click-delay" lines show the median and worst start delay of the client's own orders
 #   (the order starts on the client's copy without waiting for the host: expect about one or two frames, well under
