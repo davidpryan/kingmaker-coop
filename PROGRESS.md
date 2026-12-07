@@ -1,6 +1,6 @@
 # Progress
 
-Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
+Newest entry first. New entries are NOT added here: each goes in its own file in `docs/progress/` (see its README; `tools/progress.sh` shows the newest) and is folded in later. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
 ## 2026-12-07 — built fixtures: later-chapter saves without playing (`fixture-set`, `fixture-find`, `fixture-state`, `build-*` scenarios)
