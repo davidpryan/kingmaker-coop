@@ -41,8 +41,8 @@ namespace KingmakerCoop
                     if (parts.Count > 0) { cause = string.Join("; ", parts.ToArray()); break; }
                 }
             string head = "The host's save would not load on this copy";
-            if (cause == null) return head + " (see the log). Open Load Game and load the newest co-op save, or press 'Out of step?'.";
-            return head + ". Likely cause: " + cause + ". Make both copies match (same game version, same DLC), then press 'Out of step?'.";
+            if (cause == null) return head + " (see the log). Open Load Game and load the newest co-op save, or press 'Sync to Host'.";
+            return head + ". Likely cause: " + cause + ". Make both copies match (same game version, same DLC), then press 'Sync to Host'.";
         }
     }
 }
