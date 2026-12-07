@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-254 files, 79389 lines in `src/`.
+255 files, 79686 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -45,7 +45,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Dlgcross.cs` | 100 | `tests/DlgcrossTest.cs` | `src/Game/GameBridge.Dlgcross.cs` | Thread "dlgcross" (issue #148): in a shared conversation every player may click "continue" or an answer; a joined player's click is asked of the host. Clicks cross (the host's player was faster) or repeat (the first seemed to do nothing). |
 | `src/Door.cs` | 84 | `tests/DoorTest.cs` | `src/Game/GameBridge.Door.cs` | Thread "door" (issue #220): the death's door mark (a party member's first death in a fight; the next one before a rest is final) is the host's. |
 | `src/Encounterwire.cs` | 163 | `tests/EncounterwireTest.cs` |  | Thread "encounter" (issue #210): the game-free part. A random combat encounter on the world map rolls its enemies on the host into world-map data only the host has. |
-| `src/Entities.cs` | 318 | `tests/EntitiesTest.cs` | `src/Game/GameBridge.Entities.cs` | The entity table (step S1 of docs/research/players-architecture.md): one place that says, for every unit the session knows about, which player owns it, which unit made it (a summon's summoner), and who has authority over it right now. |
+| `src/Entities.cs` | 382 | `tests/EntitiesTest.cs` | `src/Game/GameBridge.Entities.cs` | The entity table (step S1 of docs/research/players-architecture.md): one place that says, for every unit the session knows about, which player owns it, which unit made it (a summon's summoner), and who has authority over it right now. |
 | `src/Facing.cs` | 170 | `tests/FacingTest.cs` | `src/Game/GameBridge.Facing.cs` | Thread "facing" (#324 item 5): which way a standing unit faces, from the host. Game-free; the game part is src/Game/GameBridge.Facing.cs. |
 | `src/Fieldtrip.cs` | 93 | `tests/FieldtripTest.cs` | `src/Game/GameBridge.Fieldtrip.cs` | Game-free rules for the test bot's field trips (#140): which area enter point a name given to "goto-area" means. The game part (GameBridge.Fieldtrip.cs) hands in the enter points as (enter point name, area name) pairs. |
 | `src/Fixture.cs` | 106 | `tests/FixtureTest.cs` |  | "Chapter fixtures" for the test bot: a fixture is a save of the test copy's own save folder named "Coop fixture &lt;tag&gt;" (tag = letters, digits and '-' only). The owner makes one by playing or with H fixture-save &lt;tag&gt; |
@@ -102,7 +102,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Saveroom.cs` | 85 | `tests/SaveroomTest.cs` |  | Issue #398: room on the disk for saves, and whether a save file was written whole. Game-free. A co-op save is tens of MB and the mod adds one at every area change and join. |
 | `src/Scenepick.cs` | 375 | `tests/ScenepickTest.cs` |  | Story-scene shortcuts for the test bot (issues #307, #314; area D of #354). Game-free part: which cutscene the bot may play out of its story place, which book event or chapter screen it may open, and which answer it takes on the way through... |
 | `src/Scriptroll.cs` | 81 | `tests/ScriptrollTest.cs` | `src/Game/GameBridge.Scriptroll.cs` | Thread "scriptroll" (issues #376, #387, #370 script side; switch "scriptrolls", opt-in), free of game types. |
-| `src/Session.cs` | 11635 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
+| `src/Session.cs` | 11774 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
 | `src/Showgameover.cs` | 62 | `tests/ShowgameoverTest.cs` | `src/Game/GameBridge.Showgameover.cs` | Issue #532, free of game types: the host decides when the game is over, and every copy shows it. |
 | `src/Snapdelta.cs` | 526 | `tests/SnapdeltaTest.cs` |  | Issue #26: snapshots as a baseline plus the changes since it (switch "snapdelta", opt-in). Game-free. The host numbers each snapshot (Seq). A keyframe is today's Snapshot message with a trailing Seq block. |
 | `src/Soak.cs` | 1342 | `tests/SoakTest.cs` | `src/Game/GameBridge.Soak.cs` | Thread "soak": long unattended stress runs of the test bot. Game-free (no game or Steam types), tested in tests/SoakTest.cs. |
@@ -119,6 +119,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/TestBot.cs` | 1513 |  |  | Plays a scripted test through two running copies of the game, so nobody has to click through it. It does nothing unless the folder Mods/KingmakerCoop/autotest contains a file named enable.txt. |
 | `src/Togglesync.cs` | 64 | `tests/TogglesyncTest.cs` |  | Game run C (2026-12-07), game-free: a toggle ability switched on the host by anything but a joined player's own click (the host's AI for a confused character or an away player's, the host's own player, the game itself) never reached the oth... |
 | `src/Unitlist.cs` | 114 | `tests/UnitlistTest.cs` |  | "The host sends a list of unit ids" (game-free; #266 prone, and meant for #216 stealth too). The host passes the ids (host ids, as HostId(unit) gives them) of the units that have some state, with its area; |
+| `src/Verbs.cs` | 94 | `tests/VerbsTest.cs` |  | Step S3 of docs/research/players-architecture.md: the requests a joined copy sends the host about one character ("verbs"), in one table. |
 | `src/Visiblehold.cs` | 85 | `tests/VisibleholdTest.cs` |  | "Hold the visible effect until the host decides" (switch "visiblehold"), game-free part. |
 | `src/Weather.cs` | 103 | `tests/WeatherTest.cs` | `src/Game/GameBridge.Weather.cs` | Thread "weather" (issue #213), free of game types. The game rolls its weather on each copy from the shared random stream when the game clock passes a "next change" time, so after the first change the copies differ. |
 | `src/Net/P2PTransport.cs` | 765 |  |  | #258: priority bytes waiting for one peer (packets Steam refused for now). Above this, queued snapshots are thrown away (each is replaced by the next anyway); |

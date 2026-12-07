@@ -624,6 +624,7 @@ namespace KingmakerCoop
             Players.Clear();
             Party.Clear();
             _entities.ClearOwners(); _entities.ClearGrants();
+            _hostTable.ClearOwners(); _hostTable.ClearParents(); _hostTable.ClearGrants(); _hostTableVersion = -1; _entitySentVersion = -1; _entitySentAt = -1000;
             _connToPlayer.Clear();
             _hostConn = -1;
             _welcomed = false;
@@ -665,7 +666,130 @@ namespace KingmakerCoop
         {
             // Design #436 step 7 (#445, switch "summonowner"): a summon a party member made follows that member's owner
             // (and a summon's summon follows the chain up, src/Entities.cs).
-            return _entities.Resolve(unitId, HostId, FeatureSwitches.On(FeatureSwitches.SummonOwner));
+            // Step S2 (switch "entitytable"): who controls it now. A player who left keeps their characters on the host's
+            // table with the host granted control, so this answers the host for them, as before; HomeOf answers whose they are.
+            return ControlOf(unitId);
+        }
+
+        /// <summary>
+        /// Who controls the unit: this copy's table; on a joined copy, a summon this copy never noted is looked up in the
+        /// host's table as last sent (step S2), each summoner up the host's chain then answered by this copy's table.
+        /// </summary>
+        int ControlOf(string unitId)
+        {
+            bool follow = FeatureSwitches.On(FeatureSwitches.SummonOwner);
+            int a = _entities.AuthorityOf(unitId, HostId, follow);
+            if (a != HostId || !follow || unitId == null || Mode != SessionMode.Client || _hostTableVersion < 0 || _entities.ParentOf(unitId) != null) return a;
+            string at = unitId;
+            for (int i = 0; i < EntityTable.MaxDepth; i++)
+            {
+                at = _hostTable.ParentOf(at);
+                if (at == null || at == unitId) break;
+                int up = _entities.AuthorityOf(at, HostId, true);
+                if (up != HostId) return up;
+            }
+            return a;
+        }
+
+        /// <summary>
+        /// Whose character the unit is, also while someone else controls it (step S2, switch "entitytable"): on the host
+        /// its own table, on a joined copy the host's table as last sent (else this copy's own). Equal to OwnerOf unless
+        /// a player left and the host plays their characters until they are back.
+        /// </summary>
+        public int HomeOf(string unitId)
+        {
+            bool follow = FeatureSwitches.On(FeatureSwitches.SummonOwner);
+            if (Mode == SessionMode.Client && _hostTableVersion >= 0) return _hostTable.Resolve(unitId, HostId, follow);
+            return _entities.Resolve(unitId, HostId, follow);
+        }
+
+        /// <summary>Why someone other than the owner controls the unit ("left": the host plays a player's character until they are back), or null.</summary>
+        public string GrantReasonOf(string unitId)
+        {
+            return Mode == SessionMode.Client && _hostTableVersion >= 0 ? _hostTable.GrantReason(unitId) : _entities.GrantReason(unitId);
+        }
+
+        // ---------------------------------------------------------------- one check for every request (step S3)
+
+        /// <summary>Host: requests about a character refused by the gate (switch "verbgate"), per topic; and those only counted (their handler answers).</summary>
+        public readonly Dictionary<string, int> VerbsRefused = new Dictionary<string, int>(), VerbsCounted = new Dictionary<string, int>();
+        readonly Dictionary<string, double> _verbLoggedAt = new Dictionary<string, double>();
+
+        /// <summary>
+        /// Host, step S3 (src/Verbs.cs, switch "verbgate"): true when the request was refused here and must not reach the
+        /// game layer. The character it names must be under the asker's control now (AuthorityOf).
+        /// </summary>
+        bool VerbGate(PlayerInfo player, string topic, Dictionary<string, string> values)
+        {
+            if (Mode != SessionMode.Host || player == null || !FeatureSwitches.On(FeatureSwitches.VerbGate)) return false;
+            Verbs.Verb verb = Verbs.Find(topic);
+            string unit = Verbs.UnitIn(verb, values);
+            int authority = unit != null ? AuthorityOf(unit) : HostId;
+            Verbs.Gate gate = Verbs.Decide(verb, unit, player.Id, authority);
+            if (gate == Verbs.Gate.Pass) return false;
+            var slot = Party.FirstOrDefault(p => p.UnitId == unit);
+            string why = Verbs.Why(verb, slot != null ? slot.Name : null, PlayerName(authority), GrantReasonOf(unit) == "left");
+            Dictionary<string, int> counts = gate == Verbs.Gate.Refuse ? VerbsRefused : VerbsCounted;
+            int n; counts.TryGetValue(topic, out n); counts[topic] = n + 1;
+            string logKey = topic + "|" + unit;
+            double at;
+            if (!_verbLoggedAt.TryGetValue(logKey, out at) || _now - at >= 10)
+            {
+                _verbLoggedAt[logKey] = _now;
+                if (_verbLoggedAt.Count > 200) _verbLoggedAt.Clear();
+                _game.Log("Co-op: " + topic + " from " + player.Name + ": " + why + (gate == Verbs.Gate.CountOnly ? " (its own answer follows)" : ""));
+            }
+            if (gate == Verbs.Gate.CountOnly) return false;
+            if (!verb.Quiet) Refuse(player.Id, why, new Dictionary<string, string> { { "kind", "verb" }, { "topic", topic } });
+            if (values != null && values.ContainsKey(Hostask.KeyField) && values.ContainsKey(Hostask.ReqField))
+            {
+                var ack = Hostask.MakeAnswer(values, why);   // the asker stops waiting now (Hostask: refused)
+                ack[Partyask.ForField] = player.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                SendGameTo(player.Id, Hostask.AckTopic, ack);
+            }
+            return true;
+        }
+
+        /// <summary>Host: the unit is the player's, and nobody else controls it.</summary>
+        void Own(string unitId, int playerId)
+        {
+            _entities.SetOwner(unitId, playerId);
+            _entities.Revoke(unitId);
+        }
+
+        // ---------------------------------------------------------------- the host's table on every copy (step S2)
+
+        public const string EntityTableTopic = "entity.table";
+        /// <summary>Host: the table is sent when it changed (at most this often) and again every EntityTableRefreshSeconds.</summary>
+        public const double EntityTableMinSeconds = 0.5, EntityTableRefreshSeconds = 10;
+        readonly EntityTable _hostTable = new EntityTable(MaxSummoners);   // client: the host's table as last sent
+        int _hostTableVersion = -1;
+        int _entitySentVersion = -1;
+        double _entitySentAt = -1000;
+        /// <summary>Host: tables sent. Client: tables taken in.</summary>
+        public int EntityTablesSent { get; private set; }
+        public int EntityTablesTaken { get; private set; }
+
+        void EntityTableTick()
+        {
+            if (Mode != SessionMode.Host || !FeatureSwitches.On(FeatureSwitches.Entitytable) || Players.Count < 2) return;
+            bool changed = _entities.Version != _entitySentVersion;
+            if (changed ? _now - _entitySentAt < EntityTableMinSeconds : _now - _entitySentAt < EntityTableRefreshSeconds) return;
+            SendGame(EntityTableTopic, _entities.Encode());
+            _entitySentVersion = _entities.Version; _entitySentAt = _now;
+            EntityTablesSent++;
+        }
+
+        void OnEntityTable(Dictionary<string, string> v)
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.Entitytable)) return;
+            int version = EntityTable.VersionIn(v);
+            if (version < 0 || version == _hostTableVersion) return;
+            _hostTable.ReplaceFrom(v);
+            _hostTableVersion = version;
+            EntityTablesTaken++;
+            // The host's summon links stay in the replica (merging them would push out the summons this copy noted itself):
+            // OwnerOf and SummonerOf look there for a summon this copy never noted.
         }
 
         /// <summary>
@@ -674,13 +798,18 @@ namespace KingmakerCoop
         /// </summary>
         public int AuthorityOf(string unitId)
         {
-            return _entities.AuthorityOf(unitId, HostId, FeatureSwitches.On(FeatureSwitches.SummonOwner));
+            return ControlOf(unitId);
         }
 
         /// <summary>The entity table's counts and digest (test bot "owners", logs).</summary>
         public string EntitySummary() { return _entities.Summary(); }
         /// <summary>Who owns and controls each party member, as one fingerprint: the same on copies that agree (test bot "owners").</summary>
-        public string EntityDigest() { return _entities.ResolvedDigest(Party.Select(s => s.UnitId), HostId, FeatureSwitches.On(FeatureSwitches.SummonOwner)); }
+        public string EntityDigest()
+        {
+            // whose (HomeOf: the host's table on a joined copy once sent) and who controls (OwnerOf) each party member
+            return EntityTable.HashLines(Party.Select(s => s.UnitId).Where(u => !string.IsNullOrEmpty(u)).Distinct()
+                .Select(u => u + "=" + HomeOf(u).ToString(System.Globalization.CultureInfo.InvariantCulture) + "/" + OwnerOf(u).ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList());
+        }
         /// <summary>One unit's row: owner, authority, summoner, epoch (test bot "owners").</summary>
         public string EntityRow(string unitId) { return _entities.Row(unitId, HostId, FeatureSwitches.On(FeatureSwitches.SummonOwner)); }
 
@@ -722,7 +851,9 @@ namespace KingmakerCoop
         /// <summary>The party member a summon belongs to (host id), or null.</summary>
         public string SummonerOf(string unitId)
         {
-            return _entities.ParentOf(unitId);
+            string own = _entities.ParentOf(unitId);
+            if (own != null || Mode != SessionMode.Client || _hostTableVersion < 0 || !FeatureSwitches.On(FeatureSwitches.Entitytable)) return own;
+            return _hostTable.ParentOf(unitId);   // step S2: the host's link, as last sent
         }
 
         public string PlayerName(int id)
@@ -736,7 +867,7 @@ namespace KingmakerCoop
         {
             if (Mode != SessionMode.Host) return;
             if (Players.All(p => p.Id != playerId)) playerId = HostId;
-            _entities.SetOwner(unitId, playerId);
+            Own(unitId, playerId);
             Blackbox.Note(_net, "assign", new Dictionary<string, string> { { "unit", unitId ?? "" }, { "player", playerId.ToString(System.Globalization.CultureInfo.InvariantCulture) } });   // thread "blackbox"
             foreach (List<string> remembered in _departed.Values) remembered.Remove(unitId);   // the host chose: do not undo it on a rejoin
             _sentEquip.Remove(unitId);
@@ -873,6 +1004,7 @@ namespace KingmakerCoop
             try { DecideTick(); } catch (Exception ex) { _game.Log("Co-op: host decisions step failed: " + ex.Message); }   // #433
             try { RecoverTick(); } catch (Exception ex) { _game.Log("Co-op: catch-up or ready-save step failed: " + ex.Message); }
             BothSwitchesTick();   // #394
+            try { EntityTableTick(); } catch (Exception ex) { _game.Log("Co-op: sending the entity table failed: " + ex.Message); }   // step S2
             if (_snapLane == null)
             {
                 _snapLane = _cadence.Add("snapshot", SnapshotInterval, heavy: true, gate: () => _connToPlayer.Count > 0 && _game.InGame);
@@ -1968,6 +2100,7 @@ namespace KingmakerCoop
                     if (m.Text == SnapAckTopic) { int seq; string v; if (m.Values.TryGetValue("s", out v) && int.TryParse(v, out seq)) SnapHost.Ack(conn, seq, _now); break; }   // #26
                     if (m.Text == SnapKeyTopic) { SnapHost.AskedKey(conn); break; }   // #26
                     if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; bool wasLoading; _connLoading.TryGetValue(conn, out wasLoading); _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; if (wasLoading && !_connLoading[conn]) SnapHost.ForceKey(conn); NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
+                    if (VerbGate(player, m.Text, m.Values)) break;   // step S3: a request about a character the asker does not control
                     if (HeldGameTopics.ContainsKey(m.Text) && HoldWhileSaving(conn, player, m)) break;   // #106: a request, replayed once the save is written
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
                     AckRequest(player.Id, m.Values);   // #430 step 4
@@ -2171,6 +2304,7 @@ namespace KingmakerCoop
                     if (m.Text == Hostturns.EndTopic) { if (_welcomed) OnTurnEnd(m.Values); break; }   // #396
                     if (m.Text == SaveNotSentTopic) { OnSaveNotSent(m.Values); break; }   // #398
                     if (m.Text == SwitchesTopic) { if (_welcomed) OnBothSwitches(HostId, "the host", m.Values); break; }   // #394
+                    if (m.Text == EntityTableTopic) { if (_welcomed) OnEntityTable(m.Values); break; }   // step S2
                     if (m.Text == MarkTopic) { if (_welcomed) OnMarkMessage(m.Values, HostId, _hostConn); break; }   // #260
                     if (m.Text == ClockTopic) { if (_welcomed) OnClockMessage(m.Values, HostId, _hostConn); break; }
                     if (m.Text == Decisions.Topic || m.Text == Decisions.EpochTopic) { if (_welcomed) OnDecideMessage(m); break; }   // #433: game-free data, taken in also while this copy saves
@@ -6091,7 +6225,8 @@ namespace KingmakerCoop
             List<string> units = _entities.UnitsOwnedBy(gone.Id);
             foreach (string key in units)
             {
-                _entities.SetOwner(key, HostId);   // their characters return to the host
+                if (FeatureSwitches.On(FeatureSwitches.Entitytable)) _entities.GrantTo(key, HostId, "left");   // step S2: still theirs; the host plays them until they are back
+                else _entities.SetOwner(key, HostId);   // their characters return to the host
                 _sentEquip.Remove(key); _wantedEquip.Remove(key);
             }
             string identity;
@@ -6202,7 +6337,7 @@ namespace KingmakerCoop
                 _game.Log("Co-op: " + away.Count + " character(s) " + player.Name + " had before are not in the party now; still remembered for them");
             }
             List<string> back = units.Where(u => !away.Contains(u) && OwnerOf(u) == HostId).ToList();
-            foreach (string u in back) { _entities.SetOwner(u, player.Id); _sentEquip.Remove(u); }
+            foreach (string u in back) { Own(u, player.Id); _sentEquip.Remove(u); }
             if (back.Count == 0) return;
             _lobbyDirty = true;
             LeaveNotice = player.Name + " is back: " + UnitNames(back) + (back.Count == 1 ? " is" : " are") + " theirs again.";
@@ -6531,7 +6666,7 @@ namespace KingmakerCoop
                         if (switched)
                         {
                             // #158: what this campaign's file says comes before what the player held in the other campaign.
-                            foreach (string u in _entities.UnitsOwnedBy(p.Id)) { _entities.SetOwner(u, HostId); _sentEquip.Remove(u); _wantedEquip.Remove(u); }
+                            foreach (string u in _entities.UnitsOwnedBy(p.Id)) { Own(u, HostId); _sentEquip.Remove(u); _wantedEquip.Remove(u); }
                             _lobbyDirty = true;
                         }
                         if (!_entities.AnyOwnedBy(p.Id)) GiveBackCharacters(p, identity);
@@ -6628,7 +6763,7 @@ namespace KingmakerCoop
             int returned = 0;
             foreach (string u in _entities.Owners().Where(o => o.Value != HostId && Party.All(s => s.UnitId != o.Key)).Select(o => o.Key).ToList())
             {
-                _entities.RemoveOwner(u); _sentEquip.Remove(u); _wantedEquip.Remove(u);
+                _entities.RemoveOwner(u); _entities.Revoke(u); _sentEquip.Remove(u); _wantedEquip.Remove(u);
                 returned++;
             }
             if (returned > 0) _lobbyDirty = true;
@@ -9950,6 +10085,8 @@ namespace KingmakerCoop
         public const string OrderOrigin = "orderorigin";
         /// <summary>Design #436 step 7 (#445, the owner's decision): a summon follows its summoner's owner. Opt-in, both copies.</summary>
         public const string SummonOwner = "summonowner";
+        public const string Entitytable = "entitytable";
+        public const string VerbGate = "verbgate";
         /// <summary>Thread "fizzle" (#324 item 3): a spell lost to a failed concentration check on the host is lost on every copy. Opt-in, both copies.</summary>
         public const string FizzleHost = "fizzlehost";
         public const string FacingHost = "facing";
@@ -10100,6 +10237,8 @@ namespace KingmakerCoop
             O(MotionFollow, "Host's enemies walk on your copy", "both", "the host sends where each enemy, neutral and summon it runs is walking to; your copy gives the unit its own move order there, so the game walks and animates it instead of sliding it in short glides with pauses; position corrections only step in when it drifts beyond the allowance; never an attack or spell on your copy; not in turn-based fights; switch it on on both copies (the host sends, your copy follows); off: glides as before; never run in the game yet").MustMatch(),
             O(OrderHost, "Host runs the game's orders for characters it took over", "both", "when the rules take a party member away from its player (confused, charmed, dominated, frightened: not directly controllable), every order the game gives it is run by the host's game and sent to the others, and the other copies cancel their own, whoever owns the character; the same for orders a story script or a cutscene gives a party member; needs it on on both copies; off: such orders follow the owner like a click (only confusion's own forced order is the host's); never run in the game yet").MustMatch(),
             O(SummonOwner, "Summons obey their summoner's player", "both", "a creature a party member summoned (one the game lets you control) obeys the player who controls the summoner: that player's clicks move it and make it attack, the host's game runs them, and other players' clicks for it are refused like clicks for another player's character; its own AI follows the same player (and the host while that player is away); needs it on on both copies; off: summons are the host's, and a joined player's clicks on their own summon are cancelled; never run in the game yet").MustMatch(),
+            O(Entitytable, "Every copy knows whose characters are whose", "both", "the host keeps one table of who owns, summoned and controls each character (step S2 of docs/research/players-architecture.md) and sends it to every copy when it changes: a player who leaves keeps their characters in it while the host plays them, and every copy knows the host's summons before anyone clicks them; who may give orders is unchanged; off: a player who leaves hands their characters to the host outright, as before; never run in the game yet"),
+            O(VerbGate, "The host checks every request about a character once", "host", "requests a joined copy sends about one character (toggles, stealth, spell preparation, using an object, ending a turn, ...; list in src/Verbs.cs) are checked in one place on the host before anything is done: the character must be under the asker's control now, and a refused one tells the player why and ends the wait at once (step S3 of docs/research/players-architecture.md); requests with their own refusal (item use, scroll copy, level-up, turn delay) are only counted; off: each request's own check, most of them silent; never run in the game yet"),
             O(SnapDelta, "Send only what changed in snapshots", "both", "the host sends each player only the units that changed since the last snapshot that player's copy confirmed, with a whole snapshot on join, after a load, when a confirmation is missing and every 10 s; your copy rebuilds the whole list from it, so what it corrects is the same; far fewer bytes in big fights; needs it on on both copies (with it off on either, whole snapshots as before); never run in the game yet"),
             O(BuffEnds, "Buffs end when the host's do", "client", "a buff that the host's character and yours both have (a spell each copy cast itself, a rolled duration such as 2d4 rounds) is set to end when the host's ends, once the two have been more than a round apart in two corrections in a row; so it no longer ends early here and comes back with the wrong caster, or lingers here until the host's corrections take it away; off: each copy keeps its own end as before; never run in the game yet"),
             O(AreaHost, "Host rolls area spells' spell resistance", "both", "when a creature with spell resistance walks into a lingering area spell (Web, Stinking Cloud, Cloudkill, an enemy's aura), whether the spell gets through is rolled by the host's game alone and sent; your copy keeps the creature outside the area for up to 1.5 s until the host's result is there and then uses it for the rest of that spell, so the same creatures are caught on every copy (rolls its own, logged, when nothing comes in time); needs it on on both copies; off: each copy rolls its own; never run in the game yet").MustMatch(),
