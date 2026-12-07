@@ -48,7 +48,7 @@ static class OwnsaveTest {
     static void Switches() {
         FeatureInfo hold = FeatureSwitches.Find(FeatureSwitches.OwnSaveHold), skip = FeatureSwitches.Find(FeatureSwitches.SkipAutosave);
         Check(hold != null && !hold.OptIn && hold.Side == "client" && FeatureSwitches.On(FeatureSwitches.OwnSaveHold), "#381: switch 'ownsavehold' exists, on the client side, on by default (a plain fix)");
-        Check(skip != null && skip.OptIn && skip.Side == "client" && !FeatureSwitches.On(FeatureSwitches.SkipAutosave), "#373: switch 'skipautosave' exists, on the client side, and is opt-in (off) until a game run");
+        Check(skip != null && skip.OptIn && skip.Side == "client" && FeatureSwitches.On(FeatureSwitches.SkipAutosave), "#373: switch 'skipautosave' exists, on the client side, and is opt-in, on by default");
     }
 
     static Dictionary<string, string> V(string k, string v) { return new Dictionary<string, string> { { k, v } }; }

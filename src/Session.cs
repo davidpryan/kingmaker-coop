@@ -9473,6 +9473,8 @@ namespace KingmakerCoop
         /// <summary>"client" (only a joined player's copy uses it), "host" (only the host's) or "both".</summary>
         public string Side;
         public bool On = true;
+        /// <summary>The value a copy starts with when switches.txt does not name it (FeatureSwitches.Load).</summary>
+        public bool Default = true;
         /// <summary>Thread "hookcheck": why this part is off for this run whatever On says (the game changed under it); null when it is not.</summary>
         public string Blocked;
         /// <summary>Off by default and outside "all on" (FeatureSwitches.OptIn).</summary>
@@ -10117,9 +10119,9 @@ namespace KingmakerCoop
         {
             var t = new System.Text.StringBuilder();
             t.Append("# Kingmaker Co-op feature switches (on/off), this computer only. Written by the mod on every change.\n");
-            t.Append("# Off falls back to what the mod did before that part existed. Delete this file to have the defaults (all on but opt-in diagnostics).\n");
+            t.Append("# Off falls back to what the mod did before that part existed. Delete this file to have the defaults (all on).\n");
             foreach (FeatureInfo f in _all) t.Append(f.Name).Append('=').Append(f.On ? "on" : "off").Append("   # ").Append(f.Label).Append(" (").Append(f.SideText).Append(")\n");
-            foreach (FeatureInfo f in _optIn) if (f.On) t.Append(f.Name).Append("=on   # ").Append(f.Label).Append(" (").Append(f.SideText).Append(", off unless listed)\n");
+            foreach (FeatureInfo f in _optIn) t.Append(f.Name).Append('=').Append(f.On ? "on" : "off").Append("   # ").Append(f.Label).Append(" (").Append(f.SideText).Append(", opt-in)\n");   // 2026-12-07: off is written too (a missing line now means the default, on)
             return t.ToString();
         }
 
@@ -10131,11 +10133,21 @@ namespace KingmakerCoop
         }
 
         /// <summary>Every switch at its default (on, opt-in ones off), then the file's values. Returns a line for the log.</summary>
+        /// <summary>Every switch to its default, nothing written, nothing announced (tests: a suite leaves no switch behind).</summary>
+        public static void ResetToDefaults()
+        {
+            foreach (FeatureInfo f in _all) f.On = f.Default;
+            foreach (FeatureInfo f in _optIn) f.On = f.Default;
+        }
+
         public static string Load(string path)
         {
             FilePath = path;
-            foreach (FeatureInfo f in _all) f.On = true;
-            foreach (FeatureInfo f in _optIn) f.On = false;
+            // 2026-12-07: every switch starts at its default, opt-ins too (on since the owner's request of 2026-12-06, #523).
+            // Before, Load turned every opt-in off and only a "name=on" line put it back, so a copy without switches.txt (or
+            // with one written before #523) ran with every opt-in off whatever the defaults said.
+            foreach (FeatureInfo f in _all) f.On = f.Default;
+            foreach (FeatureInfo f in _optIn) f.On = f.Default;
             if (string.IsNullOrEmpty(path) || !SafeFile.Exists(path)) return "Co-op: feature switches: all on (no " + (string.IsNullOrEmpty(path) ? "switches.txt" : Path.GetFileName(path)) + " yet)";
             List<string> problems;
             try { problems = Parse(SafeFile.Read(path) ?? ""); }   // #395: the backup when a swap stopped half-way

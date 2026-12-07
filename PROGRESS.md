@@ -3,6 +3,21 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — opt-in switches really default on (follow-up to #523)
+
+#523 made every opt-in start on (`O()` sets `On = true`), but `FeatureSwitches.Load` still turned every opt-in off
+before reading `switches.txt`, and `Format` wrote only the opt-ins that were on. So in the game a copy with no
+`switches.txt`, or one written before #523, ran with every opt-in off. Now: `FeatureInfo.Default` (true), `Load`
+gives every switch its default before reading the file, `Format` writes `name=on|off` for every opt-in,
+`ResetToDefaults()` for tests. Tests that asserted "opt-in, off by default" now assert on by default; tests of
+behaviour with a switch off set it off themselves; suites that restored an opt-in to off now restore it on
+(Hookcheck resets to defaults after its safe-mode checks). Two Life checks now pin their switch off because they
+measure the old path: the #258 slow-link fight (whole snapshots; with `snapdelta` on they are small deltas) and
+savestream (streamed whole file; with `savedelta` on, the host reads the save into memory in one frame: about 20 MB
+and 200 ms in that frame for a 20 MB save in the fake game). That cost of `savedelta` is not new but now applies by
+default: worth a look before a long game run. Fake game only; nothing run in the game.
+Run B (deleted `switches.txt`): likely ran with every opt-in off except those a scenario switched on itself; see the PR.
+
 ## 2026-12-06 — #397: check that the loading limits follow the measured loads, test the hang
 
 Found on checking: #397's proposed change is already on main since 0.9.1 (#462: `src/Loadlimit.cs`, switch "loadscale",

@@ -101,7 +101,8 @@ static class HookcheckTest
     {
         try { Scan(); RepoSource(); Fingerprints(); Decisions(); Switches(); Precheck(); Foreign(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
-        finally { FeatureSwitches.ClearBlocks(); FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); }
+        // Safe mode leaves opt-ins off and "all on" leaves them; every switch goes back to its default for the next suite.
+        finally { FeatureSwitches.ClearBlocks(); FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); FeatureSwitches.ResetToDefaults(); }
         Console.WriteLine(failed == 0 ? "HOOKCHECK PASSED" : "HOOKCHECK: " + failed + " FAILED");
         return failed;
     }

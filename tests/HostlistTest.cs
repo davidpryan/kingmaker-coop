@@ -11,7 +11,7 @@ static class HostlistTest {
     public static int Run() {
         try { Wire(); Kinds(); InGame(); Ask(); Switch(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
-        finally { FeatureSwitches.Set(FeatureSwitches.HostLists, false); }
+        finally { FeatureSwitches.Set(FeatureSwitches.HostLists, true); }
         Console.WriteLine(failed == 0 ? "HOSTLIST PASSED" : "HOSTLIST: " + failed + " FAILED");
         return failed;
     }
@@ -64,7 +64,7 @@ static class HostlistTest {
     static void Switch()
     {
         var info = FeatureSwitches.Find(FeatureSwitches.HostLists);
-        Check(info != null && info.OptIn && info.Side == "both" && !FeatureSwitches.On(FeatureSwitches.HostLists), "the switch 'hostlists' exists, opt-in, off by default, both copies");
+        Check(info != null && info.OptIn && info.Side == "both" && FeatureSwitches.On(FeatureSwitches.HostLists), "the switch 'hostlists' exists, opt-in, on by default, both copies");
         Check(FeatureSwitches.OptIn.Any(f => f.Name == FeatureSwitches.HostLists) && !FeatureSwitches.All.Any(f => f.Name == FeatureSwitches.HostLists), "it stands with the other opt-in switches");
         Check(new[] { "HostlistSkillCheckPostfix", "HostlistTrapPostfix", "HostlistDisarmPrefix", "HostlistDisarmPostfix" }.All(p => HookOwners.Patches.ContainsKey(p) && HookOwners.Patches[p] == FeatureSwitches.HostLists), "its four patches belong to it");
     }
