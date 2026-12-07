@@ -83,6 +83,13 @@ namespace KingmakerCoop
 
         readonly Dictionary<string, float> _turnsNoteAt = new Dictionary<string, float>();
         /// <summary>A "Co-op: ..." log line at most once per <paramref name="seconds"/> for each key.</summary>
+        /// <summary>True when TurnsNote(key, ..., seconds) would write its line now: callers on a per-tick path test it first, so the text is not built for a note that is rate limited.</summary>
+        bool TurnsNoteDue(string key, float seconds)
+        {
+            float at;
+            return !_turnsNoteAt.TryGetValue(key, out at) || Time.realtimeSinceStartup - at >= seconds;
+        }
+
         void TurnsNote(string key, string text, float seconds = 10f)
         {
             float now = Time.realtimeSinceStartup, at;

@@ -19,6 +19,8 @@ namespace KingmakerCoop
     /// for a "Coop sync" save (the exact name and file name CoopSaveRules uses), so neither an upload nor the
     /// space-making deletion happens for it. Test copies (cloudoff part, GameBridge.Cloudoff.cs) are kept out of the
     /// cloud wholly, also PullUpdates, which would download into the real save folder.
+    /// The solo backup ("Coop solo backup", switch "solobackup", src/Solobackup.cs) is the mod's too: a multi-megabyte
+    /// save made at each handoff-with-solo-play, so it is kept out the same way.
     /// Every other save of the player is left to the game.
     /// </summary>
     public static class Cloudskip
@@ -31,10 +33,10 @@ namespace KingmakerCoop
         {
             if (!featureOn) return false;
             if (testCopy) return true;
-            if (CoopSaveRules.IsOwnName(name)) return true;
+            if (CoopSaveRules.IsOwnName(name) || Solobackup.IsBackupName(name)) return true;
             string file = null;
             try { file = string.IsNullOrEmpty(folderName) ? null : Path.GetFileName(folderName); } catch (Exception) { }
-            return CoopSaveRules.IsOwnFileName(file);
+            return CoopSaveRules.IsOwnFileName(file) || Solobackup.IsBackupFileName(file);
         }
 
         /// <summary>Whether the replicator's PullUpdates is to be skipped: only on a test copy (a real player's cloud list is the game's).</summary>
