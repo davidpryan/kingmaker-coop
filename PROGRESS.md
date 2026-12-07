@@ -18,6 +18,19 @@ simulated: TCP and Steam's reliable sends (all the mod uses) cannot produce them
 `Main.cs`: only the lag.txt log line names the profiles; not compiled against the game here. Whole suite 6002 ok,
 0 failed. Not run in the game.
 
+## 2026-12-07 — game data scan: content kinds the mod may not handle, ranked (analysis only)
+
+Counted every scripted and data type the 2.1.7b content uses, read-only from the owner's test copy: 332,736 library
+objects (`sharedassets1.assets`) and 549,840 scene objects (2,841 scene files), 1,831 game types filed by base class
+(218 game actions, 65 context actions, 125 conditions, 62 evaluators, 40 cutscene commands, 768 components), then
+checked against the mod's hooks and switches. Ranked list: `docs/risks/game-data-scan.md`; full generated table:
+`docs/risks/game-data-types.md`; tools to rerun: `tools/game-data-scan/`. Top risks found: script zones fire per copy
+(~3,200 zones; nothing in `src/` names them), cutscenes run per copy with their own random delays (`CommandDelay`
+6,120 uses), and Direct map objects that do not roll run on player 2's copy only when player 2 uses them (code read;
+share of Direct objects unknown). No mod behaviour changed; nothing run in the game. Whole suite before the commit:
+5985 ok, 0 failed (`tools/test-quiet.sh`; its "docs/generated out of date" note is a file-name case difference on
+Linux, `Botcombat.cs` vs `BotCombat`, not from this change, so `docs/generated/` was left alone).
+
 ## 2026-12-07 — per-load heap probe (switch "loadprobe", off by default) for the next soak
 
 Run D left one hypothesis: the joined copy's live heap rose about 25 MB/hour while it loaded 10 saves and the host none. New `src/Heapprobe.cs`
