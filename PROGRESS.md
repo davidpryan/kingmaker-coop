@@ -7,6 +7,29 @@ entries are in `docs/history/` (move entries there when this file passes about 2
 
 The window already had a one-press "Out of step?" button (#112: catch-up from the host's live state, the host's save only if that fails). It is now "Sync to Host" with a confirmation (second press within 8 s), a 30 s wait after a sync was asked for, a line under it, and a log line (`src/Syncbutton.cs`, `Session.PressSyncToHost`, `src/Main.cs`). Switch off: the old one-press behaviour. Bot action `sync-button [armed|started|cooling]`, scenario `sync-button` (never run in the game), `tests/SyncbuttonTest.cs`, `docs/HOSTING.md`. No hotkey: the game's input hooks were not touched. The Main.cs and bot-action lines are game-typed and not compiled here (needs the Mac build).
 
+## 2026-12-07 — named network profiles and the network test tier
+
+Owner asked for simulated delay and packet loss in the standard suite before a first session with a friend over Steam.
+Most of it already existed (`LagTransport`: delay, jitter, loss as resend stalls, upload speed, per-packet loss;
+`autotest/lag.txt`; `LagTest` flows at 150/5% and 300/10% with per-message loss). Added: `NetProfile` in
+`src/Net/Transport.cs` with two standard profiles, `good-wifi` (60 +/- 20 ms one way, 1% loss per 1200-byte packet,
+1024 KB/s up) and `bad-link` (200 +/- 60 ms, 5%, 256 KB/s); `lag.txt` may hold a profile name instead of numbers.
+New `tests/NetprofileTest.cs` on LifeTest's in-memory link and simulated clock (no ports): join, 20 orders in order,
+a tracked request and its ack, a resync request (one host save, client loads, back in step), a 3 MB save intact; under
+each profile, one seed in the normal suite (under 1 s). `COOP_TEST_NET=full` runs 5 seeds and adds join + 2 MB save
+over the Steam transport with a fake Steam (~10 s); 40 seeds per profile passed once. Duplication and reordering are not
+simulated: TCP and Steam's reliable sends (all the mod uses) cannot produce them. `LifeRig` takes an optional profile.
+`Main.cs`: only the lag.txt log line names the profiles; not compiled against the game here. Whole suite 6002 ok,
+0 failed. Not run in the game.
+
+## 2026-12-07 — sync holes round: gaps 4, 7, 9, 11 (no behaviour change)
+
+Gap 4: no code change (guess kept, see NOTES); new scenario `dialog-pay` (never run in the game). Gap 9: already handled on main (journal redraw
+after Repair = `journalrefresh`, #547; influence report-only = #548); NOTES now lists enchants not copied, buy-back SellTime and influence as Unknown.
+Gap 11: `src/Digestbuckets.cs` + `DigestbucketsTest`; the state-check line says "N of M values differ in story 3, party 1 - ..."; no wire change, protocol
+version unchanged. Gap 7: both installers warn (never block) when Assembly-CSharp's SHA-256 is not in `tools/tested-builds.txt` (empty; the owner
+fills it); install test matrix added to `docs/SETUP.md`. Not run on Windows or Mac. Suite line in the pull request.
+
 ## 2026-12-07 — scenario coverage gaps 1 and 10: tags and a game run C list
 
 Tagged scenarios that already exercise a switch (`journal-refresh` names `repair`; `motion` and `click-feel` name `glide`; `load-mem` names `loadquiet`) and took `glide` and `repair` out of `BotTest.NoScenarioYet`. Re-check: `holdslow`, `skipautosave`, `buffends` (opt-in, exempt from the gap check) and `stophold`, `wearer`, `healthtrig`, `partymemory`, `requestwait`, `diskroom`, `dlcitems` still have no honest scenario (no bot action reaches them). No new scenario files. The scenarios never listed for a run (prone, stealth, confusion*, script-roll, script-teleport, mirror, layout-keep, repair-roster, save-delta, camp-jobs, map-travel, map-hop, vendor, kingdom advisor, #354/#331 files) are now in a "game run C additions" paragraph in `HANDOFF.md` and `docs/PLAN.md`. Whole suite with `COOP_TEST_PORT_OFFSET=3000 tools/test.sh`: 0 failures, 140 suites ran after LoopbackTest's own checks. Nothing run in the game.

@@ -3611,7 +3611,7 @@ namespace KingmakerCoop
 
             string report = differences.Count == 0
                 ? "State check: in step with the host (" + checkedValues + " values" + (unsettled.Count > 0 ? ", " + unsettled.Count + " still settling" : "") + ")"
-                : "State check: " + differences.Count + " of " + checkedValues + " values differ" + (unsettled.Count > 0 ? " (" + unsettled.Count + " still settling)" : "") + " - " + string.Join("; ", differences.Take(25).ToArray()) + (differences.Count > 25 ? "; ..." : "");
+                : "State check: " + differences.Count + " of " + checkedValues + " values differ" + (unsettled.Count > 0 ? " (" + unsettled.Count + " still settling)" : "") + " in " + Digestbuckets.Summary(differences) + " - " + string.Join("; ", differences.Take(25).ToArray()) + (differences.Count > 25 ? "; ..." : "");
             LastStateCheck = report;
             Blackbox.Note(_net, "statecheck", report);   // thread "blackbox"
             StateChecksDone++; if (differences.Count > 0) StateChecksDiffering++;
