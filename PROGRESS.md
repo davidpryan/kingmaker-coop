@@ -3,6 +3,18 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — state hash off by default (owner's choice), every 5 minutes when on
+
+Run C (every opt-in really on): `bridge.statehash` was the top line on both copies, 4-17 ms/frame, worst frames 1.2-3.9 s.
+Its own cost line for an area round on the host: 185 items, 9.3 MB of JSON, serialize 5.7 s + normalize 4.7 s over 148
+frames (29 s), longest single item (a Trap) 1174 ms. Items cannot be split, so the 4 ms frame budget cannot bound a
+stall. Owner's choice (decision card): off unless asked for; the test scenarios switch it on themselves. New
+`FeatureSwitches.D(...)`: an opt-in whose default is off (`Default = false`; safe mode and "all on" treat it like any
+opt-in); `statehash` uses it. `ShIntervalSeconds` 60 -> 300 for when it is on. **An existing `switches.txt` that says
+`statehash=on` (written since #552 writes every opt-in) keeps it on: set it off or delete the file.** Tests: statehash was
+the model opt-in in `LoopbackTest`'s switch checks and in "every opt-in is on"; they use `rng` now, and a check says
+statehash is the one default-off opt-in. Ran: whole suite, see the PR. Game side only stub-compiled; not run in the game.
+
 ## 2026-12-07 — three small sync holes: item enchantments (#546), journal redraw (#547), companion influence report (#548)
 
 Each its own commit, rule in a game-free file with tests, thin game part, opt-in switch, scenario. **None of it ran in the game, and the

@@ -60,7 +60,7 @@ namespace KingmakerCoop
         //   section "party":  every entity of Player.CrossSceneState (one item per unit; party.json's content);
         //   section "area":   every entity of the loaded area's loaded scenes (one item per entity).
         // StateHash (game-free) normalizes the text and hashes it. Round trip, host-driven:
-        //   host   -> all  statehash.begin {round, section, area}       every IntervalSeconds, one section in turn
+        //   host   -> all  statehash.begin {round, section, area}       every IntervalSeconds (300 s since run C; was 60), one section in turn
         //   both: serialize the section's items, at most BudgetMs per frame (one item at least)
         //   host   -> all  statehash.sums  {round, section, sums}       (bulk lane) "item=hash" lines
         //   client: compares with its own sums, logs the result, and for up to RecheckItems differing items:
@@ -72,7 +72,7 @@ namespace KingmakerCoop
         // Report only: no repair. A section is only started on the host when nothing is moving much (not in combat,
         // no conversation or cutscene, not loading); a running one stops when that changes.
         const string ShPrefix = "statehash.";
-        const float ShIntervalSeconds = 60f;
+        const float ShIntervalSeconds = 300f;   // was 60 s: run C (every opt-in on) measured 4-17 ms/frame and 1-4 s single-frame stalls; an area round is 9 MB of JSON, about 10 s of CPU
         const double ShBudgetMs = 4.0;
         const int ShRecheckItems = 3, ShRecheckItemsForced = 8, ShPartChars = 200000, ShMaxFiles = 30, ShLogLines = 8, ShFileLines = 200;
         static readonly string[] ShSections = { "player", "party", "area" };
