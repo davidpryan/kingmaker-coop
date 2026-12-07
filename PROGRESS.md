@@ -3,6 +3,21 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — named network profiles and the network test tier
+
+Owner asked for simulated delay and packet loss in the standard suite before a first session with a friend over Steam.
+Most of it already existed (`LagTransport`: delay, jitter, loss as resend stalls, upload speed, per-packet loss;
+`autotest/lag.txt`; `LagTest` flows at 150/5% and 300/10% with per-message loss). Added: `NetProfile` in
+`src/Net/Transport.cs` with two standard profiles, `good-wifi` (60 +/- 20 ms one way, 1% loss per 1200-byte packet,
+1024 KB/s up) and `bad-link` (200 +/- 60 ms, 5%, 256 KB/s); `lag.txt` may hold a profile name instead of numbers.
+New `tests/NetprofileTest.cs` on LifeTest's in-memory link and simulated clock (no ports): join, 20 orders in order,
+a tracked request and its ack, a resync request (one host save, client loads, back in step), a 3 MB save intact; under
+each profile, one seed in the normal suite (under 1 s). `COOP_TEST_NET=full` runs 5 seeds and adds join + 2 MB save
+over the Steam transport with a fake Steam (~10 s); 40 seeds per profile passed once. Duplication and reordering are not
+simulated: TCP and Steam's reliable sends (all the mod uses) cannot produce them. `LifeRig` takes an optional profile.
+`Main.cs`: only the lag.txt log line names the profiles; not compiled against the game here. Whole suite 6002 ok,
+0 failed. Not run in the game.
+
 ## 2026-12-07 — sync holes round: gaps 4, 7, 9, 11 (no behaviour change)
 
 Gap 4: no code change (guess kept, see NOTES); new scenario `dialog-pay` (never run in the game). Gap 9: already handled on main (journal redraw
