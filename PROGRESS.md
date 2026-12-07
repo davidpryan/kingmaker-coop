@@ -12,6 +12,10 @@ with a "load probe" line in the report. Fed from `Session.LoadQuietTick`, so it 
 `loadprobe` is off by default (a forced collection is a hitch per load); a soak turns it on in `switches.txt`. Tests: HeapprobeTest (step, delay,
 a load starting before the delay, totals, failing reading, default off, report line); the "one opt-in off by default" check now expects statehash and
 loadprobe. Whole suite 5964 ok, 0 failed. Not compiled against the game (nothing here touches game types) and never run in the game.
+## 2026-12-07 — triage: ranked fix queue of the open issues
+
+Documentation only (`docs/triage/fix-queue-2026-12-07.md`): ranks the 38 open issues against runs A, B and C. Code work now: #310, #530 only; #397, #351, #17 turned out
+to be built on main already (game runs only), #495 goes to the scenario thread. No code changed, so no suite run.
 
 ## 2026-12-07 — design stage 4, first step: the notice ticks timed one by one (sampled), deep state-hash steps off the snapshot frame
 
