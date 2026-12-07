@@ -9,6 +9,117 @@ Two bot scenarios built from words already on main, for the partial rows "7 comp
 with `revive`, life, party and roster compared on both copies) and "timed-buff" (a Hold Person buff on a spawned kobold, then `clock-ahead 900`; the buff
 must be gone on both copies). Also a NOTES.md entry that Magic Fang and Combat Expertise save-load effects are a known game quirk (row E). Tests: Bot suite
 and `tools/gen-docs.py`; whole suite run before commit, see the commit. WRITTEN, NOT RUN in the game: the scenarios are untested against the real game.
+## 2026-12-07 — bot actions and scenarios for the seven switches no scenario reached (run C gaps list)
+
+Seven switches stood in `BotTest.NoScenarioYet` for want of a bot action: stophold, wearer, healthtrig, partymemory, requestwait, diskroom,
+dlcitems (all seven are now named by a scenario and left the list). Game-free actions, in `src/Botswitches.cs` (suite `BotswitchesTest`): `disk-free
+<mb|real>` (swaps `Session.FreeMbOf`), `disk-notice <text>`, `ack-mute on|off` (new `Session.BotMuteAcks`: the host sends no req.ack), `memory-reset`,
+`memory-reset-on-leave` (the host's steps wait during `C rejoin`, so the reset is done at the leave), `memory-file [n]`, and `owner-is <unit> H|C` in the
+bot's host actions. Game-typed actions, in `src/Game/GameBridge.Botswitches.cs`: `stop`/`hold`/`hold-is`, `requests-pending`, `give-ring`, `wear-same`,
+`unwear-same`, `ring-wearers`, `dlc-item-add host|standin`, `healthtrig-hit [n|half]`, and `healthtrig-state <counter> [n]`. New scenarios: stophold,
+diskroom, requestwait, partymemory, wearer, dlcitems, healthtrig. **The game-typed part was written without the game's dlls: it has not been compiled,
+and none of the scenarios has run in the game.** Guessed names: `BlueprintItemEquipmentRing`, `DamageDescription.CreateDamage()`, `DamageBundle(...)`,
+`SelectionManagerBase.SelectedUnits` being a `List<UnitEntityData>`. The first Mac build (`tools/build-mcs.sh`, coretypes) is the first check.
+Not done: holdslow, skipautosave and buffends (opt-in switches; the coverage check does not ask for them). The partymemory scenario's owner check can
+pass without the file while "entitytable" keeps a leaving player's characters granted to the host; its `memory-file` checks are the real ones.
+Tests: whole suite 6089 ok, 3 failed (loadinggap, rejoinnote: the same 3 fail on origin/main). Also added holdslow, skipautosave, buffends (actions hold-key, hold-slow, autosave-skipped, buff-end, buff-left; scenarios holdslow, skipautosave, buffends).
+
+
+## 2026-12-07 — scenario `summon-death`: does a dead summon stay in the host's character lists? (run F finding)
+
+Run F: the host kept `summon-owner`'s dead summon in `ControllableCharacters`/`AllCharacters`, the joined copy dropped it. NOT answered from
+the code here: no game IL or run reaches this cloud session, and the issue's own guess was that a summon is not in `ControllableCharacters` at
+all, which run F contradicts for the bot's summon. Candidates, all GUESSED: the bot's summon was put on the party's faction (`summon-side`) or was
+made with a flag the real spells do not use; or a summon really is added by the game and removed on the joined copy only. New bot actions
+`summon-kill` and `summon-lists` (list sizes on each copy, where the summon is) and scenario `summon-death` (sizes agree before, with the summon
+alive, and after it died). No fix was written: it would be a guess. Run `summon-death` on the Mac; if the sizes differ, the line names the copy
+that still counts the dead unit, and the fix (host drops it like the joined copy, or the reverse) follows. Game part not compiled here. Tests: whole suite (offset 3000) 6078 ok, 3 failed: LoadinggapTest "the save is half way" and RejoinnoteTest (2), which fail the same way on origin/main without this change.
+
+## 2026-12-07 — run F: `summon-owner` summon was "controllable no"; the scenario no longer switches `summonowner` off
+
+Run F (12 failures, one cause): the bot's summon from the game's test enemy stayed in the mobs' faction, and `IsDirectlyControllable`
+is false for a faction the player does not control (design order-origin, "Also seen"), so the mod saw no summoner. New bot action
+`summon-side <member>` (both copies, retry on the joined one) puts the summon on its summoner's faction; `summon-make` does it on
+the host too. GUESSED, from the IL reading: that this is the only reason (a real run decides). The scenario's closing
+`feature summonowner off` lines are gone: the switch is on by default, so they left `owner-table` with 18 skipped steps. Game part not
+compiled here; needs a Mac build and a rerun of `summon-owner` then `owner-table`. Tests: whole suite (offset 3000) 5985 ok, 0 failed.
+
+
+## 2026-12-07 — three suite failures on main fixed (loadinggap, rejoinnote)
+
+Main at 004d334 failed 3 checks: `[loadinggap] #529.3` and two `[rejoinnote]` mid-transfer checks (PRs #591, #595 were written
+before `savedelta` went on by default). Cause: with the switch on the host reads the save in one frame (PartsPlan), so no
+streamed transfer is half way after 3 s. Fix: both suites switch `SaveParts` off around their run, as LifeTest's savestream
+already does. Tests only. Whole suite after: 6081 ok, 0 failed. Nothing run in the game.
+## 2026-12-07 — research: fourth pass over the handoff's unread pages (docs only)
+
+Worked through `docs/risks/RESEARCH-HANDOFF.md` section 4 and appended a "Fourth pass (2026-12-07)" section to each of
+`docs/risks/walkthrough-early.md`, `walkthrough-middle.md`, `walkthrough-late.md` and `wiki-systems.md` (new items,
+addenda to existing ones, each claim marked read/unread and verified/inferred). Pages read: 89 loads in one hour
+(GOG changelog pages 2 to 6, Gamer Guides chapter pages, ludo.guide, Fextralife stubs, 25 fandom wiki pages through the
+built-in browser). Failed: Fextralife Camping, Patch Notes body, Lantern King, Irovetti, Endings (404 or empty); Reddit
+(refused by the browser pane); Steam (content-preference wall); Owlcat forum (expired certificate). Repo checks:
+alignment is not part of the state check (walkthrough-middle item 10 still rests on a grep). Section 8 of the handoff
+file lists what is still unread. No code changed; nothing here has run in the game. Tests: whole suite (`tools/test-quiet.sh`, fake game) 5984 ok, 1 failed: the LoopbackTest timing check "a player's pause made during the loading pause is left in place afterwards"; no code changed here, so not from this change, and not re-run (the runner cannot select LoopbackTest's own checks). `docs/generated/codemap.md` was already out of date on main; left alone.
+
+## 2026-12-07 — named network profiles and the network test tier
+
+Owner asked for simulated delay and packet loss in the standard suite before a first session with a friend over Steam.
+Most of it already existed (`LagTransport`: delay, jitter, loss as resend stalls, upload speed, per-packet loss;
+`autotest/lag.txt`; `LagTest` flows at 150/5% and 300/10% with per-message loss). Added: `NetProfile` in
+`src/Net/Transport.cs` with two standard profiles, `good-wifi` (60 +/- 20 ms one way, 1% loss per 1200-byte packet,
+1024 KB/s up) and `bad-link` (200 +/- 60 ms, 5%, 256 KB/s); `lag.txt` may hold a profile name instead of numbers.
+New `tests/NetprofileTest.cs` on LifeTest's in-memory link and simulated clock (no ports): join, 20 orders in order,
+a tracked request and its ack, a resync request (one host save, client loads, back in step), a 3 MB save intact; under
+each profile, one seed in the normal suite (under 1 s). `COOP_TEST_NET=full` runs 5 seeds and adds join + 2 MB save
+over the Steam transport with a fake Steam (~10 s); 40 seeds per profile passed once. Duplication and reordering are not
+simulated: TCP and Steam's reliable sends (all the mod uses) cannot produce them. `LifeRig` takes an optional profile.
+`Main.cs`: only the lag.txt log line names the profiles; not compiled against the game here. Whole suite 6002 ok,
+0 failed. Not run in the game.
+
+## 2026-12-07 — sync holes round: gaps 4, 7, 9, 11 (no behaviour change)
+
+Gap 4: no code change (guess kept, see NOTES); new scenario `dialog-pay` (never run in the game). Gap 9: already handled on main (journal redraw
+after Repair = `journalrefresh`, #547; influence report-only = #548); NOTES now lists enchants not copied, buy-back SellTime and influence as Unknown.
+Gap 11: `src/Digestbuckets.cs` + `DigestbucketsTest`; the state-check line says "N of M values differ in story 3, party 1 - ..."; no wire change, protocol
+version unchanged. Gap 7: both installers warn (never block) when Assembly-CSharp's SHA-256 is not in `tools/tested-builds.txt` (empty; the owner
+fills it); install test matrix added to `docs/SETUP.md`. Not run on Windows or Mac. Suite line in the pull request.
+
+## 2026-12-07 — scenario coverage gaps 1 and 10: tags and a game run C list
+
+Tagged scenarios that already exercise a switch (`journal-refresh` names `repair`; `motion` and `click-feel` name `glide`; `load-mem` names `loadquiet`) and took `glide` and `repair` out of `BotTest.NoScenarioYet`. Re-check: `holdslow`, `skipautosave`, `buffends` (opt-in, exempt from the gap check) and `stophold`, `wearer`, `healthtrig`, `partymemory`, `requestwait`, `diskroom`, `dlcitems` still have no honest scenario (no bot action reaches them). No new scenario files. The scenarios never listed for a run (prone, stealth, confusion*, script-roll, script-teleport, mirror, layout-keep, repair-roster, save-delta, camp-jobs, map-travel, map-hop, vendor, kingdom advisor, #354/#331 files) are now in a "game run C additions" paragraph in `HANDOFF.md` and `docs/PLAN.md`. Whole suite with `COOP_TEST_PORT_OFFSET=3000 tools/test.sh`: 0 failures, 140 suites ran after LoopbackTest's own checks. Nothing run in the game.
+
+## 2026-12-07 — rejoin notices, stale transfer line, load-failure cause, link-cut and rejoin tests (gaps 3, 5, 6)
+
+Game-free (`src/Rejoinnote.cs`, `tests/RejoinnoteTest.cs`, `src/Session.cs`): (a) the notice after the host is lost (and at the
+host's menu) no longer says "keep playing or save"; it says the host's save replaces what is done alone on rejoin and whether a
+backup (#24) is made first. "Receiving the host's save... NN%" is replaced when the session stops mid transfer. (b) a save that
+will not load on a joined copy now names a DLC or game-version difference from the welcome as the likely cause, in SaveNotice
+and LastProblem. (c) `tests/scenarios/rejoin-fight.txt` and `rejoin-dialogue.txt` (never run in the game); `LinklossTest` gains
+an attack in flight and a conversation answer in flight at the cut. (d) a 3-joined-player drop-one case was already in
+`LinklossTest` (Fight, Pause, TwoCuts); nothing added. No in-game run; no host migration.
+
+## 2026-12-07 — gap 2: party wipe on a joined copy becomes a feature ("partywipe")
+
+The joined copy's skip of the game's party-defeated check had no switch. Now `src/Partywipe.cs` (game-free,
+`PartywipeTest`): switch "partywipe" (on by default; off = the game's own check runs there), `OwnCheck` (run / wait for
+the host / follow the host's game over), a throttled "every character here is down, waiting for the host" line, and
+the revive gate/outcome of the all-down-on-one-copy throw path. `GameBridge.Partywipe.cs` holds the hook body (moved
+out of `GameBridge.cs`), `InstallPartywipeHooks` in `Main.cs`, owner by `OwnerPart`. Not run in the game: `party-wipe`
+scenario (now with `# features: ... partywipe`) still never ran. Tests: see the pull request for the whole-suite line.
+
+## 2026-12-07 — game data scan: content kinds the mod may not handle, ranked (analysis only)
+
+Counted every scripted and data type the 2.1.7b content uses, read-only from the owner's test copy: 332,736 library
+objects (`sharedassets1.assets`) and 549,840 scene objects (2,841 scene files), 1,831 game types filed by base class
+(218 game actions, 65 context actions, 125 conditions, 62 evaluators, 40 cutscene commands, 768 components), then
+checked against the mod's hooks and switches. Ranked list: `docs/risks/game-data-scan.md`; full generated table:
+`docs/risks/game-data-types.md`; tools to rerun: `tools/game-data-scan/`. Top risks found: script zones fire per copy
+(~3,200 zones; nothing in `src/` names them), cutscenes run per copy with their own random delays (`CommandDelay`
+6,120 uses), and Direct map objects that do not roll run on player 2's copy only when player 2 uses them (code read;
+share of Direct objects unknown). No mod behaviour changed; nothing run in the game. Whole suite before the commit:
+5985 ok, 0 failed (`tools/test-quiet.sh`; its "docs/generated out of date" note is a file-name case difference on
+Linux, `Botcombat.cs` vs `BotCombat`, not from this change, so `docs/generated/` was left alone).
 
 ## 2026-12-07 — per-load heap probe (switch "loadprobe", off by default) for the next soak
 
@@ -51,6 +162,15 @@ stands in for the real spells' flag (not read). Tests: whole suite (offset 3000)
 Documentation only (`docs/triage/fix-queue-2026-12-07.md`): ranks the 38 open issues against runs A, B and C. Code work now: #310, #530 only; #397, #351, #17 turned out
 to be built on main already (game runs only), #495 goes to the scenario thread. No code changed, so no suite run.
 
+## 2026-12-07 — gap 8: missing suites and the #530 / #529 tests (game-free tests only, no behaviour change)
+
+- `tests/VisibleholdTest.cs` and `tests/PausedeathTest.cs` already existed (#541); the one duplicate `Pausedeath.DeadNow` check was removed from `tests/BotTest.cs`.
+- New `tests/KingdomPatchTest.cs`: the KingdomPatch rule cases moved out of `KingdomTest` in `tests/LoopbackTest.cs`, plus checks that fail when the rule is loosened (#529).
+- New `tests/LoadinggapTest.cs`: #530.1 (client out of its loading screen before the Welcome: not reproduced; the host sends the newcomer's save after the Welcome and the load sends Ready, no 120 s wait) and #529.3 (host leaves mid save transfer: client offline, no load, no partial file; its SaveNotice stays stale, not asserted).
+- #530.2 (Steam queue never empty) was already tested in `P2PTest` (#68.2/#332); #529.3 resync after a story difference is covered by many suites (MapkeyTest, OnesidedTest, ...).
+- #529.1: all 22 `Check(...&&...||` lines read by script (no `&&` and `||` at one nesting level in any Check): no precedence mistakes.
+- Suite: see the pull request.
+
 ## 2026-12-07 — design stage 4, first step: the notice ticks timed one by one (sampled), deep state-hash steps off the snapshot frame
 
 `src/Ticksample.cs` (game-free, `TicksampleTest`): the 37 notice ticks in `GameBridge.Tick` are each timed one frame
@@ -74,6 +194,28 @@ controller class at a time (buffs next). Rejects lockstep and a JSON-patch repli
 (#550 stands). First spike S1: the entity table under `OwnerOf`, with a fake-game test of three copies and an in-game
 `authority-drop` scenario. Also asks the next game run for the never-run `rng-check` and `statehash-expect-same` data.
 Nothing ran in the game. Tests: whole suite 5676 ok, 0 failed (cloud, offset 7000). `docs/generated/codemap.md` was already out of date on main; left for a regen PR.
+
+## 2026-12-07 — run F failures (main fa44fbe): cutscene baseline, state-hash DeathTime, scenario hygiene; dialog-check-decide traced to summon-owner
+
+Read `runs/runF`. Passing now: buffparams, confusion, stealth, party-ai-p2, book-event, interchapter.
+- **dialog-check-decide** (12 values differ after the conversation: story.levels host 11 / here 10, story.party, story.roster, `party.FirstKobold.*`
+  dead on the host and absent on the joined copy): NOT a dialog bug. The scenario before it in the run, `summon-owner`, makes a controllable
+  summon (`summon-make`, a FirstKobold, xp 69) and `H cleanup` kills it; the host keeps the dead summon in `ControllableCharacters` and
+  `AllCharacters` (the digest's `story.party`/`story.roster`/`story.levels`) and the joined copy has dropped it. Whether a summon that dies in
+  normal play stays in the host's lists like this is the summon thread's question; the leftover is theirs. The same scenario ends with
+  `summonowner` switched OFF (default on), which made `owner-table` skip its in-step checks right after it. Not changed here.
+  Also: `expect-same mode` could not match ("(mode" is not a word): dropped.
+- **cutscene** (scenario/bot side only): my ambient baseline (run D fix) was taken at the first `cutscene-state`, after `play-cutscene`, so the
+  bot's own scene counted as ambient ("none yet; playing here: none (and 2 ambient...)"). It is now taken at the first cutscene action in an area.
+- **reports**: dead kobolds left by earlier scenarios differ only in `State.DeathTime` (host ts:103518, here ts:103476); dropped under `State` in
+  the state hash rules (tested).
+- **confusion-cast**: the caster was 28 and 35 m from the victim when ordered to cast, so no Confusion landed. `go-near {victim.name} 4` before each cast.
+- **solo-backup**: the backup WAS made (result shows the file; the diagnosis text of #594 was not needed). The last `expect-instep 90` got no answer
+  in 100 s because the joined copy was still loading the host's save: `retry 120 C phase InStep` first.
+- **item-enchant**: the joined copy gave no answer for 30 s right after `backup-save`: `wait 20` after it.
+- **roundsave**: still no "per-round saving throw" line. Hold Person lands; no combat round runs (the held kobold and the unprovoked party never
+  fight), so the joined copy's `BuffStatusCondition` never rolls. GUESSED, not changed (needs a way to start a fight in the scenario).
+Tests: whole suite 5987 ok, 0 failed (tools/test-quiet.sh, cloud); fake game only.
 
 ## 2026-12-07 — run E failures (partial run on 17b48f9): scenario fixes, cutscene play time, solo-backup diagnosis text
 

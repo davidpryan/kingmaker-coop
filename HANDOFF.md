@@ -40,6 +40,14 @@ Afterwards one issue per remaining cause (labels `found`, `bug`, `needs-game-tes
 `confusion`, `confusion-cast`, `confusion-orderhost`, `script-roll`, `script-move-p2`, `mirror`, `cutscene`, `book-event`,
 `copy-scroll`.
 
+**Game run C, additions (2026-12-07, coverage gaps 1 and 10; every file below has never run in the game):**
+from the lists of #354 and #331: `prone`, `stealth`, `confusion`, `confusion-cast`, `confusion-orderhost`, `script-roll`,
+`script-teleport`, `mirror`, `layout-keep` (needs a save inside the dungeon), `repair-roster`, `save-delta`, `camp-jobs`,
+`map-travel`, `map-hop`, `vendor` (SKIP expected for `traps` on the early save), `save-game-auto`, `save-game-quick`,
+`save-rescue`, `precheck`, `hookcheck`, `menu-pause`, `ch2-kingdom-day` / `ch2-kingdom-events` (kingdom advisor path, later save);
+and the switches tagged this round: `journal-refresh` (now also names `repair`), `motion` and `click-feel` (name `glide`), `load-mem` (names `loadquiet`).
+Still no scenario: `holdslow`, `skipautosave`, `buffends`, `stophold`, `wearer`, `healthtrig`, `partymemory`, `requestwait`, `diskroom`, `dlcitems` (`BotTest.NoScenarioYet` has the reasons).
+
 **Game run B** (needs later saves, see `docs/PLAN.md` section 3, save library): `castfix`, `spellprep`,
 `spellprep-metamagic` (with `spellprepfix`), `spellcast-converted`, `spellcast-variant`, `camp-ask`, `camp-ambush`,
 `map-travel`, `map-hop`, `map-encounter`, then one of `kingdom-screen`/`kingdom-view`/`kingdom` per session (last;

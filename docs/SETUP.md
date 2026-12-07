@@ -71,3 +71,21 @@ of everything player 2 must change. Then:
 
 Anything else: [FIRST-SESSION.md, section 6](../FIRST-SESSION.md#6-when-something-looks-wrong), then both press
 **Save my logs** and send them to whoever gave you the zip.
+
+## Install test matrix (for the owner and testers)
+
+Tick a row when it has been run, and write the date and the line from `install-log.txt`. Nothing here has been run
+unless it is ticked. The installers compare the game's `Assembly-CSharp.dll` with `tools/tested-builds.txt` (owner
+fills it; empty means no check) and only warn.
+
+| Done | Computer | Game from | Check |
+|---|---|---|---|
+| [ ] | Mac | Steam | install on a clean copy; mod window opens with Ctrl+F10; uninstall leaves the game as before |
+| [ ] | Mac | Steam | install again over an install (the old DLL is kept as `.previous`) |
+| [ ] | Windows 10/11 | Steam, default folder | install; Ctrl+F10; uninstall |
+| [ ] | Windows 10/11 | Steam, library on another drive | the installer finds the game; install; uninstall |
+| [ ] | Windows 10/11 | GOG | the installer finds the game; install; uninstall |
+| [ ] | Windows | game under Program Files, no admin | the installer says to run it as administrator |
+| [ ] | Either | game build not in `tested-builds.txt` (add one hash, test with another) | a WARNING line appears, the install still finishes |
+| [ ] | Either | game build in `tested-builds.txt` | no warning |
+| [ ] | Mac + Windows | host on one, join from the other | join accepted, Check before playing is green |

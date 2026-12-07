@@ -671,6 +671,7 @@ namespace KingmakerCoop
                 _vars[scope + w[1] + ".name"] = slot.Name;   // run B: {name.name} still finds a member moved to the reserve (its index is gone)
                 return "ok: {" + w[1] + "} = " + index + " (" + slot.Name + ", controlled by " + _session.PlayerName(OwnerOfSlot(slot)) + ", " + owner + ")";
             }
+            if (w[0] == "owner-is" && w.Length == 3 && (w[2] == "H" || w[2] == "C")) return _session.BotOwnerIs(SlotFor(w[1]), w[2]);
             if (w[0] == "handoff") { _session.RequestHandoff("the test asked for it"); return "ok: save requested"; }
             if (w[0] == "cleanup") return Cleanup(w);
             return PhaseAction(w, _session) ?? SoakAction(w) ?? SteamAction(w) ?? _game.BotAction(w, _session);
@@ -1095,6 +1096,7 @@ namespace KingmakerCoop
             { string parts = SavePartsAction(w, session); if (parts != null) return parts; }   // #25
             if (w != null && w.Length > 0 && w[0] == "decisions") return "ok: " + session.DecisionsReport(w.Length > 1 ? w[1] : null);   // #433: the host decision channel's counters
             { string turn = TurnAction(w, session); if (turn != null) return turn; }   // #396
+            { string sw = BotSwitches.Action(w, session); if (sw != null) return sw; }   // diskroom, requestwait, partymemory (src/Botswitches.cs)
             if (w == null || w.Length == 0 || w[0] != "phase") return null;
             string summary = session.PhaseSummary();
             if (w.Length < 2) return "ok: " + summary;

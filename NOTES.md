@@ -292,6 +292,15 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Guessed, not seen: everything merged in batches 8 to 10 (spell preparation applied on the host, castfix, weather,
   ability damage, death's door, game over, one-sided units, map key, camp notices and ambush units, map travel
   shown, map encounter follow, held item use, screen-line queue, enternow).
+- Gap 2, party wipe (2026-12-07, code only, not run): a welcomed joined copy's own party-defeated check
+  (`GameOverController.Tick`, prefix) is now behind the switch "partywipe" (on by default; off = the game's check runs
+  there as before the hook). Rule in `src/Partywipe.cs`: wait for the host while the host plays on, follow the host
+  (the "showgameover" screen) once the host is on a game-over screen; a line (at most every 30 s) when every character
+  here is down. The revive of a character dead here and alive for the host (`ApplySnapshot`) is decided by
+  `Partywipe.ReviveGate` / `ReviveOutcome` (the throw path of the game's Resurrect: state set directly, then give up).
+  Guessed: that "all down" is `IsDead` on every `Player.Party` unit; that the host's game-over screen reaches the copy
+  through `Session.HostActivity` in a real wipe (scenario `party-wipe` never ran); what the game does on the host
+  between the wipe and its screen. Seen: only the earlier all-down revive throw (see the revive comment).
 - Unknown: whether real summons hang on a paused joined copy the way the bot's spawn did; whether `onesided` and
   `mapcheck` give false alarms in real play; whether weather written on the joined copy eases cleanly.
 
@@ -350,6 +359,20 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   often enough for leaving them to the host to help. (Their namespace, `Kingmaker.UnitLogic.Mechanics.Actions`, was
   confirmed the same day from the test copy's 2.1.7b `Assembly-CSharp.dll` metadata.)
 
+- 2026-12-07 (gaps 4, 9, checked on main): a conversation's own actions (gold, items, XP, rest, vendor) running on
+  every copy stays a GUESS; docs/research/scripted-actions.md lists the rows as "runs here too". Items and gold are
+  handled by switch `rewardhost` (#538, not run in the game). `tests/scenarios/dialog-pay.txt` is written to look at gold
+  and experience on both copies after a real conversation; never run in the game. No behaviour was changed.
+- 2026-12-07 (gap 9): after Repair writes quest/objective state in place the journal is redrawn by switch `journalrefresh`
+  (#547, `GameBridge.Journalrefresh.cs`); not run in the game. Unknown: enchantments added at run time are not copied
+  (GameBridge.Itemstate.cs; reported only as info.items.enchants), so two copies can differ in them; unknown whether
+  that is ever seen. Unknown: the buy-back `SellTime` is not copied, so a client's vendor buy-back list may differ
+  from the host's. Unknown: companion influence/approval is only reported (info.companions.influence, #548), not
+  copied; whether copies drift is not known until a game run.
+- 2026-12-07 (gap 11): the state digest is a flat list of keys, each compared on its own. `Digestbuckets` now groups
+  differences by the key's first part ("story 3, party 1") in the state-check line; no wire change, protocol unchanged.
+- 2026-12-07 (gap 7): installers warn when the game's Assembly-CSharp.dll hash is not in tools/tested-builds.txt.
+  That file is empty on purpose: the owner fills it from a tested install. The Windows installer path has not run on Windows.
 - A vendor's stock is the same on two copies after the same save, so a client's purchase is found in the host's stock.
 - A conversation's own actions (experience, fights, opening a vendor) are safe to run on every copy. Items and gold
   were not (2026-12-06, #538, read in the code and reproduced against the fake game only): the joined copy reported

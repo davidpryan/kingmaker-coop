@@ -875,8 +875,9 @@ namespace KingmakerCoop
                     }
                     // Dead here, alive for the host: bring it back once the difference has lasted two corrections.
                     string key = s.UnitId + "|revive";
-                    if (!_pendingBuffChanges.Contains(key)) { stillPending.Add(key); continue; }
-                    if (!LifeChangeDue(s.UnitId)) continue;
+                    bool lasted = _pendingBuffChanges.Contains(key);
+                    if (!lasted) stillPending.Add(key);
+                    if (Partywipe.ReviveGate(lasted, lasted && LifeChangeDue(s.UnitId)) != Partywipe.Gate.Go) continue;   // gap 2: the rule is in src/Partywipe.cs
                     bool doorBefore = DoorBeforeRevive(unit);   // thread "door" (#220): Resurrect wipes the death's door mark
                     try
                     {
@@ -1764,15 +1765,6 @@ namespace KingmakerCoop
         Kingmaker.DialogSystem.Blueprints.BlueprintDialog _announcedDialog;
 
         /// <summary>Hook, after DialogController.StartScheduledDialogImmediately: a conversation has begun here.</summary>
-        /// <summary>Hook, prefix on GameOverController.Tick: on a joined client the host decides when the game is lost.</summary>
-        public bool AllowGameOverCheck()
-        {
-            if (Session == null || Session.Mode != SessionMode.Client || !Session.Welcomed) return true;
-            // A client's party can all be down for a moment between corrections (damage arrives before healing); its own
-            // game must not declare the game lost. If the host's game ends, the host's players see it there.
-            return false;
-        }
-
         public void AfterDialogBegan()
         {
             if (ApplyingRemote || !Mirroring || Session.Mode != SessionMode.Host) return;
@@ -2893,6 +2885,7 @@ namespace KingmakerCoop
             { string pit = PitBotAction(w, session); if (pit != null) return pit; }   // thread "pit" (#262)
             { string dlcimport = DlcimportBotAction(w, session); if (dlcimport != null) return dlcimport; }   // issue #374
             { string buffparams = BuffparamsBotAction(w, session); if (buffparams != null) return buffparams; }   // #366
+            { string botswitches = BotswitchesAction(w, session); if (botswitches != null) return botswitches; }   // run C gaps list: stop/hold, wear-same, dlc-item-add, healthtrig-hit
             { string healthtrig = HealthtrigBotAction(w, session); if (healthtrig != null) return healthtrig; }   // #386
             { string hostlist = HostlistBotAction(w, session); if (hostlist != null) return hostlist; }   // thread "hostlist" (#388)
             { string scriptroll = ScriptBotAction(w, session); if (scriptroll != null) return scriptroll; }   // thread "scriptroll" (#376)

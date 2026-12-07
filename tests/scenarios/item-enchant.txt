@@ -9,6 +9,8 @@
 # Run E: the added enchantment stayed on the joined copy after the scenario (a copy never removes one the host lacks), so
 #   later scenarios' state checks failed on items.state. The scenario backs the host up first and goes back at the end.
 H backup-save itemenchant
+# Run F: the joined copy gave no answer for 30 s right after the backup was written (the host's save is going out).
+wait 20
 H feature itemstate on
 C feature itemstate on
 H feature itemenchant on
