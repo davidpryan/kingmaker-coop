@@ -12,6 +12,11 @@ controllable, default blueprint the game's test enemy), `summon-check` (exists h
 here: it needs a Mac build (`tools/build-mcs.sh`, coretypes) and then a run of the scenario. GUESSED: the bot's controllable flag
 stands in for the real spells' flag (not read). Tests: whole suite (offset 3000) 5952 ok, 0 failed; `docs/generated/codemap.md` regenerated.
 
+## 2026-12-07 — triage: ranked fix queue of the open issues
+
+Documentation only (`docs/triage/fix-queue-2026-12-07.md`): ranks the 38 open issues against runs A, B and C. Code work now: #310, #530 only; #397, #351, #17 turned out
+to be built on main already (game runs only), #495 goes to the scenario thread. No code changed, so no suite run.
+
 ## 2026-12-07 — design stage 4, first step: the notice ticks timed one by one (sampled), deep state-hash steps off the snapshot frame
 
 `src/Ticksample.cs` (game-free, `TicksampleTest`): the 37 notice ticks in `GameBridge.Tick` are each timed one frame
