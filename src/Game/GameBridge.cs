@@ -271,6 +271,7 @@ namespace KingmakerCoop
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
             try { KingdomViewTick(session); } catch (Exception ex) { Once("kingdomview-tick", "Co-op: the kingdom screen's view-only line failed: " + ex.Message); }   // #269
             try { FeedbackLinesTick(); } catch (Exception ex) { Once("feedback-lines-tick", "Co-op: a line waiting for the screen was not shown: " + ex.Message); }   // #160
+            try { TogglesTick(session, dt); } catch (Exception ex) { Once("toggles-tick", "Co-op: the host's toggle states are not sent: " + ex.Message); }   // run C
             try { SpellprepTick(session); } catch (Exception ex) { Once("spellprep-tick", "Co-op: spellprep: your prepared spells are not sent to the host: " + ex.Message); }   // thread "spellprep" (#198)
             try { CastfixTick(session); } catch (Exception ex) { Once("castfix-tick", "Co-op: casting: the watcher for the host's ability uses and spell slots failed: " + ex.Message); }   // thread "castfix" (#208)
             try { FizzleTick(session); } catch (Exception ex) { Once("fizzle-tick", "Co-op: lost spells from the host: " + ex.Message); }   // thread "fizzle" (#324 item 3)
@@ -3052,6 +3053,7 @@ namespace KingmakerCoop
             { string storyfix = BotStoryfix(w, session); if (storyfix != null) return storyfix; }   // part "storyfix": story-break, storyfix-print, storyfix-done
             { string lootwin = BotLootwin(w); if (lootwin != null) return lootwin; }
             { string journal = BotJournal(w); if (journal != null) return journal; }   // #547
+            { string entities = BotEntities(w, session); if (entities != null) return entities; }   // entity table, step S1
             { string influence = BotInfluence(w); if (influence != null) return influence; }   // #548
             { string itemstate = BotItemstate(w); if (itemstate != null) return itemstate; }
             { string statehash = BotStatehash(w, session); if (statehash != null) return statehash; }

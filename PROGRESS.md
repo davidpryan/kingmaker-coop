@@ -12,6 +12,77 @@ cut waits for the game run that tonight's automated run is to report on. Nothing
 (`BotCombat.cs`, `BotMap.cs`) to the wrong case, because the cloud file system is case-sensitive; the committed file (made on
 the Mac) is kept, so `gen-docs.py --check` reports it out of date here. Regenerate on the Mac before the cut.
 Tests: whole suite in the cloud, `tools/test-quiet.sh`: 5692 ok, 0 failed before main moved (log in `local/test-logs/`); see the merge commit for the run after it.
+## 2026-12-07 — run C: toggle abilities the host switches reach the other copies
+
+Run C's state hash (round 29, confusion-cast, logs/statehash-*.txt on runs/runC): a toggle ability (09d742e8...) was
+running on the host only ("IsRunning: host=true here=false", its buff copied to the joined copy without its parent
+context). Thread "toggles" (#14) only sent a joined player's own clicks to the host; a toggle the host's AI switched for
+a confused or away player's character, or the host's own player switched, never left the host. Now the host lists the
+party's toggles once a second and sends each changed one ("toggles.state" with host=1; `src/Togglesync.cs`, tested in
+`TogglesyncTest`); the others take it in both directions, except for a toggle their own player clicked in the last 2 s.
+Not explained yet: a weapon enchantment (d8e1ebc1...) on the joined copy only in the same round; run D's files may
+show whether it follows the toggle's buff. Fake game only; the bridge part is not compiled here.
+
+## 2026-12-07 — design stage 2: the state hash in two tiers (owner's OK)
+
+`src/Statetier.cs` (game-free) and `src/Game/GameBridge.StateHash.cs`: most rounds are quick (a few fields per item read
+directly, no JSON; units: blueprint, damage, dead, level, experience, in game, buffs; quests, flags, inventory, stash by
+content); only items whose quick sums differ go through the existing recheck, which serializes them. Every 4th round of a
+section (per area) and forced rounds are deep as before, without items over 1.5 M characters last time unless forced
+(host's list in `statehash.begin`). Fake benchmark: a 186-item area round's normalize-and-hash ~700 ms and ~570 MB
+allocated against 0.1 ms and 21 KB quick. **Game part not compiled here**: build on the Mac first. The switch's
+default is the other thread's (PR 564). Tests: whole suite (offset 3000) on main at 7861236 + this change: 5746 ok, 0 failed.
+
+## 2026-12-07 - #530: session test for "arrival swallowed while not let in" (candidate 1 of #68)
+- Added `tests/ArrivalgapTest.cs`: client in a loading screen, host's Welcome delayed 3 s by a LagTransport, client comes
+  into the game before the Welcome. Result: it passes. The host's hand-over clears, so candidate 1 is not a bug in the
+  fake-game suite (the host's save send makes the client load again, and that arrival is seen). No code changed.
+- Ran: whole suite `tools/test-quiet.sh`, 5735 ok, 0 failed. Fake game only, not a run in the game.
+
+## 2026-12-07 — #310: a joined player's party screen says the host picks
+
+The request path (#430 step 2, "partyask") was already on main: a joined player's confirm is a request the host takes
+or refuses. What was missing was any word on player 2's story-opened screen (Oleg's pick, a recruit into a full party).
+Now `AfterGroupScreenShow(true)` on a welcomed joined copy with "partyask" on shows one line through `LocalRefuseShow`
+(`Partyask.ScreenLine`: the host picks the party for this scene; your pick is sent as a suggestion). Game-free rule
+`Partyask.ShowScreenLine` and two checks in `tests/PartyaskTest.cs`. No new hook. Full suite: 5732 ok, 0 failed.
+**Not run in the game**: the line's look and timing on a real story screen are unseen; `tests/scenarios/party-change.txt`
+(`party-screen open` on both copies) is the run to watch for it. The screen is still shown on both copies (the issue's
+"close it when the host's closes" is not done).
+
+## 2026-12-07 - #351 gap: "Coop solo backup" saves also kept out of Steam Cloud (switch "cloudskip")
+
+Confirmed on main: `cloudskip` (default on) skips upload/delete of "Coop sync" saves for real players and everything on test copies (`cloudoff`). One gap found: the solo backup save ("Coop solo backup", `src/Solobackup.cs`), also mod-made and multi-MB, was still uploaded and could push old real saves out. `Cloudskip.SkipSave` now matches it by name or file name (`Solobackup.IsBackupName/IsBackupFileName`); players' own saves stay with the game. Tests: 4 new checks in `CloudskipTest`. Whole suite (cloud, Mono): 5734 ok, 0 failed. Not run in the game; no hook changed, so the hook list needs no regeneration.
+
+## 2026-12-07 — entity table, step S1 of the players-architecture research (`src/Entities.cs`)
+
+First spike of `docs/research/players-architecture.md` (PR #562). New game-free `EntityTable`: per unit an owner, a summoner (parent), an
+authority grant and an epoch, with a table version. `Session` now keeps ownership and summons in it (`_owners` and `_summoners` are gone);
+`OwnerOf` resolves through it, and the new `AuthorityOf` (grant, else owner) is what the order and equipment checks ask. S1 sets no grants,
+so authority is ownership and behaviour is unchanged except two fixes under the existing switch `summonowner`: past 256 summons only the
+oldest link is forgotten (the old list was cleared whole), and a summon's summon follows the chain up (8 links at most). Not done in S1, on
+purpose: the leave, rejoin and away (#378) rules still change ownership as before; `_departed` is tied to the per-campaign party memory
+files (identity keyed), so moving it onto grants is its own step.
+Tests: new `EntitiesTest` (table rules; a host and three players over PartyHub: copies agree on the party digest, a summon chain is ordered
+by its player and accepted by the host, drop and rejoin keep every copy in agreement). Bot actions `owners`, `owners-summon`,
+`owners-expect` (`src/Game/GameBridge.Entities.cs`, **not compiled here**: no game dlls in the cloud) and scenario `owner-table` (never run
+in the game). Run line: `scenarios: owner-table`. Whole suite 5736 ok, 0 failed (cloud, offset 8000).
+
+
+## 2026-12-07 - Flaky and slow scenario review (cloud, from runs A, B, C)
+
+Result files carried no timing, so "slow" was judged from scripted `wait` totals and retry use. PR 561 had already
+moved `buffparams` and `roundsave` to a spawned enemy and fixed the `buff-params` unit lookup; nothing of mine was
+needed there (rebased, theirs kept).
+- **Retry use in passing runs:** only `pit-count` (5 of 10 tries) and `crowd-wave-tick` (29 of 75) used more than a
+  third of their window; no window needs widening. party-ask:32 (3 fails in A and B) passed in C after #545.
+- **Slowest by scripted waits (s):** save-delta 135, kingdom-day 120, kingdom-screen 115, pause-load 100,
+  save-load-cross 97, kingdom 95, solo-backup 93, save-parts 90, quest-deadline 85; mostly saves and loads that need
+  the time, so no wait was trimmed without data.
+- **New:** the result file now has a `SCENARIOTIME <name>: <n> s` line per scenario (first to last answer, waits and
+  retries included), after the SCENARIO lines. Next run: trim from those numbers.
+- Tests: whole suite run before the rebase (5692 ok); rerun after, see the commit.
+
 ## 2026-12-07 — statehash: a dead unit's prone time and fatigue's clock are not compared (run C)
 
 Run C's 119 differing area items (logs/statehash-*.txt, on branch runs/runC): every one rechecked was a dead spawned
@@ -116,6 +187,14 @@ against fake games: loads, skips, bad header fails), bot actions `fixture-save`,
 `src/Game/GameBridge.BotFixture.cs`, scenario `ch2-kingdom-day`. **The game part was not compiled (no game libraries in the
 cloud) and nothing ran in the game**: build on the Mac first. A fixture is a save named "Coop fixture <tag>" in the test
 copy's save folder; never committed. Whole suite: see the commit message.
+## 2026-12-07 — three small speed items, stacked on #556
+
+(1) `TbmoreAllowBrain` builds its note text only when the 30 s rate limit lets the note out (`TurnsNoteDue`); game side,
+stub-compiled only. (2) `Snapdelta.Make` keeps the base frame's slot map (one dictionary per base instead of per
+player and snapshot); new checks in `SnapdeltaTest`. (3) TCP receive loop reuses its slice buffer and its bulk stream
+(a save chunk was a new slice array, a doubling stream, a copy, and `Decode` copied again: about 4-5 arrays of 256 KB).
+`docs/research/speed.md` has the receive path section and what was left out and why. Ran: whole suite 5682 ok, 0 failed
+(before the doc edit). Not run in the game.
 
 ## 2026-12-07 — three small sync holes: item enchantments (#546), journal redraw (#547), companion influence report (#548)
 

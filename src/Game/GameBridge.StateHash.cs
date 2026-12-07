@@ -69,6 +69,10 @@ namespace KingmakerCoop
         //   client: serializes its own item again now; same hash: "agrees now" (it was moving); otherwise the differing
         //           JSON paths are logged (first lines) and written to logs/statehash-*.txt.
         //   client -> host statehash.request {}   (bot "statehash-now" on a client) the host runs every section now.
+        // Two tiers (docs/design/efficiency.md stage 2, src/Statetier.cs): most rounds are quick (a few fields per item read
+        // directly, no JSON); the recheck above serializes only the items whose quick sums differ. Every
+        // StateTier.DeepEvery-th round of a section (per area for "area") and forced rounds are deep (JSON for every item, items
+        // over StateTier.CapChars left out unless forced; statehash.begin carries "deep" and the host's "skip" list).
         // Report only: no repair. A section is only started on the host when nothing is moving much (not in combat,
         // no conversation or cutscene, not loading); a running one stops when that changes.
         const string ShPrefix = "statehash.";
@@ -80,7 +84,9 @@ namespace KingmakerCoop
         sealed class ShItem { public string Key, Name; public object Obj; }
         sealed class ShJob
         {
-            public int Round; public string Section, Area; public bool Force;
+            public int Round; public string Section, Area; public bool Force, Deep;
+            public HashSet<string> Skip;
+            public int Skipped;
             public List<ShItem> Items; public int Next;
             public readonly Dictionary<string, string> Sums = new Dictionary<string, string>(StringComparer.Ordinal);
             public long Bytes; public double SerMs, NormMs, MaxItemMs; public string MaxItem = ""; public int Frames, Failed; public string FirstFail;
@@ -99,6 +105,7 @@ namespace KingmakerCoop
         }
 
         ShJob _shJob;
+        readonly StateTier _shTier = new StateTier();
         readonly Queue<string> _shQueue = new Queue<string>();
         int _shRound, _shNextSection, _shFiles, _shRoundsCompared;
         float _shTimer;
@@ -231,6 +238,7 @@ namespace KingmakerCoop
                 return null;
             }
             double total = sw.Elapsed.TotalMilliseconds;
+            if (job != null && Session != null && Session.Mode == SessionMode.Host) _shTier.NoteSize(item.Key, raw.Length);
             if (job != null)
             {
                 job.SerMs += ser; job.NormMs += total - ser; job.Bytes += raw.Length;
@@ -239,12 +247,46 @@ namespace KingmakerCoop
             return canonical;
         }
 
-        ShJob ShStartJob(int round, string section, string area, bool force)
+        ShJob ShStartJob(int round, string section, string area, bool force, bool deep, HashSet<string> skip)
         {
             List<ShItem> items;
             try { items = ShItems(section); }
             catch (Exception ex) { items = new List<ShItem>(); ShSay("items-" + section, "Co-op: state hash: could not list the " + section + " section's items: " + ex.Message, 300f); }
-            return new ShJob { Round = round, Section = section, Area = area, Force = force, Items = items, StartedAt = Time.realtimeSinceStartup };
+            return new ShJob { Round = round, Section = section, Area = area, Force = force, Deep = deep, Skip = skip, Items = items, StartedAt = Time.realtimeSinceStartup };
+        }
+
+        /// <summary>Tier 1: an item's quick sum from a few fields read directly (StateTier). Units: blueprint, damage,
+        /// dead, level, experience, in game, buffs. Quests, story flags, inventory and stash: their content by blueprint
+        /// guid. Anything else: its type only (deep rounds compare the rest).</summary>
+        string ShQuick(ShItem item)
+        {
+            object o = item.Obj;
+            var unit = o as UnitEntityData;
+            if (unit != null)
+            {
+                Sigsum us = StateTier.Unit(unit.Blueprint != null ? unit.Blueprint.AssetGuid : "", unit.Damage, unit.Descriptor.State.IsDead,
+                    unit.Descriptor.Progression.CharacterLevel, unit.Descriptor.Progression.Experience, unit.IsInGame);
+                foreach (Buff buff in unit.Descriptor.Buffs.Enumerable)
+                    if (buff != null && buff.Blueprint != null && !SkipBuff(buff.Blueprint)) StateTier.AddBuff(ref us, buff.Blueprint.AssetGuid);
+                return StateTier.Quick(us);
+            }
+            var sum = new Sigsum();
+            StateTier.AddText(ref sum, 0, o.GetType().Name);
+            var book = o as Kingmaker.AreaLogic.QuestSystem.QuestBook;
+            if (book != null)
+                foreach (var quest in book.Quests)
+                {
+                    StateTier.AddNumber(ref sum, Flagsig.Text(quest.Blueprint.AssetGuid), (int)quest.State);
+                    foreach (var objective in quest.Objectives) StateTier.AddNumber(ref sum, Flagsig.Text(objective.Blueprint.AssetGuid) ^ 1, (int)objective.State);
+                }
+            if (ReferenceEquals(o, Game.Instance.Player.UnlockableFlags))
+                foreach (var kv in Game.Instance.Player.UnlockableFlags.UnlockedFlags)
+                    if (kv.Key != null) StateTier.AddNumber(ref sum, Flagsig.Text(kv.Key.AssetGuid), kv.Value);
+            var items = o as ItemsCollection;
+            if (items != null)
+                foreach (ItemEntity it in items.Items)
+                    if (it != null && it.Blueprint != null) StateTier.AddText(ref sum, Flagsig.Text(it.Blueprint.AssetGuid), ItemstateIsDefault(it) ? "" : ItemstateOf(it));
+            return StateTier.Quick(sum);
         }
 
         /// <summary>Serialize items until the frame's budget is spent. True when the job is finished.</summary>
@@ -252,12 +294,21 @@ namespace KingmakerCoop
         {
             job.Frames++;
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            StateHashRules rules = ShRules();
+            StateHashRules rules = job.Deep ? ShRules() : null;
             while (job.Next < job.Items.Count)
             {
                 ShItem item = job.Items[job.Next++];
-                string canonical = ShCanonical(item, rules, job);
-                if (canonical != null) job.Sums[item.Key] = StateHash.Hash(canonical);
+                if (!job.Deep)
+                {
+                    try { job.Sums[item.Key] = ShQuick(item); }
+                    catch (Exception ex) { job.Failed++; if (job.FirstFail == null) job.FirstFail = item.Name + ": " + ex.GetType().Name + " " + ex.Message; }
+                }
+                else if (job.Skip != null && job.Skip.Contains(item.Key)) { job.Sums[item.Key] = StateTier.Skipped; job.Skipped++; }
+                else
+                {
+                    string canonical = ShCanonical(item, rules, job);
+                    if (canonical != null) job.Sums[item.Key] = StateHash.Hash(canonical);
+                }
                 if (sw.Elapsed.TotalMilliseconds >= ShBudgetMs) break;
             }
             return job.Next >= job.Items.Count;
@@ -266,7 +317,10 @@ namespace KingmakerCoop
         string ShCost(ShJob job)
         {
             var inv = CultureInfo.InvariantCulture;
-            return job.Items.Count + " items, " + (job.Bytes / 1024).ToString(inv) + " KB of JSON, serialize " + job.SerMs.ToString("0", inv) + " ms + normalize " + job.NormMs.ToString("0", inv)
+            if (!job.Deep)
+                return job.Items.Count + " items, quick (no JSON) over " + job.Frames + " frames (" + (Time.realtimeSinceStartup - job.StartedAt).ToString("0.0", inv) + " s)"
+                    + (job.Failed > 0 ? ", " + job.Failed + " not readable (first: " + job.FirstFail + ")" : "");
+            return job.Items.Count + " items, deep, " + (job.Skipped > 0 ? job.Skipped + " over " + StateTier.CapChars / 1000 + " K characters left out, " : "") + (job.Bytes / 1024).ToString(inv) + " KB of JSON, serialize " + job.SerMs.ToString("0", inv) + " ms + normalize " + job.NormMs.ToString("0", inv)
                 + " ms over " + job.Frames + " frames (" + (Time.realtimeSinceStartup - job.StartedAt).ToString("0.0", inv) + " s), longest item " + job.MaxItem + " " + job.MaxItemMs.ToString("0", inv) + " ms"
                 + (job.Failed > 0 ? ", " + job.Failed + " not serializable (first: " + job.FirstFail + ")" : "");
         }
@@ -276,7 +330,7 @@ namespace KingmakerCoop
         {
             if (!ShOn || session == null || session.Mode == SessionMode.Offline || (session.Mode == SessionMode.Client && !session.Welcomed))
             {
-                if (_shJob != null || _shQueue.Count > 0 || _shHostSums.Count > 0) ShReset();
+                if (_shJob != null || _shQueue.Count > 0 || _shHostSums.Count > 0) { ShReset(); _shTier.Clear(); }
                 return;
             }
             float now = Time.realtimeSinceStartup;
@@ -327,11 +381,14 @@ namespace KingmakerCoop
             if (_shQueue.Count == 0) _shForceNext = false;
             int round = ++_shRound;
             string areaGuid = ShAreaGuid();
+            bool deep = _shTier.NextIsDeep(section + "|" + (section == "area" ? areaGuid : ""), force);
+            _shJob = ShStartJob(round, section, areaGuid, force, deep, null);
+            if (deep) _shJob.Skip = new HashSet<string>(_shTier.SkipList(_shJob.Items.Select(x => x.Key), force), StringComparer.Ordinal);
             session.SendGame(ShPrefix + "begin", new Dictionary<string, string>
             {
                 { "round", round.ToString(CultureInfo.InvariantCulture) }, { "section", section }, { "area", areaGuid }, { "force", force ? "1" : "0" },
+                { "deep", deep ? "1" : "0" }, { "skip", _shJob.Skip == null ? "" : StateTier.FormatKeys(_shJob.Skip.OrderBy(k => k, StringComparer.Ordinal).ToList()) },
             });
-            _shJob = ShStartJob(round, section, areaGuid, force);
         }
 
         /// <summary>Client: both halves of a round are here; compare, log, and ask for the host's text of what differs.</summary>
@@ -390,7 +447,8 @@ namespace KingmakerCoop
                     if (Array.IndexOf(ShSections, section) < 0) return true;
                     if (_shJob != null) Log("Co-op: state hash round " + _shJob.Round + " (" + _shJob.Section + ") was not finished here before the next began (low frame rate?); dropped");
                     _shRound = Math.Max(_shRound, round);
-                    _shJob = ShStartJob(round, section, Value(v, "area"), Value(v, "force") == "1");
+                    bool deep = Value(v, "deep") == "1";
+                    _shJob = ShStartJob(round, section, Value(v, "area"), Value(v, "force") == "1", deep, deep ? StateTier.ParseKeys(Value(v, "skip")) : null);
                     return true;
                 case ShPrefix + "cancel":
                     if (session.Mode == SessionMode.Client && _shJob != null && _shJob.Round == round) { _shJob = null; Log("Co-op: state hash round " + round + ": the host stopped it (something started moving)"); }
