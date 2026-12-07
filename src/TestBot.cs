@@ -572,6 +572,11 @@ namespace KingmakerCoop
                 Record(false, "no scenario named '" + (w.Length > 1 ? w[1] : "") + "' built into the mod, and no file '" + (w.Length > 1 ? w[1] : "") + ".txt' in " + string.Join(" or ", ScenarioFolders().ToArray()));
                 _step++;
             }
+            else if (w[0] == "missing-fixture")
+            {
+                Record(false, "cannot read the '# fixture:' header item '" + string.Join(" ", w.Skip(1).ToArray()) + "': use '<tag>' or '<tag> chapter <1-9>', the tag of letters, digits and '-'");
+                _step++;
+            }
             else if (w[0] == "expect-same")
             {
                 if (w.Length < 2) Record(false, line + " -> expect-same needs the word to compare after");
@@ -1306,6 +1311,8 @@ namespace KingmakerCoop
             {
                 string line = raw.Trim();
                 // #54: "# needs: vendor 40; enemy 120" in a scenario file asks the host for each before its first step
+                // chapter fixtures: "# fixture: ch2-kingdom chapter 2" loads the test copy's save "Coop fixture ch2-kingdom" first (src/Fixture.cs)
+                if (scenario != "main") foreach (string fx in HeaderList(line, "fixture") ?? new List<string>()) { var fsteps = Fixture.Steps(fx); if (fsteps.Count == 0) Add("missing-fixture " + fx, scenario, 0); foreach (string st in fsteps) Add(st, scenario, -1); }
                 if (scenario != "main") foreach (string need in HeaderList(line, "needs") ?? new List<string>()) Add("H needs " + need, scenario, -1);
                 if (line.Length == 0 || line.StartsWith("#")) continue;
                 List<string> names = null;

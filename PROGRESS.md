@@ -3,6 +3,17 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — chapter fixtures: the first jump mechanism and one chapter-2 scenario
+
+Plan and coverage matrix in `docs/research/chapter-coverage.md` (four research passes; chapter names, the Kingmaker cheat
+list and the community-save terms are **unverified**, web pages were partly unreachable). Built: `src/Fixture.cs` (game-free:
+tag rule, newest save of a tag, chapter answer, `# fixture: <tag> [chapter N]` header), the header in `TestBot.Expand`
+(load, wait, check the chapter; a copy without the save SKIPs the whole scenario), `tests/FixtureTest.cs` (rule + two copies
+against fake games: loads, skips, bad header fails), bot actions `fixture-save`, `fixture-load`, `fixture-chapter` in
+`src/Game/GameBridge.BotFixture.cs`, scenario `ch2-kingdom-day`. **The game part was not compiled (no game libraries in the
+cloud) and nothing ran in the game**: build on the Mac first. A fixture is a save named "Coop fixture <tag>" in the test
+copy's save folder; never committed. Whole suite: see the commit message.
+
 ## 2026-12-07 — three small sync holes: item enchantments (#546), journal redraw (#547), companion influence report (#548)
 
 Each its own commit, rule in a game-free file with tests, thin game part, opt-in switch, scenario. **None of it ran in the game, and the
