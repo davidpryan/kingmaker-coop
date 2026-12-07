@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-256 files, 79910 lines in `src/`.
+256 files, 79988 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -40,7 +40,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Confuse.cs` | 206 | `tests/ConfuseTest.cs` | `src/Game/GameBridge.Confuse.cs` | Thread "confuse" (issue #218 step 1), free of game types. A confused character (UnitCondition.Confusion or AttackNearest) is steered by the game's UnitConfusionController once a round: it rolls a d100 and, unless the result is "act normally... |
 | `src/Confusewire.cs` | 99 | `tests/ConfusewireTest.cs` |  | Thread "confuse" (issue #218 step 2, switch "confusionhost"), free of game types. The host's game alone rolls a confused character's round (UnitConfusionController.TickOnUnit: d100 -> ConfusionState 0..3). |
 | `src/Crowd.cs` | 277 | `tests/CrowdTest.cs` |  | Game-free rules of the test bot's crowd stress test (the game part is src/Game/GameBridge.BotCrowd.cs; scenarios crowd-40, crowd-100, crowd-aoe). Test bot only; nothing here runs for players. |
-| `src/Decisions.cs` | 776 | `tests/DecisionsTest.cs` |  | One ordered channel for the host's decisions (design docs/design/host-decisions.md, #433), free of game types. |
+| `src/Decisions.cs` | 780 | `tests/DecisionsTest.cs` |  | One ordered channel for the host's decisions (design docs/design/host-decisions.md, #433), free of game types. |
 | `src/Dlcimport.cs` | 92 | `tests/DlcimportTest.cs` | `src/Game/GameBridge.Dlcimport.cs` | Issue #374 (switch "dlcimporthost"), free of game types. The game's DLC imports (Varnhold's Lot into the main campaign) read the save list of the copy they run on. |
 | `src/Dlgcross.cs` | 100 | `tests/DlgcrossTest.cs` | `src/Game/GameBridge.Dlgcross.cs` | Thread "dlgcross" (issue #148): in a shared conversation every player may click "continue" or an answer; a joined player's click is asked of the host. Clicks cross (the host's player was faster) or repeat (the first seemed to do nothing). |
 | `src/Door.cs` | 84 | `tests/DoorTest.cs` | `src/Game/GameBridge.Door.cs` | Thread "door" (issue #220): the death's door mark (a party member's first death in a fight; the next one before a rest is final) is the host's. |
@@ -105,7 +105,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Scriptroll.cs` | 81 | `tests/ScriptrollTest.cs` | `src/Game/GameBridge.Scriptroll.cs` | Thread "scriptroll" (issues #376, #387, #370 script side; switch "scriptrolls", opt-in), free of game types. |
 | `src/Session.cs` | 11843 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
 | `src/Showgameover.cs` | 62 | `tests/ShowgameoverTest.cs` | `src/Game/GameBridge.Showgameover.cs` | Issue #532, free of game types: the host decides when the game is over, and every copy shows it. |
-| `src/Snapdelta.cs` | 501 | `tests/SnapdeltaTest.cs` |  | Issue #26: snapshots as a baseline plus the changes since it (switch "snapdelta", opt-in). Game-free. The host numbers each snapshot (Seq). A keyframe is today's Snapshot message with a trailing Seq block. |
+| `src/Snapdelta.cs` | 526 | `tests/SnapdeltaTest.cs` |  | Issue #26: snapshots as a baseline plus the changes since it (switch "snapdelta", opt-in). Game-free. The host numbers each snapshot (Seq). A keyframe is today's Snapshot message with a trailing Seq block. |
 | `src/Soak.cs` | 1342 | `tests/SoakTest.cs` | `src/Game/GameBridge.Soak.cs` | Thread "soak": long unattended stress runs of the test bot. Game-free (no game or Steam types), tested in tests/SoakTest.cs. |
 | `src/Solobackup.cs` | 103 | `tests/SolobackupTest.cs` | `src/Game/GameBridge.Solobackup.cs` | Follow-up to #24 (switch "solobackup"), free of game types. After the host drops, this copy plays on alone; when it rejoins, the host's save replaces whatever it did alone. |
 | `src/Spawnpace.cs` | 103 | `tests/SpawnpaceTest.cs` | `src/Game/GameBridge.Spawnpace.cs` | Issue #435: units the host made by itself (the test bot's crowds, camp attackers) are made on a joined copy a few per frame instead of all in the frame their news arrived. |
@@ -124,7 +124,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Visiblehold.cs` | 85 | `tests/VisibleholdTest.cs` |  | "Hold the visible effect until the host decides" (switch "visiblehold"), game-free part. |
 | `src/Weather.cs` | 103 | `tests/WeatherTest.cs` | `src/Game/GameBridge.Weather.cs` | Thread "weather" (issue #213), free of game types. The game rolls its weather on each copy from the shared random stream when the game clock passes a "next change" time, so after the first change the copies differ. |
 | `src/Net/P2PTransport.cs` | 765 |  |  | #258: priority bytes waiting for one peer (packets Steam refused for now). Above this, queued snapshots are thrown away (each is replaced by the next anyway); |
-| `src/Net/Protocol.cs` | 756 |  |  | #26 (switch "snapdelta"): a snapshot as the changes since a frame the player acknowledged (Snapdelta). Sent only to a player whose copy acknowledged a numbered snapshot, so an older build never gets one. |
+| `src/Net/Protocol.cs` | 801 |  |  | #26 (switch "snapdelta"): a snapshot as the changes since a frame the player acknowledged (Snapdelta). Sent only to a player whose copy acknowledged a numbered snapshot, so an older build never gets one. |
 | `src/Net/SteamTransport.cs` | 269 |  |  | The real Steam side of P2PTransport, using the game's own Steam session (its real app id). Everything that names a Steamworks type lives in this file, so the rest of the mod still loads on a copy of the game without Steam. |
 | `src/Net/Transport.cs` | 797 |  |  | Note (#258): a line for the log only (no status change, no error); added last so recorded numbers stay the same. |
 
@@ -193,7 +193,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Framecost.cs` | 108 | `src/Framecost.cs` |  | Part of GameBridge: the "framecost" part (issue #28). Game-facing code lives in src/Game/ and src/Main.cs. The meter itself is game-free (src/Framecost.cs). |
 | `src/Game/GameBridge.Gearowner.cs` | 85 | `src/Gearowner.cs` |  | Part of GameBridge: the "gearowner" part (issue #147). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Guard.cs` | 112 |  |  | Part of GameBridge: the "guard" part. The rules (GuardBook, the static Guard the call sites use) are game-free in Session.cs. This part points Guard at the session's book, reads guard.txt and offers the bot actions. |
-| `src/Game/GameBridge.Healthtrig.cs` | 239 | `src/Healthtrig.cs` | 17 | Part of GameBridge: the "healthtrig" part (issue #386, switch "healthtrig", opt-in, joined copy). |
+| `src/Game/GameBridge.Healthtrig.cs` | 242 | `src/Healthtrig.cs` | 17 | Part of GameBridge: the "healthtrig" part (issue #386, switch "healthtrig", opt-in, joined copy). |
 | `src/Game/GameBridge.Holdslow.cs` | 50 |  | 17 | Part of GameBridge: the "holdslow" part (issue #380). Game-facing code lives in src/Game/ and src/Main.cs. The game's hold-to-play key pair (key settings "UnpauseOn"/"UnpauseOff") sets Game.InvertPauseButtonPressed; |
 | `src/Game/GameBridge.Hookcheck.cs` | 242 | `src/Hookcheck.cs` |  | Part of GameBridge: the "hookcheck" part, the game build check at load. The rules are game-free (src/Hookcheck.cs): this part reads the hook list (hooks/hooks-<version>.txt, built into the dll; |
 | `src/Game/GameBridge.Hostlist.cs` | 180 | `src/Hostlist.cs` | 15 | Part of GameBridge: the "hostlist" part (issue #388, switch "hostlists", opt-in, both copies). See src/Hostlist.cs for the rule and why the list is not run on the joined copy. |
@@ -215,7 +215,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Localrefuse.cs` | 109 | `src/Localrefuse.cs` |  | Part of GameBridge: the "localrefuse" part (issue #38). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Logfile.cs` | 110 | `src/Logfile.cs` |  | Part of GameBridge: the "logfile" part (issue #153). Game-facing code lives in src/Game/ and src/Main.cs. The mod's own log (Mods/KingmakerCoop/logs/coop-<date>-<time>-<process>.log) was opened, appended to and closed for every line. |
 | `src/Game/GameBridge.Loot.cs` | 615 |  | 54 | Part of GameBridge: the "loot" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
-| `src/Game/GameBridge.Lootwin.cs` | 796 |  | 54, 71 | Part of GameBridge: the "lootwin" part. An open loot window follows the host; dropped-loot bags share the host's id. |
+| `src/Game/GameBridge.Lootwin.cs` | 797 |  | 54, 71 | Part of GameBridge: the "lootwin" part. An open loot window follows the host; dropped-loot bags share the host's id. |
 | `src/Game/GameBridge.Mapkey.cs` | 86 | `src/Mapkey.cs` | 22 | Part of GameBridge: the "mapkey" part (issue #214). Game-facing code lives in src/Game/ and src/Main.cs. Only the game clock told a joined copy that the host had moved on the world map (story.hours, equal within one hour). |
 | `src/Game/GameBridge.Maptravel.cs` | 203 | `src/Maptravel.cs` | 33 | Part of GameBridge: the "maptravel" part (issue #149). Game-facing code lives in src/Game/ and src/Main.cs; the rules and the wording are game-free in src/Maptravel.cs. |
 | `src/Game/GameBridge.Mercask.cs` | 339 | `src/Mercask.cs` |  | Part of GameBridge: issue #312, switch "mercask" (opt-in, both copies). A joined player makes a mercenary of their own: the hire's character window opens on that player's copy, its finished plan goes to the host as a request, and the host m... |
@@ -282,6 +282,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 
 - `tests/ArrivalgapTest.cs` (43 lines)
 - `tests/BotTest.cs` (1035 lines)
+- `tests/ChurnTest.cs` (181 lines)
 - `tests/ContentloadTest.cs` (24 lines)
 - `tests/FuzzTest.cs` (1040 lines)
 - `tests/LifeTest.cs` (1584 lines)

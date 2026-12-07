@@ -334,8 +334,8 @@ namespace KingmakerCoop
                 return;
             }
             float now = Time.realtimeSinceStartup;
-            foreach (int old in _shHostSums.Keys.Where(r => r < _shRound - 10).ToList()) _shHostSums.Remove(old);
-            foreach (int old in _shMine.Keys.Where(r => r < _shRound - 10).ToList()) _shMine.Remove(old);
+            if (_shHostSums.Count > 0) foreach (int old in _shHostSums.Keys.Where(r => r < _shRound - 10).ToList()) _shHostSums.Remove(old);   // stage 3: no lists per frame when empty
+            if (_shMine.Count > 0) foreach (int old in _shMine.Keys.Where(r => r < _shRound - 10).ToList()) _shMine.Remove(old);
             if (_shParts.Expire(now, 120) > 0) ShSay("parts-expired", "Co-op: state hash: a section text from the host did not arrive in full; dropped");
 
             if (_shJob != null)
