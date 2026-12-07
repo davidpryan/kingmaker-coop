@@ -1,0 +1,54 @@
+# Scenario: choice-faction - "Renown Across Golarion" (kingdom Day 490, again Day 800 and 1250) sets the kingdom's alignment to
+#   the main character's and begins the faction quest closest to it (Honor and Duty for Lawful Good, On the Edge for Chaotic
+#   Neutral, ...). The host passes the day; both copies must hold the same alignment, the same quest begun and the same
+#   kingdom events. The alignment is not part of any digest key (docs/risks/walkthrough-middle.md 10), so a copy that read it
+#   differently starts another quest for good.
+#   Risk items: docs/risks/walkthrough-middle.md 36 (with 10).
+# fixture: ch3-renown chapter 3
+# features: kingdom, kingdomhold, questclock
+# Needs: a save named "Coop fixture ch3-renown" in the HOST test copy's save folder: chapter 3, kingdom founded, a few days
+#   (at most about 14) before kingdom Day 490 (or 800), with an advisor appointed. Without it the scenario is SKIPPED. To test
+#   another alignment make the fixture from a character of that alignment: the bot only reports it. IT CHANGES THE STORY STATE:
+#   backup first, "always" loads it back. Not part of "all".
+# Not run in the game (written 2026-12-07 against the fake game). "choice-print" is new (src/Game/GameBridge.Botchoice.cs, NOT
+#   built against the game yet); its "align" section is the alignment, read by reflection ("n/a" on both copies: see the log note).
+# Passing: every step PASS or SKIP; alignment, flags, quests and events agree at the start and after each week passed.
+H backup-save choicefaction
+wait 15
+H kingdom-advisors
+wait 5
+H kingdom-state
+C kingdom-state
+expect-same day
+H choice-print Renown|Honor|Duty|Edge|Crusader|Invri|Faction|Alignment
+C choice-print Renown|Honor|Duty|Edge|Crusader|Invri|Faction|Alignment
+expect-same flags
+expect-same align
+expect-same quests
+expect-same events
+H kingdom-day 7
+wait 5
+H kingdom-resolve
+wait 5
+H choice-print Renown|Honor|Duty|Edge|Crusader|Invri|Faction|Alignment
+C choice-print Renown|Honor|Duty|Edge|Crusader|Invri|Faction|Alignment
+expect-same flags
+expect-same align
+expect-same quests
+expect-same events
+H kingdom-day 7
+wait 5
+H kingdom-resolve
+wait 5
+H kingdom-state
+C kingdom-state
+expect-same day
+H choice-print Renown|Honor|Duty|Edge|Crusader|Invri|Faction|Alignment
+C choice-print Renown|Honor|Duty|Edge|Crusader|Invri|Faction|Alignment
+expect-same flags
+expect-same align
+expect-same quests
+expect-same etudes
+expect-same events
+expect-instep 30
+always H backup-load choicefaction
