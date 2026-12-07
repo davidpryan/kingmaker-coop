@@ -136,7 +136,7 @@ namespace KingmakerCoop
                 + ", received " + _buffparamsTable.Received + " (unreadable " + _buffparamsTable.Bad + "), kept " + _buffparamsTable.Count
                 + ", applied " + _buffparamsApplied + ", fell back " + _buffparamsFallbacks;
             if (w.Length < 2) return "ok: " + counters;
-            UnitEntityData unit = FindUnit(w[1]);
+            UnitEntityData unit = BotUnitOrSpawned(w[1]) ?? FindUnit(w[1]);   // run C: a party index or "spawned", as ability-buffs takes
             if (unit == null) return "fail: no unit " + w[1];
             var parts = new List<string>();
             foreach (Buff buff in unit.Descriptor.Buffs.Enumerable)
