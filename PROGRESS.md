@@ -3,6 +3,10 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 - #351 gap: "Coop solo backup" saves also kept out of Steam Cloud (switch "cloudskip")
+
+Confirmed on main: `cloudskip` (default on) skips upload/delete of "Coop sync" saves for real players and everything on test copies (`cloudoff`). One gap found: the solo backup save ("Coop solo backup", `src/Solobackup.cs`), also mod-made and multi-MB, was still uploaded and could push old real saves out. `Cloudskip.SkipSave` now matches it by name or file name (`Solobackup.IsBackupName/IsBackupFileName`); players' own saves stay with the game. Tests: 4 new checks in `CloudskipTest`. Whole suite (cloud, Mono): 5734 ok, 0 failed. Not run in the game; no hook changed, so the hook list needs no regeneration.
+
 ## 2026-12-07 — save pieces are read in place on receive (frame cost, run C `session.messages`)
 
 `Protocol.Decode` copied each 256 KB SaveChunk piece out of the packet (`ReadBytes`) before the file write. Now
