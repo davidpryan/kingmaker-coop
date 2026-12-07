@@ -172,15 +172,25 @@ namespace KingmakerCoop
                 bool vendor, talker, plainOnly, checkOnly;
                 Botpick.KindOf(kind, out vendor, out talker, out plainOnly, out checkOnly);
                 var found = new List<BlueprintUnit>();
+                var plainOf = new Dictionary<BlueprintUnit, bool>();
                 foreach (BlueprintUnit bp in ResourcesLibrary.GetBlueprints<BlueprintUnit>())
                 {
                     if (bp == null || bp.name == null) continue;
                     if (vendor && !BotspawnLib.IsVendor(bp, true)) continue;
                     if (talker && DialogName(bp) == null) continue;
-                    if (plainOnly) { string holds; int checks; bool plain = Plain(bp, out holds, out checks); if (!Botpick.Fits(plainOnly, checkOnly, plain, checks)) continue; }
+                    if (plainOnly || checkOnly)
+                    {
+                        string holds; int checks; bool plain = Plain(bp, out holds, out checks);
+                        if (!Botpick.Fits(plainOnly, checkOnly, plain, checks)) continue;
+                        plainOf[bp] = plain;
+                    }
                     found.Add(bp);
                 }
-                found.Sort((a, b) => { int c = string.CompareOrdinal(a.name, b.name); return c != 0 ? c : string.CompareOrdinal(a.AssetGuid, b.AssetGuid); });
+                found.Sort((a, b) =>
+                {
+                    bool pa, pb; plainOf.TryGetValue(a, out pa); plainOf.TryGetValue(b, out pb);
+                    return Botpick.PlainFirst(pa, a.name, a.AssetGuid, pb, b.name, b.AssetGuid);
+                });
                 return found;
             }
 

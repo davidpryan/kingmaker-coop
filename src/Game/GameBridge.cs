@@ -284,7 +284,8 @@ namespace KingmakerCoop
             try { DlgmenuTick(session, inGame); } catch (Exception ex) { Once("dlgmenu-tick", "Co-op: conversation end watcher failed: " + ex.Message); } Framecost.Lap(FcDlgmenu, ref _fc);
             // A client that reached the game-over screen before the hook existed (or by a path it does not cover) cannot
             // play on from there: ask for the host's save, at most once a minute.
-            if (inGame && session.Mode == SessionMode.Client && session.Welcomed && Game.Instance.CurrentMode == GameModeType.GameOver && Time.realtimeSinceStartup - _lastGameOverAsk > 60f)
+            // Not while the host's game is over too (run C, Showgameover.AskHostSave): that screen is the host's, shown here on purpose.
+            if (inGame && Showgameover.AskHostSave(session.Mode == SessionMode.Client && session.Welcomed, Game.Instance.CurrentMode == GameModeType.GameOver, session.HostActivity, Time.realtimeSinceStartup - _lastGameOverAsk))
             {
                 _lastGameOverAsk = Time.realtimeSinceStartup;
                 Log("This copy is on the game-over screen while the host plays on; asking for the host's save");
@@ -3062,6 +3063,33 @@ namespace KingmakerCoop
                 var names = Game.Instance.State.Units.Where(x => x.IsInGame && !partyHere.Contains(x)).OrderBy(x => (x.Position - me.Position).magnitude)
                     .Select(x => x.CharacterName + "/" + x.Blueprint.name + " " + (x.Position - me.Position).magnitude.ToString("0", invariant) + "m" + (x.Descriptor.State.IsDead ? " dead" : "") + (me.IsEnemy(x) ? " ENEMY" : "") + (x.IsSleeping ? " asleep" : "") + (!x.IsViewActive ? " no-view" : "") + (x.IsInCombat ? " fighting" : "")).Take(25).ToArray();
                 return "ok: " + names.Length + " shown: " + string.Join("; ", names);
+            }
+            if (w[0] == "go-near-container")
+            {
+                // Run C on 0.9.4 (dialog-reward skipped: "no container ... within 40 m"): host, put the party a few metres
+                // from the nearest container of the area (a chest or a bag, empty or not; not the shared stash), so that
+                // fill-container finds one. "skip:" when the area has none.
+                if (session.Mode == SessionMode.Client) return "fail: only the host moves the party this way";
+                UnitEntityData me = game.Player.MainCharacter.Value;
+                LootComponent chest = UnityEngine.Object.FindObjectsOfType<LootComponent>()
+                    .Where(c => c != null && c.isActiveAndEnabled && c.Loot != null && c.Loot != game.Player.SharedStash)
+                    .OrderBy(c => (c.transform.position - me.Position).magnitude).FirstOrDefault();
+                if (chest == null) return "skip: no container in this area";
+                float gap = 3f;
+                if (w.Length > 1) float.TryParse(w[1], System.Globalization.NumberStyles.Float, invariant, out gap);
+                Vector3 at = chest.transform.position;
+                float before = (at - me.Position).magnitude;
+                Vector3 away = me.Position - at; away.y = 0;
+                away = away.sqrMagnitude < 0.01f ? new Vector3(1, 0, 0) : away.normalized;
+                int n = 0;
+                foreach (UnitEntityData member in game.Player.ControllableCharacters)
+                {
+                    Vector3 side = new Vector3(-away.z, 0, away.x) * (n - 1) * 1.5f;
+                    member.CombatState.PreventAttacksOfOpporunityNextFrame = true;
+                    member.Position = Kingmaker.View.ObstacleAnalyzer.GetDeepNavmeshPoint(at + away * gap + side, 1.5f);
+                    n++;
+                }
+                return "ok: party moved " + gap.ToString("0", invariant) + " m from the container " + chest.name + " (" + chest.Loot.Items.Count + " item kind(s); it was " + before.ToString("0", invariant) + " m away)";
             }
             if (w[0] == "go-near" && w.Length > 1)
             {
