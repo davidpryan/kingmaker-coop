@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-256 files, 79437 lines in `src/`.
+256 files, 79438 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -161,7 +161,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Botspawn.cs` | 443 |  | 48 | Part of GameBridge: the "botspawn" part (issue #141). Test bot only; nothing here runs for players. |
 | `src/Game/GameBridge.Buffends.cs` | 51 | `src/Buffends.cs` | 16 | Part of GameBridge: the "buffends" part (issue #324 item 1; switch "buffends", opt-in, joined copy only). The rule is in the game-free src/Buffends.cs (why, and how it maps onto the host-decisions channel). |
 | `src/Game/GameBridge.Buffparams.cs` | 158 | `src/Buffparams.cs` | 15 | Part of GameBridge: the "buffparams" part (issue #366, switch "buffparams", on by default, both copies). |
-| `src/Game/GameBridge.Buffstacks.cs` | 71 | `src/Buffstacks.cs` |  | Part of GameBridge: the "buffstacks" part (#324 item 1, step S5 of docs/research/players-architecture.md; the rule is src/Buffstacks.cs). |
+| `src/Game/GameBridge.Buffstacks.cs` | 72 | `src/Buffstacks.cs` |  | Part of GameBridge: the "buffstacks" part (#324 item 1, step S5 of docs/research/players-architecture.md; the rule is src/Buffstacks.cs). |
 | `src/Game/GameBridge.Campnote.cs` | 247 | `src/Campnote.cs` | 28, 104 | Part of GameBridge: the "campnote" part (issue #212). Game-facing code lives in src/Game/ and src/Main.cs; the rules and the wording are game-free in src/Campnote.cs. Camping is the host's (section B in GameBridge.cs). |
 | `src/Game/GameBridge.Campunits.cs` | 216 |  | 40 | Part of GameBridge: the "campunits" part (issue #211). The wire format and the kept list are game-free in src/Campwire.cs. |
 | `src/Game/GameBridge.Castcheck.cs` | 179 |  | 29 | Part of GameBridge: the "castcheck" part (issue #89, step 1 of #18). Game-facing code lives in src/Game/ and src/Main.cs; the texts are built by the game-free src/Castprint.cs. Report only. |

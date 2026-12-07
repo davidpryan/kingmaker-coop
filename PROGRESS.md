@@ -15,6 +15,15 @@ the game** (parsed with `mcs --parse` only) and never run in the game; no scenar
 Tests: `BuffstacksTest` 8 ok. Whole suite 5828 ok, 1 failed (Hookcheck: the lookup was a direct GetField; now a soft lookup) and Hookcheck
 rerun 105 ok, 0 failed; nothing else changed between the two runs.
 
+## 2026-12-07 — 0.9.5 release prepared (not cut)
+
+Version 0.9.5 in `Info.json`; `CHANGELOG.md` (every change on `main` since 0.9.4, `55b5ca1`, grouped, with PR numbers);
+`docs/release-notes-0.9.5.md` (draft notes, known limits, what the owner runs before the cut). No tag, no GitHub release: the
+cut waits for the game run that tonight's automated run is to report on. Nothing new was run in the game; the notes say so.
+`CONTEXT.md` version line updated. `docs/generated/codemap.md`: `tools/gen-docs.py` run on Linux rewrites four links
+(`BotCombat.cs`, `BotMap.cs`) to the wrong case, because the cloud file system is case-sensitive; the committed file (made on
+the Mac) is kept, so `gen-docs.py --check` reports it out of date here. Regenerate on the Mac before the cut.
+Tests: whole suite in the cloud, `tools/test-quiet.sh`: 5692 ok, 0 failed before main moved (log in `local/test-logs/`); see the merge commit for the run after it.
 ## 2026-12-07 — run C: toggle abilities the host switches reach the other copies
 
 Run C's state hash (round 29, confusion-cast, logs/statehash-*.txt on runs/runC): a toggle ability (09d742e8...) was
