@@ -1,7 +1,7 @@
 # Design: a lighter mod (architecture-level cost cuts)
 
-Status: proposal (2026-12-07). Stage 1 is built in the same pull request as this page (`src/Cadence.cs`); the later
-stages wait for the owner's OK, one at a time. Nothing here has run in the game. Numbers marked **[run C]** come from
+Status: proposal (2026-12-07). Stages 1 (`src/Cadence.cs`) and 2 (`src/Statetier.cs`, owner's OK 2026-12-07) are built
+in the same pull request as this page; the later stages wait for the owner's OK, one at a time. Nothing here has run in the game. Numbers marked **[run C]** come from
 game run C (branch `runs/runC`, two copies on one Mac, 127.0.0.1, every opt-in switch on); numbers marked **[read]**
 are estimates from reading the code; **[fake]** are fake-game benchmarks in the suite.
 
@@ -216,3 +216,21 @@ Fake-game benchmark (`CadenceTest`, 15 simulated minutes, jittered frame times, 
 5.4 ms): frames holding both steps 351 → 0 at 8 fps, 113 → 0 at 30 fps, 53 → 0 at 60 fps; the worst frame of the
 two steps 8.9 → 5.4 ms; run counts unchanged within 0.3%. In a loopback host session at 0.1 s frames the snapshot
 step still runs every third frame and belongings about once a second, with no shared frame. Not run in the game.
+
+## 7. Stage 2 as built
+
+`src/Statetier.cs` (game-free, `tests/StatetierTest.cs`) and `src/Game/GameBridge.StateHash.cs`. Different from A in
+section 4 in one way: instead of a 256-bucket vector, the quick round sends one quick sum per item (about 20
+characters each, ~4 KB for an area), so the client's existing `StateHash.Compare` names the differing items directly
+and the existing recheck (`statehash.want` / `statehash.json`) is tier 2. A unit's quick sum reads blueprint, damage,
+dead, level, experience, in game and its buffs' blueprints (any order); quests, story flags, inventory and stash fold
+their content by blueprint guid; other items only their type. Every 4th round of a section (per area for "area")
+and every forced round is deep (today's JSON for every item); in a deep round that is not forced, items whose JSON
+was over 1.5 M characters last time on the host are left out, by a list the host sends in `statehash.begin`. The
+switch's default (off since PR 564, thread "Cut the mod's per-frame cost") is unchanged here.
+
+Fake-game benchmark, one 186-item area round: deep normalize-and-hash (the game's serialization not counted) ~700 ms
+and ~570 MB allocated; quick 0.1 ms and 21 KB (the game's field reads not counted). Average per round with one deep
+round in four: ~175 ms against ~700 ms. **The game part was not compiled here** (no game libraries in the cloud): build
+with `tools/build-mcs.sh` on the Mac first. Target for the next soak with `statehash` on: `bridge.statehash` average
+under 0.5 ms/frame outside deep rounds, and heap growth well under run C's.

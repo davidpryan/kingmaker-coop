@@ -19,8 +19,20 @@ static class StateHashTest {
         else Console.WriteLine("KNOWN " + issue + ": " + what);
     }
 
+    // game run C: dead units' time lying prone and fatigue's clock are counted by each copy on its own
+    static void RunC() {
+        var r = StateHashRules.Default();
+        string host = "{\"State\":{\"Prone\":{\"Active\":true,\"Duration\":\"01:01:06\"},\"HP\":3},\"m_Parts\":[{\"Key\":\"W\",\"Value\":{\"LastStackTime\":\"00:17:00\",\"Stacks\":1}}]}";
+        string here = "{\"State\":{\"Prone\":{\"Active\":true,\"Duration\":\"01:00:54\"},\"HP\":3},\"m_Parts\":[{\"Key\":\"W\",\"Value\":{\"LastStackTime\":\"00:16:00\",\"Stacks\":1}}]}";
+        Check(StateHash.NormalizeText(host, r) == StateHash.NormalizeText(here, r), "run C: Prone.Duration and LastStackTime are not compared (" + StateHash.NormalizeText(here, r) + ")");
+        string other = here.Replace("\"Active\":true", "\"Active\":false");
+        Check(StateHash.NormalizeText(host, r) != StateHash.NormalizeText(other, r), "run C: the rest of Prone still is");
+        string dur = "{\"Buff\":{\"Duration\":\"01:01:06\"}}";
+        Check(StateHash.NormalizeText(dur, r) != StateHash.NormalizeText(dur.Replace("01:01:06", "02:00:00"), r), "run C: a Duration anywhere else still counts (a buff's)");
+    }
+
     public static int Run() {
-        try { Parser(); Normalizer(); SharedObjects(); Differences(); Sums(); Parts(); Cost(); }
+        try { Parser(); Normalizer(); SharedObjects(); Differences(); Sums(); Parts(); Cost(); RunC(); }
         catch (Exception ex) { Check(false, "statehash: unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "STATEHASH PASSED" : "STATEHASH: " + failed + " FAILED");
         return failed;
