@@ -300,7 +300,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 - `tests/KingdomPatchTest.cs` (69 lines)
 - `tests/LifeTest.cs` (1586 lines)
 - `tests/LinklossTest.cs` (246 lines)
-- `tests/LoadinggapTest.cs` (55 lines)
+- `tests/LoadinggapTest.cs` (60 lines)
 - `tests/LoopbackTest.cs` (3745 lines)
 - `tests/NetprofileTest.cs` (174 lines)
 - `tests/P2PTest.cs` (1646 lines)
