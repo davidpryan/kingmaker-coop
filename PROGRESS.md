@@ -8,6 +8,15 @@ entries are in `docs/history/` (move entries there when this file passes about 2
 Documentation only (`docs/triage/fix-queue-2026-12-07.md`): ranks the 38 open issues against runs A, B and C. Code work now: #310, #530 only; #397, #351, #17 turned out
 to be built on main already (game runs only), #495 goes to the scenario thread. No code changed, so no suite run.
 
+## 2026-12-07 — gap 8: missing suites and the #530 / #529 tests (game-free tests only, no behaviour change)
+
+- `tests/VisibleholdTest.cs` and `tests/PausedeathTest.cs` already existed (#541); the one duplicate `Pausedeath.DeadNow` check was removed from `tests/BotTest.cs`.
+- New `tests/KingdomPatchTest.cs`: the KingdomPatch rule cases moved out of `KingdomTest` in `tests/LoopbackTest.cs`, plus checks that fail when the rule is loosened (#529).
+- New `tests/LoadinggapTest.cs`: #530.1 (client out of its loading screen before the Welcome: not reproduced; the host sends the newcomer's save after the Welcome and the load sends Ready, no 120 s wait) and #529.3 (host leaves mid save transfer: client offline, no load, no partial file; its SaveNotice stays stale, not asserted).
+- #530.2 (Steam queue never empty) was already tested in `P2PTest` (#68.2/#332); #529.3 resync after a story difference is covered by many suites (MapkeyTest, OnesidedTest, ...).
+- #529.1: all 22 `Check(...&&...||` lines read by script (no `&&` and `||` at one nesting level in any Check): no precedence mistakes.
+- Suite: see the pull request.
+
 ## 2026-12-07 — design stage 4, first step: the notice ticks timed one by one (sampled), deep state-hash steps off the snapshot frame
 
 `src/Ticksample.cs` (game-free, `TicksampleTest`): the 37 notice ticks in `GameBridge.Tick` are each timed one frame
