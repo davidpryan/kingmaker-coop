@@ -12,6 +12,17 @@ Five scenarios from the dialogue part of the risk lists: `dialog-check-twice`, `
 need a later save or a name only a game run gives are listed in `docs/risks/dialogue-scenarios.md`. Nothing ran in the game.
 Ran: `tools/test-quiet.sh` whole suite, 5985 ok, 0 failed (after fixing hookcheck's literal member lookups and the partybot
 rule for `dialog-gated-answer`).
+## 2026-12-07 — research: fourth pass over the handoff's unread pages (docs only)
+
+Worked through `docs/risks/RESEARCH-HANDOFF.md` section 4 and appended a "Fourth pass (2026-12-07)" section to each of
+`docs/risks/walkthrough-early.md`, `walkthrough-middle.md`, `walkthrough-late.md` and `wiki-systems.md` (new items,
+addenda to existing ones, each claim marked read/unread and verified/inferred). Pages read: 89 loads in one hour
+(GOG changelog pages 2 to 6, Gamer Guides chapter pages, ludo.guide, Fextralife stubs, 25 fandom wiki pages through the
+built-in browser). Failed: Fextralife Camping, Patch Notes body, Lantern King, Irovetti, Endings (404 or empty); Reddit
+(refused by the browser pane); Steam (content-preference wall); Owlcat forum (expired certificate). Repo checks:
+alignment is not part of the state check (walkthrough-middle item 10 still rests on a grep). Section 8 of the handoff
+file lists what is still unread. No code changed; nothing here has run in the game. Tests: whole suite (`tools/test-quiet.sh`, fake game) 5984 ok, 1 failed: the LoopbackTest timing check "a player's pause made during the loading pause is left in place afterwards"; no code changed here, so not from this change, and not re-run (the runner cannot select LoopbackTest's own checks). `docs/generated/codemap.md` was already out of date on main; left alone.
+
 ## 2026-12-07 — named network profiles and the network test tier
 
 Owner asked for simulated delay and packet loss in the standard suite before a first session with a friend over Steam.
