@@ -33,6 +33,7 @@ Keep this page under about 200 lines and true; change it in the same commit as w
 | Rules for helper agents | `docs/agent-briefing.md` | |
 | Designs (owner-approved steps) | `docs/design/*.md` | |
 | Deep research (randomness, scripted actions, state hash) | `docs/research/*.md` | |
+| Which game content kinds the mod may not handle, ranked (game data scan) | `docs/risks/game-data-scan.md` | `docs/risks/game-data-types.md` (generated, 1,800 rows) |
 | Bot, scenarios, soak, fuzz, Steam test | `docs/steam-bot.md`, `docs/soak.md`, `docs/fuzz.md`, `docs/steam-two-accounts.md`, header of a scenario file | `src/TestBot.cs` unless changing the bot |
 | Open work | `gh api "repos/davidpryan/kingmaker-coop/issues?state=open&per_page=100" --jq '.[] \| "\(.number) \(.title)"'` | every issue body |
 

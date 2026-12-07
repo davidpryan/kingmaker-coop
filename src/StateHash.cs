@@ -313,6 +313,9 @@ namespace KingmakerCoop
             // its own (host 3666 s, here 3654 s); and UnitPartWeariness.LastStackTime of the party (fatigue's own clock).
             r.DropUnder("Prone", "Duration");
             r.Drop("LastStackTime");
+            // Observed in game run E (reports, area round): the ambient idle cutscenes of the area (CutscenePlayerData) differ only in
+            // PlayTime, the seconds each copy has played them (host 10590 s, here 10453 s); every copy counts it from its own load.
+            r.DropIn("CutscenePlayerData", "PlayTime");
             return r;
         }
     }

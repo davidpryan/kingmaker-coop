@@ -6,6 +6,9 @@
 #   Never run in the game (written 2026-12-07). The game calls that add the enchantment and tell a temporary one apart are guesses (NOTES).
 # Passing: every step PASS, or one SKIP and the rest not run. The host's first Dagger has 1 extra enchantment after "itemstate-enchant-add",
 #   the joined copy's first Dagger has 1 too (itemstate-expect-enchants) and its items.state equals the host's last list (itemstate-expect-same).
+# Run E: the added enchantment stayed on the joined copy after the scenario (a copy never removes one the host lacks), so
+#   later scenarios' state checks failed on items.state. The scenario backs the host up first and goes back at the end.
+H backup-save itemenchant
 H feature itemstate on
 C feature itemstate on
 H feature itemenchant on
@@ -20,3 +23,4 @@ retry 20 C itemstate-expect-same
 H itemstate-stats
 C itemstate-stats
 expect-instep 30
+always H backup-load itemenchant
