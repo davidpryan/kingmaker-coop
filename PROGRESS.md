@@ -87,6 +87,14 @@ against fake games: loads, skips, bad header fails), bot actions `fixture-save`,
 `src/Game/GameBridge.BotFixture.cs`, scenario `ch2-kingdom-day`. **The game part was not compiled (no game libraries in the
 cloud) and nothing ran in the game**: build on the Mac first. A fixture is a save named "Coop fixture <tag>" in the test
 copy's save folder; never committed. Whole suite: see the commit message.
+## 2026-12-07 — three small speed items, stacked on #556
+
+(1) `TbmoreAllowBrain` builds its note text only when the 30 s rate limit lets the note out (`TurnsNoteDue`); game side,
+stub-compiled only. (2) `Snapdelta.Make` keeps the base frame's slot map (one dictionary per base instead of per
+player and snapshot); new checks in `SnapdeltaTest`. (3) TCP receive loop reuses its slice buffer and its bulk stream
+(a save chunk was a new slice array, a doubling stream, a copy, and `Decode` copied again: about 4-5 arrays of 256 KB).
+`docs/research/speed.md` has the receive path section and what was left out and why. Ran: whole suite 5682 ok, 0 failed
+(before the doc edit). Not run in the game.
 
 ## 2026-12-07 — three small sync holes: item enchantments (#546), journal redraw (#547), companion influence report (#548)
 
