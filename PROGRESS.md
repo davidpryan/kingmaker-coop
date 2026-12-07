@@ -3,6 +3,26 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — scenario `summon-death`: does a dead summon stay in the host's character lists? (run F finding)
+
+Run F: the host kept `summon-owner`'s dead summon in `ControllableCharacters`/`AllCharacters`, the joined copy dropped it. NOT answered from
+the code here: no game IL or run reaches this cloud session, and the issue's own guess was that a summon is not in `ControllableCharacters` at
+all, which run F contradicts for the bot's summon. Candidates, all GUESSED: the bot's summon was put on the party's faction (`summon-side`) or was
+made with a flag the real spells do not use; or a summon really is added by the game and removed on the joined copy only. New bot actions
+`summon-kill` and `summon-lists` (list sizes on each copy, where the summon is) and scenario `summon-death` (sizes agree before, with the summon
+alive, and after it died). No fix was written: it would be a guess. Run `summon-death` on the Mac; if the sizes differ, the line names the copy
+that still counts the dead unit, and the fix (host drops it like the joined copy, or the reverse) follows. Game part not compiled here. Tests: whole suite (offset 3000) 6078 ok, 3 failed: LoadinggapTest "the save is half way" and RejoinnoteTest (2), which fail the same way on origin/main without this change.
+
+## 2026-12-07 — run F: `summon-owner` summon was "controllable no"; the scenario no longer switches `summonowner` off
+
+Run F (12 failures, one cause): the bot's summon from the game's test enemy stayed in the mobs' faction, and `IsDirectlyControllable`
+is false for a faction the player does not control (design order-origin, "Also seen"), so the mod saw no summoner. New bot action
+`summon-side <member>` (both copies, retry on the joined one) puts the summon on its summoner's faction; `summon-make` does it on
+the host too. GUESSED, from the IL reading: that this is the only reason (a real run decides). The scenario's closing
+`feature summonowner off` lines are gone: the switch is on by default, so they left `owner-table` with 18 skipped steps. Game part not
+compiled here; needs a Mac build and a rerun of `summon-owner` then `owner-table`. Tests: whole suite (offset 3000) 5985 ok, 0 failed.
+
+
 ## 2026-12-07 — three suite failures on main fixed (loadinggap, rejoinnote)
 
 Main at 004d334 failed 3 checks: `[loadinggap] #529.3` and two `[rejoinnote]` mid-transfer checks (PRs #591, #595 were written
