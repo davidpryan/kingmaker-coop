@@ -1,0 +1,190 @@
+run scenarios-20261207-041606 finished: 157 passed, 4 failed | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+
+Scenarios (one per run.txt step):
+  ok   party-ask: 46 passed, 0 failed
+  FAIL party-ask-save: 27 passed, 1 failed
+  FAIL party-ask-out: 26 passed, 1 failed
+  FAIL savebuff: 25 passed, 1 failed
+  FAIL solo-backup: 10 passed, 1 failed
+  ok   link-cut-fight: 23 passed, 0 failed
+
+Failed steps (4):
+  FAIL step 75 [party-ask-save:20]: retry 30 C party-ask-report answer-taken done-applied answer-refused=0 -> fail: answer-taken 0, wanted at least 1 (since party-ask-mark: host-took 0, host-refused 0, done-sent 0, answer-taken 0, answer-refu
+  FAIL step 109 [party-ask-out:19]: retry 30 C party-ask-report answer-refused -> fail: answer-refused 0, wanted at least 1 (since party-ask-mark: host-took 0, host-refused 0, done-sent 0, answer-taken 0, answer-refused 0, done-applied 0, sav
+  FAIL step 148 [savebuff:25]: retry 20 H ability-buffs spawned Sleep expect on -> fail: Kobold Sentinel has 0 buff(s) from Sleep here (try 10)
+  FAIL step 170 [solo-backup:11]: retry 90 C solo-report -> fail: no solo backup was made since the mark (notice: '') (try 40)
+
+Skipped steps (0), reasons:
+run scenarios-20261207-043628 finished: 114 passed, 2 failed | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+
+Scenarios (one per run.txt step):
+  FAIL reports: 26 passed, 1 failed
+  ok   itemstate: 11 passed, 0 failed
+  FAIL buffparams: 20 passed, 1 failed
+  ok   roundsave: 20 passed, 0 failed
+  ok   quest-deadline: 19 passed, 0 failed
+  ok   dialog-reward: 18 passed, 0 failed
+
+Failed steps (2):
+  FAIL step 21 [reports:18]: retry 90 C statehash-expect-same -> fail: player: round 1 player: 8 same; 1 differ: inventory [rechecked: 0 agree now, 1 still differ] first: party inventory: #shared.#ref:bp:b3f29faef0a82b941af04f08ceb47fa2.m_Par
+  FAIL step 68 [buffparams:16]: retry 20 H ability-buffs spawned Sleep expect on -> fail: Kobold Sentinel has 0 buff(s) from Sleep here (try 10)
+
+Skipped steps (0), reasons:
+run scenarios-20261207-044604 finished: 133 passed, 0 failed, 12 skipped | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+
+Scenarios (one per run.txt step):
+  ok   confusion-cast: 43 passed, 0 failed
+  ok   stealth: 32 passed, 0 failed
+  ok   party-ai-p2: 24 passed, 0 failed
+  ok   copy-scroll: 4 passed, 0 failed, 12 skipped (no companion like 'Octavia|Regongar' that fits 'scribe' (named like it: Octavia/Octavia_Companion none no-spells; Regongar/Regongar_Companion none no-spells))
+  ok   party-change: 30 passed, 0 failed
+
+Failed steps (0):
+
+Skipped steps (12), reasons:
+    11 not run: no companion like 'Octavia|Regongar' that fits 'scribe' (named like it: Octavia/Octavia_Companion none no-spell
+     1 skip: no companion like 'Octavia|Regongar' that fits 'scribe' (named like it: Octavia/Octavia_Companion none no-spells; 
+run scenarios-20261207-050931 finished: 79 passed, 5 failed, 4 skipped | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+
+Scenarios (one per run.txt step):
+  ok   book-event: 29 passed, 0 failed
+  FAIL cutscene: 29 passed, 5 failed, 4 skipped (no cutscene the host finished is still playing here (it ended by itself before the catch-up's wait))
+  ok   interchapter: 21 passed, 0 failed
+
+Failed steps (5):
+  FAIL step 49 [cutscene:7]: C cutscene-state none -> fail: not over yet; playing here: JhodTRC_Idle(21b95dfce161d01489009b99c1b09427), AkirosLeaving(f0ca2589fbbce7047b8be853e26c4874); lock False; mode Default; held none; catch-up off; bot's 
+  FAIL step 51 [cutscene:9]: retry 90 H cutscene-state none -> fail: not over yet; playing here: JhodTRC_Idle(21b95dfce161d01489009b99c1b09427), AkirosLeaving(f0ca2589fbbce7047b8be853e26c4874); lock False; mode Default; held none; catch-up of
+  FAIL step 59 [cutscene:17]: retry 90 H cutscene-state none -> fail: not over yet; playing here: JhodTRC_Idle(21b95dfce161d01489009b99c1b09427), AkirosLeaving(f0ca2589fbbce7047b8be853e26c4874); lock False; mode Default; held none; catch-up o
+  FAIL step 60 [cutscene:18]: retry 60 C cutscene-state none -> fail: not over yet; playing here: JhodTRC_Idle(21b95dfce161d01489009b99c1b09427), AkirosLeaving(f0ca2589fbbce7047b8be853e26c4874); lock False; mode Default; held none; catch-up o
+  FAIL step 68 [cutscene:26]: retry 90 H cutscene-state none -> fail: not over yet; playing here: JhodTRC_Idle(21b95dfce161d01489009b99c1b09427), AkirosLeaving(f0ca2589fbbce7047b8be853e26c4874); lock False; mode Default; held none; catch-up o
+
+Skipped steps (4), reasons:
+     3 not run: no cutscene the host finished is still playing here (it ended by itself before the catch-up's wait)
+     1 skip: no cutscene the host finished is still playing here (it ended by itself before the catch-up's wait)
+run soak-20261207-045239 finished: 136 passed, 0 failed, 8 skipped
+plan:  minutes=15 seed=1 radius=6
+ended: time is up (15 minutes)   (minutes=15.1 samples host=17 client=14)
+steps: 136 ok, 8 skipped (nothing to do there), 0 failed
+actions per kind:
+  check          ok    20  skipped    0  failed    0
+  handoff        ok     4  skipped    0  failed    0
+  loot.client    ok     6  skipped    4  failed    0
+  loot.host      ok     0  skipped    4  failed    0
+  pause.client   ok     8  skipped    0  failed    0
+  pause.host     ok    12  skipped    0  failed    0
+  rejoin         ok     2  skipped    0  failed    0
+  rest           ok     3  skipped    0  failed    0
+  save           ok     1  skipped    0  failed    0
+  setup          ok     4  skipped    0  failed    0
+  stash.client   ok    15  skipped    0  failed    0
+  stash.host     ok    12  skipped    0  failed    0
+  walk.client    ok    21  skipped    0  failed    0
+  walk.host      ok    28  skipped    0  failed    0
+host:
+  statechecks done=0 differing=0 rate first-half=0 second-half=0
+  repairs asked=0 applied=0 resyncs=0 saves-loaded=0
+  catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+  glides started=0 teleported=0 corrections moved=0 hp=0 buffs=0
+  guard trips=0
+  log exceptions=0 failures=0 unity-exceptions=0 (from the mod: 0)
+  rtt_ms max=309 avg=102
+  mem.gc_mb first=555 last=612 max=783 (one reading a minute, saw-tooth: growth is judged on mem.gc_floor_mb)
+  mem.gc_floor_mb first=555 last=608 max=712 slope_per_hour=36.8
+  mem.mono_mb first=555 last=612 max=783 slope_per_hour=-131.4
+  mem.unity_mb first=1114 last=1114 max=1121 slope_per_hour=-11.2
+  frame_ms first=167.9 last=132.7 worst=1000
+  mod_ms avg=9.375 first=0 last=11.898 worst_in_play=1706.5 (session.messages, at 13 min) worst_around_loads=480.2
+  collections total=30 per_min first=7 last=0
+  alloc_kb per sample first=0 last=3336 total=1185660 (heap growth while the mod ran, frames without a collection)
+  traffic sent_kb=12636 recv_kb=166 recording_kb=5773 log_lines=543
+  tables entries first=1199 last=1392 max=1394
+  loading_s=45 (frames outside a game, not in frame_ms)
+client:
+  statechecks done=139 differing=0 rate first-half=0 second-half=0
+  repairs asked=0 applied=0 resyncs=0 saves-loaded=3
+  catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+  glides started=9 teleported=0 corrections moved=1 hp=0 buffs=0
+  guard trips=0
+  log exceptions=0 failures=0 unity-exceptions=0 (from the mod: 0)
+  rtt_ms max=173 avg=59
+  mem.gc_mb first=678 last=698 max=778 (one reading a minute, saw-tooth: growth is judged on mem.gc_floor_mb)
+  mem.gc_floor_mb first=678 last=645 max=718 slope_per_hour=190.5
+  mem.mono_mb first=678 last=698 max=778 slope_per_hour=-142
+  mem.unity_mb first=1133 last=1126 max=1133 slope_per_hour=-7.6
+  frame_ms first=168.9 last=121.2 worst=1000
+  mod_ms avg=7.615 first=0 last=2.766 worst_in_play=2126.7 (session.messages, collector ran, at 11 min) worst_around_loads=1121.1
+  collections total=47 per_min first=15 last=0
+  alloc_kb per sample first=0 last=31112 total=1069660 (heap growth while the mod ran, frames without a collection)
+  traffic sent_kb=157 recv_kb=12425 recording_kb=5519 log_lines=388
+  tables entries first=1707 last=1786 max=1853
+  loading_s=65 (frames outside a game, not in frame_ms)
+notes (1): save ok: on 'Coop sync' (Coop sync from host.zks), area ThornRiverCamp, test save folder
+RED FLAGS (4)
+  host: mod avg above 2 ms/frame (9.37 ms)
+  host: worst in-play mod frame above 100 ms: 1706 ms (session.messages, at 13 min)
+  client: mod avg above 2 ms/frame (7.62 ms)
+  client: worst in-play mod frame above 100 ms: 2127 ms (session.messages, collector ran, at 11 min)
+run soak-20261207-053521 finished: 890 passed, 0 failed, 97 skipped
+plan:  minutes=90 seed=2 radius=6
+ended: time is up (90 minutes)   (minutes=90.1 samples host=91 client=87)
+steps: 890 ok, 97 skipped (nothing to do there), 0 failed
+actions per kind:
+  check          ok   152  skipped    0  failed    0
+  handoff        ok    18  skipped    0  failed    0
+  loot.client    ok    43  skipped   43  failed    0
+  loot.host      ok     0  skipped   54  failed    0
+  pause.client   ok    68  skipped    0  failed    0
+  pause.host     ok    72  skipped    0  failed    0
+  rejoin         ok    24  skipped    0  failed    0
+  rest           ok    15  skipped    0  failed    0
+  save           ok    19  skipped    0  failed    0
+  setup          ok     4  skipped    0  failed    0
+  stash.client   ok   129  skipped    0  failed    0
+  stash.host     ok    72  skipped    0  failed    0
+  walk.client    ok   139  skipped    0  failed    0
+  walk.host      ok   135  skipped    0  failed    0
+host:
+  statechecks done=0 differing=0 rate first-half=0 second-half=0
+  repairs asked=0 applied=0 resyncs=0 saves-loaded=0
+  catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+  glides started=0 teleported=0 corrections moved=0 hp=0 buffs=0
+  guard trips=0
+  log exceptions=0 failures=0 unity-exceptions=0 (from the mod: 0)
+  rtt_ms max=219 avg=37
+  mem.gc_mb first=637 last=700 max=971 (one reading a minute, saw-tooth: growth is judged on mem.gc_floor_mb)
+  mem.gc_floor_mb first=582 last=627 max=895 slope_per_hour=24
+  mem.mono_mb first=637 last=700 max=971 slope_per_hour=17.2
+  mem.unity_mb first=1117 last=1114 max=1120 slope_per_hour=-0.9
+  frame_ms first=142.1 last=135.1 worst=1000
+  mod_ms avg=9.344 first=9.521 last=11.766 worst_in_play=3965.6 (bridge.statehash, at 84 min) worst_around_loads=1249.1
+  collections total=212 per_min first=4.7 last=1.7
+  alloc_kb per sample first=38244 last=102091 total=6502344 (heap growth while the mod ran, frames without a collection)
+  traffic sent_kb=67582 recv_kb=1039 recording_kb=24774 log_lines=3263
+  tables entries first=1242 last=1641 max=1658
+  loading_s=336 (frames outside a game, not in frame_ms)
+client:
+  statechecks done=920 differing=0 rate first-half=0 second-half=0
+  repairs asked=0 applied=0 resyncs=0 saves-loaded=10
+  catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+  glides started=48 teleported=0 corrections moved=0 hp=0 buffs=0
+  guard trips=0
+  log exceptions=0 failures=0 unity-exceptions=0 (from the mod: 0)
+  rtt_ms max=264 avg=28
+  mem.gc_mb first=727 last=862 max=1111 (one reading a minute, saw-tooth: growth is judged on mem.gc_floor_mb)
+  mem.gc_floor_mb first=669 last=774 max=1068 slope_per_hour=60.3
+  mem.mono_mb first=727 last=862 max=1111 slope_per_hour=62.8
+  mem.unity_mb first=1127 last=1134 max=1136 slope_per_hour=1.3
+  frame_ms first=138.5 last=137.5 worst=1000
+  mod_ms avg=6.087 first=4.27 last=5.566 worst_in_play=2281.6 (bridge.statehash, collector ran, at 9 min) worst_around_loads=958.6
+  collections total=159 per_min first=3.7 last=1.9
+  alloc_kb per sample first=43043 last=72691 total=5856252 (heap growth while the mod ran, frames without a collection)
+  traffic sent_kb=1030 recv_kb=67291 recording_kb=22392 log_lines=2439
+  tables entries first=1595 last=1686 max=1727
+  loading_s=206 (frames outside a game, not in frame_ms)
+notes (1): save ok: on 'Coop sync 2' (Coop sync from host.zks), area ThornRiverCamp, test save folder
+RED FLAGS (5)
+  host: mod avg above 2 ms/frame (9.34 ms)
+  host: worst in-play mod frame above 100 ms: 3966 ms (bridge.statehash, at 84 min)
+  client: the heap's floor grew 669 -> 774 MB (60 MB/hour; lowest reading of each minute)
+  client: mod avg above 2 ms/frame (6.09 ms)
+  client: worst in-play mod frame above 100 ms: 2282 ms (bridge.statehash, collector ran, at 9 min)
