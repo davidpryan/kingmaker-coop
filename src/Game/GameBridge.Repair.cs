@@ -517,6 +517,7 @@ namespace KingmakerCoop
                 if (next > (int)QuestNextOrderField.GetValue(q)) QuestNextOrderField.SetValue(q, next);
             }
             foreach (var q in toClear) { names.Add(q.Blueprint.name + " " + q.State + "->None"); QuestStateField.SetValue(q, Kingmaker.AreaLogic.QuestSystem.QuestState.None); }
+            JournalRefreshNote(names.Count);   // #547: an open journal is redrawn
             Log("Co-op: quests corrected in place to the host's (" + names.Count + " changes, no rewards or actions run): " + string.Join("; ", names.Take(12).ToArray()) + (names.Count > 12 ? "; ..." : ""));
             return null;
         }

@@ -312,6 +312,7 @@ namespace KingmakerCoop
             try { BotspawnTick(); } catch (Exception) { }   // test bot only (#179): nothing unless the bot spawned a unit
             try { LootTick(dt); } catch (Exception ex) { LootSay("tick", "loot list watcher failed: " + ex.Message); } Framecost.Lap(FcLoot, ref _fc);
             try { LootwinTick(dt); } catch (Exception ex) { LootwinSay("tick", "loot bag and loot window watcher failed: " + ex.Message); } Framecost.Lap(FcLootwin, ref _fc);
+            try { JournalRefreshTick(); } catch (Exception ex) { Once("journal-tick", "Co-op: journal refresh failed: " + ex.Message); }   // #547
             try { ItemstateTick(dt); } catch (Exception ex) { Once("itemstate-tick", "Co-op: item state watcher failed: " + ex.Message); } Framecost.Lap(FcItemstate, ref _fc);
             try { StatehashTick(dt, session); } catch (Exception ex) { Once("statehash-tick", "Co-op: state hash failed (report only, nothing changed): " + ex.Message); } Framecost.Lap(FcStatehash, ref _fc);
 #endif
@@ -441,6 +442,7 @@ namespace KingmakerCoop
             d["info.kingdom.day"] = kingdom == null ? "" : kingdom.CurrentDay.ToString();   // shown in the report, never forces a load
             StashDigestKeys(d);
             PartsDigestKeys(d);   // areapart: the part this copy's lights are for (not a story key)
+            InfluenceDigestKeys(d);   // info.companions.influence: report only (#548)
             ItemstateDigestKeys(d);   // items.state: charges, identified, non-removable per item (not a story key)
             CastcheckDigestKeys(d);   // info.party.<who>.res/slots/known: report only (thread "castcheck", #89)
             CombatcheckDigestKeys(d);   // info.areas, info.party.<who>.bufft/buffc/stealth: report only (thread "combatcheck", #368, #324, #216)
@@ -3047,6 +3049,8 @@ namespace KingmakerCoop
             { string botmerc = BotMercAction(w, session); if (botmerc != null) return botmerc; }   // #312: merc-turn, merc-fill, merc-state   // part "botparty" (#354 A: companions, party, xp, mercenary trace)
             { string storyfix = BotStoryfix(w, session); if (storyfix != null) return storyfix; }   // part "storyfix": story-break, storyfix-print, storyfix-done
             { string lootwin = BotLootwin(w); if (lootwin != null) return lootwin; }
+            { string journal = BotJournal(w); if (journal != null) return journal; }   // #547
+            { string influence = BotInfluence(w); if (influence != null) return influence; }   // #548
             { string itemstate = BotItemstate(w); if (itemstate != null) return itemstate; }
             { string statehash = BotStatehash(w, session); if (statehash != null) return statehash; }
             { string botscene = BotsceneAction(w, session); if (botscene != null) return botscene; }   // thread "botscene" (#307, #314)

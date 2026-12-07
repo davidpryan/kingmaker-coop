@@ -1,0 +1,13 @@
+# Scenario: influence-check - companion influence is listed on both copies and the two lists are compared (switch "influencecheck", #548).
+# features: influencecheck
+# Needs: any save with a companion in the party. Changes nothing (report only).
+# Never run in the game (written 2026-12-07). Where the game keeps influence is a guess: the first step prints what the first look found
+#   ("N member(s), M flag(s) named like influence"); with 0 and 0 the key is empty and nothing is compared (the report says so, not a failure).
+# Passing: every step PASS. The joined copy's influence-print ends without "differs from the host's" (a difference is a finding, file an issue).
+H feature influencecheck on
+C feature influencecheck on
+H influence-print
+C influence-print
+wait 15
+C influence-print
+expect-instep 30

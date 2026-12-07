@@ -3,6 +3,24 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — three small sync holes: item enchantments (#546), journal redraw (#547), companion influence report (#548)
+
+Each its own commit, rule in a game-free file with tests, thin game part, opt-in switch, scenario. **None of it ran in the game, and the
+game parts were not compiled** (the cloud has no game libraries): build with `tools/build-mcs.sh` on the Mac first and fix what the compiler says.
+- `itemenchant` (#546, `src/Itemenchant.cs`): enchantments beyond the blueprint's travel as `en=guid+guid` in the item state; the joined copy adds
+  the ones it lacks, never removes (a buff's may be one). `ItemEntity.AddEnchantment`, `ItemEnchantment.IsTemporary`, the enchantment blueprint
+  lookup are guesses found by name through reflection (soft, so not in the hook list yet: after a run shows them right, make them direct calls and run
+  `tools/regen.sh`). Scenario `item-enchant`.
+- `journalrefresh` (#547, `src/Journalrefresh.cs`): after `RepairQuests`, an open journal is told to redraw once (IFullScreenUIHandler with
+  "Journal", a guess). Scenario `journal-refresh` (bot actions `journal-break`, `journalrefresh-stats`).
+- `influencecheck` (#548, `src/Influencecheck.cs`): digest key `info.companions.influence`, report only; where the figure lives is unknown, so the
+  first look logs what it found by name (members and flags named like influence). Scenario `influence-check`. Repair only after a run shows a difference.
+- BlackboxTest: its byte counts no longer cross a segment header (the header holds the switch list and grows with each switch).
+- Also written: `docs/research/installer-nonwindows.md` (research items for macOS, Linux, Proton, Steam Deck; the Windows installer is skipped on purpose).
+Tests: whole suite (offset 6000) after the last code commit: see the commit line of the pull request. `questclock`'s "opt-in, on by default" check fails
+in some orders (it also does with main alone in `Hookcheck Questclock`); the FeatureSwitches.Load fix in another thread should cure it.
+Run line for the owner: `scenarios: item-enchant, journal-refresh, influence-check`. Not done: the 0.9.5 cut (waits for a passing game run); player 2 keeping the backup save is not part of this change.
+
 ## 2026-12-07 — opt-in switches really default on (follow-up to #523)
 
 #523 made every opt-in start on (`O()` sets `On = true`), but `FeatureSwitches.Load` still turned every opt-in off

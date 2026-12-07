@@ -1,0 +1,22 @@
+# Scenario: item-enchant - an enchantment added to an item on the host reaches the joined copy (switch "itemenchant", #546).
+# features: itemenchant, itemstate
+# Needs: a save whose party inventory has an item named like "Dagger" (change the name part in the lines below to one it has) and an
+#   item named like "Sword" whose blueprint carries an enchantment to borrow; the first step SKIPs with the reason when it finds none.
+#   CHANGES the first "Dagger" on the host: it gets the borrowed enchantment (a test copy only).
+#   Never run in the game (written 2026-12-07). The game calls that add the enchantment and tell a temporary one apart are guesses (NOTES).
+# Passing: every step PASS, or one SKIP and the rest not run. The host's first Dagger has 1 extra enchantment after "itemstate-enchant-add",
+#   the joined copy's first Dagger has 1 too (itemstate-expect-enchants) and its items.state equals the host's last list (itemstate-expect-same).
+H feature itemstate on
+C feature itemstate on
+H feature itemenchant on
+C feature itemenchant on
+H itemstate-enchants Dagger
+C itemstate-enchants Dagger
+H itemstate-enchant-add Dagger Sword
+wait 4
+retry 20 H itemstate-expect-enchants Dagger 1
+retry 20 C itemstate-expect-enchants Dagger 1
+retry 20 C itemstate-expect-same
+H itemstate-stats
+C itemstate-stats
+expect-instep 30

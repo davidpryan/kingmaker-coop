@@ -116,8 +116,79 @@ namespace KingmakerCoop
             if (item.Blueprint.IdentifyDC > 0 && item.IsIdentified) parts.Add("id=1");
             bool nonRemovable = eq != null && eq.IsNonRemovable;
             if (item.IsNonRemovable != nonRemovable) parts.Add("nr=" + (item.IsNonRemovable ? "1" : "0"));
+            if (FeatureSwitches.On(FeatureSwitches.ItemEnchant)) { string en = Itemenchant.Part(ItemstateExtraEnchants(item)); if (en != "") parts.Add(en); }   // #546
             return string.Join(";", parts.ToArray());
         }
+
+        // ---- #546: enchantments that are not the blueprint's own ride in the item's state text ("en=guid+guid").
+        // GUESSED (no game run yet): that ItemEnchantment has a bool IsTemporary (looked up by name; when it is missing every
+        // extra enchantment counts as permanent), and that ItemEntity.AddEnchantment(blueprint, context[, duration]) adds one
+        // (looked up by name and called through reflection, so a wrong guess logs a line instead of breaking the build).
+        // The three lookups are soft on purpose (found by scanning members by name, not by a literal lookup): a wrong guess logs a line and
+        // the copy goes on as before. Once a game run shows them right, they can become direct calls and enter the hook list.
+        static readonly System.Reflection.PropertyInfo EnchantTempProp = FindProperty(typeof(Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantment), "IsTemporary");
+        static readonly System.Reflection.PropertyInfo EnchantBlueprintProp = FindProperty(typeof(Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantment), "Blueprint");
+        static readonly System.Reflection.MethodInfo ItemAddEnchantMethod = FindMethod(typeof(ItemEntity), "AddEnchantment", 2, 3, false);
+        static readonly System.Reflection.MethodInfo TryGetBlueprintMethod = FindMethod(typeof(ResourcesLibrary), "TryGetBlueprint", 1, 1, true);
+        static System.Reflection.PropertyInfo FindProperty(Type type, string name)
+        {
+            foreach (var p in type.GetProperties()) if (p.Name == name) return p;
+            return null;
+        }
+        static System.Reflection.MethodInfo FindMethod(Type type, string name, int minParams, int maxParams, bool generic)
+        {
+            foreach (var m in type.GetMethods())
+            {
+                if (m.Name != name || m.IsGenericMethodDefinition != generic) continue;
+                int n = m.GetParameters().Length;
+                if (n >= minParams && n <= maxParams) return m;
+            }
+            return null;
+        }
+
+        /// <summary>The guids of this item's permanent enchantments that its blueprint does not have (what a vendor, a script or a spell-less crafting added).</summary>
+        static List<string> ItemstateExtraEnchants(ItemEntity item)
+        {
+            List<string> list = null;
+            foreach (var e in item.Enchantments)
+            {
+                if (e == null || e.Blueprint == null || item.Blueprint.Enchantments.Contains(e.Blueprint)) continue;
+                if (EnchantTempProp != null && EnchantTempProp.PropertyType == typeof(bool) && (bool)EnchantTempProp.GetValue(e, null)) continue;
+                (list ?? (list = new List<string>())).Add(CtEnchantGuid(e));
+            }
+            return list ?? new List<string>();
+        }
+
+        /// <summary>Client: add the host's enchantments this item lacks (the plan is Itemenchant.Plan); the ones only here are listed, never removed.</summary>
+        bool ItemstateSetEnchants(ItemEntity item, List<string> want, string key)
+        {
+            List<string> add, extra;
+            Itemenchant.Plan(ItemstateExtraEnchants(item), want, out add, out extra);
+            if (add.Count == 0 && extra.Count == 0) return false;
+            var added = new List<string>(); var failed = new List<string>();
+            foreach (string guid in add)
+            {
+                try
+                {
+                    if (ItemAddEnchantMethod == null) { failed.Add(guid); continue; }
+                    object bp = null;
+                    if (TryGetBlueprintMethod != null && EnchantBlueprintProp != null)
+                        bp = TryGetBlueprintMethod.MakeGenericMethod(EnchantBlueprintProp.PropertyType).Invoke(null, new object[] { guid });
+                    if (bp == null) { failed.Add(guid); continue; }   // this game has no such blueprint (DLC)
+                    var args = new object[ItemAddEnchantMethod.GetParameters().Length];
+                    args[0] = bp;
+                    if (!Guard.Allow("itemenchant.add", guid)) { failed.Add(guid); continue; }
+                    ItemAddEnchantMethod.Invoke(item, args);
+                    added.Add(guid);
+                }
+                catch (Exception ex) { failed.Add(guid); ItemstateSay("enchant-failed-" + key, "could not add an enchantment to " + item.Blueprint.name + ": " + ex.Message); }
+            }
+            ItemstateEnchantsAdded += added.Count;
+            if (failed.Count > 0 && ItemAddEnchantMethod == null) ItemstateSay("enchant-nomethod", "ItemEntity.AddEnchantment was not found (game version?): item enchantments are not copied (#546)");
+            if (added.Count > 0 || failed.Count > 0 || extra.Count > 0) ItemstateSay("enchant-" + key, Itemenchant.Say(item.Blueprint.name, added, extra, failed));
+            return added.Count > 0;
+        }
+        int ItemstateEnchantsAdded;
 
         /// <summary>True when the item has no state a fresh copy would lack (what ItemstateOf == "" says), without making a string.</summary>
         static bool ItemstateIsDefault(ItemEntity item)
@@ -126,7 +197,8 @@ namespace KingmakerCoop
             if (eq != null && eq.GainAbility && eq.SpendCharges && item.Charges != eq.Charges) return false;
             if (item.Blueprint.IdentifyDC > 0 && item.IsIdentified) return false;
             bool nonRemovable = eq != null && eq.IsNonRemovable;
-            return item.IsNonRemovable == nonRemovable;
+            if (item.IsNonRemovable != nonRemovable) return false;
+            return !FeatureSwitches.On(FeatureSwitches.ItemEnchant) || ItemstateExtraEnchants(item).Count == 0;   // #546
         }
 
         /// <summary>
@@ -500,6 +572,7 @@ namespace KingmakerCoop
                 else if (part == "id=1") identified = true;
                 else if (part.StartsWith("nr=", StringComparison.Ordinal)) nonRemovable = part == "nr=1";
             }
+            List<string> wantEnchants = FeatureSwitches.On(FeatureSwitches.ItemEnchant) ? Itemenchant.Parse(state) : null;
             var eq = item.Blueprint as BlueprintItemEquipment;
             var notes = new List<string>();
             try
@@ -516,6 +589,7 @@ namespace KingmakerCoop
                 }
                 bool nr = nonRemovable ?? (eq != null && eq.IsNonRemovable);
                 if (item.IsNonRemovable != nr) { notes.Add("non-removable " + (nr ? "on" : "off")); item.IsNonRemovable = nr; }
+                if (wantEnchants != null && ItemstateSetEnchants(item, wantEnchants, key)) notes.Add("enchantments");   // #546
             }
             catch (Exception ex) { ItemstateSay("set-failed-" + key, "could not set the state of " + item.Blueprint.name + ": " + ex.Message); return false; }
             if (notes.Count == 0) return false;
@@ -562,7 +636,7 @@ namespace KingmakerCoop
             ItemstateDigestKeys(d);
             string here = d["items.state"];
             string stats = "lists sent " + ItemstateListsSent + ", applied " + ItemstateListsApplied + ", items changed " + ItemstateChanges + ", not placed " + ItemstateNotPlaced
-                + ", held " + _itemstateHold.Count + ", items.state here " + here + (Session != null && Session.Mode == SessionMode.Client ? ", host's list " + (_itemstateHost == null ? "(none yet)" : _itemstateHostHash) : "");
+                + ", held " + _itemstateHold.Count + ", enchantments added " + ItemstateEnchantsAdded + ", items.state here " + here + (Session != null && Session.Mode == SessionMode.Client ? ", host's list " + (_itemstateHost == null ? "(none yet)" : _itemstateHostHash) : "");
             if (w[0] == "itemstate-stats") return "ok: " + stats;
             if (w[0] == "itemstate-expect-same")
             {
@@ -585,6 +659,29 @@ namespace KingmakerCoop
                 }
                 if (w[0] == "itemstate-expect-charges") return "fail: itemstate-expect-charges <name part> <N>";
                 return "ok: " + list;
+            }
+            if ((w[0] == "itemstate-enchants" || w[0] == "itemstate-expect-enchants" || w[0] == "itemstate-enchant-add") && w.Length > 1)
+            {
+                var items = Game.Instance.Player.Inventory.Items.Where(i => i != null && i.Blueprint != null && i.Blueprint.name.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0)
+                    .OrderBy(i => i.Blueprint.name, StringComparer.Ordinal).ThenBy(i => i.InventorySlotIndex).ToList();
+                if (items.Count == 0) return "skip: no item named like '" + w[1] + "' in the party inventory";
+                if (!FeatureSwitches.On(FeatureSwitches.ItemEnchant)) return "skip: switch itemenchant is off here";
+                string listed = string.Join(", ", items.Take(6).Select(i => i.Blueprint.name + "=[" + string.Join("+", ItemstateExtraEnchants(i).ToArray()) + "]").ToArray());
+                int n;
+                if (w[0] == "itemstate-expect-enchants" && w.Length > 2 && int.TryParse(w[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out n))
+                    return (ItemstateExtraEnchants(items[0]).Count == n ? "ok: " : "fail: expected " + n + " extra enchantments on the first; ") + listed + "; added here " + ItemstateEnchantsAdded;
+                if (w[0] == "itemstate-enchant-add" && w.Length > 2)
+                {
+                    // Host test helper: give the first item named w[1] the first enchantment (of its blueprint) of the first item named w[2].
+                    var src = Game.Instance.Player.Inventory.Items.FirstOrDefault(i => i != null && i.Blueprint != null && i.Blueprint.name.IndexOf(w[2], StringComparison.OrdinalIgnoreCase) >= 0 && i.Blueprint.Enchantments.Any());
+                    if (src == null) return "skip: no item named like '" + w[2] + "' with an enchantment to borrow";
+                    string borrowed = src.Blueprint.Enchantments.First().AssetGuid;
+                    var have = ItemstateExtraEnchants(items[0]);
+                    if (have.Contains(borrowed)) return "ok: already there; " + listed;
+                    if (!ItemstateSetEnchants(items[0], have.Concat(new[] { borrowed }).ToList(), "bot")) return "fail: could not add " + borrowed + " (see the log); " + listed;
+                    return "ok: added " + borrowed + " to " + items[0].Blueprint.name + "; " + listed;
+                }
+                return "ok: " + listed;
             }
             return "fail: unknown action '" + w[0] + "'";
         }
