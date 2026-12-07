@@ -23,8 +23,8 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | [Party, level-up, companions](#party-level-up-companions) | 8 | 0 | 5 |
 | [Spells, abilities, buffs, area effects](#spells-abilities-buffs-area-effects) | 32 | 10 | 9 |
 | [Rules: attacks, damage, checks, stealth](#rules-attacks-damage-checks-stealth) | 12 | 31 | 1 |
-| [Units: orders, life, AI, conditions](#units-orders-life-ai-conditions) | 27 | 0 | 5 |
-| [Map objects and traps](#map-objects-and-traps) | 1 | 0 | 2 |
+| [Units: orders, life, AI, conditions](#units-orders-life-ai-conditions) | 29 | 0 | 7 |
+| [Map objects and traps](#map-objects-and-traps) | 1 | 0 | 3 |
 | [UI, pause, game modes, logs](#ui-pause-game-modes-logs) | 7 | 0 | 3 |
 | [Platform (Steam, Unity Mod Manager)](#platform-steam-unity-mod-manager) | 0 | 0 | 1 |
 
@@ -376,6 +376,8 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | hook | core | `UnitCommands::Run(UnitCommand, Boolean, Boolean)` | unit orders, inner | RunPrefix |
 | hook | core | `InteractionComponent::Interact(UnitEntityData)` | map-object use (a client would pick locks, disarm traps and search on its own) | LocalInteractPrefix |
 | hook | hostlists | `InteractionSkillCheck::OnInteract(UnitEntityData)` | host lists: skill-check objects (a joined copy would not hear what the host's object did) | HostlistSkillCheckPostfix |
+| hook | zonehost | `ScriptZone::AddUnit(UnitEntityData)` | script zone entered (each copy will decide from its own positions) | ZoneAddPrefix |
+| hook | zonehost | `ScriptZone::RemoveUnit(UnitEntityData)` | script zone left (each copy will decide from its own positions) | ZoneRemovePrefix |
 | hook | hostlists | `TrapObjectView::Interact(UnitEntityData)` | host lists: traps disarmed | HostlistDisarmPrefix / HostlistDisarmPostfix |
 | hook | core | `TrapObjectView::TriggerTrap(UnitEntityData)` | trap trigger (a client's traps would go off on their own) | LocalTriggerTrapPrefix |
 | hook | hostlists | `TrapObjectView::TriggerTrap(UnitEntityData)` | host lists: traps going off | HostlistTrapPostfix |
@@ -386,6 +388,8 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | lookup | core | `StealthSwitchButton::SetStealthEnabled(UnitEntityData, Boolean)` | StealthSetter |  |
 | lookup | core | `UnitPartInteractions::m_Interactions` | InteractionsField |  |
 | lookup | core | `UnitDescriptor::Get()` | ImportableCompanionGet |  |
+| lookup | zonehost | `ScriptZone::AddUnit(UnitEntityData)` | _zoneAdd |  |
+| lookup | zonehost | `ScriptZone::RemoveUnit(UnitEntityData)` | _zoneRemove |  |
 | lookup | traps | `TrapObjectView::TriggerTrap(UnitEntityData)` | TriggerTrapMethod |  |
 
 ## Map objects and traps
@@ -395,6 +399,7 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | hook | orderorigin | `InteractiveObjectOvertipController::OnClick()` | order origin: map object click | OrderoriginClickPrefix / OrderoriginClickPostfix |
 | lookup | core | `HiddenComponent::SetHidden(Boolean)` | SetHiddenMethod |  |
 | lookup | core | `InteractionComponent::m_Restrictions` | RestrictionsField |  |
+| lookup | zonehost | `ScriptZone::m_Inside` | _zoneInside |  |
 
 ## UI, pause, game modes, logs
 

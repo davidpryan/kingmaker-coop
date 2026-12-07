@@ -7,7 +7,7 @@ default, `O(...)` entries are the former opt-ins: also on by default since 2026-
 ran in the game), but safe mode and `OptIn` still treat them separately. "both copies" = `.MustMatch()` (join is refused when they differ).
 "where" says which copy the switch acts on. Which hooks a switch owns: `docs/generated/game-members.md`.
 
-135 switches: 84 plain, 51 former opt-in (all on by default now), 17 must match on both copies.
+136 switches: 84 plain, 52 former opt-in (all on by default now), 18 must match on both copies.
 
 | switch | opt-in | both copies | where | title | what it does |
 |---|---|---|---|---|---|
@@ -114,6 +114,7 @@ ran in the game), but safe mode and `OptIn` still treat them separately. "both c
 | `scriptunits` | yes |  | both | Units from scripts get the host's ids | the host names the units its level scripts make (reinforcement waves, spawned and summoned story characters); your copy pairs each with the one its own script made, makes the ones it did not make under the host's ids, and hides a twin its script made later; switch it on on both copies; off: such... |
 | `scripttravel` | yes |  | client | Story travel waits for the host | when a conversation, cutscene or trigger takes the party to another area (a story teleport, the kingdom, leaving the capital, the dungeon), your copy does not load that area by itself but waits for the host's save from its loading screen, so you see one loading screen instead of two; teleports in... |
 | `healthtrig` | yes |  | client | Health and damage triggers from the host | when a health or damage trigger fires on the host (a boss below half health calls a second wave, plays a cutscene or turns; a breakable wall gives way), your copy runs the same trigger's actions once, as the game does on the host (your copy never sees these triggers fire itself, because the host... |
+| `zonehost` | yes | yes | both | Script zones from the host | whether a character walks into or out of a script zone (the invisible areas that start a cutscene, a fight, a spawn or a bark when someone steps in) is decided by the host's game alone: your copy runs no zone of its own and runs the host's enters and exits, in order, once each, with the same acti... |
 | `roundsavehost` | yes |  | client | Host rolls per-round saves | your copy rolls no save of its own for conditions that end on a save each round (Hold Person) or kill on a failed one; the host's result reaches you with its corrections, so a held unit stays held on your screen until the host's save frees it; off: your copy rolls its own each round against the w... |
 | `savebuffhost` | yes |  | client | Host decides buffs from saving throws | when a spell, an area's round or an on-hit effect gives or takes a condition by a saving throw (Sleep, Color Spray, Glitterdust, Web) your copy does not apply the result of its own dice: the buff comes from the host's game with its corrections a moment later, so a unit is never asleep on your scr... |
 | `questclock` | yes |  | client | Quest deadlines from the host | your copy runs no quest deadlines of its own (an objective failing when its days run out, a timed story trigger): the host's copy runs them, its quest states are copied in place and the rest comes with its save; off: each copy runs its own deadlines on its own clock (one can fail on your copy onl... |

@@ -3,6 +3,18 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — script zones decided by the host (switch "zonehost", game data scan risk #1)
+
+The scan's top gap: ~3,200 script zones, each copy deciding enters and exits from its own positions. Read in the 2.1.7b IL
+(NOTES 2026-12-07): every enter/exit is `ScriptZone.AddUnit`/`RemoveUnit` (inside set, Enter/ExitActions, UnityEvents,
+`IScriptZoneHandler`, once-only switch-off). New `src/Zonesync.cs` (game-free: wire, skip rule, `ZoneFollower` queue
+with per-zone-and-unit order, 5 s wait for a missing zone or unit, drift watch) and `GameBridge.Zonesync.cs`: the host
+sends each AddUnit/RemoveUnit on the decision channel (domain "zone") and its inside sets on the record stream (type
+"zone", 1/s); a joined copy skips its own and runs the host's through the game's own methods; a difference that lasts 3 s
+is fixed in the set only. Switch `zonehost` opt-in (on), both copies, must match. Scenario `zone-edge` (bot actions
+zone-state/list/pick/walk/inside). Built in the cloud with `tools/build-mcs.sh` against the owner's 2.1.7b libraries
+(copied from the Mac, not committed): compiled, `coretypes: ok`. Whole suite 6030 ok, 0 failed. Never run in the game.
+
 ## 2026-12-07 — per-load heap probe (switch "loadprobe", off by default) for the next soak
 
 Run D left one hypothesis: the joined copy's live heap rose about 25 MB/hour while it loaded 10 saves and the host none. New `src/Heapprobe.cs`
