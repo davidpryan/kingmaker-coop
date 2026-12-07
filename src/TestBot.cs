@@ -662,6 +662,7 @@ namespace KingmakerCoop
                 string owner = OwnerOfSlot(slot) == Session.HostId ? "H" : "C";
                 string scope = ScenarioOf(_step) + "|";
                 _vars[scope + w[1]] = index.ToString(); _vars[scope + w[1] + ".owner"] = owner;
+                _vars[scope + w[1] + ".name"] = slot.Name;   // run B: {name.name} still finds a member moved to the reserve (its index is gone)
                 return "ok: {" + w[1] + "} = " + index + " (" + slot.Name + ", controlled by " + _session.PlayerName(OwnerOfSlot(slot)) + ", " + owner + ")";
             }
             if (w[0] == "handoff") { _session.RequestHandoff("the test asked for it"); return "ok: save requested"; }

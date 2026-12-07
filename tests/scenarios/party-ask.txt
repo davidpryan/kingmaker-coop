@@ -47,12 +47,11 @@ expect-same party 3
 wait 3
 H party-ask-mark
 C party-ask-mark
-# #495: after the taken pick the newcomer is in the reserve, so its party index is gone: the host changes another member.
-# Run A on 0.9.4: "2|1" picked Tartuccio and the game refused the confirm (GUESSED: he is required at that point), so
-# nothing was sent. Linzi first, never the main character; "party-screen go" now fails when the screen stays open.
-H pick other Linzi|any owned H not-main
+# #495: after the taken pick the newcomer is in the reserve, so its party index is gone. Run A (Tartuccio) and run B
+# (Linzi) on 0.9.4: the game refused every confirm that took a member out of this party of three. The host brings the
+# newcomer back from the reserve instead, by name ({newcomer.name}); the party grows to four.
 H party-screen open
-H party-screen toggle {other}
+H party-screen toggle {newcomer.name}
 H party-screen go
 retry 15 C party-ask-report done-applied save-asks=0
 retry 15 H party-ask-report done-sent host-took=0 host-refused=0 save-asks=0

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 
 namespace KingmakerCoop
@@ -61,6 +62,25 @@ namespace KingmakerCoop
         public static long StartTicksFor(long nowTicks, int autoFailDays, double seconds)
         {
             return nowTicks + (long)(seconds * TimeSpan.TicksPerSecond) - autoFailDays * TimeSpan.TicksPerDay;
+        }
+
+        /// <summary>
+        /// Bot "objective-start [part|any]" (run B on 0.9.4: quest-deadline skipped, no started objective with a deadline
+        /// on the test save). Which objective blueprint to start: one with a deadline (days &gt; 0) that the quest book does
+        /// not hold yet, whose name contains <paramref name="wanted"/> (letters compared case-blind; "any" or empty: all),
+        /// the first by ordinal name so every run picks the same. -1 when none fits.
+        /// </summary>
+        public static int PickToStart(IList<string> names, IList<int> days, IList<bool> inBook, string wanted)
+        {
+            string part = string.IsNullOrEmpty(wanted) || wanted == "any" ? null : wanted.ToLowerInvariant();
+            int pick = -1;
+            for (int i = 0; names != null && i < names.Count; i++)
+            {
+                if (names[i] == null || days[i] <= 0 || inBook[i]) continue;
+                if (part != null && names[i].ToLowerInvariant().IndexOf(part, StringComparison.Ordinal) < 0) continue;
+                if (pick < 0 || string.CompareOrdinal(names[i], names[pick]) < 0) pick = i;
+            }
+            return pick;
         }
 
         /// <summary>"objective-deadline &lt;seconds&gt;": 1 to 3600. Null when fine, else a "fail: ..." answer.</summary>
