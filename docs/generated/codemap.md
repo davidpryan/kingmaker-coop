@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-240 files, 77276 lines in `src/`.
+242 files, 77582 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -66,7 +66,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Localrefuse.cs` | 311 | `tests/LocalrefuseTest.cs` | `src/Game/GameBridge.Localrefuse.cs` | Thread "localrefuse" (issue #38): refusals made on a joined player's own copy (own load, party screen, respec, dismiss, drop, stealth, kingdom, orders for another player's characters, a refused level-up) are shown on screen. |
 | `src/Logfile.cs` | 435 | `tests/LogfileTest.cs` | `src/Game/GameBridge.Logfile.cs` | Thread "logfile" (issue #153): the mod's own log through one writer that stays open, instead of opening and closing the file for every line. Game-free (tests/LogfileTest.cs). |
 | `src/Lootbook.cs` | 68 | `tests/LootbookTest.cs` |  | The host's book of client pick-ups for the test bot (issue #190). Free of game types. A take is "short" when the host found fewer items in its loot than the client took. |
-| `src/Main.cs` | 3018 |  |  | Issue #6 (report only): one-shot generators a keyed state swap could cover. Real parameter names checked: AddLoot.OnEntityCreated(UnitEntityData entity) public; |
+| `src/Main.cs` | 3020 |  |  | Issue #6 (report only): one-shot generators a keyed state swap could cover. Real parameter names checked: AddLoot.OnEntityCreated(UnitEntityData entity) public; |
 | `src/Mapkey.cs` | 53 | `tests/MapkeyTest.cs` | `src/Game/GameBridge.Mapkey.cs` | Thread "mapkey" (issue #214), free of game types: the state check's world-map value, story.map. |
 | `src/Maptravel.cs` | 230 | `tests/MaptravelTest.cs` | `src/Game/GameBridge.Maptravel.cs` | Thread "maptravel" (issue #149): travel on the world map is the host's, and a joined player saw nothing of it. |
 | `src/Mercask.cs` | 231 | `tests/MercaskTest.cs` | `src/Game/GameBridge.Mercask.cs` | Issue #312, switch "mercask" (opt-in, both copies): a joined player makes a mercenary of their own. |
@@ -96,10 +96,11 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Saveroom.cs` | 85 | `tests/SaveroomTest.cs` |  | Issue #398: room on the disk for saves, and whether a save file was written whole. Game-free. A co-op save is tens of MB and the mod adds one at every area change and join. |
 | `src/Scenepick.cs` | 375 | `tests/ScenepickTest.cs` |  | Story-scene shortcuts for the test bot (issues #307, #314; area D of #354). Game-free part: which cutscene the bot may play out of its story place, which book event or chapter screen it may open, and which answer it takes on the way through... |
 | `src/Scriptroll.cs` | 81 | `tests/ScriptrollTest.cs` | `src/Game/GameBridge.Scriptroll.cs` | Thread "scriptroll" (issues #376, #387, #370 script side; switch "scriptrolls", opt-in), free of game types. |
-| `src/Session.cs` | 11504 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
+| `src/Session.cs` | 11597 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
 | `src/Showgameover.cs` | 46 | `tests/ShowgameoverTest.cs` | `src/Game/GameBridge.Showgameover.cs` | Issue #532, free of game types: the host decides when the game is over, and every copy shows it. |
 | `src/Snapdelta.cs` | 489 | `tests/SnapdeltaTest.cs` |  | Issue #26: snapshots as a baseline plus the changes since it (switch "snapdelta", opt-in). Game-free. The host numbers each snapshot (Seq). A keyframe is today's Snapshot message with a trailing Seq block. |
 | `src/Soak.cs` | 1342 | `tests/SoakTest.cs` | `src/Game/GameBridge.Soak.cs` | Thread "soak": long unattended stress runs of the test bot. Game-free (no game or Steam types), tested in tests/SoakTest.cs. |
+| `src/Solobackup.cs` | 103 | `tests/SolobackupTest.cs` | `src/Game/GameBridge.Solobackup.cs` | Follow-up to #24 (switch "solobackup"), free of game types. After the host drops, this copy plays on alone; when it rejoins, the host's save replaces whatever it did alone. |
 | `src/Spawnpace.cs` | 103 | `tests/SpawnpaceTest.cs` | `src/Game/GameBridge.Spawnpace.cs` | Issue #435: units the host made by itself (the test bot's crowds, camp attackers) are made on a joined copy a few per frame instead of all in the frame their news arrived. |
 | `src/Spawnwatch.cs` | 154 | `tests/SpawnwatchTest.cs` |  | Test bot: where a unit made by `spawn` is on each copy, and which unit blueprints `spawn vendor` should not take (issue #179). Free of game types. |
 | `src/Spelltag.cs` | 707 | `tests/SpelltagTest.cs` |  | Thread "spelltag" (issue #88, step 1 of #16): the one shared text format for spells (game-free). |
@@ -140,7 +141,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.BotKingdom.cs` | 474 |  | 51 | Part of GameBridge: the "botkingdom" part (issue #354 C). Test bot only: shortcuts that give the bare kingdom of `kingdom-found` what a played one has (advisors, a project, a claimed region, a building, a kingdom day), so the kingdom scenar... |
 | `src/Game/GameBridge.BotMap.cs` | 480 |  | 61, 76 | Part of GameBridge: the test bot's shortcuts to the world map and to a camp (#354 section B), so the world-map and camping scenarios run from the early save at the trading post. |
 | `src/Game/GameBridge.BotParty.cs` | 424 |  | 77 | Part of GameBridge: the "botparty" part (issue #354 section A: companions and party). Test bot only; nothing here runs for players, sends a game message of its own or installs a hook. |
-| `src/Game/GameBridge.BotSaves.cs` | 240 |  | 29 | Part of GameBridge: the test bot's save paths (#354 F, #331 items 1 and 3). Game-facing code lives in src/Game/ and src/Main.cs; the rules are in src/Savepaths.cs (game-free, with tests). |
+| `src/Game/GameBridge.BotSaves.cs` | 264 |  | 33 | Part of GameBridge: the test bot's save paths (#354 F, #331 items 1 and 3). Game-facing code lives in src/Game/ and src/Main.cs; the rules are in src/Savepaths.cs (game-free, with tests). |
 | `src/Game/GameBridge.Botcleanup.cs` | 174 | `src/Botcleanup.cs` | 35 | Part of GameBridge: the "botcleanup" part (issue #427). Test bot only; nothing here runs for players. |
 | `src/Game/GameBridge.Botfill.cs` | 161 |  | 33 | Part of GameBridge: the "botfill" part (issue #142). Test bot only; nothing here runs for players. |
 | `src/Game/GameBridge.Botgive.cs` | 397 |  | 59 | Part of GameBridge: the "botgive" part (issues #144 and #145, and trap finding for the field trips). Test bot only; nothing here runs for players, sends a message or installs a hook. |
@@ -237,6 +238,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Selltable.cs` | 233 |  | 153 | Part of GameBridge: the "selltable" part (issue #39). VendorLogic.AddForSell moves an item from Player.Inventory to the vendor window's sell table (ItemsForSell); |
 | `src/Game/GameBridge.Showgameover.cs` | 50 | `src/Showgameover.cs` | 13 | Part of GameBridge: the "showgameover" part (issue #532). Rules are game-free in src/Showgameover.cs. |
 | `src/Game/GameBridge.Soak.cs` | 220 | `src/Soak.cs` |  | Part of GameBridge: the "soak" part (thread "soak"). Bot actions for the test bot's long unattended runs (src/Soak.cs, docs/soak.md), the extra counters a soak samples, and the record of which save the game in progress came from. |
+| `src/Game/GameBridge.Solobackup.cs` | 84 | `src/Solobackup.cs` |  | Part of GameBridge: the solo backup save (switch "solobackup", rule in src/Solobackup.cs). |
 | `src/Game/GameBridge.Spawnpace.cs` | 69 | `src/Spawnpace.cs` |  | Part of GameBridge: the "spawnpace" part (issue #435). The queue and its rules are game-free in src/Spawnpace.cs. A joined copy makes units the host made by itself (the test bot's "botspawn", one message per unit; |
 | `src/Game/GameBridge.Spellcast.cs` | 417 |  | 34, 53 | Part of GameBridge: the "spellcast" part (issue #163, step 2 of #16; switch "spellcast"). Game-facing code lives in src/Game/ and src/Main.cs; |
 | `src/Game/GameBridge.Spellprep.cs` | 693 |  | 54 | Part of GameBridge: the "spellprep" part (issues #198, #199 and #223, steps 1 to 3 of #15; switches "spellprep" and "spellprepfix"). Game-facing code lives in src/Game/ and src/Main.cs; |

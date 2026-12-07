@@ -782,6 +782,7 @@ namespace KingmakerCoop
         {
             if (!_loadsRead && LoadTimesFile != null) { _loadsRead = true; ReadLoadTimes(); }   // #397: the load times kept from earlier sessions
             try { SleepTick(dt); } catch (Exception) { }   // #391: first, so a loss found in this frame knows the copy was away
+            try { SoloBackupTick(dt); } catch (Exception ex) { _soloLoadTarget = null; _soloSaving = false; _game.Log("Co-op: solo backup step failed: " + ex.Message); }
             try { RescueTick(dt); } catch (Exception ex) { _rescuePending = false; _rescueSaving = false; _game.Log("Co-op: rescue save step failed: " + ex.Message); }   // #24: offline too
             if (Mode == SessionMode.Offline || _net == null)
             {
@@ -2161,6 +2162,7 @@ namespace KingmakerCoop
                 case MsgType.SaveBegin:
                     if (!_welcomed) break;
                     _incomingAuto = m.AutoLoad;
+                    if (_soloLoadTarget != null && !_soloSaving) { _soloLoadTarget = null; _game.Log("Co-op: a newer save from the host came while the solo backup waited; the older one is not loaded"); }
                     DropIncomingSave();   // a newer save replaces one still arriving
                     if (m.Size <= 0 || m.Size > Protocol.MaxSaveBytes) { SaveNotice = "Host offered a save of an invalid size; ignored."; break; }
                     if (FeatureSwitches.On(FeatureSwitches.DiskRoom))   // #398: no room: say so before writing a part of it
@@ -2233,28 +2235,35 @@ namespace KingmakerCoop
                         if (rebuiltLine != null) _game.Log(rebuiltLine);
                         KeepPartsBase(target);   // #25 step 2: the base for the next save's parts, and the host is told which it is
                         NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveGotTopic, Values = new Dictionary<string, string> { { "bytes", stored.ToString(System.Globalization.CultureInfo.InvariantCulture) } } }));   // #332
-                        if (_incomingAuto && AutoLoadSaves) LoadMem.Begin(ReadMem(true), TransferWall(), LoadMemHostSave);   // #424: before the game starts on it
-                        if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
-                        {
-                            DecideStore.Loaded();   // #433: the host's table for this save
-                            _repairVerify.Clear();   // #483: a correction in place is not judged by the state the host's save brought
-                            _loadTimingDue = true;   // #259
-                            SaveNotice = "Loading the host's save..."; SavesLoaded++;
-                            _loadingHostSave = true; _loadSeenOut = false; _loadStartedAt = _now;
-                            OneSidedSaveLoaded();   // #284
-                        }
-                        else
-                        {
-                            SaveNotice = "Received the host's save. Open Load Game and load the newest save (file '" + ReceivedSaveFile + "').";
-                            DecideStore.CancelLoad();   // #433: not loaded now: results of its epoch are not held back
-                            if (LoadMem.What == LoadMemHostSave) LoadMem.Cancel();   // #424
-                            // Not loading it now, so the host must not wait for this player before the next save.
-                            NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
-                            if (_incomingAuto && AutoLoadSaves) SaveLoadFailed();   // #105: the game refused to load it
-                        }
+                        if (_incomingAuto && AutoLoadSaves && SoloBackupDue()) SoloBackupBegin(target);   // follow-up to #24: keep this copy's solo progress first; the load follows the backup
+                        else LoadHostSaveNow(target);
                     }
                     catch (Exception ex) { SaveStoreFailed(ex); }
                     break;
+            }
+        }
+
+        /// <summary>Start the game on the host's stored save (when automatic loading is on), or say where it is to be loaded by hand.</summary>
+        void LoadHostSaveNow(string target)
+        {
+            if (_incomingAuto && AutoLoadSaves) LoadMem.Begin(ReadMem(true), TransferWall(), LoadMemHostSave);   // #424: before the game starts on it
+            if (_incomingAuto && AutoLoadSaves && _game.LoadSave(target))
+            {
+                DecideStore.Loaded();   // #433: the host's table for this save
+                _repairVerify.Clear();   // #483: a correction in place is not judged by the state the host's save brought
+                _loadTimingDue = true;   // #259
+                SaveNotice = "Loading the host's save..."; SavesLoaded++;
+                _loadingHostSave = true; _loadSeenOut = false; _loadStartedAt = _now;
+                OneSidedSaveLoaded();   // #284
+            }
+            else
+            {
+                SaveNotice = "Received the host's save. Open Load Game and load the newest save (file '" + ReceivedSaveFile + "').";
+                DecideStore.CancelLoad();   // #433: not loaded now: results of its epoch are not held back
+                if (LoadMem.What == LoadMemHostSave) LoadMem.Cancel();   // #424
+                // Not loading it now, so the host must not wait for this player before the next save.
+                NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));
+                if (_incomingAuto && AutoLoadSaves) SaveLoadFailed();   // #105: the game refused to load it
             }
         }
 
@@ -5495,12 +5504,14 @@ namespace KingmakerCoop
         {
             if (Mode != SessionMode.Client) return;
             bool retry = !clean && _rejoinFactory != null;
+            bool wasJoined = _welcomed;
             // #107: the reconnect's Hello names the player this copy was, so the host replaces that connection even when it
             // has not noticed the drop yet. A clean end (a goodbye either way) leaves nothing to replace.
             _rejoinOfId = retry && _welcomed && LocalId > 0 ? LocalId : 0;
             if (clean) CancelRejoin();   // a host that says goodbye is not chased; Rejoin stays offered
             NoteHostLost(clean);   // #24: before StopFor forgets the last state check
             _byeReason = bye ?? (clean ? "" : "lost the connection");
+            if (wasJoined) { _soloTracking = true; _soloSeconds = 0; _soloBackedUp = false; _soloWelcomedFor = 0; }   // follow-up to #24: what this copy plays from now on is its own until the host's save replaces it
             StopFor(clean ? "the host left the session" : "lost the host: " + why);   // no more corrections; every order runs here again; the goodbye tells a host that is still there
             LeaveNotice = (clean
                     ? "The host left the session" + (string.IsNullOrEmpty(why) ? "" : " (" + why + ")")
@@ -5553,6 +5564,85 @@ namespace KingmakerCoop
             Blackbox.Note(_net, GameTrack.FramesTopic, new Dictionary<string, string> {
                 { "n", _trackFrames.ToString(inv) }, { "mean", (_trackSum / _trackFrames).ToString("0.#####", inv) }, { "max", _trackMax.ToString("0.####", inv) }, { "capped", _trackCapped.ToString(inv) } });
             _trackFrames = _trackCapped = 0; _trackSum = _trackMax = _trackSince = 0;
+        }
+
+        // ---------------------------------------------------------------- follow-up to #24: the solo backup before the host's save replaces it
+        // The host dropped and this copy played on alone. On rejoin the host's save (its last one, older than what
+        // this copy did alone) is loaded and the solo progress is gone, silently. So: when the host's save is about to be
+        // loaded and this copy played on alone for SoloMinSeconds or more, it makes a co-op save first (the file name is
+        // shown in the mod window and logged) and loads the host's save once that is written. No quiet moment within
+        // SoloWaitSeconds: the host's save is loaded anyway and the window says no backup was made. No host migration.
+        public double SoloMinSeconds = Solobackup.MinSoloSeconds, SoloWaitSeconds = Solobackup.WaitSeconds;
+        /// <summary>Client: the window line about the backup ("" none), the newest backup's file name, and how many were made this run.</summary>
+        public string SoloBackupNotice { get; private set; } = "";
+        public string SoloBackupFile { get; private set; } = "";
+        public int SoloBackupsMade { get; private set; }
+        /// <summary>True while a host save waits for the backup, or the backup is being written.</summary>
+        public bool SoloBackupBusy { get { return _soloLoadTarget != null; } }
+        bool _soloTracking, _soloBackedUp, _soloSaving;
+        double _soloSeconds, _soloWelcomedFor, _soloWaited, _soloRetryAt;
+        string _soloLoadTarget;
+
+        bool SoloBackupDue()
+        {
+            return Solobackup.Due(FeatureSwitches.On(FeatureSwitches.SoloBackup), _game is IRecoverGame, _soloTracking, _soloBackedUp, _soloSeconds, SoloMinSeconds);
+        }
+
+        void SoloBackupBegin(string target)
+        {
+            _soloLoadTarget = target; _soloSaving = false; _soloWaited = 0; _soloRetryAt = 0; _soloBackedUp = true;
+            SaveNotice = "Saving your solo progress before loading the host's save...";
+            _game.Log("Co-op: this copy played " + (int)_soloSeconds + " s on alone after losing the host; making a backup save before the host's save replaces it");
+        }
+
+        void SoloBackupTick(float dt)
+        {
+            if (_soloTracking && !_welcomed)
+            {
+                bool inGame = false;
+                try { inGame = _game.InGame; } catch (Exception) { }
+                if (inGame) _soloSeconds += dt;
+            }
+            else if (_soloTracking && _soloLoadTarget == null && _incomingSave == null && !_loadingHostSave)
+            {
+                _soloWelcomedFor += dt;   // back with the host and no save came for this long: nothing of the solo play was replaced
+                if (_soloWelcomedFor > Solobackup.GraceSeconds) _soloTracking = false;
+            }
+            if (_soloLoadTarget == null) return;
+            string target = _soloLoadTarget;
+            if (Mode != SessionMode.Client || !_welcomed) { _soloLoadTarget = null; _soloSaving = false; _game.Log("Co-op: the host was lost again while the solo backup was made; the host's save is not loaded now"); return; }
+            if (_soloSaving)
+            {
+                if (_game.SaveInProgress) return;
+                _soloSaving = false; _soloLoadTarget = null;
+                string path = null;
+                try { var bg = _game as IBackupGame; var rg = _game as IRecoverGame; path = bg != null ? bg.LastBackupSavePath : rg != null ? rg.LastCoopSavePath : null; } catch (Exception) { }
+                SoloBackupFile = string.IsNullOrEmpty(path) ? "" : Path.GetFileName(path);
+                SoloBackupsMade++;
+                SoloBackupNotice = Solobackup.Notice(SoloBackupFile, true);
+                _game.Log("Co-op: " + SoloBackupNotice);
+                _soloTracking = false;
+                LoadHostSaveNow(target);
+                return;
+            }
+            _soloWaited += dt;
+            if (_soloWaited > SoloWaitSeconds)
+            {
+                _soloLoadTarget = null; _soloTracking = false;
+                SoloBackupNotice = Solobackup.Notice("", false);
+                _game.Log("Co-op: " + SoloBackupNotice);
+                LoadHostSaveNow(target);
+                return;
+            }
+            if (_soloWaited < _soloRetryAt) return;
+            bool ready = false;
+            try { ready = _game.InGame && !_game.StoryBusy && !_game.SaveInProgress; } catch (Exception) { }
+            if (!ready) return;
+            bool started;
+            try { var bg = _game as IBackupGame; started = bg != null ? bg.BeginBackupSave() : _game.BeginSave(); }
+            catch (Exception ex) { _game.Log("Co-op: could not make the solo backup: " + ex.Message); started = false; }
+            if (!started) { _soloRetryAt = _soloWaited + 2; return; }
+            _soloSaving = true;
         }
 
         // ---------------------------------------------------------------- #24: the client's rescue save after losing the host
@@ -9758,6 +9848,8 @@ namespace KingmakerCoop
         public const string ScriptRolls = "scriptrolls";
         /// <summary>#24: the client makes one co-op save at the first quiet moment after losing the host without a goodbye.</summary>
         public const string Rescue = "rescue";
+        /// <summary>#24 follow-up: a joined copy that played on alone after losing the host keeps a backup save of that solo progress before it loads the host's save on rejoin.</summary>
+        public const string SoloBackup = "solobackup";
         /// <summary>#398: free disk space is looked at before a save is made, sent or stored, and a cut-short save is never sent.</summary>
         public const string DiskRoom = "diskroom";
         /// <summary>Thread "dlgcross" (#148): crossed or repeated conversation clicks are not answered with a warning.</summary>
@@ -9898,6 +9990,7 @@ namespace KingmakerCoop
             F(GearOwner, "Say whose gear it is", "both", "when equipment you changed on another player's character is put back, one line on screen says that only its player can change it (display only; it is put back either way); off: only in the log"),
             F(DiskRoom, "Check disk room for saves", "both", "before the host makes or sends a save and before your copy stores the host's save, free space where saves go is looked at; a save the host's game did not write whole (a full disk) is not sent, and a full disk is named as the cause; off: as before, a cut save is sent and a full disk shows only as a failed write"),
             F(Rescue, "Save this copy when the host is lost", "client", "when the host's game is lost without a goodbye (a crash, a dead connection) while your copy was in step, your copy makes one co-op save at the first quiet moment, so the newest state survives; off: no save is made"),
+            F(SoloBackup, "Back up solo play before the host's save", "client", "when the host dropped and you played on alone, your copy makes a co-op save of that solo progress before it loads the host's save on rejoining (which replaces it), and the mod window says where the backup is; off: the host's save replaces your solo progress with no backup"),
             F(EnterNow, "Host's summons appear while paused", "client", "a unit the host's game made (a summon) is added to your area at once when your game is paused; off: the game adds it when unpaused, and until then it cannot be seen or targeted"),
             F(DlgCross, "Quiet crossed conversation clicks", "both", "a 'continue' a joined player clicks for a line the host has already left is dropped without a warning, a real answer that came too late is refused as 'the host had already answered this line', and a second click at the same line within 2 s is not sent; off: each is refused with a warning as before"),
             F(TravelSave, "Travel save in the loading screen", "host", "when the party changes area, the host makes the save for the others in the loading screen, where the game makes its own autosave, so it exists even when the party arrives in a fight or a cutscene; off: the save is made after arriving, once the game allows it"),
