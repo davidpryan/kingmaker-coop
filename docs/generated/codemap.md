@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-260 files, 80563 lines in `src/`.
+261 files, 80803 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -102,9 +102,10 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Savebuff.cs` | 76 | `tests/SavebuffTest.cs` | `src/Game/GameBridge.Savebuff.cs` | Issue #366 (switch "savebuffhost", opt-in until a game run, joined copy only), game-free. |
 | `src/Savepaths.cs` | 357 | `tests/SavepathsTest.cs` |  | Game-free rules for the test bot's save-path actions (#331 items 1 and 3, #354 F): the game's own quicksave and autosave started on purpose while player 2's orders are in flight, and the client's rescue save (#24). |
 | `src/Saveroom.cs` | 85 | `tests/SaveroomTest.cs` |  | Issue #398: room on the disk for saves, and whether a save file was written whole. Game-free. A co-op save is tens of MB and the mod adds one at every area change and join. |
+| `src/Saveworker.cs` | 125 | `tests/SaveworkerTest.cs` |  | Design stage 5 (docs/design/efficiency.md, change E): the pure-byte steps of a save handoff (reading the file whole, SHA-256, the zip directory, building or rebuilding the changed parts, writing the kept copy) run on one background thread i... |
 | `src/Scenepick.cs` | 387 | `tests/ScenepickTest.cs` |  | Story-scene shortcuts for the test bot (issues #307, #314; area D of #354). Game-free part: which cutscene the bot may play out of its story place, which book event or chapter screen it may open, and which answer it takes on the way through... |
 | `src/Scriptroll.cs` | 81 | `tests/ScriptrollTest.cs` | `src/Game/GameBridge.Scriptroll.cs` | Thread "scriptroll" (issues #376, #387, #370 script side; switch "scriptrolls", opt-in), free of game types. |
-| `src/Session.cs` | 11863 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
+| `src/Session.cs` | 11978 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
 | `src/Showgameover.cs` | 62 | `tests/ShowgameoverTest.cs` | `src/Game/GameBridge.Showgameover.cs` | Issue #532, free of game types: the host decides when the game is over, and every copy shows it. |
 | `src/Snapdelta.cs` | 537 | `tests/SnapdeltaTest.cs` |  | Issue #26: snapshots as a baseline plus the changes since it (switch "snapdelta", opt-in). Game-free. The host numbers each snapshot (Seq). A keyframe is today's Snapshot message with a trailing Seq block. |
 | `src/Soak.cs` | 1380 | `tests/SoakTest.cs` | `src/Game/GameBridge.Soak.cs` | Thread "soak": long unattended stress runs of the test bot. Game-free (no game or Steam types), tested in tests/SoakTest.cs. |
@@ -289,7 +290,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 - `tests/ChurnTest.cs` (181 lines)
 - `tests/ContentloadTest.cs` (24 lines)
 - `tests/FuzzTest.cs` (1040 lines)
-- `tests/LifeTest.cs` (1584 lines)
+- `tests/LifeTest.cs` (1585 lines)
 - `tests/LinklossTest.cs` (193 lines)
 - `tests/LoopbackTest.cs` (3766 lines)
 - `tests/P2PTest.cs` (1646 lines)
