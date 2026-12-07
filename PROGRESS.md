@@ -3,6 +3,14 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — sync holes round: gaps 4, 7, 9, 11 (no behaviour change)
+
+Gap 4: no code change (guess kept, see NOTES); new scenario `dialog-pay` (never run in the game). Gap 9: already handled on main (journal redraw
+after Repair = `journalrefresh`, #547; influence report-only = #548); NOTES now lists enchants not copied, buy-back SellTime and influence as Unknown.
+Gap 11: `src/Digestbuckets.cs` + `DigestbucketsTest`; the state-check line says "N of M values differ in story 3, party 1 - ..."; no wire change, protocol
+version unchanged. Gap 7: both installers warn (never block) when Assembly-CSharp's SHA-256 is not in `tools/tested-builds.txt` (empty; the owner
+fills it); install test matrix added to `docs/SETUP.md`. Not run on Windows or Mac. Suite line in the pull request.
+
 ## 2026-12-07 — per-load heap probe (switch "loadprobe", off by default) for the next soak
 
 Run D left one hypothesis: the joined copy's live heap rose about 25 MB/hour while it loaded 10 saves and the host none. New `src/Heapprobe.cs`
