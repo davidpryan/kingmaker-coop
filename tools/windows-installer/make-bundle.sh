@@ -30,6 +30,7 @@ crlf "$REPO/PLAYING.md" "$B/PLAYING.md"; crlf "$REPO/FIRST-SESSION.md" "$B/FIRST
 # the one-page setup guide (#470) when there is one, its links pointing at the files beside it in the bundle
 if [ -f "$REPO/docs/SETUP.md" ]; then sed 's#](\.\./#](#g' "$REPO/docs/SETUP.md" > "$WORK/SETUP.md"; crlf "$WORK/SETUP.md" "$B/SETUP.md"; fi
 crlf "$SRC/install.ps1" "$B/payload/install.ps1"
+crlf "$REPO/tools/tested-builds.txt" "$B/payload/tested-builds.txt"
 crlf "$SRC/WinInstall.cs" "$B/payload/WinInstall.cs"
 # the same files, from the same places, as the manager's own installer copies for this game
 for f in 0Harmony.dll UnityModManager.dll UnityModManager.xml dnlib.dll; do cp "$UMM/$f" "$B/payload/UnityModManager/"; done

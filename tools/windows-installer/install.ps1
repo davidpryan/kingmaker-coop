@@ -169,6 +169,18 @@ function Install-Manager([string] $Game) {
     return $added
 }
 
+# Warn (never block) when the game's Assembly-CSharp.dll is not one of the builds listed in tested-builds.txt.
+function Test-TestedBuild([string] $Game) {
+    try {
+        $list = Join-Path $Payload 'tested-builds.txt'
+        if (-not (Test-Path -LiteralPath $list)) { return }
+        $known = @(Get-Content -LiteralPath $list | Where-Object { $_ -match '^\s*[0-9A-Fa-f]{64}\b' } | ForEach-Object { ($_ -split '\s+')[0].ToLower() })
+        if ($known.Count -eq 0) { return }
+        $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $Game 'Kingmaker_Data\Managed\Assembly-CSharp.dll')).Hash.ToLower()
+        if ($known -notcontains $hash) { Say ('WARNING: this game build (Assembly-CSharp ' + $hash.Substring(0, 12) + '...) is not one the mod was tested with. Installing anyway; if the game misbehaves, tell whoever gave you this.') }
+    } catch { }
+}
+
 function Install-All {
     Say ('Kingmaker Co-op installer (' + (Get-Date) + ')')
     if (-not (Test-Path -LiteralPath (Join-Path $Payload 'KingmakerCoop\KingmakerCoop.dll'))) { Stop-With 'the payload folder is incomplete. Unzip the whole download and run the installer from there.' }
@@ -178,6 +190,7 @@ function Install-All {
     if (Test-GameRunning) { Stop-With 'the game is running. Quit Pathfinder: Kingmaker, then run this again.' }
     $warn = [KingmakerCoopInstall.WinInstall]::PathWarning($game)
     if ($warn) { Say $warn }
+    Test-TestedBuild $game
     try { $added = Install-Manager $game } catch { Stop-With ('could not install Unity Mod Manager: ' + $_.Exception.Message + ' (if the game is under Program Files, run the installer again with right-click > Run as administrator)') }
 
     $mod = Join-Path $game 'Mods\KingmakerCoop'

@@ -19,6 +19,7 @@ WORK="$(mktemp -d)"; B="$WORK/Kingmaker Co-op"
 mkdir -p "$B/payload/UnityModManager" "$B/payload/loader" "$B/payload/KingmakerCoop"
 cp "$SRC/Install Kingmaker Co-op.command" "$SRC/Uninstall Kingmaker Co-op.command" "$B/"
 cp "$SRC/READ ME FIRST.txt" "$B/"
+cp "$REPO/tools/tested-builds.txt" "$B/payload/tested-builds.txt"
 cp "$REPO/PLAYING.md" "$REPO/FIRST-SESSION.md" "$B/"
 # the one-page setup guide (#470), its links pointing at the files beside it in the bundle
 [ -f "$REPO/docs/SETUP.md" ] && sed 's#](\.\./#](#g' "$REPO/docs/SETUP.md" > "$B/SETUP.md"
