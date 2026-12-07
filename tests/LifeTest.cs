@@ -693,6 +693,16 @@ static class LifeTest
     /// </summary>
     static double SlowLinkFight()
     {
+        // 2026-12-07: measures whole snapshots over a slow link; with "snapdelta" on (on by default since 2026-12-06)
+        // most snapshots are small deltas, the link is never behind and the counter below (whole snapshots) sees few.
+        bool delta = FeatureSwitches.On(FeatureSwitches.SnapDelta);
+        FeatureSwitches.Set(FeatureSwitches.SnapDelta, false);
+        try { return SlowLinkFightWhole(); }
+        finally { FeatureSwitches.Set(FeatureSwitches.SnapDelta, delta); }
+    }
+
+    static double SlowLinkFightWhole()
+    {
         string tag = "h slow link (#258): ";
         LagTransport link; Func<int> snaps;
         LifeRig r = SlowRig(125 * 1024, out link, out snaps);
@@ -1199,7 +1209,12 @@ static class SavestreamTest
     public static double Run(Action<bool, string> check)
     {
         Check = (ok, what) => check(ok, "savestream: " + what);
-        Wire(); Big(); HostGoes(); Replaced(); RecipientGoes(); FileChanges();
+        // 2026-12-07: these measure the streamed whole-file path (#258). With "savedelta" on (on by default since
+        // 2026-12-06) the host reads the save into memory in one frame instead (see PartsPlan): not what is measured here.
+        bool parts = FeatureSwitches.On(FeatureSwitches.SaveParts);
+        FeatureSwitches.Set(FeatureSwitches.SaveParts, false);
+        try { Wire(); Big(); HostGoes(); Replaced(); RecipientGoes(); FileChanges(); }
+        finally { FeatureSwitches.Set(FeatureSwitches.SaveParts, parts); }
         return 0;
     }
 

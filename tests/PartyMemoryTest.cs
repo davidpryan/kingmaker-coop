@@ -320,7 +320,7 @@ static class PartyMemoryTest
     // #383: player 2's own action bar order, helmet/backpack and formation, written down before a host save loads and put back after.
     static void Layouts()
     {
-        Check(FeatureSwitches.Find("ownlayout") != null && !FeatureSwitches.On(FeatureSwitches.OwnLayout), "#383: the switch 'ownlayout' exists and is opt-in (off by default)");
+        Check(FeatureSwitches.Find("ownlayout") != null && FeatureSwitches.On(FeatureSwitches.OwnLayout), "#383: the switch 'ownlayout' exists and is opt-in (on by default)");
         int dropped;
         string[] want = { "Ability:fire", "", "Spell:cure", "Item:potion", "" };
         string[] loaded = { "Spell:cure", "Item:potion", "Ability:fire", "", "" };   // the host's copy: the same slots, another order

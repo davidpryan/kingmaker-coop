@@ -154,7 +154,7 @@ static class OrderoriginTest {
         Check(R(new OrderFacts { Cutscene = true }, false, scripts) == OrderRoute.AsToday, "a script's order for an NPC: the host's already");
         Check(R(new OrderFacts { InScript = true, Remote = true }, true, scripts) == OrderRoute.AsToday, "the host's script order replayed on a joined copy runs (remote)");
         var info = FeatureSwitches.Find(FeatureSwitches.OrderHost);
-        Check(info != null && info.OptIn && !FeatureSwitches.On(FeatureSwitches.OrderHost) && info.Side == "both" && FeatureSwitches.BothCopies.Contains(FeatureSwitches.OrderHost), "switch 'orderhost': opt-in, off by default, both copies, in BothCopies");
+        Check(info != null && info.OptIn && FeatureSwitches.On(FeatureSwitches.OrderHost) && info.Side == "both" && FeatureSwitches.BothCopies.Contains(FeatureSwitches.OrderHost), "switch 'orderhost': opt-in, on by default, both copies, in BothCopies");
     }
     /// <summary>Step 5 (#443): follow-ups marked per order object, routed to run locally.</summary>
     static void FollowUps()
@@ -217,6 +217,7 @@ static class OrderoriginTest {
             Check(c.Welcomed && host.OwnerOf("u-amiri") == c.LocalId, "summons: joined, Amiri is the joined player's");
 
             // Switch off: today's rule. The summon is the host's; the joined copy's click on it is cancelled there.
+            FeatureSwitches.Set(FeatureSwitches.SummonOwner, false);   // on by default since 2026-12-06
             host.NoteSummoner("s-wolf", "u-amiri"); c.NoteSummoner("s-wolf", "u-amiri");
             Check(host.OwnerOf("s-wolf") == host.LocalId && host.SummonerOf("s-wolf") == null, "switch off: nothing noted, the summon is the host's");
             Check(!c.OnLocalCommand("s-wolf", Move("s-wolf"), false) && c.LastVerdict == "cancelled here: the host decides this", "switch off: player 2's click on their summon is cancelled on their copy (#445)");
@@ -271,6 +272,6 @@ static class OrderoriginTest {
             var info = FeatureSwitches.Find(FeatureSwitches.SummonOwner);
             Check(info != null && info.OptIn && info.Side == "both" && FeatureSwitches.BothCopies.Contains(FeatureSwitches.SummonOwner), "switch 'summonowner': opt-in, both copies, in BothCopies");
         }
-        finally { FeatureSwitches.Set(FeatureSwitches.SummonOwner, false); host.Stop(); c.Stop(); }
+        finally { FeatureSwitches.Set(FeatureSwitches.SummonOwner, true); host.Stop(); c.Stop(); }
     }
 }

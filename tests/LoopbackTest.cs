@@ -2666,10 +2666,17 @@ static class PrecheckTest {
             "bothsw: the both-copies switches are known opt-ins, each once, each marked on its own entry (" + string.Join(",", both) + ")");
         Check(bothKnown.All(n => both.Contains(n)), "bothsw: none of the eleven of 2026-12-02 lost its mark (partyask, motion #452, attackhost #369, orderhost and summonowner #436): missing "
             + string.Join(",", bothKnown.Where(n => !both.Contains(n)).ToArray()));
-        Check(FeatureSwitches.BothCopiesState() == "-", "bothsw: none on by default ('-'; " + FeatureSwitches.BothCopiesState() + ")");
-        FeatureSwitches.Set(FeatureSwitches.PitHost, true); FeatureSwitches.Set(FeatureSwitches.ConfusionHost, true);
-        try { Check(FeatureSwitches.BothCopiesState() == "confusionhost,pithost", "bothsw: the ones on, sorted (" + FeatureSwitches.BothCopiesState() + ")"); }
-        finally { FeatureSwitches.Set(FeatureSwitches.PitHost, false); FeatureSwitches.Set(FeatureSwitches.ConfusionHost, false); }
+        // 2026-12-07: opt-ins are on by default, so every both-copies switch is on until someone switches it off
+        string allBoth = string.Join(",", both.OrderBy(n => n, StringComparer.Ordinal).ToArray());
+        Check(FeatureSwitches.BothCopiesState() == allBoth, "bothsw: all on by default (" + FeatureSwitches.BothCopiesState() + ")");
+        try
+        {
+            foreach (string n in both) FeatureSwitches.Set(n, false);
+            Check(FeatureSwitches.BothCopiesState() == "-", "bothsw: all switched off gives '-' (" + FeatureSwitches.BothCopiesState() + ")");
+            FeatureSwitches.Set(FeatureSwitches.PitHost, true); FeatureSwitches.Set(FeatureSwitches.ConfusionHost, true);
+            Check(FeatureSwitches.BothCopiesState() == "confusionhost,pithost", "bothsw: the ones on, sorted (" + FeatureSwitches.BothCopiesState() + ")");
+        }
+        finally { foreach (string n in both) FeatureSwitches.Set(n, true); }
         Check(FeatureSwitches.BothCopiesDiffer("", "pithost") == null && FeatureSwitches.BothCopiesDiffer("pithost", "") == null && FeatureSwitches.BothCopiesDiffer("-", "-").Count == 0,
             "bothsw: an older build that sends nothing is not compared; none on both sides is the same");
         var d = FeatureSwitches.BothCopiesDiffer("mirrorhost,pithost", "pithost,stealthhost");
@@ -3024,9 +3031,9 @@ static class SwitchesTest {
 
     static void Rules()
     {
-        FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true);
+        FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); FeatureSwitches.ResetToDefaults();   // a suite before may have left one off
         int n = FeatureSwitches.All.Count(f => !f.OptIn), all = FeatureSwitches.All.Count;   // statehash: opt-in switches are off by default
-        Check(n >= 20 && FeatureSwitches.OffCount == 0 && FeatureSwitches.Summary() == "all " + n + " on", "every switch is on by default (" + FeatureSwitches.Summary() + ")");
+        Check(n >= 20 && FeatureSwitches.OffCount == 0 && FeatureSwitches.Summary().StartsWith("all " + n + " on") && FeatureSwitches.OptIn.All(f => f.On), "every switch is on by default, opt-ins too since 2026-12-06 (" + FeatureSwitches.Summary() + ")");
         Check(FeatureSwitches.All.All(f => f.Side == "client" || f.Side == "host" || f.Side == "both") && FeatureSwitches.All.Select(f => f.Name).Distinct().Count() == all, "each switch has a unique name and says which copy it acts on");
         Check(FeatureSwitches.On("no-such-switch"), "an unknown name counts as on (a guard never switches a part off by mistake)");
 
@@ -3051,24 +3058,32 @@ static class SwitchesTest {
         line = FeatureSwitches.Load(file);
         Check(!FeatureSwitches.On("traps") && FeatureSwitches.On("portraits") && line.Contains("off: traps"), "read again at start: the switches as last left (" + line + ")");
         seen.Clear();
+        int optOn = FeatureSwitches.OptIn.Count(f => f.On && !FeatureSwitches.All.Contains(f));   // on by default since 2026-12-06: safe mode turns them off too
         List<string> changed = FeatureSwitches.SetAll(false);
-        Check(FeatureSwitches.OffCount == n && changed.Count == n - 1 && seen.Count == n - 1 && File.ReadAllText(file).Split('\n').Count(l => l.Contains("=off")) == all, "safe mode: every switch off, each change announced, written");
+        Check(FeatureSwitches.OffCount == n && changed.Count == n - 1 + optOn && seen.Count == n - 1 + optOn && File.ReadAllText(file).Split('\n').Count(l => l.Contains("=off")) == all + FeatureSwitches.OptIn.Count(f => !FeatureSwitches.All.Contains(f)), "safe mode: every switch off, each change announced, written (opt-ins too) (off " + FeatureSwitches.OffCount + " of " + n + ", changed " + changed.Count + ", seen " + seen.Count + ", =off lines " + File.ReadAllText(file).Split('\n').Count(l => l.Contains("=off")) + " of " + (all + FeatureSwitches.OptIn.Count(f => !FeatureSwitches.All.Contains(f))) + ")");
         FeatureSwitches.SetAll(true);
         FeatureSwitches.Changed -= listen;
-        // statehash: an opt-in switch is off by default, not "switched off", survives "All on", is off in safe mode
-        Check(!FeatureSwitches.On("statehash") && FeatureSwitches.OffCount == 0 && !FeatureSwitches.OffNames().Contains("statehash") && FeatureSwitches.Summary() == "all " + n + " on",
-            "statehash: opt-in, off by default and not counted as switched off (" + FeatureSwitches.Summary() + ")");
-        FeatureSwitches.Set("statehash", true);
-        Check(FeatureSwitches.On("statehash") && FeatureSwitches.Summary() == "all " + n + " on; diagnostics on: statehash" && File.ReadAllText(file).Contains("statehash=on"), "statehash: switched on, named in the summary and written (" + FeatureSwitches.Summary() + ")");
-        Check(FeatureSwitches.SetAll(true).Count == 0 && FeatureSwitches.On("statehash"), "statehash: 'All on' leaves an opt-in switch as it is");
+        // statehash: an opt-in switch is on by default (2026-12-07: Load gives every switch its default), is not counted
+        // among the newer features' offs, is written on and off, survives "All on", is off in safe mode
+        File.Delete(file);   // safe mode above wrote every opt-in off, and "All on" leaves them so: start from no file
+        FeatureSwitches.Load(file);
+        Check(FeatureSwitches.On("statehash") && FeatureSwitches.OffCount == 0 && !FeatureSwitches.OffNames().Contains("statehash") && FeatureSwitches.Summary().Contains("diagnostics on: ") && FeatureSwitches.Summary().Contains("statehash"),
+            "statehash: opt-in, on by default, not counted as switched off (" + FeatureSwitches.Summary() + ")");
+        FeatureSwitches.Set("statehash", false);
+        Check(!FeatureSwitches.On("statehash") && !FeatureSwitches.Summary().Contains("statehash") && File.ReadAllText(file).Contains("statehash=off"), "statehash: switched off, dropped from the summary and written as off");
+        Check(FeatureSwitches.SetAll(true).Count == 0 && !FeatureSwitches.On("statehash"), "statehash: 'All on' leaves an opt-in switch as it is");
         line = FeatureSwitches.Load(file);
-        Check(FeatureSwitches.On("statehash") && line.Contains("diagnostics on: statehash"), "statehash: read back on from the file (" + line + ")");
+        Check(!FeatureSwitches.On("statehash"), "statehash: read back off from the file (" + line + ")");
+        FeatureSwitches.Set("statehash", true);
         Check(FeatureSwitches.SetAll(false).Contains("statehash") && !FeatureSwitches.On("statehash"), "statehash: safe mode switches it off too");
         FeatureSwitches.SetAll(true);
         Check(!FeatureSwitches.On("statehash"), "statehash: and 'All on' does not switch it back on");
         File.Delete(file);
         line = FeatureSwitches.Load(file);
-        Check(!FeatureSwitches.On("statehash") && FeatureSwitches.OffCount == 0 && line.Contains("all on"), "statehash: no file: off again (the default)");
+        Check(FeatureSwitches.On("statehash") && FeatureSwitches.OffCount == 0 && line.Contains("all on"), "statehash: no file: on again (the default)");
+        File.WriteAllText(file, "glide=on\n");
+        FeatureSwitches.Load(file);
+        Check(FeatureSwitches.On("statehash") && FeatureSwitches.OptIn.All(f => f.On), "2026-12-07: a file written before #523 (no opt-in lines) gives every opt-in its default, on");
         FeatureSwitches.FilePath = null;
         try { Directory.Delete(folder, true); } catch (Exception) { }
 
