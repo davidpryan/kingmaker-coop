@@ -3,6 +3,12 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — scenarios for the uncovered late, wiki and scan rows (kingdom-finish, rest-resources, achievements-copy)
+
+New part `src/Game/GameBridge.Botrisk.cs` (bot only): `kingdom-finish`, `resources`, `resource-spend`, `pet-state`, `pet-kill`, `achievements-state`;
+scenarios `kingdom-finish`, `rest-resources`, `achievements-copy`. Rows decided without a scenario, with reasons, in `docs/risks/coverage-late-wiki-scan.md`.
+Ran: `tools/build-mcs.sh` with the project's gamelibs (compiles, `coretypes: ok`); the whole game-free suite (see the commit). Never run in the game.
+
 ## 2026-12-07 — bot actions and scenarios for the seven switches no scenario reached (run C gaps list)
 
 Seven switches stood in `BotTest.NoScenarioYet` for want of a bot action: stophold, wearer, healthtrig, partymemory, requestwait, diskroom,
