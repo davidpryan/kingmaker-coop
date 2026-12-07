@@ -1,0 +1,54 @@
+# Scenario: tb-scripted (COVERAGE row "27 Turn-based mode in scripted fights") - a reinforcement joins a turn-based fight that is
+#   already running: both copies in turn-based mode, one enemy spawned, a round played, then a second enemy spawned on the
+#   host while the order is already fixed (as a scripted wave does). The turn order and whose turn it is must agree on both.
+#   Builds on spawn-turns; the wave is the bot's "spawn", not a story script (the story's own waves are the open part).
+# features: turns, summonids
+# Needs: as spawn-turns (any save in the normal mode outside combat, both copies joined). "tb-set restore" at the end.
+# Passing: every step PASS; "expect-same order" holds after the first enemy and again after the second (the second enemy is
+#   in the order on both copies, same position); both copies in step after each kill. "skip:" from spawn skips the rest.
+H pick mine 0
+H assign {mine} C
+H pick hosts 2|any owned H
+wait 2
+H tb-set on
+C tb-set on
+wait 3
+H spawn enemy near {mine} dist 8 hp 30
+wait 3
+C ids-expect-same 1
+C attack {mine}
+wait 8
+H tb-state
+C tb-state
+expect-same order 3
+H spawn enemy near {mine} dist 12 hp 30
+H unpause
+wait 4
+retry 20 C spawn-check
+retry 20 H spawn-check
+H tb-state
+C tb-state
+expect-same order 4
+H tbm-state
+C tbm-state
+H tb-end-mine
+C tb-end-mine
+wait 4
+H tb-state
+C tb-state
+expect-same order 4
+H kill-enemy {hosts}
+wait 3
+H kill-enemy {hosts} if-any
+wait 4
+H tb-state
+C tb-state
+expect-instep 30
+always H tb-set restore
+always C tb-set restore
+wait 2
+H rest
+wait 4
+expect-instep 30
+always H assign {mine} {mine.owner}
+always H cleanup

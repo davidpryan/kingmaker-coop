@@ -3,6 +3,17 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — partly covered risks, first half: scenarios cutscene-buff and tb-scripted (COVERAGE.md rows 25, 27, Addendum 25)
+
+COVERAGE.md (PR 627) lists 104 "partial" rows. This thread took the first 52 in file order. Most of their gaps need a game-side bot action
+(held switch, boss phase, size change, one-way portal, ...), an owner-made save, or a scenario that sits on an open PR (609, 611, 616, 617, 621, 623),
+so only the rows that existing bot words can express were written in this pass: `cutscene-buff` (a timed buff while a cutscene plays: rows
+"25 Timed buffs" and "Addendum 25"; builds on `buffends` which is now on main) and `tb-scripted` (a second enemy joins a turn-based fight whose
+order is already fixed: row "27 Turn-based mode in scripted fights"; the story's own scripted waves stay open). Both are scenario files only, built
+from words that exist on main; neither has run in the game, and the 90 s and 60 s numbers in `cutscene-buff` are copied from `buffends`.
+Tests: whole suite 6093 ok, 1 failed (tb-scripted lacked an unpause before spawn-check; fixed, the BotTest suite then passed 145 of 145; the whole suite was not run a second time).
+Not done (need new bot actions, a fixture or another PR first): the other rows of the first half; they are listed in the PR description.
+
 ## 2026-12-07 — bot actions and scenarios for the seven switches no scenario reached (run C gaps list)
 
 Seven switches stood in `BotTest.NoScenarioYet` for want of a bot action: stophold, wearer, healthtrig, partymemory, requestwait, diskroom,
