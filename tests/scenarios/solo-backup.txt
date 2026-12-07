@@ -23,6 +23,8 @@ retry 60 C expect-with-host
 H handoff
 wait 20
 retry 90 C solo-report
-wait 30
+# Run F: the backup was made at once and the client was still loading the host's save: the state check got no answer in 100 s.
+retry 120 C phase InStep
+wait 10
 expect-instep 90
 always H assign {mine} {mine.owner}
