@@ -18,12 +18,12 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | [Areas, travel, world map, dungeon](#areas-travel-world-map-dungeon) | 15 | 0 | 1 |
 | [Rest and camp](#rest-and-camp) | 7 | 0 | 5 |
 | [Dice and randomness](#dice-and-randomness) | 4 | 2 | 4 |
-| [Story: dialog, cutscenes, quests, scripted actions](#story-dialog-cutscenes-quests-scripted-actions) | 28 | 0 | 7 |
+| [Story: dialog, cutscenes, quests, scripted actions](#story-dialog-cutscenes-quests-scripted-actions) | 30 | 0 | 7 |
 | [Items, loot, vendors, DLC](#items-loot-vendors-dlc) | 16 | 1 | 5 |
 | [Party, level-up, companions](#party-level-up-companions) | 8 | 0 | 5 |
-| [Spells, abilities, buffs, area effects](#spells-abilities-buffs-area-effects) | 32 | 10 | 9 |
+| [Spells, abilities, buffs, area effects](#spells-abilities-buffs-area-effects) | 34 | 10 | 9 |
 | [Rules: attacks, damage, checks, stealth](#rules-attacks-damage-checks-stealth) | 12 | 31 | 1 |
-| [Units: orders, life, AI, conditions](#units-orders-life-ai-conditions) | 27 | 0 | 5 |
+| [Units: orders, life, AI, conditions](#units-orders-life-ai-conditions) | 28 | 0 | 5 |
 | [Map objects and traps](#map-objects-and-traps) | 1 | 0 | 2 |
 | [UI, pause, game modes, logs](#ui-pause-game-modes-logs) | 7 | 0 | 3 |
 | [Platform (Steam, Unity Mod Manager)](#platform-steam-unity-mod-manager) | 0 | 0 | 1 |
@@ -188,6 +188,8 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | hook | healthtrig | `DamageToMapObjectTrigger::Trigger(RuleDealDamage)` | damage to map objects (a wall broken on the host would stand on the others) | HealthtrigPrefix / HealthtrigPostfix |
 | hook | healthtrig | `DamageTypeTrigger::HandleDamageDealt(RuleDealDamage)` | damage type triggers (their actions on the host would not happen on the others) | HealthtrigPrefix / HealthtrigPostfix |
 | hook | healthtrig | `EvaluatedUnitHealthTrigger::HandleDamageDealt(RuleDealDamage)` | health triggers, evaluated unit (a boss phase on the host would not happen on the others) | HealthtrigPrefix / HealthtrigPostfix |
+| hook | itemtrig | `ItemTrigger::HandleItemsAdded(ItemsCollection, ItemEntity, Int32)` | item triggers (story actions when an item enters the party's inventory would run on corrections here) | ItemtrigAddedPrefix |
+| hook | itemtrig | `ItemTrigger::HandleItemsRemoved(ItemsCollection, ItemEntity, Int32)` | item triggers (story actions when an item leaves the party's inventory would run on corrections here) | ItemtrigRemovedPrefix |
 | hook | healthtrig | `UnitHealthTrigger::HandleDamageDealt(RuleDealDamage)` | health triggers (a boss phase on the host would not happen on the others) | HealthtrigPrefix / HealthtrigPostfix |
 | hook | autonomy | `ActionList::Run()` | client-autonomy log: scripted actions | AutonomyActionsPrefix / AutonomyActionsPostfix |
 | hook | healthtrig | `ActionList::Run()` | health triggers, their action lists (a boss phase on the host would not happen on the others) | HealthtrigListPrefix |
@@ -274,8 +276,10 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | hook | savebuffhost | `ContextActionOnRandomTargetsAround::RunAction()` | random targets around (buffs on other units than the host's) | SavebuffRandomPrefix / SavebuffRandomPostfix |
 | hook | savebuffhost | `ContextActionRandomize::RunAction()` | random branches in spells (buffs of another branch than the host's) | SavebuffRandomPrefix / SavebuffRandomPostfix |
 | hook | savebuffhost | `ContextActionRemoveBuff::RunAction()` | buffs removed (each copy will remove by its own save) | SavebuffRemovePrefix |
+| hook | savebuffhost | `ContextActionSkillCheck::RunAction()` | skill checks in spells (buffs of another branch than the host's) | SavebuffRandomPrefix / SavebuffRandomPostfix |
 | hook | core | `ContextActionSpawnMonster::RunAction()` | summons, clients (each copy would make its own summons, the enemy's not at all) | SpawnMonsterPrefix |
 | hook | scriptunits | `ContextActionSpawnUnlinkedMonster::RunAction()` | unlinked monster spawn (units from a level script get the host's ids) | ScriptunitsPrefix / ScriptunitsPostfix |
+| hook | savebuffhost | `Demoralize::RunAction()` | Demoralize (Shaken on one copy only) | SavebuffDemoralizePrefix |
 | hook | mirrorhost | `UnitPartMirrorImage::TryAbsorbHit(Boolean)` | mirror images (each copy will pop its own on every attack) | MirrorAbsorbPrefix |
 | hook | spellprep | `Spellbook::AddCustomSpell(AbilityData)` | spell preparation, metamagic spell written | SpellprepCustomAddPostfix |
 | hook | spellprep | `Spellbook::ForgetMemorized(SpellSlot)` | spell preparation, forget | SpellprepForgetPostfix |
@@ -355,6 +359,7 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 
 | kind | switch | member | what it is for | handler |
 |---|---|---|---|---|
+| hook | poolsync | `SummonPool::Register(UnitEntityData)` | summon pools (a unit made for the host would join no pool on the others) | PoolsyncRegisterPostfix |
 | hook | autopausehost | `AutoPauseController::Pause(Boolean, UnitEntityData)` | auto-pause from the host's game (a joined copy's own auto-pause options would pause everyone on copies of the host's events) | AutopauseHostPrefix |
 | hook | whopaused | `AutoPauseController::Pause(Boolean, UnitEntityData)` | auto-pause named (the others' pause line will not say it was the game's auto-pause) | AutopausePausePostfix |
 | hook | turns | `AiBrainController::TickBrain(UnitEntityData)` | turn-based: AI brain on a held turn (a client would plan the enemy's turn every frame) | TbmoreTickBrainPrefix |
