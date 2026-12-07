@@ -23,6 +23,8 @@ static class LevelcheckTest {
 
     static void Rules() {
         Check(Levelcheck.Why(Mine()) == null, "own character, same level, enough experience on the host: the window opens");
+        { var r = Mine(); r.CombatHere = true; r.HostLevel = "9"; r.LevelHere = 3; Check(Levelcheck.RespecWhy(r) == null, "a respec of its own character ignores fight, level and experience (owner rule only)"); }
+        { var r = Mine(); r.Owner = 0; r.OwnerName = "Host"; r.LocalId = 2; Check(Levelcheck.RespecWhy(r) == LocalRefusals.LevelUpOwnerWhy(0, 2, "Host"), "a respec of another player's character is refused with the owner wording"); }
         var f = Mine(); f.Owner = 0; f.OwnerName = "Host";
         string why = Levelcheck.Why(f);
         Check(why != null && why.Contains("belongs to Host") && why == LocalRefusals.LevelUpOwnerWhy(0, 2, "Host"), "another player's character: the host's own owner wording (" + why + ")");
