@@ -1821,6 +1821,7 @@ namespace KingmakerCoop
         public void OnGameMessage(string topic, Dictionary<string, string> v, int fromPlayer)
         {
             if (topic == "req.ack") { if (Session.Mode == SessionMode.Client) RequestAck(v); return; }   // Hostask.AckTopic (#430 step 4)
+            if (topic == "req.held") { if (Session.Mode == SessionMode.Client && Partyask.ForMe(v, Session.LocalId)) _requests.OnHeld(v, Time.realtimeSinceStartup, Hostask.HeldSeconds); return; }   // Hostask.HeldTopic (run D)
             if (topic == "rested")
             {
                 // Spell slots, ability uses, fatigue and item charges are not part of the host's corrections; a rest resets them.

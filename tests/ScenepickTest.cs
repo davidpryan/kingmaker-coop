@@ -10,10 +10,18 @@ static class ScenepickTest {
 
     public static int Run() {
         failed = 0;
-        try { Commands(); Scenes(); Picking(); Kinds(); Talks(); Answers(); Weary(); Memory(); Catch(); }
+        try { Commands(); Scenes(); Picking(); Kinds(); Talks(); Answers(); Weary(); Memory(); Catch(); Ambient(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
         Console.WriteLine(failed == 0 ? "SCENEPICK PASSED" : "SCENEPICK: " + failed + " FAILED");
         return failed;
+    }
+
+    static void Ambient() {
+        var ambient = new HashSet<string> { "JhodTRC_Idle(a)", "AkirosLeaving(b)" };
+        Check(Scenepick.WithoutAmbient(new[] { "JhodTRC_Idle(a)", "AkirosLeaving(b)" }, ambient).Count == 0, "ambient: only the idle scenes playing counts as none");
+        var left = Scenepick.WithoutAmbient(new[] { "JhodTRC_Idle(a)", "PlayerGoToStatue(c)" }, ambient);
+        Check(left.Count == 1 && left[0] == "PlayerGoToStatue(c)", "ambient: the bot's own scene still counts");
+        Check(Scenepick.WithoutAmbient(new[] { "x(1)" }, null).Count == 1, "ambient: no baseline, everything counts");
     }
 
     static Scenepick.Scene S(string name, string guid, params string[] commands) {
