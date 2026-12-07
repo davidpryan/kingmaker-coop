@@ -3,6 +3,12 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 - #530: session test for "arrival swallowed while not let in" (candidate 1 of #68)
+- Added `tests/ArrivalgapTest.cs`: client in a loading screen, host's Welcome delayed 3 s by a LagTransport, client comes
+  into the game before the Welcome. Result: it passes. The host's hand-over clears, so candidate 1 is not a bug in the
+  fake-game suite (the host's save send makes the client load again, and that arrival is seen). No code changed.
+- Ran: whole suite `tools/test-quiet.sh`, 5735 ok, 0 failed. Fake game only, not a run in the game.
+
 ## 2026-12-07 — #310: a joined player's party screen says the host picks
 
 The request path (#430 step 2, "partyask") was already on main: a joined player's confirm is a request the host takes
