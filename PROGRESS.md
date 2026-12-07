@@ -3,6 +3,16 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — bot scenarios for camp, rest, time, weather, fatigue and encumbrance (risk list sections 3, 4, 5, 6, 11)
+
+New bot part "botrest": `rest-state` (any copy: rations, day, hour, weather, meal buffs, weariness, party load as words for `expect-same`),
+`camp-role hunter|cook|builder|special|guard [watch n] <member> [off]` and `fatigue-set <member> <hours> [stacks]` (host). Game-free words in
+`src/Botrest.cs` (`BotrestTest`), game side in `src/Game/GameBridge.Botrest.cs` with one dispatch line in `GameBridge.BotAction`. Seven scenarios:
+camp-meal, camp-watch, camp-rations, rest-fatigue, time-weather-leg, deadline-rest, encumbrance. NOT compiled against the game (Mac build needed):
+`ItemEntity.Weight`, `UnitPartWeariness.FatigueHours/WearinessStacks` being settable, and the CampingState lists used as `IList` are guesses, and the
+meal buff names in `Botrest.IsMealBuff` are guessed. No scenario was run in the game. Tests: whole suite 5984 ok with 1 failed (hookcheck on a
+reflection lookup of "Weight", then removed); after the fix HookcheckTest, BotrestTest, TestfilesTest, WiringTest pass; the whole suite was not run again.
+
 ## 2026-12-07 — per-load heap probe (switch "loadprobe", off by default) for the next soak
 
 Run D left one hypothesis: the joined copy's live heap rose about 25 MB/hour while it loaded 10 saves and the host none. New `src/Heapprobe.cs`
