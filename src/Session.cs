@@ -1172,6 +1172,7 @@ namespace KingmakerCoop
             string text = "memory now: " + ReadMem(true).Text();
             if (LoadMem.Active) text += "; a load is under way (" + LoadMem.What + ")";
             if (LoadMem.Loads > 0) text += "; last load (" + LoadMem.Loads + " measured): " + LoadMem.LastSummary;
+            if (Probe.Loads > 0) text += "; " + Probe.Describe();
             if (SnapshotsDroppedLoading > 0 || Deferred.Held > 0) text += "; during loads: " + SnapshotsDroppedLoading + " snapshot(s) dropped undecoded, work: " + Deferred.Describe();
             return text;
         }
@@ -1193,8 +1194,27 @@ namespace KingmakerCoop
         }
         double _loadMemOwnStart;
 
+        /// <summary>Switch "loadprobe": the settled heap before and after each load.</summary>
+        public readonly HeapProbe Probe = new HeapProbe();
+        bool _probeSeen;
+
+        void LoadProbeTick()
+        {
+            if (!FeatureSwitches.On(FeatureSwitches.LoadProbe)) { if (_probeSeen || Probe.Busy) { _probeSeen = false; Probe.Cancel(); } return; }
+            double wall = TransferWall();
+            bool active = LoadMem.Active;
+            string line = null;
+            if (active && !_probeSeen) line = Probe.Begin();
+            else if (!active && _probeSeen) Probe.Ended(wall);
+            _probeSeen = active;
+            string due = Probe.Tick(wall);
+            if (line != null) _game.Log("Co-op: " + line);
+            if (due != null) _game.Log("Co-op: " + due);
+        }
+
         void LoadQuietTick()
         {
+            try { LoadProbeTick(); } catch (Exception) { }
             if (LoadMem.Active) LoadMem.Sample(ReadMem(false));
             Deferred.Quiet = LoadQuietNow;
             Deferred.Tick();
@@ -10024,6 +10044,8 @@ namespace KingmakerCoop
         public const string SpawnPace = "spawnpace";
         /// <summary>#424: while this copy loads a save, the host's snapshots are dropped undecoded and the mod's non-essential work waits. Opt-in.</summary>
         public const string LoadQuietSwitch = "loadquiet";
+        /// <summary>Run D follow-up: a settled heap reading (forced collection) before and after each load, and the difference. Off unless asked for.</summary>
+        public const string LoadProbe = "loadprobe";
         /// <summary>#452: host-run units walk on a joined copy by local move orders from the host's intent (both copies). Opt-in.</summary>
         public const string MotionFollow = "motion";
         /// <summary>#26: snapshots as changes since the last one the player acknowledged. Opt-in until a game run.</summary>
@@ -10320,6 +10342,7 @@ namespace KingmakerCoop
             O(RepairRoster, "Recruits corrected in place", "client", "when the host has recruited a companion your copy has not, and your copy has that same companion waiting on its lost list, your copy recruits it with the game's own Recruit action (no story actions run, no party screen); a companion your copy does not have, or one that left on the host, still needs the host's save; off: the host's whole save is loaded for it; never run in the game yet"),
             O(SaveParts, "Send only the changed parts of a save", "both", "a joined copy keeps a copy of the host's last save it loaded, and the host then sends only the parts of the next save that changed (areas not visited since stay out); your copy rebuilds the whole save from them and uses it only when it is byte for byte the host's (SHA-256), else the host sends it whole; the first save after joining or reconnecting always comes whole; switch it on on both copies; off: every save is sent whole; never run in the game yet"),
             O(ClickFeel, "Your own moves: glide, not jump", "client", "after you order your own characters to move (they start at once on your copy either way), your copy corrects them only where the host disagrees, and gently: while the host still walks the character a round trip behind, no correction pulls it back; a difference on a character that stands glides instead of jumping; a move the host refused stops on your copy too; attacks, spells, items and interactions are unchanged; off: own characters jump to the host's position beyond the allowance and a refused move walks on; never run in the game yet"),
+            D(LoadProbe, "Heap probe per load", "both", "a forced collection when a load starts and 8 s after it ends, and the heap's difference per load is logged (and in the soak's samples as heap.load_delta_mb); a load that keeps memory shows a positive step each time; costs a hitch of up to a second per load; off by default (a measurement mode for soaks)"),
             O(LoadQuietSwitch, "Quiet loads", "both", "while your copy loads a save (the host's, or the host's own), the mod does less: the host's position corrections that arrive are dropped unread (only the newest would be used, and none during a load), and its own background work (the 5-minute client-autonomy log write, portrait hashing) waits until the load is over; memory before, during and after each load is logged either way; off: everything runs during the load as before; never run in the game yet"),
             O(MotionFollow, "Host's enemies walk on your copy", "both", "the host sends where each enemy, neutral and summon it runs is walking to; your copy gives the unit its own move order there, so the game walks and animates it instead of sliding it in short glides with pauses; position corrections only step in when it drifts beyond the allowance; never an attack or spell on your copy; not in turn-based fights; switch it on on both copies (the host sends, your copy follows); off: glides as before; never run in the game yet").MustMatch(),
             O(OrderHost, "Host runs the game's orders for characters it took over", "both", "when the rules take a party member away from its player (confused, charmed, dominated, frightened: not directly controllable), every order the game gives it is run by the host's game and sent to the others, and the other copies cancel their own, whoever owns the character; the same for orders a story script or a cutscene gives a party member; needs it on on both copies; off: such orders follow the owner like a click (only confusion's own forced order is the host's); never run in the game yet").MustMatch(),

@@ -896,6 +896,9 @@ namespace KingmakerCoop
                     outp.Add(head + " slope_per_hour=" + F(slope, "0.#"));
                     if (span >= 30 && lastV - first > Math.Max(100, 0.25 * first)) flags.Add(side + ": " + mem + " grew " + F(first, "0") + " -> " + F(lastV, "0") + " MB (" + F(slope, "0") + " MB/hour)");
                 }
+                List<double> pt, probed = Levels(s, "heap.loads_probed", out pt), dsum = Levels(s, "heap.load_delta_mb", out pt);
+                if (probed.Count > 0 && dsum.Count > 0 && probed[probed.Count - 1] > 0)
+                    outp.Add("SOAK " + side + " load probe: " + F(probed[probed.Count - 1], "0") + " load(s) probed, the settled heap changed " + F(dsum[dsum.Count - 1], "+0.0;-0.0") + " MB over them (" + F(dsum[dsum.Count - 1] / probed[probed.Count - 1], "+0.0;-0.0") + " MB per load)");
                 ModLines(side, s, outp, flags);
                 // Frame times, each with the simulated network it was taken under ("" without one).
                 var frames = new List<KeyValuePair<string, double>>();
@@ -1216,6 +1219,7 @@ namespace KingmakerCoop
                 BlackboxRecorder rec = _session.Recorder;
                 if (rec != null) d["rec.kb"] = Math.Round(rec.BytesWritten / 1024.0, 1);
                 d["log.lines"] = SoakLog.Lines;
+                if (_session.Probe.Loads > 0) { d["heap.loads_probed"] = _session.Probe.Loads; d["heap.load_delta_mb"] = Math.Round(_session.Probe.TotalMb, 1); }
                 double bridgeTables;
                 d.TryGetValue("mod.table_entries.bridge", out bridgeTables);
                 d["mod.table_entries"] = _session.TableEntries() + bridgeTables;

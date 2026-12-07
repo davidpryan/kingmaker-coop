@@ -84,6 +84,10 @@ reading of each 15 minutes rose only about 25 MB/hour, the host's none). `mem.li
 latest collection, carried from minute to minute. When it is present the report judges growth on it: the median of
 pairwise slopes, and a flag when the lowest reading of the last quarter is more than 15 % and 50 MB above the first
 quarter's. The floor stays in the file and the report, unflagged;
+`heap.load_delta_mb` / `heap.loads_probed` (switch `loadprobe`, off by default, so put it in `switches.txt` or a scenario's `# features:` for a
+soak that should measure loads): a forced collection when each load starts and 8 s after it ends; the report's "load probe" line gives
+how far the settled heap moved over all probed loads and per load (each costs a hitch of up to a second). A step near +4 MB at every load of
+the joined copy would put the 25 MB/hour on loads; about 0 would not (the log has each load: "heap after a collection, load N");
 `mod_ms`, the mod's own cost per frame with the worst frame **in play** (its largest part, and whether the collector
 ran while the mod did) apart from the worst frame around loads (a loading screen now or in the last 3 s, or no game);
 `collections` (the runtime's count, total and per minute first/last); `alloc_kb` (heap growth while the mod ran, in
