@@ -160,7 +160,7 @@ static class ChurnTest
     }
 
     // Ceilings: this stage's measured figures with about 25% room (see the info lines and PROGRESS.md).
-    const long HostCeiling = 48 * 1024, ClientCeiling = 76 * 1024;
+    const long HostCeiling = 48 * 1024, ClientCeiling = 24 * 1024;
 
     static void Small()
     {

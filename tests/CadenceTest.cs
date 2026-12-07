@@ -48,6 +48,11 @@ static class CadenceTest
         light = c.Add("light", 1f, deferrable: true);
         for (int i = 0; i < 10; i++) c.Frame(1f);
         Check(light.Runs == 10 && heavy.Runs == 10 && light.Deferred == 0, "frames of 1 s: both lanes run every frame, nothing waits");
+        c = new Cadence();
+        heavy = c.Add("heavy", 0.25f, heavy: true);
+        int heavyFrames = 0, dueFrames = 0;
+        for (int i = 0; i < 40; i++) { c.Frame(0.1f); if (c.HeavyDue) heavyFrames++; if (c.Due(heavy)) dueFrames++; }
+        Check(heavyFrames == dueFrames && heavyFrames > 0, "HeavyDue is true exactly in the frames a heavy lane runs (" + heavyFrames + " of 40)");
 
         // Two deferrable lanes due together: the second waits a frame.
         c = new Cadence();

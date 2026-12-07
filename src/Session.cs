@@ -1048,6 +1048,7 @@ namespace KingmakerCoop
             if (_latestSnapshot != null && _welcomed && _game.InGame && _latestSnapshot.Area == _game.AreaId)
             {
                 long fc = Framecost.Begin();
+                AppliedGameHours = _latestSnapshot.HasClock ? _latestSnapshot.HostGameHours : double.NaN;   // for Snapdelta.LeftAt
                 _game.ApplySnapshot(_latestSnapshot.Units);
                 Framecost.End(Framecost.Apply, fc);
                 _latestSnapshot = null;
@@ -2461,6 +2462,8 @@ namespace KingmakerCoop
                         if (rebuiltLine != null) _game.Log(rebuiltLine);
                         KeepPartsBase(target, rebuiltBytes, rebuiltSha);   // #25 step 2: the base for the next save's parts, and the host is told which it is
                         NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveGotTopic, Values = new Dictionary<string, string> { { "bytes", stored.ToString(System.Globalization.CultureInfo.InvariantCulture) } } }));   // #332
+                        if (_incomingAuto && AutoLoadSaves && (_soloTracking || _soloSeconds > 0) && !SoloBackupDue())
+                            _game.Log("Co-op: no solo backup before the host's save is loaded: " + Solobackup.WhyNot(FeatureSwitches.On(FeatureSwitches.SoloBackup), _game is IRecoverGame, _soloTracking, _soloBackedUp, _soloSeconds, SoloMinSeconds));
                         if (_incomingAuto && AutoLoadSaves && SoloBackupDue()) SoloBackupBegin(target);   // follow-up to #24: keep this copy's solo progress first; the load follows the backup
                         else LoadHostSaveNow(target);
                     }
@@ -4054,6 +4057,7 @@ namespace KingmakerCoop
             string identity;
             _playerKeys.TryGetValue(player.Id, out identity);
             _heldWhileSaving.Add(new HeldWhileSaving { Conn = conn, PlayerId = player.Id, Msg = m, At = _now, Area = _lastInGameArea, Identity = identity });
+            HeldNotice(player.Id, m.Values);   // run D: a tracked request is not answered until the save is written; the asker is told to keep waiting
             return true;
         }
 
@@ -4250,6 +4254,14 @@ namespace KingmakerCoop
         /// ends without the "no answer" line. Sent after the handler, so its own answer arrives first. A request without
         /// the fields (an older copy, a topic not tracked) gets nothing, as before.
         /// </summary>
+        void HeldNotice(int playerId, Dictionary<string, string> values)
+        {
+            if (Mode != SessionMode.Host || values == null || !values.ContainsKey(Hostask.KeyField) || !values.ContainsKey(Hostask.ReqField)) return;
+            var note = Hostask.MakeAnswer(values, null);
+            note[Partyask.ForField] = playerId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            SendGameTo(playerId, Hostask.HeldTopic, note);
+        }
+
         void AckRequest(int playerId, Dictionary<string, string> values)
         {
             if (Mode != SessionMode.Host || values == null || !values.ContainsKey(Hostask.KeyField) || !values.ContainsKey(Hostask.ReqField)) return;
@@ -5335,6 +5347,10 @@ namespace KingmakerCoop
         }
 
         /// <summary>Host: the snapshot to every player who can use it now; the game's snapshot is made only if someone gets it.</summary>
+        /// <summary>The host's game hours of the snapshot being applied (NaN: none): a joined copy's frame keeps each
+        /// unit's buff times as measured (UnitSnapshot.BuffHours), so ApplySnapshot reads them with Snapdelta.LeftAt.</summary>
+        public double AppliedGameHours { get; private set; }
+
         void SendSnapshots()
         {
             var net = Blackbox.Inner(_net);
@@ -5646,6 +5662,8 @@ namespace KingmakerCoop
         public bool RejoiningSlowly { get { return Rejoining && _now >= _rejoinUntil; } }
         double _backInGameAt;   // when this copy last came out of a loading screen (host or client)
         bool _hostLoading, _quietShown;
+        /// <summary>Joined copy: the host's last keep-alive said it is not in a game (loading).</summary>
+        public bool HostLoading { get { return Mode == SessionMode.Client && _hostLoading; } }
         bool? _sentAliveInGame;
         float _aliveTimer;
         string _byeReason = "";
@@ -10032,6 +10050,7 @@ namespace KingmakerCoop
         public const string CombatCheck = "combatcheck";
         /// <summary>Issue #324 item 1: a buff both the host and a joined copy have ends when the host's does. Opt-in until a game run.</summary>
         public const string BuffEnds = "buffends";
+        public const string BuffStacks = "buffstacks";
         /// <summary>Thread "castfix" (#208, step 2 of #18): the host's ability uses and spell slots win on a joined copy. An opt-in switch: off by default.</summary>
         public const string CastFix = "castfix";
         /// <summary>Thread "clog" (#91): the host's attack, damage, healing, save and skill-check results in the joined players' combat log.</summary>
@@ -10310,6 +10329,7 @@ namespace KingmakerCoop
             O(RecStream, "One stream for state every copy keeps", "both", "the host sends state that every copy keeps (first the table of who owns and controls each character) as records: each player gets only what changed since the last frame it confirmed, a whole set every 30 s or when one went missing, and players on the same frame share one message (step S4 of docs/research/players-architecture.md); needs it the same on every copy; off: the table goes whole every time it changes and every 10 s; never run in the game yet").MustMatch(),
             O(SnapDelta, "Send only what changed in snapshots", "both", "the host sends each player only the units that changed since the last snapshot that player's copy confirmed, with a whole snapshot on join, after a load, when a confirmation is missing and every 10 s; your copy rebuilds the whole list from it, so what it corrects is the same; far fewer bytes in big fights; needs it on on both copies (with it off on either, whole snapshots as before); never run in the game yet"),
             O(BuffEnds, "Buffs end when the host's do", "client", "a buff that the host's character and yours both have (a spell each copy cast itself, a rolled duration such as 2d4 rounds) is set to end when the host's ends, once the two have been more than a round apart in two corrections in a row; so it no longer ends early here and comes back with the wrong caster, or lingers here until the host's corrections take it away; off: each copy keeps its own end as before; never run in the game yet"),
+            O(BuffStacks, "Stacking buffs counted like the host's", "client", "a buff that stacks (several of one kind on one character, poison-like) has as many instances on your copy as on the host's: missing ones are added and extra ones taken away, a few per correction, after two corrections agree (#324 item 1); off: buffs are matched by kind only, so two stacks on the host and one here look the same; never run in the game yet"),
             O(AreaHost, "Host rolls area spells' spell resistance", "both", "when a creature with spell resistance walks into a lingering area spell (Web, Stinking Cloud, Cloudkill, an enemy's aura), whether the spell gets through is rolled by the host's game alone and sent; your copy keeps the creature outside the area for up to 1.5 s until the host's result is there and then uses it for the rest of that spell, so the same creatures are caught on every copy (rolls its own, logged, when nothing comes in time); needs it on on both copies; off: each copy rolls its own; never run in the game yet").MustMatch(),
             O(HostTurns, "Taking turns at hosting", "both", "host: an 'End session and hand over' button saves once more and sends that save, with who controls whom, to everyone joined before the session ends; your copy: keeps such a save as a file of its own in your saves folder ('Coop handed over <date> <time>.zks', never replaced or removed by the mod) and who controls whom in the mod's folder, so when you host from that save the others get their characters back; off: the button is not offered, and a handed-over save is only the received save that the next one replaces; never run in the game yet"),
             O(AreaFollow, "Lingering area spells follow the host", "both", "the host sends every 0.25-1 s which lingering area spells (Grease, Web, Stinking Cloud, pits, enemy auras) it has and who stands in each; on your copy a creature is inside an area exactly when it is inside on the host, so the area's effects run for the same creatures (the saves and buffs themselves stay with savebuffhost and roundsavehost); an area your copy has and the host does not (a cast interrupted on the host) keeps everyone out and is ended after 3 s; an area the host has and your copy does not is logged and its look is shown on the ground, without its effects; needs it on on both copies; off: each copy decides who is inside from its own positions; never run in the game yet").MustMatch(),

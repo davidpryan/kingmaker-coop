@@ -11,6 +11,9 @@
 #   lines) and every "asked the host for the detail" log line names its cause; read them by eye.
 #   settle and quietsample act inside "expect-instep": a pass there with both switches on is all this scenario shows
 #   (a difference found only with them on or off needs the soak, docs/soak.md).
+#   statehash is off by default since #564 (frame cost): this scenario switches it on and the "always" lines at the end
+#   put it back off on both copies (run D: it stayed on and every later step, soak included, paid for it). The other
+#   switches here are on by default, so they are left as they are.
 H feature rng on
 C feature rng on
 H feature statehash on
@@ -39,3 +42,5 @@ H autonomy
 expect-instep 30
 H log-unseen asked for a fresh save
 C log-unseen Co-op: save ask
+always H feature statehash off
+always C feature statehash off
