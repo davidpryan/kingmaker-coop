@@ -599,7 +599,7 @@ namespace KingmakerCoop
         public static readonly OwnerTable Patches = new OwnerTable("Patches")
         {
             // core: orders, outcomes, conversations, vendors, saves, camp, cutscenes, rests, summons, level-ups, world map, kingdom actions, players, local rolls, leave
-            { "RunPrefix", Core }, { "OutcomePrefix", Core }, { "DialogStartPrefix", Core }, { "GameOverPrefix", Core }, { "DialogBeganPostfix", Core },
+            { "RunPrefix", Core }, { "OutcomePrefix", Core }, { "DialogStartPrefix", Core }, { "DialogBeganPostfix", Core },
             { "DialogAnswerPrefix", Core }, { "DialogStopPrefix", Core }, { "SkillCheckPrefix", Core }, { "SkillCheckPostfix", Core }, { "DealPrefix", Core },
             { "SaveListFix", Core }, { "NewSaveFix", Core }, { "SpendChargesPostfix", Core }, { "UseFromInventoryPrefix", Core }, { "SpawnCampPlacePrefix", Core },
             { "RestInteractPrefix", Core }, { "RestStartPrefix", Core }, { "RestStartPostfix", Core }, { "RestStopPostfix", Core }, { "CampEncounterPostfix", Core }, { "CampEncounterPrefix", Core },

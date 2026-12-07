@@ -50,6 +50,17 @@ EXE="$APP/Contents/MacOS/Kingmaker"
 say "Game: $GAME"
 [ -d "$MANAGED" ] && [ -f "$MANAGED/Assembly-CSharp.dll" ] || fail "this does not look like the Mac version of the game (no Managed folder)."
 [ -f "$EXE" ] || fail "the game's program file is missing ($EXE)."
+# Warn (never block) when Assembly-CSharp.dll is not a build listed in tested-builds.txt (an empty list says nothing).
+TESTED="$PAYLOAD/tested-builds.txt"
+if [ -f "$TESTED" ]; then
+    KNOWN="$(grep -Eio '^[[:space:]]*[0-9a-f]{64}' "$TESTED" | tr -d '[:space:]' | tr 'A-F' 'a-f' | fold -w64)"
+    if [ -n "$KNOWN" ]; then
+        GOT="$(shasum -a 256 "$MANAGED/Assembly-CSharp.dll" 2>/dev/null | cut -d' ' -f1)"
+        if [ -n "$GOT" ] && ! printf '%s\n' "$KNOWN" | grep -qx "$GOT"; then
+            say "WARNING: this game build (Assembly-CSharp ${GOT:0:12}...) is not one the mod was tested with. Installing anyway; if the game misbehaves, tell whoever gave you this."
+        fi
+    fi
+fi
 
 if pgrep -f "Kingmaker.app/Contents/MacOS" >/dev/null 2>&1; then
     fail "the game is running. Quit Pathfinder: Kingmaker, then run this again."

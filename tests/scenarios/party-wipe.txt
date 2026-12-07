@@ -1,6 +1,6 @@
 # Scenario: party-wipe (issue #215) - the whole party dies: the host's game shows its game-over screen, and the
 #   joined copy (whose own game-over check is switched off) is told so at once.
-# features: hostwindows, showgameover
+# features: hostwindows, showgameover, partywipe
 # Needs: any save where the party stands in an area; both copies joined; "host windows" on (default).
 #   THIS SCENARIO ENDS THE HOST'S GAME: run it alone or as the LAST scenario of a run, and load a save on the host
 #   by hand afterwards (there is no bot action for loading a save). Not part of `include all`.
