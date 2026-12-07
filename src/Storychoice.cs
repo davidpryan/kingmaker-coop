@@ -10,7 +10,7 @@ namespace KingmakerCoop
     /// Thread "storychoice" (docs/risks/walkthrough-early.md 17, walkthrough-middle.md 34 to 37): the rule of the test bot's
     /// "choice-print" report. After a one-way story choice (an Ancient Curse branch, the Hour of Rage alliance, an event
     /// keyed to leaving a dungeon, an alignment-keyed faction quest, a companion removed by a refused event) the two copies
-    /// must hold the same flags, quests, etudes, kingdom events, roster entries and alignment. The report cuts each of those into one
+    /// must hold the same flags, quests, kingdom events, roster entries and alignment. The report cuts each of those into one
     /// section, a sorted list of "name=value" entries filtered by name parts, and gives each section as "count:hash" so a
     /// scenario compares it with "expect-same". The entries themselves go to the log (a mismatch is then a diff of two logs).
     /// Game-free; the game side is src/Game/GameBridge.Botchoice.cs.
@@ -18,7 +18,7 @@ namespace KingmakerCoop
     public static class Storychoice
     {
         /// <summary>The sections, in the order of the line.</summary>
-        public static readonly string[] Sections = { "flags", "quests", "etudes", "events", "roster", "align" };
+        public static readonly string[] Sections = { "flags", "quests", "events", "roster", "align" };
 
         /// <summary>Most entries of a section written to the log.</summary>
         public const int LogEntries = 200;

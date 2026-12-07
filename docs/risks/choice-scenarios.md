@@ -2,7 +2,7 @@
 
 Covers risk items `walkthrough-early.md` 17 (Ancient Curse branches) and `walkthrough-middle.md` 34 to 37 (Hour of Rage
 alliance, the event keyed to leaving a dungeon and the DLC flags, alignment-keyed faction quests, companions removed by a
-refused event). One rule underneath all five: after a one-way choice the **story flags, quests, etudes, kingdom events and
+refused event). One rule underneath all five: after a one-way choice the **story flags, quests, kingdom events and
 roster** must match on both copies. None of those but flags and quests is named by a digest key, and the alignment that gates
 several answers is in none (item 10).
 
@@ -11,10 +11,10 @@ several answers is in none (item 10).
 Bot action, this copy only, report only (`src/Game/GameBridge.Botchoice.cs`, rule in `src/Storychoice.cs`, tests in
 `tests/StorychoiceTest.cs`). It answers one line:
 
-`ok: choice flags 3:1a2b3c4d quests 12:... etudes n/a events 0:- roster 5:...`
+`ok: choice flags 3:1a2b3c4d quests 12:... events 0:- roster 5:...`
 
 Each section is `count:hash` of its sorted `name=value` entries, filtered by name parts (case ignored; no part: all). A script
-compares one section with `expect-same flags` (or `quests`, `etudes`, `events`, `roster`, `align`). The entries themselves go to the log
+compares one section with `expect-same flags` (or `quests`, `events`, `roster`, `align`). The entries themselves go to the log
 as `Co-op: test bot: choice-print flags 3: a=1;b=2;c=1`, so a mismatch is a diff of the host's and the client's log. A section the
 copy could not read is `n/a` and the log says why.
 
@@ -24,13 +24,9 @@ copy could not read is `n/a` and the log says why.
 | quests | `Player.QuestBook.Quests` and objectives, `q:`/`o:` prefix | same call as `Flagsig` |
 | events | `KingdomState.ActiveEvents`, `FinishedEvents` | calls `Kingdom`, `BotKingdom` make |
 | roster | `PartyCharacters`, `RemoteCompanions`, `ExCompanions` | calls `BotParty` makes |
-| align | reflection: `Descriptor.Alignment` of the main character (always in the report) | **guess**; `n/a` plus a log note when wrong |
-| etudes | reflection: a member of `Player`/`Game` whose type name holds "Etude" | **guess**; `n/a` plus a log note when wrong |
+| align | `UnitDescriptor.Alignment` (a field) `.Value` and `.Vector` of the main character, always in the report | IL, built against the game dlls |
 
-Not built against the game's dlls (no Mac in the cloud). The first Mac build may need a fix of a name; the etudes read is the one
-most likely to need a real member name once the first run's log note shows where the game keeps them.
-
-Alignment is the section `align` (by reflection, `n/a` when the property is not called Alignment). The dialogue thread's `align-print` (PR 616) reads the same thing; both can stay.
+Compiles against the game's 2.1.7b dlls (checked 2026-12-07 with `tools/build-mcs.sh`); never run in the game. **Kingmaker has no etude system** (no Etude type in Assembly-CSharp.dll; that is Wrath), so there is no etudes section: the story state here is flags, quests, kingdom events and the roster. Alignment is the section `align`; the dialogue thread's `align-print` (PR 616) reads the same thing and both can stay.
 
 ## Scenarios (all need a fixture save made by hand; none is part of `all`)
 

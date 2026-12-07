@@ -11,7 +11,7 @@
 #   another alignment make the fixture from a character of that alignment: the bot only reports it. IT CHANGES THE STORY STATE:
 #   backup first, "always" loads it back. Not part of "all".
 # Not run in the game (written 2026-12-07 against the fake game). "choice-print" is new (src/Game/GameBridge.Botchoice.cs, NOT
-#   built against the game yet); its "align" section is the alignment, read by reflection ("n/a" on both copies: see the log note).
+#   built against the game yet); its "align" section is the alignment.
 # Passing: every step PASS or SKIP; alignment, flags, quests and events agree at the start and after each week passed.
 H backup-save choicefaction
 wait 15
@@ -48,7 +48,6 @@ C choice-print Renown|Honor|Duty|Edge|Crusader|Invri|Faction|Alignment
 expect-same flags
 expect-same align
 expect-same quests
-expect-same etudes
 expect-same events
 expect-instep 30
 always H backup-load choicefaction

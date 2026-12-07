@@ -45,7 +45,7 @@ static class StorychoiceTest {
     {
         var d = new Dictionary<string, List<string>> { { "flags", new List<string> { "f=1" } }, { "quests", new List<string>() } };
         string line = Storychoice.Line(d);
-        Check(line.StartsWith("choice flags 1:") && line.Contains(" quests 0:- ") && line.Contains(" etudes n/a") && line.EndsWith("align n/a"), "sections in order; one not read is n/a: " + line);
+        Check(line.StartsWith("choice flags 1:") && line.Contains(" quests 0:- ") && line.EndsWith("align n/a"), "sections in order; one not read is n/a: " + line);
         Check(Storychoice.WordsAfterOk(line, "flags") && Storychoice.WordsAfterOk(line, "align"), "each section is one word the bot's expect-same can read");
         Check(Storychoice.Line(null).Split(' ').Length == 1 + 2 * Storychoice.Sections.Length, "no sections: every one n/a");
     }
@@ -59,7 +59,7 @@ static class StorychoiceTest {
         var many = Enumerable.Range(0, Storychoice.LogEntries + 5).Select(i => "e" + i.ToString("000") + "=1").ToList();
         string text = Storychoice.LogText("flags", many);
         Check(text.StartsWith("flags " + many.Count + ": e000=1;") && text.EndsWith("(5 more)"), "the log text is capped and says how many were left out");
-        Check(Storychoice.LogText("etudes", new List<string>()) == "etudes 0: -", "an empty section in the log");
+        Check(Storychoice.LogText("quests", new List<string>()) == "quests 0: -", "an empty section in the log");
     }
 
     static void Files()

@@ -1,7 +1,7 @@
 # Scenario: choice-exit-event - "Troubles in the Barony" fires when the party leaves Vordakai's Tomb after The Varnhold
 #   Vanishing: it begins Betrayer's Flight and Hour of Rage, fails or begins other quests, and starts dated events (some only
 #   when the Varnhold's Lot / The Wildcards DLC flag is on). The host leaves the area while player 2 lags; afterwards the flags,
-#   quests, etudes and kingdom events (and so the DLC flags) agree. Then the same once more with the guest's DLC off (the
+#   quests and kingdom events (and so the DLC flags) agree. Then the same once more with the guest's DLC off (the
 #   joined copy without the DLC must not start or fail a different set).
 #   Risk items: docs/risks/walkthrough-middle.md 35.
 # fixture: ch3-tomb-exit chapter 3
@@ -34,7 +34,6 @@ H choice-print Troubles|Betrayer|Rage|Pariah|Blood|Maegar|Darkness|Tenebrous|Vis
 C choice-print Troubles|Betrayer|Rage|Pariah|Blood|Maegar|Darkness|Tenebrous|Visitor|Principle|Varnhold|Wildcards|DLC
 expect-same flags
 expect-same quests
-expect-same etudes
 expect-same events
 H kingdom-day 3
 wait 5

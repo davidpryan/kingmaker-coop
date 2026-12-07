@@ -6,7 +6,9 @@ using System.Linq;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Alignments;
 using Kingmaker.Kingdom;
+using Kingmaker.Kingdom.Tasks;
 #endif
 
 namespace KingmakerCoop
@@ -14,20 +16,18 @@ namespace KingmakerCoop
     // Part of GameBridge: the "botchoice" part. Test bot only: nothing here runs for players, sends a message or installs
     // a hook; nothing is changed (reports only). Written 2026-12-07 for the irreversible-story-choice scenarios
     // (docs/risks/choice-scenarios.md; risk items walkthrough-early.md 17, walkthrough-middle.md 34 to 37). NOT built
-    // against the game's dlls (no Mac in the cloud): the unsure reads (etudes) go by reflection on purpose, so a wrong
-    // guess about where they live gives "n/a" for that section and a log line, not a compile error. The flag, quest, kingdom
+    // against the game's dlls (no Mac in the cloud): The flag, quest, kingdom
     // and roster reads copy calls other parts already make (Flagsig, Kingdom, BotKingdom, BotParty). The rule is
     // src/Storychoice.cs.
     //
-    //   choice-print [part|part]   this copy: one line "choice flags <n:hash> quests <n:hash> etudes <n:hash> events <n:hash> roster <n:hash> align <n:hash>"
-    //                              for "expect-same flags" (or quests, etudes, events, roster; a section that could not be read
+    //   choice-print [part|part]   this copy: one line "choice flags <n:hash> quests <n:hash> events <n:hash> roster <n:hash> align <n:hash>"
+    //                              for "expect-same flags" (or quests, events, roster, align; a section that could not be read
     //                              is n/a). Only entries whose name holds one of the parts (case ignored; none: all). The entries
     //                              of each section are in the log ("Co-op: test bot: choice-print flags 3: a=1;...") so two logs diff.
     //     flags    unlocked story flags (Player.UnlockableFlags.UnlockedFlags): name=value
     //     quests   Player.QuestBook.Quests and their objectives: name=state (quests as "q:", objectives as "o:")
-    //     etudes   by reflection: a member of Player (or of Game.Instance) whose type name holds "Etude", its entries as name=state
     //     events   the kingdom's active and finished events (KingdomState.ActiveEvents / FinishedEvents): name=active|finished
-    //     align    the main character's alignment by reflection (Descriptor.Alignment: Value and Vector), always, not filtered
+    //     align    the main character's alignment (Descriptor.Alignment: Value and Vector), always, not filtered
     //     roster   every character the player has: party, reserve, lost list (PartyCharacters, RemoteCompanions, ExCompanions): name=where
     public partial class GameBridge
     {
@@ -62,10 +62,9 @@ namespace KingmakerCoop
             var notes = new List<string>();
             sections["flags"] = ChoiceTry("flags", notes, () => ChoiceFlags(player, parts));
             sections["quests"] = ChoiceTry("quests", notes, () => ChoiceQuests(player, parts));
-            sections["etudes"] = ChoiceTry("etudes", notes, () => ChoiceEtudes(player, parts, notes));
             sections["events"] = ChoiceTry("events", notes, () => ChoiceEvents(parts));
             sections["roster"] = ChoiceTry("roster", notes, () => ChoiceRoster(player, parts));
-            sections["align"] = ChoiceTry("align", notes, () => ChoiceAlign(player, notes));
+            sections["align"] = ChoiceTry("align", notes, () => ChoiceAlign(player));
             foreach (string s in Storychoice.Sections)
                 if (sections[s] != null) Log("Co-op: test bot: choice-print " + Storychoice.LogText(s, sections[s]));
             foreach (string n in notes) Log("Co-op: test bot: choice-print " + n);
@@ -99,50 +98,6 @@ namespace KingmakerCoop
             return Storychoice.Select(all, parts);
         }
 
-        // Etudes: where the game keeps them is a guess (a member of Player, or of Game, whose type name holds "Etude"). Each entry
-        // of its first collection becomes name=state: a dictionary's key and value, or an item's Blueprint and State/IsPlaying.
-        static List<string> ChoiceEtudes(Player player, string[] parts, List<string> notes)
-        {
-            object holder = null; string where = null;
-            foreach (object root in new object[] { player, Game.Instance })
-            {
-                if (root == null) continue;
-                foreach (var p in root.GetType().GetProperties())
-                    if (p.CanRead && p.GetIndexParameters().Length == 0 && p.PropertyType.Name.IndexOf("Etude", StringComparison.OrdinalIgnoreCase) >= 0)
-                    { try { holder = p.GetValue(root, null); where = root.GetType().Name + "." + p.Name; } catch (Exception) { } if (holder != null) break; }
-                if (holder != null) break;
-                foreach (var f in root.GetType().GetFields())
-                    if (f.FieldType.Name.IndexOf("Etude", StringComparison.OrdinalIgnoreCase) >= 0)
-                    { try { holder = f.GetValue(root); where = root.GetType().Name + "." + f.Name; } catch (Exception) { } if (holder != null) break; }
-                if (holder != null) break;
-            }
-            if (holder == null) { notes.Add("etudes: no member of Player or Game with an 'Etude' type; section is n/a (find where the game keeps them and fix ChoiceEtudes)"); return null; }
-            var all = new List<KeyValuePair<string, string>>();
-            // the first member of the holder (or the holder itself) that is a collection of entries
-            object list = holder as System.Collections.IEnumerable != null ? holder : null;
-            if (list == null)
-            {
-                foreach (var p in holder.GetType().GetProperties())
-                {
-                    if (!p.CanRead || p.GetIndexParameters().Length > 0 || p.PropertyType == typeof(string) || !typeof(System.Collections.IEnumerable).IsAssignableFrom(p.PropertyType)) continue;
-                    try { list = p.GetValue(holder, null); } catch (Exception) { }
-                    if (list != null) { where += "." + p.Name; break; }
-                }
-            }
-            if (list == null) { notes.Add("etudes: " + where + " holds no collection; section is n/a"); return null; }
-            notes.Add("etudes read from " + where);
-            foreach (object item in (System.Collections.IEnumerable)list)
-            {
-                if (item == null) continue;
-                object key = ChoiceMember(item, "Key"), value = ChoiceMember(item, "Value");
-                if (key != null || value != null) { all.Add(new KeyValuePair<string, string>(ChoiceName(key) ?? "?", value == null ? "" : value.ToString())); continue; }
-                object bp = ChoiceMember(item, "Blueprint");
-                object state = ChoiceMember(item, "State") ?? ChoiceMember(item, "IsPlaying") ?? ChoiceMember(item, "IsCompleted");
-                all.Add(new KeyValuePair<string, string>(ChoiceName(bp ?? item) ?? "?", state == null ? "" : state.ToString()));
-            }
-            return Storychoice.Select(all, parts);
-        }
-
         static List<string> ChoiceEvents(string[] parts)
         {
             if (!KingdomState.Founded) return new List<string>();
@@ -155,15 +110,14 @@ namespace KingmakerCoop
             return Storychoice.Select(all, parts);
         }
 
-        // The main character's alignment, by reflection (nobody has read it in the game yet): a property named Alignment on the
-        // Descriptor, its Value (the named alignment) and Vector. Not filtered by name: it is always in the report.
-        static List<string> ChoiceAlign(Player player, List<string> notes)
+        // The main character's alignment: UnitDescriptor.Alignment (a field, Kingmaker.UnitLogic.Alignments.UnitAlignment), its Value
+        // (the named alignment) and Vector (IL, 2026-12-07). Not filtered by name: it is always in the report.
+        static List<string> ChoiceAlign(Player player)
         {
             UnitEntityData me = player.MainCharacter.Value;
-            object alignment = me != null && me.Descriptor != null ? ChoiceMember(me.Descriptor, "Alignment") : null;
-            if (alignment == null) { notes.Add("align: no member named Alignment on the main character's Descriptor; section is n/a (fix ChoiceAlign)"); return null; }
-            object name = ChoiceMember(alignment, "Value"), vector = ChoiceMember(alignment, "Vector");
-            var all = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("alignment", Convert.ToString(name ?? alignment, CultureInfo.InvariantCulture) + "/" + Convert.ToString(vector, CultureInfo.InvariantCulture)) };
+            if (me == null || me.Descriptor == null || me.Descriptor.Alignment == null) return null;
+            var a = me.Descriptor.Alignment;
+            var all = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("alignment", a.Value.ToString() + "/" + a.Vector.x.ToString("0.##", CultureInfo.InvariantCulture) + ":" + a.Vector.y.ToString("0.##", CultureInfo.InvariantCulture)) };
             return Storychoice.Select(all, null);
         }
 
