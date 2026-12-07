@@ -374,6 +374,20 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   a copy that loaded and a copy that did not may be the game's own doing, not the mod's. When `buffs` or `combat-check`
   differ for those two only, count it as a known false alarm first and look for a mod cause second. No run has shown it.
 
+## Learned from the game's code on 2026-12-07 (cutscene internals; IL read with Mono.Cecil, compiled against, not run)
+
+- A cutscene is gates and tracks: `CutscenePlayerData.TrackData.Tick` runs one command at a time; the private
+  `StartNextCommand()` moves `CommandIndex` on and starts the next (its `EntryCondition` can remove, finish or skip);
+  past the last command the track signals its `EndGate` once. `GateData.Activate()` force-stops the incoming tracks and
+  sets each started track's `CommandIndex` to -1. `ActivateGate` then calls `GateData.StopExtraTracksOnStart()` unless
+  the gate's `ActivationMode` is `AllTracks`: one track kept (`FirstTrack`, or `RandomTrack` with `Random.Range`), the
+  others set to `Commands.Count`. [IL, compiler]
+- Random per copy inside cutscenes: `CommandDelay.OnRun` (`Random.Range(Time, MaxTime)` when `Random`, into a private
+  nested `Data.Time`), `CommandUnitPlayCutsceneAnimation.OnRun` (`Data.FiniteLoopDuration` when
+  `m_FiniteLoopRandomDuration`), the gate pick above. Command data lives in `CutscenePlayerData.m_CommandData`. [IL]
+- `CutscenePlayerData` is an entity (`UniqueId`); [guess] the id survives a save, so a joined copy that loaded the
+  host's save mid-cutscene has the host's id. Used by "scenestep" to pair cutscenes; not seen in a run.
+
 ## Learned from the game's code on 2026-12-07 (map-object clicks, thread "clickhost"; IL read, compiled against, not run)
 
 - Observed (IL, 2.1.7b): every map-object use is `InteractionComponent.Interact(user)`: the component's own `OnInteract`,

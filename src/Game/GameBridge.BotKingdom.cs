@@ -82,7 +82,7 @@ namespace KingmakerCoop
                 case "kingdom-setup": case "kingdom-advisors": case "kingdom-claim": case "kingdom-event":
                 case "kingdom-assign": case "kingdom-day": case "kingdom-resolve": case "kingdom-build":
                     break;
-                default: return null;
+                default: return BotKingdomRiskAction(w, session);   // GameBridge.BotKingdomRisk.cs: the kingdom risk scenarios' shortcuts
             }
             if (w[0] == "kingdom-event" && w.Length > 1 && w[1] == "list") return BotKingdomList(w.Length > 2 ? w[2] : "");
             string no = BotKingdomHostCheck(session, w[0]);

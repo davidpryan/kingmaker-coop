@@ -1,0 +1,56 @@
+# Scenario: kingdom-projects - projects, including exclusive ones (risk entry 1, "Kingdom projects" in the wiki pass).
+#   Projects have a build-point cost and a 14-day time; several are exclusive choices (picking one removes the others).
+#   The host lists the project blueprints, starts two, assigns advisors, passes 14 days and resolves them; both copies
+#   must end with the same finished events (including which exclusive project was lost), build points and stats.
+#   The joined player's tries to start a task or re-choose an advisor are refused (risk J: exclusive, irreversible choices).
+#   The names are guesses: "Project" matches the blueprint names the game uses for them; the scenario compares the
+#   two copies, not a named outcome. `kingdom-event list Project` prints what the game has.
+# features: kingdomhold, hostwindows, kingdom
+# Needs: any save outside combat, in an area in the normal mode, both copies joined. No fixture: the kingdom is made by
+#   `H kingdom-found` and `H kingdom-setup` (as kingdom-day.txt does; a kingdom that already exists makes kingdom-found
+#   answer, and the scenario goes on with it). IT CHANGES THE STORY STATE FOR GOOD: test copies only, after a backup
+#   save; the "always" lines go back with `H backup-load kingdomprojects`. Not part of "all". Never run in the game (written 2026-12-07 against the fake game). A SKIP
+#   ("cannot start in any claimed region", "no free appointed advisor") is the kingdom setup's limit, not a sync bug.
+#   New bot words (src/Game/GameBridge.BotKingdomRisk.cs): kingdom-stats (a one-word report, for expect-same stats /
+#   unrest / bp / day / seats / events / finished), kingdom-days <n>, kingdom-roll, kingdom-stat, kingdom-unrest.
+# Passing: every step PASS or SKIP; expect-same finished, eventnames, bp, stats agree after expect-instep.
+H backup-save kingdomprojects
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
+H kingdom-event list Project
+H kingdom-stats
+C kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-event start Project
+wait 2
+H kingdom-assign Project
+wait 2
+H kingdom-event start Project
+wait 2
+C kingdom-poke start
+C kingdom-poke advisor
+H kingdom-days 14
+wait 5
+H kingdom-resolve Project
+wait 3
+H kingdom-stats
+C kingdom-loads at-most 0
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+C kingdom-loads at-most 1
+H kingdom-stats
+C kingdom-stats
+expect-same stats
+expect-same bp
+expect-same finished
+expect-same eventnames
+always H backup-load kingdomprojects
+always wait 45
