@@ -1,0 +1,48 @@
+# Scenario: ch1-stag-lord-joiners (risk walkthrough-early items 6 and 28, addendum to item 6) - the Stag Lord fight: a ranged boss
+#   with a Bandit Priestess; Kressle and Akiros may join the fight mid-way as companion-like allies; a bandit flees to sound the
+#   alarm; the "poisoned wine" and owlbear-swap choices. Units that join a fight after it began (on the host's say) must show up
+#   on the joined copy with the same ids and the same side, and a choice made inside the fight is the host's.
+# fixture: ch1-stag-lord chapter 1
+# features: onesided, summonids, spawnpace
+# Needs: a save named "Coop fixture ch1-stag-lord" in the HOST test copy's save folder: in Stag Lord's Fort just before the
+#   fight (`H fixture-save ch1-stag-lord`). Both copies joined. Without it the scenario is SKIPPED.
+#   IT CHANGES THE STORY STATE (a boss fight): "always" lines clean up and load the fixture again.
+# Not part of "all". Never run in the game (written 2026-12-07). The mid-fight joiners come from the story's own script; the bot
+#   cannot start it, so the scenario starts the fight with "spawn enemy" and adds the joiners with "spawn enemy ... neutral" as bystanders
+#   of the party, then checks the ids: it covers the mod's rule for units that appear after the fight began, not Kressle's script.
+# Passing: every step PASS; "units" and the ids are the same on both copies after the enemy and after the two joiners
+#   ("ids-expect-same 1"); the fight ends on both; both in step.
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H protect all
+H unpause
+wait 1
+H spawn enemy near {mine} dist 10
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+expect-same state
+C ids-expect-same 1
+H spawn enemy near {hosts} dist 6 neutral
+wait 3
+H unpause
+retry 20 H spawn-check
+retry 20 C spawn-check
+H units
+C units
+C ids-expect-same 1
+C ids-stats
+expect-instep 40
+H kill-enemy {hosts} if-any
+wait 5
+H clear-enemies 60
+wait 6
+expect-instep 60
+always H protect all off
+always H assign {mine} {mine.owner}
+always H cleanup
+always H fixture-load ch1-stag-lord
+always wait 45
