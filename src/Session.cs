@@ -2678,6 +2678,9 @@ namespace KingmakerCoop
         string _bothSent;
         double _bothCheckAt;
 
+        /// <summary>#330 item 8: { this copy's "bp" fact, the host's "bp" fact } from the newest Check before playing; null or "" parts when none ran. Set by PrecheckExchange.</summary>
+        public Func<string[]> ContentFacts;
+
         string BothSwitchesNow() { string s = null; try { s = BothSwitchesState != null ? BothSwitchesState() : null; } catch (Exception) { } return string.IsNullOrEmpty(s) ? "-" : s; }
 
         void SendBothSwitches(int conn)
@@ -8240,6 +8243,8 @@ namespace KingmakerCoop
             {
                 _loadingHostSave = false;
                 _game.Log("Co-op: the host's save was handed to the game " + (int)(_now - _loadStartedAt) + " s ago and this copy is not back in a game from it" + (_loadSeenOut ? "" : " (no loading screen was seen)") + "; no longer counted as loading it");
+                string why = ContentRules.LoadTimeoutNote(ContentFacts);   // #330 item 8
+                if (why != "") { if (Warnings.Count < 20) Warnings.Add(why); _game.Log("Co-op: " + why); }
             }
             CheckPhaseInvariants();
             RefreshPhase();
@@ -10274,6 +10279,18 @@ namespace KingmakerCoop
             return colon > 0 && int.TryParse(bp.Substring(0, colon), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out n) ? n : -1;
         }
 
+        /// <summary>
+        /// #330 item 8: the line for a host save that did not load, "" unless both copies' blueprint fingerprints are known and
+        /// differ. facts = { mine, host's } (the "bp" facts of the newest check); null or short = unknown.
+        /// </summary>
+        public static string LoadTimeoutNote(Func<string[]> facts)
+        {
+            string[] f = null;
+            try { f = facts != null ? facts() : null; } catch (Exception) { }
+            if (f == null || f.Length < 2 || CountOf(f[0]) < 0 || CountOf(f[1]) < 0 || f[0] == f[1]) return "";
+            return "The host's save did not load here - game content differs (see Check before playing)";
+        }
+
         /// <summary>The test bot's "precheck-bp-fake n": the same fact with n more blueprints and another fingerprint.</summary>
         public static string Faked(string bp, int extra)
         {
@@ -10979,7 +10996,12 @@ namespace KingmakerCoop
         readonly Dictionary<int, Dictionary<string, string>> _done = new Dictionary<int, Dictionary<string, string>>();
         int _seq;
 
-        public PrecheckExchange(Session session, Func<double> clock) { _session = session; _clock = clock; }
+        public PrecheckExchange(Session session, Func<double> clock)
+        {
+            _session = session; _clock = clock;
+            if (session != null) session.ContentFacts = () => new[] { PrecheckRules.Get(_mine, "bp"), _hostBp };   // #330 item 8
+        }
+        string _hostBp = "";   // the host's "bp" fact from the newest check (kept after the run)
 
         static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
         double Now { get { return _clock(); } }
@@ -11075,6 +11097,7 @@ namespace KingmakerCoop
                 if (!Running && ask) Begin(PrecheckRules.Get(v, "bot") == "1", from);
                 else if (ask && Running && _owe.Add(from)) SendTo(from, InfoTopic, Facts("0"));   // both pressed at once: still answer
                 if (Running) _theirs[from] = v;
+                if (from == Session.HostId && _session != null && _session.Mode == SessionMode.Client) _hostBp = PrecheckRules.Get(v, "bp");   // #330 item 8
                 Tick();
                 return true;
             }
