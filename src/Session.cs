@@ -346,7 +346,8 @@ namespace KingmakerCoop
         public bool HostDecidesOutcomes { get { return Mode == SessionMode.Client && PhaseRules.IsJoined(_phase.Current); } }
 
         string _localName = "Player";
-        readonly Dictionary<string, int> _owners = new Dictionary<string, int>();
+        /// <summary>Who owns, made and controls which unit (src/Entities.cs, step S1 of docs/research/players-architecture.md).</summary>
+        readonly EntityTable _entities = new EntityTable(MaxSummoners);
         readonly Dictionary<int, PlayerInfo> _connToPlayer = new Dictionary<int, PlayerInfo>(); // host only
         int _hostConn = -1;        // client only
         bool _welcomed;            // client only
@@ -616,7 +617,7 @@ namespace KingmakerCoop
             LocalId = HostId;
             Players.Clear();
             Party.Clear();
-            _owners.Clear();
+            _entities.ClearOwners(); _entities.ClearGrants();
             _connToPlayer.Clear();
             _hostConn = -1;
             _welcomed = false;
@@ -656,16 +657,28 @@ namespace KingmakerCoop
 
         public int OwnerOf(string unitId)
         {
-            int owner;
-            if (_owners.TryGetValue(unitId, out owner)) return owner;
-            // Design #436 step 7 (#445, switch "summonowner"): a summon a party member made follows that member's owner.
-            string summoner;
-            if (unitId != null && FeatureSwitches.On(FeatureSwitches.SummonOwner) && _summoners.TryGetValue(unitId, out summoner) && summoner != unitId && _owners.TryGetValue(summoner, out owner)) return owner;
-            return HostId;
+            // Design #436 step 7 (#445, switch "summonowner"): a summon a party member made follows that member's owner
+            // (and a summon's summon follows the chain up, src/Entities.cs).
+            return _entities.Resolve(unitId, HostId, FeatureSwitches.On(FeatureSwitches.SummonOwner));
         }
 
-        readonly Dictionary<string, string> _summoners = new Dictionary<string, string>();
-        /// <summary>At most this many summons are remembered (all are forgotten when it is full; they are noted again on their next order).</summary>
+        /// <summary>
+        /// Who decides the unit's orders now (src/Entities.cs): a grant if the table has one, else the owner. Nothing sets
+        /// a grant yet (step S1), so this answers what OwnerOf answers; the order and equipment checks ask it.
+        /// </summary>
+        public int AuthorityOf(string unitId)
+        {
+            return _entities.AuthorityOf(unitId, HostId, FeatureSwitches.On(FeatureSwitches.SummonOwner));
+        }
+
+        /// <summary>The entity table's counts and digest (test bot "owners", logs).</summary>
+        public string EntitySummary() { return _entities.Summary(); }
+        /// <summary>Who owns and controls each party member, as one fingerprint: the same on copies that agree (test bot "owners").</summary>
+        public string EntityDigest() { return _entities.ResolvedDigest(Party.Select(s => s.UnitId), HostId, FeatureSwitches.On(FeatureSwitches.SummonOwner)); }
+        /// <summary>One unit's row: owner, authority, summoner, epoch (test bot "owners").</summary>
+        public string EntityRow(string unitId) { return _entities.Row(unitId, HostId, FeatureSwitches.On(FeatureSwitches.SummonOwner)); }
+
+        /// <summary>At most this many summons are remembered (the oldest is forgotten when it is full; it is noted again on its next order).</summary>
         public const int MaxSummoners = 256;
 
         /// <summary>
@@ -676,8 +689,7 @@ namespace KingmakerCoop
         public void NoteSummoner(string summonId, string summonerId)
         {
             if (string.IsNullOrEmpty(summonId) || string.IsNullOrEmpty(summonerId) || summonId == summonerId || !FeatureSwitches.On(FeatureSwitches.SummonOwner)) return;
-            if (!_summoners.ContainsKey(summonId) && _summoners.Count >= MaxSummoners) _summoners.Clear();
-            _summoners[summonId] = summonerId;
+            _entities.NoteParent(summonId, summonerId);
         }
 
         /// <summary>
@@ -693,7 +705,7 @@ namespace KingmakerCoop
         /// <summary>Host: note the unit's summoner from the game when it is not noted yet (switch "summonowner" on).</summary>
         void NoteSummonerFromGame(string unitId)
         {
-            if (string.IsNullOrEmpty(unitId) || SummonerLookup == null || !FeatureSwitches.On(FeatureSwitches.SummonOwner) || _summoners.ContainsKey(unitId)) return;
+            if (string.IsNullOrEmpty(unitId) || SummonerLookup == null || !FeatureSwitches.On(FeatureSwitches.SummonOwner) || _entities.ParentOf(unitId) != null) return;
             string summoner = null;
             try { summoner = SummonerLookup(unitId); } catch (Exception) { summoner = null; }
             if (string.IsNullOrEmpty(summoner) || summoner == unitId) return;
@@ -704,8 +716,7 @@ namespace KingmakerCoop
         /// <summary>The party member a summon belongs to (host id), or null.</summary>
         public string SummonerOf(string unitId)
         {
-            string s;
-            return unitId != null && _summoners.TryGetValue(unitId, out s) ? s : null;
+            return _entities.ParentOf(unitId);
         }
 
         public string PlayerName(int id)
@@ -719,7 +730,7 @@ namespace KingmakerCoop
         {
             if (Mode != SessionMode.Host) return;
             if (Players.All(p => p.Id != playerId)) playerId = HostId;
-            _owners[unitId] = playerId;
+            _entities.SetOwner(unitId, playerId);
             Blackbox.Note(_net, "assign", new Dictionary<string, string> { { "unit", unitId ?? "" }, { "player", playerId.ToString(System.Globalization.CultureInfo.InvariantCulture) } });   // thread "blackbox"
             foreach (List<string> remembered in _departed.Values) remembered.Remove(unitId);   // the host chose: do not undo it on a rejoin
             _sentEquip.Remove(unitId);
@@ -765,7 +776,7 @@ namespace KingmakerCoop
 #if COOP_MUT
             if (!Mut.On("local_order_owner"))   // twin: any copy runs and sends orders for characters it does not control
 #endif
-            if (OwnerOf(unitId) != LocalId) { LastVerdict = "cancelled here: belongs to " + PlayerName(OwnerOf(unitId)); return false; }
+            if (AuthorityOf(unitId) != LocalId) { LastVerdict = "cancelled here: belongs to " + PlayerName(AuthorityOf(unitId)); return false; }
             if (Mode == SessionMode.Client && AreaMismatch) { NoteOrderNotSent(); return true; }   // #36: not into the host's other area
             if (Mode == SessionMode.Client) SendAreaIfChanged();   // #36: the host learns this copy's area before its order
             LastVerdict = "run and sent";
@@ -1871,7 +1882,7 @@ namespace KingmakerCoop
 #if COOP_MUT
                     if (!(Mut.On("host_order_hostdecided") && m.Command != null && OwnerOf(m.Command.UnitId) == player.Id))   // twin: a client may send a host-decided order
 #endif
-                    if (m.Command == null || m.Command.HostDecided || OwnerOf(m.Command.UnitId) != player.Id)
+                    if (m.Command == null || m.Command.HostDecided || AuthorityOf(m.Command.UnitId) != player.Id)
                     {
                         _game.Log("Ignored order from " + player.Name + " for a character they do not control");
                         if (m.Command != null) RefuseNotYours(player.Id, m.Command);
@@ -1982,7 +1993,7 @@ namespace KingmakerCoop
                 }
 
                 case MsgType.Equip:
-                    if (!SyncBelongings || OwnerOf(m.UnitId) != player.Id) { _game.Log("Ignored equipment for " + m.UnitId + " from " + player.Name); break; }
+                    if (!SyncBelongings || AuthorityOf(m.UnitId) != player.Id) { _game.Log("Ignored equipment for " + m.UnitId + " from " + player.Name); break; }
                     _game.Log("Equipment from " + player.Name + " for " + m.UnitId + ": " + m.Slots.Count(x => x != "") + " items worn");
                     m.Slots = WearerRefuse(player, m.UnitId, m.Slots);   // #382: an item the host already gives to another character
                     _wantedEquip[m.UnitId] = m.Slots;
@@ -2042,8 +2053,8 @@ namespace KingmakerCoop
                     foreach (PlayerInfo p in m.Players) LogScrub.Learn(p.Name);   // #79: before the party line below names them
                     // An empty party means the host is not in a game (saving, loading, menu): ownership has not changed,
                     // so keep it. Clearing it made a player's own characters count as the host's for every save (#42).
-                    if (m.Party.Count > 0) { Party = m.Party; _owners.Clear(); }
-                    foreach (var s in m.Party) _owners[s.UnitId] = s.OwnerId;
+                    if (m.Party.Count > 0) { Party = m.Party; _entities.ClearOwners(); }
+                    foreach (var s in m.Party) _entities.SetOwner(s.UnitId, s.OwnerId);
                     _game.Log("Party: " + string.Join(", ", m.Party.Select(s => s.Name + "=" + PlayerName(s.OwnerId)).ToArray()));
                     break;
 
@@ -6062,10 +6073,10 @@ namespace KingmakerCoop
             _heardFrom.Remove(conn);
             _helloAt.Remove(gone.Id);
             Players.RemoveAll(p => p.Id == gone.Id);
-            List<string> units = _owners.Where(kv => kv.Value == gone.Id).Select(kv => kv.Key).ToList();
+            List<string> units = _entities.UnitsOwnedBy(gone.Id);
             foreach (string key in units)
             {
-                _owners[key] = HostId;   // their characters return to the host
+                _entities.SetOwner(key, HostId);   // their characters return to the host
                 _sentEquip.Remove(key); _wantedEquip.Remove(key);
             }
             string identity;
@@ -6176,7 +6187,7 @@ namespace KingmakerCoop
                 _game.Log("Co-op: " + away.Count + " character(s) " + player.Name + " had before are not in the party now; still remembered for them");
             }
             List<string> back = units.Where(u => !away.Contains(u) && OwnerOf(u) == HostId).ToList();
-            foreach (string u in back) { _owners[u] = player.Id; _sentEquip.Remove(u); }
+            foreach (string u in back) { _entities.SetOwner(u, player.Id); _sentEquip.Remove(u); }
             if (back.Count == 0) return;
             _lobbyDirty = true;
             LeaveNotice = player.Name + " is back: " + UnitNames(back) + (back.Count == 1 ? " is" : " are") + " theirs again.";
@@ -6505,10 +6516,10 @@ namespace KingmakerCoop
                         if (switched)
                         {
                             // #158: what this campaign's file says comes before what the player held in the other campaign.
-                            foreach (string u in _owners.Where(o => o.Value == p.Id).Select(o => o.Key).ToList()) { _owners[u] = HostId; _sentEquip.Remove(u); _wantedEquip.Remove(u); }
+                            foreach (string u in _entities.UnitsOwnedBy(p.Id)) { _entities.SetOwner(u, HostId); _sentEquip.Remove(u); _wantedEquip.Remove(u); }
                             _lobbyDirty = true;
                         }
-                        if (!_owners.Values.Contains(p.Id)) GiveBackCharacters(p, identity);
+                        if (!_entities.AnyOwnedBy(p.Id)) GiveBackCharacters(p, identity);
                     }
                 }
                 string text = PartyMemory.Format(MemoryMap());
@@ -6532,7 +6543,7 @@ namespace KingmakerCoop
             {
                 string kept = MemoryKey(kv.Value);   // #390
                 if (_sharedIdentities.Contains(kept)) continue;
-                List<string> units = _owners.Where(o => o.Value == kv.Key).Select(o => o.Key).ToList();
+                List<string> units = _entities.UnitsOwnedBy(kv.Key);
                 List<string> away, other;
                 if (_departed.TryGetValue(kept, out away)) units = units.Union(away).ToList();
                 if (map.TryGetValue(kept, out other)) units = other.Union(units).ToList();   // one account on two copies
@@ -6600,9 +6611,9 @@ namespace KingmakerCoop
             _departed.Clear();
             _memoryText = null;
             int returned = 0;
-            foreach (string u in _owners.Where(o => o.Value != HostId && Party.All(s => s.UnitId != o.Key)).Select(o => o.Key).ToList())
+            foreach (string u in _entities.Owners().Where(o => o.Value != HostId && Party.All(s => s.UnitId != o.Key)).Select(o => o.Key).ToList())
             {
-                _owners.Remove(u); _sentEquip.Remove(u); _wantedEquip.Remove(u);
+                _entities.RemoveOwner(u); _sentEquip.Remove(u); _wantedEquip.Remove(u);
                 returned++;
             }
             if (returned > 0) _lobbyDirty = true;

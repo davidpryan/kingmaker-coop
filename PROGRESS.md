@@ -3,6 +3,20 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — entity table, step S1 of the players-architecture research (`src/Entities.cs`)
+
+First spike of `docs/research/players-architecture.md` (PR #562). New game-free `EntityTable`: per unit an owner, a summoner (parent), an
+authority grant and an epoch, with a table version. `Session` now keeps ownership and summons in it (`_owners` and `_summoners` are gone);
+`OwnerOf` resolves through it, and the new `AuthorityOf` (grant, else owner) is what the order and equipment checks ask. S1 sets no grants,
+so authority is ownership and behaviour is unchanged except two fixes under the existing switch `summonowner`: past 256 summons only the
+oldest link is forgotten (the old list was cleared whole), and a summon's summon follows the chain up (8 links at most). Not done in S1, on
+purpose: the leave, rejoin and away (#378) rules still change ownership as before; `_departed` is tied to the per-campaign party memory
+files (identity keyed), so moving it onto grants is its own step.
+Tests: new `EntitiesTest` (table rules; a host and three players over PartyHub: copies agree on the party digest, a summon chain is ordered
+by its player and accepted by the host, drop and rejoin keep every copy in agreement). Bot actions `owners`, `owners-summon`,
+`owners-expect` (`src/Game/GameBridge.Entities.cs`, **not compiled here**: no game dlls in the cloud) and scenario `owner-table` (never run
+in the game). Run line: `scenarios: owner-table`. Whole suite 5736 ok, 0 failed (cloud, offset 8000).
+
 ## 2026-12-07 — chapter fixtures: the first jump mechanism and one chapter-2 scenario
 
 Plan and coverage matrix in `docs/research/chapter-coverage.md` (four research passes; chapter names, the Kingmaker cheat
