@@ -1,0 +1,52 @@
+# Scenario: forced-party-two (risk list 4: ch5 Path of the Dreams cuts the party to the protagonist and Linzi; ch6 House arrival
+#   alone) - the party is cut down to two members, one of them player 2's, a fight runs, then the party is restored.
+#   The cut is made with the party screen's own SwitchCharacter/GoToGroup (what a story's ShowPartySelection leads to), not by the
+#   story's forced-party action: a difference seen only here is checked against the real place before it is called a bug.
+# shortcuts: party-screen open|toggle|go|close, party-print, spawn, assign (see party-change).
+# features: partyundo
+# Needs: a save with three or more in the party (the early save has three), out of combat, both bots running.
+# Passing: every step PASS. After the cut both party lines show two and agree; the owner of the kept member is still player 2
+#   on both copies (the entity table: "H owners" / "C owners" lines); player 2's order for it runs, the order for the cut one
+#   is refused or never started; after the restore the lines agree at the original count. Run before: `H backup-save forcedparty`.
+H backup-save forcedparty
+H pick mine 1|0|any
+H pick cut 2|any
+H assign {mine} C
+wait 2
+H party-print
+C party-print
+expect-same party 3
+H party-screen open
+H party-screen toggle {cut}
+H party-screen go
+wait 6
+H party-print
+C party-print
+expect-same party 3
+H protect all
+H unpause
+H spawn enemy near {mine} dist 6
+wait 3
+H unpause
+retry 20 C spawn-check
+retry 20 H spawn-check
+C move {mine} 2 0
+wait 1
+C last-order {mine}
+C attack {mine}
+wait 6
+H kill-enemy {mine} if-any
+H cleanup fight
+wait 3
+expect-instep 30
+H party-screen open
+H party-screen toggle {cut}
+H party-screen go
+wait 6
+H party-print
+C party-print
+expect-same party 3
+expect-instep 30
+always H party-screen close
+always H assign {mine} {mine.owner}
+always H cleanup

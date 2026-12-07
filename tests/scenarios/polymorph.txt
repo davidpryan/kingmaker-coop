@@ -1,0 +1,33 @@
+# Scenario: polymorph (risk list 10, wiki 10) - a party member polymorphs on the host; the body, size, strength and hit points
+#   are compared on both copies, then the form ends and they are compared again. Players.cs:441 skips polymorphed units for
+#   hand-set changes; nothing else names polymorph. The spell is looked up by name part "BeastShapeI": if several blueprints
+#   match, ability-add answers "fail:" with their names and guids (a first run's result: put the right guid below).
+# shortcuts: ability-add, ability-use (Botcombat), polymorph-print (Botchange), expect-same poly.
+# features: buffends, buffstacks
+# Needs: any save with a party of two or more, out of combat, both bots running; the caster is the host's own character.
+# Passing: every step PASS; poly lines agree (poly yes, same size/str/hp on both) while polymorphed and after the form ends
+#   (the buff removed by "H buff-remove" if the game's buff name is known; otherwise the form runs out: wait 60 s of game time).
+H pick caster 2|1|any owned H
+H ability-add {caster} BeastShapeI
+C ability-add {caster} BeastShapeI
+H protect all
+H unpause
+wait 1
+H polymorph-print {caster}
+C polymorph-print {caster}
+expect-same poly
+H ability-use {caster} BeastShapeI at self
+wait 6
+retry 20 C polymorph-print {caster}
+H polymorph-print {caster}
+C polymorph-print {caster}
+expect-same poly
+expect-instep 30
+wait 20
+H polymorph-print {caster}
+C polymorph-print {caster}
+expect-same poly
+expect-instep 30
+always H ability-add {caster} BeastShapeI off
+always C ability-add {caster} BeastShapeI off
+always H cleanup

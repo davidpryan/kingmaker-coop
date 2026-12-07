@@ -6,7 +6,7 @@ model: haiku
 
 You keep the documentation of this repository current. Steps, only those asked for:
 
-1. `python3 tools/gen-docs.py` and commit what changed in `docs/generated/`.
+1. `tools/progress.sh --fold` (move waiting `docs/progress/` files into PROGRESS.md; main only).
 2. When `PROGRESS.md` passes about 200 lines, move all entries older than the last three days, unchanged and in
    order, to the top of a file in `docs/history/` (one file per period), and keep the note at the top of PROGRESS.md.
 3. Refresh a status paragraph (README.md, HANDOFF.md "Where things stand") from the newest `PROGRESS.md` entry only.

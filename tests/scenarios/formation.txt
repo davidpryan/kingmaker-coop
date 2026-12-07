@@ -1,0 +1,25 @@
+# Scenario: formation (risk list: Akiros's dialogue after the Stag Lord wall failed if the formation was wrong; formation has no
+#   switch or scenario) - the host changes the party formation; the index and the party's offsets are compared on both copies, and
+#   a joined copy's own layout write-back (Ownlayout puts its own formation back after a load) must not undo the host's.
+# shortcuts: formation-set / formation-print (Botchange; Player.CurrentFormationIndex, already used by Ownlayout), handoff.
+# features: ownlayout
+# Needs: any save with a party of two or more, out of combat, both bots running, at least two formations (else SKIP).
+# Passing: every step PASS or a SKIP naming the formation count. The index is reported on both copies after each change; after
+#   "H handoff" (a load on the joined copy) the joined copy's index is its own layout's, by design: READ the two lines, the
+#   scenario does not judge that. Offsets agree after the party stands still (a difference is a finding to read, not judged).
+H formation-print
+C formation-print
+H formation-set 1
+wait 4
+H formation-print
+C formation-print
+H formation-set 0
+wait 4
+H formation-print
+C formation-print
+H handoff
+wait 20
+H formation-print
+C formation-print
+expect-instep 30
+always H formation-set 0
