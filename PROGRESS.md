@@ -9,8 +9,7 @@ New part `src/Game/GameBridge.Botdice.cs` (test bot only, no hook, no switch): `
 `buffs <member> [name part]` (either copy). Scenario `tests/scenarios/poison-stack.txt` gives the host's character two poison
 doses and a disease, then compares the buff lists with `expect-same` and ability damage, then rests. Built with
 `tools/build-mcs.sh` against the game libraries: compiles, `coretypes: ok`. NOT run in the game: the buff names are guesses
-and Mono-only tests do not exercise these actions. Not done: Raise Dead after a death effect, initiative (`tb-join` covers
-join). The branch also carries PR 613's docs. Tests: see the commit message.
+and Mono-only tests do not exercise these actions. Also scenarios `raise-after-death` (down dead, revive, compare life) and `tb-surprise` (turn-based initiative order at the start and after a round); neither run in the game. The branch also carries PR 613's docs. Tests: see the commit message.
 
 ## 2026-12-07 — scenario `summon-death`: does a dead summon stay in the host's character lists? (run F finding)
 
