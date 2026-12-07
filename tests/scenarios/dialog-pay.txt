@@ -1,0 +1,50 @@
+# Scenario: dialog-pay - (gap 4, NOTES "A conversation's own actions ... are safe to run on every copy" is a GUESS) a
+#   real conversation with someone near the party, watched on both copies for gold, items and experience.
+# NEVER RUN IN THE GAME. Written from the scripts of dialog-reward and field-dialog; the story state decides whether
+#   the conversation pays anything, so this only shows whether both copies end in step, not that it paid.
+# features: rewardhost
+# Needs: a field trip with someone within 200 m who has a conversation to offer ("need talker" skips otherwise).
+# How: as field-dialog, with the reward counters reset first and read after each answer on both copies; the state
+#   check ("expect-instep") covers gold, items and experience, and "reward-stats" says whether a scripted gain was
+#   noted here and counted once.
+# Passing: every step PASS or SKIP; a FAIL in "expect-instep" after the conversation (gold or experience on the two
+#   copies differ) is the evidence the guess is wrong, and is what to bring to NOTES.md.
+H need trip
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+H need talker {hosts}
+H feature rewardhost on
+C feature rewardhost on
+H reward-stats reset
+C reward-stats reset
+wait 2
+H people
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer seek check
+wait 3
+H answer check
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+expect-instep 30
+H reward-stats
+C reward-stats
+C answer 0
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H end-dialog
+wait 4
+expect-instep 30
+H reward-stats
+C reward-stats
+always H assign {mine} {mine.owner}
+always H end-dialog
+always H close-trade

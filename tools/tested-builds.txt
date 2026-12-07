@@ -1,0 +1,6 @@
+# Assembly-CSharp.dll builds this mod has been tested with. The installers compare the player's game with these lines
+# and only WARN (never block) when none matches. The owner fills this file; nothing here is invented.
+# One line per tested build:   <sha256 of Assembly-CSharp.dll, hex>  <label, e.g. 2.1.7b mac steam>
+# Windows:  Get-FileHash -Algorithm SHA256 "<game>\Kingmaker_Data\Managed\Assembly-CSharp.dll"
+# Mac:      shasum -a 256 "<game>/Kingmaker.app/Contents/Resources/Data/Managed/Assembly-CSharp.dll"
+# Lines starting with # and blank lines are ignored. While no hash is listed the installers say nothing about it.

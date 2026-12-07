@@ -12,6 +12,8 @@ Keep this page under about 200 lines and true; change it in the same commit as w
   orders are relayed. A joined copy skips its own outcomes (damage, rolls, AI, travel, kingdom day, ...) and is
   corrected towards the host's snapshots, story keys and decisions; when story state differs it loads the host's save.
 - Transport: Steam lobby + P2P (real), TCP on localhost/LAN (tests, the bot's two copies on one Mac).
+  Both are reliable and ordered; `LagTransport` simulates delay, jitter, per-packet loss (as resend stalls) and upload
+  speed, by numbers or a profile name (`good-wifi`, `bad-link`) in `autotest/lag.txt`; `NetprofileTest` runs the flows under each.
 - Behaviour is cut into ~120 **feature switches** (`docs/generated/features.md`); the former opt-ins are on by default since 2026-12-06 (owner's call, most never run in the game; a failing one is switched off in `switches.txt`).
 - Tested three ways: the game-free suite against a fake game (~5300 checks), mutation twins and a sync fuzzer, and an
   **in-game test bot** that drives two copies on one Mac from scripts (`tests/scenarios/*.txt`).
@@ -33,6 +35,7 @@ Keep this page under about 200 lines and true; change it in the same commit as w
 | Rules for helper agents | `docs/agent-briefing.md` | |
 | Designs (owner-approved steps) | `docs/design/*.md` | |
 | Deep research (randomness, scripted actions, state hash) | `docs/research/*.md` | |
+| Which game content kinds the mod may not handle, ranked (game data scan) | `docs/risks/game-data-scan.md` | `docs/risks/game-data-types.md` (generated, 1,800 rows) |
 | Bot, scenarios, soak, fuzz, Steam test | `docs/steam-bot.md`, `docs/soak.md`, `docs/fuzz.md`, `docs/steam-two-accounts.md`, header of a scenario file | `src/TestBot.cs` unless changing the bot |
 | Open work | `gh api "repos/davidpryan/kingmaker-coop/issues?state=open&per_page=100" --jq '.[] \| "\(.number) \(.title)"'` | every issue body |
 
@@ -67,6 +70,7 @@ python3 tools/outline.py <file> [word] types, sections, members with line number
 tools/playbook-check.sh                has the coop-anything playbook changed since AGENTS.md's recorded commit?
 tools/build-mcs.sh "<Managed>" "<0Harmony12.dll>" [UnityModManager.dll]   real build (needs the game's dlls; Mac)
 tools/mutants/run.sh                   mutation twins (README there)
+COOP_TEST_NET=full tools/test-quiet.sh Netprofile   network tier: flows under the named lag profiles, 5 seeds + Steam (~10 s)
 ```
 
 Iterate with named suites; run the whole suite once before each commit and write the count in the commit or in
