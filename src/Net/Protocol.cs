@@ -114,10 +114,10 @@ namespace KingmakerCoop.Net
         /// conversation's SwitchToEnemy, an attack on a neutral, StartCombat... only add to this set.
         /// </summary>
         public bool HasAttackFactions;
-        public List<string> AttackFactions = new List<string>();
+        public List<string> AttackFactions;
         /// <summary>False when the host did not list buffs for this unit (so the client leaves them alone).</summary>
         public bool HasBuffs;
-        public List<BuffSnapshot> Buffs = new List<BuffSnapshot>();
+        public List<BuffSnapshot> Buffs;
         /// <summary>
         /// The host's measured ground velocity of a moving unit, in metres per second (thread "feedback"). False when the
         /// unit stands, or the host is an older build. Travels in an optional block after all units (see Protocol).
@@ -136,6 +136,17 @@ namespace KingmakerCoop.Net
         /// </summary>
         public bool HasFacing;
         public byte Facing;
+        /// <summary>
+        /// Not on the wire (design docs/design/efficiency.md stage 3). The game hours at which this unit's timed buffs'
+        /// SecondsLeft were measured; NaN: the hours of the frame that holds it. Lets the host keep an unchanged unit of
+        /// a frame it rebuilt for a player as the same object instead of a copy with its buff times carried
+        /// (Snapdelta.Merge without carrying). Units the game side makes, decodes and the joined copy's frames keep NaN.
+        /// </summary>
+        public double BuffHours = double.NaN;
+
+        public UnitSnapshot() { AttackFactions = new List<string>(); Buffs = new List<BuffSnapshot>(); }
+        /// <summary>Without the two lists, for a copy that sets them itself (Snapdelta.Clone).</summary>
+        internal UnitSnapshot(bool bare) { }
     }
 
     public class Message
@@ -265,11 +276,45 @@ namespace KingmakerCoop.Net
             return data;
         }
 
+        // Design docs/design/efficiency.md stage 3: one stream and writer per thread for every message but a save piece,
+        // reused (cleared) instead of a new MemoryStream growing by doubling and a new BinaryWriter per message. Only the
+        // final ToArray allocates. Not re-entrant: EncodeInto never calls Encode. A stream that grew past PooledMax
+        // after a large message is let go.
+        [ThreadStatic] static MemoryStream _encStream;
+        [ThreadStatic] static BinaryWriter _encWriter;
+        [ThreadStatic] static bool _encBusy;
+        const int PooledMax = 1 << 20;
+
         public static byte[] Encode(Message m)
         {
             // #154: a save piece gets its final size at once instead of doubling up to it
-            using (var ms = m.Type == MsgType.SaveChunk && m.Bytes != null ? new MemoryStream(m.Bytes.Length + 16) : new MemoryStream())
-            using (var w = new BinaryWriter(ms, Encoding.UTF8))
+            if ((m.Type == MsgType.SaveChunk && m.Bytes != null) || _encBusy)
+            {
+                using (var ms = m.Type == MsgType.SaveChunk && m.Bytes != null ? new MemoryStream(m.Bytes.Length + 16) : new MemoryStream())
+                using (var w = new BinaryWriter(ms, Encoding.UTF8))
+                    return EncodeInto(m, ms, w);
+            }
+            if (_encStream == null) { _encStream = new MemoryStream(4096); _encWriter = new BinaryWriter(_encStream, Encoding.UTF8); }
+            _encBusy = true;
+            try
+            {
+                _encStream.SetLength(0);
+                return EncodeInto(m, _encStream, _encWriter);
+            }
+            catch
+            {
+                _encStream = null; _encWriter = null;   // a half-written writer is not reused
+                throw;
+            }
+            finally
+            {
+                _encBusy = false;
+                if (_encStream != null && _encStream.Capacity > PooledMax) { _encStream = null; _encWriter = null; }
+            }
+        }
+
+        static byte[] EncodeInto(Message m, MemoryStream ms, BinaryWriter w)
+        {
             {
                 w.Write((byte)m.Type);
                 switch (m.Type)

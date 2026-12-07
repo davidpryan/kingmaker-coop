@@ -15,10 +15,10 @@ static class EntitiesTest
     public static int Run()
     {
         failed = 0;
-        bool summonWas = FeatureSwitches.On(FeatureSwitches.SummonOwner);
-        try { Owners(); Parents(); Grants(); Digests(); Copies(); }
+        bool summonWas = FeatureSwitches.On(FeatureSwitches.SummonOwner), tableWas = FeatureSwitches.On(FeatureSwitches.Entitytable), recWas = FeatureSwitches.On(FeatureSwitches.RecStream);
+        try { Owners(); Parents(); Grants(); Digests(); Wire(); Copies(); Sent(true); Sent(false); FeatureSwitches.Set(FeatureSwitches.RecStream, false); Sent(true); FeatureSwitches.Set(FeatureSwitches.RecStream, recWas); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
-        finally { FeatureSwitches.Set(FeatureSwitches.SummonOwner, summonWas); }
+        finally { FeatureSwitches.Set(FeatureSwitches.SummonOwner, summonWas); FeatureSwitches.Set(FeatureSwitches.Entitytable, tableWas); FeatureSwitches.Set(FeatureSwitches.RecStream, recWas); }
         Console.WriteLine(failed == 0 ? "ENTITIES PASSED" : "ENTITIES " + failed + " FAILED");
         return failed;
     }
@@ -105,6 +105,63 @@ static class EntitiesTest
         c.GrantTo("u-1", Host, "away");
         Check(a.ResolvedDigest(units, Host, true) != c.ResolvedDigest(units, Host, true), "a grant shows in the resolved digest");
         Check(a.Summary().Contains("owners=2") && a.Row("u-1", Host, true).Contains("owner=2 authority=2"), "summary and row for the bot");
+    }
+
+    static void Wire()
+    {
+        var t = new EntityTable(16);
+        t.SetOwner("u-amiri", 2); t.SetOwner("u-main", Host); t.NoteParent("s-wolf", "u-amiri"); t.NoteParent("s-pup", "s-wolf");
+        t.GrantTo("u-amiri", Host, "left;=:x"); t.SetOwner("bad;id", 3);
+        Dictionary<string, string> v = t.Encode();
+        var r = new EntityTable(16);
+        r.ReplaceFrom(v);
+        Check(EntityTable.VersionIn(v) == t.Version && EntityTable.VersionIn(new Dictionary<string, string>()) == -1, "the message carries the version");
+        Check(r.Resolve("u-amiri", Host, true) == 2 && r.AuthorityOf("u-amiri", Host, true) == Host && r.AuthorityOf("s-pup", Host, true) == Host && r.Resolve("s-pup", Host, true) == 2,
+            "the replica has the owners, the summon chain and the grant");
+        Check(r.GrantReason("u-amiri") == "leftx" && r.OwnerCount == 2, "separators are taken out of a reason; an id with one is left out");
+        Check(EntityTable.ParentsIn(v).Select(kv => kv.Key).SequenceEqual(new[] { "s-wolf", "s-pup" }), "summon links in the order they were noted");
+        r.ReplaceFrom(new EntityTable(4).Encode());
+        Check(r.OwnerCount == 0 && r.ParentCount == 0 && r.GrantCount == 0, "an empty table empties the replica");
+    }
+
+    /// <summary>Step S2 (switch "entitytable"): a player who leaves keeps their characters on the host's table, which every copy gets.</summary>
+    static void Sent(bool on)
+    {
+        string tag = (on ? "table on" : "table off") + (FeatureSwitches.On(FeatureSwitches.RecStream) ? ", records: " : ", whole: ");
+        FeatureSwitches.Set(FeatureSwitches.SummonOwner, true);
+        FeatureSwitches.Set(FeatureSwitches.Entitytable, on);
+        var r = new Rig();
+        try
+        {
+            P a = r.Join("Ann"), b = r.Join("Bo"), c = r.Join("Cy");
+            r.Until(() => r.Players.All(p => p.S.Welcomed), 10); r.Step(2);
+            r.H.Assign("u-amiri", a.S.LocalId); r.H.Assign("u-linzi", b.S.LocalId);
+            r.H.NoteSummoner("s-wolf", "u-amiri");   // only the host saw it being made
+            r.Step(2);
+            Check(c.S.SummonerOf("s-wolf") == (on ? "u-amiri" : null), tag + "Cy's copy knows Ann's summon before anyone clicks it: " + (c.S.SummonerOf("s-wolf") ?? "no"));
+            Check(c.S.OwnerOf("s-wolf") == (on ? a.S.LocalId : Session.HostId), tag + "so Cy's copy counts it as Ann's");
+            int ann = a.S.LocalId;
+            a.End.Disconnect(0);
+            r.Step(2);
+            Check(r.H.OwnerOf("u-amiri") == Session.HostId && b.S.OwnerOf("u-amiri") == Session.HostId, tag + "the host controls Amiri after Ann left, on every copy");
+            Check(r.H.HomeOf("u-amiri") == (on ? ann : Session.HostId) && b.S.HomeOf("u-amiri") == (on ? ann : Session.HostId), tag + "Amiri is still Ann's on the host's table and on Bo's copy (" + r.H.HomeOf("u-amiri") + ", " + b.S.HomeOf("u-amiri") + ")");
+            Check((b.S.GrantReasonOf("u-amiri") == "left") == on, tag + "Bo's copy knows why the host plays her: " + (b.S.GrantReasonOf("u-amiri") ?? "none"));
+            Check(r.H.EntityDigest() == b.S.EntityDigest() && r.H.EntityDigest() == c.S.EntityDigest(), tag + "the host, Bo and Cy agree (" + r.Digests() + ")");
+            Check(!b.S.OnLocalCommand("u-amiri", Move("u-amiri")), tag + "Bo still may not order Amiri (" + b.S.LastVerdict + ")");
+            bool back = r.Until(() => a.S.Welcomed && r.H.Players.Count == 4 && r.H.OwnerOf("u-amiri") == a.S.LocalId, 90);
+            r.Step(2);
+            Check(back && r.H.HomeOf("u-amiri") == a.S.LocalId && r.H.GrantReasonOf("u-amiri") == null && b.S.GrantReasonOf("u-amiri") == null, tag + "Ann is back: Amiri is hers again, no grant left anywhere");
+            Check(r.Agree(), tag + "all four agree (" + r.Digests() + ")");
+            Check(on ? r.H.EntityTablesSent + r.H.RecordMessagesSent > 0 && b.S.EntityTablesTaken > 0 : r.H.EntityTablesSent == 0 && r.H.RecordMessagesSent == 0, tag + "tables sent " + r.H.EntityTablesSent + " whole, " + r.H.RecordMessagesSent + " as records; taken by Bo " + b.S.EntityTablesTaken);
+            // the host hands a character of someone who left to another player: the grant goes with the choice
+            int bo = b.S.LocalId;
+            b.End.Disconnect(0); r.Step(2);
+            r.H.Assign("u-linzi", c.S.LocalId); r.Step(2);
+            Check(r.H.OwnerOf("u-linzi") == c.S.LocalId && r.H.HomeOf("u-linzi") == c.S.LocalId && r.H.GrantReasonOf("u-linzi") == null, tag + "the host gives Linzi to Cy while Bo is away: hers outright");
+            r.Until(() => b.S.Welcomed && r.H.Players.Count == 4, 90); r.Step(2);
+            Check(r.H.OwnerOf("u-linzi") == c.S.LocalId && bo != 0, tag + "Bo's return does not undo the host's choice");
+        }
+        finally { r.Stop(); }
     }
 
     // ------------------------------------------------------------ sessions
