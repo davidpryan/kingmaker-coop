@@ -17,8 +17,7 @@ namespace KingmakerCoop
 {
     // Part of GameBridge: the "botchange" part (risk list: party and unit changes; scenarios faction-swap, companion-away,
     // energy-drain, polymorph, pet-owner). Test bot only; nothing here runs for players, sends a message of its own or
-    // installs a hook. Written without the game's dlls: NOT COMPILED and NOT RUN in the game. Where a member was not seen in
-    // this repository's other game files it is looked up by reflection and the action answers "skip: ..." when it is not there.
+    // installs a hook. Compiled against the 2.1.7b libraries (2026-12-07), NOT RUN in the game.
     //
     // Bot actions (member = a party member, name or index):
     //   faction-set <member> enemy|player   host: UnitDescriptor.SwitchFactions to the mobs' faction (a script's "turn on the
@@ -37,13 +36,12 @@ namespace KingmakerCoop
     //                                  whose DlcType name contains the part (the private m_Enabled cache Dlcsave already reads
     //                                  by reflection, then restored by dlc-on / ResetCache), as a copy without the DLC would;
     //                                  dlc-print lists every DLC "name on|off" for "expect-same dlc"
-    //   mount-print <member>           this copy: the member's parts whose type name holds Rider/Mount/Saddle, and its pets'
-    //                                  (reflection; "mounts 0" when none): a report for "expect-same mount"
-    //   mount-set <rider> <mount> | mount-clear <rider>   host: tries UnitPartRider/UnitPartMount-like parts by reflection
-    //                                  (a method with Mount/Dismount in its name taking a unit): "skip:" naming what exists
-    //   respec-start <member>          this copy: starts the game's level-up controller in its retrain mode by reflection
-    //                                  (LevelUpController plus a mode value named Respec/Retrain/Rebuild); "skip:" lists what
-    //                                  was found. A person finishes or closes the window; "respec-close" closes it
+    //   respec-check <member>          joined copy: asks the mod's own hook (BeforeLevelUpWindow, the prefix on
+    //                                  CharacterBuildController.HandleLevelUpStart) whether the window would open in CharBuildMode.Respec
+    //                                  for this member, and what the level-up check says for it: "ok: respec window OPENS|is REFUSED ...".
+    //                                  No window is drawn, nothing is changed. (Read in 2.1.7b: LevelUpState.CharBuildMode has LevelUp,
+    //                                  CharGen, PreGen, Respec; RespecCompanion is the story action that starts it.)
+    //   Mounts: Assembly-CSharp 2.1.7b has no rider/mount/saddle type at all (Cecil search), so there is nothing to drive.
     //   polymorph-print <member>       this copy: "poly <yes|no> size <s> str <n> hp <h>/<max>" (Body.IsPolymorphed, the check
     //                                  Players.cs already makes); for "expect-same poly"
     //
@@ -56,14 +54,13 @@ namespace KingmakerCoop
         #region botchange
 #if !COOP_STUBS
         readonly System.Collections.Generic.Dictionary<string, int> _botchangeHolds = new System.Collections.Generic.Dictionary<string, int>();
-        readonly System.Collections.Generic.Dictionary<string, int> _botchangeNegl = new System.Collections.Generic.Dictionary<string, int>();
 
         string BotchangeAction(string[] w, Session session)
         {
             if (w.Length == 0) return null;
             string a = w[0];
-            if (w[0] != "faction-set" && w[0] != "control-hold" && w[0] != "negl-apply" && w[0] != "negl-clear" && w[0] != "pet-print" && w[0] != "polymorph-print" && w[0] != "formation-set" && w[0] != "formation-print" && w[0] != "dlc-off" && w[0] != "dlc-on" && w[0] != "dlc-print" && w[0] != "mount-print" && w[0] != "mount-set" && w[0] != "mount-clear" && w[0] != "respec-start" && w[0] != "respec-close") return null;
-            if (w[0] == "formation-set" || w[0] == "formation-print" || w[0] == "dlc-off" || w[0] == "dlc-on" || w[0] == "dlc-print" || w[0] == "respec-close")
+            if (w[0] != "faction-set" && w[0] != "control-hold" && w[0] != "negl-apply" && w[0] != "negl-clear" && w[0] != "pet-print" && w[0] != "polymorph-print" && w[0] != "formation-set" && w[0] != "formation-print" && w[0] != "dlc-off" && w[0] != "dlc-on" && w[0] != "dlc-print" && w[0] != "respec-check") return null;
+            if (w[0] == "formation-set" || w[0] == "formation-print" || w[0] == "dlc-off" || w[0] == "dlc-on" || w[0] == "dlc-print" || w[0] == "respec-check")
             {
                 if (!InGame) return "fail: not in a game";
                 try { return BotchangeOther(w, session); }
@@ -74,7 +71,7 @@ namespace KingmakerCoop
             if (w.Length < 2) return "fail: " + a + " needs a party member";
             UnitEntityData unit = BotUnit(w[1]);
             if (unit == null) return "fail: no party member '" + w[1] + "'";
-            bool changes = w[0] == "mount-set" || w[0] == "mount-clear" || w[0] == "faction-set" || w[0] == "control-hold" || w[0] == "negl-apply" || w[0] == "negl-clear";
+            bool changes = w[0] == "faction-set" || w[0] == "control-hold" || w[0] == "negl-apply" || w[0] == "negl-clear";
             if (changes && session.Mode == SessionMode.Client) return "fail: only the host changes this (a joined copy shows it)";
             try
             {
@@ -86,10 +83,6 @@ namespace KingmakerCoop
                     case "negl-clear": return BotchangeNegl(unit, w, false);
                     case "pet-print": return BotchangePets(unit);
                     case "polymorph-print": return BotchangePoly(unit);
-                    case "mount-print": return BotchangeMount(unit, w, 0);
-                    case "mount-set": return BotchangeMount(unit, w, 1);
-                    case "mount-clear": return BotchangeMount(unit, w, 2);
-                    case "respec-start": return BotchangeRespec(unit);
                     default: return null;
                 }
             }
@@ -123,20 +116,9 @@ namespace KingmakerCoop
             UnitPartNegativeLevels part = apply ? unit.Ensure<UnitPartNegativeLevels>() : unit.Get<UnitPartNegativeLevels>();
             if (part == null) return apply ? "skip: no negative-levels part" : "ok: " + unit.CharacterName + " has none";
             int before = part.Count;
-            if (!apply) n = _botchangeNegl.ContainsKey(unit.UniqueId) ? _botchangeNegl[unit.UniqueId] : 0;
-            string[] names = apply ? new[] { "Add" } : new[] { "Remove", "Clear" };
-            for (int i = 0; i < n; i++)
-            {
-                MethodInfo m = null;
-                foreach (string name in names)
-                {
-                    m = part.GetType().GetMethods().FirstOrDefault(x => x.Name == name && x.GetParameters().Length == 0);
-                    if (m != null) break;
-                }
-                if (m == null) return "skip: UnitPartNegativeLevels has no parameterless " + string.Join("/", names) + " here (methods: " + string.Join(",", part.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Select(x => x.Name).ToArray()) + ")";
-                m.Invoke(part, null);
-            }
-            _botchangeNegl[unit.UniqueId] = apply ? (_botchangeNegl.ContainsKey(unit.UniqueId) ? _botchangeNegl[unit.UniqueId] : 0) + n : 0;
+            // Read in 2.1.7b: Add(EnergyDrainType, int count, MechanicsContext parentContext, TimeSpan? duration, SavingThrowType); RemoveAll().
+            if (apply) part.Add(Kingmaker.RuleSystem.Rules.EnergyDrainType.Permanent, n, null, null, Kingmaker.EntitySystem.Stats.SavingThrowType.Unknown);
+            else part.RemoveAll();
             return "ok: " + unit.CharacterName + " negative levels " + before + " -> " + part.Count;
         }
 
@@ -157,6 +139,13 @@ namespace KingmakerCoop
             return "ok: " + (count == 0 ? "pets 0" : sb.ToString());
         }
 
+
+        static string BotchangeDlcNames(DlcRoot root)
+        {
+            var names = new System.Collections.Generic.List<string>();
+            foreach (var kv in DlcsaveEntries(root)) names.Add(kv.Key);
+            return string.Join(", ", names.ToArray());
+        }
 
         string BotchangeOther(string[] w, Session session)
         {
@@ -180,9 +169,15 @@ namespace KingmakerCoop
                     sb.Append(' ').Append(Math.Round(u.Position.x - party[0].Position.x).ToString("0", inv)).Append(',').Append(Math.Round(u.Position.z - party[0].Position.z).ToString("0", inv));
                 return sb.ToString();
             }
-            if (w[0] == "respec-close")
+            if (w[0] == "respec-check")
             {
-                return "skip: respec-close is not built: close the window by hand";
+                if (session == null || session.Mode != SessionMode.Client) return "fail: only a joined copy has the check";
+                if (w.Length != 2) return "fail: respec-check <member>";
+                UnitEntityData who = BotUnit(w[1]);
+                if (who == null) return "fail: no party member '" + w[1] + "'";
+                bool opens = BeforeLevelUpWindow(who.Descriptor, Kingmaker.UnitLogic.Class.LevelUp.LevelUpState.CharBuildMode.Respec);
+                string levelSays = Levelcheck.Why(LevelcheckFacts(who));
+                return "ok: respec window " + (opens ? "OPENS" : "is REFUSED") + " for " + who.CharacterName + "; a level-up window would say: " + (levelSays ?? "open");
             }
             DlcRoot root = BlueprintRoot.Instance != null ? BlueprintRoot.Instance.DlcSettings : null;
             if (root == null) return "skip: no DLC settings yet";
@@ -193,8 +188,9 @@ namespace KingmakerCoop
                 return "ok: dlc " + string.Join(", ", parts.ToArray());
             }
             if (w.Length != 2) return "fail: " + a + " <DLC name part>";
-            var hit = DlcsaveEntries(root).Where(kv => kv.Key.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0).ToList();
-            if (hit.Count != 1) return "fail: " + hit.Count + " DLCs match '" + w[1] + "': " + string.Join(", ", DlcsaveEntries(root).Select(kv => kv.Key).ToArray());
+            var hit = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, DlcRoot.DlcData>>();
+            foreach (var kv in DlcsaveEntries(root)) if (kv.Key.IndexOf(w[1], StringComparison.OrdinalIgnoreCase) >= 0) hit.Add(kv);
+            if (hit.Count != 1) return "fail: " + hit.Count + " DLCs match '" + w[1] + "': " + BotchangeDlcNames(root);
             DlcRoot.DlcData data = hit[0].Value;
             if (w[0] == "dlc-on") { data.ResetCache(); return "ok: " + hit[0].Key + " asked again: " + (data.Enabled ? "on" : "off"); }
             if (DlcsaveEnabledField == null) return "skip: DlcData has no m_Enabled field here";
@@ -202,51 +198,6 @@ namespace KingmakerCoop
             if (off == null) return "skip: m_Enabled is a " + DlcsaveEnabledField.FieldType.Name + ", not a bool";
             DlcsaveEnabledField.SetValue(data, off);
             return "ok: " + hit[0].Key + " now reads " + (data.Enabled ? "ON (the cache was not what Enabled reads)" : "off") + " on this copy";
-        }
-
-        /// <summary>The types of the unit's parts, read by reflection (a field named like m_Parts on its Parts object; empty when not found).</summary>
-        static System.Collections.Generic.List<Type> BotchangePartTypes(UnitEntityData unit)
-        {
-            var list = new System.Collections.Generic.List<Type>();
-            PropertyInfo pp = unit.GetType().GetProperties().FirstOrDefault(x => x.PropertyType.Name.IndexOf("Parts", StringComparison.Ordinal) >= 0);
-            object parts = pp != null ? pp.GetValue(unit, null) : null;
-            if (parts == null) return list;
-            foreach (FieldInfo f in parts.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public))
-            {
-                var seq = f.GetValue(parts) as System.Collections.IEnumerable;
-                if (seq == null || f.FieldType == typeof(string)) continue;
-                foreach (object o in seq) { object part = o; if (part != null && part.GetType().IsGenericType) { PropertyInfo v = part.GetType().GetProperties().FirstOrDefault(x => x.Name == "Value"); part = v != null ? v.GetValue(part, null) : null; } if (part != null) list.Add(part.GetType()); }
-            }
-            return list;
-        }
-
-        string BotchangeMount(UnitEntityData unit, string[] w, int mode)
-        {
-            string[] marks = { "Rider", "Mount", "Saddle" };
-            Func<Type, bool> isMount = t => marks.Any(m => t.Name.IndexOf(m, StringComparison.OrdinalIgnoreCase) >= 0);
-            Func<UnitEntityData, System.Collections.Generic.List<Type>> partsOf = BotchangePartTypes;
-            if (mode == 0)
-            {
-                var found = new System.Collections.Generic.List<string>();
-                foreach (Type t in partsOf(unit))
-                    if (isMount(t)) found.Add(t.Name);
-                foreach (UnitEntityData u in Game.Instance.State.Units)
-                    if (u != null && u.IsInGame && u.Descriptor != null && u.Descriptor.IsPet && u.Descriptor.Master.Value == unit && partsOf(u).Any(isMount))
-                        found.Add("pet " + u.CharacterName + " with " + string.Join("/", partsOf(u).Where(isMount).Select(t => t.Name).ToArray()));
-                return "ok: " + (found.Count == 0 ? "mounts 0" : "mounts " + string.Join(", ", found.ToArray()));
-            }
-            Type partType = typeof(UnitEntityData).Assembly.GetTypes().FirstOrDefault(t => (t.Name == "UnitPartRider" || t.Name == "UnitPartMount"));
-            if (partType == null) return "skip: no UnitPartRider/UnitPartMount type in this game";
-            return "skip: found " + partType.FullName + " (methods: " + string.Join(",", partType.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Select(x => x.Name).ToArray()) + "); the call is not built before this list has been read on the Mac";
-        }
-
-        string BotchangeRespec(UnitEntityData unit)
-        {
-            Type lu = typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController);
-            Type mode = typeof(UnitEntityData).Assembly.GetTypes().FirstOrDefault(t => t.IsEnum && t.Name.IndexOf("Mode", StringComparison.OrdinalIgnoreCase) >= 0
-                && Enum.GetNames(t).Any(n => n == "Respec" || n == "Retrain" || n == "Rebuild"));
-            return "skip: respec is not built before this has been read on the Mac: LevelUpController constructors " + string.Join(" | ", lu.GetConstructors().Select(c => string.Join(",", c.GetParameters().Select(x => x.ParameterType.Name).ToArray())).ToArray())
-                + "; mode enum " + (mode != null ? mode.FullName + " " + string.Join("/", Enum.GetNames(mode)) : "none found") + " (for " + unit.CharacterName + ")";
         }
 
         string BotchangePoly(UnitEntityData unit)
