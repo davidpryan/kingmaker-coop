@@ -1,0 +1,38 @@
+# Scenario: ch2-map-travel - world-map travel on the chapter-2 fixture (the second scenario of
+#   docs/research/chapter-coverage.md section 5): map-travel's journey, but from a played kingdom state instead of the
+#   early save. The host travels on the world map; the joined copy says so, its marker follows, and its own map click is
+#   refused; after the arrival both copies agree on the day, the position and the story key.
+# fixture: ch2-kingdom chapter 2
+# features: maptravel, mappawn
+# mode: GlobalMap, Default
+# Needs: a save named "Coop fixture ch2-kingdom" in the HOST test copy's save folder (chapter 2 or later, kingdom
+#   founded, any save out of combat; make it with `H fixture-save ch2-kingdom` on a test copy). Without it the whole
+#   scenario is SKIPPED with that reason. Fixtures are never committed (local/, *.zks ignored). Both copies joined.
+#   "map-ready road" leaves the area for the world map and opens a road if the fixture has none (a lasting change to
+#   the host's state: the "always" line loads the fixture again at the end, so the next scenario starts clean).
+# Not part of "all": it needs the fixture, and the journey moves the host's clock (and may roll an encounter).
+# Never run in the game (written 2026-12-07 against the fake game). A FAIL on the first run is a scenario problem
+#   before it is a sync bug: compare with map-travel on the early save.
+# Passing: every step PASS; the client's "map-note" shows "host travelling yes" during the journey and "no" after,
+#   "clicks refused here 1" after its own "map-go"; after arrival both copies are in step and "expect-same day" holds.
+retry 300 H map-ready road
+retry 120 C expect-with-host
+expect-instep 120
+H map-state
+C map-note
+H map-go far
+wait 3
+H map-state
+C map-note expect host travelling yes
+C map-go
+wait 2
+C map-note expect clicks refused here 1
+H map-state
+retry 300 H map-state arrived
+retry 20 C map-note expect host travelling no
+expect-instep 120
+H kingdom-state
+C kingdom-state
+expect-same day
+always H fixture-load ch2-kingdom
+always wait 45
