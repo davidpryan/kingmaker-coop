@@ -1,0 +1,40 @@
+# Scenario: rejoin-fight - the client leaves and rejoins on purpose (the bot's own 'rejoin' step, as in join-handoff-rejoin) in the middle of a fight, just after an attack order.
+# features: refusals, clog, summonids, enternow
+# Needs: as link-cut-fight (same save, same spawn lines and skips), both copies' test bots running. Two copies only.
+# Passing: every step PASS; after the rejoin the client's later orders are accepted and the state check is in step;
+#   with a conversation open, the client shows none of its own after the rejoin. A rejoin loads the host's save when
+#   the host can save (the client's solo play is replaced; a backup is made first when it can be).
+#   NEVER RUN IN THE GAME: written from join-handoff-rejoin.txt and link-cut-fight.txt; steps may need adjusting.
+H pick mine 0
+H assign {mine} C
+H pick hosts 2|any owned H
+wait 2
+H unpause
+wait 2
+H spawn enemy near {mine} dist 8
+wait 3
+C enter-stats
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+expect-same state
+C attack {mine}
+wait 3
+C rejoin 5
+wait 10
+H kill-enemy {hosts} if-any
+wait 4
+expect-instep 45
+C move {mine} 2 0
+wait 5
+expect-instep 30
+C attack-dead {mine}
+wait 3
+C refused
+H cleanup fight
+H rest
+wait 4
+expect-instep 30
+always H assign {mine} {mine.owner}
+always H cleanup
