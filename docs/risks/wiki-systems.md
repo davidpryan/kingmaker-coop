@@ -5,15 +5,17 @@ could break 2-player sync, and what in this repository already covers them? Comp
 passes; this one reads by system, not by chapter.
 
 **Sources and limits.** Tags as in `docs/game/README.md`. **[wiki]** = read on the Pathfinder: Kingmaker fandom wiki
-this session: the *Kingdom*, *Kingdom events* and *Camping* pages (the wiki also covers Wrath of the Righteous, so
-Wrath-only items were left out). **[knowledge]** = general knowledge of the game, not re-checked on a page. **[guess]**
-= inference about the mod. The built-in browser failed ("policy check unavailable") before the pages for advisors,
-artisans, weather, encumbrance, crafting, mounts/animal companions, summons, polymorph, fatigue, romance and the bug
-list could be read, and the wiki's host is blocked from the cloud container, so those are **[knowledge]**. Treat every
-[knowledge] line as a lead to check, not a fact. "Corruption" is a Wrath mechanic and is left out. Coverage was
-checked by grepping `src/`, `tests/`, `tests/scenarios/` and `NOTES.md`, and reading the headers of the camp and
-kingdom scenarios; the in-game status of every scenario is "never run in the game" unless its header says otherwise
-(CONTEXT.md: seen working only on one Mac, plus one early two-computer session).
+this session: *Kingdom*, *Kingdom events*, *Throne room events* (first part), *Advisors*, *Artisans* (first part),
+*Camping*, *Encumbrance* (a stub), *Bugs* (first ~30 000 characters of the Kingmaker list) and the *Mechanics*
+category index. **[knowledge]** = general knowledge of the game, not re-checked on a page. **[guess]** = inference about
+the mod. Not read: weather (no page of that name; 404), mounts/animal companions, summons, polymorph, fatigue,
+romance, hunting/cooking as pages of their own (they are sections of *Camping*), the rest of *Bugs*, *Respec*,
+*Poison*, *Disease*, *Death Effect*. The cloud container cannot reach the wiki (proxy refuses); pages were read through the
+built-in browser on the owner's computer, which failed once ("policy check unavailable") and worked on retry.
+Treat every [knowledge] line as a lead to check, not a fact. "Corruption" is a Wrath mechanic and is left out.
+Coverage was checked by grepping `src/`, `tests/`, `tests/scenarios/` and `NOTES.md`, and reading the headers of
+the camp and kingdom scenarios; the in-game status of every scenario is "never run in the game" unless its header
+says otherwise (CONTEXT.md: seen working only on one Mac, plus one early two-computer session).
 
 Ranking = likelihood of a desync in normal play x how hard it is to notice and repair. Format per entry: what happens,
 why it is risky, coverage, suggested scenario.
@@ -198,6 +200,74 @@ why it is risky, coverage, suggested scenario.
 - **Suggested step.** Re-run this pass with the wiki's *Bugs* and *Patch Notes* pages read in full once a browser or
   an allowed host is available.
 
+## Second pass (added after reading Advisors, Artisans, Throne room events, Encumbrance and Bugs)
+
+Findings from the pages read later; they sharpen entries 1, 2, 6 and 13 above.
+
+### A. Kingdom story events are scheduled by kingdom day and need the throne room [wiki]
+The *Throne room events* page lists story events by day ("The Return of the Bard", day 6; "Harrim Has a Request",
+day 10; "Troll Invasion", day 27; "Tenebrous Dreams" unlocks a dungeon; Bald Hilltop follow-ups at day 44, and so
+on), each with a dialogue and a rule such as "ignored: -1 Community, -1 Loyalty ... every 14 days". Some events
+start only if an earlier one was witnessed or a quest objective is incomplete.
+- Risk: the day counter, the "witnessed" flag and the 14-day penalty tick are per-copy state unless the host's
+  story keys carry them. A joined copy that did not watch a throne-room dialogue may lack the flag, so a later event
+  that needs it never starts there (or starts there alone).
+- Coverage: `kingdomhold` and `storybox` keep player 2 out of the screens and let the host answer; `repair` corrects
+  flags. No scenario plays a *scheduled* throne-room event dialogue with player 2 standing in the room.
+- Scenario: `throne-room-event`: from the ch2-kingdom fixture advance days to a scheduled story event, let the host
+  take its dialogue with a choice that sets a flag, then compare flags, day and the next event on both copies.
+
+### B. Advisors: displeasure counter, exclusive choices, and equipment-driven bonuses [wiki]
+- An advisor's rank-up bonus uses the character's ability score (enhancement, base and racial count; alchemical,
+  morale, fatigue and drain do not). Rolls therefore depend on *gear on the host's copy*. Gear on the joined copy is
+  host-owned already (`wearer`, `gearowner`), but nothing compares advisor bonuses.
+- Each rank-up throne-room decision moves a hidden per-advisor "displeasure" counter (leaves for good at 3, can go
+  negative; hidden in game). It is kingdom state; whether the joined copy's counter is carried by `kingdom` repair
+  is unknown. [guess] A mismatch is invisible until an advisor quits on one copy.
+- Exclusive, irreversible choices: the coronation emissary (Kassil Aldori, Shandra Mervey or Lander Lebeda: the
+  other two are lost), forgiving or ejecting Tsanna. Mercenaries cannot quit and take fixed choices.
+- Scenario addition for entry 2: have the host pick a rank-up answer a chosen advisor dislikes three times and
+  compare "advisor present" and the counter (if readable) afterwards.
+
+### C. Artisans are a random item factory on a day timer [wiki]
+Artisans bring an item every 63-112 days (the first 22-45), tier drawn by chance (requested type: 10% / 70% / 20%
+for current, -1, -2 tiers; unrequested: 30% / 45% / 25%), a masterpiece with chance 33% x (1 + turns without one)
+unlocked only when quests, shop and tier 5 are met, taking 180 days. Requests may be ignored and a hidden production
+queue refills the next day. Items and gifts arrive in the throne room at rank-ups. A game bug makes tier checks use
+stat *values* not ranks, so a stat difference of a point or two between copies changes an artisan's tier.
+- Risk: item generation is a random roll at a kingdom-day boundary, and it creates items (new ids, enchantments).
+  If it ran on the joined copy it would diverge; it should run only on the host, then arrive with `itemstate` and
+  `itemenchant`. Not covered by any test (grep "artisan" hits only a comment in `GameBridge.Kingdom.cs`).
+- Scenario: the `kingdom-artisan` scenario above, plus a long speed-up (60+ days) with a built artisan shop.
+
+### D. Party-wide weight [wiki]
+*Encumbrance* says the shared inventory burdens every member, and encumbrance slows and fatigues. So a single extra
+item on one copy (a rolled artisan item, a loot difference, a stand-in DLC item) slows the whole party on that copy
+only. Existing `itemstate`, `lootlists` and `dlcitems` cover the item side; the speed side is not compared.
+Scenario: after any inventory test, compare the party's total weight and its move speed on both copies.
+
+### E. Known game bugs that matter because the mod saves and loads [wiki, Bugs list, version 2.1.7b]
+The mod loads the host's save on the joined copy whenever story keys differ, and the host saves for others. These
+bugs bite exactly on a save and a load:
+- *Magic Fang*, *Greater Magic Fang* and similar effects "fade if you change druid form or save the game"; for
+  alchemists under a feral mutagen the effect is lost on load. *Marksman's Headset* needs a save or a toggle to work.
+  *Combat Expertise* is turned on again after every save for some characters. A joined copy that loaded a save
+  and a host that did not may differ in these buffs and attack bonuses, a mismatch the state check (`combatcheck`)
+  would flag as a real difference that is really the game's own save/load behaviour. Worth a "known false alarm" note.
+- *Alchemist* cognatogen: companions take ability damage every time they move between capital locations while it
+  runs, and "can easily kill" them over a long kingdom project. Fits `statdamage` (host decides ability damage)
+  but needs a long-project scenario.
+- *Second Breath* and *Honor and Duty* quests can become unfinishable or fail to update depending on order or
+  advisor result; *On the Edge* always fails an objective; *Disintegrate* despawns a corpse so its loot is
+  unreachable. These produce quest and loot states the host owns; a joined copy that repairs "toward" the host
+  should not try to fix the game's own broken state. [guess] `repair` is silent about this.
+- *Flamewarden* triggers an instant Game Over for the main character; relevant to `hostgameover`.
+- *Hemlock Island* and *Rushlight Tournament*: skill-check rewards scale with *difficulty*; **both copies must be on
+  the same difficulty** or XP and DCs differ (the mod's `precheck` reads difficulty options; check it names the
+  difficulty).
+- Raise Dead does not apply negative levels to a resurrected companion (or stops after level 1): relevant to entry 7.
+- Not read: the remaining ~60% of the list.
+
 ---
 
 ## Summary table
@@ -216,4 +286,4 @@ why it is risky, coverage, suggested scenario.
 | 10 | Polymorph | body differs | none | untested |
 | 11 | Fatigue and ability damage | rest results | `statdamage` | thin |
 | 12 | Kingdom economy | build and income | `kingdom` | no build scenario |
-| 13 | Bugs list | unknown | various | list not read |
+| 13 | Bugs list (save/load quirks) | game behaviour looks like drift | `combatcheck`, `statdamage`, `hostgameover` | save/load effect loss, partly read |
