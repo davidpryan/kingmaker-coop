@@ -231,6 +231,13 @@ namespace KingmakerCoop
         string HealthtrigBotAction(string[] w, Session session)
         {
             if (w.Length == 0 || w[0] != "healthtrig-state") return null;
+            if (w.Length > 1)
+            {
+                // "healthtrig-state <sent|received|ran|notfound|failed> [n]": fails unless that counter is at least n (default 1)
+                int least = 1, have = w[1] == "sent" ? _healthtrigSent : w[1] == "received" ? _healthtrigReceived : w[1] == "ran" ? _healthtrigRan : w[1] == "notfound" ? _healthtrigNotFound : w[1] == "failed" ? _healthtrigFailed : -1;
+                if (have < 0 || (w.Length > 2 && !int.TryParse(w[2], out least))) return "fail: healthtrig-state [sent|received|ran|notfound|failed [n]]";
+                return (have >= least ? "ok: " : "fail: wanted " + w[1] + " at least " + least + ", it is " + have + "; ") + "sent " + _healthtrigSent + ", received " + _healthtrigReceived + ", ran " + _healthtrigRan + ", not found " + _healthtrigNotFound + ", failed " + _healthtrigFailed + "; last: " + _healthtrigLast;
+            }
             return "ok: switch " + (HealthtrigOn ? "on" : "off") + ", sent " + _healthtrigSent + ", received " + _healthtrigReceived + ", ran " + _healthtrigRan
                 + ", not found " + _healthtrigNotFound + ", not run (off) " + _healthtrigNotRun + ", failed " + _healthtrigFailed + "; last: " + _healthtrigLast;
         }
