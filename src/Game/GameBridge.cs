@@ -284,7 +284,8 @@ namespace KingmakerCoop
             try { DlgmenuTick(session, inGame); } catch (Exception ex) { Once("dlgmenu-tick", "Co-op: conversation end watcher failed: " + ex.Message); } Framecost.Lap(FcDlgmenu, ref _fc);
             // A client that reached the game-over screen before the hook existed (or by a path it does not cover) cannot
             // play on from there: ask for the host's save, at most once a minute.
-            if (inGame && session.Mode == SessionMode.Client && session.Welcomed && Game.Instance.CurrentMode == GameModeType.GameOver && Time.realtimeSinceStartup - _lastGameOverAsk > 60f)
+            // Not while the host's game is over too (run C, Showgameover.AskHostSave): that screen is the host's, shown here on purpose.
+            if (inGame && Showgameover.AskHostSave(session.Mode == SessionMode.Client && session.Welcomed, Game.Instance.CurrentMode == GameModeType.GameOver, session.HostActivity, Time.realtimeSinceStartup - _lastGameOverAsk))
             {
                 _lastGameOverAsk = Time.realtimeSinceStartup;
                 Log("This copy is on the game-over screen while the host plays on; asking for the host's save");
