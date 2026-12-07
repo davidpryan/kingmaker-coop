@@ -127,6 +127,7 @@ namespace KingmakerCoop
         List<int> _lineIndex = new List<int>();            // its line number within that scenario
         readonly List<string> _scenarioOrder = new List<string>();
         readonly Dictionary<string, int[]> _scenarioCounts = new Dictionary<string, int[]>();
+        readonly Dictionary<string, float[]> _scenarioClock = new Dictionary<string, float[]>();   // first and last answer of each scenario, in bot seconds (SCENARIOTIME lines)
         class Mark { public string Scenario; public float Clock; public Dictionary<string, double> Host, Client; }
         readonly List<Mark> _marks = new List<Mark>();
         string _markScenario;          // non-null while the host waits for the client's counters
@@ -277,7 +278,7 @@ namespace KingmakerCoop
             string[] body = IsScenarioList(lines[0]) || soak ? lines.Skip(soak ? 1 : 0).ToArray() : lines.Skip(1).ToArray();
             ExpandScript(body.Length > 0 || soak ? body : DefaultScript.Split('\n'));
             if (soak) SoakAppend(SoakGenerator.Preamble());
-            _scenarioOrder.Clear(); _scenarioCounts.Clear(); _marks.Clear(); _markScenario = null; _finishing = false; _lastH = null; _lastC = null; _vars.Clear();
+            _scenarioOrder.Clear(); _scenarioCounts.Clear(); _scenarioClock.Clear(); _marks.Clear(); _markScenario = null; _finishing = false; _lastH = null; _lastC = null; _vars.Clear();
             _hostCopy = null; _clientCopy = null; _ownersAtStart = null; _turnEndStep = -1; _turnAwait = false; _turnSeen = null;   // #396
             _step = 0; _passed = 0; _failed = 0; _skipped = 0; _skipScenarios.Clear(); _results.Clear(); _waitingReply = false; _loadAsked = false; _clientAnnounced = false; _checkStep = -1;
             SteamModeForRun();   // Steam or TCP (autotest/steam.txt); a session of the other kind is left first
@@ -827,6 +828,9 @@ namespace KingmakerCoop
             int[] counts;
             if (!_scenarioCounts.TryGetValue(scenario, out counts)) { counts = new int[3]; _scenarioCounts[scenario] = counts; _scenarioOrder.Add(scenario); }
             counts[verdict]++;
+            float[] clock;
+            if (!_scenarioClock.TryGetValue(scenario, out clock)) { clock = new float[] { _clock, _clock }; _scenarioClock[scenario] = clock; }
+            clock[1] = _clock;
             string line = (ok ? "PASS " : verdict == 1 ? "FAIL " : "SKIP ") + "step " + _step + " [" + scenario + ":" + (_step < _lineIndex.Count ? _lineIndex[_step] : -1) + "]: " + text;
             if (_soakPlan != null) { SoakRecord(ok, scenario, text, line); Say(line); return; }   // thread "soak": counted, not listed
             _results.Add(line);
@@ -1191,6 +1195,8 @@ namespace KingmakerCoop
                 bool scenarios = _scenarioOrder.Count > 1 || _lineScenario.Any(s => s != "main");
                 var heads = scenarios ? _scenarioOrder.Select(n => "SCENARIO " + n + ": " + _scenarioCounts[n][0] + " passed, " + _scenarioCounts[n][1] + " failed"
                     + (_scenarioCounts[n][2] > 0 ? ", " + _scenarioCounts[n][2] + " skipped" + (_skipScenarios.ContainsKey(n) ? " (" + _skipScenarios[n] + ")" : "") : "")) : Enumerable.Empty<string>();
+                // Seconds from a scenario's first answer to its last (waits and retries included), so slow scenarios show in the result file.
+                if (scenarios) heads = heads.Concat(_scenarioOrder.Where(n => _scenarioClock.ContainsKey(n)).Select(n => "SCENARIOTIME " + n + ": " + (int)Math.Round(_scenarioClock[n][1] - _scenarioClock[n][0]) + " s")).ToList();
                 try
                 {
                     Directory.CreateDirectory(_folder);
