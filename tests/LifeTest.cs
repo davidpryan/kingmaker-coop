@@ -202,7 +202,7 @@ sealed class LifeRig
     double _apartSince = -1;
     public Action EachTick;
 
-    public LifeRig(double lagEachWay = 0.05, double saveSeconds = 4, double loadSeconds = 10, int seed = 1, Func<string, LifeGame> make = null)
+    public LifeRig(double lagEachWay = 0.05, double saveSeconds = 4, double loadSeconds = 10, int seed = 1, Func<string, LifeGame> make = null, NetProfile? net = null)
     {
         if (make == null) make = n => new LifeGame(n);
         HG = make("h"); HG.SaveSeconds = saveSeconds; HG.LoadSeconds = loadSeconds;
@@ -210,8 +210,9 @@ sealed class LifeRig
         H = new Session(HG); C = new Session(CG);
         MemLink[] pair = MemLink.Pair();
         HostEnd = pair[0]; ClientEnd = pair[1];
-        H.StartHost(new LagTransport(pair[0], lagEachWay, 0, 0, () => LifeGame.Clock, seed), "H", "hosting");
-        C.Join(new LagTransport(pair[1], lagEachWay, 0, 0, () => LifeGame.Clock, seed + 1), "C", "joining");
+        // NetprofileTest: a named network (delay, jitter, loss per packet, upload) instead of a fixed delay
+        H.StartHost(net.HasValue ? net.Value.Wrap(pair[0], () => LifeGame.Clock, seed) : new LagTransport(pair[0], lagEachWay, 0, 0, () => LifeGame.Clock, seed), "H", "hosting");
+        C.Join(net.HasValue ? net.Value.Wrap(pair[1], () => LifeGame.Clock, seed + 1) : new LagTransport(pair[1], lagEachWay, 0, 0, () => LifeGame.Clock, seed + 1), "C", "joining");
     }
 
     /// <summary>No host frames for this long from now (a hitch: a long frame, a window dragged, a slow save).</summary>

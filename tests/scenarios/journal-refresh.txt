@@ -1,5 +1,5 @@
 # Scenario: journal-refresh - an open journal is redrawn after the joined copy corrected quests in place (switch "journalrefresh", #547).
-# features: journalrefresh, questclock
+# features: journalrefresh, questclock, repair
 # Needs: a save with at least one started quest objective (the early save has some). "journal-break" sets the first started objective
 #   to "not started" on the joined copy only (the host is not changed); the state check finds it, asks for the host's detail and
 #   corrects it in place, which also needs "repair" on (it is by default).
