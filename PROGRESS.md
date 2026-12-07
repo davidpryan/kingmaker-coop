@@ -17,6 +17,42 @@ Tests: BotTest and WiringTest (named suites), stub type-check build of `src/Game
 5386 ok, 0 failed; after merging main, 5554 ok, 0 failed (main's QuestclockTest check of q.On depended on
 the suites' order: HookcheckTest's safe mode leaves opt-ins off, which many later suites rely on; the check no longer
 reads On). Not run in the game.
+
+## 2026-12-07 — #330 items 5, 7, 8 (3 skipped)
+
+Items 5 and 7 were already done on main (PLAYING.md says cheat or tweak mods go on the host's copy only; FIRST-SESSION.md
+says to set the same custom difficulty on both computers); no change. Item 8: when the host's save has not brought the joined
+copy back into a game (the check in `Session.PhaseFrameEnd`: 30 s without a loading screen, or 600 s), and the newest Check
+before playing holds both copies' "bp" facts and they differ, the copy logs and adds to the warnings "The host's save did not load
+here - game content differs (see Check before playing)" (`ContentRules.LoadTimeoutNote`, `Session.ContentFacts` set by
+`PrecheckExchange`; `tests/ContentloadTest.cs`). Without a check run nothing new is said. Item 3 skipped: it reads the game's
+`TimeScaleInPlayerTurn` / `TimeScaleInNonPlayerTurn` settings, which the mod has never touched (a new game member, not allowed
+this round). Fake game only; the wording on screen is not seen in the game.
+
+## 2026-12-06 — #397: check that the loading limits follow the measured loads, test the hang
+
+Found on checking: #397's proposed change is already on main since 0.9.1 (#462: `src/Loadlimit.cs`, switch "loadscale",
+keep-alive key "ld", `Loads.Scale(...)` on the player-lost, host-lost, loading-pause, await-ready and Steam silent-peer limits, wording in
+the mod window). Nothing in the protocol changes: "ld" is an extra key old copies ignore. What was missing from the issue's
+"How to verify" was a load that hangs for ever: added `LoadlimitTest.Hang` (a 927 s load raises the limit to the ceiling, 1800 s; a silent loading
+player is waited for at 1700 s and dropped past 1800 s). Fake game only; the issue keeps `needs-game-test` (late-save load times never measured).
+Tests: `COOP_TEST_PORT_OFFSET=8000 tools/test-quiet.sh Loadlimit` 32 ok; whole suite once (line in the commit).
+
+## 2026-12-06 — #327: switch "lobbysearch" for the reconnect's lobby search
+
+The lobby search itself (host puts its id in lobby data `hostid`; `P2PRejoin.Next` calls `SearchLobby` when the host's presence names no other lobby; `SteamBackend.LobbyOfHost`) was already on main (PR #496). This step adds what was missing: `FeatureSwitches.LobbySearch` ("lobbysearch", client, default on like the other former opt-ins) and `P2PRejoin.SearchEnabled`, wired in `Main` (`LobbySearchOn`); with it off the reconnect never searches. Tests in `tests/P2PTest.cs` (switch off: no search; the switch exists). No wait-for-presence-callback was added: `Next` runs once per reconnect attempt and `FriendLobby` re-requests the presence each time, so an answer that arrives late is read by the next attempt. Not run in the game: whether Steam answers a non-friend's presence after the shared lobby is gone, and whether `RequestLobbyList` with the `hostid`/`mod` filters finds a public lobby (needs the two-account public run of `steam-lobby-recreate`, checklist 0.8.5 item C3 in #151; Steam API calls `RequestLobbyList`, `AddRequestLobbyListStringFilter`, `GetLobbyByIndex`, `GetLobbyData` are Steamworks, not in game-members.md).
+
+## 2026-12-06 — #351 step 2: the mod's "Coop sync" saves kept out of Steam Cloud (switch "cloudskip")
+
+New `src/Cloudskip.cs` (rule, game-free, `tests/CloudskipTest.cs`), `src/Game/GameBridge.Cloudskip.cs` (thin), hooks in
+`Main.InstallCloudskipHooks` (Safely): prefixes on `SteamSavesReplicator.RegisterSave(SaveInfo)`, `DeleteSave(SaveInfo)`
+and `PullUpdates()` skip a "Coop sync" save (name or file name as `CoopSaveRules`), and everything on a test copy
+(`CloudoffTestCopy`, from the cloudoff part). Switch `cloudskip` (opt-in list, both copies). Not run in the game. Not
+verified here: the type's namespace (guessed `Kingmaker.EntitySystem.Persistence`, fallback search by name), the
+parameter name (taken as `__0`), `PullUpdates()` signature. The hook list is NOT regenerated (needs the game's dlls):
+run `tools/regen.sh "<Managed>"` on the Mac; until then the `hookcheck` check "the hook list knows every hook" fails.
+Suite (offset 2000): 5382 ok, 2 failed (that check, and a pause check "a player's pause made during the loading pause"
+that this change does not touch).
 ## 2026-12-06 — spell random picks leave buffs to the host; health triggers on the decision channel (#370, #387, #433 step 6)
 
 Found at the start: the three designs (#433, #430, #436) and the player 2 control fixes (#445 `summonowner`, #378
@@ -187,6 +223,19 @@ in the game**; every scenario named above needs a rerun.
 ## 2026-12-06 — every opt-in switch on by default (owner's request)
 
 `O(...)` now starts `On = true` (`src/Session.cs`); 14 suites updated (11 assertions flipped to "on by default"; Crowd, Fuzz, Blackbox pin `snapdelta` off because they measure whole snapshots). `docs/generated/`, CONTEXT.md, HANDOFF.md, `docs/run-a.md` follow. Fake-game tests only; none of this ran in the game. Whole suite: see the commit.
+## 2026-12-06 — host snapshot: whole encode only for keyframes (frame cost, step 3)
+
+Run B (all opt-ins on): host `session.snapshot` 1.8 → 3.8 ms/frame, worst frame 1.27 s with "collector ran". Two
+caveats before blaming the switches alone: run B had 2000–2300 frames per 5 min against 3000–3800 in run A, and the
+snapshot is made at a fixed 4/s, so the same work shows as more ms per frame when frames are slower; the crowd was
+109 units in B, 139 in A. What the code did wrong with "snapdelta" on: `SendSnapshots` encoded the whole snapshot
+(about 25 KB, MemoryStream growth included) on every snapshot, although only keyframes (join, load, every 10 s) use it.
+Now `whole()` is encoded on demand: for a keyframe, or when a link has a backlog (the "behind" check needs the size).
+`Session.SnapshotsEncodedWhole` counts it; new check in `SnapdeltaTest` (6 of 37 snapshots encoded whole). Not done:
+`SnapdeltaHost.For` still decodes each delta back and merges it per player ("what the player will have"), which
+allocates a unit list per snapshot per player; changing that needs care (quantized values) and a run to confirm it
+matters. Ran: whole suite (see commit). Not run in the game.
+
 ## 2026-12-06 — item digest cached by signature (frame cost, step 2)
 
 `ItemstateDigestKeys` (items.state, info.items.enchants) built groups, lists, sorted strings and per-item LINQ on every

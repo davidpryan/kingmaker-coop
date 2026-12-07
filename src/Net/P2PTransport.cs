@@ -715,6 +715,8 @@ namespace KingmakerCoop.Net
         /// search is asynchronous: the first call starts it, a later reconnect attempt reads the answer). Null: no search.
         /// </summary>
         public Func<ulong, string, ulong> SearchLobby;
+        /// <summary>#327: the switch "lobbysearch": null or true = the search may run; false = never searched (the behaviour before #327).</summary>
+        public Func<bool> SearchEnabled;
         /// <summary>#327: how the lobby of the last attempt was found: "first", "presence", "search" or "last" (the old lobby again).</summary>
         public string FoundBy { get; private set; } = "first";
         /// <summary>The lobby the next attempt goes to.</summary>
@@ -731,6 +733,8 @@ namespace KingmakerCoop.Net
             Lobby = lobby;
         }
 
+        bool SearchAllowed() { if (SearchEnabled == null) return true; try { return SearchEnabled(); } catch (Exception) { return true; } }
+
         /// <summary>The first join (from a code, an invite or "Join Game"): any owner of that lobby is the host.</summary>
         public P2PTransport First()
         {
@@ -745,7 +749,7 @@ namespace KingmakerCoop.Net
             ulong lobby = 0;
             if (Host != 0 && _friendLobby != null) { try { lobby = _friendLobby(Host); } catch (Exception) { } }
             string by = lobby != 0 && lobby != Lobby ? "presence" : "last";
-            if ((lobby == 0 || lobby == Lobby) && Host != 0 && SearchLobby != null)
+            if ((lobby == 0 || lobby == Lobby) && Host != 0 && SearchLobby != null && SearchAllowed())
             {
                 ulong found = 0;
                 try { found = SearchLobby(Host, _modTag); } catch (Exception) { }

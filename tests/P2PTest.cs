@@ -336,6 +336,13 @@ static class P2PTest
         var n3 = priv.Next();
         n3.Dispose(); t3.Dispose();
         Check(priv.Lobby == first && priv.FoundBy == "last", "#327: a friends-only lobby is not found by a search: the reconnect tries the last lobby, as before (" + priv.FoundBy + ")");
+        var off = new P2PRejoin(() => js, id => 0UL, "TestMod", "", first) { SearchLobby = (h, tag) => { searches++; return second; }, SearchEnabled = () => false };
+        var t4 = off.First();
+        for (int i = 0; i < 400 && t4.HostSteamId == 0; i++) { t4.Poll(); host.Poll(); TW.Nap(20); t4.Poll(); }
+        int before = searches; var n4 = off.Next(); n4.Dispose(); t4.Dispose();
+        Check(off.Lobby == first && off.FoundBy == "last" && searches == before, "#327: switch lobbysearch off: no search is made (" + off.FoundBy + ")");
+        var info = FeatureSwitches.Find(FeatureSwitches.LobbySearch);
+        Check(info != null && info.Name == "lobbysearch" && info.Side == "client", "#327: the switch 'lobbysearch' exists");
         host.Dispose();
     }
 

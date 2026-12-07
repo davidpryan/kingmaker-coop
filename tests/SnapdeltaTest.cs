@@ -340,6 +340,7 @@ static class SnapdeltaTest
             Check(same, "session, switch on: the joined copy applies the same units, rebuilt from deltas (" + stats + ")");
             Console.WriteLine("info snapdelta 100 fight units, half of them moving: whole snapshots " + N(fullPerUnit) + " B/unit, joined copy " + N(fullUs) + " us per snapshot (decode)"
                 + "; with deltas " + N(deltaPerUnit) + " B/unit, " + N(deltaUs) + " us per snapshot (decode and rebuild)");
+            Check(LastHostSent > 20 && LastHostEncodedWhole * 4 < LastHostSent, "session, switch on: the host encodes the whole snapshot only for keyframes (" + LastHostEncodedWhole + " of " + LastHostSent + " snapshots sent)");
             Check(deltaPerUnit < fullPerUnit * 0.5, "session: deltas need less than half the bytes per unit (" + N(deltaPerUnit) + " vs " + N(fullPerUnit) + ")");
         }
 
@@ -347,6 +348,8 @@ static class SnapdeltaTest
         Console.WriteLine(failed == 0 ? "SNAPDELTA ALL PASSED" : "SNAPDELTA " + failed + " FAILED");
         return failed;
     }
+
+    static int LastHostEncodedWhole, LastHostSent;
 
     static void Session100(bool on, int port, out double perUnit, out double usPerSnapshot, out bool same)
     {
@@ -391,6 +394,7 @@ static class SnapdeltaTest
         run(2);
         same = cg.Applied != null && last != null && Differ(last, cg.Applied, true) == null;
         stats = host.SnapHost.Stats() + "; joined copy: " + c.SnapClient.Stats();
+        LastHostEncodedWhole = host.SnapshotsEncodedWhole; LastHostSent = host.SnapshotsSentTo.Values.Sum();
         host.Stop(); c.Stop();
     }
 }

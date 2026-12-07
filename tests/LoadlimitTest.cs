@@ -9,7 +9,7 @@ static class LoadlimitTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[loadlimit] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Rule(); Keep(); FileText(); Sessions(12990); }
+        try { Rule(); Keep(); FileText(); Sessions(12990); Hang(12991); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "LOADLIMIT PASSED" : "LOADLIMIT: " + failed + " FAILED");
         return failed;
@@ -106,5 +106,25 @@ static class LoadlimitTest {
         var c2 = new Session(new FakeGame("ll-c2")) { LoadTimesFile = c.LoadTimesFile };
         c2.Update(0.25f);
         Check(c2.Loads.OwnLongest == 200, "the kept load times are read back by the next session (" + c2.Loads.OwnLongest + ")");
+    }
+
+    /// <summary>A load that hangs for ever is still given up: the slowest load seen (927 s) raises the limit only to the ceiling.</summary>
+    static void Hang(int port)
+    {
+        var hg = new FakeGame("llh-h"); var cg = new FakeGame("llh-c");
+        var host = new Session(hg) { AutoSendSaves = false };
+        var c = new Session(cg);
+        host.StartHost(port, "Hosty");
+        c.Join("127.0.0.1", port, "Alice");
+        Until(() => c.Welcomed && host.PlayerCount == 2, 10, host, c); Fast(1, host, c);
+        host.Loads.NotePeer(927);
+        double limit = host.Loads.Scale(host.PlayerLostLoadingSeconds);
+        Check(limit == Loadlimit.Ceiling, "after a 927 s load the limit for a loading player is the ceiling (" + limit + " s)");
+        cg.InGame = false; Fast(1, host, c);
+        HostOnly(host, Loadlimit.Ceiling - 100);
+        Check(host.PlayerCount == 2, "a load that has taken " + (Loadlimit.Ceiling - 100) + " s is still waited for");
+        HostOnly(host, 200);
+        Check(host.PlayerCount == 1, "a load that hangs for ever is dropped at the ceiling, not waited for without end");
+        host.Stop(); c.Stop();
     }
 }

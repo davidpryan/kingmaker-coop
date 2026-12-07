@@ -2678,6 +2678,9 @@ namespace KingmakerCoop
         string _bothSent;
         double _bothCheckAt;
 
+        /// <summary>#330 item 8: { this copy's "bp" fact, the host's "bp" fact } from the newest Check before playing; null or "" parts when none ran. Set by PrecheckExchange.</summary>
+        public Func<string[]> ContentFacts;
+
         string BothSwitchesNow() { string s = null; try { s = BothSwitchesState != null ? BothSwitchesState() : null; } catch (Exception) { } return string.IsNullOrEmpty(s) ? "-" : s; }
 
         void SendBothSwitches(int conn)
@@ -5023,6 +5026,8 @@ namespace KingmakerCoop
         public long SnapshotBytesReceived { get; private set; }
         public int SnapshotsReceived { get; private set; }
         /// <summary>The newest snapshot this copy made (host) or received (client): its encoded bytes and units; and the largest so far.</summary>
+        /// <summary>Host: snapshots encoded whole (every one with "snapdelta" off; with it on only keyframes and when a link has a backlog).</summary>
+        public int SnapshotsEncodedWhole { get; private set; }
         public int LastSnapshotBytes { get; private set; }
         public int LastSnapshotUnits { get; private set; }
         public int MaxSnapshotBytes { get; private set; }
@@ -5102,26 +5107,43 @@ namespace KingmakerCoop
             var lanes = _net as ISendLanes;
             byte[] data = null;
             SnapFrame frame = null;
+            List<UnitSnapshot> units = null;
+            bool made = false, noted = false;
+            // The whole snapshot as bytes. With "snapdelta" on it is needed only for a keyframe (a join, a load, every 10 s)
+            // or when a link has a backlog to compare it with, so it is encoded then and not on every snapshot (frame cost).
+            Func<byte[]> whole = () =>
+            {
+                if (data == null)
+                {
+                    SnapshotsEncodedWhole++;
+                    data = Protocol.Encode(frame != null ? Snapdelta.AsSnapshot(frame) : new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = units, HasClock = true, HostTime = _now, HostGameHours = SafeGameHours() });
+                    if (frame == null) { NoteSnapshotMade(data.Length, units == null ? 0 : units.Count); noted = true; }
+                }
+                return data;
+            };
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
             {
                 long waiting;
                 string why = SnapshotHold(kv.Key, kv.Value, -1, null, null, out waiting);
                 if (why == null)
                 {
-                    if (data == null)
+                    if (!made)
                     {
-                        List<UnitSnapshot> units = _game.Snapshot();
+                        made = true;
+                        units = _game.Snapshot();
                         // #26: with "snapdelta" on, each snapshot is numbered; a player whose copy confirms them gets deltas
                         if (FeatureSwitches.On(FeatureSwitches.SnapDelta)) frame = new SnapFrame { Seq = SnapHost.NextSeq(), Area = _game.AreaId ?? "", HostTime = _now, GameHours = SafeGameHours(), Units = units ?? new List<UnitSnapshot>() };
-                        data = Protocol.Encode(frame != null ? Snapdelta.AsSnapshot(frame) : new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = units, HasClock = true, HostTime = _now, HostGameHours = SafeGameHours() });
-                        NoteSnapshotMade(data.Length, units == null ? 0 : units.Count);
+                        else whole();
                     }
-                    why = SnapshotHold(kv.Key, kv.Value, data.Length, backlog, lanes, out waiting);
+                    // the size matters only against a backlog on the link: with none, a delta never needs the whole snapshot's size
+                    long size = frame != null && (backlog == null || backlog.PriorityBytesWaiting(kv.Key) <= 0) ? 0 : whole().Length;
+                    why = SnapshotHold(kv.Key, kv.Value, size, backlog, lanes, out waiting);
                 }
                 if (why == null)
                 {
-                    byte[] mine = data;
-                    if (frame != null) { bool key; byte[] whole = data; mine = SnapHost.For(kv.Key, frame, () => whole, _now, out key); }
+                    bool isKey;
+                    byte[] mine = frame != null ? SnapHost.For(kv.Key, frame, whole, _now, out isKey) : data;
+                    if (!noted) { NoteSnapshotMade(mine.Length, units == null ? 0 : units.Count); noted = true; }   // with deltas: what the first player got
                     NetSend(kv.Key, mine); _snapSentAt[kv.Key] = _now; NoteSnapshotTo(kv.Value.Id, mine.Length); continue;
                 }
                 int n; SnapshotsHeld.TryGetValue(why, out n); SnapshotsHeld[why] = n + 1;
@@ -8221,6 +8243,8 @@ namespace KingmakerCoop
             {
                 _loadingHostSave = false;
                 _game.Log("Co-op: the host's save was handed to the game " + (int)(_now - _loadStartedAt) + " s ago and this copy is not back in a game from it" + (_loadSeenOut ? "" : " (no loading screen was seen)") + "; no longer counted as loading it");
+                string why = ContentRules.LoadTimeoutNote(ContentFacts);   // #330 item 8
+                if (why != "") { if (Warnings.Count < 20) Warnings.Add(why); _game.Log("Co-op: " + why); }
             }
             CheckPhaseInvariants();
             RefreshPhase();
@@ -9716,6 +9740,10 @@ namespace KingmakerCoop
         public const string ConfusionHost = "confusionhost";
         /// <summary>Thread "pit" (#262): the Reflex save and the climb of a pit spell's creatures are rolled by the host's game alone. An opt-in switch: off by default.</summary>
         public const string PitHost = "pithost";
+        /// <summary>Issue #351: the game's Steam Cloud copy of saves (SteamSavesReplicator) skips the mod's own "Coop sync" saves, so they never push real cloud saves out.</summary>
+        public const string CloudSkip = "cloudskip";
+        /// <summary>Issue #327: a reconnect that cannot read the host's presence searches public lobbies for the host's id (lobby data "hostid"), so a joiner who is not the host's Steam friend finds the re-created lobby.</summary>
+        public const string LobbySearch = "lobbysearch";
         /// <summary>Issue #374: a joined copy opens no DLC import window of its own and makes no import; the host decides imports.</summary>
         public const string DlcImportHost = "dlcimporthost";
         /// <summary>Issue #366: a buff copied from the host carries the host's caster level, DC and spell level.</summary>
@@ -9914,6 +9942,8 @@ namespace KingmakerCoop
             O(StealthHost, "Stealth from the host", "both", "who is hidden (sneaking characters, enemies in ambush) is decided by the host's rolls: your copy rolls no stealth or spotting of its own and shows the host's result, so the enemies that spotted your scout on the host's game have spotted it on yours; your stealth button takes effect about one round trip later; switch it on on both copies; off: each copy rolls its own stealth as before").MustMatch(),
             O(ConfusionHost, "Host rolls confusion rounds", "both", "a confused character's round (act normally, do nothing, hurt itself, attack the nearest) is rolled by the host's game alone and sent; a joined copy rolls none of its own, so player 2 may give orders exactly in the host's act-normally rounds, and in the other rounds every order the game gives the character (its AI's attacks too) is the host's (#428); needs it on on both copies; off: each copy rolls its own round (only the forced order itself is the host's)").MustMatch(),
             O(PitHost, "Host rolls pit saves and climbs", "both", "a pit spell's Reflex save and the climb out of the pit are rolled by the host's game alone and sent; a joined copy waits up to 30 s for the host's save and climbs out only when the host's creature did, so the same creatures are in the pit on every copy; needs it on on both copies; off: each copy rolls its own").MustMatch(),
+            O(CloudSkip, "Keep co-op saves out of Steam Cloud", "both", "the game's own Steam Cloud copy of saves does not upload or delete the mod's \"Coop sync\" handoff saves, so a nearly full cloud does not lose old real saves to make room for them; your own saves are left to the game; off: the game uploads them like any save"),
+            O(LobbySearch, "Find the host's new public lobby by a search", "client", "when the host's Steam lobby was re-created and your reconnect cannot read the host's presence (you are not its Steam friend), your copy searches public lobbies for the host's id and joins the lobby found, so you come back without a new join code; friends-only lobbies are not found by a search (friends use the presence); off: the reconnect goes to the last lobby only; never run in the game yet"),
             O(HostLists, "Results of the host's skill-check objects and traps", "both", "map objects that a script hid or showed on the host are hidden or shown on your copy too; when the host's skill-check object or trap ran actions that only its save can bring (units appearing, a cutscene, a teleport), your copy asks for the host's save at the next quiet moment; needs it on on both copies; off: such objects stay as your copy has them until the host's next save; never run in the game yet"),
             O(ScriptRolls, "Host rolls scripted checks and random picks", "both", "skill checks and random picks that level scripts and cutscenes make outside conversations (RollSkillCheck, RollPartySkillCheck, RandomAction, RandomPartyUnit) are rolled by the host's game and sent on the host decision channel; your copy uses the host's result for the same run of the same element when it is there and otherwise rolls its own and logs it, so story branches go the same way on both copies; needs it on on both copies; off: each copy rolls its own (conversations take the host's results either way); never run in the game yet"),
             O(MirrorHost, "Mirror Image images from the host", "both", "your copy never uses up a Mirror Image image itself; the host sends which images each unit has left and your copy removes the others (images your copy never had cannot be added); off: each copy picks its own image on every attack and the images differ; never run in the game yet").MustMatch(),
@@ -10247,6 +10277,18 @@ namespace KingmakerCoop
         {
             int colon = (bp ?? "").IndexOf(':'); int n;
             return colon > 0 && int.TryParse(bp.Substring(0, colon), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out n) ? n : -1;
+        }
+
+        /// <summary>
+        /// #330 item 8: the line for a host save that did not load, "" unless both copies' blueprint fingerprints are known and
+        /// differ. facts = { mine, host's } (the "bp" facts of the newest check); null or short = unknown.
+        /// </summary>
+        public static string LoadTimeoutNote(Func<string[]> facts)
+        {
+            string[] f = null;
+            try { f = facts != null ? facts() : null; } catch (Exception) { }
+            if (f == null || f.Length < 2 || CountOf(f[0]) < 0 || CountOf(f[1]) < 0 || f[0] == f[1]) return "";
+            return "The host's save did not load here - game content differs (see Check before playing)";
         }
 
         /// <summary>The test bot's "precheck-bp-fake n": the same fact with n more blueprints and another fingerprint.</summary>
@@ -10954,7 +10996,12 @@ namespace KingmakerCoop
         readonly Dictionary<int, Dictionary<string, string>> _done = new Dictionary<int, Dictionary<string, string>>();
         int _seq;
 
-        public PrecheckExchange(Session session, Func<double> clock) { _session = session; _clock = clock; }
+        public PrecheckExchange(Session session, Func<double> clock)
+        {
+            _session = session; _clock = clock;
+            if (session != null) session.ContentFacts = () => new[] { PrecheckRules.Get(_mine, "bp"), _hostBp };   // #330 item 8
+        }
+        string _hostBp = "";   // the host's "bp" fact from the newest check (kept after the run)
 
         static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
         double Now { get { return _clock(); } }
@@ -11050,6 +11097,7 @@ namespace KingmakerCoop
                 if (!Running && ask) Begin(PrecheckRules.Get(v, "bot") == "1", from);
                 else if (ask && Running && _owe.Add(from)) SendTo(from, InfoTopic, Facts("0"));   // both pressed at once: still answer
                 if (Running) _theirs[from] = v;
+                if (from == Session.HostId && _session != null && _session.Mode == SessionMode.Client) _hostBp = PrecheckRules.Get(v, "bp");   // #330 item 8
                 Tick();
                 return true;
             }

@@ -27,6 +27,8 @@ namespace KingmakerCoop
         float _cloudoffPoll = 99f;
         bool _cloudoffMine;   // this mod set Betatest (so it puts the game's own value back)
         string _cloudoffSaid = "";
+        /// <summary>This copy is a test copy (as of the last check); read by the "cloudskip" part.</summary>
+        internal bool CloudoffTestCopy;
 
         /// <summary>Every frame from Main (and once at load): every two seconds, the game's Steam Cloud copy of saves
         /// off while this copy is a test copy, back to the game's own setting when it no longer is.</summary>
@@ -35,7 +37,7 @@ namespace KingmakerCoop
             _cloudoffPoll += dt;
             if (_cloudoffPoll < 2f || string.IsNullOrEmpty(modPath)) return;
             _cloudoffPoll = 0;
-            try { CloudoffApply(CloudoffWhy(modPath)); }
+            try { string why = CloudoffWhy(modPath); CloudoffTestCopy = why != ""; CloudoffApply(why); }
             catch (Exception ex) { Once("cloudoff", "Co-op: could not check or switch the game's Steam Cloud copy of saves: " + ex.Message); }
         }
 

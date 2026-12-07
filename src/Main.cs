@@ -353,6 +353,23 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// Issue #351 (switch "cloudskip"). SteamSavesReplicator: member names from the issue's IL reading (RegisterSave(SaveInfo),
+        /// DeleteSave(SaveInfo), PullUpdates()), not checked against the dll here; its namespace is not known, so the type is found
+        /// by name in the game's assembly. The SaveInfo parameter is taken as __0 (its name is not known). PullUpdates is quiet when missing.
+        /// </summary>
+        static void InstallCloudskipHooks(HarmonyInstance harmony)
+        {
+            // The full name is a GUESS (the scanner of tools/hook-inventory reads it; a wrong one shows there); the search by name is the fallback.
+            Type rep = typeof(Kingmaker.Game).Assembly.GetType("Kingmaker.EntitySystem.Persistence.SteamSavesReplicator");
+            if (rep == null) foreach (Type t in typeof(Kingmaker.Game).Assembly.GetTypes()) if (t.Name == "SteamSavesReplicator") { rep = t; break; }
+            if (rep == null) throw new MissingMethodException("SteamSavesReplicator not found in the game's assembly");
+            Type info = typeof(Kingmaker.EntitySystem.Persistence.SaveInfo);
+            Hook(harmony, "Steam Cloud upload of the mod's co-op saves", rep, "RegisterSave", new[] { info }, "CloudRegisterPrefix");
+            Hook(harmony, "Steam Cloud delete of the mod's co-op saves", rep, "DeleteSave", new[] { info }, "CloudDeletePrefix");
+            Hook(harmony, "Steam Cloud download on a test copy", rep, "PullUpdates", new Type[0], "CloudPullPrefix", true);
+        }
+
+        /// <summary>
         /// Thread "reward" (switch "rewardhost"), checked in 2.1.7b: public void ActionList.Run() (no parameters), also
         /// hooked by "autonomy" and "healthtrig" with their own patches. Prefix and postfix only mark the outermost list;
         /// nothing is skipped.
@@ -752,6 +769,7 @@ namespace KingmakerCoop
             Safely("InstallStealthHooks", () => InstallStealthHooks(harmony));
             Safely("InstallConfuseHooks", () => InstallConfuseHooks(harmony));
             Safely("InstallPitHooks", () => InstallPitHooks(harmony));
+            Safely("InstallCloudskipHooks", () => InstallCloudskipHooks(harmony));   // issue #351
             Safely("InstallDlcimportHooks", () => InstallDlcimportHooks(harmony));   // issue #374
             Safely("InstallAreadecideHooks", () => InstallAreadecideHooks(harmony));
             Safely("InstallArealistHooks", () => InstallArealistHooks(harmony));
@@ -1752,7 +1770,7 @@ namespace KingmakerCoop
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Join(Session session, string name, ulong lobby)
         {
-            _rejoin = new P2PRejoin(NewBackend, FriendLobby, Main.ModTag, GameBridge.ModVersionText ?? "", lobby) { Log = RejoinLog, SearchLobby = SearchLobby };   // #327
+            _rejoin = new P2PRejoin(NewBackend, FriendLobby, Main.ModTag, GameBridge.ModVersionText ?? "", lobby) { Log = RejoinLog, SearchLobby = SearchLobby, SearchEnabled = LobbySearchOn };   // #327
             ITransport first = _rejoin.First();
             try { session.PlayerKey = SteamBackend.MyKey(); } catch (Exception) { }
             session.Join(first, name, "Joining through Steam...", Reconnect, "the Steam lobby " + lobby);
@@ -1766,6 +1784,8 @@ namespace KingmakerCoop
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         static ulong SearchLobby(ulong host, string modTag) { return SteamBackend.LobbyOfHost(host, modTag); }
+
+        static bool LobbySearchOn() { return FeatureSwitches.On(FeatureSwitches.LobbySearch); }
 
         static void RejoinLog(string line) { Main.Bridge.Log(line); }
 
@@ -2764,6 +2784,22 @@ namespace KingmakerCoop
         static bool FizzleDifficultPrefix()
         {
             try { return GameBridge.FizzleAllowOwnCheck(); } catch (Exception) { return true; }
+        }
+
+        // Issue #351. The SaveInfo parameter is __0: its real name is not known.
+        static bool CloudRegisterPrefix(Kingmaker.EntitySystem.Persistence.SaveInfo __0)
+        {
+            try { return Main.Bridge == null || !Main.Bridge.CloudskipSkip("upload", __0); } catch (Exception) { return true; }
+        }
+
+        static bool CloudDeletePrefix(Kingmaker.EntitySystem.Persistence.SaveInfo __0)
+        {
+            try { return Main.Bridge == null || !Main.Bridge.CloudskipSkip("delete", __0); } catch (Exception) { return true; }
+        }
+
+        static bool CloudPullPrefix()
+        {
+            try { return Main.Bridge == null || !Main.Bridge.CloudskipSkipPull(); } catch (Exception) { return true; }
         }
 
         // Thread "reward" (switch "rewardhost"): mark the outermost action list; the bridge measures the party's belongings around it.
