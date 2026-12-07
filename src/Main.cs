@@ -1190,7 +1190,8 @@ namespace KingmakerCoop
             else
             {
                 _session.AutoLoadSaves = GUILayout.Toggle(_session.AutoLoadSaves, " Load the host's saves automatically");
-                if (GUILayout.Button("Out of step? Ask the host for a fresh save", GUILayout.Width(300))) _session.RequestResync(false, true);   // by hand (#112)
+                if (GUILayout.Button(_session.SyncButtonLabel, GUILayout.Width(300))) _session.PressSyncToHost();   // by hand (#112); switch "syncbutton": confirm + wait
+                if (_session.SyncButtonNote != "" && FeatureSwitches.On(FeatureSwitches.SyncButton)) GUILayout.Label(_session.SyncButtonNote);
             }
             if (!string.IsNullOrEmpty(_session.SaveNotice)) GUILayout.Label(_session.SaveNotice);
             if (_session.DiskNotice != "" && _session.DiskNotice != _session.SaveNotice) GUILayout.Label(_session.DiskNotice);   // #398
@@ -1686,7 +1687,7 @@ namespace KingmakerCoop
             GameBridge.ShowSyncLight = GUILayout.Toggle(GameBridge.ShowSyncLight, " Show the sync light in the top-left corner of the screen");
             if (_session.Mode == SessionMode.Client)
             {
-                GUILayout.Label("The 'Out of step?' button first catches up from the host's current state; the host's save is loaded only if that is not enough.");
+                GUILayout.Label("The 'Sync to Host' button first catches up from the host's current state; the host's save is loaded only if that is not enough.");
                 if (_session.LastCatchUp != "") GUILayout.Label("Last catch-up: " + _session.LastCatchUp);
             }
             if (_session.Mode == SessionMode.Host)

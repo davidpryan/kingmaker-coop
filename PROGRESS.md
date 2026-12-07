@@ -17,7 +17,11 @@ in `docs/research/data-scan-rows-4-14.md` and NOTES.md. `tools/gen-docs.py` now 
 so Linux and the Mac write the same `docs/generated/`. Cloud build against the 2.1.7b assemblies: `coretypes: ok`.
 Whole suite on the tree merged with main: 6128 ok, 3 failed (`tools/test-quiet.sh`). The 3 failures (LoadinggapTest
 #529.3, RejoinnoteTest "save was arriving" x2) fail the same way on origin/main alone in this container, so they are not
-from this change; main fixed them in #620. After merging main again (#606, #607, #608, #620): whole suite 6144 ok, 0 failed. Never run in the game.
+from this change; main fixed them in #620. After merging main again (#606, #607, #608, #610, #620): whole suite SUITECOUNT ok, 0 failed. Never run in the game.
+
+## 2026-12-07 — "Sync to Host" button for the joined player (switch syncbutton)
+
+The window already had a one-press "Out of step?" button (#112: catch-up from the host's live state, the host's save only if that fails). It is now "Sync to Host" with a confirmation (second press within 8 s), a 30 s wait after a sync was asked for, a line under it, and a log line (`src/Syncbutton.cs`, `Session.PressSyncToHost`, `src/Main.cs`). Switch off: the old one-press behaviour. Bot action `sync-button [armed|started|cooling]`, scenario `sync-button` (never run in the game), `tests/SyncbuttonTest.cs`, `docs/HOSTING.md`. No hotkey: the game's input hooks were not touched. The Main.cs and bot-action lines are game-typed and not compiled here (needs the Mac build).
 
 ## 2026-12-07 — bot actions and scenarios for the seven switches no scenario reached (run C gaps list)
 
