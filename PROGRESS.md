@@ -15,6 +15,26 @@ is fixed in the set only. Switch `zonehost` opt-in (on), both copies, must match
 zone-state/list/pick/walk/inside). Built in the cloud with `tools/build-mcs.sh` against the owner's 2.1.7b libraries
 (copied from the Mac, not committed): compiled, `coretypes: ok`. Whole suite 6030 ok, 0 failed. Never run in the game.
 
+## 2026-12-07 — scenario `summon-death`: does a dead summon stay in the host's character lists? (run F finding)
+
+Run F: the host kept `summon-owner`'s dead summon in `ControllableCharacters`/`AllCharacters`, the joined copy dropped it. NOT answered from
+the code here: no game IL or run reaches this cloud session, and the issue's own guess was that a summon is not in `ControllableCharacters` at
+all, which run F contradicts for the bot's summon. Candidates, all GUESSED: the bot's summon was put on the party's faction (`summon-side`) or was
+made with a flag the real spells do not use; or a summon really is added by the game and removed on the joined copy only. New bot actions
+`summon-kill` and `summon-lists` (list sizes on each copy, where the summon is) and scenario `summon-death` (sizes agree before, with the summon
+alive, and after it died). No fix was written: it would be a guess. Run `summon-death` on the Mac; if the sizes differ, the line names the copy
+that still counts the dead unit, and the fix (host drops it like the joined copy, or the reverse) follows. Game part not compiled here. Tests: whole suite (offset 3000) 6078 ok, 3 failed: LoadinggapTest "the save is half way" and RejoinnoteTest (2), which fail the same way on origin/main without this change.
+
+## 2026-12-07 — run F: `summon-owner` summon was "controllable no"; the scenario no longer switches `summonowner` off
+
+Run F (12 failures, one cause): the bot's summon from the game's test enemy stayed in the mobs' faction, and `IsDirectlyControllable`
+is false for a faction the player does not control (design order-origin, "Also seen"), so the mod saw no summoner. New bot action
+`summon-side <member>` (both copies, retry on the joined one) puts the summon on its summoner's faction; `summon-make` does it on
+the host too. GUESSED, from the IL reading: that this is the only reason (a real run decides). The scenario's closing
+`feature summonowner off` lines are gone: the switch is on by default, so they left `owner-table` with 18 skipped steps. Game part not
+compiled here; needs a Mac build and a rerun of `summon-owner` then `owner-table`. Tests: whole suite (offset 3000) 5985 ok, 0 failed.
+
+
 ## 2026-12-07 — three suite failures on main fixed (loadinggap, rejoinnote)
 
 Main at 004d334 failed 3 checks: `[loadinggap] #529.3` and two `[rejoinnote]` mid-transfer checks (PRs #591, #595 were written
@@ -164,6 +184,28 @@ controller class at a time (buffs next). Rejects lockstep and a JSON-patch repli
 (#550 stands). First spike S1: the entity table under `OwnerOf`, with a fake-game test of three copies and an in-game
 `authority-drop` scenario. Also asks the next game run for the never-run `rng-check` and `statehash-expect-same` data.
 Nothing ran in the game. Tests: whole suite 5676 ok, 0 failed (cloud, offset 7000). `docs/generated/codemap.md` was already out of date on main; left for a regen PR.
+
+## 2026-12-07 — run F failures (main fa44fbe): cutscene baseline, state-hash DeathTime, scenario hygiene; dialog-check-decide traced to summon-owner
+
+Read `runs/runF`. Passing now: buffparams, confusion, stealth, party-ai-p2, book-event, interchapter.
+- **dialog-check-decide** (12 values differ after the conversation: story.levels host 11 / here 10, story.party, story.roster, `party.FirstKobold.*`
+  dead on the host and absent on the joined copy): NOT a dialog bug. The scenario before it in the run, `summon-owner`, makes a controllable
+  summon (`summon-make`, a FirstKobold, xp 69) and `H cleanup` kills it; the host keeps the dead summon in `ControllableCharacters` and
+  `AllCharacters` (the digest's `story.party`/`story.roster`/`story.levels`) and the joined copy has dropped it. Whether a summon that dies in
+  normal play stays in the host's lists like this is the summon thread's question; the leftover is theirs. The same scenario ends with
+  `summonowner` switched OFF (default on), which made `owner-table` skip its in-step checks right after it. Not changed here.
+  Also: `expect-same mode` could not match ("(mode" is not a word): dropped.
+- **cutscene** (scenario/bot side only): my ambient baseline (run D fix) was taken at the first `cutscene-state`, after `play-cutscene`, so the
+  bot's own scene counted as ambient ("none yet; playing here: none (and 2 ambient...)"). It is now taken at the first cutscene action in an area.
+- **reports**: dead kobolds left by earlier scenarios differ only in `State.DeathTime` (host ts:103518, here ts:103476); dropped under `State` in
+  the state hash rules (tested).
+- **confusion-cast**: the caster was 28 and 35 m from the victim when ordered to cast, so no Confusion landed. `go-near {victim.name} 4` before each cast.
+- **solo-backup**: the backup WAS made (result shows the file; the diagnosis text of #594 was not needed). The last `expect-instep 90` got no answer
+  in 100 s because the joined copy was still loading the host's save: `retry 120 C phase InStep` first.
+- **item-enchant**: the joined copy gave no answer for 30 s right after `backup-save`: `wait 20` after it.
+- **roundsave**: still no "per-round saving throw" line. Hold Person lands; no combat round runs (the held kobold and the unprovoked party never
+  fight), so the joined copy's `BuffStatusCondition` never rolls. GUESSED, not changed (needs a way to start a fight in the scenario).
+Tests: whole suite 5987 ok, 0 failed (tools/test-quiet.sh, cloud); fake game only.
 
 ## 2026-12-07 — run E failures (partial run on 17b48f9): scenario fixes, cutscene play time, solo-backup diagnosis text
 
