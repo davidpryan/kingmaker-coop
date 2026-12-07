@@ -98,6 +98,8 @@ namespace KingmakerCoop
         object _botsceneView;          // CutscenePlayerView the bot started on this copy (object: tools/coretypes)
         string _botsceneOpened;        // book event or chapter screen opened by book-start in this run
         string _botsceneBackup;        // the backup named at book-start
+        HashSet<string> _botsceneAmbient;   // "name(guid)" of the foreground cutscenes already playing when the bot first looked in this area (run D: idle scenes that never end)
+        string _botsceneAmbientArea;
 
         /// <summary>Bot actions of this part; null when the words are not one of them.</summary>
         string BotsceneAction(string[] w, Session session)
@@ -201,9 +203,14 @@ namespace KingmakerCoop
         string BotsceneState(string[] w, Session session)
         {
             Game game = Game.Instance;
-            List<string> playing = BotsceneLib.PlayingHere();
+            List<string> all = BotsceneLib.PlayingHere();
+            // Run D: two ambient scenes (JhodTRC_Idle, AkirosLeaving) play on both copies for as long as the area is loaded, so
+            // "none" never came. What was playing when the bot first looked in this area is not the bot's business.
+            string area = AreaId;
+            if (_botsceneAmbient == null || _botsceneAmbientArea != area) { _botsceneAmbient = new HashSet<string>(all); _botsceneAmbientArea = area; }
+            List<string> playing = Scenepick.WithoutAmbient(all, _botsceneAmbient);
             string held = BotsceneLib.Held();
-            string text = "playing here: " + (playing.Count == 0 ? "none" : string.Join(", ", playing.ToArray())) + "; lock " + game.CutsceneLock + "; mode " + game.CurrentMode
+            string text = "playing here: " + (playing.Count == 0 ? "none" : string.Join(", ", playing.ToArray())) + (all.Count > playing.Count ? " (and " + (all.Count - playing.Count) + " ambient: " + string.Join(", ", all.Where(a => !playing.Contains(a)).ToArray()) + ")" : "") + "; lock " + game.CutsceneLock + "; mode " + game.CurrentMode
                 + "; held " + held + "; catch-up " + (CutsceneCatchUp ? "on" : "off") + "; bot's " + (BotscenePlaying != null ? BotscenePlaying.Cutscene.name + " playing" : "none playing")
                 + (session.Mode == SessionMode.Client ? "; " + _botsceneMemory.HostLine() + (_botsceneMemory.HostGuid != "" ? (_localCutscenes.ContainsKey(_botsceneMemory.HostGuid) ? " (playing here too)" : " (not playing here)") : "") : "");
             string want = w.Length > 1 ? w[1] : "";

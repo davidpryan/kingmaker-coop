@@ -94,6 +94,16 @@ namespace KingmakerCoop
         /// <summary>The game hours a unit's buff times were measured at: its own (BuffHours) or its frame's.</summary>
         static double H(UnitSnapshot u, double frameHours) { return double.IsNaN(u.BuffHours) ? frameHours : u.BuffHours; }
 
+        /// <summary>A buff's seconds left in a frame at game hours frameHours, wherever its time was measured (BuffHours).
+        /// What reads a joined copy's applied frame uses this instead of SecondsLeft (stage 3: those frames are no longer
+        /// copied to carry every unit's buff times). NaN frameHours: SecondsLeft as it is.</summary>
+        public static float LeftAt(UnitSnapshot u, BuffSnapshot b, double frameHours)
+        {
+            if (u == null || b == null) return b == null ? -1f : b.SecondsLeft;
+            if (double.IsNaN(frameHours) || double.IsNaN(u.BuffHours)) return b.SecondsLeft;
+            return Carry(b.SecondsLeft, u.BuffHours, frameHours);
+        }
+
         static bool HasTimedBuffs(UnitSnapshot u)
         {
             if (!u.HasBuffs || u.Buffs == null) return false;
@@ -515,7 +525,8 @@ namespace KingmakerCoop
             { var mf = new SnapFrame { Seq = m.Seq, Area = m.Area ?? "", HostTime = m.HostTime, GameHours = m.HostGameHours, Units = Snapdelta.Merge(b, m.Delta, m.HostGameHours) }; Deltas++; Keep(mf); return mf; }
 #endif
             if (!_frames.TryGetValue(m.BaseSeq, out b) || b.Area != (m.Area ?? "")) { MissingBase++; askKey = true; return null; }
-            var f = new SnapFrame { Seq = m.Seq, Area = m.Area ?? "", HostTime = m.HostTime, GameHours = m.HostGameHours, Units = Snapdelta.Merge(b, m.Delta, m.HostGameHours) };
+            // stage 3: not carried; whoever reads buff times of the applied frame uses Snapdelta.LeftAt
+            var f = new SnapFrame { Seq = m.Seq, Area = m.Area ?? "", HostTime = m.HostTime, GameHours = m.HostGameHours, Units = Snapdelta.Merge(b, m.Delta, m.HostGameHours, false) };
             Deltas++;
             Keep(f);
             return f;

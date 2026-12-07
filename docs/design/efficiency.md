@@ -274,3 +274,17 @@ would be a large game-side change for an unknown gain. So this step measures fir
 Next, from the next soak's tick line: move the ticks it names onto `Cadence` lanes with their switch as the gate,
 and only then share unit and party walks where two or more named ticks walk the same list. Game part not compiled
 here.
+
+## 9. Stage 3 as built (second part: the joined copy's frames)
+
+The joined copy now keeps its rebuilt frames the way the host keeps its records (stage 3 part 1): `SnapdeltaClient`
+merges without carrying buff times, so an unchanged unit is no longer copied with new buff objects on every snapshot.
+What reads buff times of the applied frame reads them as of that frame: `Snapdelta.LeftAt(unit, buff, hours)` with
+`Session.AppliedGameHours` (set just before `ApplySnapshot`); the game side's two readers (`MatchBuffs`, which also
+feeds `buffends`, and `Buffstacks`) use it. Fake game: joined copy 60 → 17 KB per snapshot (about 150 MB less on a
+15-minute soak). The snapshot tests compare buff times as of the frame; their final "exact" comparison now allows
+1 ms on buff times (a direct carry instead of a chain of carries rounds differently). Game part (two lines) not
+compiled here.
+
+Left for later: the host's capture (`GameBridge.Snapshot`) still makes a new `UnitSnapshot` per unit per snapshot;
+reusing them needs care with what the motion and facing parts keep, and a Mac build to check.

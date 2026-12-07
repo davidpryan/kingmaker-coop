@@ -1292,7 +1292,8 @@ namespace KingmakerCoop
         void MatchBuffs(UnitEntityData unit, UnitSnapshot s, HashSet<string> stillPending)
         {
             var hostBuffs = new Dictionary<string, float>();
-            foreach (BuffSnapshot b in s.Buffs) hostBuffs[b.Guid] = b.SecondsLeft;
+            double frameHours = Session != null ? Session.AppliedGameHours : double.NaN;
+            foreach (BuffSnapshot b in s.Buffs) hostBuffs[b.Guid] = Snapdelta.LeftAt(s, b, frameHours);   // stage 3: times as of the applied frame
 
             var localBuffs = new Dictionary<string, Buff>();
             foreach (Buff buff in unit.Descriptor.Buffs.Enumerable) if (!SkipBuff(buff.Blueprint)) localBuffs[buff.Blueprint.AssetGuid] = buff;
@@ -1859,6 +1860,7 @@ namespace KingmakerCoop
         public void OnGameMessage(string topic, Dictionary<string, string> v, int fromPlayer)
         {
             if (topic == "req.ack") { if (Session.Mode == SessionMode.Client) RequestAck(v); return; }   // Hostask.AckTopic (#430 step 4)
+            if (topic == "req.held") { if (Session.Mode == SessionMode.Client && Partyask.ForMe(v, Session.LocalId)) _requests.OnHeld(v, Time.realtimeSinceStartup, Hostask.HeldSeconds); return; }   // Hostask.HeldTopic (run D)
             if (topic == "rested")
             {
                 // Spell slots, ability uses, fatigue and item charges are not part of the host's corrections; a rest resets them.
