@@ -34,6 +34,22 @@ namespace KingmakerCoop
             return null;
         }
 
+        /// <summary>
+        /// A joined copy on its own game-over screen asks for the host's save (at most once a minute), so it does not stay
+        /// stuck there while the host plays on. Run C (2026-12-07): it asked also while the host's game was over, so the
+        /// game-over screen this copy had just shown for the host's (above) was replaced by the host's save at once, and
+        /// the copy was back in mode Default ("game over shown 2 times", mode-check GameOver failed). While the host is on
+        /// a game-over screen it does not ask: the host loads a save and this copy follows.
+        /// </summary>
+        public static bool AskHostSave(bool welcomedClient, bool localGameOver, string hostActivity, double secondsSinceLastAsk)
+        {
+            if (!welcomedClient || !localGameOver || secondsSinceLastAsk <= 60) return false;
+#if COOP_MUT
+            if (Mut.On("showgameover_asks_while_host_over")) return true;
+#endif
+            return !Activity.IsGameOver(hostActivity ?? "");
+        }
+
         /// <summary>Re-arms after the host left its game-over screen (it loaded a save), so a later wipe shows again.</summary>
         public static bool Rearm(string hostActivity) { return !Activity.IsGameOver(hostActivity ?? ""); }
 

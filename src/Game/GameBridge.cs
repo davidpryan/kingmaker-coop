@@ -284,7 +284,8 @@ namespace KingmakerCoop
             try { DlgmenuTick(session, inGame); } catch (Exception ex) { Once("dlgmenu-tick", "Co-op: conversation end watcher failed: " + ex.Message); } Framecost.Lap(FcDlgmenu, ref _fc);
             // A client that reached the game-over screen before the hook existed (or by a path it does not cover) cannot
             // play on from there: ask for the host's save, at most once a minute.
-            if (inGame && session.Mode == SessionMode.Client && session.Welcomed && Game.Instance.CurrentMode == GameModeType.GameOver && Time.realtimeSinceStartup - _lastGameOverAsk > 60f)
+            // Not while the host's game is over too (run C, Showgameover.AskHostSave): that screen is the host's, shown here on purpose.
+            if (inGame && Showgameover.AskHostSave(session.Mode == SessionMode.Client && session.Welcomed, Game.Instance.CurrentMode == GameModeType.GameOver, session.HostActivity, Time.realtimeSinceStartup - _lastGameOverAsk))
             {
                 _lastGameOverAsk = Time.realtimeSinceStartup;
                 Log("This copy is on the game-over screen while the host plays on; asking for the host's save");
@@ -3043,6 +3044,7 @@ namespace KingmakerCoop
             { string lootBot = BotLoot(w); if (lootBot != null) return lootBot; }
             { string botfill = BotfillAction(w, session); if (botfill != null) return botfill; }   // thread "botfill" (#142)
             { string reward = RewardBotAction(w, session); if (reward != null) return reward; }   // thread "reward" (switch "rewardhost")
+            { string botfixture = BotFixtureAction(w, session); if (botfixture != null) return botfixture; }   // chapter fixtures (src/Fixture.cs)
             { string botgive = BotgiveAction(w, session); if (botgive != null) return botgive; }   // thread "botgive" (#144, #145, find-traps)
             { string botkingdom = BotKingdomAction(w, session); if (botkingdom != null) return botkingdom; }   // #354 C: kingdom shortcuts
             { string botparty = BotPartyAction(w, session); if (botparty != null) return botparty; }
