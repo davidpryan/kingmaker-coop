@@ -813,6 +813,8 @@ static class BlackboxTest
         Check(files.Any(f => f.EndsWith(".s000.bbx")) && files.Count <= 4 && lastRec.SegmentsDeleted > 0 && bytes <= Blackbox.SessionBytes + Blackbox.SegmentBytes, "within one recording: the first segment kept, older middle ones deleted at the cap (" + files.Count + " files, " + bytes + " bytes, " + lastRec.SegmentsDeleted + " deleted)");
         // more of the same payloads: one send to two players is stored once; a save piece is elided; a huge one is cut
         byte[] snap = Protocol.Encode(new Message { Type = MsgType.Snapshot, Area = "a", Units = new FakeGame("x").Snapshot() });
+        long segmentBytes = Blackbox.SegmentBytes;
+        Blackbox.SegmentBytes = 10L * 1024 * 1024;   // no segment change (a new segment's header holds the switch list, which grows with every switch) inside the byte counts below
         long before = lastRec.BytesWritten;
         lastT.Send(1, snap); lastT.Send(2, snap);
         long two = lastRec.BytesWritten - before;
@@ -821,6 +823,7 @@ static class BlackboxTest
         lastT.Send(1, Protocol.Encode(new Message { Type = MsgType.Game, Text = "bb.huge", Values = new Dictionary<string, string> { { "pad", new string('y', 5000) } } }));
         Blackbox.MaxPayloadBytes = 256 * 1024;
         long total = lastRec.BytesWritten - before;
+        Blackbox.SegmentBytes = segmentBytes;
         lastT.Dispose();
         var r = Recording.Load(files[0]);
         var tail = r.Entries.Where(e => e.Kind == RecKind.Send).Reverse().Take(4).Reverse().ToList();
