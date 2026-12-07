@@ -36,11 +36,15 @@ static class BotpickTest {
         Check(Botpick.Describe(names) == "Arms_Peddler, Book_Peddler, C2_Hassuf, Hassuf, Merchant_Travelling, OldMerchant, Zarcie_Vendor" && Botpick.Describe(new List<string>()) == "none", "the list shown is in ordinal order, without empty entries");
         string holds;
         bool v, t, pl, ck;
-        Check(Botpick.KindOf("check-talker", out v, out t, out pl, out ck) && !v && t && pl && ck && Botpick.KindOf("", out v, out t, out pl, out ck) && !t && !ck
+        Check(Botpick.KindOf("check-talker", out v, out t, out pl, out ck) && !v && t && !pl && ck && Botpick.KindOf("", out v, out t, out pl, out ck) && !t && !ck
             && Botpick.KindOf("vendor-plain-talker", out v, out t, out pl, out ck) && v && t && pl && !ck && !Botpick.KindOf("chatter", out v, out t, out pl, out ck),
-            "run B: 'check-talker' is a plain talker that must have a check; the other kinds are as before; an unknown kind is refused");
+            "run C: 'check-talker' is a talker that must have a check, plain or not (run C found no plain one); the other kinds are as before; an unknown kind is refused");
         Check(Botpick.Fits(true, true, true, 1) && !Botpick.Fits(true, true, true, 0) && !Botpick.Fits(true, true, false, 3) && Botpick.Fits(true, false, true, 0) && Botpick.Fits(false, false, false, 0),
             "run B: a check-talker's conversation is plain and holds a skill check; plain-talker needs no check");
+        Check(Botpick.Fits(false, true, false, 2) && !Botpick.Fits(false, true, false, 0), "run C: a check-talker may have a conversation that is not plain, but needs a check");
+        var order = new List<string[]> { new[] { "0", "Zed", "z1" }, new[] { "1", "Bob", "b2" }, new[] { "0", "Amy", "a1" }, new[] { "1", "Bob", "b1" } };
+        order.Sort((a, b) => Botpick.PlainFirst(a[0] == "1", a[1], a[2], b[0] == "1", b[1], b[2]));
+        Check(string.Join(",", order.Select(x => x[2]).ToArray()) == "b1,b2,a1,z1", "run C: plain conversations come first, then by name, then by id (" + string.Join(",", order.Select(x => x[2]).ToArray()) + ")");
         Check(Botpick.PlainConversation(new string[0], false, true, out holds) && holds == "no actions" && Botpick.PlainConversation(null, false, true, out holds), "a conversation without any action is plain");
         Check(Botpick.PlainConversation(new[] { "StartTrade", "StartTrade" }, false, true, out holds) && holds == "StartTrade x2", "opening the trade window is the one action a plain conversation may hold (" + holds + ")");
         Check(!Botpick.PlainConversation(new[] { "StartTrade", "UnlockFlag", "GiveItem", "UnlockFlag" }, false, true, out holds) && holds == "GiveItem x1, StartTrade x1, UnlockFlag x2", "any other action makes it not plain, and all are named with counts (" + holds + ")");

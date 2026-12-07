@@ -3033,7 +3033,7 @@ static class SwitchesTest {
     {
         FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); FeatureSwitches.ResetToDefaults();   // a suite before may have left one off
         int n = FeatureSwitches.All.Count(f => !f.OptIn), all = FeatureSwitches.All.Count;   // statehash: opt-in switches are off by default
-        Check(n >= 20 && FeatureSwitches.OffCount == 0 && FeatureSwitches.Summary().StartsWith("all " + n + " on") && FeatureSwitches.OptIn.All(f => f.On == f.Default) && FeatureSwitches.OptIn.Count(f => !f.Default) == 1 && !FeatureSwitches.On("statehash"), "every switch is on by default, opt-ins too since 2026-12-06, except statehash since run C (" + FeatureSwitches.Summary() + ")");
+        Check(n >= 20 && FeatureSwitches.OffCount == 0 && FeatureSwitches.Summary().StartsWith("all " + n + " on") && FeatureSwitches.OptIn.All(f => f.On == f.Default), "every switch is on by default, opt-ins too since 2026-12-06, except the default-off diagnostic statehash (" + FeatureSwitches.Summary() + ")");
         Check(FeatureSwitches.All.All(f => f.Side == "client" || f.Side == "host" || f.Side == "both") && FeatureSwitches.All.Select(f => f.Name).Distinct().Count() == all, "each switch has a unique name and says which copy it acts on");
         Check(FeatureSwitches.On("no-such-switch"), "an unknown name counts as on (a guard never switches a part off by mistake)");
 
@@ -3070,7 +3070,7 @@ static class SwitchesTest {
         Check(FeatureSwitches.On("rng") && FeatureSwitches.OffCount == 0 && !FeatureSwitches.OffNames().Contains("rng") && FeatureSwitches.Summary().Contains("diagnostics on: ") && FeatureSwitches.Summary().Contains("rng"),
             "rng: opt-in, on by default, not counted as switched off (" + FeatureSwitches.Summary() + ")");
         FeatureSwitches.Set("rng", false);
-        Check(!FeatureSwitches.On("rng") && !FeatureSwitches.Summary().Contains("rng") && File.ReadAllText(file).Contains("statehash=off"), "rng: switched off, dropped from the summary and written as off");
+        Check(!FeatureSwitches.On("rng") && !FeatureSwitches.Summary().Contains("rng") && File.ReadAllText(file).Contains("rng=off"), "rng: switched off, dropped from the summary and written as off");
         Check(FeatureSwitches.SetAll(true).Count == 0 && !FeatureSwitches.On("rng"), "rng: 'All on' leaves an opt-in switch as it is");
         line = FeatureSwitches.Load(file);
         Check(!FeatureSwitches.On("rng"), "rng: read back off from the file (" + line + ")");
@@ -3083,15 +3083,8 @@ static class SwitchesTest {
         Check(FeatureSwitches.On("rng") && FeatureSwitches.OffCount == 0 && line.Contains("all on"), "rng: no file: on again (the default)");
         File.WriteAllText(file, "glide=on\n");
         FeatureSwitches.Load(file);
-        Check(FeatureSwitches.On("rng") && FeatureSwitches.OptIn.All(f => f.On == f.Default) && !FeatureSwitches.On("statehash"), "2026-12-07: a file written before #523 (no opt-in lines) gives every opt-in its default (on, statehash off)");
-        // statehash: off by default since game run C (single frames of 1 to 4 s); the test bot switches it on
-        File.Delete(file);
-        line = FeatureSwitches.Load(file);
-        Check(!FeatureSwitches.On("statehash") && FeatureSwitches.Find("statehash").OptIn && !FeatureSwitches.Find("statehash").Default && FeatureSwitches.OffCount == 0 && !FeatureSwitches.Summary().Contains("statehash"),
-            "statehash: off by default (no file), not counted among the switched-off parts (" + line + ")");
-        FeatureSwitches.Set("statehash", true);
-        Check(File.ReadAllText(file).Contains("statehash=on") && FeatureSwitches.Load(file) != null && FeatureSwitches.On("statehash"), "statehash: switched on, written as on, and read back on");
-        FeatureSwitches.Set("statehash", false);
+        Check(FeatureSwitches.On("rng") && !FeatureSwitches.On("statehash") && FeatureSwitches.OptIn.All(f => f.On == f.Default), "2026-12-07: a file written before #523 (no opt-in lines) gives every opt-in its default: on, except statehash (a diagnostic, off unless asked for)");
+        Check(!FeatureSwitches.Find("statehash").Default && FeatureSwitches.Find("statehash").OptIn && FeatureSwitches.OptIn.Count(f => !f.Default) == 1, "statehash is the one opt-in that is off by default (2026-12-07, run C)");
         FeatureSwitches.FilePath = null;
         try { Directory.Delete(folder, true); } catch (Exception) { }
 

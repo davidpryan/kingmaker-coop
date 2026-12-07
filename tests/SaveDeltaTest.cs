@@ -221,6 +221,12 @@ static class SaveDeltaTest {
         string why;
         byte[] back = SaveDelta.Rebuild(p, one, Protocol.MaxSaveBytes, out why);
         Check(back != null && back.SequenceEqual(two) && why == null, "rebuilt from the earlier save and the parts: byte for byte the later save (" + why + ")");
+        byte[] fullSha;
+        byte[] withKnown = SaveDelta.Rebuild(p, one, SaveDelta.Sha256(one), Protocol.MaxSaveBytes, out why, out fullSha);
+        Check(withKnown != null && withKnown.SequenceEqual(two) && fullSha != null && fullSha.SequenceEqual(SaveDelta.Sha256(two)), "rebuilt with the kept copy's remembered hash: the same save, and its verified hash comes back (" + why + ")");
+        Check(SaveDelta.Rebuild(p, one, SaveDelta.Sha256(two), Protocol.MaxSaveBytes, out why, out fullSha) == null && fullSha == null && why.Contains("not the save the parts were made against"), "a remembered hash of another save: refused as before (" + why + ")");
+        byte[] damagedKept = (byte[])one.Clone(); damagedKept[damagedKept.Length / 2] ^= 0x55;
+        Check(SaveDelta.Rebuild(p, damagedKept, SaveDelta.Sha256(one), Protocol.MaxSaveBytes, out why, out fullSha) == null, "a kept file damaged since it was stored (hash remembered, not recomputed): never accepted (" + why + ")");
         Check(SaveDelta.Rebuild(p, two, Protocol.MaxSaveBytes, out why) == null && why.Contains("not the save the parts were made against"), "another kept copy: refused by its hash (" + why + ")");
         Check(SaveDelta.Rebuild(p, null, Protocol.MaxSaveBytes, out why) == null && why.Contains("no kept copy"), "no kept copy: refused");
         Check(SaveDelta.Rebuild(two, one, Protocol.MaxSaveBytes, out why) == null && why.Contains("not a parts payload"), "a whole save is not taken for parts");

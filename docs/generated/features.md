@@ -7,7 +7,7 @@ default, `O(...)` entries are the former opt-ins: also on by default since 2026-
 ran in the game), but safe mode and `OptIn` still treat them separately. "both copies" = `.MustMatch()` (join is refused when they differ).
 "where" says which copy the switch acts on. Which hooks a switch owns: `docs/generated/game-members.md`.
 
-131 switches: 84 plain, 47 former opt-in (all on by default now), 16 must match on both copies.
+130 switches: 84 plain, 46 former opt-in (all on by default now), 16 must match on both copies.
 
 | switch | opt-in | both copies | where | title | what it does |
 |---|---|---|---|---|---|
@@ -95,7 +95,6 @@ ran in the game), but safe mode and `OptIn` still treat them separately. "both c
 | `levelcheck` |  |  | client | Check a level-up before its window opens | before the level-up window opens on your copy, the cases the host would refuse are checked (another player's character, a fight here, or this character or the party in a fight on the host, dead, another level or too little experience on the host); then the window does not open and a line says why... |
 | `rewardhost` |  |  | client | Conversation rewards are not taken twice | items and gold that a conversation or a level script gives the party on your copy are not reported to the host as something you picked up; the host's own run of the same reward reaches you with its totals, as before; off: your copy reports them as pick-ups and the host takes the same items and co... |
 | `recording` |  |  | both | Session recording | every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded |
-| `statehash` | yes |  | both | State hash (report only) | both copies hash the game's own save data, section by section, and differences are logged with their place (logs/statehash-*.txt); changes nothing in the game; costs a few ms per frame while a check runs, and in game run C single frames of 1 to 4 s about once a minute (serializing a whole area);... |
 | `castfix` | yes |  | client | Take the host's spell slots and ability uses | when your own character's ability uses or spell slots have differed from the host's for 10 seconds out of combat, your copy asks the host and sets them to the host's figures; off: differences are only listed (they stay until the next rest or load) |
 | `spellprepfix` | yes | yes | both | Host applies your spell preparation | the host prepares a joined player's own characters the way that player did (never another player's, never in combat, nothing when it is already the same), so the host casts from it and its saves keep it; joined copies follow the host's table; off: the host only reports the difference, and the pre... |
 | `pronehost` | yes | yes | both | Host decides who is knocked prone | trips and knockdowns are rolled on the host only; the host sends who lies prone and your copy lays them down and stands them up the same; off: each copy rolls its own trips (a character can be on the ground on one copy only); never run in the game yet |

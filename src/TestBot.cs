@@ -572,6 +572,11 @@ namespace KingmakerCoop
                 Record(false, "no scenario named '" + (w.Length > 1 ? w[1] : "") + "' built into the mod, and no file '" + (w.Length > 1 ? w[1] : "") + ".txt' in " + string.Join(" or ", ScenarioFolders().ToArray()));
                 _step++;
             }
+            else if (w[0] == "missing-fixture")
+            {
+                Record(false, "cannot read the '# fixture:' header item '" + string.Join(" ", w.Skip(1).ToArray()) + "': use '<tag>' or '<tag> chapter <1-9>', the tag of letters, digits and '-'");
+                _step++;
+            }
             else if (w[0] == "expect-same")
             {
                 if (w.Length < 2) Record(false, line + " -> expect-same needs the word to compare after");
@@ -1000,7 +1005,7 @@ namespace KingmakerCoop
 
             if (_checkStep >= 0 && _clock > _checkDeadline)
             {
-                _session.SendBot("state|" + _checkStep + "|differs|" + _lastReport);
+                _session.SendBot("state|" + _checkStep + "|differs|" + _lastReport + DiffDetail(_lastReport));
                 _checkStep = -1;
             }
 
@@ -1280,6 +1285,29 @@ namespace KingmakerCoop
             return pick;
         }
 
+        /// <summary>
+        /// Run C (2026-12-07): "items.state: host=3:.. here=4:.." said only that the item states differed. When a state
+        /// check fails on a key that has a detail action, the client's answer carries that action's answer too.
+        /// </summary>
+        public static readonly KeyValuePair<string, string>[] DiffDetails = { new KeyValuePair<string, string>("items.state:", "itemstate-diff") };
+
+        string DiffDetail(string report) { return DiffDetail(report, w => _game.BotAction(w, _session)); }
+
+        /// <summary>The detail to add to a failed state check's answer ("" when no key of DiffDetails is in it).</summary>
+        public static string DiffDetail(string report, Func<string[], string> act)
+        {
+            if (string.IsNullOrEmpty(report)) return "";
+            var parts = new List<string>();
+            foreach (var d in DiffDetails)
+            {
+                if (report.IndexOf(d.Key, StringComparison.Ordinal) < 0) continue;
+                string answer;
+                try { answer = act(new[] { d.Value }); } catch (Exception ex) { answer = "fail: " + ex.Message; }
+                if (!string.IsNullOrEmpty(answer)) parts.Add(d.Value + ": " + answer);
+            }
+            return parts.Count == 0 ? "" : " [" + string.Join("; ", parts.ToArray()) + "]";
+        }
+
         /// <summary>The built-in lines win; a folder copy is used only when nothing is built in. differs: a folder copy
         /// exists beside a built-in one and is not the same text (trailing spaces and line ends ignored).</summary>
         public static string[] PickScenario(string[] builtIn, string[] copy, out bool differs)
@@ -1306,6 +1334,8 @@ namespace KingmakerCoop
             {
                 string line = raw.Trim();
                 // #54: "# needs: vendor 40; enemy 120" in a scenario file asks the host for each before its first step
+                // chapter fixtures: "# fixture: ch2-kingdom chapter 2" loads the test copy's save "Coop fixture ch2-kingdom" first (src/Fixture.cs)
+                if (scenario != "main") foreach (string fx in HeaderList(line, "fixture") ?? new List<string>()) { var fsteps = Fixture.Steps(fx); if (fsteps.Count == 0) Add("missing-fixture " + fx, scenario, 0); foreach (string st in fsteps) Add(st, scenario, -1); }
                 if (scenario != "main") foreach (string need in HeaderList(line, "needs") ?? new List<string>()) Add("H needs " + need, scenario, -1);
                 if (line.Length == 0 || line.StartsWith("#")) continue;
                 List<string> names = null;

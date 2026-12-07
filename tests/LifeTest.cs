@@ -1229,6 +1229,25 @@ static class SavestreamTest
             same &= a.SequenceEqual(b) && b.Length == n + Protocol.SaveChunkHeaderBytes && Protocol.Decode(b).Bytes.SequenceEqual(data);
         }
         Check(same, "a piece read straight from the file is byte for byte the SaveChunk message as before");
+        {
+            bool view = true; string why = "";
+            foreach (int n in new[] { 0, 1, 1000, Protocol.SaveChunkBytes })
+            {
+                byte[] data = new byte[n]; new Random(n + 3).NextBytes(data);
+                byte[] packet = Protocol.Encode(new Message { Type = MsgType.SaveChunk, Bytes = data });
+                Message v = Protocol.DecodeSaveChunkView(packet), c = Protocol.Decode(packet);
+                bool ok = v.Type == MsgType.SaveChunk && ReferenceEquals(v.Bytes, packet) && v.PieceLength == n && c.PieceLength == n && c.BytesCount == -1
+                    && v.Bytes.Skip(v.BytesOffset).Take(v.PieceLength).SequenceEqual(c.Bytes);
+                if (!ok) { view = false; why += " n=" + n; }
+            }
+            Check(view, "a received SaveChunk can be read in place (no copy of the piece): same piece as Decode gives" + why);
+            byte[] good = Protocol.Encode(new Message { Type = MsgType.SaveChunk, Bytes = new byte[100] });
+            Func<byte[], bool> refused = d => { try { Protocol.DecodeSaveChunkView(d); return false; } catch (System.IO.InvalidDataException) { return true; } };
+            byte[] cut = good.Take(good.Length - 1).ToArray();
+            byte[] huge = (byte[])good.Clone(); huge[4] = 0x7f;
+            byte[] negative = (byte[])good.Clone(); negative[4] = 0x80;
+            Check(refused(cut) && refused(huge) && refused(negative) && refused(new byte[] { (byte)MsgType.SaveChunk }) && refused(new byte[] { (byte)MsgType.Ready, 0, 0, 0, 0 }), "the in-place read refuses what Decode refuses: a cut piece, a count out of range, a short packet, another type");
+        }
         bool threw = false;
         try { Protocol.EncodeSaveChunk(new MemoryStream(new byte[10]), 11); } catch (EndOfStreamException) { threw = true; }
         Check(threw, "a file that ends early is an error, not a short piece");
