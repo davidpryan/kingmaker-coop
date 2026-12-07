@@ -166,6 +166,10 @@ Where to go next:
   stand-in on a copy without the DLC. [IL]
 - Map objects (locks, traps, hidden caches, skill-check objects) are reached through `InteractionComponent.Interact`;
   a joined copy skips the ones that would roll and takes the host's state (`GameBridge.Local.cs` line 48 onward). [IL]
+- A click uses a Direct map object at once (`ClickMapObjectHandler.TryInteract` -> `Interact(user)`, no order); an
+  Approach one becomes a relayed `UnitInteractWithObject` order. The object's story triggers listen on
+  `IInteractionHandler` (Generic/Device/DoorInteractionView triggers). With "clickhost" a joined player's Direct click
+  that does not roll is run by the host (loot containers: window here, triggers on the host). [IL] (`src/Clickhost.cs`)
 
 ## Kingdom
 

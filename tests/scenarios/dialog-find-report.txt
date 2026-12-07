@@ -1,0 +1,16 @@
+# Scenario: dialog-find-report - report only, changes nothing. Lists the conversations of the loaded game that lead to a
+#   skill check, a fight or a trade, and the book events and chapter screens, so the next game run can name the real
+#   conversations behind the risk items that need a later save or a known blueprint name: the Prologue accusation
+#   scene, the raven's name demand, Agai, Hilla's payment (docs/risks/dialogue-scenarios.md). Paste the "ok:" lines
+#   into the issue or the doc; nothing is compared and nothing can fail except a typo.
+# Needs: any save (a new game is enough). Host only; "H" results are the report.
+# Not run in the game (written 2026-12-07 against the fake game).
+# Passing: every step PASS (a step that finds nothing still answers "ok: ... none found").
+H find-dialog check any
+H find-dialog fight any
+H find-dialog trade any
+H list-dialogs book
+H list-dialogs interchapter
+H list-dialogs common
+H align-print
+H flags-print romance|influence|cutoff|counter

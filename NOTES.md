@@ -336,6 +336,26 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Guessed: Unity's Mono gives the same normalized IL hashes as desktop Mono (if not, the same-build rule logs it as
   the check's own fault and switches nothing off).
 
+## Learned from the game's code on 2026-12-07: script zones (IL read with Mono.Cecil; not run)
+
+- Observed in IL (2.1.7b): every enter and exit of a script zone goes through two private methods of
+  `Kingmaker.View.MapObjects.SriptZones.ScriptZone` (namespace spelled so), `AddUnit(UnitEntityData unit)` and
+  `RemoveUnit(UnitEntityData unit)`. Each changes `m_Inside` (private `HashSet<UnitEntityData>`), runs the zone
+  blueprint's `EnterActions`/`ExitActions` (`BlueprintScriptZone`, under `TriggerConditions`, in a
+  `ScriptZoneTriggerData` context), invokes `OnUnitEntered`/`OnUnitExited` (UnityEvent), raises
+  `IScriptZoneHandler.OnUnitEnteredScriptZone/OnUnitExitedScriptZone` (`ScriptZoneTrigger` and other listeners), and
+  for `m_OnceOnly` sets `IsActive` false.
+- Observed: callers are `CheckUnit(unit)` (from `ScriptZoneController.Tick`, for each `AwakeUnits` unit with
+  `HasMotionThisTick`, or every unit when the zone's `ActiveChanged`; tests not dead, `m_PlayersOnly` →
+  `IsPlayerFaction`, `ContainsPosition(unit.Position)`, not untargetable) and `HandleUnitDestroyed`/`HandleUnitDeath`.
+- Observed: `m_Inside` is not saved; `OnAreaDidLoad` fills it from positions without running anything,
+  `OnAreaBeginUnloading` clears it. `ContainsUnit(unit)` = `IsActive && m_Inside.Contains(unit)`.
+- Confirmed by the compiler (cloud build against the owner's 2.1.7b libraries, 2026-12-07): `ScriptZone.Data` (a
+  `MapObjectEntityData`), `IsActive`, `OnceOnly`, `Blueprint`, `ContainsPosition(Vector3)`, `ActionList.HasActions`,
+  `MapObjectEntityData.View`. Used by switch `zonehost` (`src/Zonesync.cs`, `GameBridge.Zonesync.cs`).
+- Guessed: a scene zone's `MapObjectEntityData.UniqueId` is the same on both copies (it comes from the scene, as for
+  the other map objects the mod already pairs by id).
+
 ## Learned on 2026-11-30 night (agents; offline tests, not in the game)
 
 - Observed (a test against UMM 0.33.3's own files, run here): its `0Harmony12.dll` is a wrapper over Harmony 2.0.1
@@ -360,6 +380,26 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   `m_FiniteLoopRandomDuration`), the gate pick above. Command data lives in `CutscenePlayerData.m_CommandData`. [IL]
 - `CutscenePlayerData` is an entity (`UniqueId`); [guess] the id survives a save, so a joined copy that loaded the
   host's save mid-cutscene has the host's id. Used by "scenestep" to pair cutscenes; not seen in a run.
+
+## Learned from the game's code on 2026-12-07 (map-object clicks, thread "clickhost"; IL read, compiled against, not run)
+
+- Observed (IL, 2.1.7b): every map-object use is `InteractionComponent.Interact(user)`: the component's own `OnInteract`,
+  then `EventBus.RaiseEvent<IInteractionHandler>(h => h.OnInteract(user, this))` (or `OnInteractionRestricted` when a
+  restriction refuses). Only three types implement `IInteractionHandler`: `GenericInteractionTrigger`,
+  `DeviceInteractionTrigger`, `DoorInteractionViewTrigger`; their action lists are the object's story consequences.
+- Observed (IL): `Interact` is called from `UnitInteractWithObject.OnAction` (an order), `ClickMapObjectHandler.TryInteract`
+  (private static), `InteractiveObjectOvertipController.OnClick`, `EntityOvertipVM.Interact`, `OpenLootContainer.RunAction`
+  and `MapObjectProximityController.ProcessUnitProximity`. In the three click paths a `Direct` (0) component is used at
+  once with `Interact(user)` and an `Approach` (1) one becomes a `UnitInteractWithObject` order (relayed by the mod).
+- Observed (IL): `InteractionComponent` subclasses: BuffingArea, DisableTrapInteractionComponent, HiddenComponent,
+  InteractionSkillCheck, LootComponent, RestInteraction, ShowBark, ShowDialog, StandardButton, StandardChest,
+  StandardDevice, StandardDoor, AggroButton. `LootComponent.OnInteract` and `StandardChest.OnInteract` open the loot
+  window through EventBus (so the host must not run them for player 2).
+- Observed (IL): unit interactions (`ActionsOnClick`, `DialogOnClick`, `SpawnerInteraction*`, all `IUnitInteraction`) are
+  reached only from `UnitInteractWithUnit.OnAction` (a relayed order) and `UnitsProximityController.TickOnUnit`: not a
+  Direct-click path, so the scan's row 3 is only about map objects.
+- Compiled against the real 2.1.7b dlls in the cloud on 2026-12-07 (`tools/build-mcs.sh`, coretypes ok, 210 of 210
+  hooks match). Which objects in the story are Direct is still unknown (scenario `p2-lever` lists and uses one).
 
 ## Guesses still open (behaviour, not names)
 - 2026-12-06 (#370/#387, guess): that the buffs random picks in spells give are carried by the host's corrections
