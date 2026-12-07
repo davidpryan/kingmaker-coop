@@ -5,17 +5,18 @@ could break 2-player sync, and what in this repository already covers them? Comp
 passes; this one reads by system, not by chapter.
 
 **Sources and limits.** Tags as in `docs/game/README.md`. **[wiki]** = read on the Pathfinder: Kingmaker fandom wiki
-this session: *Kingdom*, *Kingdom events*, *Throne room events* (first part), *Advisors*, *Artisans* (first part),
-*Camping*, *Encumbrance* (a stub), *Bugs* (first ~30 000 characters of the Kingmaker list) and the *Mechanics*
-category index. **[knowledge]** = general knowledge of the game, not re-checked on a page. **[guess]** = inference about
-the mod. Not read: weather (no page of that name; 404), mounts/animal companions, summons, polymorph, fatigue,
-romance, hunting/cooking as pages of their own (they are sections of *Camping*), the rest of *Bugs*, *Respec*,
-*Poison*, *Disease*, *Death Effect*. The cloud container cannot reach the wiki (proxy refuses); pages were read through the
-built-in browser on the owner's computer, which failed once ("policy check unavailable") and worked on retry.
-Treat every [knowledge] line as a lead to check, not a fact. "Corruption" is a Wrath mechanic and is left out.
-Coverage was checked by grepping `src/`, `tests/`, `tests/scenarios/` and `NOTES.md`, and reading the headers of
-the camp and kingdom scenarios; the in-game status of every scenario is "never run in the game" unless its header
-says otherwise (CONTEXT.md: seen working only on one Mac, plus one early two-computer session).
+this session. Read in full or nearly: *Kingdom*, *Kingdom events*, *Advisors*, *Camping*, *Encumbrance* (a stub),
+*Condition*, *Romance* (first part: general rules, Tristian), *Animal Companions* (first part), *Companions* (main
+table), *Respec*, *Polymorph* (the spell page), the whole Kingmaker part of *Bugs*. Read in part: *Throne room
+events* (first ~5 000 characters), *Artisans* (first ~6 000), *Kingdom projects* (first ~4 500). **[knowledge]** =
+general knowledge of the game, not re-checked on a page. **[guess]** = inference about the mod. Not found: a weather
+page (404), pages for hunting, cooking, mounts, summons and fatigue by those names (hunting and cooking are sections
+of *Camping*, fatigue is a row of *Condition*; summons and mounts have no mechanics page in the *Mechanics* category).
+The cloud container cannot reach the wiki (proxy refuses); pages were read through the built-in browser on the
+owner's computer. Treat every [knowledge] line as a lead to check, not a fact. "Corruption" is a Wrath mechanic and
+is left out. Coverage was checked by grepping `src/`, `tests/`, `tests/scenarios/` and `NOTES.md`, and reading the
+headers of the camp and kingdom scenarios; the in-game status of every scenario is "never run in the game" unless its
+header says otherwise (CONTEXT.md: seen working only on one Mac, plus one early two-computer session).
 
 Ranking = likelihood of a desync in normal play x how hard it is to notice and repair. Format per entry: what happens,
 why it is risky, coverage, suggested scenario.
@@ -266,7 +267,55 @@ bugs bite exactly on a save and a load:
   the same difficulty** or XP and DCs differ (the mod's `precheck` reads difficulty options; check it names the
   difficulty).
 - Raise Dead does not apply negative levels to a resurrected companion (or stops after level 1): relevant to entry 7.
-- Not read: the remaining ~60% of the list.
+- The rest of the Kingmaker list (read after the first pass) adds only a few relevant items: *Unbreakable Heart*'s
+  suppression effect "is lost on load, so save before buffing"; *Unrest in the Streets* does not trigger Nok-Nok's
+  dialogue when he is not "part of your party" (alone in Tuskdale), a party-composition-dependent dialogue that a
+  split party makes likelier; *Treasurer Requests Your Attention 6* gives two choices' results when the treasurer
+  decides alone; several throne-room rank-up events give the wrong or no bonus (Treasurer 9 with Kanerah, Regent 4b);
+  *High Priest Seeks Your Advice 6* with Abadar and *Temple of Abadar*, *Thieves Guild*, *Assassins' Guild* cannot be
+  built. All are the game's own state; none is something the mod should "repair" towards.
+
+### F. Third pass: romance, companions, animal companions, polymorph, fatigue, respec, projects [wiki]
+- **Romance is a set of exact-value counters.** Romance lives in key flags `RomanceCounter`, `LowerCutoff`,
+  `UpperCutoff`; stages advance only at *exact* values (Tristian: exactly 59 to start stage 2, exactly 60 to
+  continue, exactly 100 for the last) and only if scenes were *witnessed* (Tuskdale main square, camp dialogues,
+  the companion's reactions in *other* NPCs' conversations, which need the romanceable companion in the party). A
+  romance cannot go down a stage, only end ([-1;-1]), and "ending it" is irreversible until the House at the Edge of Time.
+  Risk: a counter that differs by one point between copies blocks the next stage on one copy; and the reactions
+  are triggered inside *dialogues*, which on a joined copy are the host's. Whose party member reacts (a character
+  controlled by player 2) is the weak spot. Coverage: `influencecheck` compares "influence figures and the flags
+  named like influence" report-only, `repair` corrects flags in place, `dlg*`. Nothing names romance counters or
+  stages. Scenario `romance-counter`: a conversation in which the romanceable companion is player 2's character
+  reacts; compare the counter flags on both copies (the existing `flags` compare may already list them).
+- **Companions can leave on their own** ("if they don't like you, they can and will hit the road"), and the party
+  holds six including the protagonist. Mercenaries (hired from a named NPC) have the protagonist's level. DLC
+  companions (Kalikke and Kanerah from The Wildcards, Maegar Varn and others from Varnhold's Lot) exist only for
+  copies that own the DLC; `dlcitems` and `dlcimporthost` cover items and imports, `repairroster` covers recruits,
+  but a DLC companion in the host's party and not installed on player 2's copy is a case no scenario names.
+- **Animal companions level with their owner** (a table from owner's effective level, upgrades at levels 4 and 7
+  that change size and stats; ten kinds). A companion that grows after the owner's level-up changes size on the host
+  at the moment of the level-up, which on player 2's copy happens only through the level-up repair. `repairlevels`
+  replays missed level-ups, nothing checks the companion's size, level or stats. Ekundayo's wolf is an animal
+  companion from the start, so every co-op party with Ekundayo has one.
+- **Polymorph** (Polymorph, Beast Shape, Elemental Body, Baleful Polymorph): 1 minute per level, ends by the
+  "Turn Back" ability, and bugs on the list say polymorph forms lose effects on loading a save (Magic Fang).
+  A polymorph that exists on the host when the joined copy loads the host's save is exposed to both the game's own
+  save bug and the mod's `buffends`/`buffstacks` correction. `src/Game/GameBridge.Players.cs:441` skips polymorphed
+  units for hand-set changes. No suite.
+- **Fatigue and exhaustion** are conditions removed by "a complete rest"; doing something that causes fatigue to a
+  fatigued character makes it exhausted (half speed, -6 Str and Dex). The *Encumbrance* stub says weight "increases
+  fatigue". So an encumbrance difference becomes a fatigue difference after enough walking, a slow drift the state
+  check would see only as a speed or condition difference.
+- **Respec** (the difficulty option "character retrain"): a whole character rebuilt in the level-up dialog that must
+  be finished before play resumes; preserves experience, flags and quests. It is a level-up with no level change, so
+  `levelcheck`/`levelup-owner` may not recognise it as a level-up that belongs to one player; there is no scenario.
+- **Kingdom projects** have build-point cost, a 14-day time, no deadline, and several are exclusive choices ("Choice
+  at Military I event"): irreversible, so a one-sided choice is not repairable. Companion level training and advisor
+  training are projects too. Same coverage as entry 1; add a projects pass to `kingdom-chain`.
+- **Alignments matter for outcomes:** event outcomes differ by advisor alignment, and "all mercenaries count as True
+  Neutral". An alignment shift on one copy (an answer that moves it) would change event results, but events are
+  host-rolled, so only the *state* that feeds them (alignment) needs to match; `repair` covers alignment only if it
+  is in the story keys. Not checked.
 
 ---
 
@@ -281,8 +330,8 @@ bugs bite exactly on a save and a load:
 | 5 | Weather | independent rolls | `weather` | map leg across a change |
 | 6 | Encumbrance, crafting, artisans | inventory change off the loot path | `itemstate`, `copyitem` | artisans, weight |
 | 7 | Companion death/resurrection | roster repair | `repairroster`, `deathdoor` | raise path |
-| 8 | Romance and companion quests | crossed answers | `dlg*`, `influencecheck` | romance dialog |
-| 9 | Mounts/animal companions | ownership | `entitytable` | untested |
+| 8 | Romance and companion quests | exact-value counters, witnessed scenes | `dlg*`, `influencecheck`, `repair` | no romance scenario |
+| 9 | Animal companions (Ekundayo's wolf; level growth) | ownership, size and level | `entitytable` | untested |
 | 10 | Polymorph | body differs | none | untested |
 | 11 | Fatigue and ability damage | rest results | `statdamage` | thin |
 | 12 | Kingdom economy | build and income | `kingdom` | no build scenario |
