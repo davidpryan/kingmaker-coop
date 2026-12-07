@@ -698,6 +698,7 @@ static class WiringTest
         foreach (string f in Directory.GetFiles(Path.Combine(repo, "src/Game"), "*.cs").OrderBy(f => f, StringComparer.Ordinal)) t.Game.Add(new WiringFile(Path.GetFileName(f), File.ReadAllText(f)));
         t.TestBot = new WiringFile("TestBot.cs", File.ReadAllText(Path.Combine(repo, "src/TestBot.cs"))
             + (File.Exists(Path.Combine(repo, "src/Botsteam.cs")) ? "\n" + File.ReadAllText(Path.Combine(repo, "src/Botsteam.cs")) : ""));   // the bot's Steam-mode actions (partial TestBot)
+        t.TestBot = new WiringFile("TestBot.cs", t.TestBot.Text + (File.Exists(Path.Combine(repo, "src/Botswitches.cs")) ? "\n" + File.ReadAllText(Path.Combine(repo, "src/Botswitches.cs")) : ""));   // the game-free actions of the run C gaps list
         t.Soak = new WiringFile("Soak.cs", File.ReadAllText(Path.Combine(repo, "src/Soak.cs")));
         t.Session = new WiringFile("Session.cs", File.ReadAllText(Path.Combine(repo, "src/Session.cs")));
         foreach (string f in Directory.GetFiles(Path.Combine(repo, "tests/scenarios"), "*.txt").OrderBy(f => f, StringComparer.Ordinal)) t.Scenarios.Add(new WiringFile(Path.GetFileName(f), File.ReadAllText(f)));
