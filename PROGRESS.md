@@ -27,6 +27,22 @@ dropped because the hook check lists every lookup and needs the game's dlls). Ne
 uses only members already used in GameBridge.BotKingdom.cs and GameBridge.Kingdom.cs. Not run in the game. Not covered: the coronation emissary choice,
 Tsanna, artisan item arrival as an item (only the item list is compared), advisors resolving events by themselves, the 14-day ignore penalty as a named switch.
 
+## 2026-12-07 — bot actions and scenarios for the seven switches no scenario reached (run C gaps list)
+
+Seven switches stood in `BotTest.NoScenarioYet` for want of a bot action: stophold, wearer, healthtrig, partymemory, requestwait, diskroom,
+dlcitems (all seven are now named by a scenario and left the list). Game-free actions, in `src/Botswitches.cs` (suite `BotswitchesTest`): `disk-free
+<mb|real>` (swaps `Session.FreeMbOf`), `disk-notice <text>`, `ack-mute on|off` (new `Session.BotMuteAcks`: the host sends no req.ack), `memory-reset`,
+`memory-reset-on-leave` (the host's steps wait during `C rejoin`, so the reset is done at the leave), `memory-file [n]`, and `owner-is <unit> H|C` in the
+bot's host actions. Game-typed actions, in `src/Game/GameBridge.Botswitches.cs`: `stop`/`hold`/`hold-is`, `requests-pending`, `give-ring`, `wear-same`,
+`unwear-same`, `ring-wearers`, `dlc-item-add host|standin`, `healthtrig-hit [n|half]`, and `healthtrig-state <counter> [n]`. New scenarios: stophold,
+diskroom, requestwait, partymemory, wearer, dlcitems, healthtrig. **The game-typed part was written without the game's dlls: it has not been compiled,
+and none of the scenarios has run in the game.** Guessed names: `BlueprintItemEquipmentRing`, `DamageDescription.CreateDamage()`, `DamageBundle(...)`,
+`SelectionManagerBase.SelectedUnits` being a `List<UnitEntityData>`. The first Mac build (`tools/build-mcs.sh`, coretypes) is the first check.
+Not done: holdslow, skipautosave and buffends (opt-in switches; the coverage check does not ask for them). The partymemory scenario's owner check can
+pass without the file while "entitytable" keeps a leaving player's characters granted to the host; its `memory-file` checks are the real ones.
+Tests: whole suite 6089 ok, 3 failed (loadinggap, rejoinnote: the same 3 fail on origin/main). Also added holdslow, skipautosave, buffends (actions hold-key, hold-slow, autosave-skipped, buff-end, buff-left; scenarios holdslow, skipautosave, buffends).
+
+
 ## 2026-12-07 — scenario `summon-death`: does a dead summon stay in the host's character lists? (run F finding)
 
 Run F: the host kept `summon-owner`'s dead summon in `ControllableCharacters`/`AllCharacters`, the joined copy dropped it. NOT answered from
