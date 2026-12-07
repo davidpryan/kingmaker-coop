@@ -25,7 +25,7 @@ namespace KingmakerCoop
             if (session == null || session.Mode == SessionMode.Offline) return;
 #if !COOP_STUBS
             Game game = Game.Instance;
-            session.NoteOwnHold(InGame && game != null && game.InvertPauseButtonPressed);
+            session.NoteOwnHold(InGame && game != null && game.InvertPauseButtonPressed || BotswitchesHoldKeyOn);   // the bot's "hold-key" stands in for the key
 #endif
         }
 
