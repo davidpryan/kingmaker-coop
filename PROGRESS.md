@@ -3,6 +3,16 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+
+## 2026-12-07 - Dialogue and story-choice risks as scenarios (thread "dialogue")
+
+Five scenarios from the dialogue part of the risk lists: `dialog-check-twice`, `dialog-check-chain`, `dialog-story-state`,
+`dialog-gated-answer`, `dialog-find-report`; two report-only bot actions `align-print` and `flags-print`
+(`src/Game/GameBridge.Botstory.cs`, reflection for the alignment, not built against the game: needs a Mac build). Items that
+need a later save or a name only a game run gives are listed in `docs/risks/dialogue-scenarios.md`. Nothing ran in the game.
+Ran: `tools/test-quiet.sh` whole suite, 5985 ok, 0 failed (after fixing hookcheck's literal member lookups and the partybot
+rule for `dialog-gated-answer`).
+
 ## 2026-12-07 — per-load heap probe (switch "loadprobe", off by default) for the next soak
 
 Run D left one hypothesis: the joined copy's live heap rose about 25 MB/hour while it loaded 10 saves and the host none. New `src/Heapprobe.cs`
