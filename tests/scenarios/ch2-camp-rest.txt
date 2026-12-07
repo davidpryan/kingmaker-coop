@@ -1,0 +1,56 @@
+# Scenario: ch2-camp-rest - camping and a night's rest on the chapter-2 fixture (the third scenario of
+#   docs/research/chapter-coverage.md section 5): the host camps with player 2's character in the party, the camp jobs
+#   and the healers' spells are settled by the host's camp screen, the night's own encounter roll is forced on, and both
+#   copies are in step after the camp and the fight. In a chapter-2 save the party is bigger and the companions have
+#   their own pending quests, which the early-save camp-jobs and rest-encounter never had.
+# fixture: ch2-kingdom chapter 2
+# features: campnote, campunits
+# Needs: a save named "Coop fixture ch2-kingdom" in the HOST test copy's save folder (chapter 2 or later, a party of
+#   two or more, an area where camping is allowed or the world map: "camp-area ambush" goes to one that has camp
+#   encounters). Ideally a companion quest is open in it; the scenario does not check that, it only covers it. Without
+#   the fixture the whole scenario is SKIPPED with that reason. Both copies joined.
+#   IT CHANGES THE STORY STATE (the night, rations, healers' spells, a fight): the "always" lines end the camp, put the
+#   camp chance back and load the fixture again, so the next scenario starts from the same point.
+# Not part of "all": needs the fixture; the camp window opens and a fight starts on the host.
+# Never run in the game (written 2026-12-07 against the fake game). If the camp roll is taken by a story encounter or
+#   stopped by a guard's Perception, the attack steps fail and the host log says "Try roll camping RE": a scenario
+#   problem first (see rest-encounter).
+# Passing: every step PASS; the client's camp-note names the host's jobs ("Camp:") and the attack; "camp-check" says 0
+#   attackers missing on the client; after the camp "expect-same jobs", "expect-same slots" and both in step.
+retry 300 H camp-area ambush
+retry 120 C expect-with-host
+expect-instep 120
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H camp-jobs
+C camp-jobs
+H camp-chance always
+H camp-start
+retry 60 H camp-go 8 spells
+wait 3
+H camp-jobs
+C camp-jobs
+retry 30 C camp-note expect jobs 'Camp:
+retry 300 C camp-note expect attacked
+H camp-check
+C camp-check
+C camp-stats
+C ids-stats
+expect-instep 60
+H clear-enemies 60
+wait 6
+always H camp-end
+always H camp-chance restore
+retry 120 C camp-note expect host camping no
+retry 120 C expect-with-host
+expect-instep 120
+H camp-jobs
+C camp-jobs
+expect-same jobs
+expect-same slots
+H camp-stats
+always H assign {mine} {mine.owner}
+always H fixture-load ch2-kingdom
+always wait 45
