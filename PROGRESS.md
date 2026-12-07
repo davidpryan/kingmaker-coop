@@ -3,6 +3,16 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — rejoin notices, stale transfer line, load-failure cause, link-cut and rejoin tests (gaps 3, 5, 6)
+
+Game-free (`src/Rejoinnote.cs`, `tests/RejoinnoteTest.cs`, `src/Session.cs`): (a) the notice after the host is lost (and at the
+host's menu) no longer says "keep playing or save"; it says the host's save replaces what is done alone on rejoin and whether a
+backup (#24) is made first. "Receiving the host's save... NN%" is replaced when the session stops mid transfer. (b) a save that
+will not load on a joined copy now names a DLC or game-version difference from the welcome as the likely cause, in SaveNotice
+and LastProblem. (c) `tests/scenarios/rejoin-fight.txt` and `rejoin-dialogue.txt` (never run in the game); `LinklossTest` gains
+an attack in flight and a conversation answer in flight at the cut. (d) a 3-joined-player drop-one case was already in
+`LinklossTest` (Fight, Pause, TwoCuts); nothing added. No in-game run; no host migration.
+
 ## 2026-12-07 — triage: ranked fix queue of the open issues
 
 Documentation only (`docs/triage/fix-queue-2026-12-07.md`): ranks the 38 open issues against runs A, B and C. Code work now: #310, #530 only; #397, #351, #17 turned out

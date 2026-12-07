@@ -640,6 +640,7 @@ namespace KingmakerCoop
             _handlerFailureTimes.Clear(); _handlerFailureLoggedAt.Clear(); _handlerFailureStackShown.Clear();
             _nextPlayerId = 1;
             _lastPartyKey = "";
+            if (_incomingSave != null || (SaveNotice ?? "").StartsWith("Receiving the host's save")) SaveNotice = Rejoinnote.TransferCut;   // a percentage must not outlive the transfer
             DropIncomingSave();
             DropOutgoingSave(); _saveFor = null; _needSave.Clear();
             _newcomerWaiting = false; _blockedFor = 0; _awaitingReady.Clear(); _storyDiffStreak = 0; _fruitlessReloads = 0; _resyncAnswerDue = 0; _digestUrgent = false; _arrivedAt = -1000; _settleDone = true; _lastHandoffAt = -1000; StoryResyncs = 0; SaveAsks.Clear(); StoryFixes.Clear(); _catchUpCause = null; ResetRepair(); _repairAnsweredAt.Clear(); StoryRepairsApplied = 0; StoryRepairsAsked = 0;
@@ -2594,6 +2595,8 @@ namespace KingmakerCoop
             SaveStoreProblem = why; _saveProblemIsLoad = true; _saveProblemSaid = false;
             _game.Log("Co-op: the host's save was stored but could not be loaded here; not asking for it again automatically. Open Load Game and load '" + ReceivedSaveFile + "', or press 'Out of step?' to try again.");
             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveFailedTopic, Values = new Dictionary<string, string> { { "why", why }, { "what", "load" } } }));
+            SaveNotice = Rejoinnote.LoadFailed(Warnings);   // the player sees the likely cause, not only the log line
+            LastProblem = SaveNotice;
         }
 
         /// <summary>
@@ -5736,7 +5739,7 @@ namespace KingmakerCoop
             int secs = (int)(_now - _hostAwaySince);
             string span = secs >= 120 ? (secs / 60) + " min" : secs + " s";
             LoseHost(true, "", "the host was out of the game for " + span);
-            LeaveNotice = "The host has been at the main menu (or loading) for " + span + ", so you play on alone. Your characters are under your control again; you can keep playing or save."
+            LeaveNotice = "The host has been at the main menu (or loading) for " + span + ", so you play on alone. Your characters are under your control again; you can keep playing. " + Rejoinnote.SoloReplaced(FeatureSwitches.On(FeatureSwitches.SoloBackup))
                 + (_rejoinFactory != null ? " Press Rejoin when the host is back in the game." : "");
             Status = "The host is at the main menu";
             LastProblem = LeaveNotice;
@@ -5762,7 +5765,7 @@ namespace KingmakerCoop
                     : HostLostAfterSleep   // #391: the host is most likely fine; this copy was away
                     ? "This computer was asleep or stalled for " + AwaySpan(SleptForSeconds) + " and lost the connection to the host meanwhile — " + (retry ? "reconnecting" : "cannot reconnect automatically; press Rejoin")
                     : "Lost connection to the host — " + (retry ? "trying to reconnect" : "cannot reconnect automatically") + " (" + why + ")")
-                + ". Your characters are under your control again; you can keep playing or save."
+                + ". Your characters are under your control again; you can keep playing. " + Rejoinnote.SoloReplaced(FeatureSwitches.On(FeatureSwitches.SoloBackup))
                 + (clean && _rejoinFactory != null ? " Press Rejoin when the host is back." : "");
             Status = clean ? "The host left the session" : "Lost connection to the host";
             if (bye == null) _game.Log("Co-op: " + LeaveNotice);   // a caller with its own goodbye logs its own line
