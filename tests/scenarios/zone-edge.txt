@@ -1,0 +1,35 @@
+# Scenario: zone-edge - script zones decided by the host (switch "zonehost"; the game data scan's risk #1,
+#   docs/risks/game-data-scan.md). Player 2's own character walks alone into a script zone and out again while the
+#   host's party stays where it is: the host's copy decides the enter and the exit, and player 2's copy runs the same
+#   two (its own are skipped), so the zone's inside set is the same on both copies after each.
+# features: zonehost
+# Shortcut: "zone-pick" takes a quiet zone (active, not once only, no enter or exit actions of its own, within 60 m of
+#   the main character, the nearest; both copies must pick the same one, checked with expect-same). Listeners of the
+#   zone elsewhere (a ScriptZoneTrigger on the area) still run; a quiet zone usually has none, but a story effect seen
+#   during this scenario must be checked against the zone's own place in the story before it is called a co-op bug.
+# Needs: any save outside combat in an area in the normal mode (the early Oleg's save), loaded by both copies, with
+#   'zonehost' on on both. With no quiet zone near, zone-pick answers "skip:" and the rest is skipped.
+# Passing: every step PASS. After the walk in, the host and player 2's copy both have the character in the zone's set;
+#   after the walk back, neither has. C's "zone-state" shows "own skipped" above 0 (its own enters and exits were not
+#   run) and "ran" 2 or more, "dropped 0", "failed 0"; the host's shows "sent" 2 or more. Both copies in step at the end.
+#   Never run in the game when written (2026-12-07).
+H pick mine Linzi|Tartuccio|any owned H
+H assign {mine} C
+wait 2
+H zone-state on
+C zone-state on
+H zone-pick
+C zone-pick
+expect-same picked
+C zone-walk {mine}
+retry 30 H zone-inside {mine} yes
+retry 10 C zone-inside {mine} yes
+C zone-state
+wait 3
+C zone-walk {mine} back
+retry 30 H zone-inside {mine} no
+retry 10 C zone-inside {mine} no
+H zone-state
+C zone-state
+expect-instep 30
+always H assign {mine} {mine.owner}

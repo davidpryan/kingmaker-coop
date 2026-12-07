@@ -288,6 +288,16 @@ namespace KingmakerCoop
             Hook(harmony, "confusion rounds (each copy will roll its own)", typeof(Kingmaker.Controllers.Units.UnitConfusionController), "TickOnUnit", new[] { typeof(UnitEntityData) }, "ConfuseTickPrefix", false, "ConfuseTickPostfix");
         }
 
+        static void InstallZonesyncHooks(HarmonyInstance harmony)
+        {
+            // Switch "zonehost" (src/Zonesync.cs), checked in the 2.1.7b IL: private void ScriptZone.AddUnit(UnitEntityData unit)
+            // and private void ScriptZone.RemoveUnit(UnitEntityData unit) are the only places a script zone is entered or
+            // left (from CheckUnit and HandleUnitDestroyed). Host: sends; joined copy: its own calls are skipped.
+            Type zone = typeof(Kingmaker.View.MapObjects.SriptZones.ScriptZone);
+            Hook(harmony, "script zone entered (each copy will decide from its own positions)", zone, "AddUnit", new[] { typeof(UnitEntityData) }, "ZoneAddPrefix");
+            Hook(harmony, "script zone left (each copy will decide from its own positions)", zone, "RemoveUnit", new[] { typeof(UnitEntityData) }, "ZoneRemovePrefix");
+        }
+
         static void InstallHealthtrigHooks(HarmonyInstance harmony)
         {
             // Issue #386, checked in 2.1.7b: public void HandleDamageDealt(RuleDealDamage dealDamage) on the three unit
@@ -789,6 +799,7 @@ namespace KingmakerCoop
             Safely("InstallArealistHooks", () => InstallArealistHooks(harmony));
             Safely("InstallFizzleHooks", () => InstallFizzleHooks(harmony));   // #324 item 3
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
+            Safely("InstallZonesyncHooks", () => InstallZonesyncHooks(harmony));   // switch "zonehost"
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
             Safely("InstallScriptrollHooks", () => InstallScriptrollHooks(harmony));
             Safely("InstallClogHooks", () => InstallClogHooks(harmony));
@@ -2792,6 +2803,17 @@ namespace KingmakerCoop
         }
 
         static void HealthtrigPostfix() { GameBridge.HealthtrigAfter(); }
+
+        // Switch "zonehost". Real parameter name on both: unit. False skips a joined copy's own enter or exit.
+        static bool ZoneAddPrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData unit)
+        {
+            try { return GameBridge.ZoneBefore(__instance, unit, true); } catch (Exception) { return true; }
+        }
+
+        static bool ZoneRemovePrefix(Kingmaker.View.MapObjects.SriptZones.ScriptZone __instance, UnitEntityData unit)
+        {
+            try { return GameBridge.ZoneBefore(__instance, unit, false); } catch (Exception) { return true; }
+        }
 
         static void HealthtrigListPrefix(Kingmaker.ElementsSystem.ActionList __instance)
         {
