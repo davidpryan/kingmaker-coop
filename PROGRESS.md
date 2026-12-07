@@ -3,6 +3,17 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — #310: a joined player's party screen says the host picks
+
+The request path (#430 step 2, "partyask") was already on main: a joined player's confirm is a request the host takes
+or refuses. What was missing was any word on player 2's story-opened screen (Oleg's pick, a recruit into a full party).
+Now `AfterGroupScreenShow(true)` on a welcomed joined copy with "partyask" on shows one line through `LocalRefuseShow`
+(`Partyask.ScreenLine`: the host picks the party for this scene; your pick is sent as a suggestion). Game-free rule
+`Partyask.ShowScreenLine` and two checks in `tests/PartyaskTest.cs`. No new hook. Full suite: 5732 ok, 0 failed.
+**Not run in the game**: the line's look and timing on a real story screen are unseen; `tests/scenarios/party-change.txt`
+(`party-screen open` on both copies) is the run to watch for it. The screen is still shown on both copies (the issue's
+"close it when the host's closes" is not done).
+
 ## 2026-12-07 — save pieces are read in place on receive (frame cost, run C `session.messages`)
 
 `Protocol.Decode` copied each 256 KB SaveChunk piece out of the packet (`ReadBytes`) before the file write. Now
