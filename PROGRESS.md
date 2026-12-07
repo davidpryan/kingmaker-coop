@@ -16,7 +16,7 @@ Bot actions `solo-gap`, `solo-mark`, `solo-report` and scenario `tests/scenarios
 (**never run in the game**; the bot actions were not compiled against the game here). Known limit: the backup is an ordinary
 "Coop sync" save, so the game-side tidy-up keeps the newest 5 of them (`KeepCoopSaves`), and the backup goes with the oldest ones later.
 Tests: `SolobackupTest` 33 ok; whole suite 5605 ok, 1 failed: `[questclock] 'questclock' is an opt-in switch` fails only in the
-whole run (passes alone, with and without this change); whether it also fails on main is checked in the PR.
+whole run (passes alone); the unchanged base fails the same check in a whole run (5573 ok, 1 failed), so it is not from this change (the FeatureSwitches.Load fix is in another thread).
 
 ## 2026-12-06 — #397: check that the loading limits follow the measured loads, test the hang
 
