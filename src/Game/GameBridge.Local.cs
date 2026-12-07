@@ -199,7 +199,8 @@ namespace KingmakerCoop
         /// (UnitInteractWithObject.OnAction, a click on a Direct object, proximity, OpenLootContainer). On a joined
         /// client a use that would roll is skipped: the host rolls (a click on an Approach object reaches it as the
         /// relayed order; a Direct one is sent as "local.interact"). A door or lever used by another player's
-        /// character is skipped too: the host's state follows. False skips the original.
+        /// character is skipped too: the host's state follows. With "clickhost", a player's click on a Direct object that
+        /// does not roll is sent to the host as well (GameBridge.Clickhost.cs, src/Clickhost.cs). False skips the original.
         /// </summary>
         public bool OnInteract(InteractionComponent c, UnitEntityData user)
         {
@@ -220,6 +221,8 @@ namespace KingmakerCoop
                 if (mine) LocalRefuseRoll(roll);   // #38: this player's own click
                 return false;
             }
+            bool? clicked = ClickhostOnInteract(c, user, party, mine);   // thread "clickhost": a player's click on a Direct object that does not roll
+            if (clicked.HasValue) return clicked.Value;
             if (c is StandardDoor || c is StandardDevice)
             {
                 if (party && !mine)
@@ -644,10 +647,12 @@ namespace KingmakerCoop
             UnitEntityData user = FindUnit(Value(v, "user"));
             if (c == null || user == null) { Log("Co-op: use of '" + Value(v, "tag") + "' asked by player " + fromPlayer + ": " + (c == null ? "no such object here" : "unknown character")); return; }
             if (Session.OwnerOf(user.UniqueId) != fromPlayer) { Log("Co-op: use of '" + c.name + "' by player " + fromPlayer + " ignored: " + user.CharacterName + " is not theirs"); return; }
+            if (Clickhost.ModeOf(v) == Clickhost.ModeTriggers) { ClickhostRunTriggers(c, user, Value(v, Clickhost.RestrictedField) == "1", fromPlayer); return; }   // thread "clickhost": the loot window was the asker's
             if (!c.CanInteract()) { Log("Co-op: '" + c.name + "' cannot be used now (asked by player " + fromPlayer + ")"); return; }
             ApplyingRemote = true;
             try { c.Interact(user); }
             finally { ApplyingRemote = false; }
+            if (v.ContainsKey(Clickhost.ModeField)) ClickhostRanFor(c);   // sent by "clickhost" (the rolling path sends no mode)
             Log("Co-op: " + user.CharacterName + " used '" + c.name + "' for player " + fromPlayer + "; the result goes out with the object states");
         }
 
@@ -681,6 +686,7 @@ namespace KingmakerCoop
             var inv = CultureInfo.InvariantCulture;
             Game game = Game.Instance;
             UnitEntityData me = game.Player.MainCharacter.Value;
+            { string click = ClickhostBotAction(w, session); if (click != null) return click; }   // thread "clickhost"
             if (w[0] == "objects")
             {
                 float within = 25f;
