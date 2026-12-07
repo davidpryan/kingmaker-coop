@@ -86,6 +86,17 @@ New bot action `itemstate-diff` (client: the groups that differ from the host's 
 own list), and a failed state check whose report names `items.state` carries its answer (`TestBot.DiffDetails`), so
 the next run shows which item it is. Fake game only (`BotTest` checks the detail); the bridge part is not compiled here.
 
+## 2026-12-07 — scenarios for the kingdom, world-map travel and camping on the chapter-2 fixture, and rng-gens
+
+Four new scenario files, no code: `ch2-map-travel` (map-travel's journey on the `ch2-kingdom` fixture), `ch2-camp-rest`
+(camp jobs, the night's forced encounter roll and the healers' spells on the fixture), `ch2-kingdom-events` (backup,
+advisors, a started event, assign, three days, resolve; the joined copy watches), and `rng-gens` (issue #6: the generator
+log of the `rng` switch, loot after a spawn fight and the camp roll, `rng-gens-expect`; the missing scenario file). All
+use the existing bot actions and `# fixture:` header; the ch2 ones end by loading the fixture again. Whole suite run in
+the cloud against the fake game (see the commit). **Nothing ran in the game**; they need the "Coop fixture ch2-kingdom"
+save on the host test copy and SKIP without it. Scenarios still to build from the coverage plan: mid-cutscene chapter
+switch, late mythic level-up.
+
 ## 2026-12-07 — chapter fixtures: the first jump mechanism and one chapter-2 scenario
 
 Plan and coverage matrix in `docs/research/chapter-coverage.md` (four research passes; chapter names, the Kingmaker cheat
