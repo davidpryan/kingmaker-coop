@@ -223,7 +223,7 @@ namespace KingmakerCoop
         // A zip starts with "PK", so a payload is never mistaken for a save.
 
         public static readonly byte[] Magic = Encoding.ASCII.GetBytes("KCSAVEDELTA1");
-        const int HashBytes = 32;
+        public const int HashBytes = 32;
         /// <summary>An unchanged entry smaller than this goes as bytes (a copy op costs about 30 bytes plus the name).</summary>
         public const int MinCopyBytes = 64;
         /// <summary>The host sends parts only when they are at most this share of the whole save.</summary>
@@ -379,18 +379,30 @@ namespace KingmakerCoop
         /// </summary>
         public static byte[] Rebuild(byte[] payload, byte[] baseFile, long maxBytes, out string why)
         {
-            why = null;
+            byte[] fullSha;
+            return Rebuild(payload, baseFile, null, maxBytes, out why, out fullSha);
+        }
+
+        /// <summary>
+        /// The same, when the caller remembers the SHA-256 of the kept copy (<paramref name="baseFileSha"/>, null: made here;
+        /// hashing 20 MB takes about 185 ms on Mono) and wants the rebuilt save's verified hash back (<paramref name="fullSha"/>).
+        /// A kept file that no longer holds what was remembered still cannot pass: the rebuilt save's hash is checked
+        /// against the host's below, so a damaged copy gives a miss (and the whole save), only with another reason text.
+        /// </summary>
+        public static byte[] Rebuild(byte[] payload, byte[] baseFile, byte[] baseFileSha, long maxBytes, out string why, out byte[] fullSha)
+        {
+            why = null; fullSha = null;
             try
             {
                 if (!IsParts(payload)) { why = "not a parts payload"; return null; }
                 if (baseFile == null) { why = "no kept copy of the last save"; return null; }
                 var r = new BinaryReader(new MemoryStream(payload));
                 r.ReadBytes(Magic.Length);
-                byte[] baseSha = r.ReadBytes(HashBytes), fullSha = r.ReadBytes(HashBytes);
+                byte[] baseSha = r.ReadBytes(HashBytes), wantSha = r.ReadBytes(HashBytes);
                 long fullLen = r.ReadInt64();
                 int ops = r.ReadInt32();
-                if (baseSha.Length != HashBytes || fullSha.Length != HashBytes) { why = "the payload is cut short"; return null; }
-                if (!Sha256(baseFile).SequenceEqual(baseSha)) { why = "the kept copy is not the save the parts were made against"; return null; }
+                if (baseSha.Length != HashBytes || wantSha.Length != HashBytes) { why = "the payload is cut short"; return null; }
+                if (!(baseFileSha != null && baseFileSha.Length == HashBytes ? baseFileSha : Sha256(baseFile)).SequenceEqual(baseSha)) { why = "the kept copy is not the save the parts were made against"; return null; }
                 if (fullLen <= 0 || fullLen > maxBytes) { why = "the save's length is out of range (" + fullLen + ")"; return null; }
                 if (ops < 0 || ops > payload.Length) { why = "the payload's op count is out of range"; return null; }
                 Dictionary<string, ZipEntryInfo> kept = ByName(ReadCentralDirectory(baseFile));
@@ -425,9 +437,10 @@ namespace KingmakerCoop
                 if (r.BaseStream.Position != payload.Length) { why = "the payload has bytes after its last part"; return null; }
                 if (at != fullLen) { why = "the rebuilt save has " + at + " of " + fullLen + " bytes"; return null; }
 #if COOP_MUT
-                if (Mut.On("savedelta_no_hash_check")) return full;   // twin: a rebuilt save is trusted without its hash
+                if (Mut.On("savedelta_no_hash_check")) { fullSha = wantSha; return full; }   // twin: a rebuilt save is trusted without its hash
 #endif
-                if (!Sha256(full).SequenceEqual(fullSha)) { why = "the rebuilt save's SHA-256 is not the host's"; return null; }
+                if (!Sha256(full).SequenceEqual(wantSha)) { why = "the rebuilt save's SHA-256 is not the host's"; return null; }
+                fullSha = wantSha;
                 return full;
             }
             catch (Exception ex) { why = "the payload could not be read (" + ex.GetType().Name + ")"; return null; }

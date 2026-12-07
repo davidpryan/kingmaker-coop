@@ -354,7 +354,13 @@ namespace KingmakerCoop
         int _nextPlayerId = 1;
         bool _lobbyDirty;
         string _lastPartyKey = "";
-        float _lobbyTimer, _snapshotTimer;
+        float _lobbyTimer;
+        // Design docs/design/efficiency.md stage 1 (src/Cadence.cs): the snapshot step (heavy) and the belongings step
+        // (deferrable) share one planner, so in a short frame they no longer both run.
+        readonly Cadence _cadence = new Cadence();
+        Cadence.Lane _snapLane, _belongingsLane;
+        /// <summary>The planner of the session's periodic steps (tests and the frame-cost report read its counts).</summary>
+        public Cadence Cadence { get { return _cadence; } }
         bool _lastPaused;
         bool _hostPaused;   // client: the latest pause state heard from the host, applied on arriving in the game
         bool _wasInGame;
@@ -382,7 +388,7 @@ namespace KingmakerCoop
         const float InventoryResendInterval = 5f;
         const float LootGraceSeconds = 4f;
         const long MaxGoldPerReport = 1000000;
-        float _belongingsTimer, _sinceInventorySent;
+        float _sinceInventorySent;
         double _now;
         InventoryState _hostInventory;      // client: latest from host; host: last sent
         InventoryState _prevLocal;          // client: local totals after the last apply
@@ -867,10 +873,15 @@ namespace KingmakerCoop
             try { DecideTick(); } catch (Exception ex) { _game.Log("Co-op: host decisions step failed: " + ex.Message); }   // #433
             try { RecoverTick(); } catch (Exception ex) { _game.Log("Co-op: catch-up or ready-save step failed: " + ex.Message); }
             BothSwitchesTick();   // #394
-            _belongingsTimer += dt;
-            if (_belongingsTimer >= BelongingsInterval)
+            if (_snapLane == null)
             {
-                _belongingsTimer = 0;
+                _snapLane = _cadence.Add("snapshot", SnapshotInterval, heavy: true, gate: () => _connToPlayer.Count > 0 && _game.InGame);
+                _belongingsLane = _cadence.Add("belongings", BelongingsInterval, deferrable: true);
+            }
+            _snapLane.Active = Mode == SessionMode.Host;
+            _cadence.Frame(dt);
+            if (_cadence.Due(_belongingsLane))
+            {
                 long fcBelongings = Framecost.Begin();
                 try { SyncBelongingsTick(); }
                 catch (Exception ex) { _game.Log("Belongings sync failed: " + ex); }
@@ -915,16 +926,11 @@ namespace KingmakerCoop
                 if (_lobbyTimer >= LobbyInterval) { _lobbyTimer = 0; RefreshParty(); }
                 if (_lobbyDirty) BroadcastLobby();
 
-                _snapshotTimer += dt;
-                if (_snapshotTimer >= SnapshotInterval)
+                if (_cadence.Due(_snapLane) && _connToPlayer.Count > 0 && _game.InGame)   // the lane's gate asked the same at the frame's start
                 {
-                    _snapshotTimer = 0;
-                    if (_connToPlayer.Count > 0 && _game.InGame)
-                    {
-                        long fc = Framecost.Begin();
-                        SendSnapshots();   // #258: not to a player who is loading, elsewhere, behind, or getting a save
-                        Framecost.End(Framecost.Snapshot, fc);
-                    }
+                    long fc = Framecost.Begin();
+                    SendSnapshots();   // #258: not to a player who is loading, elsewhere, behind, or getting a save
+                    Framecost.End(Framecost.Snapshot, fc);
                 }
             }
             if (Mode == SessionMode.Offline || _net == null) return;
@@ -1289,8 +1295,11 @@ namespace KingmakerCoop
             DeletePartsBase();
         }
 
+        byte[] _partsBaseSha;   // joined copy: SHA-256 of the kept copy as it was stored (not read again before a rebuild)
+
         void DeletePartsBase()
         {
+            _partsBaseSha = null;
             string p = PartsBasePath;
             if (p == null) return;
             foreach (string f in new[] { p, p + ".tmp" })
@@ -1409,14 +1418,15 @@ namespace KingmakerCoop
         }
 
         /// <summary>Joined copy: the host's save from the payload in <paramref name="partsFile"/> and the kept copy; null and why when it cannot be.</summary>
-        byte[] RebuildFromParts(string partsFile, out string why)
+        byte[] RebuildFromParts(string partsFile, out string why, out byte[] fullSha)
         {
+            fullSha = null;
             string basePath = PartsBasePath;
             if (basePath == null || !File.Exists(basePath)) { why = "no copy of the last save is kept here"; return null; }
             byte[] payload, kept;
             try { payload = File.ReadAllBytes(partsFile); kept = File.ReadAllBytes(basePath); }
             catch (Exception ex) { why = "could not read the parts or the kept copy (" + HidePaths(ex.Message ?? ex.GetType().Name) + ")"; return null; }
-            return SaveDelta.Rebuild(payload, kept, Protocol.MaxSaveBytes, out why);
+            return SaveDelta.Rebuild(payload, kept, _partsBaseSha, Protocol.MaxSaveBytes, out why, out fullSha);   // the kept copy's hash is the one remembered when it was stored
         }
 
         /// <summary>Joined copy: the parts could not be used. Nothing is stored or loaded; the host is asked for the whole save.</summary>
@@ -1433,7 +1443,7 @@ namespace KingmakerCoop
         }
 
         /// <summary>Joined copy: keep a copy of the save just stored and tell the host its hash (switch on), or drop it.</summary>
-        void KeepPartsBase(string stored)
+        void KeepPartsBase(string stored, byte[] known = null, byte[] knownSha = null)
         {
             string basePath = PartsBasePath;
             string sha = "";
@@ -1441,12 +1451,14 @@ namespace KingmakerCoop
             {
                 try
                 {
-                    byte[] bytes = File.ReadAllBytes(stored);
+                    byte[] bytes = known ?? File.ReadAllBytes(stored);   // a save rebuilt from parts is in memory already
                     Directory.CreateDirectory(SaveBaseFolder);
                     File.WriteAllBytes(basePath + ".tmp", bytes);
                     if (File.Exists(basePath)) File.Delete(basePath);
                     File.Move(basePath + ".tmp", basePath);
-                    sha = SaveDelta.Hex(SaveDelta.Sha256(bytes));
+                    byte[] shaBytes = knownSha != null && knownSha.Length == SaveDelta.HashBytes ? knownSha : SaveDelta.Sha256(bytes);
+                    sha = SaveDelta.Hex(shaBytes);
+                    _partsBaseSha = shaBytes;
                 }
                 catch (Exception ex) { sha = ""; DeletePartsBase(); _game.Log("Co-op: save parts: no copy of the host's save could be kept here (" + HidePaths(ex.Message ?? ex.GetType().Name) + "); the next save comes whole"); }
             }
@@ -1709,7 +1721,7 @@ namespace KingmakerCoop
                     Framecost.Received(e.Data);   // thread "framecost": bytes per message type
                     bool snapMsg = Mode == SessionMode.Client && e.Data.Length > 0 && (e.Data[0] == (byte)MsgType.Snapshot || e.Data[0] == (byte)MsgType.SnapDelta);
                     long decodeAt = snapMsg ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-                    var m = Protocol.Decode(e.Data);   // malformed bytes still end the connection (the catch in Update)
+                    var m = e.Data.Length > 0 && e.Data[0] == (byte)MsgType.SaveChunk ? Protocol.DecodeSaveChunkView(e.Data) : Protocol.Decode(e.Data);   // malformed bytes still end the connection (the catch in Update); a save piece is not copied
                     if (snapMsg) SnapshotDecodeTicks += System.Diagnostics.Stopwatch.GetTimestamp() - decodeAt;   // #26: the joined copy's cost per snapshot
                     _handledType = (byte)m.Type; _handledTopic = m.Type == MsgType.Game || m.Type == MsgType.Bot ? m.Text : null;   // #435
                     if ((m.Type == MsgType.Snapshot || m.Type == MsgType.SnapDelta) && Mode == SessionMode.Client) NoteSnapshotReceived(e.Data.Length, m);   // crowd-report (a delta's unit count is set once it is rebuilt)
@@ -2201,10 +2213,11 @@ namespace KingmakerCoop
 
                 case MsgType.SaveChunk:
                     if (_incomingSave == null || m.Bytes == null) break;
-                    if (_incomingBytes + m.Bytes.Length > _incomingSize) { DropIncomingSave(); SaveNotice = "Save transfer was corrupt; ask the host to send it again."; break; }
-                    try { _incomingSave.Write(m.Bytes, 0, m.Bytes.Length); }
+                    int piece = m.PieceLength;
+                    if (_incomingBytes + piece > _incomingSize) { DropIncomingSave(); SaveNotice = "Save transfer was corrupt; ask the host to send it again."; break; }
+                    try { _incomingSave.Write(m.Bytes, m.BytesCount >= 0 ? m.BytesOffset : 0, piece); }
                     catch (Exception ex) { SaveStoreFailed(ex); break; }
-                    _incomingBytes += m.Bytes.Length;
+                    _incomingBytes += piece;
                     int percent = (int)(_incomingBytes * 100 / _incomingSize);
                     if (percent != _incomingPercent) { _incomingPercent = percent; SaveNotice = "Receiving the host's save... " + percent + "%"; }
                     break;
@@ -2224,13 +2237,15 @@ namespace KingmakerCoop
                         _incomingSave = null; _incomingBytes = 0;
                         try { written.Flush(); if (written.Length != stored) throw new IOException("the stored file has " + written.Length + " of " + stored + " bytes"); }
                         finally { written.Dispose(); }
-                        string rebuiltLine = null;
+                        string rebuiltLine = null; byte[] rebuiltBytes = null, rebuiltSha = null;
                         if (SaveDelta.IsPartsFile(temp))   // #25 step 2: only the changed parts came; the rest is in the kept copy
                         {
                             string why;
-                            byte[] full = RebuildFromParts(temp, out why);
+                            byte[] fullSha;
+                            byte[] full = RebuildFromParts(temp, out why, out fullSha);
                             if (full == null) { PartsMissed(temp, why); break; }
                             File.WriteAllBytes(temp, full);
+                            rebuiltBytes = full; rebuiltSha = fullSha;   // verified against the host's hash: KeepPartsBase need not read and hash it again
                             PartsRebuilt++; LastReceivedAsParts = true;
                             rebuiltLine = "Co-op: save parts: the host's save (" + Kb(full.Length) + " KB) rebuilt from " + Kb(stored) + " KB of changed parts and the copy kept here; its SHA-256 is the host's";
                         }
@@ -2244,7 +2259,7 @@ namespace KingmakerCoop
                         _recvEndedAt = TransferWall();
                         _game.Log("Host's save received: " + stored + " bytes in " + Secs(_recvEndedAt - _recvStartedAt) + " s (" + TransferRate(stored, _recvEndedAt - _recvStartedAt) + "), automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
                         if (rebuiltLine != null) _game.Log(rebuiltLine);
-                        KeepPartsBase(target);   // #25 step 2: the base for the next save's parts, and the host is told which it is
+                        KeepPartsBase(target, rebuiltBytes, rebuiltSha);   // #25 step 2: the base for the next save's parts, and the host is told which it is
                         NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveGotTopic, Values = new Dictionary<string, string> { { "bytes", stored.ToString(System.Globalization.CultureInfo.InvariantCulture) } } }));   // #332
                         if (_incomingAuto && AutoLoadSaves && SoloBackupDue()) SoloBackupBegin(target);   // follow-up to #24: keep this copy's solo progress first; the load follows the backup
                         else LoadHostSaveNow(target);
@@ -10047,7 +10062,7 @@ namespace KingmakerCoop
         /// </summary>
         static readonly List<FeatureInfo> _optIn = new List<FeatureInfo>
         {
-            O(StateHash, "State hash (report only)", "both", "both copies hash the game's own save data, section by section, and differences are logged with their place (logs/statehash-*.txt); changes nothing in the game; costs a few ms per frame while a check runs; off by default"),
+            D(StateHash, "State hash (report only)", "both", "both copies hash the game's own save data, section by section, and differences are logged with their place (logs/statehash-*.txt); changes nothing in the game; off by default since 2026-12-07 (run C: an area check was 9 MB of JSON, about 10 s of CPU, one item alone 1.2 s, 4-17 ms/frame on average); test scenarios switch it on themselves"),
             O(CastFix, "Take the host's spell slots and ability uses", "client", "when your own character's ability uses or spell slots have differed from the host's for 10 seconds out of combat, your copy asks the host and sets them to the host's figures; off: differences are only listed (they stay until the next rest or load)"),
             O(SpellPrepFix, "Host applies your spell preparation", "both", "the host prepares a joined player's own characters the way that player did (never another player's, never in combat, nothing when it is already the same), so the host casts from it and its saves keep it; joined copies follow the host's table; off: the host only reports the difference, and the preparation is replaced by the host's next save as before").MustMatch(),
             O(ProneHost, "Host decides who is knocked prone", "both", "trips and knockdowns are rolled on the host only; the host sends who lies prone and your copy lays them down and stands them up the same; off: each copy rolls its own trips (a character can be on the ground on one copy only); never run in the game yet").MustMatch(),
@@ -10107,6 +10122,9 @@ namespace KingmakerCoop
         }
         static FeatureInfo O(string name, string label, string side, string description) { var f = F(name, label, side, description); f.On = true; f.OptIn = true;   // 2026-12-06: the owner turned every opt-in on by default; OptIn now only means "safe mode and the opt-in list treat it separately"
          return f; }
+        /// <summary>2026-12-07: an opt-in that is off unless asked for (a diagnostic with a cost that shows in play). Safe mode and
+        /// "all on" treat it like any opt-in; ResetToDefaults and a missing file leave it off.</summary>
+        static FeatureInfo D(string name, string label, string side, string description) { var f = O(name, label, side, description); f.On = false; f.Default = false; return f; }
         public static IList<FeatureInfo> OptIn { get { return _optIn.AsReadOnly(); } }
         public static List<string> OptInOnNames() { return _optIn.Where(f => f.On && f.Blocked == null).Select(f => f.Name).ToList(); }   // a blocked one is off for this run (#66)
 

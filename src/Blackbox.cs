@@ -337,7 +337,7 @@ namespace KingmakerCoop
                 case MsgType.Snapshot: return "Snapshot " + m.Area + " " + m.Units.Count + " units" + (m.HasClock ? " t=" + F(m.HostTime) : "");
                 case MsgType.SnapDelta: return "SnapDelta " + m.Area + " #" + m.Seq + " on #" + m.BaseSeq + " " + (m.Delta != null ? m.Delta.Units.Count + " changed, " + m.Delta.Removed.Count + " gone" : "") + " t=" + F(m.HostTime);   // #26
                 case MsgType.SaveBegin: return "SaveBegin " + m.Text + " " + m.Size + " bytes" + (m.AutoLoad ? " autoload" : "");
-                case MsgType.SaveChunk: return "SaveChunk " + (m.Bytes != null ? m.Bytes.Length : 0) + " bytes";
+                case MsgType.SaveChunk: return "SaveChunk " + m.PieceLength + " bytes";
                 case MsgType.SaveEnd: return "SaveEnd";
                 case MsgType.Inventory: return "Inventory gold " + m.Inventory.Gold + " xp " + m.Inventory.Xp + " kinds " + m.Inventory.Items.Count;
                 case MsgType.LootTake: return "LootTake gold " + m.Inventory.Gold + " " + string.Join(",", m.Inventory.Items.Select(kv => kv.Key + "x" + kv.Value).Take(maxValues).ToArray());

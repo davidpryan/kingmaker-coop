@@ -171,6 +171,9 @@ namespace KingmakerCoop
             {
                 if (!InGame) return "fail: not in a game";
                 if (session == null || session.Mode != SessionMode.Client) return "fail: gameover-try is for a joined copy (on the host it ends the game)";
+                // run C: the objective's fail (a doom counter) had ended the host's game; then the action rightly runs here
+                // too (Questclock.GameOverActionRefusal), and the check means nothing: say so instead of ending this game.
+                if (Activity.IsGameOver(session.HostActivity ?? "")) return "skip: the host's game is over (" + session.HostActivity + "), so a game-over action is not refused here; not run";
                 int before = GameOverActionsRefused;
                 var action = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Designers.EventConditionActionSystem.Actions.GameOver>();
                 action.RunAction();
