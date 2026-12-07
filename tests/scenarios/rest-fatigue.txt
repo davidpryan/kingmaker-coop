@@ -1,0 +1,34 @@
+# Scenario: rest-fatigue - risk list section 11: a fatigued character rests; both copies must agree on the weariness (stacks and
+#   fatigue hours per member) and on the rest of the state after the camp. Fatigue is the host's: a joined copy that rolled its
+#   own would drift (the state hash includes UnitPartWeariness.LastStackTime).
+# features: campnote
+# Shortcuts: "fatigue-set <member> <hours> [stacks]" (host, src/Game/GameBridge.Botrest.cs) writes UnitPartWeariness.FatigueHours
+#   and WearinessStacks (GUESSED: both settable; the step says if not); "rest-state" shows "weary Name:stacks:hours,...".
+# Needs: the early save is enough (both copies joined; a party of two or more).
+# Not part of "all": it changes fatigue on the host and spends a night.
+# Never run in the game (written 2026-12-07). If the weariness part is missing on the party ("skip:"), the later checks only prove
+#   that both copies show none.
+# Passing: every step PASS or SKIP. "expect-same weary" PASSES before and after the camp; the host's weary shows the member
+#   with hours before the camp and (for a complete rest) none after, or whatever the game decides, the same on both copies.
+retry 300 H camp-area
+retry 120 C expect-with-host
+expect-instep 120
+H pick member 1
+H fatigue-set {member} 12 1
+wait 3
+expect-instep 120
+H rest-state
+C rest-state
+expect-same weary
+H camp-start
+retry 60 H camp-go 8
+wait 3
+retry 300 H camp-jobs over
+always H camp-end
+retry 120 C camp-note expect host camping no
+expect-instep 120
+H rest-state
+C rest-state
+expect-same weary
+expect-same day
+always H fatigue-set {member} 0 0

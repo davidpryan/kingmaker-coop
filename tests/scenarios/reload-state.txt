@@ -1,0 +1,28 @@
+# Scenario: reload-state (risks #19: save and load state that differs per copy; enemy modifiers applied again on load, item
+#   enchantment parameters not saved, effects that "may not clear") - state the game may not store survives the host's save and
+#   the joined copy's load of it: a negative level on the host's character are compared on both copies before the
+#   handoff and after the joined copy loaded the host's save.
+# shortcuts: negl-apply (Botchange), combat-print, handoff.
+# features: combatcheck
+#   (A buff would be a second state worth carrying; the guid of a harmless one was not read: add it with "H buff" when known.)
+# Changes nothing for good: the negative level is cleared and the buff runs out or is cleaned up at the end.
+# Needs: any save out of combat in the normal mode, a party of two or more, both bots running.
+# Passing: every step PASS; "expect-same negl" holds before the handoff and after the load. A difference
+#   after the load is the finding: it names state the save did not carry (read both combat-print lines).
+H pick who 0|any owned H
+H protect all
+H unpause
+H negl-apply {who} 1
+wait 4
+H combat-print {who}
+C combat-print {who}
+expect-same negl
+H handoff
+retry 120 C combat-print {who}
+wait 10
+H combat-print {who}
+C combat-print {who}
+expect-same negl
+expect-instep 30
+always H negl-clear {who}
+always H cleanup

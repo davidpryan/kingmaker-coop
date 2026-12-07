@@ -1,0 +1,44 @@
+# Scenario: camp-meal - risk list section 3 (docs/risks/wiki-systems.md): the host's camp has a hunter and a cook, rests 8 hours,
+#   and both copies end with the same rations, the same meal buffs (with their time left), the same weariness and the same day.
+#   camp-jobs and ch2-camp-rest only compared the jobs and the spell slots; no scenario named cooking or hunting.
+# features: campnote
+# Shortcuts: "camp-area", "camp-start", "camp-go 8" and "camp-end" (see camp-jobs); new (src/Game/GameBridge.Botrest.cs): "camp-role
+#   hunter|cook <member>" (the camp screen's job buttons, host only) and "rest-state" (rations, day, hour, weather, meal buffs,
+#   weariness, load: a line of words for expect-same).
+# Needs: the early save is enough (both copies joined; a party of two or more). Rations: the scenario gives the host 6
+#   ("give ration 6": the first item blueprint whose name has "ration"; the step says if the data has none).
+# Not part of "all": the camp window opens and the night passes on the host (rations spent, clock +8 h, meal buffs).
+# Never run in the game (written 2026-12-07 against the fake game). The meal buffs' real names are GUESSED in
+#   Botrest.IsMealBuff: if "meals" says none on both copies after the night, read the host's log ("Bot rest-state") for the buff
+#   names on the party and fix the name parts; a hunting fail by 5 or more ends the camp in an attack (then run camp-watch).
+# Passing: every step PASS. After the camp "expect-same rations", "meals", "weary" and "day" PASS (same words on both copies);
+#   the host's rations after the night are lower than before (read in the result); the camp-jobs line names the hunter and the cook.
+retry 300 H camp-area
+retry 120 C expect-with-host
+expect-instep 120
+H pick member 1
+H assign {member} C
+wait 2
+H give ration 6
+H rest-state
+C rest-state
+H camp-start
+retry 60 H camp-role hunter {member}
+retry 60 H camp-role cook {member}
+H camp-jobs
+retry 60 H camp-go 8
+wait 3
+retry 300 H camp-jobs over
+always H camp-end
+retry 120 C camp-note expect host camping no
+expect-instep 120
+H rest-state
+C rest-state
+expect-same rations
+expect-same meals
+expect-same weary
+expect-same day
+H camp-jobs
+C camp-jobs
+expect-same jobs
+always H assign {member} {member.owner}
