@@ -3,6 +3,16 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — save pieces are read in place on receive (frame cost, run C `session.messages`)
+
+`Protocol.Decode` copied each 256 KB SaveChunk piece out of the packet (`ReadBytes`) before the file write. Now
+`Session` uses `Protocol.DecodeSaveChunkView` for that type: `Message.Bytes` is the packet, the piece is
+`Bytes[BytesOffset, BytesOffset + BytesCount)` (`PieceLength`); `Decode` and every other reader are unchanged
+(`BytesCount` -1 = the whole array). It refuses what Decode refuses. Saves one 256 KB array per chunk (about 100 chunks
+a minute during a transfer); with the TCP buffer reuse in #558 the receive of a chunk is down from four or five
+save-sized arrays to two (the transport's `ToArray` stays). New checks in `LifeTest`. Ran: whole suite, see the PR.
+Not run in the game.
+
 ## 2026-12-07 — state hash off by default (owner's choice), every 5 minutes when on
 
 Run C (every opt-in really on): `bridge.statehash` was the top line on both copies, 4-17 ms/frame, worst frames 1.2-3.9 s.

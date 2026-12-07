@@ -1710,7 +1710,7 @@ namespace KingmakerCoop
                     Framecost.Received(e.Data);   // thread "framecost": bytes per message type
                     bool snapMsg = Mode == SessionMode.Client && e.Data.Length > 0 && (e.Data[0] == (byte)MsgType.Snapshot || e.Data[0] == (byte)MsgType.SnapDelta);
                     long decodeAt = snapMsg ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-                    var m = Protocol.Decode(e.Data);   // malformed bytes still end the connection (the catch in Update)
+                    var m = e.Data.Length > 0 && e.Data[0] == (byte)MsgType.SaveChunk ? Protocol.DecodeSaveChunkView(e.Data) : Protocol.Decode(e.Data);   // malformed bytes still end the connection (the catch in Update); a save piece is not copied
                     if (snapMsg) SnapshotDecodeTicks += System.Diagnostics.Stopwatch.GetTimestamp() - decodeAt;   // #26: the joined copy's cost per snapshot
                     _handledType = (byte)m.Type; _handledTopic = m.Type == MsgType.Game || m.Type == MsgType.Bot ? m.Text : null;   // #435
                     if ((m.Type == MsgType.Snapshot || m.Type == MsgType.SnapDelta) && Mode == SessionMode.Client) NoteSnapshotReceived(e.Data.Length, m);   // crowd-report (a delta's unit count is set once it is rebuilt)
@@ -2202,10 +2202,11 @@ namespace KingmakerCoop
 
                 case MsgType.SaveChunk:
                     if (_incomingSave == null || m.Bytes == null) break;
-                    if (_incomingBytes + m.Bytes.Length > _incomingSize) { DropIncomingSave(); SaveNotice = "Save transfer was corrupt; ask the host to send it again."; break; }
-                    try { _incomingSave.Write(m.Bytes, 0, m.Bytes.Length); }
+                    int piece = m.PieceLength;
+                    if (_incomingBytes + piece > _incomingSize) { DropIncomingSave(); SaveNotice = "Save transfer was corrupt; ask the host to send it again."; break; }
+                    try { _incomingSave.Write(m.Bytes, m.BytesCount >= 0 ? m.BytesOffset : 0, piece); }
                     catch (Exception ex) { SaveStoreFailed(ex); break; }
-                    _incomingBytes += m.Bytes.Length;
+                    _incomingBytes += piece;
                     int percent = (int)(_incomingBytes * 100 / _incomingSize);
                     if (percent != _incomingPercent) { _incomingPercent = percent; SaveNotice = "Receiving the host's save... " + percent + "%"; }
                     break;
