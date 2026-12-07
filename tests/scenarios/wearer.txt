@@ -1,0 +1,31 @@
+# Scenario: wearer (#382, switch "wearer", both copies) - one item, one wearer: the host decides who keeps it.
+# features: wearer, gearowner
+# Needs: any save in an area, out of combat; both copies joined; the host has a character it can give away (not the main
+#   one) and another of its own; the characters have an empty slot that takes a ring. "give-ring" puts ONE ring (the
+#   cheapest ring blueprint of the game's data) into the shared inventory on the host; the belongings copy brings it to
+#   the joined copy. Then "H wear-same {hosts}" and "C wear-same {mine}" put that one ring on two characters at once.
+# Passing: every step PASS. After a few seconds exactly one character wears the ring on the host ("ring-wearers 1"), the
+#   joined copy agrees, the later equip was taken off again (a line shows on the player who lost it) and the state check
+#   matches (expect-instep). Not a pass: two wearers on the host. The ring stays in the shared inventory (nothing removes it).
+H pick mine any owned H not-main
+H assign {mine} C
+H pick hosts any owned H not-main
+wait 3
+expect-instep 30
+H feature wearer on
+C feature wearer on
+H give-ring
+wait 8
+expect-instep 30
+H wear-same {hosts}
+C wear-same {mine}
+wait 10
+retry 20 H ring-wearers 1
+retry 20 C ring-wearers 1
+expect-instep 40
+always H unwear-same {hosts}
+always H unwear-same {mine}
+always C unwear-same {hosts}
+always C unwear-same {mine}
+always H assign {mine} {mine.owner}
+always H cleanup

@@ -1,0 +1,38 @@
+# Scenario: stophold (#377, switch "stophold", both copies) - the Stop and Hold keys act on a character on every copy.
+# features: stophold
+# Needs: any save where the party stands in an area in the normal mode, out of combat, with two party members the
+#   host can give away and one more or the same two (the main character is passed over). Both copies joined.
+# Bot actions (src/Game/GameBridge.Botswitches.cs): "stop <unit>" / "hold <unit>" select only that character on THIS
+#   copy and call SelectionManagerBase.Stop() / .Hold(), as the key and the menu-bar button do; "hold-is <unit> on|off"
+#   reads the character's hold state.
+# Passing: every step PASS. A hold on the host's own character reaches the joined copy (hold state on there too) and a
+#   stop clears it on both; the same for the joined player's own character, which the host learns of; a hold the joined
+#   copy asks for on the host's character is refused (the character stays unheld on both copies).
+H pick mine any owned H not-main
+H assign {mine} C
+H pick hosts any owned H not-main
+wait 3
+expect-instep 30
+H feature stophold on
+C feature stophold on
+H hold {hosts}
+H hold-is {hosts} on
+retry 10 C hold-is {hosts} on
+H stop {hosts}
+H hold-is {hosts} off
+retry 10 C hold-is {hosts} off
+C hold {mine}
+C hold-is {mine} on
+retry 10 H hold-is {mine} on
+C stop {mine}
+C hold-is {mine} off
+retry 10 H hold-is {mine} off
+C hold {hosts}
+wait 3
+C hold-is {hosts} off
+H hold-is {hosts} off
+expect-instep 20
+always H stop {hosts}
+always C stop {mine}
+always H assign {mine} {mine.owner}
+always H cleanup

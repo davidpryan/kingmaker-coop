@@ -4543,6 +4543,7 @@ namespace KingmakerCoop
         void AckRequest(int playerId, Dictionary<string, string> values)
         {
             if (Mode != SessionMode.Host || values == null || !values.ContainsKey(Hostask.KeyField) || !values.ContainsKey(Hostask.ReqField)) return;
+            if (BotMuteAcks) return;   // test bot: a host that never answers
             var ack = Hostask.MakeAnswer(values, null);
             ack[Partyask.ForField] = playerId.ToString(System.Globalization.CultureInfo.InvariantCulture);
             SendGameTo(playerId, Hostask.AckTopic, ack);
@@ -6605,6 +6606,7 @@ namespace KingmakerCoop
                 if (_departed.TryGetValue(kept, out before)) units = units.Union(before).ToList();   // #21: those remembered but not in the party now
                 if (_sharedIdentities.Contains(kept)) told = false;
                 else if (_departed.ContainsKey(kept) || _departed.Count < MaxRemembered) _departed[kept] = units;
+                if (BotForgetOnLeave) { BotForgetOnLeave = false; ForgetSessionMemory(); }   // test bot (partymemory): only the file remembers them now
             }
             PlayerInfo heir = identity != null && everHeard ? SameCopyBackAlready(identity, lastHeard) : null;
             _awaitingReady.Remove(gone.Id);   // do not hold the next save for someone who is not there
@@ -7120,6 +7122,49 @@ namespace KingmakerCoop
             _departed.Remove(identity);
             _game.Log("Co-op: two players without a Steam account have the same name (" + player.Name + "); who controls whom is not remembered for them (give one another name)");
         }
+
+        /// <summary>
+        /// Test bot "memory-reset" (host, switch "partymemory"): what stopping hosting and hosting again does to the
+        /// session's memory of who controls whom: the in-session list of players who left is forgotten and the campaign's
+        /// file is read again at the next tick, so a player who comes back is given their characters back from the file alone.
+        /// </summary>
+        public string BotMemoryReset()
+        {
+            if (Mode != SessionMode.Host) return "skip: only the host keeps who controls whom";
+            if (!FeatureSwitches.On(FeatureSwitches.PartyMemory)) return "fail: switch partymemory is off on this copy";
+            if (PartyMemoryFolder == null || CampaignId == null) return "skip: this copy has no folder for who controls whom";
+            int forgotten = _departed.Count;
+            ForgetSessionMemory();
+            return "ok: forgot " + forgotten + " remembered player(s) held in this session; the campaign's file is read again within " + PartyMemorySeconds + " s";
+        }
+
+        void ForgetSessionMemory() { _departed.Clear(); _memoryCampaign = null; _memoryText = null; _memoryCheckAt = 0; }
+
+        /// <summary>Test bot "memory-reset-on-leave" (host): the next player to leave is forgotten by the session at once, so their characters can only come back from the campaign's file.</summary>
+        public bool BotForgetOnLeave;
+
+        /// <summary>Test bot "memory-file [n]" (host): the campaign's who-controls-whom file names at least n (default 1) characters for joined players.</summary>
+        public string BotMemoryFile(int least)
+        {
+            if (Mode != SessionMode.Host) return "skip: only the host keeps who controls whom";
+            string campaign;
+            Dictionary<string, List<string>> mem = StoredMemory(out campaign);
+            if (mem == null) return "fail: no who-controls-whom file for this campaign yet (switch partymemory " + (FeatureSwitches.On(FeatureSwitches.PartyMemory) ? "on" : "off") + ")";
+            int units = mem.Where(kv => kv.Key != OwnMemoryKey()).Sum(kv => kv.Value.Count);
+            return (units >= least ? "ok: " : "fail: wanted at least " + least + ", ") + "the file names " + units + " character(s) for " + mem.Count(kv => kv.Key != OwnMemoryKey()) + " joined player(s)";
+        }
+
+        /// <summary>Test bot "owner-is &lt;unit&gt; H|C": whether the party member is controlled by the host (H) or by a joined player (C).</summary>
+        public string BotOwnerIs(PartySlot slot, string who)
+        {
+            if (slot == null) return "fail: no such party member";
+            int owner = OwnerOf(slot.UnitId);
+            bool host = owner == HostId;
+            return (who == "H" ? host : !host) ? "ok: " + slot.Name + " is controlled by " + PlayerName(owner) : "fail: " + slot.Name + " is controlled by " + PlayerName(owner) + ", not " + (who == "H" ? "the host" : "a joined player");
+        }
+
+        /// <summary>Test bot "ack-mute on|off" (host): the host does not send req.ack ("handled") for the requests it takes, as a host that never answers.</summary>
+        public bool BotMuteAcks;
 
         void ForgetOtherCampaign()
         {
