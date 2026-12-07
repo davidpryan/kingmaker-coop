@@ -76,3 +76,8 @@ Item 2 (text built only when the rate-limited note is written), item 4 (base slo
 Item 3 left out on purpose: `ConfuseSkipTick` passes `ConfuseHas(unit)` as an argument so that the mutation twin
 `confusewire_skip_switch_off` (skip even with the switch off) is killed by a test; testing the switch first would make
 that twin equivalent.
+
+## Not looked at
+
+`session.messages` receive path (Transport/P2PTransport reassembly, `Decode` copies, Blackbox per-message cost),
+`StateHash.cs`, per-frame `GameTrackTick` allocation.
