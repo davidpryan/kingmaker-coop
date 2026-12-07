@@ -280,7 +280,12 @@ namespace KingmakerCoop
                     if (!_groupScreenOpen || screen == null) return "fail: no party screen open here";
                     if (w.Length < 3) return "fail: party-screen toggle <member>";
                     UnitEntityData unit = BotUnit(w[2]);
-                    if (unit == null) return "fail: no party member " + w[2];
+                    // Run B on 0.9.4: the game refused every confirm that took a member out of a party of three, so
+                    // party-ask brings a reserve member in instead; BotUnit knows only the controllable characters.
+                    if (unit == null)
+                        foreach (var r in Game.Instance.Player.RemoteCompanions)
+                            if (r.Value != null && string.Equals(r.Value.CharacterName, w[2], StringComparison.OrdinalIgnoreCase)) { unit = r.Value; break; }
+                    if (unit == null) return "fail: no party or reserve member " + w[2];
                     screen.SwitchCharacter(unit);   // UnitReference from UnitEntityData (implicit)
                     return "ok: " + unit.CharacterName + " switched between party and reserve on this copy's screen (not confirmed yet: 'party-screen go')";
                 }
