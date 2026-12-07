@@ -3,6 +3,19 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — run C: player 2's game-over screen stays; quest-deadline no longer ends the host's game
+
+party-wipe (run C on 7a1b94e): the joined copy showed the host's game over ("game over shown here 2 time(s)") but was
+in mode Default 46 s later. Cause: the older fallback in `GameBridge.Tick` asks a copy on its own game-over screen for
+the host's save once a minute, so it loaded the host's save at once and left the screen it had just shown, and then
+showed it again. Now `Showgameover.AskHostSave` (game-free, tested) asks only while the host plays on; while the host's
+game is over too, the copy waits for the host to load a save (as #532 says).
+quest-deadline: "objective-start any" took `05_DoomCounter_long` (CursedKing), a doom counter; its fail most likely
+ended the host's game (the client asked for a save for "gameover" twice), so `C gameover-try` was rightly not refused
+and ended player 2's game. `Questclock.PickToStart` now takes a doom counter only when nothing else fits, and
+`gameover-try` answers "skip:" (without running) while the host's game is over. Also: the stub build lacked
+`ShowGameOverTick` (an `#else` was missing). Fake game only.
+
 ## 2026-12-07 — three small sync holes: item enchantments (#546), journal redraw (#547), companion influence report (#548)
 
 Each its own commit, rule in a game-free file with tests, thin game part, opt-in switch, scenario. **None of it ran in the game, and the
