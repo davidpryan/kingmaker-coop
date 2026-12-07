@@ -1,0 +1,134 @@
+run scenarios-20261207-202616 finished: 77 passed, 16 failed, 18 skipped | host 0.9.5 (protocol 17); client 0.9.5 (protocol 17)
+SCENARIO summon-owner: 13 passed, 12 failed
+SCENARIO solo-backup: 10 passed, 1 failed
+SCENARIO owner-table: 6 passed, 0 failed, 18 skipped (switch summonowner is off here)
+SCENARIO dialog-check-decide: 34 passed, 2 failed
+SCENARIO item-enchant: 14 passed, 1 failed
+SCENARIOTIME summon-owner: 125 s
+SCENARIOTIME solo-backup: 320 s
+SCENARIOTIME owner-table: 49 s
+SCENARIOTIME dialog-check-decide: 86 s
+SCENARIOTIME item-enchant: 53 s
+PASS step 3 [summon-owner:0]: H feature summonowner on -> ok: feature summonowner was already on
+PASS step 4 [summon-owner:1]: C feature summonowner on -> ok: feature summonowner was already on
+PASS step 5 [summon-owner:2]: H pick caster 0|any -> ok: {caster} = 0 (este, controlled by Pef486276, H)
+PASS step 6 [summon-owner:3]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 8 [summon-owner:5]: H protect all -> ok: CheatImmortalityBuff put on 0 of 3 party member(s); protected 3 (este, Linzi, Tartuccio)
+PASS step 9 [summon-owner:6]: H unpause -> ok: unpaused
+PASS step 11 [summon-owner:8]: H summon-make 0 enemy -> ok: este summoned FirstKobold id 637a9bcd-117f-4696-9089-0cb08f7fa576, controllable no, summoner seen by the mod NO; the joined copy makes it from the host's message
+PASS step 13 [summon-owner:10]: H unpause -> ok: unpaused
+FAIL step 15 [summon-owner:12]: retry 20 H summon-check 0 -> fail: este has no controllable summon on this copy (try 10)
+FAIL step 16 [summon-owner:13]: retry 20 C summon-check {caster} -> fail: este has no controllable summon on this copy (try 10)
+FAIL step 17 [summon-owner:14]: retry 20 H summon-check 0 owner player -> fail: este has no controllable summon on this copy (try 10)
+FAIL step 18 [summon-owner:15]: retry 20 C summon-check {caster} owner mine -> fail: este has no controllable summon on this copy (try 10)
+FAIL step 19 [summon-owner:16]: H summon-check 0 mark -> fail: este has no controllable summon on this copy
+FAIL step 20 [summon-owner:17]: C summon-check {caster} mark -> fail: este has no controllable summon on this copy
+FAIL step 21 [summon-owner:18]: C summon-move {caster} 4 0 -> fail: este has no controllable summon on this copy
+FAIL step 23 [summon-owner:20]: C summon-last-order {caster} expect run and sent -> fail: este has no controllable summon on this copy
+FAIL step 25 [summon-owner:22]: retry 10 C summon-check {caster} moved 1.5 -> fail: este has no controllable summon on this copy (try 5)
+FAIL step 26 [summon-owner:23]: retry 10 H summon-check 0 moved 1.5 -> fail: este has no controllable summon on this copy (try 5)
+FAIL step 27 [summon-owner:24]: H summon-move 0 0 4 -> fail: este has no controllable summon on this copy
+FAIL step 29 [summon-owner:26]: H summon-last-order 0 expect belongs to -> fail: este has no controllable summon on this copy
+PASS step 31 [summon-owner:28]: expect-instep 30 -> ok State check: in step with the host (58 values)
+PASS step 32 [summon-owner:29]: H assign 0 H -> ok: este now belongs to Pef486276
+PASS step 33 [summon-owner:30]: H feature summonowner off -> ok: feature summonowner switched off
+PASS step 34 [summon-owner:31]: always C feature summonowner off -> ok: feature summonowner switched off
+PASS step 35 [summon-owner:32]: H cleanup -> ok: killed 1 (Kobold Sentinel); no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 2.1 s for the deaths to be applied and sent
+PASS step 40 [solo-backup:0]: H pick mine 0 -> ok: {mine} = 0 (este, controlled by Pef486276, H)
+PASS step 41 [solo-backup:1]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 43 [solo-backup:3]: expect-instep 30 -> ok State check: in step with the host (58 values)
+PASS step 44 [solo-backup:4]: C solo-mark -> ok: solo backups so far 0
+PASS step 45 [solo-backup:5]: C solo-gap 30 -> ok: the first reconnect after a lost host waits 30 s
+PASS step 46 [solo-backup:6]: C soak-drop -> ok: left and rejoined
+PASS step 48 [solo-backup:8]: retry 60 C expect-with-host -> ok: arrival saves sent 0, follows asked 0, follows made here 0, non-party orders kept from players elsewhere 0, in ThornRiverCamp, the host in ThornRiverCamp, line: ''
+PASS step 49 [solo-backup:9]: H handoff -> ok: save requested
+PASS step 51 [solo-backup:11]: retry 90 C solo-report -> ok: solo backup made before the host's save: Manual_349_Coop_solo_backup_2.zks (You played on alone after the host dropped. Before the host's save replaced that progress your copy saved it as Manual_349_Coop_solo_backup_2.zks (named 'Coop solo backup' in the game's save list, Load Game; the newest 3 are kept); load it to continue from there.)
+FAIL step 53 [solo-backup:13]: expect-instep 90 -> no answer from the client in time
+PASS step 54 [solo-backup:14]: H assign 0 H -> ok: este now belongs to Pef486276
+PASS step 59 [owner-table:0]: H pick mine 0 -> ok: {mine} = 0 (este, controlled by Pef486276, H)
+PASS step 60 [owner-table:1]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 62 [owner-table:3]: H owners 0 -> ok: owners=1 summons=1 grants=0 version=9 evicted=0 digest=71029515 party: baf09ac1 unit=18455adb-4b38-4be1-b5ae-95d1464a47b1 owner=2 authority=2 parent=- epoch=8
+PASS step 63 [owner-table:4]: C owners {mine} -> ok: owners=4 summons=0 grants=0 version=62 evicted=0 digest=a7eaf817 party: baf09ac1 unit=18455adb-4b38-4be1-b5ae-95d1464a47b1 owner=2 authority=2 parent=- epoch=17
+PASS step 64 [owner-table:5]: expect-same party -> host 'baf09ac1', client 'baf09ac1'
+SKIP step 65 [owner-table:6]: H owners-summon 0 wolf -> skip: switch summonowner is off here
+SKIP step 66 [owner-table:7]: C owners-summon 0 wolf -> not run: switch summonowner is off here
+SKIP step 67 [owner-table:8]: C owners-expect 0 mine -> not run: switch summonowner is off here
+SKIP step 68 [owner-table:9]: C owners-expect wolf mine -> not run: switch summonowner is off here
+SKIP step 69 [owner-table:10]: C owners-expect wolf-pup mine -> not run: switch summonowner is off here
+SKIP step 70 [owner-table:11]: H owners-expect wolf player -> not run: switch summonowner is off here
+SKIP step 71 [owner-table:12]: H owners-expect wolf-pup player -> not run: switch summonowner is off here
+SKIP step 72 [owner-table:13]: C rejoin 5 -> not run: switch summonowner is off here
+SKIP step 74 [owner-table:15]: expect-instep 45 -> not run: switch summonowner is off here
+SKIP step 75 [owner-table:16]: H owners 0 -> not run: switch summonowner is off here
+SKIP step 76 [owner-table:17]: C owners 0 -> not run: switch summonowner is off here
+SKIP step 77 [owner-table:18]: expect-same party -> not run: switch summonowner is off here
+SKIP step 78 [owner-table:19]: C owners-summon 0 wolf -> not run: switch summonowner is off here
+SKIP step 79 [owner-table:20]: H owners-summon 0 wolf -> not run: switch summonowner is off here
+SKIP step 80 [owner-table:21]: C owners-expect 0 mine -> not run: switch summonowner is off here
+SKIP step 81 [owner-table:22]: C owners-expect wolf-pup mine -> not run: switch summonowner is off here
+SKIP step 82 [owner-table:23]: C move 0 2 0 -> not run: switch summonowner is off here
+SKIP step 84 [owner-table:25]: expect-instep 20 -> not run: switch summonowner is off here
+PASS step 85 [owner-table:26]: H assign 0 H -> ok: este now belongs to Pef486276
+PASS step 90 [dialog-check-decide:0]: H backup-save dlgdecide -> ok: writing the save 'Coop backup dlgdecide' on the host (in the game's load list under that name). To go back: H backup-load dlgdecide  (or load it from the game's menu on the host and host again)
+PASS step 92 [dialog-check-decide:2]: H feature dlgdecide on -> ok: feature dlgdecide was already on
+PASS step 93 [dialog-check-decide:3]: C feature dlgdecide on -> ok: feature dlgdecide was already on
+PASS step 94 [dialog-check-decide:4]: H pick mine 0 -> ok: {mine} = 0 (este, controlled by Pef486276, H)
+PASS step 95 [dialog-check-decide:5]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 96 [dialog-check-decide:6]: H pick hosts 1|any owned H -> ok: {hosts} = 1 (Linzi, controlled by Pef486276, H)
+PASS step 98 [dialog-check-decide:8]: H spawn-first any check-talker near 0 dist 5 neutral -> ok: spawned Akiros id 957824e6-ec96-4b4a-b6d4-907e2323e094 enemy=no hp 74/74 cr 3 vendor-stock=0 loot=4 stack(s), 1.2 m from este; clients were told (the game adds it to the area on its next unpaused tick); spawn-first took Akiros for 'any', conversation Dialogue_Akiros (NOT plain: 44 node(s), Conditional x1, GainExp x3, GiveObjective x3, PlayCutscene x2, RomanceIncrease x4, ShowBark x5, StartCombat x5, SummonPoolUnits x10, UnlockFlag x5, alignment shift, skill checks 4) among 94 check-talker unit blueprint(s): Akiros, AlphaTreant, AngryMob_BridgeWoman, AngryMob_PeasantInDoubt, CandlemereTowerPriest, DesertedCampsite_AdventurerNPC, DunswardOutdoor_CR12_CyclopGreat01, DunswardOutdoor_CR12_CyclopGreat02, EkunCompanionLevel1, EkunCompanionLevel10, EkunCompanionLevel11, EkunCompanionLevel2, ... and 82 more
+PASS step 100 [dialog-check-decide:10]: C ids-expect-same 1 -> ok: 2 host summon(s) made with the host's id, 0 with their own (wanted at least 1)
+PASS step 101 [dialog-check-decide:11]: H need talker 1 -> ok: Akiros Insmort at 21 m has a conversation to offer
+PASS step 102 [dialog-check-decide:12]: H people -> ok: Akiros Insmort 1m DialogOnClick
+PASS step 103 [dialog-check-decide:13]: H talk 1 now -> ok: started Akiros Insmort's conversation directly (DialogOnClick)
+PASS step 105 [dialog-check-decide:15]: H dialog-state -> ok: in 'Dialogue_Akiros' at cue Cue_0015 with 4 answer(s), checks sent 0 forced 0, in combat False, trading False
+PASS step 106 [dialog-check-decide:16]: C dialog-state -> ok: in 'Dialogue_Akiros' at cue Cue_0015 with 4 answer(s), checks sent 0 forced 0, in combat False, trading False
+PASS step 107 [dialog-check-decide:17]: expect-same cue -> host 'Cue_0015', client 'Cue_0015'
+PASS step 108 [dialog-check-decide:18]: H answer seek check if-open -> ok: chose 'Answer_0022' (4 offered) in 'Dialogue_Akiros'
+PASS step 110 [dialog-check-decide:20]: H answer check if-open -> ok: chose 'DefaultContinue' (1 offered) in 'Dialogue_Akiros'
+PASS step 112 [dialog-check-decide:22]: H dialog-state -> ok: in 'Dialogue_Akiros' at cue Cue_0049 with 1 answer(s), checks sent 1 forced 0, in combat False, trading False
+PASS step 113 [dialog-check-decide:23]: C dialog-state -> ok: in 'Dialogue_Akiros' at cue Cue_0049 with 1 answer(s), checks sent 0 forced 1, in combat False, trading False
+PASS step 114 [dialog-check-decide:24]: expect-same cue -> host 'Cue_0049', client 'Cue_0049'
+PASS step 115 [dialog-check-decide:25]: C answer 0 if-open -> ok: chose 'DefaultExit' (1 offered) in 'Dialogue_Akiros'
+PASS step 117 [dialog-check-decide:27]: H dialog-state -> ok: no conversation (mode Default, mirrored 0, out of step 0, checks sent 1 forced 0, in combat False, trading False)
+PASS step 118 [dialog-check-decide:28]: C dialog-state -> ok: no conversation (mode Default, mirrored 1, out of step 0, checks sent 0 forced 1, in combat False, trading False)
+FAIL step 119 [dialog-check-decide:29]: expect-same mode -> host '(no 'mode')', client '(no 'mode')'
+PASS step 120 [dialog-check-decide:30]: H end-dialog -> ok: no conversation was open
+PASS step 122 [dialog-check-decide:32]: C dialog-state -> ok: no conversation (mode Default, mirrored 1, out of step 0, checks sent 0 forced 1, in combat False, trading False)
+FAIL step 123 [dialog-check-decide:33]: expect-instep 20 -> differs State check: 12 of 58 values differ - story.levels: host=11 here=10; story.party: host=05bab901 here=2ba2a37e; story.roster: host=90defde5 here=29c1c5b0; party.FirstKobold.dead: host=True here=(none); party.FirstKobold.level: host=1 here=(none); party.FirstKobold.xp: host=69 here=(none); party.FirstKobold.pos: host=dead here=(none); party.FirstKobold.damage: host=dead here=(none); party.FirstKobold.door: host=no here=(none); party.FirstKobold.abil: host=none here=(none); party.FirstKobold.buffs: host=dead here=(none); party.FirstKobold.equip: host=0=StandardShortsword,8=PaddedStandard here=(none)
+PASS step 124 [dialog-check-decide:34]: H decisions dlgcheck -> ok: host epoch 7, next seq 1, pending 0; dlgcheck: sent 1 skipped 0 refused 0 received 0 used 0 held 0 own 0 timedOut 0 lateSame 0 lateDiffers 0 lateUnseen 0 early 0 expired 0 evicted 0 stale 0 dup 0 gaps 0 hostSkipped 0 unforced 0 rebased 0 driftSeen 0 unsynced 0
+PASS step 125 [dialog-check-decide:35]: C decisions dlgcheck -> ok: joined epoch 7, waiting 0; dlgcheck: sent 0 skipped 0 refused 0 received 1 used 1 held 0 own 0 timedOut 0 lateSame 0 lateDiffers 0 lateUnseen 0 early 1 expired 0 evicted 0 stale 0 dup 0 gaps 0 hostSkipped 0 unforced 0 rebased 0 driftSeen 0 unsynced 0
+PASS step 126 [dialog-check-decide:36]: H assign 0 H -> ok: este now belongs to Pef486276
+PASS step 127 [dialog-check-decide:37]: H feature dlgdecide off -> ok: feature dlgdecide switched off
+PASS step 128 [dialog-check-decide:38]: always C feature dlgdecide off -> ok: feature dlgdecide switched off
+PASS step 129 [dialog-check-decide:39]: H end-dialog -> ok: no conversation was open
+PASS step 130 [dialog-check-decide:40]: H close-trade -> ok: nothing to close (no vendor window, not trading); mode Default
+PASS step 131 [dialog-check-decide:41]: always C close-trade -> ok: nothing to close (no vendor window, not trading); mode Default
+PASS step 132 [dialog-check-decide:42]: H cleanup -> ok: killed 1 (Akiros Insmort); no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 2.1 s for the deaths to be applied and sent
+PASS step 133 [dialog-check-decide:43]: H backup-load dlgdecide -> ok: loading the backup Manual_351_Coop_backup_dlgdecide_1.zks; the other players get the host's next co-op save
+PASS step 138 [item-enchant:0]: H backup-save itemenchant -> ok: writing the save 'Coop backup itemenchant' on the host (in the game's load list under that name). To go back: H backup-load itemenchant  (or load it from the game's menu on the host and host again)
+PASS step 139 [item-enchant:1]: H feature itemstate on -> ok: feature itemstate was already on
+PASS step 140 [item-enchant:2]: C feature itemstate on -> ok: feature itemstate was already on
+PASS step 141 [item-enchant:3]: H feature itemenchant on -> ok: feature itemenchant was already on
+PASS step 142 [item-enchant:4]: C feature itemenchant on -> ok: feature itemenchant was already on
+PASS step 143 [item-enchant:5]: H itemstate-enchants Dagger -> ok: StandardDagger=[], StandardDagger=[], StandardDagger=[], StandardDagger=[], StandardDagger=[], StandardDagger=[]
+PASS step 144 [item-enchant:6]: C itemstate-enchants Dagger -> ok: StandardDagger=[], StandardDagger=[], StandardDagger=[], StandardDagger=[], StandardDagger=[], StandardDagger=[]
+PASS step 145 [item-enchant:7]: H itemstate-enchant-add Dagger Sword -> ok: added d8e1ebc1062d8cc42abff78783856b0d to StandardDagger; StandardDagger=[], StandardDagger=[], StandardDagger=[], StandardDagger=[], StandardDagger=[], StandardDagger=[]
+PASS step 147 [item-enchant:9]: retry 20 H itemstate-expect-enchants Dagger 1 -> ok: StandardDagger=[d8e1ebc1062d8cc42abff78783856b0d], StandardDagger=[], StandardDagger=[], StandardDagger=[], StandardDagger=[], StandardDagger=[]; added here 1
+FAIL step 148 [item-enchant:10]: retry 20 C itemstate-expect-enchants Dagger 1 -> no answer from the client in time
+PASS step 149 [item-enchant:11]: retry 20 C itemstate-expect-same -> ok: lists sent 0, applied 1, items changed 1, not placed 0, held 0, enchantments added 1, items.state here 5:e0b6bd2e, host's list 5:e0b6bd2e
+PASS step 150 [item-enchant:12]: H itemstate-stats -> ok: lists sent 35, applied 0, items changed 0, not placed 0, held 0, enchantments added 1, items.state here 5:e0b6bd2e
+PASS step 151 [item-enchant:13]: C itemstate-stats -> ok: lists sent 0, applied 1, items changed 1, not placed 0, held 0, enchantments added 1, items.state here 5:e0b6bd2e, host's list 5:e0b6bd2e
+PASS step 152 [item-enchant:14]: expect-instep 30 -> ok State check: in step with the host (49 values)
+PASS step 153 [item-enchant:15]: H backup-load itemenchant -> ok: loading the backup Manual_353_Coop_backup_itemenchant.zks; the other players get the host's next co-op save
+METRICS run host minutes=13.09 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.08 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.23 rtt_ms=3227
+METRICS run client minutes=13.09 catchup.applied=0.08 catchup.asked=0.08 catchup.fallback=0.00 corr.buffs=0.08 corr.combat=0.00 corr.hp=0.15 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.08 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.story:story.levels+story.party+story.roster=0.23 saveask.total=0.23 saves.loaded=0.46 statecheck.differing=2.83 statecheck.done=7.03 story.repairs.applied=0.08 story.repairs.asked=0.08 story.resyncs=0.23 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.23 storyfix.levels.tried=0.08 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.23 storyfix.party.tried=0.08 storyfix.party.unverified=0.00 storyfix.roster.applied=0.00 storyfix.roster.done=0.00 storyfix.roster.fallback=0.23 storyfix.roster.tried=0.08 storyfix.roster.unverified=0.00 rtt_ms=310
+METRICS scenario:summon-owner host minutes=2.24 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.45 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=5
+METRICS scenario:summon-owner client minutes=2.24 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.45 corr.combat=0.00 corr.hp=0.45 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.45 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=12.05 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=3
+METRICS scenario:solo-backup host minutes=5.43 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.37 rtt_ms=99
+METRICS scenario:solo-backup client minutes=5.43 catchup.applied=0.18 catchup.asked=0.18 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.story:story.levels+story.party+story.roster=0.37 saveask.total=0.37 saves.loaded=0.55 statecheck.differing=2.58 statecheck.done=4.79 story.repairs.applied=0.18 story.repairs.asked=0.18 story.resyncs=0.37 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.37 storyfix.levels.tried=0.18 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.37 storyfix.party.tried=0.18 storyfix.party.unverified=0.00 storyfix.roster.applied=0.00 storyfix.roster.done=0.00 storyfix.roster.fallback=0.37 storyfix.roster.tried=0.18 storyfix.roster.unverified=0.00 rtt_ms=66
+METRICS scenario:owner-table host minutes=0.84 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=1.19 rtt_ms=158
+METRICS scenario:owner-table client minutes=0.84 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.story:story.levels+story.party+story.roster=1.19 saveask.total=1.19 saves.loaded=1.19 statecheck.differing=3.58 statecheck.done=3.58 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=1.19 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=1.19 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=1.19 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 storyfix.roster.applied=0.00 storyfix.roster.done=0.00 storyfix.roster.fallback=1.19 storyfix.roster.tried=0.00 storyfix.roster.unverified=0.00 rtt_ms=46
+METRICS scenario:dialog-check-decide host minutes=2.52 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=48
+METRICS scenario:dialog-check-decide client minutes=2.52 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.40 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.story:story.levels+story.party+story.roster=0.00 saveask.total=0.00 saves.loaded=0.40 statecheck.differing=7.94 statecheck.done=8.73 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 storyfix.roster.applied=0.00 storyfix.roster.done=0.00 storyfix.roster.fallback=0.00 storyfix.roster.tried=0.00 storyfix.roster.unverified=0.00 rtt_ms=53
+METRICS scenario:item-enchant host minutes=2.06 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=3227
+METRICS scenario:item-enchant client minutes=2.06 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.story:story.levels+story.party+story.roster=0.00 saveask.total=0.00 saves.loaded=0.49 statecheck.differing=0.00 statecheck.done=6.80 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 storyfix.roster.applied=0.00 storyfix.roster.done=0.00 storyfix.roster.fallback=0.00 storyfix.roster.tried=0.00 storyfix.roster.unverified=0.00 rtt_ms=310

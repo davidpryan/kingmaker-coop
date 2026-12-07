@@ -1,0 +1,66 @@
+run scenarios-20261207-202616 finished: 77 passed, 16 failed, 18 skipped | host 0.9.5 (protocol 17); client 0.9.5 (protocol 17)
+
+Scenarios (one per run.txt step):
+  FAIL summon-owner: 13 passed, 12 failed
+  FAIL solo-backup: 10 passed, 1 failed
+  ok   owner-table: 6 passed, 0 failed, 18 skipped (switch summonowner is off here)
+  FAIL dialog-check-decide: 34 passed, 2 failed
+  FAIL item-enchant: 14 passed, 1 failed
+
+Failed steps (16):
+  FAIL step 15 [summon-owner:12]: retry 20 H summon-check 0 -> fail: este has no controllable summon on this copy (try 10)
+  FAIL step 16 [summon-owner:13]: retry 20 C summon-check {caster} -> fail: este has no controllable summon on this copy (try 10)
+  FAIL step 17 [summon-owner:14]: retry 20 H summon-check 0 owner player -> fail: este has no controllable summon on this copy (try 10)
+  FAIL step 18 [summon-owner:15]: retry 20 C summon-check {caster} owner mine -> fail: este has no controllable summon on this copy (try 10)
+  FAIL step 19 [summon-owner:16]: H summon-check 0 mark -> fail: este has no controllable summon on this copy
+  FAIL step 20 [summon-owner:17]: C summon-check {caster} mark -> fail: este has no controllable summon on this copy
+  FAIL step 21 [summon-owner:18]: C summon-move {caster} 4 0 -> fail: este has no controllable summon on this copy
+  FAIL step 23 [summon-owner:20]: C summon-last-order {caster} expect run and sent -> fail: este has no controllable summon on this copy
+  FAIL step 25 [summon-owner:22]: retry 10 C summon-check {caster} moved 1.5 -> fail: este has no controllable summon on this copy (try 5)
+  FAIL step 26 [summon-owner:23]: retry 10 H summon-check 0 moved 1.5 -> fail: este has no controllable summon on this copy (try 5)
+  FAIL step 27 [summon-owner:24]: H summon-move 0 0 4 -> fail: este has no controllable summon on this copy
+  FAIL step 29 [summon-owner:26]: H summon-last-order 0 expect belongs to -> fail: este has no controllable summon on this copy
+  FAIL step 53 [solo-backup:13]: expect-instep 90 -> no answer from the client in time
+  FAIL step 119 [dialog-check-decide:29]: expect-same mode -> host '(no 'mode')', client '(no 'mode')'
+  FAIL step 123 [dialog-check-decide:33]: expect-instep 20 -> differs State check: 12 of 58 values differ - story.levels: host=11 here=10; story.party: host=05bab901 here=2ba2a37e; story.roster: host=90defde5 here=29c1c5b0; party.FirstKobold.
+  FAIL step 148 [item-enchant:10]: retry 20 C itemstate-expect-enchants Dagger 1 -> no answer from the client in time
+
+Skipped steps (18), reasons:
+    17 not run: switch summonowner is off here
+     1 skip: switch summonowner is off here
+run scenarios-20261207-203955 finished: 168 passed, 5 failed | host 0.9.5 (protocol 17); client 0.9.5 (protocol 17)
+
+Scenarios (one per run.txt step):
+  ok   buffparams: 24 passed, 0 failed
+  FAIL roundsave: 19 passed, 1 failed
+  ok   confusion: 30 passed, 0 failed
+  FAIL confusion-cast: 39 passed, 4 failed
+  ok   stealth: 32 passed, 0 failed
+  ok   party-ai-p2: 24 passed, 0 failed
+
+Failed steps (5):
+  FAIL step 56 [roundsave:19]: retry 30 C log-seen a per-round saving throw -> fail: no log line with 'a per-round saving throw' since this scenario began (try 15)
+  FAIL step 123 [confusion-cast:17]: retry 30 H ability-buffs 0 cf6c901fb7acc904e85c63b342e9c949 expect on -> fail: este has 0 buff(s) from ConfusionSpell here [alive, hp 19, game running, mode Default, 3 buff(s) of all kinds] (try 15)
+  FAIL step 135 [confusion-cast:29]: retry 20 H ability-buffs 0 cf6c901fb7acc904e85c63b342e9c949 expect on -> fail: este has 0 buff(s) from ConfusionSpell here [alive, hp 19, game running, mode Default, 3 buff(s) of all kinds] (try 10)
+  FAIL step 137 [confusion-cast:31]: retry 20 C confusion-state {victim} follows -> no answer from the client in time
+  FAIL step 146 [confusion-cast:40]: expect-instep 30 -> differs State check: 1 of 49 values differ - party.StartGame_Player_Unit.pos: host=29.4,-9.4 here=9.8,3.5
+
+Skipped steps (0), reasons:
+run scenarios-20261207-204916 finished: 108 passed, 5 failed, 4 skipped | host 0.9.5 (protocol 17); client 0.9.5 (protocol 17)
+
+Scenarios (one per run.txt step):
+  FAIL reports: 28 passed, 1 failed
+  ok   book-event: 29 passed, 0 failed
+  FAIL cutscene: 30 passed, 4 failed, 4 skipped (no cutscene the host finished is still playing here (it ended by itself before the catch-up's wait))
+  ok   interchapter: 21 passed, 0 failed
+
+Failed steps (5):
+  FAIL step 21 [reports:18]: retry 90 C statehash-expect-same -> fail: player: no result yet; party: no result yet; area: round 3 area: 194 same; 14 differ: 1bbc2de0-b77e-400d-a445-0ecc49ad1398, 1e7b4da9-543e-4df3-b28f-8541c4a8055f, 24f4ea83-
+  FAIL step 81 [cutscene:5]: retry 10 H cutscene-state playing -> fail: none yet; playing here: none (and 2 ambient: JhodTRC_Idle(21b95dfce161d01489009b99c1b09427), AkirosLeaving(f0ca2589fbbce7047b8be853e26c4874)); lock False; mode Default; h
+  FAIL step 91 [cutscene:15]: retry 10 H cutscene-state playing -> fail: none yet; playing here: none (and 2 ambient: JhodTRC_Idle(21b95dfce161d01489009b99c1b09427), AkirosLeaving(f0ca2589fbbce7047b8be853e26c4874)); lock False; mode Default; 
+  FAIL step 101 [cutscene:25]: C refused scripted scene -> fail: no refusal from the host in the last 20 s (received so far: 0)
+  FAIL step 110 [cutscene:34]: retry 10 H cutscene-state playing -> fail: none yet; playing here: none (and 2 ambient: JhodTRC_Idle(21b95dfce161d01489009b99c1b09427), AkirosLeaving(f0ca2589fbbce7047b8be853e26c4874)); lock False; mode Default;
+
+Skipped steps (4), reasons:
+     3 not run: no cutscene the host finished is still playing here (it ended by itself before the catch-up's wait)
+     1 skip: no cutscene the host finished is still playing here (it ended by itself before the catch-up's wait)
