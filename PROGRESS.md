@@ -16,7 +16,7 @@ and none of the scenarios has run in the game.** Guessed names: `BlueprintItemEq
 `SelectionManagerBase.SelectedUnits` being a `List<UnitEntityData>`. The first Mac build (`tools/build-mcs.sh`, coretypes) is the first check.
 Not done: holdslow, skipautosave and buffends (opt-in switches; the coverage check does not ask for them). The partymemory scenario's owner check can
 pass without the file while "entitytable" keeps a leaving player's characters granted to the host; its `memory-file` checks are the real ones.
-Tests: whole suite 5996 ok, 0 failed (606 s). Docs regenerated (codemap).
+Tests: whole suite 6089 ok, 3 failed (loadinggap, rejoinnote: the same 3 fail on origin/main). Also added holdslow, skipautosave, buffends (actions hold-key, hold-slow, autosave-skipped, buff-end, buff-left; scenarios holdslow, skipautosave, buffends).
 
 ## 2026-12-07 — named network profiles and the network test tier
 
