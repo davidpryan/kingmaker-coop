@@ -3,6 +3,14 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — sync holes round: gaps 4, 7, 9, 11 (no behaviour change)
+
+Gap 4: no code change (guess kept, see NOTES); new scenario `dialog-pay` (never run in the game). Gap 9: already handled on main (journal redraw
+after Repair = `journalrefresh`, #547; influence report-only = #548); NOTES now lists enchants not copied, buy-back SellTime and influence as Unknown.
+Gap 11: `src/Digestbuckets.cs` + `DigestbucketsTest`; the state-check line says "N of M values differ in story 3, party 1 - ..."; no wire change, protocol
+version unchanged. Gap 7: both installers warn (never block) when Assembly-CSharp's SHA-256 is not in `tools/tested-builds.txt` (empty; the owner
+fills it); install test matrix added to `docs/SETUP.md`. Not run on Windows or Mac. Suite line in the pull request.
+
 ## 2026-12-07 — scenario coverage gaps 1 and 10: tags and a game run C list
 
 Tagged scenarios that already exercise a switch (`journal-refresh` names `repair`; `motion` and `click-feel` name `glide`; `load-mem` names `loadquiet`) and took `glide` and `repair` out of `BotTest.NoScenarioYet`. Re-check: `holdslow`, `skipautosave`, `buffends` (opt-in, exempt from the gap check) and `stophold`, `wearer`, `healthtrig`, `partymemory`, `requestwait`, `diskroom`, `dlcitems` still have no honest scenario (no bot action reaches them). No new scenario files. The scenarios never listed for a run (prone, stealth, confusion*, script-roll, script-teleport, mirror, layout-keep, repair-roster, save-delta, camp-jobs, map-travel, map-hop, vendor, kingdom advisor, #354/#331 files) are now in a "game run C additions" paragraph in `HANDOFF.md` and `docs/PLAN.md`. Whole suite with `COOP_TEST_PORT_OFFSET=3000 tools/test.sh`: 0 failures, 140 suites ran after LoopbackTest's own checks. Nothing run in the game.
