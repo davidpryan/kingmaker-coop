@@ -5,7 +5,7 @@ the game run named in its notes passes on the owner's Mac; until then the versio
 
 ## 0.9.5 (prepared 2026-12-07, not yet cut)
 
-Everything below merged into `main` after 0.9.4 (commit `55b5ca1`), up to #565 (`7861236`). Nothing in this list has been seen working in the game
+Everything below merged into `main` after 0.9.4 (commit `55b5ca1`), up to #577 (`c1d93ec`). Nothing in this list has been seen working in the game
 unless the release notes say so. Fake-game tests pass for all of it; game parts were not compiled in the cloud.
 
 ### Sync and game behaviour
@@ -22,6 +22,7 @@ unless the release notes say so. Fake-game tests pass for all of it; game parts 
 - When the host's save does not load on player 2's copy and the two checks differ, the mod window says so (#330 item 8, #549).
 - Steam Cloud is skipped (#351), the lobby search has a switch (#327), and the loading-limit hang is tested (#397), all via #536.
 - Party-ask and savebuff fixed after game run B (#545).
+- State hash ignores a dead unit's prone time and fatigue clock (#567); run C scenarios: ch2 map travel, camp rest, kingdom events, rng-gens (#577).
 - Joined copy never rolls item identification itself (#559).
 - Player 2's game-over screen stays open; quest-deadline avoids doom counters (#560).
 - Run C scenario fixes: buffparams and roundsave at a spawned enemy, spawn steps for four skipped scenarios (#561).

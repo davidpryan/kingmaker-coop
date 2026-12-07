@@ -12,6 +12,15 @@ cut waits for the game run that tonight's automated run is to report on. Nothing
 (`BotCombat.cs`, `BotMap.cs`) to the wrong case, because the cloud file system is case-sensitive; the committed file (made on
 the Mac) is kept, so `gen-docs.py --check` reports it out of date here. Regenerate on the Mac before the cut.
 Tests: whole suite in the cloud, `tools/test-quiet.sh`: 5692 ok, 0 failed before main moved (log in `local/test-logs/`); see the merge commit for the run after it.
+## 2026-12-07 — statehash: a dead unit's prone time and fatigue's clock are not compared (run C)
+
+Run C's 119 differing area items (logs/statehash-*.txt, on branch runs/runC): every one rechecked was a dead spawned
+kobold differing only in `State.Prone.Duration` (the time it has lain there, counted by each copy: 3666 s against
+3654 s); the party differed in `UnitPartWeariness.LastStackTime`. Neither is compared any more
+(`StateHashRules.DropUnder("Prone", "Duration")`, `Drop("LastStackTime")`; `StateHashTest.RunC`). Still reported and
+worth a look: in confusion-cast the party had a weapon enchantment on the joined copy only and an activatable ability
+running on the host only (round 29). The default-off part of this branch was dropped: #564 did it. Fake game only.
+
 ## 2026-12-07 — save pieces are read in place on receive (frame cost, run C `session.messages`)
 
 `Protocol.Decode` copied each 256 KB SaveChunk piece out of the packet (`ReadBytes`) before the file write. Now
@@ -85,6 +94,17 @@ identification (the host's `local.ident` brings every one it makes), and such st
 New bot action `itemstate-diff` (client: the groups that differ from the host's last list, by item name; host: its
 own list), and a failed state check whose report names `items.state` carries its answer (`TestBot.DiffDetails`), so
 the next run shows which item it is. Fake game only (`BotTest` checks the detail); the bridge part is not compiled here.
+
+## 2026-12-07 — scenarios for the kingdom, world-map travel and camping on the chapter-2 fixture, and rng-gens
+
+Four new scenario files, no code: `ch2-map-travel` (map-travel's journey on the `ch2-kingdom` fixture), `ch2-camp-rest`
+(camp jobs, the night's forced encounter roll and the healers' spells on the fixture), `ch2-kingdom-events` (backup,
+advisors, a started event, assign, three days, resolve; the joined copy watches), and `rng-gens` (issue #6: the generator
+log of the `rng` switch, loot after a spawn fight and the camp roll, `rng-gens-expect`; the missing scenario file). All
+use the existing bot actions and `# fixture:` header; the ch2 ones end by loading the fixture again. Whole suite run in
+the cloud against the fake game (see the commit). **Nothing ran in the game**; they need the "Coop fixture ch2-kingdom"
+save on the host test copy and SKIP without it. Scenarios still to build from the coverage plan: mid-cutscene chapter
+switch, late mythic level-up.
 
 ## 2026-12-07 — chapter fixtures: the first jump mechanism and one chapter-2 scenario
 

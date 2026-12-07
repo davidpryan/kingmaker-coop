@@ -1,0 +1,53 @@
+# Scenario: ch2-kingdom-events - a kingdom event on the chapter-2 fixture (the kingdom was the thin part: ch2-kingdom-day
+#   only passes a day). The host starts an event, assigns an advisor, lets days pass and resolves it; player 2 stays in
+#   the area and watches. The event's roll and the advisor's task are the host's: no save loads while the host is in
+#   the screens, and after leaving the day, the build points, the events and the story key agree on both copies.
+# fixture: ch2-kingdom chapter 2
+# features: kingdomhold, hostwindows, kingdom
+# Needs: a save named "Coop fixture ch2-kingdom" in the HOST test copy's save folder (chapter 2 or later, kingdom
+#   founded, at least one claimed region and an appointed advisor; "kingdom-advisors" fills the seats from the party
+#   when none is). Without the fixture the whole scenario is SKIPPED with that reason. Both copies joined.
+#   IT CHANGES THE STORY STATE (an event, some days, build points): it takes a backup save first (the bot's kingdom
+#   shortcuts refuse without one) and the "always" lines load the fixture again at the end.
+# Not part of "all": needs the fixture.
+# Never run in the game (written 2026-12-07 against the fake game). "skip: no free appointed advisor ..." or "no region
+#   where the game allows the event" are the fixture's limits, not sync bugs. Which event starts is the game's random
+#   choice: the scenario compares the two copies, not a named outcome.
+# Passing: every step PASS or SKIP with the reasons above; the client's kingdom-loads stays 0 during the host's screen
+#   and at most 1 after it; kingdom-print is the same on both copies at the end.
+H backup-save beforeevents
+wait 15
+H kingdom-advisors
+wait 5
+H kingdom-state
+C kingdom-state
+expect-same day
+C kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-event start any
+wait 3
+H kingdom-assign
+wait 3
+H kingdom-state
+H kingdom-day 3
+wait 5
+C kingdom-poke day
+C refusals-shown 1
+H kingdom-resolve
+wait 5
+H kingdom-state
+C kingdom-loads at-most 0
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+C kingdom-loads at-most 1
+H kingdom-print
+C kingdom-print
+expect-same print
+H kingdom-state
+C kingdom-state
+expect-same day
+always H fixture-load ch2-kingdom
+always wait 45
