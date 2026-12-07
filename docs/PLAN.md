@@ -84,6 +84,10 @@ Numbers are GitHub issues; list them fresh at the start of a round.
 
 1. **Game run A on 0.9.4** (owner at the Mac). The opt-in switches merged in 0.9.0–0.9.4 have never run in the game.
    One switch group per scenario line, the list in `HANDOFF.md`. Then **game run B** for what A could not reach.
+   **Game run C list (added 2026-12-07)**, scenarios never run in the game, full list in `HANDOFF.md`: `prone`, `stealth`,
+   `confusion`, `confusion-cast`, `confusion-orderhost`, `script-roll`, `script-teleport`, `mirror`, `layout-keep`,
+   `repair-roster`, `save-delta`, `camp-jobs`, `map-travel`, `map-hop`, `vendor`, the kingdom advisor path (`ch2-kingdom-*`),
+   and the files of #354 and #331 (`save-game-auto`, `save-game-quick`, `save-rescue`, `precheck`, `hookcheck`, `menu-pause`).
 2. **Fix round** for A/B's failures, grouped by cause, plus the open bot bug #495 and the party-screen pair #446/#447.
 3. **Housekeeping**: close or fold the old hand-overs (#68, #74, #206, #331) into current issues; refresh `README.md`'s
    status section (it still describes 0.8.0); list stale remote branches and delete merged ones with the owner's OK.
