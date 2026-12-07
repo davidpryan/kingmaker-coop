@@ -14,6 +14,9 @@ two quests with flag names): their headers say what, and say where a placeholder
 **Nothing ran in the game.** Verified: `tools/build-mcs.sh` with the gamelibs compiled and ended `coretypes: ok`; the game-free suite passed
 (6094 ok, 0 failed). No sync fix was added: none of the rows could be shown wrong from code alone. COVERAGE.md was not edited (it is on PR 627
 and would conflict): set these twelve rows to "written, never run".
+## 2026-12-07 — "Sync to Host" button for the joined player (switch syncbutton)
+
+The window already had a one-press "Out of step?" button (#112: catch-up from the host's live state, the host's save only if that fails). It is now "Sync to Host" with a confirmation (second press within 8 s), a 30 s wait after a sync was asked for, a line under it, and a log line (`src/Syncbutton.cs`, `Session.PressSyncToHost`, `src/Main.cs`). Switch off: the old one-press behaviour. Bot action `sync-button [armed|started|cooling]`, scenario `sync-button` (never run in the game), `tests/SyncbuttonTest.cs`, `docs/HOSTING.md`. No hotkey: the game's input hooks were not touched. The Main.cs and bot-action lines are game-typed and not compiled here (needs the Mac build).
 
 ## 2026-12-07 — bot actions and scenarios for the seven switches no scenario reached (run C gaps list)
 
