@@ -1,0 +1,27 @@
+# Scenario: dlc-missing-guest (wiki F, late risk 2) - a DLC companion (Wildcards, Varnhold's Lot) is in the host's party and the
+#   joined copy does not own the DLC. The joined copy's answer is forced to "no" (DlcData's cached m_Enabled, as a copy without the
+#   DLC gives), the host recruits a companion and hands over, and the mod must refuse or stand in, not desync or crash.
+# shortcuts: dlc-off / dlc-on / dlc-print (Botchange), recruit, handoff, party-print, log-seen.
+# features: dlcitems, repairroster
+# Needs: any save out of combat, fewer than six in the party, both bots running. The DLC name part is a guess: "H dlc-print"
+#   lists the real names ("fail:" with the names from dlc-off otherwise). The recruit line names companions of the base game and
+#   the DLCs; with none available the recruit SKIPs. Whether a DLC unit exists is not forced here: the check is that the joined
+#   copy, told it lacks the DLC, keeps the host's party line or says why not.
+# Passing: every step PASS; READ "C dlc-print" (the DLC off) and the party lines after the handoff; "expect-instep" holds or the
+#   joined copy's log has a line naming the missing DLC. A crash, a blank party or a repeated load is the finding.
+H backup-save dlcmissing
+H dlc-print
+C dlc-print
+C dlc-off Wildcards
+C dlc-print
+H recruit Kalikke|Kanerah|Maegar|Amiri|Valerie any
+H pick newcomer Kalikke|Kanerah|Maegar|Amiri|Valerie owned H
+retry 120 C party-has Kalikke|Kanerah|Maegar|Amiri|Valerie
+H handoff
+wait 25
+H party-print
+C party-print
+expect-same party 3
+expect-instep 30
+always C dlc-on Wildcards
+always H recruit-undo

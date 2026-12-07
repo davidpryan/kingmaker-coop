@@ -1,0 +1,8 @@
+# Scenario: faction-swap (risk list 6: ch4 Chase my Shadow, Amiri restraint - companions turn hostile) - a player 2 character is
+#   switched to the enemy faction by script, fights, and is switched back. It is not charm or domination (host-run AI, #436): a
+#   script's SwitchFactions. The joined copy must run none of the brain; ownership comes back with the player's faction.
+# shortcuts: faction-set (Botchange, UnitDescriptor.SwitchFactions as spawn/repair already call it), spawn, last-order.
+# features: orderorigin, orderhost
+# Needs: any save with a party of two or more, normal mode, out of combat, both bots running.
+# Passing: every step PASS. While hostile the unit is "directly controllable no" on the host; player 2's order for it is refused
+#   or says "host decides" (look at "C last-order"); the state checks keep in step; after faction-set player the order runs again.

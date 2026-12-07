@@ -1,25 +1,8 @@
 # Progress
 
-Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
+Newest entry first. New entries are NOT added here: each goes in its own file in `docs/progress/` (see its README; `tools/progress.sh` shows the newest) and is folded in later. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
-## 2026-12-07 — player 2's clicks on map objects run on the host (switch "clickhost", game-data scan row 3)
-
-Read from 2.1.7b's IL (NOTES.md, same date): a click uses a Direct map object at once (`ClickMapObjectHandler.TryInteract`
-or an overtip -> `InteractionComponent.Interact(user)`, no order), so a Direct use that does not roll ran on player 2's
-copy alone, and its story triggers (`GenericInteractionTrigger`, `DeviceInteractionTrigger`, `DoorInteractionViewTrigger`
-on `IInteractionHandler`) never ran on the host. New `src/Clickhost.cs` (rule, `ClickhostTest`) and
-`src/Game/GameBridge.Clickhost.cs`: on a joined copy, inside a click, a Direct non-rolling use by the player's own
-character is skipped and sent as the existing tracked `local.interact` request (mode "all"); the host runs the whole
-`Interact`. A loot container opens here (the window is the player's) and only its triggers are held back and sent (mode
-"triggers"; the host raises the same `IInteractionHandler` call without opening a window). The camp fire keeps its own
-path; another player's character is refused; proximity, scripts and relayed Approach orders are unchanged. Hooks: the
-three click entries (prefix/postfix marking the click) and the three trigger types' `OnInteract`/`OnInteractionRestricted`;
-`InteractiveObjectOvertipController.OnClick` added to `MultiHooked` (orderorigin hooks it too, all void). Bot actions
-`click`, `clickhost-stats`, `clickhost-last`, `clickhost-ran`; scenario `p2-lever` (never run in the game). Compiled
-against the real 2.1.7b dlls in the cloud (`tools/build-mcs.sh`: coretypes ok, hook list 210 of 210 match); hook list,
-inventory and `docs/generated/` regenerated (the two `GameBridge.Bot*` codemap lines kept as on the Mac, a Linux file-name
-case difference). Twin `clickhost_other_used_here` caught. Tests: see the commit. Never run in the game.
 ## 2026-12-07 — "Sync to Host" button for the joined player (switch syncbutton)
 
 The window already had a one-press "Out of step?" button (#112: catch-up from the host's live state, the host's save only if that fails). It is now "Sync to Host" with a confirmation (second press within 8 s), a 30 s wait after a sync was asked for, a line under it, and a log line (`src/Syncbutton.cs`, `Session.PressSyncToHost`, `src/Main.cs`). Switch off: the old one-press behaviour. Bot action `sync-button [armed|started|cooling]`, scenario `sync-button` (never run in the game), `tests/SyncbuttonTest.cs`, `docs/HOSTING.md`. No hotkey: the game's input hooks were not touched. The Main.cs and bot-action lines are game-typed and not compiled here (needs the Mac build).
