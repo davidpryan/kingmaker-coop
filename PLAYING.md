@@ -1,6 +1,7 @@
 # Playing Kingmaker Co-op with friends
 
-A short guide for the people playing. How the mod is built and tested is in `README.md` and `PROGRESS.md`.
+A short guide for the people playing. For the first evening with a friend and the usual problems, read
+`docs/HOSTING.md`. How the mod is built and tested is in `README.md` and `PROGRESS.md`.
 
 ## What it is
 
@@ -148,7 +149,8 @@ sent at once.
 ## Taking turns at hosting
 
 Two of you can take turns: one evening one hosts, next time the other. Built (issue #396), not yet seen in
-the game; it is behind the switch **Taking turns at hosting** (Features), off by default. Both of you turn it on.
+the game; it is behind the switch **Taking turns at hosting** (Features), on by default since 2026-12-06 (untick it to
+turn it off on your copy).
 
 1. **Ending (the host):** press **End session and hand over the save** instead of **Stop hosting**, at a quiet moment
    (no fight, conversation or cutscene). The host's game saves once more and sends that save, with who controls
