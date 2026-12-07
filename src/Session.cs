@@ -640,6 +640,7 @@ namespace KingmakerCoop
             _handlerFailureTimes.Clear(); _handlerFailureLoggedAt.Clear(); _handlerFailureStackShown.Clear();
             _nextPlayerId = 1;
             _lastPartyKey = "";
+            if (_incomingSave != null || (SaveNotice ?? "").StartsWith("Receiving the host's save")) SaveNotice = Rejoinnote.TransferCut;   // a percentage must not outlive the transfer
             DropIncomingSave();
             DropOutgoingSave(); _saveFor = null; _needSave.Clear();
             SavePrepSweep(); _saveWorker.Stop();   // design stage 5: the worker ends after the jobs it has; a dropped job's file is closed when it is done, or by the collector
@@ -2857,6 +2858,8 @@ namespace KingmakerCoop
             SaveStoreProblem = why; _saveProblemIsLoad = true; _saveProblemSaid = false;
             _game.Log("Co-op: the host's save was stored but could not be loaded here; not asking for it again automatically. Open Load Game and load '" + ReceivedSaveFile + "', or press 'Out of step?' to try again.");
             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveFailedTopic, Values = new Dictionary<string, string> { { "why", why }, { "what", "load" } } }));
+            SaveNotice = Rejoinnote.LoadFailed(Warnings);   // the player sees the likely cause, not only the log line
+            LastProblem = SaveNotice;
         }
 
         /// <summary>
@@ -3608,7 +3611,7 @@ namespace KingmakerCoop
 
             string report = differences.Count == 0
                 ? "State check: in step with the host (" + checkedValues + " values" + (unsettled.Count > 0 ? ", " + unsettled.Count + " still settling" : "") + ")"
-                : "State check: " + differences.Count + " of " + checkedValues + " values differ" + (unsettled.Count > 0 ? " (" + unsettled.Count + " still settling)" : "") + " - " + string.Join("; ", differences.Take(25).ToArray()) + (differences.Count > 25 ? "; ..." : "");
+                : "State check: " + differences.Count + " of " + checkedValues + " values differ" + (unsettled.Count > 0 ? " (" + unsettled.Count + " still settling)" : "") + " in " + Digestbuckets.Summary(differences) + " - " + string.Join("; ", differences.Take(25).ToArray()) + (differences.Count > 25 ? "; ..." : "");
             LastStateCheck = report;
             Blackbox.Note(_net, "statecheck", report);   // thread "blackbox"
             StateChecksDone++; if (differences.Count > 0) StateChecksDiffering++;
@@ -6011,7 +6014,7 @@ namespace KingmakerCoop
             int secs = (int)(_now - _hostAwaySince);
             string span = secs >= 120 ? (secs / 60) + " min" : secs + " s";
             LoseHost(true, "", "the host was out of the game for " + span);
-            LeaveNotice = "The host has been at the main menu (or loading) for " + span + ", so you play on alone. Your characters are under your control again; you can keep playing or save."
+            LeaveNotice = "The host has been at the main menu (or loading) for " + span + ", so you play on alone. Your characters are under your control again; you can keep playing. " + Rejoinnote.SoloReplaced(FeatureSwitches.On(FeatureSwitches.SoloBackup))
                 + (_rejoinFactory != null ? " Press Rejoin when the host is back in the game." : "");
             Status = "The host is at the main menu";
             LastProblem = LeaveNotice;
@@ -6037,7 +6040,7 @@ namespace KingmakerCoop
                     : HostLostAfterSleep   // #391: the host is most likely fine; this copy was away
                     ? "This computer was asleep or stalled for " + AwaySpan(SleptForSeconds) + " and lost the connection to the host meanwhile — " + (retry ? "reconnecting" : "cannot reconnect automatically; press Rejoin")
                     : "Lost connection to the host — " + (retry ? "trying to reconnect" : "cannot reconnect automatically") + " (" + why + ")")
-                + ". Your characters are under your control again; you can keep playing or save."
+                + ". Your characters are under your control again; you can keep playing. " + Rejoinnote.SoloReplaced(FeatureSwitches.On(FeatureSwitches.SoloBackup))
                 + (clean && _rejoinFactory != null ? " Press Rejoin when the host is back." : "");
             Status = clean ? "The host left the session" : "Lost connection to the host";
             if (bye == null) _game.Log("Co-op: " + LeaveNotice);   // a caller with its own goodbye logs its own line
@@ -10440,6 +10443,8 @@ namespace KingmakerCoop
         public const string RoundsaveHost = "roundsavehost";
         /// <summary>Issue #372: the story's GameOver action ends a joined copy's game only when the host's game is over.</summary>
         public const string HostGameOver = "hostgameover";
+        /// <summary>Gap 2 (2026-12-07): a welcomed joined copy's own party-defeated check waits for the host's game; off: the game's own check runs there as before the hook.</summary>
+        public const string PartyWipe = "partywipe";
         /// <summary>Issue #532: a joined copy shows the game-over screen when the host's game is over (the host decides).</summary>
         public const string ShowGameOver = "showgameover";
         /// <summary>Issue #372: a joined copy runs no quest deadlines of its own; the host's quest states and save decide. Opt-in.</summary>
@@ -10547,6 +10552,7 @@ namespace KingmakerCoop
             F(MapCheck, "Compare the world map", "client", "on the world map the state check also compares where the party stands and which locations are revealed, and a difference loads the host's save (not while the party travels); off: shown as a note only, as before only the game clock tells"),
             F(BuffParams, "Buff caster level and DC from the host", "both", "a buff your copy takes from the host's list (a spell's sleep, stun or entangle, a party member's own spell) gets the host's caster level, DC and spell level, so its round saves and bonuses are the host's; needs it on the host too; off: such a buff has caster level 1 and DC 11 on your copy"),
             F(HostGameOver, "Game over only with the host", "client", "the story's game-over action (a failed story deadline, a fatal answer) does not end your game unless the host's game is over too; a line says so and your copy follows the host's save; off: it ends your game on its own as before"),
+            F(PartyWipe, "Party wipe decided by the host", "client", "your copy's own party-defeated check is off: when every character here is down while the host's game goes on, a line says your copy waits for the host's snapshots, and your game ends only with the host's (the game-over screen of 'Game over shown to player 2'); off: the game's own check runs on your copy and a moment with the whole party down here ends your game; never run in the game yet"),
             F(ShowGameOver, "Game over shown to player 2", "client", "when the host's game ends (the party was wiped, a character the story needs died, the kingdom fell, a quest failed) your copy shows the game-over screen too, with the host's reason, and you wait for the host to load a save (yours follows); off: your copy plays on behind the notice as before; never run in the game yet"),
             F(InspectHost, "Monster knowledge from the host", "both", "knowledge checks on enemies (what the inspect tooltip and the enemy info show) are rolled by the host's game alone; your copy rolls none of its own (no extra Knowledge line in your combat log) and shows what the host's party knows, a moment after the host; needs it on on the host too (until the host's first list comes, your copy rolls its own); off: each copy rolls its own, and the host's save replaces yours at every hand-off"),
             F(KillHost, "Deaths by save-or-die from the host", "client", "a save-or-die spell (Phantasmal Killer and the like) kills a unit on your copy only when it died on the host: your copy's own failed save no longer kills it, the host's death reaches you with its corrections a moment later; off: your copy kills by its own save, and a unit the host's save spared dies on your screen and is stood up again seconds later"),

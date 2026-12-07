@@ -877,8 +877,9 @@ namespace KingmakerCoop
                     }
                     // Dead here, alive for the host: bring it back once the difference has lasted two corrections.
                     string key = s.UnitId + "|revive";
-                    if (!_pendingBuffChanges.Contains(key)) { stillPending.Add(key); continue; }
-                    if (!LifeChangeDue(s.UnitId)) continue;
+                    bool lasted = _pendingBuffChanges.Contains(key);
+                    if (!lasted) stillPending.Add(key);
+                    if (Partywipe.ReviveGate(lasted, lasted && LifeChangeDue(s.UnitId)) != Partywipe.Gate.Go) continue;   // gap 2: the rule is in src/Partywipe.cs
                     bool doorBefore = DoorBeforeRevive(unit);   // thread "door" (#220): Resurrect wipes the death's door mark
                     try
                     {
@@ -1766,15 +1767,6 @@ namespace KingmakerCoop
         Kingmaker.DialogSystem.Blueprints.BlueprintDialog _announcedDialog;
 
         /// <summary>Hook, after DialogController.StartScheduledDialogImmediately: a conversation has begun here.</summary>
-        /// <summary>Hook, prefix on GameOverController.Tick: on a joined client the host decides when the game is lost.</summary>
-        public bool AllowGameOverCheck()
-        {
-            if (Session == null || Session.Mode != SessionMode.Client || !Session.Welcomed) return true;
-            // A client's party can all be down for a moment between corrections (damage arrives before healing); its own
-            // game must not declare the game lost. If the host's game ends, the host's players see it there.
-            return false;
-        }
-
         public void AfterDialogBegan()
         {
             if (ApplyingRemote || !Mirroring || Session.Mode != SessionMode.Host) return;
