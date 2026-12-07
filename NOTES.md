@@ -429,3 +429,20 @@ keeps playing and corrections cover the difference; if joins start out of step, 
 
 - No fork, claim issue, directory entry or pull request: those publish under the owner's account and need their say-so.
 - No in-game bot yet. The isolated test install now exists (a copy of the owner's install, made by the owner).
+
+## Read from the 2.1.7b IL on 2026-12-07 (summons and the character lists; not seen in a game run)
+
+Read with Mono.Cecil from `/mnt/project-files/gamelibs` (Assembly-CSharp.dll).
+- `RuleSummonUnit.OnTrigger` spawns the unit with `EntityCreator.SpawnUnit(bp, pos, rot, Initiator.HoldingState)`: the summoner's own entity
+  state. `Player.UpdateCharacterLists` (run on every read of `ControllableCharacters`/`AllCharacters` after an invalidation) rebuilds both
+  lists from `PartyCharacters` plus EVERY `UnitEntityData` in `Player.CrossSceneState.AllEntityData`; `AddCharacterToLists` puts a unit in
+  `AllCharacters` always and in `ControllableCharacters` when it is in game, not detached and not an ex-companion. So a summon of a party
+  member (whose state is the cross-scene one: `Game.AddUnitToPersistentSate` adds to it) is probably IN both lists, alive or dead. This
+  contradicts #445's guess that a summon is not in `ControllableCharacters` (the design's A5 row says the same). GUESSED: that the party
+  members' `HoldingState` is the cross-scene state (the adding path is read, the holding of the party was not).
+- What removes a dead summon is `EntityDataBase.Destroy()` (picked up by `EntityDestructionController.Tick`, which scans the area's states AND
+  the cross-scene state). Callers read: `UnitEntityView.PlayDeathEffect` (started by `HandleDeath` only when the view `IsVisible`),
+  `DropLootAndDestroyOnDeactivate.OnFactDeactivate` (a buff component; which buff carries it is blueprint data, not in the DLL),
+  `UnitPartSummonedMonster.PostLoad`, `ContextActionUnsummon`, `SummonedUnitsController.DestroyUnitIfCasterUnconsciousOrMissing`.
+  So a killed summon that is not visible on a copy (or whose buff does not carry the component) may stay in that copy's lists: UNKNOWN for
+  normal play; scenario `summon-death` (PR 607) shows it on the two copies.

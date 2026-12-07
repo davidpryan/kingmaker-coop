@@ -3,6 +3,14 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — dead-summon question: IL read (summons are in the character lists), cause of the host/joined difference still open
+
+Read the IL of `Player`, `RuleSummonUnit`, `EntityDestructionController`, `UnitEntityView.HandleDeath` (details in NOTES.md, "Read from the IL ... summons").
+A summon is spawned into its summoner's entity state and `UpdateCharacterLists` takes every unit of the cross-scene state, so a real summon is probably
+in `ControllableCharacters`/`AllCharacters` (not as #445 guessed), and only `Destroy()` takes a dead one out; its callers depend on the view being visible
+or on buff data. Whether the host keeps a normally killed summon is therefore possible but NOT shown; `summon-death` decides it. No fix written.
+`tools/build-mcs.sh` against the real libraries (main at this point) ended `coretypes: ok`, so the Botsummon part compiles.
+
 ## 2026-12-07 — scenario `summon-death`: does a dead summon stay in the host's character lists? (run F finding)
 
 Run F: the host kept `summon-owner`'s dead summon in `ControllableCharacters`/`AllCharacters`, the joined copy dropped it. NOT answered from
