@@ -80,6 +80,27 @@ namespace KingmakerCoop
             return plain;
         }
 
+        /// <summary>The kinds "spawn-first" knows, and what each asks of a blueprint. "check-talker" (run B on 0.9.4,
+        /// dialog-check-decide had nobody to talk to): a plain talker whose conversation holds at least one skill check,
+        /// so a scenario on any save can reach a check without a story character.</summary>
+        public static readonly string[] Kinds = { "vendor", "talker", "plain-talker", "check-talker", "vendor-talker", "vendor-plain-talker" };
+
+        public static bool KindOf(string kind, out bool vendor, out bool talker, out bool plainOnly, out bool checkOnly)
+        {
+            kind = kind ?? "";
+            vendor = kind.StartsWith("vendor", StringComparison.Ordinal);
+            talker = kind.EndsWith("talker", StringComparison.Ordinal);
+            checkOnly = kind == "check-talker";
+            plainOnly = kind.EndsWith("plain-talker", StringComparison.Ordinal) || checkOnly;
+            return kind == "" || Kinds.Contains(kind);
+        }
+
+        /// <summary>Whether a conversation fits the kind: plain when asked for, and with a check when asked for.</summary>
+        public static bool Fits(bool plainOnly, bool checkOnly, bool plain, int checks)
+        {
+            return (!plainOnly || plain) && (!checkOnly || checks > 0);
+        }
+
         /// <summary>Up to ListLimit names in ordinal order, "a, b, ... and N more": what a script's author picks the next alternatives from.</summary>
         public static string Describe(IList<string> names)
         {

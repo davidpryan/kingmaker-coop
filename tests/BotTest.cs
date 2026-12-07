@@ -297,7 +297,7 @@ static class BotTest
         Directory.CreateDirectory(Path.Combine(auto, "scenarios"));
         File.WriteAllText(Path.Combine(auto, "enable.txt"), "");
         File.WriteAllText(Path.Combine(auto, "host.txt"), "101");
-        File.WriteAllText(Path.Combine(auto, "scenarios", "p1.txt"), "H pick caster Linzi|1\nH assign {caster} C\nwait 1\nC spellmark {caster}\nC nothing\nH pause\nalways H assign {caster} {caster.owner}\n");
+        File.WriteAllText(Path.Combine(auto, "scenarios", "p1.txt"), "H pick caster Linzi|1\nH assign {caster} C\nwait 1\nC spellmark {caster}\nC named {caster.name}\nC nothing\nH pause\nalways H assign {caster} {caster.owner}\n");
         File.WriteAllText(Path.Combine(auto, "scenarios", "p2.txt"), "H pick hosts Nobody owned H\nC drink {hosts}\nalways H assign {hosts} {hosts.owner}\n");
         File.WriteAllText(Path.Combine(auto, "scenarios", "p3.txt"), "C spellmark {caster}\n");
         File.WriteAllText(Path.Combine(auto, "scenarios", "p4.txt"), "H assign 0 C\nwait 1\nH pick mine any owned C\nH pick hosts any owned H\nC drink {hosts}\nC drink {mine}\n");
@@ -319,6 +319,7 @@ static class BotTest
         Check(s1.Mode == SessionMode.Host && r.Length > 0, "#253: the run with picks finished (" + (r.Length > 0 ? r[0] : "no result; " + b1.Status) + ")");
         Check(r.Any(l => l.StartsWith("PASS") && l.Contains("pick caster Linzi|1 -> ok: {caster} = 2 (Linzi")) && r.Any(l => l.StartsWith("PASS") && l.Contains("assign 2 C")),
             "#253: pick finds a member by name and the next line gets its index (" + all + ")");
+        Check(g2.BotDid.Contains("named Linzi"), "run B: {name.name} is the picked member's name, which still finds it after it left the party (" + string.Join(", ", g2.BotDid.ToArray()) + ")");
         Check(g2.BotDid.Contains("spellmark 2") && g2.BotDid.Contains("nothing") && !g1.BotDid.Contains("pause"), "#253: client lines are filled before they are sent; a skip skips the rest (" + string.Join(", ", g2.BotDid.ToArray()) + ")");
         Check(r.Any(l => l.StartsWith("PASS") && l.Contains("assign 2 H")) && s1.OwnerOf("u-linzi") == Session.HostId, "#253: the always line gives the member back to its owner after the skip");
         Check(r.Any(l => l.Contains("pick hosts Nobody owned H -> skip: no party member like 'Nobody' controlled by the host")) && !g2.BotDid.Any(d => d.StartsWith("drink {")) && !r.Any(l => l.StartsWith("FAIL")),

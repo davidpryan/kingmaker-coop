@@ -177,8 +177,8 @@ namespace KingmakerCoop
             }
             else
             {
-                on = BotUnit(to);
-                if (on == null) return "fail: no party member '" + to + "'";
+                on = BotUnitOrSpawned(to);
+                if (on == null) return "fail: no party member '" + to + "'" + (to == "spawned" ? " (nothing spawned on this copy, or not in the area)" : "");
             }
             bool enemy = on != unit && unit.IsEnemy(on);
             string aim = Botcombat.Aim(on == unit, enemy, bp.CanTargetSelf, bp.CanTargetEnemies, bp.CanTargetFriends, bp.CanTargetPoint);
@@ -190,12 +190,21 @@ namespace KingmakerCoop
                 + (session.Mode == SessionMode.Client ? "; sent to the host" : "");
         }
 
+        /// <summary>A party member, or with "spawned" the unit the bot last spawned on this copy (run B, savebuff).</summary>
+        UnitEntityData BotUnitOrSpawned(string which)
+        {
+            if (which != "spawned") return BotUnit(which);
+            if (_botspawnLastId == "") return null;
+            UnitEntityData u = FindUnit(_botspawnLastId);
+            return u != null && u.IsInGame ? u : null;
+        }
+
         string BotcombatBuffs(string[] w)
         {
             const string usage = "fail: ability-buffs <member> <ability guid|name> [expect on|off]";
             if (w.Length != 3 && (w.Length != 5 || w[3] != "expect" || (w[4] != "on" && w[4] != "off"))) return usage;
-            UnitEntityData unit = BotUnit(w[1]);
-            if (unit == null) return "fail: no party member '" + w[1] + "'";
+            UnitEntityData unit = BotUnitOrSpawned(w[1]);
+            if (unit == null) return "fail: no party member '" + w[1] + "'" + (w[1] == "spawned" ? " (nothing spawned on this copy, or not in the area)" : "");
             string why;
             BlueprintAbility bp = BotgiveLib.Spell(w[2], out why);
             if (bp == null) return why;

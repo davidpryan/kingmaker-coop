@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Linq;
 using KingmakerCoop;
@@ -8,7 +9,7 @@ static class QuestclockTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[questclock] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { Rules(); Switches(); }
+        try { Rules(); StartPick(); Switches(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "QUESTCLOCK PASSED" : "QUESTCLOCK: " + failed + " FAILED");
         return failed;
@@ -47,9 +48,21 @@ static class QuestclockTest {
             && Questclock.ParseSeconds(new[] { "objective-deadline", "x" }, out s) != null && Questclock.ParseSeconds(new[] { "objective-deadline", "3601" }, out s) != null, "missing, 0, words and over an hour are refused");
     }
 
+    static void StartPick() {
+        var names = new List<string> { "Zeta_Obj", "Alpha_Obj", "Beta_Timed", "Gamma_Timed", null };
+        var days = new List<int> { 30, 0, 14, 90, 5 };
+        var inBook = new List<bool> { false, false, true, false, false };
+        Check(Questclock.PickToStart(names, days, inBook, "any") == 3, "run B: objective-start takes the first by name with a deadline that the quest book does not hold (Gamma_Timed)");
+        Check(Questclock.PickToStart(names, days, inBook, "zeta") == 0 && Questclock.PickToStart(names, days, inBook, "Beta") == -1 && Questclock.PickToStart(names, days, inBook, "alpha") == -1,
+            "a name part narrows it; one already in the book or without a deadline is never taken");
+        Check(Questclock.PickToStart(new List<string>(), new List<int>(), new List<bool>(), "") == -1, "nothing to start: -1");
+    }
+
     static void Switches() {
         FeatureInfo q = FeatureSwitches.Find(FeatureSwitches.QuestClock), g = FeatureSwitches.Find(FeatureSwitches.HostGameOver);
-        Check(q != null && q.OptIn && q.On && FeatureSwitches.OptIn.Contains(q), "'questclock' is an opt-in switch, on by default since 2026-12-06");
+        // Not q.On: the suites run in one process and earlier ones (HookcheckTest's safe mode) leave opt-ins off, which
+        // many later suites rely on; whether it is on depends on the order, not on this switch's declaration.
+        Check(q != null && q.OptIn && FeatureSwitches.OptIn.Contains(q), "'questclock' is an opt-in switch (on by default since 2026-12-06)");
         Check(g != null && !g.OptIn && g.On && FeatureSwitches.All.Contains(g), "'hostgameover' is on by default");
         Check(HookOwners.Patches["QuestTickPrefix"] == FeatureSwitches.QuestClock && HookOwners.Patches["QuestFailPostfix"] == FeatureSwitches.QuestClock
             && HookOwners.Patches["GameOverActionPrefix"] == FeatureSwitches.HostGameOver, "the hooks belong to their switches");
