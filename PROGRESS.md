@@ -50,6 +50,18 @@ Bot actions `solo-gap`, `solo-mark`, `solo-report` and scenario `tests/scenarios
 Tests: `SolobackupTest` 40 ok (incl. the two tidy-ups leaving each other alone); whole suite 5605 ok, 1 failed: `[questclock] 'questclock' is an opt-in switch` fails only in the
 whole run (passes alone); the unchanged base fails the same check in a whole run (5573 ok, 1 failed), so it is not from this change (the FeatureSwitches.Load fix is in another thread).
 
+## 2026-12-07 — speed research and client save receive: one hash instead of three (frame cost, step 5)
+
+`docs/research/speed.md`: ranked findings from five read-only code reviews (nothing measured; the review of the receive
+path returned no report and is still open). First safe item done: on the joined copy a parts save was hashed three
+times in the frame `SaveEnd` arrives (the kept copy before the rebuild, the rebuilt save, then the stored save again in
+`KeepPartsBase`, which also read the file again). The kept copy's hash is now remembered when it is stored
+(`_partsBaseSha`) and passed to `SaveDelta.Rebuild` (new overload; the old one stays), and `KeepPartsBase` takes the
+rebuilt bytes and their verified hash. About 370 ms and one save-sized read less per save on a 20 MB save (estimate from
+185 ms per 20 MB hashed). A kept file damaged after it was stored is still never accepted: the rebuilt save's hash is
+checked against the host's (new checks in `SaveDeltaTest`; only the reason text differs). Ran: whole suite (see the
+commit). Not run in the game.
+
 ## 2026-12-06 — game run B: party-ask and savebuff changed again
 
 Run B (results on branch `runs/runB`) passed every run A fix but two. **party-ask**: the game refused the host's confirm
