@@ -1,4 +1,4 @@
-# Co-op risks from the walkthroughs: chapters 3 and 4 (2026-12-07, second pass)
+# Co-op risks from the walkthroughs: chapters 3 and 4 (2026-12-07, third pass)
 
 Research only; no mod code changed. Nothing here has run in the game.
 
@@ -11,9 +11,11 @@ these chapters; its numbering differs). Pages read: events overview, Investigati
 Overgrown Cavern, Kellid Barbarian Camp, City of Hollow Eyes, Sepulchre of Forgotten Heroes, Gates to the Valley of the
 Dead, Vordakai's Tomb levels 1 and 2, The Traitor and the Invader, Hour of Rage (early and late), the three Betrayer's
 Flight pages, Armag's Tomb parts 1, 2 and 3, Coronation.
-**Still unread:** Forsaken Mound, Sister's Reward, the companion-quest pages (Chase my Shadow, Pariah, Cruel Justice),
-Rushlight Tournament, and the kingdom-event pages. Items that rest on those say so. The Gamer Guides pages do not
-explain what Hour of Rage's "battle" is beyond what item 5 says.
+Third pass added: Forsaken Mound, Sister's Reward, and the companion quests Pariah, Cruel Justice and Chase my Shadow
+(the last is a thin wiki page), plus the Rushlight Tournament (Gamer Guides files it under chapter 5; Fextralife lists it
+with act V, and the Coronation invitation starts it, so it is here).
+**Still unread:** the individual kingdom-event pages (only the overview was read), the Judgment of the Gods and Nok-Nok
+companion quests. The Gamer Guides pages do not explain what Hour of Rage's "battle" is beyond what item 5 says.
 
 **Repo side read:** `CONTEXT.md`, `docs/generated/features.md`, `docs/research/chapter-coverage.md`,
 `docs/design/*`, and the headers of `tests/scenarios/*`. No fixture later than `ch2-kingdom` exists, so nothing below
@@ -92,8 +94,11 @@ not this shape of it. "Gap": nothing found by grep. Item order is (chance it bre
   made uncontrollable by script, P2's order is refused with a reason, then restored).
 
 **6. Companions turn hostile or fight each other [ch4 "Chase my Shadow"; Amiri restraint] (Fextralife only, Chase my Shadow page unread)**
-- *What:* Enneo forces a fight with Jaethal and the player chooses a side; Taneka's fate; in the Sepulchre "if Amiri is
-  present, the Sister must be restrained", a separate action.
+- *What:* in the Valley of the Dead, with Jaethal in the party, you decide Taneka's fate (make her undead for
+  knowledge, kill her, or get the knowledge and refuse to make her undead); Enneo and his men arrive and demand you kill
+  Jaethal with him, and you "choose a side and win the fight" (the wiki page is a stub: no trigger, no timer, no detail
+  on what siding with Enneo does); in the Sepulchre "if Amiri is present, the Sister must be restrained", a separate
+  action.
 - *Risk:* party members change faction mid-scene. `docs/design/order-origin.md` treats charm and domination as host-run
   AI; a script faction switch of a P2-owned member is a different path.
 - *Covered:* partial (`confusion*`, `orderhost`; `charm-p2` is planned in the design, not built).
@@ -240,6 +245,51 @@ not this shape of it. "Gap": nothing found by grep. Item order is (chance it bre
 - *Covered:* partial: `combatcheck`, `buffends`.
 - *Suggest:* `proximity-buff`: stand a P2 unit at 3.0 m and 3.1 m from a host unit, compare the buff on both.
 
+### Added in the third pass (sub-pages and companion quests)
+
+**31. Rushlight Tournament: three chained contests, then a finale [ch5 per Gamer Guides, started by the Coronation letter]**
+- *What:* fisher's triathlon (a 3-stage illustrated event; "you pick which party member attempts each check": Athletics 30
+  or Stealth 25, Trickery 30 or Stealth 25 or Trickery 15, Athletics 30 or Trickery 25 or Trickery 35; the Trickery 15
+  option needs a Perception 25 rolled *automatically* at the start of the stage); boasting contest (Diplomacy 30,
+  Intimidate 25 or Stealth 15 stage 1; stage 2 DCs rise by 5 if stage 1 failed; failing Intimidate disqualifies you and
+  failing Stealth evicts you; some options lower the DC by 5 from past actions); a drunken melee (the party is
+  *teleported to an arena* against brawlers); then Irovetti's finale whose checks (27, 35, 25, 22) depend on how many
+  contests were won. Fighting the Drunk Bully gets you evicted. Valerie, Octavia, Tristian and Linzi each add
+  situational lines.
+- *Risk:* state carried between stages (a failed earlier check raises later DCs), an automatic check at stage start, an
+  eviction by failure that must land on both copies, and a party teleport into an arena.
+- *Covered:* partial: `book-event`, `scriptrolls`, `dlgdecide`, `scripttravel`. Gap: a book chain whose later DCs depend
+  on earlier results (also item 15's chain).
+- *Suggest:* the `book-chain` of item 8 with a stage-dependent DC, and `arena-teleport` (party moved into a fight area
+  by script; P2's unit is 20 m away).
+
+**32. Companion quests started by a day count and needing the companion in the party [ch3 Pariah, Cruel Justice, The Lost Brother; ch4 Chase my Shadow]**
+- *What:* Pariah starts about 135 days before the curse timer ends (Amiri asks you to meet her in the tavern) and
+  "expires a few months after The Varnhold Vanishing begins"; it then needs Amiri in the party at Six Bears Camp
+  (Nightmare Skeletons, then the incorporeal Fionn, with the guide advising a warrior west, one south and the tankiest
+  east before he arrives). Cruel Justice starts about 20 days before the curse timer ends, when Octavia and Regongar find
+  you in the throne room; the hideout entry point depends on an earlier choice (Kerreg versus Kalanah); a dilemma has
+  Octavia favour freeing slaves and Regongar chasing Janush; leaving by the north doors completes it.
+- *Risk:* a conversation started by a day tick on the host while P2 stands elsewhere; a quest-area entry that depends
+  on the party list; positioned units before a scripted arrival; two companions disagreeing in the same dialogue.
+- *Covered:* partial. `quest-deadline` (`questclock`), `partyask`, `scripttravel`, `repairparty`. Gap: a conversation
+  that starts because a kingdom day passed.
+- *Suggest:* `day-triggered-talk` (pass a kingdom day with a talk queued for a throne-room visit; both copies show the
+  same conversation and agree after) and `companion-required` (enter a story area without the named companion; the
+  refusal message agrees).
+
+**33. Prior-outcome combinations feeding a later scene [ch3 Sister's Reward, Forsaken Mound]**
+- *What:* each of the three Sisters could be dead, killed afterward or shamed; Dugath's disposition comes from the camp
+  book event; "two negative picks make Dugath order an attack"; the Forsaken Mound book event is finished fastest by
+  saying the word the Sister gave you, and its other options are optional and give XP through per-player checks
+  (Lore (Nature), Perception, Knowledge (World), Knowledge (Arcana) 25, Lore (Religion)); the Cyclops Incense Burner is
+  given either way.
+- *Risk:* the same inputs as item 12, with several small flags combining into one scene; optional passive checks that
+  differ per copy.
+- *Covered:* partial: `repair`, `hostlists`, `scriptrolls`.
+- *Suggest:* fold into `quest-order`: set each Sister's outcome in a different combination on the host and compare
+  every flag before and after the scene.
+
 ### Medium
 
 **20. Payments inside conversations [ch3 Kellid camp, Hilla]** — the camp's payment answers charge 100 to 500 gp
@@ -307,7 +357,8 @@ Varnhold's Lot import (`dlc-import`).
 2. **Negative levels** are measured but not host-owned (item 13).
 3. **No fixture past chapter 2.** Every "partial" needs a real chapter 3 and chapter 4 save to run
    (`docs/research/chapter-coverage.md` section 2).
-4. **Script-driven party removal** in a fight (3, 5), **faction swap of a P2 character** (6) and a **conversation that
+4. **A conversation started by a day count** (32), **a book chain whose DCs depend on earlier stages** (31) and
+   **script-driven party removal** in a fight (3, 5), **faction swap of a P2 character** (6) and a **conversation that
    takes gold** (20) have neither a switch nor a scenario.
 5. **Held and timed switches** (2) and **duels with restricted targeting** (7) have no model at all.
 
@@ -315,7 +366,7 @@ Varnhold's Lot import (`dlc-import`).
 1. Alignment state line + `align-shift` (10), `energy-drain` (13): small, no fixture needed.
 2. `story-guest-leaves` (3), `faction-swap` (6), `random-pick-name` (7), `dialog-pay` (20): early-save, fake-game
    friendly, each closes a gap.
-3. `held-switch` (2), `book-chain` (8), `zone-trigger` (16), `crowd-allies` (5): need a spawnable switch or a real
+3. `held-switch` (2), `book-chain` (8, 31), `zone-trigger` (16), `crowd-allies` (5): need a spawnable switch or a real
    event, so the bot needs a small shortcut each.
-4. `ch3-kingdom-queue` (1), `quest-order` (12), `throne-queue` (9), `rejoin-in-dungeon` (11): need chapter 3 and 4
+4. `ch3-kingdom-queue` (1), `day-triggered-talk` (32), `quest-order` (12, 33), `throne-queue` (9), `rejoin-in-dungeon` (11): need chapter 3 and 4
    fixtures from a real playthrough.
