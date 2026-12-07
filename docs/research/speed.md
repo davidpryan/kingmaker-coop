@@ -57,6 +57,26 @@ delta snapshots against an acknowledged baseline, pool buffers) matches what the
 is not confirmed for Pathfinder's Unity 2018 Mono; do not rely on it. A GC alloc profile of one soak would rank the
 rest better than reading code.
 
+## Receive path (read by hand after the agent failed twice)
+
+Per 256 KB save chunk over TCP: a new slice array per slice, a `MemoryStream` that doubled up to the chunk, `ToArray`,
+then `Decode`'s `ReadBytes` copy, then the file write: about four to five save-chunk-sized arrays per chunk, all in the
+large-object heap, which is a plausible driver of the 300 ms-1.8 s "collector ran" frames during a save transfer.
+Done in the stacked PR: the slice buffer and the bulk stream are reused (first two). Not done: the `ToArray` and
+`ReadBytes` copies (a `Message.Bytes` that points into the received buffer touches Blackbox and the tests), and
+`P2PTransport.Deliver`'s per-message copy.
+
+## Not looked at
+
+`StateHash.cs`, per-frame `GameTrackTick` allocation, Blackbox per-message cost.
+
+## Done in the stacked PR (on top of #556)
+
+Item 2 (text built only when the rate-limited note is written), item 4 (base slot map cached), TCP receive buffers.
+Item 3 left out on purpose: `ConfuseSkipTick` passes `ConfuseHas(unit)` as an argument so that the mutation twin
+`confusewire_skip_switch_off` (skip even with the switch off) is killed by a test; testing the switch first would make
+that twin equivalent.
+
 ## Not looked at
 
 `session.messages` receive path (Transport/P2PTransport reassembly, `Decode` copies, Blackbox per-message cost),
