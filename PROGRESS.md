@@ -3,6 +3,13 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — three suite failures on main fixed (loadinggap, rejoinnote)
+
+Main at 004d334 failed 3 checks: `[loadinggap] #529.3` and two `[rejoinnote]` mid-transfer checks (PRs #591, #595 were written
+before `savedelta` went on by default). Cause: with the switch on the host reads the save in one frame (PartsPlan), so no
+streamed transfer is half way after 3 s. Fix: both suites switch `SaveParts` off around their run, as LifeTest's savestream
+already does. Tests only. Whole suite after: 6081 ok, 0 failed. Nothing run in the game.
+
 ## 2026-12-07 — named network profiles and the network test tier
 
 Owner asked for simulated delay and packet loss in the standard suite before a first session with a friend over Steam.
