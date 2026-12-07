@@ -81,7 +81,7 @@ namespace KingmakerCoop
         }
 
         /// <summary>The kinds "spawn-first" knows, and what each asks of a blueprint. "check-talker" (run B on 0.9.4,
-        /// dialog-check-decide had nobody to talk to): a plain talker whose conversation holds at least one skill check,
+        /// dialog-check-decide had nobody to talk to): a talker whose conversation holds at least one skill check (plain ones first),
         /// so a scenario on any save can reach a check without a story character.</summary>
         public static readonly string[] Kinds = { "vendor", "talker", "plain-talker", "check-talker", "vendor-talker", "vendor-plain-talker" };
 
@@ -91,8 +91,19 @@ namespace KingmakerCoop
             vendor = kind.StartsWith("vendor", StringComparison.Ordinal);
             talker = kind.EndsWith("talker", StringComparison.Ordinal);
             checkOnly = kind == "check-talker";
-            plainOnly = kind.EndsWith("plain-talker", StringComparison.Ordinal) || checkOnly;
+            // Run C on 0.9.4: no plain conversation held a skill check (a check leads somewhere: "0 check-talker unit
+            // blueprint(s)"). A check-talker's conversation need not be plain any more: plain ones come first (PlainFirst),
+            // and a scenario that spawns one backs the host up and loads that backup at the end.
+            plainOnly = kind.EndsWith("plain-talker", StringComparison.Ordinal);
             return kind == "" || Kinds.Contains(kind);
+        }
+
+        /// <summary>Order of candidates: plain conversations first (fewest consequences), then by name, then by id.</summary>
+        public static int PlainFirst(bool plainA, string nameA, string idA, bool plainB, string nameB, string idB)
+        {
+            if (plainA != plainB) return plainA ? -1 : 1;
+            int c = string.CompareOrdinal(nameA, nameB);
+            return c != 0 ? c : string.CompareOrdinal(idA, idB);
         }
 
         /// <summary>Whether a conversation fits the kind: plain when asked for, and with a check when asked for.</summary>

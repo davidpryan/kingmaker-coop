@@ -65,6 +65,8 @@ namespace KingmakerCoop
 
         /// <summary>Client: leave the rolls named above to the host and copy its results (on by default).</summary>
         public static bool ClientWaitsForHostRolls = true;
+        /// <summary>Client: identification rolls stopped while applying the host's change (they used to go through; run C).</summary>
+        public int IdentifyRollsDuringRemote;
 
         const float ObjectsInterval = 0.5f;     // host: map-object states compared twice a second
         const float IdentInterval = 1f;         // host: identified items compared once a second
@@ -265,7 +267,13 @@ namespace KingmakerCoop
         /// <summary>Hook, prefix on ItemEntity.TryIdentify(UnitReference character, int bonus).</summary>
         public bool AllowIdentifyRoll(ItemEntity item)
         {
-            if (ApplyingRemote || !ClientWaitsForHostRolls || !IsWelcomedClient || item == null || item.IsIdentified) return true;
+            // Run C (2026-12-07): this used to let the roll through while ApplyingRemote, i.e. while a client ran the
+            // host's order or copied the host's change. An item that came in then (a pick-up, a copied item) rolled
+            // here with this copy's dice; a success here and a failure on the host left it identified here only, and
+            // the game has no way back (items.state then differs for good). The host's "local.ident" brings every
+            // identification it makes, so a joined copy never rolls its own.
+            if (!ClientWaitsForHostRolls || !IsWelcomedClient || item == null || item.IsIdentified) return true;
+            if (ApplyingRemote) IdentifyRollsDuringRemote++;
             LocalRollsBlocked++;
             LocalNote("identify", "Co-op: identification rolls are the host's (" + (item.Blueprint != null ? item.Blueprint.name : "?") + "); its results are copied", 10f);
             return false;

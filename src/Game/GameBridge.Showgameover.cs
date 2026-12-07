@@ -45,6 +45,8 @@ namespace KingmakerCoop
             FeedbackShow(Activity.HostNotice(host, true));
             game.Player.GameOver(reason);
         }
+#else
+        void ShowGameOverTick(Session session) { }
 #endif
     }
 }

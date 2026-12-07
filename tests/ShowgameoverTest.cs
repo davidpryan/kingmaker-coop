@@ -9,6 +9,13 @@ static class ShowgameoverTest {
     public static int Run() {
         try {
             Check(Showgameover.ReasonToShow(true, true, Activity.GameOver, false, false) == "PartyIsDefeated", "a party wipe on the host: the joined copy ends with PartyIsDefeated");
+            // run C: the copy asked for the host's save right after showing the host's game over, and loaded out of it
+            Check(!Showgameover.AskHostSave(true, true, Activity.GameOver, 999) && !Showgameover.AskHostSave(true, true, Activity.GameOverMain, 999) && !Showgameover.AskHostSave(true, true, Activity.GameOverOther, 999),
+                "run C: on a game-over screen while the host's game is over too, no save is asked for (the host loads one, this copy follows)");
+            Check(Showgameover.AskHostSave(true, true, "", 61) && Showgameover.AskHostSave(true, true, Activity.Away, 61) && Showgameover.AskHostSave(true, true, null, 61),
+                "a game-over screen here while the host plays on: the host's save is asked for, as before");
+            Check(!Showgameover.AskHostSave(true, true, "", 60) && !Showgameover.AskHostSave(false, true, "", 999) && !Showgameover.AskHostSave(true, false, "", 999),
+                "at most once a minute, only a welcomed joined copy, only on a game-over screen");
             Check(Showgameover.ReasonToShow(true, true, Activity.GameOverMain, false, false) == "EssentialUnitIsDead", "main character dead");
             Check(Showgameover.ReasonToShow(true, true, Activity.GameOverKingdom, false, false) == "KingdomIsDestroyed", "kingdom fallen");
             Check(Showgameover.ReasonToShow(true, true, Activity.GameOverQuest, false, false) == "QuestFailed", "quest failed");
