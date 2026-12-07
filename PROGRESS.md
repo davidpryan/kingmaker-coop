@@ -20,6 +20,10 @@ Background cutscenes and repeating tracks are left alone. Bot: `cutscene-steps [
 Built in the cloud against the test copy's 2.1.7b dlls with `tools/build-mcs.sh`: compiles, `coretypes: ok`, hook files
 regenerated from that build (the codemap's BotCombat/BotMap cells were kept as the Mac writes them; Linux gen-docs is
 case-sensitive). Never run in the game.
+## 2026-12-07 — "Sync to Host" button for the joined player (switch syncbutton)
+
+The window already had a one-press "Out of step?" button (#112: catch-up from the host's live state, the host's save only if that fails). It is now "Sync to Host" with a confirmation (second press within 8 s), a 30 s wait after a sync was asked for, a line under it, and a log line (`src/Syncbutton.cs`, `Session.PressSyncToHost`, `src/Main.cs`). Switch off: the old one-press behaviour. Bot action `sync-button [armed|started|cooling]`, scenario `sync-button` (never run in the game), `tests/SyncbuttonTest.cs`, `docs/HOSTING.md`. No hotkey: the game's input hooks were not touched. The Main.cs and bot-action lines are game-typed and not compiled here (needs the Mac build).
+
 ## 2026-12-07 — bot actions and scenarios for the seven switches no scenario reached (run C gaps list)
 
 Seven switches stood in `BotTest.NoScenarioYet` for want of a bot action: stophold, wearer, healthtrig, partymemory, requestwait, diskroom,

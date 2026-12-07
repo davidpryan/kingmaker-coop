@@ -618,7 +618,7 @@ namespace KingmakerCoop
             ResetActivity();   // thread "activity"
             _unknownTopics.Clear(); MixedVersions = false; HostModVersion = "";   // issue #50
             _net = null;
-            Warnings.Clear(); _lastResync.Clear();
+            Warnings.Clear(); _lastResync.Clear(); _syncButton.Reset(); SyncButtonNote = "";
             Mode = SessionMode.Offline;
             LocalId = HostId;
             Players.Clear();
@@ -2840,7 +2840,7 @@ namespace KingmakerCoop
             DropIncomingSave();   // #154: closes the partial file before removing it
             try { string part = Path.Combine(_game.SaveFolder, ReceivedSaveFile) + ".part"; if (File.Exists(part)) File.Delete(part); } catch { }
             SaveStoreProblem = why; _saveProblemIsLoad = false; _saveProblemSaid = false;
-            SaveNotice = "Could not store the host's save (" + why + "). Free some disk space or check the save folder, then press 'Out of step?'.";
+            SaveNotice = "Could not store the host's save (" + why + "). Free some disk space or check the save folder, then press 'Sync to Host'.";
             _game.Log("Co-op: could not store the host's save: " + why + "; not asking for it again automatically");
             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Ready }));   // not loading it: the host must not wait for this player
             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveFailedTopic, Values = new Dictionary<string, string> { { "why", why } } }));
@@ -2856,7 +2856,7 @@ namespace KingmakerCoop
         {
             const string why = "the save could not be loaded on this copy (see the log)";
             SaveStoreProblem = why; _saveProblemIsLoad = true; _saveProblemSaid = false;
-            _game.Log("Co-op: the host's save was stored but could not be loaded here; not asking for it again automatically. Open Load Game and load '" + ReceivedSaveFile + "', or press 'Out of step?' to try again.");
+            _game.Log("Co-op: the host's save was stored but could not be loaded here; not asking for it again automatically. Open Load Game and load '" + ReceivedSaveFile + "', or press 'Sync to Host' to try again.");
             NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveFailedTopic, Values = new Dictionary<string, string> { { "why", why }, { "what", "load" } } }));
             SaveNotice = Rejoinnote.LoadFailed(Warnings);   // the player sees the likely cause, not only the log line
             LastProblem = SaveNotice;
@@ -2873,7 +2873,7 @@ namespace KingmakerCoop
             if (!_saveProblemSaid)
             {
                 _saveProblemSaid = true;
-                _game.Log("Co-op: not asking for the host's save: it could not be " + (_saveProblemIsLoad ? "loaded" : "stored") + " here last time (" + SaveStoreProblem + "); press 'Out of step?' to try again");
+                _game.Log("Co-op: not asking for the host's save: it could not be " + (_saveProblemIsLoad ? "loaded" : "stored") + " here last time (" + SaveStoreProblem + "); press 'Sync to Host' to try again");
             }
             return true;
         }
@@ -7417,6 +7417,32 @@ namespace KingmakerCoop
         public string LastDiffReport { get; private set; } = "";
         /// <summary>What the last catch-up did, in words ("" before the first).</summary>
         public string LastCatchUp { get; private set; } = "";
+
+        // ---- "Sync to Host" button (switch "syncbutton")
+        readonly Syncbutton _syncButton = new Syncbutton();
+        /// <summary>The line under the button ("" before the first press).</summary>
+        public string SyncButtonNote { get; private set; } = "";
+        public int SyncButtonStarts { get { return _syncButton.Started; } }
+        public string SyncButtonLabel { get { return FeatureSwitches.On(FeatureSwitches.SyncButton) ? _syncButton.Label(_now) : "Sync to Host"; } }
+        /// <summary>The button: with the switch off, the old one-press ask. On: confirm, then ask, then wait (see Syncbutton).</summary>
+        public Syncbutton.Result PressSyncToHost()
+        {
+            bool available = Mode == SessionMode.Client && _welcomed;
+            if (!FeatureSwitches.On(FeatureSwitches.SyncButton))
+            {
+                if (available) RequestResync(false, true);
+                return available ? Syncbutton.Result.Started : Syncbutton.Result.Unavailable;
+            }
+            Syncbutton.Result r = _syncButton.Press(_now, available);
+            SyncButtonNote = Syncbutton.Note(r, _syncButton.CooldownLeft(_now));
+            if (r == Syncbutton.Result.Started)
+            {
+                _game.Log("Co-op: Sync to Host pressed by the player (" + CatchUpState + ")");
+                RequestResync(false, true);
+            }
+            return r;
+        }
+
         /// <summary>"idle", "asked" or "verifying" (for the window and the test bot).</summary>
         public string CatchUpState { get { return _catchUp.ToString().ToLowerInvariant(); } }
         /// <summary>Host: when the save kept ready was made, in session seconds (-1 when there is none).</summary>
@@ -7899,8 +7925,8 @@ namespace KingmakerCoop
             else if (OneSidedLastResort(why)) { }
             else
             {
-                _game.Log("Co-op: catching up did not put this copy in step (" + why + "); not reloading by itself - press 'Out of step?' if it matters");
-                SaveNotice = "Still out of step after catching up (" + why + "). Press 'Out of step?' to load the host's save.";
+                _game.Log("Co-op: catching up did not put this copy in step (" + why + "); not reloading by itself - press 'Sync to Host' if it matters");
+                SaveNotice = "Still out of step after catching up (" + why + "). Press 'Sync to Host' to load the host's save.";
             }
         }
 
@@ -7985,7 +8011,7 @@ namespace KingmakerCoop
             {
                 string set = string.Join(",", ids.ToArray());
                 if (_oneSidedNotFixedSaid.Add(set))
-                    _game.Log("Co-op: a unit only one copy has (" + value + ") was still there after loading the host's save for it; a save cannot mend it, so none is asked for again (press 'Out of step?' if it matters)");
+                    _game.Log("Co-op: a unit only one copy has (" + value + ") was still there after loading the host's save for it; a save cannot mend it, so none is asked for again (press 'Sync to Host' if it matters)");
                 return true;
             }
             if (!Onesided.MaySave(OneSidedSaves, MaxOneSidedSaves, _now, _oneSidedSaveAt, OneSidedSaveGapSeconds) || SaveStoreProblem != null || ReceivingSave)
@@ -7993,7 +8019,7 @@ namespace KingmakerCoop
                 if (!_oneSidedStopSaid && OneSidedSaves >= MaxOneSidedSaves)
                 {
                     _oneSidedStopSaid = true;
-                    _game.Log("Co-op: a unit only one copy has is still there after " + OneSidedSaves + " loads of the host's save for it; not loading again by itself for this (press 'Out of step?' if it matters)");
+                    _game.Log("Co-op: a unit only one copy has is still there after " + OneSidedSaves + " loads of the host's save for it; not loading again by itself for this (press 'Sync to Host' if it matters)");
                 }
                 return false;
             }
@@ -10491,6 +10517,8 @@ namespace KingmakerCoop
         public const string HostGameOver = "hostgameover";
         /// <summary>Gap 2 (2026-12-07): a welcomed joined copy's own party-defeated check waits for the host's game; off: the game's own check runs there as before the hook.</summary>
         public const string PartyWipe = "partywipe";
+        /// <summary>The joined player's "Sync to Host" button: confirm, then catch-up or the host's save, with a cooldown. Off: the old "Out of step?" button.</summary>
+        public const string SyncButton = "syncbutton";
         /// <summary>Issue #532: a joined copy shows the game-over screen when the host's game is over (the host decides).</summary>
         public const string ShowGameOver = "showgameover";
         /// <summary>Issue #372: a joined copy runs no quest deadlines of its own; the host's quest states and save decide. Opt-in.</summary>
@@ -10598,6 +10626,7 @@ namespace KingmakerCoop
             F(MapCheck, "Compare the world map", "client", "on the world map the state check also compares where the party stands and which locations are revealed, and a difference loads the host's save (not while the party travels); off: shown as a note only, as before only the game clock tells"),
             F(BuffParams, "Buff caster level and DC from the host", "both", "a buff your copy takes from the host's list (a spell's sleep, stun or entangle, a party member's own spell) gets the host's caster level, DC and spell level, so its round saves and bonuses are the host's; needs it on the host too; off: such a buff has caster level 1 and DC 11 on your copy"),
             F(HostGameOver, "Game over only with the host", "client", "the story's game-over action (a failed story deadline, a fatal answer) does not end your game unless the host's game is over too; a line says so and your copy follows the host's save; off: it ends your game on its own as before"),
+            F(SyncButton, "Sync to Host button", "client", "the joined player's window button 'Sync to Host' asks twice (a second press within 8 s confirms), then catches up from the host's state and loads the host's save only if that is not enough, and waits 30 s before it can be used again; off: the old 'Out of step?' button, one press, no wait; never run in the game yet"),
             F(PartyWipe, "Party wipe decided by the host", "client", "your copy's own party-defeated check is off: when every character here is down while the host's game goes on, a line says your copy waits for the host's snapshots, and your game ends only with the host's (the game-over screen of 'Game over shown to player 2'); off: the game's own check runs on your copy and a moment with the whole party down here ends your game; never run in the game yet"),
             F(ShowGameOver, "Game over shown to player 2", "client", "when the host's game ends (the party was wiped, a character the story needs died, the kingdom fell, a quest failed) your copy shows the game-over screen too, with the host's reason, and you wait for the host to load a save (yours follows); off: your copy plays on behind the notice as before; never run in the game yet"),
             F(InspectHost, "Monster knowledge from the host", "both", "knowledge checks on enemies (what the inspect tooltip and the enemy info show) are rolled by the host's game alone; your copy rolls none of its own (no extra Knowledge line in your combat log) and shows what the host's party knows, a moment after the host; needs it on on the host too (until the host's first list comes, your copy rolls its own); off: each copy rolls its own, and the host's save replaces yours at every hand-off"),
