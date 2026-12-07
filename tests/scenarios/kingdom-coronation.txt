@@ -1,0 +1,63 @@
+# Scenario: kingdom-coronation - exclusive, irreversible kingdom choices (second pass B: the coronation emissary: Kassil
+#   Aldori, Shandra Mervey or Lander Lebeda, the other two are lost; Tsanna forgiven or ejected) and the post-curse
+#   event queue (several events arriving in a row after a story beat). Their answers are dialogue and belong to the host;
+#   this scenario checks what the kingdom shows afterwards. The host passes the days to the next scheduled story event
+#   (`kingdom-event list` prints what the game has), starts it, resolves it and then a second one right after, so the
+#   queue runs two events; both copies must end with the same event lists, finished events and stats.
+#   The choice itself is made by the host with the dialogue answer scenarios (dialog-check-decide, dialog-reward): this
+#   file starts from the state those leave and does not answer a conversation.
+# fixture: ch2-kingdom chapter 2
+# features: kingdomhold, hostwindows, kingdom, storybox
+# Needs: a save named "Coop fixture ch2-kingdom" in the HOST test copy's save folder (chapter 2 or later, kingdom
+#   founded, at least one claimed region); see ch2-kingdom-events.txt. Without it the scenario is SKIPPED. Both copies
+#   joined. "kingdom-advisors" fills the advisor seats from the party when none is. IT CHANGES THE STORY STATE: it
+#   takes a backup save first (the bot's kingdom shortcuts refuse without one) and the "always" lines load the fixture
+#   again at the end. Not part of "all". Never run in the game (written 2026-12-07 against the fake game). A SKIP
+#   ("cannot start in any claimed region", "no free appointed advisor") is the fixture's limit, not a sync bug.
+#   New bot words (src/Game/GameBridge.BotKingdomRisk.cs): kingdom-stats (a one-word report, for expect-same stats /
+#   unrest / bp / day / seats / events / finished), kingdom-days <n>, kingdom-roll, kingdom-stat, kingdom-unrest.
+# Passing: every step PASS or SKIP; expect-same events, eventnames, finished, stats, unrest agree after expect-instep;
+#   the client's kingdom-loads at most 1.
+H backup-save kingdomcoronation
+wait 15
+H kingdom-advisors
+wait 5
+H kingdom-event list
+H kingdom-stats
+C kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-days 7
+wait 3
+H kingdom-event start any
+wait 2
+H kingdom-assign
+wait 2
+H kingdom-day 2
+wait 3
+H kingdom-resolve
+wait 3
+H kingdom-event start any
+wait 2
+H kingdom-assign
+wait 2
+H kingdom-day 2
+wait 3
+H kingdom-resolve
+wait 3
+H kingdom-stats
+C kingdom-loads at-most 0
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+C kingdom-loads at-most 1
+H kingdom-stats
+C kingdom-stats
+expect-same events
+expect-same eventnames
+expect-same finished
+expect-same stats
+expect-same unrest
+always H fixture-load ch2-kingdom
+always wait 45

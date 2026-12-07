@@ -3,6 +3,20 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — kingdom management risk scenarios (7 scenarios, 5 bot words, game-free rules)
+
+From `docs/risks/wiki-systems.md` entries 1, 2, 6, A, B, C and the ch2 list's game-over entry. New scenarios (all `# fixture: ch2-kingdom chapter 2`, backup first,
+`always H fixture-load ch2-kingdom` last, never run in the game): `kingdom-chain` (two events, one ignored, 30 + 14 days), `kingdom-roll` (three real
+dice rolls by the host), `kingdom-projects` (project starts, 14 days, exclusive ones), `kingdom-gameover` (stats and unrest forced low, 28 days,
+`gameover-try`), `kingdom-artisan` (build, 120 days, item list compared), `kingdom-coronation` (two scheduled events in a row), `kingdom-advisor-quit`
+(kingdom half only: the quit itself needs a dialogue answer word and an advisor-displeasure reader that do not exist yet; a seat-clear by reflection was
+dropped because the hook check lists every lookup and needs the game's dlls). New bot words in `src/Game/GameBridge.BotKingdomRisk.cs` (reached from
+`BotKingdomAction`, no edit to GameBridge.cs): `kingdom-stats` (one-word report for `expect-same stats/unrest/bp/day/seats/events/finished/eventnames`),
+`kingdom-days <n>` (1 to 120), `kingdom-roll`, `kingdom-stat`, `kingdom-unrest`. Rules game-free in `src/Kingdomrisk.cs`, `tests/KingdomriskTest.cs`
+(also checks the shape of the seven scenarios). Ran: whole suite on the fake game, 6043 ok, 0 failed (143 suites). NOT built against the game (needs a Mac build + coretypes run): the new game part
+uses only members already used in GameBridge.BotKingdom.cs and GameBridge.Kingdom.cs. Not run in the game. Not covered: the coronation emissary choice,
+Tsanna, artisan item arrival as an item (only the item list is compared), advisors resolving events by themselves, the 14-day ignore penalty as a named switch.
+
 ## 2026-12-07 — per-load heap probe (switch "loadprobe", off by default) for the next soak
 
 Run D left one hypothesis: the joined copy's live heap rose about 25 MB/hour while it loaded 10 saves and the host none. New `src/Heapprobe.cs`

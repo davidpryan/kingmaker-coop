@@ -1,0 +1,51 @@
+# Scenario: kingdom-artisan - artisans are a random item factory on a day timer (second pass C and entry 6). An
+#   artisan brings an item every 63-112 days (the first after 22-45), its tier drawn by chance, and items arrive at a
+#   kingdom-day boundary, not in a loot window. The host builds (the kingdom AI builds shops), passes 90 kingdom days in
+#   steps and reads the party's inventory on both copies: the item must be on both, once, with the same state. Stat
+#   differences between copies would also change the tier (a game bug makes the check use stat values), so the stats
+#   are compared too.
+#   The scenario does not name an artisan: it needs artisans appointed by the fixture. Item arrival is only seen as a
+#   change of "itemstate-stats" (items changed) between the first and the last print; an unchanged inventory is a SKIP-level result
+#   (no artisan finished), not a failure.
+# fixture: ch2-kingdom chapter 2
+# features: kingdomhold, hostwindows, kingdom, itemstate
+# Needs: a save named "Coop fixture ch2-kingdom" in the HOST test copy's save folder (chapter 2 or later, kingdom
+#   founded, at least one claimed region); see ch2-kingdom-events.txt. Without it the scenario is SKIPPED. Both copies
+#   joined. "kingdom-advisors" fills the advisor seats from the party when none is. IT CHANGES THE STORY STATE: it
+#   takes a backup save first (the bot's kingdom shortcuts refuse without one) and the "always" lines load the fixture
+#   again at the end. Not part of "all". Never run in the game (written 2026-12-07 against the fake game). A SKIP
+#   ("cannot start in any claimed region", "no free appointed advisor") is the fixture's limit, not a sync bug.
+#   New bot words (src/Game/GameBridge.BotKingdomRisk.cs): kingdom-stats (a one-word report, for expect-same stats /
+#   unrest / bp / day / seats / events / finished), kingdom-days <n>, kingdom-roll, kingdom-stat, kingdom-unrest.
+# Passing: every step PASS or SKIP; the client's "itemstate-expect-same" (its item list equals the host's) and the kingdom stats are the same on both
+#   copies after the speed-up and expect-instep; the client's kingdom-loads at most 1.
+H backup-save kingdomartisan
+wait 15
+H kingdom-advisors
+wait 5
+H kingdom-build
+wait 3
+H itemstate-stats
+C kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-days 60
+wait 5
+H kingdom-days 60
+wait 5
+H kingdom-stats
+H itemstate-stats
+always H kingdom-leave if-open
+wait 30
+expect-instep 120
+C kingdom-loads at-most 1
+H itemstate-stats
+retry 20 C itemstate-expect-same
+H kingdom-stats
+C kingdom-stats
+expect-same stats
+expect-same bp
+expect-same day
+always H fixture-load ch2-kingdom
+always wait 60

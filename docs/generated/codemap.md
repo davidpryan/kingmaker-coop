@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-262 files, 81073 lines in `src/`.
+264 files, 81346 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -67,6 +67,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Joincheck.cs` | 162 | `tests/JoincheckTest.cs` |  | Issue #471: what one copy says about itself at join, beside the Hello's game version, mod version and DLC: its system ("mac", "windows", "linux" or "") and its both-copies switches (FeatureSwitches.BothCopiesState; |
 | `src/Journalrefresh.cs` | 58 | `tests/JournalrefreshTest.cs` | `src/Game/GameBridge.Journalrefresh.cs` | Issue #547 (switch "journalrefresh"), free of game types. After the joined copy corrects quests in place from the host's detail (story.quests), the game was never told, so an open journal kept showing the old states until it was closed and... |
 | `src/Killhost.cs` | 34 | `tests/KillhostTest.cs` | `src/Game/GameBridge.Killhost.cs` | Issue #367 (switch "killhost", on by default, joined copy only), game-free. ContextActionKillTarget.RunAction (save-or-die spells, after each copy's own saving throw) sets the target's MarkedForDeath on whichever copy failed the save, so a... |
+| `src/Kingdomrisk.cs` | 98 | `tests/KingdomriskTest.cs` |  | Game-free rules of the kingdom risk shortcuts of the test bot (src/Game/GameBridge.BotKingdomRisk.cs): how a long speed-up is asked for, how a stat is named and bounded, and how the kingdom's numbers are written as single tokens so that "ex... |
 | `src/Kingdomsteps.cs` | 109 | `tests/KingdomstepsTest.cs` |  | Game-free rules of the test bot's kingdom shortcuts (src/Game/GameBridge.BotKingdom.cs, issue #354 C): which region a claim takes, which active event a resolve takes, how many kingdom days a step may pass, and how the combined "kingdom-setu... |
 | `src/Levelcheck.cs` | 91 | `tests/LevelcheckTest.cs` | `src/Game/GameBridge.Levelcheck.cs` | #430 step 3 (the owner's choice, option c): a joined player's level-up still applies at once on their copy and the host confirms it. |
 | `src/Loadlimit.cs` | 113 | `tests/LoadlimitTest.cs` |  | Issue #397: the limits for "still loading, keep waiting" scale with the loads measured on the slower copy. |
@@ -150,11 +151,12 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Autopause.cs` | 165 |  | 23 | Part of GameBridge: the "autopause" part (issue #217). The game's auto-pause runs on every copy with that copy's own settings. |
 | `src/Game/GameBridge.Blackbox.cs` | 125 | `src/Blackbox.cs` |  | Part of GameBridge: the "blackbox" part, the session recorder's game side. The recorder, its file format, the timeline, the replay and the comparison are game-free (src/Blackbox.cs); |
 | `src/Game/GameBridge.Blocked.cs` | 127 |  |  | Part of GameBridge: the "blocked" part (issues #19 and #33). UMM 0.33.3's Harmony12 is a wrapper over Harmony 2.0.1: when one prefix returns false the original is skipped, but every other prefix and postfix on it still runs. |
-| `src/Game/GameBridge.BotCombat.cs` | 321 | `src/BotCombat.cs` | 35, 55 | Part of GameBridge: the "botcombat" part (issue #354 section E). Test bot only; nothing here runs for players, sends a message of its own or installs a hook. Rules: src/Botcombat.cs (game-free, with the guids it uses). |
+| `src/Game/GameBridge.BotCombat.cs` | 321 |  | 35, 55 | Part of GameBridge: the "botcombat" part (issue #354 section E). Test bot only; nothing here runs for players, sends a message of its own or installs a hook. Rules: src/Botcombat.cs (game-free, with the guids it uses). |
 | `src/Game/GameBridge.BotCrowd.cs` | 243 |  | 49 | Part of GameBridge: the "botcrowd" part, a crowd stress test for the test copies. Test bot only; nothing here runs for players, installs a hook or does a reflection lookup. |
 | `src/Game/GameBridge.BotFixture.cs` | 78 |  |  | Part of GameBridge: chapter fixtures for the test bot (rule and header in src/Fixture.cs, game-free and tested). Test bot only; nothing here runs for players, sends a message or installs a hook. |
 | `src/Game/GameBridge.BotKingdom.cs` | 474 |  | 51 | Part of GameBridge: the "botkingdom" part (issue #354 C). Test bot only: shortcuts that give the bare kingdom of `kingdom-found` what a played one has (advisors, a project, a claimed region, a building, a kingdom day), so the kingdom scenar... |
-| `src/Game/GameBridge.BotMap.cs` | 480 | `src/BotMap.cs` | 61, 76 | Part of GameBridge: the test bot's shortcuts to the world map and to a camp (#354 section B), so the world-map and camping scenarios run from the early save at the trading post. |
+| `src/Game/GameBridge.BotKingdomRisk.cs` | 175 |  | 31 | Part of GameBridge: the "botkingdomrisk" part. Test bot only, like GameBridge.BotKingdom.cs: shortcuts for the kingdom risk scenarios (docs/risks/wiki-systems.md entries 1, 2, 6 and A to C: kingdom-chain, kingdom-roll, kingdom-advisor-quit,... |
+| `src/Game/GameBridge.BotMap.cs` | 480 |  | 61, 76 | Part of GameBridge: the test bot's shortcuts to the world map and to a camp (#354 section B), so the world-map and camping scenarios run from the early save at the trading post. |
 | `src/Game/GameBridge.BotParty.cs` | 424 |  | 77 | Part of GameBridge: the "botparty" part (issue #354 section A: companions and party). Test bot only; nothing here runs for players, sends a game message of its own or installs a hook. |
 | `src/Game/GameBridge.BotSaves.cs` | 264 |  | 33 | Part of GameBridge: the test bot's save paths (#354 F, #331 items 1 and 3). Game-facing code lives in src/Game/ and src/Main.cs; the rules are in src/Savepaths.cs (game-free, with tests). |
 | `src/Game/GameBridge.Botcleanup.cs` | 174 | `src/Botcleanup.cs` | 35 | Part of GameBridge: the "botcleanup" part (issue #427). Test bot only; nothing here runs for players. |
