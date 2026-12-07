@@ -1,0 +1,43 @@
+# Scenario: advisor-row (wiki-systems I, risks #18: companion-gated rows) - the kingdom event a companion's presence picks is
+#   chosen from the advisor assignment (kingdom state) and the "present"/"lost" checks (party state). A companion appointed as an
+#   advisor on the host is made to leave the story on the joined copy only; the joined copy must recruit it back in place and the
+#   advisor seats, party and kingdom report must equal the host's.
+# shortcuts: kingdom-found, kingdom-setup (advisors from the party), kingdom-state, story-break roster (see repair-roster).
+#   Differences seen only after these shortcuts are checked against a real save before they are called a co-op bug.
+# features: repairroster, repairparty, kingdom
+# IT CHANGES THE STORY STATE FOR GOOD on a save without a kingdom (the early save): run it late in a run, on test copies only
+#   (`H backup-load advisorrow` goes back).
+# Needs: any save out of combat in the normal mode with a companion besides the main character (the early save: Linzi or
+#   Tartuccio); kingdom-setup skips what the early save cannot do, and the rest of the steps still compare what exists.
+# Passing: every step PASS. "kingdom-state" lines (advisors) are equal on both copies before the break and after the repair;
+#   the joined copy's log has the repair-roster lines (see there) and no load of the host's save was needed.
+#   Not covered, and not built: naming the event row itself (the game picks it when an event starts).
+C feature repairroster on
+C feature repairparty on
+H backup-save advisorrow
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
+H kingdom-advisors
+wait 5
+H kingdom-state
+C kingdom-state
+expect-same kingdom
+H pick gone Linzi|Tartuccio|any not-main
+C story-break roster {gone}
+retry 60 C storyfix-done roster
+retry 30 C storyfix-done party
+wait 10
+H party-print
+C party-print
+expect-same party 3
+H kingdom-state
+C kingdom-state
+expect-same kingdom
+expect-instep 60
+always C feature repairroster off
+always C feature repairparty off
