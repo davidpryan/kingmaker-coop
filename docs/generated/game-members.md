@@ -18,7 +18,7 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | [Areas, travel, world map, dungeon](#areas-travel-world-map-dungeon) | 15 | 0 | 1 |
 | [Rest and camp](#rest-and-camp) | 7 | 0 | 5 |
 | [Dice and randomness](#dice-and-randomness) | 4 | 2 | 4 |
-| [Story: dialog, cutscenes, quests, scripted actions](#story-dialog-cutscenes-quests-scripted-actions) | 28 | 0 | 7 |
+| [Story: dialog, cutscenes, quests, scripted actions](#story-dialog-cutscenes-quests-scripted-actions) | 31 | 0 | 7 |
 | [Items, loot, vendors, DLC](#items-loot-vendors-dlc) | 16 | 1 | 5 |
 | [Party, level-up, companions](#party-level-up-companions) | 8 | 0 | 5 |
 | [Spells, abilities, buffs, area effects](#spells-abilities-buffs-area-effects) | 32 | 10 | 9 |
@@ -165,6 +165,9 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 
 | kind | switch | member | what it is for | handler |
 |---|---|---|---|---|
+| hook | scenesteps | `CutscenePlayerData+GateData::Activate()` | cutscene gate openings (cutscene steps cannot be paired with the host's) | SceneGateActivatePrefix / SceneGateActivatePostfix |
+| hook | scenesteps | `CutscenePlayerData+GateData::StopExtraTracksOnStart()` | cutscene track picks (each copy will pick its own branch of a cutscene) | SceneGatePickPrefix / SceneGatePickPostfix |
+| hook | scenesteps | `CutscenePlayerData+TrackData::StartNextCommand()` | cutscene steps (a joined copy plays each cutscene at its own pace, with its own random waits) | SceneNextPrefix / SceneNextPostfix |
 | hook | core | `CutscenePlayerData::Start(Boolean)` | cutscene start | CutsceneStartPostfix |
 | hook | core | `CutscenePlayerData::Stop()` | cutscene stopped | CutsceneStopPostfix |
 | hook | core | `CutscenePlayerData::set_IsFinished(Boolean)` | cutscene finished | CutsceneFinishedPostfix |

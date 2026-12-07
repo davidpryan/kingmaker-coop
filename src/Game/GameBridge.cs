@@ -4279,7 +4279,13 @@ namespace KingmakerCoop
             string guid = data.Cutscene.AssetGuid;
             _localCutscenes[guid] = data.Cutscene.name;
             _botsceneMemory.StartedHere(guid, data.Cutscene.name, Time.realtimeSinceStartup);   // bot: cutscene-last
-            if (Session.Mode == SessionMode.Host) Session.SendGame("cutscene.start", new Dictionary<string, string> { { "guid", guid }, { "name", data.Cutscene.name } });
+            _scenestep.LocalStarted(data.UniqueId, guid, SceneNow);   // part "scenestep"
+            if (Session.Mode == SessionMode.Host)
+            {
+                var v = new Dictionary<string, string> { { "guid", guid }, { "name", data.Cutscene.name } };
+                SceneStartValues(v, data.UniqueId);   // part "scenestep": the host's id, and "steps" when it sends them
+                Session.SendGame("cutscene.start", v);
+            }
             Log("Cutscene started here: " + data.Cutscene.name);
         }
 
@@ -4288,14 +4294,16 @@ namespace KingmakerCoop
         {
             if (!Mirroring || !Foreground(data)) return;
             string guid = data.Cutscene.AssetGuid;
+            _scenestep.LocalEnded(data.UniqueId);   // part "scenestep"
             if (!_localCutscenes.Remove(guid)) return;   // Stop after finishing, or never seen starting
             _hostEndedAt.Remove(guid);
-            if (Session.Mode == SessionMode.Host) Session.SendGame("cutscene.end", new Dictionary<string, string> { { "guid", guid }, { "name", data.Cutscene.name }, { "stopped", stopped ? "1" : "0" } });
+            if (Session.Mode == SessionMode.Host) Session.SendGame("cutscene.end", new Dictionary<string, string> { { "guid", guid }, { "name", data.Cutscene.name }, { "stopped", stopped ? "1" : "0" }, { "id", data.UniqueId ?? "" } });
             Log("Cutscene " + (stopped ? "stopped" : "finished") + " here: " + data.Cutscene.name);
         }
 
         void GapsTick()
         {
+            try { ScenestepTick(); } catch (Exception ex) { Once("scenestep-tick", "Co-op: cutscene steps housekeeping failed: " + ex.Message); }   // part "scenestep"
             // Host: RestController.Stop() has no caller in Assembly-CSharp that the call search finds, so the end of
             // the camp is also taken from the game mode: Rest (8) on, then off. StartScripted(false) (FakePartyRest
             // from a conversation, which runs on every copy) enters Rest mode without Start; it is announced too.
@@ -4391,13 +4399,18 @@ namespace KingmakerCoop
                 case "map.encounter":
                     EncounterOnMessage(v);   // thread "encounter" (#210)
                     return true;
+                case "scene.step":   // part "scenestep" (Scenestep.Topic): a track of the host's cutscene moved on
+                    SceneHeard(topic, v);
+                    return true;
                 case "cutscene.start":
                     BotsceneHeard(topic, v);   // bot: cutscene-last, cutscene-state
+                    SceneHeard(topic, v);   // part "scenestep"
                     if (Session.Mode == SessionMode.Client)
                         Log("Host started cutscene " + Value(v, "name") + (_localCutscenes.ContainsKey(Value(v, "guid")) ? " (playing here too)" : " (not playing here yet)"));
                     return true;
                 case "cutscene.end":
                     BotsceneHeard(topic, v);
+                    SceneHeard(topic, v);   // part "scenestep"
                     if (Session.Mode == SessionMode.Client && _localCutscenes.ContainsKey(Value(v, "guid")))
                         _hostEndedAt[Value(v, "guid")] = Time.realtimeSinceStartup;
                     return true;

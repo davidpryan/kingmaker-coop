@@ -405,6 +405,18 @@ namespace KingmakerCoop
         /// RandomPartyUnit.GetValue(), and RulePartySkillCheck.OnTrigger(RulebookEventContext context). A RollSkillCheck's
         /// own RuleSkillCheck goes through the core skill-check hook. All do nothing with the switch off.
         /// </summary>
+        /// <summary>
+        /// Part "scenestep" (game-data scan row 2; switch "scenesteps"), checked in 2.1.7b: the private
+        /// CutscenePlayerData.TrackData.StartNextCommand(), and the public CutscenePlayerData.GateData.Activate() and
+        /// GateData.StopExtraTracksOnStart(), all without parameters. All do nothing with the switch off.
+        /// </summary>
+        static void InstallScenestepHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "cutscene steps (a joined copy plays each cutscene at its own pace, with its own random waits)", typeof(CutscenePlayerData.TrackData), "StartNextCommand", new Type[0], "SceneNextPrefix", false, "SceneNextPostfix");
+            Hook(harmony, "cutscene gate openings (cutscene steps cannot be paired with the host's)", typeof(CutscenePlayerData.GateData), "Activate", new Type[0], "SceneGateActivatePrefix", false, "SceneGateActivatePostfix");
+            Hook(harmony, "cutscene track picks (each copy will pick its own branch of a cutscene)", typeof(CutscenePlayerData.GateData), "StopExtraTracksOnStart", new Type[0], "SceneGatePickPrefix", false, "SceneGatePickPostfix");
+        }
+
         static void InstallScriptrollHooks(HarmonyInstance harmony)
         {
             Hook(harmony, "scripted skill checks (each copy will roll its own outside conversations)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.RollSkillCheck), "RunAction", new Type[0], "ScriptCheckPrefix", false, "ScriptCheckPostfix");
@@ -777,6 +789,7 @@ namespace KingmakerCoop
             Safely("InstallHealthtrigHooks", () => InstallHealthtrigHooks(harmony));
             Safely("InstallHostlistHooks", () => InstallHostlistHooks(harmony));
             Safely("InstallScriptrollHooks", () => InstallScriptrollHooks(harmony));
+            Safely("InstallScenestepHooks", () => InstallScenestepHooks(harmony));   // part "scenestep"
             Safely("InstallClogHooks", () => InstallClogHooks(harmony));
             Safely("InstallCopyitemHooks", () => InstallCopyitemHooks(harmony));
             Safely("InstallSpellprepHooks", () => InstallSpellprepHooks(harmony));
@@ -1914,6 +1927,37 @@ namespace KingmakerCoop
         static void CutsceneStopPostfix(CutscenePlayerData __instance)
         {
             try { Main.Bridge.AfterCutsceneEnd(__instance, true); } catch (Exception ex) { Main.Bridge.Log("Cutscene hook failed: " + ex); }
+        }
+
+        // part "scenestep" (src/Game/GameBridge.Scenestep.cs)
+        static bool SceneNextPrefix(CutscenePlayerData.TrackData __instance)
+        {
+            try { return Main.Bridge == null || Main.Bridge.SceneNextBefore(__instance); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Cutscene step hook failed: " + ex.Message); return true; }
+        }
+
+        static void SceneNextPostfix(CutscenePlayerData.TrackData __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.SceneNextAfter(__instance); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Cutscene step hook failed: " + ex.Message); }
+        }
+
+        static void SceneGateActivatePrefix(CutscenePlayerData.GateData __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.SceneGateActivating(__instance); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Cutscene gate hook failed: " + ex.Message); }
+        }
+
+        static void SceneGateActivatePostfix(CutscenePlayerData.GateData __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.SceneGateActivated(__instance); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Cutscene gate hook failed: " + ex.Message); }
+        }
+
+        static bool SceneGatePickPrefix(CutscenePlayerData.GateData __instance)
+        {
+            try { return Main.Bridge == null || Main.Bridge.ScenePickBefore(__instance); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Cutscene pick hook failed: " + ex.Message); return true; }
+        }
+
+        static void SceneGatePickPostfix(CutscenePlayerData.GateData __instance)
+        {
+            try { if (Main.Bridge != null) Main.Bridge.ScenePickAfter(__instance); } catch (Exception ex) { if (Main.Bridge != null) Main.Bridge.Log("Cutscene pick hook failed: " + ex.Message); }
         }
 
         #region turns

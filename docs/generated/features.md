@@ -7,7 +7,7 @@ default, `O(...)` entries are the former opt-ins: also on by default since 2026-
 ran in the game), but safe mode and `OptIn` still treat them separately. "both copies" = `.MustMatch()` (join is refused when they differ).
 "where" says which copy the switch acts on. Which hooks a switch owns: `docs/generated/game-members.md`.
 
-135 switches: 84 plain, 51 former opt-in (all on by default now), 17 must match on both copies.
+136 switches: 84 plain, 52 former opt-in (all on by default now), 17 must match on both copies.
 
 | switch | opt-in | both copies | where | title | what it does |
 |---|---|---|---|---|---|
@@ -108,6 +108,7 @@ ran in the game), but safe mode and `OptIn` still treat them separately. "both c
 | `lobbysearch` | yes |  | client | Find the host's new public lobby by a search | when the host's Steam lobby was re-created and your reconnect cannot read the host's presence (you are not its Steam friend), your copy searches public lobbies for the host's id and joins the lobby found, so you come back without a new join code; friends-only lobbies are not found by a search (fr... |
 | `hostlists` | yes |  | both | Results of the host's skill-check objects and traps | map objects that a script hid or showed on the host are hidden or shown on your copy too; when the host's skill-check object or trap ran actions that only its save can bring (units appearing, a cutscene, a teleport), your copy asks for the host's save at the next quiet moment; needs it on on both... |
 | `scriptrolls` | yes |  | both | Host rolls scripted checks and random picks | skill checks and random picks that level scripts and cutscenes make outside conversations (RollSkillCheck, RollPartySkillCheck, RandomAction, RandomPartyUnit) are rolled by the host's game and sent on the host decision channel; your copy uses the host's result for the same run of the same element... |
+| `scenesteps` | yes |  | both | Cutscenes follow the host's steps | the host sends how far each track of a cutscene has got and the random waits, animation times and track picks its game made; your copy plays the same cutscene command by command no earlier than the host, with the host's random values, skips the tracks the host's cutscene skipped and opens its gat... |
 | `mirrorhost` | yes | yes | both | Mirror Image images from the host | your copy never uses up a Mirror Image image itself; the host sends which images each unit has left and your copy removes the others (images your copy never had cannot be added); off: each copy picks its own image on every attack and the images differ; never run in the game yet |
 | `attackhost` | yes | yes | both | Host rolls attacks | every attack roll (hit or miss, critical and its confirmation, concealment and miss chance) uses the host's dice: the host sends the dice it drew for each attack and your copy draws the same for the same attack, so the combat log, the floating texts and on-hit effects show the host's result; an a... |
 | `visiblehold` | yes |  | client | Hold deaths and buffs until the host agrees | a death or an added buff that your copy rolled itself (a death effect, an on-hit or spell save, an attack rolled here) is held back for at most 1.5 s until the host's correction comes: shown when the host has it too, never shown when it does not, instead of appearing and being taken back; off: sh... |

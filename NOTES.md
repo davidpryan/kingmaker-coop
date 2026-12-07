@@ -338,6 +338,20 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Observed (Mono 6.8, offline): a missing type in a class-level field or an mcs lambda cache field makes the whole
   class fail to load; guessed that Unity 2018.4's Mono behaves the same.
 
+## Learned from the game's code on 2026-12-07 (cutscene internals; IL read with Mono.Cecil, compiled against, not run)
+
+- A cutscene is gates and tracks: `CutscenePlayerData.TrackData.Tick` runs one command at a time; the private
+  `StartNextCommand()` moves `CommandIndex` on and starts the next (its `EntryCondition` can remove, finish or skip);
+  past the last command the track signals its `EndGate` once. `GateData.Activate()` force-stops the incoming tracks and
+  sets each started track's `CommandIndex` to -1. `ActivateGate` then calls `GateData.StopExtraTracksOnStart()` unless
+  the gate's `ActivationMode` is `AllTracks`: one track kept (`FirstTrack`, or `RandomTrack` with `Random.Range`), the
+  others set to `Commands.Count`. [IL, compiler]
+- Random per copy inside cutscenes: `CommandDelay.OnRun` (`Random.Range(Time, MaxTime)` when `Random`, into a private
+  nested `Data.Time`), `CommandUnitPlayCutsceneAnimation.OnRun` (`Data.FiniteLoopDuration` when
+  `m_FiniteLoopRandomDuration`), the gate pick above. Command data lives in `CutscenePlayerData.m_CommandData`. [IL]
+- `CutscenePlayerData` is an entity (`UniqueId`); [guess] the id survives a save, so a joined copy that loaded the
+  host's save mid-cutscene has the host's id. Used by "scenestep" to pair cutscenes; not seen in a run.
+
 ## Guesses still open (behaviour, not names)
 - 2026-12-06 (#370/#387, guess): that the buffs random picks in spells give are carried by the host's corrections
   often enough for leaving them to the host to help. (Their namespace, `Kingmaker.UnitLogic.Mechanics.Actions`, was
