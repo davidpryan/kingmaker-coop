@@ -12,6 +12,7 @@ using Kingmaker.Blueprints.Items.Equipment;
 using Kingmaker.Blueprints.Root;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Items;
+using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules.Damage;
@@ -39,6 +40,11 @@ namespace KingmakerCoop
     //   dlc-item-add host|standin      "dlcitems", joined copy: an item with a DLC restriction is added to the party
     //                                  inventory as if this copy lacked the DLC; "host" fails unless the host's item itself
     //                                  came, "standin" unless the game's stand-in did (the switch off). The item is removed again.
+    //   hold-key on|off                "holdslow": THIS copy tells the others it holds the hold-to-play key (as the key does)
+    //   hold-slow <n>                  "holdslow": ok when n other players hold the key and this copy runs at the slowed speed (n > 0) or normal (0)
+    //   autosave-skipped mark|[n]      "skipautosave": ok when n more of the game's autosaves were skipped on this copy since the mark
+    //   buff-end <unit> <name> <s>     "buffends": THIS copy's buff ends in s seconds (the host's end is left alone)
+    //   buff-left <unit> <name> <s>    "buffends": ok when this copy's buff has at least s seconds left
     //   healthtrig-hit [n|half]        "healthtrig", host: the game's own RuleDealDamage on the unit that owns the first
     //                                  health trigger found among the IDamageHandler subscribers (n hit points, or half of
     //                                  what it has left); "skip:" when this area has none
@@ -80,8 +86,67 @@ namespace KingmakerCoop
                 }
                 case "dlc-item-add": return BotswitchesDlcItem(w, session);
                 case "healthtrig-hit": return BotswitchesHealthHit(w, session);
+                case "hold-key": return BotswitchesHoldKey(w);
+                case "hold-slow": return BotswitchesHoldSlow(w, session);
+                case "autosave-skipped": return BotswitchesAutosaveSkipped(w);
+                case "buff-end": case "buff-left": return BotswitchesBuff(w);
             }
             return null;
+        }
+
+        /// <summary>"holdslow": this copy reports the hold-to-play key as held (HoldslowTick reads it).</summary>
+        internal static bool BotswitchesHoldKeyOn;
+
+        string BotswitchesHoldKey(string[] w)
+        {
+            if (w.Length != 2 || (w[1] != "on" && w[1] != "off")) return "fail: hold-key on|off";
+            BotswitchesHoldKeyOn = w[1] == "on";
+            return "ok: this copy " + (BotswitchesHoldKeyOn ? "tells the others it holds" : "no longer holds") + " the hold-to-play key";
+        }
+
+        string BotswitchesHoldSlow(string[] w, Session session)
+        {
+            int n;
+            if (w.Length != 2 || !int.TryParse(w[1], out n)) return "fail: hold-slow <players holding the key besides this one>";
+            if (!InGame || session == null) return "fail: not in a game";
+            float scale = Game.Instance.TimeController != null ? Game.Instance.TimeController.PlayerTimeScale : -1f;
+            bool slowed = Math.Abs(scale - HoldSlow.Scale) < 0.02f;
+            bool good = session.HoldersNow == n && slowed == (n > 0);
+            return (good ? "ok: " : "fail: wanted " + n + " holder(s) and " + (n > 0 ? "slowed" : "normal") + " speed, ") + session.HoldersNow + " other player(s) hold the key, player time scale " + scale.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + ", ticks run slowed here " + HoldslowApplied;
+        }
+
+        static int _botswitchesSkipMark;
+
+        /// <summary>"skipautosave": "autosave-skipped mark" remembers the count; "autosave-skipped [n]" is ok when n (default 1) more autosaves were skipped since.</summary>
+        string BotswitchesAutosaveSkipped(string[] w)
+        {
+            if (w.Length > 1 && w[1] == "mark") { _botswitchesSkipMark = _ownsaveSkipped; return "ok: " + _ownsaveSkipped + " autosave(s) skipped on this copy so far"; }
+            int n = 1;
+            if (w.Length > 1 && !int.TryParse(w[1], out n)) return "fail: autosave-skipped [mark|n]";
+            int got = _ownsaveSkipped - _botswitchesSkipMark;
+            return (got >= n ? "ok: " : "fail: wanted " + n + ", ") + got + " autosave(s) skipped since the mark (switch skipautosave " + (FeatureSwitches.On(FeatureSwitches.SkipAutosave) ? "on" : "off") + ")";
+        }
+
+        /// <summary>
+        /// "buffends": "buff-end &lt;unit&gt; &lt;name part&gt; &lt;seconds&gt;" sets THIS copy's buff to end after that long (Buff.RemoveAfterDelay, the call the part itself
+        /// uses), so the copy's end differs from the host's on purpose; "buff-left &lt;unit&gt; &lt;name part&gt; &lt;min&gt;" is ok when this copy's buff has at least that many seconds left.
+        /// </summary>
+        string BotswitchesBuff(string[] w)
+        {
+            double seconds;
+            if (w.Length != 4 || !double.TryParse(w[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out seconds) || seconds < 0 || seconds > 100000) return "fail: " + w[0] + " <unit> <buff name part> <seconds>";
+            if (!InGame) return "fail: not in a game";
+            UnitEntityData unit = BotUnit(w[1]);
+            if (unit == null) return "fail: no party member '" + w[1] + "'";
+            Buff buff = unit.Descriptor.Buffs.Enumerable.FirstOrDefault(b => b != null && b.Blueprint != null && b.Blueprint.name.IndexOf(w[2], StringComparison.OrdinalIgnoreCase) >= 0);
+            if (buff == null) return "fail: " + unit.CharacterName + " has no buff named like '" + w[2] + "' on this copy";
+            if (w[0] == "buff-end")
+            {
+                buff.RemoveAfterDelay(TimeSpan.FromSeconds(seconds));
+                return "ok: " + buff.Blueprint.name + " on " + unit.CharacterName + " ends in " + seconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s on this copy";
+            }
+            double left = buff.IsPermanent ? -1 : buff.TimeLeft.TotalSeconds;
+            return (left >= seconds ? "ok: " : "fail: wanted at least " + seconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s left, ") + buff.Blueprint.name + " on " + unit.CharacterName + " has " + left.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s left on this copy";
         }
 
         string BotswitchesStopHold(string[] w)

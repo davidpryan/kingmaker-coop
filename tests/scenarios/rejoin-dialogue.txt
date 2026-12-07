@@ -1,0 +1,41 @@
+# Scenario: rejoin-dialogue - the client leaves and rejoins on purpose (the bot's own 'rejoin' step, as in join-handoff-rejoin) while a conversation is open on the host.
+# features: dlgcross, summonids
+# Needs: as link-cut-dialog (same save, same spawn lines and skips), both copies' test bots running. Two copies only.
+# Passing: every step PASS; after the rejoin the client's later orders are accepted and the state check is in step;
+#   with a conversation open, the client shows none of its own after the rejoin. A rejoin loads the host's save when
+#   the host can save (the client's solo play is replaced; a backup is made first when it can be).
+#   NEVER RUN IN THE GAME: written from join-handoff-rejoin.txt and link-cut-dialog.txt; steps may need adjusting.
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H spawn-first Merchant|Trader|Vendor|Hassuf|Zarcie|Verdel|Peddler|any vendor-plain-talker except Book near {mine} dist 5 neutral
+wait 4
+C ids-expect-same 1
+H need talker {hosts}
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+C rejoin 5
+wait 10
+wait 3
+H dialog-state
+C dialog-state
+C answer 0 if-open
+wait 4
+H dialog-state
+C dialog-state
+H end-dialog
+wait 3
+C dialog-state
+expect-instep 30
+always H end-dialog
+always H close-trade
+always C close-trade
+always wait 2
+always retry 10 H mode-check
+always retry 10 C mode-check
+always H assign {mine} {mine.owner}
+always H cleanup
