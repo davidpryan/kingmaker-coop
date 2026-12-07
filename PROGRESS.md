@@ -3,10 +3,33 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+<<<<<<< HEAD
 ## 2026-12-07 — triage: ranked fix queue of the open issues
 
 Documentation only (`docs/triage/fix-queue-2026-12-07.md`): ranks the 38 open issues against runs A, B and C. Code work now: #310, #530 only; #397, #351, #17 turned out
 to be built on main already (game runs only), #495 goes to the scenario thread. No code changed, so no suite run.
+=======
+## 2026-12-07 — design stage 3, first part: the session's own memory churn (snapshots, encode, per-frame lists)
+
+`tests/ChurnTest.cs` (new): allocations of the snapshot path in the fake game, with ceilings. Host 102 → 37 KB per player
+per snapshot (the host's record of what a player holds no longer copies every unit with timed buffs: `Snapdelta.Merge`
+with `carry: false` and `UnitSnapshot.BuffHours`, proved to make the same deltas over 300 snapshots), joined copy 70 →
+60 KB, small Game message 3.2 → 2.4 KB (`Protocol.Encode` reuses a per-thread stream; `UnitSnapshot` lists not made for
+copies). Game side (not compiled here): Healthtrig drain, Lootwin sweep and statehash's round sweep make no list per
+frame. Details in docs/design/efficiency.md section 8. Tests: whole suite (offset 3000) 5830 ok, 0 failed.
+
+## 2026-12-07 — entity table step S4: one keyed record stream (switch "recstream")
+
+Phase 4 of `docs/research/players-architecture.md`, on top of S3 (#581). New game-free `src/Recordstream.cs`: `RecordHost` keeps records
+(type, key, payload) and makes, per player, the changes since the last frame that player acknowledged (`rec.d`: s, b, r, x), a keyframe when
+there is no usable base or every 30 s; players on the same base and frame share one encoded message (docs/design/efficiency.md's "one delta
+per distinct ack baseline"). `RecordReplica` rebuilds the records on a joined copy, answers `rec.ack`, and asks `rec.key` when it lacks the
+base. First user: the entity table (types o, p, g; `EntityTable.Rows` / `ReplaceFromRows`) goes as records instead of the whole `entity.table`
+message every change and every 10 s. `Session.PutRecords` / `RecordsOf` let any part register state. Snapdelta (units, binary) is unchanged.
+Switch `recstream` (both, must match; off: S2's whole-table message). `rec.d` and `rec.ack` count as periodic for the session recorder.
+Tests: `RecordstreamTest` (deltas, lost messages, removals, SetType, sharing between players, missing base, drop, old base), `EntitiesTest` runs
+the S2 checks over records and over the whole message. Whole suite 5906 ok, 0 failed (cloud). Never run in the game.
+>>>>>>> origin/main
 
 ## 2026-12-07 — entity table step S3: one host check for every request about a character (switch "verbgate")
 
