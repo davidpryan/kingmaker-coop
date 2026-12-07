@@ -18,6 +18,17 @@ and 200 ms in that frame for a 20 MB save in the fake game). That cost of `saved
 default: worth a look before a long game run. Fake game only; nothing run in the game.
 Run B (deleted `switches.txt`): likely ran with every opt-in off except those a scenario switched on itself; see the PR.
 
+## 2026-12-07 — #330 items 5, 7, 8 (3 skipped)
+
+Items 5 and 7 were already done on main (PLAYING.md says cheat or tweak mods go on the host's copy only; FIRST-SESSION.md
+says to set the same custom difficulty on both computers); no change. Item 8: when the host's save has not brought the joined
+copy back into a game (the check in `Session.PhaseFrameEnd`: 30 s without a loading screen, or 600 s), and the newest Check
+before playing holds both copies' "bp" facts and they differ, the copy logs and adds to the warnings "The host's save did not load
+here - game content differs (see Check before playing)" (`ContentRules.LoadTimeoutNote`, `Session.ContentFacts` set by
+`PrecheckExchange`; `tests/ContentloadTest.cs`). Without a check run nothing new is said. Item 3 skipped: it reads the game's
+`TimeScaleInPlayerTurn` / `TimeScaleInNonPlayerTurn` settings, which the mod has never touched (a new game member, not allowed
+this round). Fake game only; the wording on screen is not seen in the game.
+
 ## 2026-12-06 — #397: check that the loading limits follow the measured loads, test the hang
 
 Found on checking: #397's proposed change is already on main since 0.9.1 (#462: `src/Loadlimit.cs`, switch "loadscale",
@@ -212,6 +223,19 @@ in the game**; every scenario named above needs a rerun.
 ## 2026-12-06 — every opt-in switch on by default (owner's request)
 
 `O(...)` now starts `On = true` (`src/Session.cs`); 14 suites updated (11 assertions flipped to "on by default"; Crowd, Fuzz, Blackbox pin `snapdelta` off because they measure whole snapshots). `docs/generated/`, CONTEXT.md, HANDOFF.md, `docs/run-a.md` follow. Fake-game tests only; none of this ran in the game. Whole suite: see the commit.
+## 2026-12-06 — host snapshot: whole encode only for keyframes (frame cost, step 3)
+
+Run B (all opt-ins on): host `session.snapshot` 1.8 → 3.8 ms/frame, worst frame 1.27 s with "collector ran". Two
+caveats before blaming the switches alone: run B had 2000–2300 frames per 5 min against 3000–3800 in run A, and the
+snapshot is made at a fixed 4/s, so the same work shows as more ms per frame when frames are slower; the crowd was
+109 units in B, 139 in A. What the code did wrong with "snapdelta" on: `SendSnapshots` encoded the whole snapshot
+(about 25 KB, MemoryStream growth included) on every snapshot, although only keyframes (join, load, every 10 s) use it.
+Now `whole()` is encoded on demand: for a keyframe, or when a link has a backlog (the "behind" check needs the size).
+`Session.SnapshotsEncodedWhole` counts it; new check in `SnapdeltaTest` (6 of 37 snapshots encoded whole). Not done:
+`SnapdeltaHost.For` still decodes each delta back and merges it per player ("what the player will have"), which
+allocates a unit list per snapshot per player; changing that needs care (quantized values) and a run to confirm it
+matters. Ran: whole suite (see commit). Not run in the game.
+
 ## 2026-12-06 — item digest cached by signature (frame cost, step 2)
 
 `ItemstateDigestKeys` (items.state, info.items.enchants) built groups, lists, sorted strings and per-item LINQ on every

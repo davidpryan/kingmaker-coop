@@ -2678,6 +2678,9 @@ namespace KingmakerCoop
         string _bothSent;
         double _bothCheckAt;
 
+        /// <summary>#330 item 8: { this copy's "bp" fact, the host's "bp" fact } from the newest Check before playing; null or "" parts when none ran. Set by PrecheckExchange.</summary>
+        public Func<string[]> ContentFacts;
+
         string BothSwitchesNow() { string s = null; try { s = BothSwitchesState != null ? BothSwitchesState() : null; } catch (Exception) { } return string.IsNullOrEmpty(s) ? "-" : s; }
 
         void SendBothSwitches(int conn)
@@ -5023,6 +5026,8 @@ namespace KingmakerCoop
         public long SnapshotBytesReceived { get; private set; }
         public int SnapshotsReceived { get; private set; }
         /// <summary>The newest snapshot this copy made (host) or received (client): its encoded bytes and units; and the largest so far.</summary>
+        /// <summary>Host: snapshots encoded whole (every one with "snapdelta" off; with it on only keyframes and when a link has a backlog).</summary>
+        public int SnapshotsEncodedWhole { get; private set; }
         public int LastSnapshotBytes { get; private set; }
         public int LastSnapshotUnits { get; private set; }
         public int MaxSnapshotBytes { get; private set; }
@@ -5102,26 +5107,43 @@ namespace KingmakerCoop
             var lanes = _net as ISendLanes;
             byte[] data = null;
             SnapFrame frame = null;
+            List<UnitSnapshot> units = null;
+            bool made = false, noted = false;
+            // The whole snapshot as bytes. With "snapdelta" on it is needed only for a keyframe (a join, a load, every 10 s)
+            // or when a link has a backlog to compare it with, so it is encoded then and not on every snapshot (frame cost).
+            Func<byte[]> whole = () =>
+            {
+                if (data == null)
+                {
+                    SnapshotsEncodedWhole++;
+                    data = Protocol.Encode(frame != null ? Snapdelta.AsSnapshot(frame) : new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = units, HasClock = true, HostTime = _now, HostGameHours = SafeGameHours() });
+                    if (frame == null) { NoteSnapshotMade(data.Length, units == null ? 0 : units.Count); noted = true; }
+                }
+                return data;
+            };
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
             {
                 long waiting;
                 string why = SnapshotHold(kv.Key, kv.Value, -1, null, null, out waiting);
                 if (why == null)
                 {
-                    if (data == null)
+                    if (!made)
                     {
-                        List<UnitSnapshot> units = _game.Snapshot();
+                        made = true;
+                        units = _game.Snapshot();
                         // #26: with "snapdelta" on, each snapshot is numbered; a player whose copy confirms them gets deltas
                         if (FeatureSwitches.On(FeatureSwitches.SnapDelta)) frame = new SnapFrame { Seq = SnapHost.NextSeq(), Area = _game.AreaId ?? "", HostTime = _now, GameHours = SafeGameHours(), Units = units ?? new List<UnitSnapshot>() };
-                        data = Protocol.Encode(frame != null ? Snapdelta.AsSnapshot(frame) : new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = units, HasClock = true, HostTime = _now, HostGameHours = SafeGameHours() });
-                        NoteSnapshotMade(data.Length, units == null ? 0 : units.Count);
+                        else whole();
                     }
-                    why = SnapshotHold(kv.Key, kv.Value, data.Length, backlog, lanes, out waiting);
+                    // the size matters only against a backlog on the link: with none, a delta never needs the whole snapshot's size
+                    long size = frame != null && (backlog == null || backlog.PriorityBytesWaiting(kv.Key) <= 0) ? 0 : whole().Length;
+                    why = SnapshotHold(kv.Key, kv.Value, size, backlog, lanes, out waiting);
                 }
                 if (why == null)
                 {
-                    byte[] mine = data;
-                    if (frame != null) { bool key; byte[] whole = data; mine = SnapHost.For(kv.Key, frame, () => whole, _now, out key); }
+                    bool isKey;
+                    byte[] mine = frame != null ? SnapHost.For(kv.Key, frame, whole, _now, out isKey) : data;
+                    if (!noted) { NoteSnapshotMade(mine.Length, units == null ? 0 : units.Count); noted = true; }   // with deltas: what the first player got
                     NetSend(kv.Key, mine); _snapSentAt[kv.Key] = _now; NoteSnapshotTo(kv.Value.Id, mine.Length); continue;
                 }
                 int n; SnapshotsHeld.TryGetValue(why, out n); SnapshotsHeld[why] = n + 1;
@@ -8221,6 +8243,8 @@ namespace KingmakerCoop
             {
                 _loadingHostSave = false;
                 _game.Log("Co-op: the host's save was handed to the game " + (int)(_now - _loadStartedAt) + " s ago and this copy is not back in a game from it" + (_loadSeenOut ? "" : " (no loading screen was seen)") + "; no longer counted as loading it");
+                string why = ContentRules.LoadTimeoutNote(ContentFacts);   // #330 item 8
+                if (why != "") { if (Warnings.Count < 20) Warnings.Add(why); _game.Log("Co-op: " + why); }
             }
             CheckPhaseInvariants();
             RefreshPhase();
@@ -10267,6 +10291,18 @@ namespace KingmakerCoop
             return colon > 0 && int.TryParse(bp.Substring(0, colon), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out n) ? n : -1;
         }
 
+        /// <summary>
+        /// #330 item 8: the line for a host save that did not load, "" unless both copies' blueprint fingerprints are known and
+        /// differ. facts = { mine, host's } (the "bp" facts of the newest check); null or short = unknown.
+        /// </summary>
+        public static string LoadTimeoutNote(Func<string[]> facts)
+        {
+            string[] f = null;
+            try { f = facts != null ? facts() : null; } catch (Exception) { }
+            if (f == null || f.Length < 2 || CountOf(f[0]) < 0 || CountOf(f[1]) < 0 || f[0] == f[1]) return "";
+            return "The host's save did not load here - game content differs (see Check before playing)";
+        }
+
         /// <summary>The test bot's "precheck-bp-fake n": the same fact with n more blueprints and another fingerprint.</summary>
         public static string Faked(string bp, int extra)
         {
@@ -10972,7 +11008,12 @@ namespace KingmakerCoop
         readonly Dictionary<int, Dictionary<string, string>> _done = new Dictionary<int, Dictionary<string, string>>();
         int _seq;
 
-        public PrecheckExchange(Session session, Func<double> clock) { _session = session; _clock = clock; }
+        public PrecheckExchange(Session session, Func<double> clock)
+        {
+            _session = session; _clock = clock;
+            if (session != null) session.ContentFacts = () => new[] { PrecheckRules.Get(_mine, "bp"), _hostBp };   // #330 item 8
+        }
+        string _hostBp = "";   // the host's "bp" fact from the newest check (kept after the run)
 
         static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
         double Now { get { return _clock(); } }
@@ -11068,6 +11109,7 @@ namespace KingmakerCoop
                 if (!Running && ask) Begin(PrecheckRules.Get(v, "bot") == "1", from);
                 else if (ask && Running && _owe.Add(from)) SendTo(from, InfoTopic, Facts("0"));   // both pressed at once: still answer
                 if (Running) _theirs[from] = v;
+                if (from == Session.HostId && _session != null && _session.Mode == SessionMode.Client) _hostBp = PrecheckRules.Get(v, "bp");   // #330 item 8
                 Tick();
                 return true;
             }
