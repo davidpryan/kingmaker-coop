@@ -17,6 +17,21 @@ Bot actions `solo-gap`, `solo-mark`, `solo-report` and scenario `tests/scenarios
 Tests: `SolobackupTest` 40 ok (incl. the two tidy-ups leaving each other alone); whole suite 5605 ok, 1 failed: `[questclock] 'questclock' is an opt-in switch` fails only in the
 whole run (passes alone); the unchanged base fails the same check in a whole run (5573 ok, 1 failed), so it is not from this change (the FeatureSwitches.Load fix is in another thread).
 
+## 2026-12-06 — game run B: party-ask and savebuff changed again
+
+Run B (results on branch `runs/runB`) passed every run A fix but two. **party-ask**: the game refused the host's confirm
+with Linzi taken out too, so every pick that left this party of three with two was refused (why is a guess). The host
+now brings the newcomer back from the reserve: `pick` also sets `{name.name}`, and `party-screen toggle` looks in
+`Player.RemoteCompanions` (that the screen takes a reserve member this way is a guess). **savebuff**: Linzi never slept
+either, and the joined copy never ran a save branch. GUESSED: Sleep stops at 4 hit dice. The victim is now the
+spawned test kobold, named `spawned` in `ability-use` and `ability-buffs`. dialog-check-decide and quest-deadline
+skipped in run B (no talker within 300 m; no started objective with a deadline): see the thread for options.
+
+Tests: BotTest and WiringTest (named suites), stub type-check build of `src/Game`, and the whole suite once:
+5386 ok, 0 failed; after merging main, 5554 ok, 0 failed (main's QuestclockTest check of q.On depended on
+the suites' order: HookcheckTest's safe mode leaves opt-ins off, which many later suites rely on; the check no longer
+reads On). Not run in the game.
+
 ## 2026-12-07 — #330 items 5, 7, 8 (3 skipped)
 
 Items 5 and 7 were already done on main (PLAYING.md says cheat or tweak mods go on the host's copy only; FIRST-SESSION.md

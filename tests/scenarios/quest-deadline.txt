@@ -4,9 +4,11 @@
 #   deadline of its own: the host's fail reaches it by the state check, and player 2's 10-second deadline never fails
 #   there. Then a game-over action made in code is run on player 2's copy: "hostgameover" keeps its game going.
 # features: questclock, hostgameover
-# Needs: a save with a started quest objective that has a deadline (AutoFailDays > 0); "objective-deadline" answers
-#   SKIP when there is none (the early Oleg's Trading Post save may have none: then the deadline steps prove nothing
-#   and only gameover-try is real). IT FAILS A QUEST OBJECTIVE FOR GOOD on the host, with whatever its fail actions do
+# Needs: any save in the normal mode. Run B on 0.9.4: the test save had no started objective with a deadline, so the
+#   scenario skipped. The host now starts one itself after the backup ("objective-start any": the first objective
+#   blueprint by name with AutoFailDays > 0 that the quest book does not hold, through the game's GiveObjective
+#   action; GUESSED members until the real build) and the joined copy follows by the story repair or the host's
+#   save ("expect-instep"). "objective-deadline" still answers SKIP if nothing could be started. IT FAILS A QUEST OBJECTIVE FOR GOOD on the host, with whatever its fail actions do
 #   (in the worst case a game over on the host): test copies only; the script goes back with
 #   `H backup-load questdeadline`. Not part of "all".
 # Passing: every step PASS or SKIP as above. "C quest-clock expect-fails 0" passes (no deadline failed on player 2's
@@ -18,6 +20,8 @@ wait 15
 H feature questclock on
 C feature questclock on
 H unpause
+H objective-start any
+expect-instep 90
 C quest-clock
 H objective-deadline 20
 C objective-deadline 20

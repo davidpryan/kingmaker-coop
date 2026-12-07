@@ -43,6 +43,9 @@ namespace KingmakerCoop
     //                                    game time; skip when there is none. Run it on one copy only to make the
     //                                    copies disagree. Host: refused until a `backup-save` of this run (the
     //                                    objective really fails there, with its actions)
+    //   objective-start [part|any]       host: starts an objective blueprint with a deadline that the quest book does
+    //                                    not hold (Questclock.PickToStart), with the game's GiveObjective action;
+    //                                    refused until a `backup-save` of this run (run B on 0.9.4)
     //   gameover-try                     client only: runs a GameOver action made in code on this copy; "ok" when it
     //                                    was refused, "fail" when it ended this copy's game
     public partial class GameBridge
@@ -131,6 +134,38 @@ namespace KingmakerCoop
                 TimeSpan? now = pick.TimeToFail;
                 return "ok: objective " + pick.Blueprint.name + " (" + (pick.Quest != null && pick.Quest.Blueprint != null ? pick.Quest.Blueprint.name : "?") + ", " + pick.Blueprint.AutoFailDays
                     + " day(s)) fails in " + (now.HasValue ? now.Value.TotalSeconds.ToString("0", CultureInfo.InvariantCulture) : "?") + " game seconds here";
+            }
+            if (w[0] == "objective-start")
+            {
+                // Run B on 0.9.4: quest-deadline skipped for want of a started objective with a deadline. The host starts
+                // one with the game's own GiveObjective action (GUESSED members: GiveObjective.Objective,
+                // BlueprintQuestObjective; not in the member lists yet, the real build checks them). A story change:
+                // refused until a backup-save of this run; the joined copy gets it by the story repair or the host's save.
+                if (!InGame) return "fail: not in a game";
+                if (session == null || session.Mode != SessionMode.Host) return "fail: objective-start is a host action (the others follow the host's quest book)";
+                if (_botgiveBackupName == null) return "fail: objective-start changes the story; first `H backup-save <name>` in this run and wait for it";
+                var known = new HashSet<Kingmaker.Blueprints.Quests.BlueprintQuestObjective>();
+                foreach (Kingmaker.AreaLogic.QuestSystem.Quest q in Game.Instance.Player.QuestBook.Quests)
+                    foreach (Kingmaker.AreaLogic.QuestSystem.QuestObjective o in q.Objectives)
+                        if (o != null && o.Blueprint != null && o.State != Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState.None) known.Add(o.Blueprint);
+                var bps = new List<Kingmaker.Blueprints.Quests.BlueprintQuestObjective>();
+                var names = new List<string>(); var days = new List<int>(); var inBook = new List<bool>();
+                foreach (Kingmaker.Blueprints.Quests.BlueprintQuestObjective bp in Kingmaker.Blueprints.ResourcesLibrary.GetBlueprints<Kingmaker.Blueprints.Quests.BlueprintQuestObjective>())
+                {
+                    if (bp == null) continue;
+                    bps.Add(bp); names.Add(bp.name); days.Add(bp.AutoFailDays); inBook.Add(known.Contains(bp));
+                }
+                int at = Questclock.PickToStart(names, days, inBook, w.Length > 1 ? w[1] : "any");
+                if (at < 0) return "skip: no objective blueprint with a deadline that the quest book does not hold" + (w.Length > 1 ? " (named like '" + w[1] + "')" : "") + "; " + bps.Count + " objective blueprint(s)";
+                var give = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Designers.EventConditionActionSystem.Actions.GiveObjective>();
+                give.Objective = bps[at];
+                give.RunAction();
+                Session.MarkStoryChanged();
+                foreach (Kingmaker.AreaLogic.QuestSystem.Quest q in Game.Instance.Player.QuestBook.Quests)
+                    foreach (Kingmaker.AreaLogic.QuestSystem.QuestObjective o in q.Objectives)
+                        if (o != null && o.Blueprint == bps[at] && o.State == Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState.Started)
+                            return "ok: started objective " + bps[at].name + " (" + bps[at].AutoFailDays + " day(s)); go back with `H backup-load " + _botgiveBackupName + "`";
+                return "fail: the game's GiveObjective did not start " + bps[at].name + " (go back with `H backup-load " + _botgiveBackupName + "`)";
             }
             if (w[0] == "gameover-try")
             {
