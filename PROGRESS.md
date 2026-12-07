@@ -3,6 +3,14 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — design stage 5, second part: the joined copy stores the host's save on the worker thread
+
+After SaveEnd, with "savedelta" on, the rebuild from parts, the write and the kept copy with its hash
+(`StoreCompute`) run on the save worker; the copy counts as receiving the save until it is done (`ReceivingSave`
+replaces sixteen "a save is arriving" checks); a new SaveBegin or the end of the session waits for it. "saveworker" is
+now "both". Fake game, 16 MB saves: joined copy's longest main-thread step 208 → 11 ms (`SaveworkerTest`). Not run in
+the game. Tests: whole suite (offset 3000) 5970 ok, 0 failed.
+
 ## 2026-12-07 — design stage 5, first part: the host's save parts are made on a worker thread
 
 `src/Saveworker.cs` (game-free, `SaveworkerTest`): one background thread per session, jobs in order. With "savedelta"

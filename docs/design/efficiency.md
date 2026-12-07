@@ -311,6 +311,18 @@ opening the file, the disk-room check and the parts measurement line); the worke
 in the game. LifeTest's rig counts the worker as done within one host frame (its clock is simulated, so real
 milliseconds on the worker would otherwise be many simulated seconds).
 
-Next (part 2): the joined copy's side, where `SaveEnd` rebuilds the save from the parts (reads the payload and the kept
-copy, hashes the result), writes it, then writes the kept copy and hashes it again
-(`KeepPartsBase`), all in one frame on every handoff.
+## 12. Stage 5 as built (second part: the joined copy stores the save on the worker)
+
+After SaveEnd, with "savedelta" on, the joined copy used to do in that one frame: read the parts and the kept copy,
+rebuild the save and hash it, write it, then write the kept copy again and (for a whole save) hash it
+(`KeepPartsBase`). With "saveworker" on (now "both" sides) that byte work is `StoreCompute` on the save worker; the
+file is first renamed to `.part.store`, so a new SaveBegin can open the `.part` file again. Until the job is done the
+copy counts as receiving the save (`ReceivingSave`, used by the sixteen checks that read "a save is arriving": the
+host's summaries are held, no catch-up, no story correction, the phase stays "receiving the save"). The Update that
+sees it done does the rest as before (`SaveStored`: the received save's name, the host told it arrived and which copy
+is kept, the load). A new SaveBegin, or the session ending, waits for the job first, so saves are stored and loaded
+in order. Saves (or kept copies) under 2 MB stay in the frame.
+
+Fake-game benchmark (same 16 MB saves as part 1): the joined copy's longest main-thread step 208 ms with the switch
+off, 11 ms on; the worker took about 190 ms. A damaged kept copy is still refused and the whole save follows, with the
+switch off and on. Not run in the game.

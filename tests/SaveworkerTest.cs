@@ -54,7 +54,7 @@ static class SaveworkerTest {
         Check(ij.Done && tid == Thread.CurrentThread.ManagedThreadId, "Inline runs the job at once on the calling thread");
     }
 
-    sealed class Stats { public double Worst; public double SendCall; public int Preps; public bool Same; public List<string> Lines = new List<string>(); public bool Parts; }
+    sealed class Stats { public double ClientWorst; public int Stores; public bool MissOk = true; public double Worst; public double SendCall; public int Preps; public bool Same; public List<string> Lines = new List<string>(); public bool Parts; }
 
     static List<KeyValuePair<string, byte[]>> BigSave(int playerSeed, int changedArea) {
         var l = new List<KeyValuePair<string, byte[]>> {
@@ -82,7 +82,12 @@ static class SaveworkerTest {
             Check(off.Same && on.Same, "switch off and on: both saves load byte for byte on the joined copy");
             Check(off.Parts && on.Parts, "switch off and on: the second save goes as changed parts");
             Check(off.Preps == 0 && on.Preps == 2, "the parts are made on the worker only with the switch on (" + off.Preps + " off, " + on.Preps + " on)");
-            Check(on.Lines.Count == 2 && on.Lines.All(l => l.Contains(" ms off the main thread)")), "the host's parts line says how long the worker took (" + string.Join(" | ", on.Lines.ToArray()) + ")");
+            Check(on.Lines.Count == 3 && on.Lines.All(l => l.Contains(" ms off the main thread)")), "the host's parts lines and the joined copy's rebuild line say how long the worker took (" + string.Join(" | ", on.Lines.ToArray()) + ")");
+            Check(off.Stores == 0 && on.Stores >= 2, "the joined copy stores the save on the worker only with the switch on (" + off.Stores + " off, " + on.Stores + " on)");
+            Check(off.MissOk && on.MissOk, "switch off and on: a damaged kept copy refuses the parts, the whole save follows and loads, no stored file is left behind");
+            string cbench = "joined copy's longest main-thread step around the same two handoffs: off " + off.ClientWorst.ToString("0.0") + " ms, on " + on.ClientWorst.ToString("0.0") + " ms";
+            Console.WriteLine("[saveworker] benchmark: " + cbench);
+            Check(on.ClientWorst < off.ClientWorst / 2, "benchmark: " + cbench);
             string bench = "host's longest main-thread step around a handoff of a " + (one.Length >> 20) + " MB save, whole then parts: off " + off.Worst.ToString("0.0") + " ms (send call "
                 + off.SendCall.ToString("0.0") + "), on " + on.Worst.ToString("0.0") + " ms (send call " + on.SendCall.ToString("0.0") + ")";
             Console.WriteLine("[saveworker] benchmark: " + bench);
@@ -114,7 +119,10 @@ static class SaveworkerTest {
                     host.Update(0.05f);
                     double ms = u.Elapsed.TotalMilliseconds;
                     if (ms > st.Worst) st.Worst = ms;
+                    var c = Stopwatch.StartNew();
                     a.Update(0.05f);
+                    double cms = c.Elapsed.TotalMilliseconds;
+                    if (cms > st.ClientWorst) st.ClientWorst = cms;
                     Thread.Sleep(1);
                 }
                 for (int i = 0; i < 12; i++) { host.Update(0.25f); a.Update(0.25f); Thread.Sleep(3); }   // the "have" reaches the host
@@ -124,9 +132,25 @@ static class SaveworkerTest {
             st.Same = same;
             st.Parts = host.PartsSends == 1 && a.PartsRebuilt == 1;
             st.Preps = host.SavePrepsDone;
+            st.Stores = a.StoresDone;
+            st.Lines.AddRange(ag.Logs.Where(l => l.StartsWith("Co-op: save parts: the host's save (")));
+            {
+                // the kept copy is damaged: the parts are refused, the whole save follows and loads
+                string kept = Path.Combine(a.SaveBaseFolder, Session.SaveBaseFile);
+                byte[] bad = File.ReadAllBytes(kept); bad[bad.Length / 2] ^= 0x21; File.WriteAllBytes(kept, bad);
+                byte[] three = SaveDeltaTest.DeflateZip(BigSave(3, 5));
+                File.WriteAllBytes(path, three); File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(stamp += 5));
+                ag.Loaded = null; ag.LoadedBytes = null;
+                host.SendLatestSave();
+                for (double t = 0; t < 60 && !(ag.LoadedBytes != null && host.SaveNotice.StartsWith("Sent")); t += 0.05) { host.Update(0.05f); a.Update(0.05f); Thread.Sleep(1); }
+                st.MissOk = ag.LoadedBytes != null && ag.LoadedBytes.SequenceEqual(three) && a.PartsRebuildMisses == 1 && host.PartsMisses == 1
+                    && !Directory.GetFiles(ag.SaveFolder).Any(f => f.EndsWith(".store"));
+                for (int i = 0; i < 12; i++) { host.Update(0.25f); a.Update(0.25f); Thread.Sleep(3); }
+            }
             if (FeatureSwitches.On(FeatureSwitches.SaveWorkerSwitch)) {
                 // the only player leaves while the parts are being made: the save is dropped, nothing is sent, the host goes on
                 File.WriteAllBytes(path, one); File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(stamp += 5));
+                int prepsBefore = host.SavePrepsDone;
                 var gate = new ManualResetEventSlim(false);
                 host.SaveWorker.Start("held", () => { gate.Wait(10000); return null; });   // the parts job waits behind this one
                 host.SendLatestSave();
@@ -136,7 +160,7 @@ static class SaveworkerTest {
                 gate.Set();
                 host.SaveWorker.WaitIdle(5000);
                 for (int i = 0; i < 4; i++) { host.Update(0.25f); Thread.Sleep(3); }
-                Check(waiting && host.Players.Count == 1 && host.SavePrepsDone == st.Preps && host.SaveWorker.Pending == 0,
+                Check(waiting && host.Players.Count == 1 && host.SavePrepsDone == prepsBefore && host.SaveWorker.Pending == 0,
                     "a player who leaves while the parts are made: the save is dropped unsent and the worker's file is let go (" + host.SavePrepsDone + " made, " + host.Players.Count + " players)");
             }
         } finally { a.Stop(); host.Stop(); }
