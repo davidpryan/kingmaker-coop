@@ -48,6 +48,9 @@ namespace KingmakerCoop
         /// <summary>Frames in which a heavy lane and a deferrable lane, or two deferrable lanes, both ran.</summary>
         public long Shared;
         public long Frames;
+        /// <summary>A heavy lane runs in this frame (as decided by the last Frame). Work outside the planner that can wait
+        /// a frame (the state hash's deep steps, stage 4) skips such a frame.</summary>
+        public bool HeavyDue { get; private set; }
 
         readonly List<Lane> _lanes = new List<Lane>();
 
@@ -102,6 +105,7 @@ namespace KingmakerCoop
                 l.Waited = false; l.Runs++;
             }
             if (shared) Shared++;
+            HeavyDue = heavy;
         }
 
         /// <summary>Whether the lane runs in this frame (as decided by the last Frame).</summary>

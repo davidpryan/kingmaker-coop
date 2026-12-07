@@ -258,3 +258,19 @@ After: host 37 KB per player per snapshot (-64%; 3 players: 336 → 105 KB per s
 small message 2.4 KB. At 4 snapshots a second that is about 230 MB less on a 15-minute soak's host with one joined
 player. The joined copy's remaining churn is the carried copy of each unit with timed buffs in the frame it applies;
 removing it needs the game side's buff matching to read `BuffHours` (next part, with a Mac build). Not run in the game.
+
+## 10. Stage 4, first step: name the costly ticks, and keep deep state-hash steps off the snapshot frame
+
+Run C gives `bridge.notices` 0.5-1.3 ms a frame on the host for about 35 small ticks together, and every other bridge
+part under about 1.4 ms; the meter cannot say which notice tick costs, and moving 70 ticks onto the planner blind
+would be a large game-side change for an unknown gain. So this step measures first:
+
+- `src/Ticksample.cs` (game-free, `tests/TicksampleTest.cs`): each of the 37 notice ticks in `GameBridge.Tick` is
+  timed on its own in one frame of 16 (about 0.2 µs a frame for the sampler in the fake game). The five-minute
+  frame-cost line ends with the four costliest: "ticks sampled in N frames, per frame: activity 41 us (worst 300), ...".
+- `Cadence.HeavyDue`: true in a frame where the snapshot step runs. A deep (JSON) state-hash step skips such a frame
+  on the host, so the two heaviest periodic steps no longer add up in one frame.
+
+Next, from the next soak's tick line: move the ticks it names onto `Cadence` lanes with their switch as the gate,
+and only then share unit and party walks where two or more named ticks walk the same list. Game part not compiled
+here.

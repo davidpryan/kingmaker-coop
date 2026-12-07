@@ -3,6 +3,12 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — design stage 4, first step: the notice ticks timed one by one (sampled), deep state-hash steps off the snapshot frame
+
+`src/Ticksample.cs` (game-free, `TicksampleTest`): the 37 notice ticks in `GameBridge.Tick` are each timed one frame
+in 16; the five-minute frame-cost line names the four costliest. `Cadence.HeavyDue` (CadenceTest): a deep state-hash
+step waits for a frame without the host's snapshot step. Game part not compiled here. Tests: whole suite (offset 3000) 5930 ok, 1 failed: LoopbackTest "a player's pause made during the loading pause is left in place afterwards", a pause-timing check this change does not touch; it passed when LoopbackTest was rerun alone (166 ok).
+
 ## 2026-12-07 — #324 item 1, step S5 leftover: stacking buffs counted like the host's (switch "buffstacks")
 
 The players-architecture research found S5 (host-only buffs) mostly built already (buff lists with time left in snapshots, `buffends`,
