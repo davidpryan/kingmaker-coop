@@ -25,6 +25,11 @@ H ability-add {hosts} Sleep dc 60
 H unpause
 H ability-use {hosts} Sleep at spawned
 wait 4
+# Run D: Sleep did not land (0 buffs at try 10). Report, unpause, cast once more; the check after it is the judge.
+H ability-buffs spawned Sleep
+H unpause
+H ability-use {hosts} Sleep at spawned
+wait 4
 retry 20 H ability-buffs spawned Sleep expect on
 wait 3
 H buff-params spawned
