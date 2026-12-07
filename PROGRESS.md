@@ -3,6 +3,15 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — statehash: a dead unit's prone time and fatigue's clock are not compared (run C)
+
+Run C's 119 differing area items (logs/statehash-*.txt, on branch runs/runC): every one rechecked was a dead spawned
+kobold differing only in `State.Prone.Duration` (the time it has lain there, counted by each copy: 3666 s against
+3654 s); the party differed in `UnitPartWeariness.LastStackTime`. Neither is compared any more
+(`StateHashRules.DropUnder("Prone", "Duration")`, `Drop("LastStackTime")`; `StateHashTest.RunC`). Still reported and
+worth a look: in confusion-cast the party had a weapon enchantment on the joined copy only and an activatable ability
+running on the host only (round 29). The default-off part of this branch was dropped: #564 did it. Fake game only.
+
 ## 2026-12-07 — save pieces are read in place on receive (frame cost, run C `session.messages`)
 
 `Protocol.Decode` copied each 256 KB SaveChunk piece out of the packet (`ReadBytes`) before the file write. Now

@@ -246,6 +246,8 @@ namespace KingmakerCoop
         public HashSet<string> DropKeys = new HashSet<string>(StringComparer.Ordinal);
         /// <summary>"TypePart:key": the key is dropped only in objects whose "$type" contains TypePart.</summary>
         public List<KeyValuePair<string, string>> TypedDrops = new List<KeyValuePair<string, string>>();
+        /// <summary>"owner/member": the member is dropped only inside an object that sits under that key.</summary>
+        public HashSet<string> DropsUnder = new HashSet<string>(StringComparer.Ordinal);
         /// <summary>Keys whose array value is a set: its elements are sorted (by their canonical text).</summary>
         public HashSet<string> UnorderedKeys = new HashSet<string>(StringComparer.Ordinal);
         /// <summary>Decimal places kept for numbers with a fraction or exponent (integers are left exact). Negative: no rounding.</summary>
@@ -268,6 +270,7 @@ namespace KingmakerCoop
 
         public StateHashRules Drop(params string[] keys) { foreach (string k in keys) DropKeys.Add(k); return this; }
         public StateHashRules DropIn(string typePart, string key) { TypedDrops.Add(new KeyValuePair<string, string>(typePart, key)); return this; }
+        public StateHashRules DropUnder(string owner, string key) { DropsUnder.Add(owner + "/" + key); return this; }
         public StateHashRules Unordered(params string[] keys) { foreach (string k in keys) UnorderedKeys.Add(k); return this; }
 
         public StateHashRules Clone()
@@ -276,6 +279,7 @@ namespace KingmakerCoop
             {
                 DropKeys = new HashSet<string>(DropKeys, StringComparer.Ordinal),
                 TypedDrops = new List<KeyValuePair<string, string>>(TypedDrops),
+                DropsUnder = new HashSet<string>(DropsUnder, StringComparer.Ordinal),
                 UnorderedKeys = new HashSet<string>(UnorderedKeys, StringComparer.Ordinal),
                 Decimals = Decimals, TimeSpanSeconds = TimeSpanSeconds,
                 IdMap = new Dictionary<string, string>(IdMap, StringComparer.Ordinal),
@@ -304,6 +308,11 @@ namespace KingmakerCoop
             // adds the host's buffs later on a client), items, entities, perception-rolled locations (a HashSet),
             // stat modifiers.
             r.Unordered("m_Facts", "m_Items", "m_EntityData", "PerceptionRolledLocations", "PersistentModifierList");
+            // Observed in game run C (logs/statehash-*.txt): every one of 119 differing area items was a dead kobold whose
+            // only difference was State.Prone.Duration, the time it has lain on the ground, which each copy counts on
+            // its own (host 3666 s, here 3654 s); and UnitPartWeariness.LastStackTime of the party (fatigue's own clock).
+            r.DropUnder("Prone", "Duration");
+            r.Drop("LastStackTime");
             return r;
         }
     }
@@ -389,9 +398,10 @@ namespace KingmakerCoop
             public readonly Dictionary<string, JNode> Hoisted = new Dictionary<string, JNode>(StringComparer.Ordinal);
         }
 
-        static bool Kept(NormCtx c, string type, string key)
+        static bool Kept(NormCtx c, string type, string key, string owner)
         {
             if (key == "$id" || c.Rules.DropKeys.Contains(key)) return false;
+            if (owner != null && c.Rules.DropsUnder.Count > 0 && c.Rules.DropsUnder.Contains(owner + "/" + key)) return false;
             return type == null || !DroppedIn(c.Rules, type, key);
         }
 
@@ -422,7 +432,7 @@ namespace KingmakerCoop
             if (target == null) return;
             string type = target.GetString("$type");
             for (int i = 0; i < target.Keys.Count; i++)
-                if (Kept(c, type, target.Keys[i])) Count(target.Values[i], target.Keys[i] == "$values" ? key : target.Keys[i], c, walked);
+                if (Kept(c, type, target.Keys[i], key)) Count(target.Values[i], target.Keys[i] == "$values" ? key : target.Keys[i], c, walked);
         }
 
         /// <summary>
@@ -585,7 +595,7 @@ namespace KingmakerCoop
             for (int i = 0; i < n.Keys.Count; i++)
             {
                 string k = n.Keys[i];
-                if (!Kept(c, type, k)) continue;
+                if (!Kept(c, type, k, key)) continue;
                 JNode v;
                 if (k == "$type" && rules.ShortTypes && n.Values[i].Kind == JKind.String) v = JNode.Str(ShortType(n.Values[i].Text));
                 else if (k == "$values") v = Norm(n.Values[i], c, key);   // a wrapped collection keeps its owner's key
