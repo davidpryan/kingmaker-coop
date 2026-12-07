@@ -225,10 +225,11 @@ sealed class LifeRig
             T += Tick; LifeGame.Clock += Tick;
             if (T >= _hNext)
             {
+                H.SaveWorker.WaitIdle(10000);   // design stage 5: the simulated clock has no real time; the save worker counts as done within a host frame
                 H.Update((float)Math.Min(T - _hLast, 1.0)); _hLast = T; _hNext = T + 1 / HostFps;
                 if (HitchEvery > 0 && Math.Floor(T / HitchEvery) != Math.Floor((T - 1 / HostFps) / HitchEvery)) _hNext = T + HitchSeconds;
             }
-            if (T >= _cNext) { C.Update((float)Math.Min(T - _cLast, 1.0)); _cLast = T; _cNext = T + 1 / ClientFps; }
+            if (T >= _cNext) { C.SaveWorker.WaitIdle(10000); C.Update((float)Math.Min(T - _cLast, 1.0)); _cLast = T; _cNext = T + 1 / ClientFps; }
             string p = C.Phase.ToString();
             if (ClientPhases.Count == 0 || ClientPhases[ClientPhases.Count - 1] != p) ClientPhases.Add(p);
             bool apart = C.Phase == SessionPhase.InStep && HG.AreaId != CG.AreaId;

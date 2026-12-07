@@ -23,7 +23,7 @@ namespace KingmakerCoop
             if (session == null || session.Mode == SessionMode.Offline) return "fail: no session";
             if (w[0] == "owners")
             {
-                string text = "ok: " + session.EntitySummary() + " party=" + session.EntityDigest();
+                string text = "ok: " + session.EntitySummary() + " party: " + session.EntityDigest();
                 if (w.Length > 1)
                 {
                     string id = EntitiesUnitId(w[1]);

@@ -148,7 +148,7 @@ namespace KingmakerCoop
                 {
                     if (_bsSoloMark < 0) return "fail: solo-mark first";
                     if (session.SoloBackupBusy) return "fail: the backup is still being made (retry)";
-                    if (session.SoloBackupsMade <= _bsSoloMark) return "fail: no solo backup was made since the mark (notice: '" + session.SoloBackupNotice + "')";
+                    if (session.SoloBackupsMade <= _bsSoloMark) return "fail: no solo backup was made since the mark (notice: '" + session.SoloBackupNotice + "'); " + session.SoloDiag;
                     string file = session.SoloBackupFile;
                     bool there = !string.IsNullOrEmpty(file) && File.Exists(Path.Combine(SaveFolder, file));
                     return there ? "ok: solo backup made before the host's save: " + file + " (" + session.SoloBackupNotice + ")" : "fail: a solo backup was counted but its file '" + file + "' is not in " + SaveFolder;

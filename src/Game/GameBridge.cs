@@ -875,8 +875,9 @@ namespace KingmakerCoop
                     }
                     // Dead here, alive for the host: bring it back once the difference has lasted two corrections.
                     string key = s.UnitId + "|revive";
-                    if (!_pendingBuffChanges.Contains(key)) { stillPending.Add(key); continue; }
-                    if (!LifeChangeDue(s.UnitId)) continue;
+                    bool lasted = _pendingBuffChanges.Contains(key);
+                    if (!lasted) stillPending.Add(key);
+                    if (Partywipe.ReviveGate(lasted, lasted && LifeChangeDue(s.UnitId)) != Partywipe.Gate.Go) continue;   // gap 2: the rule is in src/Partywipe.cs
                     bool doorBefore = DoorBeforeRevive(unit);   // thread "door" (#220): Resurrect wipes the death's door mark
                     try
                     {
@@ -1764,15 +1765,6 @@ namespace KingmakerCoop
         Kingmaker.DialogSystem.Blueprints.BlueprintDialog _announcedDialog;
 
         /// <summary>Hook, after DialogController.StartScheduledDialogImmediately: a conversation has begun here.</summary>
-        /// <summary>Hook, prefix on GameOverController.Tick: on a joined client the host decides when the game is lost.</summary>
-        public bool AllowGameOverCheck()
-        {
-            if (Session == null || Session.Mode != SessionMode.Client || !Session.Welcomed) return true;
-            // A client's party can all be down for a moment between corrections (damage arrives before healing); its own
-            // game must not declare the game lost. If the host's game ends, the host's players see it there.
-            return false;
-        }
-
         public void AfterDialogBegan()
         {
             if (ApplyingRemote || !Mirroring || Session.Mode != SessionMode.Host) return;
@@ -2940,6 +2932,7 @@ namespace KingmakerCoop
             { string spellprep = SpellprepBotAction(w, session); if (spellprep != null) return spellprep; }   // thread "spellprep" (#198)
             { string botcombat = BotcombatAction(w, session); if (botcombat != null) return botcombat; }   // part "botcombat" (#354 E)
             { string botsaves = BotsavesAction(w, session); if (botsaves != null) return botsaves; }   // #354 F: the game's own saves, the rescue save (#331)
+            { string botsummon = BotsummonAction(w, session); if (botsummon != null) return botsummon; }   // part "botsummon" (#445): a real summon, ordered by its summoner's player
             { string botcrowd = BotcrowdAction(w, session); if (botcrowd != null) return botcrowd; }   // part "botcrowd": crowd stress test (src/Crowd.cs)
             if (!InGame) return "fail: not in a game";
             var invariant = System.Globalization.CultureInfo.InvariantCulture;

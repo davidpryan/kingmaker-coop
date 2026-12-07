@@ -13,10 +13,77 @@ and LastProblem. (c) `tests/scenarios/rejoin-fight.txt` and `rejoin-dialogue.txt
 an attack in flight and a conversation answer in flight at the cut. (d) a 3-joined-player drop-one case was already in
 `LinklossTest` (Fight, Pause, TwoCuts); nothing added. No in-game run; no host migration.
 
+## 2026-12-07 — gap 2: party wipe on a joined copy becomes a feature ("partywipe")
+
+The joined copy's skip of the game's party-defeated check had no switch. Now `src/Partywipe.cs` (game-free,
+`PartywipeTest`): switch "partywipe" (on by default; off = the game's own check runs there), `OwnCheck` (run / wait for
+the host / follow the host's game over), a throttled "every character here is down, waiting for the host" line, and
+the revive gate/outcome of the all-down-on-one-copy throw path. `GameBridge.Partywipe.cs` holds the hook body (moved
+out of `GameBridge.cs`), `InstallPartywipeHooks` in `Main.cs`, owner by `OwnerPart`. Not run in the game: `party-wipe`
+scenario (now with `# features: ... partywipe`) still never ran. Tests: see the pull request for the whole-suite line.
+
+## 2026-12-07 — game data scan: content kinds the mod may not handle, ranked (analysis only)
+
+Counted every scripted and data type the 2.1.7b content uses, read-only from the owner's test copy: 332,736 library
+objects (`sharedassets1.assets`) and 549,840 scene objects (2,841 scene files), 1,831 game types filed by base class
+(218 game actions, 65 context actions, 125 conditions, 62 evaluators, 40 cutscene commands, 768 components), then
+checked against the mod's hooks and switches. Ranked list: `docs/risks/game-data-scan.md`; full generated table:
+`docs/risks/game-data-types.md`; tools to rerun: `tools/game-data-scan/`. Top risks found: script zones fire per copy
+(~3,200 zones; nothing in `src/` names them), cutscenes run per copy with their own random delays (`CommandDelay`
+6,120 uses), and Direct map objects that do not roll run on player 2's copy only when player 2 uses them (code read;
+share of Direct objects unknown). No mod behaviour changed; nothing run in the game. Whole suite before the commit:
+5985 ok, 0 failed (`tools/test-quiet.sh`; its "docs/generated out of date" note is a file-name case difference on
+Linux, `Botcombat.cs` vs `BotCombat`, not from this change, so `docs/generated/` was left alone).
+
+## 2026-12-07 — per-load heap probe (switch "loadprobe", off by default) for the next soak
+
+Run D left one hypothesis: the joined copy's live heap rose about 25 MB/hour while it loaded 10 saves and the host none. New `src/Heapprobe.cs`
+(`HeapProbe`, game-free): a forced collection when a load starts and 8 s after it ends, the step per load logged ("heap after a collection, load N:
+before/after, +X MB; all N loads: total, median"), shown by the bot's `mem`, and in the soak's samples as `heap.loads_probed` / `heap.load_delta_mb`
+with a "load probe" line in the report. Fed from `Session.LoadQuietTick`, so it uses the same load moments as the existing memory watch. Switch
+`loadprobe` is off by default (a forced collection is a hitch per load); a soak turns it on in `switches.txt`. Tests: HeapprobeTest (step, delay,
+a load starting before the delay, totals, failing reading, default off, report line); the "one opt-in off by default" check now expects statehash and
+loadprobe. Whole suite 5964 ok, 0 failed. Not compiled against the game (nothing here touches game types) and never run in the game.
+
+## 2026-12-07 — design stage 5, second part: the joined copy stores the host's save on the worker thread
+
+After SaveEnd, with "savedelta" on, the rebuild from parts, the write and the kept copy with its hash
+(`StoreCompute`) run on the save worker; the copy counts as receiving the save until it is done (`ReceivingSave`
+replaces sixteen "a save is arriving" checks); a new SaveBegin or the end of the session waits for it. "saveworker" is
+now "both". Fake game, 16 MB saves: joined copy's longest main-thread step 208 → 11 ms (`SaveworkerTest`). Not run in
+the game. Tests: whole suite (offset 3000) 5970 ok, 0 failed.
+
+## 2026-12-07 — design stage 5, first part: the host's save parts are made on a worker thread
+
+`src/Saveworker.cs` (game-free, `SaveworkerTest`): one background thread per session, jobs in order. With "savedelta"
+on, the host's read, SHA-256, zip directory and parts build for a handoff (`PartsCompute`) run there; the decisions
+(`PartsChoose`, `PartsApply`) stay on the main thread; SaveBegin waits in the queue as a mark until the job is done, so
+"a save is being sent" holds for every caller; no digest goes out meanwhile. New switch "saveworker" (opt-in, on);
+saves under 2 MB stay in the frame. Fake game, 16 MB save: host's longest main-thread step 188 → 20 ms. Not run in the
+game. Tests: whole suite (offset 3000) 5967 ok, 0 failed.
+
+## 2026-12-07 — scenario `summon-owner` for #445 (a summon follows its summoner's owner)
+
+New bot part `src/Game/GameBridge.Botsummon.cs`: `summon-make` (host: a real `RuleSummonUnit` from a party member, directly
+controllable, default blueprint the game's test enemy), `summon-check` (exists here, `mark`, `owner mine|host|player`, `moved <m>`),
+`summon-move` and `summon-last-order`. `tests/scenarios/summon-owner.txt`: the host makes player 2's summon, player 2 orders it
+(expect "run and sent", it moves on both copies), the host's own order is refused ("belongs to"). Game part NOT compiled or run
+here: it needs a Mac build (`tools/build-mcs.sh`, coretypes) and then a run of the scenario. GUESSED: the bot's controllable flag
+stands in for the real spells' flag (not read). Tests: whole suite (offset 3000) 5952 ok, 0 failed; `docs/generated/codemap.md` regenerated.
+
 ## 2026-12-07 — triage: ranked fix queue of the open issues
 
 Documentation only (`docs/triage/fix-queue-2026-12-07.md`): ranks the 38 open issues against runs A, B and C. Code work now: #310, #530 only; #397, #351, #17 turned out
 to be built on main already (game runs only), #495 goes to the scenario thread. No code changed, so no suite run.
+
+## 2026-12-07 — gap 8: missing suites and the #530 / #529 tests (game-free tests only, no behaviour change)
+
+- `tests/VisibleholdTest.cs` and `tests/PausedeathTest.cs` already existed (#541); the one duplicate `Pausedeath.DeadNow` check was removed from `tests/BotTest.cs`.
+- New `tests/KingdomPatchTest.cs`: the KingdomPatch rule cases moved out of `KingdomTest` in `tests/LoopbackTest.cs`, plus checks that fail when the rule is loosened (#529).
+- New `tests/LoadinggapTest.cs`: #530.1 (client out of its loading screen before the Welcome: not reproduced; the host sends the newcomer's save after the Welcome and the load sends Ready, no 120 s wait) and #529.3 (host leaves mid save transfer: client offline, no load, no partial file; its SaveNotice stays stale, not asserted).
+- #530.2 (Steam queue never empty) was already tested in `P2PTest` (#68.2/#332); #529.3 resync after a story difference is covered by many suites (MapkeyTest, OnesidedTest, ...).
+- #529.1: all 22 `Check(...&&...||` lines read by script (no `&&` and `||` at one nesting level in any Check): no precedence mistakes.
+- Suite: see the pull request.
 
 ## 2026-12-07 — design stage 4, first step: the notice ticks timed one by one (sampled), deep state-hash steps off the snapshot frame
 
@@ -41,6 +108,29 @@ controller class at a time (buffs next). Rejects lockstep and a JSON-patch repli
 (#550 stands). First spike S1: the entity table under `OwnerOf`, with a fake-game test of three copies and an in-game
 `authority-drop` scenario. Also asks the next game run for the never-run `rng-check` and `statehash-expect-same` data.
 Nothing ran in the game. Tests: whole suite 5676 ok, 0 failed (cloud, offset 7000). `docs/generated/codemap.md` was already out of date on main; left for a regen PR.
+
+## 2026-12-07 — run E failures (partial run on 17b48f9): scenario fixes, cutscene play time, solo-backup diagnosis text
+
+Read `runs/runE` (642 passed, 16 failed). party-ask, party-ask-save, party-ask-out, cutscene-less steps and savebuff now pass (PR #585 worked:
+savebuff passed on the recast; reports' statehash is switched off again after it).
+- **items.state mismatch** (confusion, confusion-cast, party-ai-p2, `itemstate-diff`: `StandardDagger host=- here=en=d8e1...`): the `item-enchant`
+  scenario adds an enchantment on the host that reaches the joined copy, and never takes it away; a copy never removes an enchantment the host
+  lacks, so every later scenario's state check differed. It now backs the host up first and loads that backup in an `always` line.
+- **reports**: the area differences were ambient cutscenes' `PlayTime` (host 10590 s, here 10453 s, each copy counts from its own load):
+  `StateHashRules.Default` drops `PlayTime` in `CutscenePlayerData` (tested).
+- **owner-table**: `expect-same party=` could not find the word (the line printed `party=7cff3a91`, and the digests were equal on both copies);
+  the line now prints `party: <digest>` and the scenario compares `party`.
+- **dialog-check-decide**: `expect-instep` mid-conversation gets "no state check arrived" (none runs while a conversation is open) and
+  `expect-same cue` after the conversation ended has no cue; the first is dropped (the one after the conversation stays), the second compares `mode`.
+- **buffparams**: the kobold was `asleep` with no buff of any kind and Sleep did not land (savebuff's kobold was fighting and took it);
+  Hold Person landed on a kobold in roundsave, so buffparams uses it (CL and DC are what it checks).
+- **solo-backup**: still not explained. The log excerpts keep no `Co-op:` lines except a few, so the line added in #585 was not visible. The
+  bot's failure text now carries `Session.SoloDiag` (tracking, seconds alone, backed up, welcomed, what the last host save looked like and why
+  no backup was due) in the result file. Seen in run E: the client was `PlayerLoading` for 18 s after the handoff, so the host's save did arrive and load.
+- **roundsave** (log line "a per-round saving throw ..." never appeared, "0 conditions"): Hold Person landed, but nothing says the joined copy
+  ever rolled a round save: GUESSED that no combat round ran (the kobold was held and nobody fought). Not changed.
+- **stealth** step 131 ("no answer from the client in time" for one `expect-instep`): one-off, the next steps passed. Not changed.
+Tests: whole suite 5955 ok, 0 failed (tools/test-quiet.sh, cloud); fake game only.
 
 ## 2026-12-07 — run D failures: cutscene, party-ask waits, reports switch, solo-backup log, Sleep scenarios
 

@@ -2,10 +2,10 @@
 #   spell level (switch "buffparams", both copies).
 # features: buffparams
 # Needs: any save where the party stands in an area in the normal mode, out of combat, with two or more in the party.
-#   Self-sufficient: the host's character is given Sleep as an own ability with DC 60 and casts it at an enemy the
+#   Self-sufficient: the host's character is given HoldPerson as an own ability with DC 60 and casts it at an enemy the
 #   host spawns (as savebuff does). Run C on 0.9.4: cast at Linzi, a party member, Sleep never landed (it takes
 #   enemies only, as savebuff's run showed), and "buff-params 1" did not know a party index; both changed.
-# Passing: every step PASS. After the cast the spawned enemy has Sleep ("H ability-buffs spawned Sleep expect on");
+# Passing: every step PASS. After the cast the spawned enemy has HoldPerson ("H ability-buffs spawned HoldPerson expect on");
 #   "buff-params spawned" on both copies then lists the buff with the same "CL" and the same "DC" (expect-same compares
 #   the word after it), and the joined copy's counters show "received" above 0 and "applied" above 0. With the switch
 #   off on the joined copy the buff comes with caster level 1 and DC 11: the bug shown.
@@ -21,16 +21,18 @@ H unpause
 wait 1
 retry 20 C spawn-check
 retry 20 H spawn-check
-H ability-add {hosts} Sleep dc 60
+H ability-add {hosts} HoldPerson dc 60
 H unpause
-H ability-use {hosts} Sleep at spawned
+H ability-use {hosts} HoldPerson at spawned
 wait 4
-# Run D: Sleep did not land (0 buffs at try 10). Report, unpause, cast once more; the check after it is the judge.
-H ability-buffs spawned Sleep
+# Run D/E: Sleep did not land (0 buffs of any kind on a Kobold Sentinel that was "asleep" in run E; savebuff's kobold, awake and
+#   fighting, took it). Hold Person landed on the same kobold in roundsave (run E), so this scenario uses it too: the buff's
+#   caster level and DC are what it checks, not which spell. Report, unpause, cast once more; the check after it is the judge.
+H ability-buffs spawned HoldPerson
 H unpause
-H ability-use {hosts} Sleep at spawned
+H ability-use {hosts} HoldPerson at spawned
 wait 4
-retry 20 H ability-buffs spawned Sleep expect on
+retry 20 H ability-buffs spawned HoldPerson expect on
 wait 3
 H buff-params spawned
 retry 20 C buff-params spawned
@@ -38,5 +40,5 @@ expect-same CL 1
 expect-same DC 1
 C buff-params
 expect-instep 30
-always H ability-add {hosts} Sleep off
+always H ability-add {hosts} HoldPerson off
 always H cleanup
