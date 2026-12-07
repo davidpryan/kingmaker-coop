@@ -370,3 +370,185 @@ Varnhold's Lot import (`dlc-import`).
    event, so the bot needs a small shortcut each.
 4. `ch3-kingdom-queue` (1), `day-triggered-talk` (32), `quest-order` (12, 33), `throne-queue` (9), `rejoin-in-dungeon` (11): need chapter 3 and 4
    fixtures from a real playthrough.
+
+## Fourth pass (2026-12-07): pages from the research handoff
+
+**Sources.** Read 2026-12-07 (web, through a summariser): Gamer Guides
+[events, projects and regions](https://www.gamerguides.com/pathfinder-kingmaker/guide/kingdom-information/kingdom-development/events-projects-and-regions)
+(stored copy "Updated 21 April 2022"; no numbers on it); Gamer Guides *Hour of Rage* early and late; Fextralife
+[Walkthrough](https://pathfinderkingmaker.wiki.fextralife.com/Walkthrough) from character 100,000 to the end;
+Fextralife *The Lost Relic* and *The Lost Brother*. Wiki pages (fandom, saved or browser copies, **no date shown on any**):
+*Throne room events* (day-fixed story events), *Kingdom projects*, *Varnhold's Lot*, *Honor and Duty*, *On the Edge*.
+Fextralife stub pages *Judgment of the Gods*, *Nok-Nok and Great Mother*, *Nok-Nok and the Trouble with Goblins*,
+*Unbreakable Metal*, *Shallow Gulch*, *Precipice Trail*, *Collapsed Passage*: **older than 27 May 2021 (2.1.7b)**,
+October 2018 to April 2020, and thin; I use them only for who must be in the party. **Failed:** ludo.guide events page
+(T/S: an index, no mechanics); Fextralife *Varnhold* and *Hour of Rage* (S: empty fields); Gamer Guides *Chase my
+Shadow* (N: the Jaethal page that came back is *Investigate My Death*, which is not a chapter 3 or 4 quest, so unused);
+the Fextralife Candlemere and Twice-Born Warlord sections (not in the second chunk); the `/comments` pages, the
+Candlemere and *Traitor and the Invader* pages, Steam threads (N). *Second Breath* is a Season of Bloom (chapter 2)
+quest and is not placed here. Nothing here has run in the game.
+
+**Repo checks.** [repo, read]
+- *Alignment in the state check (handoff question 1).* **No.** `grep -rn -i alignment src` finds nothing in
+  `src/Session.cs`, `src/Net/` or any state-summary code. The only hits are: `src/Botpick.cs:66-79` (the bot skips a
+  conversation whose lines shift alignment; `Mut.On("botpick_alignment_plain")` is its mutant), `src/Game/GameBridge.Botpick.cs:26,41,148,155`
+  (reads `AlignmentShift` on cues and answers for that picker), `src/Mercask.cs:24` and `src/Game/GameBridge.Mercask.cs:323`
+  (a mercenary level-up sets `Alignment.TrueNeutral`), `src/Game/GameBridge.BotKingdom.cs:66` (a comment naming
+  `AlignmentMaskType` in a kingdom-event signature), and `tests/BotpickTest.cs:52-53`. (`grep -i align` also matches
+  `OrdinalIgnoreCase` in `Session.cs`; those are not alignment.) No `alignmentvector`, `.Alignment` or `GetAlignment`
+  read anywhere. The story key (`CONTEXT.md:81`) lists chapter, hours, levels, party, roster, quests, flags, kingdom;
+  alignment is not named, and the kingdom's own alignment (item 36) is not either. Whether the game keeps alignment
+  inside something the key does hash is **unknown** [inferred: the game stores it as a vector on the main character, so
+  it is probably not a quest flag].
+- *Item 10 "rests on a grep only" (handoff question 2).* **Still holds.** I ran the grep again today and got the same
+  set as above: the bot's conversation picker and the mercenary level-up note. Two small corrections to item 10's text:
+  the hits also include a comment in `GameBridge.BotKingdom.cs:66` (nothing reads it), and the earlier "confirm in
+  `src/Session.cs`" is now confirmed: zero alignment lines there. It rests on a grep still, not on a run; a state line
+  that reports alignment would settle whether the copies drift.
+
+### Addenda to existing items
+
+- **Addendum to item 1 (countdown).** The exact days from the throne-room page [web, read, unverified; one page, no
+  date]: Jamandi's message Day 510 (*Begins The Varnhold Vanishing*); the *Magical Energy* warnings Day 630, 660, 669,
+  676, 683; **Call of Abaddon Day 690**, Community -250, then **game over** ("running out of time to do The Varnhold
+  Vanishing quest"). Chapter 4: *Barbarian Threat* Day 880 (begins The Twice-Born Warlord), 910 (reveals Armag's
+  Tomb), 919, 926, 933; **Barbarians Overrun the Barony Day 940**, Military -100, Stability -100, game over. Day 510 to
+  690 is 180 days, about six months, not "about five months" as item 1 says (the item may count from the curse event).
+  Ladders like these end in a game over on whichever copy's clock reaches them; `questclock` and `hostgameover` are
+  built for that (scenario `quest-deadline`), but only on a started objective on the early save. The "AAC" day numbers
+  (AAC3 = 515, AAC4 = 747, AAC5 = 1034) were computed by the reader from "N days until" lines, not printed [inferred].
+  The kingdom events page [web, read, unverified] adds: events are cards that appear at random as time passes, some
+  repeat ("festivals and bandit attacks aren't always one-time"), a main-quest threat "deteriorates faster" when
+  ignored, and a leader's success is a skill check in a relevant field (a Regent is diplomatic, a General military,
+  and the choice changes difficulty and reward). No odds are given.
+- **Addendum to item 5 (Hour of Rage).** The late page [web, read, unverified] lists the fight as **13 sequential
+  groups** (Gwart's barbarians west; Jamandi's captors southwest, "seriously under-powered"; a manticore pack that
+  may ambush; wolves; a Cleric of Gorum with two archers; a mixed group against Restovic survivors; the Dallirun scene;
+  four Hill Giants; and so on to the camp entrance), with no timers. It says Jamandi's army is lost "due to your
+  tardiness" and cannot be saved (Restov still can): an outcome that depends on **elapsed time or route**, which each
+  copy would measure on its own clock [inferred]. The early page says "if the deserters act as intended, the battle
+  goes well" [web, read, unverified]. The early and late pages agree on route and checks but differ on the order of
+  groups; Fextralife says only that Betrayer's Flight done first "changes this quest a little" [web, read, unverified;
+  stub, 2018].
+- **Addendum to item 6 (Chase my Shadow).** Timing from the throne-room page [web, read, unverified]: *Jaethal Has
+  News* Day 725 (agree begins it, refuse fails it); warning Day 975. Still no page for the quest body.
+- **Addendum to item 7 (raven).** *The Lost Relic* (Fextralife, April 2020 copy) agrees with the item: refuse the name
+  and a random party member speaks up, and that character later fights one-on-one [web, read, verified]. It adds that
+  the door past the raven in Vordakai's Tomb is a point of no return until the quest ends (item 11).
+- **Addendum to item 8 (book events).** Fextralife [web, read, unverified]: Trial of Strength is Athletics 35, or
+  Perception 35 "with pain", or Intelligence 18 then several Athletics 25 checks; Trial by Pain panels (cold,
+  electrical, fire) take Mobility 25 to push, Trickery 35 to avoid damage or a Strength check to punch; Abandoned Keep
+  Perception 25 (secret door), Knowledge (Arcana) 25 (the golem control word), Mobility 25 (scrolls). The Lost Relic
+  adds a Vordakai book event on Trickery or Perception whose failure is a zombie fight, and a soul-bottle book event
+  whose outcome depends on alignment (item 12).
+- **Addendum to item 9 (Coronation).** The Coronation event "Everything Is Ready for the Coronation" (Loyalty +3,
+  Relations +3, Culture +3) requires **both** Betrayer's Flight and The Twice-Born Warlord completed [web, read,
+  unverified, throne-room page]. The two answers Natala and Jamandi are given (appease, contempt, or a check for a
+  Neutral character) agree between the early and late Hour of Rage pages [web, read, verified]; the crown's +6 Int,
+  Wis, Cha is in the Fextralife walkthrough [web, read, verified with item 9's own source].
+- **Addendum to item 12 (irreversible choices).** Vordakai's remains and soul jars [web, read, unverified, Lost Relic
+  and Kingdom projects]: an Evil character may spare Vordakai (he becomes an advisor), otherwise Maegar is freed; the
+  soul-bottle event lets a Neutral Good character free the citizens (most XP, a kingdom bonus) and a Neutral Evil one
+  sell the souls through a "whole 90 day project" that gives too little BP "to be worth it"; the project *Repopulate
+  Varnhold* (300 BP, 90 days) exists **only if the jars were not broken**; *Sell the Soul Jar* gives +250 BP and +2500
+  gold and says "we can sell the next one in 2 months". Several *Research into the Nature of Curses* projects are
+  gated by these outcomes (Vordakai defeated; the Oculus of Abaddon shattered; Armag defeated; Tristian forgiven after
+  Betrayer's Flight). A one-copy difference in a ch3 flag therefore shows up as a missing project 300 days later.
+- **Addendum to item 15 (automatic checks).** Fextralife names a *Shrewish Gulch* escape (Lore (Nature), Mobility or
+  Stealth 35) where "failing costs a companion's life" [web, read, unverified, summariser; **possibly a mix-up** with
+  the *Shallow Gulch* page, which only says to bring high-Perception companions]. If real it is the highest-damage
+  check in these chapters: one roll, on one copy, kills a unit.
+- **Addendum to items 18 and 32 (party-gated quests).** Who must be in the party [web, read, unverified, 2018 to 2020
+  stubs]: *The Lost Brother* needs "companions with high perception" in Shallow Gulch, cannot finish before Varnhold
+  can be explored alone (chapter 4), and ends early if you accuse Edrist of being a spy (the event *Visitor Waits
+  (Edrist Hanvaki 2)* fails it); *Unbreakable Metal* needs Harrim in the Lost Dwarven Fortress; *Nok-Nok and Great
+  Mother* needs Nok-Nok at the Goblin Clearing and has a Lamashtu shrine choice; *Judgment of the Gods* needs Valerie
+  at the Temple of Prisms and a Diplomacy check "to remove her scar" (no DC given). Day starts from the throne-room
+  page: Octavia and Regongar Day 495 (Cruel Justice; 20 days before AAC3, which agrees with item 32 [web, read,
+  verified]), Harrim Day 531, Nok-Nok Day 545, Linzi Day 720 (Judgment of the Gods).
+- **Addendum to item 25 (timed buffs).** The Lost Relic says the Vordakai fight includes a cutscene that **counts as
+  real time**, so short buffs expire during it, and Vordakai gains an extra spell [web, read, unverified]. That is a
+  cutscene that runs the buff clock on both copies; `cutscene` and `buffends` exist but not together.
+
+### Added in the fourth pass
+
+**34. Hour of Rage ending: an exclusive alliance choice that seeds a project chain [ch4]**
+- *What / where:* the end of Hour of Rage picks who the barony allies with (declare independence, Brevoy, Natala
+  Surtova, Jamandi Aldori or neutral). Each option unlocks different kingdom projects and excludes the others: Border
+  Guards, Enhanced Border Control (Relations +10), Lighter Border Control (Relations +5), Aldori Fighting School,
+  Trading with Restov, Lighter Customs Control, Enhanced Trade with New Stetven (650 BP), Strategic Partnership with
+  Brevoy (300 BP), Independence (300 BP, Loyalty +10, Espionage +5), a Garrison option that needs an Evil answer
+  [web, read, unverified; the Kingdom projects page; the notes call the set "mutually conditional"]. The choice sits
+  in a conversation with a skill check for a Neutral character (item 9) and the projects run for days.
+- *Risk:* one answer, many later kingdom states. If the copies read the answer differently (an alignment gate, item
+  10), the projects on offer differ and a repair can take a whole save to fix.
+- *Covered:* partial. `kingdom`, `kingdomhold`, `dialog-crossed`, `dlgdecide`. Gap: a project list that depends on an
+  earlier dialogue answer.
+- *Suggest:* `alliance-projects`: on a chapter 4 fixture, take each answer on the host and compare the list of
+  available projects on both copies; add a wrong click from P2.
+
+**35. An event keyed to leaving a dungeon, and the DLC flags it sets [ch3 end to ch4]**
+- *What / where:* *Troubles in the Barony* fires when the party **exits Vordakai's Tomb** after The Varnhold
+  Vanishing: it begins Betrayer's Flight and Hour of Rage, fails Pariah if not done (else begins Blood Calling), and
+  starts clocks: Maegar Varn's audience 1 day later (only if the *Varnhold's Lot* DLC flag is on), the Darkness
+  Retreats and Tenebrous Depths floors IX to XII +3 days, an Unexpected Visitor +7 days (only if *The Wildcards* flag is
+  on; decline fails A Matter of Principle) [web, read, unverified, throne-room page]. The Varnhold's Lot DLC imports
+  its save "during The Varnhold Vanishing chapter" and asks to import back afterwards ("some of the choices and gear
+  will have effects on your main game"); the best time is before the chapter [web, read, unverified, Varnhold's Lot
+  page]. *Linzi Waits in the Castle* follows Hour of Rage.
+- *Risk:* the trigger is an area exit, so which copy "exited" first matters; the DLC flags decide whether events
+  exist at all, so a guest without the DLC may get a different queue [inferred]; a failed or started quest
+  differs by an earlier optional quest.
+- *Covered:* partial. `dlcimporthost`, `dlcitems`, `dlc-import`, `interchapter`, `scripttravel`, `questclock`.
+  Gap: an event that fires on leaving a no-return area; DLC-flag events with a guest who lacks the DLC.
+- *Suggest:* `exit-event`: leave a tomb-like area with P2 lagging by 30 m; compare the quest log, event list and DLC
+  flags; repeat with the guest's DLC off.
+
+**36. Alignment-keyed faction quests from Renown Across Golarion [ch3 Day 490, ch4 Day 800]**
+- *What / where:* *Renown Across Golarion* (Day 490, again Day 800 and Day 1250) "changes your kingdom's alignment to
+  match your own" and begins the faction quest closest to your alignment vector [web, read, unverified, throne-room
+  page]. *Honor and Duty* starts only if Lawful Good criteria are met; an evil regent or a neutral or evil general
+  evicts the crusaders [web, read, unverified, Honor and Duty page]. *On the Edge* starts for Chaotic Neutral;
+  Neutral Good and Lawful Neutral choices start it, Chaotic Evil skips it; at the camp a Chaotic Neutral Diplomacy
+  DC 24 check gives +120 XP and "will progress the quest regardless" of the result; a deal with Invri gives a
+  problem event after 21 days (not on the kingdom screen). Honor and Duty has a "peasant" encounter in North
+  Narlmarches that cannot be avoided, and an upgraded region removes it [web, read, unverified, each one page, 2.1.7b
+  bug notes].
+- *Risk:* the quest started depends on the main character's alignment, which the state check does not compare
+  (repo check above). The Regent or General roll (Disaster, Failure, Success, Triumph) picks quest state, and the
+  pages' own bug tables say the quest then updates wrongly for some outcomes on the stock game, so a copy that
+  rolled differently diverges permanently [web, read, unverified; 2.1.7b, "fixed by a bugfix mod"].
+- *Covered:* gap for alignment; partial for the roll (`kingdom`, `ch2-kingdom-events`).
+- *Suggest:* `faction-quest`: set a Chaotic Neutral main character on the host only, pass Day 490, compare the quest
+  begun and the kingdom alignment; add the alignment line first (item 10).
+
+**37. Companions removed, returned or killed by a refused event [ch3 Day 545, 590; ch4 Day 950]**
+- *What / where:* *Nok-Nok Has Something in Mind* (Day 545): "send him to prison or execute him without meeting him"
+  **temporarily unrecruits** Nok-Nok and "You'll Never Guess Who Is Back" re-recruits him 8 days later; *Nok-Nok Is
+  Confused* (Day 950): refuse and "Nok-Nok dies". *Elina Begs for an Audience* (Day 590): refuse and *Ekun Has
+  Returned* 14 days later fails Bury the Past. *Nok-Nok and the Trouble with Goblins* choice: let Nok-Nok handle the
+  giant and the giant is sent to the capital as a new problem [web, read, unverified, throne-room page; Fextralife
+  stub, 2018].
+- *Risk:* a recruit and unrecruit by a day tick, with P2's unit possibly assigned or in the party at that moment; a
+  companion death by an unanswered card; a party list that differs for 8 days.
+- *Covered:* partial. `repairroster`, `party-change`, `party-wipe`, `quest-deadline`. Gap: an unrecruit and a re-recruit
+  by day count.
+- *Suggest:* `unrecruit-return`: unrecruit a P2-owned companion by script, pass 8 days, re-recruit; roster, owner table
+  and orders agree at each step.
+
+### Not an item
+
+The Fextralife pages *Precipice Trail* (Mature Athach, Belt of Physical Might +4) and *Collapsed Passage* (a trap that
+"channels negative energy repeatedly", four switches to disable it; no positions, order or timer given) add nothing
+beyond items 2 and 13; the switches are the only new fact (held or timed is not stated) [web, read, unverified,
+2018 stubs]. Loot lists (Armag's Ovinrbaane, Belt of Physical Might +4, Ring of Protection +4 and others) are item 30.
+
+### Still unread after this pass
+
+- Kingdom event card pages (individual events, expiry, the recurring stat loss rates): only the overview and the
+  throne-room page were read; ludo.guide was an index only.
+- The Chase my Shadow quest body; the Judgment of the Gods trial thresholds; Great Mother and Nok-Nok choices (stubs).
+- Candlemere Tower, The Traitor and the Invader, and the Twice-Born Warlord sections of the Fextralife walkthrough.
+- Reader comments (`/comments`) on any Chapter 3 or 4 page; Steam and Owlcat reports for Hour of Rage and Vordakai.
+- Whether the day 880 start of The Twice-Born Warlord is fixed or moves when chapter 3 is finished early.
+- The Collapsed Passage switches (held or timed?) and whether *Shrewish* and *Shallow* Gulch are one place.
