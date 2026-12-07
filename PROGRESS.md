@@ -10,6 +10,10 @@ New part `src/Game/GameBridge.Botdice.cs` (test bot only, no hook, no switch): `
 doses and a disease, then compares the buff lists with `expect-same` and ability damage, then rests. Built with
 `tools/build-mcs.sh` against the game libraries: compiles, `coretypes: ok`. NOT run in the game: the buff names are guesses
 and Mono-only tests do not exercise these actions. Also scenarios `raise-after-death` (down dead, revive, compare life) and `tb-surprise` (turn-based initiative order at the start and after a round); neither run in the game. The branch also carries PR 613's docs. Tests: see the commit message.
+## 2026-12-07 — "Sync to Host" button for the joined player (switch syncbutton)
+
+The window already had a one-press "Out of step?" button (#112: catch-up from the host's live state, the host's save only if that fails). It is now "Sync to Host" with a confirmation (second press within 8 s), a 30 s wait after a sync was asked for, a line under it, and a log line (`src/Syncbutton.cs`, `Session.PressSyncToHost`, `src/Main.cs`). Switch off: the old one-press behaviour. Bot action `sync-button [armed|started|cooling]`, scenario `sync-button` (never run in the game), `tests/SyncbuttonTest.cs`, `docs/HOSTING.md`. No hotkey: the game's input hooks were not touched. The Main.cs and bot-action lines are game-typed and not compiled here (needs the Mac build).
+
 ## 2026-12-07 — bot actions and scenarios for the seven switches no scenario reached (run C gaps list)
 
 Seven switches stood in `BotTest.NoScenarioYet` for want of a bot action: stophold, wearer, healthtrig, partymemory, requestwait, diskroom,
