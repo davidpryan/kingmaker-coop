@@ -442,6 +442,7 @@ namespace KingmakerCoop
             d["info.kingdom.day"] = kingdom == null ? "" : kingdom.CurrentDay.ToString();   // shown in the report, never forces a load
             StashDigestKeys(d);
             PartsDigestKeys(d);   // areapart: the part this copy's lights are for (not a story key)
+            InfluenceDigestKeys(d);   // info.companions.influence: report only (#548)
             ItemstateDigestKeys(d);   // items.state: charges, identified, non-removable per item (not a story key)
             CastcheckDigestKeys(d);   // info.party.<who>.res/slots/known: report only (thread "castcheck", #89)
             CombatcheckDigestKeys(d);   // info.areas, info.party.<who>.bufft/buffc/stealth: report only (thread "combatcheck", #368, #324, #216)
@@ -3049,6 +3050,7 @@ namespace KingmakerCoop
             { string storyfix = BotStoryfix(w, session); if (storyfix != null) return storyfix; }   // part "storyfix": story-break, storyfix-print, storyfix-done
             { string lootwin = BotLootwin(w); if (lootwin != null) return lootwin; }
             { string journal = BotJournal(w); if (journal != null) return journal; }   // #547
+            { string influence = BotInfluence(w); if (influence != null) return influence; }   // #548
             { string itemstate = BotItemstate(w); if (itemstate != null) return itemstate; }
             { string statehash = BotStatehash(w, session); if (statehash != null) return statehash; }
             { string botscene = BotsceneAction(w, session); if (botscene != null) return botscene; }   // thread "botscene" (#307, #314)
