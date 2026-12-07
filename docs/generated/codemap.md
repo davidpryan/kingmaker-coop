@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-268 files, 81731 lines in `src/`.
+268 files, 81842 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -158,7 +158,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.BotCrowd.cs` | 243 |  | 49 | Part of GameBridge: the "botcrowd" part, a crowd stress test for the test copies. Test bot only; nothing here runs for players, installs a hook or does a reflection lookup. |
 | `src/Game/GameBridge.BotFixture.cs` | 78 |  |  | Part of GameBridge: chapter fixtures for the test bot (rule and header in src/Fixture.cs, game-free and tested). Test bot only; nothing here runs for players, sends a message or installs a hook. |
 | `src/Game/GameBridge.BotKingdom.cs` | 474 |  | 51 | Part of GameBridge: the "botkingdom" part (issue #354 C). Test bot only: shortcuts that give the bare kingdom of `kingdom-found` what a played one has (advisors, a project, a claimed region, a building, a kingdom day), so the kingdom scenar... |
-| `src/Game/GameBridge.BotKingdomRisk.cs` | 175 |  | 31 | Part of GameBridge: the "botkingdomrisk" part. Test bot only, like GameBridge.BotKingdom.cs: shortcuts for the kingdom risk scenarios (docs/risks/wiki-systems.md entries 1, 2, 6 and A to C: kingdom-chain, kingdom-roll, kingdom-advisor-quit,... |
+| `src/Game/GameBridge.BotKingdomRisk.cs` | 286 |  | 37 | Part of GameBridge: the "botkingdomrisk" part. Test bot only, like GameBridge.BotKingdom.cs: shortcuts for the kingdom risk scenarios (docs/risks/wiki-systems.md entries 1, 2, 6 and A to C: kingdom-chain, kingdom-roll, kingdom-advisor-quit,... |
 | `src/Game/GameBridge.BotMap.cs` | 480 |  | 61, 76 | Part of GameBridge: the test bot's shortcuts to the world map and to a camp (#354 section B), so the world-map and camping scenarios run from the early save at the trading post. |
 | `src/Game/GameBridge.BotParty.cs` | 424 |  | 77 | Part of GameBridge: the "botparty" part (issue #354 section A: companions and party). Test bot only; nothing here runs for players, sends a game message of its own or installs a hook. |
 | `src/Game/GameBridge.BotSaves.cs` | 264 |  | 33 | Part of GameBridge: the test bot's save paths (#354 F, #331 items 1 and 3). Game-facing code lives in src/Game/ and src/Main.cs; the rules are in src/Savepaths.cs (game-free, with tests). |

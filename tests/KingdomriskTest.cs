@@ -50,7 +50,7 @@ public static class KingdomriskTest
         string repo = null, dir = Directory.GetCurrentDirectory();
         for (int i = 0; i < 4 && dir != null; i++) { if (Directory.Exists(Path.Combine(dir, "tests/scenarios")) && File.Exists(Path.Combine(dir, "src/Kingdomrisk.cs"))) { repo = dir; break; } dir = Path.GetDirectoryName(dir); }
         if (repo == null) { Check(false, "tests/scenarios was not found from " + Directory.GetCurrentDirectory() + " (run the tests from the repository)"); return; }
-        foreach (string name in new[] { "kingdom-chain", "kingdom-roll", "kingdom-advisor-quit", "kingdom-projects", "kingdom-gameover", "kingdom-artisan", "kingdom-coronation" })
+        foreach (string name in new[] { "kingdom-chain", "kingdom-roll", "kingdom-advisor-quit", "kingdom-projects", "kingdom-gameover", "kingdom-artisan", "kingdom-coronation", "kingdom-auto", "kingdom-weeks" })
         {
             string f = Path.Combine(repo, "tests/scenarios", name + ".txt");
             if (!File.Exists(f)) { Check(false, name + ": the scenario file exists"); continue; }

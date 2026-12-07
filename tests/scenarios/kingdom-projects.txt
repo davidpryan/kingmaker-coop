@@ -2,6 +2,7 @@
 #   Projects have a build-point cost and a 14-day time; several are exclusive choices (picking one removes the others).
 #   The host lists the project blueprints, starts two, assigns advisors, passes 14 days and resolves them; both copies
 #   must end with the same finished events (including which exclusive project was lost), build points and stats.
+#   The joined player's tries to start a task or re-choose an advisor are refused (risk J: exclusive, irreversible choices).
 #   The names are guesses: "Project" matches the blueprint names the game uses for them; the scenario compares the
 #   two copies, not a named outcome. `kingdom-event list Project` prints what the game has.
 # features: kingdomhold, hostwindows, kingdom
@@ -33,6 +34,8 @@ H kingdom-assign Project
 wait 2
 H kingdom-event start Project
 wait 2
+C kingdom-poke start
+C kingdom-poke advisor
 H kingdom-days 14
 wait 5
 H kingdom-resolve Project

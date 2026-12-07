@@ -4,7 +4,8 @@
 #   steps and reads the party's inventory on both copies: the item must be on both, once, with the same state. Stat
 #   differences between copies would also change the tier (a game bug makes the check use stat values), so the stats
 #   are compared too.
-#   The scenario does not name an artisan: it needs artisans appointed by the fixture. Item arrival is only seen as a
+#   `kingdom-artisan-gift` forces one gift at once (shop unlocked, gift asked from its first deck and collected through
+#   the game's own Artisan.CollectGift), so an item arrives at least once; the 120 days then give the timer a chance. Item arrival is only seen as a
 #   change of "itemstate-stats" (items changed) between the first and the last print; an unchanged inventory is a SKIP-level result
 #   (no artisan finished), not a failure.
 # features: kingdomhold, hostwindows, kingdom, itemstate
@@ -32,6 +33,9 @@ C kingdom-loads mark
 H kingdom-enter
 wait 5
 retry 60 C expect-host-activity kingdom
+H kingdom-artisans
+H kingdom-artisan-gift
+wait 3
 H kingdom-days 60
 wait 5
 H kingdom-days 60
@@ -44,6 +48,9 @@ expect-instep 120
 C kingdom-loads at-most 1
 H itemstate-stats
 retry 20 C itemstate-expect-same
+H kingdom-artisans
+C kingdom-artisans
+expect-same artisans
 H kingdom-stats
 C kingdom-stats
 expect-same stats

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using Kingmaker;
 using Kingmaker.Kingdom;
+using Kingmaker.Kingdom.Artisans;
 using Kingmaker.Kingdom.Tasks;
 using CultureInfo = System.Globalization.CultureInfo;
 #endif
@@ -26,6 +27,11 @@ namespace KingmakerCoop
     //                              bonus and the unrest modifier decide. Needs an assigned, started advisor, else SKIP.
     //   kingdom-stat <stat> <n>    sets a kingdom stat's value (as the repair does; the rank is the game's to recompute at the
     //                              next day) - to put a stat low for a penalty or game-over scenario
+    //   kingdom-quit [post|name]   an advisor leaves for good: KingdomState.ForceRemoveLeader(LeaderType) (what a quit calls)
+    //   kingdom-artisan-gift [part] unlocks the artisan's shop, asks for a gift (first item deck) and collects it into the party's inventory
+    //   kingdom-auto               the kingdom AI plays one day itself (KingdomAIRunner.PlayOneDay): advisors resolve events alone
+    // Any copy (more): kingdom-history (last five events' roll, DC, margin, modifier as one word, `expect-same history`),
+    //   kingdom-artisans (`expect-same artisans`), kingdom-regions (`expect-same regions`)
     //   kingdom-unrest <0-4>       sets the unrest level (KingdomStatusType number), through the game's own setter
     //
     // Game members used (2.1.7b): the same as GameBridge.BotKingdom.cs and GameBridge.Kingdom.cs (KingdomStats.Stat Type,
@@ -41,7 +47,11 @@ namespace KingmakerCoop
             switch (w[0])
             {
                 case "kingdom-stats": return BotKingdomStats();
+                case "kingdom-history": return BotKingdomHistory();
+                case "kingdom-artisans": return BotKingdomArtisans();
+                case "kingdom-regions": return BotKingdomRegions();
                 case "kingdom-days": case "kingdom-roll": case "kingdom-stat": case "kingdom-unrest":
+                case "kingdom-quit": case "kingdom-artisan-gift": case "kingdom-auto":
                     break;
                 default: return null;
             }
@@ -54,6 +64,9 @@ namespace KingmakerCoop
                     case "kingdom-days": return BotKingdomDays(w);
                     case "kingdom-roll": return BotKingdomRoll(w.Length > 1 ? w[1] : null);
                     case "kingdom-stat": return BotKingdomStatSet(w);
+                    case "kingdom-quit": return BotKingdomQuit(w.Length > 1 ? w[1] : null);
+                    case "kingdom-artisan-gift": return BotKingdomArtisanGift(w.Length > 1 ? w[1] : null);
+                    case "kingdom-auto": return BotKingdomAuto();
                     default: return BotKingdomUnrestSet(w);
                 }
             }
@@ -157,6 +170,104 @@ namespace KingmakerCoop
             Session.MarkStoryChanged();
             Log("Co-op: test bot: kingdom stat " + stat.Type + " " + was + " -> " + value);
             return "ok: " + stat.Type + " " + was + " -> " + value + " (rank " + stat.Rank + ")";
+        }
+
+        /// <summary>The last five finished events' own record (the game's history entry): roll, DC, margin, modifiers.</summary>
+        string BotKingdomHistory()
+        {
+            if (!KingdomState.Founded) return "ok: no kingdom on this copy: history none";
+            KingdomState k = KingdomState.Instance;
+            var inv = CultureInfo.InvariantCulture;
+            var parts = new List<string>();
+            int n = k.EventHistory != null ? k.EventHistory.Count : 0;
+            for (int i = Math.Max(0, n - 5); i < n; i++)
+            {
+                KingdomEventHistoryEntry h = k.EventHistory[i];
+                if (h == null) continue;
+                parts.Add(Kingdomrisk.Word(BotKingdomName(h.Event)) + "/roll" + h.Roll.ToString(inv) + "/dc" + h.DC.ToString(inv) + "/margin" + h.Margin.ToString(inv) + "/mod" + h.Modifier.ToString(inv)
+                    + "/rank" + h.Rank.ToString(inv) + "/unrest" + h.Unrest.ToString(inv) + "/by" + h.SolverLeader + (h.WasIgnored ? "/ignored" : "") + "/day" + h.TriggeredOn.ToString(inv));
+            }
+            return "ok: history " + Kingdomrisk.ListToken(parts) + " entries " + n.ToString(inv);
+        }
+
+        static string BotKingdomArtisanLine(Artisan a)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            return Kingdomrisk.Word(BotKingdomName(a.Blueprint)) + "/shop" + (a.BuildingUnlocked ? 1 : 0) + "/gift" + (a.HasGift ? 1 : 0) + "/help" + (a.HasHelpProject ? 1 : 0)
+                + "/master" + (a.MasterpieceProduced ? 1 : 0) + "/turns" + a.TurnsWithoutMasterpiece.ToString(inv) + "/ends" + a.ProductionEndsOn.ToString(inv);
+        }
+
+        string BotKingdomArtisans()
+        {
+            if (!KingdomState.Founded) return "ok: no kingdom on this copy: artisans none";
+            var lines = new List<string>();
+            foreach (RegionState r in KingdomState.Instance.Regions)
+                if (r != null && r.Artisans != null) foreach (Artisan a in r.Artisans) if (a != null) lines.Add(BotKingdomArtisanLine(a));
+            return "ok: artisans " + Kingdomrisk.ListToken(lines) + " count " + lines.Count;
+        }
+
+        string BotKingdomRegions()
+        {
+            if (!KingdomState.Founded) return "ok: no kingdom on this copy: regions none";
+            var parts = new List<string>();
+            foreach (RegionState r in KingdomState.Instance.Regions)
+                if (r != null) parts.Add(Kingdomrisk.Word(BotKingdomName(r.Blueprint)) + "/" + (r.IsClaimed ? "claimed" : "free") + (r.IsClaimed && r.IsUpgraded ? "/upgraded" : "") + "/noevent" + r.TurnsWithoutEvent);
+            return "ok: regions " + Kingdomrisk.ListToken(parts);
+        }
+
+        /// <summary>An advisor leaves for good, by the game's own ForceRemoveLeader (what a quit calls).</summary>
+        string BotKingdomQuit(string part)
+        {
+            KingdomState k = KingdomState.Instance;
+            var posts = new List<string>(); var who = new List<string>();
+            foreach (LeaderState l in k.Leaders)
+                if (l != null && l.LeaderSelection != null && !l.LeaderSelection.Empty) { posts.Add(l.Type.ToString()); who.Add(l.LeaderSelection.CharacterName); }
+            if (posts.Count == 0) return "skip: no advisor appointed (run `H kingdom-advisors`)";
+            string why;
+            int at = string.IsNullOrEmpty(part) ? 0 : Kingdomrisk.StatChoice(posts, part, out why);
+            if (at < 0)
+            {
+                at = Kingdomrisk.StatChoice(who, part, out why);
+                if (at < 0) return "skip: no appointed advisor or post matches '" + part + "' (" + string.Join(", ", posts.ToArray()) + ")";
+            }
+            LeaderType type = (LeaderType)Enum.Parse(typeof(LeaderType), posts[at]);
+            k.ForceRemoveLeader(type);
+            Session.MarkStoryChanged();
+            Log("Co-op: test bot: advisor " + who[at] + " (" + type + ") removed by ForceRemoveLeader");
+            return "ok: " + who[at] + " (" + type + ") left; advisors " + Kingdomsteps.Seats(BotKingdomSeats(k));
+        }
+
+        /// <summary>An artisan's gift: unlock the shop, ask for a gift from the first deck, collect it into the party's inventory.</summary>
+        string BotKingdomArtisanGift(string part)
+        {
+            KingdomState k = KingdomState.Instance;
+            Artisan pick = null;
+            foreach (RegionState r in k.Regions)
+                if (r != null && r.Artisans != null)
+                    foreach (Artisan a in r.Artisans)
+                        if (a != null && pick == null && (string.IsNullOrEmpty(part) || BotKingdomName(a.Blueprint).IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0)) pick = a;
+            if (pick == null) return "skip: no artisan " + (string.IsNullOrEmpty(part) ? "" : "named like '" + part + "' ") + "in the kingdom's regions (`H kingdom-artisans`)";
+            string line = BotKingdomArtisanLine(pick);
+            if (pick.Blueprint.ItemDecks == null || pick.Blueprint.ItemDecks.Count == 0) return "skip: " + line + " has no item deck";
+            pick.BuildingUnlocked = true;
+            if (!pick.HasGift) pick.RequestGift(pick.Blueprint.ItemDecks[0]);
+            if (!pick.HasGift) return "skip: the game made no gift for " + line + " (its conditions are not met)";
+            pick.CollectGift(Game.Instance.Player.Inventory);
+            Session.MarkStoryChanged();
+            Log("Co-op: test bot: artisan gift collected: " + line);
+            return "ok: gift collected from " + line + " -> " + BotKingdomArtisanLine(pick);
+        }
+
+        /// <summary>The kingdom AI plays one day on its own (advisors take and resolve events without the player): the game's PlayOneDay.</summary>
+        string BotKingdomAuto()
+        {
+            KingdomState k = KingdomState.Instance;
+            if (k.AIRunner == null) return "fail: the kingdom has no AI runner (game version?)";
+            string before = BotKingdomStatsToken(k);
+            int day0 = k.CurrentDay, fin0 = k.FinishedEvents != null ? k.FinishedEvents.Count : 0;
+            bool more = k.AIRunner.PlayOneDay();
+            Session.MarkStoryChanged();
+            return "ok: the kingdom AI played a day (more to do: " + more + "): day " + day0 + " -> " + k.CurrentDay + ", finished " + fin0 + " -> " + (k.FinishedEvents != null ? k.FinishedEvents.Count : 0) + "; stats before " + before + " after " + BotKingdomStatsToken(k);
         }
 
         string BotKingdomUnrestSet(string[] w)

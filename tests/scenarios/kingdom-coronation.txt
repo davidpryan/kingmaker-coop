@@ -4,8 +4,9 @@
 #   this scenario checks what the kingdom shows afterwards. The host passes the days to the next scheduled story event
 #   (`kingdom-event list` prints what the game has), starts it, resolves it and then a second one right after, so the
 #   queue runs two events; both copies must end with the same event lists, finished events and stats.
-#   The choice itself is made by the host with the dialogue answer scenarios (dialog-check-decide, dialog-reward): this
-#   file starts from the state those leave and does not answer a conversation.
+#   The emissary and Tsanna answers are dialogue answers (`H answer`, `dialog-state`, as dialog-check-decide uses them)
+#   in the story's own conversations, which need the story at that point (chapter 2's end, Tsanna's trial); no kingdom
+#   word can make them, so this file checks the event queue those choices feed and not the answers.
 # features: kingdomhold, hostwindows, kingdom, storybox
 # Needs: any save outside combat, in an area in the normal mode, both copies joined. No fixture: the kingdom is made by
 #   `H kingdom-found` and `H kingdom-setup` (as kingdom-day.txt does; a kingdom that already exists makes kingdom-found
@@ -61,5 +62,8 @@ expect-same eventnames
 expect-same finished
 expect-same stats
 expect-same unrest
+H kingdom-history
+C kingdom-history
+expect-same history
 always H backup-load kingdomcoronation
 always wait 45

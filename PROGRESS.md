@@ -3,6 +3,16 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — kingdom risk scenarios, second part (compiled against the game's libraries)
+
+Read the real members with Mono.Cecil from `/mnt/project-files/gamelibs` and built with `tools/build-mcs.sh` (coretypes ok). New bot words in
+`GameBridge.BotKingdomRisk.cs`: `kingdom-quit` (`KingdomState.ForceRemoveLeader`, what a quit calls), `kingdom-history` (the game's own record of each
+event's roll, DC, margin, modifiers: `expect-same history`), `kingdom-artisans`, `kingdom-artisan-gift` (unlock, `RequestGift`, `CollectGift`),
+`kingdom-regions`, `kingdom-auto` (`KingdomAIRunner.PlayOneDay`: advisors resolve events alone). New scenarios `kingdom-auto`, `kingdom-weeks`;
+`kingdom-advisor-quit`, `-roll`, `-artisan`, `-projects`, `-coronation` extended. Found: no named "displeasure" field in the kingdom types (not readable);
+`KingdomTimelineManager.FailIgnoredEvents` is not public (no bot word); the emissary and Tsanna answers are story dialogues (no kingdom word makes them).
+Not run in the game.
+
 ## 2026-12-07 — kingdom management risk scenarios (7 scenarios, 5 bot words, game-free rules)
 
 From `docs/risks/wiki-systems.md` entries 1, 2, 6, A, B, C and the ch2 list's game-over entry. New scenarios (no fixture save: backup, `kingdom-found`, `kingdom-setup`,
