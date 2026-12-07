@@ -3,6 +3,20 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — scenarios for the party and unit change risks (risk list), not run in the game
+
+Seven new scenarios in `tests/scenarios/`, from `docs/risks/`: `story-guest-leaves` (a recruited guest handed to player 2, removed mid-fight),
+`forced-party-two` (party cut to two with the party screen, fight, restore), `faction-swap` (a player 2 character switched to the enemy faction by
+script and back), `companion-away` (a hold on PreventDirectControl, order refused, released), `energy-drain` (negative level on the host, `negl` equal on
+both), `polymorph` (Beast Shape I by name part; body, size, strength, hp compared before, during, after) and `pet-owner` (animal companion follows its
+owner's player and the owner's level-up). New bot actions in their own file `src/Game/GameBridge.Botchange.cs`: `faction-set`, `control-hold`, `negl-apply`,
+`negl-clear`, `pet-print`, `polymorph-print`. **The game part was written without the game's dlls: not compiled, not run.** Guesses (marked in the file's
+header): `CountableFlag.Retain/Release`, `UnitDescriptor.State.Size`, `Stats.Strength.ModifiedValue`, `Progression.CharacterLevel`, `Ensure<T>()`, and a
+parameterless `Add`/`Remove` on `UnitPartNegativeLevels` (reflection, answers "skip:"). The polymorph spell name part may match several blueprints
+(first run says which). Not scenario'd, and why: respec (the level-up dialog cannot be driven by the bot), mounts and formation (no game member known,
+nothing in the mod names them), a DLC companion missing on one copy (needs a copy without the DLC; no bot switch for it), summons (another thread).
+Tests: whole suite, see the commit message; the scenario-format checks (BotTest) pass.
+
 ## 2026-12-07 — per-load heap probe (switch "loadprobe", off by default) for the next soak
 
 Run D left one hypothesis: the joined copy's live heap rose about 25 MB/hour while it loaded 10 saves and the host none. New `src/Heapprobe.cs`
