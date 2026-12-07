@@ -3,6 +3,20 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — statehash off by default (owner's choice after game run C)
+
+Run C's frame-cost lines named `bridge.statehash` as the worst frame in nearly every 5-minute window (single frames of
+1.2 to 3.9 s: one area serialized as 8 to 9 MB of JSON over about 150 frames, plus the long items), and it is report
+only. `FeatureInfo.DefaultOff()`: statehash starts off when switches.txt does not name it; every other opt-in stays on.
+The reports scenario already switches it on (`H/C feature statehash on`). LoopbackTest's opt-in file checks now use
+rng; new checks for statehash's default.
+Run C's 119 differing area items (logs/statehash-*.txt, now on branch runs/runC): every one rechecked was a dead
+spawned kobold differing only in `State.Prone.Duration` (the time it has lain there, counted by each copy: 3666 s
+against 3654 s); the party differed in `UnitPartWeariness.LastStackTime`. Both are no longer compared
+(`StateHashRules.DropUnder("Prone", "Duration")`, `Drop("LastStackTime")`; tested). Still reported, and worth a look:
+in confusion-cast the party had a weapon enchantment on the joined copy only and an activatable ability running on the
+host only (round 29). The bot's spawned kobolds stay as bodies (119 of them by then). Fake game only.
+
 ## 2026-12-07 — three small sync holes: item enchantments (#546), journal redraw (#547), companion influence report (#548)
 
 Each its own commit, rule in a game-free file with tests, thin game part, opt-in switch, scenario. **None of it ran in the game, and the

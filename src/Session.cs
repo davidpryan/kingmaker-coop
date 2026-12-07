@@ -9597,6 +9597,8 @@ namespace KingmakerCoop
         public bool MustMatchOnAll;
         /// <summary>Marks the entry as one that must be the same on every copy (FeatureSwitches.BothCopies).</summary>
         public FeatureInfo MustMatch() { MustMatchOnAll = true; return this; }
+        /// <summary>2026-12-07 (owner's choice after game run C): this switch starts off when switches.txt does not name it.</summary>
+        public FeatureInfo DefaultOff() { Default = false; On = false; return this; }
         public string SideText { get { return Side == "client" ? "joined player's copy only" : Side == "host" ? "host only" : "host and players"; } }
     }
 
@@ -10036,7 +10038,7 @@ namespace KingmakerCoop
         /// </summary>
         static readonly List<FeatureInfo> _optIn = new List<FeatureInfo>
         {
-            O(StateHash, "State hash (report only)", "both", "both copies hash the game's own save data, section by section, and differences are logged with their place (logs/statehash-*.txt); changes nothing in the game; costs a few ms per frame while a check runs; off by default"),
+            O(StateHash, "State hash (report only)", "both", "both copies hash the game's own save data, section by section, and differences are logged with their place (logs/statehash-*.txt); changes nothing in the game; costs a few ms per frame while a check runs, and in game run C single frames of 1 to 4 s about once a minute (serializing a whole area); off by default, the test bot's reports scenario switches it on").DefaultOff(),
             O(CastFix, "Take the host's spell slots and ability uses", "client", "when your own character's ability uses or spell slots have differed from the host's for 10 seconds out of combat, your copy asks the host and sets them to the host's figures; off: differences are only listed (they stay until the next rest or load)"),
             O(SpellPrepFix, "Host applies your spell preparation", "both", "the host prepares a joined player's own characters the way that player did (never another player's, never in combat, nothing when it is already the same), so the host casts from it and its saves keep it; joined copies follow the host's table; off: the host only reports the difference, and the preparation is replaced by the host's next save as before").MustMatch(),
             O(ProneHost, "Host decides who is knocked prone", "both", "trips and knockdowns are rolled on the host only; the host sends who lies prone and your copy lays them down and stands them up the same; off: each copy rolls its own trips (a character can be on the ground on one copy only); never run in the game yet").MustMatch(),
