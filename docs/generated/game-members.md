@@ -14,7 +14,7 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 |---|---|---|---|
 | [Turn-based combat](#turn-based-combat) | 5 | 0 | 15 |
 | [Kingdom](#kingdom) | 24 | 3 | 1 |
-| [Saves and loading](#saves-and-loading) | 12 | 0 | 1 |
+| [Saves and loading](#saves-and-loading) | 15 | 0 | 2 |
 | [Areas, travel, world map, dungeon](#areas-travel-world-map-dungeon) | 15 | 0 | 1 |
 | [Rest and camp](#rest-and-camp) | 7 | 0 | 5 |
 | [Dice and randomness](#dice-and-randomness) | 4 | 2 | 4 |
@@ -94,6 +94,9 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | hook | core | `SaveManager::PrepareSave(SaveInfo)` | save folder, new saves | NewSaveFix |
 | hook | core | `SaveManager::UpdateSaveListAsync()` | save folder, list refresh | SaveListFix |
 | hook | core | `SaveManager::UpdateSaveListTask()` | save folder, list task | SaveListFix |
+| hook | cloudskip | `SteamSavesReplicator::DeleteSave(SaveInfo)` | Steam Cloud delete of the mod's co-op saves | CloudDeletePrefix |
+| hook | cloudskip | `SteamSavesReplicator::PullUpdates()` | Steam Cloud download on a test copy | CloudPullPrefix |
+| hook | cloudskip | `SteamSavesReplicator::RegisterSave(SaveInfo)` | Steam Cloud upload of the mod's co-op saves | CloudRegisterPrefix |
 | hook | skipautosave | `Game::LoadArea(BlueprintArea, BlueprintAreaEnterPoint, AutoSaveMode, Boolean, SaveInfo)` | the game's area-change autosave on a joined copy (skipped with skipautosave) | OwnsaveLoadAreaPrefix |
 | hook | travelsave | `Game::LoadArea(BlueprintArea, BlueprintAreaEnterPoint, AutoSaveMode, Boolean, SaveInfo)` | area change begins (travel save in the loading screen) | TravelsaveLoadAreaPrefix |
 | hook | core | `Game::LoadGame(SaveInfo)` | game load (a soak could not tell which save it runs on) | SoakLoadPrefix |
@@ -103,6 +106,7 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | hook | dlcimporthost | `SaveInjectorInGameViewModel::HandleImportFromDLC(DlcType, List`1<SaveInfo>)` | DLC import window (player 2 could import from their own saves alone) | DlcOfferPrefix |
 | hook | dlcimporthost | `InGameUiStaticPartContext::HandleImportFromDLC(DlcType, List`1<SaveInfo>)` | DLC import window, console layout (player 2 could import from their own saves alone) | DlcOfferPrefix |
 | lookup | core | `SaveManager::m_SavePath` | SavePathField |  |
+| lookup | core | `SteamSavesReplicator` | rep |  |
 
 ## Areas, travel, world map, dungeon
 

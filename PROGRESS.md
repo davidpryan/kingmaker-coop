@@ -3,6 +3,30 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-06 — #397: check that the loading limits follow the measured loads, test the hang
+
+Found on checking: #397's proposed change is already on main since 0.9.1 (#462: `src/Loadlimit.cs`, switch "loadscale",
+keep-alive key "ld", `Loads.Scale(...)` on the player-lost, host-lost, loading-pause, await-ready and Steam silent-peer limits, wording in
+the mod window). Nothing in the protocol changes: "ld" is an extra key old copies ignore. What was missing from the issue's
+"How to verify" was a load that hangs for ever: added `LoadlimitTest.Hang` (a 927 s load raises the limit to the ceiling, 1800 s; a silent loading
+player is waited for at 1700 s and dropped past 1800 s). Fake game only; the issue keeps `needs-game-test` (late-save load times never measured).
+Tests: `COOP_TEST_PORT_OFFSET=8000 tools/test-quiet.sh Loadlimit` 32 ok; whole suite once (line in the commit).
+
+## 2026-12-06 — #327: switch "lobbysearch" for the reconnect's lobby search
+
+The lobby search itself (host puts its id in lobby data `hostid`; `P2PRejoin.Next` calls `SearchLobby` when the host's presence names no other lobby; `SteamBackend.LobbyOfHost`) was already on main (PR #496). This step adds what was missing: `FeatureSwitches.LobbySearch` ("lobbysearch", client, default on like the other former opt-ins) and `P2PRejoin.SearchEnabled`, wired in `Main` (`LobbySearchOn`); with it off the reconnect never searches. Tests in `tests/P2PTest.cs` (switch off: no search; the switch exists). No wait-for-presence-callback was added: `Next` runs once per reconnect attempt and `FriendLobby` re-requests the presence each time, so an answer that arrives late is read by the next attempt. Not run in the game: whether Steam answers a non-friend's presence after the shared lobby is gone, and whether `RequestLobbyList` with the `hostid`/`mod` filters finds a public lobby (needs the two-account public run of `steam-lobby-recreate`, checklist 0.8.5 item C3 in #151; Steam API calls `RequestLobbyList`, `AddRequestLobbyListStringFilter`, `GetLobbyByIndex`, `GetLobbyData` are Steamworks, not in game-members.md).
+
+## 2026-12-06 — #351 step 2: the mod's "Coop sync" saves kept out of Steam Cloud (switch "cloudskip")
+
+New `src/Cloudskip.cs` (rule, game-free, `tests/CloudskipTest.cs`), `src/Game/GameBridge.Cloudskip.cs` (thin), hooks in
+`Main.InstallCloudskipHooks` (Safely): prefixes on `SteamSavesReplicator.RegisterSave(SaveInfo)`, `DeleteSave(SaveInfo)`
+and `PullUpdates()` skip a "Coop sync" save (name or file name as `CoopSaveRules`), and everything on a test copy
+(`CloudoffTestCopy`, from the cloudoff part). Switch `cloudskip` (opt-in list, both copies). Not run in the game. Not
+verified here: the type's namespace (guessed `Kingmaker.EntitySystem.Persistence`, fallback search by name), the
+parameter name (taken as `__0`), `PullUpdates()` signature. The hook list is NOT regenerated (needs the game's dlls):
+run `tools/regen.sh "<Managed>"` on the Mac; until then the `hookcheck` check "the hook list knows every hook" fails.
+Suite (offset 2000): 5382 ok, 2 failed (that check, and a pause check "a player's pause made during the loading pause"
+that this change does not touch).
 ## 2026-12-06 — spell random picks leave buffs to the host; health triggers on the decision channel (#370, #387, #433 step 6)
 
 Found at the start: the three designs (#433, #430, #436) and the player 2 control fixes (#445 `summonowner`, #378
