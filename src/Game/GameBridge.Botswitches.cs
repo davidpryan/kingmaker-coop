@@ -91,7 +91,6 @@ namespace KingmakerCoop
                 case "hold-slow": return BotswitchesHoldSlow(w, session);
                 case "autosave-skipped": return BotswitchesAutosaveSkipped(w);
                 case "buff-end": case "buff-left": return BotswitchesBuff(w);
-                case "size-state": return BotswitchesSize(w);
             }
             return null;
         }
@@ -149,20 +148,6 @@ namespace KingmakerCoop
             }
             double left = buff.IsPermanent ? -1 : buff.TimeLeft.TotalSeconds;
             return (left >= seconds ? "ok: " : "fail: wanted at least " + seconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s left, ") + buff.Blueprint.name + " on " + unit.CharacterName + " has " + left.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s left on this copy";
-        }
-
-        /// <summary>
-        /// "size-state &lt;unit|spawned&gt;": this copy's size category of the unit (Kingmaker.Enums.Size, read from UnitDescriptor.State.Size, a member the
-        /// game's IL shows, FootprintsDecalsController reads it) and its Enlarge/Reduce-looking buffs; "expect-same size" compares the copies. Used by size-change.
-        /// </summary>
-        string BotswitchesSize(string[] w)
-        {
-            if (w.Length != 2) return "fail: size-state <unit|spawned>";
-            if (!InGame) return "fail: not in a game";
-            UnitEntityData unit = BotUnitOrSpawned(w[1]);
-            if (unit == null) return "fail: no unit '" + w[1] + "' here" + (w[1] == "spawned" ? " (nothing spawned on this copy, or not in the area)" : "");
-            string size = unit.Descriptor.State.Size.ToString();
-            return "ok: " + unit.CharacterName + " size " + size + " on this copy";
         }
 
         string BotswitchesStopHold(string[] w)
