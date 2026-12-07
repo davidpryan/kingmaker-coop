@@ -3,6 +3,15 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — scenario `summon-owner` for #445 (a summon follows its summoner's owner)
+
+New bot part `src/Game/GameBridge.Botsummon.cs`: `summon-make` (host: a real `RuleSummonUnit` from a party member, directly
+controllable, default blueprint the game's test enemy), `summon-check` (exists here, `mark`, `owner mine|host|player`, `moved <m>`),
+`summon-move` and `summon-last-order`. `tests/scenarios/summon-owner.txt`: the host makes player 2's summon, player 2 orders it
+(expect "run and sent", it moves on both copies), the host's own order is refused ("belongs to"). Game part NOT compiled or run
+here: it needs a Mac build (`tools/build-mcs.sh`, coretypes) and then a run of the scenario. GUESSED: the bot's controllable flag
+stands in for the real spells' flag (not read). Tests: whole suite (offset 3000) 5952 ok, 0 failed; `docs/generated/codemap.md` regenerated.
+
 ## 2026-12-07 — design stage 4, first step: the notice ticks timed one by one (sampled), deep state-hash steps off the snapshot frame
 
 `src/Ticksample.cs` (game-free, `TicksampleTest`): the 37 notice ticks in `GameBridge.Tick` are each timed one frame
