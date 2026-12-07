@@ -12,6 +12,9 @@ so only the rows that existing bot words can express were written in this pass: 
 from words that exist on main; neither has run in the game, and the 90 s and 60 s numbers in `cutscene-buff` are copied from `buffends`.
 Tests: whole suite 6094 ok before tb-scripted and size-change were dropped; after that only the BotTest suite was re-run (145 ok), as the change only removes files.
 Not done (need new bot actions, a fixture or another PR first): the other rows of the first half; they are listed in the PR description.
+## 2026-12-07 — "Sync to Host" button for the joined player (switch syncbutton)
+
+The window already had a one-press "Out of step?" button (#112: catch-up from the host's live state, the host's save only if that fails). It is now "Sync to Host" with a confirmation (second press within 8 s), a 30 s wait after a sync was asked for, a line under it, and a log line (`src/Syncbutton.cs`, `Session.PressSyncToHost`, `src/Main.cs`). Switch off: the old one-press behaviour. Bot action `sync-button [armed|started|cooling]`, scenario `sync-button` (never run in the game), `tests/SyncbuttonTest.cs`, `docs/HOSTING.md`. No hotkey: the game's input hooks were not touched. The Main.cs and bot-action lines are game-typed and not compiled here (needs the Mac build).
 
 ## 2026-12-07 — bot actions and scenarios for the seven switches no scenario reached (run C gaps list)
 
