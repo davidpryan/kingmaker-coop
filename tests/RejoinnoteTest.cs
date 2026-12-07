@@ -13,8 +13,13 @@ static class RejoinnoteTest
     public static int Run()
     {
         failed = 0;
+        // The mid-transfer notice check measures the streamed whole-file path; with "savedelta" on (default since
+        // 2026-12-06) the host reads the save in one frame instead (as LifeTest's savestream does).
+        bool parts = FeatureSwitches.On(FeatureSwitches.SaveParts);
+        FeatureSwitches.Set(FeatureSwitches.SaveParts, false);
         try { Words(); Notices(); LoadFailed(); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
+        finally { FeatureSwitches.Set(FeatureSwitches.SaveParts, parts); }
         Console.WriteLine(failed == 0 ? "REJOINNOTE PASSED" : "REJOINNOTE " + failed + " FAILED");
         return failed;
     }
