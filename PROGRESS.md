@@ -12,6 +12,12 @@ Five scenarios from the dialogue part of the risk lists: `dialog-check-twice`, `
 need a later save or a name only a game run gives are listed in `docs/risks/dialogue-scenarios.md`. Nothing ran in the game.
 Ran: `tools/test-quiet.sh` whole suite, 5985 ok, 0 failed (after fixing hookcheck's literal member lookups and the partybot
 rule for `dialog-gated-answer`).
+## 2026-12-07 — three suite failures on main fixed (loadinggap, rejoinnote)
+
+Main at 004d334 failed 3 checks: `[loadinggap] #529.3` and two `[rejoinnote]` mid-transfer checks (PRs #591, #595 were written
+before `savedelta` went on by default). Cause: with the switch on the host reads the save in one frame (PartsPlan), so no
+streamed transfer is half way after 3 s. Fix: both suites switch `SaveParts` off around their run, as LifeTest's savestream
+already does. Tests only. Whole suite after: 6081 ok, 0 failed. Nothing run in the game.
 ## 2026-12-07 — research: fourth pass over the handoff's unread pages (docs only)
 
 Worked through `docs/risks/RESEARCH-HANDOFF.md` section 4 and appended a "Fourth pass (2026-12-07)" section to each of
