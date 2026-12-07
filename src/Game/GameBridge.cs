@@ -1290,6 +1290,7 @@ namespace KingmakerCoop
                 try { kv.Value.Remove(); _buffRemoves++; Once("buff-" + kv.Value.Blueprint.name, "Removed buff the host does not have (first time for this buff): " + kv.Value.Blueprint.name + " on " + unit.CharacterName); }
                 catch (Exception ex) { Log("Could not remove buff from " + unit.CharacterName + ": " + ex.Message); }
             }
+            BuffstacksMatch(unit, s, stillPending);   // #324 item 1: stacking buffs counted (opt-in "buffstacks")
         }
 
         // ---------------------------------------------------------------- shared belongings

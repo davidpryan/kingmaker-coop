@@ -13,6 +13,51 @@ controller class at a time (buffs next). Rejects lockstep and a JSON-patch repli
 (#550 stands). First spike S1: the entity table under `OwnerOf`, with a fake-game test of three copies and an in-game
 `authority-drop` scenario. Also asks the next game run for the never-run `rng-check` and `statehash-expect-same` data.
 Nothing ran in the game. Tests: whole suite 5676 ok, 0 failed (cloud, offset 7000). `docs/generated/codemap.md` was already out of date on main; left for a regen PR.
+
+## 2026-12-07 — #324 item 1, step S5 leftover: stacking buffs counted like the host's (switch "buffstacks")
+
+The players-architecture research found S5 (host-only buffs) mostly built already (buff lists with time left in snapshots, `buffends`,
+`buffparams`, `savebuffhost`, `visiblehold`, `areafollow`); the leftover was #324 item 1: MatchBuffs keyed both sides by blueprint, so the
+number of instances of a stacking buff was never compared. New game-free `src/Buffstacks.cs` (count per blueprint, plan of instances to add
+or take away for blueprints both sides have, at most 4 per correction) and `src/Game/GameBridge.Buffstacks.cs`, called at the end of
+MatchBuffs: acts only for buffs whose `BlueprintBuff.Stacking` prints "Stack" (a soft lookup by name, GUESSED, so not in the hook list yet),
+after two corrections agree, under the usual `buff.fix` guard. Switch `buffstacks` (client, opt-in, so on by default). **Not compiled against
+the game** (parsed with `mcs --parse` only) and never run in the game; no scenario yet (needs a save with a stacking buff such as a poison).
+Tests: `BuffstacksTest` 8 ok. Whole suite 5828 ok, 1 failed (Hookcheck: the lookup was a direct GetField; now a soft lookup) and Hookcheck
+rerun 105 ok, 0 failed; nothing else changed between the two runs.
+
+## 2026-12-07 — design stage 3, first part: the session's own memory churn (snapshots, encode, per-frame lists)
+
+`tests/ChurnTest.cs` (new): allocations of the snapshot path in the fake game, with ceilings. Host 102 → 37 KB per player
+per snapshot (the host's record of what a player holds no longer copies every unit with timed buffs: `Snapdelta.Merge`
+with `carry: false` and `UnitSnapshot.BuffHours`, proved to make the same deltas over 300 snapshots), joined copy 70 →
+60 KB, small Game message 3.2 → 2.4 KB (`Protocol.Encode` reuses a per-thread stream; `UnitSnapshot` lists not made for
+copies). Game side (not compiled here): Healthtrig drain, Lootwin sweep and statehash's round sweep make no list per
+frame. Details in docs/design/efficiency.md section 8. Tests: whole suite (offset 3000) 5830 ok, 0 failed.
+
+## 2026-12-07 — entity table step S4: one keyed record stream (switch "recstream")
+
+Phase 4 of `docs/research/players-architecture.md`, on top of S3 (#581). New game-free `src/Recordstream.cs`: `RecordHost` keeps records
+(type, key, payload) and makes, per player, the changes since the last frame that player acknowledged (`rec.d`: s, b, r, x), a keyframe when
+there is no usable base or every 30 s; players on the same base and frame share one encoded message (docs/design/efficiency.md's "one delta
+per distinct ack baseline"). `RecordReplica` rebuilds the records on a joined copy, answers `rec.ack`, and asks `rec.key` when it lacks the
+base. First user: the entity table (types o, p, g; `EntityTable.Rows` / `ReplaceFromRows`) goes as records instead of the whole `entity.table`
+message every change and every 10 s. `Session.PutRecords` / `RecordsOf` let any part register state. Snapdelta (units, binary) is unchanged.
+Switch `recstream` (both, must match; off: S2's whole-table message). `rec.d` and `rec.ack` count as periodic for the session recorder.
+Tests: `RecordstreamTest` (deltas, lost messages, removals, SetType, sharing between players, missing base, drop, old base), `EntitiesTest` runs
+the S2 checks over records and over the whole message. Whole suite 5906 ok, 0 failed (cloud). Never run in the game.
+
+## 2026-12-07 — entity table step S3: one host check for every request about a character (switch "verbgate")
+
+Phase 3 of `docs/research/players-architecture.md`, on top of S2 (#579). New game-free `src/Verbs.cs`: the requests a joined copy sends about one
+character (castfix.ask, local.interact, players.stealth, players.weaponset, spellprep.book, toggles.set, turns.end; item.use, item.copy, levelup and
+tbmore.delay have their own refusal) with the field that names the unit. With `verbgate` on (host), `Session.VerbGate` checks each before the game
+layer sees it: the unit must be under the asker's control now (`AuthorityOf`, so a character the host plays for a player who left counts as the
+host's). A refused one is not handed to the game, the player gets a line saying why (`feedback.refused`, kind `verb`; none for the two background
+ones, castfix.ask and players.weaponset), and a tracked request (Hostask key/req) gets `req.ack` with ok=0 at once. Verbs with their own refusal are
+only counted (`VerbsCounted`) and passed on. Before: five of these were refused silently on the host. The game handlers' own checks stay as a
+backstop. Tests: `VerbsTest` 23 ok (rules; three players with the gate on and off). Whole suite 5873 ok, 0 failed (cloud). Never run in the game.
+
 ## 2026-12-07 — entity table step S2: the host's table on every copy; a player who leaves keeps their characters (switch "entitytable")
 
 Phase 2 of `docs/research/players-architecture.md` (S1b folded in). With `entitytable` on (both copies, on by default as every opt-in):

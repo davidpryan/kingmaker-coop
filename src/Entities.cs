@@ -320,6 +320,31 @@ namespace KingmakerCoop
             };
         }
 
+        /// <summary>Step S4: the table as record rows of the record stream (src/Recordstream.cs): type "o" owner, "p" summoner, "g" grant ("player:reason").</summary>
+        public const string OwnerRows = "o", ParentRows = "p", GrantRows = "g";
+
+        public IEnumerable<KeyValuePair<string, string>> Rows(string type)
+        {
+            if (type == OwnerRows) return _owner.Select(kv => new KeyValuePair<string, string>(kv.Key, kv.Value.ToString(CultureInfo.InvariantCulture))).ToList();
+            if (type == ParentRows) return _parentOrder.Select(c => new KeyValuePair<string, string>(c, _parent[c])).ToList();
+            if (type == GrantRows) return _grant.Select(kv => new KeyValuePair<string, string>(kv.Key, kv.Value.Player.ToString(CultureInfo.InvariantCulture) + ":" + kv.Value.Reason)).ToList();
+            return new List<KeyValuePair<string, string>>();
+        }
+
+        /// <summary>Replaces this table by record rows (a joined copy's replica built from the record stream).</summary>
+        public void ReplaceFromRows(Dictionary<string, string> owners, Dictionary<string, string> parents, Dictionary<string, string> grants)
+        {
+            ClearOwners(); ClearParents(); ClearGrants();
+            int n;
+            foreach (KeyValuePair<string, string> kv in owners) if (int.TryParse(kv.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out n)) SetOwner(kv.Key, n);
+            foreach (KeyValuePair<string, string> kv in parents.OrderBy(k => k.Key, StringComparer.Ordinal)) NoteParent(kv.Key, kv.Value);
+            foreach (KeyValuePair<string, string> kv in grants)
+            {
+                string[] pr = kv.Value.Split(new[] { ':' }, 2);
+                if (int.TryParse(pr[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out n)) GrantTo(kv.Key, n, pr.Length > 1 ? pr[1] : "");
+            }
+        }
+
         /// <summary>The version a message carries, or -1.</summary>
         public static int VersionIn(Dictionary<string, string> v)
         {

@@ -542,6 +542,7 @@ namespace KingmakerCoop
                 _lootwinMade.Clear(); _lootwinGoneHere.Clear(); _lootwinBagPrint.Clear();
             }
             // Bags this part made whose host bag is gone: destroyed once empty (the game destroys most bags itself then).
+            if (_lootwinMade.Count > 0)   // stage 3: no key list per frame while this copy made no bags
             foreach (string id in _lootwinMade.Keys.ToList())
             {
                 DroppedLoot bag = _lootwinMade[id];

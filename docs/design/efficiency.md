@@ -234,3 +234,27 @@ and ~570 MB allocated; quick 0.1 ms and 21 KB (the game's field reads not counte
 round in four: ~175 ms against ~700 ms. **The game part was not compiled here** (no game libraries in the cloud): build
 with `tools/build-mcs.sh` on the Mac first. Target for the next soak with `statehash` on: `bridge.statehash` average
 under 0.5 ms/frame outside deep rounds, and heap growth well under run C's.
+
+## 8. Stage 3 as built (first part: the session's own churn)
+
+`tests/ChurnTest.cs` measures what the session's snapshot path allocates in the fake game (160 fight units, a fifth
+changing per snapshot, timed buffs running down) and fails above set ceilings, so churn cannot creep back unseen.
+Before this stage: host 102 KB per player per snapshot, joined copy 70 KB, a small `Game` message 3.2 KB to encode and
+decode. Changes:
+
+- **The host's record of what a player holds is merged without carrying buff times** (`Snapdelta.Merge(..., carry:
+  false)`, `UnitSnapshot.BuffHours`, not on the wire). Before, every unit with a timed buff was copied with new buff
+  objects on every snapshot just to move its times to the new game hour; now an unchanged unit stays the same object
+  and names the hour its times were measured at, and `Diff` carries on the fly. A test runs 300 snapshots (buffs
+  added, removed, running down, long steps) through both records and requires the same deltas every time.
+- `UnitSnapshot`'s two lists are no longer made and thrown away for each copy (`Clone`) and for each delta unit `Make`
+  builds (`DeltaUnit.Values` is set by its maker).
+- `Protocol.Encode` reuses one stream and writer per thread (save pieces keep their own presized stream).
+- Per frame on the game side: the joined copy's health-trigger drain fills a kept list instead of a new one; the loot
+  bag sweep and the state hash's old-round sweep make no lists while there is nothing to sweep (game part not
+  compiled here).
+
+After: host 37 KB per player per snapshot (-64%; 3 players: 336 → 105 KB per snapshot), joined copy 60 KB (-14%), a
+small message 2.4 KB. At 4 snapshots a second that is about 230 MB less on a 15-minute soak's host with one joined
+player. The joined copy's remaining churn is the carried copy of each unit with timed buffs in the frame it applies;
+removing it needs the game side's buff matching to read `BuffHours` (next part, with a Mac build). Not run in the game.
