@@ -3,6 +3,17 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — #310: a joined player's party screen says the host picks
+
+The request path (#430 step 2, "partyask") was already on main: a joined player's confirm is a request the host takes
+or refuses. What was missing was any word on player 2's story-opened screen (Oleg's pick, a recruit into a full party).
+Now `AfterGroupScreenShow(true)` on a welcomed joined copy with "partyask" on shows one line through `LocalRefuseShow`
+(`Partyask.ScreenLine`: the host picks the party for this scene; your pick is sent as a suggestion). Game-free rule
+`Partyask.ShowScreenLine` and two checks in `tests/PartyaskTest.cs`. No new hook. Full suite: 5732 ok, 0 failed.
+**Not run in the game**: the line's look and timing on a real story screen are unseen; `tests/scenarios/party-change.txt`
+(`party-screen open` on both copies) is the run to watch for it. The screen is still shown on both copies (the issue's
+"close it when the host's closes" is not done).
+
 ## 2026-12-07 - #351 gap: "Coop solo backup" saves also kept out of Steam Cloud (switch "cloudskip")
 
 Confirmed on main: `cloudskip` (default on) skips upload/delete of "Coop sync" saves for real players and everything on test copies (`cloudoff`). One gap found: the solo backup save ("Coop solo backup", `src/Solobackup.cs`), also mod-made and multi-MB, was still uploaded and could push old real saves out. `Cloudskip.SkipSave` now matches it by name or file name (`Solobackup.IsBackupName/IsBackupFileName`); players' own saves stay with the game. Tests: 4 new checks in `CloudskipTest`. Whole suite (cloud, Mono): 5734 ok, 0 failed. Not run in the game; no hook changed, so the hook list needs no regeneration.

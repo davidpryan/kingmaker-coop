@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-252 files, 79006 lines in `src/`.
+252 files, 79019 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -82,7 +82,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Orderorigin.cs` | 326 | `tests/OrderoriginTest.cs` | `src/Game/GameBridge.Orderorigin.cs` | Where an order for a unit came from (design docs/design/order-origin.md, issue #436). Decided once per order in GameBridge.OnLocalRun from facts read off the order and the unit; free of game types. |
 | `src/Ownsave.cs` | 84 | `tests/OwnsaveTest.cs` | `src/Game/GameBridge.Ownsave.cs` | Game-free rules for a joined copy's own saves (#381, #373). The session part is in src/Session.cs (ClientHold*), the game part in src/Game/GameBridge.Ownsave.cs. |
 | `src/PartyMemory.cs` | 179 | `tests/PartyMemoryTest.cs` |  | Issue #21: who controls which character, remembered per campaign across host restarts. Game-free: the format of the file and its name. Session reads and writes it (host only); the game layer supplies the campaign id. |
-| `src/Partyask.cs` | 179 | `tests/PartyaskTest.cs` |  | Issue #425: a joined player's party-screen confirm is a request to the host. The joined copy still changes its party at once (the screen's confirm has run by the time the mod sees it), sends the choice, and remembers which ask is out. |
+| `src/Partyask.cs` | 186 | `tests/PartyaskTest.cs` |  | Issue #425: a joined player's party-screen confirm is a request to the host. The joined copy still changes its party at once (the screen's confirm has run by the time the mod sees it), sends the choice, and remembers which ask is out. |
 | `src/Partyasktally.cs` | 86 | `tests/PartyasktallyTest.cs` |  | What the party-ask path did on this copy, counted so the test bot can assert it from state instead of from a log line (#446, #447; the scenarios party-ask, party-ask-save, party-ask-out). |
 | `src/Partybot.cs` | 118 | `tests/PartybotTest.cs` |  | Issue #354 section A (test bot only): which companion the bot's "recruit" shortcut takes, and the texts of the party and level lines it prints. Game-free, so the choice can be tested without the game; |
 | `src/Partywatch.cs` | 102 | `tests/PartywatchTest.cs` | `src/Game/GameBridge.Partywatch.cs` | Issue #311: when the party changes outside the party screen (a recruit in a conversation, a companion leaving, a mercenary, members left behind for a scene), nobody was told who controls whom. |
@@ -227,7 +227,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Partywatch.cs` | 86 | `src/Partywatch.cs` | 20 | Part of GameBridge: the "partynote" part (issue #311). Game-facing code lives in src/Game/ and src/Main.cs; the rule and the wording are game-free in src/Partywatch.cs. |
 | `src/Game/GameBridge.Partyxp.cs` | 144 | `src/Partyxp.cs` | 27 | Part of GameBridge: the "partyxp" part (issue #432, switch "partyxp"). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Pit.cs` | 164 |  | 14 | Part of GameBridge: the "pit" part (issue #262, switch "pithost", opt-in, both copies). |
-| `src/Game/GameBridge.Players.cs` | 558 |  | 137 | Part of GameBridge: the "players" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
+| `src/Game/GameBridge.Players.cs` | 564 |  | 143 | Part of GameBridge: the "players" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Portraits.cs` | 557 |  | 50 | Part of GameBridge: the "portraits" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Precheck.cs` | 445 |  |  | Part of GameBridge: the "precheck" part, "Check before playing". The rules and the exchange between the copies are game-free (PrecheckRules, PrecheckExchange in Session.cs); |
 | `src/Game/GameBridge.Prone.cs` | 160 |  | 31 | Part of GameBridge: the "prone" part (issue #266, switch "pronehost", opt-in until a game run). Game-facing code lives in src/Game/ and src/Main.cs; the list rule is HostUnitList in src/Unitlist.cs (game-free, also meant for #216 stealth). |
