@@ -123,7 +123,13 @@ namespace KingmakerCoop
         const float PartyAskSeconds = 10f;
 
         /// <summary>Hook, postfix on GroupManager.Show(bool state): the party screen opens or closes here.</summary>
-        public void AfterGroupScreenShow(bool state) { _groupScreenOpen = state; }
+        public void AfterGroupScreenShow(bool state)
+        {
+            _groupScreenOpen = state;
+            // #310: a story action opens the screen on every copy; the joined player is told the host's pick counts
+            if (Partyask.ShowScreenLine(state, Session != null && Session.Mode == SessionMode.Client && IsWelcomedClient, FeatureSwitches.On(FeatureSwitches.PartyAsk)))
+                LocalRefuseShow(Partyask.ScreenKey, Partyask.ScreenLine);
+        }
 
         /// <summary>
         /// Hook, prefix on GroupManager.SetGroup(List&lt;UnitReference&gt; newCompanions) (private), the party screen's

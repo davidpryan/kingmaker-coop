@@ -20,6 +20,10 @@ static class CloudskipTest {
         Check(Cloudskip.SkipSave(true, false, "Coop sync 3", "/x/Manual_12_Coop_sync_3.zks"), "'Coop sync 3' is skipped");
         Check(Cloudskip.SkipSave(true, false, null, sync), "by file name alone");
         Check(Cloudskip.SkipSave(true, false, "Coop sync", null), "by name alone");
+        Check(Cloudskip.SkipSave(true, false, "Coop solo backup", "/x/Manual_7_Coop_solo_backup.zks"), "a 'Coop solo backup' save is skipped");
+        Check(Cloudskip.SkipSave(true, false, "Coop solo backup 2", null) && Cloudskip.SkipSave(true, false, null, "/x/Manual_7_Coop_solo_backup_2.zks"), "a numbered solo backup, by name or by file name alone");
+        Check(!Cloudskip.SkipSave(true, false, "Coop solo backup plan", "/x/Manual_8_Coop_solo_backup_plan.zks"), "a similar solo-backup name is not the mod's");
+        Check(!Cloudskip.SkipSave(false, false, "Coop solo backup", "/x/Manual_7_Coop_solo_backup.zks"), "solo backup, switch off: left to the game");
         Check(!Cloudskip.SkipSave(true, false, "My save", "/x/Manual_1_My_save.zks"), "a player's own save is left to the game");
         Check(!Cloudskip.SkipSave(true, false, "Coop synchronised plan", "/x/Manual_2_Coop_synchronised_plan.zks"), "a similar name is not the mod's");
         Check(!Cloudskip.SkipSave(true, false, "Autosave", "/x/Auto_5.zks"), "an autosave is left to the game");
