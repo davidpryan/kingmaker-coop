@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Kingmaker;
+using Kingmaker.EntitySystem.Persistence;
+using Kingmaker.Utility;
 
 namespace KingmakerCoop
 {
