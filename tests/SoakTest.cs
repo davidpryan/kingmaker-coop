@@ -170,6 +170,14 @@ static class SoakTest
         List<string> shortRun = ModSoak(9, m => "mem.gc_mb=" + (300 + m * 50) + " mem.gc_floor_mb=" + (300 + m * 50));
         Check(shortRun.Any(l => l.StartsWith("SOAK host mem.gc_floor_mb first=300 last=750 max=750 too short to tell (9 min")) && !shortRun.Any(l => l.StartsWith("FLAG") && l.Contains("floor")) && !shortRun.Any(l => l.Contains("gc_floor") && l.Contains("slope_per_hour")),
             "nine minutes say 'too short to tell' instead of a slope: " + shortRun.FirstOrDefault(l => l.Contains("gc_floor")));
+        // Run D: the floor swung 555..1055 MB and its last reading happened to be higher than the first. With the
+        // post-collection reading the live heap is flat and nothing is flagged; a live heap that really rises is.
+        List<string> swing = ModSoak(60, m => "mem.gc_mb=900 mem.gc_floor_mb=" + (m % 2 == 0 ? 550 : 1000) + " mem.live_mb=" + (550 + m % 3));
+        Check(!swing.Any(l => l.StartsWith("FLAG")) && swing.Any(l => l.StartsWith("SOAK host mem.live_mb first=") && l.Contains("slope_per_hour=")) && swing.Any(l => l.StartsWith("SOAK host mem.gc_floor_mb") && l.Contains("judged on mem.live_mb")),
+            "a swinging floor is not a leak when the live heap is flat: " + string.Join(" | ", swing.Where(l => l.StartsWith("FLAG") || l.Contains("mem.")).ToArray()));
+        List<string> leak = ModSoak(60, m => "mem.gc_mb=900 mem.gc_floor_mb=" + (m % 2 == 0 ? 550 : 1000) + " mem.live_mb=" + (550 + m * 2));
+        Check(leak.Any(l => l.StartsWith("FLAG host: the live heap (after a collection) grew 5")), "a rising live heap is flagged: " + string.Join(" | ", leak.Where(l => l.StartsWith("FLAG")).ToArray()));
+        Check(Math.Abs(SoakReport.TheilSenPerHour(new List<double> { 0, 60, 120, 180, 240 }, new List<double> { 0, 1, 2, 300, 4 }) - 60) < 1e-6, "Theil-Sen ignores one wild reading (1 MB per minute = 60 per hour)");
         List<string> old = ModSoak(40, m => "mem.gc_mb=" + (300 + m * 10));
         Check(old.Any(l => l.StartsWith("SOAK host mem.gc_mb first=") && l.Contains("slope_per_hour=")) && old.Any(l => l.StartsWith("FLAG host: mem.gc_mb grew")) && !old.Any(l => l.Contains(" mod_ms ") || l.Contains(" tables ") || l.Contains(" collections ")),
             "a progress file from before the floor existed is judged as before, and has no meter lines");

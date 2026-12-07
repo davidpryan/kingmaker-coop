@@ -42,6 +42,13 @@ H ability-add {hosts} Sleep dc 60
 H unpause
 H ability-use {hosts} Sleep at spawned
 wait 4
+# Run D: Sleep did not land here (0 buffs at try 10; it had in run C). Unpause again and cast once more before judging:
+#   a second Sleep on a victim that already sleeps changes nothing. The plain "ability-buffs" line only reports (with the
+#   victim's and the game's state), so the result file shows whether the first cast landed.
+H unpause
+H ability-buffs spawned Sleep
+H ability-use {hosts} Sleep at spawned
+wait 4
 retry 20 H ability-buffs spawned Sleep expect on
 C savebuff-state
 expect-instep 30

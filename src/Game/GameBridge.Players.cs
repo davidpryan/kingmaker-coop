@@ -273,6 +273,7 @@ namespace KingmakerCoop
         void RequestsTick(Session session)
         {
             if (session.Mode != SessionMode.Client || _requests.Count == 0) return;
+            if (session.HostLoading) _requests.KeepWaiting(Time.realtimeSinceStartup, Hostask.HeldSeconds);   // run D: the host cannot answer while it loads
             foreach (Hostask.Pending p in _requests.Expire(Time.realtimeSinceStartup))
             {
                 if (p.Key == "party") _partyAsk.Forget();

@@ -10,6 +10,51 @@ times are read with `Snapdelta.LeftAt` and `Session.AppliedGameHours` (game side
 compiled here). Fake game (`ChurnTest`): joined copy 60 → 17 KB per snapshot; ceiling now 24 KB. SnapdeltaTest's
 buff-time comparisons read times as of the frame (exact within 1 ms). Tests: whole suite (offset 3000) 5923 ok, 0 failed.
 
+## 2026-12-07 — research: bigger redesigns for players 2 to 4 (`docs/research/players-architecture.md`)
+
+Decision doc, no code. Weighs lockstep, a whole-game thin client, an entity ownership/authority table with one request
+pipeline, a unified replication layer, host migration / headless host, and other co-op mods. Recommends an "authority
+core": one game-free entity table (owner, authority, parent, epoch) replacing `_owners`/`_summoners`/`_departed`, every
+client ask as a verb on `Hostask`, `Snapdelta` generalised into a keyed record stream, and host-only systems one
+controller class at a time (buffs next). Rejects lockstep and a JSON-patch replication layer; defers host migration
+(#550 stands). First spike S1: the entity table under `OwnerOf`, with a fake-game test of three copies and an in-game
+`authority-drop` scenario. Also asks the next game run for the never-run `rng-check` and `statehash-expect-same` data.
+Nothing ran in the game. Tests: whole suite 5676 ok, 0 failed (cloud, offset 7000). `docs/generated/codemap.md` was already out of date on main; left for a regen PR.
+
+## 2026-12-07 — run D failures: cutscene, party-ask waits, reports switch, solo-backup log, Sleep scenarios
+
+Read run D (branch `runs/runD`, built on 7861236, so before #572/#581 and the entity-table merges: those cannot be the cause).
+- **cutscene** (5 steps): `cutscene-state none` counted two ambient idle scenes (JhodTRC_Idle, AkirosLeaving) that play on both copies for
+  as long as the area is loaded; the bot's own scene ended on time. `cutscene-state` now takes what was playing when it first looked in
+  an area as ambient (`Scenepick.WithoutAmbient`) and says so in its line. Tested game-free; the game part is not compiled here.
+- **party-ask-save / party-ask-out**: the client's request has a 10 s wait (`LagAllowance`); the answer came later and was ignored (no
+  pending request), while the host's `.done` still applied (done-applied 1, answer-taken 0). Run D's save took 11.3 s, a host load longer
+  still. GUESSED from the counts (the log excerpts hold no party lines): the host now sends `req.held` when it holds a tracked request
+  during its save and the client moves the deadline out 60 s (`Hostask.OnHeld`); the client also keeps waiting while the host says it is
+  loading (`Hostask.KeepWaiting`, `Session.HostLoading`). An ignored answer was already logged ("an answer about a party pick is ignored").
+- **reports**: the inventory difference (UnitPartWeariness.LastStackTime) was already fixed by #567, merged after run D. The scenario now
+  switches `statehash` off again on both copies in `always` lines (it is off by default since #564), so later steps and soaks do not pay.
+- **solo-backup**: NOT diagnosed. The excerpts have no solo line; `SoloBackupBegin` never ran (notice empty, not busy). Added one log
+  line when a host save is about to load and no backup is due, with the reason (`Solobackup.WhyNot`). #571 cannot matter on a test copy
+  (it skips every save there already).
+- **savebuff / buffparams** (Sleep does not land on the Kobold Sentinel at DC 60, it did in run C): NOT diagnosed. The scenarios now report
+  the victim's and the game's state (plain `ability-buffs` line shows dead/asleep/hp/paused/mode), unpause, cast once more and judge after.
+- **#445 scenario**: not added; it needs a bot action that orders a real summon, which is game-typed code I cannot compile in the cloud.
+  `owner-table` covers the table rules with made-up summons.
+Tests: whole suite 5941 ok, 0 failed (tools/test-quiet.sh, cloud); fake game only, nothing run in the game.
+
+## 2026-12-07 — run D "joined copy's memory grows 60 MB/hour": mostly a bad measurement; soak now reads the live heap
+
+Read the run D soak (branch runs/runD, 87 client minutes). The client's `mem.gc_floor_mb` (lowest of 60 readings of `GC.GetTotalMemory(false)` in
+a minute) swung 555..1055 MB and the report's slope came from that noise: the end value (591 at minute 84) was below the start (656). Lowest floor
+per 15 minutes: client 553, 559, 562, 581, 585, 589 (about +25 MB/hour); host flat at 517..526. The client loaded 10 saves in the 90 minutes
+(rejoin in the soak), the host none, so per-load retention (the game's, the mod's, or both) fits; tables stayed flat (1686 entries) and a static
+sweep of the mod's collections found none that only grows (the "SaidAt" tables are keyed by a bounded set of tags; unit-keyed ones clear on area
+change). No code retention was found, so none was "fixed". The speed PRs (#556, #574, #580) cut allocation churn, not retention, and do not
+answer this. Change: `mem.live_mb` (heap one second after a collection; `Soak.cs`), the report judges growth on it with a median-of-pairwise-slopes
+and a first/last-quarter lows flag; floor kept, unflagged when live exists. Tests: SoakTest 103 ok, whole suite 5926 ok 0 failed (swinging floor not flagged, rising live heap
+flagged, Theil-Sen). Not run in the game: a Mac soak must show whether `mem.live_mb` rises, and if so how per load (look at saves.loaded vs live).
+
 ## 2026-12-07 — #324 item 1, step S5 leftover: stacking buffs counted like the host's (switch "buffstacks")
 
 The players-architecture research found S5 (host-only buffs) mostly built already (buff lists with time left in snapshots, `buffends`,

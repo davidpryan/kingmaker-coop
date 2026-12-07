@@ -2462,6 +2462,8 @@ namespace KingmakerCoop
                         if (rebuiltLine != null) _game.Log(rebuiltLine);
                         KeepPartsBase(target, rebuiltBytes, rebuiltSha);   // #25 step 2: the base for the next save's parts, and the host is told which it is
                         NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveGotTopic, Values = new Dictionary<string, string> { { "bytes", stored.ToString(System.Globalization.CultureInfo.InvariantCulture) } } }));   // #332
+                        if (_incomingAuto && AutoLoadSaves && (_soloTracking || _soloSeconds > 0) && !SoloBackupDue())
+                            _game.Log("Co-op: no solo backup before the host's save is loaded: " + Solobackup.WhyNot(FeatureSwitches.On(FeatureSwitches.SoloBackup), _game is IRecoverGame, _soloTracking, _soloBackedUp, _soloSeconds, SoloMinSeconds));
                         if (_incomingAuto && AutoLoadSaves && SoloBackupDue()) SoloBackupBegin(target);   // follow-up to #24: keep this copy's solo progress first; the load follows the backup
                         else LoadHostSaveNow(target);
                     }
@@ -4055,6 +4057,7 @@ namespace KingmakerCoop
             string identity;
             _playerKeys.TryGetValue(player.Id, out identity);
             _heldWhileSaving.Add(new HeldWhileSaving { Conn = conn, PlayerId = player.Id, Msg = m, At = _now, Area = _lastInGameArea, Identity = identity });
+            HeldNotice(player.Id, m.Values);   // run D: a tracked request is not answered until the save is written; the asker is told to keep waiting
             return true;
         }
 
@@ -4251,6 +4254,14 @@ namespace KingmakerCoop
         /// ends without the "no answer" line. Sent after the handler, so its own answer arrives first. A request without
         /// the fields (an older copy, a topic not tracked) gets nothing, as before.
         /// </summary>
+        void HeldNotice(int playerId, Dictionary<string, string> values)
+        {
+            if (Mode != SessionMode.Host || values == null || !values.ContainsKey(Hostask.KeyField) || !values.ContainsKey(Hostask.ReqField)) return;
+            var note = Hostask.MakeAnswer(values, null);
+            note[Partyask.ForField] = playerId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            SendGameTo(playerId, Hostask.HeldTopic, note);
+        }
+
         void AckRequest(int playerId, Dictionary<string, string> values)
         {
             if (Mode != SessionMode.Host || values == null || !values.ContainsKey(Hostask.KeyField) || !values.ContainsKey(Hostask.ReqField)) return;
@@ -5651,6 +5662,8 @@ namespace KingmakerCoop
         public bool RejoiningSlowly { get { return Rejoining && _now >= _rejoinUntil; } }
         double _backInGameAt;   // when this copy last came out of a loading screen (host or client)
         bool _hostLoading, _quietShown;
+        /// <summary>Joined copy: the host's last keep-alive said it is not in a game (loading).</summary>
+        public bool HostLoading { get { return Mode == SessionMode.Client && _hostLoading; } }
         bool? _sentAliveInGame;
         float _aliveTimer;
         string _byeReason = "";

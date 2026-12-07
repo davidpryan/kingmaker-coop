@@ -92,6 +92,17 @@ namespace KingmakerCoop
             return switchOn && canSave && tracking && !alreadyBackedUp && soloSeconds >= minSeconds;
         }
 
+        /// <summary>Why <see cref="Due"/> says no ("" when it says yes), for one log line. Run D: solo-backup made none and the log could not say why.</summary>
+        public static string WhyNot(bool switchOn, bool canSave, bool tracking, bool alreadyBackedUp, double soloSeconds, double minSeconds)
+        {
+            if (!switchOn) return "the switch solobackup is off";
+            if (!canSave) return "this copy cannot save";
+            if (!tracking) return "no host loss is being tracked (none since this copy was last in step, or the host's save already came back)";
+            if (alreadyBackedUp) return "a backup was already made for this loss";
+            if (soloSeconds < minSeconds) return "this copy played on alone only " + (int)soloSeconds + " s in a game (a backup needs " + (int)minSeconds + " s)";
+            return "";
+        }
+
         /// <summary>The line for the mod window and the log.</summary>
         public static string Notice(string file, bool made)
         {
