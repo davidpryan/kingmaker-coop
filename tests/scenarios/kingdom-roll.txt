@@ -1,0 +1,71 @@
+# Scenario: kingdom-roll - the event die is the host's (risk entry 1). The host assigns an advisor to a started event
+#   and resolves it with the game's own roll (die + advisor's post bonus + 2 per stat rank against the event's
+#   difficulty; Disaster, Failure, Success or Triumph), three events one after the other. Player 2 must never roll
+#   one (`kingdom-history` is the game's own record of each roll: die, DC, margin, modifiers): after each one the two copies show the same stats, unrest and finished-event count. The result is random:
+#   the scenario compares the copies, not a named outcome.
+# features: kingdomhold, hostwindows, kingdom
+# Needs: any save outside combat, in an area in the normal mode, both copies joined. No fixture: the kingdom is made by
+#   `H kingdom-found` and `H kingdom-setup` (as kingdom-day.txt does; a kingdom that already exists makes kingdom-found
+#   answer, and the scenario goes on with it). IT CHANGES THE STORY STATE FOR GOOD: test copies only, after a backup
+#   save; the "always" lines go back with `H backup-load kingdomroll`. Not part of "all". Never run in the game (written 2026-12-07 against the fake game). A SKIP
+#   ("cannot start in any claimed region", "no free appointed advisor") is the kingdom setup's limit, not a sync bug.
+#   New bot words (src/Game/GameBridge.BotKingdomRisk.cs): kingdom-stats (a one-word report, for expect-same stats /
+#   unrest / bp / day / seats / events / finished), kingdom-days <n>, kingdom-roll, kingdom-stat, kingdom-unrest.
+# Passing: every step PASS or SKIP; after each roll and expect-instep the stats, unrest, bp and finished count are the
+#   same on both copies; the client's kingdom-loads stays 0 while the host is in the screens.
+H backup-save kingdomroll
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
+C kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-event start any
+wait 2
+H kingdom-assign
+wait 2
+H kingdom-day 1
+wait 3
+H kingdom-roll
+wait 5
+H kingdom-stats
+C kingdom-loads at-most 0
+H kingdom-event start any
+wait 2
+H kingdom-assign
+wait 2
+H kingdom-day 1
+wait 3
+H kingdom-roll
+wait 5
+H kingdom-stats
+H kingdom-event start any
+wait 2
+H kingdom-assign
+wait 2
+H kingdom-day 1
+wait 3
+H kingdom-roll
+wait 5
+H kingdom-stats
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+C kingdom-loads at-most 1
+H kingdom-stats
+C kingdom-stats
+expect-same stats
+expect-same unrest
+expect-same bp
+expect-same finished
+expect-same events
+H kingdom-history
+C kingdom-history
+expect-same history
+always H backup-load kingdomroll
+always wait 45

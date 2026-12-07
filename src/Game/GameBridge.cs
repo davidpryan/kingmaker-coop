@@ -277,6 +277,8 @@ namespace KingmakerCoop
             if (tsOn) TickSample.End(TsSavebuff, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { HealthtrigDrain(); } catch (Exception ex) { Once("healthtrig-drain", "Co-op: health triggers from the host are not run: " + ex.Message); }   // #433 step 6: the host's health and damage triggers, from the decision channel
             if (tsOn) TickSample.End(TsHealthtrigDrain, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { ZoneTick(); } catch (Exception ex) { Once("zone-tick", "Co-op: script zones do not follow the host: " + ex.Message); }   // switch "zonehost"
+            if (tsOn) TickSample.End(TsZone, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { ArealistTick(session); } catch (Exception ex) { Once("arealist-tick", "Co-op: who is inside area effects does not follow the host: " + ex.Message); }   // part "areafollow" (#368)
             if (tsOn) TickSample.End(TsArealist, _ts);
             _ts = tsOn ? TickSample.Begin() : 0; try { ProneTick(session); } catch (Exception ex) { Once("prone-tick", "Co-op: who is prone is not copied from the host: " + ex.Message); }   // part "prone" (#266)
@@ -2889,6 +2891,7 @@ namespace KingmakerCoop
             { string itemtrig = ItemtrigBotAction(w, session); if (itemtrig != null) return itemtrig; }   // game data scan row 11
             { string npccheck = NpccheckBotAction(w, session); if (npccheck != null) return npccheck; }   // game data scan row 5
             { string poolsync = PoolsyncBotAction(w, session); if (poolsync != null) return poolsync; }   // game data scan row 4
+            { string zone = ZoneBotAction(w, session); if (zone != null) return zone; }   // switch "zonehost"
             { string hostlist = HostlistBotAction(w, session); if (hostlist != null) return hostlist; }   // thread "hostlist" (#388)
             { string scriptroll = ScriptBotAction(w, session); if (scriptroll != null) return scriptroll; }   // thread "scriptroll" (#376)
             { string abil = AbilBotAction(w, session); if (abil != null) return abil; }   // thread "abil" (#219)
@@ -3093,6 +3096,7 @@ namespace KingmakerCoop
             { string journal = BotJournal(w); if (journal != null) return journal; }   // #547
             { string entities = BotEntities(w, session); if (entities != null) return entities; }   // entity table, step S1
             { string influence = BotInfluence(w); if (influence != null) return influence; }   // #548
+            { string botstory = BotStory(w); if (botstory != null) return botstory; }   // part "botstory": align-print, flags-print
             { string itemstate = BotItemstate(w); if (itemstate != null) return itemstate; }
             { string statehash = BotStatehash(w, session); if (statehash != null) return statehash; }
             { string botscene = BotsceneAction(w, session); if (botscene != null) return botscene; }   // thread "botscene" (#307, #314)
@@ -4275,7 +4279,13 @@ namespace KingmakerCoop
             string guid = data.Cutscene.AssetGuid;
             _localCutscenes[guid] = data.Cutscene.name;
             _botsceneMemory.StartedHere(guid, data.Cutscene.name, Time.realtimeSinceStartup);   // bot: cutscene-last
-            if (Session.Mode == SessionMode.Host) Session.SendGame("cutscene.start", new Dictionary<string, string> { { "guid", guid }, { "name", data.Cutscene.name } });
+            _scenestep.LocalStarted(data.UniqueId, guid, SceneNow);   // part "scenestep"
+            if (Session.Mode == SessionMode.Host)
+            {
+                var v = new Dictionary<string, string> { { "guid", guid }, { "name", data.Cutscene.name } };
+                SceneStartValues(v, data.UniqueId);   // part "scenestep": the host's id, and "steps" when it sends them
+                Session.SendGame("cutscene.start", v);
+            }
             Log("Cutscene started here: " + data.Cutscene.name);
         }
 
@@ -4284,14 +4294,16 @@ namespace KingmakerCoop
         {
             if (!Mirroring || !Foreground(data)) return;
             string guid = data.Cutscene.AssetGuid;
+            _scenestep.LocalEnded(data.UniqueId);   // part "scenestep"
             if (!_localCutscenes.Remove(guid)) return;   // Stop after finishing, or never seen starting
             _hostEndedAt.Remove(guid);
-            if (Session.Mode == SessionMode.Host) Session.SendGame("cutscene.end", new Dictionary<string, string> { { "guid", guid }, { "name", data.Cutscene.name }, { "stopped", stopped ? "1" : "0" } });
+            if (Session.Mode == SessionMode.Host) Session.SendGame("cutscene.end", new Dictionary<string, string> { { "guid", guid }, { "name", data.Cutscene.name }, { "stopped", stopped ? "1" : "0" }, { "id", data.UniqueId ?? "" } });
             Log("Cutscene " + (stopped ? "stopped" : "finished") + " here: " + data.Cutscene.name);
         }
 
         void GapsTick()
         {
+            try { ScenestepTick(); } catch (Exception ex) { Once("scenestep-tick", "Co-op: cutscene steps housekeeping failed: " + ex.Message); }   // part "scenestep"
             // Host: RestController.Stop() has no caller in Assembly-CSharp that the call search finds, so the end of
             // the camp is also taken from the game mode: Rest (8) on, then off. StartScripted(false) (FakePartyRest
             // from a conversation, which runs on every copy) enters Rest mode without Start; it is announced too.
@@ -4387,13 +4399,18 @@ namespace KingmakerCoop
                 case "map.encounter":
                     EncounterOnMessage(v);   // thread "encounter" (#210)
                     return true;
+                case "scene.step":   // part "scenestep" (Scenestep.Topic): a track of the host's cutscene moved on
+                    SceneHeard(topic, v);
+                    return true;
                 case "cutscene.start":
                     BotsceneHeard(topic, v);   // bot: cutscene-last, cutscene-state
+                    SceneHeard(topic, v);   // part "scenestep"
                     if (Session.Mode == SessionMode.Client)
                         Log("Host started cutscene " + Value(v, "name") + (_localCutscenes.ContainsKey(Value(v, "guid")) ? " (playing here too)" : " (not playing here yet)"));
                     return true;
                 case "cutscene.end":
                     BotsceneHeard(topic, v);
+                    SceneHeard(topic, v);   // part "scenestep"
                     if (Session.Mode == SessionMode.Client && _localCutscenes.ContainsKey(Value(v, "guid")))
                         _hostEndedAt[Value(v, "guid")] = Time.realtimeSinceStartup;
                     return true;
