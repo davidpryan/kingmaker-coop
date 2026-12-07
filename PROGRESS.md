@@ -12,6 +12,7 @@ section (per area) and forced rounds are deep as before, without items over 1.5 
 (host's list in `statehash.begin`). Fake benchmark: a 186-item area round's normalize-and-hash ~700 ms and ~570 MB
 allocated against 0.1 ms and 21 KB quick. **Game part not compiled here**: build on the Mac first. The switch's
 default is the other thread's (PR 564). Tests: whole suite (offset 3000) on main at 7861236 + this change: 5746 ok, 0 failed.
+
 ## 2026-12-07 — save pieces are read in place on receive (frame cost, run C `session.messages`)
 
 `Protocol.Decode` copied each 256 KB SaveChunk piece out of the packet (`ReadBytes`) before the file write. Now
