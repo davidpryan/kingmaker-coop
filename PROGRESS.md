@@ -3,6 +3,17 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — risk items G and H: game-over calendar and quests stranded by a chapter advance
+
+New game-free rules `src/Calendar.cs` (the story's game-over ladders as a table, jump day, report word, verdict on two
+copies) and `src/Strand.cs` (quest report word, stranded/revived comparison, chapter-set rule), with `tests/CalendarTest.cs`.
+Bot words `calendar-print`, `calendar-jump`, `quest-print`, `chapter-print`, `chapter-set` in
+`src/Game/GameBridge.BotCalendar.cs` (NOT built against the game's dlls: no Mac here; first Mac build must compile it).
+Scenarios `deadline-ladder` and `chapter-strand` (never run in the game). Write-up: `docs/risks/deadline-calendar.md`.
+No behaviour change and no new switch: the joined copy already runs no kingdom day and repairs quests towards the host.
+Open: the DLC enable days (risk #25) have no day table yet. Ran: Calendar suite (all ok) and the whole suite, see the
+commit message.
+
 ## 2026-12-07 — research: fourth pass over the handoff's unread pages (docs only)
 
 Worked through `docs/risks/RESEARCH-HANDOFF.md` section 4 and appended a "Fourth pass (2026-12-07)" section to each of
