@@ -185,3 +185,33 @@ the same fact on a second page, or mark it `[web, unverified]`.
 - Whether 2.1.7b changed anything listed in the older GOG notes. Check against the 2.1.7b entry.
 - Which of the mechanics above the mod's existing scenarios already exercise on a chapter 3 or later save. No
   fixture later than `ch2-kingdom` exists, so almost nothing is covered at that stage.
+
+## 8. Status after the fourth pass (2026-12-07)
+
+The pages in section 4 were worked through in one hour (89 page loads). Findings are in a "Fourth pass (2026-12-07)"
+section at the end of each of the four files in section 2; each ends with its own "Still unread" list. Nothing has
+run in the game.
+
+Now read: GOG changelog pages 2 to 6 (page 2 and 4 have small gaps); Gamer Guides Prologue to Chapter 2 overviews,
+Stag Lord's Fort, Hour of Rage (early and late), Royal Palace remainder, House at the Edge of Time, Lantern King,
+Rushlight boasting contest; ludo.guide index only; fandom *Throne room events* (all 159,000 characters), *Kingdom
+projects*, *Kingdom events*, *Kingdom opportunities*, *Kingdom problems*, *Kingdom buffs*, *Artisans*, *Romance*,
+*Animal Companions*, *Companions*, *Stag Lord*, *Nyrissa*, *How to Build a Kingdom*, *Varnhold's Lot*, the five
+companion and deadline quests, *Poison*, *Disease*, *Death Effect*, *Initiative*, *Saving throws*, *Patch Notes*.
+
+Still failing, with codes:
+
+| Source | Code | Note |
+|---|---|---|
+| Fextralife Camping, Lantern King, Irovetti, Endings | S | 404 stubs in the built-in browser too; the cloud fetch is refused (R). "King+Irovetti" not tried. |
+| Fextralife Patch Notes | S | index rows for 2.1.7 and 2.1.7b with empty cells; no 2.1.7b text found anywhere yet |
+| fandom *The Cursed King* / *Queen* | F | 404 |
+| fandom *Random encounters* / world map | N | not reached (budget) |
+| Reddit | R | the built-in browser pane refuses reddit.com |
+| Steam discussions | S | content-preference wall; not clicked through |
+| Owlcat forum | F | forum.owlcat.games has an expired certificate; not bypassed |
+| GameFAQs, Neoseeker | R | not retried |
+| Beneath the Stolen Lands, Varnhold's Lot quest pages, epilogue, New Game Plus | N | no page found in searches |
+
+Open questions this pass raised: what happens when the Chapter 7 curse's 15 days run out; what starts the "X+60" War
+of the River Kings timer; whether the Day 880 Twice-Born Warlord timer moves when chapter 3 ends early.

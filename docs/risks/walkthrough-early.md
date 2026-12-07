@@ -197,3 +197,203 @@ Steam or Reddit report. These need a source that loads, or a play-through.
    cover the highest-ranked risks.
 2. Item 6 `healthtrig` has a switch and no scenario: build one regardless of chapter.
 3. Items 3 and 4 extend the existing `ch2-*` scenarios; they only need the Ch2 fixture from `docs/research/chapter-coverage.md`.
+
+## Fourth pass (2026-12-07): pages from the research handoff
+
+**Sources.** Read 2026-12-07 (as page text; the fetch tool returns a condensed paraphrase, so wording is the reader's):
+GOG forum changelog pages 1 (tail from 100,000 characters: 1.0.13 and hotfix 1.0.13b), 2, 3, 4, 5, 6
+(gog.com/forum/pathfinder_kingmaker/changelog/pageN; page 2 and 4 each have a small unread gap, see the end);
+Gamer Guides *Stag Lord's Fort*, *Baronation*, *Chapter 1 overview* (first 100,000 of 118,731), *Season of Bloom events
+overview*, *Troll Trouble events overview* (first 100,000 of 112,769), *The Bloom in Tuskdale*, and the walkthrough
+index; the fandom wiki pages *Stag Lord* and *Patch Notes* (page current to 2.1.7b, 27 May 2021) through the built-in
+browser. Failed: Fextralife *Camping* (F in the web fetch; 404 with "no text in this page" in the browser, S); Fextralife
+*Patch Notes* (S: index rows for 2.1.7 and 2.1.7b with empty cells, edited 7 Feb 2022); Steam discussions (S: content
+preference wall); Reddit search pages (R: the browser pane refused them as "safety restrictions"); Owlcat forum (F:
+expired TLS certificate, not bypassed; the site search redirected to a 404). No source was found for: a day-90 Stag Lord
+game over; Chapter 1 hex claiming; Nok-Nok and Linzi recruitment in the second half of Chapter 1. Every GOG entry is
+dated before 27 May 2021 (older than 2.1.7b) except 2.1.7 (20 May 2021), and is marked so below where it matters.
+**Nothing here has run in the game.**
+
+### 17. Ancient Curse calendar and exclusive branch choices in Chapter 2 [web]
+- **What / where:** Chapter 2 runs on day counters of the quest "An Ancient Curse" (AAC). Troll Trouble: AAC starts at
+  41 days; Troll Invasion appears at 15 days left; Tenebrous Dreams AAC +15 (needs *Beneath the Stolen Lands*), Sorrowflow
+  +14, Eight-Legged Plague +13 and then every two days until handled [web, read, unverified: Troll Trouble overview].
+  Part Two offsets from its start: Stefano Moskoni +191, Lost Child +186, Problem with Taxes +171, Shelyn's Chosen +156,
+  Jaethal in Fury +146, Letter from Brevoy +141, Troll Raids +166/+136/+106/+91 [web, read, unverified]. Season of
+  Bloom, days left on AAC3: 260 Monster Invasion, 255 Monster Sightings, 250 Linzi Has a Suggestion, 230 Letter from
+  Maegar Varn, 205 Letter for the Baron, 135 Amiri Wants to Talk, 88 barony collapsing, 82/75/67 Dark Epidemic
+  [web, read, unverified: Season of Bloom overview]. Both pages are stored copies from Oct 2026 and one reader's group
+  lost control about 45 days past the last count. Warnings show two weeks ahead, and some curse events were moved
+  earlier in 1.2 (Jan 2019) [web, read, verified: GOG page 3 and fandom *Patch Notes*].
+  Exclusive choices carried by those events: Problem with Taxes (Lawful Evil gives no XP and taxes Oleg twice; Neutral
+  Good forgives Oleg; Neutral cedes taxation to the Aldori) decides which Letter from Brevoy projects appear (six, for
+  example Build Road 80 BP / 30 days, Fortify Trading Post 125 BP / 30 days, Pay Aldori 65 BP / 15 days); from 1.2.5 the
+  outcome depends on alignment: Good, Neutral or Evil each give a different project set [web, read, verified: Troll
+  Trouble overview and GOG page 3]. "Jaethal in Fury": the answer "I don't care to waste my time on this" ends her
+  questline before it starts. Bartholomew stops appearing if Guiding Beacon is not finished before Troll Trouble ends.
+  In the Bloom in Tuskdale, saving Jhod can mean Kesten dies; a Lawful-only option restrains Kesten [web, read,
+  unverified].
+- **Risk:** The calendar is deterministic only if both copies hold the same day count. A one-day offset fires an event
+  card, a stat loss or a curse attack on one copy first [inferred]. The branch choices are one click, irreversible, and
+  hidden behind alignment: if the joined copy computes the option list from its own alignment, it shows different
+  buttons than the host [inferred]. Alignment may not be part of the state check (HANDOFF section 4b says to verify in
+  `src/Session.cs`; not done here).
+- **Covered:** Partial. `clock`, `clockjump`, `questclock`, `kingdomhold`; scenarios `ch2-kingdom-day`,
+  `ch2-kingdom-events`, `quest-deadline`. No scenario picks a Problem with Taxes branch under different alignments.
+- **Suggested scenario:** `ch2-taxes-alignment`: Ch2 fixture, host Neutral Good, guest copy forced to a different
+  alignment value; open Problem with Taxes; assert both copies list the same options and the same Letter from Brevoy
+  projects. `ch2-aac-day-offset`: advance the host one day past an offset, assert the joined copy shows the same
+  pending event list.
+
+### 18. Companion-presence gates and the controlled-character list [web]
+- **What / where:** Quests and areas that need a companion in the party: Tuskgutter's Lair only opens with Amiri in
+  the group (1.2); Nok-Nok could be added to the party too early in Goblin Village (2.0.8) and the Great Mother quest
+  could not finish if Goblin Clearing was entered without him (2.1.2); locations needing certain companions could be
+  entered without them (2.1.1); Harrim stayed in the party but lost dialogue after being sent away (2.0.7); Tristian
+  spoke in dialogue when not in party (1.3.0m III); Stag Fort bandits now leave when you do; in 2.1.7 Linzi and
+  Tartuccio were not added to the controlled-characters list after joining (fixed) [web, read, verified: GOG pages 3 to 6
+  and fandom *Patch Notes* agree on the 2.1.7 entry]. Older: Jubilost's quest reduced the party to the main character
+  (1.3.0m I); the Wildcards DLC installed after the prologue makes Kanerah and Kalikke skip a conversation; companions
+  not in the roster could appear at Oleg's after a Guardian of the Bloom night visit (1.1.1c); all companions could
+  vanish on loading during A Feast of Feasts (1.1.1c) [web, read, unverified, older than 2.1.7b].
+- **Risk:** The gate reads "who is in my party and who do I control" at the moment of entry or dialogue. The joined
+  copy has a different controlled list (it owns only its assigned members) and may arrive a moment later, so a gate
+  can pass on one copy and fail on the other [inferred]. The 2.1.7 entry shows the list is itself a fragile fact.
+  A quest a companion starts only in a copy that sees him in the party never reaches the other copy's journal [inferred].
+- **Covered:** Partial. `repairparty`, `repairroster`, `partyask`, `influencecheck`; scenarios `repair-party`,
+  `repair-roster`, `party-ask*`. Nothing tests entering a companion-gated area with the party split by owner.
+- **Suggested scenario:** `gate-area-needs-companion`: host with Amiri owned by the guest, both copies enter Tuskgutter's
+  Lair (fixture needed), then send Amiri away and try again; assert both copies agree on whether the entrance opens.
+
+### 19. Save and load state that differs per copy [web]
+- **What / where:** Fixes that show save data carries hidden state: enemy modifiers applied again on loading an
+  autosave (2.0.4; "some effects may not clear" from old saves, 2.0.2); some item enchantment parameters such as save
+  DCs not saved (1.1.6); a failed save could corrupt the previous one (2.1.2); quicksave and autosave count set to 1
+  (2.1.1); the party roster not saved correctly when entering and leaving the Capital (1.0.13b); exit during a save
+  write could corrupt it (1.0.13b); duplicated or missing portraits; loading in kingdom management could break it
+  (1.1.3); some affected saves "cannot be fixed", workaround is to reload before the cutscene (2.0.6); Throne Room
+  saves displayed the throne wrongly after 1.3 (1.3.2) [web, read, unverified: GOG pages 1, 3, 4, 5].
+- **Risk:** The host sends a save; the joined copy loads it. Values the game did not store (a save DC, a modifier
+  count) come out different after load on one copy and nothing in the state check names them [inferred]. A local
+  autosave on the joined copy is a second writer of state [guess].
+- **Covered:** Partial. `skipautosave`, `savedelta`, `buffparams`, `savebuffhost`, `diskroom`, `readysave`; scenarios
+  `save-game-auto`, `save-load-cross`, `save-delta`, `buffparams`, `item-enchant`. No scenario saves and loads a
+  character carrying a modifier twice.
+- **Suggested scenario:** `reload-modifier-count`: host and guest each save and reload twice in a fight with a
+  timed buff; compare buff counts and DCs on both copies.
+
+### 20. Turn-based mode: initiative and the surprise round [web]
+- **What / where:** Turn-based mode arrived in 2.1.0h (18 Aug 2020). Later fixes: starting turn-based combat with a
+  full attack delayed the Initiative roll, wrongly computing flat-footed (2.1.5c); pre-battle commands cancel only when
+  the battle starts and "allow you to get a significant advantage in the surprise round" (2.1.5d); characters could
+  lose turns in a surprise round and enemies might not use all actions (2.1.7, both pages); a compound-shape AoE could
+  freeze the fight (2.1.7) [web, read, verified: GOG pages 5 and 6 with fandom *Patch Notes*].
+- **Risk:** Each initiative roll, who is surprised and the order of pre-battle commands are per-copy unless the host
+  sends them [inferred]. A fight begun while one copy is in a cutscene is the likeliest split [guess].
+- **Covered:** Covered for the order and mode: `turns`, `tbhost`, `hostturns`; scenarios `tb-join`, `turns`,
+  `host-turns`. Partial for the surprise round: no scenario names it.
+- **Suggested scenario:** `tb-surprise-round`: a scripted ambush on a Ch1 save with turn-based mode on; assert both
+  copies agree on who was surprised and on the first turn order.
+
+### Addenda to existing items
+- **Addendum to item 2 (checks):** Stag Lord's Fort numbers: front gate Bluff 21; west wall Athletics 20 (breach) or
+  Mobility 20 (climb; a failed Athletics alerts the fort, a failed Mobility removes the option); boxes Athletics 19
+  (else "four hours" pass); Perception 6, 16, 21, 22 with Trickery 17; chests Trickery 15 and 21; owlbear: Trickery 14
+  seals it, Stealth 19 kills it (failure alerts the Stag Lord), Lore (Nature) 18 pacifies it; Akiros Lore (Religion) 18
+  automatic, Diplomacy 23 (Neutral Good), Intimidate 18; Nugrah's cell Trickery 15; bandit bard's Hideous Laughter Will
+  14; Ezvanki Keeg Diplomacy 18 or Lore (Religion) 18 [web, read, unverified: Stag Lord's Fort, Baronation]. Stag Lord:
+  Lore (Nature) DC 17 analyse [web, read, unverified: fandom *Stag Lord*]. Patches changed rolls: lockpicking and
+  trapwork use the highest total Trickery, not rank (Enhanced Edition, 7 Jun 2019); Diplomacy in the Littletown tavern was
+  made harder twice (1.3.0m II and 7 Jun 2019); Darven's dialogue Diplomacy and Amiri's Flintrock DCs were changed
+  (1.2) [web, read, unverified, older than 2.1.7b]. Two copies on different patches would roll different DCs
+  [inferred]; the mod's version check is the guard [guess].
+- **Addendum to item 3 (clock):** No source for the day-90 outcome (see the sources paragraph). Day-tick rules from
+  the changelog: kingdom events after the 20th of a month stay resolvable to the end of the next month, shown wrongly
+  on the card (1.1h); going into negative BP raises unrest only from the next day (1.1h); story quests with a time limit
+  show a timer once two months remain (2.0.0); "Arrest Morhalan" got more time (1.1h); Valerie's start event was active
+  only 10 days (1.0.10, extended) [web, read, verified for the first two and the timer: GOG page 2 and fandom *Patch
+  Notes*; unverified for the rest]. A guide comment says finishing Chapter 1 within 30 days gives a +2 dueling sword
+  [web, comment].
+- **Addendum to item 4 (kingdom events):** Advisor rolls became visible with their modifiers in 2.0.0, and mercenaries
+  can be advisors; mercenary advisors failed to resolve events (2.0.4, again 2.0.6) [web, read, verified: GOG page 5 and
+  fandom]. Events and projects can be cancelled (events count as failed; projects refund 90%) from 1.1.3 [web, read,
+  verified]. Stuck states reported fixed: Amiri Wants to Talk, a councilor leaving as an event fires, Letter from
+  Jamandi Aldori, Economy rank-up event, Tsanna's choice at Loyalty Rank 7 doubling the rank-up project (2.1.0h),
+  projects stuck "failed" for an unknown cause (1.2.4) [web, read, unverified]. A large mercenary count froze the
+  automatic kingdom calculation (2.1.3). Players who loaded old saves got no Crisis Points (2.0.5) [web, read,
+  unverified]. Crisis Points and the event roll stay host-only if `kingdom` and `kingdomhold` hold [guess].
+- **Addendum to item 5 (camp, rest):** Rest bugs fixed: resting with a charged healing touch hung the game (2.0.5);
+  Ring of Circumstances bonuses resume after rest (2.0.6/2.0.7); Slayer's Studied Target stops after rest (2.1.4);
+  companions died suddenly from a curse at the Camp at the Capital Gates (2.1.5c, both pages); rest took no time and did
+  not cure Death's Door there (1.1h); animal companions stayed petrified after rest (1.1.1c); resting in a hub took 7
+  hours instead of 8 (2.0.0 era post); rest banter could stick about a minute, Space skips it [web, read, unverified].
+  Random encounter strength near the Shrike River, the Outskirts and the Northern Narlmarches was adjusted in 1.1
+  [web, read, verified: GOG page 2 and fandom]. Fextralife *Camping* gave nothing.
+- **Addendum to item 6 (scripted fights):** If one bandit survives at Stag Lord's Fort he flees and sounds the alarm;
+  the guide says to "reload"; Kressle and Akiros join only when the Stag Lord is met or the alarm sounds [web, read,
+  unverified, Stag Lord's Fort and Chapter 1 overview agree on the alarm note]. The Stag Lord: Chaotic Evil ranger 8, 92
+  HP, AC 21, Savage Bow +12/+12/+7 for 1d8+9; he is Sickened if the player poisoned his wine at Thorn Ford earlier
+  [web, read, unverified: fandom]. That earlier choice carries into the fight, so it must be one choice on both copies
+  [inferred]. Greater Primal Owlbear in Tuskdale: about 450 HP, three attacks of about 30 to 40; "a guard may turn into an
+  owlbear" and a peasant into a wyvern: random spawn swaps [web, read, unverified]. Fixes: the owlbear cage trapped
+  players (2.0.7); the fence jump at the fort could not repeat (1.1.1c); Goblin Ambush and Technic League Hideout
+  traps (1.1.1c) [web, read, unverified].
+- **Addendum to item 10 (DLC):** DLC content could be unavailable until a game was loaded (1.1.4, GOG); Tiefling
+  portraits showed without the DLC (1.1.5); 2.1.7b itself fixed "some premium edition and DLC items did not appear"
+  [web, read, unverified for the first two; verified for 2.1.7b: fandom *Patch Notes* only, one page]. Kaessi
+  appears only with The Wildcards; Tenebrous Dreams needs *Beneath the Stolen Lands* [web, read, verified: three pages].
+- **Addendum to item 11 (moral choices):** The end of Chapter 1 is a three-way envoy choice: Kassil Aldori, Shandra
+  Mervey (Surtova side) or Lander (neutral), made in Jamandi's dialogue, then a second talk ends the chapter. Joseph
+  Sellemius gives 500 cartloads (1 cartload = 1 BP) tied to the Restov builders. Dovan: spare for a diamond (1,250 GP)
+  and an amulet, or kill for different loot; Stag Lord outcome "is the same either way" [web, read, unverified:
+  Baronation, Stag Lord's Fort].
+- **Addendum to item 14 (game over):** A kingdom destroyed during an area transition crashed to the main menu (2.0.2);
+  a destroyed kingdom could not view the last event (2.1.5c); events now name the quest that saves a dying kingdom
+  (Enhanced Edition) [web, read, unverified]. In Chapter 2, unhandled Troll Raids and Eight-Legged Plague cause
+  recurring stat loss; stats too low means a lost kingdom [web, read, unverified: Troll Trouble overview].
+- **Addendum to item 16 (old bugs):** see the list below, which replaces the "unread from 1.0.12" caveat except for
+  the pages named at the end.
+
+#### Changelog facts that bear on 2.1.7b
+Dates are the changelog's. "Any chapter" marks fixes in systems used everywhere. All [web, read, unverified] unless
+stated; all but 2.1.7 are older than 27 May 2021. The 2.1.7b entry is on the fandom page only (item 10).
+- **2.1.7 (20 May 2021, the build just before 2.1.7b) [web, read, verified: GOG page 6 and fandom *Patch Notes*]:**
+  Deal with the Devil events at the capital square could fail to start (possible soft-lock); Edrist Hanvaki's reward
+  could be claimed more than once; errors in Jamandi Aldori's dialogue at Flintrock; Linzi and Tartuccio not added to the
+  controlled list; turn-based freezes and lost turns after a surprise round; excess saves in Last Azlanti mode. Fandom
+  adds: XP given wrongly at the House at the Edge of Time, Troll's Lair entrance sometimes missing. Any chapter: the
+  turn-based and controlled-list entries.
+- **2.1.5c/2.1.5d (Oct 2020):** Mobility checks at the Castle of Knives could be made once; in Unfair mode the real
+  check did not match the log; characters stuck on the Capital Inn second floor; aura effects tied to a point
+  disappeared after restart. Any chapter: the Unfair-mode check mismatch, aura loss on restart.
+- **2.0.x (2019):** Boggards' idle animation start randomised (2.0.6); Kalannah's final dialogue could end early;
+  after loading an autosave modifiers applied several times (2.0.2/2.0.4); Harrim lost dialogue after being sent away
+  (2.0.7); Ekundayo's pet uncontrollable after he left (2.0.5); respec fixes for Kanerah, Kalikke, Jaethal (2.0.1 to
+  2.0.3). Any chapter: modifiers on autosave load, respec. Respec and polymorph have no switch in this repository.
+- **1.1 to 1.3 (2018 to 2019):** Technic League Hideout could trap the party if entered first after "Cruel Justice"
+  failed (1.1.1c); The Seed of Sorrow could stick after leaving the Old Prison (1.1.1c); Troll Trouble could not
+  complete if Hargulka and Tartuk died together (1.1.1c); Tuskgutter's Lair needs Amiri (1.2); Jaethal's "Chase My
+  Shadow" no longer leaves her unkillable (1.2.6); Amiri made barbarian chief while dead or absent stuck "The
+  Twice-Born Warlord" (1.2.3, Chapter 4); two region upgrades did not count (1.2); Kassil Aldori vanished from the
+  Throne Room when Kesten Garess died (1.1h); coronation skipped on leaving the Throne Room now starts on its own (1.3.2).
+  Any chapter: Throne Room events, region upgrade count, coronation.
+- **Nothing found** in pages 2 to 6 on: a day-90 game over, hex claiming, Nok-Nok recruitment beyond the entries
+  in item 18, or a randomness change in Prologue to Chapter 2 beyond the Addendum to item 2.
+
+### Judged wrong or in tension with other lines
+- The "(fandom wiki)" label on the Camping read is wrong: the URL is Fextralife.
+- The Troll Trouble overview lists Troll Sightings at AAC +2 and also "about two weeks" in; left unresolved.
+- Dates differ by a day: 2.1.5c is 13 Oct 2020 on the fandom page and 14 Oct on GOG.
+- Second Breath failing before Season of Bloom is dated 2.0.6 on the fandom page and 2.1.0h on GOG page 5.
+- The sword for finishing in 30 days is a user comment only; the second-pass text treats it as a fact.
+- The existing item 16 says the changelog was read to about 100,000 characters; pages 2 to 6 are now read.
+
+### Still unread after this pass
+- GOG changelog page 1 before 100,000 characters (1.0.12 and earlier); page 2 characters 100,000 to the end (read only
+  by tail in a second read, with a possible gap noted); page 4 around post 64.
+- The 2.1.7b entry text beyond the fandom summary (Fextralife rows empty).
+- Gamer Guides: tails of the Chapter 1 overview and Troll Trouble overview; all Chapter 1 and 2 subpages (Thorn Ford,
+  Temple of the Elk, Old Sycamore, Goblin Fort, Troll Lair and others).
+- Fextralife Camping; any Steam, Reddit, Nexus or Owlcat forum report.
+- Sources for: day 90 of the Stag Lord deadline, Chapter 1 hex claiming, Nok-Nok and Linzi recruitment, the end-of-Chapter-1
+  founding sequence.

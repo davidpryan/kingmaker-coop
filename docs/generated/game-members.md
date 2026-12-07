@@ -172,7 +172,7 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | hook | core | `CutscenePlayerData::Stop()` | cutscene stopped | CutsceneStopPostfix |
 | hook | core | `CutscenePlayerData::set_IsFinished(Boolean)` | cutscene finished | CutsceneFinishedPostfix |
 | hook | questclock | `QuestObjective::Fail()` | quest deadline fails (not logged, the host's check not made urgent) | QuestFailPostfix |
-| hook | core | `GameOverController::Tick()` | game over (a client's own game would end on its own) | GameOverPrefix |
+| hook | partywipe | `GameOverController::Tick()` | game over (a client's own game would end on its own) | GameOverPrefix |
 | hook | core | `DialogController::SelectAnswer(BlueprintAnswer, UnitEntityData)` | conversation answer run (a client could play an answer before the host's skill-check results arrive) | DialogAnsweredPostfix |
 | hook | core | `DialogController::SelectAnswer(BlueprintAnswer, UnitEntityData)` | conversation answers (conversations will not be shared) | DialogAnswerPrefix |
 | hook | core | `DialogController::StartDialog(BlueprintDialog, UnitEntityData, UnitEntityData, MapObjectView, LocalizedString)` | conversation start (conversations will not be shared) | DialogStartPrefix |
