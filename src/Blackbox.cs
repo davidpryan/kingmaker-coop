@@ -1392,7 +1392,7 @@ namespace KingmakerCoop
         {
             MsgType t;
             if (Enum.TryParse(kind, out t) && Periodic.Contains(t)) return true;
-            return kind == "Game " + Session.AliveTopic || kind == "Bot ?" || kind.StartsWith("Game precheck.ping", StringComparison.Ordinal) || kind.StartsWith("Game precheck.pong", StringComparison.Ordinal);
+            return kind == "Game " + Session.AliveTopic || kind == "Game " + Session.EntityTableTopic || kind == "Game " + Records.DeltaTopic || kind == "Game " + Records.AckTopic || kind == "Bot ?" || kind.StartsWith("Game precheck.ping", StringComparison.Ordinal) || kind.StartsWith("Game precheck.pong", StringComparison.Ordinal);
         }
 
         /// <param name="role">"host" or "client"; null: the recording's own.</param>
