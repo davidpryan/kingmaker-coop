@@ -1,0 +1,57 @@
+# Scenario: rng-gens (issue #6, report only, step 2 of docs/research/rng.md) - the generator log of the `rng` switch:
+#   a spawned body's loot and the camp's night roll are counted on both copies (calls, dice, stream steps) and the
+#   joined copy's log is compared with the host's by key. Nothing is swapped in the game; the scenario only reads what a
+#   keyed swap would cover. Kinds: loot (AddLoot.OnEntityCreated), camp (RestController.TryRollRandomEncounter),
+#   kingdom (the day; not driven here, see ch2-kingdom-day: a client blocks it, "one-side" is expected there).
+# features: rng, campnote
+# Needs: the early save is enough (both copies joined; a party of two or more). The camp moves the host's clock and
+#   rations and a fight leaves bodies; restore the test copies' save to undo. Not part of "all".
+#   Never run in the game (written 2026-12-07 against the fake game; the game part, GameBridge.Rnggen.cs, has not run).
+# Passing: every step PASS. After the spawn fight "rng-gens-expect loot would-hold differs" passes on the joined copy
+#   either way (the point is that the verdict exists and is read; `differs` is a finding for #6, not a scenario failure);
+#   "none" there means the hook saw no call (the spawned unit had no loot, or the hook did not run): that FAILs the
+#   step on purpose. The camp step needs the night's roll to run (camp-chance always); a story encounter or a guard's
+#   Perception can take it, then it FAILs with the verdict "none" and the host log "Try roll camping RE" says why.
+H feature rng on
+C feature rng on
+H rng-gens
+C rng-gens
+H pick mine 0
+H assign {mine} C
+H pick hosts 2|any owned H
+wait 2
+H unpause
+wait 2
+H spawn enemy near {mine} dist 8
+wait 3
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+C attack {mine}
+wait 6
+H kill-enemy {hosts} if-any
+wait 4
+expect-instep 30
+wait 5
+retry 30 C rng-gens-expect loot would-hold differs
+H rng-gens
+C rng-gens
+H cleanup fight
+retry 300 H camp-area ambush
+retry 120 C expect-with-host
+H camp-chance always
+H camp-start
+retry 60 H camp-go 8
+retry 300 C camp-note expect attacked
+wait 5
+retry 30 C rng-gens-expect camp would-hold differs
+H rng-gens
+C rng-gens
+H clear-enemies 60
+wait 6
+always H camp-end
+always H camp-chance restore
+expect-instep 120
+always H assign {mine} {mine.owner}
+always H cleanup

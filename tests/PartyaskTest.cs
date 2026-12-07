@@ -230,6 +230,8 @@ static class PartyaskTest {
         Check(sw != null && sw.OptIn && sw.Side == "both" && FeatureSwitches.BothCopies.Contains(FeatureSwitches.PartyAsk), "'partyask' is opt-in and needs both copies");
         Check(main.Contains("static bool PlayersSetGroupPrefix") && main.Contains("return Main.Bridge.OnPartyChosen(newCompanions)"), "the SetGroup prefix can cancel the confirm");
         Check(players.Contains("public bool OnPartyChosen") && players.Contains("_requests.Ask(\"party\"") && players.Contains("return false;"), "the joined copy asks and cancels with 'partyask'");
+        Check(Partyask.ShowScreenLine(true, true, true) && !Partyask.ShowScreenLine(false, true, true) && !Partyask.ShowScreenLine(true, false, true) && !Partyask.ShowScreenLine(true, true, false), "#310: the screen line shows when a joined, welcomed copy's screen opens with 'partyask' on, and not otherwise");
+        Check(players.Contains("LocalRefuseShow(Partyask.ScreenKey, Partyask.ScreenLine)") && Partyask.ScreenLine.Contains("host picks"), "#310: the game part shows the line on the joined copy's screen");
         Check(players.Contains("case \"players.party.done\":") && players.Contains("SendGame(\"players.party.done\""), "#447: the host sends players.party.done and the joined copy applies it");
         Check(players.Contains("_hostPartyDoneDue = true") && players.Contains("SendPartyDone(\"the host's party screen\")"), "#447: the host's own party screen sends it too");
         Check(players.Contains("_requests.NewEpoch()") && players.Contains("_requests.Expire("), "a load drops pending requests; unanswered ones expire with a line");
