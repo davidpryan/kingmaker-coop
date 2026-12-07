@@ -3614,7 +3614,7 @@ static class SaveStoreTest {
             Fast(900, host, a, b);
             Check(a.StoryResyncs - annResyncs == 1, "Ann asks for the host's save once, not again after storing it failed (" + (a.StoryResyncs - annResyncs) + " asks)");
             Check(hg.SavesStarted - saves <= 2 && bg.Loads - benLoads <= 1, "Ben does not reload again and again for Ann's problem (host saves " + (hg.SavesStarted - saves) + ", Ben's loads " + (bg.Loads - benLoads) + ")");
-            Check(a.SaveStoreProblem != null && a.SaveNotice.Contains("Out of step?") && !a.SaveNotice.Contains(Path.GetTempPath().TrimEnd('/')), "Ann is told what to do (" + a.SaveNotice + ")");
+            Check(a.SaveStoreProblem != null && a.SaveNotice.Contains("Sync to Host") && !a.SaveNotice.Contains(Path.GetTempPath().TrimEnd('/')), "Ann is told what to do (" + a.SaveNotice + ")");
             Check(host.Warnings.Any(w => w.StartsWith("Ann could not store the host's save")) && hg.Logs.Count(l => l.StartsWith("Co-op: Ann could not store the save")) >= 1, "the host's window and log name Ann and the reason");
             Check(!host.HandoffPending, "the host does not keep waiting for Ann to load (" + host.HandoffPending + ")");
             ag.SaveFolder = Path.Combine(TestTemp.New("game"), "ann2"); Directory.CreateDirectory(ag.SaveFolder);
