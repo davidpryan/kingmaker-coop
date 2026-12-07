@@ -144,6 +144,13 @@ handled, known limitations:
   and stop when that changes; and every differing item is re-checked: the client asks for the host's current text and
   serializes its own again at that moment. "Agrees now" means it was moving; only what still differs is reported with
   its paths.
+- **Game run C (2026-12-07), measured in the game:** an area round was 185-186 items, 8.7-9.3 MB of JSON, serialize
+  5.3-5.7 s plus normalize 4.7-4.9 s spread over ~150 frames, longest item 1.2-1.5 s; `bridge.statehash` averaged 4-17
+  ms/frame. The fake-game benchmark (`tests/StatetierTest.cs`) puts the normalize-and-hash of a round of that size at
+  ~570 MB allocated. Since then rounds have two tiers (`src/Statetier.cs`, `docs/design/efficiency.md` stage 2): quick
+  rounds read a few fields per item with no JSON (about 0.1 ms and 21 KB for 186 items in the benchmark) and send only
+  differing items through the recheck above; every 4th round of a section, and forced rounds, are the deep JSON round
+  described here, without items whose JSON was over 1.5 M characters last time unless forced.
 
 ## 5. Repair
 

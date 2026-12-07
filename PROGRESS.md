@@ -3,6 +3,15 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — design stage 2: the state hash in two tiers (owner's OK)
+
+`src/Statetier.cs` (game-free) and `src/Game/GameBridge.StateHash.cs`: most rounds are quick (a few fields per item read
+directly, no JSON; units: blueprint, damage, dead, level, experience, in game, buffs; quests, flags, inventory, stash by
+content); only items whose quick sums differ go through the existing recheck, which serializes them. Every 4th round of a
+section (per area) and forced rounds are deep as before, without items over 1.5 M characters last time unless forced
+(host's list in `statehash.begin`). Fake benchmark: a 186-item area round's normalize-and-hash ~700 ms and ~570 MB
+allocated against 0.1 ms and 21 KB quick. **Game part not compiled here**: build on the Mac first. The switch's
+default is the other thread's (PR 564). Tests: whole suite (offset 3000) 5716 ok, 0 failed.
 ## 2026-12-07 — save pieces are read in place on receive (frame cost, run C `session.messages`)
 
 `Protocol.Decode` copied each 256 KB SaveChunk piece out of the packet (`ReadBytes`) before the file write. Now
