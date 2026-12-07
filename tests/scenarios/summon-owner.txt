@@ -1,0 +1,44 @@
+# Scenario: summon-owner (#445, design #436 step 7) - player 2 orders the summon their own character made, and the host's
+#   player cannot. A real summon (the game's RuleSummonUnit, as its spells make it), not the made-up ids of owner-table.
+# features: summonowner, orderorigin
+# Needs: any save, party of two or more, normal mode, out of combat, both bots running. The summon is the game's test
+#   unit ("enemy" blueprint) made directly controllable by the bot: the flag the real Summon Monster spells set was
+#   not read, so this checks the mod's rule for a controllable summon, not that the spells make one.
+# Passing: every step PASS. The host's summon exists on the joined copy too ("summon-check"); both copies say it belongs
+#   to the joined player (owner player on the host, mine on the joined copy); the joined copy's move order for it is "run and
+#   sent" there, and the summon has moved on both copies afterwards; the host's own order for it is
+#   "cancelled here: belongs to ..." on the host and it stays where it was.
+#   Before the fix the joined copy's order read "Non-party order ... cancelled here: the host decides this".
+H feature summonowner on
+C feature summonowner on
+H pick caster 0|any
+H assign {caster} C
+wait 2
+H protect all
+H unpause
+wait 1
+H summon-make {caster} enemy
+wait 3
+H unpause
+wait 2
+retry 20 H summon-check {caster}
+retry 20 C summon-check {caster}
+retry 20 H summon-check {caster} owner player
+retry 20 C summon-check {caster} owner mine
+H summon-check {caster} mark
+C summon-check {caster} mark
+C summon-move {caster} 4 0
+wait 1
+C summon-last-order {caster} expect run and sent
+wait 6
+retry 10 C summon-check {caster} moved 1.5
+retry 10 H summon-check {caster} moved 1.5
+H summon-move {caster} 0 4
+wait 1
+H summon-last-order {caster} expect belongs to
+wait 4
+expect-instep 30
+always H assign {caster} {caster.owner}
+always H feature summonowner off
+always C feature summonowner off
+always H cleanup

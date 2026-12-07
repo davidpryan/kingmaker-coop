@@ -25,10 +25,10 @@ static class SaveDeltaTest {
     }
 
     static byte[] Bytes(string s) { return Encoding.UTF8.GetBytes(s); }
-    static byte[] Filler(int n, int seed) { var b = new byte[n]; new Random(seed).NextBytes(b); return b; }
+    internal static byte[] Filler(int n, int seed) { var b = new byte[n]; new Random(seed).NextBytes(b); return b; }
 
     /// <summary>A zip as the game writes it (deflated entries, as DotNetZip does by default), with options to break it.</summary>
-    static byte[] DeflateZip(IList<KeyValuePair<string, byte[]>> entries, string comment = "", ushort flags = 0x0800, bool zip64 = false, byte[] prefix = null) {
+    internal static byte[] DeflateZip(IList<KeyValuePair<string, byte[]>> entries, string comment = "", ushort flags = 0x0800, bool zip64 = false, byte[] prefix = null) {
         var file = new MemoryStream(); var w = new BinaryWriter(file);
         var dir = new MemoryStream(); var d = new BinaryWriter(dir);
         if (prefix != null) w.Write(prefix);
