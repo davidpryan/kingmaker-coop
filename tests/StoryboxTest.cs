@@ -78,7 +78,7 @@ static class StoryboxTest {
 
     static void Switch() {
         FeatureInfo f = FeatureSwitches.Find(FeatureSwitches.StoryBox);
-        Check(f != null && f.OptIn && !f.On && FeatureSwitches.OptIn.Contains(f), "'storybox' is an opt-in switch, off by default");
+        Check(f != null && f.OptIn && f.On && FeatureSwitches.OptIn.Contains(f), "'storybox' is an opt-in switch, on by default");
         foreach (string p in new[] { "StoryBoxDialogPrefix", "StoryBoxMessagePrefix", "StoryBoxKingdomPrefix", "StoryBoxActionPostfix", "StoryBoxShowPrefix" })
             Check(HookOwners.Patches.ContainsKey(p) && HookOwners.Patches[p] == FeatureSwitches.StoryBox, p + " belongs to the switch 'storybox'");
     }

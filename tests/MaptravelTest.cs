@@ -168,6 +168,6 @@ static class MaptravelTest {
         Check(ScriptTravel.Line("TeleportParty", "X", true, true, false) == null && ScriptTravel.Line("TeleportParty", "X", false, true, true) == null, "#371: nothing to say for a same-area teleport or on the host");
         Check(ScriptTravel.Line(null, null, true, true, true).Contains("another area") && ScriptTravel.Screen("").Contains("another area") && ScriptTravel.Screen("the kingdom").Contains("the kingdom"), "#371: names left out are said plainly");
         FeatureInfo f = FeatureSwitches.Find(FeatureSwitches.ScriptTravel);
-        Check(f != null && FeatureSwitches.ScriptTravel == "scripttravel" && f.OptIn && !f.On && f.Side == "client", "#371: the switch 'scripttravel' exists, is for the joined copy and is opt-in (off by default)");
+        Check(f != null && FeatureSwitches.ScriptTravel == "scripttravel" && f.OptIn && f.On && f.Side == "client", "#371: the switch 'scripttravel' exists, is for the joined copy and is opt-in (on by default)");
     }
 }

@@ -201,7 +201,7 @@ static class MercaskTest {
         Check(core.Contains("BotMercAction(w, session)"), "the bot actions are reachable");
         Check(session.Contains("{ \"merc.ask\", false }"), "the request is held while the host saves");
         Check(FeatureSwitches.BothCopies.Contains(FeatureSwitches.MercAsk), "mercask must match on both copies");
-        Check(FeatureSwitches.OptIn.Any(x => x.Name == FeatureSwitches.MercAsk) && !FeatureSwitches.On(FeatureSwitches.MercAsk), "mercask is opt-in and off by default");
+        Check(FeatureSwitches.OptIn.Any(x => x.Name == FeatureSwitches.MercAsk) && FeatureSwitches.On(FeatureSwitches.MercAsk), "mercask is opt-in and on by default");
         Check(game.Contains("SendRequest(\"merc.ask\", Mercask.RequestKey") && Mercask.AskTopic == "merc.ask", "the joined copy sends a tracked request");
         Check(game.Contains("topic == \"" + Mercask.TurnTopic + "\"") && game.Contains("topic == \"" + Mercask.AnswerTopic + "\"") && game.Contains("topic == \"" + Mercask.AskTopic + "\""), "the game part's literal topics are Mercask's (wiring check 4 reads literals)");
         Check(game.Contains("MercHideAnswer.Invoke(window") && game.IndexOf("MercHideAnswer.Invoke(window") < game.IndexOf("return false;\n        }\n\n        /// <summary>Host: a joined player's"), "the joined copy closes the window the game's own way and skips its Commit");

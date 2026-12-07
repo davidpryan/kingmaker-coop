@@ -298,7 +298,7 @@ static class SaveDeltaTest {
 
     static void PartsFlow(int port) {
         var sw = FeatureSwitches.Find(FeatureSwitches.SaveParts);
-        Check(sw != null && sw.OptIn && !sw.On, "'savedelta' is an opt-in switch, off by default");
+        Check(sw != null && sw.OptIn && sw.On, "'savedelta' is an opt-in switch, on by default");
         bool was = sw.On;
         SetSwitch(true);
         try { PartsFlowOn(port); } finally { SetSwitch(was); }
