@@ -5,8 +5,8 @@ entries are in `docs/history/` (move entries there when this file passes about 2
 
 ## 2026-12-07 — triage: ranked fix queue of the open issues
 
-Documentation only (`docs/triage/fix-queue-2026-12-07.md`): ranks the 38 open issues against runs A, B and C. Fix first: #351, #397, #17,
-#495, #310, #530; most others wait for a game run, not code. No code changed, so no suite run.
+Documentation only (`docs/triage/fix-queue-2026-12-07.md`): ranks the 38 open issues against runs A, B and C. Code work now: #310, #530 only; #397, #351, #17 turned out
+to be built on main already (game runs only), #495 goes to the scenario thread. No code changed, so no suite run.
 
 ## 2026-12-07 — save pieces are read in place on receive (frame cost, run C `session.messages`)
 
