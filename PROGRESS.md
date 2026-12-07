@@ -16,6 +16,31 @@ and ended player 2's game. `Questclock.PickToStart` now takes a doom counter onl
 `gameover-try` answers "skip:" (without running) while the host's game is over. Also: the stub build lacked
 `ShowGameOverTick` (an `#else` was missing). Fake game only.
 
+## 2026-12-07 — run C: items.state differed for good (host 3, client 4); the failed check now names the items
+
+Run C on 7a1b94e: from confusion-cast on, every state check failed on `items.state: host=3:08642dbd here=4:623f91e4`
+(confusion-cast, stealth, party-ai-p2), so the joined copy held one item with a state the host's item lacked, and the
+copy's once-a-second correction (`ItemstateApply`) never removed it. The only state it cannot take back is
+identification ("left identified (the game has no way back)"). Suspected cause, not confirmed (the run's excerpts hold
+no item lines): `AllowIdentifyRoll` let a joined copy roll identification while `ApplyingRemote`, i.e. while it ran
+the host's order or copied the host's change (two catch-ups were applied in confusion-cast); a success there and a
+failure on the host leaves the item identified on the joined copy only. Now a welcomed joined copy never rolls
+identification (the host's `local.ident` brings every one it makes), and such stopped rolls are counted.
+New bot action `itemstate-diff` (client: the groups that differ from the host's last list, by item name; host: its
+own list), and a failed state check whose report names `items.state` carries its answer (`TestBot.DiffDetails`), so
+the next run shows which item it is. Fake game only (`BotTest` checks the detail); the bridge part is not compiled here.
+
+## 2026-12-07 — chapter fixtures: the first jump mechanism and one chapter-2 scenario
+
+Plan and coverage matrix in `docs/research/chapter-coverage.md` (four research passes; chapter names, the Kingmaker cheat
+list and the community-save terms are **unverified**, web pages were partly unreachable). Built: `src/Fixture.cs` (game-free:
+tag rule, newest save of a tag, chapter answer, `# fixture: <tag> [chapter N]` header), the header in `TestBot.Expand`
+(load, wait, check the chapter; a copy without the save SKIPs the whole scenario), `tests/FixtureTest.cs` (rule + two copies
+against fake games: loads, skips, bad header fails), bot actions `fixture-save`, `fixture-load`, `fixture-chapter`, `fixture-list` in
+`src/Game/GameBridge.BotFixture.cs`, scenario `ch2-kingdom-day`. **The game part was not compiled (no game libraries in the
+cloud) and nothing ran in the game**: build on the Mac first. A fixture is a save named "Coop fixture <tag>" in the test
+copy's save folder; never committed. Whole suite: see the commit message.
+
 ## 2026-12-07 — three small sync holes: item enchantments (#546), journal redraw (#547), companion influence report (#548)
 
 Each its own commit, rule in a game-free file with tests, thin game part, opt-in switch, scenario. **None of it ran in the game, and the
@@ -62,6 +87,18 @@ Bot actions `solo-gap`, `solo-mark`, `solo-report` and scenario `tests/scenarios
 (**never run in the game**; the bot actions were not compiled against the game here). The backup is saved under its own name "Coop solo backup" (`IBackupGame`, `src/Game/GameBridge.Solobackup.cs`), which the "Coop sync" tidy-up (`CoopSaveRules`) does not match, so it is never removed by it; its own tidy-up keeps the newest 3 (`Solobackup.ToRemove`, run when the next backup starts, ledger `solo-backups-made.txt`). The game part was not compiled here (no game dlls).
 Tests: `SolobackupTest` 40 ok (incl. the two tidy-ups leaving each other alone); whole suite 5605 ok, 1 failed: `[questclock] 'questclock' is an opt-in switch` fails only in the
 whole run (passes alone); the unchanged base fails the same check in a whole run (5573 ok, 1 failed), so it is not from this change (the FeatureSwitches.Load fix is in another thread).
+
+## 2026-12-07 — speed research and client save receive: one hash instead of three (frame cost, step 5)
+
+`docs/research/speed.md`: ranked findings from five read-only code reviews (nothing measured; the review of the receive
+path returned no report and is still open). First safe item done: on the joined copy a parts save was hashed three
+times in the frame `SaveEnd` arrives (the kept copy before the rebuild, the rebuilt save, then the stored save again in
+`KeepPartsBase`, which also read the file again). The kept copy's hash is now remembered when it is stored
+(`_partsBaseSha`) and passed to `SaveDelta.Rebuild` (new overload; the old one stays), and `KeepPartsBase` takes the
+rebuilt bytes and their verified hash. About 370 ms and one save-sized read less per save on a 20 MB save (estimate from
+185 ms per 20 MB hashed). A kept file damaged after it was stored is still never accepted: the rebuilt save's hash is
+checked against the host's (new checks in `SaveDeltaTest`; only the reason text differs). Ran: whole suite (see the
+commit). Not run in the game.
 
 ## 2026-12-06 — game run B: party-ask and savebuff changed again
 

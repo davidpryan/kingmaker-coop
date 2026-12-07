@@ -1,0 +1,38 @@
+# Scenario: ch2-kingdom-day - the first chapter-2+ scenario, on a fixture instead of the early save: the host works
+#   its real kingdom (founded by the game's own story, not by the kingdom-found shortcut), a kingdom day passes, and
+#   player 2 stays in the area and watches: no save loads while the host is in the screens, the day, the kingdom
+#   numbers and the story key agree on both copies afterwards.
+# fixture: ch2-kingdom chapter 2
+# features: kingdomhold, hostwindows, kingdom
+# Needs: a save named "Coop fixture ch2-kingdom" in the HOST test copy's save folder, from chapter 2 or later with a
+#   founded kingdom and an area where the party can stand (any save out of combat). Make it with `H fixture-save
+#   ch2-kingdom` on a test copy at that point (or copy the owner's own save in under that name, a test copy only).
+#   Without it the whole scenario is SKIPPED with that reason. Fixtures are never committed (local/, *.zks ignored).
+#   IT CHANGES THE STORY STATE (one kingdom day): the "always" lines load the fixture again at the end, so the next
+#   scenario starts from the same point.
+# Passing: every step PASS; the chapter is 2 or later after the load (the header's check); both copies in step; the
+#   client's kingdom-loads count stays 0 during the host's screen and at most 1 after it; kingdom-print is the same.
+H kingdom-state
+C kingdom-state
+expect-same day
+C kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-day 1
+wait 5
+C kingdom-poke day
+C refusals-shown 1
+C kingdom-loads at-most 0
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+C kingdom-loads at-most 1
+H kingdom-print
+C kingdom-print
+expect-same print
+H kingdom-state
+C kingdom-state
+expect-same day
+always H fixture-load ch2-kingdom
+always wait 45

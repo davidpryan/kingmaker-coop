@@ -1278,8 +1278,11 @@ namespace KingmakerCoop
             DeletePartsBase();
         }
 
+        byte[] _partsBaseSha;   // joined copy: SHA-256 of the kept copy as it was stored (not read again before a rebuild)
+
         void DeletePartsBase()
         {
+            _partsBaseSha = null;
             string p = PartsBasePath;
             if (p == null) return;
             foreach (string f in new[] { p, p + ".tmp" })
@@ -1398,14 +1401,15 @@ namespace KingmakerCoop
         }
 
         /// <summary>Joined copy: the host's save from the payload in <paramref name="partsFile"/> and the kept copy; null and why when it cannot be.</summary>
-        byte[] RebuildFromParts(string partsFile, out string why)
+        byte[] RebuildFromParts(string partsFile, out string why, out byte[] fullSha)
         {
+            fullSha = null;
             string basePath = PartsBasePath;
             if (basePath == null || !File.Exists(basePath)) { why = "no copy of the last save is kept here"; return null; }
             byte[] payload, kept;
             try { payload = File.ReadAllBytes(partsFile); kept = File.ReadAllBytes(basePath); }
             catch (Exception ex) { why = "could not read the parts or the kept copy (" + HidePaths(ex.Message ?? ex.GetType().Name) + ")"; return null; }
-            return SaveDelta.Rebuild(payload, kept, Protocol.MaxSaveBytes, out why);
+            return SaveDelta.Rebuild(payload, kept, _partsBaseSha, Protocol.MaxSaveBytes, out why, out fullSha);   // the kept copy's hash is the one remembered when it was stored
         }
 
         /// <summary>Joined copy: the parts could not be used. Nothing is stored or loaded; the host is asked for the whole save.</summary>
@@ -1422,7 +1426,7 @@ namespace KingmakerCoop
         }
 
         /// <summary>Joined copy: keep a copy of the save just stored and tell the host its hash (switch on), or drop it.</summary>
-        void KeepPartsBase(string stored)
+        void KeepPartsBase(string stored, byte[] known = null, byte[] knownSha = null)
         {
             string basePath = PartsBasePath;
             string sha = "";
@@ -1430,12 +1434,14 @@ namespace KingmakerCoop
             {
                 try
                 {
-                    byte[] bytes = File.ReadAllBytes(stored);
+                    byte[] bytes = known ?? File.ReadAllBytes(stored);   // a save rebuilt from parts is in memory already
                     Directory.CreateDirectory(SaveBaseFolder);
                     File.WriteAllBytes(basePath + ".tmp", bytes);
                     if (File.Exists(basePath)) File.Delete(basePath);
                     File.Move(basePath + ".tmp", basePath);
-                    sha = SaveDelta.Hex(SaveDelta.Sha256(bytes));
+                    byte[] shaBytes = knownSha != null && knownSha.Length == SaveDelta.HashBytes ? knownSha : SaveDelta.Sha256(bytes);
+                    sha = SaveDelta.Hex(shaBytes);
+                    _partsBaseSha = shaBytes;
                 }
                 catch (Exception ex) { sha = ""; DeletePartsBase(); _game.Log("Co-op: save parts: no copy of the host's save could be kept here (" + HidePaths(ex.Message ?? ex.GetType().Name) + "); the next save comes whole"); }
             }
@@ -2213,13 +2219,15 @@ namespace KingmakerCoop
                         _incomingSave = null; _incomingBytes = 0;
                         try { written.Flush(); if (written.Length != stored) throw new IOException("the stored file has " + written.Length + " of " + stored + " bytes"); }
                         finally { written.Dispose(); }
-                        string rebuiltLine = null;
+                        string rebuiltLine = null; byte[] rebuiltBytes = null, rebuiltSha = null;
                         if (SaveDelta.IsPartsFile(temp))   // #25 step 2: only the changed parts came; the rest is in the kept copy
                         {
                             string why;
-                            byte[] full = RebuildFromParts(temp, out why);
+                            byte[] fullSha;
+                            byte[] full = RebuildFromParts(temp, out why, out fullSha);
                             if (full == null) { PartsMissed(temp, why); break; }
                             File.WriteAllBytes(temp, full);
+                            rebuiltBytes = full; rebuiltSha = fullSha;   // verified against the host's hash: KeepPartsBase need not read and hash it again
                             PartsRebuilt++; LastReceivedAsParts = true;
                             rebuiltLine = "Co-op: save parts: the host's save (" + Kb(full.Length) + " KB) rebuilt from " + Kb(stored) + " KB of changed parts and the copy kept here; its SHA-256 is the host's";
                         }
@@ -2233,7 +2241,7 @@ namespace KingmakerCoop
                         _recvEndedAt = TransferWall();
                         _game.Log("Host's save received: " + stored + " bytes in " + Secs(_recvEndedAt - _recvStartedAt) + " s (" + TransferRate(stored, _recvEndedAt - _recvStartedAt) + "), automatic load " + (_incomingAuto && AutoLoadSaves ? "on" : "off"));
                         if (rebuiltLine != null) _game.Log(rebuiltLine);
-                        KeepPartsBase(target);   // #25 step 2: the base for the next save's parts, and the host is told which it is
+                        KeepPartsBase(target, rebuiltBytes, rebuiltSha);   // #25 step 2: the base for the next save's parts, and the host is told which it is
                         NetSend(_hostConn, Protocol.Encode(new Message { Type = MsgType.Game, Text = SaveGotTopic, Values = new Dictionary<string, string> { { "bytes", stored.ToString(System.Globalization.CultureInfo.InvariantCulture) } } }));   // #332
                         if (_incomingAuto && AutoLoadSaves && SoloBackupDue()) SoloBackupBegin(target);   // follow-up to #24: keep this copy's solo progress first; the load follows the backup
                         else LoadHostSaveNow(target);
