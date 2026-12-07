@@ -8,6 +8,7 @@ using Kingmaker.Blueprints;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.Utility;
 using UnityEngine;
+using Kingmaker.EntitySystem.Persistence;
 #endif
 
 namespace KingmakerCoop
