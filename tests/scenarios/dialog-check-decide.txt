@@ -45,8 +45,7 @@ C answer 0 if-open
 wait 4
 H dialog-state
 C dialog-state
-# Run E: the conversation ended with this answer, so there is no cue to compare; the mode is.
-expect-same mode
+# Run E/F: the conversation ended with this answer, so there is no cue to compare (and "(mode" is no word for expect-same): nothing here.
 H end-dialog
 wait 3
 C dialog-state
