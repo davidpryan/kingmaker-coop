@@ -68,6 +68,28 @@ controller class at a time (buffs next). Rejects lockstep and a JSON-patch repli
 `authority-drop` scenario. Also asks the next game run for the never-run `rng-check` and `statehash-expect-same` data.
 Nothing ran in the game. Tests: whole suite 5676 ok, 0 failed (cloud, offset 7000). `docs/generated/codemap.md` was already out of date on main; left for a regen PR.
 
+## 2026-12-07 — run F failures (main fa44fbe): cutscene baseline, state-hash DeathTime, scenario hygiene; dialog-check-decide traced to summon-owner
+
+Read `runs/runF`. Passing now: buffparams, confusion, stealth, party-ai-p2, book-event, interchapter.
+- **dialog-check-decide** (12 values differ after the conversation: story.levels host 11 / here 10, story.party, story.roster, `party.FirstKobold.*`
+  dead on the host and absent on the joined copy): NOT a dialog bug. The scenario before it in the run, `summon-owner`, makes a controllable
+  summon (`summon-make`, a FirstKobold, xp 69) and `H cleanup` kills it; the host keeps the dead summon in `ControllableCharacters` and
+  `AllCharacters` (the digest's `story.party`/`story.roster`/`story.levels`) and the joined copy has dropped it. Whether a summon that dies in
+  normal play stays in the host's lists like this is the summon thread's question; the leftover is theirs. The same scenario ends with
+  `summonowner` switched OFF (default on), which made `owner-table` skip its in-step checks right after it. Not changed here.
+  Also: `expect-same mode` could not match ("(mode" is not a word): dropped.
+- **cutscene** (scenario/bot side only): my ambient baseline (run D fix) was taken at the first `cutscene-state`, after `play-cutscene`, so the
+  bot's own scene counted as ambient ("none yet; playing here: none (and 2 ambient...)"). It is now taken at the first cutscene action in an area.
+- **reports**: dead kobolds left by earlier scenarios differ only in `State.DeathTime` (host ts:103518, here ts:103476); dropped under `State` in
+  the state hash rules (tested).
+- **confusion-cast**: the caster was 28 and 35 m from the victim when ordered to cast, so no Confusion landed. `go-near {victim.name} 4` before each cast.
+- **solo-backup**: the backup WAS made (result shows the file; the diagnosis text of #594 was not needed). The last `expect-instep 90` got no answer
+  in 100 s because the joined copy was still loading the host's save: `retry 120 C phase InStep` first.
+- **item-enchant**: the joined copy gave no answer for 30 s right after `backup-save`: `wait 20` after it.
+- **roundsave**: still no "per-round saving throw" line. Hold Person lands; no combat round runs (the held kobold and the unprovoked party never
+  fight), so the joined copy's `BuffStatusCondition` never rolls. GUESSED, not changed (needs a way to start a fight in the scenario).
+Tests: whole suite 5987 ok, 0 failed (tools/test-quiet.sh, cloud); fake game only.
+
 ## 2026-12-07 — run E failures (partial run on 17b48f9): scenario fixes, cutscene play time, solo-backup diagnosis text
 
 Read `runs/runE` (642 passed, 16 failed). party-ask, party-ask-save, party-ask-out, cutscene-less steps and savebuff now pass (PR #585 worked:

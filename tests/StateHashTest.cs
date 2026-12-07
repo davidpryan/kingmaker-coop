@@ -26,6 +26,9 @@ static class StateHashTest {
         string here = host.Replace("10590.46", "10453.49");
         Check(StateHash.NormalizeText(host, r) == StateHash.NormalizeText(here, r), "run E: a cutscene's PlayTime is not compared");
         Check(StateHash.NormalizeText(host, r) != StateHash.NormalizeText(here.Replace("\"Paused\":false", "\"Paused\":true"), r), "run E: the rest of the cutscene still is");
+        string d1 = "{\"State\":{\"IsDead\":true,\"DeathTime\":\"ts:103518\"}}";
+        Check(StateHash.NormalizeText(d1, r) == StateHash.NormalizeText(d1.Replace("103518", "103476"), r), "run F: State.DeathTime is not compared");
+        Check(StateHash.NormalizeText(d1, r) != StateHash.NormalizeText(d1.Replace("true", "false"), r), "run F: whether it is dead still is");
         string other = "{\"$type\":\"Kingmaker.Something, Assembly-CSharp\",\"PlayTime\":1.5}";
         Check(StateHash.NormalizeText(other, r) != StateHash.NormalizeText(other.Replace("1.5", "2.5"), r), "run E: a PlayTime elsewhere still counts");
     }
