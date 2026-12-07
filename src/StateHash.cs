@@ -316,6 +316,9 @@ namespace KingmakerCoop
             // Observed in game run E (reports, area round): the ambient idle cutscenes of the area (CutscenePlayerData) differ only in
             // PlayTime, the seconds each copy has played them (host 10590 s, here 10453 s); every copy counts it from its own load.
             r.DropIn("CutscenePlayerData", "PlayTime");
+            // Observed in game run F (reports, area round): every dead kobold the earlier scenarios left differs in State.DeathTime
+            // (host ts:103518, here ts:103476): the game time at which each copy applied the death, not part of what happened.
+            r.DropUnder("State", "DeathTime");
             return r;
         }
     }

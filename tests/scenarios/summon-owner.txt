@@ -4,11 +4,13 @@
 # Needs: any save, party of two or more, normal mode, out of combat, both bots running. The summon is the game's test
 #   unit ("enemy" blueprint) made directly controllable by the bot: the flag the real Summon Monster spells set was
 #   not read, so this checks the mod's rule for a controllable summon, not that the spells make one.
+# Run F: the test enemy is a mob, and a mob is not directly controllable; "summon-side" gives the summon its summoner's faction.
 # Passing: every step PASS. The host's summon exists on the joined copy too ("summon-check"); both copies say it belongs
 #   to the joined player (owner player on the host, mine on the joined copy); the joined copy's move order for it is "run and
 #   sent" there, and the summon has moved on both copies afterwards; the host's own order for it is
 #   "cancelled here: belongs to ..." on the host and it stays where it was.
 #   Before the fix the joined copy's order read "Non-party order ... cancelled here: the host decides this".
+# The switch is on by default (it was "already on" in run F); this scenario leaves it as it found it (owner-table needs it).
 H feature summonowner on
 C feature summonowner on
 H pick caster 0|any
@@ -21,6 +23,8 @@ H summon-make {caster} enemy
 wait 3
 H unpause
 wait 2
+retry 20 H summon-side {caster}
+retry 20 C summon-side {caster}
 retry 20 H summon-check {caster}
 retry 20 C summon-check {caster}
 retry 20 H summon-check {caster} owner player
@@ -39,6 +43,4 @@ H summon-last-order {caster} expect belongs to
 wait 4
 expect-instep 30
 always H assign {caster} {caster.owner}
-always H feature summonowner off
-always C feature summonowner off
 always H cleanup
