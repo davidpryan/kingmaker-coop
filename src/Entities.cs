@@ -283,6 +283,9 @@ namespace KingmakerCoop
             return Hash(lines);
         }
 
+        /// <summary>A short fingerprint of lines, whatever their order.</summary>
+        public static string HashLines(List<string> lines) { return Hash(lines); }
+
         static string Hash(List<string> lines)
         {
             lines.Sort(StringComparer.Ordinal);
@@ -293,6 +296,92 @@ namespace KingmakerCoop
                 h ^= '\n'; h *= 16777619;
             }
             return h.ToString("x8", CultureInfo.InvariantCulture);
+        }
+
+        // ------------------------------------------------------------ sending the table (step S2)
+
+        /// <summary>Field names of the "entity.table" message.</summary>
+        public const string VersionField = "v", OwnersField = "o", ParentsField = "p", GrantsField = "g";
+
+        static bool Plain(string id) { return !string.IsNullOrEmpty(id) && id.IndexOfAny(new[] { ';', '=', ':' }) < 0; }
+
+        /// <summary>The whole table as message values (owners, summons, grants, version). Ids with ';', '=' or ':' are left out.</summary>
+        public Dictionary<string, string> Encode()
+        {
+            var o = new StringBuilder(); var p = new StringBuilder(); var g = new StringBuilder();
+            foreach (KeyValuePair<string, int> kv in _owner) if (Plain(kv.Key)) o.Append(kv.Key).Append('=').Append(kv.Value.ToString(CultureInfo.InvariantCulture)).Append(';');
+            foreach (string child in _parentOrder) { string par = _parent[child]; if (Plain(child) && Plain(par)) p.Append(child).Append('=').Append(par).Append(';'); }
+            foreach (KeyValuePair<string, Grant> kv in _grant)
+                if (Plain(kv.Key)) g.Append(kv.Key).Append('=').Append(kv.Value.Player.ToString(CultureInfo.InvariantCulture)).Append(':').Append(new string(kv.Value.Reason.Where(ch => ch != ';' && ch != '=' && ch != ':').ToArray())).Append(';');
+            return new Dictionary<string, string>
+            {
+                { VersionField, Version.ToString(CultureInfo.InvariantCulture) },
+                { OwnersField, o.ToString() }, { ParentsField, p.ToString() }, { GrantsField, g.ToString() }
+            };
+        }
+
+        /// <summary>Step S4: the table as record rows of the record stream (src/Recordstream.cs): type "o" owner, "p" summoner, "g" grant ("player:reason").</summary>
+        public const string OwnerRows = "o", ParentRows = "p", GrantRows = "g";
+
+        public IEnumerable<KeyValuePair<string, string>> Rows(string type)
+        {
+            if (type == OwnerRows) return _owner.Select(kv => new KeyValuePair<string, string>(kv.Key, kv.Value.ToString(CultureInfo.InvariantCulture))).ToList();
+            if (type == ParentRows) return _parentOrder.Select(c => new KeyValuePair<string, string>(c, _parent[c])).ToList();
+            if (type == GrantRows) return _grant.Select(kv => new KeyValuePair<string, string>(kv.Key, kv.Value.Player.ToString(CultureInfo.InvariantCulture) + ":" + kv.Value.Reason)).ToList();
+            return new List<KeyValuePair<string, string>>();
+        }
+
+        /// <summary>Replaces this table by record rows (a joined copy's replica built from the record stream).</summary>
+        public void ReplaceFromRows(Dictionary<string, string> owners, Dictionary<string, string> parents, Dictionary<string, string> grants)
+        {
+            ClearOwners(); ClearParents(); ClearGrants();
+            int n;
+            foreach (KeyValuePair<string, string> kv in owners) if (int.TryParse(kv.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out n)) SetOwner(kv.Key, n);
+            foreach (KeyValuePair<string, string> kv in parents.OrderBy(k => k.Key, StringComparer.Ordinal)) NoteParent(kv.Key, kv.Value);
+            foreach (KeyValuePair<string, string> kv in grants)
+            {
+                string[] pr = kv.Value.Split(new[] { ':' }, 2);
+                if (int.TryParse(pr[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out n)) GrantTo(kv.Key, n, pr.Length > 1 ? pr[1] : "");
+            }
+        }
+
+        /// <summary>The version a message carries, or -1.</summary>
+        public static int VersionIn(Dictionary<string, string> v)
+        {
+            string text; int n;
+            return v != null && v.TryGetValue(VersionField, out text) && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out n) ? n : -1;
+        }
+
+        /// <summary>Replaces this table's owners, summons and grants by what the message says (a joined copy's replica of the host's table).</summary>
+        public void ReplaceFrom(Dictionary<string, string> v)
+        {
+            ClearOwners(); ClearParents(); ClearGrants();
+            foreach (string[] pair in Pairs(v, OwnersField)) { int n; if (int.TryParse(pair[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out n)) SetOwner(pair[0], n); }
+            foreach (string[] pair in Pairs(v, ParentsField)) NoteParent(pair[0], pair[1]);
+            foreach (string[] pair in Pairs(v, GrantsField))
+            {
+                string[] pr = pair[1].Split(new[] { ':' }, 2);
+                int n;
+                if (int.TryParse(pr[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out n)) GrantTo(pair[0], n, pr.Length > 1 ? pr[1] : "");
+            }
+        }
+
+        /// <summary>The summon links a message carries, oldest first.</summary>
+        public static List<KeyValuePair<string, string>> ParentsIn(Dictionary<string, string> v)
+        {
+            return Pairs(v, ParentsField).Select(pair => new KeyValuePair<string, string>(pair[0], pair[1])).ToList();
+        }
+
+        static IEnumerable<string[]> Pairs(Dictionary<string, string> v, string field)
+        {
+            string text;
+            if (v == null || !v.TryGetValue(field, out text) || string.IsNullOrEmpty(text)) yield break;
+            foreach (string item in text.Split(';'))
+            {
+                int eq = item.IndexOf('=');
+                if (eq <= 0 || eq == item.Length - 1) continue;
+                yield return new[] { item.Substring(0, eq), item.Substring(eq + 1) };
+            }
         }
 
         /// <summary>One line for logs and the test bot.</summary>

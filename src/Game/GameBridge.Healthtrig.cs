@@ -125,12 +125,15 @@ namespace KingmakerCoop
         /// before this copy's last load is dropped by the store (stale epoch), a duplicate too, and one from after a save
         /// this copy is about to load waits for that load.
         /// </summary>
+        readonly List<string> _healthtrigReady = new List<string>();
+
         void HealthtrigDrain()
         {
             Session session = Session;
             if (session == null || session.Mode != SessionMode.Client) return;
-            List<string> ready = session.DecideStore.ReadySubjects(Decisions.Trigger);
+            List<string> ready = session.DecideStore.ReadySubjects(Decisions.Trigger, _healthtrigReady);   // stage 3: no list per frame
             if (ready.Count == 0) return;
+            ready = new List<string>(ready);   // the loop below may run game code that reaches the store again
             double now = UnityEngine.Time.realtimeSinceStartup;
             foreach (string subject in ready)
             {

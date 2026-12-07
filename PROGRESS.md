@@ -3,6 +3,85 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — #324 item 1, step S5 leftover: stacking buffs counted like the host's (switch "buffstacks")
+
+The players-architecture research found S5 (host-only buffs) mostly built already (buff lists with time left in snapshots, `buffends`,
+`buffparams`, `savebuffhost`, `visiblehold`, `areafollow`); the leftover was #324 item 1: MatchBuffs keyed both sides by blueprint, so the
+number of instances of a stacking buff was never compared. New game-free `src/Buffstacks.cs` (count per blueprint, plan of instances to add
+or take away for blueprints both sides have, at most 4 per correction) and `src/Game/GameBridge.Buffstacks.cs`, called at the end of
+MatchBuffs: acts only for buffs whose `BlueprintBuff.Stacking` prints "Stack" (a soft lookup by name, GUESSED, so not in the hook list yet),
+after two corrections agree, under the usual `buff.fix` guard. Switch `buffstacks` (client, opt-in, so on by default). **Not compiled against
+the game** (parsed with `mcs --parse` only) and never run in the game; no scenario yet (needs a save with a stacking buff such as a poison).
+Tests: `BuffstacksTest` 8 ok. Whole suite 5828 ok, 1 failed (Hookcheck: the lookup was a direct GetField; now a soft lookup) and Hookcheck
+rerun 105 ok, 0 failed; nothing else changed between the two runs.
+
+## 2026-12-07 — design stage 3, first part: the session's own memory churn (snapshots, encode, per-frame lists)
+
+`tests/ChurnTest.cs` (new): allocations of the snapshot path in the fake game, with ceilings. Host 102 → 37 KB per player
+per snapshot (the host's record of what a player holds no longer copies every unit with timed buffs: `Snapdelta.Merge`
+with `carry: false` and `UnitSnapshot.BuffHours`, proved to make the same deltas over 300 snapshots), joined copy 70 →
+60 KB, small Game message 3.2 → 2.4 KB (`Protocol.Encode` reuses a per-thread stream; `UnitSnapshot` lists not made for
+copies). Game side (not compiled here): Healthtrig drain, Lootwin sweep and statehash's round sweep make no list per
+frame. Details in docs/design/efficiency.md section 8. Tests: whole suite (offset 3000) 5830 ok, 0 failed.
+
+## 2026-12-07 — entity table step S4: one keyed record stream (switch "recstream")
+
+Phase 4 of `docs/research/players-architecture.md`, on top of S3 (#581). New game-free `src/Recordstream.cs`: `RecordHost` keeps records
+(type, key, payload) and makes, per player, the changes since the last frame that player acknowledged (`rec.d`: s, b, r, x), a keyframe when
+there is no usable base or every 30 s; players on the same base and frame share one encoded message (docs/design/efficiency.md's "one delta
+per distinct ack baseline"). `RecordReplica` rebuilds the records on a joined copy, answers `rec.ack`, and asks `rec.key` when it lacks the
+base. First user: the entity table (types o, p, g; `EntityTable.Rows` / `ReplaceFromRows`) goes as records instead of the whole `entity.table`
+message every change and every 10 s. `Session.PutRecords` / `RecordsOf` let any part register state. Snapdelta (units, binary) is unchanged.
+Switch `recstream` (both, must match; off: S2's whole-table message). `rec.d` and `rec.ack` count as periodic for the session recorder.
+Tests: `RecordstreamTest` (deltas, lost messages, removals, SetType, sharing between players, missing base, drop, old base), `EntitiesTest` runs
+the S2 checks over records and over the whole message. Whole suite 5906 ok, 0 failed (cloud). Never run in the game.
+
+## 2026-12-07 — entity table step S3: one host check for every request about a character (switch "verbgate")
+
+Phase 3 of `docs/research/players-architecture.md`, on top of S2 (#579). New game-free `src/Verbs.cs`: the requests a joined copy sends about one
+character (castfix.ask, local.interact, players.stealth, players.weaponset, spellprep.book, toggles.set, turns.end; item.use, item.copy, levelup and
+tbmore.delay have their own refusal) with the field that names the unit. With `verbgate` on (host), `Session.VerbGate` checks each before the game
+layer sees it: the unit must be under the asker's control now (`AuthorityOf`, so a character the host plays for a player who left counts as the
+host's). A refused one is not handed to the game, the player gets a line saying why (`feedback.refused`, kind `verb`; none for the two background
+ones, castfix.ask and players.weaponset), and a tracked request (Hostask key/req) gets `req.ack` with ok=0 at once. Verbs with their own refusal are
+only counted (`VerbsCounted`) and passed on. Before: five of these were refused silently on the host. The game handlers' own checks stay as a
+backstop. Tests: `VerbsTest` 23 ok (rules; three players with the gate on and off). Whole suite 5873 ok, 0 failed (cloud). Never run in the game.
+
+## 2026-12-07 — entity table step S2: the host's table on every copy; a player who leaves keeps their characters (switch "entitytable")
+
+Phase 2 of `docs/research/players-architecture.md` (S1b folded in). With `entitytable` on (both copies, on by default as every opt-in):
+- A player who leaves keeps their characters on the host's table; the host is granted control ("left") instead of taking them over. `OwnerOf`
+  now answers who controls a unit (grant, else owner), so every caller sees the host for those characters as before; the new `HomeOf` answers
+  whose they are, `GrantReasonOf` why someone else plays them. The rejoin hand-back, the host's `Assign`, and a campaign switch clear the grant.
+  `_departed` and the party-memory files are unchanged (they still decide who gets what back).
+- The host sends its table (`entity.table`: owners, summon links, grants, version) when it changes (at most twice a second) and every 10 s;
+  a joined copy keeps it as a replica for `HomeOf` and takes the host's summon links, so it knows a summon's player before anyone clicks it.
+- Not changed: who may give orders, the Party message (it still carries who controls each character), the away rule (#378 stays a per-order
+  route: a grant would also let the host's own clicks move an away player's character, which the owner did not decide).
+Tests: whole suite 5850 ok, 0 failed (cloud). `EntitiesTest` 77 ok (wire round trip; three players with the switch on and off: summon known on a copy that never saw it, leave keeps
+home and grant on the host and on the others' replicas, rejoin clears it, a host's reassignment while away is kept). `entity.table` counts as periodic for the session recorder (blackbox).
+Never run in the game.
+
+## 2026-12-07 — 0.9.5 release prepared (not cut)
+
+Version 0.9.5 in `Info.json`; `CHANGELOG.md` (every change on `main` since 0.9.4, `55b5ca1`, grouped, with PR numbers);
+`docs/release-notes-0.9.5.md` (draft notes, known limits, what the owner runs before the cut). No tag, no GitHub release: the
+cut waits for the game run that tonight's automated run is to report on. Nothing new was run in the game; the notes say so.
+`CONTEXT.md` version line updated. `docs/generated/codemap.md`: `tools/gen-docs.py` run on Linux rewrites four links
+(`BotCombat.cs`, `BotMap.cs`) to the wrong case, because the cloud file system is case-sensitive; the committed file (made on
+the Mac) is kept, so `gen-docs.py --check` reports it out of date here. Regenerate on the Mac before the cut.
+Tests: whole suite in the cloud, `tools/test-quiet.sh`: 5692 ok, 0 failed before main moved (log in `local/test-logs/`); see the merge commit for the run after it.
+## 2026-12-07 — run C: toggle abilities the host switches reach the other copies
+
+Run C's state hash (round 29, confusion-cast, logs/statehash-*.txt on runs/runC): a toggle ability (09d742e8...) was
+running on the host only ("IsRunning: host=true here=false", its buff copied to the joined copy without its parent
+context). Thread "toggles" (#14) only sent a joined player's own clicks to the host; a toggle the host's AI switched for
+a confused or away player's character, or the host's own player switched, never left the host. Now the host lists the
+party's toggles once a second and sends each changed one ("toggles.state" with host=1; `src/Togglesync.cs`, tested in
+`TogglesyncTest`); the others take it in both directions, except for a toggle their own player clicked in the last 2 s.
+Not explained yet: a weapon enchantment (d8e1ebc1...) on the joined copy only in the same round; run D's files may
+show whether it follows the toggle's buff. Fake game only; the bridge part is not compiled here.
+
 ## 2026-12-07 — design stage 2: the state hash in two tiers (owner's OK)
 
 `src/Statetier.cs` (game-free) and `src/Game/GameBridge.StateHash.cs`: most rounds are quick (a few fields per item read

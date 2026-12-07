@@ -271,6 +271,7 @@ namespace KingmakerCoop
             try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
             try { KingdomViewTick(session); } catch (Exception ex) { Once("kingdomview-tick", "Co-op: the kingdom screen's view-only line failed: " + ex.Message); }   // #269
             try { FeedbackLinesTick(); } catch (Exception ex) { Once("feedback-lines-tick", "Co-op: a line waiting for the screen was not shown: " + ex.Message); }   // #160
+            try { TogglesTick(session, dt); } catch (Exception ex) { Once("toggles-tick", "Co-op: the host's toggle states are not sent: " + ex.Message); }   // run C
             try { SpellprepTick(session); } catch (Exception ex) { Once("spellprep-tick", "Co-op: spellprep: your prepared spells are not sent to the host: " + ex.Message); }   // thread "spellprep" (#198)
             try { CastfixTick(session); } catch (Exception ex) { Once("castfix-tick", "Co-op: casting: the watcher for the host's ability uses and spell slots failed: " + ex.Message); }   // thread "castfix" (#208)
             try { FizzleTick(session); } catch (Exception ex) { Once("fizzle-tick", "Co-op: lost spells from the host: " + ex.Message); }   // thread "fizzle" (#324 item 3)
@@ -1289,6 +1290,7 @@ namespace KingmakerCoop
                 try { kv.Value.Remove(); _buffRemoves++; Once("buff-" + kv.Value.Blueprint.name, "Removed buff the host does not have (first time for this buff): " + kv.Value.Blueprint.name + " on " + unit.CharacterName); }
                 catch (Exception ex) { Log("Could not remove buff from " + unit.CharacterName + ": " + ex.Message); }
             }
+            BuffstacksMatch(unit, s, stillPending);   // #324 item 1: stacking buffs counted (opt-in "buffstacks")
         }
 
         // ---------------------------------------------------------------- shared belongings
