@@ -3,6 +3,15 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — design stage 3, first part: the session's own memory churn (snapshots, encode, per-frame lists)
+
+`tests/ChurnTest.cs` (new): allocations of the snapshot path in the fake game, with ceilings. Host 102 → 37 KB per player
+per snapshot (the host's record of what a player holds no longer copies every unit with timed buffs: `Snapdelta.Merge`
+with `carry: false` and `UnitSnapshot.BuffHours`, proved to make the same deltas over 300 snapshots), joined copy 70 →
+60 KB, small Game message 3.2 → 2.4 KB (`Protocol.Encode` reuses a per-thread stream; `UnitSnapshot` lists not made for
+copies). Game side (not compiled here): Healthtrig drain, Lootwin sweep and statehash's round sweep make no list per
+frame. Details in docs/design/efficiency.md section 8. Tests: whole suite (offset 3000) 5830 ok, 0 failed.
+
 ## 2026-12-07 — run C: toggle abilities the host switches reach the other copies
 
 Run C's state hash (round 29, confusion-cast, logs/statehash-*.txt on runs/runC): a toggle ability (09d742e8...) was

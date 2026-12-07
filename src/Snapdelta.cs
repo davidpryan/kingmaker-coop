@@ -25,7 +25,7 @@ namespace KingmakerCoop
         public int Slot;
         public ushort Mask;
         /// <summary>The values of the fields in Mask (the rest of this object is unused); UnitId is set for a new unit.</summary>
-        public UnitSnapshot Values = new UnitSnapshot();
+        public UnitSnapshot Values;   // Make: the current frame's unit; ReadBody: a new one
     }
 
     /// <summary>The body of a SnapDelta message: base frame slots removed, units changed or new.</summary>
@@ -91,8 +91,19 @@ namespace KingmakerCoop
             return true;
         }
 
+        /// <summary>The game hours a unit's buff times were measured at: its own (BuffHours) or its frame's.</summary>
+        static double H(UnitSnapshot u, double frameHours) { return double.IsNaN(u.BuffHours) ? frameHours : u.BuffHours; }
+
+        static bool HasTimedBuffs(UnitSnapshot u)
+        {
+            if (!u.HasBuffs || u.Buffs == null) return false;
+            foreach (BuffSnapshot x in u.Buffs) if (x.SecondsLeft >= 0) return true;
+            return false;
+        }
+
         static bool SameBuffs(UnitSnapshot b, double bh, UnitSnapshot c, double ch)
         {
+            bh = H(b, bh); ch = H(c, ch);
             if (b.HasBuffs != c.HasBuffs) return false;
             int nb = b.Buffs == null ? 0 : b.Buffs.Count, nc = c.Buffs == null ? 0 : c.Buffs.Count;
             if (nb != nc) return false;
@@ -227,7 +238,7 @@ namespace KingmakerCoop
             int n = r.ReadUInt16();
             for (int i = 0; i < n; i++)
             {
-                var du = new DeltaUnit { Slot = r.ReadUInt16() };
+                var du = new DeltaUnit { Slot = r.ReadUInt16(), Values = new UnitSnapshot() };
                 if (du.Slot == NewSlot) { du.Values.UnitId = readText(); du.Mask = AllFields; }
                 else du.Mask = r.ReadUInt16();
                 ReadFields(r, du.Mask, du.Values, readText);
@@ -282,11 +293,10 @@ namespace KingmakerCoop
 
         static UnitSnapshot CarryUnit(UnitSnapshot b, double bh, double ch)
         {
-            if (bh == ch || !b.HasBuffs || b.Buffs == null || b.Buffs.Count == 0) return b;
-            bool timed = false;
-            foreach (BuffSnapshot x in b.Buffs) if (x.SecondsLeft >= 0) { timed = true; break; }
-            if (!timed) return b;
+            bh = H(b, bh);
+            if (bh == ch || !HasTimedBuffs(b)) return b;
             UnitSnapshot u = Clone(b, false);
+            u.BuffHours = double.NaN;
             u.Buffs = new List<BuffSnapshot>(b.Buffs.Count);
             foreach (BuffSnapshot x in b.Buffs) u.Buffs.Add(new BuffSnapshot { Guid = x.Guid, SecondsLeft = Carry(x.SecondsLeft, bh, ch) });
             return u;
@@ -294,18 +304,23 @@ namespace KingmakerCoop
 
         static UnitSnapshot Clone(UnitSnapshot b, bool lists)
         {
-            return new UnitSnapshot
+            return new UnitSnapshot(true)
             {
                 UnitId = b.UnitId, X = b.X, Y = b.Y, Z = b.Z, Damage = b.Damage, Dead = b.Dead, FinallyDead = b.FinallyDead,
                 BlueprintGuid = b.BlueprintGuid, InCombat = b.InCombat, FactionGuid = b.FactionGuid,
                 HasAttackFactions = b.HasAttackFactions, AttackFactions = lists ? new List<string>(b.AttackFactions) : b.AttackFactions,
                 HasBuffs = b.HasBuffs, Buffs = b.Buffs, HasVelocity = b.HasVelocity, VX = b.VX, VZ = b.VZ, Motion = b.Motion,
-                HasFacing = b.HasFacing, Facing = b.Facing,
+                HasFacing = b.HasFacing, Facing = b.Facing, BuffHours = b.BuffHours,
             };
         }
 
-        /// <summary>Both sides: the full list a delta makes of base. Throws on a slot the base does not have.</summary>
-        public static List<UnitSnapshot> Merge(SnapFrame b, DeltaBody d, double gameHours)
+        /// <summary>
+        /// Both sides: the full list a delta makes of base. Throws on a slot the base does not have. carry false (the
+        /// host's record of what a player holds, never applied to the game): an unchanged unit stays the same object and
+        /// keeps the hours its buff times were measured at (BuffHours) instead of being copied with its times carried;
+        /// Diff and a later carry read them from there, so the result compares the same.
+        /// </summary>
+        public static List<UnitSnapshot> Merge(SnapFrame b, DeltaBody d, double gameHours, bool carry = true)
         {
             int n = b.Units.Count;
             var removed = new bool[n];
@@ -318,8 +333,8 @@ namespace KingmakerCoop
             {
                 if (removed[i]) continue;
                 DeltaUnit du = changed[i];
-                if (du == null) { result.Add(CarryUnit(b.Units[i], b.GameHours, gameHours)); continue; }
-                UnitSnapshot u = CarryUnit(b.Units[i], b.GameHours, gameHours);
+                if (du == null) { result.Add(carry ? CarryUnit(b.Units[i], b.GameHours, gameHours) : Stamp(b.Units[i], b.GameHours)); continue; }
+                UnitSnapshot u = carry ? CarryUnit(b.Units[i], b.GameHours, gameHours) : Stamp(b.Units[i], b.GameHours);
                 u = ReferenceEquals(u, b.Units[i]) ? Clone(u, false) : u;
                 UnitSnapshot v = du.Values;
                 ushort m = du.Mask;
@@ -329,13 +344,13 @@ namespace KingmakerCoop
                 if ((m & FBlueprint) != 0) u.BlueprintGuid = v.BlueprintGuid;
                 if ((m & FSide) != 0) { u.InCombat = v.InCombat; u.FactionGuid = v.FactionGuid; }
                 if ((m & FAttack) != 0) { u.HasAttackFactions = v.HasAttackFactions; u.AttackFactions = v.AttackFactions; }
-                if ((m & FBuffs) != 0) { u.HasBuffs = v.HasBuffs; u.Buffs = v.Buffs; }
+                if ((m & FBuffs) != 0) { u.HasBuffs = v.HasBuffs; u.Buffs = v.Buffs; u.BuffHours = carry ? double.NaN : gameHours; }
                 if ((m & FVelocity) != 0) { u.HasVelocity = v.HasVelocity; u.VX = v.VX; u.VZ = v.VZ; }
                 if ((m & FMotion) != 0) u.Motion = v.Motion;
                 if ((m & FFacing) != 0) { u.HasFacing = v.HasFacing; u.Facing = v.Facing; }
                 result.Add(u);
             }
-            foreach (DeltaUnit du in d.Units) if (du.Slot == NewSlot) result.Add(du.Values);
+            foreach (DeltaUnit du in d.Units) if (du.Slot == NewSlot) { if (!carry && double.IsNaN(du.Values.BuffHours)) du.Values.BuffHours = gameHours; result.Add(du.Values); }
             // an engage sent in this delta names its target by its place in the new frame (an unchanged one keeps its id)
             foreach (DeltaUnit du in d.Units)
             {
@@ -345,6 +360,16 @@ namespace KingmakerCoop
                 mi.TargetId = result[mi.TargetIndex].UnitId;
             }
             return result;
+        }
+
+        /// <summary>A unit as kept without carrying: the same object when its buff times already name their hours (or it
+        /// has none timed), otherwise a copy that names them (once per unit: the copy is kept from then on).</summary>
+        static UnitSnapshot Stamp(UnitSnapshot u, double frameHours)
+        {
+            if (!double.IsNaN(u.BuffHours) || !HasTimedBuffs(u)) return u;
+            UnitSnapshot s = Clone(u, false);
+            s.BuffHours = frameHours;
+            return s;
         }
 
         /// <summary>The Snapshot message that carries a frame whole (a keyframe), or a frame rebuilt from a delta.</summary>
@@ -422,14 +447,14 @@ namespace KingmakerCoop
                     data = Protocol.Encode(new Message { Type = MsgType.SnapDelta, Area = f.Area, HasClock = true, HostTime = f.HostTime, HostGameHours = f.GameHours, Seq = f.Seq, BaseSeq = b.Seq, Delta = d });
                     // what the player will have: the same decode and merge it runs, so the two never drift apart
                     Message back = Protocol.Decode(data);
-                    keep = new SnapFrame { Seq = f.Seq, Area = f.Area, HostTime = f.HostTime, GameHours = back.HostGameHours, Units = Snapdelta.Merge(b, back.Delta, back.HostGameHours) };
+                    keep = new SnapFrame { Seq = f.Seq, Area = f.Area, HostTime = f.HostTime, GameHours = back.HostGameHours, Units = Snapdelta.Merge(b, back.Delta, back.HostGameHours, false) };
                 }
             }
             if (sendKey)
             {
                 data = key();
                 // what the player will have: the keyframe as it decodes (the motion block quantizes destinations)
-                if (_keyDecodedSeq != f.Seq) { Message back = Protocol.Decode(data); _keyDecodedSeq = f.Seq; _keyDecoded = new SnapFrame { Seq = f.Seq, Area = back.Area ?? "", HostTime = back.HostTime, GameHours = back.HostGameHours, Units = back.Units }; }
+                if (_keyDecodedSeq != f.Seq) { Message back = Protocol.Decode(data); _keyDecodedSeq = f.Seq; _keyDecoded = new SnapFrame { Seq = f.Seq, Area = back.Area ?? "", HostTime = back.HostTime, GameHours = back.HostGameHours, Units = back.Units }; foreach (UnitSnapshot u in back.Units) u.BuffHours = back.HostGameHours; }
                 keep = _keyDecoded;
                 l.ForceKey = false; l.LastKeyAt = now;
                 Keys++; KeyBytes += data.Length;
