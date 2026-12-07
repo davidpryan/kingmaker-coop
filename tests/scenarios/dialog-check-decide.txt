@@ -1,10 +1,12 @@
 # Scenario: dialog-check-decide - (#433 step 4, switch "dlgdecide") a conversation run by the host, mirrored on the client, with a skill check and a
 #   client's answer.
 # features: dlgdecide
-# needs: talker 300
-# Needs: the Oleg's Trading Post save, and someone here with a conversation to offer (`H people` lists them;
-#   Oleg and Svetlana normally do). The conversation picked is the nearest one; if it has no skill check, "answer
-#   seek check" just picks the answer nearest to one. If the conversation ends early, later answers FAIL with
+# Needs: any save where the party stands in an area in the normal mode, outside combat. Run B on 0.9.4: no one near
+#   had a conversation, and in run A only a trader without a check. The host now spawns a "check-talker": a unit
+#   whose click conversation was read whole by the bot, holds at least one skill check, and has no game action but
+#   opening the trade window (no flag, quest, item, fight or alignment shift; src/Botpick.cs). None found: the spawn
+#   answers "skip: ..." with the names of the kind, and the rest is SKIPped. The conversation picked is the nearest
+#   one (the spawned unit stands 5 m away); if it has no skill check, "answer seek check" skips. If the conversation ends early, later answers FAIL with
 #   "no conversation is open here" and expect-same cue FAILs with "(no 'cue')".
 # Same steps as dialog-check, with "dlgdecide" on on both copies: the check result goes on the host decision
 #   channel, keyed by conversation, cue and skill. By eye: "C decisions dlgcheck" shows used 1 or more, own 0,
@@ -18,6 +20,10 @@ H pick mine 0
 H assign {mine} C
 H pick hosts 1|any owned H
 wait 2
+H spawn-first any check-talker near {mine} dist 5 neutral
+wait 4
+C ids-expect-same 1
+H need talker {hosts}
 H people
 H talk {hosts} now
 wait 4
@@ -50,3 +56,4 @@ always C feature dlgdecide off
 always H end-dialog
 always H close-trade
 always C close-trade
+always H cleanup

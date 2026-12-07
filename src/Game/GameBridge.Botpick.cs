@@ -25,6 +25,8 @@ namespace KingmakerCoop
     //                    of cues, answers, checks, sequences and pages was read (up to 300 nodes), no line shifts
     //                    the alignment, and the only game action anywhere in it is opening the trade window. Such
     //                    a conversation cannot set a flag, move a quest, give an item or start a fight.
+    //     check-talker   a plain talker whose conversation holds at least one skill check (BlueprintCheck)
+    //                    (run B on 0.9.4: dialog-check-decide had nobody with a check to talk to)
     //     vendor-talker, vendor-plain-talker   both
     //     The alternatives are tried in order (rules: src/Botpick.cs; "any" = the first of the kind by name). The
     //     blueprint found is spawned by the "spawn" action (its guid is handed on, with the remaining words), so
@@ -50,12 +52,12 @@ namespace KingmakerCoop
         string BotpickAction(string[] w, Session session)
         {
             if (w[0] != "spawn-first") return null;
-            const string usage = "fail: spawn-first <name[|name...]> [vendor|talker|plain-talker|vendor-talker|vendor-plain-talker] [except <part[|part...]>] [near <member>] [dist <m>] [enemy|neutral|asis] [hp <n>]";
+            const string usage = "fail: spawn-first <name[|name...]> [vendor|talker|plain-talker|check-talker|vendor-talker|vendor-plain-talker] [except <part[|part...]>] [near <member>] [dist <m>] [enemy|neutral|asis] [hp <n>]";
             if (w.Length < 2) return usage;
             if (session.Mode == SessionMode.Client) return "fail: only the host spawns (clients make the host's unit under its id)";
             int at = 2;
             string kind = "";
-            if (at < w.Length && (w[at] == "vendor" || w[at] == "talker" || w[at] == "plain-talker" || w[at] == "vendor-talker" || w[at] == "vendor-plain-talker")) kind = w[at++];
+            if (at < w.Length && Botpick.Kinds.Contains(w[at])) kind = w[at++];
             string except = "";
             if (at < w.Length && w[at] == "except") { if (at + 1 >= w.Length) return usage; except = w[at + 1]; at += 2; }
 
@@ -72,7 +74,7 @@ namespace KingmakerCoop
             string answer = BotspawnAction(words.ToArray(), session);
             if (answer == null) return "fail: the spawn action did not answer";
             string talk = BotpickLib.DialogName(bp);
-            if (talk != null) { string holds; bool plain = BotpickLib.Plain(bp, out holds); talk += " (" + (plain ? "plain" : "NOT plain") + ": " + holds + ")"; }
+            if (talk != null) { string holds; int checks; bool plain = BotpickLib.Plain(bp, out holds, out checks); talk += " (" + (plain ? "plain" : "NOT plain") + ": " + holds + ", skill checks " + checks + ")"; }
             Log("Co-op: test bot: spawn-first took " + bp.name + " for '" + used + "' among " + candidates.Count + " " + label);
             return answer + "; spawn-first took " + bp.name + " for '" + used + "'" + (talk != null ? ", conversation " + talk : "") + " among " + candidates.Count + " " + label + ": " + Botpick.Describe(names);
         }
@@ -114,9 +116,9 @@ namespace KingmakerCoop
 
             /// <summary>Whether the blueprint's click conversation is plain (Botpick.PlainConversation), and what it holds.
             /// Every node is read, shown now or not: what cannot be said today could be said after a flag changes.</summary>
-            internal static bool Plain(BlueprintUnit bp, out string holds)
+            internal static bool Plain(BlueprintUnit bp, out string holds, out int checks)
             {
-                holds = "no conversation";
+                holds = "no conversation"; checks = 0;
                 DialogOnClick click = Click(bp);
                 if (click == null) return false;
                 var actions = new List<string>();
@@ -153,7 +155,7 @@ namespace KingmakerCoop
                         if (answer.AlignmentShift != null && answer.AlignmentShift.Value != 0) shift = true;
                         if (answer.NextCue != null) Next(answer.NextCue.Cues, open);
                     }
-                    else if (check != null) { if (check.Success != null) open.Enqueue(check.Success); if (check.Fail != null) open.Enqueue(check.Fail); }
+                    else if (check != null) { checks++; if (check.Success != null) open.Enqueue(check.Success); if (check.Fail != null) open.Enqueue(check.Fail); }
                     else if (list != null) Next(list.Answers, open);
                     else if (sequence != null) { Next(sequence.Cues, open); if (sequence.Exit != null) open.Enqueue(sequence.Exit); }
                     else if (page != null) { Note(page.OnShow, actions); Next(page.Cues, open); Next(page.Answers, open); }
@@ -167,14 +169,15 @@ namespace KingmakerCoop
 
             internal static List<BlueprintUnit> Candidates(string kind)
             {
-                bool vendor = kind.StartsWith("vendor", StringComparison.Ordinal), talker = kind.EndsWith("talker", StringComparison.Ordinal), plainOnly = kind.EndsWith("plain-talker", StringComparison.Ordinal);
+                bool vendor, talker, plainOnly, checkOnly;
+                Botpick.KindOf(kind, out vendor, out talker, out plainOnly, out checkOnly);
                 var found = new List<BlueprintUnit>();
                 foreach (BlueprintUnit bp in ResourcesLibrary.GetBlueprints<BlueprintUnit>())
                 {
                     if (bp == null || bp.name == null) continue;
                     if (vendor && !BotspawnLib.IsVendor(bp, true)) continue;
                     if (talker && DialogName(bp) == null) continue;
-                    if (plainOnly) { string holds; if (!Plain(bp, out holds)) continue; }
+                    if (plainOnly) { string holds; int checks; bool plain = Plain(bp, out holds, out checks); if (!Botpick.Fits(plainOnly, checkOnly, plain, checks)) continue; }
                     found.Add(bp);
                 }
                 found.Sort((a, b) => { int c = string.CompareOrdinal(a.name, b.name); return c != 0 ? c : string.CompareOrdinal(a.AssetGuid, b.AssetGuid); });
