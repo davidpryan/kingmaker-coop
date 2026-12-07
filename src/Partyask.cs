@@ -16,6 +16,13 @@ namespace KingmakerCoop
     {
         public const int MaxParty = 6;   // the messages are "players.party" and "players.party.answer" (literals in the game part: wiring check 4)
 
+        /// <summary>#310: the line on a joined copy's party screen (a story action opens it on every copy): the host's pick counts.</summary>
+        public const string ScreenLine = "the host picks the party for this scene; what you pick here is sent to the host as a suggestion";
+        public const string ScreenKey = "party-screen";
+
+        /// <summary>#310: whether a joined copy's screen that just opened gets <see cref="ScreenLine"/>: only a welcomed joined copy with "partyask" on.</summary>
+        public static bool ShowScreenLine(bool opened, bool joinedAndWelcomed, bool askOn) { return opened && joinedAndWelcomed && askOn; }
+
         /// <summary>What the joined copy does with an answer.</summary>
         public enum Step { Nothing, Restore, LeaveToCheck }
 

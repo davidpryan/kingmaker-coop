@@ -297,6 +297,7 @@ namespace KingmakerCoop.Net
                 var stream = c.Client.GetStream();
                 var header = new byte[4];
                 MemoryStream bulk = null;
+                byte[] sliceBuf = null;   // one buffer for every slice of this connection, grown when a larger one comes (was a new array per slice)
                 while (c.Closed == 0)
                 {
                     if (!ReadExact(stream, header, 4)) break;
@@ -306,16 +307,16 @@ namespace KingmakerCoop.Net
                         // A slice of a bulk message; priority messages may come between two slices.
                         int n = len & LengthMask;
                         if (n <= 0 || n > Protocol.MaxMessageBytes) break;
-                        var slice = new byte[n];
-                        if (!ReadExact(stream, slice, n)) break;
+                        if (sliceBuf == null || sliceBuf.Length < n) sliceBuf = new byte[Math.Max(n, 64 * 1024)];
+                        if (!ReadExact(stream, sliceBuf, n)) break;
                         if (bulk == null) bulk = new MemoryStream();
                         if (bulk.Length + n > Protocol.MaxMessageBytes) break;
-                        bulk.Write(slice, 0, n);
+                        bulk.Write(sliceBuf, 0, n);
                         if ((len & LastFlag) != 0)
                         {
                             _events.Enqueue(new NetEvent { Kind = NetEventKind.Data, ConnId = c.Id, Data = bulk.ToArray() });
                             if (TestCounting) TestBook(c.InKey, -1);
-                            bulk = null;
+                            bulk.SetLength(0);   // kept for the next bulk message: its buffer already has the size (was a new stream that doubled up to it again)
                         }
                         continue;
                     }
