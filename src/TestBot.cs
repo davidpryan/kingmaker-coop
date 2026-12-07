@@ -1000,7 +1000,7 @@ namespace KingmakerCoop
 
             if (_checkStep >= 0 && _clock > _checkDeadline)
             {
-                _session.SendBot("state|" + _checkStep + "|differs|" + _lastReport);
+                _session.SendBot("state|" + _checkStep + "|differs|" + _lastReport + DiffDetail(_lastReport));
                 _checkStep = -1;
             }
 
@@ -1278,6 +1278,29 @@ namespace KingmakerCoop
             for (int n = 0; distances != null && n < distances.Count; n++)
                 if (distances[n] < best) { best = distances[n]; pick = n; }
             return pick;
+        }
+
+        /// <summary>
+        /// Run C (2026-12-07): "items.state: host=3:.. here=4:.." said only that the item states differed. When a state
+        /// check fails on a key that has a detail action, the client's answer carries that action's answer too.
+        /// </summary>
+        public static readonly KeyValuePair<string, string>[] DiffDetails = { new KeyValuePair<string, string>("items.state:", "itemstate-diff") };
+
+        string DiffDetail(string report) { return DiffDetail(report, w => _game.BotAction(w, _session)); }
+
+        /// <summary>The detail to add to a failed state check's answer ("" when no key of DiffDetails is in it).</summary>
+        public static string DiffDetail(string report, Func<string[], string> act)
+        {
+            if (string.IsNullOrEmpty(report)) return "";
+            var parts = new List<string>();
+            foreach (var d in DiffDetails)
+            {
+                if (report.IndexOf(d.Key, StringComparison.Ordinal) < 0) continue;
+                string answer;
+                try { answer = act(new[] { d.Value }); } catch (Exception ex) { answer = "fail: " + ex.Message; }
+                if (!string.IsNullOrEmpty(answer)) parts.Add(d.Value + ": " + answer);
+            }
+            return parts.Count == 0 ? "" : " [" + string.Join("; ", parts.ToArray()) + "]";
         }
 
         /// <summary>The built-in lines win; a folder copy is used only when nothing is built in. differs: a folder copy

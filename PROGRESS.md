@@ -3,6 +3,20 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — run C: items.state differed for good (host 3, client 4); the failed check now names the items
+
+Run C on 7a1b94e: from confusion-cast on, every state check failed on `items.state: host=3:08642dbd here=4:623f91e4`
+(confusion-cast, stealth, party-ai-p2), so the joined copy held one item with a state the host's item lacked, and the
+copy's once-a-second correction (`ItemstateApply`) never removed it. The only state it cannot take back is
+identification ("left identified (the game has no way back)"). Suspected cause, not confirmed (the run's excerpts hold
+no item lines): `AllowIdentifyRoll` let a joined copy roll identification while `ApplyingRemote`, i.e. while it ran
+the host's order or copied the host's change (two catch-ups were applied in confusion-cast); a success there and a
+failure on the host leaves the item identified on the joined copy only. Now a welcomed joined copy never rolls
+identification (the host's `local.ident` brings every one it makes), and such stopped rolls are counted.
+New bot action `itemstate-diff` (client: the groups that differ from the host's last list, by item name; host: its
+own list), and a failed state check whose report names `items.state` carries its answer (`TestBot.DiffDetails`), so
+the next run shows which item it is. Fake game only (`BotTest` checks the detail); the bridge part is not compiled here.
+
 ## 2026-12-07 — three small sync holes: item enchantments (#546), journal redraw (#547), companion influence report (#548)
 
 Each its own commit, rule in a game-free file with tests, thin game part, opt-in switch, scenario. **None of it ran in the game, and the
