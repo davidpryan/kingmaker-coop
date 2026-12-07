@@ -3,6 +3,19 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — run C: scenario fixes (buffparams, roundsave) and spawn steps for four skipped scenarios
+
+- buffparams: Sleep cast at Linzi never landed, while savebuff's Sleep at a spawned kobold did: Sleep takes enemies
+  only. roundsave: "HoldPerson cannot be aimed at Linzi (targets self/enemies)". Both now cast (DC 60) at an enemy
+  the host spawns, as savebuff does; `buff-params` takes a party index or "spawned" (it said "no unit 1").
+- dialog-check-decide: no plain conversation holds a skill check ("0 check-talker unit blueprint(s)"). A check-talker
+  now only needs a check; plain ones come first (`Botpick.PlainFirst`, tested), and the scenario backs the host up
+  first and loads that backup at the end.
+- dialog-reward: new host action `go-near-container` (party 3 m from the area's nearest container, empty or not;
+  "skip:" when none) before fill-container; the "needs: container 40" line is gone.
+- facing: spawns a neutral plain talker 8 m away first. itemstate: `H give cheapest wand` first.
+Fake game only; the new and changed bridge code is not compiled here.
+
 ## 2026-12-07 — three small sync holes: item enchantments (#546), journal redraw (#547), companion influence report (#548)
 
 Each its own commit, rule in a game-free file with tests, thin game part, opt-in switch, scenario. **None of it ran in the game, and the
