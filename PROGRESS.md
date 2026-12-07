@@ -9,7 +9,7 @@ Plan and coverage matrix in `docs/research/chapter-coverage.md` (four research p
 list and the community-save terms are **unverified**, web pages were partly unreachable). Built: `src/Fixture.cs` (game-free:
 tag rule, newest save of a tag, chapter answer, `# fixture: <tag> [chapter N]` header), the header in `TestBot.Expand`
 (load, wait, check the chapter; a copy without the save SKIPs the whole scenario), `tests/FixtureTest.cs` (rule + two copies
-against fake games: loads, skips, bad header fails), bot actions `fixture-save`, `fixture-load`, `fixture-chapter` in
+against fake games: loads, skips, bad header fails), bot actions `fixture-save`, `fixture-load`, `fixture-chapter`, `fixture-list` in
 `src/Game/GameBridge.BotFixture.cs`, scenario `ch2-kingdom-day`. **The game part was not compiled (no game libraries in the
 cloud) and nothing ran in the game**: build on the Mac first. A fixture is a save named "Coop fixture <tag>" in the test
 copy's save folder; never committed. Whole suite: see the commit message.

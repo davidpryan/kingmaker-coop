@@ -27,6 +27,10 @@ namespace KingmakerCoop
             Check(Fixture.Newest(files, "ch2-late") == "Coop_fixture_ch2-late.zks", "the longer tag finds its own");
             Check(Fixture.Newest(files, "ch3") == null && Fixture.Newest(new List<KeyValuePair<string, DateTime>>(), "ch2") == null, "no save: null");
 
+            string la = Fixture.ListAnswer(files);
+            Check(la == "ok: 2 fixtures: ch2 (2026-12-02), ch2-late (2026-12-04)" && Fixture.ListAnswer(new List<KeyValuePair<string, DateTime>>()).StartsWith("ok: no fixtures"), "list: tags with their newest write, backups left out (" + la + ")");
+            Check(Fixture.ListAnswer(new[] { new KeyValuePair<string, DateTime>("Coop_fixture_a.zks", t0) }).StartsWith("ok: 1 fixture:"), "list: one fixture, singular");
+
             Check(Fixture.ChapterAnswer(2, 2).StartsWith("ok") && Fixture.ChapterAnswer(2, 1).StartsWith("fail") && Fixture.ChapterAnswer(2, 1).Contains("chapter 1"), "chapter answer");
 
             Check(Fixture.ParseHeader("ch2 chapter 2").Item2 == 2 && Fixture.ParseHeader("ch2").Item2 == 0 && Fixture.ParseHeader("ch2 chapter x") == null && Fixture.ParseHeader("a/b") == null && Fixture.ParseHeader("ch2 level 2") == null, "header items");

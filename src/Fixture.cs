@@ -74,5 +74,33 @@ namespace KingmakerCoop
             if (p.Item2 > 0) list.Add("retry 60 H fixture-chapter " + p.Item2);
             return list;
         }
+
+        /// <summary>The fixtures among <paramref name="files"/> (name, written-at): tag and newest write, tags in order. Files that are not fixtures are ignored.</summary>
+        public static List<KeyValuePair<string, DateTime>> List(IEnumerable<KeyValuePair<string, DateTime>> files)
+        {
+            string part = Prefix.Replace(' ', '_');
+            var best = new Dictionary<string, DateTime>();
+            foreach (var f in files)
+            {
+                if (f.Key == null) continue;
+                int at = f.Key.IndexOf(part, StringComparison.Ordinal);
+                if (at < 0) continue;
+                int i = at + part.Length, j = i;
+                while (j < f.Key.Length && (char.IsLetterOrDigit(f.Key[j]) || f.Key[j] == '-')) j++;
+                string tag = f.Key.Substring(i, j - i);
+                if (!TagOk(tag)) continue;
+                DateTime old;
+                if (!best.TryGetValue(tag, out old) || f.Value > old) best[tag] = f.Value;
+            }
+            return best.OrderBy(k => k.Key, StringComparer.Ordinal).ToList();
+        }
+
+        /// <summary>The answer of "fixture-list": "ok: N fixtures: tag (date), ..." or "ok: no fixtures ...".</summary>
+        public static string ListAnswer(IEnumerable<KeyValuePair<string, DateTime>> files)
+        {
+            var l = List(files);
+            if (l.Count == 0) return "ok: no fixtures in this copy's save folder (scenarios with a '# fixture:' header will skip)";
+            return "ok: " + l.Count + " fixture" + (l.Count == 1 ? "" : "s") + ": " + string.Join(", ", l.Select(k => k.Key + " (" + k.Value.ToString("yyyy-MM-dd") + ")").ToArray());
+        }
     }
 }

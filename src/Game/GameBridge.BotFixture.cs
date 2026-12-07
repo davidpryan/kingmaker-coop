@@ -14,6 +14,7 @@ namespace KingmakerCoop
     //   fixture-load <tag>      host: loads the newest save of that tag from this copy's save folder; "skip:" when the
     //                           copy has none (the scenario is skipped with that reason); the other players follow with
     //                           the host's next co-op save, as after backup-load
+    //   fixture-list            any copy: the fixtures in this copy's save folder (tag and date), for the run's coverage line
     //   fixture-chapter <n>     any copy: "ok" when Player.Chapter is n (use "retry": the load takes 10-40 s)
     //
     // Game members used: exactly those of backup-save / backup-load (SaveManager.CreateNewSave, Game.SaveGame,
@@ -27,6 +28,7 @@ namespace KingmakerCoop
             if (w[0] == "fixture-save") return BotFixtureSave(w, session);
             if (w[0] == "fixture-load") return BotFixtureLoad(w, session);
             if (w[0] == "fixture-chapter") return BotFixtureChapter(w);
+            if (w[0] == "fixture-list") return BotFixtureList();
             return null;
         }
 
@@ -53,6 +55,13 @@ namespace KingmakerCoop
             string name = Fixture.Newest(files, w[1]);
             if (name == null) return "skip: no save named '" + Fixture.SaveName(w[1]) + "' in this copy's save folder (make one with `H fixture-save " + w[1] + "` at that point of a test copy's game)";
             return LoadSave(Path.Combine(SaveFolder, name)) ? "ok: loading the fixture " + name + "; the other players get the host's next co-op save" : "fail: could not load " + name;
+        }
+
+        string BotFixtureList()
+        {
+            var dir = new DirectoryInfo(SaveFolder);
+            var files = dir.Exists ? dir.GetFiles("*.zks").Select(f => new KeyValuePair<string, DateTime>(f.Name, f.LastWriteTimeUtc)).ToList() : new List<KeyValuePair<string, DateTime>>();
+            return Fixture.ListAnswer(files);
         }
 
         string BotFixtureChapter(string[] w)
