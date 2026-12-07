@@ -3,6 +3,15 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — three small speed items, stacked on #556
+
+(1) `TbmoreAllowBrain` builds its note text only when the 30 s rate limit lets the note out (`TurnsNoteDue`); game side,
+stub-compiled only. (2) `Snapdelta.Make` keeps the base frame's slot map (one dictionary per base instead of per
+player and snapshot); new checks in `SnapdeltaTest`. (3) TCP receive loop reuses its slice buffer and its bulk stream
+(a save chunk was a new slice array, a doubling stream, a copy, and `Decode` copied again: about 4-5 arrays of 256 KB).
+`docs/research/speed.md` has the receive path section and what was left out and why. Ran: whole suite 5682 ok, 0 failed
+(before the doc edit). Not run in the game.
+
 ## 2026-12-07 — three small sync holes: item enchantments (#546), journal redraw (#547), companion influence report (#548)
 
 Each its own commit, rule in a game-free file with tests, thin game part, opt-in switch, scenario. **None of it ran in the game, and the
