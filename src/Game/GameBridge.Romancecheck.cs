@@ -3,16 +3,16 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Kingmaker;
+using Kingmaker.Blueprints;
 using KingmakerCoop.Net;
 using UnityEngine;
 
 namespace KingmakerCoop
 {
     // Part of GameBridge: the "romancecheck" part (risk #26, src/Romancecheck.cs holds the rule). Report only, nothing is changed.
-    // Romance counters are expected to live in unlockable flags (the game's RomanceIncrease/Decrease/SetMinimum/SetMaximum/Lock
-    // actions and BlueprintRomanceCounter: exact values, [-1;-1] = ended). "story.flags" compares and repairs every flag already;
-    // this part lists the flags whose name says romance, as "info.story.romance", so a difference is named. The first look also logs
-    // the members of the game's BlueprintRomanceCounter type (found by name, by reflection) so the game run says where the value lives.
+    // A romance counter (BlueprintRomanceCounter) is three unlockable flags: CounterFlag (the value), MinValueFlag, MaxValueFlag (read from the IL,
+    // see RomanceRead). "story.flags" compares and repairs every flag already; this part lists each started counter by its blueprint name,
+    // as "info.story.romance" ("name=value[min,max]"), so a difference is named.
     //
     // Bot action: romance-print   the key's value on this copy, the first-look text, and the report against the host's value.
     // Set a counter on one copy with the existing "set-flag <name> <value>" and read it with "get-flag <name>".
@@ -33,32 +33,25 @@ namespace KingmakerCoop
             d[Romancecheck.Key] = _romanceText;
         }
 
+        // IL (Mono.Cecil, 2026-12-07): BlueprintRomanceCounter has three BlueprintUnlockableFlag fields, CounterFlag, MinValueFlag and
+        // MaxValueFlag; the counter IS CounterFlag's value (Increase = CounterFlag.Value = min(value+n, MaxValueFlag.Value), Decrease = max(.., MinValueFlag.Value),
+        // Lock sets all three to -1, IsLocked = CounterFlag.Value < 0). So story.flags already carries all of it; flag names need not say "romance".
         string RomanceRead()
         {
             var counters = new List<KeyValuePair<string, string>>();
-            foreach (var kv in Game.Instance.Player.UnlockableFlags.UnlockedFlags)
+            var manager = Game.Instance.Player.UnlockableFlags;
+            int blueprints = 0;
+            foreach (var c in ResourcesLibrary.GetBlueprints<Kingmaker.Blueprints.BlueprintRomanceCounter>())
             {
-                if (kv.Key == null || !Romancecheck.LooksLikeRomance(kv.Key.name)) continue;
-                counters.Add(new KeyValuePair<string, string>(kv.Key.name, kv.Value.ToString(CultureInfo.InvariantCulture)));
+                if (c == null || c.CounterFlag == null) continue;
+                blueprints++;
+                if (!manager.IsUnlocked(c.CounterFlag)) continue;   // not started: nothing to compare
+                string min = c.MinValueFlag != null && manager.IsUnlocked(c.MinValueFlag) ? manager.GetFlagValue(c.MinValueFlag).ToString(CultureInfo.InvariantCulture) : "-";
+                string max = c.MaxValueFlag != null && manager.IsUnlocked(c.MaxValueFlag) ? manager.GetFlagValue(c.MaxValueFlag).ToString(CultureInfo.InvariantCulture) : "-";
+                counters.Add(new KeyValuePair<string, string>(c.name, manager.GetFlagValue(c.CounterFlag).ToString(CultureInfo.InvariantCulture) + "[" + min + "," + max + "]"));
             }
-            _romanceFound = counters.Count + " romance flag(s)";
-            if (!_romanceSaid)
-            {
-                _romanceSaid = true;
-                string members = "type not found";
-                try
-                {
-                    foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
-                    {
-                        Type t = asm.GetTypes().FirstOrDefault(x => x.Name == "BlueprintRomanceCounter");
-                        if (t == null) continue;
-                        members = string.Join(",", t.GetFields().Select(f => f.Name).Concat(t.GetProperties().Select(p => p.Name)).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToArray());
-                        break;
-                    }
-                }
-                catch (Exception ex) { members = "not read: " + ex.Message; }
-                Log("Co-op: romance counters, first look (report only): " + _romanceFound + "; BlueprintRomanceCounter members: " + members);
-            }
+            _romanceFound = counters.Count + " started romance counter(s) of " + blueprints;
+            if (!_romanceSaid) { _romanceSaid = true; Log("Co-op: romance counters, first look (report only): " + _romanceFound); }
             return Romancecheck.Text(counters);
         }
 

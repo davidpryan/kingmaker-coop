@@ -1,7 +1,7 @@
 # Scenario: romance-counter-sync - a romance counter that differs by one point between the copies is named, and the host's value wins
 #   (switch "romancecheck", risk #26 of docs/risks/walkthrough-late.md; story.flags does the repair).
 # features: romancecheck
-# Needs: any save, both copies in the normal mode. The flag name below is a GUESS (Tristian's counter; "set-flag" answers
+# Needs: any save, both copies in the normal mode. "set-flag" takes the name of the counter's CounterFlag blueprint (BlueprintRomanceCounter.CounterFlag, IL-confirmed 2026-12-07), which `romance-print` does not print (it prints the counter blueprint's name); RN is a placeholder: find the flag name in the game data and fix it ("set-flag" answers
 #   "fail: no story flag named ..." if it is wrong). Read the first `romance-print` for the real names ("N romance flag(s)") and
 #   change RN here before the run. Never run in the game (written 2026-12-07).
 # Passing: every step PASS. After `C set-flag RN 60` against the host's 59 the client's `romance-print` ends with

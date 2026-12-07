@@ -11,7 +11,7 @@ flag by exact value and repairs the joined copy to the host's (set-flag / ApplyF
 already a difference and already host-authoritative; nothing in the code names them, and the game's own counter type
 (`BlueprintRomanceCounter`) has never been read. New switch `romancecheck` (report only): `src/Romancecheck.cs`,
 `src/Game/GameBridge.Romancecheck.cs`, key `info.story.romance` ("flag=value" for flags named like romance), bot action
-`romance-print`, whose first look also logs the members of `BlueprintRomanceCounter`. New scenarios (never run in the
+`romance-print`. IL read with Mono.Cecil: `BlueprintRomanceCounter` is three flags (CounterFlag = the value, MinValueFlag, MaxValueFlag; Lock sets all to -1), so the game part lists each started counter as `name=value[min,max]` (flag names need not say romance). Build with the project-files game libraries: compiled, `coretypes: ok`. New scenarios (never run in the
 game): `romance-counter-sync` (host 59, client set to 60, both read back equal; the flag name RN is a guess to fix after
 the first `romance-print`) and `random-ally-arrival` (host's random pick followed by the client, units and flags in step;
 the real Ravaged Capital arrival needs a save there). Random allies: the existing `scriptrolls` switch already makes

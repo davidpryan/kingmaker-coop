@@ -7,7 +7,7 @@ namespace KingmakerCoop
     /// <summary>
     /// Risk #26 of docs/risks/walkthrough-late.md (switch "romancecheck"), free of game types. Romance is a set of exact-value
     /// counters (Tristian: exactly 59, 60, 100; Nyrissa 30/70/80; Maegar 30/60), so one point of difference between the copies
-    /// blocks the next stage on one copy. The counters are expected to live in unlockable flags, and "story.flags" already compares
+    /// blocks the next stage on one copy. A counter (BlueprintRomanceCounter, read from the IL) is three unlockable flags, CounterFlag (the value), MinValueFlag and MaxValueFlag, and "story.flags" already compares
     /// every flag by exact value and repairs the joined copy towards the host's (the host's game is the truth; a joined copy
     /// never runs the romance actions' outcomes itself). This part adds what that key cannot say: a report-only key,
     /// "info.story.romance", that lists the romance counters on each copy by name, so a difference is named ("Tristian: 59 / 60")
