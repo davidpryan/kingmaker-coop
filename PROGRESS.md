@@ -3,6 +3,13 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — similar-mods study (docs only, no code change)
+
+Candidate co-op and multiplayer mods for learning from, in `docs/research/similar-mods.md`. Top three: Seamless Co-op (Dark Souls III via me3, closest in
+design), SMAPI (issue history for multiplayer mismatch), and OwlcatModdingWiki (engine reference). No Owlcat co-op mod found. Tracker activity checked for
+SMAPI and me3 only; the Owlcat wiki fetch was rate-limited. Suite run before the commit: `tools/test-quiet.sh`, 5985 ok, 0 failed, 594 s. `docs/generated/codemap.md`
+regenerated with `tools/gen-docs.py`.
+
 ## 2026-12-07 — per-load heap probe (switch "loadprobe", off by default) for the next soak
 
 Run D left one hypothesis: the joined copy's live heap rose about 25 MB/hour while it loaded 10 saves and the host none. New `src/Heapprobe.cs`
