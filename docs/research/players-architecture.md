@@ -216,6 +216,9 @@ threads on 2026-12-07):
 
 ## 10. Migration path and the first spike
 
+Status (2026-12-07): S1 merged (#570); S2 with S1b (#579), S3 (#581) and S4 (#582) are open pull requests, each behind its own switch and
+never run in the game. S5 and S6 turned out to be mostly built already (rows below).
+
 Each step is one PR, behind a switch, with fake-game tests; each leaves the old path in place until a game run passes.
 
 | Step | What | Removes | Size |
@@ -224,8 +227,8 @@ Each step is one PR, behind a switch, with fake-game tests; each leaves the old 
 | S2 | Replicate the table as a versioned delta (`entity.table`) instead of ownership inside `party.note`; joiners get the whole table | ownership half of `Party` | ~1 week |
 | S3 | Verb registry on `Hostask`; move class A flows one at a time (item use, exit, camp, map), then party screen and level-up (the two that can force a whole-save resync, #425) | ad hoc `*.ask` topics, ~12–18 switches over time | 2–3 weeks |
 | S4 | Generalise `Snapdelta` into the keyed record stream; units first (no behaviour change), then buffs, item state, digest | per-stream formats and dirty checks | 2–3 weeks |
-| S5 | Host-only buffs and area effects (joined copy stops ticking them; host records carry blueprint, duration, stacks, source id) | #324 blueprint matching | ~2 weeks |
-| S6 | Stable host ids for script-spawned units (summons already get the host's id with `summonids`) | the 20 m blueprint pairing fallback | research first |
+| S5 | Host-only buffs and area effects. **Mostly built already** (found while building S1–S4): buff lists with time left ride in every snapshot, `buffends` sets end times from the host, `buffparams` caster level and DC, `savebuffhost` the save outcomes, `visiblehold` holds local rolls, `areafollow` the lingering areas. Left: buff ranks/stacks (#324) | small | ~days, game side |
+| S6 | Stable host ids for spawned units. **Mostly built already**: summons get the host's id (`summonids`), script-made units are paired with or made under the host's id (`scriptunits`); the 20 m blueprint match is only the fallback | — | none planned |
 | later | keyed RNG swap for loot / kingdom day / camp; designated successor only if the owner reopens #550 | | |
 
 **First spike, S1, and how it proves the direction.**
