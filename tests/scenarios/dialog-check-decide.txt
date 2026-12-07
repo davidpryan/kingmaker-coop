@@ -40,12 +40,13 @@ wait 4
 H dialog-state
 C dialog-state
 expect-same cue
-expect-instep 20
+# Run E: no state check runs while a conversation is open ("no state check arrived"); the one after the conversation ends (below) is the check.
 C answer 0 if-open
 wait 4
 H dialog-state
 C dialog-state
-expect-same cue
+# Run E: the conversation ended with this answer, so there is no cue to compare; the mode is.
+expect-same mode
 H end-dialog
 wait 3
 C dialog-state

@@ -2,7 +2,7 @@
 #   the entity table (src/Entities.cs) through a drop and a rejoin.
 # features: summonowner
 # Needs: the test copies' save in Oleg's Trading Post (prologue party; party member 0 is este), no fight going on.
-# Passing: every step PASS. Both copies agree on who owns and controls the party (the "party=" digest) before the
+# Passing: every step PASS. Both copies agree on who owns and controls the party (the "party:" digest) before the
 #   drop and after the rejoin; the made-up summon "coop-test-wolf" of the client's character, and its own summon
 #   "coop-test-wolf-pup", are the client's on both copies (the host sees them as a joined player's), and again after
 #   the rejoin; the client's move order for its character runs after the rejoin. The summons are ids noted in the table only
@@ -13,7 +13,7 @@ H assign {mine} C
 wait 3
 H owners {mine}
 C owners {mine}
-expect-same party=
+expect-same party
 H owners-summon {mine} wolf
 C owners-summon {mine} wolf
 C owners-expect {mine} mine
@@ -26,7 +26,7 @@ wait 5
 expect-instep 45
 H owners {mine}
 C owners {mine}
-expect-same party=
+expect-same party
 C owners-summon {mine} wolf
 H owners-summon {mine} wolf
 C owners-expect {mine} mine
