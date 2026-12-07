@@ -62,6 +62,40 @@ Severity is my guess for 2-player sync damage; "Covered" is against the scenario
 | 23 | Camp and rest in the late game | All | Night encounters and guard Perception rolls; Puja's no-rest rule; rations and meal state unverified | Per-copy randomness | Yes, on the early save (`camp-*`, `rest-encounter`, `ch2-camp-rest`) | Re-run on a ch5/ch6 fixture |
 | 24 | Dungeon extras | Dungeon DLC | Elite fights give an 8-hour rest icon; hub rest once per level; skill-check pillars give a party buff; hub merchant and shared chest; meta-progression across runs (save or global profile unknown); minibosses on floor 10 and every 5th floor | Shop and relic loot rolls, a profile stored outside the save, killed bosses reappearing | No | Part of `dungeon-floor-seed` |
 
+## Gap-fill round (same day)
+
+Second pass over unread sub-pages; per-item detail with URLs is in `walkthrough-late-sources/gap-ch5-7.md` and
+`gap-dlc.md`. The web-fetch budget ran out partway, so it is incomplete. New or changed points:
+
+- **Gray Garrison is a Wrath of the Righteous place**, not Kingmaker; drop it. Tuskdale appears under chapter 2. [web]
+- **Irovetti** (row 8): after the second defeat the moral choice does not change the outcome; the chapter end adds an
+  Academy riot event and a Linzi quest update. Boss loot includes the Briar (secret ending item). [web]
+- **Chapter 7 curse** has exact tiers (spell-level caps change after Oleg's Trading Post, Varnhold, Flintrock and lift
+  after Irovetti's palace), so the countdown is a clock-driven rule on caster state. Ally arrival (Armag or Dugath,
+  Jamandi or Natala Surtova, Gasperre or Evindra) depends on earlier flags. What happens when the 15 days run out was
+  not found. [web]
+- **Lantern King** (row 10): four phases, five clones that share one name (a name-keyed lookup is unsafe), a Nyrissa
+  counter-offer, a "Champion in the Game of Words" buff, and options gated on alignment or a kingdom stat of 10. [web]
+- **Fextralife-only items:** Shrewish Gulch (a companion dies on a failed escape check) and the forced Jaethal kill
+  ("Chase my Shadow"): a failed check is a per-copy roll with a permanent result. [web]
+- **Secret ending** (row 18) has a hidden time limit on the barbarian quest. [web]
+- **Companion quests:** no per-quest expiry rule found; unfinished loyalty quests decide who dies in chapter 6. [web]
+- **Dungeon DLC** (row 1): guide says several runs from the same save give identical dungeons, so the seed likely comes
+  from the save, but the field is unknown and two live copies are untested. Boon offers depend on the seed and the
+  previous run. Hire about 3 to 4 party members. Patch notes (2.0.x) fixed chests respawning, secret rooms without
+  chests and walking through walls; a GOG report says 2.1.7 turned the Tenebrous Depths map black (that is the
+  version this mod targets, so check it first). Meta-progression storage still unknown. [web, medium]
+- **Varnhold's Lot** (row 22): an opening faction choice; skill-check branches (cyclops grave, Willas Gunderson); a
+  centaur text quest whose outcome carries into the Aekor Silverfire fight; the Lostlarn Keep portal puzzle, where
+  backtracking through a portal "often sends you to a new place" and a missed panel can soft-lock the run. This is a
+  new high row: **portal destination randomness** (suggested scenario `portal-puzzle`). [web, medium]
+- **Wildcards** (row 21): Kaessi's trigger depends on chapter progress and DLC ownership; companions are forced away
+  at the Sorrowflow entrance; the treant fight has four branches and starts at half HP if the elementals join; the
+  Disk of the Eclipse choice is irreversible and shifts alignment; Kalikke and Kanerah level separately. [web]
+
+Still not found: epilogue slides and new game plus, Irovetti's kingdom effects, Battle of Words rounds, DCs and the
+failure penalty, the curse timeout, floor modifiers in the dungeon. These need a real run or a reachable source.
+
 ## Gaps in the research
 
 - The ch5 Royal Palace page was truncated, so the chapter's end state is unverified. Irovetti's boss phases are second-hand.
