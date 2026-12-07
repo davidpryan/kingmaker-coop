@@ -19,6 +19,17 @@ Whole suite on the tree merged with main: 6128 ok, 3 failed (`tools/test-quiet.s
 #529.3, RejoinnoteTest "save was arriving" x2) fail the same way on origin/main alone in this container, so they are not
 from this change; they look like a timing assumption about the save transfer. Never run in the game.
 
+## 2026-12-07 — research: fourth pass over the handoff's unread pages (docs only)
+
+Worked through `docs/risks/RESEARCH-HANDOFF.md` section 4 and appended a "Fourth pass (2026-12-07)" section to each of
+`docs/risks/walkthrough-early.md`, `walkthrough-middle.md`, `walkthrough-late.md` and `wiki-systems.md` (new items,
+addenda to existing ones, each claim marked read/unread and verified/inferred). Pages read: 89 loads in one hour
+(GOG changelog pages 2 to 6, Gamer Guides chapter pages, ludo.guide, Fextralife stubs, 25 fandom wiki pages through the
+built-in browser). Failed: Fextralife Camping, Patch Notes body, Lantern King, Irovetti, Endings (404 or empty); Reddit
+(refused by the browser pane); Steam (content-preference wall); Owlcat forum (expired certificate). Repo checks:
+alignment is not part of the state check (walkthrough-middle item 10 still rests on a grep). Section 8 of the handoff
+file lists what is still unread. No code changed; nothing here has run in the game. Tests: whole suite (`tools/test-quiet.sh`, fake game) 5984 ok, 1 failed: the LoopbackTest timing check "a player's pause made during the loading pause is left in place afterwards"; no code changed here, so not from this change, and not re-run (the runner cannot select LoopbackTest's own checks). `docs/generated/codemap.md` was already out of date on main; left alone.
+
 ## 2026-12-07 — named network profiles and the network test tier
 
 Owner asked for simulated delay and packet loss in the standard suite before a first session with a friend over Steam.
@@ -332,7 +343,6 @@ Tests: new `EntitiesTest` (table rules; a host and three players over PartyHub: 
 by its player and accepted by the host, drop and rejoin keep every copy in agreement). Bot actions `owners`, `owners-summon`,
 `owners-expect` (`src/Game/GameBridge.Entities.cs`, **not compiled here**: no game dlls in the cloud) and scenario `owner-table` (never run
 in the game). Run line: `scenarios: owner-table`. Whole suite 5736 ok, 0 failed (cloud, offset 8000).
-
 
 ## 2026-12-07 - Flaky and slow scenario review (cloud, from runs A, B, C)
 
