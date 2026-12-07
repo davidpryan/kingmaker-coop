@@ -1,0 +1,52 @@
+# Scenario: kingdom-gameover - kingdom collapse is a game over decided by the host (risk entry 8 of the ch2 list: Troll
+#   Raids and Dark Epidemic overlap, stats too low). The host sets its stats and unrest very low, passes kingdom days
+#   with events unassigned, and player 2 must not reach the game-over screen or load a save of its own: "hostgameover"
+#   keeps a joined copy's game going, and the host's loss comes by the host's save. The scenario does not need the game
+#   to end: after the days it compares the copies and runs `C gameover-try` (a game-over action made in code on player
+#   2's copy must be refused). IT MAY END THE HOST'S GAME: test copies only.
+# features: kingdomhold, hostwindows, kingdom, hostgameover
+# Needs: any save outside combat, in an area in the normal mode, both copies joined. No fixture: the kingdom is made by
+#   `H kingdom-found` and `H kingdom-setup` (as kingdom-day.txt does; a kingdom that already exists makes kingdom-found
+#   answer, and the scenario goes on with it). IT CHANGES THE STORY STATE FOR GOOD: test copies only, after a backup
+#   save; the "always" lines go back with `H backup-load kingdomgameover`. Not part of "all". Never run in the game (written 2026-12-07 against the fake game). A SKIP
+#   ("cannot start in any claimed region", "no free appointed advisor") is the kingdom setup's limit, not a sync bug.
+#   New bot words (src/Game/GameBridge.BotKingdomRisk.cs): kingdom-stats (a one-word report, for expect-same stats /
+#   unrest / bp / day / seats / events / finished), kingdom-days <n>, kingdom-roll, kingdom-stat, kingdom-unrest.
+# Passing: every step PASS or SKIP; "C gameover-try" answers "ok: ... refused"; the client's kingdom-loads at most 1;
+#   expect-same stats, unrest, day agree (if the host's game ended, the host's save brings the client: expect-instep).
+H backup-save kingdomgameover
+wait 15
+H kingdom-found
+wait 30
+expect-instep 90
+H kingdom-setup
+wait 20
+expect-instep 90
+H kingdom-stats
+C kingdom-stats
+expect-same stats
+C kingdom-loads mark
+H kingdom-enter
+wait 5
+retry 60 C expect-host-activity kingdom
+H kingdom-event start any
+wait 2
+H kingdom-stat Loyalty 0
+H kingdom-stat Community 0
+H kingdom-unrest 4
+wait 2
+H kingdom-days 28
+wait 5
+H kingdom-stats
+C gameover-try
+always H kingdom-leave if-open
+wait 30
+expect-instep 90
+C kingdom-loads at-most 1
+H kingdom-stats
+C kingdom-stats
+expect-same stats
+expect-same unrest
+expect-same day
+always H backup-load kingdomgameover
+always wait 60
