@@ -353,7 +353,13 @@ namespace KingmakerCoop
         int _nextPlayerId = 1;
         bool _lobbyDirty;
         string _lastPartyKey = "";
-        float _lobbyTimer, _snapshotTimer;
+        float _lobbyTimer;
+        // Design docs/design/efficiency.md stage 1 (src/Cadence.cs): the snapshot step (heavy) and the belongings step
+        // (deferrable) share one planner, so in a short frame they no longer both run.
+        readonly Cadence _cadence = new Cadence();
+        Cadence.Lane _snapLane, _belongingsLane;
+        /// <summary>The planner of the session's periodic steps (tests and the frame-cost report read its counts).</summary>
+        public Cadence Cadence { get { return _cadence; } }
         bool _lastPaused;
         bool _hostPaused;   // client: the latest pause state heard from the host, applied on arriving in the game
         bool _wasInGame;
@@ -381,7 +387,7 @@ namespace KingmakerCoop
         const float InventoryResendInterval = 5f;
         const float LootGraceSeconds = 4f;
         const long MaxGoldPerReport = 1000000;
-        float _belongingsTimer, _sinceInventorySent;
+        float _sinceInventorySent;
         double _now;
         InventoryState _hostInventory;      // client: latest from host; host: last sent
         InventoryState _prevLocal;          // client: local totals after the last apply
@@ -856,10 +862,15 @@ namespace KingmakerCoop
             try { DecideTick(); } catch (Exception ex) { _game.Log("Co-op: host decisions step failed: " + ex.Message); }   // #433
             try { RecoverTick(); } catch (Exception ex) { _game.Log("Co-op: catch-up or ready-save step failed: " + ex.Message); }
             BothSwitchesTick();   // #394
-            _belongingsTimer += dt;
-            if (_belongingsTimer >= BelongingsInterval)
+            if (_snapLane == null)
             {
-                _belongingsTimer = 0;
+                _snapLane = _cadence.Add("snapshot", SnapshotInterval, heavy: true, gate: () => _connToPlayer.Count > 0 && _game.InGame);
+                _belongingsLane = _cadence.Add("belongings", BelongingsInterval, deferrable: true);
+            }
+            _snapLane.Active = Mode == SessionMode.Host;
+            _cadence.Frame(dt);
+            if (_cadence.Due(_belongingsLane))
+            {
                 long fcBelongings = Framecost.Begin();
                 try { SyncBelongingsTick(); }
                 catch (Exception ex) { _game.Log("Belongings sync failed: " + ex); }
@@ -904,16 +915,11 @@ namespace KingmakerCoop
                 if (_lobbyTimer >= LobbyInterval) { _lobbyTimer = 0; RefreshParty(); }
                 if (_lobbyDirty) BroadcastLobby();
 
-                _snapshotTimer += dt;
-                if (_snapshotTimer >= SnapshotInterval)
+                if (_cadence.Due(_snapLane) && _connToPlayer.Count > 0 && _game.InGame)   // the lane's gate asked the same at the frame's start
                 {
-                    _snapshotTimer = 0;
-                    if (_connToPlayer.Count > 0 && _game.InGame)
-                    {
-                        long fc = Framecost.Begin();
-                        SendSnapshots();   // #258: not to a player who is loading, elsewhere, behind, or getting a save
-                        Framecost.End(Framecost.Snapshot, fc);
-                    }
+                    long fc = Framecost.Begin();
+                    SendSnapshots();   // #258: not to a player who is loading, elsewhere, behind, or getting a save
+                    Framecost.End(Framecost.Snapshot, fc);
                 }
             }
             if (Mode == SessionMode.Offline || _net == null) return;
