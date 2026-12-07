@@ -3,6 +3,13 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — design stage 3, second part: the joined copy's frames are not copied to carry buff times
+
+`SnapdeltaClient.OnDelta` merges with `carry: false` (as the host's records since part 1); the applied frame's buff
+times are read with `Snapdelta.LeftAt` and `Session.AppliedGameHours` (game side: `MatchBuffs`, `Buffstacks`, not
+compiled here). Fake game (`ChurnTest`): joined copy 60 → 17 KB per snapshot; ceiling now 24 KB. SnapdeltaTest's
+buff-time comparisons read times as of the frame (exact within 1 ms). Tests: whole suite (offset 3000) 5923 ok, 0 failed.
+
 ## 2026-12-07 — #324 item 1, step S5 leftover: stacking buffs counted like the host's (switch "buffstacks")
 
 The players-architecture research found S5 (host-only buffs) mostly built already (buff lists with time left in snapshots, `buffends`,

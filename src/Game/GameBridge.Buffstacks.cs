@@ -55,7 +55,8 @@ namespace KingmakerCoop
                 {
                     if (kv.Value > 0)
                     {
-                        float left = s.Buffs.Where(b => b.Guid == kv.Key).Select(b => b.SecondsLeft).DefaultIfEmpty(-1f).Max();
+                        double frameHours = Session != null ? Session.AppliedGameHours : double.NaN;
+                        float left = s.Buffs.Where(b => b.Guid == kv.Key).Select(b => Snapdelta.LeftAt(s, b, frameHours)).DefaultIfEmpty(-1f).Max();
                         TimeSpan? duration = left < 0 ? (TimeSpan?)null : TimeSpan.FromSeconds(Math.Max(1f, left));
                         for (int i = 0; i < kv.Value; i++) { VholdBuffBypass = true; try { BuffparamsAdd(unit, mine[0].Blueprint, duration, s.UnitId); } finally { VholdBuffBypass = false; } _buffStackAdds++; }
                     }

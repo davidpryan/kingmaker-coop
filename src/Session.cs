@@ -1048,6 +1048,7 @@ namespace KingmakerCoop
             if (_latestSnapshot != null && _welcomed && _game.InGame && _latestSnapshot.Area == _game.AreaId)
             {
                 long fc = Framecost.Begin();
+                AppliedGameHours = _latestSnapshot.HasClock ? _latestSnapshot.HostGameHours : double.NaN;   // for Snapdelta.LeftAt
                 _game.ApplySnapshot(_latestSnapshot.Units);
                 Framecost.End(Framecost.Apply, fc);
                 _latestSnapshot = null;
@@ -5335,6 +5336,10 @@ namespace KingmakerCoop
         }
 
         /// <summary>Host: the snapshot to every player who can use it now; the game's snapshot is made only if someone gets it.</summary>
+        /// <summary>The host's game hours of the snapshot being applied (NaN: none): a joined copy's frame keeps each
+        /// unit's buff times as measured (UnitSnapshot.BuffHours), so ApplySnapshot reads them with Snapdelta.LeftAt.</summary>
+        public double AppliedGameHours { get; private set; }
+
         void SendSnapshots()
         {
             var net = Blackbox.Inner(_net);

@@ -258,3 +258,17 @@ After: host 37 KB per player per snapshot (-64%; 3 players: 336 → 105 KB per s
 small message 2.4 KB. At 4 snapshots a second that is about 230 MB less on a 15-minute soak's host with one joined
 player. The joined copy's remaining churn is the carried copy of each unit with timed buffs in the frame it applies;
 removing it needs the game side's buff matching to read `BuffHours` (next part, with a Mac build). Not run in the game.
+
+## 9. Stage 3 as built (second part: the joined copy's frames)
+
+The joined copy now keeps its rebuilt frames the way the host keeps its records (stage 3 part 1): `SnapdeltaClient`
+merges without carrying buff times, so an unchanged unit is no longer copied with new buff objects on every snapshot.
+What reads buff times of the applied frame reads them as of that frame: `Snapdelta.LeftAt(unit, buff, hours)` with
+`Session.AppliedGameHours` (set just before `ApplySnapshot`); the game side's two readers (`MatchBuffs`, which also
+feeds `buffends`, and `Buffstacks`) use it. Fake game: joined copy 60 → 17 KB per snapshot (about 150 MB less on a
+15-minute soak). The snapshot tests compare buff times as of the frame; their final "exact" comparison now allows
+1 ms on buff times (a direct carry instead of a chain of carries rounds differently). Game part (two lines) not
+compiled here.
+
+Left for later: the host's capture (`GameBridge.Snapshot`) still makes a new `UnitSnapshot` per unit per snapshot;
+reusing them needs care with what the motion and facing parts keep, and a Mac build to check.
