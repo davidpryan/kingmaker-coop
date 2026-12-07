@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-247 files, 78134 lines in `src/`.
+249 files, 78326 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -46,6 +46,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Encounterwire.cs` | 163 | `tests/EncounterwireTest.cs` |  | Thread "encounter" (issue #210): the game-free part. A random combat encounter on the world map rolls its enemies on the host into world-map data only the host has. |
 | `src/Facing.cs` | 170 | `tests/FacingTest.cs` | `src/Game/GameBridge.Facing.cs` | Thread "facing" (#324 item 5): which way a standing unit faces, from the host. Game-free; the game part is src/Game/GameBridge.Facing.cs. |
 | `src/Fieldtrip.cs` | 93 | `tests/FieldtripTest.cs` | `src/Game/GameBridge.Fieldtrip.cs` | Game-free rules for the test bot's field trips (#140): which area enter point a name given to "goto-area" means. The game part (GameBridge.Fieldtrip.cs) hands in the enter points as (enter point name, area name) pairs. |
+| `src/Fixture.cs` | 106 | `tests/FixtureTest.cs` |  | "Chapter fixtures" for the test bot: a fixture is a save of the test copy's own save folder named "Coop fixture &lt;tag&gt;" (tag = letters, digits and '-' only). The owner makes one by playing or with H fixture-save &lt;tag&gt; |
 | `src/Fizzle.cs` | 119 | `tests/FizzleTest.cs` | `src/Game/GameBridge.Fizzle.cs` | Thread "fizzle" (issue #324 item 3, switch "fizzlehost", opt-in, both copies), free of game types. |
 | `src/Flagsig.cs` | 119 | `tests/FlagsigTest.cs` | `src/Game/GameBridge.Flagsig.cs` | Thread "flagsig" (issue #20): a change signature over the game's story-flag dictionary (game-free half). The game keeps its unlocked story flags in one live Dictionary<BlueprintUnlockableFlag,int>. |
 | `src/Framecost.cs` | 549 | `tests/FramecostTest.cs` | `src/Game/GameBridge.Framecost.cs` | Thread "framecost" (issue #28): what the mod costs per frame, and what it sends (game-free). |
@@ -112,7 +113,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Storybox.cs` | 133 | `tests/StoryboxTest.cs` | `src/Game/GameBridge.Storybox.cs` | Issue #375, free of game types: story message boxes are answered by the host. Some story choices are a yes/no message box, not a conversation: the game actions ShowDialogBox (OnAccept / OnCancel), ShowMessageBox (OnClose) and, with kingdom... |
 | `src/Storyfix.cs` | 467 | `tests/StoryfixTest.cs` | `src/Game/GameBridge.Storyfix.cs` | Story keys the joined copy corrects in place from the host's detail, beyond chapter, flags, hours, kingdom and quests (GameBridge.Repair.cs): who is in the party (story.party), who is in the roster (story.roster) and character levels (story... |
 | `src/Tbhost.cs` | 93 | `tests/TbhostTest.cs` | `src/Game/GameBridge.Tbhost.cs` | Issue #379 (switch "tbhost", default on): the host's turn-based setting wins on a joined copy. Game-free rules. |
-| `src/TestBot.cs` | 1477 |  |  | Plays a scripted test through two running copies of the game, so nobody has to click through it. It does nothing unless the folder Mods/KingmakerCoop/autotest contains a file named enable.txt. |
+| `src/TestBot.cs` | 1484 |  |  | Plays a scripted test through two running copies of the game, so nobody has to click through it. It does nothing unless the folder Mods/KingmakerCoop/autotest contains a file named enable.txt. |
 | `src/Unitlist.cs` | 114 | `tests/UnitlistTest.cs` |  | "The host sends a list of unit ids" (game-free; #266 prone, and meant for #216 stealth too). The host passes the ids (host ids, as HostId(unit) gives them) of the units that have some state, with its area; |
 | `src/Visiblehold.cs` | 85 | `tests/VisibleholdTest.cs` |  | "Hold the visible effect until the host decides" (switch "visiblehold"), game-free part. |
 | `src/Weather.cs` | 103 | `tests/WeatherTest.cs` | `src/Game/GameBridge.Weather.cs` | Thread "weather" (issue #213), free of game types. The game rolls its weather on each copy from the shared random stream when the game clock passes a "next change" time, so after the first change the copies differ. |
@@ -141,6 +142,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Blocked.cs` | 127 |  |  | Part of GameBridge: the "blocked" part (issues #19 and #33). UMM 0.33.3's Harmony12 is a wrapper over Harmony 2.0.1: when one prefix returns false the original is skipped, but every other prefix and postfix on it still runs. |
 | `src/Game/GameBridge.BotCombat.cs` | 319 |  | 35, 55 | Part of GameBridge: the "botcombat" part (issue #354 section E). Test bot only; nothing here runs for players, sends a message of its own or installs a hook. Rules: src/Botcombat.cs (game-free, with the guids it uses). |
 | `src/Game/GameBridge.BotCrowd.cs` | 243 |  | 49 | Part of GameBridge: the "botcrowd" part, a crowd stress test for the test copies. Test bot only; nothing here runs for players, installs a hook or does a reflection lookup. |
+| `src/Game/GameBridge.BotFixture.cs` | 78 |  |  | Part of GameBridge: chapter fixtures for the test bot (rule and header in src/Fixture.cs, game-free and tested). Test bot only; nothing here runs for players, sends a message or installs a hook. |
 | `src/Game/GameBridge.BotKingdom.cs` | 474 |  | 51 | Part of GameBridge: the "botkingdom" part (issue #354 C). Test bot only: shortcuts that give the bare kingdom of `kingdom-found` what a played one has (advisors, a project, a claimed region, a building, a kingdom day), so the kingdom scenar... |
 | `src/Game/GameBridge.BotMap.cs` | 480 |  | 61, 76 | Part of GameBridge: the test bot's shortcuts to the world map and to a camp (#354 section B), so the world-map and camping scenarios run from the early save at the trading post. |
 | `src/Game/GameBridge.BotParty.cs` | 424 |  | 77 | Part of GameBridge: the "botparty" part (issue #354 section A: companions and party). Test bot only; nothing here runs for players, sends a game message of its own or installs a hook. |
@@ -267,7 +269,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Vendorprice.cs` | 253 |  | 52 | Part of GameBridge: the "vendorprice" part. Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Weather.cs` | 154 | `src/Weather.cs` | 30 | Part of GameBridge: the "weather" part (issue #213). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Whopaused.cs` | 36 |  |  | Part of GameBridge: the "whopaused" part (issue #35, the naming part). Game-facing code lives in src/Game/ and src/Main.cs. |
-| `src/Game/GameBridge.cs` | 4336 |  | 586, 1590, 2768, 4187 | The only file that talks to Pathfinder: Kingmaker's own code. If the mod fails to compile against your game version, the fixes belong here (see "API notes" in the README). |
+| `src/Game/GameBridge.cs` | 4337 |  | 586, 1590, 2768, 4188 | The only file that talks to Pathfinder: Kingmaker's own code. If the mod fails to compile against your game version, the fixes belong here (see "API notes" in the README). |
 
 ## Suites without a rule file of the same name
 
