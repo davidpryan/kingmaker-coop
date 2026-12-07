@@ -1,0 +1,62 @@
+# Scenario: dialog-check-twice - the same conversation with a skill check run twice in a row: a result the game
+#   remembers ("you won't have to make the check again", "attempted automatically") must be remembered on both copies,
+#   and a re-roll must be the host's. Risk item: walkthrough-middle.md 15 (auto-check-memory); walkthrough-early.md 2.
+# features: dlgdecide
+# Needs: any save where the party stands in an area in the normal mode, outside combat (a new game is enough). Like
+#   dialog-check-decide the host spawns a "check-talker" and is backed up first; NOT part of "all". None found: the spawn
+#   answers "skip: ..." with the names of the kind and the rest is SKIPped. If the first conversation ends before its
+#   check, "answer seek check" skips and later steps skip with "no conversation is open here".
+# Not run in the game (written 2026-12-07 against the fake game, same steps as dialog-check-decide).
+# Passing: every step PASS: the cue after the check is the same on both copies the first time AND the second time, and
+#   the second time's cue is also the same as the host's own cue the first time unless the game itself remembers a
+#   different branch (read the two "host '...'" lines: a difference between first and second time is the game's, a
+#   difference between host and client is a finding). The client's METRICS dialog.outofstep stays 0.
+H backup-save dlgchecktwice
+wait 15
+H feature dlgdecide on
+C feature dlgdecide on
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H spawn-first any check-talker near {mine} dist 5 neutral
+wait 4
+C ids-expect-same 1
+H need talker {hosts}
+H people
+H talk {hosts} now
+wait 4
+H answer seek check if-open
+wait 3
+H answer check if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H end-dialog
+wait 3
+H talk {hosts} now
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H answer seek check if-open
+wait 3
+H answer check if-open
+wait 4
+H dialog-state
+C dialog-state
+expect-same cue
+H end-dialog
+wait 3
+expect-instep 20
+H decisions dlgcheck
+C decisions dlgcheck
+always H assign {mine} {mine.owner}
+always H feature dlgdecide off
+always C feature dlgdecide off
+always H end-dialog
+always H close-trade
+always C close-trade
+always H cleanup
+always H backup-load dlgchecktwice
