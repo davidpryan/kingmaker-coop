@@ -3,6 +3,16 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — design stage 2: the state hash in two tiers (owner's OK)
+
+`src/Statetier.cs` (game-free) and `src/Game/GameBridge.StateHash.cs`: most rounds are quick (a few fields per item read
+directly, no JSON; units: blueprint, damage, dead, level, experience, in game, buffs; quests, flags, inventory, stash by
+content); only items whose quick sums differ go through the existing recheck, which serializes them. Every 4th round of a
+section (per area) and forced rounds are deep as before, without items over 1.5 M characters last time unless forced
+(host's list in `statehash.begin`). Fake benchmark: a 186-item area round's normalize-and-hash ~700 ms and ~570 MB
+allocated against 0.1 ms and 21 KB quick. **Game part not compiled here**: build on the Mac first. The switch's
+default is the other thread's (PR 564). Tests: whole suite (offset 3000) on main at 7861236 + this change: 5746 ok, 0 failed.
+
 ## 2026-12-07 - #530: session test for "arrival swallowed while not let in" (candidate 1 of #68)
 - Added `tests/ArrivalgapTest.cs`: client in a loading screen, host's Welcome delayed 3 s by a LagTransport, client comes
   into the game before the Welcome. Result: it passes. The host's hand-over clears, so candidate 1 is not a bug in the
