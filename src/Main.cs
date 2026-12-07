@@ -509,6 +509,12 @@ namespace KingmakerCoop
             Hook(harmony, "story game-over action (a joined copy's game would end on its own)", typeof(Kingmaker.Designers.EventConditionActionSystem.Actions.GameOver), "RunAction", new Type[0], "GameOverActionPrefix");
         }
 
+        /// <summary>Gap 2 (switch "partywipe"), checked in 2.1.7b: GameOverController.Tick() (the game's party-defeated check; Kingmaker.Controllers.Combat). Nothing else hooks it.</summary>
+        static void InstallPartywipeHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "game over (a client's own game would end on its own)", typeof(Kingmaker.Controllers.Combat.GameOverController), "Tick", new Type[0], "GameOverPrefix");
+        }
+
         /// <summary>
         /// Issue #375 (switch "storybox", opt-in; the kingdom box's rule is on with ClientWaitsForHostRolls), checked in
         /// 2.1.7b: ShowDialogBox.RunAction(), ShowMessageBox.RunAction(), EnterKingdomArea.RunAction() (public overrides,
@@ -653,9 +659,17 @@ namespace KingmakerCoop
                 new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer), typeof(UnitEntityData) }, "NothingPrefix", false, "DialogAnsweredPostfix");
         }
 
+        static string NetProfileNames()
+        {
+            var names = "";
+            foreach (var p in NetProfile.All) names += (names.Length == 0 ? "" : ", ") + p.Name;
+            return names;
+        }
+
         /// <summary>
         /// For tests: Mods/KingmakerCoop/autotest/lag.txt holding "latency_ms jitter_ms loss_percent" (for example
-        /// "150 50 5") puts a simulated slow network under every session this copy starts. Read at each start.
+        /// "150 50 5"), or a profile name ("good-wifi", "bad-link": NetProfile.All), puts a simulated slow network under every
+        /// session this copy starts. Read at each start.
         /// </summary>
         static ITransport LagFromFile(ITransport transport)
         {
@@ -664,7 +678,7 @@ namespace KingmakerCoop
             double latency, jitter, loss, upload, packet;
             if (!LagTransport.TryParseSettings(System.IO.File.ReadAllText(file), out latency, out jitter, out loss, out upload, out packet))
             {
-                _bridge.Log("Co-op: autotest/lag.txt should read 'latency_ms jitter_ms loss_percent [upload_KB_per_s [packet_bytes]]' (e.g. 150 50 5 1024); no simulated lag");
+                _bridge.Log("Co-op: autotest/lag.txt should read 'latency_ms jitter_ms loss_percent [upload_KB_per_s [packet_bytes]]' (e.g. 150 50 5 1024) or a profile name (" + NetProfileNames() + "); no simulated lag");
                 return transport;
             }
             // #29: loss is per 1200-byte packet (Steam's size) unless a fifth number says otherwise (0 = per whole message).
@@ -820,6 +834,7 @@ namespace KingmakerCoop
             Safely("InstallAttackrollHooks", () => InstallAttackrollHooks(harmony));
             Safely("InstallRoundsaveHooks", () => InstallRoundsaveHooks(harmony));
             Safely("InstallQuestclockHooks", () => InstallQuestclockHooks(harmony));
+            Safely("InstallPartywipeHooks", () => InstallPartywipeHooks(harmony));
             Safely("InstallStoryboxHooks", () => InstallStoryboxHooks(harmony));
             Safely("InstallStopholdHooks", () => InstallStopholdHooks(harmony));
             Safely("InstallRewardHooks", () => InstallRewardHooks(harmony));   // thread "reward" (switch "rewardhost")
@@ -879,7 +894,6 @@ namespace KingmakerCoop
             GameBridge.OutcomeHealHooked = Hook(harmony, "healing (clients will apply their own healing)", typeof(RuleHealDamage), "OnTrigger", new[] { typeof(RulebookEventContext) }, "OutcomePrefix");
             var dialogs = typeof(Kingmaker.Controllers.Dialog.DialogController);
             Hook(harmony, "conversation start (conversations will not be shared)", dialogs, "StartDialog", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintDialog), typeof(UnitEntityData), typeof(UnitEntityData), typeof(Kingmaker.View.MapObjects.MapObjectView), typeof(Kingmaker.Localization.LocalizedString) }, "DialogStartPrefix");
-            Hook(harmony, "game over (a client's own game would end on its own)", typeof(Kingmaker.Controllers.Combat.GameOverController), "Tick", new Type[0], "GameOverPrefix");
             Hook(harmony, "conversation begins", dialogs, "StartScheduledDialogImmediately", new Type[0], "NothingPrefix", false, "DialogBeganPostfix");
             Hook(harmony, "conversation answers (conversations will not be shared)", dialogs, "SelectAnswer", new[] { typeof(Kingmaker.DialogSystem.Blueprints.BlueprintAnswer), typeof(UnitEntityData) }, "DialogAnswerPrefix");
             Hook(harmony, "conversation end", dialogs, "StopDialog", new Type[0], "DialogStopPrefix");
