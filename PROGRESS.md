@@ -3,6 +3,18 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — design for a lighter mod (docs/design/efficiency.md) and its stage 1: one planner for periodic steps
+
+Read run C (branch `runs/runC`) against the code: the multi-second frames are the collector (heap growth 2.55 GB host /
+2.21 GB client in the 15-minute soak, 4x run B), `statehash` is most of the average (4-17 ms/frame, ~9 MB of JSON per
+area round), saves make the worst frames around loads. The page ranks eight architecture changes (statehash in two
+tiers, an allocation pass, one planner, shared unit/party views, saves on a worker, message records, a diagnostics
+profile, snapshots by baseline) and stages them with targets for the next soaks. Micro-fixes stay in speed.md (other thread).
+Stage 1 built: `src/Cadence.cs` (game-free) plans the host's snapshot step (heavy) and the belongings step (deferrable)
+in `Session.Update`; a deferrable step waits one short frame instead of sharing it, run counts unchanged.
+Fake benchmark (`CadenceTest`): frames holding both steps 351 -> 0 in 15 min at 8 fps, worst of the two 8.9 -> 5.4 ms.
+Not run in the game. Tests: whole suite (offset 3000) 5700 ok, 0 failed.
+
 ## 2026-12-07 — three small sync holes: item enchantments (#546), journal redraw (#547), companion influence report (#548)
 
 Each its own commit, rule in a game-free file with tests, thin game part, opt-in switch, scenario. **None of it ran in the game, and the
