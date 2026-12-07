@@ -3,6 +3,15 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — combat dice (wiki-systems risk M): bot actions `buff-add`, `buffs` and scenario `poison-stack`
+
+New part `src/Game/GameBridge.Botdice.cs` (test bot only, no hook, no switch): `buff-add <member> <buff> [times n]` (host) and
+`buffs <member> [name part]` (either copy). Scenario `tests/scenarios/poison-stack.txt` gives the host's character two poison
+doses and a disease, then compares the buff lists with `expect-same` and ability damage, then rests. Built with
+`tools/build-mcs.sh` against the game libraries: compiles, `coretypes: ok`. NOT run in the game: the buff names are guesses
+and Mono-only tests do not exercise these actions. Not done: Raise Dead after a death effect, initiative (`tb-join` covers
+join). The branch also carries PR 613's docs. Tests: see the commit message.
+
 ## 2026-12-07 — research: fourth pass over the handoff's unread pages (docs only)
 
 Worked through `docs/risks/RESEARCH-HANDOFF.md` section 4 and appended a "Fourth pass (2026-12-07)" section to each of
