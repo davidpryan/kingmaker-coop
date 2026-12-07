@@ -33,13 +33,17 @@ namespace KingmakerCoop
             return v != null && v.ToString() == "Stack";
         }
 
+        // Named, not lambdas: mcs would cache a Func<Buff, ...> in a class-level field (tools/coretypes).
+        static bool BuffstacksCounted(Buff b) { return b != null && b.Blueprint != null && !SkipBuff(b.Blueprint); }
+        static string BuffstacksGuid(Buff b) { return b.Blueprint.AssetGuid; }
+
         void BuffstacksMatch(UnitEntityData unit, UnitSnapshot s, HashSet<string> stillPending)
         {
             if (!FeatureSwitches.On(FeatureSwitches.BuffStacks)) return;
             if (!_stackingLooked) { BuffStacks(null); if (_stackingField == null) Once("buffstacks-field", "Co-op: stacking buffs: BlueprintBuff has no field 'Stacking' here; counts are not matched (#324)"); }
             if (_stackingField == null) return;
-            List<Buff> local = unit.Descriptor.Buffs.Enumerable.Where(b => b != null && b.Blueprint != null && !SkipBuff(b.Blueprint)).ToList();
-            Dictionary<string, int> plan = Buffstacks.Plan(s.Buffs.Select(b => b.Guid), local.Select(b => b.Blueprint.AssetGuid));
+            List<Buff> local = unit.Descriptor.Buffs.Enumerable.Where(new Func<Buff, bool>(BuffstacksCounted)).ToList();
+            Dictionary<string, int> plan = Buffstacks.Plan(s.Buffs.Select(b => b.Guid), local.Select(new Func<Buff, string>(BuffstacksGuid)));
             foreach (KeyValuePair<string, int> kv in plan)
             {
                 List<Buff> mine = local.Where(b => b.Blueprint.AssetGuid == kv.Key).ToList();
