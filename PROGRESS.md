@@ -3,12 +3,11 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
-<<<<<<< HEAD
 ## 2026-12-07 — triage: ranked fix queue of the open issues
 
 Documentation only (`docs/triage/fix-queue-2026-12-07.md`): ranks the 38 open issues against runs A, B and C. Code work now: #310, #530 only; #397, #351, #17 turned out
 to be built on main already (game runs only), #495 goes to the scenario thread. No code changed, so no suite run.
-=======
+
 ## 2026-12-07 — design stage 3, first part: the session's own memory churn (snapshots, encode, per-frame lists)
 
 `tests/ChurnTest.cs` (new): allocations of the snapshot path in the fake game, with ceilings. Host 102 → 37 KB per player
@@ -29,7 +28,6 @@ message every change and every 10 s. `Session.PutRecords` / `RecordsOf` let any 
 Switch `recstream` (both, must match; off: S2's whole-table message). `rec.d` and `rec.ack` count as periodic for the session recorder.
 Tests: `RecordstreamTest` (deltas, lost messages, removals, SetType, sharing between players, missing base, drop, old base), `EntitiesTest` runs
 the S2 checks over records and over the whole message. Whole suite 5906 ok, 0 failed (cloud). Never run in the game.
->>>>>>> origin/main
 
 ## 2026-12-07 — entity table step S3: one host check for every request about a character (switch "verbgate")
 
