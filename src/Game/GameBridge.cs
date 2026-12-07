@@ -2885,6 +2885,7 @@ namespace KingmakerCoop
             { string pit = PitBotAction(w, session); if (pit != null) return pit; }   // thread "pit" (#262)
             { string dlcimport = DlcimportBotAction(w, session); if (dlcimport != null) return dlcimport; }   // issue #374
             { string buffparams = BuffparamsBotAction(w, session); if (buffparams != null) return buffparams; }   // #366
+            { string botswitches = BotswitchesAction(w, session); if (botswitches != null) return botswitches; }   // run C gaps list: stop/hold, wear-same, dlc-item-add, healthtrig-hit
             { string healthtrig = HealthtrigBotAction(w, session); if (healthtrig != null) return healthtrig; }   // #386
             { string hostlist = HostlistBotAction(w, session); if (hostlist != null) return hostlist; }   // thread "hostlist" (#388)
             { string scriptroll = ScriptBotAction(w, session); if (scriptroll != null) return scriptroll; }   // thread "scriptroll" (#376)

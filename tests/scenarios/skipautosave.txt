@@ -1,0 +1,12 @@
+# Scenario: skipautosave (#373, opt-in switch "skipautosave", joined copy) - the game's own autosave is skipped on a joined copy.
+# features: skipautosave
+# Needs: any save in an area, out of combat; both copies joined; the game's autosave option on (else "game-save auto" skips).
+# Passing: every step PASS. "game-save auto" on the joined copy starts the game's own autosave (what the MakeAutoSave action
+#   calls); the mod's prefix on Game.SaveGame skips it ("autosave-skipped 1"); the state check still matches. With the switch
+#   off the same call is not skipped (the count stays 0) and the copy is out of the game for the length of the save.
+C feature skipautosave on
+C autosave-skipped mark
+C game-save auto 1
+retry 20 C autosave-skipped 1
+expect-instep 30
+always C feature skipautosave on

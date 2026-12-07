@@ -1,0 +1,19 @@
+# Scenario: healthtrig (#386, switch "healthtrig", joined copy) - a health trigger that ran on the host runs on the joined copy too.
+# features: healthtrig
+# Needs: a save in an area that has a unit with a health trigger (UnitHealthTrigger or EvaluatedUnitHealthTrigger: a boss
+#   with phases, a scripted fight); without one "healthtrig-hit" answers "skip:" and the rest is skipped. Both copies
+#   joined and the host not in a fight it would lose by hurting the unit.
+# Passing: every step PASS. "healthtrig-hit half" (host) deals the game's own RuleDealDamage to the first such unit,
+#   half of its hit points; the trigger's action list runs on the host (healthtrig-state sent 1) and the joined copy
+#   receives the firing and runs the same list once (received 1, ran 1; "not found" means this copy has no such
+#   trigger listening: another area or a different unit). Read the last firing in the result file ("last: ...").
+#   The damage stays (the unit is not healed: use a save you can load again).
+H feature healthtrig on
+C feature healthtrig on
+H healthtrig-hit half
+wait 3
+retry 15 H healthtrig-state sent 1
+retry 15 C healthtrig-state received 1
+retry 15 C healthtrig-state ran 1
+expect-instep 30
+always C feature healthtrig on
