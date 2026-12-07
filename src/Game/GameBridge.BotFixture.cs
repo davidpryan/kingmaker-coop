@@ -1,0 +1,78 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Kingmaker;
+using Kingmaker.EntitySystem.Persistence;
+using Kingmaker.Utility;
+
+namespace KingmakerCoop
+{
+    // Part of GameBridge: chapter fixtures for the test bot (rule and header in src/Fixture.cs, game-free and tested).
+    // Test bot only; nothing here runs for players, sends a message or installs a hook.
+    //
+    // Bot actions (a scenario's "# fixture: <tag> [chapter N]" header makes the first three lines of a scenario):
+    //   fixture-save <tag>      host: writes the save "Coop fixture <tag>" of the state now (same call as backup-save);
+    //                           this is how a fixture is made on a test copy, after playing or scripting to the point
+    //   fixture-load <tag>      host: loads the newest save of that tag from this copy's save folder; "skip:" when the
+    //                           copy has none (the scenario is skipped with that reason); the other players follow with
+    //                           the host's next co-op save, as after backup-load
+    //   fixture-list            any copy: the fixtures in this copy's save folder (tag and date), for the run's coverage line
+    //   fixture-chapter <n>     any copy: "ok" when Player.Chapter is n (use "retry": the load takes 10-40 s)
+    //
+    // Game members used: exactly those of backup-save / backup-load (SaveManager.CreateNewSave, Game.SaveGame,
+    // LoadSave) and Player.Chapter (read in the fingerprint, story.chapter). Nothing here has run in the game.
+    public partial class GameBridge
+    {
+        string _fixtureWriting;
+
+        string BotFixtureAction(string[] w, Session session)
+        {
+            if (w[0] == "fixture-save") return BotFixtureSave(w, session);
+            if (w[0] == "fixture-load") return BotFixtureLoad(w, session);
+            if (w[0] == "fixture-chapter") return BotFixtureChapter(w);
+            if (w[0] == "fixture-list") return BotFixtureList();
+            return null;
+        }
+
+        string BotFixtureSave(string[] w, Session session)
+        {
+            if (w.Length != 2 || !Fixture.TagOk(w[1])) return "fail: fixture-save <tag>   (letters, digits and '-', up to " + Fixture.MaxTag + ")";
+            if (session.Mode != SessionMode.Host) return "fail: only the host makes the fixture (its game is the one the others load)";
+            if (!QuietMoment) return "fail: the game cannot be saved now (combat, a conversation, a cutscene or a load)";
+            if (_saving || _fixtureWriting != null || _botgiveBackupWriting != null || Game.Instance.SaveManager.CommitInProgress) return "fail: a save is being written; try again in a few seconds";
+            SaveInfo save = Game.Instance.SaveManager.CreateNewSave(Fixture.SaveName(w[1]));
+            _fixtureWriting = w[1];
+            try { Game.Instance.SaveGame(save, () => { _fixtureWriting = null; Log("Co-op: test bot: fixture save '" + Fixture.SaveName(w[1]) + "' written"); }); }
+            catch (Exception ex) { _fixtureWriting = null; return "fail: the game could not save: " + ex.Message; }
+            return "ok: writing the save '" + Fixture.SaveName(w[1]) + "' at chapter " + Game.Instance.Player.Chapter + " (keep it in this test copy's save folder; never commit it)";
+        }
+
+        string BotFixtureLoad(string[] w, Session session)
+        {
+            if (w.Length != 2 || !Fixture.TagOk(w[1])) return "fail: fixture-load <tag>";
+            if (session.Mode != SessionMode.Host) return "fail: only the host loads the fixture (the others follow with its next co-op save)";
+            if (LoadingProcess.Instance.IsLoadingInProcess || _fixtureWriting != null) return "fail: still loading or saving";
+            var dir = new DirectoryInfo(SaveFolder);
+            var files = dir.Exists ? dir.GetFiles("*.zks").Select(f => new KeyValuePair<string, DateTime>(f.Name, f.LastWriteTimeUtc)).ToList() : new List<KeyValuePair<string, DateTime>>();
+            string name = Fixture.Newest(files, w[1]);
+            if (name == null) return "skip: no save named '" + Fixture.SaveName(w[1]) + "' in this copy's save folder (make one with `H fixture-save " + w[1] + "` at that point of a test copy's game)";
+            return LoadSave(Path.Combine(SaveFolder, name)) ? "ok: loading the fixture " + name + "; the other players get the host's next co-op save" : "fail: could not load " + name;
+        }
+
+        string BotFixtureList()
+        {
+            var dir = new DirectoryInfo(SaveFolder);
+            var files = dir.Exists ? dir.GetFiles("*.zks").Select(f => new KeyValuePair<string, DateTime>(f.Name, f.LastWriteTimeUtc)).ToList() : new List<KeyValuePair<string, DateTime>>();
+            return Fixture.ListAnswer(files);
+        }
+
+        string BotFixtureChapter(string[] w)
+        {
+            int wanted;
+            if (w.Length != 2 || !int.TryParse(w[1], out wanted)) return "fail: fixture-chapter <n>";
+            if (LoadingProcess.Instance.IsLoadingInProcess) return "fail: still loading";
+            return Fixture.ChapterAnswer(wanted, Convert.ToInt32(Game.Instance.Player.Chapter));
+        }
+    }
+}
