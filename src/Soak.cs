@@ -686,6 +686,20 @@ namespace KingmakerCoop
             return den <= 0 ? 0 : num / den * 3600;
         }
 
+        /// <summary>Median of the slopes between every pair of points (per hour): a few readings taken at a bad moment
+        /// do not move it. 0 with fewer than 3 points.</summary>
+        public static double TheilSenPerHour(IList<double> t, IList<double> v)
+        {
+            int n = Math.Min(t.Count, v.Count);
+            if (n < 3) return 0;
+            var slopes = new List<double>();
+            for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++) if (t[j] > t[i]) slopes.Add((v[j] - v[i]) / (t[j] - t[i]));
+            if (slopes.Count == 0) return 0;
+            slopes.Sort();
+            int m = slopes.Count;
+            return (m % 2 == 1 ? slopes[m / 2] : (slopes[m / 2 - 1] + slopes[m / 2]) / 2) * 3600;
+        }
+
         /// <summary>The simulated network a sample was taken under ("300 ms/10 %"), "" without one.</summary>
         static string LagOf(Sample x)
         {
@@ -849,13 +863,26 @@ namespace KingmakerCoop
                 outp.Add("SOAK " + side + " rtt_ms max=" + F(rttUsed.Count > 0 ? rttUsed.Max() : 0, "0") + " avg=" + F(rttUsed.Count > 0 ? rttUsed.Average() : 0, "0"));
 
                 bool hasFloor = s.Any(x => x.V.ContainsKey("mem.gc_floor_mb"));
-                foreach (string mem in new[] { "mem.gc_mb", "mem.gc_floor_mb", "mem.mono_mb", "mem.unity_mb" })
+                bool hasLive = s.Any(x => x.V.ContainsKey("mem.live_mb"));
+                foreach (string mem in new[] { "mem.gc_mb", "mem.gc_floor_mb", "mem.live_mb", "mem.mono_mb", "mem.unity_mb" })
                 {
                     List<double> mt, mv = Levels(s, mem, out mt);
                     if (mv.Count == 0 || mv.All(v => v <= 0)) continue;
                     double first = AvgOfTail(mv, true), lastV = AvgOfTail(mv, false), slope = SlopePerHour(mt, mv);
                     double span = mt.Count > 1 ? (mt[mt.Count - 1] - mt[0]) / 60.0 : 0;
                     string head = "SOAK " + side + " " + mem + " first=" + F(first, "0") + " last=" + F(lastV, "0") + " max=" + F(mv.Max(), "0");
+                    if (mem == "mem.live_mb")
+                    {
+                        // The heap one second after a collection: what the game and the mod keep alive. The slope is the
+                        // median of pairwise slopes, and the flag compares the lowest tenth of the run's start and end.
+                        double lslope = TheilSenPerHour(mt, mv);
+                        if (span < FloorMinutes) { outp.Add(head + " too short to tell (" + F(span, "0.#") + " min of samples)"); continue; }
+                                                double lowFirst = mv.Take(Math.Max(1, mv.Count / 4)).Min(), lowLast = mv.Skip(mv.Count - Math.Max(1, mv.Count / 4)).Min();
+                        outp.Add(head + " slope_per_hour=" + F(lslope, "0.#") + " (median of pairwise slopes; lowest of first quarter " + F(lowFirst, "0") + ", of last quarter " + F(lowLast, "0") + ")");
+                        if (lowLast - lowFirst > Math.Max(50, 0.15 * lowFirst)) flags.Add(side + ": the live heap (after a collection) grew " + F(lowFirst, "0") + " -> " + F(lowLast, "0") + " MB (" + F(lslope, "0") + " MB/hour)");
+                        continue;
+                    }
+                    if (mem == "mem.gc_floor_mb" && hasLive) { outp.Add(head + " (lowest reading of each minute; a collection may not fall in a minute, so growth is judged on mem.live_mb)"); continue; }
                     if (mem == "mem.gc_floor_mb")
                     {
                         // #156: the lowest heap reading of each minute (read every second). A collector's saw-tooth
@@ -865,7 +892,7 @@ namespace KingmakerCoop
                         if (lastV - first > Math.Max(50, 0.15 * first)) flags.Add(side + ": the heap's floor grew " + F(first, "0") + " -> " + F(lastV, "0") + " MB (" + F(slope, "0") + " MB/hour; lowest reading of each minute)");
                         continue;
                     }
-                    if (mem == "mem.gc_mb" && hasFloor) { outp.Add(head + " (one reading a minute, saw-tooth: growth is judged on mem.gc_floor_mb)"); continue; }
+                    if (mem == "mem.gc_mb" && hasFloor) { outp.Add(head + " (one reading a minute, saw-tooth: growth is judged on " + (hasLive ? "mem.live_mb" : "mem.gc_floor_mb") + ")"); continue; }
                     outp.Add(head + " slope_per_hour=" + F(slope, "0.#"));
                     if (span >= 30 && lastV - first > Math.Max(100, 0.25 * first)) flags.Add(side + ": " + mem + " grew " + F(first, "0") + " -> " + F(lastV, "0") + " MB (" + F(slope, "0") + " MB/hour)");
                 }
@@ -961,9 +988,19 @@ namespace KingmakerCoop
             _soakHeapTimer = 0;
             double mb = (SoakHeap != null ? SoakHeap() : GC.GetTotalMemory(false)) / 1048576.0;
             if (_soakHeapFloor < 0 || mb < _soakHeapFloor) _soakHeapFloor = mb;
+            // The minute's lowest reading is only near the live set if a collection fell in that minute (the joined
+            // copy's run D had a floor that swung 555..1055 MB). A reading taken the second after a collection is.
+            int collections = SoakCollections != null ? SoakCollections() : GC.CollectionCount(0);
+            if (_soakCollectionsSeen >= 0 && collections != _soakCollectionsSeen) _soakLive = mb;
+            _soakCollectionsSeen = collections;
         }
         float _soakHeapTimer;
         double _soakHeapFloor = -1;
+        /// <summary>The heap one second after the latest collection seen (MB), -1 before the first; carried from minute to minute.</summary>
+        double _soakLive = -1;
+        int _soakCollectionsSeen = -1;
+        /// <summary>Tests: the collection count (null: GC.CollectionCount(0)).</summary>
+        public static Func<int> SoakCollections;
         /// <summary>Seconds between heap readings for the floor (tests make it shorter).</summary>
         public static float SoakHeapSeconds = 1f;
         /// <summary>Tests: the managed heap in bytes (null: GC.GetTotalMemory(false)).</summary>
@@ -1158,7 +1195,7 @@ namespace KingmakerCoop
             _soakTripsAt = Guard.Book.TripsTotal;
             SoakLog.Start(); _soakBegun = true;
             _soakFrames.TakeInto(new Dictionary<string, double>());   // forget the frames before the start
-            Framecost.TakeMinute(new Dictionary<string, double>()); _soakHeapFloor = -1; _soakHeapTimer = 0;
+            Framecost.TakeMinute(new Dictionary<string, double>()); _soakHeapFloor = -1; _soakHeapTimer = 0; _soakLive = -1; _soakCollectionsSeen = -1;
             Say("soak " + _runId + " under way: " + _soakPlan.Describe());
         }
 
@@ -1170,6 +1207,7 @@ namespace KingmakerCoop
             d["mem.gc_mb"] = Math.Round(heapNow, 1);
             d["mem.gc_floor_mb"] = Math.Round(_soakHeapFloor >= 0 && _soakHeapFloor < heapNow ? _soakHeapFloor : heapNow, 1);
             _soakHeapFloor = -1;
+            if (_soakLive >= 0) d["mem.live_mb"] = Math.Round(_soakLive, 1);
             // #156: the mod's own cost (frame-cost meter), collections, traffic, recording, log lines, table sizes.
             try
             {

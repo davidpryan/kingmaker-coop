@@ -78,6 +78,12 @@ Since #156 each copy also reports (all from the mod's frame-cost meter and the r
 the game yet): `mem.gc_floor_mb`, the lowest of the heap readings taken every second in a minute: the collector's
 saw-tooth leaves it flat, a leak lifts it, so the slope and the growth flag for the managed heap use it (from 10
 minutes of samples on; shorter soaks say "too short to tell"; flag: floor up more than 15 % and 50 MB);
+`mem.live_mb` (run D finding, 2026-12-07): the floor was not enough, because a minute with no collection has no reading near
+the live set (the joined copy's floor swung 555..1055 MB and its 60 MB/hour slope was the endpoints' luck; the lowest
+reading of each 15 minutes rose only about 25 MB/hour, the host's none). `mem.live_mb` is the heap one second after the
+latest collection, carried from minute to minute. When it is present the report judges growth on it: the median of
+pairwise slopes, and a flag when the lowest reading of the last quarter is more than 15 % and 50 MB above the first
+quarter's. The floor stays in the file and the report, unflagged;
 `mod_ms`, the mod's own cost per frame with the worst frame **in play** (its largest part, and whether the collector
 ran while the mod did) apart from the worst frame around loads (a loading screen now or in the last 3 s, or no game);
 `collections` (the runtime's count, total and per minute first/last); `alloc_kb` (heap growth while the mod ran, in
