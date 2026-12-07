@@ -292,6 +292,15 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
 - Guessed, not seen: everything merged in batches 8 to 10 (spell preparation applied on the host, castfix, weather,
   ability damage, death's door, game over, one-sided units, map key, camp notices and ambush units, map travel
   shown, map encounter follow, held item use, screen-line queue, enternow).
+- Gap 2, party wipe (2026-12-07, code only, not run): a welcomed joined copy's own party-defeated check
+  (`GameOverController.Tick`, prefix) is now behind the switch "partywipe" (on by default; off = the game's check runs
+  there as before the hook). Rule in `src/Partywipe.cs`: wait for the host while the host plays on, follow the host
+  (the "showgameover" screen) once the host is on a game-over screen; a line (at most every 30 s) when every character
+  here is down. The revive of a character dead here and alive for the host (`ApplySnapshot`) is decided by
+  `Partywipe.ReviveGate` / `ReviveOutcome` (the throw path of the game's Resurrect: state set directly, then give up).
+  Guessed: that "all down" is `IsDead` on every `Player.Party` unit; that the host's game-over screen reaches the copy
+  through `Session.HostActivity` in a real wipe (scenario `party-wipe` never ran); what the game does on the host
+  between the wipe and its screen. Seen: only the earlier all-down revive throw (see the revive comment).
 - Unknown: whether real summons hang on a paused joined copy the way the bot's spawn did; whether `onesided` and
   `mapcheck` give false alarms in real play; whether weather written on the joined copy eases cleanly.
 
