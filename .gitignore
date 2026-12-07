@@ -12,3 +12,5 @@ tools/replay/replay.exe
 t.txt
 t2.txt
 *.stub.dll
+# Generated maps: made by tools/gen-docs.py, not committed (parallel PRs conflicted in them)
+docs/generated/

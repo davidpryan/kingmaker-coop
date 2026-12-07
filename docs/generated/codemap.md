@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-269 files, 82005 lines in `src/`.
+271 files, 82209 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -24,6 +24,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Botcombat.cs` | 102 | `tests/BotcombatTest.cs` | `src/Game/GameBridge.BotCombat.cs` | Game-free rules of the test bot's "botcombat" part (issue #354 section E; the game part is src/Game/GameBridge.BotCombat.cs): the scenarios for the opt-in host decisions (prone, confusion, pits, mirror images, stealth) bring their own enemy... |
 | `src/Botmap.cs` | 126 | `tests/BotmapTest.cs` | `src/Game/GameBridge.BotMap.cs` | Game-free rules for the test bot's world-map and camping shortcuts (#354 section B): from the early save the bot leaves the area for the world map, opens a road to a location when none is known, picks an area where camping is allowed, and s... |
 | `src/Botpick.cs` | 122 | `tests/BotpickTest.cs` | `src/Game/GameBridge.Botpick.cs` | Game-free rule of the test bot's "spawn-first" action: which blueprint, out of a list of names the game part hands in (already filtered, e.g. to merchants), a script's list of alternatives means. |
+| `src/Botrest.cs` | 66 | `tests/BotrestTest.cs` | `src/Game/GameBridge.Botrest.cs` | Bot part "botrest" (risk list: camp, rest, time, weather, fatigue, encumbrance). Game-free: the words of the "rest-state" answer, so that "expect-same <word>" can compare the host's and the joined copy's camp, clock, weather, meal buffs, we... |
 | `src/Botsteam.cs` | 615 |  |  | Hosts a lobby through the mod's own Steam path (friends-only, or public with the host asked before each joiner, #278). |
 | `src/Botswitches.cs` | 72 | `tests/BotswitchesTest.cs` | `src/Game/GameBridge.Botswitches.cs` | Game-free test-bot actions that reach switches no scenario could reach before (run C gaps list; the game-typed ones are in src/Game/GameBridge.Botswitches.cs). Either copy, in or out of a game. Null for any other action. |
 | `src/Buffends.cs` | 78 | `tests/BuffendsTest.cs` | `src/Game/GameBridge.Buffends.cs` | Issue #324 item 1 (switch "buffends", opt-in, joined copy only): a buff that both the host and this copy have ends when the host's ends (game-free half). MatchBuffs matches buffs by blueprint only. |
@@ -167,6 +168,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Botgive.cs` | 397 |  | 59 | Part of GameBridge: the "botgive" part (issues #144 and #145, and trap finding for the field trips). Test bot only; nothing here runs for players, sends a message or installs a hook. |
 | `src/Game/GameBridge.Bothswitch.cs` | 23 |  |  | Part of GameBridge: the "bothswitch" part (#394). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Botpick.cs` | 206 | `src/Botpick.cs` | 37 | Part of GameBridge: the "botpick" part. Test bot only; nothing here runs for players. `spawn vendor` takes the first vendor blueprint by name, and the one a run in the game got (a book peddler) did not stay on the host (#179). |
+| `src/Game/GameBridge.Botrest.cs` | 137 | `src/Botrest.cs` | 35 | Part of GameBridge: the "botrest" part. Test bot only: nothing here runs for players, sends a message or installs a hook. |
 | `src/Game/GameBridge.Botscene.cs` | 679 |  | 80 | Part of GameBridge: the "botscene" part (area D of #354: story scenes; issues #307, #308, #314). Test bot only; nothing here runs for players, sends a message or installs a hook. Rules: src/Scenepick.cs. |
 | `src/Game/GameBridge.Botspawn.cs` | 443 |  | 48 | Part of GameBridge: the "botspawn" part (issue #141). Test bot only; nothing here runs for players. |
 | `src/Game/GameBridge.Botsummon.cs` | 204 |  |  | Part of GameBridge: the "botsummon" part (issue #445, scenario "summon-owner"). Test bot only; nothing here runs for players. The made-up summons of "owners-summon" (GameBridge.Entities.cs) are ids in the table only; |
@@ -289,7 +291,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Vendorprice.cs` | 253 |  | 52 | Part of GameBridge: the "vendorprice" part. Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Weather.cs` | 154 | `src/Weather.cs` | 30 | Part of GameBridge: the "weather" part (issue #213). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Whopaused.cs` | 36 |  |  | Part of GameBridge: the "whopaused" part (issue #35, the naming part). Game-facing code lives in src/Game/ and src/Main.cs. |
-| `src/Game/GameBridge.cs` | 4402 |  | 626, 1633, 2803, 4253 | The only file that talks to Pathfinder: Kingmaker's own code. If the mod fails to compile against your game version, the fixes belong here (see "API notes" in the README). |
+| `src/Game/GameBridge.cs` | 4403 |  | 626, 1633, 2803, 4254 | The only file that talks to Pathfinder: Kingmaker's own code. If the mod fails to compile against your game version, the fixes belong here (see "API notes" in the README). |
 
 ## Suites without a rule file of the same name
 
