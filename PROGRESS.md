@@ -3,6 +3,71 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-06 — #397: check that the loading limits follow the measured loads, test the hang
+
+Found on checking: #397's proposed change is already on main since 0.9.1 (#462: `src/Loadlimit.cs`, switch "loadscale",
+keep-alive key "ld", `Loads.Scale(...)` on the player-lost, host-lost, loading-pause, await-ready and Steam silent-peer limits, wording in
+the mod window). Nothing in the protocol changes: "ld" is an extra key old copies ignore. What was missing from the issue's
+"How to verify" was a load that hangs for ever: added `LoadlimitTest.Hang` (a 927 s load raises the limit to the ceiling, 1800 s; a silent loading
+player is waited for at 1700 s and dropped past 1800 s). Fake game only; the issue keeps `needs-game-test` (late-save load times never measured).
+Tests: `COOP_TEST_PORT_OFFSET=8000 tools/test-quiet.sh Loadlimit` 32 ok; whole suite once (line in the commit).
+
+## 2026-12-06 — #327: switch "lobbysearch" for the reconnect's lobby search
+
+The lobby search itself (host puts its id in lobby data `hostid`; `P2PRejoin.Next` calls `SearchLobby` when the host's presence names no other lobby; `SteamBackend.LobbyOfHost`) was already on main (PR #496). This step adds what was missing: `FeatureSwitches.LobbySearch` ("lobbysearch", client, default on like the other former opt-ins) and `P2PRejoin.SearchEnabled`, wired in `Main` (`LobbySearchOn`); with it off the reconnect never searches. Tests in `tests/P2PTest.cs` (switch off: no search; the switch exists). No wait-for-presence-callback was added: `Next` runs once per reconnect attempt and `FriendLobby` re-requests the presence each time, so an answer that arrives late is read by the next attempt. Not run in the game: whether Steam answers a non-friend's presence after the shared lobby is gone, and whether `RequestLobbyList` with the `hostid`/`mod` filters finds a public lobby (needs the two-account public run of `steam-lobby-recreate`, checklist 0.8.5 item C3 in #151; Steam API calls `RequestLobbyList`, `AddRequestLobbyListStringFilter`, `GetLobbyByIndex`, `GetLobbyData` are Steamworks, not in game-members.md).
+
+## 2026-12-06 — #351 step 2: the mod's "Coop sync" saves kept out of Steam Cloud (switch "cloudskip")
+
+New `src/Cloudskip.cs` (rule, game-free, `tests/CloudskipTest.cs`), `src/Game/GameBridge.Cloudskip.cs` (thin), hooks in
+`Main.InstallCloudskipHooks` (Safely): prefixes on `SteamSavesReplicator.RegisterSave(SaveInfo)`, `DeleteSave(SaveInfo)`
+and `PullUpdates()` skip a "Coop sync" save (name or file name as `CoopSaveRules`), and everything on a test copy
+(`CloudoffTestCopy`, from the cloudoff part). Switch `cloudskip` (opt-in list, both copies). Not run in the game. Not
+verified here: the type's namespace (guessed `Kingmaker.EntitySystem.Persistence`, fallback search by name), the
+parameter name (taken as `__0`), `PullUpdates()` signature. The hook list is NOT regenerated (needs the game's dlls):
+run `tools/regen.sh "<Managed>"` on the Mac; until then the `hookcheck` check "the hook list knows every hook" fails.
+Suite (offset 2000): 5382 ok, 2 failed (that check, and a pause check "a player's pause made during the loading pause"
+that this change does not touch).
+## 2026-12-06 — spell random picks leave buffs to the host; health triggers on the decision channel (#370, #387, #433 step 6)
+
+Found at the start: the three designs (#433, #430, #436) and the player 2 control fixes (#445 `summonowner`, #378
+`owneraway`) were already built and merged; they wait for game run A, not for code. Built this round (fake-game tests
+only, nothing ran in the game):
+- `savebuffhost` also covers random picks in spells: hooks on `ContextActionRandomize`, `ContextActionOnRandomTargetsAround`
+  and `ContextActionOnRandomAreaTarget` count a random depth; inside it a joined copy leaves every buff change to the
+  host (caster included) for a target whose buffs the corrections carry. Types found with `Assembly.GetType` (namespace
+  guessed, NOTES.md). `savebuff-state` reports how many were in a random pick.
+- Host-decisions step 6: health and damage trigger firings go on the channel (domain `trigger`); the joined copy drains
+  them each frame (`DecisionStore.ReadySubjects`), so a stale firing (before its load) or a duplicate never runs, and one
+  from after a save it is about to load waits. The old `trigger.fired` topic is ignored with a log line.
+- Step 7 (confusion) left out on purpose: its message is resent latest state. The design doc's status says so.
+Whole suite: 5372 ok, 1 failed: the hook list does not know the three new hooks yet (`tools/regen.sh` needs the game's
+dlls; run on the Mac). Needs in-game: `savebuff` and a random-target spell with `savebuffhost` on; `healthtrig` boss wave.
+
+## 2026-12-06 — conversation rewards no longer counted twice (#538, switch `rewardhost`)
+
+Question from the research thread: do a conversation's rewards (gold, items, XP, party rest) double on player 2,
+since they run on every copy with no switch? Read in the code and reproduced against the fake game:
+
+- **Items and gold: yes, when matching loot lies nearby.** The totals are the host's, but player 2's belongings tick
+  (`Session.SyncBelongingsTick`) took the reward for a pick-up made there and sent `LootTake`; the host then took the
+  same items and coins out of any container or body in the area (`TakeLoot`/`TakeGold`). `RewardhostTest` with the
+  switch off: a 50 gold + 1 ring reward ends at +100 gold and 2 rings on both copies, and the chest is emptied.
+- **Experience: no.** Player 2 never reports experience; a surplus there is set back to the host's figure.
+  **Party rest:** copied from the host's rest as before.
+
+Fix: switch `rewardhost` (on by default, joined copy). A prefix/postfix on `ActionList.Run()` marks the outermost
+list; out of combat, player 2 measures the party's belongings around it and `Session.NoteScriptedGain` leaves the
+gain out of the next pick-up report (a real pick-up beside it is still reported) and keeps it for the usual 4 s.
+Not routed through the host-decisions channel: the totals are already the host's and the double came only from the
+echo. New: `src/Rewardhost.cs`, `src/Game/GameBridge.Rewardhost.cs` (bot actions `reward`, `reward-stats`),
+`tests/RewardhostTest.cs`, scenario `dialog-reward` (run A checklist row 6c, HANDOFF next round 4b). The hook line in
+`hooks/hooks-2.1.7b.txt` was written by hand from the existing `ActionList::Run()` lines (same method, same
+fingerprint); `tools/hook-inventory/inventory.txt` was not remade (needs the game's dlls): the next
+`tools/build-mcs.sh` on the Mac remakes both.
+
+Tests (cloud, Mono): whole suite 5398 ok, 0 failed (`tools/test-quiet.sh`); stub type-check build with `COOP_STUBS` shows only the usual Steam
+errors. Real build, coretypes and hook inventory not run. **Nothing here has run in the game.**
+
 ## 2026-12-06 — game over shown to player 2 (issue #532, switch `showgameover`)
 
 On a party wipe a joined copy never showed game over: its own check is off (`AllowGameOverCheck`, no switch) and the

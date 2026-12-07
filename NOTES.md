@@ -339,9 +339,15 @@ including: `new UnitMoveTo(Vector3, float)`; `UnitCommands` in `Kingmaker.UnitLo
   class fail to load; guessed that Unity 2018.4's Mono behaves the same.
 
 ## Guesses still open (behaviour, not names)
+- 2026-12-06 (#370/#387, guess): that the buffs random picks in spells give are carried by the host's corrections
+  often enough for leaving them to the host to help. (Their namespace, `Kingmaker.UnitLogic.Mechanics.Actions`, was
+  confirmed the same day from the test copy's 2.1.7b `Assembly-CSharp.dll` metadata.)
 
 - A vendor's stock is the same on two copies after the same save, so a client's purchase is found in the host's stock.
-- A conversation's own actions (items, experience, fights, opening a vendor) are safe to run on every copy.
+- A conversation's own actions (experience, fights, opening a vendor) are safe to run on every copy. Items and gold
+  were not (2026-12-06, #538, read in the code and reproduced against the fake game only): the joined copy reported
+  the reward as a pick-up and the host took the same again from nearby loot. Switch `rewardhost` leaves gains made
+  inside an action list out of the pick-up report; not yet run in the game.
 - The gold flicker after a client's purchase (run 1128k-q: "gold: host=597 here=622") came from the client applying
   the host's pre-deal inventory: `ApplyInventory` always fills a gold or item shortfall, and the gold grace only keeps
   a surplus. Reproduced against the fake game only; the fix (hold gold and traded items until the host's figures

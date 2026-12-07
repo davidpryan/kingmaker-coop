@@ -387,6 +387,8 @@ namespace KingmakerCoop
         InventoryState _prevLocal;          // client: local totals after the last apply
         readonly Dictionary<string, double> _lootGrace = new Dictionary<string, double>();
         double _goldGraceUntil;
+        /// <summary>Client, thread "reward": what action lists added here since the last belongings tick, and its counters.</summary>
+        public readonly RewardBook Rewards = new RewardBook();
         // Client, after a deal made here: until the host's inventory shows the deal (or TradeHoldSeconds pass), its
         // gold and the traded items are not taken from the host, whose last figures may still be from before the deal.
         const double TradeHoldSeconds = 2 * InventoryResendInterval;
@@ -4176,6 +4178,20 @@ namespace KingmakerCoop
         }
 
         /// <summary>
+        /// Client, thread "reward" (switch "rewardhost"): an action list (a conversation's reward, a level script) just added
+        /// these to the party's belongings here. The next belongings tick leaves them out of its pick-up report (the host
+        /// gets the same reward from its own run, so asking it to take them from its loot would count them twice), and
+        /// they are kept for the usual few seconds until the host's totals show them.
+        /// </summary>
+        public void NoteScriptedGain(InventoryState gained)
+        {
+            if (Mode != SessionMode.Client || gained == null || !FeatureSwitches.On(FeatureSwitches.RewardHost)) return;
+            Rewards.Note(gained, _now);
+            foreach (string guid in gained.Items.Keys) _lootGrace[guid] = _now + LootGrace;
+            if (gained.Gold > 0) _goldGraceUntil = _now + LootGrace;
+        }
+
+        /// <summary>
         /// Client: these items and the gold just changed here through a trade that the host has been told about.
         /// Do not report them as loot, and leave them alone for a few seconds while the host catches up.
         /// </summary>
@@ -4283,6 +4299,7 @@ namespace KingmakerCoop
             InventoryState local = _game.GetInventory();
             if (local == null) return;
 
+            InventoryState scripted = Rewards.Take(_now);   // thread "reward": gains from action lists since the last look
             // Anything that appeared here since the last look was picked up on this machine: ask the host
             // to take it too, and leave it in place for a few seconds while the host answers.
             if (_prevLocal != null)
@@ -4295,6 +4312,13 @@ namespace KingmakerCoop
                     if (kv.Value > before) { picked.Items[kv.Key] = kv.Value - before; _lootGrace[kv.Key] = _now + LootGrace; }
                 }
                 if (local.Gold > _prevLocal.Gold) { picked.Gold = local.Gold - _prevLocal.Gold; _goldGraceUntil = _now + LootGrace; }
+                if (scripted != null)
+                {
+                    int keptItems; long keptGold;
+                    Rewardhost.Discount(picked, scripted, out keptItems, out keptGold);
+                    Rewards.Kept(keptItems, keptGold);
+                    if (keptItems > 0 || keptGold > 0) _game.Log("Co-op: gained here from a conversation or script, not asked of the host's loot (the host has its own): " + Rewardhost.Describe(scripted));
+                }
                 if (picked.Items.Count > 0 || picked.Gold > 0)
                 {
                     _game.Log("Picked up here, asking the host: " + string.Join(", ", picked.Items.Select(kv => kv.Value + " x " + kv.Key).ToArray()) + (picked.Gold > 0 ? " gold " + picked.Gold : ""));
@@ -9626,6 +9650,8 @@ namespace KingmakerCoop
         public const string PartyUndo = "partyundo";
         /// <summary>Issue #432: each character's experience is the host's figure (not the main character's difference spread over the party).</summary>
         public const string PartyXp = "partyxp";
+        /// <summary>Thread "reward" (#538): a joined copy leaves what a conversation or a script gave the party out of its pick-up reports, so the host does not take it again from its own loot.</summary>
+        public const string RewardHost = "rewardhost";
         /// <summary>Issue #379: a joined copy uses the host's turn-based setting; its own button and key are refused there.</summary>
         public const string TbHost = "tbhost";
         /// <summary>#430 step 0: count a joined copy's asks for the host's whole save by cause (report only).</summary>
@@ -9709,6 +9735,10 @@ namespace KingmakerCoop
         public const string ConfusionHost = "confusionhost";
         /// <summary>Thread "pit" (#262): the Reflex save and the climb of a pit spell's creatures are rolled by the host's game alone. An opt-in switch: off by default.</summary>
         public const string PitHost = "pithost";
+        /// <summary>Issue #351: the game's Steam Cloud copy of saves (SteamSavesReplicator) skips the mod's own "Coop sync" saves, so they never push real cloud saves out.</summary>
+        public const string CloudSkip = "cloudskip";
+        /// <summary>Issue #327: a reconnect that cannot read the host's presence searches public lobbies for the host's id (lobby data "hostid"), so a joiner who is not the host's Steam friend finds the re-created lobby.</summary>
+        public const string LobbySearch = "lobbysearch";
         /// <summary>Issue #374: a joined copy opens no DLC import window of its own and makes no import; the host decides imports.</summary>
         public const string DlcImportHost = "dlcimporthost";
         /// <summary>Issue #366: a buff copied from the host carries the host's caster level, DC and spell level.</summary>
@@ -9890,6 +9920,7 @@ namespace KingmakerCoop
             F(RequestWait, "Say when the host does not answer", "client", "an item use, a copy, a camp, an exit, a world-map click, a skill-check object or a conversation answer that your copy sends the host waits for the host's 'handled' signal; a second click on the same thing while it waits is still sent as before, a load forgets them, and when none comes in time (15-20 s, longer on a slow connection) one line says the host did not answer and nothing changed here; off: no line, as before"),
             F(DlcImportHost, "DLC imports are the host's", "client", "your copy does not offer or make a DLC import of its own (the Varnhold's Lot import window that the game opens after an area load when it finds a finished DLC save among your saves); a line says the host decides imports, and an import the host makes reaches you with the host's save; off: your copy offers imports from your own saves, and one you accept is on your copy only until the host's next save takes it away"),
             F(LevelCheck, "Check a level-up before its window opens", "client", "before the level-up window opens on your copy, the cases the host would refuse are checked (another player's character, a fight here, or this character or the party in a fight on the host, dead, another level or too little experience on the host); then the window does not open and a line says why, so no choice is lost and no host save follows; off: the window opens, and a level-up the host refuses after you confirm it loads the host's save"),
+            F(RewardHost, "Conversation rewards are not taken twice", "client", "items and gold that a conversation or a level script gives the party on your copy are not reported to the host as something you picked up; the host's own run of the same reward reaches you with its totals, as before; off: your copy reports them as pick-ups and the host takes the same items and coins again from containers and bodies nearby (the reward counts twice and the loot is gone)"),
             F(Recording, "Session recording", "both", "every message sent and received is recorded to logs/recordings (for replaying a bug; changes nothing in the game); off: the recording ends at once and nothing more is recorded"),
         };
         /// <summary>
@@ -9906,6 +9937,8 @@ namespace KingmakerCoop
             O(StealthHost, "Stealth from the host", "both", "who is hidden (sneaking characters, enemies in ambush) is decided by the host's rolls: your copy rolls no stealth or spotting of its own and shows the host's result, so the enemies that spotted your scout on the host's game have spotted it on yours; your stealth button takes effect about one round trip later; switch it on on both copies; off: each copy rolls its own stealth as before").MustMatch(),
             O(ConfusionHost, "Host rolls confusion rounds", "both", "a confused character's round (act normally, do nothing, hurt itself, attack the nearest) is rolled by the host's game alone and sent; a joined copy rolls none of its own, so player 2 may give orders exactly in the host's act-normally rounds, and in the other rounds every order the game gives the character (its AI's attacks too) is the host's (#428); needs it on on both copies; off: each copy rolls its own round (only the forced order itself is the host's)").MustMatch(),
             O(PitHost, "Host rolls pit saves and climbs", "both", "a pit spell's Reflex save and the climb out of the pit are rolled by the host's game alone and sent; a joined copy waits up to 30 s for the host's save and climbs out only when the host's creature did, so the same creatures are in the pit on every copy; needs it on on both copies; off: each copy rolls its own").MustMatch(),
+            O(CloudSkip, "Keep co-op saves out of Steam Cloud", "both", "the game's own Steam Cloud copy of saves does not upload or delete the mod's \"Coop sync\" handoff saves, so a nearly full cloud does not lose old real saves to make room for them; your own saves are left to the game; off: the game uploads them like any save"),
+            O(LobbySearch, "Find the host's new public lobby by a search", "client", "when the host's Steam lobby was re-created and your reconnect cannot read the host's presence (you are not its Steam friend), your copy searches public lobbies for the host's id and joins the lobby found, so you come back without a new join code; friends-only lobbies are not found by a search (friends use the presence); off: the reconnect goes to the last lobby only; never run in the game yet"),
             O(HostLists, "Results of the host's skill-check objects and traps", "both", "map objects that a script hid or showed on the host are hidden or shown on your copy too; when the host's skill-check object or trap ran actions that only its save can bring (units appearing, a cutscene, a teleport), your copy asks for the host's save at the next quiet moment; needs it on on both copies; off: such objects stay as your copy has them until the host's next save; never run in the game yet"),
             O(ScriptRolls, "Host rolls scripted checks and random picks", "both", "skill checks and random picks that level scripts and cutscenes make outside conversations (RollSkillCheck, RollPartySkillCheck, RandomAction, RandomPartyUnit) are rolled by the host's game and sent on the host decision channel; your copy uses the host's result for the same run of the same element when it is there and otherwise rolls its own and logs it, so story branches go the same way on both copies; needs it on on both copies; off: each copy rolls its own (conversations take the host's results either way); never run in the game yet"),
             O(MirrorHost, "Mirror Image images from the host", "both", "your copy never uses up a Mirror Image image itself; the host sends which images each unit has left and your copy removes the others (images your copy never had cannot be added); off: each copy picks its own image on every attack and the images differ; never run in the game yet").MustMatch(),
@@ -9915,7 +9948,7 @@ namespace KingmakerCoop
             O(ScriptTravel, "Story travel waits for the host", "client", "when a conversation, cutscene or trigger takes the party to another area (a story teleport, the kingdom, leaving the capital, the dungeon), your copy does not load that area by itself but waits for the host's save from its loading screen, so you see one loading screen instead of two; teleports inside the area still run; off: your copy loads the area itself and then the host's save once more, as before; never run in the game yet"),
             O(HealthTrig, "Health and damage triggers from the host", "client", "when a health or damage trigger fires on the host (a boss below half health calls a second wave, plays a cutscene or turns; a breakable wall gives way), your copy runs the same trigger's actions once, as the game does on the host (your copy never sees these triggers fire itself, because the host deals the damage); off: they happen on the host only and your copy logs each one once; never run in the game yet"),
             O(RoundsaveHost, "Host rolls per-round saves", "client", "your copy rolls no save of its own for conditions that end on a save each round (Hold Person) or kill on a failed one; the host's result reaches you with its corrections, so a held unit stays held on your screen until the host's save frees it; off: your copy rolls its own each round against the wrong DC and the unit flickers free; never run in the game yet"),
-            O(SaveBuffHost, "Host decides buffs from saving throws", "client", "when a spell, an area's round or an on-hit effect gives or takes a condition by a saving throw (Sleep, Color Spray, Glitterdust, Web) your copy does not apply the result of its own dice: the buff comes from the host's game with its corrections a moment later, so a unit is never asleep on your screen only; off: your copy applies its own result and the host's list corrects it half a second later; never run in the game yet"),
+            O(SaveBuffHost, "Host decides buffs from saving throws", "client", "when a spell, an area's round or an on-hit effect gives or takes a condition by a saving throw (Sleep, Color Spray, Glitterdust, Web) your copy does not apply the result of its own dice: the buff comes from the host's game with its corrections a moment later, so a unit is never asleep on your screen only; the same for buffs a spell gives by a random pick (a random branch, random targets): your copy leaves them to the host instead of putting them on its own pick; off: your copy applies its own result and the host's list corrects it half a second later; never run in the game yet"),
             O(QuestClock, "Quest deadlines from the host", "client", "your copy runs no quest deadlines of its own (an objective failing when its days run out, a timed story trigger): the host's copy runs them, its quest states are copied in place and the rest comes with its save; off: each copy runs its own deadlines on its own clock (one can fail on your copy only); never run in the game yet"),
             O(StoryBox, "Story questions answered by the host", "both", "a story question in a message box (a yes/no box from a conversation, cutscene or area script, the kingdom's 'spend time' box) is answered by the host: your copy shows the question as a line and does what the host chose when its answer comes; needs it on on both copies; off: each player answers their own box and each copy runs its own branch (the kingdom's 'spend time' answer never runs a kingdom day on your copy either way); never run in the game yet"),
             O(HoldSlow, "Hold-to-play speed for everyone", "both", "while any player holds the game's hold-to-play key, every copy runs at the game's slowed speed for it (60%), not only the holder's; switch it on on every copy; off: the holder's copy alone runs slowed (the pause change still reaches everyone); never run in the game yet"),

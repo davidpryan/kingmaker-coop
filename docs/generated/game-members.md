@@ -14,14 +14,14 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 |---|---|---|---|
 | [Turn-based combat](#turn-based-combat) | 5 | 0 | 15 |
 | [Kingdom](#kingdom) | 24 | 3 | 1 |
-| [Saves and loading](#saves-and-loading) | 12 | 0 | 1 |
+| [Saves and loading](#saves-and-loading) | 15 | 0 | 2 |
 | [Areas, travel, world map, dungeon](#areas-travel-world-map-dungeon) | 15 | 0 | 1 |
 | [Rest and camp](#rest-and-camp) | 7 | 0 | 5 |
 | [Dice and randomness](#dice-and-randomness) | 4 | 2 | 4 |
-| [Story: dialog, cutscenes, quests, scripted actions](#story-dialog-cutscenes-quests-scripted-actions) | 27 | 0 | 7 |
+| [Story: dialog, cutscenes, quests, scripted actions](#story-dialog-cutscenes-quests-scripted-actions) | 28 | 0 | 7 |
 | [Items, loot, vendors, DLC](#items-loot-vendors-dlc) | 16 | 1 | 5 |
 | [Party, level-up, companions](#party-level-up-companions) | 8 | 0 | 5 |
-| [Spells, abilities, buffs, area effects](#spells-abilities-buffs-area-effects) | 29 | 10 | 6 |
+| [Spells, abilities, buffs, area effects](#spells-abilities-buffs-area-effects) | 32 | 10 | 9 |
 | [Rules: attacks, damage, checks, stealth](#rules-attacks-damage-checks-stealth) | 12 | 31 | 1 |
 | [Units: orders, life, AI, conditions](#units-orders-life-ai-conditions) | 27 | 0 | 5 |
 | [Map objects and traps](#map-objects-and-traps) | 1 | 0 | 2 |
@@ -94,6 +94,9 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | hook | core | `SaveManager::PrepareSave(SaveInfo)` | save folder, new saves | NewSaveFix |
 | hook | core | `SaveManager::UpdateSaveListAsync()` | save folder, list refresh | SaveListFix |
 | hook | core | `SaveManager::UpdateSaveListTask()` | save folder, list task | SaveListFix |
+| hook | cloudskip | `SteamSavesReplicator::DeleteSave(SaveInfo)` | Steam Cloud delete of the mod's co-op saves | CloudDeletePrefix |
+| hook | cloudskip | `SteamSavesReplicator::PullUpdates()` | Steam Cloud download on a test copy | CloudPullPrefix |
+| hook | cloudskip | `SteamSavesReplicator::RegisterSave(SaveInfo)` | Steam Cloud upload of the mod's co-op saves | CloudRegisterPrefix |
 | hook | skipautosave | `Game::LoadArea(BlueprintArea, BlueprintAreaEnterPoint, AutoSaveMode, Boolean, SaveInfo)` | the game's area-change autosave on a joined copy (skipped with skipautosave) | OwnsaveLoadAreaPrefix |
 | hook | travelsave | `Game::LoadArea(BlueprintArea, BlueprintAreaEnterPoint, AutoSaveMode, Boolean, SaveInfo)` | area change begins (travel save in the loading screen) | TravelsaveLoadAreaPrefix |
 | hook | core | `Game::LoadGame(SaveInfo)` | game load (a soak could not tell which save it runs on) | SoakLoadPrefix |
@@ -103,6 +106,7 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | hook | dlcimporthost | `SaveInjectorInGameViewModel::HandleImportFromDLC(DlcType, List`1<SaveInfo>)` | DLC import window (player 2 could import from their own saves alone) | DlcOfferPrefix |
 | hook | dlcimporthost | `InGameUiStaticPartContext::HandleImportFromDLC(DlcType, List`1<SaveInfo>)` | DLC import window, console layout (player 2 could import from their own saves alone) | DlcOfferPrefix |
 | lookup | core | `SaveManager::m_SavePath` | SavePathField |  |
+| lookup | core | `SteamSavesReplicator` | rep |  |
 
 ## Areas, travel, world map, dungeon
 
@@ -187,6 +191,7 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | hook | healthtrig | `UnitHealthTrigger::HandleDamageDealt(RuleDealDamage)` | health triggers (a boss phase on the host would not happen on the others) | HealthtrigPrefix / HealthtrigPostfix |
 | hook | autonomy | `ActionList::Run()` | client-autonomy log: scripted actions | AutonomyActionsPrefix / AutonomyActionsPostfix |
 | hook | healthtrig | `ActionList::Run()` | health triggers, their action lists (a boss phase on the host would not happen on the others) | HealthtrigListPrefix |
+| hook | rewardhost | `ActionList::Run()` | scripted rewards on a joined copy (each would be reported to the host as a pick-up) | RewardListPrefix / RewardListPostfix |
 | hook | storybox | `UIUtility::ShowMessageBox(String, DialogMessageBoxBase+BoxType, Action`1<DialogMessageBoxBase+BoxButton>, Action`1<TMP_LinkInfo>)` | message boxes of story actions (not relayed) | StoryBoxShowPrefix |
 | lookup | repair | `Quest::m_NextObjectiveOrder` | QuestNextOrderField |  |
 | lookup | repair | `Quest::m_State` | QuestStateField |  |
@@ -265,6 +270,9 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | hook | savebuffhost | `ContextActionConditionalSaved::RunAction()` | save branches (buffs a saving throw decides cannot be told apart) | SavebuffBranchPrefix / SavebuffBranchPostfix |
 | hook | killhost | `ContextActionKillTarget::RunAction()` | save-or-die kills (each copy will kill by its own save, a unit can die on one copy only) | KillhostPrefix |
 | hook | pronehost | `ContextActionKnockdownTarget::RunAction()` | knockdowns (each copy will knock down on its own) | ProneKnockdownPrefix |
+| hook | savebuffhost | `ContextActionOnRandomAreaTarget::RunAction()` | random target in an area (buffs on another unit than the host's) | SavebuffRandomPrefix / SavebuffRandomPostfix |
+| hook | savebuffhost | `ContextActionOnRandomTargetsAround::RunAction()` | random targets around (buffs on other units than the host's) | SavebuffRandomPrefix / SavebuffRandomPostfix |
+| hook | savebuffhost | `ContextActionRandomize::RunAction()` | random branches in spells (buffs of another branch than the host's) | SavebuffRandomPrefix / SavebuffRandomPostfix |
 | hook | savebuffhost | `ContextActionRemoveBuff::RunAction()` | buffs removed (each copy will remove by its own save) | SavebuffRemovePrefix |
 | hook | core | `ContextActionSpawnMonster::RunAction()` | summons, clients (each copy would make its own summons, the enemy's not at all) | SpawnMonsterPrefix |
 | hook | scriptunits | `ContextActionSpawnUnlinkedMonster::RunAction()` | unlinked monster spawn (units from a level script get the host's ids) | ScriptunitsPrefix / ScriptunitsPostfix |
@@ -288,6 +296,9 @@ the client-autonomy log, **lookup** = a member read or called by name through re
 | rule hook | autonomy | `RuleSummonUnit::OnTrigger(RulebookEventContext)` | client-autonomy log (report only) |  |
 | lookup | fizzlehost | `UnitUseAbility::ConcentrationCheckFailed` | p |  |
 | lookup | killhost | `ContextAction::Target` | _killhostTarget |  |
+| lookup | core | `ContextActionOnRandomAreaTarget` | randomArea |  |
+| lookup | core | `ContextActionOnRandomTargetsAround` | randomAround |  |
+| lookup | core | `ContextActionRandomize` | randomize |  |
 | lookup | buffparams | `MechanicsContext::SpellLevel` | _buffparamsSpellLevel |  |
 | lookup | buffparams | `MechanicsContext::m_Params` | _buffparamsParamsField |  |
 

@@ -1,6 +1,9 @@
 # Design: one ordered channel for the host's decisions
 
-Status: proposal, not built. The owner approves before any step below is started. Written from main at 0.8.8
+Status (2026-12-06): approved by the owner on 2026-12-02; steps 1-6 built (6: health and damage triggers on the
+channel, domain "trigger"), none run in the game. Step 7 (confusion) is left out on purpose: "confusion.round" is
+resent every 3 s as the unit's latest state, so a stale or lost one is put right by the next. Step 8 is optional.
+Original status: proposal, not built. The owner approves before any step below is started. Written from main at 0.8.8
 (`f596366`); every claim is from reading the code unless marked **guess**. Nothing here has run in the game.
 
 ## 1. The problem

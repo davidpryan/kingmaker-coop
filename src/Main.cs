@@ -257,6 +257,15 @@ namespace KingmakerCoop
             Hook(harmony, "save branches (buffs a saving throw decides cannot be told apart)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionConditionalSaved), "RunAction", new Type[0], "SavebuffBranchPrefix", false, "SavebuffBranchPostfix");
             GameBridge.SavebuffApplyHooked = Hook(harmony, "buffs applied (each copy will apply its own save's buffs)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionApplyBuff), "RunAction", new Type[0], "SavebuffApplyPrefix");
             GameBridge.SavebuffRemoveHooked = Hook(harmony, "buffs removed (each copy will remove by its own save)", typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionRemoveBuff), "RunAction", new Type[0], "SavebuffRemovePrefix");
+            // #370/#387: random picks in spells. Their namespace was not read from the 2.1.7b IL (guessed: the one of
+            // ContextActionConditionalSaved); RunAction() is public override, no parameters (docs/research/scripted-actions.md).
+            // A type that is not there is a failed hook like any other: buffs it picks then stay this copy's own.
+            Type randomize = typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionConditionalSaved).Assembly.GetType("Kingmaker.UnitLogic.Mechanics.Actions.ContextActionRandomize");
+            Type randomAround = typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionConditionalSaved).Assembly.GetType("Kingmaker.UnitLogic.Mechanics.Actions.ContextActionOnRandomTargetsAround");
+            Type randomArea = typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionConditionalSaved).Assembly.GetType("Kingmaker.UnitLogic.Mechanics.Actions.ContextActionOnRandomAreaTarget");
+            Hook(harmony, "random branches in spells (buffs of another branch than the host's)", randomize, "RunAction", new Type[0], "SavebuffRandomPrefix", false, "SavebuffRandomPostfix");
+            Hook(harmony, "random targets around (buffs on other units than the host's)", randomAround, "RunAction", new Type[0], "SavebuffRandomPrefix", false, "SavebuffRandomPostfix");
+            Hook(harmony, "random target in an area (buffs on another unit than the host's)", randomArea, "RunAction", new Type[0], "SavebuffRandomPrefix", false, "SavebuffRandomPostfix");
         }
 
         /// <summary>
@@ -341,6 +350,33 @@ namespace KingmakerCoop
             Type cast = typeof(Kingmaker.UnitLogic.Commands.UnitUseAbility);
             Hook(harmony, "concentration while casting (each copy will roll its own)", cast, "MakeConcentrationCheck", new[] { typeof(RuleDealDamage) }, "FizzleCheckPrefix");
             Hook(harmony, "concentration for a difficult cast (each copy will roll its own)", cast, "MakeConcentrationCheckIfCastingIsDifficult", new Type[0], "FizzleDifficultPrefix");
+        }
+
+        /// <summary>
+        /// Issue #351 (switch "cloudskip"). SteamSavesReplicator: member names from the issue's IL reading (RegisterSave(SaveInfo),
+        /// DeleteSave(SaveInfo), PullUpdates()), not checked against the dll here; its namespace is not known, so the type is found
+        /// by name in the game's assembly. The SaveInfo parameter is taken as __0 (its name is not known). PullUpdates is quiet when missing.
+        /// </summary>
+        static void InstallCloudskipHooks(HarmonyInstance harmony)
+        {
+            // The full name is a GUESS (the scanner of tools/hook-inventory reads it; a wrong one shows there); the search by name is the fallback.
+            Type rep = typeof(Kingmaker.Game).Assembly.GetType("Kingmaker.EntitySystem.Persistence.SteamSavesReplicator");
+            if (rep == null) foreach (Type t in typeof(Kingmaker.Game).Assembly.GetTypes()) if (t.Name == "SteamSavesReplicator") { rep = t; break; }
+            if (rep == null) throw new MissingMethodException("SteamSavesReplicator not found in the game's assembly");
+            Type info = typeof(Kingmaker.EntitySystem.Persistence.SaveInfo);
+            Hook(harmony, "Steam Cloud upload of the mod's co-op saves", rep, "RegisterSave", new[] { info }, "CloudRegisterPrefix");
+            Hook(harmony, "Steam Cloud delete of the mod's co-op saves", rep, "DeleteSave", new[] { info }, "CloudDeletePrefix");
+            Hook(harmony, "Steam Cloud download on a test copy", rep, "PullUpdates", new Type[0], "CloudPullPrefix", true);
+        }
+
+        /// <summary>
+        /// Thread "reward" (switch "rewardhost"), checked in 2.1.7b: public void ActionList.Run() (no parameters), also
+        /// hooked by "autonomy" and "healthtrig" with their own patches. Prefix and postfix only mark the outermost list;
+        /// nothing is skipped.
+        /// </summary>
+        static void InstallRewardHooks(HarmonyInstance harmony)
+        {
+            Hook(harmony, "scripted rewards on a joined copy (each would be reported to the host as a pick-up)", typeof(Kingmaker.ElementsSystem.ActionList), "Run", new Type[0], "RewardListPrefix", false, "RewardListPostfix");
         }
 
         static void InstallPitHooks(HarmonyInstance harmony)
@@ -733,6 +769,7 @@ namespace KingmakerCoop
             Safely("InstallStealthHooks", () => InstallStealthHooks(harmony));
             Safely("InstallConfuseHooks", () => InstallConfuseHooks(harmony));
             Safely("InstallPitHooks", () => InstallPitHooks(harmony));
+            Safely("InstallCloudskipHooks", () => InstallCloudskipHooks(harmony));   // issue #351
             Safely("InstallDlcimportHooks", () => InstallDlcimportHooks(harmony));   // issue #374
             Safely("InstallAreadecideHooks", () => InstallAreadecideHooks(harmony));
             Safely("InstallArealistHooks", () => InstallArealistHooks(harmony));
@@ -763,6 +800,7 @@ namespace KingmakerCoop
             Safely("InstallQuestclockHooks", () => InstallQuestclockHooks(harmony));
             Safely("InstallStoryboxHooks", () => InstallStoryboxHooks(harmony));
             Safely("InstallStopholdHooks", () => InstallStopholdHooks(harmony));
+            Safely("InstallRewardHooks", () => InstallRewardHooks(harmony));   // thread "reward" (switch "rewardhost")
 #endif
             Safely("InstallNetHooks", () => InstallNetHooks(harmony));
             Safely("InstallLeaveHooks", () => InstallLeaveHooks(harmony));
@@ -1732,7 +1770,7 @@ namespace KingmakerCoop
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Join(Session session, string name, ulong lobby)
         {
-            _rejoin = new P2PRejoin(NewBackend, FriendLobby, Main.ModTag, GameBridge.ModVersionText ?? "", lobby) { Log = RejoinLog, SearchLobby = SearchLobby };   // #327
+            _rejoin = new P2PRejoin(NewBackend, FriendLobby, Main.ModTag, GameBridge.ModVersionText ?? "", lobby) { Log = RejoinLog, SearchLobby = SearchLobby, SearchEnabled = LobbySearchOn };   // #327
             ITransport first = _rejoin.First();
             try { session.PlayerKey = SteamBackend.MyKey(); } catch (Exception) { }
             session.Join(first, name, "Joining through Steam...", Reconnect, "the Steam lobby " + lobby);
@@ -1746,6 +1784,8 @@ namespace KingmakerCoop
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         static ulong SearchLobby(ulong host, string modTag) { return SteamBackend.LobbyOfHost(host, modTag); }
+
+        static bool LobbySearchOn() { return FeatureSwitches.On(FeatureSwitches.LobbySearch); }
 
         static void RejoinLog(string line) { Main.Bridge.Log(line); }
 
@@ -2418,6 +2458,9 @@ namespace KingmakerCoop
         // Issue #366. The branch prefix/postfix only count; keep the two buff prefixes in step with GameBridge.ActionLeftToHost.
         static void SavebuffBranchPrefix() { GameBridge.SavebuffRule.Enter(); }
         static void SavebuffBranchPostfix() { GameBridge.SavebuffRule.Leave(); }
+        // #370/#387: random picks in spells only count too.
+        static void SavebuffRandomPrefix() { GameBridge.SavebuffRule.EnterRandom(); }
+        static void SavebuffRandomPostfix() { GameBridge.SavebuffRule.LeaveRandom(); }
 #if !COOP_STUBS
         static bool SavebuffApplyPrefix(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionApplyBuff __instance)
         {
@@ -2741,6 +2784,33 @@ namespace KingmakerCoop
         static bool FizzleDifficultPrefix()
         {
             try { return GameBridge.FizzleAllowOwnCheck(); } catch (Exception) { return true; }
+        }
+
+        // Issue #351. The SaveInfo parameter is __0: its real name is not known.
+        static bool CloudRegisterPrefix(Kingmaker.EntitySystem.Persistence.SaveInfo __0)
+        {
+            try { return Main.Bridge == null || !Main.Bridge.CloudskipSkip("upload", __0); } catch (Exception) { return true; }
+        }
+
+        static bool CloudDeletePrefix(Kingmaker.EntitySystem.Persistence.SaveInfo __0)
+        {
+            try { return Main.Bridge == null || !Main.Bridge.CloudskipSkip("delete", __0); } catch (Exception) { return true; }
+        }
+
+        static bool CloudPullPrefix()
+        {
+            try { return Main.Bridge == null || !Main.Bridge.CloudskipSkipPull(); } catch (Exception) { return true; }
+        }
+
+        // Thread "reward" (switch "rewardhost"): mark the outermost action list; the bridge measures the party's belongings around it.
+        static void RewardListPrefix()
+        {
+            try { GameBridge.RewardScopeEnter(); } catch (Exception) { }
+        }
+
+        static void RewardListPostfix()
+        {
+            try { GameBridge.RewardScopeExit(); } catch (Exception) { }
         }
 
         // Thread "pit" (#262). Real parameter names: TickOnUnit(UnitEntityData unit); ReflexCheck / TryClimbOut(UnitPartInPit unitInPit).

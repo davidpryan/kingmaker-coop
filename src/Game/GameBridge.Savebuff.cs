@@ -18,6 +18,9 @@ namespace KingmakerCoop
     //   the target's buffs came with a correction in the last 2 s (the "buffs covered" table of part "roundsave",
     //   noted in ApplySnapshot); the host's buff then arrives through MatchBuffs (with "buffparams", its caster level
     //   and DC). A target whose buffs are not carried keeps this copy's own result.
+    //   SavebuffRandomPrefix/Postfix (src/Main.cs, #370/#387) count how deep this copy is inside a spell's random pick
+    //   (ContextActionRandomize, ContextActionOnRandomTargetsAround, ContextActionOnRandomAreaTarget); inside one, every
+    //   buff change is left to the host for a target whose buffs are carried, the caster's own included.
     // Not covered: WeaponDebuffOnAttack (rolls its save and adds its buff directly, no ConditionalSaved), and the
     // report-only count of proposal 1 in the issue.
     // Bot action: savebuff-state   the counters and the switch.
@@ -40,19 +43,21 @@ namespace KingmakerCoop
         public static bool SavebuffLeftToHost(object action, bool toCaster, bool remove, bool count)
         {
             bool on = FeatureSwitches.On(FeatureSwitches.SaveBuffHost);
-            if (!on || SavebuffRule.Depth <= 0 || !Main.HostDecidesOutcomes) return false;
+            bool inRandom = SavebuffRule.RandomDepth > 0;   // #370/#387: inside a spell's random pick
+            if (!on || (SavebuffRule.Depth <= 0 && !inRandom) || !Main.HostDecidesOutcomes) return false;
             bool client = Main.Bridge != null && Main.Bridge.Session != null && Main.Bridge.Session.Mode == SessionMode.Client;
-            if (!client || toCaster) return false;
+            if (!client || (toCaster && !inRandom)) return false;
 #if COOP_STUBS
             return false;
 #else
             Kingmaker.EntitySystem.Entities.UnitEntityData unit = SavebuffTarget(action);
             if (unit == null) return false;
             bool covered = RoundsaveRule.BuffsCovered(unit.UniqueId, Time.realtimeSinceStartup);
-            bool skip = Savebuff.LeaveToHost(client, Main.HostDecidesOutcomes, on, SavebuffRule.Depth, toCaster, covered);
+            bool skip = Savebuff.LeaveToHost(client, Main.HostDecidesOutcomes, on, SavebuffRule.Depth, SavebuffRule.RandomDepth, toCaster, covered);
             if (!count) return skip;
             if (!skip) { SavebuffRule.OwnUncovered++; return false; }
             if (remove) SavebuffRule.SkippedRemove++; else SavebuffRule.SkippedApply++;
+            if (inRandom) SavebuffRule.SkippedInRandom++;
             if (Main.Bridge != null) Main.Bridge.Once("savebuff-skip", "Co-op: buffs that a saving throw decides are left to the host here; they come with the host's corrections (said once)");
             return true;
 #endif
@@ -83,7 +88,7 @@ namespace KingmakerCoop
         string SavebuffBotAction(string[] w, Session session)
         {
             if (w.Length == 0 || w[0] != "savebuff-state") return null;
-            return "ok: buffs left to the host " + SavebuffRule.SkippedApply + " applied, " + SavebuffRule.SkippedRemove + " removed; made here (buffs not carried) " + SavebuffRule.OwnUncovered
+            return "ok: buffs left to the host " + SavebuffRule.SkippedApply + " applied, " + SavebuffRule.SkippedRemove + " removed (" + SavebuffRule.SkippedInRandom + " of them in a random pick); made here (buffs not carried) " + SavebuffRule.OwnUncovered
                 + "; depth resets " + SavebuffRule.DepthResets + "; switch " + (FeatureSwitches.On(FeatureSwitches.SaveBuffHost) ? "on" : "off");
         }
     }
