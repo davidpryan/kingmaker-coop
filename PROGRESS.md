@@ -3,6 +3,17 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — research: bigger redesigns for players 2 to 4 (`docs/research/players-architecture.md`)
+
+Decision doc, no code. Weighs lockstep, a whole-game thin client, an entity ownership/authority table with one request
+pipeline, a unified replication layer, host migration / headless host, and other co-op mods. Recommends an "authority
+core": one game-free entity table (owner, authority, parent, epoch) replacing `_owners`/`_summoners`/`_departed`, every
+client ask as a verb on `Hostask`, `Snapdelta` generalised into a keyed record stream, and host-only systems one
+controller class at a time (buffs next). Rejects lockstep and a JSON-patch replication layer; defers host migration
+(#550 stands). First spike S1: the entity table under `OwnerOf`, with a fake-game test of three copies and an in-game
+`authority-drop` scenario. Also asks the next game run for the never-run `rng-check` and `statehash-expect-same` data.
+Nothing ran in the game. Tests: whole suite 5676 ok, 0 failed (cloud, offset 7000). `docs/generated/codemap.md` was already out of date on main; left for a regen PR.
+
 ## 2026-12-07 — three small sync holes: item enchantments (#546), journal redraw (#547), companion influence report (#548)
 
 Each its own commit, rule in a game-free file with tests, thin game part, opt-in switch, scenario. **None of it ran in the game, and the
