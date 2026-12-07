@@ -25,6 +25,10 @@ namespace KingmakerCoop
     //   rescue-mark / rescue-report         client: a rescue save (#24) made since the mark, and its file there
     //   rescue-share                        client: copy that save into the shared autotest folder (rescue-save.zks)
     //   rescue-load                         host, test copy only: load the shared rescue save (players follow)
+    //   solo-gap <seconds>                  client: wait this long before the first reconnect after a lost host (default 2), so
+    //                                       a "C soak-drop" leaves this copy playing alone that long
+    //   solo-mark / solo-report             client: the backup save made before the host's save replaced solo play (switch
+    //                                       "solobackup"), and its file there
     //
     // Game members used (2.1.7b member lists and IL; nothing here has run in the game):
     //   Game.MakeQuickSave() (public; bound to the "QuickSave" key in Game.Initialize: UpdateSaveListIfNeeded(false),
@@ -43,7 +47,7 @@ namespace KingmakerCoop
         readonly SaveWatch _bsWatch = new SaveWatch();
         readonly SaveBurst _bsBurst = new SaveBurst();
         readonly BotLater _bsLater = new BotLater();
-        int _bsRescueMark = -1;
+        int _bsRescueMark = -1, _bsSoloMark = -1;
 
         const string BotsavesShared = "rescue-save.zks";
         const string BotsavesLocal = "bot-rescue-test.zks";
@@ -128,6 +132,26 @@ namespace KingmakerCoop
                     string file = session.RescueSaveFile;
                     bool there = !string.IsNullOrEmpty(file) && File.Exists(Path.Combine(SaveFolder, file));
                     return RescueCheck.Verdict(_bsRescueMark, session.RescueSavesMade, session.RescueBusy, file, there, session.HostLostInStep, session.HostLostAt);
+                }
+                case "solo-gap":
+                {
+                    double gap;
+                    if (w.Length < 2 || !double.TryParse(w[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out gap) || gap < 1 || gap > 120) return "fail: solo-gap <seconds 1..120>";
+                    session.RejoinFirstSeconds = gap;
+                    return "ok: the first reconnect after a lost host waits " + w[1] + " s";
+                }
+                case "solo-mark":
+                    if (session.Mode != SessionMode.Client) return "fail: only a client makes solo backups";
+                    _bsSoloMark = session.SoloBackupsMade;
+                    return "ok: solo backups so far " + _bsSoloMark + (FeatureSwitches.On(FeatureSwitches.SoloBackup) ? "" : " (switch 'solobackup' is OFF: none will be made)");
+                case "solo-report":
+                {
+                    if (_bsSoloMark < 0) return "fail: solo-mark first";
+                    if (session.SoloBackupBusy) return "fail: the backup is still being made (retry)";
+                    if (session.SoloBackupsMade <= _bsSoloMark) return "fail: no solo backup was made since the mark (notice: '" + session.SoloBackupNotice + "')";
+                    string file = session.SoloBackupFile;
+                    bool there = !string.IsNullOrEmpty(file) && File.Exists(Path.Combine(SaveFolder, file));
+                    return there ? "ok: solo backup made before the host's save: " + file + " (" + session.SoloBackupNotice + ")" : "fail: a solo backup was counted but its file '" + file + "' is not in " + SaveFolder;
                 }
                 case "rescue-share": return BotsavesShare(session);
                 case "rescue-load": return BotsavesLoadShared(session);

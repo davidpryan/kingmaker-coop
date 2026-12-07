@@ -34,7 +34,7 @@ Watch for: click-feel's "never started" (if it remains, IsStarted is not the cau
 (paused or not), dialog-check-decide skipping when no one near has a skill check (it needs a talker with one).
 Afterwards one issue per remaining cause (labels `found`, `bug`, `needs-game-test`).
 
-**Game run C** (any save out of combat, written 2026-12-06 for the untested-defaults list, #54; all of these have
+**Game run C** — add `solo-backup` (#550, never run in the game: player 2 plays alone ~30 s after a drop, then the host's handoff save must be preceded by a backup save) — (any save out of combat, written 2026-12-06 for the untested-defaults list, #54; all of these have
 **never run in the game**): `reports` (rng, statehash, framecost, autonomy, saveasks, settle, quietsample), `itemstate`
 (needs a wand or other charged item; skips without), `portraits`, `buffparams`, `roundsave` (both guess a spell's blueprint name), `script-lists` (smoke only). Also never listed in any run before: `prone`, `stealth`,
 `confusion`, `confusion-cast`, `confusion-orderhost`, `script-roll`, `script-move-p2`, `mirror`, `cutscene`, `book-event`,

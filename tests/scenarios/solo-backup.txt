@@ -1,0 +1,28 @@
+# Scenario: solo-backup - the host drops, player 2 plays on alone, and the host's save on rejoin does not erase that
+#   silently: player 2's copy saves its solo progress first (follow-up to #24, switch "solobackup").
+# features: solobackup
+# Shortcuts: the loss is made on player 2's side: "C soak-drop" closes its connection like a failure (an unclean loss,
+#   as when the host's game crashes), and "C solo-gap 30" makes it wait 30 s before the first reconnect, so it plays on
+#   alone for about 30 s (the backup needs 20 s or more alone in a game). After it is back, "H handoff" sends the host's
+#   save to player 2, which is what a rejoin after a real host crash ends in.
+# Needs: any save outside combat, the switch "solobackup" on (default), test copies with savefolder.txt.
+# Lasting state: one more co-op save in player 2's test save folder (the backup); the host's handoff save.
+# Passing: every step PASS: solo-report "ok: solo backup made before the host's save: <file> ..." and the file is there;
+#   the client's log has "Co-op: this copy played ... s on alone after losing the host; making a backup save", then
+#   "You played on alone after the host dropped. Before the host's save replaced that progress your copy saved it as ...";
+#   afterwards both copies are in step.
+H pick mine 0
+H assign {mine} C
+wait 3
+expect-instep 30
+C solo-mark
+C solo-gap 30
+C soak-drop
+wait 40
+retry 60 C expect-with-host
+H handoff
+wait 20
+retry 90 C solo-report
+wait 30
+expect-instep 90
+always H assign {mine} {mine.owner}
