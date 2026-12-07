@@ -5026,6 +5026,8 @@ namespace KingmakerCoop
         public long SnapshotBytesReceived { get; private set; }
         public int SnapshotsReceived { get; private set; }
         /// <summary>The newest snapshot this copy made (host) or received (client): its encoded bytes and units; and the largest so far.</summary>
+        /// <summary>Host: snapshots encoded whole (every one with "snapdelta" off; with it on only keyframes and when a link has a backlog).</summary>
+        public int SnapshotsEncodedWhole { get; private set; }
         public int LastSnapshotBytes { get; private set; }
         public int LastSnapshotUnits { get; private set; }
         public int MaxSnapshotBytes { get; private set; }
@@ -5105,26 +5107,43 @@ namespace KingmakerCoop
             var lanes = _net as ISendLanes;
             byte[] data = null;
             SnapFrame frame = null;
+            List<UnitSnapshot> units = null;
+            bool made = false, noted = false;
+            // The whole snapshot as bytes. With "snapdelta" on it is needed only for a keyframe (a join, a load, every 10 s)
+            // or when a link has a backlog to compare it with, so it is encoded then and not on every snapshot (frame cost).
+            Func<byte[]> whole = () =>
+            {
+                if (data == null)
+                {
+                    SnapshotsEncodedWhole++;
+                    data = Protocol.Encode(frame != null ? Snapdelta.AsSnapshot(frame) : new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = units, HasClock = true, HostTime = _now, HostGameHours = SafeGameHours() });
+                    if (frame == null) { NoteSnapshotMade(data.Length, units == null ? 0 : units.Count); noted = true; }
+                }
+                return data;
+            };
             foreach (KeyValuePair<int, PlayerInfo> kv in _connToPlayer)
             {
                 long waiting;
                 string why = SnapshotHold(kv.Key, kv.Value, -1, null, null, out waiting);
                 if (why == null)
                 {
-                    if (data == null)
+                    if (!made)
                     {
-                        List<UnitSnapshot> units = _game.Snapshot();
+                        made = true;
+                        units = _game.Snapshot();
                         // #26: with "snapdelta" on, each snapshot is numbered; a player whose copy confirms them gets deltas
                         if (FeatureSwitches.On(FeatureSwitches.SnapDelta)) frame = new SnapFrame { Seq = SnapHost.NextSeq(), Area = _game.AreaId ?? "", HostTime = _now, GameHours = SafeGameHours(), Units = units ?? new List<UnitSnapshot>() };
-                        data = Protocol.Encode(frame != null ? Snapdelta.AsSnapshot(frame) : new Message { Type = MsgType.Snapshot, Area = _game.AreaId, Units = units, HasClock = true, HostTime = _now, HostGameHours = SafeGameHours() });
-                        NoteSnapshotMade(data.Length, units == null ? 0 : units.Count);
+                        else whole();
                     }
-                    why = SnapshotHold(kv.Key, kv.Value, data.Length, backlog, lanes, out waiting);
+                    // the size matters only against a backlog on the link: with none, a delta never needs the whole snapshot's size
+                    long size = frame != null && (backlog == null || backlog.PriorityBytesWaiting(kv.Key) <= 0) ? 0 : whole().Length;
+                    why = SnapshotHold(kv.Key, kv.Value, size, backlog, lanes, out waiting);
                 }
                 if (why == null)
                 {
-                    byte[] mine = data;
-                    if (frame != null) { bool key; byte[] whole = data; mine = SnapHost.For(kv.Key, frame, () => whole, _now, out key); }
+                    bool isKey;
+                    byte[] mine = frame != null ? SnapHost.For(kv.Key, frame, whole, _now, out isKey) : data;
+                    if (!noted) { NoteSnapshotMade(mine.Length, units == null ? 0 : units.Count); noted = true; }   // with deltas: what the first player got
                     NetSend(kv.Key, mine); _snapSentAt[kv.Key] = _now; NoteSnapshotTo(kv.Value.Id, mine.Length); continue;
                 }
                 int n; SnapshotsHeld.TryGetValue(why, out n); SnapshotsHeld[why] = n + 1;
