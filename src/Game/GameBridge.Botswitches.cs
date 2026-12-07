@@ -12,6 +12,7 @@ using Kingmaker.Blueprints.Items.Equipment;
 using Kingmaker.Blueprints.Root;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Items;
+using Kingmaker.Items.Slots;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem;
@@ -185,11 +186,21 @@ namespace KingmakerCoop
         /// <summary>The cheapest ring blueprint (cost, then guid: the same on every copy).</summary>
         static BlueprintItem BotswitchesRing()
         {
-            return ResourcesLibrary.GetBlueprints<BlueprintItemEquipmentRing>()
-                .Where(b => b != null && b.Cost > 0)
-                .OrderBy(b => b.Cost).ThenBy(b => b.AssetGuid, StringComparer.Ordinal)
-                .Cast<BlueprintItem>().FirstOrDefault();
+            // A loop, not Linq: mcs would cache the lambdas' game types in GameBridge's fields (tools/coretypes).
+            BlueprintItemEquipmentRing best = null;
+            foreach (BlueprintItemEquipmentRing b in ResourcesLibrary.GetBlueprints<BlueprintItemEquipmentRing>())
+                if (b != null && b.Cost > 0 && (best == null || b.Cost < best.Cost || (b.Cost == best.Cost && string.CompareOrdinal(b.AssetGuid, best.AssetGuid) < 0))) best = b;
+            return best;
         }
+
+        static List<BlueprintItem> BotswitchesItemsByGuid()
+        {
+            var list = new List<BlueprintItem>();
+            foreach (BlueprintItem b in ResourcesLibrary.GetBlueprints<BlueprintItem>()) if (b != null) list.Add(b);
+            list.Sort(new Comparison<BlueprintItem>(BotswitchesByGuid));
+            return list;
+        }
+        static int BotswitchesByGuid(BlueprintItem x, BlueprintItem y) { return string.CompareOrdinal(x.AssetGuid, y.AssetGuid); }
 
         string BotswitchesGiveRing(Session session)
         {
@@ -238,7 +249,7 @@ namespace KingmakerCoop
             if (session == null || session.Mode != SessionMode.Client) return "skip: dlc-item-add is for a joined copy";
             if (DlcsaveEnabledField == null) return "skip: this game build has no m_Enabled cache on DlcData";
             BlueprintItem bp = null; ItemDlcRestriction restriction = null;
-            foreach (BlueprintItem candidate in ResourcesLibrary.GetBlueprints<BlueprintItem>().Where(b => b != null).OrderBy(b => b.AssetGuid, StringComparer.Ordinal))
+            foreach (BlueprintItem candidate in BotswitchesItemsByGuid())
             {
                 ItemDlcRestriction r = null;
                 try { r = candidate.GetComponent<ItemDlcRestriction>(); } catch (Exception) { }
@@ -276,7 +287,7 @@ namespace KingmakerCoop
             bool half = w.Length < 2 || w[1] == "half";
             if (half) amount = Math.Max(1, target.HPLeft / 2);
             else if (!int.TryParse(w[1], out amount) || amount < 1 || amount > 100000) return "fail: healthtrig-hit [n|half]";
-            var description = new DamageDescription { TypeDescription = new DamageTypeDescription { Type = Kingmaker.Enums.Damage.DamageType.Direct }, Dice = new DiceFormula(0, DiceType.Zero), Bonus = amount };
+            var description = new DamageDescription { TypeDescription = new DamageTypeDescription { Type = DamageType.Direct }, Dice = new DiceFormula(0, DiceType.Zero), Bonus = amount };
             var rule = new RuleDealDamage(target, target, new DamageBundle(description.CreateDamage()));
             Rulebook.Trigger(rule);
             return "ok: " + amount + " damage to " + target.CharacterName + " (a " + picker.Kind + " listens on it); hit points left " + target.HPLeft;

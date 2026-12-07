@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-268 files, 81899 lines in `src/`.
+268 files, 81910 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -169,7 +169,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Botscene.cs` | 679 |  | 80 | Part of GameBridge: the "botscene" part (area D of #354: story scenes; issues #307, #308, #314). Test bot only; nothing here runs for players, sends a message or installs a hook. Rules: src/Scenepick.cs. |
 | `src/Game/GameBridge.Botspawn.cs` | 443 |  | 48 | Part of GameBridge: the "botspawn" part (issue #141). Test bot only; nothing here runs for players. |
 | `src/Game/GameBridge.Botsummon.cs` | 204 |  |  | Part of GameBridge: the "botsummon" part (issue #445, scenario "summon-owner"). Test bot only; nothing here runs for players. The made-up summons of "owners-summon" (GameBridge.Entities.cs) are ids in the table only; |
-| `src/Game/GameBridge.Botswitches.cs` | 311 | `src/Botswitches.cs` | 53 | Part of GameBridge: test-bot actions that reach switches no scenario could reach before (run C gaps list). Bot only; nothing here runs for players, sends a message or installs a hook. |
+| `src/Game/GameBridge.Botswitches.cs` | 322 | `src/Botswitches.cs` | 54 | Part of GameBridge: test-bot actions that reach switches no scenario could reach before (run C gaps list). Bot only; nothing here runs for players, sends a message or installs a hook. |
 | `src/Game/GameBridge.Buffends.cs` | 51 | `src/Buffends.cs` | 16 | Part of GameBridge: the "buffends" part (issue #324 item 1; switch "buffends", opt-in, joined copy only). The rule is in the game-free src/Buffends.cs (why, and how it maps onto the host-decisions channel). |
 | `src/Game/GameBridge.Buffparams.cs` | 158 | `src/Buffparams.cs` | 15 | Part of GameBridge: the "buffparams" part (issue #366, switch "buffparams", on by default, both copies). |
 | `src/Game/GameBridge.Buffstacks.cs` | 77 | `src/Buffstacks.cs` |  | Part of GameBridge: the "buffstacks" part (#324 item 1, step S5 of docs/research/players-architecture.md; the rule is src/Buffstacks.cs). |
