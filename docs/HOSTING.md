@@ -53,8 +53,11 @@ press Host. Then each new player waits for your **Let in** or **Refuse**, and no
 - If the host sits at the main menu for 10 minutes, your game stops waiting and you play on alone (not yet seen in the game).
 
 **Your game is out of step (light is red)**
-- Press **Out of step? Ask the host for a fresh save**. It copies the host's current state first and loads the host's
-  save only if that is not enough.
+- Press **Sync to Host** in the mod window, then press it again within 8 seconds to confirm (the first press only arms
+  it). It copies the host's current state first and loads the host's save only if that is not enough; the save means a
+  loading screen of a few seconds. The button then waits 30 seconds, and the line under it says what is happening.
+  The log gets a line "Sync to Host pressed by the player". Switch **syncbutton** off gives the old one-press button.
+  (Built and tested against the fake game; not yet run in the game.)
 - Loading your own save while joined (F9 included) is blocked. Use the button above instead.
 
 **Something odd happened**
