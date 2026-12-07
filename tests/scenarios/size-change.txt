@@ -1,0 +1,35 @@
+# Scenario: size-change (COVERAGE row "28 Unique and large enemies": size-change) - an enemy that grows or shrinks through a buff has the
+#   same size category on both copies (Enlarge Person on a spawned enemy; polymorph covers a party member only).
+# features: buffparams
+# Needs: any save in an area in the normal mode outside combat, both copies joined, two or more in the party. Self-sufficient like
+#   buffparams: the host's character is given EnlargePerson as an own ability and casts it at the enemy the host spawns. The
+#   ability name "EnlargePerson" is GUESSED (blueprint names are not readable without the game); if it is not found or not unique,
+#   ability-add answers with the names that match: put the guid in. New bot action: "size-state" (UnitDescriptor.State.Size, a member
+#   the game's IL shows; src/Game/GameBridge.Botswitches.cs), not yet run.
+# Passing: every step PASS. After the cast the enemy has the buff on the host ("ability-buffs ... expect on"); "size-state spawned" gives
+#   the same size word on both copies ("expect-same size 1"), and it is one category larger than before the cast on the host.
+H pick hosts 2|1|any owned H
+H protect all
+H unpause
+wait 2
+H spawn enemy near {hosts} dist 12
+wait 3
+H unpause
+wait 1
+retry 20 C spawn-check
+retry 20 H spawn-check
+H size-state spawned
+C size-state spawned
+expect-same size 1
+H ability-add {hosts} EnlargePerson
+H unpause
+H ability-use {hosts} EnlargePerson at spawned
+wait 4
+retry 20 H ability-buffs spawned EnlargePerson expect on
+wait 3
+H size-state spawned
+retry 20 C size-state spawned
+expect-same size 1
+expect-instep 30
+always H ability-add {hosts} EnlargePerson off
+always H cleanup

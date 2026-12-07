@@ -3,6 +3,13 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — bot action `size-state` and scenario `size-change` (COVERAGE.md row 28, enemy size buff)
+
+New game-typed bot action `size-state <unit|spawned>` (src/Game/GameBridge.Botswitches.cs) reads `UnitDescriptor.State.Size`; the member and its path were
+checked in the game's IL with ikdasm (FootprintsDecalsController reads the same), and the dll built with `tools/build-mcs.sh` against the game libs
+with `coretypes: ok`. Scenario `size-change` casts EnlargePerson (name guessed; blueprint names are not readable without the game) on a spawned enemy
+and compares the size on both copies. Not run in the game. COVERAGE.md is not on main yet, so its stale rows are not edited here.
+
 ## 2026-12-07 — partly covered risks, first half: scenarios cutscene-buff and tb-scripted (COVERAGE.md rows 25, 27, Addendum 25)
 
 COVERAGE.md (PR 627) lists 104 "partial" rows. This thread took the first 52 in file order. Most of their gaps need a game-side bot action
