@@ -42,6 +42,11 @@ static class SolobackupTest {
 
     static void Rules() {
         Tidy();
+        Check(Solobackup.WhyNot(true, true, true, false, 30, 20) == "", "why not: nothing when it is due");
+        bool[] sw = { false, true, true, true, true }, cs = { true, false, true, true, true }, tr = { true, true, false, true, true }, bk = { false, false, false, true, false };
+        double[] secs = { 30, 30, 30, 30, 5 };
+        for (int i = 0; i < 5; i++)
+            Check(!Solobackup.Due(sw[i], cs[i], tr[i], bk[i], secs[i], 20) && Solobackup.WhyNot(sw[i], cs[i], tr[i], bk[i], secs[i], 20) != "", "why not: a reason for each refusal (" + i + ")");
         Check(Solobackup.Due(true, true, true, false, 30, 20), "due: switch on, can save, tracked, 30 s alone");
         Check(!Solobackup.Due(false, true, true, false, 30, 20), "not due: switch off");
         Check(!Solobackup.Due(true, false, true, false, 30, 20), "not due: the game cannot save");

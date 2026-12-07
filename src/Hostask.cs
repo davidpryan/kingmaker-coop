@@ -21,6 +21,10 @@ namespace KingmakerCoop
     {
         /// <summary>#430 step 4: the host's "handled" for a request whose own answer (if any) has already gone out.</summary>
         public const string AckTopic = "req.ack";
+        /// <summary>Run D: the host holds a tracked request while it saves and answers it when the save is written. It says so, and
+        /// the asker's deadline moves out by <see cref="HeldSeconds"/> from then (a save of 11 s outlasted the 10 s wait).</summary>
+        public const string HeldTopic = "req.held";
+        public const double HeldSeconds = 60;
         public const string ReqField = "req", EpochField = "ep", KeyField = "key", OkField = "ok", WhyField = "why", SeqField = "seq";
 
         public sealed class Pending
@@ -92,6 +96,23 @@ namespace KingmakerCoop
             if (Value(v, OkField) == "1") return new Outcome { Verdict = Verdict.Taken, Request = p };
             string why = Value(v, WhyField);
             return new Outcome { Verdict = Verdict.Refused, Request = p, Why = why, Line = RefusedLine(p.What, why) };
+        }
+
+        /// <summary>Joined copy: the host holds this request (it is saving). The deadline moves out; nothing else changes. False when it is not the pending one.</summary>
+        public bool OnHeld(Dictionary<string, string> v, double now, double seconds)
+        {
+            Pending p;
+            if (!_pending.TryGetValue(Value(v, KeyField), out p)) return false;
+            if (Value(v, ReqField) != p.Req || Value(v, EpochField) != p.Epoch.ToString(CultureInfo.InvariantCulture)) return false;
+            p.Deadline = Math.Max(p.Deadline, now + Math.Max(0.5, seconds));
+            return true;
+        }
+
+        /// <summary>Joined copy: the host said it is loading, so it cannot answer yet. Every pending deadline is at least now + seconds
+        /// (run D: a host load of more than 10 s outlasted the wait; the answer then found no request and was ignored).</summary>
+        public void KeepWaiting(double now, double seconds)
+        {
+            foreach (Pending p in _pending.Values) p.Deadline = Math.Max(p.Deadline, now + Math.Max(0.5, seconds));
         }
 
         /// <summary>Joined copy, each frame or check: requests past their deadline, dropped. Nothing was changed here for them.</summary>

@@ -112,6 +112,18 @@ namespace KingmakerCoop
             return string.CompareOrdinal(a.Guid, b.Guid) < 0;
         }
 
+        /// <summary>
+        /// Run D: foreground cutscenes still playing, without the ambient ones (idle scenes the area plays for as long as it is loaded,
+        /// already running when the bot first looked). "cutscene-state none" asks about the rest.
+        /// </summary>
+        public static List<string> WithoutAmbient(IEnumerable<string> playing, ICollection<string> ambient)
+        {
+            var left = new List<string>();
+            if (playing == null) return left;
+            foreach (string p in playing) if (ambient == null || !ambient.Contains(p)) left.Add(p);
+            return left;
+        }
+
         /// <summary>One line of "list-cutscenes".</summary>
         public static string Line(Scene s)
         {

@@ -11,7 +11,7 @@ static class HostaskTest {
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + "[hostask] " + what); if (!ok) failed++; }
 
     public static int Run() {
-        try { OnePerKey(); Answers(); Epoch(); Timeout(); Done(); Crossing(); RefusalChangesNothing(); Wiring(); }
+        try { OnePerKey(); Answers(); Epoch(); Timeout(); Done(); Crossing(); RefusalChangesNothing(); Held(); Wiring(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
         Console.WriteLine(failed == 0 ? "HOSTASK PASSED" : "HOSTASK: " + failed + " FAILED");
         return failed;
@@ -109,6 +109,35 @@ static class HostaskTest {
         var o = t.OnAnswer(Hostask.MakeAnswer(ask, "the host is busy"));
         if (o.Verdict == Hostask.Verdict.Taken) party = ask["ids"];
         return party;
+    }
+
+    /// <summary>Run D: the host holds a request while it saves and says so; the asker's deadline moves out (an 11 s save outlasted the 10 s wait).</summary>
+    static void Held() {
+        var t = new Hostask();
+        var ask = t.Ask("party", "your party", 0, 10, V("ids", "a,c"));
+        Check(t.OnHeld(Hostask.MakeAnswer(ask, null), 8, Hostask.HeldSeconds), "held: the notice for the pending request is taken");
+        Check(t.Expire(11).Count == 0 && t.IsPending("party"), "held: still waiting after the old deadline (10 s)");
+        var answer = t.OnAnswer(Hostask.MakeAnswer(ask, null));
+        Check(answer.Verdict == Hostask.Verdict.Taken, "held: the late answer is taken, not ignored");
+        var t2 = new Hostask();
+        var ask2 = t2.Ask("party", "your party", 0, 10, V("ids", "a,c"));
+        Check(t2.Expire(11).Count == 1, "held: without the notice the request expires at its deadline (as before)");
+        var t3 = new Hostask();
+        var ask3 = t3.Ask("party", "your party", 0, 10, V("ids", "a,c"));
+        var other = Hostask.MakeAnswer(ask3, null); other["req"] = "99";
+        Check(!t3.OnHeld(other, 5, 60) && t3.Expire(11).Count == 1, "held: a notice for another request is ignored");
+        var t4 = new Hostask();
+        t4.Ask("party", "your party", 0, 10, V("ids", "a,c"));
+        t4.KeepWaiting(9, 30);
+        Check(t4.Expire(20).Count == 0 && t4.Expire(40).Count == 1, "held: while the host loads the wait goes on, then ends 30 s after the last word");
+        string root = Directory.GetCurrentDirectory();
+        while (root != null && !File.Exists(Path.Combine(root, "AGENTS.md"))) root = Path.GetDirectoryName(root);
+        if (root == null) return;
+        string game = string.Join("\n", Directory.GetFiles(Path.Combine(root, "src/Game"), "*.cs").Select(File.ReadAllText).ToArray());
+        string session = File.ReadAllText(Path.Combine(root, "src/Session.cs"));
+        Check(Hostask.HeldTopic == "req.held" && game.Contains("if (topic == \"req.held\")"), "held: the joined copy handles req.held");
+        Check(game.Contains("session.HostLoading) _requests.KeepWaiting"), "held: the joined copy keeps waiting while the host says it is loading");
+        Check(session.Contains("HeldNotice(player.Id, m.Values)"), "held: the host tells the asker when it holds a tracked request");
     }
 
     /// <summary>#430 step 4: the actions that were already blocked and sent go through the tracked send; the host acks.</summary>

@@ -212,6 +212,8 @@ namespace KingmakerCoop
             foreach (Buff buff in unit.Descriptor.Buffs.Enumerable)
                 if (buff != null && buff.Blueprint != null && buff.Context != null && buff.Context.SourceAbility == bp) names.Add(buff.Blueprint.name + " " + buff.Blueprint.AssetGuid);
             string text = unit.CharacterName + " has " + names.Count + " buff(s) from " + bp.name + " here" + (names.Count > 0 ? ": " + string.Join(", ", names.ToArray()) : "");
+            // Run D: "0 buffs" for Sleep could not be told from a cast that never ran; the state it was asked in goes with the answer.
+            text += " [" + (unit.Descriptor.State.IsDead ? "dead" : "alive") + (unit.IsSleeping ? ", asleep" : "") + ", hp " + unit.Descriptor.HPLeft + ", " + (Game.Instance.IsPaused ? "game paused" : "game running") + ", mode " + Game.Instance.CurrentMode + ", " + unit.Descriptor.Buffs.Enumerable.Count() + " buff(s) of all kinds]";
             if (w.Length == 3) return "ok: " + text;
             return (Botcombat.CountOk(names.Count, w[4] == "on" ? 1 : 0) ? "ok: " : "fail: ") + text;
         }
