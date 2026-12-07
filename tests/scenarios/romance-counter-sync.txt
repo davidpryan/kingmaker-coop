@@ -1,0 +1,30 @@
+# Scenario: romance-counter-sync - a romance counter that differs by one point between the copies is named, and the host's value wins
+#   (switch "romancecheck", risk #26 of docs/risks/walkthrough-late.md; story.flags does the repair).
+# features: romancecheck
+# Needs: any save, both copies in the normal mode. The flag name below is a GUESS (Tristian's counter; "set-flag" answers
+#   "fail: no story flag named ..." if it is wrong). Read the first `romance-print` for the real names ("N romance flag(s)") and
+#   change RN here before the run. Never run in the game (written 2026-12-07).
+# Passing: every step PASS. After `C set-flag RN 60` against the host's 59 the client's `romance-print` ends with
+#   "romance counters differ from the host's" naming "RN: 59 / 60"; within 30 s the state check repairs the flags
+#   (story.flags) and the second pair of prints is equal (`expect-same`). Exact values matter: 59 starts a stage, 60 continues it.
+# Out of scope here: the romance reactions inside a conversation answered by player 2's character (needs a save in a camp
+#   dialogue with a romanceable companion in the party); run `dialog-check` with the romance line by hand first.
+H feature romancecheck on
+C feature romancecheck on
+H romance-print
+C romance-print
+H set-flag RN 59
+wait 12
+expect-instep 30
+C get-flag RN
+H get-flag RN
+C set-flag RN 60
+wait 6
+C romance-print
+retry 60 C get-flag RN
+expect-same ok:
+expect-instep 60
+H romance-print
+C romance-print
+always H feature romancecheck off
+always C feature romancecheck off
