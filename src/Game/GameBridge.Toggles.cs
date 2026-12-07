@@ -65,7 +65,9 @@ namespace KingmakerCoop
             set { _togglesClickedBox = value; }
         }
         static bool _togglesWasOn;
-        int _togglesSent, _togglesApplied, _togglesRefused;
+        int _togglesSent, _togglesApplied, _togglesRefused, _togglesHostSent, _togglesHostTaken;
+        readonly Togglesync _togglesync = new Togglesync();   // run C: the host's own toggle changes go to the others
+        float _togglesListTimer;
 
         static bool TogglesOn { get { return FeatureSwitches.On(FeatureSwitches.Toggles); } }
 
@@ -96,6 +98,7 @@ namespace KingmakerCoop
             if (unit == null) return;
             string id = HostId(unit);
             if (Session.OwnerOf(id) != Session.LocalId) return;   // another player's character: not this player's to switch
+            _togglesync.NoteOwnClick(Togglesync.Key(id, ability.Blueprint.AssetGuid), Time.realtimeSinceStartup);
             Session.SendGame("toggles.set", new Dictionary<string, string> { { "unit", id }, { "guid", ability.Blueprint.AssetGuid }, { "on", on ? "1" : "0" } });
             if (_togglesSent++ == 0) Log("Co-op: toggle abilities go to the host (first: " + unit.CharacterName + " " + ability.Blueprint.name + (on ? " on" : " off") + ")");
         }
@@ -178,6 +181,7 @@ namespace KingmakerCoop
         {
             string id = Value(v, "unit");
             bool hostOn = Value(v, "on") == "1";
+            if (Value(v, "host") == "1") { TogglesFromHostList(id, Value(v, "guid"), hostOn); return; }
             if (!InGame || Session.OwnerOf(id) != Session.LocalId || (hostOn && Value(v, "follow") != "1")) return;
             var toggle = TogglesFind(FindUnit(id), Value(v, "guid"));
             if (toggle == null || toggle.IsOn == hostOn) return;
@@ -188,6 +192,48 @@ namespace KingmakerCoop
             string why = Value(v, "why");
             FeedbackSay("toggle-" + id, "Co-op: " + toggle.Owner.Unit.CharacterName + ": " + toggle.Blueprint.name + " is " + (hostOn ? "on" : "off") + " on the host" + (why != "" ? " (" + why + ")" : "") + "; switched " + (hostOn ? "on" : "off") + " here too");
             if (Value(v, "follow") == "1") FeedbackShow("Co-op: not done on the host - " + toggle.Blueprint.name + ": " + why, ScreenLines.HostRefusal);
+        }
+
+        /// <summary>
+        /// Host, once a second (run C): the party's toggles whose state changed since last sent go to the others, so a
+        /// toggle the host's AI switched for a confused or away player's character, or the host's own player switched,
+        /// is the same on every copy (Togglesync). Not while switched off, alone, or out of a game (then all is resent).
+        /// </summary>
+        void TogglesTick(Session session, float dt)
+        {
+            if (session == null || session.Mode != SessionMode.Host || !TogglesOn || !InGame || session.PlayerCount < 2) { _togglesync.Clear(); return; }
+            _togglesListTimer += dt;
+            if (_togglesListTimer < 1f) return;
+            _togglesListTimer = 0f;
+            var now = new List<KeyValuePair<string, bool>>();
+            var names = new Dictionary<string, string>();
+            foreach (UnitEntityData unit in Game.Instance.Player.Party)
+            {
+                if (unit == null || unit.Descriptor == null) continue;
+                string id = HostId(unit);
+                foreach (var t in unit.Descriptor.ActivatableAbilities.Enumerable)
+                    if (t != null && t.Blueprint != null) { string key = Togglesync.Key(id, t.Blueprint.AssetGuid); now.Add(new KeyValuePair<string, bool>(key, t.IsOn)); names[key] = unit.CharacterName + " " + t.Blueprint.name; }
+            }
+            foreach (var kv in _togglesync.Changes(now))
+            {
+                int bar = kv.Key.LastIndexOf('|');
+                session.SendGame("toggles.state", new Dictionary<string, string> { { "unit", kv.Key.Substring(0, bar) }, { "guid", kv.Key.Substring(bar + 1) }, { "on", kv.Value ? "1" : "0" }, { "why", "" }, { "host", "1" } });
+                if (_togglesHostSent++ == 0) Log("Co-op: toggle abilities as the host has them go to the others (first: " + names[kv.Key] + (kv.Value ? " on" : " off") + ")");
+            }
+        }
+
+        /// <summary>Joined copy (run C): the host's listed state of a party toggle, taken in both directions unless this player just clicked it.</summary>
+        void TogglesFromHostList(string id, string guid, bool hostOn)
+        {
+            if (!InGame || !TogglesOn) return;
+            if (!_togglesync.Takes(Togglesync.Key(id, guid), Time.realtimeSinceStartup)) return;
+            var toggle = TogglesFind(FindUnit(id), guid);
+            if (toggle == null || toggle.IsOn == hostOn) return;
+            ApplyingRemote = true;
+            try { toggle.IsOn = hostOn; }
+            catch (Exception ex) { Once("toggles-host-fail", "Co-op: could not take the host's toggle state: " + ex.Message); return; }
+            finally { ApplyingRemote = false; }
+            if (_togglesHostTaken++ == 0 || _togglesHostTaken % 50 == 0) Log("Co-op: toggle as on the host: " + toggle.Owner.Unit.CharacterName + " " + toggle.Blueprint.name + (hostOn ? " on" : " off") + " (" + _togglesHostTaken + " so far)");
         }
 
         /// <summary>Bot: "toggle &lt;member&gt; &lt;name part&gt; on|off" (as a click would) and "toggle-is &lt;member&gt; &lt;name part&gt; on|off".</summary>
@@ -203,12 +249,13 @@ namespace KingmakerCoop
             TogglesClickStart();
             try { if (toggle.IsOn != on) toggle.IsOn = on; }
             finally { TogglesClickEnd(); }
-            return "ok: " + unit.CharacterName + " " + toggle.Blueprint.name + (toggle.IsOn ? " on" : " off") + " (sent " + _togglesSent + ")";
+            return "ok: " + unit.CharacterName + " " + toggle.Blueprint.name + (toggle.IsOn ? " on" : " off") + " (sent " + _togglesSent + "; host's states sent " + _togglesHostSent + ", taken " + _togglesHostTaken + ")";
         }
 #else
         bool TogglesMessage(string topic, Dictionary<string, string> v, int fromPlayer) { return false; }
         bool TogglesSkipOrder(UnitEntityData unit) { return false; }
         string TogglesBotAction(string[] w) { return null; }
+        void TogglesTick(Session session, float dt) { }
 #endif
     }
 }

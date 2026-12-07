@@ -13,6 +13,36 @@ controller class at a time (buffs next). Rejects lockstep and a JSON-patch repli
 (#550 stands). First spike S1: the entity table under `OwnerOf`, with a fake-game test of three copies and an in-game
 `authority-drop` scenario. Also asks the next game run for the never-run `rng-check` and `statehash-expect-same` data.
 Nothing ran in the game. Tests: whole suite 5676 ok, 0 failed (cloud, offset 7000). `docs/generated/codemap.md` was already out of date on main; left for a regen PR.
+## 2026-12-07 — 0.9.5 release prepared (not cut)
+
+Version 0.9.5 in `Info.json`; `CHANGELOG.md` (every change on `main` since 0.9.4, `55b5ca1`, grouped, with PR numbers);
+`docs/release-notes-0.9.5.md` (draft notes, known limits, what the owner runs before the cut). No tag, no GitHub release: the
+cut waits for the game run that tonight's automated run is to report on. Nothing new was run in the game; the notes say so.
+`CONTEXT.md` version line updated. `docs/generated/codemap.md`: `tools/gen-docs.py` run on Linux rewrites four links
+(`BotCombat.cs`, `BotMap.cs`) to the wrong case, because the cloud file system is case-sensitive; the committed file (made on
+the Mac) is kept, so `gen-docs.py --check` reports it out of date here. Regenerate on the Mac before the cut.
+Tests: whole suite in the cloud, `tools/test-quiet.sh`: 5692 ok, 0 failed before main moved (log in `local/test-logs/`); see the merge commit for the run after it.
+## 2026-12-07 — run C: toggle abilities the host switches reach the other copies
+
+Run C's state hash (round 29, confusion-cast, logs/statehash-*.txt on runs/runC): a toggle ability (09d742e8...) was
+running on the host only ("IsRunning: host=true here=false", its buff copied to the joined copy without its parent
+context). Thread "toggles" (#14) only sent a joined player's own clicks to the host; a toggle the host's AI switched for
+a confused or away player's character, or the host's own player switched, never left the host. Now the host lists the
+party's toggles once a second and sends each changed one ("toggles.state" with host=1; `src/Togglesync.cs`, tested in
+`TogglesyncTest`); the others take it in both directions, except for a toggle their own player clicked in the last 2 s.
+Not explained yet: a weapon enchantment (d8e1ebc1...) on the joined copy only in the same round; run D's files may
+show whether it follows the toggle's buff. Fake game only; the bridge part is not compiled here.
+
+## 2026-12-07 — design stage 2: the state hash in two tiers (owner's OK)
+
+`src/Statetier.cs` (game-free) and `src/Game/GameBridge.StateHash.cs`: most rounds are quick (a few fields per item read
+directly, no JSON; units: blueprint, damage, dead, level, experience, in game, buffs; quests, flags, inventory, stash by
+content); only items whose quick sums differ go through the existing recheck, which serializes them. Every 4th round of a
+section (per area) and forced rounds are deep as before, without items over 1.5 M characters last time unless forced
+(host's list in `statehash.begin`). Fake benchmark: a 186-item area round's normalize-and-hash ~700 ms and ~570 MB
+allocated against 0.1 ms and 21 KB quick. **Game part not compiled here**: build on the Mac first. The switch's
+default is the other thread's (PR 564). Tests: whole suite (offset 3000) on main at 7861236 + this change: 5746 ok, 0 failed.
+
 ## 2026-12-07 - #530: session test for "arrival swallowed while not let in" (candidate 1 of #68)
 - Added `tests/ArrivalgapTest.cs`: client in a loading screen, host's Welcome delayed 3 s by a LagTransport, client comes
   into the game before the Welcome. Result: it passes. The host's hand-over clears, so candidate 1 is not a bug in the
@@ -167,6 +197,14 @@ against fake games: loads, skips, bad header fails), bot actions `fixture-save`,
 `src/Game/GameBridge.BotFixture.cs`, scenario `ch2-kingdom-day`. **The game part was not compiled (no game libraries in the
 cloud) and nothing ran in the game**: build on the Mac first. A fixture is a save named "Coop fixture <tag>" in the test
 copy's save folder; never committed. Whole suite: see the commit message.
+## 2026-12-07 — three small speed items, stacked on #556
+
+(1) `TbmoreAllowBrain` builds its note text only when the 30 s rate limit lets the note out (`TurnsNoteDue`); game side,
+stub-compiled only. (2) `Snapdelta.Make` keeps the base frame's slot map (one dictionary per base instead of per
+player and snapshot); new checks in `SnapdeltaTest`. (3) TCP receive loop reuses its slice buffer and its bulk stream
+(a save chunk was a new slice array, a doubling stream, a copy, and `Decode` copied again: about 4-5 arrays of 256 KB).
+`docs/research/speed.md` has the receive path section and what was left out and why. Ran: whole suite 5682 ok, 0 failed
+(before the doc edit). Not run in the game.
 
 ## 2026-12-07 — three small sync holes: item enchantments (#546), journal redraw (#547), companion influence report (#548)
 
