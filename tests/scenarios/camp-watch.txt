@@ -1,0 +1,41 @@
+# Scenario: camp-watch - risk list section 3: the host puts a guard on the first watch, makes the night roll hit, and the camp is
+#   attacked. Both copies must have the attackers under the host's ids, and after the fight the same rations, weariness and day.
+#   Complements rest-encounter (no guard) and ch2-camp-rest (chapter-2 fixture): a guard's Perception can stop the attack, and
+#   that roll is the host's alone.
+# features: campnote, campunits
+# Shortcuts: see camp-meal and rest-encounter ("camp-chance always|restore", "camp-area ambush").
+# Needs: the early save is enough (both copies joined; a party of two or more).
+# Not part of "all": the camp window opens, the night passes and a fight may start on the host.
+# Never run in the game (written 2026-12-07). If the guard's Perception stops the attack, "C camp-note expect attacked" fails and
+#   the host's log says "Try roll camping RE": a result about the game, not about the mod; say so in the report.
+# Passing: every step PASS; "C camp-check" says 0 attackers missing; "expect-same rations", "weary", "day" PASS after the fight.
+retry 300 H camp-area ambush
+retry 120 C expect-with-host
+expect-instep 120
+H pick mine 0
+H assign {mine} C
+H pick hosts 1|any owned H
+wait 2
+H camp-chance always
+H camp-start
+retry 60 H camp-role guard watch 1 {mine}
+H camp-jobs
+C camp-jobs
+retry 60 H camp-go 8
+retry 300 C camp-note expect attacked
+H camp-check
+C camp-check
+expect-instep 60
+H clear-enemies 60
+wait 6
+always H cleanup
+always H camp-end
+always H camp-chance restore
+retry 120 C expect-with-host
+expect-instep 120
+H rest-state
+C rest-state
+expect-same rations
+expect-same weary
+expect-same day
+always H assign {mine} {mine.owner}
