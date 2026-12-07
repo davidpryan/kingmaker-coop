@@ -225,8 +225,8 @@ lookup | killhost    | GameBridge.Killhost.cs:62     | Kingmaker.UnitLogic.Mecha
 lookup | kingdom     | GameBridge.Kingdom.cs:48      | KingdomState::Unrest                                            | KingdomUnrestSetter                   | yes
 lookup | core        | GameBridge.Leave.cs:211       | UnityModManager+Logger::Logger                                  | logger                                | skipped: not a game type (UnityModManager+Logger is not in the game's Managed folder)
 lookup | core        | GameBridge.Leave.cs:212       | UnityModManager+Logger::filepath                                | field                                 | skipped: not a game type (UnityModManager+Logger is not in the game's Managed folder)
-lookup | core        | GameBridge.Local.cs:96        | InteractionComponent::m_Restrictions                            | RestrictionsField                     | yes
-lookup | core        | GameBridge.Local.cs:97        | HiddenComponent::SetHidden(bool)                                | SetHiddenMethod                       | yes
+lookup | core        | GameBridge.Local.cs:98        | InteractionComponent::m_Restrictions                            | RestrictionsField                     | yes
+lookup | core        | GameBridge.Local.cs:99        | HiddenComponent::SetHidden(bool)                                | SetHiddenMethod                       | yes
 lookup | lootrefresh | GameBridge.Lootwin.cs:125     | Kingmaker.UI.Loot.LootWindowController::RefreshAllSlots()       | LootwinRefreshAllSlots                | yes
 lookup | lootrefresh | GameBridge.Lootwin.cs:127     | Kingmaker.UI.Loot.LootWindowController::m_Collector             | LootwinCollectorField                 | yes
 lookup | lootlists   | GameBridge.Lootwin.cs:320     | LootComponent.LootPersistentData::Unit                          | LootwinUnitField                      | yes
