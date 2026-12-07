@@ -7,6 +7,13 @@ entries are in `docs/history/` (move entries there when this file passes about 2
 
 The window already had a one-press "Out of step?" button (#112: catch-up from the host's live state, the host's save only if that fails). It is now "Sync to Host" with a confirmation (second press within 8 s), a 30 s wait after a sync was asked for, a line under it, and a log line (`src/Syncbutton.cs`, `Session.PressSyncToHost`, `src/Main.cs`). Switch off: the old one-press behaviour. Bot action `sync-button [armed|started|cooling]`, scenario `sync-button` (never run in the game), `tests/SyncbuttonTest.cs`, `docs/HOSTING.md`. No hotkey: the game's input hooks were not touched. The Main.cs and bot-action lines are game-typed and not compiled here (needs the Mac build).
 
+
+## 2026-12-07 — three suite failures on main fixed (loadinggap, rejoinnote)
+
+Main at 004d334 failed 3 checks: `[loadinggap] #529.3` and two `[rejoinnote]` mid-transfer checks (PRs #591, #595 were written
+before `savedelta` went on by default). Cause: with the switch on the host reads the save in one frame (PartsPlan), so no
+streamed transfer is half way after 3 s. Fix: both suites switch `SaveParts` off around their run, as LifeTest's savestream
+already does. Tests only. Whole suite after: 6081 ok, 0 failed. Nothing run in the game.
 ## 2026-12-07 — research: fourth pass over the handoff's unread pages (docs only)
 
 Worked through `docs/risks/RESEARCH-HANDOFF.md` section 4 and appended a "Fourth pass (2026-12-07)" section to each of
