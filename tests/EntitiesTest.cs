@@ -15,10 +15,10 @@ static class EntitiesTest
     public static int Run()
     {
         failed = 0;
-        bool summonWas = FeatureSwitches.On(FeatureSwitches.SummonOwner), tableWas = FeatureSwitches.On(FeatureSwitches.Entitytable);
-        try { Owners(); Parents(); Grants(); Digests(); Wire(); Copies(); Sent(true); Sent(false); }
+        bool summonWas = FeatureSwitches.On(FeatureSwitches.SummonOwner), tableWas = FeatureSwitches.On(FeatureSwitches.Entitytable), recWas = FeatureSwitches.On(FeatureSwitches.RecStream);
+        try { Owners(); Parents(); Grants(); Digests(); Wire(); Copies(); Sent(true); Sent(false); FeatureSwitches.Set(FeatureSwitches.RecStream, false); Sent(true); FeatureSwitches.Set(FeatureSwitches.RecStream, recWas); }
         catch (Exception ex) { Check(false, "no exception: " + ex); }
-        finally { FeatureSwitches.Set(FeatureSwitches.SummonOwner, summonWas); FeatureSwitches.Set(FeatureSwitches.Entitytable, tableWas); }
+        finally { FeatureSwitches.Set(FeatureSwitches.SummonOwner, summonWas); FeatureSwitches.Set(FeatureSwitches.Entitytable, tableWas); FeatureSwitches.Set(FeatureSwitches.RecStream, recWas); }
         Console.WriteLine(failed == 0 ? "ENTITIES PASSED" : "ENTITIES " + failed + " FAILED");
         return failed;
     }
@@ -127,7 +127,7 @@ static class EntitiesTest
     /// <summary>Step S2 (switch "entitytable"): a player who leaves keeps their characters on the host's table, which every copy gets.</summary>
     static void Sent(bool on)
     {
-        string tag = on ? "table on: " : "table off: ";
+        string tag = (on ? "table on" : "table off") + (FeatureSwitches.On(FeatureSwitches.RecStream) ? ", records: " : ", whole: ");
         FeatureSwitches.Set(FeatureSwitches.SummonOwner, true);
         FeatureSwitches.Set(FeatureSwitches.Entitytable, on);
         var r = new Rig();
@@ -152,7 +152,7 @@ static class EntitiesTest
             r.Step(2);
             Check(back && r.H.HomeOf("u-amiri") == a.S.LocalId && r.H.GrantReasonOf("u-amiri") == null && b.S.GrantReasonOf("u-amiri") == null, tag + "Ann is back: Amiri is hers again, no grant left anywhere");
             Check(r.Agree(), tag + "all four agree (" + r.Digests() + ")");
-            Check(on ? r.H.EntityTablesSent > 0 && b.S.EntityTablesTaken > 0 : r.H.EntityTablesSent == 0, tag + "tables sent " + r.H.EntityTablesSent + ", taken by Bo " + b.S.EntityTablesTaken);
+            Check(on ? r.H.EntityTablesSent + r.H.RecordMessagesSent > 0 && b.S.EntityTablesTaken > 0 : r.H.EntityTablesSent == 0 && r.H.RecordMessagesSent == 0, tag + "tables sent " + r.H.EntityTablesSent + " whole, " + r.H.RecordMessagesSent + " as records; taken by Bo " + b.S.EntityTablesTaken);
             // the host hands a character of someone who left to another player: the grant goes with the choice
             int bo = b.S.LocalId;
             b.End.Disconnect(0); r.Step(2);
