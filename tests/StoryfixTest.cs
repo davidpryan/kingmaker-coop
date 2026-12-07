@@ -20,15 +20,17 @@ static class StoryfixTest {
     static void Switches() {
         foreach (string k in new[] { Storyfix.PartyKey, Storyfix.LevelsKey, Storyfix.RosterKey }) {
             var f = FeatureSwitches.Find(Storyfix.SwitchFor(k));
-            Check(f != null && f.OptIn && !f.On, k + " has its own opt-in switch, off by default (" + Storyfix.SwitchFor(k) + ")");
+            Check(f != null && f.OptIn && f.On && f.Default, k + " has its own opt-in switch, on by default (" + Storyfix.SwitchFor(k) + ")");
         }
         Check(Storyfix.SwitchFor("story.flags") == null && Storyfix.SwitchFor("story.quests") == null, "the older keys keep their own way (no new switch)");
-        Check(Storyfix.KeysOn().Count == 0, "with every switch off no new key is offered for repair");
-        bool was = FeatureSwitches.On(FeatureSwitches.RepairParty);
+        string[] sw = { FeatureSwitches.RepairParty, FeatureSwitches.RepairLevels, FeatureSwitches.RepairRoster };
+        bool[] was = sw.Select(n => FeatureSwitches.On(n)).ToArray();
         try {
+            foreach (string n in sw) FeatureSwitches.Set(n, false);
+            Check(Storyfix.KeysOn().Count == 0, "with every switch off no new key is offered for repair");
             FeatureSwitches.Set(FeatureSwitches.RepairParty, true);
             Check(Storyfix.KeysOn().SequenceEqual(new[] { Storyfix.PartyKey }), "repairparty on: story.party alone is offered");
-        } finally { FeatureSwitches.Set(FeatureSwitches.RepairParty, was); }
+        } finally { for (int i = 0; i < sw.Length; i++) FeatureSwitches.Set(sw[i], was[i]); }
         Check(!FeatureSwitches.BothCopies.Contains(FeatureSwitches.RepairParty) && !FeatureSwitches.BothCopies.Contains(FeatureSwitches.RepairLevels) && !FeatureSwitches.BothCopies.Contains(FeatureSwitches.RepairRoster),
             "the three are joined-copy switches (the host answers the detail either way)");
     }

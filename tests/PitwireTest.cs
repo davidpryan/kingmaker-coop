@@ -13,7 +13,7 @@ static class PitwireTest {
     public static int Run() {
         try { Wire(); HostSteps(); Results(); Hold(); Issue450(); Switch(); Flow(12959); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
-        finally { FeatureSwitches.Set(FeatureSwitches.PitHost, false); }
+        finally { FeatureSwitches.Set(FeatureSwitches.PitHost, true); }
         Console.WriteLine(failed == 0 ? "PIT PASSED" : "PIT: " + failed + " FAILED");
         return failed;
     }
@@ -110,7 +110,7 @@ static class PitwireTest {
     static void Switch()
     {
         var info = FeatureSwitches.Find(FeatureSwitches.PitHost);
-        Check(info != null && info.OptIn && info.Side == "both" && !FeatureSwitches.On(FeatureSwitches.PitHost), "the switch 'pithost' exists, opt-in, off by default, both copies");
+        Check(info != null && info.OptIn && info.Side == "both" && FeatureSwitches.On(FeatureSwitches.PitHost), "the switch 'pithost' exists, opt-in, on by default, both copies");
         Check(FeatureSwitches.OptIn.Any(f => f.Name == FeatureSwitches.PitHost) && !FeatureSwitches.All.Any(f => f.Name == FeatureSwitches.PitHost), "it stands with the other opt-in switches");
         Check(new[] { "PitTickPrefix", "PitTickPostfix", "PitReflexPrefix", "PitClimbPrefix" }.All(p => HookOwners.Patches[p] == FeatureSwitches.PitHost), "its four patches belong to it");
     }

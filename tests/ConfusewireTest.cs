@@ -13,7 +13,7 @@ static class ConfusewireTest {
     public static int Run() {
         try { Wire(); Rules(); Rounds(); Switch(); Flow(12958); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
-        finally { FeatureSwitches.Set(FeatureSwitches.ConfusionHost, false); }
+        finally { FeatureSwitches.Set(FeatureSwitches.ConfusionHost, true); }
         Console.WriteLine(failed == 0 ? "CONFUSEWIRE PASSED" : "CONFUSEWIRE: " + failed + " FAILED");
         return failed;
     }

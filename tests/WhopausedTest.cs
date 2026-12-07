@@ -12,7 +12,7 @@ static class WhopausedTest {
     public static int Run() {
         try { HostOnly(); Units(); Flow(); AutoFlow(); AutoRelay(); Crossing(); HoldUnits(); HoldFlow(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
-        finally { FeatureSwitches.Set(FeatureSwitches.WhoPaused, true); FeatureSwitches.Set(FeatureSwitches.HoldSlow, false); }
+        finally { FeatureSwitches.Set(FeatureSwitches.WhoPaused, true); FeatureSwitches.Set(FeatureSwitches.HoldSlow, true); }
         Console.WriteLine(failed == 0 ? "WHOPAUSED PASSED" : "WHOPAUSED: " + failed + " FAILED");
         return failed;
     }
@@ -202,7 +202,7 @@ static class WhopausedTest {
         Check(!h.AnyOther(0, 40), "#380: cleared with the session");
         var v = HoldSlow.Values(7, true);
         Check(HoldSlow.By(v) == 7 && HoldSlow.Held(v) && !HoldSlow.Held(HoldSlow.Values(7, false)) && !HoldSlow.Held(null) && HoldSlow.By(null) == -1, "#380: the note's values");
-        Check(FeatureSwitches.OptIn.Any(f => f.Name == FeatureSwitches.HoldSlow && f.Side == "both") && !FeatureSwitches.On(FeatureSwitches.HoldSlow), "#380: the switch 'holdslow' is opt-in and off by default");
+        Check(FeatureSwitches.OptIn.Any(f => f.Name == FeatureSwitches.HoldSlow && f.Side == "both" && f.Default), "#380: the switch 'holdslow' is opt-in and on by default");
     }
 
     /// <summary>#380: one player holds the key; the other copy runs at the same slowed speed while they do.</summary>
