@@ -1,0 +1,144 @@
+run scenarios-20261207-025528 finished: 125 passed, 4 failed | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+SCENARIO confusion: 30 passed, 0 failed
+SCENARIO confusion-cast: 41 passed, 2 failed
+SCENARIO stealth: 31 passed, 1 failed
+SCENARIO party-ai-p2: 23 passed, 1 failed
+PASS step 3 [confusion:0]: H feature confusionhost on -> ok: feature confusionhost was already on
+PASS step 4 [confusion:1]: C feature confusionhost on -> ok: feature confusionhost was already on
+PASS step 5 [confusion:2]: H pick victim 0|any -> ok: {victim} = 0 (este, controlled by Pef486276, H)
+PASS step 6 [confusion:3]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 7 [confusion:4]: H pick hosts 2|1|any owned H -> ok: {hosts} = 2 (Tartuccio, controlled by Pef486276, H)
+PASS step 9 [confusion:6]: H protect all -> ok: CheatImmortalityBuff put on 0 of 3 party member(s); protected 3 (este, Linzi, Tartuccio)
+PASS step 10 [confusion:7]: H spawn enemy near 0 dist 5 -> ok: spawned FirstKobold id 301c797c-38a9-4a89-9cf2-fd67f1f3dca5 enemy=yes hp 18/18 cr 1 vendor-stock=0 loot=4 stack(s), 4.5 m from este; clients were told (the game adds it to the area on its next unpaused tick)
+PASS step 12 [confusion:9]: H unpause -> ok: unpaused
+PASS step 14 [confusion:11]: retry 20 C spawn-check -> ok: state here: here on this client, here on the host
+PASS step 15 [confusion:12]: retry 20 H spawn-check -> ok: state here: here on the host, here on player 4
+PASS step 16 [confusion:13]: H buff list confus -> ok: 4 buff(s) named like 'confus': Confusion, CorruptionConfusionBuff, WordOfChaosConfusionBuff, LanternKingHornedHunterConfusionBuff
+PASS step 17 [confusion:14]: H buff 0 886c7407dc629dc499b9f1465ff382df 10 -> ok: Confusion 886c7407dc629dc499b9f1465ff382df on este for 10 round(s); confused now yes
+PASS step 18 [confusion:15]: H unpause -> ok: unpaused
+PASS step 20 [confusion:17]: H confusion-state 0 -> ok: este: confused yes, state DoNothing, orders held (PreventDirectControl 1), order UnitDoNothing
+PASS step 21 [confusion:18]: C confusion-state {victim} -> ok: este: confused yes, state DoNothing, orders held (PreventDirectControl 1), order none, host round DoNothing
+PASS step 22 [confusion:19]: retry 20 C confusion-state {victim} follows -> ok: follows the host's round; este: confused yes, state DoNothing, orders held (PreventDirectControl 1), order none, host round DoNothing
+PASS step 23 [confusion:20]: H last-order 0 expect host decides -> ok: este: newest UnitDoNothing [reaction]: host decides: run and sent (23 s ago) | UnitAttack [ai]: host decides: run and sent (32 s ago) | UnitAttack [ai]: host decides: run and sent (829 s ago) | UnitAttack [ai]: host decides: run and sent (841 s ago) | UnitAttack [ai]: host decides: run and sent (1336 s ago)
+PASS step 24 [confusion:21]: C last-order {victim} -> ok: este: newest UnitAttack [ai, control lost]: cancelled here: the host decides this (0 s ago)   UnitAttack [unknown]: run and sent (813 s ago) | UnitMoveTo [unknown]: run and sent (821 s ago) | UnitAttack [unknown]: run and sent (834 s ago)
+PASS step 25 [confusion:22]: H order-origins -> ok: 15 orders: ai 11, unknown 3, reaction 1 (unknown: UnitUseAbility 3)
+PASS step 26 [confusion:23]: C order-origins -> ok: 10 orders: ai 5, unknown 3, ai, control lost 2 (unknown: UnitAttack 2, UnitMoveTo 1)
+PASS step 27 [confusion:24]: expect-instep 30 -> ok State check: in step with the host (49 values)
+PASS step 28 [confusion:25]: H unpause -> ok: unpaused
+PASS step 30 [confusion:27]: retry 20 C confusion-state {victim} follows -> ok: follows the host's round; este: confused yes, state ActNormally, orders free (PreventDirectControl 0), order none, host round ActNormally
+PASS step 31 [confusion:28]: H clear-enemies 40 -> ok: 1 enemies marked to die (Kobold Sentinel); the party is in combat
+PASS step 32 [confusion:29]: H unpause -> ok: unpaused
+PASS step 34 [confusion:31]: expect-instep 30 -> ok State check: in step with the host (49 values)
+PASS step 35 [confusion:32]: H assign 0 H -> ok: este now belongs to Pef486276
+PASS step 36 [confusion:33]: H feature confusionhost off -> ok: feature confusionhost switched off
+PASS step 37 [confusion:34]: always C feature confusionhost off -> ok: feature confusionhost switched off
+PASS step 38 [confusion:35]: H cleanup -> ok: killed 0; fight ended; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start
+PASS step 43 [confusion-cast:0]: H feature confusionhost on -> ok: feature confusionhost switched on
+PASS step 44 [confusion-cast:1]: C feature confusionhost on -> ok: feature confusionhost switched on
+PASS step 45 [confusion-cast:2]: H pick victim 0|any -> ok: {victim} = 0 (este, controlled by Pef486276, H)
+PASS step 46 [confusion-cast:3]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 47 [confusion-cast:4]: H pick hosts 2|1|any owned H -> ok: {hosts} = 2 (Tartuccio, controlled by Pef486276, H)
+PASS step 49 [confusion-cast:6]: H unpause -> ok: unpaused
+PASS step 50 [confusion-cast:7]: C move {victim} 8 0 -> ok: este ordered to 20.9,-30.1
+PASS step 52 [confusion-cast:9]: H ability-add 2 cf6c901fb7acc904e85c63b342e9c949 dc 60 -> ok: ConfusionSpell cf6c901fb7acc904e85c63b342e9c949 is one of Tartuccio's abilities on this copy, dc 60; ready yes; targets enemies/point
+PASS step 53 [confusion-cast:10]: C ability-add {hosts} cf6c901fb7acc904e85c63b342e9c949 dc 60 -> ok: ConfusionSpell cf6c901fb7acc904e85c63b342e9c949 is one of Tartuccio's abilities on this copy, dc 60; ready yes; targets enemies/point
+PASS step 54 [confusion-cast:11]: H ability-use 2 cf6c901fb7acc904e85c63b342e9c949 at 0 -> ok: Tartuccio ordered to use ConfusionSpell at the ground under este, 8.1 m away
+PASS step 56 [confusion-cast:13]: H ability-buffs 0 cf6c901fb7acc904e85c63b342e9c949 -> ok: este has 1 buff(s) from ConfusionSpell here: Confusion 886c7407dc629dc499b9f1465ff382df
+PASS step 57 [confusion-cast:14]: H unpause -> ok: unpaused
+PASS step 58 [confusion-cast:15]: H ability-use 2 cf6c901fb7acc904e85c63b342e9c949 at 0 -> ok: Tartuccio ordered to use ConfusionSpell at the ground under este, 8.1 m away
+PASS step 60 [confusion-cast:17]: retry 30 H ability-buffs 0 cf6c901fb7acc904e85c63b342e9c949 expect on -> ok: este has 1 buff(s) from ConfusionSpell here: Confusion 886c7407dc629dc499b9f1465ff382df
+PASS step 61 [confusion-cast:18]: H confusion-state 0 -> ok: este: confused yes, state AttackNearest, orders held (PreventDirectControl 1), order UnitAttack
+PASS step 62 [confusion-cast:19]: H protect all -> ok: CheatImmortalityBuff put on 0 of 3 party member(s); protected 3 (este, Linzi, Tartuccio)
+PASS step 63 [confusion-cast:20]: H spawn enemy near 0 dist 5 -> ok: spawned FirstKobold id ae57c311-25b0-47b2-928a-01742ab4a585 enemy=yes hp 18/18 cr 1 vendor-stock=0 loot=3 stack(s), 4.6 m from este; clients were told (the game adds it to the area on its next unpaused tick)
+PASS step 65 [confusion-cast:22]: H unpause -> ok: unpaused
+PASS step 67 [confusion-cast:24]: retry 20 C spawn-check -> ok: state here: here on this client
+PASS step 68 [confusion-cast:25]: retry 20 H spawn-check -> ok: state here: here on the host, here on player 4
+PASS step 69 [confusion-cast:26]: H ability-use 2 cf6c901fb7acc904e85c63b342e9c949 at 0 -> ok: Tartuccio ordered to use ConfusionSpell at the ground under este, 8.3 m away
+PASS step 70 [confusion-cast:27]: H unpause -> ok: unpaused
+PASS step 72 [confusion-cast:29]: retry 20 H ability-buffs 0 cf6c901fb7acc904e85c63b342e9c949 expect on -> ok: este has 1 buff(s) from ConfusionSpell here: Confusion 886c7407dc629dc499b9f1465ff382df
+PASS step 73 [confusion-cast:30]: H unpause -> ok: unpaused
+PASS step 74 [confusion-cast:31]: retry 20 C confusion-state {victim} follows -> ok: follows the host's round; este: confused yes, state SelfHarm, orders held (PreventDirectControl 1), order none, host round SelfHarm
+PASS step 75 [confusion-cast:32]: H confusion-state 0 -> ok: este: confused yes, state SelfHarm, orders held (PreventDirectControl 1), order UnitSelfHarm
+PASS step 76 [confusion-cast:33]: C confusion-state {victim} -> ok: este: confused yes, state SelfHarm, orders held (PreventDirectControl 1), order none, host round SelfHarm
+PASS step 77 [confusion-cast:34]: H unpause -> ok: unpaused
+PASS step 79 [confusion-cast:36]: H last-order 0 expect host decides -> ok: este: newest UnitAttack [ai, control lost]: host decides: run and sent (7 s ago) | UnitSelfHarm [reaction]: host decides: run and sent (9 s ago) | UnitAttack [ai, control lost]: host decides: run and sent (23 s ago) | UnitAttack [ai, control lost]: host decides: run and sent (33 s ago) | UnitDoNothing [reaction]: host decides: run and sent (50 s ago) | UnitAttack [ai, control lost]: host decides: run and sent (95 s ago) | UnitDoNothing [reaction]: host decides: run and sent (131 s ago) | UnitAttack [ai]: host decides: run and sent (139 s ago) | UnitAttack [ai]: host decides: run and sent (937 s ago) | UnitAttack [ai]: host decides: run and sent (948 s ago) | UnitAttack [ai]: host decides: run and sent (1443 s ago)
+PASS step 80 [confusion-cast:37]: C last-order {victim} -> ok: este: newest UnitAttack [ai, control lost]: cancelled here: the host decides this (8 s ago)   UnitAttack [ai, control lost]: cancelled here: the host decides this (12 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (16 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (18 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (23 s ago) | UnitMoveTo [ai, control lost]: cancelled here: the host decides this (48 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (97 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (100 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (103 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (106 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (108 s ago) | UnitAttack [unknown]: run and sent (921 s ago) | UnitMoveTo [unknown]: run and sent (928 s ago) | UnitAttack [unknown]: run and sent (941 s ago)
+PASS step 81 [confusion-cast:38]: H order-origins -> ok: 29 orders: ai 16, unknown 6, ai, control lost 4, reaction 3 (unknown: UnitUseAbility 6)
+PASS step 82 [confusion-cast:39]: C order-origins -> ok: 55 orders: ai 31, ai, control lost 21, unknown 3 (unknown: UnitAttack 2, UnitMoveTo 1)
+FAIL step 83 [confusion-cast:40]: expect-instep 30 -> differs State check: 1 of 49 values differ - items.state: host=3:08642dbd here=4:623f91e4
+PASS step 84 [confusion-cast:41]: H clear-enemies 40 -> ok: 1 enemies marked to die (Kobold Sentinel); the party is in combat
+PASS step 85 [confusion-cast:42]: H unpause -> ok: unpaused
+FAIL step 87 [confusion-cast:44]: expect-instep 30 -> differs State check: 1 of 49 values differ - items.state: host=3:08642dbd here=4:623f91e4
+PASS step 88 [confusion-cast:45]: H ability-add 2 cf6c901fb7acc904e85c63b342e9c949 off -> ok: ConfusionSpell cf6c901fb7acc904e85c63b342e9c949 taken from Tartuccio on this copy; 0 buff(s) from it ended
+PASS step 89 [confusion-cast:46]: always C ability-add {hosts} cf6c901fb7acc904e85c63b342e9c949 off -> ok: ConfusionSpell cf6c901fb7acc904e85c63b342e9c949 taken from Tartuccio on this copy
+PASS step 90 [confusion-cast:47]: H ability-buffs 0 cf6c901fb7acc904e85c63b342e9c949 -> ok: este has 0 buff(s) from ConfusionSpell here
+PASS step 91 [confusion-cast:48]: H assign 0 H -> ok: este now belongs to Pef486276
+PASS step 92 [confusion-cast:49]: H feature confusionhost off -> ok: feature confusionhost switched off
+PASS step 93 [confusion-cast:50]: always C feature confusionhost off -> ok: feature confusionhost switched off
+PASS step 94 [confusion-cast:51]: H cleanup -> ok: killed 0; no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start
+PASS step 99 [stealth:0]: H feature stealthhost on -> ok: feature stealthhost was already on
+PASS step 100 [stealth:1]: C feature stealthhost on -> ok: feature stealthhost was already on
+PASS step 101 [stealth:2]: H pick mine 0|any -> ok: {mine} = 0 (este, controlled by Pef486276, H)
+PASS step 102 [stealth:3]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 103 [stealth:4]: H pick hosts 2|1|any owned H -> ok: {hosts} = 2 (Tartuccio, controlled by Pef486276, H)
+PASS step 105 [stealth:6]: H unpause -> ok: unpaused
+PASS step 106 [stealth:7]: C stealth-set {mine} on -> ok: este told to sneak (the button's own call); sent to the host
+PASS step 107 [stealth:8]: H stealth-set 2 on -> ok: Tartuccio told to sneak (the button's own call)
+PASS step 109 [stealth:10]: retry 10 H stealth-state expect 0 on -> ok: este is in stealth here; in stealth here: este, Tartuccio; switch on; sent 1669 list(s)
+PASS step 110 [stealth:11]: retry 10 H stealth-state expect 2 on -> ok: Tartuccio is in stealth here; in stealth here: este, Tartuccio; switch on; sent 1670 list(s)
+PASS step 111 [stealth:12]: retry 10 C stealth-state expect-host -> ok: in stealth here: este, Tartuccio; switch on; host's list 2 unit(s), 770 received, own rolls skipped 1145554
+PASS step 112 [stealth:13]: H protect all -> ok: CheatImmortalityBuff put on 0 of 3 party member(s); protected 3 (este, Linzi, Tartuccio)
+PASS step 113 [stealth:14]: H spawn enemy near 0 dist 12 -> ok: spawned FirstKobold id bc4a524b-68fc-4df5-a081-555799d6c06c enemy=yes hp 18/18 cr 1 vendor-stock=0 loot=3 stack(s), 6.9 m from este; clients were told (the game adds it to the area on its next unpaused tick)
+PASS step 115 [stealth:16]: H unpause -> ok: unpaused
+PASS step 117 [stealth:18]: retry 20 C spawn-check -> ok: state here: here on this client, here on the host
+PASS step 118 [stealth:19]: retry 20 H spawn-check -> ok: state here: here on the host, here on player 4
+PASS step 119 [stealth:20]: H unpause -> ok: unpaused
+PASS step 121 [stealth:22]: H stealth-state -> ok: in stealth here: Tartuccio; switch on; sent 1684 list(s)
+PASS step 122 [stealth:23]: retry 10 C stealth-state expect-host -> ok: in stealth here: Tartuccio; switch on; host's list 1 unit(s), 784 received, own rolls skipped 1156538
+PASS step 123 [stealth:24]: H kill-enemy 2 if-any -> ok: Kobold Sentinel (bc4a524b-68fc-4df5-a081-555799d6c06c) marked to die on the next tick, killer Tartuccio
+PASS step 125 [stealth:26]: H unpause -> ok: unpaused
+PASS step 126 [stealth:27]: C stealth-set {mine} off -> ok: este told to stop sneaking (the button's own call); sent to the host
+PASS step 127 [stealth:28]: H stealth-set 2 off -> ok: Tartuccio told to stop sneaking (the button's own call)
+PASS step 129 [stealth:30]: retry 10 H stealth-state expect 0 off -> ok: este is not in stealth here; in stealth here: none; switch on; sent 1694 list(s)
+PASS step 130 [stealth:31]: retry 10 C stealth-state expect-host -> ok: in stealth here: none; switch on; host's list 0 unit(s), 794 received, own rolls skipped 1167712
+FAIL step 131 [stealth:32]: expect-instep 30 -> differs State check: 1 of 49 values differ - items.state: host=3:08642dbd here=4:623f91e4
+PASS step 132 [stealth:33]: always C stealth-set {mine} off -> ok: este told to stop sneaking (the button's own call); sent to the host
+PASS step 133 [stealth:34]: H stealth-set 2 off -> ok: Tartuccio told to stop sneaking (the button's own call)
+PASS step 134 [stealth:35]: H assign 0 H -> ok: este now belongs to Pef486276
+PASS step 135 [stealth:36]: H feature stealthhost off -> ok: feature stealthhost switched off
+PASS step 136 [stealth:37]: always C feature stealthhost off -> ok: feature stealthhost switched off
+PASS step 137 [stealth:38]: H cleanup -> ok: killed 0; no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start
+PASS step 142 [party-ai-p2:0]: H pick mine 0 -> ok: {mine} = 0 (este, controlled by Pef486276, H)
+PASS step 143 [party-ai-p2:1]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 144 [party-ai-p2:2]: H pick hosts 2|any owned H -> ok: {hosts} = 2 (Tartuccio, controlled by Pef486276, H)
+PASS step 146 [party-ai-p2:4]: H protect all -> ok: CheatImmortalityBuff put on 0 of 3 party member(s); protected 3 (este, Linzi, Tartuccio)
+PASS step 147 [party-ai-p2:5]: H unpause -> ok: unpaused
+PASS step 148 [party-ai-p2:6]: H spawn enemy near 0 dist 3 -> ok: spawned FirstKobold id 2056db94-a359-494b-8059-eac80580f802 enemy=yes hp 18/18 cr 1 vendor-stock=0 loot=3 stack(s), 2.5 m from este; clients were told (the game adds it to the area on its next unpaused tick)
+PASS step 150 [party-ai-p2:8]: H unpause -> ok: unpaused
+PASS step 151 [party-ai-p2:9]: retry 20 C spawn-check -> ok: state here: here on this client, here on the host
+PASS step 152 [party-ai-p2:10]: retry 20 H spawn-check -> ok: state here: here on the host, here on player 4
+PASS step 153 [party-ai-p2:11]: C fullscreen inventory -> ok: full-screen Inventory raised; FullScreenUi mode on, activity inventory
+PASS step 155 [party-ai-p2:13]: H unpause -> ok: unpaused
+PASS step 157 [party-ai-p2:15]: H last-order 0 expect [ai]: host decides -> ok: este: newest UnitAttack [ai]: host decides: run and sent (23 s ago) | UnitAttack [ai]: host decides: run and sent (95 s ago) | UnitAttack [ai, control lost]: host decides: run and sent (160 s ago) | UnitAttack [ai, control lost]: host decides: run and sent (175 s ago) | UnitAttack [ai, control lost]: host decides: run and sent (180 s ago) | UnitAttack [ai, control lost]: host decides: run and sent (198 s ago) | UnitSelfHarm [reaction]: host decides: run and sent (200 s ago) | UnitAttack [ai, control lost]: host decides: run and sent (213 s ago) | UnitAttack [ai, control lost]: host decides: run and sent (223 s ago) | UnitDoNothing [reaction]: host decides: run and sent (241 s ago) | UnitAttack [ai, control lost]: host decides: run and sent (286 s ago) | UnitDoNothing [reaction]: host decides: run and sent (321 s ago) | UnitAttack [ai]: host decides: run and sent (330 s ago) | UnitAttack [ai]: host decides: run and sent (1127 s ago) | UnitAttack [ai]: host decides: run and sent (1139 s ago) | UnitAttack [ai]: host decides: run and sent (1634 s ago)
+PASS step 158 [party-ai-p2:16]: C last-order {mine} -> ok: este: newest UnitAttack [ai]: cancelled here: the host decides this (24 s ago)   UnitAttack [ai]: cancelled here: the host decides this (84 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (176 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (198 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (203 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (206 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (209 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (214 s ago) | UnitMoveTo [ai, control lost]: cancelled here: the host decides this (238 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (287 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (290 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (293 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (296 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (298 s ago) | UnitAttack [unknown]: run and sent (1111 s ago) | UnitMoveTo [unknown]: run and sent (1119 s ago)
+PASS step 159 [party-ai-p2:17]: C fullscreen off -> ok: full-screen Inventory closed; FullScreenUi mode off
+PASS step 160 [party-ai-p2:18]: H unpause -> ok: unpaused
+PASS step 162 [party-ai-p2:20]: C last-order {mine} -> ok: este: newest UnitAttack [ai]: cancelled here: the host decides this (36 s ago)   UnitAttack [ai]: cancelled here: the host decides this (96 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (188 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (210 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (215 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (218 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (221 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (226 s ago) | UnitMoveTo [ai, control lost]: cancelled here: the host decides this (250 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (299 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (302 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (305 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (308 s ago) | UnitAttack [ai, control lost]: cancelled here: the host decides this (310 s ago) | UnitAttack [unknown]: run and sent (1123 s ago) | UnitMoveTo [unknown]: run and sent (1131 s ago)
+PASS step 163 [party-ai-p2:21]: H order-origins -> ok: 47 orders: ai 31, ai, control lost 7, unknown 6, reaction 3 (unknown: UnitUseAbility 6)
+PASS step 164 [party-ai-p2:22]: C order-origins -> ok: 101 orders: ai 76, ai, control lost 22, unknown 3 (unknown: UnitAttack 2, UnitMoveTo 1)
+PASS step 165 [party-ai-p2:23]: H clear-enemies 40 -> ok: 1 enemies marked to die (Kobold Sentinel); the party is in combat
+PASS step 166 [party-ai-p2:24]: H unpause -> ok: unpaused
+FAIL step 168 [party-ai-p2:26]: expect-instep 30 -> differs State check: 1 of 49 values differ - items.state: host=3:08642dbd here=4:623f91e4
+PASS step 169 [party-ai-p2:27]: always C fullscreen off if-open -> ok: nothing was open (a scenario's closing step)
+PASS step 170 [party-ai-p2:28]: H assign 0 H -> ok: este now belongs to Pef486276
+PASS step 171 [party-ai-p2:29]: H cleanup -> ok: killed 0; no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start
+METRICS run host minutes=6.34 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.32 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=12
+METRICS run client minutes=6.34 catchup.applied=0.47 catchup.asked=0.47 catchup.fallback=0.00 corr.buffs=1.73 corr.combat=0.63 corr.hp=2.05 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=1.73 orders.npc.cancelled=9.14 orders.remote.failed=0.63 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=14.98 statecheck.done=17.03 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.quests.applied=0.00 storyfix.quests.done=0.00 storyfix.quests.fallback=0.00 storyfix.quests.tried=0.00 storyfix.quests.unverified=0.00 rtt_ms=215
+METRICS scenario:confusion host minutes=1.42 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=26
+METRICS scenario:confusion client minutes=1.42 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=2.82 corr.combat=0.00 corr.hp=3.53 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=2.12 orders.npc.cancelled=9.18 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.71 statecheck.done=9.89 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.quests.applied=0.00 storyfix.quests.done=0.00 storyfix.quests.fallback=0.00 storyfix.quests.tried=0.00 storyfix.quests.unverified=0.00 rtt_ms=175
+METRICS scenario:confusion-cast host minutes=2.23 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.45 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=38
+METRICS scenario:confusion-cast client minutes=2.23 catchup.applied=0.90 catchup.asked=0.90 catchup.fallback=0.00 corr.buffs=0.90 corr.combat=0.00 corr.hp=0.90 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=1.79 orders.npc.cancelled=14.78 orders.remote.failed=1.79 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=19.71 statecheck.done=19.71 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.quests.applied=0.00 storyfix.quests.done=0.00 storyfix.quests.fallback=0.00 storyfix.quests.tried=0.00 storyfix.quests.unverified=0.00 rtt_ms=82
+METRICS scenario:stealth host minutes=1.32 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.75 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=20
+METRICS scenario:stealth client minutes=1.32 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=2.26 corr.combat=3.02 corr.hp=2.26 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=1.51 orders.npc.cancelled=4.53 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=18.87 statecheck.done=18.87 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.quests.applied=0.00 storyfix.quests.done=0.00 storyfix.quests.fallback=0.00 storyfix.quests.tried=0.00 storyfix.quests.unverified=0.00 rtt_ms=48
+METRICS scenario:party-ai-p2 host minutes=1.37 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=12
+METRICS scenario:party-ai-p2 client minutes=1.37 catchup.applied=0.73 catchup.asked=0.73 catchup.fallback=0.00 corr.buffs=1.46 corr.combat=0.00 corr.hp=2.19 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=1.46 orders.npc.cancelled=4.38 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=18.26 statecheck.done=18.26 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.quests.applied=0.00 storyfix.quests.done=0.00 storyfix.quests.fallback=0.00 storyfix.quests.tried=0.00 storyfix.quests.unverified=0.00 rtt_ms=215

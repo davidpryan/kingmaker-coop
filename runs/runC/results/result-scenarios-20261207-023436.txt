@@ -1,0 +1,96 @@
+run scenarios-20261207-023436 finished: 35 passed, 1 failed, 45 skipped | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+SCENARIO dialog-check-decide: 12 passed, 0 failed, 23 skipped (none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none)
+SCENARIO quest-deadline: 18 passed, 1 failed
+SCENARIO dialog-reward: 0 passed, 0 failed, 17 skipped (no container with anything in it within 40 m of the party)
+SCENARIO facing: 5 passed, 0 failed, 5 skipped (no unit outside the party within 30 m)
+PASS step 3 [dialog-check-decide:0]: H feature dlgdecide on -> ok: feature dlgdecide was already on
+PASS step 4 [dialog-check-decide:1]: C feature dlgdecide on -> ok: feature dlgdecide was already on
+PASS step 5 [dialog-check-decide:2]: H pick mine 0 -> ok: {mine} = 0 (este, controlled by Pe2958f03, C)
+PASS step 6 [dialog-check-decide:3]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 7 [dialog-check-decide:4]: H pick hosts 1|any owned H -> ok: {hosts} = 1 (Linzi, controlled by Pef486276, H)
+SKIP step 9 [dialog-check-decide:6]: H spawn-first any check-talker near 0 dist 5 neutral -> skip: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 11 [dialog-check-decide:8]: C ids-expect-same 1 -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 12 [dialog-check-decide:9]: H need talker 1 -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 13 [dialog-check-decide:10]: H people -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 14 [dialog-check-decide:11]: H talk 1 now -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 16 [dialog-check-decide:13]: H dialog-state -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 17 [dialog-check-decide:14]: C dialog-state -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 18 [dialog-check-decide:15]: expect-same cue -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 19 [dialog-check-decide:16]: H answer seek check if-open -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 21 [dialog-check-decide:18]: H answer check if-open -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 23 [dialog-check-decide:20]: H dialog-state -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 24 [dialog-check-decide:21]: C dialog-state -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 25 [dialog-check-decide:22]: expect-same cue -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 26 [dialog-check-decide:23]: expect-instep 20 -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 27 [dialog-check-decide:24]: C answer 0 if-open -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 29 [dialog-check-decide:26]: H dialog-state -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 30 [dialog-check-decide:27]: C dialog-state -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 31 [dialog-check-decide:28]: expect-same cue -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 32 [dialog-check-decide:29]: H end-dialog -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 34 [dialog-check-decide:31]: C dialog-state -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 35 [dialog-check-decide:32]: expect-instep 20 -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 36 [dialog-check-decide:33]: H decisions dlgcheck -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+SKIP step 37 [dialog-check-decide:34]: C decisions dlgcheck -> not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+PASS step 38 [dialog-check-decide:35]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 39 [dialog-check-decide:36]: H feature dlgdecide off -> ok: feature dlgdecide switched off
+PASS step 40 [dialog-check-decide:37]: always C feature dlgdecide off -> ok: feature dlgdecide switched off
+PASS step 41 [dialog-check-decide:38]: H end-dialog -> ok: no conversation was open
+PASS step 42 [dialog-check-decide:39]: H close-trade -> ok: nothing to close (no vendor window, not trading); mode Pause
+PASS step 43 [dialog-check-decide:40]: always C close-trade -> ok: nothing to close (no vendor window, not trading); mode Pause
+PASS step 44 [dialog-check-decide:41]: H cleanup -> ok: killed 0; no fight; death's door marks cleared 0, stood up 0 (game is paused); every party member is with its owner at the run's start
+PASS step 49 [quest-deadline:0]: H backup-save questdeadline -> ok: writing the save 'Coop backup questdeadline' on the host (in the game's load list under that name). To go back: H backup-load questdeadline  (or load it from the game's menu on the host and host again)
+PASS step 51 [quest-deadline:2]: H feature questclock on -> ok: feature questclock was already on
+PASS step 52 [quest-deadline:3]: C feature questclock on -> ok: feature questclock was already on
+PASS step 53 [quest-deadline:4]: H unpause -> ok: unpaused
+PASS step 54 [quest-deadline:5]: H objective-start any -> ok: started objective 05_DoomCounter_long (20 day(s)); go back with `H backup-load questdeadline`
+PASS step 55 [quest-deadline:6]: expect-instep 90 -> ok State check: in step with the host (49 values)
+PASS step 56 [quest-deadline:7]: C quest-clock -> ok: deadline ticks skipped 2938, deadline fails here 0, game-over actions refused 0; questclock on, hostgameover on
+PASS step 57 [quest-deadline:8]: H objective-deadline 20 -> ok: objective 05_DoomCounter_long (CursedKing, 20 day(s)) fails in 20 game seconds here
+PASS step 58 [quest-deadline:9]: C objective-deadline 20 -> ok: objective 05_DoomCounter_long (CursedKing, 20 day(s)) fails in 20 game seconds here
+PASS step 60 [quest-deadline:11]: H quest-clock -> ok: deadline ticks skipped 0, deadline fails here 0, game-over actions refused 0; questclock on, hostgameover on
+PASS step 61 [quest-deadline:12]: C quest-clock expect-fails 0 -> ok: deadline ticks skipped 3281, deadline fails here 0, game-over actions refused 0; questclock on, hostgameover on
+PASS step 62 [quest-deadline:13]: expect-instep 60 -> ok State check: in step with the host (49 values)
+PASS step 63 [quest-deadline:14]: C objective-deadline 10 -> ok: objective 05_DoomCounter_long (CursedKing, 20 day(s)) fails in 10 game seconds here
+PASS step 65 [quest-deadline:16]: C quest-clock expect-fails 0 -> ok: deadline ticks skipped 3471, deadline fails here 0, game-over actions refused 0; questclock on, hostgameover on
+PASS step 66 [quest-deadline:17]: expect-instep 60 -> ok State check: in step with the host (49 values)
+FAIL step 67 [quest-deadline:18]: C gameover-try -> fail: the game-over action ended this copy's game (load a save by hand)
+PASS step 68 [quest-deadline:19]: H feature questclock off -> ok: feature questclock switched off
+PASS step 69 [quest-deadline:20]: always C feature questclock off -> ok: feature questclock switched off
+PASS step 70 [quest-deadline:21]: H backup-load questdeadline -> ok: loading the backup Manual_236_Coop_backup_questdeadline_2.zks; the other players get the host's next co-op save
+SKIP step 75 [dialog-reward:-1]: scenario dialog-reward: fail: no container with anything in it within 40 m of the party (needs container 40)
+SKIP step 76 [dialog-reward:0]: H feature rewardhost on -> not run: no container with anything in it within 40 m of the party
+SKIP step 77 [dialog-reward:1]: C feature rewardhost on -> not run: no container with anything in it within 40 m of the party
+SKIP step 78 [dialog-reward:2]: H pick mine 0 -> not run: no container with anything in it within 40 m of the party
+SKIP step 79 [dialog-reward:3]: H assign {mine} C -> not run: no container with anything in it within 40 m of the party
+SKIP step 81 [dialog-reward:5]: H loot-stats reset -> not run: no container with anything in it within 40 m of the party
+SKIP step 82 [dialog-reward:6]: C loot-stats reset -> not run: no container with anything in it within 40 m of the party
+SKIP step 83 [dialog-reward:7]: H reward-stats reset -> not run: no container with anything in it within 40 m of the party
+SKIP step 84 [dialog-reward:8]: C reward-stats reset -> not run: no container with anything in it within 40 m of the party
+SKIP step 85 [dialog-reward:9]: H fill-container near {mine} cheapest 2 -> not run: no container with anything in it within 40 m of the party
+SKIP step 87 [dialog-reward:11]: H reward gold 50 item cheapest 1 -> not run: no container with anything in it within 40 m of the party
+SKIP step 88 [dialog-reward:12]: C reward gold 50 item cheapest 1 -> not run: no container with anything in it within 40 m of the party
+SKIP step 90 [dialog-reward:14]: expect-instep 30 -> not run: no container with anything in it within 40 m of the party
+SKIP step 91 [dialog-reward:15]: H reward-stats -> not run: no container with anything in it within 40 m of the party
+SKIP step 92 [dialog-reward:16]: C reward-stats -> not run: no container with anything in it within 40 m of the party
+SKIP step 93 [dialog-reward:17]: H loot-stats -> not run: no container with anything in it within 40 m of the party
+SKIP step 94 [dialog-reward:18]: C loot-stats -> not run: no container with anything in it within 40 m of the party
+PASS step 100 [facing:0]: H feature facing on -> ok: feature facing was already on
+PASS step 101 [facing:1]: C feature facing on -> ok: feature facing was already on
+PASS step 102 [facing:2]: H unpause -> ok: unpaused
+PASS step 104 [facing:4]: H facing reset -> ok: facing counters reset (switch facing on)
+PASS step 105 [facing:5]: C facing reset -> ok: facing counters reset (switch facing on)
+SKIP step 106 [facing:6]: H facing turn 120 -> skip: no unit outside the party within 30 m
+SKIP step 108 [facing:8]: retry 6 C facing need 1 -> not run: no unit outside the party within 30 m
+SKIP step 109 [facing:9]: C facing -> not run: no unit outside the party within 30 m
+SKIP step 110 [facing:10]: H facing -> not run: no unit outside the party within 30 m
+SKIP step 111 [facing:11]: expect-instep 30 -> not run: no unit outside the party within 30 m
+METRICS run host minutes=6.23 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.32 rtt_ms=314
+METRICS run client minutes=6.23 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.32 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.gameover=0.32 saveask.total=0.32 saves.loaded=0.48 statecheck.differing=1.77 statecheck.done=7.06 story.repairs.applied=0.48 story.repairs.asked=0.48 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 storyfix.quests.applied=0.48 storyfix.quests.done=0.48 storyfix.quests.fallback=0.00 storyfix.quests.tried=0.48 storyfix.quests.unverified=0.00 rtt_ms=229
+METRICS scenario:dialog-check-decide host minutes=0.30 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=198
+METRICS scenario:dialog-check-decide client minutes=0.30 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=13.26 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 rtt_ms=92
+METRICS scenario:quest-deadline host minutes=5.74 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.35 rtt_ms=359
+METRICS scenario:quest-deadline client minutes=5.74 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.35 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.gameover=0.35 saveask.total=0.35 saves.loaded=0.52 statecheck.differing=1.92 statecheck.done=6.62 story.repairs.applied=0.52 story.repairs.asked=0.52 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 storyfix.quests.applied=0.52 storyfix.quests.done=0.52 storyfix.quests.fallback=0.00 storyfix.quests.tried=0.52 storyfix.quests.unverified=0.00 rtt_ms=261
+METRICS scenario:dialog-reward host minutes=0.07 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=314
+METRICS scenario:dialog-reward client minutes=0.07 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.gameover=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=15.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 storyfix.quests.applied=0.00 storyfix.quests.done=0.00 storyfix.quests.fallback=0.00 storyfix.quests.tried=0.00 storyfix.quests.unverified=0.00 rtt_ms=261
+METRICS scenario:facing host minutes=0.12 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=314
+METRICS scenario:facing client minutes=0.12 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.gameover=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=8.06 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.00 storyfix.levels.tried=0.00 storyfix.levels.unverified=0.00 storyfix.party.applied=0.00 storyfix.party.done=0.00 storyfix.party.fallback=0.00 storyfix.party.tried=0.00 storyfix.party.unverified=0.00 storyfix.quests.applied=0.00 storyfix.quests.done=0.00 storyfix.quests.fallback=0.00 storyfix.quests.tried=0.00 storyfix.quests.unverified=0.00 rtt_ms=229

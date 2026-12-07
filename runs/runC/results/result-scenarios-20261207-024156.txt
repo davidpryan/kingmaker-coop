@@ -1,0 +1,72 @@
+run scenarios-20261207-024156 finished: 60 passed, 0 failed | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+SCENARIO link-cut-fight: 23 passed, 0 failed
+SCENARIO link-cut-dialog: 26 passed, 0 failed
+SCENARIO solo-backup: 11 passed, 0 failed
+PASS step 3 [link-cut-fight:0]: H pick mine 0 -> ok: {mine} = 0 (este, controlled by Pe2958f03, C)
+PASS step 4 [link-cut-fight:1]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 5 [link-cut-fight:2]: H pick hosts 2|any owned H -> ok: {hosts} = 2 (Tartuccio, controlled by Pef486276, H)
+PASS step 7 [link-cut-fight:4]: H unpause -> ok: unpaused
+PASS step 9 [link-cut-fight:6]: H spawn enemy near 0 dist 8 -> ok: spawned FirstKobold id e6060b5f-b8e5-48ce-8152-75fe52c3eac8 enemy=yes hp 18/18 cr 1 vendor-stock=0 loot=3 stack(s), 6.2 m from este; clients were told (the game adds it to the area on its next unpaused tick)
+PASS step 11 [link-cut-fight:8]: C enter-stats -> ok: made for the host and watched 2, added while paused 0, attempts that failed 0, still waiting 0, switch on, paused now True
+PASS step 12 [link-cut-fight:9]: H unpause -> ok: unpaused
+PASS step 14 [link-cut-fight:11]: retry 20 C spawn-check -> ok: state here: here on this client, here on the host
+PASS step 15 [link-cut-fight:12]: retry 20 H spawn-check -> ok: state here: here on the host, here on player 1
+PASS step 16 [link-cut-fight:13]: expect-same state -> host 'here', client 'here'
+PASS step 17 [link-cut-fight:14]: C attack {mine} -> ok: este ordered to attack Kobold Sentinel
+PASS step 19 [link-cut-fight:16]: C soak-drop -> ok: left and rejoined
+PASS step 20 [link-cut-fight:17]: H kill-enemy 2 if-any -> ok: Kobold Sentinel (e6060b5f-b8e5-48ce-8152-75fe52c3eac8) marked to die on the next tick, killer Tartuccio
+PASS step 22 [link-cut-fight:19]: expect-instep 45 -> ok State check: in step with the host (49 values)
+PASS step 23 [link-cut-fight:20]: C move {mine} 2 0 -> ok: este ordered to 11.4,-30.4
+PASS step 25 [link-cut-fight:22]: expect-instep 30 -> ok State check: in step with the host (48 values, 1 still settling)
+PASS step 26 [link-cut-fight:23]: C attack-dead {mine} -> ok: este ordered to attack Kobold Sentinel (dead, 0 m); the host should refuse
+PASS step 28 [link-cut-fight:25]: C refused -> ok: the host refused: the target is already dead (Kobold Sentinel) on the host (shown on screen 15 time(s), orders stopped here 0)
+PASS step 29 [link-cut-fight:26]: H cleanup fight -> ok: killed 0; no fight
+PASS step 30 [link-cut-fight:27]: H rest -> ok: rested, party hit points 72 -> 72, damage 0 -> 0, game hours 28.33 -> 28.33
+PASS step 32 [link-cut-fight:29]: expect-instep 30 -> ok State check: in step with the host (49 values)
+PASS step 33 [link-cut-fight:30]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 34 [link-cut-fight:31]: H cleanup -> ok: killed 0; no fight; death's door marks cleared 0, stood up 0; gave back 1 (este to Pef486276)
+PASS step 39 [link-cut-dialog:0]: H pick mine 0 -> ok: {mine} = 0 (este, controlled by Pef486276, H)
+PASS step 40 [link-cut-dialog:1]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 41 [link-cut-dialog:2]: H pick hosts 1|any owned H -> ok: {hosts} = 1 (Linzi, controlled by Pef486276, H)
+PASS step 43 [link-cut-dialog:4]: H spawn-first Merchant|Trader|Vendor|Hassuf|Zarcie|Verdel|Peddler|any vendor-plain-talker except Book near 0 dist 5 neutral -> ok: spawned Merchant id a6932650-91a5-4171-b50e-9b0a27ba9aca enemy=no hp 150/150 cr 0 vendor-stock=12 loot=2 stack(s), 4.5 m from este; clients were told (the game adds it to the area on its next unpaused tick); spawn-first took Merchant for 'Merchant', conversation VarnholdBefore_Trader (plain: 3 node(s), StartTrade x1, skill checks 0) among 5 vendor-plain-talker unit blueprint(s): Book_Peddler, Enneo_Vendor, Merchant, Trader_Magic, UniversalCleric
+PASS step 45 [link-cut-dialog:6]: C ids-expect-same 1 -> ok: 3 host summon(s) made with the host's id, 0 with their own (wanted at least 1)
+PASS step 46 [link-cut-dialog:7]: H need talker 1 -> ok: Merchant at 21 m has a conversation to offer
+PASS step 47 [link-cut-dialog:8]: H talk 1 now -> ok: started Merchant's conversation directly (DialogOnClick)
+PASS step 49 [link-cut-dialog:10]: H dialog-state -> ok: in 'VarnholdBefore_Trader' at cue Cue_0001 with 2 answer(s), checks sent 0 forced 0, in combat False, trading False
+PASS step 50 [link-cut-dialog:11]: C dialog-state -> ok: in 'VarnholdBefore_Trader' at cue Cue_0001 with 2 answer(s), checks sent 0 forced 0, in combat False, trading False
+PASS step 51 [link-cut-dialog:12]: expect-same cue -> host 'Cue_0001', client 'Cue_0001'
+PASS step 52 [link-cut-dialog:13]: C soak-drop -> ok: left and rejoined
+PASS step 54 [link-cut-dialog:15]: H dialog-state -> ok: in 'VarnholdBefore_Trader' at cue Cue_0001 with 2 answer(s), checks sent 0 forced 0, in combat False, trading False
+PASS step 55 [link-cut-dialog:16]: C dialog-state -> ok: in 'VarnholdBefore_Trader' at cue Cue_0001 with 2 answer(s), checks sent 0 forced 0, in combat False, trading False
+PASS step 56 [link-cut-dialog:17]: C answer 0 if-open -> ok: chose 'Answer_0002' (2 offered) in 'VarnholdBefore_Trader'
+PASS step 58 [link-cut-dialog:19]: H dialog-state -> ok: no conversation (mode FullScreenUi, mirrored 0, out of step 0, checks sent 0 forced 0, in combat False, trading True)
+PASS step 59 [link-cut-dialog:20]: C dialog-state -> ok: no conversation (mode FullScreenUi, mirrored 1, out of step 0, checks sent 0 forced 0, in combat False, trading True)
+PASS step 60 [link-cut-dialog:21]: H end-dialog -> ok: no conversation was open
+PASS step 62 [link-cut-dialog:23]: C dialog-state -> ok: no conversation (mode FullScreenUi, mirrored 1, out of step 0, checks sent 0 forced 0, in combat False, trading True)
+PASS step 63 [link-cut-dialog:24]: expect-instep 30 -> ok State check: in step with the host (49 values)
+PASS step 64 [link-cut-dialog:25]: H end-dialog -> ok: no conversation was open
+PASS step 65 [link-cut-dialog:26]: H close-trade -> ok: window closed as its close button does (Merchant); trading off, window hidden, FullScreenUi mode off, mode Default
+PASS step 66 [link-cut-dialog:27]: always C close-trade -> ok: window closed as its close button does (Merchant); trading off, window hidden, FullScreenUi mode off, mode Default
+PASS step 68 [link-cut-dialog:29]: retry 10 H mode-check -> ok: mode Default (active: Default), not in the game's window (alt-tabbed)
+PASS step 69 [link-cut-dialog:30]: always retry 10 C mode-check -> ok: mode Default (active: Default), not in the game's window (alt-tabbed)
+PASS step 70 [link-cut-dialog:31]: H assign 0 H -> ok: este now belongs to Pef486276
+PASS step 71 [link-cut-dialog:32]: H cleanup -> ok: killed 1 (Merchant); no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 2.2 s for the deaths to be applied and sent
+PASS step 76 [solo-backup:0]: H pick mine 0 -> ok: {mine} = 0 (este, controlled by Pef486276, H)
+PASS step 77 [solo-backup:1]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 79 [solo-backup:3]: expect-instep 30 -> ok State check: in step with the host (49 values)
+PASS step 80 [solo-backup:4]: C solo-mark -> ok: solo backups so far 0
+PASS step 81 [solo-backup:5]: C solo-gap 30 -> ok: the first reconnect after a lost host waits 30 s
+PASS step 82 [solo-backup:6]: C soak-drop -> ok: left and rejoined
+PASS step 84 [solo-backup:8]: retry 60 C expect-with-host -> ok: arrival saves sent 0, follows asked 0, follows made here 0, non-party orders kept from players elsewhere 0, in ThornRiverCamp, the host in ThornRiverCamp, line: ''
+PASS step 85 [solo-backup:9]: H handoff -> ok: save requested
+PASS step 87 [solo-backup:11]: retry 90 C solo-report -> ok: solo backup made before the host's save: Manual_229_Coop_solo_backup.zks (You played on alone after the host dropped. Before the host's save replaced that progress your copy saved it as Manual_229_Coop_solo_backup.zks (named 'Coop solo backup' in the game's save list, Load Game; the newest 3 are kept); load it to continue from there.)
+PASS step 89 [solo-backup:13]: expect-instep 90 -> ok State check: in step with the host (49 values)
+PASS step 90 [solo-backup:14]: H assign 0 H -> ok: este now belongs to Pef486276
+METRICS run host minutes=5.48 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.18 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=166
+METRICS run client minutes=5.48 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.37 corr.combat=1.28 corr.hp=0.37 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.91 orders.npc.cancelled=0.91 orders.remote.failed=0.00 refusals.received=0.18 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.18 statecheck.differing=0.00 statecheck.done=6.94 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=113
+METRICS scenario:link-cut-fight host minutes=0.93 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=1.08 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=0
+METRICS scenario:link-cut-fight client minutes=0.93 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=2.16 corr.combat=7.55 corr.hp=1.08 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=3.24 orders.npc.cancelled=5.39 orders.remote.failed=0.00 refusals.received=1.08 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=11.86 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=0
+METRICS scenario:link-cut-dialog host minutes=0.86 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=0
+METRICS scenario:link-cut-dialog client minutes=0.86 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=1.16 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=2.31 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=8.10 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=100
+METRICS scenario:solo-backup host minutes=3.69 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=166
+METRICS scenario:solo-backup client minutes=3.69 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.27 statecheck.differing=0.00 statecheck.done=5.42 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=113

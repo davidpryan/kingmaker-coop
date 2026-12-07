@@ -1,0 +1,185 @@
+run scenarios-20261207-022300 finished: 127 passed, 0 failed | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+
+Scenarios (one per run.txt step):
+  ok   party-ask: 46 passed, 0 failed
+  ok   party-ask-save: 28 passed, 0 failed
+  ok   party-ask-out: 27 passed, 0 failed
+  ok   savebuff: 26 passed, 0 failed
+
+Failed steps (0):
+
+Skipped steps (0), reasons:
+run scenarios-20261207-023436 finished: 35 passed, 1 failed, 45 skipped | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+
+Scenarios (one per run.txt step):
+  ok   dialog-check-decide: 12 passed, 0 failed, 23 skipped (none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none)
+  FAIL quest-deadline: 18 passed, 1 failed
+  SKIP dialog-reward: 0 passed, 0 failed, 17 skipped (no container with anything in it within 40 m of the party)
+  ok   facing: 5 passed, 0 failed, 5 skipped (no unit outside the party within 30 m)
+
+Failed steps (1):
+  FAIL step 67 [quest-deadline:18]: C gameover-try -> fail: the game-over action ended this copy's game (load a save by hand)
+
+Skipped steps (45), reasons:
+    22 not run: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+    16 not run: no container with anything in it within 40 m of the party
+     4 not run: no unit outside the party within 30 m
+     1 skip: none of 0 name(s) is like 'any' among 0 check-talker unit blueprint(s): none
+     1 skip: no unit outside the party within 30 m
+     1 scenario dialog-reward: fail: no container with anything in it within 40 m of the party (needs container 40)
+run scenarios-20261207-024156 finished: 60 passed, 0 failed | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+
+Scenarios (one per run.txt step):
+  ok   link-cut-fight: 23 passed, 0 failed
+  ok   link-cut-dialog: 26 passed, 0 failed
+  ok   solo-backup: 11 passed, 0 failed
+
+Failed steps (0):
+
+Skipped steps (0), reasons:
+run scenarios-20261207-024802 finished: 25 passed, 0 failed | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+
+Scenarios (one per run.txt step):
+  ok   item-enchant: 13 passed, 0 failed
+  ok   journal-refresh: 6 passed, 0 failed
+  ok   influence-check: 6 passed, 0 failed
+
+Failed steps (0):
+
+Skipped steps (0), reasons:
+run scenarios-20261207-024952 finished: 72 passed, 8 failed, 8 skipped | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+
+Scenarios (one per run.txt step):
+  FAIL reports: 26 passed, 1 failed
+  ok   itemstate: 2 passed, 0 failed, 8 skipped (no item that spends charges named like 'Wand' in the party inventory)
+  ok   portraits: 9 passed, 0 failed
+  FAIL buffparams: 13 passed, 5 failed
+  FAIL roundsave: 13 passed, 2 failed
+  ok   script-lists: 9 passed, 0 failed
+
+Failed steps (8):
+  FAIL step 21 [reports:18]: retry 90 C statehash-expect-same -> fail: area: round 24 area: 66 same; 119 differ: 010f5b00-cfff-4576-b26d-67c3b21e881d, 02337ff9-e35f-4128-9a41-5774db2d2a9e, 027bdcb1-1892-4e3a-9ac1-5b32bc7f563c, ...; 1 only her
+  FAIL step 76 [buffparams:11]: retry 20 H ability-buffs 1 Sleep expect on -> fail: Linzi has 0 buff(s) from Sleep here (try 10)
+  FAIL step 78 [buffparams:13]: H buff-params 1 -> fail: no unit 1
+  FAIL step 79 [buffparams:14]: retry 20 C buff-params {victim} -> fail: no unit 1 (try 10)
+  FAIL step 80 [buffparams:15]: expect-same CL 1 -> host '(no 'CL')', client '(no 'CL')'
+  FAIL step 81 [buffparams:16]: expect-same DC 1 -> host '(no 'DC')', client '(no 'DC')'
+  FAIL step 100 [roundsave:9]: H ability-use 2 HoldPerson at 1 -> fail: HoldPerson cannot be aimed at Linzi (targets self/enemies)
+  FAIL step 102 [roundsave:11]: retry 30 C log-seen a per-round saving throw -> fail: no log line with 'a per-round saving throw' since this scenario began (try 12)
+
+Skipped steps (8), reasons:
+     7 not run: no item that spends charges named like 'Wand' in the party inventory
+     1 skip: no item that spends charges named like 'Wand' in the party inventory
+run scenarios-20261207-025528 finished: 125 passed, 4 failed | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+
+Scenarios (one per run.txt step):
+  ok   confusion: 30 passed, 0 failed
+  FAIL confusion-cast: 41 passed, 2 failed
+  FAIL stealth: 31 passed, 1 failed
+  FAIL party-ai-p2: 23 passed, 1 failed
+
+Failed steps (4):
+  FAIL step 83 [confusion-cast:40]: expect-instep 30 -> differs State check: 1 of 49 values differ - items.state: host=3:08642dbd here=4:623f91e4
+  FAIL step 87 [confusion-cast:44]: expect-instep 30 -> differs State check: 1 of 49 values differ - items.state: host=3:08642dbd here=4:623f91e4
+  FAIL step 131 [stealth:32]: expect-instep 30 -> differs State check: 1 of 49 values differ - items.state: host=3:08642dbd here=4:623f91e4
+  FAIL step 168 [party-ai-p2:26]: expect-instep 30 -> differs State check: 1 of 49 values differ - items.state: host=3:08642dbd here=4:623f91e4
+
+Skipped steps (0), reasons:
+run scenarios-20261207-031924 finished: 6 passed, 1 failed | host 0.9.4 (protocol 17); client 0.9.4 (protocol 17)
+
+Scenarios (one per run.txt step):
+  FAIL party-wipe: 6 passed, 1 failed
+
+Failed steps (1):
+  FAIL step 10 [party-wipe:7]: C mode-check GameOver -> fail: the game is in mode Default, not GameOver; mode Default (active: Default), not in the game's window (alt-tabbed)
+
+Skipped steps (0), reasons:
+run soak-20261206-225215 finished: 143 passed, 0 failed, 9 skipped
+plan:  minutes=15 seed=1 radius=6
+ended: time is up (15 minutes)   (minutes=15.0 samples host=17 client=14)
+steps: 143 ok, 9 skipped (nothing to do there), 0 failed
+actions per kind:
+  check          ok    22  skipped    0  failed    0   (before: 21/0/0)
+  handoff        ok     4  skipped    0  failed    0   (before: 4/0/0)
+  loot.client    ok     5  skipped    5  failed    0   (before: 0/10/0)
+  loot.host      ok     0  skipped    4  failed    0   (before: 0/4/0)
+  pause.client   ok     8  skipped    0  failed    0   (before: 8/0/0)
+  pause.host     ok    12  skipped    0  failed    0   (before: 12/0/0)
+  rejoin         ok     2  skipped    0  failed    0   (before: 2/0/0)
+  rest           ok     4  skipped    0  failed    0   (before: 4/0/0)
+  save           ok     1  skipped    0  failed    0   (before: 1/0/0)
+  setup          ok     4  skipped    0  failed    0   (before: 4/0/0)
+  stash.client   ok    18  skipped    0  failed    0   (before: 15/0/0)
+  stash.host     ok    12  skipped    0  failed    0   (before: 12/0/0)
+  walk.client    ok    23  skipped    0  failed    0   (before: 22/0/0)
+  walk.host      ok    28  skipped    0  failed    0   (before: 28/0/0)
+host:
+  statechecks done=0 differing=0 rate first-half=0 second-half=0
+  repairs asked=0 applied=0 resyncs=0 saves-loaded=0
+  catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+  glides started=0 teleported=0 corrections moved=0 hp=0 buffs=0
+  guard trips=0
+  log exceptions=0 failures=0 unity-exceptions=0 (from the mod: 0)
+  rtt_ms max=140 avg=58
+    before: rtt_ms max=278 avg=85
+  mem.gc_mb first=494 last=533 max=736 (one reading a minute, saw-tooth: growth is judged on mem.gc_floor_mb)
+    before: mem.gc_mb first=533 last=578 max=880 (one reading a minute, saw-tooth: growth is judged on mem.gc_floor_mb)
+  mem.gc_floor_mb first=494 last=533 max=655 slope_per_hour=19.4
+    before: mem.gc_floor_mb first=533 last=499 max=598 slope_per_hour=-126.7
+  mem.mono_mb first=494 last=533 max=736 slope_per_hour=6.6
+    before: mem.mono_mb first=533 last=578 max=880 slope_per_hour=-62.7
+  mem.unity_mb first=1099 last=1098 max=1104 slope_per_hour=-15
+    before: mem.unity_mb first=1103 last=1109 max=1109 slope_per_hour=12.9
+  frame_ms first=132.5 last=112.9 worst=1000
+    before: frame_ms first=117.4 last=116.8 worst=1000
+  mod_ms avg=5.078 first=0 last=2.158 worst_in_play=1267.5 (session.snapshot, collector ran, at 11 min) worst_around_loads=979.4
+    before: mod_ms avg=14.531 first=0 last=6.611 worst_in_play=3207.6 (session.messages, collector ran, at 3 min) worst_around_loads=2175.3
+  collections total=31 per_min first=7 last=0
+    before: collections total=37 per_min first=7 last=0
+  alloc_kb per sample first=0 last=716 total=626412 (heap growth while the mod ran, frames without a collection)
+    before: alloc_kb per sample first=0 last=69612 total=2553520 (heap growth while the mod ran, frames without a collection)
+  traffic sent_kb=67133 recv_kb=70 recording_kb=50821 log_lines=455
+    before: traffic sent_kb=14449 recv_kb=165 recording_kb=7716 log_lines=556
+  tables entries first=1209 last=1394 max=1394
+    before: tables entries first=1188 last=1358 max=1358
+  loading_s=43 (frames outside a game, not in frame_ms)
+client:
+  statechecks done=139 differing=0 rate first-half=0 second-half=0
+    before: statechecks done=138 differing=5 rate first-half=0.078 second-half=0
+  repairs asked=0 applied=0 resyncs=0 saves-loaded=3
+  catchups asked=0 applied=0 fell-back=0 refusals sent=0 received=0
+    before: catchups asked=1 applied=1 fell-back=0 refusals sent=0 received=0
+  glides started=2 teleported=0 corrections moved=2 hp=0 buffs=0
+    before: glides started=6 teleported=0 corrections moved=0 hp=0 buffs=3
+  guard trips=0
+  log exceptions=0 failures=0 unity-exceptions=0 (from the mod: 0)
+  rtt_ms max=356 avg=135
+    before: rtt_ms max=446 avg=118
+  mem.gc_mb first=524 last=447 max=598 (one reading a minute, saw-tooth: growth is judged on mem.gc_floor_mb)
+    before: mem.gc_mb first=618 last=509 max=806 (one reading a minute, saw-tooth: growth is judged on mem.gc_floor_mb)
+  mem.gc_floor_mb first=524 last=443 max=543 slope_per_hour=-130.2
+    before: mem.gc_floor_mb first=618 last=508 max=618 slope_per_hour=-130.4
+  mem.mono_mb first=524 last=447 max=598 slope_per_hour=-210
+    before: mem.mono_mb first=618 last=509 max=806 slope_per_hour=78.8
+  mem.unity_mb first=1089 last=1085 max=1091 slope_per_hour=-1.7
+    before: mem.unity_mb first=1124 last=1115 max=1124 slope_per_hour=-26.6
+  frame_ms first=132.5 last=119.8 worst=1000
+    before: frame_ms first=129.9 last=143.7 worst=1000
+  mod_ms avg=2.561 first=0 last=2.097 worst_in_play=259.1 (session.messages, at 11 min) worst_around_loads=506.1
+    before: mod_ms avg=12.349 first=0 last=33.151 worst_in_play=2740.5 (session.messages, collector ran, at 2 min) worst_around_loads=1778.1
+  collections total=48 per_min first=15 last=1
+    before: collections total=53 per_min first=15 last=2
+  alloc_kb per sample first=0 last=23156 total=319504 (heap growth while the mod ran, frames without a collection)
+    before: alloc_kb per sample first=0 last=479240 total=2213180 (heap growth while the mod ran, frames without a collection)
+  traffic sent_kb=64 recv_kb=63315 recording_kb=43387 log_lines=301
+    before: traffic sent_kb=155 recv_kb=14255 recording_kb=6673 log_lines=449
+  tables entries first=1780 last=1843 max=1917
+    before: tables entries first=1730 last=1682 max=1730
+  loading_s=57 (frames outside a game, not in frame_ms)
+notes (1): save ok: on 'Coop sync' (Coop sync from host.zks), area ThornRiverCamp, test save folder
+RED FLAGS (4)
+  host: mod avg above 2 ms/frame (5.08 ms)
+  host: worst in-play mod frame above 100 ms: 1268 ms (session.snapshot, collector ran, at 11 min)
+  client: mod avg above 2 ms/frame (2.56 ms)
+  client: worst in-play mod frame above 100 ms: 259 ms (session.messages, at 11 min)
+  (before: host: mod avg above 2 ms/frame (14.53 ms); host: worst in-play mod frame above 100 ms: 3208 ms (session.messages, collector ran, at 3 min); client: mod avg above 2 ms/frame (12.35 ms); client: worst in-play mod frame above 100 ms: 2740 ms (session.messages, collector ran, at 2 min))
