@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-253 files, 79152 lines in `src/`.
+254 files, 79311 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -111,6 +111,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Spawnwatch.cs` | 154 | `tests/SpawnwatchTest.cs` |  | Test bot: where a unit made by `spawn` is on each copy, and which unit blueprints `spawn vendor` should not take (issue #179). Free of game types. |
 | `src/Spelltag.cs` | 707 | `tests/SpelltagTest.cs` |  | Thread "spelltag" (issue #88, step 1 of #16): the one shared text format for spells (game-free). |
 | `src/StateHash.cs` | 852 | `tests/StateHashTest.cs` | `src/Game/GameBridge.StateHash.cs` | Thread "statehash": compare the game's own save JSON between copies, section by section (game-free half). |
+| `src/Statetier.cs` | 101 | `tests/StatetierTest.cs` |  | Design docs/design/efficiency.md, stage 2: the state hash in two tiers (game-free part). |
 | `src/Stophold.cs` | 38 | `tests/StopholdTest.cs` | `src/Game/GameBridge.Stophold.cs` | #377 (switch "stophold"): the game's Stop and Hold commands (the "Stop" and "Hold" key bindings and the menu-bar buttons, all ending in SelectionManagerBase.Stop() / .Hold()) act on the selected units directly, not through UnitCommands.Run,... |
 | `src/Storybox.cs` | 133 | `tests/StoryboxTest.cs` | `src/Game/GameBridge.Storybox.cs` | Issue #375, free of game types: story message boxes are answered by the host. Some story choices are a yes/no message box, not a conversation: the game actions ShowDialogBox (OnAccept / OnCancel), ShowMessageBox (OnClose) and, with kingdom... |
 | `src/Storyfix.cs` | 467 | `tests/StoryfixTest.cs` | `src/Game/GameBridge.Storyfix.cs` | Story keys the joined copy corrects in place from the host's detail, beyond chapter, flags, hours, kingdom and quests (GameBridge.Repair.cs): who is in the party (story.party), who is in the roster (story.roster) and character levels (story... |
@@ -254,7 +255,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Spellcast.cs` | 417 |  | 34, 53 | Part of GameBridge: the "spellcast" part (issue #163, step 2 of #16; switch "spellcast"). Game-facing code lives in src/Game/ and src/Main.cs; |
 | `src/Game/GameBridge.Spellprep.cs` | 693 |  | 54 | Part of GameBridge: the "spellprep" part (issues #198, #199 and #223, steps 1 to 3 of #15; switches "spellprep" and "spellprepfix"). Game-facing code lives in src/Game/ and src/Main.cs; |
 | `src/Game/GameBridge.Stash.cs` | 535 |  |  | Part of GameBridge: the "stash" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
-| `src/Game/GameBridge.StateHash.cs` | 550 | `src/StateHash.cs` | 56 | Part of GameBridge: the "statehash" part (report only). Game-facing code lives in src/Game/ and src/Main.cs. |
+| `src/Game/GameBridge.StateHash.cs` | 608 | `src/StateHash.cs` | 56 | Part of GameBridge: the "statehash" part (report only). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Stealth.cs` | 130 |  | 26 | Part of GameBridge: the "stealth" part (issue #216, step 1; switch "stealthhost", opt-in until a game run). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Stophold.cs` | 85 | `src/Stophold.cs` | 14, 59 | Part of GameBridge: Stop and Hold (#377, switch "stophold"; rule in src/Stophold.cs). |
 | `src/Game/GameBridge.Storybox.cs` | 255 | `src/Storybox.cs` | 28 | Part of GameBridge: the "storybox" part (issue #375). Game-facing code lives in src/Game/ and src/Main.cs. Story questions asked in a message box were answered by each player on their own copy. |
