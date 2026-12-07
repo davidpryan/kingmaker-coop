@@ -3,6 +3,21 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+
+## 2026-12-07 - Flaky and slow scenario review (cloud, from runs A, B, C)
+
+Result files carried no timing, so "slow" was judged from scripted `wait` totals and retry use. PR 561 had already
+moved `buffparams` and `roundsave` to a spawned enemy and fixed the `buff-params` unit lookup; nothing of mine was
+needed there (rebased, theirs kept).
+- **Retry use in passing runs:** only `pit-count` (5 of 10 tries) and `crowd-wave-tick` (29 of 75) used more than a
+  third of their window; no window needs widening. party-ask:32 (3 fails in A and B) passed in C after #545.
+- **Slowest by scripted waits (s):** save-delta 135, kingdom-day 120, kingdom-screen 115, pause-load 100,
+  save-load-cross 97, kingdom 95, solo-backup 93, save-parts 90, quest-deadline 85; mostly saves and loads that need
+  the time, so no wait was trimmed without data.
+- **New:** the result file now has a `SCENARIOTIME <name>: <n> s` line per scenario (first to last answer, waits and
+  retries included), after the SCENARIO lines. Next run: trim from those numbers.
+- Tests: whole suite run before the rebase (5692 ok); rerun after, see the commit.
+
 ## 2026-12-07 — save pieces are read in place on receive (frame cost, run C `session.messages`)
 
 `Protocol.Decode` copied each 256 KB SaveChunk piece out of the packet (`ReadBytes`) before the file write. Now
