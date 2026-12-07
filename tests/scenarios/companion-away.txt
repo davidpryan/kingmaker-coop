@@ -1,0 +1,31 @@
+# Scenario: companion-away (risk list 5: ch4 Hour of Rage, Amiri leaves to bury Nilak and "can't be controlled for now") - a
+#   party member owned by player 2 is taken out of anyone's control by script (a hold on PreventDirectControl, the one
+#   Confuse.cs reads), player 2's order is refused with a reason, and the hold is released.
+# shortcuts: control-hold (Botchange), last-order, refused.
+# features: orderorigin, confusionhost
+# Needs: any save with a party of two or more, normal mode, out of combat, both bots running.
+# Passing: every step PASS. With the hold the host's "last-order" for the unit and player 2's both show the order refused or
+#   "host decides"; after "off" player 2's move is "run and sent" and the unit has moved; states in step throughout.
+H pick away 0|any
+H assign {away} C
+wait 2
+H protect all
+H unpause
+H control-hold {away} on
+wait 2
+C move {away} 3 0
+wait 1
+C last-order {away}
+C refused
+wait 2
+expect-instep 30
+H control-hold {away} off
+wait 2
+C move {away} -3 0
+wait 1
+C last-order {away} expect run and sent
+wait 4
+expect-instep 30
+always H control-hold {away} off
+always H assign {away} {away.owner}
+always H cleanup
