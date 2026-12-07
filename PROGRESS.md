@@ -3,6 +3,17 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — #330 items 5, 7, 8 (3 skipped)
+
+Items 5 and 7 were already done on main (PLAYING.md says cheat or tweak mods go on the host's copy only; FIRST-SESSION.md
+says to set the same custom difficulty on both computers); no change. Item 8: when the host's save has not brought the joined
+copy back into a game (the check in `Session.PhaseFrameEnd`: 30 s without a loading screen, or 600 s), and the newest Check
+before playing holds both copies' "bp" facts and they differ, the copy logs and adds to the warnings "The host's save did not load
+here - game content differs (see Check before playing)" (`ContentRules.LoadTimeoutNote`, `Session.ContentFacts` set by
+`PrecheckExchange`; `tests/ContentloadTest.cs`). Without a check run nothing new is said. Item 3 skipped: it reads the game's
+`TimeScaleInPlayerTurn` / `TimeScaleInNonPlayerTurn` settings, which the mod has never touched (a new game member, not allowed
+this round). Fake game only; the wording on screen is not seen in the game.
+
 ## 2026-12-06 — #397: check that the loading limits follow the measured loads, test the hang
 
 Found on checking: #397's proposed change is already on main since 0.9.1 (#462: `src/Loadlimit.cs`, switch "loadscale",
