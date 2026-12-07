@@ -62,8 +62,6 @@ fail=$(grep -c '^FAIL' "$log")
 # Compiler errors, failures, exceptions and the runner's own info lines; at most 60 lines.
 grep -nE '^FAIL|error CS|^Unhandled|^info \[suites\]' "$log" | head -n 60
 echo "test-quiet: $ok ok, $fail failed, exit $code, $(( $(date +%s) - start )) s${COOP_TEST_ONLY:+ (only $COOP_TEST_ONLY: run the whole suite before a commit)}"
-# The generated maps (docs/generated/) say what the code is; a stale one misleads the next session.
-if command -v python3 >/dev/null 2>&1 && ! python3 tools/gen-docs.py --check >/dev/null; then
-  echo "test-quiet: docs/generated/ is out of date: run python3 tools/gen-docs.py and commit what it writes"
-fi
+# The generated maps (docs/generated/) are not committed; make them fresh so the next lookup is right.
+if command -v python3 >/dev/null 2>&1; then python3 tools/gen-docs.py >/dev/null || true; fi
 exit $code
