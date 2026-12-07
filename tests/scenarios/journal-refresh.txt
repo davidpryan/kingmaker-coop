@@ -1,0 +1,16 @@
+# Scenario: journal-refresh - an open journal is redrawn after the joined copy corrected quests in place (switch "journalrefresh", #547).
+# features: journalrefresh, questclock
+# Needs: a save with at least one started quest objective (the early save has some). "journal-break" sets the first started objective
+#   to "not started" on the joined copy only (the host is not changed); the state check finds it, asks for the host's detail and
+#   corrects it in place, which also needs "repair" on (it is by default).
+# Never run in the game (written 2026-12-07). Whether raising the journal's full-screen event redraws the list is a guess; the scenario
+#   checks the copy's own counters (journalrefresh-stats: "journal redraws 1"), and the person watching sees whether the list changed.
+# Passing: every step PASS, or one SKIP and the rest not run. The joined copy's log has "Co-op: quests corrected in place" then
+#   "Co-op: the journal was redrawn after a quest repair"; the host's log neither.
+C feature journalrefresh on
+C fullscreen Journal
+C journal-break
+wait 20
+C journalrefresh-stats
+always C fullscreen off if-open
+expect-instep 60

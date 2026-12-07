@@ -7,7 +7,7 @@ pick the one file to open. For a big file run `python3 tools/outline.py <file>` 
 you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are tested without the game;
 `src/Game/` and `src/Main.cs` touch the game.
 
-241 files, 77340 lines in `src/`.
+243 files, 77473 lines in `src/`.
 
 ## Game-free rules (`src/`, `src/Net/`)
 
@@ -59,6 +59,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Itemenchant.cs` | 93 | `tests/ItemenchantTest.cs` |  | Issue #546 (switch "itemenchant"), free of game types. The item-state sync (switch "itemstate") copied charges, identified and non-removable from the host to a joined copy but only listed enchantments that are not the blueprint's own (diges... |
 | `src/Itemuse.cs` | 65 | `tests/ItemuseTest.cs` | `src/Game/GameBridge.Itemuse.cs` | Thread "itemuse" (issue #146): a joined player's "use" in the inventory window is carried out by the host. |
 | `src/Joincheck.cs` | 162 | `tests/JoincheckTest.cs` |  | Issue #471: what one copy says about itself at join, beside the Hello's game version, mod version and DLC: its system ("mac", "windows", "linux" or "") and its both-copies switches (FeatureSwitches.BothCopiesState; |
+| `src/Journalrefresh.cs` | 58 | `tests/JournalrefreshTest.cs` | `src/Game/GameBridge.Journalrefresh.cs` | Issue #547 (switch "journalrefresh"), free of game types. After the joined copy corrects quests in place from the host's detail (story.quests), the game was never told, so an open journal kept showing the old states until it was closed and... |
 | `src/Killhost.cs` | 34 | `tests/KillhostTest.cs` | `src/Game/GameBridge.Killhost.cs` | Issue #367 (switch "killhost", on by default, joined copy only), game-free. ContextActionKillTarget.RunAction (save-or-die spells, after each copy's own saving throw) sets the target's MarkedForDeath on whichever copy failed the save, so a... |
 | `src/Kingdomsteps.cs` | 109 | `tests/KingdomstepsTest.cs` |  | Game-free rules of the test bot's kingdom shortcuts (src/Game/GameBridge.BotKingdom.cs, issue #354 C): which region a claim takes, which active event a resolve takes, how many kingdom days a step may pass, and how the combined "kingdom-setu... |
 | `src/Levelcheck.cs` | 91 | `tests/LevelcheckTest.cs` | `src/Game/GameBridge.Levelcheck.cs` | #430 step 3 (the owner's choice, option c): a joined player's level-up still applies at once on their copy and the host confirms it. |
@@ -97,7 +98,7 @@ you need. Game-free files (`src/*.cs`, `src/Net/`) carry the rules and are teste
 | `src/Saveroom.cs` | 85 | `tests/SaveroomTest.cs` |  | Issue #398: room on the disk for saves, and whether a save file was written whole. Game-free. A co-op save is tens of MB and the mod adds one at every area change and join. |
 | `src/Scenepick.cs` | 375 | `tests/ScenepickTest.cs` |  | Story-scene shortcuts for the test bot (issues #307, #314; area D of #354). Game-free part: which cutscene the bot may play out of its story place, which book event or chapter screen it may open, and which answer it takes on the way through... |
 | `src/Scriptroll.cs` | 81 | `tests/ScriptrollTest.cs` | `src/Game/GameBridge.Scriptroll.cs` | Thread "scriptroll" (issues #376, #387, #370 script side; switch "scriptrolls", opt-in), free of game types. |
-| `src/Session.cs` | 11472 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
+| `src/Session.cs` | 11475 |  |  | #155: a value that changes whenever GetFlags would return something else, cheap and without allocation; 0 when not known (the session then reads the flags every time, as before). |
 | `src/Showgameover.cs` | 46 | `tests/ShowgameoverTest.cs` | `src/Game/GameBridge.Showgameover.cs` | Issue #532, free of game types: the host decides when the game is over, and every copy shows it. |
 | `src/Snapdelta.cs` | 489 | `tests/SnapdeltaTest.cs` |  | Issue #26: snapshots as a baseline plus the changes since it (switch "snapdelta", opt-in). Game-free. The host numbers each snapshot (Seq). A keyframe is today's Snapshot message with a trailing Seq block. |
 | `src/Soak.cs` | 1342 | `tests/SoakTest.cs` | `src/Game/GameBridge.Soak.cs` | Thread "soak": long unattended stress runs of the test bot. Game-free (no game or Steam types), tested in tests/SoakTest.cs. |
@@ -189,6 +190,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Inspect.cs` | 164 |  | 36 | Part of GameBridge: the "inspect" part (issue #384, switch "inspecthost", both copies). The rule and the wire format are Inspectwire in src/Inspectwire.cs (game-free). |
 | `src/Game/GameBridge.Itemstate.cs` | 698 |  | 58 | Part of GameBridge: the "itemstate" part. Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Itemuse.cs` | 87 | `src/Itemuse.cs` |  | Part of GameBridge: the "itemuse" part (issue #146). Game-facing code lives in src/Game/ and src/Main.cs. A joined player's "use" in the inventory window is cancelled on their copy and asked of the host (item.use). |
+| `src/Game/GameBridge.Journalrefresh.cs` | 69 | `src/Journalrefresh.cs` |  | Part of GameBridge: the "journalrefresh" part (issue #547, src/Journalrefresh.cs holds the rule). RepairQuests (GameBridge.Repair.cs) writes the quest and objective fields in place and the game is not told. |
 | `src/Game/GameBridge.Killhost.cs` | 91 | `src/Killhost.cs` | 10, 25 | Part of GameBridge: the "killhost" part (issue #367, switch "killhost", on by default, joined copy only). The rule is Killhost in src/Killhost.cs (game-free). ContextActionKillTarget.RunAction (public override, no parameters; |
 | `src/Game/GameBridge.Kingdom.cs` | 222 |  | 24 | Part of GameBridge: the "kingdom" part. Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Kingdomscreen.cs` | 161 |  | 20 | Part of GameBridge: the "kingdomscreen" part (#268). Game-facing code lives in src/Game/ and src/Main.cs; the rules (no save for the host's kingdom screens, the client's hold) are game-free in src/Session.cs. |
@@ -223,7 +225,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Prone.cs` | 160 |  | 31 | Part of GameBridge: the "prone" part (issue #266, switch "pronehost", opt-in until a game run). Game-facing code lives in src/Game/ and src/Main.cs; the list rule is HostUnitList in src/Unitlist.cs (game-free, also meant for #216 stealth). |
 | `src/Game/GameBridge.Questclock.cs` | 151 | `src/Questclock.cs` | 26 | Part of GameBridge: the "questclock" part (issue #372). Game-facing code lives in src/Game/ and src/Main.cs. Quest deadlines ran on each copy's own clock, and the story's GameOver action ended a joined copy's game by itself. |
 | `src/Game/GameBridge.Recover.cs` | 300 |  |  | Part of GameBridge: the "recover" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
-| `src/Game/GameBridge.Repair.cs` | 526 |  | 52, 68, 103, 307 | Part of GameBridge: the "repair" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
+| `src/Game/GameBridge.Repair.cs` | 527 |  | 52, 68, 103, 307 | Part of GameBridge: the "repair" part (see the region comments). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Requests.cs` | 40 |  |  | Part of GameBridge: the joined copy's requests to the host (#430, src/Hostask.cs). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Rewardhost.cs` | 160 | `src/Rewardhost.cs` |  | Part of GameBridge: the "reward" part (issue #538, switch "rewardhost", on by default, joined copy). Rule and reasons in src/Rewardhost.cs. |
 | `src/Game/GameBridge.Rng.cs` | 228 | `src/Rng.cs` | 50 | Part of GameBridge: the "rng" part. Game-facing code lives in src/Game/ and src/Main.cs. |
@@ -261,7 +263,7 @@ the IL or "what the game does"): read those lines before opening decompiled game
 | `src/Game/GameBridge.Vendorprice.cs` | 253 |  | 52 | Part of GameBridge: the "vendorprice" part. Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Weather.cs` | 154 | `src/Weather.cs` | 30 | Part of GameBridge: the "weather" part (issue #213). Game-facing code lives in src/Game/ and src/Main.cs. |
 | `src/Game/GameBridge.Whopaused.cs` | 36 |  |  | Part of GameBridge: the "whopaused" part (issue #35, the naming part). Game-facing code lives in src/Game/ and src/Main.cs. |
-| `src/Game/GameBridge.cs` | 4332 |  | 584, 1588, 2766, 4183 | The only file that talks to Pathfinder: Kingmaker's own code. If the mod fails to compile against your game version, the fixes belong here (see "API notes" in the README). |
+| `src/Game/GameBridge.cs` | 4334 |  | 585, 1589, 2767, 4185 | The only file that talks to Pathfinder: Kingmaker's own code. If the mod fails to compile against your game version, the fixes belong here (see "API notes" in the README). |
 
 ## Suites without a rule file of the same name
 

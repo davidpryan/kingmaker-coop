@@ -7,7 +7,7 @@ default, `O(...)` entries are the former opt-ins: also on by default since 2026-
 ran in the game), but safe mode and `OptIn` still treat them separately. "both copies" = `.MustMatch()` (join is refused when they differ).
 "where" says which copy the switch acts on. Which hooks a switch owns: `docs/generated/game-members.md`.
 
-128 switches: 83 plain, 45 former opt-in (all on by default now), 16 must match on both copies.
+129 switches: 83 plain, 46 former opt-in (all on by default now), 16 must match on both copies.
 
 | switch | opt-in | both copies | where | title | what it does |
 |---|---|---|---|---|---|
@@ -103,6 +103,7 @@ ran in the game), but safe mode and `OptIn` still treat them separately. "both c
 | `pithost` | yes | yes | both | Host rolls pit saves and climbs | a pit spell's Reflex save and the climb out of the pit are rolled by the host's game alone and sent; a joined copy waits up to 30 s for the host's save and climbs out only when the host's creature did, so the same creatures are in the pit on every copy; needs it on on both copies; off: each copy... |
 | `cloudskip` | yes |  | both | Keep co-op saves out of Steam Cloud | the game's own Steam Cloud copy of saves does not upload or delete the mod's "Coop sync" handoff saves, so a nearly full cloud does not lose old real saves to make room for them; your own saves are left to the game; off: the game uploads them like any save |
 | `itemenchant` | yes | yes | both | Item enchantments from the host | enchantments an item has beyond its blueprint's own (added by a vendor or a script) are sent with the item's state and your copy adds the ones it lacks, so a +1 weapon is +1 on both; ones only your copy has are listed, not removed (they may be a buff's); needs it on on both copies; off: they are... |
+| `journalrefresh` | yes |  | client | Redraw the journal after a quest repair | when your copy has corrected quests in place from the host's detail and your journal is open, the game is told to redraw it (otherwise it shows the repair only when opened again); off: no redraw; never run in the game yet |
 | `lobbysearch` | yes |  | client | Find the host's new public lobby by a search | when the host's Steam lobby was re-created and your reconnect cannot read the host's presence (you are not its Steam friend), your copy searches public lobbies for the host's id and joins the lobby found, so you come back without a new join code; friends-only lobbies are not found by a search (fr... |
 | `hostlists` | yes |  | both | Results of the host's skill-check objects and traps | map objects that a script hid or showed on the host are hidden or shown on your copy too; when the host's skill-check object or trap ran actions that only its save can bring (units appearing, a cutscene, a teleport), your copy asks for the host's save at the next quiet moment; needs it on on both... |
 | `scriptrolls` | yes |  | both | Host rolls scripted checks and random picks | skill checks and random picks that level scripts and cutscenes make outside conversations (RollSkillCheck, RollPartySkillCheck, RandomAction, RandomPartyUnit) are rolled by the host's game and sent on the host decision channel; your copy uses the host's result for the same run of the same element... |
