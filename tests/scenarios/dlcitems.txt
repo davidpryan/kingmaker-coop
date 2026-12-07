@@ -1,0 +1,15 @@
+# Scenario: dlcitems (#374 family, switch "dlcitems", joined copy) - a DLC item the joined copy lacks the DLC for stays the host's item.
+# features: dlcitems
+# Needs: any save in an area; both copies joined; the game's data has an item with a DLC restriction that names a
+#   stand-in (ItemDlcRestriction.ChangeTo). The copies need not differ in DLC: "dlc-item-add" makes the joined copy's
+#   answer to "do I own this DLC" read off for the one call, as a copy without it would see it (the game's own
+#   m_Enabled cache, put back right after), adds the item through the mod's own add path and removes it again.
+# Passing: every step PASS. With the switch on the item that came is the host's item itself ("dlc-item-add host"); with
+#   it off it is the game's stand-in ("dlc-item-add standin"), which is what the switch exists to avoid. The inventories
+#   match afterwards (expect-instep).
+C feature dlcitems on
+C dlc-item-add host
+C feature dlcitems off
+C dlc-item-add standin
+expect-instep 20
+always C feature dlcitems on

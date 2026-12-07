@@ -10,6 +10,21 @@ New part `src/Game/GameBridge.Botdice.cs` (test bot only, no hook, no switch): `
 doses and a disease, then compares the buff lists with `expect-same` and ability damage, then rests. Built with
 `tools/build-mcs.sh` against the game libraries: compiles, `coretypes: ok`. NOT run in the game: the buff names are guesses
 and Mono-only tests do not exercise these actions. Also scenarios `raise-after-death` (down dead, revive, compare life) and `tb-surprise` (turn-based initiative order at the start and after a round); neither run in the game. The branch also carries PR 613's docs. Tests: see the commit message.
+## 2026-12-07 — bot actions and scenarios for the seven switches no scenario reached (run C gaps list)
+
+Seven switches stood in `BotTest.NoScenarioYet` for want of a bot action: stophold, wearer, healthtrig, partymemory, requestwait, diskroom,
+dlcitems (all seven are now named by a scenario and left the list). Game-free actions, in `src/Botswitches.cs` (suite `BotswitchesTest`): `disk-free
+<mb|real>` (swaps `Session.FreeMbOf`), `disk-notice <text>`, `ack-mute on|off` (new `Session.BotMuteAcks`: the host sends no req.ack), `memory-reset`,
+`memory-reset-on-leave` (the host's steps wait during `C rejoin`, so the reset is done at the leave), `memory-file [n]`, and `owner-is <unit> H|C` in the
+bot's host actions. Game-typed actions, in `src/Game/GameBridge.Botswitches.cs`: `stop`/`hold`/`hold-is`, `requests-pending`, `give-ring`, `wear-same`,
+`unwear-same`, `ring-wearers`, `dlc-item-add host|standin`, `healthtrig-hit [n|half]`, and `healthtrig-state <counter> [n]`. New scenarios: stophold,
+diskroom, requestwait, partymemory, wearer, dlcitems, healthtrig. **The game-typed part was written without the game's dlls: it has not been compiled,
+and none of the scenarios has run in the game.** Guessed names: `BlueprintItemEquipmentRing`, `DamageDescription.CreateDamage()`, `DamageBundle(...)`,
+`SelectionManagerBase.SelectedUnits` being a `List<UnitEntityData>`. The first Mac build (`tools/build-mcs.sh`, coretypes) is the first check.
+Not done: holdslow, skipautosave and buffends (opt-in switches; the coverage check does not ask for them). The partymemory scenario's owner check can
+pass without the file while "entitytable" keeps a leaving player's characters granted to the host; its `memory-file` checks are the real ones.
+Tests: whole suite 6089 ok, 3 failed (loadinggap, rejoinnote: the same 3 fail on origin/main). Also added holdslow, skipautosave, buffends (actions hold-key, hold-slow, autosave-skipped, buff-end, buff-left; scenarios holdslow, skipautosave, buffends).
+
 
 ## 2026-12-07 — scenario `summon-death`: does a dead summon stay in the host's character lists? (run F finding)
 
