@@ -52,7 +52,7 @@ static class RoundsaveTest {
     static void Switch()
     {
         var f = FeatureSwitches.Find(FeatureSwitches.RoundsaveHost);
-        Check(f != null && f.OptIn && f.Side == "client" && !FeatureSwitches.On(FeatureSwitches.RoundsaveHost), "switch 'roundsavehost' exists, opt-in (off), set on the joined copy");
+        Check(f != null && f.OptIn && f.Side == "client" && FeatureSwitches.On(FeatureSwitches.RoundsaveHost), "switch 'roundsavehost' exists, opt-in (on by default), set on the joined copy");
         Check(FeatureSwitches.OptIn.Any(x => x.Name == FeatureSwitches.RoundsaveHost) && !FeatureSwitches.All.Any(x => x.Name == FeatureSwitches.RoundsaveHost), "it stands with the other opt-in switches");
         Check(HookOwners.Patches["RoundsaveStatusPrefix"] == FeatureSwitches.RoundsaveHost && HookOwners.Patches["RoundsaveDiePrefix"] == FeatureSwitches.RoundsaveHost, "its two patches belong to it");
     }

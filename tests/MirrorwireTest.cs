@@ -81,6 +81,6 @@ static class MirrorwireTest {
     static void Switch()
     {
         var f = FeatureSwitches.Find(FeatureSwitches.MirrorHost);
-        Check(f != null && f.OptIn && !FeatureSwitches.On(FeatureSwitches.MirrorHost) && f.Side == "both", "switch 'mirrorhost' exists, on both sides, and is opt-in (off) until a game run");
+        Check(f != null && f.OptIn && FeatureSwitches.On(FeatureSwitches.MirrorHost) && f.Side == "both", "switch 'mirrorhost' exists, on both sides, and is opt-in, on by default");
     }
 }

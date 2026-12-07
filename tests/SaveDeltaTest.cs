@@ -213,6 +213,11 @@ static class SaveDeltaTest {
         byte[] p = SaveDelta.BuildParts(two, SaveDelta.Sha256(one), SaveDelta.ReadCentralDirectory(one), out st);
         Check(p != null && SaveDelta.IsParts(p) && !SaveDelta.IsParts(two) && st.Copies == 6 && st.PayloadBytes == p.Length && p.Length < two.Length,
             "parts of a later save: the 6 unchanged entries of 64 bytes or more are copies, the rest goes as bytes (" + st.Copies + " copies, " + p.Length + " of " + two.Length + " bytes)");
+        SaveDelta.PartsStats st2;
+        byte[] withSha = SaveDelta.BuildParts(two, SaveDelta.Sha256(two), SaveDelta.Sha256(one), SaveDelta.ReadCentralDirectory(one), out st2);
+        Check(withSha != null && withSha.SequenceEqual(p) && st2.Copies == st.Copies, "the caller's hash of the new save gives the same payload as hashing it again inside (the host hashed 20 MB twice in one frame before)");
+        byte[] shortSha = SaveDelta.BuildParts(two, new byte[3], SaveDelta.Sha256(one), SaveDelta.ReadCentralDirectory(one), out st2);
+        Check(shortSha != null && shortSha.SequenceEqual(p), "a hash of the wrong length is ignored: made inside, same payload");
         string why;
         byte[] back = SaveDelta.Rebuild(p, one, Protocol.MaxSaveBytes, out why);
         Check(back != null && back.SequenceEqual(two) && why == null, "rebuilt from the earlier save and the parts: byte for byte the later save (" + why + ")");
@@ -298,7 +303,7 @@ static class SaveDeltaTest {
 
     static void PartsFlow(int port) {
         var sw = FeatureSwitches.Find(FeatureSwitches.SaveParts);
-        Check(sw != null && sw.OptIn && !sw.On, "'savedelta' is an opt-in switch, off by default");
+        Check(sw != null && sw.OptIn && sw.On, "'savedelta' is an opt-in switch, on by default");
         bool was = sw.On;
         SetSwitch(true);
         try { PartsFlowOn(port); } finally { SetSwitch(was); }

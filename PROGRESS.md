@@ -21,6 +21,21 @@ Tests: whole suite (offset 6000) after the last code commit: see the commit line
 in some orders (it also does with main alone in `Hookcheck Questclock`); the FeatureSwitches.Load fix in another thread should cure it.
 Run line for the owner: `scenarios: item-enchant, journal-refresh, influence-check`. Not done: the 0.9.5 cut (waits for a passing game run); player 2 keeping the backup save is not part of this change.
 
+## 2026-12-07 — opt-in switches really default on (follow-up to #523)
+
+#523 made every opt-in start on (`O()` sets `On = true`), but `FeatureSwitches.Load` still turned every opt-in off
+before reading `switches.txt`, and `Format` wrote only the opt-ins that were on. So in the game a copy with no
+`switches.txt`, or one written before #523, ran with every opt-in off. Now: `FeatureInfo.Default` (true), `Load`
+gives every switch its default before reading the file, `Format` writes `name=on|off` for every opt-in,
+`ResetToDefaults()` for tests. Tests that asserted "opt-in, off by default" now assert on by default; tests of
+behaviour with a switch off set it off themselves; suites that restored an opt-in to off now restore it on
+(Hookcheck resets to defaults after its safe-mode checks). Two Life checks now pin their switch off because they
+measure the old path: the #258 slow-link fight (whole snapshots; with `snapdelta` on they are small deltas) and
+savestream (streamed whole file; with `savedelta` on, the host reads the save into memory in one frame: about 20 MB
+and 200 ms in that frame for a 20 MB save in the fake game). That cost of `savedelta` is not new but now applies by
+default: worth a look before a long game run. Fake game only; nothing run in the game.
+Run B (deleted `switches.txt`): likely ran with every opt-in off except those a scenario switched on itself; see the PR.
+
 ## 2026-12-07 — #550: a backup save of player 2's solo play before the host's save replaces it (switch "solobackup")
 
 After the host drops, player 2 plays on alone; on rejoin the host's save is loaded and that play was lost silently. Owner's
@@ -60,6 +75,17 @@ here - game content differs (see Check before playing)" (`ContentRules.LoadTimeo
 `PrecheckExchange`; `tests/ContentloadTest.cs`). Without a check run nothing new is said. Item 3 skipped: it reads the game's
 `TimeScaleInPlayerTurn` / `TimeScaleInNonPlayerTurn` settings, which the mod has never touched (a new game member, not allowed
 this round). Fake game only; the wording on screen is not seen in the game.
+
+## 2026-12-06 — save parts: the new save is hashed once, not twice (frame cost, step 4)
+
+On the host with "savedelta" on, `PartsPlan` read the whole save, took its SHA-256, and then `SaveDelta.BuildParts`
+took the SHA-256 of the same bytes again, all in the frame the save was ready. Measured here on Mono: 20 MB hashes in
+about 185 ms, so the hitch was about 370 ms of hashing plus the reads. `BuildParts` now takes the hash the caller has
+(an overload; the old signature stays); the payload is byte for byte the same (new check in `SaveDeltaTest`). Ran:
+whole suite, see the commit. **Not done:** the one hash that remains (about 185 ms for 20 MB), the read, and the
+zip directory work still run in one frame. Spreading them over frames means `SendSaveFileAs` queues its messages in a
+later frame, and its seven callers (handoff, fallback, resend, ready save) assume `_saveQueue` is filled when it
+returns: a "preparing" stage with its own guard is needed, which is a design step for the owner. Not run in the game.
 
 ## 2026-12-06 — #397: check that the loading limits follow the measured loads, test the hang
 

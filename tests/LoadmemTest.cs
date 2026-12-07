@@ -77,7 +77,7 @@ static class LoadmemTest {
         byte[] order = Protocol.Encode(new Message { Type = MsgType.Command, Command = new CommandMsg { UnitId = "u", Kind = CommandKind.Move } });
         Check(LoadQuiet.Droppable(snap) && !LoadQuiet.Droppable(order) && !LoadQuiet.Droppable(null) && !LoadQuiet.Droppable(new byte[0]), "only snapshots may be dropped undecoded");
         FeatureInfo f = FeatureSwitches.Find(FeatureSwitches.LoadQuietSwitch);
-        Check(f != null && f.OptIn && !FeatureSwitches.On(FeatureSwitches.LoadQuietSwitch), "switch 'loadquiet' exists and is opt-in (off) until a game run");
+        Check(f != null && f.OptIn && FeatureSwitches.On(FeatureSwitches.LoadQuietSwitch), "switch 'loadquiet' exists and is opt-in, on by default");
     }
 
     /// <summary>

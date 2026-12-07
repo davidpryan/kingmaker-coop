@@ -16,7 +16,7 @@ static class RngTest
     {
         string saved = FeatureSwitches.FilePath;
         try { Model(); Meter(); Windows(); Compare(); Generators(); Switch(); Messages(12640); }
-        finally { FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); FeatureSwitches.Set(FeatureSwitches.Rng, false); FeatureSwitches.FilePath = saved; }
+        finally { FeatureSwitches.FilePath = null; FeatureSwitches.SetAll(true); FeatureSwitches.ResetToDefaults(); FeatureSwitches.FilePath = saved; }
         Console.WriteLine(failed == 0 ? "RNG PASSED" : "RNG: " + failed + " FAILED");
         return failed;
     }
@@ -174,20 +174,22 @@ static class RngTest
         string line = FeatureSwitches.Load(null);
         FeatureInfo f = FeatureSwitches.Find(FeatureSwitches.Rng);
         int n = FeatureSwitches.All.Count;
-        Check(f != null && !f.On && f.OptIn && f.Label == "RNG diagnostics (report only)" && !FeatureSwitches.On(FeatureSwitches.Rng), "the rng switch exists and is off by default (" + line + ")");
-        Check(!FeatureSwitches.All.Contains(f) && FeatureSwitches.OptIn.Contains(f) && FeatureSwitches.OffCount == 0 && FeatureSwitches.Summary() == "all " + n + " on", "it is an opt-in: not among the newer features, so 'all on' still says all on");
-        Check(FeatureSwitches.Set(FeatureSwitches.Rng, true) && FeatureSwitches.On(FeatureSwitches.Rng) && FeatureSwitches.Summary().EndsWith("; diagnostics on: rng") && FeatureSwitches.List().Contains("rng=on"), "switched on: the summary and the list say so (" + FeatureSwitches.Summary() + ")");
+        // 2026-12-07: opt-ins are on by default (#523) and Load gives a switch missing from the file its default.
+        Check(f != null && f.On && f.OptIn && f.Default && f.Label == "RNG diagnostics (report only)" && FeatureSwitches.On(FeatureSwitches.Rng), "the rng switch exists and is on by default, as every opt-in since 2026-12-06 (" + line + ")");
+        Check(!FeatureSwitches.All.Contains(f) && FeatureSwitches.OptIn.Contains(f) && FeatureSwitches.OffCount == 0 && FeatureSwitches.Summary().StartsWith("all " + n + " on; diagnostics on: ") && FeatureSwitches.Summary().Contains("rng"),
+            "it is an opt-in: not among the newer features; the summary names it among the opt-ins on (" + FeatureSwitches.Summary() + ")");
+        Check(FeatureSwitches.Set(FeatureSwitches.Rng, false) && !FeatureSwitches.On(FeatureSwitches.Rng) && !FeatureSwitches.Summary().Contains("rng") && FeatureSwitches.List().Contains("rng=off"), "switched off: the summary drops it and the list says off");
         string text = FeatureSwitches.Format();
-        Check(text.Contains("\nrng=on"), "switches.txt lists it while on");
+        Check(text.Contains("\nrng=off"), "switches.txt lists it while off (a missing line would mean the default, on)");
         FeatureSwitches.SetAll(true);
-        Check(FeatureSwitches.On(FeatureSwitches.Rng), "'All on' leaves it as it is");
+        Check(!FeatureSwitches.On(FeatureSwitches.Rng), "'All on' leaves an opt-in as it is");
+        FeatureSwitches.Set(FeatureSwitches.Rng, true);
         List<string> changed = FeatureSwitches.SetAll(false);
         Check(!FeatureSwitches.On(FeatureSwitches.Rng) && changed.Contains("rng") && FeatureSwitches.OffCount == n, "safe mode turns it off too");
-        FeatureSwitches.SetAll(true);
-        Check(!FeatureSwitches.Format().Contains("rng="), "while off it is not written (absent means off)");
-        Check(FeatureSwitches.Parse(text).Count == 0 && FeatureSwitches.On(FeatureSwitches.Rng), "a file with rng=on reads back on");
+        Check(FeatureSwitches.Parse("rng=on\n").Count == 0 && FeatureSwitches.On(FeatureSwitches.Rng), "a file with rng=on reads back on");
+        Check(FeatureSwitches.Parse(text).Count == 0 && !FeatureSwitches.On(FeatureSwitches.Rng), "a file with rng=off reads back off");
         FeatureSwitches.Load(null);
-        Check(!FeatureSwitches.On(FeatureSwitches.Rng) && FeatureSwitches.OffCount == 0, "a fresh start without the file: off again, every newer feature on");
+        Check(FeatureSwitches.On(FeatureSwitches.Rng) && FeatureSwitches.OffCount == 0, "a fresh start without the file: every switch at its default, on");
     }
 
     static void Messages(int port)

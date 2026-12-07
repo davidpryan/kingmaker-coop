@@ -11,7 +11,7 @@ static class ScriptrollTest {
     public static int Run() {
         try { Wire(); Pick(); Queue(); Late(); Shift(); Fuzz(); Realign(); Words(); NoSilentDrop(); Agree(); Switch(); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
-        finally { FeatureSwitches.Set(FeatureSwitches.ScriptRolls, false); }
+        finally { FeatureSwitches.Set(FeatureSwitches.ScriptRolls, true); }
         Console.WriteLine(failed == 0 ? "SCRIPTROLL PASSED" : "SCRIPTROLL: " + failed + " FAILED");
         return failed;
     }
@@ -277,7 +277,7 @@ static class ScriptrollTest {
     static void Switch()
     {
         var info = FeatureSwitches.Find(FeatureSwitches.ScriptRolls);
-        Check(info != null && info.OptIn && info.Side == "both" && !FeatureSwitches.On(FeatureSwitches.ScriptRolls), "the switch 'scriptrolls' exists, opt-in, off by default, both copies");
+        Check(info != null && info.OptIn && info.Side == "both" && FeatureSwitches.On(FeatureSwitches.ScriptRolls), "the switch 'scriptrolls' exists, opt-in, on by default, both copies");
         Check(FeatureSwitches.OptIn.Any(f => f.Name == FeatureSwitches.ScriptRolls) && !FeatureSwitches.All.Any(f => f.Name == FeatureSwitches.ScriptRolls), "it stands with the other opt-in switches");
         Check(new[] { "ScriptCheckPrefix", "ScriptPartyActionPrefix", "ScriptCheckPostfix", "ScriptPartyRulePrefix", "ScriptPartyRulePostfix", "ScriptRandomPrefix", "ScriptPartyUnitPrefix", "ScriptPartyUnitPostfix" }
             .All(p => HookOwners.Patches.ContainsKey(p) && HookOwners.Patches[p] == FeatureSwitches.ScriptRolls), "its eight patches belong to it");
