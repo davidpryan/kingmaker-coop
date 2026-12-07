@@ -709,6 +709,47 @@ namespace KingmakerCoop
             return Mode == SessionMode.Client && _hostTableVersion >= 0 ? _hostTable.GrantReason(unitId) : _entities.GrantReason(unitId);
         }
 
+        // ---------------------------------------------------------------- one check for every request (step S3)
+
+        /// <summary>Host: requests about a character refused by the gate (switch "verbgate"), per topic; and those only counted (their handler answers).</summary>
+        public readonly Dictionary<string, int> VerbsRefused = new Dictionary<string, int>(), VerbsCounted = new Dictionary<string, int>();
+        readonly Dictionary<string, double> _verbLoggedAt = new Dictionary<string, double>();
+
+        /// <summary>
+        /// Host, step S3 (src/Verbs.cs, switch "verbgate"): true when the request was refused here and must not reach the
+        /// game layer. The character it names must be under the asker's control now (AuthorityOf).
+        /// </summary>
+        bool VerbGate(PlayerInfo player, string topic, Dictionary<string, string> values)
+        {
+            if (Mode != SessionMode.Host || player == null || !FeatureSwitches.On(FeatureSwitches.VerbGate)) return false;
+            Verbs.Verb verb = Verbs.Find(topic);
+            string unit = Verbs.UnitIn(verb, values);
+            int authority = unit != null ? AuthorityOf(unit) : HostId;
+            Verbs.Gate gate = Verbs.Decide(verb, unit, player.Id, authority);
+            if (gate == Verbs.Gate.Pass) return false;
+            var slot = Party.FirstOrDefault(p => p.UnitId == unit);
+            string why = Verbs.Why(verb, slot != null ? slot.Name : null, PlayerName(authority), GrantReasonOf(unit) == "left");
+            Dictionary<string, int> counts = gate == Verbs.Gate.Refuse ? VerbsRefused : VerbsCounted;
+            int n; counts.TryGetValue(topic, out n); counts[topic] = n + 1;
+            string logKey = topic + "|" + unit;
+            double at;
+            if (!_verbLoggedAt.TryGetValue(logKey, out at) || _now - at >= 10)
+            {
+                _verbLoggedAt[logKey] = _now;
+                if (_verbLoggedAt.Count > 200) _verbLoggedAt.Clear();
+                _game.Log("Co-op: " + topic + " from " + player.Name + ": " + why + (gate == Verbs.Gate.CountOnly ? " (its own answer follows)" : ""));
+            }
+            if (gate == Verbs.Gate.CountOnly) return false;
+            if (!verb.Quiet) Refuse(player.Id, why, new Dictionary<string, string> { { "kind", "verb" }, { "topic", topic } });
+            if (values != null && values.ContainsKey(Hostask.KeyField) && values.ContainsKey(Hostask.ReqField))
+            {
+                var ack = Hostask.MakeAnswer(values, why);   // the asker stops waiting now (Hostask: refused)
+                ack[Partyask.ForField] = player.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                SendGameTo(player.Id, Hostask.AckTopic, ack);
+            }
+            return true;
+        }
+
         /// <summary>Host: the unit is the player's, and nobody else controls it.</summary>
         void Own(string unitId, int playerId)
         {
@@ -2059,6 +2100,7 @@ namespace KingmakerCoop
                     if (m.Text == SnapAckTopic) { int seq; string v; if (m.Values.TryGetValue("s", out v) && int.TryParse(v, out seq)) SnapHost.Ack(conn, seq, _now); break; }   // #26
                     if (m.Text == SnapKeyTopic) { SnapHost.AskedKey(conn); break; }   // #26
                     if (m.Text == AliveTopic) { NotePlayerArea(player.Id, m.Values); string here; bool wasLoading; _connLoading.TryGetValue(conn, out wasLoading); _connLoading[conn] = m.Values.TryGetValue("ingame", out here) && here == "0"; if (wasLoading && !_connLoading[conn]) SnapHost.ForceKey(conn); NoteAlive(PeerOf(conn), m.Values); NoteReportedPhase(player.Id, m.Values, "ph"); NotePlayerActivity(player, m.Values); break; }
+                    if (VerbGate(player, m.Text, m.Values)) break;   // step S3: a request about a character the asker does not control
                     if (HeldGameTopics.ContainsKey(m.Text) && HoldWhileSaving(conn, player, m)) break;   // #106: a request, replayed once the save is written
                     try { _game.OnGameMessage(m.Text, m.Values, player.Id); } catch (Exception ex) { _game.Log("Game message '" + m.Text + "' from " + player.Name + " failed: " + ex); }
                     AckRequest(player.Id, m.Values);   // #430 step 4
@@ -10044,6 +10086,7 @@ namespace KingmakerCoop
         /// <summary>Design #436 step 7 (#445, the owner's decision): a summon follows its summoner's owner. Opt-in, both copies.</summary>
         public const string SummonOwner = "summonowner";
         public const string Entitytable = "entitytable";
+        public const string VerbGate = "verbgate";
         /// <summary>Thread "fizzle" (#324 item 3): a spell lost to a failed concentration check on the host is lost on every copy. Opt-in, both copies.</summary>
         public const string FizzleHost = "fizzlehost";
         public const string FacingHost = "facing";
@@ -10195,6 +10238,7 @@ namespace KingmakerCoop
             O(OrderHost, "Host runs the game's orders for characters it took over", "both", "when the rules take a party member away from its player (confused, charmed, dominated, frightened: not directly controllable), every order the game gives it is run by the host's game and sent to the others, and the other copies cancel their own, whoever owns the character; the same for orders a story script or a cutscene gives a party member; needs it on on both copies; off: such orders follow the owner like a click (only confusion's own forced order is the host's); never run in the game yet").MustMatch(),
             O(SummonOwner, "Summons obey their summoner's player", "both", "a creature a party member summoned (one the game lets you control) obeys the player who controls the summoner: that player's clicks move it and make it attack, the host's game runs them, and other players' clicks for it are refused like clicks for another player's character; its own AI follows the same player (and the host while that player is away); needs it on on both copies; off: summons are the host's, and a joined player's clicks on their own summon are cancelled; never run in the game yet").MustMatch(),
             O(Entitytable, "Every copy knows whose characters are whose", "both", "the host keeps one table of who owns, summoned and controls each character (step S2 of docs/research/players-architecture.md) and sends it to every copy when it changes: a player who leaves keeps their characters in it while the host plays them, and every copy knows the host's summons before anyone clicks them; who may give orders is unchanged; off: a player who leaves hands their characters to the host outright, as before; never run in the game yet"),
+            O(VerbGate, "The host checks every request about a character once", "host", "requests a joined copy sends about one character (toggles, stealth, spell preparation, using an object, ending a turn, ...; list in src/Verbs.cs) are checked in one place on the host before anything is done: the character must be under the asker's control now, and a refused one tells the player why and ends the wait at once (step S3 of docs/research/players-architecture.md); requests with their own refusal (item use, scroll copy, level-up, turn delay) are only counted; off: each request's own check, most of them silent; never run in the game yet"),
             O(SnapDelta, "Send only what changed in snapshots", "both", "the host sends each player only the units that changed since the last snapshot that player's copy confirmed, with a whole snapshot on join, after a load, when a confirmation is missing and every 10 s; your copy rebuilds the whole list from it, so what it corrects is the same; far fewer bytes in big fights; needs it on on both copies (with it off on either, whole snapshots as before); never run in the game yet"),
             O(BuffEnds, "Buffs end when the host's do", "client", "a buff that the host's character and yours both have (a spell each copy cast itself, a rolled duration such as 2d4 rounds) is set to end when the host's ends, once the two have been more than a round apart in two corrections in a row; so it no longer ends early here and comes back with the wrong caster, or lingers here until the host's corrections take it away; off: each copy keeps its own end as before; never run in the game yet"),
             O(AreaHost, "Host rolls area spells' spell resistance", "both", "when a creature with spell resistance walks into a lingering area spell (Web, Stinking Cloud, Cloudkill, an enemy's aura), whether the spell gets through is rolled by the host's game alone and sent; your copy keeps the creature outside the area for up to 1.5 s until the host's result is there and then uses it for the rest of that spell, so the same creatures are caught on every copy (rolls its own, logged, when nothing comes in time); needs it on on both copies; off: each copy rolls its own; never run in the game yet").MustMatch(),

@@ -3,6 +3,17 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — entity table step S3: one host check for every request about a character (switch "verbgate")
+
+Phase 3 of `docs/research/players-architecture.md`, on top of S2 (#579). New game-free `src/Verbs.cs`: the requests a joined copy sends about one
+character (castfix.ask, local.interact, players.stealth, players.weaponset, spellprep.book, toggles.set, turns.end; item.use, item.copy, levelup and
+tbmore.delay have their own refusal) with the field that names the unit. With `verbgate` on (host), `Session.VerbGate` checks each before the game
+layer sees it: the unit must be under the asker's control now (`AuthorityOf`, so a character the host plays for a player who left counts as the
+host's). A refused one is not handed to the game, the player gets a line saying why (`feedback.refused`, kind `verb`; none for the two background
+ones, castfix.ask and players.weaponset), and a tracked request (Hostask key/req) gets `req.ack` with ok=0 at once. Verbs with their own refusal are
+only counted (`VerbsCounted`) and passed on. Before: five of these were refused silently on the host. The game handlers' own checks stay as a
+backstop. Tests: `VerbsTest` 23 ok (rules; three players with the gate on and off). Whole suite 5873 ok, 0 failed (cloud). Never run in the game.
+
 ## 2026-12-07 — entity table step S2: the host's table on every copy; a player who leaves keeps their characters (switch "entitytable")
 
 Phase 2 of `docs/research/players-architecture.md` (S1b folded in). With `entitytable` on (both copies, on by default as every opt-in):
