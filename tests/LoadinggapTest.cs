@@ -12,8 +12,13 @@ static class LoadinggapTest {
     static void Run(double seconds, params Session[] s) { for (double t = 0; t < seconds; t += 0.25) { Clock += 0.25; foreach (var x in s) x.Update(0.25f); Thread.Sleep(3); } }
 
     public static int Run() {
+        // The mid-transfer check measures the streamed whole-file path; with "savedelta" on (default since 2026-12-06) the
+        // host reads the save in one frame instead (as LifeTest's savestream does).
+        bool parts = FeatureSwitches.On(FeatureSwitches.SaveParts);
+        FeatureSwitches.Set(FeatureSwitches.SaveParts, false);
         try { Gap(12971); HostLeaves(12972); }
         catch (Exception ex) { Check(false, "unexpected exception " + ex); }
+        finally { FeatureSwitches.Set(FeatureSwitches.SaveParts, parts); }
         Console.WriteLine(failed == 0 ? "LOADINGGAP PASSED" : "LOADINGGAP: " + failed + " FAILED");
         return failed;
     }
