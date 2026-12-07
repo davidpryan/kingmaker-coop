@@ -240,43 +240,81 @@ namespace KingmakerCoop
             PrecheckTick(); Framecost.Lap(FcPrecheck, ref _fc);
             try { RecoverTick(session); } catch (Exception ex) { Once("recover-tick", "Co-op: catch-up watcher failed: " + ex.Message); } Framecost.Lap(FcRecover, ref _fc);
             Framecost.Lap(FcOther, ref _fc);
-            try { ActivityTick(session); } catch (Exception ex) { Once("activity-tick", "Co-op: window and menu watcher failed: " + ex.Message); }   // thread "activity" (#55)
-            try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
-            try { HoldslowTick(session); } catch (Exception ex) { Once("holdslow-tick", "Co-op: the hold-to-play key is not told to the others: " + ex.Message); }   // part "holdslow" (#380)
-            try { TravelsaveTick(session); } catch (Exception ex) { Once("travelsave-tick", "Co-op: travel-save line failed: " + ex.Message); }   // thread "travelsave" (#187)
-            try { AskjoinTick(session); } catch (Exception ex) { Once("askjoin-tick", "Co-op: the line about a player asking to join failed: " + ex.Message); }   // thread "askjoin" (#49)
-            try { BothswitchTick(session); } catch (Exception ex) { Once("bothswitch-tick", "Co-op: the line about switches that differ between copies failed: " + ex.Message); }   // #394
-            try { DoorTick(session); } catch (Exception ex) { Once("door-tick", "Co-op: the death's door mark is not sent or set: " + ex.Message); }   // thread "door" (#220)
-            try { AbilTick(session); } catch (Exception ex) { Once("abil-tick", "Co-op: ability damage is not sent or set: " + ex.Message); }   // thread "abil" (#219)
-            try { MaptravelTick(session); } catch (Exception ex) { Once("maptravel-tick", "Co-op: world-map travel notices failed: " + ex.Message); }   // thread "maptravel" (#149)
-            try { CampnoteTick(session); } catch (Exception ex) { Once("campnote-tick", "Co-op: camp notices failed: " + ex.Message); }   // thread "campnote" (#212)
-            try { PartywatchTick(session); } catch (Exception ex) { Once("partywatch-tick", "Co-op: party change notices failed: " + ex.Message); }   // #311
-            try { OwnlayoutTick(session); } catch (Exception ex) { Once("ownlayout-tick", "Co-op: own action bar layout is not put back: " + ex.Message); }   // #383
-            try { CampunitsTick(); } catch (Exception ex) { Once("campunits-tick", "Co-op: making the host's camp attackers failed: " + ex.Message); }   // thread "campunits" (#211)
-            try { ScriptunitsTick(); } catch (Exception ex) { Once("scriptunits-tick", "Co-op: pairing or making the host's units from scripts failed: " + ex.Message); }   // thread "scriptunits" (#389)
-            try { EncounterTick(); } catch (Exception ex) { Once("encounter-tick", "Co-op: following the host into a world-map encounter failed: " + ex.Message); }   // thread "encounter" (#210)
-            try { InspectTick(session); } catch (Exception ex) { Once("inspect-tick", "Co-op: monster knowledge is not sent or taken from the host: " + ex.Message); }   // issue #384
-            SavebuffTick();   // issue #366: the save-branch depth is 0 between frames
-            try { HealthtrigDrain(); } catch (Exception ex) { Once("healthtrig-drain", "Co-op: health triggers from the host are not run: " + ex.Message); }   // #433 step 6: the host's health and damage triggers, from the decision channel
-            try { ArealistTick(session); } catch (Exception ex) { Once("arealist-tick", "Co-op: who is inside area effects does not follow the host: " + ex.Message); }   // part "areafollow" (#368)
-            try { ProneTick(session); } catch (Exception ex) { Once("prone-tick", "Co-op: who is prone is not copied from the host: " + ex.Message); }   // part "prone" (#266)
-            try { MirrorTick(session); } catch (Exception ex) { Once("mirror-tick", "Co-op: mirror images are not copied from the host: " + ex.Message); }   // part "mirror" (#267)
-            try { AttackrollTick(session); } catch (Exception ex) { Once("attackroll-tick", "Co-op: visible hold: " + ex.Message); }   // #369 / "visiblehold"
-            try { WeatherTick(session); } catch (Exception ex) { Once("weather-tick", "Co-op: weather is not copied from the host: " + ex.Message); }   // thread "weather" (#213)
-            try { PartyxpTick(session); } catch (Exception ex) { Once("partyxp-tick", "Co-op: each character's experience is not sent or set: " + ex.Message); }   // #432
-            try { StoryboxTick(session); } catch (Exception ex) { Once("storybox-tick", "Co-op: story boxes waiting for the host are not dropped: " + ex.Message); }   // issue #375
-            try { StealthTick(session); } catch (Exception ex) { Once("stealth-tick", "Co-op: stealth is not sent or set from the host: " + ex.Message); }   // thread "stealth" (#216)
-            OnesidedTick();   // thread "onesided" (#194)
-            try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
-            try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
-            try { KingdomViewTick(session); } catch (Exception ex) { Once("kingdomview-tick", "Co-op: the kingdom screen's view-only line failed: " + ex.Message); }   // #269
-            try { FeedbackLinesTick(); } catch (Exception ex) { Once("feedback-lines-tick", "Co-op: a line waiting for the screen was not shown: " + ex.Message); }   // #160
-            try { TogglesTick(session, dt); } catch (Exception ex) { Once("toggles-tick", "Co-op: the host's toggle states are not sent: " + ex.Message); }   // run C
-            try { SpellprepTick(session); } catch (Exception ex) { Once("spellprep-tick", "Co-op: spellprep: your prepared spells are not sent to the host: " + ex.Message); }   // thread "spellprep" (#198)
-            try { CastfixTick(session); } catch (Exception ex) { Once("castfix-tick", "Co-op: casting: the watcher for the host's ability uses and spell slots failed: " + ex.Message); }   // thread "castfix" (#208)
-            try { FizzleTick(session); } catch (Exception ex) { Once("fizzle-tick", "Co-op: lost spells from the host: " + ex.Message); }   // thread "fizzle" (#324 item 3)
-            try { ClogTick(session); } catch (Exception ex) { Once("clog-tick", "Co-op: clog: the host's results are not sent to the others' combat log: " + ex.Message); }   // thread "clog" (#91)
-            try { BotsavesTick(session, dt); } catch (Exception ex) { Once("botsaves-tick", "Co-op: test bot: the game-save and burst steps failed: " + ex.Message); }   // #354 F: nothing unless the bot asked
+            bool tsOn = TickSample.FrameStart(Framecost.Enabled);   // design stage 4: one frame in 16 times each notice tick below
+            _ts = tsOn ? TickSample.Begin() : 0; try { ActivityTick(session); } catch (Exception ex) { Once("activity-tick", "Co-op: window and menu watcher failed: " + ex.Message); }   // thread "activity" (#55)
+            if (tsOn) TickSample.End(TsActivity, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { WhopausedTick(session); } catch (Exception ex) { Once("whopaused-tick", "Co-op: who-paused line failed: " + ex.Message); }   // thread "whopaused" (#35)
+            if (tsOn) TickSample.End(TsWhopaused, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { HoldslowTick(session); } catch (Exception ex) { Once("holdslow-tick", "Co-op: the hold-to-play key is not told to the others: " + ex.Message); }   // part "holdslow" (#380)
+            if (tsOn) TickSample.End(TsHoldslow, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { TravelsaveTick(session); } catch (Exception ex) { Once("travelsave-tick", "Co-op: travel-save line failed: " + ex.Message); }   // thread "travelsave" (#187)
+            if (tsOn) TickSample.End(TsTravelsave, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { AskjoinTick(session); } catch (Exception ex) { Once("askjoin-tick", "Co-op: the line about a player asking to join failed: " + ex.Message); }   // thread "askjoin" (#49)
+            if (tsOn) TickSample.End(TsAskjoin, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { BothswitchTick(session); } catch (Exception ex) { Once("bothswitch-tick", "Co-op: the line about switches that differ between copies failed: " + ex.Message); }   // #394
+            if (tsOn) TickSample.End(TsBothswitch, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { DoorTick(session); } catch (Exception ex) { Once("door-tick", "Co-op: the death's door mark is not sent or set: " + ex.Message); }   // thread "door" (#220)
+            if (tsOn) TickSample.End(TsDoor, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { AbilTick(session); } catch (Exception ex) { Once("abil-tick", "Co-op: ability damage is not sent or set: " + ex.Message); }   // thread "abil" (#219)
+            if (tsOn) TickSample.End(TsAbil, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { MaptravelTick(session); } catch (Exception ex) { Once("maptravel-tick", "Co-op: world-map travel notices failed: " + ex.Message); }   // thread "maptravel" (#149)
+            if (tsOn) TickSample.End(TsMaptravel, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { CampnoteTick(session); } catch (Exception ex) { Once("campnote-tick", "Co-op: camp notices failed: " + ex.Message); }   // thread "campnote" (#212)
+            if (tsOn) TickSample.End(TsCampnote, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { PartywatchTick(session); } catch (Exception ex) { Once("partywatch-tick", "Co-op: party change notices failed: " + ex.Message); }   // #311
+            if (tsOn) TickSample.End(TsPartywatch, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { OwnlayoutTick(session); } catch (Exception ex) { Once("ownlayout-tick", "Co-op: own action bar layout is not put back: " + ex.Message); }   // #383
+            if (tsOn) TickSample.End(TsOwnlayout, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { CampunitsTick(); } catch (Exception ex) { Once("campunits-tick", "Co-op: making the host's camp attackers failed: " + ex.Message); }   // thread "campunits" (#211)
+            if (tsOn) TickSample.End(TsCampunits, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { ScriptunitsTick(); } catch (Exception ex) { Once("scriptunits-tick", "Co-op: pairing or making the host's units from scripts failed: " + ex.Message); }   // thread "scriptunits" (#389)
+            if (tsOn) TickSample.End(TsScriptunits, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { EncounterTick(); } catch (Exception ex) { Once("encounter-tick", "Co-op: following the host into a world-map encounter failed: " + ex.Message); }   // thread "encounter" (#210)
+            if (tsOn) TickSample.End(TsEncounter, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { InspectTick(session); } catch (Exception ex) { Once("inspect-tick", "Co-op: monster knowledge is not sent or taken from the host: " + ex.Message); }   // issue #384
+            if (tsOn) TickSample.End(TsInspect, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; SavebuffTick();   // issue #366: the save-branch depth is 0 between frames
+            if (tsOn) TickSample.End(TsSavebuff, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { HealthtrigDrain(); } catch (Exception ex) { Once("healthtrig-drain", "Co-op: health triggers from the host are not run: " + ex.Message); }   // #433 step 6: the host's health and damage triggers, from the decision channel
+            if (tsOn) TickSample.End(TsHealthtrigDrain, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { ArealistTick(session); } catch (Exception ex) { Once("arealist-tick", "Co-op: who is inside area effects does not follow the host: " + ex.Message); }   // part "areafollow" (#368)
+            if (tsOn) TickSample.End(TsArealist, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { ProneTick(session); } catch (Exception ex) { Once("prone-tick", "Co-op: who is prone is not copied from the host: " + ex.Message); }   // part "prone" (#266)
+            if (tsOn) TickSample.End(TsProne, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { MirrorTick(session); } catch (Exception ex) { Once("mirror-tick", "Co-op: mirror images are not copied from the host: " + ex.Message); }   // part "mirror" (#267)
+            if (tsOn) TickSample.End(TsMirror, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { AttackrollTick(session); } catch (Exception ex) { Once("attackroll-tick", "Co-op: visible hold: " + ex.Message); }   // #369 / "visiblehold"
+            if (tsOn) TickSample.End(TsAttackroll, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { WeatherTick(session); } catch (Exception ex) { Once("weather-tick", "Co-op: weather is not copied from the host: " + ex.Message); }   // thread "weather" (#213)
+            if (tsOn) TickSample.End(TsWeather, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { PartyxpTick(session); } catch (Exception ex) { Once("partyxp-tick", "Co-op: each character's experience is not sent or set: " + ex.Message); }   // #432
+            if (tsOn) TickSample.End(TsPartyxp, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { StoryboxTick(session); } catch (Exception ex) { Once("storybox-tick", "Co-op: story boxes waiting for the host are not dropped: " + ex.Message); }   // issue #375
+            if (tsOn) TickSample.End(TsStorybox, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { StealthTick(session); } catch (Exception ex) { Once("stealth-tick", "Co-op: stealth is not sent or set from the host: " + ex.Message); }   // thread "stealth" (#216)
+            if (tsOn) TickSample.End(TsStealth, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; OnesidedTick();   // thread "onesided" (#194)
+            if (tsOn) TickSample.End(TsOnesided, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { GearownerTick(session); } catch (Exception ex) { Once("gearowner-tick", "Co-op: whose-gear line failed: " + ex.Message); }   // thread "gearowner" (#147)
+            if (tsOn) TickSample.End(TsGearowner, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { LocalRefuseTick(session); } catch (Exception ex) { Once("localrefuse-tick", "Co-op: refusals made here are not shown on screen: " + ex.Message); }   // thread "localrefuse" (#38)
+            if (tsOn) TickSample.End(TsLocalRefuse, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { KingdomViewTick(session); } catch (Exception ex) { Once("kingdomview-tick", "Co-op: the kingdom screen's view-only line failed: " + ex.Message); }   // #269
+            if (tsOn) TickSample.End(TsKingdomView, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { FeedbackLinesTick(); } catch (Exception ex) { Once("feedback-lines-tick", "Co-op: a line waiting for the screen was not shown: " + ex.Message); }   // #160
+            if (tsOn) TickSample.End(TsFeedbackLines, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { TogglesTick(session, dt); } catch (Exception ex) { Once("toggles-tick", "Co-op: the host's toggle states are not sent: " + ex.Message); }   // run C
+            if (tsOn) TickSample.End(TsToggles, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { SpellprepTick(session); } catch (Exception ex) { Once("spellprep-tick", "Co-op: spellprep: your prepared spells are not sent to the host: " + ex.Message); }   // thread "spellprep" (#198)
+            if (tsOn) TickSample.End(TsSpellprep, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { CastfixTick(session); } catch (Exception ex) { Once("castfix-tick", "Co-op: casting: the watcher for the host's ability uses and spell slots failed: " + ex.Message); }   // thread "castfix" (#208)
+            if (tsOn) TickSample.End(TsCastfix, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { FizzleTick(session); } catch (Exception ex) { Once("fizzle-tick", "Co-op: lost spells from the host: " + ex.Message); }   // thread "fizzle" (#324 item 3)
+            if (tsOn) TickSample.End(TsFizzle, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { ClogTick(session); } catch (Exception ex) { Once("clog-tick", "Co-op: clog: the host's results are not sent to the others' combat log: " + ex.Message); }   // thread "clog" (#91)
+            if (tsOn) TickSample.End(TsClog, _ts);
+            _ts = tsOn ? TickSample.Begin() : 0; try { BotsavesTick(session, dt); } catch (Exception ex) { Once("botsaves-tick", "Co-op: test bot: the game-save and burst steps failed: " + ex.Message); }   // #354 F: nothing unless the bot asked
+            if (tsOn) TickSample.End(TsBotsaves, _ts);
             Framecost.Lap(FcNotices, ref _fc);   // #156: the notice lines have their own slot
             bool inGame = InGame;
             try { TablesTick(); } catch (Exception ex) { Once("tables-tick", "Co-op: trimming the mod's own tables failed: " + ex.Message); }   // #156

@@ -348,6 +348,7 @@ namespace KingmakerCoop
                     _shJob = null;
                     return;
                 }
+                if (_shJob.Deep && session.Cadence.HeavyDue) return;   // design stage 4: a deep (JSON) step waits for a frame without the snapshot step
                 if (!ShStep(_shJob)) return;
                 ShJob done = _shJob; _shJob = null;
                 _shLastCost = done.Section + ": " + ShCost(done);

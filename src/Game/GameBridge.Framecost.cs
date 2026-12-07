@@ -43,6 +43,46 @@ namespace KingmakerCoop
         public static readonly int FcHookOrder = Framecost.RegisterHook("hooks.order");
         public static readonly int FcHookBrain = Framecost.RegisterHook("hooks.brain");
         public static readonly int FcHookPerception = Framecost.RegisterHook("hooks.perception");
+        // design stage 4 (src/Ticksample.cs): each notice tick sampled one frame in 16; named in the five-minute line
+        public static readonly TickSampler TickSample = new TickSampler();
+        long _ts;
+        static readonly int TsActivity = TickSample.Register("activity");
+        static readonly int TsWhopaused = TickSample.Register("whopaused");
+        static readonly int TsHoldslow = TickSample.Register("holdslow");
+        static readonly int TsTravelsave = TickSample.Register("travelsave");
+        static readonly int TsAskjoin = TickSample.Register("askjoin");
+        static readonly int TsBothswitch = TickSample.Register("bothswitch");
+        static readonly int TsDoor = TickSample.Register("door");
+        static readonly int TsAbil = TickSample.Register("abil");
+        static readonly int TsMaptravel = TickSample.Register("maptravel");
+        static readonly int TsCampnote = TickSample.Register("campnote");
+        static readonly int TsPartywatch = TickSample.Register("partywatch");
+        static readonly int TsOwnlayout = TickSample.Register("ownlayout");
+        static readonly int TsCampunits = TickSample.Register("campunits");
+        static readonly int TsScriptunits = TickSample.Register("scriptunits");
+        static readonly int TsEncounter = TickSample.Register("encounter");
+        static readonly int TsInspect = TickSample.Register("inspect");
+        static readonly int TsSavebuff = TickSample.Register("savebuff");
+        static readonly int TsHealthtrigDrain = TickSample.Register("healthtrigdrain");
+        static readonly int TsArealist = TickSample.Register("arealist");
+        static readonly int TsProne = TickSample.Register("prone");
+        static readonly int TsMirror = TickSample.Register("mirror");
+        static readonly int TsAttackroll = TickSample.Register("attackroll");
+        static readonly int TsWeather = TickSample.Register("weather");
+        static readonly int TsPartyxp = TickSample.Register("partyxp");
+        static readonly int TsStorybox = TickSample.Register("storybox");
+        static readonly int TsStealth = TickSample.Register("stealth");
+        static readonly int TsOnesided = TickSample.Register("onesided");
+        static readonly int TsGearowner = TickSample.Register("gearowner");
+        static readonly int TsLocalRefuse = TickSample.Register("localrefuse");
+        static readonly int TsKingdomView = TickSample.Register("kingdomview");
+        static readonly int TsFeedbackLines = TickSample.Register("feedbacklines");
+        static readonly int TsToggles = TickSample.Register("toggles");
+        static readonly int TsSpellprep = TickSample.Register("spellprep");
+        static readonly int TsCastfix = TickSample.Register("castfix");
+        static readonly int TsFizzle = TickSample.Register("fizzle");
+        static readonly int TsClog = TickSample.Register("clog");
+        static readonly int TsBotsaves = TickSample.Register("botsaves");
         float _fcLastNotPlay = -1f;
         /// <summary>Seconds after a loading screen (or the menu) in which a frame still counts as "around a load".</summary>
         const float FramecostLoadSeconds = 3f;
@@ -82,7 +122,9 @@ namespace KingmakerCoop
             _fcLastMode = mode;
             if ((now - _fcWindowStart >= FramecostLogSeconds || ended) && Framecost.WindowFrames > 0)
             {
-                Log("Co-op: " + Framecost.WindowLine(now - _fcWindowStart) + (ended ? " (session ended)" : ""));
+                string ticks = TickSample.Line(4);   // design stage 4: the costliest notice ticks of the window
+                Log("Co-op: " + Framecost.WindowLine(now - _fcWindowStart) + (ticks != "" ? "; " + ticks : "") + (ended ? " (session ended)" : ""));
+                TickSample.Reset();
                 _fcWindowStart = now;
             }
         }
