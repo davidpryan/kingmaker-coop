@@ -1,23 +1,7 @@
 # Progress
 
-Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
+Newest entry first. New entries are NOT added here: each goes in its own file in `docs/progress/` (see its README; `tools/progress.sh` shows the newest) and is folded in later. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
-
-## 2026-12-07 — game data scan rows 4 to 14: five switches (pairclosest, poolsync, npccheck, itemtrig, savebuffhost skill checks)
-
-Worked the ranked list in `docs/risks/game-data-scan.md` from row 4 down, plus the late-chapter code items (dungeon floor
-seed, Lantern King clones). New switches, all on by default, all fake-game tested only: `pairclosest` (script-made and
-spell-made units paired by globally closest pairs, `src/Pairing.cs`; the five-clone ring case is in PairingTest),
-`poolsync` (the host's summon-pool membership sent with its script units and registered on the joined copy; scenario
-`pool-wave`), `npccheck` (report-only state check of hidden non-party units and changed factions; bot `npc-print`),
-`itemtrig` (`ItemTrigger` skipped on a joined copy and run once at the host's moment over the `healthtrig` channel).
-`savebuffhost` now also covers `ContextActionSkillCheck` (as a random pick) and `Demoralize` (skipped whole for a
-target whose buffs are carried). Rows 9, 13, 14 and the dungeon seed were read in IL with no code change needed; details
-in `docs/research/data-scan-rows-4-14.md` and NOTES.md. `tools/gen-docs.py` now matches rule files case-insensitively,
-so Linux and the Mac write the same `docs/generated/`. Cloud build against the 2.1.7b assemblies: `coretypes: ok`.
-Whole suite on the tree merged with main: 6128 ok, 3 failed (`tools/test-quiet.sh`). The 3 failures (LoadinggapTest
-#529.3, RejoinnoteTest "save was arriving" x2) fail the same way on origin/main alone in this container, so they are not
-from this change; main fixed them in #620. After merging main again (#606, #607, #608, #610, #620): whole suite 6163 ok, 0 failed. Never run in the game.
 
 ## 2026-12-07 — "Sync to Host" button for the joined player (switch syncbutton)
 
@@ -38,6 +22,7 @@ Not done: holdslow, skipautosave and buffends (opt-in switches; the coverage che
 pass without the file while "entitytable" keeps a leaving player's characters granted to the host; its `memory-file` checks are the real ones.
 Tests: whole suite 6089 ok, 3 failed (loadinggap, rejoinnote: the same 3 fail on origin/main). Also added holdslow, skipautosave, buffends (actions hold-key, hold-slow, autosave-skipped, buff-end, buff-left; scenarios holdslow, skipautosave, buffends).
 
+
 ## 2026-12-07 — scenario `summon-death`: does a dead summon stay in the host's character lists? (run F finding)
 
 Run F: the host kept `summon-owner`'s dead summon in `ControllableCharacters`/`AllCharacters`, the joined copy dropped it. NOT answered from
@@ -56,6 +41,7 @@ is false for a faction the player does not control (design order-origin, "Also s
 the host too. GUESSED, from the IL reading: that this is the only reason (a real run decides). The scenario's closing
 `feature summonowner off` lines are gone: the switch is on by default, so they left `owner-table` with 18 skipped steps. Game part not
 compiled here; needs a Mac build and a rerun of `summon-owner` then `owner-table`. Tests: whole suite (offset 3000) 5985 ok, 0 failed.
+
 
 ## 2026-12-07 — three suite failures on main fixed (loadinggap, rejoinnote)
 
@@ -409,6 +395,7 @@ Tests: new `EntitiesTest` (table rules; a host and three players over PartyHub: 
 by its player and accepted by the host, drop and rejoin keep every copy in agreement). Bot actions `owners`, `owners-summon`,
 `owners-expect` (`src/Game/GameBridge.Entities.cs`, **not compiled here**: no game dlls in the cloud) and scenario `owner-table` (never run
 in the game). Run line: `scenarios: owner-table`. Whole suite 5736 ok, 0 failed (cloud, offset 8000).
+
 
 ## 2026-12-07 - Flaky and slow scenario review (cloud, from runs A, B, C)
 
