@@ -11,6 +11,16 @@ on, the host's read, SHA-256, zip directory and parts build for a handoff (`Part
 "a save is being sent" holds for every caller; no digest goes out meanwhile. New switch "saveworker" (opt-in, on);
 saves under 2 MB stay in the frame. Fake game, 16 MB save: host's longest main-thread step 188 → 20 ms. Not run in the
 game. Tests: whole suite (offset 3000) 5967 ok, 0 failed.
+
+## 2026-12-07 — scenario `summon-owner` for #445 (a summon follows its summoner's owner)
+
+New bot part `src/Game/GameBridge.Botsummon.cs`: `summon-make` (host: a real `RuleSummonUnit` from a party member, directly
+controllable, default blueprint the game's test enemy), `summon-check` (exists here, `mark`, `owner mine|host|player`, `moved <m>`),
+`summon-move` and `summon-last-order`. `tests/scenarios/summon-owner.txt`: the host makes player 2's summon, player 2 orders it
+(expect "run and sent", it moves on both copies), the host's own order is refused ("belongs to"). Game part NOT compiled or run
+here: it needs a Mac build (`tools/build-mcs.sh`, coretypes) and then a run of the scenario. GUESSED: the bot's controllable flag
+stands in for the real spells' flag (not read). Tests: whole suite (offset 3000) 5952 ok, 0 failed; `docs/generated/codemap.md` regenerated.
+
 ## 2026-12-07 — triage: ranked fix queue of the open issues
 
 Documentation only (`docs/triage/fix-queue-2026-12-07.md`): ranks the 38 open issues against runs A, B and C. Code work now: #310, #530 only; #397, #351, #17 turned out
