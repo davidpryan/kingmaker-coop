@@ -704,6 +704,8 @@ namespace KingmakerCoop
                 "DealPrefix, DealPostfix and VendorDealPostfix: checked in #19/#30, host-only or harmless when the deal is blocked" },
             { "Kingmaker.ElementsSystem.ActionList::Run()",
                 "AutonomyActionsPrefix/Postfix (log only) and HealthtrigListPrefix (#386, notes a list start on the host): both return void, neither stops the original" },
+            { "Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController::OnClick()",
+                "OrderoriginClickPrefix/Postfix (orderorigin: marks a click scope for orders) and ClickhostClickPrefix/Postfix (clickhost: marks a click scope for map-object uses): all four are void, none stops the click, each keeps its own scope" },
             { "Kingmaker.UI.UnitSettings.MechanicActionBarSlotItem::OnClick()",
                 "TogglesClickPrefix/Postfix (#14) and OrderoriginClickPrefix/Postfix (design #436 step 2, only counts a click scope up and down, returns void): the scope pair stays balanced whether or not the toggles prefix blocks the click" },
             { "Kingmaker.View.MapObjects.TrapObjectView::TriggerTrap(Kingmaker.EntitySystem.Entities.UnitEntityData)",
