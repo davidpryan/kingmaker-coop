@@ -222,6 +222,23 @@ static class SnapdeltaTest
         failed = 0;
         bool was = FeatureSwitches.On(FeatureSwitches.SnapDelta);
 
+        // ---- the slot map of a base frame is made once and kept for the other players and snapshots that use it
+        {
+            var w = new World(6, 12) { Reorder = false };
+            var b = new SnapFrame { Seq = 1, Area = "A", HostTime = 1, GameHours = w.GameSeconds / 3600, Units = w.Snapshot() };
+            var cur = new SnapFrame { Seq = 2, Area = "A", HostTime = 2, GameHours = w.GameSeconds / 3600, Units = w.Snapshot() };
+            cur.Units[3].Damage += 5;
+            DeltaBody d1 = Snapdelta.Make(b, cur);
+            var map = b.Slots;
+            DeltaBody d2 = Snapdelta.Make(b, cur);
+            Check(d1 != null && d2 != null && map != null && ReferenceEquals(map, b.Slots) && d1.Units.Count == d2.Units.Count && d1.Units.Count == 1, "base slot map: made once, the second player's delta uses it and comes out the same");
+            b.Units.RemoveAt(b.Units.Count - 1);
+            Snapdelta.Make(b, cur);
+            Check(!ReferenceEquals(map, b.Slots) && b.Slots.Count == 11, "base slot map: a base whose units changed gets a new one (" + b.Slots.Count + " units)");
+            b.Units.Add(b.Units[0]);
+            Check(Snapdelta.Make(b, cur) == null && b.Slots == null, "base slot map: an id twice in the base still gives no delta (keyframe)");
+        }
+
         // ---- the wire: a numbered keyframe and a delta survive the trip; the number block is the last
         {
             var w = new World(5, 20) { Reorder = false };

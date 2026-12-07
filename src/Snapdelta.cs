@@ -12,6 +12,11 @@ namespace KingmakerCoop
         public string Area = "";
         public double HostTime, GameHours;
         public List<UnitSnapshot> Units = new List<UnitSnapshot>();
+        // Make's slot map of this frame as a base, kept for the next player and snapshot that use it (the same list, the
+        // same count: units of a kept frame are not changed in place). Null Slots with SlotsOf set: a duplicate id.
+        internal Dictionary<string, int> Slots;
+        internal List<UnitSnapshot> SlotsOf;
+        internal int SlotsCount = -1;
     }
 
     /// <summary>One unit in a delta: a slot in the base frame (or NewSlot with an id), which fields follow, and their values.</summary>
@@ -239,8 +244,15 @@ namespace KingmakerCoop
         /// </summary>
         public static DeltaBody Make(SnapFrame b, SnapFrame cur)
         {
-            var slot = new Dictionary<string, int>(b.Units.Count, StringComparer.Ordinal);
-            for (int i = 0; i < b.Units.Count; i++) { string id = b.Units[i].UnitId ?? ""; if (slot.ContainsKey(id)) return null; slot[id] = i; }
+            if (!ReferenceEquals(b.SlotsOf, b.Units) || b.SlotsCount != b.Units.Count)
+            {
+                var map = new Dictionary<string, int>(b.Units.Count, StringComparer.Ordinal);
+                bool dup = false;
+                for (int i = 0; i < b.Units.Count && !dup; i++) { string id = b.Units[i].UnitId ?? ""; if (map.ContainsKey(id)) dup = true; else map[id] = i; }
+                b.Slots = dup ? null : map; b.SlotsOf = b.Units; b.SlotsCount = b.Units.Count;
+            }
+            Dictionary<string, int> slot = b.Slots;
+            if (slot == null) return null;   // an id twice in the base
             if (b.Units.Count >= NewSlot) return null;
             var d = new DeltaBody();
             var present = new bool[b.Units.Count];
