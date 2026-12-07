@@ -3,6 +3,15 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — gap 2: party wipe on a joined copy becomes a feature ("partywipe")
+
+The joined copy's skip of the game's party-defeated check had no switch. Now `src/Partywipe.cs` (game-free,
+`PartywipeTest`): switch "partywipe" (on by default; off = the game's own check runs there), `OwnCheck` (run / wait for
+the host / follow the host's game over), a throttled "every character here is down, waiting for the host" line, and
+the revive gate/outcome of the all-down-on-one-copy throw path. `GameBridge.Partywipe.cs` holds the hook body (moved
+out of `GameBridge.cs`), `InstallPartywipeHooks` in `Main.cs`, owner by `OwnerPart`. Not run in the game: `party-wipe`
+scenario (now with `# features: ... partywipe`) still never ran. Tests: see the pull request for the whole-suite line.
+
 ## 2026-12-07 — game data scan: content kinds the mod may not handle, ranked (analysis only)
 
 Counted every scripted and data type the 2.1.7b content uses, read-only from the owner's test copy: 332,736 library
