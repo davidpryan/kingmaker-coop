@@ -3,6 +3,10 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — "Sync to Host" button for the joined player (switch syncbutton)
+
+The window already had a one-press "Out of step?" button (#112: catch-up from the host's live state, the host's save only if that fails). It is now "Sync to Host" with a confirmation (second press within 8 s), a 30 s wait after a sync was asked for, a line under it, and a log line (`src/Syncbutton.cs`, `Session.PressSyncToHost`, `src/Main.cs`). Switch off: the old one-press behaviour. Bot action `sync-button [armed|started|cooling]`, scenario `sync-button` (never run in the game), `tests/SyncbuttonTest.cs`, `docs/HOSTING.md`. No hotkey: the game's input hooks were not touched. The Main.cs and bot-action lines are game-typed and not compiled here (needs the Mac build).
+
 ## 2026-12-07 — scenario coverage gaps 1 and 10: tags and a game run C list
 
 Tagged scenarios that already exercise a switch (`journal-refresh` names `repair`; `motion` and `click-feel` name `glide`; `load-mem` names `loadquiet`) and took `glide` and `repair` out of `BotTest.NoScenarioYet`. Re-check: `holdslow`, `skipautosave`, `buffends` (opt-in, exempt from the gap check) and `stophold`, `wearer`, `healthtrig`, `partymemory`, `requestwait`, `diskroom`, `dlcitems` still have no honest scenario (no bot action reaches them). No new scenario files. The scenarios never listed for a run (prone, stealth, confusion*, script-roll, script-teleport, mirror, layout-keep, repair-roster, save-delta, camp-jobs, map-travel, map-hop, vendor, kingdom advisor, #354/#331 files) are now in a "game run C additions" paragraph in `HANDOFF.md` and `docs/PLAN.md`. Whole suite with `COOP_TEST_PORT_OFFSET=3000 tools/test.sh`: 0 failures, 140 suites ran after LoopbackTest's own checks. Nothing run in the game.
