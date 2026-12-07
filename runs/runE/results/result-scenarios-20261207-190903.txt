@@ -1,0 +1,117 @@
+run scenarios-20261207-190903 finished: 92 passed, 2 failed | host 0.9.5 (protocol 17); client 0.9.5 (protocol 17)
+SCENARIO owner-table: 22 passed, 2 failed
+SCENARIO join-handoff-rejoin: 16 passed, 0 failed
+SCENARIO toggles: 11 passed, 0 failed
+SCENARIO gear-owner: 9 passed, 0 failed
+SCENARIO levelup-owner: 34 passed, 0 failed
+SCENARIOTIME owner-table: 31 s
+SCENARIOTIME join-handoff-rejoin: 154 s
+SCENARIOTIME toggles: 15 s
+SCENARIOTIME gear-owner: 12 s
+SCENARIOTIME levelup-owner: 141 s
+PASS step 3 [owner-table:0]: H pick mine 0 -> ok: {mine} = 0 (este, controlled by Pef486276, H)
+PASS step 4 [owner-table:1]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 6 [owner-table:3]: H owners 0 -> ok: owners=1 summons=0 grants=0 version=14 evicted=0 digest=88f3b053 party=7cff3a91 unit=18455adb-4b38-4be1-b5ae-95d1464a47b1 owner=4 authority=4 parent=- epoch=14
+PASS step 7 [owner-table:4]: C owners {mine} -> ok: owners=3 summons=0 grants=0 version=131 evicted=0 digest=3a1afe39 party=7cff3a91 unit=18455adb-4b38-4be1-b5ae-95d1464a47b1 owner=4 authority=4 parent=- epoch=41
+FAIL step 8 [owner-table:5]: expect-same party= -> host '(no 'party=')', client '(no 'party=')'
+PASS step 9 [owner-table:6]: H owners-summon 0 wolf -> ok: unit=coop-test-wolf owner=4 authority=4 parent=18455adb-4b38-4be1-b5ae-95d1464a47b1 epoch=1 ; unit=coop-test-wolf-pup owner=4 authority=4 parent=coop-test-wolf epoch=1
+PASS step 10 [owner-table:7]: C owners-summon {mine} wolf -> ok: unit=coop-test-wolf owner=4 authority=4 parent=18455adb-4b38-4be1-b5ae-95d1464a47b1 epoch=1 ; unit=coop-test-wolf-pup owner=4 authority=4 parent=coop-test-wolf epoch=1
+PASS step 11 [owner-table:8]: C owners-expect {mine} mine -> ok: unit=18455adb-4b38-4be1-b5ae-95d1464a47b1 owner=4 authority=4 parent=- epoch=41
+PASS step 12 [owner-table:9]: C owners-expect wolf mine -> ok: unit=coop-test-wolf owner=4 authority=4 parent=18455adb-4b38-4be1-b5ae-95d1464a47b1 epoch=1
+PASS step 13 [owner-table:10]: C owners-expect wolf-pup mine -> ok: unit=coop-test-wolf-pup owner=4 authority=4 parent=coop-test-wolf epoch=1
+PASS step 14 [owner-table:11]: H owners-expect wolf player -> ok: unit=coop-test-wolf owner=4 authority=4 parent=18455adb-4b38-4be1-b5ae-95d1464a47b1 epoch=1
+PASS step 15 [owner-table:12]: H owners-expect wolf-pup player -> ok: unit=coop-test-wolf-pup owner=4 authority=4 parent=coop-test-wolf epoch=1
+PASS step 16 [owner-table:13]: C rejoin 5 -> ok: left and rejoined
+PASS step 18 [owner-table:15]: expect-instep 45 -> ok State check: in step with the host (49 values)
+PASS step 19 [owner-table:16]: H owners 0 -> ok: owners=1 summons=2 grants=0 version=19 evicted=0 digest=66f13c36 party=035a2ae9 unit=18455adb-4b38-4be1-b5ae-95d1464a47b1 owner=5 authority=5 parent=- epoch=17
+PASS step 20 [owner-table:17]: C owners {mine} -> ok: owners=3 summons=2 grants=0 version=139 evicted=0 digest=bff8bab8 party=035a2ae9 unit=18455adb-4b38-4be1-b5ae-95d1464a47b1 owner=5 authority=5 parent=- epoch=43
+FAIL step 21 [owner-table:18]: expect-same party= -> host '(no 'party=')', client '(no 'party=')'
+PASS step 22 [owner-table:19]: C owners-summon {mine} wolf -> ok: unit=coop-test-wolf owner=5 authority=5 parent=18455adb-4b38-4be1-b5ae-95d1464a47b1 epoch=1 ; unit=coop-test-wolf-pup owner=5 authority=5 parent=coop-test-wolf epoch=1
+PASS step 23 [owner-table:20]: H owners-summon 0 wolf -> ok: unit=coop-test-wolf owner=5 authority=5 parent=18455adb-4b38-4be1-b5ae-95d1464a47b1 epoch=1 ; unit=coop-test-wolf-pup owner=5 authority=5 parent=coop-test-wolf epoch=1
+PASS step 24 [owner-table:21]: C owners-expect {mine} mine -> ok: unit=18455adb-4b38-4be1-b5ae-95d1464a47b1 owner=5 authority=5 parent=- epoch=43
+PASS step 25 [owner-table:22]: C owners-expect wolf-pup mine -> ok: unit=coop-test-wolf-pup owner=5 authority=5 parent=coop-test-wolf epoch=1
+PASS step 26 [owner-table:23]: C move {mine} 2 0 -> ok: este ordered to 17.2,-33.1
+PASS step 28 [owner-table:25]: expect-instep 20 -> ok State check: in step with the host (49 values)
+PASS step 29 [owner-table:26]: H assign 0 H -> ok: este now belongs to Pef486276
+PASS step 34 [join-handoff-rejoin:0]: H pick mine 0 -> ok: {mine} = 0 (este, controlled by Pef486276, H)
+PASS step 35 [join-handoff-rejoin:1]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 37 [join-handoff-rejoin:3]: expect-instep 30 -> ok State check: in step with the host (49 values)
+PASS step 38 [join-handoff-rejoin:4]: C recover-light -> ok: green - Co-op client   0 ms | in step | the host is not in the game's window (alt-tabbed)
+PASS step 39 [join-handoff-rejoin:5]: H net-stats -> ok: rtt=0ms jitter=0ms players=[Pe2958f03 0ms] settle-window=1.0s click-delay=[median 56 ms, worst 56 ms of 1; orders 5, at once 1, late 0, never started 4, confirmed 1, corrected 0 (refused 0, position 0, glided 0), replaced 2, paused 0] clock-follow=idle clock-moved=0.00s
+PASS step 40 [join-handoff-rejoin:6]: C net-stats -> ok: rtt=0ms jitter=0ms settle-window=1.0s clock-offset=unknown unsettled-last=0 unsettled-total=0 snapshots-out-of-order=0 click-delay=[median 129 ms, worst 171 ms of 2; orders 4, at once 2, late 0, never started 2, confirmed 2, corrected 1 (refused 1, position 0, glided 0), replaced 0, paused 0] clock-follow=measuring clock-moved=+145.06s
+PASS step 41 [join-handoff-rejoin:7]: H handoff -> ok: save requested
+PASS step 43 [join-handoff-rejoin:9]: expect-instep 45 -> ok State check: in step with the host (49 values)
+PASS step 44 [join-handoff-rejoin:10]: H lanes-expect-loadpauses 1 -> ok: paused off, loading pauses taken 10, loading now: nobody, line: 'Pe2958f03 is back; unpaused'
+PASS step 45 [join-handoff-rejoin:11]: H lanes-expect-paused off -> ok: paused off, loading pauses taken 10, loading now: nobody, line: 'Pe2958f03 is back; unpaused'
+PASS step 46 [join-handoff-rejoin:12]: C rejoin 5 -> ok: left and rejoined
+PASS step 48 [join-handoff-rejoin:14]: expect-instep 45 -> ok State check: in step with the host (49 values)
+PASS step 49 [join-handoff-rejoin:15]: C move {mine} 2 0 -> ok: este ordered to 19.0,-33.2
+PASS step 51 [join-handoff-rejoin:17]: expect-instep 20 -> ok State check: in step with the host (49 values)
+PASS step 52 [join-handoff-rejoin:18]: C recover-stats -> ok: catch-ups asked=0 applied=0 fixed=0 fell back to a save=0; ready saves made=0 sent=0 skipped=0 last took=-1.0 s; reports=0; state=idle; last: 
+PASS step 53 [join-handoff-rejoin:19]: H assign 0 H -> ok: este now belongs to Pef486276
+PASS step 58 [toggles:0]: H pick mine 0 -> ok: {mine} = 0 (este, controlled by Pef486276, H)
+PASS step 59 [toggles:1]: H assign 0 C -> ok: este now belongs to Pe2958f03
+PASS step 61 [toggles:3]: C toggle {mine} FightDefensively on -> ok: este FightDefensivelyToggleAbility on (sent 0; host's states sent 0, taken 0)
+PASS step 63 [toggles:5]: H toggle-is 0 FightDefensively on -> ok: FightDefensivelyToggleAbility on
+PASS step 64 [toggles:6]: C toggle-is {mine} FightDefensively on -> ok: FightDefensivelyToggleAbility on
+PASS step 65 [toggles:7]: expect-instep 20 -> ok State check: in step with the host (49 values)
+PASS step 66 [toggles:8]: C toggle {mine} FightDefensively off -> ok: este FightDefensivelyToggleAbility off (sent 1; host's states sent 0, taken 0)
+PASS step 68 [toggles:10]: H toggle-is 0 FightDefensively off -> ok: FightDefensivelyToggleAbility off
+PASS step 69 [toggles:11]: C toggle-is {mine} FightDefensively off -> ok: FightDefensivelyToggleAbility off
+PASS step 70 [toggles:12]: expect-instep 20 -> ok State check: in step with the host (49 values)
+PASS step 71 [toggles:13]: H assign 0 H -> ok: este now belongs to Pef486276
+PASS step 76 [gear-owner:0]: H pick hosts 0|any owned H -> ok: {hosts} = 0 (este, controlled by Pef486276, H)
+PASS step 77 [gear-owner:1]: expect-instep 30 -> ok State check: in step with the host (49 values)
+PASS step 78 [gear-owner:2]: C gear-take-off {hosts} -> ok: took StandardDagger off este on this copy only (it should be put back within a second)
+PASS step 80 [gear-owner:4]: C gear-lines 1 -> ok: shown 1, not shown (no mouse) 0, put back 1, newest 'este is Pef486276's character: only they can change its equipment (the item is back in the shared inventory for them to put on)'
+PASS step 81 [gear-owner:5]: expect-instep 20 -> ok State check: in step with the host (49 values)
+PASS step 82 [gear-owner:6]: C gear-take-off {hosts} -> ok: took StandardDagger off este on this copy only (it should be put back within a second)
+PASS step 84 [gear-owner:8]: C gear-lines 1 -> ok: shown 1, not shown (no mouse) 0, put back 2, newest 'este is Pef486276's character: only they can change its equipment (the item is back in the shared inventory for them to put on)'
+PASS step 85 [gear-owner:9]: expect-instep 20 -> ok State check: in step with the host (49 values)
+PASS step 86 [gear-owner:10]: H cleanup -> ok: killed 0; no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start
+PASS step 91 [levelup-owner:0]: H backup-save levelupowner -> ok: writing the save 'Coop backup levelupowner' on the host (in the game's load list under that name). To go back: H backup-load levelupowner  (or load it from the game's menu on the host and host again)
+PASS step 92 [levelup-owner:1]: H pick theirs Linzi|Tartuccio|any owned H -> ok: {theirs} = 1 (Linzi, controlled by Pef486276, H)
+PASS step 93 [levelup-owner:2]: H assign 1 C -> ok: Linzi now belongs to Pe2958f03
+PASS step 94 [levelup-owner:3]: H pick mine any owned H -> ok: {mine} = 0 (este, controlled by Pef486276, H)
+PASS step 96 [levelup-owner:5]: H level-up 1 xp -> ok: Linzi has 15000 experience, enough for level 5
+PASS step 97 [levelup-owner:6]: H level-up 0 xp -> ok: este has 15000 experience, enough for level 3
+PASS step 98 [levelup-owner:7]: H handoff -> ok: save requested
+PASS step 99 [levelup-owner:8]: retry 120 C level-ready {theirs} -> ok: Linzi can level up here, level 4 xp 15000
+PASS step 100 [levelup-owner:9]: retry 60 C level-ready {mine} -> ok: este can level up here, level 2 xp 15000
+PASS step 101 [levelup-owner:10]: C refusals-mark -> ok: refusal lines shown here so far: 6
+PASS step 102 [levelup-owner:11]: H level-print 0 -> ok: level 2 xp 15000 (este)
+PASS step 103 [levelup-owner:12]: C level-print {mine} -> ok: level 2 xp 15000 (este)
+PASS step 104 [levelup-owner:13]: expect-same level 3 -> host '2 xp 15000', client '2 xp 15000'
+PASS step 105 [levelup-owner:14]: C level-up {mine} window -> ok: este is now level 3 (BardClass 3), experience 15000, party level sum 9
+PASS step 107 [levelup-owner:16]: retry 60 C refusals-new 1 -> ok: 1 refusal line(s) shown here since refusals-mark (the texts are in this copy's log; they can name players)
+PASS step 108 [levelup-owner:17]: H level-print 0 -> ok: level 2 xp 15000 (este)
+PASS step 109 [levelup-owner:18]: C level-print {mine} -> ok: level 2 xp 15000 (este)
+PASS step 110 [levelup-owner:19]: expect-same level 3 -> host '2 xp 15000', client '2 xp 15000'
+PASS step 111 [levelup-owner:20]: retry 120 C level-ready {theirs} -> ok: Linzi can level up here, level 4 xp 15000
+PASS step 112 [levelup-owner:21]: C level-up {theirs} window -> ok: Linzi is now level 5 (BardClass 5), experience 15000, party level sum 9
+PASS step 114 [levelup-owner:23]: H level-print 1 -> ok: level 5 xp 15000 (Linzi)
+PASS step 115 [levelup-owner:24]: C level-print {theirs} -> ok: level 5 xp 15000 (Linzi)
+PASS step 116 [levelup-owner:25]: expect-same level 3 -> host '5 xp 15000', client '5 xp 15000'
+PASS step 117 [levelup-owner:26]: C refusals-mark -> ok: refusal lines shown here so far: 7
+PASS step 118 [levelup-owner:27]: H level-up 1 window -> ok: Linzi is now level 6 (BardClass 6), experience 23000, party level sum 10
+PASS step 120 [levelup-owner:29]: retry 30 C refusals-new 1 -> ok: 1 refusal line(s) shown here since refusals-mark (the texts are in this copy's log; they can name players)
+PASS step 121 [levelup-owner:30]: H level-print 1 -> ok: level 6 xp 23000 (Linzi)
+PASS step 122 [levelup-owner:31]: C level-print {theirs} -> ok: level 6 xp 23000 (Linzi)
+PASS step 123 [levelup-owner:32]: expect-same level 3 -> host '6 xp 23000', client '6 xp 23000'
+PASS step 124 [levelup-owner:33]: H level-print 0 -> ok: level 2 xp 23000 (este)
+PASS step 125 [levelup-owner:34]: C level-print {mine} -> ok: level 2 xp 23000 (este)
+PASS step 126 [levelup-owner:35]: expect-same level 3 -> host '2 xp 23000', client '2 xp 23000'
+PASS step 127 [levelup-owner:36]: expect-instep 30 -> ok State check: in step with the host (49 values)
+PASS step 128 [levelup-owner:37]: H assign 1 H -> ok: Linzi now belongs to Pef486276
+METRICS run host minutes=6.34 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.16 rtt_ms=15
+METRICS run client minutes=6.34 catchup.applied=0.16 catchup.asked=0.16 catchup.fallback=0.16 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.47 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.levelup-refused+catchup-failed=0.16 saveask.story:story.levels=0.16 saveask.total=0.32 saves.loaded=0.47 statecheck.differing=0.63 statecheck.done=8.35 story.repairs.applied=0.16 story.repairs.asked=0.16 story.resyncs=0.16 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.16 storyfix.levels.tried=0.16 storyfix.levels.unverified=0.00 rtt_ms=1
+METRICS scenario:owner-table host minutes=0.67 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=0
+METRICS scenario:owner-table client minutes=0.67 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=11.98 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=0
+METRICS scenario:join-handoff-rejoin host minutes=2.66 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=0
+METRICS scenario:join-handoff-rejoin client minutes=2.66 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.38 statecheck.differing=0.38 statecheck.done=7.89 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=0
+METRICS scenario:toggles host minutes=0.35 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=26
+METRICS scenario:toggles client minutes=0.35 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=14.49 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=0
+METRICS scenario:gear-owner host minutes=0.30 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=17
+METRICS scenario:gear-owner client minutes=0.30 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=3.29 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=13.17 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.00 rtt_ms=0
+METRICS scenario:levelup-owner host minutes=2.37 catchup.applied=0.00 catchup.asked=0.00 catchup.fallback=0.00 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.00 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.total=0.00 saves.loaded=0.00 statecheck.differing=0.00 statecheck.done=0.00 story.repairs.applied=0.00 story.repairs.asked=0.00 story.resyncs=0.42 rtt_ms=15
+METRICS scenario:levelup-owner client minutes=2.37 catchup.applied=0.42 catchup.asked=0.42 catchup.fallback=0.42 corr.buffs=0.00 corr.combat=0.00 corr.hp=0.00 corr.killed=0.00 corr.moved=0.00 corr.revived=0.00 corr.sides=0.00 dialog.outofstep=0.00 feedback.cancelled=0.00 feedback.shown=0.85 orders.npc.cancelled=0.00 orders.remote.failed=0.00 refusals.received=0.00 refusals.sent=0.00 saveask.levelup-refused+catchup-failed=0.42 saveask.story:story.levels=0.42 saveask.total=0.85 saves.loaded=0.85 statecheck.differing=1.27 statecheck.done=6.34 story.repairs.applied=0.42 story.repairs.asked=0.42 story.resyncs=0.42 storyfix.levels.applied=0.00 storyfix.levels.done=0.00 storyfix.levels.fallback=0.42 storyfix.levels.tried=0.42 storyfix.levels.unverified=0.00 rtt_ms=1

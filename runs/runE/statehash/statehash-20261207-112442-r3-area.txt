@@ -1,0 +1,14 @@
+State hash, round 3, section area, Trap (96ca7b4a-a51c-48a5-a80a-1f41d250028d)
+host = the host's value, here = this copy's; both normalized (see docs/research/statehash.md)
+#shared.#ref:bp:6d9327d83a3e49f41a1f62ca90342b24.Progression.Features.m_Facts[10].m_Context.m_CasterReference.m_UniqueId: host=null here="96ca7b4a-a51c-48a5-a80a-1f41d250028d"
+
+State hash, round 3, section area, Tessie the Quill (a868cdc4-3f04-4f27-bfc7-46d2729ce798)
+host = the host's value, here = this copy's; both normalized (see docs/research/statehash.md)
+#shared.#ref:bp:a6d9da12672a1bc4ebb0f7a027b95d58.State.DeathTime: host="ts:0" here="ts:103122"
+GiveExperienceOnDeath: host=true here=false
+m_IsDeathRevealed: host=false here=true
+
+State hash, round 3, section area, CutscenePlayerData (bf24600a-0853-4340-a935-983f64f207ad)
+host = the host's value, here = this copy's; both normalized (see docs/research/statehash.md)
+#shared.#ref:object[0].PlayTime: host=9041.97 here=8905.16
+

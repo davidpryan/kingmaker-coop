@@ -1,0 +1,86 @@
+run scenarios-20261207-185327 finished: 189 passed, 1 failed | host 0.9.5 (protocol 17); client 0.9.5 (protocol 17)
+
+Scenarios (one per run.txt step):
+  ok   party-ask: 46 passed, 0 failed
+  ok   party-ask-save: 28 passed, 0 failed
+  ok   party-ask-out: 27 passed, 0 failed
+  ok   savebuff: 29 passed, 0 failed
+  FAIL solo-backup: 10 passed, 1 failed
+  ok   link-cut-fight: 23 passed, 0 failed
+  ok   link-cut-dialog: 26 passed, 0 failed
+
+Failed steps (1):
+  FAIL step 174 [solo-backup:11]: retry 90 C solo-report -> fail: no solo backup was made since the mark (notice: '') (try 44)
+
+Skipped steps (0), reasons:
+run scenarios-20261207-190903 finished: 92 passed, 2 failed | host 0.9.5 (protocol 17); client 0.9.5 (protocol 17)
+
+Scenarios (one per run.txt step):
+  FAIL owner-table: 22 passed, 2 failed
+  ok   join-handoff-rejoin: 16 passed, 0 failed
+  ok   toggles: 11 passed, 0 failed
+  ok   gear-owner: 9 passed, 0 failed
+  ok   levelup-owner: 34 passed, 0 failed
+
+Failed steps (2):
+  FAIL step 8 [owner-table:5]: expect-same party= -> host '(no 'party=')', client '(no 'party=')'
+  FAIL step 21 [owner-table:18]: expect-same party= -> host '(no 'party=')', client '(no 'party=')'
+
+Skipped steps (0), reasons:
+run scenarios-20261207-191554 finished: 107 passed, 2 failed, 4 skipped | host 0.9.5 (protocol 17); client 0.9.5 (protocol 17)
+
+Scenarios (one per run.txt step):
+  FAIL dialog-check-decide: 35 passed, 2 failed
+  ok   quest-deadline: 15 passed, 0 failed, 4 skipped (no started objective with a deadline (AutoFailDays) on this copy)
+  ok   dialog-reward: 18 passed, 0 failed
+  ok   facing: 14 passed, 0 failed
+  ok   item-enchant: 13 passed, 0 failed
+  ok   journal-refresh: 6 passed, 0 failed
+  ok   influence-check: 6 passed, 0 failed
+
+Failed steps (2):
+  FAIL step 28 [dialog-check-decide:25]: expect-instep 20 -> differs (no state check arrived)
+  FAIL step 33 [dialog-check-decide:30]: expect-same cue -> host '(no 'cue')', client '(no 'cue')'
+
+Skipped steps (4), reasons:
+     3 not run: no started objective with a deadline (AutoFailDays) on this copy
+     1 skip: no started objective with a deadline (AutoFailDays) on this copy
+run scenarios-20261207-192345 finished: 96 passed, 6 failed | host 0.9.5 (protocol 17); client 0.9.5 (protocol 17)
+
+Scenarios (one per run.txt step):
+  FAIL reports: 28 passed, 1 failed
+  ok   itemstate: 11 passed, 0 failed
+  ok   portraits: 9 passed, 0 failed
+  FAIL buffparams: 20 passed, 4 failed
+  FAIL roundsave: 19 passed, 1 failed
+  ok   script-lists: 9 passed, 0 failed
+
+Failed steps (6):
+  FAIL step 21 [reports:18]: retry 90 C statehash-expect-same -> fail: player: no result yet; party: no result yet; area: round 3 area: 192 same; 5 differ: 24f4ea83-5cbe-4312-bed7-24f6a61c19a0, 5ac941a0-fcf4-414c-8827-e3ca5efa2892, 96ca7b4a-a
+  FAIL step 89 [buffparams:20]: retry 20 H ability-buffs spawned Sleep expect on -> fail: Kobold Sentinel has 0 buff(s) from Sleep here [alive, asleep, hp 18, game running, mode Default, 0 buff(s) of all kinds] (try 10)
+  FAIL step 93 [buffparams:24]: expect-same CL 1 -> host '(no 'CL')', client '(no 'CL')'
+  FAIL step 94 [buffparams:25]: expect-same DC 1 -> host '(no 'DC')', client '(no 'DC')'
+  FAIL step 98 [buffparams:29]: H cleanup -> fail: killed 1 (Kobold Sentinel); no fight; death's door marks cleared 0, stood up 0; every party member is with its owner at the run's start; waited 15.1 s: 1 deaths still not applied by the host'
+  FAIL step 122 [roundsave:19]: retry 30 C log-seen a per-round saving throw -> fail: no log line with 'a per-round saving throw' since this scenario began (try 15)
+
+Skipped steps (0), reasons:
+run scenarios-20261207-192935 finished: 158 passed, 5 failed, 12 skipped | host 0.9.5 (protocol 17); client 0.9.5 (protocol 17)
+
+Scenarios (one per run.txt step):
+  FAIL confusion: 29 passed, 1 failed
+  FAIL confusion-cast: 41 passed, 2 failed
+  FAIL stealth: 31 passed, 1 failed
+  FAIL party-ai-p2: 23 passed, 1 failed
+  ok   copy-scroll: 4 passed, 0 failed, 12 skipped (no companion like 'Octavia|Regongar' that fits 'scribe' (named like it: Octavia/Octavia_Companion none no-spells; Regongar/Regongar_Companion none no-spells))
+  ok   party-change: 30 passed, 0 failed
+
+Failed steps (5):
+  FAIL step 34 [confusion:31]: expect-instep 30 -> differs State check: 2 of 49 values differ - items.state: host=4:171590b9 here=5:e0b6bd2e; party.Tartuccio_Companion.pos: host=1.7,-13.3 here=15.6,12.5 [itemstate-diff: ok: 1 group(s) differ:
+  FAIL step 83 [confusion-cast:40]: expect-instep 30 -> differs State check: 1 of 49 values differ - items.state: host=4:171590b9 here=5:e0b6bd2e [itemstate-diff: ok: 1 group(s) differ: 18455adb-4b38-4be1-b5ae-95d1464a47b1#0|StandardDagger: h
+  FAIL step 87 [confusion-cast:44]: expect-instep 30 -> differs State check: 1 of 49 values differ - items.state: host=4:171590b9 here=5:e0b6bd2e [itemstate-diff: ok: 1 group(s) differ: 18455adb-4b38-4be1-b5ae-95d1464a47b1#0|StandardDagger: h
+  FAIL step 131 [stealth:32]: expect-instep 30 -> no answer from the client in time
+  FAIL step 168 [party-ai-p2:26]: expect-instep 30 -> differs State check: 1 of 49 values differ - items.state: host=4:171590b9 here=5:e0b6bd2e [itemstate-diff: ok: 1 group(s) differ: 18455adb-4b38-4be1-b5ae-95d1464a47b1#0|StandardDagger: hos
+
+Skipped steps (12), reasons:
+    11 not run: no companion like 'Octavia|Regongar' that fits 'scribe' (named like it: Octavia/Octavia_Companion none no-spell
+     1 skip: no companion like 'Octavia|Regongar' that fits 'scribe' (named like it: Octavia/Octavia_Companion none no-spells; 
