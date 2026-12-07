@@ -3,6 +3,15 @@
 Newest entry first. What is verified and what is not is kept in `NOTES.md`. Read the top entry or two; older
 entries are in `docs/history/` (move entries there when this file passes about 200 lines, keeping the last few days).
 
+## 2026-12-07 — run F: `summon-owner` summon was "controllable no"; the scenario no longer switches `summonowner` off
+
+Run F (12 failures, one cause): the bot's summon from the game's test enemy stayed in the mobs' faction, and `IsDirectlyControllable`
+is false for a faction the player does not control (design order-origin, "Also seen"), so the mod saw no summoner. New bot action
+`summon-side <member>` (both copies, retry on the joined one) puts the summon on its summoner's faction; `summon-make` does it on
+the host too. GUESSED, from the IL reading: that this is the only reason (a real run decides). The scenario's closing
+`feature summonowner off` lines are gone: the switch is on by default, so they left `owner-table` with 18 skipped steps. Game part not
+compiled here; needs a Mac build and a rerun of `summon-owner` then `owner-table`. Tests: whole suite (offset 3000) 5985 ok, 0 failed.
+
 ## 2026-12-07 — per-load heap probe (switch "loadprobe", off by default) for the next soak
 
 Run D left one hypothesis: the joined copy's live heap rose about 25 MB/hour while it loaded 10 saves and the host none. New `src/Heapprobe.cs`
